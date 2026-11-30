@@ -24,8 +24,8 @@ export const SIDE = 3 * TILE + 2 * REACH + 1;
 const sinc = (/** @type {number} */ x) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
 const WEIGHTS = Array.from({ length: 2 * REACH + 1 }, (_, i) => sinc((i - REACH) / 3) * sinc((i - REACH) / 9));
 const SUM = WEIGHTS.reduce((s, w) => s + w, 0);
-/** The GPU memory making the copy again asks, its maker's included (a demosaic's buffers are about 52 bytes a pixel of `SIDE` squared), for a copy w x h. @param {number} w @param {number} h */
-export const need = (w, h) => w * h * 8 + SIDE * TILE * 48 + CHUNK + SIDE * SIDE * 52;
+/** The GPU memory making the copy again asks, its maker's included (a demosaic's buffers are about 48 bytes a pixel of `SIDE` squared, margins and all), for a copy w x h. @param {number} w @param {number} h */
+export const need = (w, h) => w * h * 8 + SIDE * TILE * 48 + CHUNK + SIDE * SIDE * 48;
 
 // The shader is written plainly for the phones' graphics drivers (2026-11-17: the A35's chip reset half a second into
 // the first copy, at 254 of its 720 MB): no array or vector indexed by a number known only as it runs (the 17 taps each
@@ -81,6 +81,7 @@ const G7 = array<f32, 49>(${Array.from({ length: 49 }, (_, k) => { const dx = (k
 fn tint(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= p.tile.z || i32(id.y) >= p.tile.w) { return; }
   let n = (u32(p.tile.y + i32(id.y)) * p.copy.x + u32(p.tile.x + i32(id.x))) * 2u; let a = outp[n]; let b = outp[n + 1u];
+  if ((b >> 16u) != 0u) { return; }   // a cell with a clipped colour keeps the demosaic's, rebuilt on the sensor's sites (oppose.js): its own sites say clipped values
   let v = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu));
   let c = vec2i(3 * (p.tile.x + i32(id.x)) + 1, 3 * (p.tile.y + i32(id.y)) + 1); let e = vec2i(textureDimensions(mos)) - 1;
   var s = vec3f(0.0); var w = vec3f(0.0); var gi = 0u;

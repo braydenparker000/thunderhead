@@ -1,10 +1,10 @@
 // The one service worker of the shell, scope / (ARCHITECTURE.md §8). stage.mjs writes the build
 // number into BUILD; each release is precached whole into the cache th-<BUILD> from
-// /precache.json (which leaves out labs, vendor/ and Photos' RAW engine: site-config.mjs; a file the release
+// /precache.json (which leaves out labs and vendor/: site-config.mjs; a file the release
 // before has with the same hash is copied from its cache, not fetched), and a new worker waits until the shell says it is a safe moment (§8.3).
 // Never touched: the API and every other host, the ported app folders and /assets/ (they keep
 // their own service workers), /repair/, and anything that is not a GET. It also shows Web Push notifications
-// and finishes Photos' background uploads, makes Photos' editor cross-origin isolated (`isolate`), and sends the
+// and makes the editor cross-origin isolated (`isolate`), and sends the
 // editor's reports (th/report/send.js).
 const BUILD = 0;
 const CACHE = `th-${BUILD}`;
@@ -17,12 +17,12 @@ const SHELL = ['/', '/settings/', '/settings/password/', '/settings/agents/', '/
  * into the release's precache, so it comes from the release's cache like every other file and a start never
  * waits on the network for it (the update check is sw.js itself, `registration.update()`, th/update.js). */
 const FRESH = ['/release.json'];
-/** Photos' editor (`/photos/?edit=`) and the LightCraft, engine and editor test pages (`/lab/lightcraft/`, `/lab/engine/`, `/lab/editor/` and its compare page) are cross-origin isolated so their
- * RAW engines can run threads (PHOTOS.md, the isolation shim; SECURITY.md; engine/lightcraft-web/README.md): the page gets
- * COOP and COEP, and the workers it starts (the engine's) COEP. Nothing else does: the Drive picker's frame
- * (docs.google.com sends no COEP) only ever opens on Photos' other places. */
-const EDITOR = (/** @type {URL} */ url) => (url.pathname === '/photos/' && url.searchParams.has('edit')) || url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/editor/compare/';
-const ENGINE_WORKERS = /^\/(apps\/photos\/edit|photos\/engine|lab\/lightcraft|lab\/engine)\//;
+/** The editor (Photos, `/lab/editor/`, and its compare page) and the LightCraft and engine test pages (`/lab/lightcraft/`,
+ * `/lab/engine/`) are cross-origin isolated so their RAW engines can run threads (PHOTOS.md; SECURITY.md;
+ * engine/lightcraft-web/README.md): the page gets COOP and COEP, and the workers it starts (the engine's) COEP.
+ * Nothing else does. */
+const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/editor/compare/';
+const ENGINE_WORKERS = /^\/(lab\/lightcraft|lab\/engine)\//;
 
 // The editor's reports go from here (th/report/send.js): when a page asks, and on the browser's own retries (sync).
 try { importScripts('/th/report/fields.js', '/th/report/send.js'); } catch { /* a release without them */ }
@@ -126,10 +126,18 @@ async function keepEditor() {
 /** Just after a release, until this release's editor is kept whole: which of its files are the kept release's own,
  * unchanged (the same hash in both lists). Read once from this release's list; a failure is asked again. */
 let carried = /** @type {Promise<{ name: string, same: Set<string> } | null> | null} */ (null);
+// A signal that connects but carries nothing (a dead cell, a captive Wi-Fi) would hold the editor for ever though a
+// whole release of it is kept: the network has LAB_WAIT to answer, then the kept release serves, and once one file of
+// a load has come from it the rest of that load does too (`fell`, until the next navigation), so no page runs on two
+// releases' files.
+const LAB_WAIT = 3000;
+let fell = '', slowAt = 0;
+/** The network's answer, or a failure once LAB_WAIT has passed without one. @param {Promise<Response>} p */
+const inTime = (p) => new Promise((res, rej) => { let heard = false; setTimeout(() => { if (!heard) { slowAt = Date.now(); rej(new Error('the network did not answer in time')); } }, LAB_WAIT); p.then((r) => { heard = true; res(r); }, (e) => { heard = true; rej(e); }); });
 const carry = () => (carried ||= (async () => {
   const name = await keptLab();
   if (!name || name === `th-lab-${BUILD}`) return null;
-  const res = await net(LAB_LIST, { cache: 'no-store' }, 'photos'), list = res.ok ? await res.json() : null;
+  const res = await inTime(net(LAB_LIST, { cache: 'no-store' }, 'photos')), list = res.ok ? await res.json() : null;
   if (list?.build !== BUILD) return null;
   const had = await (await caches.match(LAB_LIST, { cacheName: name })).json(), old = new Map(had.files.map((f) => [f.path, f.hash]));
   return { name, same: new Set(list.files.filter((f) => old.get(f.path) === f.hash).map((f) => `/${f.path}`)) };
@@ -137,19 +145,26 @@ const carry = () => (carried ||= (async () => {
 /** One of the editor's files: this release's kept copy; else the kept release's, where the file did not change
  * (a release changes a few of them: the decoder and its threads' files, megabytes, need not come over the network
  * again each time); else the network; else (no signal) the newest kept. */
-async function lab(req, path) {
+async function lab(req, path, nav = false) {
   const key = path.endsWith('/') ? `${path}index.html` : path;
+  if (nav) fell = '';   // a load of its own: the network is tried again
   const mine = await caches.match(key, { cacheName: `th-lab-${BUILD}` });
   if (mine) return mine;
+  const kept = async () => { const name = fell || (await keptLab()), hit = name ? await caches.match(key, { cacheName: name }) : undefined; if (hit) fell = name; return hit; };
+  if (fell) { const hit = await kept(); if (hit) return hit; }   // this load came from the kept release: all of it does
   const c = await carry(), same = c?.same.has(key) ? await caches.match(key, { cacheName: c.name }) : undefined;
   if (same) return same;
   // (the keeping may have finished between those two looks: the kept release's cache is gone, and this release's is whole)
   const now = c?.same.has(key) ? await caches.match(key, { cacheName: `th-lab-${BUILD}` }) : undefined;
   if (now) return now;
+  if (!c && Date.now() - slowAt < LAB_WAIT * 2) { const hit = await kept(); if (hit) return hit; }   // the list just went unanswered: the network is not tried again for each file
+  // The wait is cut short only where a kept release could serve instead: with none (a first open, the keeping off), a
+  // slow network is still the only way to the editor, and is waited for as any page's is.
+  const stand = fell || (await keptLab());
   try {
-    return await net(req);
+    return await (stand ? inTime(net(req)) : net(req));
   } catch (e) {
-    const name = await keptLab(), hit = name && (await caches.match(key, { cacheName: name }));
+    const hit = await kept();
     if (hit) return hit;
     throw e;
   }
@@ -163,7 +178,7 @@ self.addEventListener('fetch', (event) => {
   if (PORTED.some((p) => path === p.slice(0, -1) || path.startsWith(p))) return;
   // Repair (repair/repair.js) must work when this worker's cached release does not: never answered here.
   if (path === '/repair' || path.startsWith('/repair/')) return;
-  if (req.mode === 'navigate') { event.respondWith(EDITOR(url) ? isolate(LAB.test(path) ? lab(req, path) : page(req, path), true) : page(req, path)); return; }
+  if (req.mode === 'navigate') { event.respondWith(EDITOR(url) ? isolate(LAB.test(path) ? lab(req, path, true) : page(req, path), true) : page(req, path)); return; }
   if (req.destination === 'worker' && ENGINE_WORKERS.test(path)) { event.respondWith(isolate(LAB.test(path) ? lab(req, path) : cached(req, path), false)); return; }
   if (FRESH.includes(path)) { event.respondWith(fresh(req, path)); return; }
   if (path.startsWith('/vendor/') || path.startsWith('/look/')) { event.respondWith(vendor(req)); return; }   // look/<hash>/: scripts/look-config.mjs
@@ -275,61 +290,6 @@ async function openAt(at) {
   if (!open) return self.clients.openWindow(url);
   await open.focus();
   if (open.url !== url) await open.navigate(url).catch(() => {});
-}
-
-// Background Fetch (PHOTOS.md §3.1, SECURITY.md §10): a photo's upload the Photos page handed to the
-// browser, one PUT of the whole file to its Drive session. When it ends this worker sends the Worker
-// the file's Drive id (nothing else) with this phone's session, says so in the notification (the
-// file's name only) and tells an open Photos page. Drive's 308 (part of it) or a failure keeps the
-// session for the page, which resumes it by range; a PATCH that did not go through keeps the id.
-const PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-
-self.addEventListener('backgroundfetchsuccess', (event) => event.waitUntil(uploaded(event)));
-self.addEventListener('backgroundfetchfail', (event) => event.waitUntil(notUploaded(event)));
-self.addEventListener('backgroundfetchabort', (event) => event.waitUntil(notUploaded(event)));
-self.addEventListener('backgroundfetchclick', (event) => event.waitUntil(openAt('/photos/')));
-
-async function uploaded(event) {
-  const id = event.registration.id;
-  if (!PHOTO_ID.test(id)) return;
-  let driveId = '';
-  try {
-    const [record] = await event.registration.matchAll();
-    const res = await record?.responseReady;
-    if (res && (res.status === 200 || res.status === 201)) driveId = String((await res.json())?.id ?? '');
-  } catch {}
-  if (!/^[A-Za-z0-9_-]{1,160}$/.test(driveId)) return notUploaded(event);
-  const kept = await kv('th-photos', 'readonly', (s) => s.get(`bg:${id}`));
-  let photo = null;
-  try {
-    const [token, api] = await Promise.all([session(), apiOrigin()]);
-    if (token && api) {
-      const r = await fetch(`${api}/v1/photos/${id}`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ drive_id: driveId }),
-        cache: 'no-store',
-      });
-      if (r.ok) photo = (await r.json()).photo ?? null;
-    }
-  } catch {}
-  if (kept) await kv('th-photos', 'readwrite', (s) => (photo ? s.delete(`bg:${id}`) : s.put({ ...kept, drive_id: driveId }, `bg:${id}`)));
-  await event.updateUI({ title: kept?.name ? `In Drive: ${kept.name}` : 'In Drive' }).catch(() => {});
-  await tell({ type: 'photos:upload', id, state: photo ? 'done' : 'kept', photo });
-}
-
-async function notUploaded(event) {
-  const id = event.registration.id;
-  if (!PHOTO_ID.test(id)) return;
-  const kept = await kv('th-photos', 'readonly', (s) => s.get(`bg:${id}`));
-  if (kept) await kv('th-photos', 'readwrite', (s) => s.put({ ...kept, failed: true }, `bg:${id}`));
-  if (event.type !== 'backgroundfetchabort') await event.updateUI({ title: kept?.name ? `Did not upload: ${kept.name}` : 'Did not upload' }).catch(() => {});
-  await tell({ type: 'photos:upload', id, state: 'failed' });
-}
-
-/** A word to every open page of this site. @param {object} msg */
-async function tell(msg) {
-  for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) c.postMessage(msg);
 }
 
 /** One request on a database's `kv` store as th/idb.js keeps it, never creating it; its result,

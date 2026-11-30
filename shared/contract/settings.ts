@@ -94,7 +94,7 @@ export const SETTING_GROUPS = {
   photos: {
     title: 'Photos',
     icon: 'aperture',
-    lead: 'The new editor keeps your RAFs on this phone. The Classic shelf keeps a small preview of each photo with your Worker; its originals stay in your Drive.',
+    lead: 'The editor keeps your photos and their edits on this phone, in its Library.',
   },
   privacy: { title: 'Privacy and data', icon: 'shield-check', lead: 'What this phone tells your Worker, and what leaves it at all.' },
 } as const satisfies Record<string, { title: string; icon: string; lead: string; notes?: Record<string, string> }>;
@@ -193,7 +193,6 @@ export const SETTINGS = [
   { ...SENSES, key: 'privacy.senses.podcasts', label: 'Podcasts', detail: 'When Podcasts opens, what plays, finishes or gets skipped, and the shows you follow, as ids and times.' },
   { ...SENSES, key: 'privacy.senses.guitar', label: 'Guitar', detail: 'When Guitar opens, the pieces you open and your practice, as numbers.' },
   { ...SENSES, key: 'privacy.senses.study', label: 'Study', detail: 'When Study opens, the books you read and for how long, and how many results a search found.' },
-  { ...SENSES, key: 'privacy.senses.photos', label: 'Photos', detail: 'When you import, rate or delete a photo, its id and format only, never the picture or its name.' },
   { ...SENSES, key: 'privacy.senses.media', label: 'Astra and My Media', detail: 'When they open, and how long you watch each title, as ids and minutes.' },
   { ...SENSES, key: 'privacy.senses.home', label: 'Home', detail: 'Which of my lines you saw, which tiles and chips you tap and which cards you answer, as ids and times.' },
   { ...SENSES, key: 'privacy.senses.shell', label: 'Ring and island', detail: 'Which apps you open and close and when, and which setting you change, never its value.' },
@@ -202,11 +201,6 @@ export const SETTINGS = [
   // The editor's timings (th/workshop/timings.js): kept on this phone, passed on by home to the owner's storage.
   { key: 'privacy.editor_timings', group: 'privacy', section: 'Reports', label: 'Editor reports', kind: 'switch', scope: 'phone', mind: false, default: true,
     detail: 'What the photo editor did on this phone: how long each step took, what was running when the graphics chip reset, the phone model and its graphics chip, and which way you picked on the compare page. Numbers and a few fixed words, to your own storage, so a slow or failing step can be found. Never a photo, its name or your edits. Off, nothing leaves the phone.' },
-  // What Photos is (th/registry/apps.js `landing`): the new editor and its own Library, or, with
-  // Classic, the shelf and the editor before (kept on hand until its Drive side has moved over).
-  { key: 'photos.editor', group: 'photos', section: 'Editor', label: 'Photos opens', kind: 'choice', scope: 'phone', mind: false,
-    default: 'new', options: o('new:The new editor', 'classic:Classic'),
-    detail: 'The new editor and its Library, with your RAFs kept on this phone. Classic is the shelf and editor before, with your Drive.' },
   // The new editor's own (lab/editor/app/session.js, zoom.js; engine/raw/ROADMAP.md stage 2): what a photo not
   // opened before starts with, and how the full-size view behaves. Each is read when it is used.
   { key: 'photos.new_profile', group: 'photos', section: 'Editor', label: 'New photos open in', kind: 'choice', scope: 'phone', mind: false,
@@ -228,18 +222,8 @@ export const SETTINGS = [
     detail: 'Exports, and the photo at 100 % and closer, are made by a neural network: truer fine detail and far less noise at high ISO. An export takes longer; one that stops carries on from where it stopped, and is never made a lesser way instead. Off: the usual way.' },
   { key: 'photos.haptics', group: 'photos', section: 'Editor', label: 'Haptics', kind: 'switch', scope: 'phone', mind: false, default: true,
     detail: 'A small tick under your finger when a dial passes its start or reaches an end, a section clicks into place, Undo, and an export is done. Off on a phone set to reduce motion.' },
-  // Classic's own (apps/photos/: PHOTOS.md §3.6 and Export): read only by the shelf and editor before. With Photos
-  // opening the new editor they do nothing, so their section and their words say whose they are (owner, 2026-11-14:
-  // a control does what it says). `photos.keep`, which nothing read, left on 2026-11-21 (a stored value is ignored).
-  { key: 'photos.preview_size', group: 'photos', section: 'Classic shelf and editor', label: 'Preview size', kind: 'choice', ...IN_WORKER,
-    default: '2048', options: o('1024:1,024 px', '2048:2,048 px'),
-    detail: 'Classic only. The preview your Worker keeps of each photo, its longest side. Smaller is quicker on a slow line.' },
-  { key: 'photos.export_size', group: 'photos', section: 'Classic shelf and editor', label: 'Export size', kind: 'choice', ...IN_WORKER,
-    default: '2048', options: o('full:Full size', '2048:2,048 px', '1080:1,080 px'),
-    detail: 'Classic only: the long side its Export sheet starts with. The new editor\'s Export board keeps its own.' },
-  { key: 'photos.export_format', group: 'photos', section: 'Classic shelf and editor', label: 'Export format', kind: 'choice', ...IN_WORKER,
-    default: 'jpeg', options: o('jpeg:JPEG', 'heic:HEIC where the phone writes it'),
-    detail: 'Classic only: the format its Export sheet starts with. JPEG carries your edit inside it; HEIC is smaller, up to 2,048 px.' },
+  // The old app's photos.preview_size, photos.export_size and photos.export_format, and photos.editor (the
+  // choice between it and the editor), left with it on 2026-11-30: a stored value is ignored.
   // Retention (conversation/retention.ts): once a day, conversations past it are purged as a deleted one is.
   { key: 'privacy.retention', group: 'privacy', section: 'Conversations', label: 'Keep conversations', kind: 'choice', ...IN_WORKER,
     default: 'forever', options: o('forever:Forever', '1y:1 year', '90d:90 days'),

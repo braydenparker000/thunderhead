@@ -59,7 +59,7 @@ export const MOVED_PAGES = ['guitar/index.html', 'music/index.html', 'media/inde
 
 /** New apps with a page of their own (Study, P7): their CSP's connect-src names the API host too,
  * after 'self' (no live socket). */
-export const OWN_PAGES = ['study/index.html', 'photos/index.html'];
+export const OWN_PAGES = ['study/index.html'];
 
 /** Adds the API host to the CSP of the shell and sign-in pages, and of a moved ported page or a new
  * app's own page (by its path); other pages are left alone. */
@@ -97,12 +97,10 @@ export function labBuildJs(source, build) {
 }
 
 /** Whether a staged file belongs in /precache.json: everything the shell and its pages use, but not
- * vendor/ (its own cache), Photos' RAW engine (photos/engine/, 2.2 MB, used only with the network), the route stubs (copies of index.html), the ported folders, the worker
+ * vendor/ (its own cache), the route stubs (copies of index.html), the ported folders, the worker
  * scripts themselves, or text files no page loads. */
 export function precached(path) {
   if (path.startsWith('lab/')) return false; // Tuning labs load only when requested, never for offline boot.
-  // Photos' RAW engine (2.2 MB) loads when a RAW photo is opened with its original, which needs the network anyway.
-  if (path.startsWith('photos/engine/')) return false;
   const top = path.split('/')[0];
   // (2026-11-20) look/, Ink and Lamp: off unless chosen, and kept for good once loaded (sw.js), as vendor/ is.
   if (top === 'vendor' || top === 'look' || PORTED.includes(top)) return false;

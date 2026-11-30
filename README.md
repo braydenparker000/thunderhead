@@ -1,7 +1,7 @@
 # Thunderhead
 
 One personal app: a quiet chat home that knows everything on the platform, with the
-apps (Music, Guitar, Podcasts, Astra, My Media, Study) one hold away.
+apps (Music, Guitar, Podcasts, Astra, My Media, Study, Photos) one hold away.
 
 ## Layout
 
@@ -26,18 +26,6 @@ node scripts/test-part.mjs 1 5          # one of CI's five site-and-mind parts (
 node scripts/test-part.mjs --measure    # re-time every file into scripts/test-durations.json (the parts' deal)
 SITE_URL=https://<site> node --test tests/home-browser.test.mjs   # check the live site
 ```
-
-## Photos' RAW engine
-
-`engine/photos` is a small Rust crate (LightCraft's decoders, pinned, with our memory patches); its
-build is committed in `frontend/photos/engine/` with hashes in `engine/photos/build.json`. To rebuild after
-changing it: Rust with the `wasm32-unknown-unknown` target and the `rust-src` component
-(`rustup component add rust-src`), and `wasm-bindgen-cli` 0.2.129, then `node scripts/photos-engine.mjs`
-(it checks LightCraft out at the pinned commit into `engine/photos/vendor/`, applies the patch, builds
-twice, binds and records the hashes), then update the engine line in `scripts/stage.mjs` to the two
-modules' total. The second build is `threads/`: the same stable rustc rebuilding its std with atomics
-(`-Z build-std` through `RUSTC_BOOTSTRAP=1`, shared memory capped at 1 GiB) for wasm-bindgen-rayon. `node scripts/photos-engine.mjs --check` checks
-the committed files. Details: [engine/photos/README.md](engine/photos/README.md).
 
 ## Before you push
 

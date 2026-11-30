@@ -75,7 +75,7 @@ hand-pointing
 sparkle
 shield-check
 arrow-down
-# Photos (apps/photos): rate, flag, reject; the editor's panels, Auto and B&W
+# First drawn for the old Photos app (retired 2026-11-30): rate, flag, reject; the editor's panels, Auto and B&W
 sun
 triangle
 magic-wand

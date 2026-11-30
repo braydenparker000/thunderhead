@@ -26,9 +26,9 @@ export async function unzip(buf) {
 const DB = 'th-engine', STORE = 'profiles';
 const db = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore(STORE); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 /** @param {'get' | 'put'} op @param {ArrayBuffer} [value] */
-const idb = async (op, value) => { const d = /** @type {IDBDatabase} */ (await db()); return new Promise((res, rej) => {
-  const s = d.transaction(STORE, op === 'put' ? 'readwrite' : 'readonly').objectStore(STORE), r = op === 'put' ? s.put(value, 'set') : s.get('set');
-  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); };
+const idb = async (op, value) => { const d = /** @type {IDBDatabase} */ (await db()); return new Promise((res, rej) => {   // settled by the transaction: a write not kept (storage full) aborts at the commit
+  const t = d.transaction(STORE, op === 'put' ? 'readwrite' : 'readonly'), s = t.objectStore(STORE), r = op === 'put' ? s.put(value, 'set') : s.get('set');
+  t.oncomplete = () => res(r.result); t.onabort = t.onerror = () => rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError')); }); };
 
 /** Keeps the zip on this phone. @param {ArrayBuffer} buf */
 export const saveSet = (buf) => idb('put', buf);

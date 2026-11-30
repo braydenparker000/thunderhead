@@ -12,14 +12,16 @@ import { room } from '../../engine/gpu-memory.js';
 import { level, share, wait, waitIn, went } from '../../engine/gentle.js';
 import { doing } from '../../engine/work.js';
 import { SLICE_MS } from '../../engine/net-pace.js';
+import { tileBudget } from '../../engine/tile-cache.js';
 
 /** @typedef {NonNullable<ReturnType<typeof photo.whole>>} Big */
 /** @typedef {Awaited<ReturnType<Big['view']>>} View */
 const CAP = 944;   // fits inside one Starfish v0.2.0 window (CORE = 978) with STRIP_TILES=10 + 0-byte sharpener scratch reuse (~118 MB total)
-/** The GPU memory a full-size view w x h asks: Starfish shares its scratch planes with deconv (~24 B/px + 82 MB pool, capped at CAP); classic ~50 B/px. @param {number} w @param {number} h */
+/** The GPU memory a full-size view w x h asks: Starfish shares its scratch planes with deconv (~24 B/px + 82 MB pool, capped at CAP); classic ~50 B/px.
+ * Its kept tiles (engine/tile-cache.js) stand where the copy it kept aside stood (8 B/px), and may take more. @param {number} w @param {number} h */
 export const viewMem = (w, h, net = false) => {
-  const cw = net ? Math.min(w, CAP) : w, ch = net ? Math.min(h, CAP) : h;
-  return (Math.sqrt(cw * ch * 1.6) + 32) ** 2 * (net ? 24 : 50) + (net ? 82e6 : 0);
+  const cw = net ? Math.min(w, CAP) : w, ch = net ? Math.min(h, CAP) : h, px = (Math.sqrt(cw * ch * 1.6) + 32) ** 2;
+  return px * (net ? 24 : 50) + (net ? 82e6 : 0) + Math.max(0, tileBudget() - 8 * px);
 };
 
 /** Starfish for the zoom: `closer` its canvas, `place` lays it over the sensor rectangle it holds, `pace` and `parts`

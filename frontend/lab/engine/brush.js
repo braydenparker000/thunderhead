@@ -7,7 +7,11 @@
 /** @typedef {{ id: number, r: number, feather: number, flow: number, erase: boolean, pts: number[] }} Stroke
  * `r`: the brush's radius in mask units; `feather` 0..1: how much of the radius fades out; `flow` 0..1: how much one
  * dab lays down; `pts`: x, y, x, y … in mask units */
-export const LAYERS = 4, LONG = 1024;   // painted masks a photo can have; a layer's longer side in pixels
+// painted masks a photo can have; a layer's longer side in pixels: 2048 since 2026-11-30 (1024 before: on a 40 MP photo a
+// layer's pixel was 7.5 of the sensor's, and the frame pass's reading between them softened a hard brush's edge over ~15
+// sensor pixels at 100 %). Four layers are 11 MB on the GPU (r8) and, while painted, 6 MB each here; strokes are kept in
+// mask units, so a saved stroke is laid again the same, its edge only crisper (tests/lab-engine-quality-brush.test.mjs)
+export const LAYERS = 4, LONG = 2048;
 
 /** Lays a stroke's dabs on a layer, from its point `from` on (0: all of it). The dabs fall at the same places
  * whether a stroke is laid at once or as it grows. Returns the rectangle touched [x0, y0, x1, y1), or null.

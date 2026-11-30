@@ -1853,225 +1853,6 @@
       "status": "built",
       "note": "?kind=&since=&limit=&cursor=, newest first, ≤ 512 KB"
     },
-    "GET /v1/photos/drive": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "connected or not, the folder by name, a revoked grant"
-    },
-    "POST /v1/photos/drive/connect": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "Google's consent address, scope drive.file, a state good for 10 minutes"
-    },
-    "GET /v1/photos/drive/callback": {
-      "who": "P",
-      "phase": "P9",
-      "status": "built",
-      "note": "Google's redirect: ?code=&state=; stores the grant sealed, makes the folder, back to /photos/"
-    },
-    "DELETE /v1/photos/drive": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "forgets the grant (the files stay in Drive)"
-    },
-    "POST /v1/photos/upload-token": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "a Drive access token for the phone’s own upload, and the folder id"
-    },
-    "POST /v1/photos/from-drive": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{ids ≤ 20}: files picked in Google’s picker, registered by reference with what Drive says of each (one Drive call a file); a known one is `already`"
-    },
-    "GET /v1/photos": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "?before=<day>: days newest first, 4 photos and a count each; ?day=: one day; ?filter= all|favorites|stars3|stars4|stars5|raw|jpeg|edited|unedited (a stack once, as its RAW)"
-    },
-    "GET /v1/photos/looks": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "every look, newest first: at most 500"
-    },
-    "PUT /v1/photos/looks": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{items ≤ 50: id, name, source mine|xmp|recipe|camera, recipe ≤ 4 KB in its panels, panels, tag?, film?, credit?}: each added or replaced by id; past 500 refused"
-    },
-    "PATCH /v1/photos/looks/:lid": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{name?, recipe?, panels?}: renames, or updates it from the current edit"
-    },
-    "DELETE /v1/photos/looks/:lid": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built"
-    },
-    "GET /v1/photos/deleted": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "Recently deleted, newest first: 30 days"
-    },
-    "GET /v1/photos/pending": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "photos whose background upload has no Drive id yet, newest first: at most 200"
-    },
-    "PUT /v1/photos/:id": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "registers an upload: Drive id (null: pending, a background upload), size, hash, camera, capture time, format"
-    },
-    "GET /v1/photos/:id/around": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "?filter=: the newer and older photo beside this one in the shelf’s order, for culling"
-    },
-    "GET /v1/photos/:id": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "the photo and its recipe"
-    },
-    "PATCH /v1/photos/:id": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{rating 0–5, favorite, flag pick|reject|null (a stack’s on both its photos), drive_id: a pending photo’s, checked with Drive}"
-    },
-    "DELETE /v1/photos/:id": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "to Recently deleted (a stack with both its photos)"
-    },
-    "POST /v1/photos/:id/restore": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built"
-    },
-    "PUT /v1/photos/:id/recipe": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "the edit as a recipe (crs names); the same hash again writes nothing; a ledger row, undo = the recipe before"
-    },
-    "POST /v1/photos/paste": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{ids ≤ 20, panels, recipe}: each photo’s recipe with those panels replaced, an automatic version of an edit it replaces; one ledger row, undo = every recipe before"
-    },
-    "GET /v1/photos/:id/versions": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "the versions, newest first: 20 automatic and 20 named at most"
-    },
-    "POST /v1/photos/:id/versions": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{id, kind auto|named, name?, recipe}; an automatic one equal to the newest writes nothing; the oldest automatic goes past 20"
-    },
-    "PATCH /v1/photos/:id/versions/:vid": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{name}: renames (an automatic one becomes named)"
-    },
-    "DELETE /v1/photos/:id/versions/:vid": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built"
-    },
-    "PUT /v1/photos/:id/info": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "{info, camera?, film?}: what the file says (an allowlist, ≤ 2 KB; unknown keys dropped; never GPS) for a photo registered without it; camera and film only where it has none"
-    },
-    "PUT /v1/photos/:id/preview": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "the JPEG preview, ≤ 400 KB"
-    },
-    "GET /v1/photos/:id/preview": {
-      "who": [
-        "D"
-      ],
-      "phase": "P9",
-      "status": "built",
-      "note": "the preview bytes, private; an ETag"
-    },
     "GET /v1/workshop": {
       "who": [
         "D"
@@ -3910,13 +3691,6 @@
                   "study.read",
                   "study.search",
                   "study.highlight",
-                  "photo.import",
-                  "photo.delete",
-                  "photo.edit",
-                  "photo.export",
-                  "photo.paste",
-                  "photo.look",
-                  "photo.rate",
                   "astra.open",
                   "mymedia.open",
                   "media.watch",
@@ -4795,8 +4569,7 @@
     "work",
     "watch",
     "prediction",
-    "routine",
-    "photo"
+    "routine"
   ],
   "frame_types": [
     "hello",
@@ -4841,7 +4614,7 @@
       "phase": "P7"
     },
     "photos": {
-      "path": "/photos/",
+      "path": "/lab/editor/",
       "name": "Photos",
       "phase": "P9"
     }

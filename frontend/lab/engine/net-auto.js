@@ -1,13 +1,13 @@
 // @ts-check
 // A phone's ways for the network's passes (net-ways.js), chosen without anyone asking. The engine test page measures
 // them thoroughly (net-bench.js), but nobody should have to open a test page to have the faster network: the first
-// time a browser uses the network, a moment after it is compiled, this times each pass each way on a small part of
+// time a browser uses the network without the Winograd path (its direct passes are then what runs), a moment after it is compiled, this times each pass each way on a small part of
 // a window and keeps the fastest that makes exactly the exported pass's result, the whole small window then made
 // both ways and held to be the same to the last bit. Exactness is the whole test here: a way whose sums only round
 // apart is left for the test page, which judges by the picture against full floats, and what that page kept is
 // only ever replaced here by something exact and clearly faster. Done once for each set of ways (a new way in
 // net-ways.js has it done again); what is kept takes effect the next time the network is compiled.
-import { demosaicer, forget } from './neural.js';
+import { compile, demosaicer, forget } from './neural.js';
 import { WAYS, choose, chosen, once, tune } from './net-tune.js';
 
 const KEY = 'th.net.auto', V = 1, SIDE = 240;
@@ -32,6 +32,9 @@ export function exact(ms, tried, now) {
 export async function autoWays(device, o = {}) {
   const kind = device.features.has('shader-f16') ? 'f16' : 'f32', was = kept();
   if (!o.force && (navigator.webdriver || (was && was.v === V && was.ways === WAYS && was.kind === kind))) return null;
+  // where the network runs the Winograd path (net-wino.js: what the editor runs), the direct ways are only its fallback:
+  // nothing here would change what the editor runs, so nothing is timed (the engine test page still measures both)
+  if (!o.force && (await compile(device).then((n) => !!n.wino, () => false))) return null;
   try { localStorage.setItem(KEY, JSON.stringify({ v: V, ways: WAYS, kind, at: Date.now(), way: null })); } catch { return null; }   // marked first: a browser this cannot finish on is not asked again and again
   const side = o.side || SIDE, N = 264, made = /** @type {{ destroy: () => void }[]} */ ([]);
   try {

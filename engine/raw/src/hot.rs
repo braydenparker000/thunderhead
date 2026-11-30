@@ -18,7 +18,7 @@ const LIFT: f32 = 1.3;
 /// `ch`, from the data's first sensel (0 red, 1 green, 2 blue).
 pub fn mend(data: &mut [u16], w: usize, colour: &[usize], cw: usize, ch: usize, black: f32, white: f32) -> usize {
   let h = if w == 0 { 0 } else { data.len() / w };
-  if w < 5 || h < 5 || cw == 0 || colour.len() < cw * ch { return 0; }
+  if w < 5 || h < 5 || cw == 0 || ch == 0 || colour.len() < cw * ch { return 0; }
   let over = OVER * (white - black).max(1.0);
   let at = |x: isize, y: isize| colour[y.rem_euclid(ch as isize) as usize * cw + x.rem_euclid(cw as isize) as usize];
   // for each place in the pattern, the way to every site of its colour within two

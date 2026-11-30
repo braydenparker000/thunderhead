@@ -678,73 +678,11 @@ then copy its `webcal://` link) and paste it in **Settings → Briefing → Cale
 link**, marked **Mine**; a shared or work calendar is **Shared**. Up to three. If the Briefing then
 says "A calendar link redirects elsewhere.", open the link in a browser and paste the address it ends at.
 
-## R. Photos and your Google Drive (about 15 minutes, once; 2026-11-04)
+## R. Photos and your Google Drive (retired 2026-11-30)
 
-Photos keeps your originals in your own Google Drive. The app asks only for the files it makes
-(`drive.file`), in one folder, "Thunderhead Photos", and the ones you pick in Google's picker (R5).
-
-### R1. A Google Cloud project with the Drive API
-
-1. console.cloud.google.com → the project menu → **New project**, any name (for example
-   `thunderhead-photos`) → **Create**, then select it.
-2. **APIs & Services** → **Library** → search **Google Drive API** → **Enable**.
-3. **APIs & Services** → **OAuth consent screen**: user type **External**, an app name, your own
-   address as support and developer contact; scope `.../auth/drive.file`; add your own Google
-   account under **Test users** (or publish the app: `drive.file` needs no verification).
-
-### R2. The OAuth client and its two secrets
-
-1. **APIs & Services** → **Credentials** → **Create credentials** → **OAuth client ID**:
-   **Web application**; **Authorized redirect URIs**: exactly your repository variable `WORKER_URL`
-   (with no trailing slash) followed by `/v1/photos/drive/callback`, for example
-   `https://thunderhead-api.<your-subdomain>.workers.dev/v1/photos/drive/callback`. The Worker
-   sends this one fixed address (the deploy passes `WORKER_URL` to it as `WORKER_ORIGIN`), never one
-   built from a request, so it must match character for character → **Create**. The page shows a **Client ID** and a **Client secret**.
-2. dash.cloudflare.com → **Workers & Pages** → `thunderhead-api` → **Settings** → **Variables and
-   Secrets**: `GOOGLE_CLIENT_ID` → **Edit** → paste the Client ID → **Save**; then
-   `GOOGLE_CLIENT_SECRET` → **Edit** → paste the Client secret → **Save**. Never put either in a
-   file, a chat or a variable. (The deploy adds both as `none` until you do.)
-
-### R3. Connect
-
-On your phone: Settings → **Photos** → **Connect Google Drive** → choose your account → **Allow**.
-You come back to Photos with "Google Drive is connected"; the folder appears in your Drive. To
-stop: **Disconnect Google Drive** there (your files stay), or remove the app's access in your
-Google account (Settings › Photos then says so). Settings › Photos shows "Connected as" with the
-Google account that consented: if it is not yours, Disconnect at once.
-
-### R4. The first real upload (a check, once)
-
-Import one photo and watch it reach "In Drive", then find it in the "Thunderhead Photos" folder.
-The phone relies on Drive letting the browser read the upload session's address (the `Location`
-header of the resumable upload); the tests fake Google, so this is the first place it is proven.
-If the import stops at "This one did not upload", tell the agent.
-
-### R5. The picker key (about 5 minutes, any time; 2026-11-05)
-
-Photos' **From Drive** button opens Google's picker, which needs a browser key. The key is not a
-secret (every browser that opens the picker sees it); it is restricted at Google so it works only
-for the picker.
-
-1. console.cloud.google.com → the same project as R1 → **APIs & Services** → **Library** → search
-   **Google Picker API** → **Enable**.
-2. **APIs & Services** → **Credentials** → **Create credentials** → **API key**. The page shows the
-   key; copy it.
-3. Open the new key (**Edit API key**): under **Application restrictions** leave **None** (every
-   page of the site sends no referrer, SECURITY.md §4.1, and Google checks a Websites restriction by
-   referrer, so one would refuse the key); under **API restrictions** choose **Restrict key** and
-   tick only **Google Picker API** → **Save**. The key then opens the picker and nothing else, and
-   the picker shows only what the owner's own Drive token can see.
-4. github.com → this repository → **Settings** → **Secrets and variables** → **Actions** →
-   **Variables** → **New repository variable**: name `GOOGLE_PICKER_KEY`, the key as the value →
-   **Add variable**.
-5. The next deploy passes it to the Worker. To deploy now: **Actions** → **Deploy** → **Run
-   workflow** (target `api`).
-6. On your phone: Photos → **From Drive** → pick one photo anywhere in your Drive. It shows on the
-   shelf with "Preview coming", then its thumbnail. The tests fake Google, so this is the first place
-   the picker is proven: if it says the key is invalid, or the picker does not fit the screen, tell
-   the agent.
-
-The picker uses the OAuth client of R2 as it is (its project number is the picker's app id): no
-new consent, and the scope stays `drive.file`.
-
+Nothing to set up: Photos is the editor, which keeps your photos on the phone. The old Photos app's
+Google Drive connection is gone. If you set it up before, you may tidy it away (optional, nothing here
+needs it): remove the app's access in your Google account (Security → Third-party apps), delete its
+OAuth client and picker key in Google Cloud, the repository variable `GOOGLE_PICKER_KEY`, and the
+Worker secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the deploy no longer asks for them). Your
+originals stay in the "Thunderhead Photos" folder of your Drive.

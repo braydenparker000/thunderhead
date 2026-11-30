@@ -70,18 +70,15 @@ test('a new release waits while the ask bar holds text, then applies and drops t
   await context.close();
 });
 
-test("Photos' editor and the LightCraft, engine and editor test pages are cross-origin isolated (COOP and COEP from the worker) and no other page is", async () => {
+test("The editor (Photos) and the LightCraft and engine test pages are cross-origin isolated (COOP and COEP from the worker) and no other page is", async () => {
   server.release(1);
   const { context, page, errors } = await controlled();
   const seen = {};
-  for (const path of ['/photos/?edit=0192aaaa-bbbb-7ccc-8ddd-eeeeffff0003', '/photos/', '/photos/?photo=0192aaaa-bbbb-7ccc-8ddd-eeeeffff0003', '/', '/signin/', '/lab/engine/', '/lab/editor/', '/lab/lightcraft/', '/lab/island/']) {
+  for (const path of ['/', '/signin/', '/lab/engine/', '/lab/editor/', '/lab/lightcraft/', '/lab/island/']) {
     const res = await page.goto(`${base}${path}`, { waitUntil: 'load' });
     seen[path] = [await page.evaluate(() => crossOriginIsolated), res?.headers()['cross-origin-embedder-policy'] ?? null];
   }
   assert.deepEqual(seen, {
-    '/photos/?edit=0192aaaa-bbbb-7ccc-8ddd-eeeeffff0003': [true, 'require-corp'],
-    '/photos/': [false, null],
-    '/photos/?photo=0192aaaa-bbbb-7ccc-8ddd-eeeeffff0003': [false, null],
     '/': [false, null],
     '/signin/': [false, null],
     '/lab/lightcraft/': [true, 'require-corp'],
@@ -90,9 +87,9 @@ test("Photos' editor and the LightCraft, engine and editor test pages are cross-
     '/lab/island/': [false, null],
   });
   // the editor's engine worker gets COEP too, so it loads under the isolated page and can share memory
-  await page.goto(`${base}/photos/?edit=0192aaaa-bbbb-7ccc-8ddd-eeeeffff0003`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/engine/`, { waitUntil: 'load' });
   const worker = await page.evaluate(async () => {
-    const r = await fetch('/apps/photos/edit/engine-worker.js');
+    const r = await fetch('/lab/engine/decode-worker.js');
     return { sab: typeof SharedArrayBuffer, plain: r.headers.get('cross-origin-embedder-policy') };
   });
   assert.deepEqual(worker, { sab: 'function', plain: null }); // a plain fetch (not a worker) is left as it is

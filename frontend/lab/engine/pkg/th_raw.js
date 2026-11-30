@@ -53,6 +53,7 @@ export class Decoded {
         return v1;
     }
     /**
+     * The proxy, handed over (about 35 MB for a 40 MP frame, never copied), so this frame is left without it.
      * @returns {Uint16Array}
      */
     proxy() {

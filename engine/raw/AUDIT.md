@@ -105,7 +105,7 @@ Read whole: `engine/raw/src/lib.rs`, `hot.rs`, `Cargo.toml`; `engine/decode-work
 | # | Sev | Kind | Finding |
 |---|---|---|---|
 | 2.1 | B | By reading | **A decoder that fails once may keep failing.** `decoder.js` starts a new thread only when the thread itself dies (`error`). A decode that traps inside WebAssembly (out of memory on a large RAF, a file rawler chokes on) is caught in `decode-worker.js` and answered as an error, and the same thread, with whatever that decode left held, takes the next photo. Nothing lets go of it but a reload. |
-| 2.2 | C | By reading | **The decoder holds its largest moment for good.** WebAssembly memory never shrinks: after one 40 MP decode the thread keeps the RAF's bytes, the sensor data (80 MB) and two copies of the editing copy's worth (`proxy()` clones 35 MB it could hand over, `lib.rs:43`) for as long as the page lives, on a 4 GB phone. Not measured here. |
+| 2.2 | C | By reading | **Fixed 2026-11-30** (the crate hands its copy over, `lib.rs` `proxy`, and the editor lets an idle thread go: `app/decoder.js`). **The decoder holds its largest moment for good.** WebAssembly memory never shrinks: after one 40 MP decode the thread keeps the RAF's bytes, the sensor data (80 MB) and two copies of the editing copy's worth (`proxy()` clones 35 MB it could hand over, `lib.rs:43`) for as long as the page lives, on a 4 GB phone. Not measured here. |
 | 2.3 | C | Proven | The public X-T5 file opened whole: 7728 × 5151 (the sensor's last row is left off, as 1.13), its Exif, lens data and film simulation read, no error. |
 
 Checked and sound: the binning (each 3 × 3 cell's reds and blues are centred on the cell, so the editing copy has

@@ -11,6 +11,7 @@ import * as photo from '../app/session.js';
 import * as mk from '../app/masks.js';
 import * as zoom from '../app/zoom.js';   // two fingers zoom and move the photo; one is the mask's
 import * as shown from '../app/shown.js';
+import { moved } from '../app/moved.js';
 
 export default class Component extends DCLogic {
   constructor(props) {
@@ -144,20 +145,20 @@ export default class Component extends DCLogic {
     if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
     const q = eng.maskPoint(u, v), a = m.a; let hold;
     // a range's pick and a brush's first dab wait for the finger to move or lift: a second finger landing makes it a pinch (zoom.js), not a touch of the mask
-    if (mk.RANGE.includes(m.kind)) { this.grab = { id: e.pointerId, kind: 'Range', u, v, x: e.clientX, y: e.clientY }; return; }
+    if (mk.RANGE.includes(m.kind)) { this.grab = { id: e.pointerId, kind: 'Range', u, v, x: e.clientX, y: e.clientY, b }; return; }
     if (m.kind === 'Brush') {   // the brush's size on the photo, in mask units where the finger is
       const e2 = eng.maskPoint(u + brush.size / 2, v), tip = { r: Math.hypot(e2[0] - q[0], e2[1] - q[1]), feather: brush.feather, flow: brush.flow, erase: brush.erase };
-      this.grab = { id: e.pointerId, kind: 'Brush', tip, q, began: false }; return;
+      this.grab = { id: e.pointerId, kind: 'Brush', tip, q, began: false, b }; moved(() => !!this.grab, false, 'edit', { what: 'brush' }); return;
     }
     if (m.kind === 'Linear') { const dx = a[2] - a[0], dy = a[3] - a[1], t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / Math.max(1e-9, dx * dx + dy * dy); hold = t < 0.25 ? 'a' : t > 0.75 ? 'b' : 'both'; }
     else { const x = (q[0] - a[0]) / a[2], y = (q[1] - a[1]) / a[3]; hold = Math.hypot(x, y) < 0.7 ? 'move' : Math.abs(x) > 2.4 * Math.abs(y) ? 'x' : Math.abs(y) > 2.4 * Math.abs(x) ? 'y' : 'xy'; }
-    this.grab = { id: e.pointerId, hold, q, a: [...a], kind: m.kind };
+    this.grab = { id: e.pointerId, hold, q, a: [...a], kind: m.kind, b }; moved(() => !!this.grab, false, 'edit', { what: 'gradient' });
   }
   move(e, sel) {
     const g = this.grab, eng = photo.eng; if (!g || !eng || e.pointerId !== g.id) return;
     if (zoom.pinching()) { this.grab = null; return; }
     if (g.kind === 'Range') { if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 10) this.grab = null; return; }
-    const b = e.currentTarget.getBoundingClientRect(), q = eng.maskPoint((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+    const b = g.b || e.currentTarget.getBoundingClientRect(), q = eng.maskPoint((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);   // (the box as the finger landed)
     if (g.kind === 'Brush') { if (!g.began) { g.began = true; mk.dab(sel, g.q, g.tip, true); } return mk.dab(sel, q, g.tip, false); }
     const dx = q[0] - g.q[0], dy = q[1] - g.q[1], a = [...g.a];
     if (g.kind === 'Linear') { if (g.hold !== 'b') { a[0] += dx; a[1] += dy; } if (g.hold !== 'a') { a[2] += dx; a[3] += dy; } }

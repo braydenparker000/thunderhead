@@ -135,7 +135,7 @@ export default class Component extends DCLogic {
     };
     const groups = Object.keys(rows), gi = groups.indexOf(S.group);
     const chips = rows[S.group].concat([{ name: 'Reset', entry: true, aria: 'Reset the crop', pick: reset }]);
-    const fullW = odd ? 5152 : 7728, fullH = odd ? 7728 : 5152;          // the sample: the X-E5's 40 MP frame
+    const fullW = odd ? 5151 : 7725, fullH = odd ? 7725 : 5151;          // the sample: the X-E5's 40 MP frame
     // the size it leaves: a photo's as its export will be (app/shown.js); the sample's of the X-E5's frame
     const out = real ? shown.outSize(geo) : app ? null : [Math.round((crop.w / boxW) * fullW), Math.round((crop.h / boxH) * fullH)];
     return {

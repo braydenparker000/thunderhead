@@ -8,7 +8,6 @@ import { ASTRA_BACKUP } from '../../shared/contract/astra.ts';
 import { FILE_LIMITS } from '../../shared/contract/files.ts';
 import { IMPORT_PART_BYTES } from '../../shared/contract/imports.ts';
 import { LIBRARY_LIMITS } from '../../shared/contract/library.ts';
-import { PHOTO_LIMITS } from '../../shared/contract/photos.ts';
 import { TASTE_LIMITS } from '../../shared/contract/taste.ts';
 import { WORKSHOP_LIMITS } from '../../shared/contract/workshop.ts';
 import { astraRoutes } from './areas/astra/routes';
@@ -38,9 +37,6 @@ import { notesRoutes } from './areas/music/notes-routes';
 import { musicRoutes } from './areas/music/routes';
 import { BIG_OPS, UPLOAD_LIMITS, uploadRoutes } from './areas/music/upload';
 import { opsRoutes } from './areas/ops/routes';
-import { driveRoutes } from './areas/photos/drive-routes';
-import { looksRoutes } from './areas/photos/looks-routes';
-import { photosRoutes } from './areas/photos/routes';
 import { podcastsRoutes } from './areas/podcasts/routes';
 import { podcastSyncRoutes } from './areas/podcasts/sync-routes';
 import { predictionsRoutes } from './areas/predictions/routes';
@@ -90,9 +86,6 @@ const scripture = bodyLimit({ maxSize: LIBRARY_LIMITS.text_bytes, onError: tooLa
 const chatFile = bodyLimit({ maxSize: FILE_LIMITS.bytes, onError: tooLarge });
 // A listening-history export (MUSIC.md §16.1), one upload.
 const historyFile = bodyLimit({ maxSize: TASTE_LIMITS.file_bytes, onError: tooLarge });
-// A photo's preview (PHOTOS.md §3.1), checked again in the route.
-const preview = bodyLimit({ maxSize: PHOTO_LIMITS.preview_bytes, onError: tooLarge });
-const PREVIEW = /^\/v1\/photos\/[^/]+\/preview$/;
 // One piece of a file for the workshop (streamed, its exact size checked in the route).
 const workshopPart = bodyLimit({ maxSize: WORKSHOP_LIMITS.part_bytes, onError: tooLarge });
 const WORKSHOP_PART = /^\/v1\/workshop\/[^/]+\/parts\/[^/]+$/;
@@ -125,15 +118,13 @@ const limitFor = (path: string) =>
                       ? pages
                       : path.startsWith('/v1/library/scripture')
                         ? scripture
-                        : PREVIEW.test(path)
-                          ? preview
-                          : WORKSHOP_PART.test(path)
-                            ? workshopPart
-                            : path === '/v1/astra/backup'
-                              ? astraCopy
-                              : path === '/v1/music/playlists'
-                                ? musicPlaylists
-                                : small;
+                        : WORKSHOP_PART.test(path)
+                          ? workshopPart
+                          : path === '/v1/astra/backup'
+                            ? astraCopy
+                            : path === '/v1/music/playlists'
+                              ? musicPlaylists
+                              : small;
 
 export const app = new Hono<AppEnv>()
   .use(async (c, next) => {
@@ -198,9 +189,6 @@ export const app = new Hono<AppEnv>()
   .route('/v1', libraryRoutes)
   .route('/v1', ingestRoutes)
   .route('/v1', scriptureRoutes)
-  .route('/v1', driveRoutes)
-  .route('/v1', looksRoutes)
-  .route('/v1', photosRoutes)
   .route('/v1', workshopRoutes)
   .route('/v1', issuesRoutes)
   .notFound(notFound)

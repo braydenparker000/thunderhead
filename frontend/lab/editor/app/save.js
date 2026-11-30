@@ -19,7 +19,7 @@ import { releaseViews } from './zoom.js';
 
 const base = { fmt: 'JPEG', space: 'sRGB', sharpen: 'Off', amt: 'Standard', ultra: false, mark: false, meta: 'All', gps: false, naming: 'Camera name' }, KEPT = 'th.editor.export.presets';
 /** The two files an export saves as the Export board first has them: the whole photo, and a small one for a screen. */
-export const START = [{ ...base, name: 'Full', on: true, size: 'Full', long: 7728, q: 95 }, { ...base, name: 'Small', on: true, size: '2048', long: 2048, q: 85, sharpen: 'Screen', mark: true }];
+export const START = [{ ...base, name: 'Full', on: true, size: 'Full', long: 7725, q: 95 }, { ...base, name: 'Small', on: true, size: '2048', long: 2048, q: 85, sharpen: 'Screen', mark: true }];
 /** The export's two files as the owner last set them on this phone (the Export board keeps them here), or as they start. */
 export function presets() {
   try { const p = JSON.parse(localStorage.getItem(KEPT) || 'null'); if (Array.isArray(p) && p.length === 2 && p.every((x) => x && typeof x.fmt === 'string' && x.long > 0 && x.q > 0)) return p.map((x, i) => ({ ...START[i], ...x, sharpen: x.sharpen === 'No sharpen' ? 'Off' : x.sharpen })); } catch { /* nothing kept */ }
@@ -57,11 +57,25 @@ const widePick = () => presets().some((x) => x.on && x.space === 'Display P3');
 const ultraPick = () => presets().some((x) => x.on && x.ultra);
 export function netWhy() { try { return prefOn('photos.neural', true) ? 'on' : 'off-setting'; } catch { return 'off-setting'; } }
 const netOn = () => netWhy() === 'on';
-/** What an export of the open photo is made from, as a short name (export-kept.js): the photo, its edit, its size, the
- * method, the editor's settings and the build. @param {boolean} best @param {boolean} [wide] @param {boolean} [ultra] */
-const keyNow = (best, wide = widePick(), ultra = ultraPick()) => { const p = photo.current(), big = photo.whole(); return keyOf({ id: p?.id, edit: photo.state(), size: [big?.width, big?.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }); };
+/** What a kept band holds, named at the front of every export's key: 2 since the engine reads a band back as 16-bit
+ * codes (full.js `halves`; before, half-float bits) from a decoder whose rows start elsewhere (fullWidth 7725). A
+ * band of another format is never read as one of this, even by a build whose commit (in the key) did not move, as a
+ * test server's or a reverted one's, and the prefix finds such bands to clear without knowing their key. */
+const BANDS = 'v2-';
+/** What an export of the open photo is made from, as a short name (export-kept.js): the format of its bands, the photo,
+ * its edit, its size, the method, the editor's settings and the build. @param {boolean} best @param {boolean} [wide] @param {boolean} [ultra] */
+const keyNow = async (best, wide = widePick(), ultra = ultraPick()) => { const p = photo.current(), big = photo.whole(); return BANDS + await keyOf({ bands: BANDS, id: p?.id, edit: photo.state(), size: [big?.width, big?.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }); };
+/** Kept bands of another format than `BANDS` removed (export-kept.js keeps them under `export/<key>/`): an older build's
+ * are no use to this one, and would otherwise sit there until the next export or three days had passed. */
+async function staleBands() {
+  try {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('export'), old = [];
+    for await (const name of /** @type {any} */ (root).keys()) if (!name.startsWith(BANDS)) old.push(name);
+    await Promise.all(old.map((name) => root.removeEntry(name, { recursive: true }).catch(() => {})));
+  } catch { /* no file system here, or nothing kept */ }
+}
 /** How much of the open photo's export is made already and kept (0 to 1): one that stopped carries on from there. */
-export async function madeAlready() { try { const big = photo.whole(); return big && netOn() && !photo.current()?.plain ? Math.min(1, (await rowsKept(await keyNow(true))) / big.height) : 0; } catch { return 0; } }
+export async function madeAlready() { try { await staleBands(); const big = photo.whole(); return big && netOn() && !photo.current()?.plain ? Math.min(1, (await rowsKept(await keyNow(true))) / big.height) : 0; } catch { return 0; } }
 /** What an export of the open photo says of how it was made, written into each file that carries metadata
  * (export-note.js): the way, the controls moved, the white balance, the look, the crop, masks, spots, the quality.
  * @param {'network' | 'classic' | 'faster'} way @param {number} q the board's quality */
@@ -87,7 +101,7 @@ export function cutOff() {
     // cut off while the network was making it (the phone may have taken the tab back for the work it is): the
     // timings say so. What it had made is kept (export-kept.js), and the next export of it carries on from there.
     if (m?.net) note('save', 0, { net: 1, fell: 2 });
-    sweep('', 3 * 864e5);   // bands an export left behind days ago
+    sweep('', 3 * 864e5); staleBands();   // bands an export left behind days ago, and any of another format
     return m && store.photos().some((p) => p.id === m.id) ? /** @type {{ id: string, name: string }} */ (m) : null;
   } catch { return null; }
 }
@@ -101,7 +115,7 @@ export const cancelled = (err) => err?.name === 'AbortError';
  * @param {Preset[]} presets @param {(done: number) => void} progress @param {{ signal?: AbortSignal, worker?: boolean }} [how] */
 export async function save(presets, progress, how = {}) {
   const p = photo.current(), big = photo.whole();
-  if (!p || !big) throw new Error('The full-size photo is still loading. Try again in a moment.');
+  if (!p || !big) throw new Error(photo.lost() ? photo.LOST : 'The full-size photo is still loading. Try again in a moment.');   // (lost: it will not come, so waiting is no use)
   const began = performance.now(), exporting = begin('export'), clock = /** @type {Record<string, any>} */ ({}), head = await store.jpegHead(p.id), saved = /** @type {{ file: string, width: number, height: number, bytes: number, blob: Blob }[]} */ ([]);
   const best = netOn(), lock = await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);   // the screen kept awake: a phone that sleeps takes the tab back
   try { localStorage.setItem(MARK, JSON.stringify({ id: p.id, name: p.name, net: best })); } catch { /* a private window */ }
@@ -158,7 +172,7 @@ export async function saveMany(ids, step, signal) {
       try {
         signal?.throwIfAborted();
         await photo.open(id);
-        for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
+        for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
         signal?.throwIfAborted();
         const p = photo.current();
         if (p?.id !== id || !photo.whole()) throw new Error('not opened');

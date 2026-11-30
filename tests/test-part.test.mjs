@@ -63,8 +63,8 @@ test('a CI part prints its files\' times in a line --paste writes back into the 
 
 test('the files that draw on the software GPU are known, and a part has time for its own one after another', () => {
   // they run after a part's other files, one at a time (a test beside one waited past its own limits, twice in CI)
-  assert.deepEqual(['tests/lab-editor-net-browser.test.mjs', 'tests/lab-engine-pictures-browser.test.mjs', 'tests/lab-compare-browser.test.mjs', 'tests/photos-export-browser.test.mjs', 'tests/lab-editor-recipes.test.mjs', 'tests/photos-browser.test.mjs', 'mind/tests/th.test.mjs'].map(heavy),
-    [true, true, true, true, false, false, false]);
+  assert.deepEqual(['tests/lab-editor-net-browser.test.mjs', 'tests/lab-engine-pictures-browser.test.mjs', 'tests/lab-compare-browser.test.mjs', 'tests/lab-editor-recipes.test.mjs', 'tests/home-browser.test.mjs', 'mind/tests/th.test.mjs'].map(heavy),
+    [true, true, true, false, false, false]);
   const files = testFiles(), of = new Map(weights(files).map((w) => [w.file, w.weight]));
   assert.ok(files.filter(heavy).length >= 15, 'the editor\'s browser tests are among the test files');
   assert.match(readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8'), /\n    timeout-minutes: 20\n/, 'the job\'s limit this is reckoned against');

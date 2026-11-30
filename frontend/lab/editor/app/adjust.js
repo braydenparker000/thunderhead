@@ -10,9 +10,11 @@ import { curveRows, gradeRows, lumaRow, mixerRows } from '../../engine/grade.js'
  * @param {Record<string, number>} v @param {import('../../engine/grade.js').Curves | null} curve */
 export function dials(v, curve) {
   const h = (/** @type {string} */ k) => v[k] / 100;
+  if (curve !== bent.of) bent = { of: curve, rows: curveRows(curve), luma: lumaRow(curve) };   // (a curve is never changed in place: made once for each)
   return { amount: (v.Amount ?? 100) / 100, highlights: h('Highlights'), shadows: h('Shadows'), whites: h('Whites'), blacks: h('Blacks'), saturation: h('Saturation'), vibrance: h('Vibrance'), texture: h('Texture'), clarity: h('Clarity'), dehaze: h('Dehaze'),
-    sharpen: v.Sharpening / 40, radius: v.Radius, detail: h('Detail'), noise: h('Noise'), colorNoise: h('Color noise'), vignette: h('Vignette'), grain: h('Grain'), grainSize: 2 ** (((v['Grain size'] ?? 25) - 25) / 30), chrome: (v.Chrome || 0) / 100, chromeBlue: (v['Chrome Blue'] || 0) / 100, cube: v.Cube / 100, defringe: v.Defringe / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: curveRows(curve), luma: lumaRow(curve) };
+    sharpen: v.Sharpening / 40, radius: v.Radius, detail: h('Detail'), noise: h('Noise'), colorNoise: h('Color noise'), vignette: h('Vignette'), grain: h('Grain'), grainSize: 2 ** (((v['Grain size'] ?? 25) - 25) / 30), chrome: (v.Chrome || 0) / 100, chromeBlue: (v['Chrome Blue'] || 0) / 100, cube: v.Cube / 100, defringe: v.Defringe / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: bent.rows, luma: bent.luma };
 }
+let bent = /** @type {{ of: unknown, rows: Float32Array | null, luma: Float32Array | null }} */ ({ of: undefined, rows: null, luma: null });
 
 /** The controls that don't run −100..100: lowest, highest, step. The dial's whole window (−5..5) spans them. */
 const SPAN = /** @type {Record<string, number[]>} */ ({ Sharpening: [0, 150, 1], Radius: [0.5, 3, 0.1], Detail: [0, 100, 1], Noise: [0, 100, 1], 'Color noise': [0, 100, 1], Grain: [0, 100, 1], 'Grain size': [0, 100, 1], Chrome: [0, 100, 1], 'Chrome Blue': [0, 100, 1], Blending: [0, 100, 1], Defringe: [0, 100, 1], Amount: [0, 150, 1], Cube: [0, 150, 1] });

@@ -2,7 +2,7 @@
 // A small runtime for the editor's design boards (docs/design/EDITOR.md, docs/design/editor/boards/):
 // the boards' markup lives in <template data-dc="Name"> on the page and their logic in boards/Name.js,
 // so the lab plays them exactly as designed under the site's CSP (no inline scripts, no eval). It knows
-// the canvas's small template language: {{path}} in text and attributes, on<Event>="{{fn}}", <sc-for
+// the canvas's small template language: {{path}} in text and attributes, on-<event>="{{fn}}" (or on<Event>), <sc-for
 // list as>, <sc-if value>, <dc-import name ...props>. Each render builds a light tree and patches the
 // DOM in place, so elements keep their identity (pointer capture survives a drag), each matched to the template node it
 // was made from, whatever comes and goes beside it. An element marked
@@ -18,6 +18,12 @@ export class DCLogic {
     this.state = { ...this.state, ...patch };
     if (this._keep) kept[this._keep[0]] = Object.fromEntries(this._keep[1].map((k) => [k, this.state[k]]));
     if (this._host && !this._queued) { this._queued = true; queueMicrotask(() => { this._queued = false; performance.mark('th:board'); this._host.render(); }); }
+  }
+  /** As setState, but drawn when the display's next frame comes: a control under a finger draws once a frame, however
+   * many moves the finger made in it (app/pace.js). */
+  setStateFrame(patch) {
+    this.state = { ...this.state, ...patch };
+    if (this._host && !this._framed) this._framed = requestAnimationFrame(() => { this._framed = 0; if (!this._queued) { performance.mark('th:board'); this._host.render(); } });
   }
 }
 
@@ -48,14 +54,14 @@ function build(nodes, scope, out = []) {
     if (tag === 'sc-if') { if (value(n.getAttribute('value'), scope)) build(n.childNodes, scope, out); continue; }
     if (tag === 'dc-import') {
       const props = {};
-      for (const a of n.attributes) if (a.name !== 'name' && !a.name.startsWith('hint-')) props[a.name] = value(a.value, scope);
+      for (const a of n.attributes) if (a.name !== 'name' && !a.name.startsWith('hint-')) props[a.name.replace(/^on-/, 'on')] = value(a.value, scope);   // (on-reset: a prop named as one of the page's own handlers)
       out.push({ key: n, comp: n.getAttribute('name'), props });
       continue;
     }
     const attrs = {}, on = {};
     for (const a of n.attributes) {
       if (a.name.startsWith('hint-')) continue;
-      if (/^on[a-z]+$/.test(a.name)) { on[a.name.slice(2)] = value(a.value, scope); continue; }
+      if (/^on-?[a-z]+$/.test(a.name)) { on[a.name.replace(/^on-?/, '')] = value(a.value, scope); continue; }   // on-click: what the page's own on* would be (those are inline handlers to the browser, refused under the site's CSP even in a template)
       const v = value(a.value, scope);
       if (v === false || v == null) continue;
       attrs[a.name] = String(v);

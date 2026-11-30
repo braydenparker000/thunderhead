@@ -33,7 +33,7 @@ export default class Component extends DCLogic {
     const S = this.state, set = (o) => this.setState(o);
     // a photo's own size and name; what its export can't do yet is off, whatever the preset says
     const seen = shown.face(), real = seen.real ? photo.current() : null, app = shown.app;
-    const [fw, fh] = (real && shown.outSize()) || (real ? photo.shape() : [7728, 5152]), full = Math.max(fw, fh), stem0 = real ? real.name.replace(/\.\w+$/, '') : app ? '' : 'DSCF0412';
+    const [fw, fh] = (real && shown.outSize()) || (real ? photo.shape() : [7725, 5151]), full = Math.max(fw, fh), stem0 = real ? real.name.replace(/\.\w+$/, '') : app ? '' : 'DSCF0412';
     const P = real ? S.presets.map((x) => ({ ...x, long: x.size === 'Full' ? full : Math.min(full, x.long), space: x.space === 'Display P3' ? 'Display P3' : 'sRGB', mark: false, naming: x.naming === 'Shoot + number' ? 'Camera name' : x.naming })) : S.presets, p = P[S.sel];
     const keepP = (list) => { if (document.body.dataset.board === 'App') keepPresets(list); set({ presets: list, done: false }); };
     const setP = (patch) => keepP(S.presets.map((x, i) => (i === S.sel ? { ...x, ...patch } : x)));

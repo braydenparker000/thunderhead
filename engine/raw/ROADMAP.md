@@ -216,11 +216,12 @@ generative fill of Adobe's quality, or anything that needs more than the phone's
 ## The owner's answers (2026-11-11): go, with no stops
 
 1. Backups go to the owner's Google Drive, **but nothing may depend on it**: the editor works whole without Drive.
+   (Built 2026-11-11; taken out with the old Photos app on 2026-11-30: photos and edits are on the phone only.)
 2. Models may be downloaded to the phone once.
 3. Training uses only free computing (this session's CPU), and only if the result can actually be good: if it
    cannot, say so and do not sink time into it.
 4. The Thunderhead may look at the photos.
-5. The old editor may be retired when stage 5 is done.
+5. The old editor may be retired when stage 5 is done. (**Done 2026-11-30**: the editor is Photos; STATUS.md "one editor".)
 6. Lightroom or Capture One exports and a high-ISO RAF come when they come: nothing waits on them but stage 4.
 
 ## Stage 0: agreed already
@@ -236,7 +237,7 @@ generative fill of Adobe's quality, or anything that needs more than the phone's
   first run for real numbers.
 - **Pictures checked in CI** (28, M): **built 2026-11-11** with it (`tests/lab-engine-pictures-browser.test.mjs`):
   a change that moves a picture by more than a rounding step fails until the reference is made again on purpose.
-- **Backup** (29, M): **built 2026-11-11.** The Library's Import sheet has "Back up to Drive": originals not yet
+- **Backup** (29, M): **built 2026-11-11, taken out 2026-11-30** with the old Photos app whose page it ran on. The Library's Import sheet has "Back up to Drive": originals not yet
   there go through Photos' own import, each edit (with rating and flag) as one small file, and Photos' Edit
   brings both back on a phone that has nothing kept. It runs on Photos' page, the one page allowed to reach
   Drive; the editor's page still reaches nothing outside the site. Nothing depends on it: signed out, the row
@@ -352,7 +353,8 @@ New: **a starting point for each camera and lens**, so a new body or lens gets i
   - The colour table is read between its points, which blurs the hard edge of what a screen can show: a deep
     blue inside that edge came out 28 levels off. For a picture the table now holds only what the edit adds and
     each pixel works the rest out exactly. Measured for RAFs next and mended for every photo (stage 3).
-- The Drive library moves over (M). **Begun 2026-11-11:** Photos' Edit hands a JPEG to the new editor as it does a
+- The Drive library moves over (M). **Not done: dropped 2026-11-30** with the old Photos app (its originals stay in the owner's
+  Drive; nothing stored was deleted). **Begun 2026-11-11:** Photos' Edit hands a JPEG to the new editor as it does a
   RAF (`apps/photos/to-editor.js`), unless the JPEG already has an edit in the editor before: that one keeps
   its edit there. Left before the old editor can go: the shelf itself (browsing Drive's photos from the new
   Library), an edit made here reaching the Worker's shelf preview, HEIC and DNG, and the old edits brought over.
@@ -422,7 +424,7 @@ New: **a starting point for each camera and lens**, so a new body or lens gets i
   aperture) is left out, and so is one that has moved by more than half a sensel against it, read from the two
   editing copies (noise does not disturb the reading: 0.02 of a pixel at the worst tried). Up to 64 frames, one
   in memory at a time. Left: frames shot by hand (they must be laid on each other first, which means making their
-  colours before averaging), and a stack's own file in the backup (its frames are backed up).
+  colours before averaging), and a stack's own file in the backup (its frames are backed up; the backup itself was taken out on 2026-11-30).
 
 ## Stage 9: output and finish
 

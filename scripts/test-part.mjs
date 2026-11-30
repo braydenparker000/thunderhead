@@ -75,10 +75,10 @@ export function deal(files, n) {
  * core busy for minutes, and a test beside one has waited past its own limits (a page's 15 s wait, twice in CI).
  * A part runs these after its other files, one at a time. @param {string} file */
 export const heavy = (file) => /^tests\/lab-.*-browser\.test\.mjs$/.test(file) || SOFTWARE_GPU.includes(file);
-/** Browser tests outside the labs that draw on the software GPU too: Photos' export renders on WebGPU over SwiftShader
- * (about 250 s by the table, the heaviest quick file; slow since 2026-11-21). tests/lightcraft-lab.test.mjs (WebGL, about
- * 130 s) stays quick: with it the slow files no longer fit a part's seven minutes (the test of `heavy` below). */
-export const SOFTWARE_GPU = ['tests/photos-export-browser.test.mjs'];
+/** Browser tests outside the labs that draw on the software GPU too: none since the old Photos app's export left
+ * (2026-11-30). tests/lightcraft-lab.test.mjs (WebGL, about 130 s) stays quick: with it the slow files no longer fit a
+ * part's seven minutes (the test of `heavy` below). @type {string[]} */
+export const SOFTWARE_GPU = [];
 /** The files of a kind: `quick` all but the heavy ones, `slow` the heavy ones, anything else all. @param {string[]} files @param {string} [kind] */
 export const only = (files, kind) => (kind === 'quick' ? files.filter((f) => !heavy(f)) : kind === 'slow' ? files.filter(heavy) : files);
 

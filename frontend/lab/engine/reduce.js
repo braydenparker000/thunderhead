@@ -7,20 +7,19 @@ import { reseed, writer } from './files.js';
 
 const decode = (/** @type {number} */ s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 const encode = (/** @type {number} */ v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-// A half float's bits to its value held to 0..1: as 16 bits (SAME), and as light (LIGHT). ENC turns light back
-// into 16 bits of sRGB, looked up by its square root, which spreads the dark end out.
-const SAME = new Uint16Array(65536), LIGHT = new Float32Array(65536), ENC = new Uint16Array(65536);
-for (let i = 0; i < 65536; i++) {
-  const e = (i >> 10) & 31, m = i & 1023, x = i & 32768 ? 0 : e === 0 ? m * 2 ** -24 : e === 31 ? (m ? 0 : 1) : Math.min(1, (1 + m / 1024) * 2 ** (e - 15));
-  SAME[i] = Math.round(x * 65535); LIGHT[i] = decode(x); ENC[i] = Math.round(encode((i / 65535) ** 2) * 65535);
-}
+// What comes from the GPU is 16 bits of sRGB a colour already (full.js `halves`: from 32-bit floats, so a 16-bit file
+// is good to 16 bits; until 2026-11 they came as half floats, eleven bits above a half). LIGHT is each as light. ENC
+// turns light back into 16 bits of sRGB, looked up by its square root, which spreads the dark end out (a value comes
+// back within a level of where it was, every one of the 65536 tried).
+const LIGHT = new Float32Array(65536), ENC = new Uint16Array(65536);
+for (let i = 0; i < 65536; i++) { LIGHT[i] = decode(i / 65535); ENC[i] = Math.round(encode((i / 65535) ** 2) * 65535); }
 
-/** Takes bands of sw-wide half-float pixels and gives the writer the photo at ow × oh.
+/** Takes bands of sw-wide pixels (16 bits of sRGB, four a pixel) and gives the writer the photo at ow × oh.
  * @param {number} sw @param {number} sh @param {number} ow @param {number} oh @param {import('./files.js').Writer} out */
 function reducer(sw, sh, ow, oh, out) {
   if (sw === ow && sh === oh) return async (/** @type {Uint16Array} */ half, /** @type {number} */ n) => {
     const px = new Uint16Array(n * sw * 3);
-    for (let i = 0, o = 0; o < px.length; i += 4, o += 3) { px[o] = SAME[half[i]]; px[o + 1] = SAME[half[i + 1]]; px[o + 2] = SAME[half[i + 2]]; }
+    for (let i = 0, o = 0; o < px.length; i += 4, o += 3) { px[o] = half[i]; px[o + 1] = half[i + 1]; px[o + 2] = half[i + 2]; }
     await out.rows(px, n);
   };
   // Lanczos-3 in linear light, rows then columns (AUDIT.md 1.4: an area average kept 78 % of the contrast just under the
@@ -130,7 +129,7 @@ export const OUTPUT = /** @type {Record<string, Record<string, number>>} */ ({ S
 /** A file an export makes: its size, output sharpening's strength (0 for none), and its writer, or what the writer
  * is to be (files.js `Spec`), which is what crosses to the export's thread.
  * @typedef {{ ow: number, oh: number, sharpen: number, file: import('./files.js').Writer | import('./files.js').Spec }} Out */
-/** Everything after the GPU for every file of one export: `push` takes the next band of sw-wide half-float pixels,
+/** Everything after the GPU for every file of one export: `push` takes the next band of sw-wide pixels (16 bits of sRGB, four a pixel),
  * n rows of it, and `done` gives the files. @param {number} sw @param {number} sh @param {Out[]} list
  * @param {import('./files.js').Band | null} band the JPEG encoder */
 export function sink(sw, sh, list, band) {

@@ -44,7 +44,6 @@ comes first, and that a heavy feature may take up to about ten seconds on the ph
 | A start for each camera and lens: the open photo's look kept as where new photos from that camera and lens begin (not Exposure, white balance or Noise) | `app/starts.js`, `tests/lab-editor-match-browser.test.mjs` |
 | Stacking for noise: RAFs of one scene from a tripod averaged as sensor data into a new raw photo (noise ÷ √frames); frames that moved or were shot otherwise are left out | `engine/stack.js`, `app/stack.js`, `app/decoder.js`, `tests/lab-engine-stack.test.mjs`, `tests/lab-editor-stack-browser.test.mjs` |
 | With no signal: the editor, its engine and the decoder are kept by the service worker once opened with a signal, and open without one | `frontend/sw.js` `keepEditor`, `/lab/offline.json` (`scripts/stage.mjs`), `editor/boot.js`, `tests/lab-editor-offline-browser.test.mjs` |
-| Backup to the owner's Drive, asked for with a tap in the Library's Import sheet and run on Photos' page: originals through Photos' own import, each edit as one small file, both brought back by Photos' Edit on a bare phone. Nothing depends on it | `editor/app/backup.js`, `apps/photos/backup-screen.js`, `apps/photos/to-editor.js`, `tests/lab-editor-backup-browser.test.mjs` |
 | Export: Full or smaller, JPEG (bands joined by restart markers), PNG, 16-bit TIFF, Exif carried, output sharpening for Screen or Print | `export.js`, `files.js`, `exif.js`, `editor/app/save.js` |
 
 ## The plan, in order (agreed with the owner 2026-11-10)
@@ -61,9 +60,10 @@ Steps are grouped by the engine machinery they share, so each is built once.
 | 6 | Mask layers in sensor coordinates, per-mask adjustments | Brush, linear, radial, colour range, brightness range | After 2 |
 | 7 | A retouch pass on the sensor data; the brush from 6 | Heal, clone, remove | After 6 |
 | 8 | A calibration fit | Sliders that answer like Lightroom's; then `.xmp` presets and the camera's recipe settings | Reference exports from the owner |
-| 9 | The owner's decisions | Subject and sky detection, Auto white balance, profiles on their Worker, backups, replacing the old editor | The owner |
+| 9 | The owner's decisions | Subject and sky detection, profiles on their Worker (Auto white balance is live; the old editor was replaced and the Drive backup taken out on 2026-11-30) | The owner |
 
-Left out unless asked for: `.lrtemplate` and preset packs, recipe text, camera import over USB, watermark, Display P3.
+Left out unless asked for: `.lrtemplate` and preset packs, recipe text, camera import over USB, watermark. (Display P3,
+once on this list, came on 2026-11-14: see "Display P3 files" below.)
 
 ## Steps 1 to 7 are done. What is left waits on the owner (8, 9) or was left out along the way
 
@@ -1150,7 +1150,7 @@ After the Quality dial was found to give less than it said, every control of the
 the code that acts on it. Found and mended: a Display P3 file's Exif still said sRGB (the camera's own word for
 its JPEG, and its interoperability directory's R98): it now says 65535, Exif's "see the profile", and the
 directory is left out (`exif.js` `carry`). As they say: Size (the long edge, no larger than the photo), Format
-(JPEG 8 bits dithered, PNG 8 bits dithered, TIFF 16 bits uncompressed), Color space, Output sharpening and its
+(JPEG 8 bits dithered, PNG 8 bits dithered, TIFF 16 bits, Deflate with a horizontal predictor), Color space, Output sharpening and its
 amount, Metadata (All; Copyright only: the artist and copyright lines; None), Location (off: the GPS directory is
 not carried), File name. Watermark says LATER and does nothing. Two things a number does not say, left as they
 are and written here: below Quality 90 a JPEG's colour is kept at half resolution (the usual way to make a small
@@ -1193,6 +1193,69 @@ one that fits this import as it is: `peva3/EmulsionPresets` on GitHub (MIT by it
 looks as one 440 KB zip in its releases; its notes cite outside recipes and do not say how they were adapted).
 The HaldCLUT film collections (RawTherapee's, G'MIC's) are pictures, not `.cube` files, and are not read here.
 
+## 2026-11-30: one editor
+
+What this branch changed, by part. The quality pass on top of it is described separately.
+
+- **Photos is the editor.** The old Photos app (`frontend/apps/photos/`, its shelf, editor and RAW engine, From Drive
+  import, Recently deleted) and the Worker's photos routes are gone; nothing stored was deleted (PHOTOS.md §2). Its
+  `.xmp` preset reader lives on in the editor as `editor/app/xmp-read.js` (tests/lab-editor-xmp-read.test.mjs).
+  The editor's Drive backup (`app/backup.js`, run on Photos' page) went with it: photos and edits are on the phone only.
+- **Engine fixes.** Each engine has its own colour table, and thumbnails a table of their own (the 33-point draft), so
+  a look's tile no longer re-makes the table the shown frame reads (`gpu.js` `tLut`); small thumbnails are no longer
+  black; the histogram reads with sharpening on; masks are made at the picture's size whatever the frame's; an
+  off-screen frame is labelled sRGB; noise reduction follows DR200/DR400; an unedited JPEG exports as itself again.
+- **The decoder.** `editor/app/decoder.js`: one shared thread with a queue (an open passed over by a newer one hears
+  `superseded`), a watchdog (a thread silent for a minute while it has work is let go and its requests told), and the
+  thread let go two seconds after its work, or 30 s after the page is hidden, so the WebAssembly's high-water mark is
+  not held for the page's life. The crate hands its copy over instead of cloning it (AUDIT.md 2.2, fixed). A screen
+  locked while a photo opens no longer loses its tile or edit, and a photo that failed opens again.
+- **Cells on the pattern.** The 3 × 3 cells now sit on the X-Trans pattern's centre (`engine/raw/src/cells.rs`), so the
+  copy's colours are centred and the full-size demosaic reads the same phase: the copy is **2575 × 1717** for the X-E5,
+  the sensor **7725** wide (it was 2576 and 7728). A copy kept the old way is never taken (`copy-kept.js` `V = 2`).
+- **Pinned builds.** `engine/raw/rust-toolchain.toml` (stable 1.97.0) and the nightly named in
+  `scripts/engine-raw-build.mjs` (for the threads build), exact crate versions in `Cargo.toml` and `Cargo.lock`,
+  wasm-bindgen-cli 0.2.129 and wasm-opt 0.133.0. Rebuild with `node scripts/engine-raw-build.mjs`; it records every
+  output's and input's hash in `engine/raw/build.json`, which `tests/lab-engine-raw-build.test.mjs` checks in CI (no
+  Rust in CI: the wasm is committed). The licences ship beside the wasm (`frontend/lab/engine/NOTICES.txt`, `licenses/`).
+- **Starfish.** Its passes go to the GPU in submissions of about 12 ms, whole Winograd strips fused together, so the
+  page draws while a view is made and a finger stops it at once (`net-pace.js`); while a finger is down or the dial runs
+  on, it lets a frame through after every submission without being told (`engine/busy.js`, said by `editor/app/pace.js`).
+  Past the sensor's edge it reads the sensor mirrored on the pattern, with no seam; one set of symmetric views (as is,
+  the two flips, half a turn) serves every window, square or not; a compile that failed is tried again; an export is
+  finished on the GPU.
+- **Drafts while dragging.** While a finger is down (or the tone dial runs on) the photo is drawn at most once a display
+  frame as a draft: the 33-point colour table, the quick optics, no fitted sharpening, never waiting on the GPU
+  (`app/pace.js`, `session.js` `draw`). The history's step, the save, the Library tile and the look tiles wait; as the
+  finger lifts, the frame is drawn whole once and the waiting work goes on while the page is idle. The root carries
+  `data-drafting` meanwhile, and nothing over the photo uses a backdrop blur then (`editor.css`).
+- **Reopened at once.** Beside the kept copy, what the decoder said of the photo is kept (`copy/<id>.m2`), so a photo
+  opened again is developed from the copy before its RAF is read; the decoder is asked only for the sensor's pixels,
+  which 100 % and export wait on (`copy-kept.js` `loadKept`, `session.js` `open`; the open's timing says `fromCopy: 1`;
+  tests/lab-editor-reopen-raf-browser.test.mjs on the real sample).
+- **Exports.** A deep (export) view is made in 32-bit floats and handed over as 16-bit codes, so a 16-bit TIFF or PNG
+  holds 16 bits (`full.js` `halves`, `reduce.js`; a ramp keeps all 65,536 levels where it kept 1,025 above a half). An
+  export follows the exact maths, not the 65-point table (flag 64; mean ΔE 0.30 against the exact frame, 1.34 through
+  the table), so a file can differ from the 100 % view by the table's error. Every file carries its profile, sRGB's
+  included (`files.js`). Bands kept for a cut-off export are named `v2-`; older ones are deleted (`save.js`).
+- **Highlights on the mosaic.** Clipped sites are rebuilt before the demosaic (`oppose.js`, after darktable's "inpaint
+  opposed", GPL 3). On the two samples it moves values by 3/255 at most: no magenta edge was reproduced, so its worth
+  is still to be shown on a photo that has one. Starfish reads the sites without it.
+- **Coarser colour noise** (`denoise-coarse.js`): three chroma-only steps at half size. **Off** (`run(..., coarse =
+  false)`): on made-up noise it gained nothing measurable; it wants a real high-ISO photo to tune against.
+- **100 % from tiles.** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
+  (`tile-cache.js`; 16/32/96 MB by the phone's memory, least recently used first): a pan makes only the tiles it has
+  not met, and a tone or colour edit makes none and runs the frame pass alone. Bit-identical to a view with no cache;
+  exports keep their own path. The first view makes about 13 % more pixels (whole tiles). No tiles are made ahead of a pan.
+- **Masks.** A brush mask is 2048 on its long side (1024 before; saved strokes fit). A mask's Temp and Tint now move
+  the camera's own channels as the photo's white balance does (`local.js` `wbStops`, from the photo's profile and white
+  in `gpu.js`): against the same move of the whole photo, mean ΔE 0.2 to 1.0 where it was 1.9 to 8.2. **Masks saved
+  with Temp or Tint look different than before** (mean ΔE 3.9 at Temp 50, 7.4 at 100).
+- **Checked and left.** The lens distortion knots are read the right way round: against the camera's own JPEG the
+  leftover at the corners is 0.07 px, 3.1 px the other way (X-E5). The demosaic's block index in `fix` was one off and
+  is corrected (27 of 691,200 values move at base ISO, 4/65535 at most). Demosaic memory is 8 % down, not the 30 %
+  hoped for: half-float bends changed choices. Not done: HDR output, a swipe to the next photo, content-adaptive TTA.
+
 ## How to work here
 
 - The owner wants it lean: one PR per step (two only if half a step is usable alone), lab checks only, no
@@ -1229,17 +1292,18 @@ Left out on purpose or not reached, none of it blocking:
 - Upright (Crop reads LATER) and Fuji's 1.25× crop modes.
 - Noise for a mask; detection masks (Subject, Sky, Background, People, Object).
 - Search on the Looks board (and in the Weekly Fuji recipes); `.lrtemplate` and `.zip` looks; the recipes' strengths measured against the camera's JPEGs.
-- Watermark and Display P3 on export; camera import over USB; renaming or moving a photo.
+- Watermark on export; camera import over USB; renaming or moving a photo.
 - Retouch spots that build on each other; a true content-aware Remove.
 
 Step 8 (sliders that answer like Lightroom's, then `.xmp` presets and recipes) needs the owner's reference
-exports from Lightroom. Step 9 is the owner's decisions: detection models, Auto white balance, profiles on their
-Worker, backups, replacing the old editor.
+exports from Lightroom. Step 9 is the owner's decisions: detection models and profiles on their Worker. (Auto white
+balance is live; the editor replaced the old one and the Drive backup was taken out on 2026-11-30.)
 
 ## Waiting on the owner
 
-Everything since step 1 was checked in headless Chrome on a software GPU, never on the phone. What only the owner
-can tell:
+Everything since step 1 was checked in headless Chrome on a software GPU first. Since 2026-11-13 the phones' own
+reports have been read too (the A15's and the A35's timings and logs: HANDOFF.md, AUDIT.md "What the phones' own logs
+say"), but those say what was slow or lost, not how it looks or feels. What only the owner can tell:
 
 - **Speed and memory on the A15.** How long a photo takes to open (the frame's shader has grown with every step:
   on the software GPU the first frame came within about 12 s at step 5 and takes about 18 s now; a real GPU may

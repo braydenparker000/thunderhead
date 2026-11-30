@@ -77,7 +77,7 @@ test('an export keeps the screen awake, and each file with metadata says how it 
   await context.close();
 });
 
-test('Color space on the Export board: Display P3 files carry its profile, sRGB files none, and one choice holds for all of an export\'s files', opts, async () => {
+test('Color space on the Export board: Display P3 files carry its profile, sRGB files carry sRGB\'s profile, and one choice holds for all of an export\'s files', opts, async () => {
   // app/save.js, engine/icc.js, engine/files.js. (That the P3 file's colours are right is the engine's test: tests/lab-engine-pictures-browser.test.mjs.)
   const { context, page, errors } = await opened(1200, 800);
   const r = await page.evaluate(async () => {
@@ -90,7 +90,7 @@ test('Color space on the Export board: Display P3 files carry its profile, sRGB 
   });
   // [a JPEG's ICC segment, a PNG's iCCP chunk, the profile's own header, a PNG's sRGB chunk]
   assert.deepEqual(r.wide, [[true, false, true, false], [false, true, true, false], [false, false, true, false]], 'JPEG, PNG and TIFF each carry the Display P3 profile, in its own place');
-  assert.deepEqual(r.plain, [[false, false, false, false], [false, false, false, true], [false, false, false, false]], 'an sRGB export carries none (a PNG says sRGB, as before)');
+  assert.deepEqual(r.plain, [[true, false, true, false], [false, true, true, true], [false, false, true, false]], 'an sRGB export carries sRGB\'s profile, in the same places (a PNG names it in its iCCP chunk, which stands in for the sRGB chunk)');
   // on the board, the row changes every file of the export together and is kept
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Export' })));
   await page.locator('#stage [role=option]', { hasText: /^\s*format\s*$/i }).first().dispatchEvent('click');   // the panel's barrel rolled to Format (an option chosen, as a screen reader does): the kinds of file, Quality, Color space
@@ -148,11 +148,22 @@ test('an export that stops keeps what it made: the board says how much, and Save
   const r = await page.evaluate(async () => {
     const save = await import('/lab/editor/app/save.js'), photo = await import('/lab/editor/app/session.js');
     photo.current().plain = false; photo.changed();
+    // bands an older build kept for this very export, under the key it named them by (no format in it): half-float
+    // bits, not the 16-bit codes read back now, so they are neither counted nor read, and they are cleared
+    const { keyOf } = await import('/lab/editor/app/export-kept.js'), { CONFIG } = await import('/config.js'), big = photo.whole();
+    const oldKey = await keyOf({ id: photo.current()?.id, edit: photo.state(), size: [big?.width, big?.height], best: true, wide: false, ultra: false, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit });
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('export', { create: true }), rows = Math.ceil(big.height / 4);
+    const w = await (await (await root.getDirectoryHandle(oldKey, { create: true })).getFileHandle(`0-${rows}-${big.width}`, { create: true })).createWritable();
+    await w.write(new Uint16Array(rows * big.width * 4).fill(0x3c00)); await w.close();
+    const names = async () => { const out = []; for await (const n of root.keys()) out.push(n); return out; };
+    const old = { made: await save.madeAlready(), left: await names() };
     const stop = new AbortController(), steps = [];
     const said = await save.save([{ long: 99999, gps: false, fmt: 'JPEG', q: 90, meta: 'None', file: 'a.jpg' }], (d) => { steps.push(d); if (d > 0) stop.abort(new Error('the GPU gave up')); }, { signal: stop.signal })
       .then(() => 'saved', (err) => String(err?.message || err));
-    return { said, steps: steps.length, made: await save.madeAlready() };
+    return { said, steps: steps.length, made: await save.madeAlready(), old, oldKey, now: await names() };
   });
+  assert.deepEqual(r.old, { made: 0, left: [] }, 'a keep made by an older build is not counted, and is cleared');
+  assert.ok(r.now.length === 1 && r.now[0].startsWith('v2-') && !r.now.includes(r.oldKey), `this export's bands, under a key that names their format (${r.now})`);
   assert.match(r.said, /^The export stopped \(the GPU gave up\)\. What was made is kept: Save carries on from there\.$/);
   assert.ok(r.steps >= 1 && r.made > 0.2 && r.made < 0.6, `the first band of four is kept (${r.made})`);
   // the board says so before saving, and counts only the rest in its estimate (the whole is about 2 min by the network)

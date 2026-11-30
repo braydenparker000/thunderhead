@@ -4,14 +4,14 @@
 // of the edit for its Library tile and one the screen's size to show while it opens again (kept-view.js); the photo's record and its edit live in IndexedDB. Nothing leaves the phone. Persistent storage is asked for so Chrome
 // keeps all of it when space runs low.
 import { shot } from '../../engine/exif.js';
-import { copyName } from './copy-kept.js';
+import { copyName, metaName } from './copy-kept.js';
 
 const DB = 'th-editor';
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
- *   editFile?: string, backed?: string, kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
+ *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
  *   Exif says, else the file's time; `stamp`: the file's own time (an import knows a file it has by it); `shot`: what the camera wrote of the shot (engine/exif.js);
- *   `kind`: what the original is when it is not a RAF (a JPEG; frames stacked into one, app/stack.js); `source`: where it came from or is backed up to (`photos:<id>`, the owner's library in Drive);
- *   `editFile`: its edit's backup in Drive; `backed`: a mark of the edit as last backed up (app/backup.js); `deleted`: when it was deleted, while it can
+ *   `kind`: what the original is when it is not a RAF (a JPEG; frames stacked into one, app/stack.js); `source`: where a photo handed over by the old Photos app came from (only photos already on a phone have one);
+ *   `deleted`: when it was deleted, while it can
  *   still be brought back (`remove`); `view`: the mark of the edit its kept picture was made from (`saveView`) */
 /** @typedef {Record<string, number | string>} Edit */
 
@@ -22,16 +22,22 @@ const open = () => (dbP ||= new Promise((res, rej) => {
   r.onsuccess = () => { const d = r.result; d.onclose = () => { dbP = null; }; res(d); };
   r.onerror = () => { dbP = null; rej(r.error); };
 }));
-/** @param {'photos' | 'edits'} store @param {(s: IDBObjectStore) => IDBRequest} fn */
+/** One request in a transaction of its own; it resolves once the transaction is committed, not when the request
+ * succeeds: a write the phone will not keep (its storage full) aborts at the commit, after its request succeeded.
+ * @param {'photos' | 'edits'} store @param {(s: IDBObjectStore) => IDBRequest} fn */
 const tx = async (store, fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => {
   const d = await open();
-  return new Promise((res, rej) => { const r = fn(d.transaction(store, mode).objectStore(store)); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode), r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r.result);
+    t.onabort = t.onerror = () => rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError'));
+  });
 };
 const dir = async (/** @type {string} */ name) => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
 /** @param {string} folder @param {string} name @param {Blob | ArrayBuffer} data */
 async function write(folder, name, data) {
   const f = await (await dir(folder)).getFileHandle(name, { create: true }), w = await f.createWritable();
-  await w.write(data); await w.close();
+  try { await w.write(data); await w.close(); } catch (err) { await w.abort().catch(() => {}); throw err; }   // (left open, the file stays locked, and its swap file beside it: neither could be cleared)
 }
 
 /** @type {Photo[]} */
@@ -59,6 +65,7 @@ export async function sweep(age = 3600e3) {
       if (h.kind !== 'file' || known.has(id)) continue;
       const file = /** @type {File} */ (await h.getFile());
       if (Date.now() - file.lastModified < age) continue;
+      if (folder === 'raw' && name.endsWith('.stk')) continue;   // a stack cannot be told from its file alone: it is left where it is (`adopt`)
       if (folder === 'raw' && (await adopt(id, name, file).catch(() => false))) { known.add(id); back++; continue; }
       await d.removeEntry(name).catch(() => {});
     }
@@ -122,13 +129,24 @@ async function reduced(file, long = 1600) {
   g.imageSmoothingQuality = 'high'; g.drawImage(bm, 0, 0, c.width, c.height); bm.close();
   return c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
 }
+/** Whether an error is the phone's storage being full. @param {unknown} e */
+export const isFull = (e) => /** @type {any} */ (e)?.name === 'QuotaExceededError';
 /** Copies one original onto the phone and keeps its record. A file that is not what its name says throws, with
- * nothing kept. @param {File} file @param {Partial<Photo>} [more] */
+ * nothing kept: what was written of it goes again (an original left with no record would come back as "Recovered", `sweep`).
+ * @param {File} file @param {Partial<Photo>} [more] */
 async function copyIn(file, more = {}) {
   const id = crypto.randomUUID(), kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
+  try { return await copying(id, kind, file, more); } catch (err) {
+    for (const [folder, name] of [['raw', orig(id, kind)], ['jpg', `${id}.jpg`], ['grid', `${id}.jpg`]]) await (await dir(folder)).removeEntry(name).catch(() => {});
+    for (const m of [urls, grid]) { const u = m.get(id); if (u) URL.revokeObjectURL(u); m.delete(id); }
+    throw err;
+  }
+}
+/** @param {string} id @param {Photo['kind']} kind @param {File} file @param {Partial<Photo>} more */
+async function copying(id, kind, file, more) {
   let jpg = /** @type {Blob | null} */ (null);
   if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
-  else { jpg = await embeddedBlob(file); if (!jpg && more.source) throw new Error('not a RAF'); await write('raw', orig(id), file); }
+  else { jpg = await embeddedBlob(file); await write('raw', orig(id), file); }
   if (jpg) { await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg); }
   const { at, ...made } = shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
   /** @type {Photo} */
@@ -155,19 +173,26 @@ async function adopt(id, name, file) {
 
 /** Copies RAFs and JPEGs onto the phone; `step(done, total)` after each. A file already here (the same name, size
  * and time) is not copied twice, so picking a set again after an import was cut off carries on where it stopped.
- * Returns how many were copied, how many were here already, and how many could not be read.
+ * Returns how many were copied, how many were here already, how many could not be read, and (`full`, when any) how
+ * many there was no room for on the phone.
  * @param {File[]} files @param {(k: number, n: number) => void} step */
 export async function add(files, step) {
   const ours = files.filter((f) => RAF.test(f.name) || JPEG.test(f.name));
-  let k = 0, had = 0, bad = 0;
+  let k = 0, had = 0, bad = 0, out = 0;
   for (const f of ours) {
     const same = (/** @type {Photo} */ p) => p.name === f.name && p.size === f.size && (p.stamp ?? p.taken) === f.lastModified, gone = bin.find(same);
     if (gone) { await restore([gone.id]); had++; }   // deleted lately and picked again: brought back, not copied twice
     else if (cache.some(same)) had++;
-    else try { const p = await copyIn(f); cache = [p, ...cache].sort((a, b) => b.taken - a.taken); } catch { bad++; }
+    else if (out || !(await room(f.size))) out++;   // no room for it: not begun (once one did not fit, nor the rest)
+    else try { const p = await copyIn(f); cache = [p, ...cache].sort((a, b) => b.taken - a.taken); } catch (err) { if (isFull(err)) out++; else bad++; }
     step(++k, ours.length);
   }
-  return { added: ours.length - had - bad, had, bad };
+  return { added: ours.length - had - bad - out, had, bad, ...(out ? { full: out } : {}) };
+}
+/** Whether the browser says there is room for `bytes` more (and a little over, for its camera JPEG and tile); yes when it cannot say. @param {number} bytes */
+async function room(bytes) {
+  const e = await navigator.storage?.estimate?.().catch(() => null);
+  return !e?.quota || e.quota - (e.usage || 0) > bytes * 1.05 + (4 << 20);
 }
 
 /** Keeps a photo made here from others (a stack, app/stack.js): its file, the camera JPEG of the photo it was made
@@ -181,21 +206,6 @@ export async function addMade(name, parts, from, more) {
   await tx('photos', (s) => s.put(p), 'readwrite');
   cache = [p, ...cache].sort((a, b) => b.taken - a.taken);
   return p;
-}
-
-/** One original handed over by another part of the app (Photos' Edit, apps/photos/to-editor.js), kept under
- * where it came from (`photos:<id>`) so the same photo is copied once and its edit is found again.
- * Works before `init`. @param {string} source @returns {Promise<string | null>} its id here, if it is here */
-export async function fromSource(source) {
-  const all = /** @type {Photo[]} */ (await tx('photos', (s) => s.getAll()));
-  return all.find((p) => p.source === source)?.id ?? null;
-}
-/** @param {File} file @param {string} source @param {Partial<Photo>} [more] what is already known of it (a backup's rating, flag and marks)
- * @returns {Promise<string>} the photo's id here */
-export async function addFrom(file, source, more = {}) {
-  const had = await fromSource(source);
-  if (had) return had;
-  return (await copyIn(file, { taken: file.lastModified, ...more, source })).id;   // the time it comes with is the library's own for it
 }
 
 /** @param {string} id @param {Partial<Photo>} patch */
@@ -255,7 +265,7 @@ export async function restore(ids) {
  * @param {string[]} [ids] every deleted photo when not given */
 export async function empty(ids) {
   for (const { id } of bin.filter((x) => !ids || ids.includes(x.id))) {
-    for (const [folder, name] of [['raw', `${id}.raf`], ['raw', `${id}.jpg`], ['raw', `${id}.stk`], ['jpg', `${id}.jpg`], ['thumb', `${id}.jpg`], ['view', `${id}.pic`], ['grid', `${id}.jpg`], ['copy', copyName(id)]]) await (await dir(folder)).removeEntry(name).catch(() => {});
+    for (const [folder, name] of [['raw', `${id}.raf`], ['raw', `${id}.jpg`], ['raw', `${id}.stk`], ['jpg', `${id}.jpg`], ['thumb', `${id}.jpg`], ['view', `${id}.pic`], ['grid', `${id}.jpg`], ['copy', copyName(id)], ['copy', metaName(id)]]) await (await dir(folder)).removeEntry(name).catch(() => {});
     await tx('photos', (s) => s.delete(id), 'readwrite'); await tx('edits', (s) => s.delete(id), 'readwrite');
     for (const m of [urls, tiles, grid]) { const u = m.get(id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); m.delete(id); }
     bin = bin.filter((p) => p.id !== id);

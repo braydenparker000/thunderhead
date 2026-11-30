@@ -5,29 +5,30 @@
 // `keepTile`): the editing copy's frame, cropped and edited, about the screen's size (LONG on its longer side),
 // kept on this phone beside the tile (store.js `saveView`) with a mark of the edit it was made from. On open it
 // shows in place of the camera JPEG only while that mark is the mark of the edit saved now: an edit changed in
-// any other way (another tab, a paste on many, a backup brought back) shows the camera JPEG as before. It is made
-// from the edit again whenever it is wanted, so a backup never carries it (backup.js sends originals and edits).
+// any other way (another tab, a paste on many) shows the camera JPEG as before. It is made from the edit again whenever
+// it is wanted.
 import * as store from './store.js';
-import { mark } from './backup.js';
+import { fingers } from './pace.js';
 import { preview } from './shown.js';
 import { note as keep } from './timings.js';
 
 // A JPEG at 0.85: measured in Chromium on the editor's sample photo (1405 × 937, 2026-11-13), it is 64 KB at 46.9 dB, where
 // a WebP of that quality (0.96 or so) is larger and a WebP at 0.85 is 17 KB but only 45.0 dB; the JPEG encodes ten times faster.
-const LONG = 1600, TYPE = 'image/jpeg', QUALITY = 0.85;
+// VIEW: the way the kept picture is made; 2 from the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30): one
+// kept before is not shown (it stood 2 to 3 sensels off), the camera JPEG is, until the edit is kept again
+const VIEW = 2, LONG = 1600, TYPE = 'image/jpeg', QUALITY = 0.85;
 
+/** A short mark of a text: two edits with one mark are the same edit (FNV-1a, with the text's length). @param {string} s */
+export function mark(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return `${s.length}.${(h >>> 0).toString(36)}`; }
 /** The mark of a saved edit without its history and versions (they do not change the picture). '' for none.
  * @param {store.Edit | Record<string, unknown> | undefined} edit */
 export function stampOf(edit) {
   if (!edit) return '';
   const { steps, at, versions, ...rest } = /** @type {Record<string, unknown>} */ (edit);
-  return mark(JSON.stringify(rest));
+  return mark(`${VIEW}|${JSON.stringify(rest)}`);
 }
 
-// fingers on the screen: a dial still turning is never made to wait for an encoder
-const down = new Set();
-addEventListener('pointerdown', (e) => down.add(e.pointerId), true);
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => down.delete(/** @type {PointerEvent} */ (e).pointerId), true);
+// fingers on the screen (pace.js): a dial still turning is never made to wait for an encoder
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 let chain = Promise.resolve();
 
@@ -39,7 +40,7 @@ export function keepView(id, rec, im) {
   const at = stampOf(rec);
   if (!at || store.photos().find((p) => p.id === id)?.view === at) return;
   chain = chain.then(async () => {
-    for (let i = 0; down.size && i < 50; i++) await sleep(200);   // (a finger whose lifting was never heard holds it 10 s at most)
+    for (let i = 0; fingers() && i < 50; i++) await sleep(200);   // (a finger whose lifting was never heard holds it 10 s at most)
     if (store.photos().find((p) => p.id === id)?.view === at) return;
     const k = Math.min(1, LONG / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * k)), h = Math.max(1, Math.round(im.height * k));
     const bm = await createImageBitmap(im, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }), c = new OffscreenCanvas(w, h);

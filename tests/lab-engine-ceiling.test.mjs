@@ -145,10 +145,14 @@ test('net-pace adaptively batches consecutive non-sliceable passes and stops imm
   ];
   const ok = await paced(/** @type {any} */ (dev), /** @type {any} */ (passes), /** @type {any} */ ({}), { aim: 12 });
   assert.equal(ok, true);
-  // 12 non-sliceable passes batched into <= 3 submits (3 + 6 + 3) instead of 12 individual submits
-  const nonSliceTotal = submits.slice(0, 3).reduce((n, d) => n + d.length, 0);
-  assert.equal(nonSliceTotal, 12, `batched into 3 submits: ${JSON.stringify(submits.map((d) => d.length))}`);
+  // 12 never-timed non-sliceable passes go three to a submit (net-pace.js guesses a third of the aim for a pass it has
+  // not timed) instead of 12 individual submits; once timed (cheap here), all twelve go in one
+  const nonSliceTotal = submits.slice(0, 4).reduce((n, d) => n + d.length, 0);
+  assert.equal(nonSliceTotal, 12, `batched into 4 submits: ${JSON.stringify(submits.map((d) => d.length))}`);
   assert.ok(submits.length < 10, `total submits cut from 19 to ${submits.length}`);
+  submits.length = 0;
+  assert.equal(await paced(/** @type {any} */ (dev), /** @type {any} */ (passes), /** @type {any} */ ({}), { aim: 12 }), true);
+  assert.ok(submits[0].length >= 12, `timed, the twelve go together: ${JSON.stringify(submits.map((d) => d.length))}`);
   // Stopping after first submit aborts cleanly
   let n = 0;
   const stopped = await paced(/** @type {any} */ (dev), /** @type {any} */ (passes), /** @type {any} */ ({}), { stop: () => ++n >= 1 });

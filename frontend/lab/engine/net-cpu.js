@@ -70,9 +70,14 @@ const share = (a) => {
   try { const s = new Float32Array(new SharedArrayBuffer(a.byteLength)); s.set(a); return s; } catch { return a; }
 };
 
+/** How many workers a phone is given: two cores left to the page and the GPU's driver, six at most, and fewer where
+ * memory is short (each holds about 34 MB: the network and a window's planes): two on 4 GB or less, four on 6 GB.
+ * @param {number} [cores] @param {number} [memory] GB, as `navigator.deviceMemory` says (a rough figure; none: no cap) */
+export const workers = (cores = navigator.hardwareConcurrency || 2, memory = /** @type {any} */ (navigator).deviceMemory) => Math.max(1, Math.min(6, cores - 2, !memory ? 6 : memory <= 4 ? 2 : memory <= 6 ? 4 : 6));
+
 /** Workers on `n` of the CPU's cores, each with the network.
  * @param {number} [n] @param {number} [win] */
-export async function crew(n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 2)), win = 1056) {
+export async function crew(n = workers(), win = 1056) {
   const net0 = await layersOf();
   const net = { layers: net0.layers.map((l) => ({ ...l, w: share(l.w), b: share(l.b) })), head: { w0: share(net0.head.w0), w1: share(net0.head.w1) } };
   const fused = await WebAssembly.compileStreaming(fetch(new URL('./cpu/conv-fused.wasm', import.meta.url))).catch(() => null);
@@ -138,11 +143,19 @@ const mapC = (/** @type {number} */ v, /** @type {number} */ lim, /** @type {num
  * @param {GPUDevice} device @param {any} net @param {Awaited<ReturnType<typeof crew>>} cpu */
 export function helper(device, net, cpu) {
   const { g, bufs } = net.parts, wide = g.kind === 'f16' ? 2 : 4, win = g.win;
-  let seq = 0;
+  // each piece waiting to be laid in keeps its own settings (neural.js slot from 40 on) until its place pass has run:
+  // a slot shared round four was overwritten by the fifth piece while the first still waited
+  const free = /** @type {number[]} */ ([]);
+  let next = 40;
   /** @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} spots @param {number} smooth @param {number} keep @param {number} quiet @param {number} [tta] */
   return async (rx, ry, rw, rh, spots, smooth, keep, quiet, tta = 1) => {
     if (rw > net.core || rh > net.core) return null;
-    const passes = net.parts.at(40 + (seq++ % 4), [rx, ry, rw, rh], rx, ry, spots, Math.max(0, smooth) ** 2, keep, quiet, 1, true);
+    const mine = free.pop() ?? next++, give = () => { if (!free.includes(mine)) free.push(mine); };
+    try { return await piece(mine, give, rx, ry, rw, rh, spots, smooth, keep, quiet, tta); } catch (err) { give(); throw err; }
+  };
+  /** @param {number} mine @param {() => void} give @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} spots @param {number} smooth @param {number} keep @param {number} quiet @param {number} tta */
+  async function piece(mine, give, rx, ry, rw, rh, spots, smooth, keep, quiet, tta) {
+    const passes = net.parts.at(mine, [rx, ry, rw, rh], rx, ry, spots, Math.max(0, smooth) ** 2, keep, quiet, 1, true);
     const vh = passes.vh, vw = passes.vw, pre = passes.pre || 1, n = vh * win * wide;
     const back = device.createBuffer({ size: 2 * n, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(), pass = enc.beginComputePass();
     for (let j = 0; j < pre; j++) { const [p, b, x, y, z] = passes[j]; pass.setPipeline(p); pass.setBindGroup(0, b); pass.dispatchWorkgroups(x, y, z); }
@@ -157,7 +170,7 @@ export function helper(device, net, cpu) {
     let made;
     if (tta <= 1) made = await cpu.run(mos, sig, vh, vw);
     else {
-      const modes = vw === vh ? [[0, 0, 0], [1, 0, 0], [0, 1, 1], [1, 1, 0]] : [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
+      const modes = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];   // as net-tta.js: the same views for every shape
       const cnt = tta >= 4 ? 4 : 2, w = 1 / cnt, fm = new Float32Array(mos.length), fs = new Float32Array(sig.length);
       made = new Float32Array(3 * plane);
       for (let k = 0; k < cnt; k++) {
@@ -191,7 +204,7 @@ export function helper(device, net, cpu) {
       enc2.copyBufferToBuffer(stage, 3 * part, bufs[g.mosaic], 0, part);
       enc2.copyBufferToBuffer(stage, 4 * part, bufs[g.sigma], 0, part);
       const p = enc2.beginComputePass(); p.setPipeline(place); p.setBindGroup(0, placeBind); p.dispatchWorkgroups(pa, pb, pc); p.end();
-      queueMicrotask(() => device.queue.onSubmittedWorkDone().then(() => stage.destroy()));
+      queueMicrotask(() => device.queue.onSubmittedWorkDone().then(() => { stage.destroy(); give(); }));
     };
-  };
+  }
 }

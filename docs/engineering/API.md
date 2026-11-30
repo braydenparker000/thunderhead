@@ -648,7 +648,6 @@ type MemoryOp =
 | Podcasts | `podcasts.open`, `podcast.play`, `podcast.finish`, `podcast.skip`, `podcast.follow`, `podcast.unfollow` (`podcast:<show id>/<episode id>`; the show's id is the hash of its feed) |
 | Guitar | `guitar.open`, `guitar.piece_opened`, `guitar.pass`, `guitar.bpm`, `guitar.session` (minutes as `seconds`, the sections marked, the tempo reached as `bpm`) |
 | Study | `study.open`, `study.read` (`pages`, `ms`), `study.search` (`hits` only), `study.highlight` (sensitive; nothing sends it yet) |
-| Photos | `photo.import` (`format`, `source` `phone`\|`drive`), `photo.delete`, `photo.rate` (`rating`, `favorite`, `flag`); ref `photo:<id>`, never a name or a pixel; `photo.paste` (`count` and a switch per panel), no ref; `photo.look` (`source`, `panels` a count), no ref |
 | Astra, My Media (`media`) | `astra.open`, `mymedia.open`, `media.watch` (`ms`), `media.finish`, `media.drop` (`astra:…` or `media:<id>`; read from each app's own progress by `th/senses/watch.js`) |
 | Shell | `app.open`, `app.close` (`ms` in front), `ring.choice`, `island.tap` (`to`), `briefing.open`, `settings.change` (`setting:<key>`, never the value) |
 | Home | `briefing.tile`, `line.seen`, `line.dismiss` (nothing sends it yet), `card.decide` (sensitive; the class only), `reply.open_chip` |
@@ -840,110 +839,14 @@ NEXT-BATCH.md part 7 ([PODCASTS.md §5.4](../product/apps/PODCASTS.md); types an
 
 ---
 
-### 11.26 Photos (P9)
+### 11.26 Photos (retired)
 
-[PHOTOS.md](../product/apps/PHOTOS.md); types and `PHOTO_LIMITS` in `shared/contract/photos.ts`;
-Core step 41 and Auth step 4 ([DATA.md](DATA.md)). The owner's phone only (`D`); the callback is
-public and checked by its one-use state.
-
-- `GET /v1/photos/drive` → `{configured, connected, folder_name, revoked, connected_at, account, picker_key, picker_app}` (`picker_key`: the picker's public browser key, empty until set; `picker_app`: the Cloud project's number, the OAuth client id's first part)
-  (`account`: the consenting Google address, stored sealed; the phone's alone).
-- `POST /v1/photos/drive/connect` → `{url}`: Google's consent address (scope `drive.file`,
-  offline access, a state good for 10 minutes, stored as its SHA-256 with the site origin to go back to).
-- `GET /v1/photos/drive/callback?code=&state=` (public): trades the code, seals the refresh token in
-  the Auth object, finds or makes the folder "Thunderhead Photos", then 302 to
-  `<site>/photos/?drive=connected|declined|failed`. A used or late state is 400 with a plain line.
-- `DELETE /v1/photos/drive` → 204: forgets the grant and asks Google to revoke it; the files stay.
-- `POST /v1/photos/upload-token` → `{access_token, expires_at, folder_id}`: minted from the refresh
-  token, kept in the Auth object's memory until 5 minutes before it expires. 409 `conflict`
-  (`details: drive`) when Drive is not connected or Google took the access back; 503
-  `not_configured` without `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`. The phone uploads the original
-  to Drive itself (resumable upload); its bytes never pass through the Worker.
-- `POST /v1/photos/from-drive` `{ids}` (1–20 Drive ids the owner picked in Google's picker; a pick
-  is at most 100, sent 20 a request) → `{added: PhotoItem[], already: string[], refused: [{id, issue}]}`:
-  one Drive call a file (name, size, times, SHA-256, EXIF time and dimensions); each file the shelf
-  does not know is registered with no preview, as the daily pass does, with no ledger row; a known
-  Drive id is `already`; a folder, a file in the trash, one Drive will not show and anything not RAF,
-  DNG, JPEG or HEIC is refused. 409 while Drive is not connected.
-- `PUT /v1/photos/:id` `{drive_id, name, format, bytes, sha256, camera?, film?, width?, height?, taken_at, info?}`
-  → 201 `{photo}`, after one check with Drive: the file is in the app's folder, not in the trash,
-  with that size and (when Drive gives one) that SHA-256, else 422 on `drive_id`; the same id again is 200, a Drive file already on the shelf is that photo (200),
-  another Drive file on the same id 409. Its day is `taken_at`'s in the owner's zone.
-  `drive_id: null` registers a **pending** photo (its upload runs in the background, PHOTOS.md §1)
-  with no call to Drive; the same photo's PUT again with its Drive id (the same SHA-256) takes it.
-  `info` is what the file says about itself (`shared/contract/photos-info.ts`): an allowlist of
-  numbers (the EXIF's and Fujifilm's maker note's codes) and two names (`lens`, `software`, ≤ 80
-  characters), ≤ 2 KB as sent (else 413); a key it does not know is dropped (no place key exists:
-  GPS is never sent), a known key out of its range 422; kept canonical in `photos.info`.
-- `PUT /v1/photos/:id/info` `{info, camera?, film?}` → `{photo, changed}`: the info for a photo
-  registered without it (the editor reads it the first time the photo is opened), checked as above;
-  `camera` and `film` only fill a photo that has none; the same again writes nothing (`changed: false`).
-  404 for a photo the shelf does not have or that is deleted.
-- `GET /v1/photos/pending` → `{items}`: photos on the shelf with no Drive id yet, newest first (≤ 200).
-  A pending photo is on the shelf; a paste onto it is 409 `conflict` ("a photo is still uploading").
-- `GET /v1/photos?before=<day>` → `{days: [{day, count, photos (≤ 4)}], next}`, 14 days a page,
-  newest first; `?day=<day>` one day whole (≤ 200 photos). `?filter=` (with either) is a shelf chip:
-  `all` (the default), `favorites`, `stars3`, `stars4`, `stars5` (that many stars or more), `raw`,
-  `jpeg` (JPEG and HEIC), `edited`, `unedited`; another value is 422. Paging and the counts follow the
-  filter. A stack (a RAW and a JPEG with the same base name taken within 2 s; `photo.pair_id` names the
-  other half) is one photo, its RAW, on the shelf and in Recently deleted.
-- `GET /v1/photos/:id/around?filter=` → `{newer, older}`: the ids beside this photo in the shelf's
-  order under the filter (null at an end), for culling in the editor; 404 for a photo not on the shelf's rows.
-- `GET /v1/photos/:id` → `{photo, recipe, info}` (`recipe` `{}` as shot; `photo.edited` says whether it has one; `info` null until the file is read, `{}` when it said nothing; the shelf's items never carry it); `PATCH` `{rating 0–5, favorite, flag 'pick'|'reject'|null, drive_id?}`
-  (no ledger row; a stack's `rating`, `favorite` and `flag` go on both its photos; a `DELETE` or a restore takes both)
-  (`drive_id`: a pending photo's, once its background upload ended; checked with Drive against the
-  registered size and SHA-256, 422 when it differs; the same id again writes nothing; another id, or a
-  file another photo has, 409; a deleted pending photo takes it too, so its original goes to Drive's trash);
-  `DELETE` moves it to Recently deleted; `POST …/restore` brings it back; `GET /v1/photos/deleted`
-  lists Recently deleted (newest first, ≤ 200). A deleted photo is purged 30 days on with its preview.
-- `PUT /v1/photos/:id/preview` (`image/jpeg`, ≤ 400 KB) → `{photo}`; `GET` the bytes, private, with
-  an ETag (304 on a match), `Cache-Control: private, no-store` and `Content-Security-Policy: sandbox`. A
-  deleted photo takes no preview (404, no bytes written). Kept in `thunderhead-private` under `photos/previews/<id>.jpg`.
-- `PUT /v1/photos/:id/recipe` `{recipe}` → `{photo, recipe, changed}`: the editor's recipe
-  (`shared/contract/photos-recipe.ts`, Lightroom's crs names where they map: `Exposure2012` ±5,
-  the tone, HSL, grading, effects and detail controls in their ranges, `WhiteBalance`
-  `As Shot|Auto|Custom` with `Temperature` 2,000–50,000 and `Tint` ±150, four point curves of 2–16
-  `[in, out]` points 0–255 with inputs rising, `ConvertToGrayscale`); unknown keys and out-of-range
-  values are 422. Stored canonical (defaults dropped, keys sorted, ≤ 8 KB) with its SHA-256: the same
-  recipe again is `changed: false` and writes nothing. A change writes a ledger row whose undo
-  (`photo.recipe`) puts the recipe before back, 409 once the photo was edited again since. Deleted: 404.
-  Core step 42. Since P1c the recipe also holds crop and geometry (`CropLeft/Top/Right/Bottom` 0–1 of
-  the straightened frame, left before right and top before bottom or 422; `CropAngle` ±45;
-  `PerspectiveVertical`, `PerspectiveHorizontal` ±100), optics (`LensManualDistortionAmount`,
-  `VignetteAmount` ±100) and the switches `AutoLateralCA`, `LensProfileEnable`, `CropConstrainToWarp`,
-  `FlipHorizontal`, `FlipVertical` (the last two ours).
-- `GET /v1/photos/:id/versions` → `{items: PhotoVersion[]}` newest first (`{id, kind 'auto'|'named',
-  name, recipe, created_at}`, `shared/contract/photos-versions.ts`); 404 for a photo the shelf never had.
-  `POST` `{id (the phone's UUIDv7), kind, name? (≤ 60, named only), recipe}` → `201 {version, created}`:
-  the recipe checked and stored canonical as above; an automatic version equal to the newest automatic
-  one is `200 created: false` and writes nothing, the same `id` again is that version; past 20 automatic
-  versions the oldest goes in the same commit; a 21st named one is `409 conflict` until one is deleted.
-  `PATCH /versions/:vid` `{name}` → `{version}` (an automatic one named becomes named, within the cap);
-  `DELETE /versions/:vid` → `{ok}`. Versions leave no ledger row: restoring one is the recipe `PUT`
-  above, with its undo. A photo in Recently deleted takes no new version (404); its versions go with it
-  when it is purged. Core step 43.
-- `GET /v1/photos/looks` → `{items: PhotoLook[]}` newest first, at most 500 (`{id, name, source
-  'mine'|'xmp'|'recipe'|'camera', recipe, panels, tag, film, credit, created_at, updated_at}`,
-  `shared/contract/photos-looks.ts`). `PUT` `{items: 1–50 of {id (the phone's UUIDv7), name (≤ 60),
-  source, recipe, panels (of light, color, effects, detail, optics, crop), tag? (≤ 40), film? (≤ 40),
-  credit? (≤ 120)}}` → `201 {items, created}` (200 when every id was there already): each added or
-  replaced by its id in one commit; its recipe checked as a recipe put is, every key in a panel named
-  (else 422), stored canonical and at most 4 KB; past 500 looks in all `409 conflict`, the whole request
-  refused. A look's white balance is relative (its Temperature read against 5,500 K, its Tint against
-  0): the phone applies it as a shift of the photo's own. `PATCH /v1/photos/looks/:lid` `{name?,
-  recipe?, panels?}` → `{look}` (a rename, or Update from current edit); `DELETE` → `{ok}`; an unknown
-  look is 404. Looks leave no ledger row: applying one is the recipe `PUT` above, with its undo. Core
-  step 45.
-- `POST /v1/photos/paste` `{ids (1–20 photos), panels (of light, color, effects, detail, optics,
-  crop), recipe (the copy's keys, each in a panel named, or 422)}` → `{items: [{id, changed, recipe,
-  before}], ledger_id}` (`shared/contract/photos-paste.ts`): each photo's recipe with the named
-  panels' keys replaced by the copy's (a key left out is its default), canonical and hashed as the
-  recipe `PUT`; a photo whose edit is replaced gets an automatic version of it first (the caps above).
-  All or nothing: a photo not on the shelf (or in Recently deleted) is 404 and nothing is written. One
-  ledger row whose undo (`photo.paste`) puts each changed photo's recipe back, except one edited since
-  (409 when that is all of them). The request's hash (photos, panels, copy) rides on the row: the same
-  paste again changes nothing and answers that row's `ledger_id` (from the last hour), else `null`.
-  No schema change.
+The old Photos app's routes (`/v1/photos/*`: the shelf, Google Drive connect and upload tokens, Drive
+import, recipes, versions, looks, paste, previews) were removed on 2026-11-30 with that app
+([PHOTOS.md](../product/apps/PHOTOS.md)); a call to one is now 404. Their tables (Core steps 41–46,
+Auth step 4) stay as stored ([DATA.md](DATA.md)). Photos is the editor at `/lab/editor/`, which keeps
+its photos on the phone; its Backup to Drive, which called `POST /v1/photos/upload-token`, no longer works and
+is being removed.
 
 ### 11.27 The workshop's files (P9)
 

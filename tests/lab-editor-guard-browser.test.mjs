@@ -167,12 +167,12 @@ test('the better copy made for a photo is kept and taken on its next open: nothi
   const r = await page.evaluate(async () => {
     const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js'), [a, b] = store.photos().map((x) => x.id);
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('copy', { create: true }), files = [];
-    for (let i = 0; i < 100 && !files.includes(`${a}.v1`); i++) { files.length = 0; for await (const [n] of d.entries()) files.push(n); await new Promise((r) => setTimeout(r, 50)); }   // (kept in the background)
+    for (let i = 0; i < 100 && !files.includes(`${a}.v2`); i++) { files.length = 0; for await (const [n] of d.entries()) files.push(n); await new Promise((r) => setTimeout(r, 50)); }   // (kept in the background)
     const quiet = async () => { for (let i = 0; i < 2400 && !(p.ready && p.whole() && !p.busy()); i++) await new Promise((r) => setTimeout(r, 50)); };
     await p.open(b); await quiet();
     const marks = performance.getEntriesByName('th:copy', 'mark').length;
     await p.open(a); await quiet();
-    return { kept: files.includes(`${a}.v1`), again: performance.getEntriesByName('th:copy', 'mark').length - marks };
+    return { kept: files.includes(`${a}.v2`), again: performance.getEntriesByName('th:copy', 'mark').length - marks };
   });
   assert.equal(r.kept, true, 'kept in the phone\'s own files');
   assert.equal(r.again, 0, 'opened again, it is taken, not made again');

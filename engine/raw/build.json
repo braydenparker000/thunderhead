@@ -1,0 +1,45 @@
+{
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "nightly": {
+    "toolchain": "nightly-2026-11-01",
+    "rustc": "rustc 1.101.0-nightly (f9ceb4a4d 2026-10-31)"
+  },
+  "wasm_bindgen": "wasm-bindgen 0.2.129",
+  "wasm_opt": "wasm-opt version 133 (version_133)",
+  "profile": "release (opt-level 3, fat LTO, 1 codegen unit, panic abort, stripped), --locked, +simd128; wasm-opt -O3. pkg-threads/: + atomics, bulk-memory, mutable-globals, build-std, shared memory up to 2 GiB",
+  "inputs": {
+    "sha256": "6337db9aee6f6f6214d876bdb4773e8dd8bcd129fd29ee7530c119bb7cc0023f",
+    "files": {
+      "engine/raw/Cargo.lock": "38408d3ae01f919cff46e3e742726ed07560b1ef8c9d36627bbfb573c97bfece",
+      "engine/raw/Cargo.toml": "5e34c738d19895b944e4d3cfa10e8d5ffc8ffda21118b3990a330ae01c49c313",
+      "engine/raw/rust-toolchain.toml": "1487a8f66d611eccd25e39cc763c7dddbe3d4188647dd998510a09956207a633",
+      "engine/raw/src/cells.rs": "063fcb9a2aaa5754e19543df3a2b0eaf0152f1b5d91cc44c9e04db1f41531362",
+      "engine/raw/src/hot.rs": "241e7a646f749122caa254f30ee90c9edfd14320cb4d7d879e3f35ce181531da",
+      "engine/raw/src/json.rs": "6bd524b0a0c100230eaaef41a685dc1f66796268eb658b8e4185161ff897f59a",
+      "engine/raw/src/lib.rs": "db81f7efa15f3dd3f33154cb1ac9a045c6cf1b0f275649d20aca3b9ae2ee688b",
+      "scripts/engine-raw-build.mjs": "45f3d1a8c05593d8eaf7c4b94f55524a3040c24586eab108ca82327429180bbf"
+    }
+  },
+  "files": {
+    "pkg/th_raw.js": {
+      "bytes": 9774,
+      "sha256": "a5dcf45c45a4a0264d2c8bf948cec3699184226582cf17906c561f858a8ad19c"
+    },
+    "pkg/th_raw_bg.wasm": {
+      "bytes": 4162701,
+      "sha256": "568cf42667da8c8c35f858d1135659ec30f5ce6d3fb33c9413d58a433146f9de"
+    },
+    "pkg-threads/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js": {
+      "bytes": 2947,
+      "sha256": "9801503f464f848c6c7405462fca9a5c721556904c5fee5ee0afcb0887ea1b7f"
+    },
+    "pkg-threads/th_raw.js": {
+      "bytes": 14422,
+      "sha256": "cf2bd0afb52dadde03e986c251b04e5146173c20e2f7f9d91879bf7b1e31a4ca"
+    },
+    "pkg-threads/th_raw_bg.wasm": {
+      "bytes": 4197578,
+      "sha256": "dcd1920a5b34dac0485d9e12095d3449d182cc2f999ed5adefbd773bb1091e0a"
+    }
+  }
+}

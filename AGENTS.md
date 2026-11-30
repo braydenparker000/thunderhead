@@ -51,6 +51,10 @@ when it helps, update it when you change what it describes, but it is not law.
   lists any still missing; two branches with new steps should still ship in number order.
 - **The phone** (`frontend/`): plain ES modules, no build. `music/` `guitar/` `podcasts/` `astra/`
   `media/` came from the old site and are our code now: change them like any other file.
+- **Photos** is the editor at `frontend/lab/editor/` (its engine `frontend/lab/engine/`); its photos and edits live
+  on the phone only (no Drive, no Worker routes since 2026-11-30). Its one built part, the RAW decoder's wasm, is
+  committed: after a change in `engine/raw/`, rebuild it with `node scripts/engine-raw-build.mjs` (pinned
+  toolchains; `tests/lab-engine-raw-build.test.mjs` fails until you do).
 - **The mind** (`mind/`): the `th` CLI, the roles and the skills (`mind/skills/`, each ≤ 2,500 characters). Its laws are `mind/CONSTITUTION.md`; keep
   `mind/ROLES.md` under its 6,000-character cap (it is the mind's own prompt).
 

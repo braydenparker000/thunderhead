@@ -1,23 +1,15 @@
 // The LightCraft test page (/lab/lightcraft/, engine/lightcraft-web/README.md): the committed build matches
 // its recorded hashes; on a phone-sized screen the page asks for the desktop layout and starts LightCraft
-// under its own CSP with no violation; and a real RAF (raw.pixls.us's public CC0 X-E5 sample, downloaded
-// at test time into a temp directory, never committed) picked with Import Photos… imports and opens in Detail without
-// the app panicking, which at the pinned commit it did until patches/web-clock.diff.
+// under its own CSP with no violation; and a real RAF (raw.pixls.us's public CC0 X-E5 sample, downloaded at
+// test time into a temp directory by tests/fixtures/sample-raf.mjs, never committed) picked with Import Photos…
+// imports and opens in Detail without the app panicking, which at the pinned commit it did until patches/web-clock.diff.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { check, LIGHTCRAFT } from '../scripts/lightcraft-web.mjs';
+import { sampleRaf } from './fixtures/sample-raf.mjs';
 
-const SAMPLE = {
-  url: 'https://raw.pixls.us/getfile.php/8509/nice/Fujifilm%20-%20X-E5%20-%2014bit%20lossy%20compressed%20%283:2%29.RAF',
-  sha256: '28f56cc9784164209e92fae209bdcc78267bd692aa2fb964595485f7e93692ab',
-};
 const live = Boolean(process.env.SITE_URL);
 let server, browser, base;
 before(async () => {
@@ -33,21 +25,6 @@ test('the committed LightCraft build matches its recorded hashes and pin', () =>
   assert.deepEqual(bad, []);
   assert.equal(build.lightcraft.rev, LIGHTCRAFT.rev);
 });
-
-/** The CC0 sample (shared with photos-engine.test.mjs's temp copy), or why it is not there. */
-function sample() {
-  const dir = join(tmpdir(), 'th-photos-engine-sample');
-  const file = join(dir, 'xe5-8509.raf');
-  const ok = () => existsSync(file) && createHash('sha256').update(readFileSync(file)).digest('hex') === SAMPLE.sha256;
-  if (ok()) return { file };
-  mkdirSync(dir, { recursive: true });
-  try {
-    execFileSync('curl', ['-sSfL', '--max-time', '180', '-o', file, SAMPLE.url], { stdio: ['ignore', 'ignore', 'pipe'] });
-  } catch (e) {
-    return { why: `offline or the sample host is unreachable (${String(/** @type {Error} */ (e).message).split('\n')[0]})` };
-  }
-  return ok() ? { file } : { why: 'the downloaded sample does not match its SHA-256' };
-}
 
 /** A phone-sized page on /lab/lightcraft/, with what it and its workers logged and any CSP violation.
  * `isolated`: the COOP and COEP our service worker gives the page on the site (sw.js), added here. */
@@ -80,7 +57,7 @@ test('starts with the desktop layout on a phone, under its CSP', { skip: live &&
   await context.close();
 });
 
-const got = live ? { why: 'local only' } : process.env.TH_OFFLINE ? { why: 'TH_OFFLINE is set' } : sample();
+const got = live ? { why: 'local only' } : process.env.TH_OFFLINE ? { why: 'TH_OFFLINE is set' } : sampleRaf();
 test('an X-E5 RAF picked with Import Photos… imports and opens in Detail and at 1:1 on threads, without a panic', { skip: got.why ?? false, timeout: 480_000 }, async () => {
   const { context, page, errors, logs, cmd } = await open({ isolated: true });
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);

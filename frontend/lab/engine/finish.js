@@ -67,7 +67,7 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, at, vec4f(o, 1.0));
 }`;
 const made = /** @type {WeakMap<GPUDevice, Record<string, Promise<GPUComputePipeline>>>} */ (new WeakMap());
-/** The pass, compiled once for a device and an output format. @param {GPUDevice} device @param {'rgba8unorm' | 'rgba16float'} format */
+/** The pass, compiled once for a device and an output format. @param {GPUDevice} device @param {'rgba8unorm' | 'rgba16float' | 'rgba32float'} format */
 export function finishPipe(device, format) {
   const mine = made.get(device) || {};
   made.set(device, mine);

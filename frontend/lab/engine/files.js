@@ -2,7 +2,7 @@
 // The files an export writes: JPEG, PNG and 16-bit TIFF. Each takes the photo a few rows at a time and grows a
 // Blob, which the browser keeps, not the page: a 40 MP export never sits whole in the page's memory.
 import { block, blockForJpeg, entry } from './exif.js';
-import { p3Profile } from './icc.js';
+import { p3Profile, srgbProfile } from './icc.js';
 
 /** A file being written: `rows` takes the next n rows (sRGB, 16 bits a colour, three a pixel).
  * @typedef {{ rows: (px: Uint16Array, n: number) => Promise<void>, done: () => Promise<Blob> }} Writer */
@@ -12,14 +12,16 @@ import { p3Profile } from './icc.js';
 /** What a file is to be, as plain data that can cross to the export's thread: its format (as the Export board
  * names it), its JPEG quality (the board's), the Exif it carries (exif.js `carry`), and a line of text on how it was
  * made (`note`: a JPEG's comment, a PNG's Comment, a TIFF's ImageDescription), or none.
- * `wide`: its colours are Display P3's, and it carries the profile that says so (icc.js); else sRGB's.
+ * `wide`: its colours are Display P3's; else sRGB's. Either way it carries the profile that says so (icc.js): an
+ * untagged file is sRGB by convention only, and a desktop editor may open an untagged 16-bit TIFF in its own working
+ * space instead (Photoshop's "assign working RGB"), which shifts every colour. Half a kilobyte settles it.
  * @typedef {{ fmt: string, q: number, kept: import('./exif.js').Entry[] | null, note?: string, wide?: boolean }} Spec */
 
 /** The writer a Spec asks for, at w × h. @param {Spec} s @param {number} w @param {number} h @param {Band | null} band @returns {Writer} */
 export function writer(s, w, h, band) {
-  const icc = s.wide ? p3Profile() : null;
+  const icc = s.wide ? p3Profile() : srgbProfile(), name = s.wide ? 'Display P3' : 'sRGB IEC61966-2.1';
   if (s.fmt === 'JPEG') { if (!band) throw new Error('no JPEG encoder'); return jpeg(w, h, s.q, band, s.kept && blockForJpeg(s.kept), s.note, icc); }
-  return s.fmt === 'PNG' ? png(w, h, s.kept && block(s.kept), s.note, icc) : tiff(w, h, s.kept, s.note, icc);
+  return s.fmt === 'PNG' ? png(w, h, s.kept && block(s.kept), s.note, icc, name) : tiff(w, h, s.kept, s.note, icc);
 }
 
 /** A line of text as bytes, anything past ASCII written as JSON's \u escapes (a PNG's text is Latin-1). @param {string} t */
@@ -29,19 +31,19 @@ const SEED = 0x9e3779b9;
 let seed = SEED;
 /** The dither starts again from the same place: an export calls it first, so its files hang only on the photo. */
 export function reseed() { seed = SEED; }
-/** 16 bits to 8 via correlated triangular-PDF (TPDF) dither: zero quantization variance modulation and strictly neutral grays.
+/** 16 bits to 8, rounded up or down by chance in proportion (the same chance for all three colours, so greys stay
+ * grey), so a smooth sky doesn't band. Rectangular, one level wide: a value that is a level already (an unedited
+ * JPEG's every pixel) stays exactly that level. A triangular dither two levels wide, tried 2026-11, moved a quarter
+ * of such pixels a level (tests/lab-editor-jpeg-browser.test.mjs: an export with nothing moved is the picture).
  * @param {Uint16Array} px @param {Uint8Array} out */
 function eight(px, out) {
   let s = seed;
   for (let i = 0; i < px.length; i += 3) {
     s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
-    const d = 128 + ((s >>> 8) & 255) - ((s >>> 16) & 255);
-    for (let c = 0; c < 3; c++) {
-      const v = px[i + c];
-      if (v === 0) out[i + c] = 0;
-      else if (v === 65535) out[i + c] = 255;
-      else { const q = (v + d) / 257; out[i + c] = q <= 0 ? 0 : q >= 255 ? 255 : q; }
-    }
+    const d = (s >>> 8) & 255;
+    out[i] = (px[i] + d) / 257;
+    out[i + 1] = (px[i + 1] + d) / 257;
+    out[i + 2] = (px[i + 2] + d) / 257;
   }
   seed = s;
 }
@@ -117,11 +119,12 @@ function stored(d) {
 }
 /** A PNG, 8 bits a colour, packed by the browser's own deflate as the rows arrive.
  * @param {number} w @param {number} h @param {Uint8Array | null} exif an Exif block @param {string} [note] a tEXt Comment
- * @param {Uint8Array | null} [icc] a colour profile (iCCP, in place of the sRGB chunk) @returns {Writer} */
-export function png(w, h, exif, note, icc = null) {
+ * @param {Uint8Array | null} [icc] a colour profile (iCCP, in place of the sRGB chunk: a PNG may not have both)
+ * @param {string} [name] the profile's name in its iCCP chunk (Latin-1, at most 79 bytes) @returns {Writer} */
+export function png(w, h, exif, note, icc = null, name = 'Display P3') {
   const pack = new CompressionStream('deflate'), wr = pack.writable.getWriter(), line = w * 3, head = new Uint8Array(13);
   new DataView(head.buffer).setUint32(0, w); new DataView(head.buffer).setUint32(4, h); head.set([8, 2, 0, 0, 0], 8);   // 8 bits, RGB
-  let blob = new Blob([bytes(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', head), icc ? chunk('iCCP', ascii('Display P3'), bytes(0, 0), stored(icc)) : chunk('sRGB', bytes(0)), ...(exif ? [chunk('eXIf', exif)] : []),
+  let blob = new Blob([bytes(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', head), icc ? chunk('iCCP', ascii(name).subarray(0, 79), bytes(0, 0), stored(icc)) : chunk('sRGB', bytes(0)), ...(exif ? [chunk('eXIf', exif)] : []),
     ...(note ? [chunk('tEXt', ascii('Comment'), bytes(0), ascii(note))] : [])]);
   const packed = (async () => {
     let some = /** @type {Uint8Array[]} */ ([]), size = 0;

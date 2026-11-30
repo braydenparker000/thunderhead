@@ -1,4 +1,4 @@
 {
-  "generated": ["engine/photos/vendor/", "backend/.dev.vars"],
+  "generated": ["backend/.dev.vars"],
   "planned": []
 }

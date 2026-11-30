@@ -44,15 +44,9 @@ export default defineConfig({
           DISCOGS_TOKEN: 'none',
           LISTENBRAINZ_TOKEN: 'none',
           VAPID_PRIVATE_JWK: VAPID,
-          // Photos' OAuth client: invented values; Google itself is faked (areas/photos/google.ts useGoogle).
-          GOOGLE_CLIENT_ID: '100000000001-test-client.apps.example',
-          GOOGLE_CLIENT_SECRET: 'test-client-secret',
           // No TorBox key in tests; the relay tests pass their own env with an invented key.
           TORBOX_KEY: 'none',
-          // The picker's public browser key: an invented value.
-          GOOGLE_PICKER_KEY: 'test-picker-key',
           SITE_ORIGINS: 'https://site.example.test',
-          WORKER_ORIGIN: 'https://api.example.test',
           // The cost suite's exact mode (tests/cost/cost.test.ts): TH_STRICT_COST=1 drops its 10% headroom.
           TH_STRICT_COST: process.env.TH_STRICT_COST ?? '',
         },
