@@ -23,13 +23,15 @@ import { compile as compileNoise, denoiser } from './denoise.js';
 import { compile as compileSharp, sharpener } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
 
-// the frame pass writing 16-bit floats, which every view uses (its last pass, finish.js, sharpens them): compiled
-// at the first view, kept with its device
-const deeps = /** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */ (new WeakMap());
-const deepPipe = (/** @type {GPUDevice} */ device) => {
-  const made = deeps.get(device) || device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL.replace('texture_storage_2d<rgba8unorm, write>', 'texture_storage_2d<rgba16float, write>') }), entryPoint: 'main' } });
-  deeps.set(device, made);
-  return made;
+// the frame pass writing floats, which every view uses (its last pass, finish.js, sharpens them): compiled at the
+// first view, kept with its device. A screen view's are 16-bit (it ends in 8 bits); an export's 32-bit: its values
+// are sRGB's numbers, and a half float holds those to 1/2048 above a half, eleven bits, where a 16-bit file wants
+// sixteen (tests/lab-engine-quality-export16*.test.mjs)
+const deeps = /** @type {WeakMap<GPUDevice, Record<string, Promise<GPUComputePipeline>>>} */ (new WeakMap());
+const deepPipe = (/** @type {GPUDevice} */ device, /** @type {'rgba16float' | 'rgba32float'} */ format = 'rgba16float') => {
+  const mine = deeps.get(device) || {};
+  deeps.set(device, mine);
+  return (mine[format] ||= device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL.replace('texture_storage_2d<rgba8unorm, write>', `texture_storage_2d<${format}, write>`) }), entryPoint: 'main' } }));
 };
 
 /** Puts a photo's sensor pixels on the GPU, or a picture's own (a JPEG: picture.js). Null where full resolution
@@ -85,14 +87,15 @@ export async function full(e, img, mosaic) {
    * engine's renders: `onframe` is called, in the task that draws it, with the rectangle each one shows.
    * @param {number} maxW @param {number} maxH @param {HTMLCanvasElement | null} [canvas]
    * @param {boolean} [readback] show through a 2D canvas (headless Chromium can't present a WebGPU one)
-   * @param {boolean} [deep] for export: 16-bit floats and no dither, read with `read()` as half floats
+   * @param {boolean} [deep] for export: 32-bit floats, no dither and the exact colour maths (no table), read with `halves()` as 16-bit sRGB numbers
    * @param {boolean | 'twice' | 'once'} [best] true: the sensor's colours by the network (neural.js): truer and cleaner, and many
    *   times the work. Where the GPU will not have it, the view is made the usual way and says so (`net`, and `lost`: why). 'twice' and
    *   'once': the usual demosaic looking twice (Best) or once (Faster) whatever the photo is set to, for comparing them
    * @param {boolean} [cpu] an export by the network: some of its windows made on the CPU's cores as well (net-cpu.js, `ahead`)
    * @param {number} [tta] 1 (default) or 4: 4-way D4 symmetry test-time augmentation for Starfish */
   const view = async (maxW, maxH, canvas = null, readback = false, deep = false, best = false, cpu = false, tta = 1) => {
-    const format = deep ? 'rgba16float' : 'rgba8unorm', [pipe, last] = await Promise.all([deepPipe(device), finishPipe(device, format)]), size = deep ? 8 : 4;
+    const format = deep ? 'rgba32float' : 'rgba8unorm', inner = deep ? 'rgba32float' : 'rgba16float', size = deep ? 16 : 4;
+    const [pipe, last] = await Promise.all([deepPipe(device, inner), finishPipe(device, /** @type {any} */ (format))]);
     // The sensor rectangle a view draws on is larger than the view: by the lens's stretch, the resampling's
     // margin and, most, a straighten angle. The demosaic's buffers hold 1.6 times the view's pixels in any
     // shape; `room` is the largest rectangle of the picture, in the view's proportions, that never needs more.
@@ -131,7 +134,7 @@ export async function full(e, img, mosaic) {
     const flat = device.createBuffer({ size: maxW * maxH * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
     const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // the frame pass writes `mid`; the last pass sharpens that into `out`
-    const mid = device.createTexture({ size: [maxW, maxH], format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    const mid = device.createTexture({ size: [maxW, maxH], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     const out = device.createTexture({ size: [maxW, maxH], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     const lastBind = device.createBindGroup({ layout: last.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }, { binding: 1, resource: { buffer: funi } }, { binding: 2, resource: out.createView() }] });
     const ctx = canvas && !readback ? /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu')) : null;
@@ -143,7 +146,7 @@ export async function full(e, img, mosaic) {
     /** A rectangle's colours made on the CPU while the GPU is at others: what `region` is then given (null where the CPU cannot). @param {number} X @param {number} Y @param {number} cw @param {number} ch */
     const ahead = async (X, Y, cw, ch) => { const r = shape(X, Y, cw, ch), f = new Float32Array(e.gpu.settings()); return /** @type {NonNullable<typeof help>} */ (help)(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(f[100] * 40), tta); };
     const self = { place, rest: () => { at = null; }, region, ahead: help ? ahead : null, helpers: team ? team.n : 0, read, halves, dispose, room: () => fit, at: () => at, net: !!net, lost, laid: () => (net ? net.laid : 0), ops: net ? (/** @type {number} */ side) => timed(net, side || undefined) : null, stats, onframe: /** @type {null | ((at: Rect) => void)} */ (null) };
-    /** The view's pixels as last drawn, four values each: bytes, or a deep view's half floats. */
+    /** The view's pixels as last drawn, four values each: bytes, or a deep view's 32-bit floats. */
     async function bytes() {
       if (!made) throw new Error('no region yet');
       const { cw, ch } = made, row = Math.ceil((cw * size) / 256) * 256, enc = device.createCommandEncoder();
@@ -156,7 +159,13 @@ export async function full(e, img, mosaic) {
       return px;
     }
     async function read() { return new ImageData(await bytes(), /** @type {Rect} */ (made).cw, /** @type {Rect} */ (made).ch, e.space); }
-    async function halves() { return new Uint16Array((await bytes()).buffer); }
+    /** A deep view's pixels as 16-bit sRGB numbers (0..65535, four a pixel), as files.js writes them: no half float
+     * between the frame and the file any more (reduce.js reads these). */
+    async function halves() {
+      const f = new Float32Array((await bytes()).buffer), o = new Uint16Array(f.length);
+      for (let i = 0; i < f.length; i++) { const v = f[i]; o[i] = v > 0 ? (v < 1 ? Math.round(v * 65535) : 65535) : 0; }
+      return o;
+    }
     const sharpOpt = (/** @type {Rect} */ r) => ({ rx: r.rx, ry: r.ry, W, H, fNumber: /** @type {number} */ (img.meta.fNumber) || 0 });
     /** What makes a rectangle's colours from the sensor, a step at a time, by name (an export times them apart).
      * @param {Rect} r @param {Float32Array} f the frame's settings @returns {[string, (enc: GPUCommandEncoder) => void][]} */
@@ -204,7 +213,7 @@ export async function full(e, img, mosaic) {
         const kept = keptOf(f);
         if (cleaned !== kept) { cleaned = kept; fresh = false; }   // noise reduction and sharpening are part of the rectangle's colours
         if (!fresh) { for (const [, run] of steps(at, f)) run(enc); fresh = true; }
-        n[52] = at.cw; n[53] = at.ch; n[55] |= 1024 | 524288; f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;   // no dither yet: the last pass does it
+        n[52] = at.cw; n[53] = at.ch; n[55] |= 1024 | 524288 | (deep ? 64 : 0);   // an export by the exact maths (64), not the 65-point table: no error between its points at a look's hue seams or in the curve's toe f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;   // no dither yet: the last pass does it
         device.queue.writeBuffer(uni, 0, c);
         const fu = new ArrayBuffer(32); new Uint32Array(fu).set([at.cw, at.ch, deep ? 0 : 1, 0]); new Float32Array(fu).set([0, f[97], f[98], f[683]], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
         device.queue.writeBuffer(funi, 0, fu);

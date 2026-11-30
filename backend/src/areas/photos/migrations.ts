@@ -124,7 +124,8 @@ export const PHOTOS_MIGRATIONS: Migration[] = [
   },
 ];
 
-const RETIRED = 'retired with the old Photos app (2026-11-30): kept as stored, never read, written or pruned';
+// "forever": nothing prunes them (a table kept for less must have a prune, tests/migrations/tables.test.ts).
+const RETIRED = 'forever, as stored: retired with the old Photos app (2026-11-30), never read, written or pruned';
 
 export const PHOTOS_TABLES: Record<string, TableInfo> = {
   photos: { retention: RETIRED, backup: true, export: true },
