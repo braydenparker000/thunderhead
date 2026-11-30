@@ -105,7 +105,7 @@ export async function full(e, img, mosaic) {
     const team = net && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
     // the area tools' brightness plane (light-plane.js) lies in the demosaic's result buffer, free once a rectangle is laid out
     // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
-    const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, /** @type {any} */ (format)), lit ? planePipe(device) : null]);
+    const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, format), lit ? planePipe(device) : null]);
     const dm = net || (sensor ? await demosaicer(device, tex, typeof best === 'string' ? { ...info, quick: best === 'once' } : info, side, side) : await copier(device, tex, side, side));
     // How much sensor a rectangle takes round what it draws on (warp.js `reach`). An export's piece by the network
     // needs less: noise reduction's neighbourhoods are not used (the network took the noise out), and the 12 pixels
