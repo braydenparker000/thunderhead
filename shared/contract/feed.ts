@@ -27,8 +27,6 @@ export const CHANGE_KINDS = [
   'prediction',
   // A routine stored, switched, removed or run (routines.ts).
   'routine',
-  // A photo registered, rated, deleted, restored or purged (areas/photos).
-  'photo',
 ] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
@@ -52,8 +50,9 @@ export const APPS = {
   astra: { path: '/astra/', name: 'Astra', phase: 'P1b' },
   media: { path: '/media/', name: 'My Media', phase: 'P1b' },
   study: { path: '/study/', name: 'Study', phase: 'P7' },
-  // The ring's seventh place (owner, 2026-10-31): the shelf and the store first (PHOTOS.md), editing later.
-  photos: { path: '/photos/', name: 'Photos', phase: 'P9' },
+  // The ring's seventh place (owner, 2026-10-31). Since 2026-11-30 the one editor and its Library on the
+  // phone (PHOTOS.md); /photos/ only forwards here, for old links.
+  photos: { path: '/lab/editor/', name: 'Photos', phase: 'P9' },
 } as const;
 export type AppId = keyof typeof APPS;
 export const APP_IDS = Object.keys(APPS) as AppId[];

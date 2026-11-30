@@ -48,18 +48,9 @@ test('no outside hosts anywhere in the site', async () => {
     const text = await readFile(f, 'utf8');
     for (const [url] of text.matchAll(/https?:\/\/[^\s"'()<>]+/g)) {
       if (url.startsWith('http://www.w3.org/')) continue;
-      // XMP's namespace names in an export's packet (PHOTOS.md, Export): identifiers, never fetched.
-      if (relative(SITE, f) === 'apps/photos/edit/xmp.js' && /^http:\/\/ns\.adobe\.com\/(xap|camera-raw-settings)\/1\.0\/(\\0)?$/.test(url)) continue;
-      // Photos uploads originals to the owner's own Drive itself (PHOTOS.md §3.7): Google's API host,
-      // in its page's CSP and its upload module, and nowhere else.
-      if (['photos/index.html', 'apps/photos/drive.js'].includes(relative(SITE, f)) && /^https:\/\/www\.googleapis\.com(\/(upload\/)?drive\/v3\/files)?;?$/.test(url)) continue;
-      // Google's picker (SECURITY.md §4.1): its loader script, loaded on tap in Photos only, and the
-      // picker's frame; named in that page's CSP and the picker module, and nowhere else.
-      if (relative(SITE, f) === 'photos/index.html' && /^https:\/\/(apis|docs)\.google\.com;$/.test(url)) continue;
-      if (relative(SITE, f) === 'apps/photos/pick.js' && url === 'https://apis.google.com/js/api.js') continue;
-      // wasm-bindgen-rayon's worker script (the threaded RAW engine, PHOTOS.md; the LightCraft test page's threads build,
+      // wasm-bindgen-rayon's worker script (the LightCraft test page's threads build,
       // engine/lightcraft-web/README.md; the engine test page's pkg-threads/, engine/raw/README.md): its licence notice and a bug link, comments, never fetched.
-      if (/^(photos\/engine\/threads|lab\/lightcraft\/threads|lab\/engine\/pkg-threads)\/snippets\/wasm-bindgen-rayon-[0-9a-f]+\/src\/workerHelpers\.no-bundler\.js$/.test(relative(SITE, f)) && ['http://www.apache.org/licenses/LICENSE-2.0', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1702191'].includes(url)) continue;
+      if (/^(lab\/lightcraft\/threads|lab\/engine\/pkg-threads)\/snippets\/wasm-bindgen-rayon-[0-9a-f]+\/src\/workerHelpers\.no-bundler\.js$/.test(relative(SITE, f)) && ['http://www.apache.org/licenses/LICENSE-2.0', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1702191'].includes(url)) continue;
       // Astra's skip-times lookup (ASTRA.md, Skip intro): AniSkip and the id mapping it needs, asked only when the
       // owner has turned "Look up anime skip times" on (off unless they do), with a show's public id, episode number and the file's length.
       if (relative(SITE, f) === 'astra/src/addons/skip-times.js' && ['https://api.aniskip.com/v2/skip-times', 'https://api.ani.zip/mappings'].includes(url)) continue;
@@ -72,14 +63,14 @@ test('no outside hosts anywhere in the site', async () => {
   }
 });
 
-test("Photos' CSP names Google's three hosts and no other: Drive's API, the picker's loader, its frame", async () => {
+test('/photos/ only forwards to the editor: its CSP first, no script, no outside host', async () => {
   const html = await readFile(join(SITE, 'photos/index.html'), 'utf8');
-  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1] ?? '';
-  assert.deepEqual([...csp.matchAll(/https:\/\/[^\s;]+/g)].map(m => m[0]).sort(), ['https://apis.google.com', 'https://docs.google.com', 'https://www.googleapis.com']);
-  assert.match(csp, /script-src 'self' 'wasm-unsafe-eval' https:\/\/apis\.google\.com;/);
-  assert.match(csp, /frame-src 'self' https:\/\/docs\.google\.com;/);
-  assert.match(csp, /connect-src 'self' https:\/\/www\.googleapis\.com;/);
-  assert.match(csp, /style-src 'self';/, "the picker's own <style> stays refused: photos.css styles its dialog");
+  const head = html.slice(html.indexOf('<head>') + 6).trim().split('\n');
+  assert.equal(head[0], '<meta charset="utf-8">');
+  assert.match(head[1], /^<meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*">$/);
+  assert.doesNotMatch(head[1], /https?:|script-src|connect-src/);
+  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/lab\/editor\/">/);
+  assert.doesNotMatch(html, /<script/);
 });
 
 test('pages fit the CSP: no inline scripts, no <style> blocks, no inline event handlers', async () => {

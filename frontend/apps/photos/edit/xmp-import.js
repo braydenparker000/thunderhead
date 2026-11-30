@@ -1,4 +1,6 @@
 // @ts-check
+// Kept when the old Photos app was retired (2026-11-30): the editor's XMP preset import (lab/editor/app/xmp.js)
+// reads presets with this, copied.js, fields.js and looks-apply.js; nothing else of that app is left.
 // A preset from the common desktop editor (PHOTOS.md, Looks: the .xmp table): an XMP file whose crs:
 // values (attributes, elements, or a list) are a develop setting each. Only the values our recipe has
 // are read, held inside its ranges; a Look block's parameters fill keys the preset leaves out, scaled by

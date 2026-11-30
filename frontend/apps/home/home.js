@@ -125,7 +125,7 @@ function openFromRing(id,color,to){
   };
   let petMotion=pets.map(motionOf);
   function rebuild(){ if(open) return; pets.forEach(p=>p.remove()); apps=ringNow(); APPS=apps.map(skin); N=APPS.length; SEC=Math.PI*2/N; HOLD=.5+7*N/360; pets=APPS.map(pet); petMotion=pets.map(motionOf); built=null }
-  document.addEventListener('th:setting',e=>{ if(['gestures.ring_apps','appearance.glyphs','photos.editor'].includes(e.detail?.key)) rebuild() });
+  document.addEventListener('th:setting',e=>{ if(['gestures.ring_apps','appearance.glyphs'].includes(e.detail?.key)) rebuild() });
   // The glass starts to fade in as the discs pass 85% of the way out with their speed falling (GESTURES.md §3).
   function glassy(v,speed){ if(!opening) return; peak=Math.max(peak,speed); if(v>=.85&&(speed<peak||speed===0)){ opening=false; ring.classList.add('glassy') } }
   const engines=()=>petMotion.flatMap(m=>[m.radial,m.size,m.choice,m.face]);

@@ -1,9 +1,13 @@
-// Photos (PHOTOS.md, DATA.md §4.14): one row per photo on the shelf, and the Drive ids of photos
-// purged from Recently deleted until their originals are in Drive's own trash. Schema step 41; the
-// recipe's two columns, step 42; its versions, step 43; stacks, the heart and the filters' indexes, step 44;
-// the looks, step 45; its info, step 46.
-import { LOOK_LIMITS, PHOTO_LIMITS } from '../../../../shared/contract/photos.ts';
-import { DAY } from '../../lib/time';
+// The old Photos app's tables (DATA.md §4.14): one row per photo on its shelf, the Drive ids of photos
+// purged from Recently deleted, a photo's versions and looks. Schema step 41; the recipe's two
+// columns, step 42; its versions, step 43; stacks, the heart and the filters' indexes, step 44; the
+// looks, step 45; its info, step 46.
+//
+// RETIRED (owner, 2026-11-30): Photos is now the editor at /lab/editor/, whose Library lives on the
+// phone. Nothing reads or writes these tables any more and nothing prunes or purges them: the rows stay
+// exactly as they were, and so do the previews in the private bucket. The steps stay here, unchanged
+// and in number order, because schema steps only ever add (Core's runner applies 1…n); this file is all
+// that is left of areas/photos.
 import type { Migration, TableInfo } from '../../objects/base';
 
 export const PHOTOS_MIGRATIONS: Migration[] = [
@@ -120,32 +124,11 @@ export const PHOTOS_MIGRATIONS: Migration[] = [
   },
 ];
 
+const RETIRED = 'retired with the old Photos app (2026-11-30): kept as stored, never read, written or pruned';
+
 export const PHOTOS_TABLES: Record<string, TableInfo> = {
-  photos: {
-    retention: `forever while on the shelf (ids, numbers, the camera's words); purged ${PHOTO_LIMITS.deleted_days} days after a delete`,
-    backup: true,
-    export: true,
-  },
-  photo_versions: {
-    retention: 'forever while its photo is kept (at most 20 automatic and 20 named); purged with it',
-    backup: true,
-    export: true,
-  },
-  photo_looks: {
-    retention: `forever until the owner deletes it (at most ${LOOK_LIMITS.max})`,
-    backup: true,
-    export: true,
-  },
-  photos_gone: {
-    retention: 'until the original is in Drive’s trash (at most 60 days)',
-    backup: false,
-    export: false,
-    // A Drive that stays unlinked: the ids go after 60 days, the shelf long since without them.
-    prune: (db, now, max) =>
-      db.run(
-        'DELETE FROM photos_gone WHERE drive_id IN (SELECT drive_id FROM photos_gone WHERE purged_at < ? LIMIT ?)',
-        now - 60 * DAY,
-        max,
-      ),
-  },
+  photos: { retention: RETIRED, backup: true, export: true },
+  photo_versions: { retention: RETIRED, backup: true, export: true },
+  photo_looks: { retention: RETIRED, backup: true, export: true },
+  photos_gone: { retention: RETIRED, backup: false, export: false },
 };

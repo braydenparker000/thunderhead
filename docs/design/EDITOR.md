@@ -1,8 +1,7 @@
 # The photo editor: design spec
 
 The new Photos editor, designed with the owner on the design canvas (2026-11-08 to 11-09) and approved
-screen by screen. It replaces the current editor (`frontend/apps/photos/edit/`) and the LightCraft lab
-when the new engine is ready; nothing here reuses the old editor's UI. The boards in
+screen by screen. It replaced the editor before (`frontend/apps/photos/edit/`, retired 2026-11-30); nothing here reuses the old editor's UI. The boards in
 [editor/boards/](editor/boards/) are the exact reference: open one in a browser beside the build at the
 same size. Sections marked **[open]** still need the owner's call.
 
@@ -195,7 +194,7 @@ high-contrast view for dust. Keys: UNDO SPOT, CLEAR ALL. *Engine:* heal (blended
 
 ## In the app (2026-11-11)
 
-Since the owner's word later that day the editor **is** Photos: every way into Photos from the app lands in its Library (`landing()` in `th/registry/apps.js`; [PHOTOS.md §4](../product/apps/PHOTOS.md)), and its page is titled Photos. From the shelf before, kept on hand, Photos' Edit still hands a photo over and the editor opens it straight in Edit (`/lab/editor/?open=<id>&from=photos`; [PHOTOS.md §4](../product/apps/PHOTOS.md)). The back arrow in Edit then returns to Photos. Opened on its own (`/lab/editor/`), it starts at its Library as before. It still lives under `/lab/`, so it is not in the offline precache and its page reaches nothing outside this site; moving it to its own address, sending its edits to the Worker and retiring the editor before are the next steps, once the owner has used it.
+Since the owner's word later that day the editor **is** Photos: every way into Photos from the app lands in its Library (`APPS.photos` is `/lab/editor/`; `landing()` in `th/registry/apps.js` sends an old `/photos/…` link there too; [PHOTOS.md](../product/apps/PHOTOS.md)), and its page is titled Photos. Since 2026-11-30 it is the only editor: the shelf and editor before (`frontend/apps/photos/`) are retired, so nothing hands a photo over any more (`?open=…&from=photos` is left unused). Opened on its own (`/lab/editor/`), it starts at its Library. It still lives under `/lab/`, so it is not in the offline precache and its page reaches nothing outside this site; moving it to its own address is a later step.
 
 ## Mock-up shortcuts the build does properly
 

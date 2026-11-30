@@ -4,8 +4,8 @@
 // it go). Each panel owns its keys (shared/contract/photos-paste.ts, which tests/photos-edit.test.mjs
 // checks this copy against), so a key left out is pasted as that panel's default.
 
-/** @typedef {import('../../../shared/contract/photos.ts').PastePanel} Panel */
-/** @typedef {import('../../../shared/contract/photos.ts').PhotoRecipe} Recipe */
+/** @typedef {import('../../../shared/contract/photos-paste.ts').PastePanel} Panel */
+/** @typedef {import('../../../shared/contract/photos-recipe.ts').PhotoRecipe} Recipe */
 /** @typedef {{ panels: Panel[], recipe: Recipe, at: number }} Copy */
 
 const KEY = 'th.photos.copy';

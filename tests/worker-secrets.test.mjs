@@ -8,7 +8,7 @@ import { plan, requiredSecrets } from '../scripts/worker-secrets.mjs';
 
 const required = requiredSecrets(readFileSync(new URL('../backend/wrangler.jsonc', import.meta.url), 'utf8'));
 
-test('wrangler.jsonc lists the P1 secrets, the mind-chat (P2), mind-night (P3) and mind-reflex (P4) triggers, the media signing key and the upload tools’ keys (P5), Photos’ client (P9), Astra’s TorBox key and the music knowledge’s Discogs and ListenBrainz tokens', () => {
+test('wrangler.jsonc lists the P1 secrets, the mind-chat (P2), mind-night (P3) and mind-reflex (P4) triggers, the media signing key and the upload tools’ keys (P5), Astra’s TorBox key and the music knowledge’s Discogs and ListenBrainz tokens', () => {
   assert.deepEqual(required, [
     'AUTH_PEPPER',
     'IP_HASH_KEY',
@@ -24,8 +24,6 @@ test('wrangler.jsonc lists the P1 secrets, the mind-chat (P2), mind-night (P3) a
     'R2_SIGN_SECRET',
     'MUSIC_UPLOAD_PUBLIC_KEYS',
     'VAPID_PRIVATE_JWK',
-    'GOOGLE_CLIENT_ID',
-    'GOOGLE_CLIENT_SECRET',
     'TORBOX_KEY',
     'DISCOGS_TOKEN',
     'LISTENBRAINZ_TOKEN',
@@ -69,8 +67,6 @@ test('normal deploy: none only for missing names; a missing key fails', () => {
     R2_SIGN_ACCESS_KEY_ID: 'none',
     R2_SIGN_SECRET: 'none',
     MUSIC_UPLOAD_PUBLIC_KEYS: 'none',
-    GOOGLE_CLIENT_ID: 'none',
-    GOOGLE_CLIENT_SECRET: 'none',
     TORBOX_KEY: 'none',
     DISCOGS_TOKEN: 'none',
     LISTENBRAINZ_TOKEN: 'none',
@@ -86,8 +82,6 @@ test('normal deploy: none only for missing names; a missing key fails', () => {
     R2_SIGN_ACCESS_KEY_ID: 'none',
     R2_SIGN_SECRET: 'none',
     MUSIC_UPLOAD_PUBLIC_KEYS: 'none',
-    GOOGLE_CLIENT_ID: 'none',
-    GOOGLE_CLIENT_SECRET: 'none',
     TORBOX_KEY: 'none',
     DISCOGS_TOKEN: 'none',
     LISTENBRAINZ_TOKEN: 'none',
@@ -100,8 +94,6 @@ test('normal deploy: none only for missing names; a missing key fails', () => {
     R2_SIGN_ACCESS_KEY_ID: 'none',
     R2_SIGN_SECRET: 'none',
     MUSIC_UPLOAD_PUBLIC_KEYS: 'none',
-    GOOGLE_CLIENT_ID: 'none',
-    GOOGLE_CLIENT_SECRET: 'none',
     TORBOX_KEY: 'none',
     DISCOGS_TOKEN: 'none',
     LISTENBRAINZ_TOKEN: 'none',
@@ -112,8 +104,6 @@ test('normal deploy: none only for missing names; a missing key fails', () => {
     R2_SIGN_ACCESS_KEY_ID: 'none',
     R2_SIGN_SECRET: 'none',
     MUSIC_UPLOAD_PUBLIC_KEYS: 'none',
-    GOOGLE_CLIENT_ID: 'none',
-    GOOGLE_CLIENT_SECRET: 'none',
     TORBOX_KEY: 'none',
     DISCOGS_TOKEN: 'none',
     LISTENBRAINZ_TOKEN: 'none',
@@ -122,18 +112,15 @@ test('normal deploy: none only for missing names; a missing key fails', () => {
   const p5 = [...p4, ...['R2_SIGN_ACCESS_KEY_ID', 'R2_SIGN_SECRET'].map((name) => ({ name }))];
   assert.deepEqual(planned(p5), {
     MUSIC_UPLOAD_PUBLIC_KEYS: 'none',
-    GOOGLE_CLIENT_ID: 'none',
-    GOOGLE_CLIENT_SECRET: 'none',
     TORBOX_KEY: 'none',
     DISCOGS_TOKEN: 'none',
     LISTENBRAINZ_TOKEN: 'none',
   });
   // The first P8 deploy onto P7: only the Web Push key, made then (checked in `planned`).
   const p8 = [...p5, { name: 'MUSIC_UPLOAD_PUBLIC_KEYS' }];
-  // The first Photos deploy (P9): its OAuth client, `none` until SETUP.md, Photos.
-  assert.deepEqual(planned(p8), { GOOGLE_CLIENT_ID: 'none', GOOGLE_CLIENT_SECRET: 'none', TORBOX_KEY: 'none', DISCOGS_TOKEN: 'none', LISTENBRAINZ_TOKEN: 'none' });
-  // The first Astra relay deploy: the TorBox key, `none` until the owner sets it (backend/README.md).
-  const p9 = [...p8, { name: 'GOOGLE_CLIENT_ID' }, { name: 'GOOGLE_CLIENT_SECRET' }];
+  // The first Astra relay deploy: the TorBox key, `none` until the owner sets it (backend/README.md). (The old
+  // Photos app's Google client, P9, left the list on 2026-11-30; a live Worker that has it keeps it, unused.)
+  const p9 = p8;
   assert.deepEqual(planned(p9), { TORBOX_KEY: 'none', DISCOGS_TOKEN: 'none', LISTENBRAINZ_TOKEN: 'none' });
   // The first music knowledge deploy: the Discogs token, `none` until the owner sets it (optional).
   const p10 = [...p9, { name: 'TORBOX_KEY' }];

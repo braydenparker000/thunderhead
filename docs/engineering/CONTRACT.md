@@ -223,34 +223,6 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `DELETE /v1/reminders/:id` | D C | P8 | built | takes back one not yet delivered; the row stays |
 | `POST /v1/ops/reports` | D | P8 | built | {kind, body ≤ 32 KB}; at most 6 in any 5 minutes |
 | `GET /v1/ops/reports` | D C N R I | P8 | built | ?kind=&since=&limit=&cursor=, newest first, ≤ 512 KB |
-| `GET /v1/photos/drive` | D | P9 | built | connected or not, the folder by name, a revoked grant |
-| `POST /v1/photos/drive/connect` | D | P9 | built | Google's consent address, scope drive.file, a state good for 10 minutes |
-| `GET /v1/photos/drive/callback` | public | P9 | built | Google's redirect: ?code=&state=; stores the grant sealed, makes the folder, back to /photos/ |
-| `DELETE /v1/photos/drive` | D | P9 | built | forgets the grant (the files stay in Drive) |
-| `POST /v1/photos/upload-token` | D | P9 | built | a Drive access token for the phone’s own upload, and the folder id |
-| `POST /v1/photos/from-drive` | D | P9 | built | {ids ≤ 20}: files picked in Google’s picker, registered by reference with what Drive says of each (one Drive call a file); a known one is `already` |
-| `GET /v1/photos` | D | P9 | built | ?before=<day>: days newest first, 4 photos and a count each; ?day=: one day; ?filter= all\|favorites\|stars3\|stars4\|stars5\|raw\|jpeg\|edited\|unedited (a stack once, as its RAW) |
-| `GET /v1/photos/looks` | D | P9 | built | every look, newest first: at most 500 |
-| `PUT /v1/photos/looks` | D | P9 | built | {items ≤ 50: id, name, source mine\|xmp\|recipe\|camera, recipe ≤ 4 KB in its panels, panels, tag?, film?, credit?}: each added or replaced by id; past 500 refused |
-| `PATCH /v1/photos/looks/:lid` | D | P9 | built | {name?, recipe?, panels?}: renames, or updates it from the current edit |
-| `DELETE /v1/photos/looks/:lid` | D | P9 | built |  |
-| `GET /v1/photos/deleted` | D | P9 | built | Recently deleted, newest first: 30 days |
-| `GET /v1/photos/pending` | D | P9 | built | photos whose background upload has no Drive id yet, newest first: at most 200 |
-| `PUT /v1/photos/:id` | D | P9 | built | registers an upload: Drive id (null: pending, a background upload), size, hash, camera, capture time, format |
-| `GET /v1/photos/:id/around` | D | P9 | built | ?filter=: the newer and older photo beside this one in the shelf’s order, for culling |
-| `GET /v1/photos/:id` | D | P9 | built | the photo and its recipe |
-| `PATCH /v1/photos/:id` | D | P9 | built | {rating 0–5, favorite, flag pick\|reject\|null (a stack’s on both its photos), drive_id: a pending photo’s, checked with Drive} |
-| `DELETE /v1/photos/:id` | D | P9 | built | to Recently deleted (a stack with both its photos) |
-| `POST /v1/photos/:id/restore` | D | P9 | built |  |
-| `PUT /v1/photos/:id/recipe` | D | P9 | built | the edit as a recipe (crs names); the same hash again writes nothing; a ledger row, undo = the recipe before |
-| `POST /v1/photos/paste` | D | P9 | built | {ids ≤ 20, panels, recipe}: each photo’s recipe with those panels replaced, an automatic version of an edit it replaces; one ledger row, undo = every recipe before |
-| `GET /v1/photos/:id/versions` | D | P9 | built | the versions, newest first: 20 automatic and 20 named at most |
-| `POST /v1/photos/:id/versions` | D | P9 | built | {id, kind auto\|named, name?, recipe}; an automatic one equal to the newest writes nothing; the oldest automatic goes past 20 |
-| `PATCH /v1/photos/:id/versions/:vid` | D | P9 | built | {name}: renames (an automatic one becomes named) |
-| `DELETE /v1/photos/:id/versions/:vid` | D | P9 | built |  |
-| `PUT /v1/photos/:id/info` | D | P9 | built | {info, camera?, film?}: what the file says (an allowlist, ≤ 2 KB; unknown keys dropped; never GPS) for a photo registered without it; camera and film only where it has none |
-| `PUT /v1/photos/:id/preview` | D | P9 | built | the JPEG preview, ≤ 400 KB |
-| `GET /v1/photos/:id/preview` | D | P9 | built | the preview bytes, private; an ETag |
 | `GET /v1/workshop` | D | P9 | built | the files sent for the workshop, newest first, and how much room they take |
 | `PUT /v1/workshop/:id/parts/:n` | D | P9 | built | ?bytes=<the whole file>; one piece, bytes: 8 MiB but the last; TH-File-Name, TH-Sha256 of the piece |
 | `DELETE /v1/workshop/:id` | D | P9 | built | removes a file, every piece |
@@ -314,7 +286,7 @@ Side `worker`: run inside the commit that queues it, `done` at once, its inverse
 | `guitar.start_practice` | guitar | reversible | practice | phone (intent) | yes | none | 1 | `{ tab: string, section: string, bpm?: integer }` | Opens Guitar's reader at a section of a song (`tab:<id>`, `<first bar>-<last bar>` as guitar.set_plan names it), looped, at its tempo when given, the next time the owner opens Guitar (an intent): it never opens the app or plays by itself. A song this phone has never opened is `song_unknown`. Nothing to undo: the owner closes it. |
 | `island.show` | shell | reversible | tiles | phone | yes | reported | 1 | `{ text: string }` | Shows one sentence (at most 80 characters, never a question) in the island's capsule while Music or Podcasts plays there; the next one replaces it, and it goes when that app leaves the island (opened full screen, or another app takes the capsule). Nothing playing in the island is `not_playing`. The phone reports `island.clear` as its undo. |
 | `island.clear` | shell | reversible | tiles | phone | no (owner tap or undo) | none | 1 | `{ line: string }` | Takes away the island line that `island.show` put up, if it still stands; a later line stays (`cleared: false`). |
-| `watch.set` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ kind: 'at' \| 'event' \| 'change', at?: integer, type?: 'player.open' \| 'music.play' \| 'music.skip' \| 'music.finish' \| 'music.rate' \| 'podcasts.open' \| 'podcast.play' \| 'podcast.finish' \| 'podcast.skip' \| 'podcast.follow' \| 'podcast.unfollow' \| 'guitar.open' \| 'guitar.piece_opened' \| 'guitar.pass' \| 'guitar.bpm' \| 'guitar.session' \| 'study.open' \| 'study.read' \| 'study.search' \| 'study.highlight' \| 'photo.import' \| 'photo.delete' \| 'photo.edit' \| 'photo.export' \| 'photo.paste' \| 'photo.look' \| 'photo.rate' \| 'astra.open' \| 'mymedia.open' \| 'media.watch' \| 'media.finish' \| 'media.drop' \| 'app.open' \| 'app.close' \| 'ring.choice' \| 'island.tap' \| 'briefing.open' \| 'settings.change' \| 'briefing.tile' \| 'line.seen' \| 'line.dismiss' \| 'arrangement.seen' \| 'arrangement.tap' \| 'arrangement.dismiss' \| 'card.decide' \| 'reply.open_chip' \| 'reminder.fired' \| 'work' \| 'verb' \| 'proposal' \| 'prediction', ref?: string, why: string, note?: string }` | Sets a watch: `at` (a time, at most 7 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it. |
+| `watch.set` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ kind: 'at' \| 'event' \| 'change', at?: integer, type?: 'player.open' \| 'music.play' \| 'music.skip' \| 'music.finish' \| 'music.rate' \| 'podcasts.open' \| 'podcast.play' \| 'podcast.finish' \| 'podcast.skip' \| 'podcast.follow' \| 'podcast.unfollow' \| 'guitar.open' \| 'guitar.piece_opened' \| 'guitar.pass' \| 'guitar.bpm' \| 'guitar.session' \| 'study.open' \| 'study.read' \| 'study.search' \| 'study.highlight' \| 'astra.open' \| 'mymedia.open' \| 'media.watch' \| 'media.finish' \| 'media.drop' \| 'app.open' \| 'app.close' \| 'ring.choice' \| 'island.tap' \| 'briefing.open' \| 'settings.change' \| 'briefing.tile' \| 'line.seen' \| 'line.dismiss' \| 'arrangement.seen' \| 'arrangement.tap' \| 'arrangement.dismiss' \| 'card.decide' \| 'reply.open_chip' \| 'reminder.fired' \| 'work' \| 'verb' \| 'proposal' \| 'prediction', ref?: string, why: string, note?: string }` | Sets a watch: `at` (a time, at most 7 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it. |
 | `watch.cancel` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ id: string }` | Cancels a live or queued watch. Its undo sets it waiting again while its time has not passed and fewer than 20 wait. |
 | `thread.title` | shell | reversible | titles | worker | yes | stored | 1 | `{ thread_id: string, title: string }` | Names a conversation (≤ 80 characters, one line), as `PATCH /v1/threads/:id` does; never one the owner named, one held off the record or deleted, or a title on law 8's topics. Its undo puts back the title before (or none), while it still holds this one. |
 | `memory.outside_keep` | shell | reversible | outside | worker | yes (now only) | stored | 1 | `{ fact_id: string }` | The owner's Keep of a current `outside` fact, asked in the chat: it always waits for an approved card (no position loosens it), and then lifts the fact into an `owner` version as Keep under "Learned from outside" in Settings › Memory does. Only from a session that read no outside text. Its undo puts back the outside version, while the kept one is still current. |
@@ -363,7 +335,7 @@ A verb or a plan with `fire_at` (ISO, owner-local or with its offset) waits as a
 
 ## Change kinds
 
-`message` · `thread` · `ledger` · `proposal` · `verb` · `plan` · `surface` · `notice` · `fact` · `day_note` · `open_thread` · `setting` · `mind_status` · `error` · `work` · `watch` · `prediction` · `routine` · `photo`
+`message` · `thread` · `ledger` · `proposal` · `verb` · `plan` · `surface` · `notice` · `fact` · `day_note` · `open_thread` · `setting` · `mind_status` · `error` · `work` · `watch` · `prediction` · `routine`
 
 ## Live channel
 
@@ -379,7 +351,7 @@ Protocol 1. Frames (server → client): `hello`, `changed`, `typing`, `bye`. Clo
 | `astra` | `/astra/` | Astra | P1b |
 | `media` | `/media/` | My Media | P1b |
 | `study` | `/study/` | Study | P7 |
-| `photos` | `/photos/` | Photos | P9 |
+| `photos` | `/lab/editor/` | Photos | P9 |
 
 ## Senses
 
@@ -407,13 +379,6 @@ Every event type the phone may send (`PUT /v1/senses/batches/:id`, API.md §11.1
 | `study.read` | study | `book:` | pages: int, ms: ms | 0 | Reading in a book, on leaving it or hiding the page. |
 | `study.search` | study | — | hits: int | 0 | A search shows its results (the count only, never the words). |
 | `study.highlight` | study | `book:` | — | 1 | A highlight made in a book (nothing on the phone makes one yet). |
-| `photo.import` | photos | `photo:` | format: `raf` \| `dng` \| `jpeg` \| `heic` \| `other`, source: `phone` \| `drive` | 0 | A photo imported: in Drive and on the shelf, from this phone or picked in Drive. |
-| `photo.delete` | photos | `photo:` | — | 0 | A photo moved to Recently deleted. |
-| `photo.edit` | photos | `photo:` | panel: `light` \| `color` \| `effects` \| `detail` \| `optics` \| `crop` \| `versions` \| `looks` | 0 | A panel of the editor used on a photo (the panel only, never a value). |
-| `photo.export` | photos | `photo:` | size: `full` \| `2048` \| `1080`, format: `jpeg` \| `heic`, to: `share` \| `files` \| `drive` | 0 | A photo exported: the size, format and where, never a pixel. |
-| `photo.paste` | photos | — | count: int, light: bool, color: bool, effects: bool, detail: bool, optics: bool, crop: bool | 0 | A copied edit pasted onto photos: how many and which panels, never a value or an id. |
-| `photo.look` | photos | — | source: `mine` \| `xmp` \| `recipe` \| `camera`, panels: int | 0 | A look applied to a photo: where the look came from and how many panels it sets, never its name or a value. |
-| `photo.rate` | photos | `photo:` | rating: int, favorite: bool, flag: `pick` \| `reject` \| `none` | 0 | A photo rated, given or taken its heart, flagged or rejected. |
 | `astra.open` | media | — | — | 0 | Astra's page opens. |
 | `mymedia.open` | media | — | — | 0 | My Media's page opens. |
 | `media.watch` | media | `astra:`, `media:` | ms: ms | 0 | Time watched of a title since the last report. |

@@ -60,7 +60,6 @@ const STEPS: Record<string, string> = {
   calendars: 'your calendar links',
   approvals: 'approved changes',
   pushes: 'pushes',
-  photos: 'the Google Drive photos pass',
 };
 
 export const hhmm = (at: number, tz: string) => {

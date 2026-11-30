@@ -277,15 +277,13 @@ describe('rows per endpoint', () => {
   it('measures the phone’s reports and sync, held conversations and settings', () =>
     phoneCalls(cost, grant)
       .then(() => heldCalls(cost, grant))
-      .then(() => import('./settings-calls').then((m) => m.settingsCalls(cost, grant)))
-      .then(() => import('./looks-calls').then((m) => m.photoCalls(cost, grant))));
-  // Recall by meaning, then a paste, last (recall-calls.ts, photos-calls.ts): they change what others read.
+      .then(() => import('./settings-calls').then((m) => m.settingsCalls(cost, grant))));
+  // Recall by meaning last (recall-calls.ts): it changes what others read.
   it('measures the music notes and find, scheduled actions and plans, the listening history, then recall by meaning', () =>
     musicCalls(cost as never, grant)
       .then(() => import('./verb-calls').then((m) => m.verbCalls(cost, grant)))
       .then(() => import('./history-calls').then((m) => m.historyCalls(cost as never, grant)))
-      .then(() => import('./recall-calls').then((m) => m.recallCalls(cost as never, grant)))
-      .then(() => import('./photos-calls').then((m) => m.pasteCalls(cost, grant))));
+      .then(() => import('./recall-calls').then((m) => m.recallCalls(cost as never, grant))));
   it('every endpoint has a budget and stays within it', () => {
     const lines = Object.entries(measured).map(([k, v]) => `| ${k} | ${v.read} | ${v.written} |`);
     console.log(['| Call | Rows read | Rows written |', '|---|---|---|', ...lines].join('\n'));

@@ -121,7 +121,7 @@ async function wipeNow(reason) {
     await sub?.unsubscribe();
   } catch {}
   // 3. IndexedDB.
-  // `th-study`: Study's covers, places and uploads (STUDY.md §2.1); `th-photos`: the shelf kept offline;
+  // `th-study`: Study's covers, places and uploads (STUDY.md §2.1); `th-photos`: the old Photos app's;
   // `jarvis-podcasts`: Podcasts' feeds.
   // `th-kept`: the unsent work a reported sign-out kept (th/kept.js), dropped by a sign-out by hand; a reported one
   // leaves it (one in another tab, which reads no session or no outbox, must not drop what the first kept).

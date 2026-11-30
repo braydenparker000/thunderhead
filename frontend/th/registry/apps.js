@@ -43,18 +43,13 @@ export const apps = Object.freeze(
 /** @param {string} id @returns {AppEntry | null} */
 export const appFor = (id) => apps.find((a) => a.id === id) ?? null;
 
-/** Where the new editor lives (docs/design/EDITOR.md): Photos, since the owner's word of 2026-11-11. */
+/** Where the editor lives (docs/design/EDITOR.md): Photos, the one editor and its Library on the phone. */
 export const EDITOR_PATH = '/lab/editor/';
-/** Where opening a place really lands. Photos' front page is the new editor's Library: the ring, a
- * chip, a tile and the mind's `app.open` all go there. The shelf before is kept at `/photos/` for a
- * link into it (`?photo=`, `?edit=`, `?day=`) and comes back as Photos' front page while Settings →
- * Photos → Editor is Classic. Every other place lands where it says. @param {string} path */
+/** Where opening a place really lands. The old Photos app's links (`/photos/…`: a chip, a tile or a
+ * line written before it was retired on 2026-11-30) land on the editor's Library; every other place
+ * lands where it says. @param {string} path */
 export function landing(path) {
-  if (path !== '/photos/') return path;
-  try {
-    if (localStorage.getItem('th.s.photos.editor') === 'classic') return path;
-  } catch {}
-  return EDITOR_PATH;
+  return path === '/photos' || path.startsWith('/photos/') ? EDITOR_PATH : path;
 }
 
 const PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/?#%-]*$/;

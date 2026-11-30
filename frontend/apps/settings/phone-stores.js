@@ -9,7 +9,8 @@
 // this phone's files, Astra's learned intros, the lab's edits and raw files, problem reports, and every
 // localStorage key (settings, places, marks, the Forget queue). Code caches are left to About › Repair.
 
-/** Photos' copies of the shelf, each photo's facts, previews and thumbnails: fetched again when shown. */
+/** The old Photos app's copies of its shelf, each photo's facts, previews and thumbnails (that app was retired on
+ * 2026-11-30; what it left on a phone is still measured here, and only these copies are offered to clear). */
 const PHOTOS_KEPT = ['shelf:', 'photo:', 'preview:', 'thumb:'];
 
 /**
@@ -115,9 +116,9 @@ export const STORES = [
   { id: 'study-books', title: 'Study · Books', detail: 'Books kept to read without a signal.', unit: ['file', 'files'], units: { opfs: /^study$/ },
     lost: 'books kept to read without a signal (a book still uploading from this phone stays)', clear: clearBooks },
   { id: 'study-shelf', title: 'Study · Places and notes', detail: 'Where you are in each book, labels and uploads.', unit: ['record', 'records'], units: { idb: ['th-study'] } },
-  { id: 'photos-kept', title: 'Photos · Shelf kept offline', detail: 'Thumbnails, previews and the shelf.', unit: ['record', 'records'], units: { idb: ['th-photos'], keys: PHOTOS_KEPT },
+  { id: 'photos-kept', title: 'Old Photos app · Shelf kept offline', detail: 'Thumbnails, previews and the shelf of the app before the editor.', unit: ['record', 'records'], units: { idb: ['th-photos'], keys: PHOTOS_KEPT },
     lost: 'thumbnails, previews and the shelf kept for offline', clear: () => dropKeys('th-photos', PHOTOS_KEPT) },
-  { id: 'photos-own', title: 'Photos · Waiting and edits', detail: 'Uploads waiting, imports under way, edits and ratings.', unit: ['record', 'records'], units: { idb: ['th-photos'], skip: PHOTOS_KEPT } },
+  { id: 'photos-own', title: 'Old Photos app · Waiting and edits', detail: 'Uploads, edits and ratings the app before the editor left on this phone.', unit: ['record', 'records'], units: { idb: ['th-photos'], skip: PHOTOS_KEPT } },
   { id: 'guitar', title: 'Guitar · Saved tabs', detail: 'Copies of saved songs’ tabs, covers and sounds.', unit: ['entry', 'entries'], units: { caches: /^jarvis-guitar-v\d+$/ } },
   { id: 'chat', title: 'Chat and conversations', detail: 'Conversations, the Briefing and messages not sent yet.', unit: ['record', 'records'], units: { idb: ['th-data'] } },
   { id: 'lab', title: 'Photo editor', detail: 'Edits, looks and the photos opened in it.', unit: ['item', 'items'], units: { idb: ['th-editor', 'th-looks', 'th-engine'], opfs: /^(?!study$)/ } },

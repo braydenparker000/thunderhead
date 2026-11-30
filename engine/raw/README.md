@@ -27,19 +27,30 @@ For export, `jpeg()` encodes one band of a JPEG with [jpeg-encoder](https://gith
 (MIT or Apache-2.0, and the IJG licence). Every band shares its tables, so the page joins the bands' scans with
 restart markers into one file (`frontend/lab/engine/files.js`) and a 40 MP photo is never held whole.
 
-Build (writes `frontend/lab/engine/pkg/`):
+Build both packages, end to end (writes `frontend/lab/engine/pkg/` and `pkg-threads/`, and `build.json`):
 
-    cargo build --release --target wasm32-unknown-unknown --lib
-    wasm-bindgen --target web --no-typescript --out-dir ../../frontend/lab/engine/pkg target/wasm32-unknown-unknown/release/th_raw.wasm
+    node scripts/engine-raw-build.mjs           # from the repository root
+    node scripts/engine-raw-build.mjs --check   # the committed files and inputs against build.json
 
-The threads build (writes `frontend/lab/engine/pkg-threads/`; nightly Rust with `rust-src`): rawler decodes
-the RAF's strips with rayon, here on Web Workers through wasm-bindgen-rayon (Apache-2.0/MIT), and the proxy
-bins its rows the same way. The decode worker loads it when the page is cross-origin isolated (our service
-worker gives `/lab/engine/` COOP and COEP), else the one-thread build.
+It needs rustup with the stable Rust `rust-toolchain.toml` pins (1.97.0, target wasm32-unknown-unknown) and the
+nightly the script pins for the threads build (`NIGHTLY`, with `rust-src`), and the two binary tools at the
+versions build.json records: `cargo install wasm-bindgen-cli --version 0.2.129 --locked` and
+`cargo install wasm-opt --version 0.133.0 --locked`. Every crate version is exact in Cargo.toml and the build is
+`--locked`. The one-thread build is plain `cargo build --release --lib --target wasm32-unknown-unknown` with
+SIMD (`+simd128`); the threads build (pkg-threads/) is the same crate with `--features threads` on the nightly,
+its std rebuilt with atomics (`-Z build-std=std,panic_abort`), shared memory up to 2 GiB and the TLS exports
+wasm-bindgen's thread start needs. rawler decodes the RAF's strips with rayon, here on Web Workers through
+wasm-bindgen-rayon (Apache-2.0), and the proxy bins its rows the same way. The decode worker loads it when the
+page is cross-origin isolated (our service worker gives `/lab/engine/` COOP and COEP), else the one-thread build.
+Both are bound with wasm-bindgen (`--target web`) and run through `wasm-opt -O3`; this machine's paths are
+remapped out. `build.json` records every output's SHA-256 and a hash of the inputs (src/, Cargo.toml,
+Cargo.lock, rust-toolchain.toml, the script), and `tests/lab-engine-raw-build.test.mjs` fails when either differs:
+edit the crate, rebuild. The licences of what is linked in, and where its source is, are in
+`frontend/lab/engine/NOTICES.txt` (texts in `frontend/lab/engine/licenses/`).
 
-    RUSTFLAGS='-C target-feature=+atomics,+bulk-memory,+mutable-globals -C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory=2147483648 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base' \
-      cargo +nightly build -Z build-std=std,panic_abort --release --target wasm32-unknown-unknown --lib --features threads
-    wasm-bindgen --target web --no-typescript --out-dir ../../frontend/lab/engine/pkg-threads target/wasm32-unknown-unknown/release/th_raw.wasm
+The proxy's 3 x 3 cells start where every cell has green at its corners and centre (searched in the pattern,
+`src/cells.rs`), so red's, green's and blue's centroids all sit on the cell's centre; the mosaic is cropped to the
+same cells, and `cfa` is the pattern from that origin (for the 40 MP X-Trans, vkdt's own layout).
 
 Measured on the X-H2 lossless sample (4-core x86 VM): native 1.5 s on one thread, 0.5 s on four; in Chrome
 2.1 s on one, 1.2 s on four. The clip flags and `chroma` add about 4 % on one thread.

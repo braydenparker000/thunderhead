@@ -1,0 +1,225 @@
+Notices for the engine test page's RAW stage and GPU demosaic (frontend/lab/engine/)
+=====================================================================================
+
+The WebAssembly in pkg/th_raw_bg.wasm and pkg-threads/th_raw_bg.wasm (and their glue, pkg/th_raw.js,
+pkg-threads/th_raw.js and pkg-threads/snippets/) is built from this repository's engine/raw/ crate (th-raw,
+LGPL-2.1-or-later), statically linked with the Rust crates listed below. demosaic.js (and the WGSL it carries)
+follows code from darktable and vkdt, as described below.
+
+Corresponding source
+--------------------
+All of it is public, in this site's repository: https://github.com/braydenparker000/thunderhead
+  engine/raw/                 the crate (src/, Cargo.toml, Cargo.lock: every dependency's exact version),
+                              rust-toolchain.toml (the exact Rust release), README.md (how it is built)
+  scripts/engine-raw-build.mjs  the one script that builds both .wasm files from it (the exact nightly for the
+                              threads build, the flags, wasm-bindgen and wasm-opt versions); engine/raw/build.json
+                              records the SHA-256 of every input and every file built
+  frontend/lab/engine/demosaic.js  the demosaic, in source form (it is served as written)
+The crates' own sources are those versions on https://crates.io. To use a modified rawler (LGPL-2.1, section 6),
+point engine/raw/Cargo.toml at it (a [patch] or path dependency) and run the build script: the page loads whatever
+pkg/ and pkg-threads/ hold.
+
+Components
+----------
+rawler 0.8.0 (RAW decoding: the RAF and every other raw it reads)
+  Licence: GNU Lesser General Public License v2.1 (LGPL-2.1), text in licenses/LGPL-2.1.txt
+  Upstream: https://github.com/dnglab/dnglab (rawler/), https://crates.io/crates/rawler
+
+th-raw (engine/raw/, this repository: binning, hot sensels, metadata, JPEG bands)
+  Licence: LGPL-2.1-or-later, text in licenses/LGPL-2.1.txt
+
+Markesteijn X-Trans demosaic, as darktable carries it (green in demosaic.js)
+  From dcraw 9.20 (Dave Coffin, after Frank Markesteijn's method) as darktable has it in
+  src/iop/demosaicing/xtrans.c.
+  Licence: GNU General Public License v3 or later (GPL-3.0-or-later), text in licenses/GPL-3.0.txt
+  Upstream: https://github.com/darktable-org/darktable
+  demosaic.js is therefore offered under GPL-3.0-or-later; its source is the file itself.
+
+vkdt (red and blue in demosaic.js: its gauss and fix passes; the 2 x 2 eigen solver by Christoph Peters, as
+vkdt marks it)
+  Licence: BSD 2-Clause (BSD-2-Clause), text below
+  Upstream: https://github.com/hanatos/vkdt
+
+jpeg-encoder 0.7.1 (export JPEG bands)
+  Licence: (MIT OR Apache-2.0) AND IJG; Copyright (c) 2021 Volker Stroebel. MIT text below, Apache-2.0 in
+  licenses/Apache-2.0.txt, the IJG licence in licenses/IJG.txt
+  ("this software is based in part on the work of the Independent JPEG Group")
+  Upstream: https://github.com/vstroebel/jpeg-encoder
+
+wasm-bindgen-rayon 1.3.0 (pkg-threads/ only: rayon on Web Workers; pkg-threads/snippets/ is its worker script)
+  Licence: Apache-2.0 as published on crates.io (the upstream repository also offers MIT), text in
+  licenses/Apache-2.0.txt
+  Upstream: https://github.com/RReverser/wasm-bindgen-rayon (formerly GoogleChromeLabs/wasm-bindgen-rayon)
+
+wasm-bindgen 0.2.129 (the JS glue and its runtime), rayon 1.12.0, and the Rust standard library
+  Licence: MIT OR Apache-2.0
+  Upstream: https://github.com/wasm-bindgen/wasm-bindgen, https://github.com/rayon-rs/rayon,
+  https://github.com/rust-lang/rust
+
+Every crate linked into the wasm (cargo tree for wasm32-unknown-unknown with the threads feature; build-time
+macros left out), with its licence as its Cargo.toml declares it. Each is used under the first licence it
+offers that is listed here or, for "A OR B", any of them; texts: MIT below, Apache-2.0 in licenses/, BSD-3-Clause
+and Zlib below, Unicode-3.0 at https://www.unicode.org/license.txt, IJG in licenses/IJG.txt.
+  addr2line v0.27.1                  Apache-2.0 OR MIT
+  adler2 v2.0.1                      0BSD OR MIT OR Apache-2.0
+  adler32 v1.2.0                     Zlib
+  alloc-no-stdlib v2.0.4             BSD-3-Clause
+  alloc-stdlib v0.2.4                BSD-3-Clause
+  allocator-api2 v0.2.21             MIT OR Apache-2.0
+  backtrace v0.3.77                  MIT OR Apache-2.0
+  bitstream-io v4.10.0               MIT/Apache-2.0
+  brotli-decompressor v5.0.3         BSD-3-Clause/MIT
+  bytemuck v1.25.2                   Zlib OR Apache-2.0 OR MIT
+  byteorder v1.5.0                   Unlicense OR MIT
+  byteorder-lite v0.1.0              Unlicense OR MIT
+  cfg-if v1.0.5                      MIT OR Apache-2.0
+  chrono v0.4.45                     MIT OR Apache-2.0
+  crc32fast v1.5.4                   MIT OR Apache-2.0
+  crossbeam-channel v0.5.17          MIT OR Apache-2.0
+  crossbeam-deque v0.8.8             MIT OR Apache-2.0
+  crossbeam-epoch v0.9.21            MIT OR Apache-2.0
+  crossbeam-utils v0.8.23            MIT OR Apache-2.0
+  dary_heap v0.3.9                   MIT OR Apache-2.0
+  either v1.19.0                     MIT OR Apache-2.0
+  equivalent v1.0.3                  Apache-2.0 OR MIT
+  foldhash v0.2.0                    Zlib
+  futures-core v0.3.34               MIT OR Apache-2.0
+  futures-task v0.3.34               MIT OR Apache-2.0
+  futures-util v0.3.34               MIT OR Apache-2.0
+  gimli v0.34.0                      MIT OR Apache-2.0
+  hashbrown v0.16.1                  MIT OR Apache-2.0
+  hashbrown v0.17.1                  MIT OR Apache-2.0
+  hex v0.4.3                         MIT OR Apache-2.0
+  image v0.25.10                     MIT OR Apache-2.0
+  indexmap v2.14.2                   Apache-2.0 OR MIT
+  itertools v0.14.0                  MIT OR Apache-2.0
+  jpeg-encoder v0.7.1                (MIT OR Apache-2.0) AND IJG
+  js-sys v0.3.106                    MIT OR Apache-2.0
+  jxl-bitstream v1.1.0               MIT OR Apache-2.0
+  jxl-coding v1.0.1                  MIT OR Apache-2.0
+  jxl-color v0.11.0                  MIT OR Apache-2.0
+  jxl-frame v0.13.3                  MIT OR Apache-2.0
+  jxl-grid v0.6.2                    MIT OR Apache-2.0
+  jxl-image v0.13.0                  MIT OR Apache-2.0
+  jxl-jbr v0.2.1                     MIT OR Apache-2.0
+  jxl-modular v0.11.3                MIT OR Apache-2.0
+  jxl-oxide v0.12.6                  MIT OR Apache-2.0
+  jxl-oxide-common v1.0.0            MIT OR Apache-2.0
+  jxl-render v0.12.4                 MIT OR Apache-2.0
+  jxl-threadpool v1.0.0              MIT OR Apache-2.0
+  jxl-vardct v0.11.1                 MIT OR Apache-2.0
+  lazy_static v1.5.1                 MIT OR Apache-2.0
+  libc v0.2.191                      MIT OR Apache-2.0
+  libflate v2.3.2                    MIT
+  libflate_lz77 v2.3.0               MIT
+  log v0.4.35                        MIT OR Apache-2.0
+  md5 v0.8.1                         Apache-2.0 OR MIT
+  memchr v2.8.3                      Unlicense OR MIT
+  memmap2 v0.9.12                    MIT OR Apache-2.0
+  miniz_oxide v0.9.1                 MIT OR Zlib OR Apache-2.0
+  moxcms v0.8.1                      BSD-3-Clause OR Apache-2.0
+  multiversion v0.8.1                MIT OR Apache-2.0
+  no_std_io2 v0.9.4                  Apache-2.0 OR MIT
+  num v0.4.3                         MIT OR Apache-2.0
+  num-bigint v0.4.8                  MIT OR Apache-2.0
+  num-complex v0.4.6                 MIT OR Apache-2.0
+  num-integer v0.1.47                MIT OR Apache-2.0
+  num-iter v0.1.46                   MIT OR Apache-2.0
+  num-rational v0.4.2                MIT OR Apache-2.0
+  num-traits v0.2.19                 MIT OR Apache-2.0
+  num_enum v0.7.6                    BSD-3-Clause OR MIT OR Apache-2.0
+  object v0.40.0                     Apache-2.0 OR MIT
+  once_cell v1.21.4                  MIT OR Apache-2.0
+  pin-project-lite v0.2.17           Apache-2.0 OR MIT
+  pxfm v0.1.30                       BSD-3-Clause OR Apache-2.0
+  rawler v0.8.0                      LGPL-2.1
+  rayon v1.12.0                      MIT OR Apache-2.0
+  rayon-core v1.13.0                 MIT OR Apache-2.0
+  rle-decode-fast v1.0.3             MIT OR Apache-2.0
+  rustc-demangle v0.1.28             MIT/Apache-2.0
+  serde v1.0.229                     MIT OR Apache-2.0
+  serde_core v1.0.229                MIT OR Apache-2.0
+  serde_spanned v0.6.9               MIT OR Apache-2.0
+  slab v0.4.12                       MIT
+  target-features v0.1.6             MIT OR Apache-2.0
+  thiserror v2.0.21                  MIT OR Apache-2.0
+  toml v0.8.23                       MIT OR Apache-2.0
+  toml_datetime v0.6.11              MIT OR Apache-2.0
+  toml_edit v0.22.27                 MIT OR Apache-2.0
+  toml_write v0.1.2                  MIT OR Apache-2.0
+  tracing v0.1.44                    MIT
+  tracing-core v0.1.36               MIT
+  unicode-ident v1.0.27              (MIT OR Apache-2.0) AND Unicode-3.0
+  uuid v1.29.2                       Apache-2.0 OR MIT
+  wasm-bindgen v0.2.129              MIT OR Apache-2.0
+  wasm-bindgen-rayon v1.3.0          Apache-2.0
+  wasm-bindgen-shared v0.2.129       MIT OR Apache-2.0
+  wasm_sync v0.1.2                   MIT OR Apache-2.0
+  web-sys v0.3.106                   MIT OR Apache-2.0
+  weezl v0.1.12                      MIT OR Apache-2.0
+  winnow v0.7.15                     MIT
+  zerocopy v0.8.63                   BSD-2-Clause OR Apache-2.0 OR MIT
+  zune-core v0.5.3                   MIT OR Apache-2.0 OR Zlib
+  zune-jpeg v0.5.15                  MIT OR Apache-2.0 OR Zlib
+
+BSD 2-Clause licence (vkdt)
+---------------------------
+Copyright (c) the vkdt authors (Johannes Hanika and contributors), as upstream's LICENSE names them.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the
+   following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+   following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+MIT licence (jpeg-encoder, and the MIT crates above, each with its own authors' copyright line)
+---------------------------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without
+limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+BSD 3-Clause licence (alloc-no-stdlib, alloc-stdlib, brotli-decompressor; offered by moxcms, pxfm, num_enum)
+---------------------------------------------------------------------------------------------------------
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that
+the following conditions are met:
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the
+   following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+   following disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+   products derived from this software without specific prior written permission.
+(The disclaimer is the same as the BSD 2-Clause one above.)
+
+Zlib licence (adler32, foldhash)
+--------------------------------
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be
+held liable for any damages arising from the use of this software. Permission is granted to anyone to use this
+software for any purpose, including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original
+   software. If you use this software in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original
+   software.
+3. This notice may not be removed or altered from any source distribution.

@@ -26,7 +26,7 @@ timeline; a parent leaves a same-origin frame's load to the frame, so a framed a
 open on its own never count the same bytes. A document's navigation entry counts once: Chrome hands a `buffered`
 observer started before the load ends that entry twice (`tally.js` `firstSight`).
 
-**Parts.** A file on this site goes by its path (`/music/` Music's App files, `/apps/photos/` Photos, release
+**Parts.** A file on this site goes by its path (`/music/` Music's App files, `/lab/editor/` and `/lab/engine/` Photos, release
 files Updates, and so on); anything else by the document that loaded it (from Music's page, a file from
 another site is The rest).
 Music's row splits into Songs, Covers, Catalogue, App files, Downloads and The rest (waveforms and the links

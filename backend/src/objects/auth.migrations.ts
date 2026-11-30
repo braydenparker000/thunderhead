@@ -3,7 +3,6 @@
 // index: on the free plan every index entry is one more billed row write.
 
 import { METER_DAYS_SQL } from '../areas/meter/migrations';
-import { GRANT_SQL } from '../areas/photos/grant';
 import type { Migration } from './base';
 
 export const AUTH_MIGRATIONS: Migration[] = [
@@ -129,6 +128,28 @@ export const AUTH_MIGRATIONS: Migration[] = [
     kind: 'expand',
     sql: [METER_DAYS_SQL],
   },
-  // Photos (PHOTOS.md §3.7): the Drive grant, sealed, and the one-use states of a consent.
-  { version: 4, name: 'drive_grant', kind: 'expand', sql: GRANT_SQL },
+  // The old Photos app's Drive grant, sealed, and the one-use states of a consent. Retired with that
+  // app (2026-11-30): nothing reads or writes these tables any more; the step stays exactly as it
+  // shipped (steps only add) and the rows stay where they are.
+  {
+    version: 4,
+    name: 'drive_grant',
+    kind: 'expand',
+    sql: [
+      `CREATE TABLE drive_grant (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sealed TEXT NOT NULL,
+    folder_id TEXT NOT NULL,
+    folder_name TEXT NOT NULL,
+    connected_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    account TEXT
+  )`,
+      `CREATE TABLE drive_states (
+    hash TEXT PRIMARY KEY,
+    origin TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) WITHOUT ROWID`,
+    ],
+  },
 ];

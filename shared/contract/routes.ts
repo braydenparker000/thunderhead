@@ -6,7 +6,7 @@
 import { DIAG_ROUTES } from './routes-diag.ts';
 import { ISSUE_ROUTES } from './routes-issues.ts';
 import { KNOW_ROUTES } from './routes-know.ts';
-import { PHOTO_ROUTES } from './routes-photos.ts';
+import { PHONE_ROUTES } from './routes-phone.ts';
 import { PODCAST_SYNC_ROUTES } from './routes-podcasts.ts';
 import { ROUTINE_ROUTES } from './routes-routines.ts';
 import { VOICE_ROUTES } from './routes-voice.ts';
@@ -284,7 +284,7 @@ export const ROUTES = {
   // The phone's reports (NEXT-BATCH.md part 1): Music's playback log in batches, one row each, kept 30 days.
   'POST /v1/ops/reports': { who: D, phase: 'P8', note: '{kind, body ≤ 32 KB}; at most 6 in any 5 minutes' },
   'GET /v1/ops/reports': { who: ['D', 'C', 'N', 'R', 'I'], phase: 'P8', note: '?kind=&since=&limit=&cursor=, newest first, ≤ 512 KB' },
-  ...PHOTO_ROUTES,
+  ...PHONE_ROUTES,
   ...WATCH_ROUTES,
   ...VOICE_ROUTES,
   ...ISSUE_ROUTES,

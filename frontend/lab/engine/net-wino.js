@@ -377,18 +377,19 @@ export function winoRunner(device, g, wino, bufs) {
   const bufV = device.createBuffer({ size: scratchBytes, usage: GPUBufferUsage.STORAGE });
   const bufM = device.createBuffer({ size: scratchBytes, usage: GPUBufferUsage.STORAGE });
   const grp = (/** @type {GPUComputePipeline} */ pipe, /** @type {GPUBindGroupEntry[]} */ entries) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
-  /** @type {Map<GPUBuffer, { cPrep: GPUBuffer, cIn: GPUBuffer[], cGm: GPUBuffer[], cOu: GPUBuffer[], bgPrep: GPUBindGroup, bgStep: { bgIn: GPUBindGroup, bgGm: GPUBindGroup, bgOu: GPUBindGroup }[], bgHead: GPUBindGroup }>} */
+  // Every pass's settings in one buffer a slot, each at its own aligned place (prep first, then each strip's in, gemm
+  // and out), written in one go and only when the window's size changes: an interior window needs no writes at all.
+  const A = Math.max(256, device.limits?.minUniformBufferOffsetAlignment || 256), W32 = A / 4;
+  const at = (/** @type {number} */ k, /** @type {number} */ size) => ({ offset: k * A, size });
+  /** @type {Map<GPUBuffer, { cfg: GPUBuffer, size: string, bgPrep: GPUBindGroup, bgStep: { bgIn: GPUBindGroup, bgGm: GPUBindGroup, bgOu: GPUBindGroup }[], bgHead: GPUBindGroup }>} */
   const slots = new Map();
   const slotFor = (/** @type {GPUBuffer} */ valid) => {
     let s = slots.get(valid);
     if (s) return s;
-    const cPrep = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const cIn = Array.from({ length: maxStep }, () => device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-    const cGm = Array.from({ length: maxStep }, () => device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-    const cOu = Array.from({ length: maxStep }, () => device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    const cfg = device.createBuffer({ size: (1 + 3 * maxStep) * A, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const bgPrep = grp(wino.pipes.prep, [
       { binding: 0, resource: { buffer: bufs[g.mosaic] } }, { binding: 1, resource: { buffer: bufs[g.sigma] } },
-      { binding: 2, resource: { buffer: bufs[3] } }, { binding: 3, resource: { buffer: cPrep } },
+      { binding: 2, resource: { buffer: bufs[3] } }, { binding: 3, resource: { buffer: cfg, ...at(0, 16) } },
     ]);
     const bgStep = /** @type {{ bgIn: GPUBindGroup, bgGm: GPUBindGroup, bgOu: GPUBindGroup }[]} */ ([]);
     let curIn = 3, curOut = 4;
@@ -397,11 +398,11 @@ export function winoRunner(device, g, wino, bufs) {
       for (let si = 0; si < maxStrips; si++) {
         const idx = li * maxStrips + si;
         bgStep[idx] = {
-          bgIn: grp(wino.pipes.wIn, [{ binding: 0, resource: { buffer: bufs[curIn] } }, { binding: 1, resource: { buffer: bufV } }, { binding: 2, resource: { buffer: cIn[idx] } }]),
-          bgGm: grp(wino.pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 3, resource: { buffer: cGm[idx] } }, { binding: 4, resource: { buffer: valid } }]),
+          bgIn: grp(wino.pipes.wIn, [{ binding: 0, resource: { buffer: bufs[curIn] } }, { binding: 1, resource: { buffer: bufV } }, { binding: 2, resource: { buffer: cfg, ...at(1 + 3 * idx, 32) } }]),
+          bgGm: grp(wino.pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 3, resource: { buffer: cfg, ...at(2 + 3 * idx, 16) } }, { binding: 4, resource: { buffer: valid } }]),
           bgOu: shuf
-            ? grp(wino.pipes.wOutShuf, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufs[4] } }, { binding: 3, resource: { buffer: cOu[idx] } }])
-            : grp(wino.pipes.wOutHwc, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufs[curIn] } }, { binding: 3, resource: { buffer: bufs[curOut] } }, { binding: 4, resource: { buffer: cOu[idx] } }]),
+            ? grp(wino.pipes.wOutShuf, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufs[4] } }, { binding: 3, resource: { buffer: cfg, ...at(3 + 3 * idx, 48) } }])
+            : grp(wino.pipes.wOutHwc, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: wino.wBuf } }, { binding: 2, resource: { buffer: bufs[curIn] } }, { binding: 3, resource: { buffer: bufs[curOut] } }, { binding: 4, resource: { buffer: cfg, ...at(3 + 3 * idx, 48) } }]),
         };
       }
       [curIn, curOut] = [curOut, curIn];
@@ -411,7 +412,7 @@ export function winoRunner(device, g, wino, bufs) {
       { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } },
       { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: valid } },
     ]);
-    s = { cPrep, cIn, cGm, cOu, bgPrep, bgStep, bgHead };
+    s = { cfg, size: '', bgPrep, bgStep, bgHead };
     slots.set(valid, s);
     return s;
   };
@@ -419,17 +420,20 @@ export function winoRunner(device, g, wino, bufs) {
   const passes = (valid, vw, vh) => {
     const s = slotFor(valid);
     const pw = Math.min(PW, Math.ceil(vw / 3)), ph = Math.min(PW, Math.ceil(vh / 3));
-    const tw = Math.ceil(pw / 2), th = Math.ceil(ph / 2), strips = Math.ceil(th / STRIP_TILES);
-    device.queue.writeBuffer(s.cPrep, 0, new Uint32Array([pw, ph, vw, vh]));
+    const tw = Math.ceil(pw / 2), th = Math.ceil(ph / 2), strips = Math.ceil(th / STRIP_TILES), size = `${vw},${vh}`;
+    const u = s.size === size ? null : new Uint32Array((1 + 3 * ((wino.layers.length - 1) * maxStrips + strips)) * W32);
+    if (u) u.set([pw, ph, vw, vh], 0);
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number][]} */
     const out = [[wino.pipes.prep, s.bgPrep, Math.ceil(pw / 8), Math.ceil(ph / 8), 1, false, 1]];
     for (let li = 0; li < wino.layers.length; li++) {
       const L = wino.layers[li], outPipe = L.outShuf ? wino.pipes.wOutShuf : wino.pipes.wOutHwc;
       for (let si = 0; si < strips; si++) {
         const ty0 = si * STRIP_TILES, thStrip = Math.min(STRIP_TILES, th - ty0), nTiles = tw * thStrip, idx = li * maxStrips + si;
-        device.queue.writeBuffer(s.cIn[idx], 0, new Uint32Array([pw, ph, L.ci4, L.preAct ? 1 : 0, tw, thStrip, ty0, 0]));
-        device.queue.writeBuffer(s.cGm[idx], 0, new Uint32Array([nTiles, L.ci4, L.co4, L.uOff]));
-        device.queue.writeBuffer(s.cOu[idx], 0, new Uint32Array([pw, ph, L.co4, L.bOff, L.skip ? 1 : 0, L.cout, tw, thStrip, ty0, 0, 0, 0]));
+        if (u) {
+          u.set([pw, ph, L.ci4, L.preAct ? 1 : 0, tw, thStrip, ty0, 0], (1 + 3 * idx) * W32);
+          u.set([nTiles, L.ci4, L.co4, L.uOff], (2 + 3 * idx) * W32);
+          u.set([pw, ph, L.co4, L.bOff, L.skip ? 1 : 0, L.cout, tw, thStrip, ty0, 0, 0, 0], (3 + 3 * idx) * W32);
+        }
         const b = s.bgStep[idx];
         out.push(
           [wino.pipes.wIn, b.bgIn, Math.ceil(tw / 8), Math.ceil(thStrip / 8), L.ci4, false, 2 + li],
@@ -438,6 +442,7 @@ export function winoRunner(device, g, wino, bufs) {
         );
       }
     }
+    if (u) { device.queue.writeBuffer(s.cfg, 0, u); s.size = size; }
     out.push([wino.pipes.head4, s.bgHead, Math.ceil(vw / 48), Math.ceil(vh / 48), 36, true, 13]);
     return out;
   };
@@ -446,7 +451,7 @@ export function winoRunner(device, g, wino, bufs) {
     spare: [bufV, bufM],
     destroy: () => {
       bufV.destroy(); bufM.destroy();
-      for (const s of slots.values()) { s.cPrep.destroy(); for (const b of [...s.cIn, ...s.cGm, ...s.cOu]) b.destroy(); }
+      for (const s of slots.values()) s.cfg.destroy();
       slots.clear();
     },
   };

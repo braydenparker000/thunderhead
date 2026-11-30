@@ -1,5 +1,5 @@
-// Copy and paste (PHOTOS.md, Copy and paste; API.md §11.26): the editor copies a photo's recipe, all
-// of it or chosen panels, and the shelf pastes it onto up to 20 photos in one call. Each panel owns
+// The recipe's panels (from the old Photos app's Copy and paste, retired 2026-11-30, with its Worker route):
+// kept for the editor's XMP preset import (lab/editor/app/xmp.js, through frontend/apps/photos/). Each panel owns
 // its keys, so a key the copy leaves out is that panel's default on the photo it lands on (pasting
 // Light from a photo with no exposure change sets exposure back to as shot). Plain data with erasable
 // types only.
@@ -83,18 +83,4 @@ export function pasteOnto(target: PhotoRecipe, panels: readonly PastePanel[], co
   for (const [k, v] of Object.entries(target)) if (!panels.includes(panelOf(k) as PastePanel)) out[k] = v;
   for (const [k, v] of Object.entries(copied)) if (panels.includes(panelOf(k) as PastePanel)) out[k] = v;
   return canonicalRecipe(out as PhotoRecipe);
-}
-
-/** POST /v1/photos/paste: the photos, the panels copied, and the copy's keys in those panels. */
-export interface PastePhotosRequest {
-  ids: string[];
-  panels: PastePanel[];
-  recipe: PhotoRecipe;
-}
-
-/** Each photo's recipe after and before (equal when it already had the look), and the one ledger row
- * whose undo puts every changed photo back (null when nothing changed and no paste like it is live). */
-export interface PastePhotosResponse {
-  items: { id: string; changed: boolean; recipe: PhotoRecipe; before: PhotoRecipe }[];
-  ledger_id: string | null;
 }

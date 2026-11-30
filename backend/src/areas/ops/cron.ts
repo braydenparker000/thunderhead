@@ -13,7 +13,6 @@ import { authObject } from '../../objects/auth';
 import { coreObject } from '../../objects/core';
 import { missingMethod } from '../../objects/rpc';
 import { refreshCalendars } from '../briefing/calendar';
-import { drivePass } from '../photos/reconcile';
 import { runAfter } from '../proposals/after';
 import { deliver } from '../push/routes';
 
@@ -49,7 +48,6 @@ export async function runCron(env: Env, now = Date.now()): Promise<string[]> {
   await step('checkin', () => checkinStep(core));
   await step('approvals', () => retryApprovals(env, core));
   await step('pushes', () => sendPushes(env));
-  await step('photos', () => photosPass(env));
   await step('music', () => knowStep(core));
   if (failed.length) console.log(JSON.stringify({ evt: 'cron_failed', failed }));
   // A Core still on the release before the heartbeat (a deploy in progress) records nothing.
@@ -76,20 +74,6 @@ async function knowStep(core: ReturnType<typeof coreObject>): Promise<void> {
   } catch (e) {
     // A Core still on the release before the music knowledge (a deploy in progress).
     if (!missingMethod(e)) throw e;
-  }
-}
-
-/** Photos' daily Drive pass (areas/photos/reconcile.ts); a failure waits for the next tick and is
- * named in the heartbeat. */
-async function photosPass(env: Env): Promise<void> {
-  try {
-    const out = await drivePass(env);
-    if (out?.added || out?.trashed) console.log(JSON.stringify({ evt: 'cron_photos', ...out }));
-  } catch (e) {
-    // A Core still on the release before Photos (a deploy in progress), or Google not answering.
-    if (missingMethod(e)) return;
-    console.log(JSON.stringify({ evt: 'cron_photos', failed: true }));
-    throw e;
   }
 }
 

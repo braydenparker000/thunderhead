@@ -84,7 +84,7 @@ test('a look nobody knows is the default; every other page that loads ui/theme.j
   // Found on disk, so a page added later is held to it too: all but the shell (index.html, 404.html).
   const pages = readdirSync(ROOT, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name === 'index.html')
     .map((e) => relative(ROOT, join(e.parentPath, e.name)).replaceAll('\\', '/')).filter((p) => p !== 'index.html' && readFileSync(join(ROOT, p), 'utf8').includes('/ui/theme.js'));
-  assert.ok(['photos/index.html', 'study/index.html', 'signin/index.html'].every((p) => pages.includes(p)), `found ${pages}`);
+  assert.ok(['study/index.html', 'signin/index.html'].every((p) => pages.includes(p)), `found ${pages}`);
   for (const p of pages) {
     const own = /^(signin|setup|recover|import)\//.test(p);
     const seen = [];

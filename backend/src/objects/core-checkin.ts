@@ -7,9 +7,9 @@ import { fire, fireConfig } from '../areas/mind/fire';
 import * as mstore from '../areas/mind/store';
 import type { Out } from '../lib/result';
 import type { Caller } from './caller';
-import { CorePhotos } from './core-photos';
+import { CoreVerbs } from './core-verbs';
 
-export abstract class CoreCheckin extends CorePhotos {
+export abstract class CoreCheckin extends CoreVerbs {
   /** The cron's step: the wake fired for a due slot (its id), or null. The fire is recorded without
    * the chat back-off, as the night's is (core.ts tick). */
   async checkinTick(now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<string | null> {

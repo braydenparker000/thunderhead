@@ -108,7 +108,7 @@ export function ttaRunner(device, g, pipes, bufs) {
     let s = slots.get(key);
     if (s) return s;
     const cfgs = Array.from({ length: 6 }, () => device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-    // cfgs[0]=save/id, cfgs[1..3]=flips/rot90, cfgs[4]=restore, cfgs[5]=finish (reuses cfgs[0] for accum 0)
+    // cfgs[0]=save/id, cfgs[1..3]=flips, cfgs[4]=restore, cfgs[5]=finish (reuses cfgs[0] for accum 0)
     const bgSave = grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[0] } }, { binding: 1, resource: { buffer: bufs[g.mosaic] } }, { binding: 2, resource: { buffer: bufs[g.sigma] } }, { binding: 3, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 4, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }]);
     const bgFlip = [1, 2, 3].map((k) => grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[k] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }, { binding: 3, resource: { buffer: bufs[g.mosaic] } }, { binding: 4, resource: { buffer: bufs[g.sigma] } }]));
     const bgRest = grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[4] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }, { binding: 3, resource: { buffer: bufs[g.mosaic] } }, { binding: 4, resource: { buffer: bufs[g.sigma] } }]);
@@ -119,15 +119,16 @@ export function ttaRunner(device, g, pipes, bufs) {
     return s;
   };
 
-  // Square windows include 90-degree rotated D4 view [0, 1, 1] (transpose + 3px phase shift + flipV) to break diagonal CNN bias.
-  const FLIPS_SQ = [[0, 0, 0], [1, 0, 0], [0, 1, 1], [1, 1, 0]];
-  const FLIPS_RECT = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
+  // One set of views for every window, square or not: {id, flipH, flipV, rot180} keeps the pattern for any shape, so
+  // two pieces side by side in an export are ensembled alike (the 90-degree view [0, 1, 1] fitted square windows only,
+  // and the export's pieces at the photo's right and bottom are not square). The shaders still take `tr`.
+  const FLIPS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
   /** Wraps `netPasses` into per-orientation pass groups (one GPU submit per orientation so Ultra 4x never locks mobile GPUs).
    * @param {GPUBuffer} key @param {number} vw @param {number} vh @param {number} tta
    * @param {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} netPasses */
   const wrapGroups = (key, vw, vh, tta, netPasses) => {
     const n = tta >= 4 ? 4 : 2, w = 1 / n, s = ensure(key), gx = Math.ceil(vw / 8), gy = Math.ceil(vh / 8);
-    const modes = vw === vh ? FLIPS_SQ : FLIPS_RECT;
+    const modes = FLIPS;
     const write = (/** @type {GPUBuffer} */ b, /** @type {number} */ fx, /** @type {number} */ fy, /** @type {number} */ tr, /** @type {number} */ clear) => {
       const ab = new ArrayBuffer(32), u = new Uint32Array(ab), f = new Float32Array(ab);
       u[0] = vw; u[1] = vh; u[2] = fx; u[3] = fy; f[4] = w; u[5] = clear; u[6] = tr;

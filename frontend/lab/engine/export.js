@@ -82,9 +82,13 @@ export async function develop(big, jobs, progress, clock = null, best = false, h
         // pieces still left would keep the GPU busy longer than the CPU needs for it, so it never holds an export up
         let left = 0, right = xs.length - 1;
         const ready = /** @type {[number, any][]} */ ([]);
+        // (where the CPU fails a piece, a worker lost or out of memory, the piece is given back to the GPU and the CPU
+        // is left out for the rest of the export: what it failed is made, not the whole export thrown away)
         const cpu = (async () => {
           while (right > left && team.worth(right - left)) {
-            const i = right--, t = performance.now(), made = await /** @type {NonNullable<typeof v.ahead>} */ (v.ahead)(xs[i] - EDGE, y - EDGE, Math.min(tw, sw - xs[i]) + 2 * EDGE, n + 2 * EDGE);
+            const i = right--, t = performance.now();
+            let made = null;
+            try { made = await /** @type {NonNullable<typeof v.ahead>} */ (v.ahead)(xs[i] - EDGE, y - EDGE, Math.min(tw, sw - xs[i]) + 2 * EDGE, n + 2 * EDGE); } catch (err) { if (!signal?.aborted) console.warn('the CPU did not make its piece; the GPU makes it:', err); }
             if (!made) { right++; team.off(); break; }
             team.cpu(performance.now() - t); ready.push([i, made]);
           }
@@ -92,6 +96,7 @@ export async function develop(big, jobs, progress, clock = null, best = false, h
         const theirs = async () => { while (ready.length) { const [i, made] = /** @type {[number, any]} */ (ready.shift()); await lay(xs[i], made); if (clock) clock.cpu = (clock.cpu || 0) + 1; } };
         while (left <= right) { team.gpu(await lay(xs[left++])); await theirs(); }
         await cpu; await theirs();
+        while (left <= right) team.gpu(await lay(xs[left++]));   // a piece the CPU gave back after the GPU had finished its own
       }
       if (!was) await how.keep?.put(y, n, sw, band);
       const t2 = performance.now();
@@ -117,12 +122,12 @@ export async function develop(big, jobs, progress, clock = null, best = false, h
  * is taken to need two and a half times the GPU's (the owner's 4 GB phone: 1.2 times, measured), and once it has
  * needed more than four times, it is left out for the rest of the export. */
 function pacer(always = false) {
-  let g = 0, c = 0, out = false;
+  let g = 0, c = 0, out = false, dead = false;
   const mean = (/** @type {number} */ was, /** @type {number} */ ms) => (was ? was * 0.6 + ms * 0.4 : ms);
   return {
-    worth: (/** @type {number} */ left) => always || (!out && (g ? left * g > (c || 2.5 * g) : left >= 3)),
+    worth: (/** @type {number} */ left) => !dead && (always || (!out && (g ? left * g > (c || 2.5 * g) : left >= 3))),
     gpu: (/** @type {number} */ ms) => { g = mean(g, ms); },
     cpu: (/** @type {number} */ ms) => { c = mean(c, ms); if (g && c > 4 * g) out = true; },
-    off: () => { out = true; },
+    off: () => { out = true; dead = true; },   // (the CPU failed or would not: not even `always` asks it again)
   };
 }

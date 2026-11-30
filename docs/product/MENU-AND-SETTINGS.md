@@ -481,16 +481,13 @@ albums left unmatched with why; read only.
 
 ### 6.6c Photos (`photos.js`)
 
-Google Drive first ([PHOTOS.md §3.6](apps/PHOTOS.md)): Connect (Google's consent for the
-`drive.file` scope, back to `/photos/`), or "Connected as" the Google account, the folder by name and Disconnect; a plain line when
-Google took the access back, and one when the Worker has no OAuth client yet. Then the keys below
-(What stays on the phone, `photos.keep`, left on 2026-11-21: nothing read it), and Recently deleted, which
-opens Photos' own list (`/photos/?deleted=1`). `/settings/photos/` opens this page.
+The editor's own settings, the keys below ([PHOTOS.md](apps/PHOTOS.md)). `/settings/photos/` opens this page.
+The old Photos app's Google Drive connection, Recently deleted and its Classic keys (`photos.preview_size`,
+`photos.export_size`, `photos.export_format`, and `photos.editor`, the choice between it and the editor) left with
+it on 2026-11-30; a stored value is ignored.
 
 | Key | Control | Scope | Default | Read by |
 |---|---|---|---|---|
-| `photos.preview_size` | segments: 1,024 / 2,048 px (Classic shelf and editor) | worker | `2048` | the phone, when it makes a photo's preview on import or first open (`apps/photos/data.js` `previewSide`, from `th.p.settings`); Classic only, and its words say so (2026-11-14) |
-| `photos.editor` | segments: the new editor / classic (Editor) | phone | `new` | `th/registry/apps.js` `landing()`: Photos' front page is the new editor's Library (`/lab/editor/`) from the ring, chips, tiles and `app.open`; classic lands on the shelf before (`/photos/`), whose Edit then opens the editor before |
 | `photos.new_profile` | segments: Adobe Color / the camera's film simulation (Editor) | phone | `adobe-color` | the new editor, the first time a photo opens (`lab/editor/app/session.js`): its profile is set to Adobe Color when the owner's set has one, unless the setting says the film simulation; a photo opened before keeps its own |
 | `photos.new_noise` | switch (Editor) | phone | `on` | the new editor, the first time a photo opens: Noise starts at what its ISO calls for (`session.js` `noiseStart`), or at 0 when off |
 | `photos.new_auto` | switch (Editor) | phone | `off` | the new editor, the first time a photo opens: Auto is applied to its Light controls once it is drawn (`app/adjust.js` `auto`), as a step of its history |
@@ -499,8 +496,6 @@ opens Photos' own list (`/photos/?deleted=1`). `/settings/photos/` opens this pa
 | `photos.demosaic` | segments: Best / Faster (Editor) | phone | `best` | the new editor's full-size view and export, from the next photo opened (`session.js` sets `meta.quick`; `lab/engine/demosaic.js` then runs the first look alone: about half the work, 0.3 dB less true on the engine's known photo) |
 | `photos.neural` | switch (Editor) | phone | `on` | the sensor's colours by the network (`lab/engine/neural.js`): an export (`app/save.js`; if it fails on this phone the export is made the usual way and the network is left alone for a week), and from 100 % in, what shows, once the photo rests (`app/zoom.js` `finer`; from 200 % until the owner compared them on 2026-11-12 and found the network best) |
 | `photos.haptics` | switch (Editor) | phone | `on` | the new editor's ticks under the finger (`lab/editor/app/haptic.js` `tick`, read at each tick): the dial passing its start or reaching an end (`boards/DialPlate.js`), a section sliding in on the panel (`boards/Barrel.js`) and a tool clicking past on the tool dial (`boards/ToolDial.js`), Undo and Redo (`app/told.js`), an export done (`boards/ExportPlate.js`, `app/save.js`); off, or on a phone set to reduce motion, or with no vibration in the browser, nothing |
-| `photos.export_size` | segments: full size / 2,048 / 1,080 px (Classic shelf and editor) | worker | `2048` | the Export sheet, as the size it starts with (`apps/photos/edit/export.js`, from `th.p.settings`); Classic only: the new editor's Export board keeps its own |
-| `photos.export_format` | segments: JPEG / HEIC where the phone writes it (Classic shelf and editor) | worker | `jpeg` | the Export sheet, as the format it starts with; HEIC only where the browser encodes it, up to 2,048 px; Classic only: the new editor's Export board keeps its own |
 
 
 Senses per app and error reports, then Keep conversations, then a read-only group, What leaves this phone, then Your data
@@ -516,7 +511,6 @@ errors routes are the place to honour them.
 | `privacy.senses.podcasts` | switch | worker | `on` | the same, for Podcasts |
 | `privacy.senses.guitar` | switch | worker | `on` | the same, for Guitar |
 | `privacy.senses.study` | switch | worker | `on` | the same, for Study |
-| `privacy.senses.photos` | switch | worker | `on` | the same, for Photos: imports, ratings and deletes, ids and formats only |
 | `privacy.senses.media` | switch | worker | `on` | the same, for Astra and My Media (B1) |
 | `privacy.senses.home` | switch | worker | `on` | the same, for home: lines seen, tiles and chips tapped, cards answered |
 | `privacy.senses.shell` | switch | worker | `on` | the same, for the ring, the island, Music and Podcasts in front, settings changed (B1) |
@@ -622,8 +616,8 @@ Where the site keeps data in this browser (`phone-stores.js`; **C** = has Clear)
 | Astra · Intros learned | IndexedDB `astra-intro` | no: learned here |
 | Study · Books | private files `study/` | **C**, Study's `remove(id)`; a book still uploading stays |
 | Study · Places and notes | IndexedDB `th-study` (places, labels, uploads, covers) | no |
-| Photos · Shelf kept offline | IndexedDB `th-photos` keys `shelf:` `photo:` `preview:` `thumb:` | **C**, those keys only |
-| Photos · Waiting and edits | the rest of `th-photos` (`bg:`, `session:`, `recipe:`, `recipe-pending:`, `camrating:`) | no: uploads and edits not sent |
+| Old Photos app · Shelf kept offline | IndexedDB `th-photos` keys `shelf:` `photo:` `preview:` `thumb:` | **C**, those keys only |
+| Old Photos app · Waiting and edits | the rest of `th-photos` (`bg:`, `session:`, `recipe:`, `recipe-pending:`, `camrating:`) | no: uploads and edits not sent |
 | Guitar · Saved tabs | cache `jarvis-guitar-v1` | no: a source can disappear |
 | Chat and conversations | IndexedDB `th-data` (outbox, conversations, Briefing) | no: messages not sent |
 | Photo editor | IndexedDB `th-editor`, `th-looks`, `th-engine`; private files other than `study/` | no |

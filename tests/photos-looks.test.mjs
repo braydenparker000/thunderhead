@@ -1,13 +1,14 @@
-// Looks on the phone (PHOTOS.md, Looks): the .xmp preset reader and the camera recipe reader on small
-// synthetic texts written here (never a real preset or recipe), and a look applied with its Amount and
-// its relative white balance; the phone's copies match the contract.
+// What is left of the old Photos app (retired 2026-11-30) for the editor's XMP preset import
+// (frontend/lab/editor/app/xmp.js): the .xmp preset reader and a look applied with its Amount and its
+// relative white balance, on small synthetic texts written here (never a real preset), and the phone's
+// copies of the recipe and its panels match shared/contract/photos-recipe.ts and photos-paste.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EDIT_PANELS, LOOK_LIMITS, LOOK_WB_REFERENCE } from '../shared/contract/photos.ts';
-import { PANELS } from '../frontend/apps/photos/edit/fields.js';
+import { RECIPE_CURVES, RECIPE_NUMBERS, RECIPE_WB } from '../shared/contract/photos-recipe.ts';
+import { PANEL_KEYS as CONTRACT_PANELS, PASTE_PANELS } from '../shared/contract/photos-paste.ts';
+import { CURVES, NUMBERS } from '../frontend/apps/photos/edit/fields.js';
+import { PANEL_KEYS, PANEL_NAMES } from '../frontend/apps/photos/copied.js';
 import { lookOf, lookOnto, WB_REF } from '../frontend/apps/photos/edit/looks-apply.js';
-import { readFileSync } from 'node:fs';
-import { recipeOfText } from '../frontend/apps/photos/edit/recipe-text.js';
 import { presetOfXmp } from '../frontend/apps/photos/edit/xmp-import.js';
 
 const CRS = 'xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"';
@@ -15,10 +16,14 @@ const packet = (attrs, inner = '') => `<?xpacket begin="" id="W5M0MpCehiHzreSzNT
 <rdf:Description rdf:about="" ${CRS} xmlns:dc="http://purl.org/dc/elements/1.1/" ${attrs}>${inner}</rdf:Description></rdf:RDF></x:xmpmeta>`;
 const alt = (k, v) => `<crs:${k}><rdf:Alt><rdf:li xml:lang="x-default">${v}</rdf:li></rdf:Alt></crs:${k}>`;
 
-test('the phone and the contract agree on the panels, the white balance reference and the batch', () => {
-  assert.deepEqual(PANELS.map((p) => p.id), [...EDIT_PANELS]);
-  assert.equal(WB_REF, LOOK_WB_REFERENCE);
-  assert.match(readFileSync(new URL('../frontend/apps/photos/edit/looks-store.js', import.meta.url), 'utf8'), new RegExp(`PER_PUT = ${LOOK_LIMITS.per_request};`));
+test('the phone has the contract’s ranges, curves and panels, and a look’s white balance reads against 5,500 K', () => {
+  for (const [k, v] of Object.entries(RECIPE_NUMBERS)) assert.deepEqual(NUMBERS[k], [...v], k);
+  assert.deepEqual(NUMBERS.Temperature.slice(0, 2), [...RECIPE_WB.Temperature]);
+  assert.deepEqual(NUMBERS.Tint.slice(0, 2), [...RECIPE_WB.Tint]);
+  assert.deepEqual(CURVES, [...RECIPE_CURVES]);
+  assert.deepEqual(PANEL_NAMES.map(([p]) => p), [...PASTE_PANELS]);
+  for (const p of PASTE_PANELS) assert.deepEqual(PANEL_KEYS[p], [...CONTRACT_PANELS[p]], p);
+  assert.equal(WB_REF, 5500);
 });
 
 test('a preset: the values our recipe has, held in range, its name and group; nothing else kept', () => {
@@ -58,37 +63,6 @@ test('white balance only as Custom, as offsets; elements, the Look block and the
   assert.equal(presetOfXmp('<x:xmpmeta><rdf:RDF><rdf:Description dc:title="x"/></rdf:RDF></x:xmpmeta>'), null);
   assert.equal(presetOfXmp(packet('crs:Version="15.0"')), null, 'no setting the recipe has');
   assert.equal(presetOfXmp(packet('crs:Exposure2012="1"', alt('Name', 'n'.repeat(90)))).name.length, 60);
-});
-
-test('a recipe: read in any case and order, with the short names, on the documented scale', () => {
-  const r = recipeOfText(`Film Simulation: Classic Chrome
-Dynamic Range: DR400
-Highlight: -1
-Shadow: +1
-Color: +2
-Noise Reduction: -4
-Sharpening: -2
-Clarity: -3
-Grain Effect: Weak, Small
-Color Chrome Effect: Strong
-Color Chrome FX Blue: Weak
-White Balance: Daylight, +2 Red & -4 Blue
-ISO: Auto, up to ISO 6400
-Exposure Compensation: +1/3 to +2/3`);
-  assert.equal(r.film, 'Classic Chrome');
-  assert.deepEqual(r.panels, ['light', 'color', 'effects', 'detail']);
-  assert.equal(r.skipped, 2, 'ISO and exposure compensation are how to shoot, not an edit');
-  const x = r.recipe;
-  assert.deepEqual([x.Highlights2012, x.Shadows2012, x.Saturation, x.LuminanceSmoothing, x.Sharpness, x.Clarity2012, x.GrainAmount, x.GrainSize], [-35, -15, 20, 0, 20, -30, 25, 25]);
-  assert.deepEqual([x.LuminanceAdjustmentRed, x.SaturationAdjustmentRed, x.LuminanceAdjustmentBlue, x.LuminanceAdjustmentAqua], [-10, -6, -6, -3]);
-  assert.deepEqual([x.WhiteBalance, x.Temperature, x.Tint], ['Custom', Math.round(1e6 / (1e6 / 5500 - 15)), -6]);
-  const short = recipeOfText('wb: 6300K, R+1 B-3\nCCFXB: strong\nGRAIN: STRONG/LARGE\nh: +2\nS: −2\nfilm simulation: Acros\nsomething else: 4');
-  assert.deepEqual([short.recipe.Highlights2012, short.recipe.Shadows2012, short.recipe.GrainAmount, short.recipe.GrainSize, short.recipe.ConvertToGrayscale], [30, 30, 50, 50, true]);
-  assert.equal(short.recipe.Temperature, Math.round(1e6 / (1e6 / 6300 - 10)));
-  assert.equal(short.recipe.Tint, -6);
-  assert.equal(short.recipe.LuminanceAdjustmentBlue, -12);
-  assert.equal(short.skipped, 1);
-  assert.equal(recipeOfText('Just a sentence about a walk.'), null);
 });
 
 test('a look applied: its panels replace the photo’s, Amount scales the change, white balance shifts', () => {

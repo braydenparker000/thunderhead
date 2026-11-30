@@ -1,5 +1,6 @@
-// A photo's recipe (PHOTOS.md, the editor; API.md §11.26): the edit as a small JSON object the phone
-// renders on its own GPU and the Worker stores on the photo. Keys are Lightroom's crs field names
+// A photo's recipe: the old Photos app's edit as a small JSON object. That app and its Worker routes were
+// retired (2026-11-30); this table stays because the editor's XMP preset import (lab/editor/app/xmp.js,
+// through frontend/apps/photos/edit/) reads presets onto it. Keys are Lightroom's crs field names
 // where one maps (so an XMP sidecar can carry them later); a key left out is its default, so the
 // "as shot" recipe is `{}`. Ranges as the plan sets them. Plain data with erasable types only.
 
@@ -104,14 +105,6 @@ export type PhotoRecipe = { [K in RecipeNumber]?: number } & { [K in RecipeCurve
   Temperature?: number;
   Tint?: number;
 };
-
-/** PUT /v1/photos/:id/recipe. The same recipe again (by its hash) writes nothing. */
-export interface PutRecipeRequest {
-  recipe: PhotoRecipe;
-}
-
-/** The panels a `photo.edit` sense names (no values ever leave the phone in a sense). */
-export const EDIT_PANELS = ['light', 'color', 'effects', 'detail', 'optics', 'crop', 'versions', 'looks'] as const;
 
 /** The recipe without its defaults, keys sorted: what is stored and hashed, so equal edits are equal. */
 export function canonicalRecipe(r: PhotoRecipe): PhotoRecipe {

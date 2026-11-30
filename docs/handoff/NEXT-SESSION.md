@@ -1,5 +1,7 @@
 # NEXT SESSION — Thunderhead Photos, handoff 2026-11-05 (end of day 2)
 
+> Historical. The Photos app this hands over was retired on 2026-11-30: Photos is now the editor at `/lab/editor/` ([PHOTOS.md](../product/apps/PHOTOS.md)).
+
 This folder is the loop's working state, kept in the repository so a fresh session anywhere (a codespace, a laptop, a cloud session) can pick up without the previous session's scratch files. Nothing private lives here.
 
 Read this first. The repo is braydenparker000/thunderhead, main at 714cb15 (all PRs through #68 merged, all deploys green).
@@ -29,4 +31,4 @@ Stray branch for the owner to delete: claude/mind-verbs-2-ci.
 - Usage: a builder run ≈ 250–400k tokens (the mid-tier model), a verifier ≈ 70–100k (the small model). At most two builders in parallel, on disjoint files.
 
 ## Files beside this one (docs/handoff/)
-brief-common.md, verifier.md, progress.md, brief-design-photos.md, PHOTOS-PLAN.md, photos-proto.html (the interactive prototype), icons-custom.json, icons-proto.json. The owner holds the private prototype link; the HTML here is the same page.
+brief-common.md, verifier.md, progress.md, icons-custom.json, icons-proto.json. (The old Photos app's plan, design brief and prototype left with that app on 2026-11-30.)

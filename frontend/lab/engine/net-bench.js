@@ -1,7 +1,9 @@
 // @ts-check
-// The network measured on this phone, for the engine test page (net-ui.js shows it): how long a window takes, where
-// in its passes the time goes, whether the passes written other ways (net-ways.js) are faster here, and whether the
-// picture they make is as true as the exported network's. Then the CPU, for the same work (cpu-bench.js).
+// The network measured on this phone, for the engine test page (net-ui.js shows it): how long a window takes as the
+// editor runs it (on v0.2.0 the Winograd path, net-wino.js), where in its stages the time goes, and how true its
+// picture is; then, as the fallback the editor goes to where that path will not compile or prove, the exported
+// passes and the passes written other ways (net-ways.js), whether those are faster here, and whether the picture
+// they make is as true as the exported network's. Then the CPU, for the same work (cpu-bench.js).
 //
 // A way is judged on the whole picture, not pass by pass. The window is made three times: by the exported network
 // in half floats (what the phone runs), by the fastest way of each pass, and by the exported network in full
@@ -12,7 +14,7 @@
 // from then on, in the editor too.
 import { CAMERA, known } from './known.js';
 import { demosaicer, phaseOf } from './neural.js';
-import { WAYS, choose, once, tune } from './net-tune.js';
+import { WAYS, choose, once, timed, tune } from './net-tune.js';
 import { cpuBench } from './cpu-bench.js';
 import { both } from './net-both.js';
 
@@ -56,9 +58,9 @@ export function fastest(ms, tried, not = new Set()) {
 /** @typedef {{ vendor: string, architecture: string, device: string, description: string, f16: boolean }} Gpu */
 /** @typedef {{ v: 1, at: number, build: string, gpu: Gpu, kind: string, side: number, mp: number, reps: number,
  *   cut: number, ms: number[], names: string[], gmac: number[], tried: import('./net-tune.js').Tried[][],
- *   whole: { exported: number, chosen: number | null, full: number | null, after: number },
+ *   whole: { exported: number, chosen: number | null, full: number | null, after: number, editor: number | null }, engine: 'winograd' | 'direct', stages: number[],
  *   way: number[], kept: number[], verdict: string, dropped: string[],
- *   picture: { exported: Apart | null, chosen: Apart | null, between: Apart | null },
+ *   picture: { exported: Apart | null, chosen: Apart | null, between: Apart | null, editor: Apart | null },
  *   cpu: Awaited<ReturnType<typeof cpuBench>> | null, both: Awaited<ReturnType<typeof both>> | null, took: number }} NetRun */
 
 /** Measures the network on this phone and keeps the ways it should run. `side`: how much of a window is made (all of
@@ -94,6 +96,11 @@ export async function netBench(o = {}) {
       return { ms, px };
     };
     const least = async (/** @type {Awaited<ReturnType<typeof net>>} */ n) => { let best = await whole(n); for (let r = 1; r < reps; r++) { const w = await whole(n); if (w.ms < best.ms) best = w; } return best; };
+    // the window as the editor runs it (compiled with the phone's kept choice: the Winograd path where it proves)
+    say('The whole window, as the editor runs it…');
+    const editor = await net(kind, true, core);
+    await whole(editor);
+    const ed = editor.parts.wino ? await least(editor) : null, stages = ed ? Array.from(await timed(editor, core), (v) => v || 0) : [];
     const small = await net(kind, false, core);
     say('The whole window, as exported…');
     await whole(small);   // once unmeasured: the GPU's own compiling of each pass is behind it
@@ -135,14 +142,17 @@ export async function netBench(o = {}) {
     // the CPU and the GPU at once: the heavy pass as this phone will run it from now on (the ways just kept)
     let two = null;
     if (o.both !== false && o.cpu !== false) {
-      const heavy = gmac.indexOf(Math.max(...gmac)), fast = way.some(Boolean) ? await net(kind, way, core) : small;
+      const heavy = gmac.indexOf(Math.max(...gmac)), fast = ed ? editor : way.some(Boolean) ? await net(kind, way, core) : small;
       await whole(fast);
-      two = await both(device, fast.parts.lay(core)[heavy + 1], gmac[heavy], { say, ...(typeof o.both === 'object' ? o.both : {}) });
+      // on the Winograd path the heavy layer is a gemm a strip at a time: one strip's, with its share of the layer's work
+      const strips = ed ? fast.parts.lay(core).filter((p) => p[5] && p[6] === heavy + 1) : [];
+      const pass = strips.length ? strips[0] : fast.parts.lay(core)[heavy + 1], gm = strips.length ? gmac[heavy] / strips.length : gmac[heavy];
+      two = await both(device, pass, gm, { say, ...(typeof o.both === 'object' ? o.both : {}) });
     }
     return { v: 1, at: Date.now(), build: 'dev', gpu, kind, side: core, mp: Math.round((core * core) / 1e4) / 100, reps, cut: r1(cut), ms: t.ms.map(r1), names, gmac,
       tried: t.tried.map((row) => row.map((w) => ({ ...w, ms: w.ms < 0 ? w.ms : r1(w.ms), ...(w.made === undefined ? {} : { made: Math.round(w.made) }), ...(w.rms === undefined ? {} : { rms: Number.isFinite(w.rms) ? Math.round(w.rms * 1e5) / 1e5 : -1, max: Math.round((w.max || 0) * 1e4) / 1e4 }) }))),
-      whole: { exported: r1(first.ms), chosen: chosen ? r1(chosen.ms) : null, full: full ? r1(full.ms) : null, after: r1(after) },
-      way, kept: o.keep === false ? [] : way, verdict, dropped, picture: { exported, chosen: picture, between: chosen ? apart(chosen.px, first.px) : null }, cpu, both: two, took: Math.round(performance.now() - began) };
+      whole: { exported: r1(first.ms), chosen: chosen ? r1(chosen.ms) : null, full: full ? r1(full.ms) : null, after: r1(after), editor: ed ? r1(ed.ms) : null }, engine: ed ? 'winograd' : 'direct', stages: stages.map(r1),
+      way, kept: o.keep === false ? [] : way, verdict, dropped, picture: { exported, chosen: picture, between: chosen ? apart(chosen.px, first.px) : null, editor: ed ? apart(ed.px, truth) : null }, cpu, both: two, took: Math.round(performance.now() - began) };
   } finally { for (const m of made) m.destroy(); device.destroy(); }
 }
 export { WAYS };

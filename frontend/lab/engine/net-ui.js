@@ -20,9 +20,11 @@ export function text(r) {
   lines.push(`GPU: ${[g.vendor, g.architecture, g.device, g.description].filter(Boolean).join(' · ') || 'not named'} · half floats ${g.f16 ? 'yes' : 'no'} (the network runs in ${r.kind})`);
   lines.push(`One window (${r.side} x ${r.side}, ${r.mp} MP), each time the least of ${r.reps}:`);
   const per = (/** @type {number | null} */ v) => (v == null ? '' : `   ${ms(v / r.mp)} ms a megapixel`);
+  if (r.whole.editor != null) lines.push(`  as the editor runs it ${ms(r.whole.editor).padStart(7)} ms${per(r.whole.editor)}   (Winograd; the rest is the fallback it goes to where that will not prove)`);
   lines.push(`  as exported           ${ms(r.whole.exported).padStart(7)} ms${per(r.whole.exported)}   (again at the end: ${ms(r.whole.after)} ms)`);
   lines.push(`  by the fastest ways   ${ms(r.whole.chosen).padStart(7)} ms${per(r.whole.chosen)}${r.whole.chosen ? `   ${Math.round((100 * r.whole.chosen) / r.whole.exported)} % of exported` : ''}`);
   if (r.whole.full != null) lines.push(`  in full floats        ${ms(r.whole.full).padStart(7)} ms${per(r.whole.full)}`);
+  if (r.stages?.length) lines.push(`The editor's stages, ms: cut ${ms(r.stages[0])} · prep ${ms(r.stages[1])} · layers ${r.stages.slice(2, -2).map(ms).join(' ')} · head ${ms(r.stages.at(-2))} · place ${ms(r.stages.at(-1))}`);
   lines.push(`Each pass, ms: as exported | ${WAYS.join(' | ')}   (* the way tried in the whole window; in brackets, how far from the exported pass's result)`);
   lines.push(`   cut ${ms(r.cut)}`);
   r.ms.forEach((own, j) => {
@@ -31,6 +33,7 @@ export function text(r) {
   });
   for (const [j, row] of r.tried.entries()) for (const [k, t] of row.entries()) if (t.ms === -2) lines.push(`  pass ${j + 1}, ${WAYS[k]}, did not compile: ${t.why}`);
   lines.push('The picture against full floats, in levels of 255 (mean / 999th of 1000 / largest):');
+  if (r.picture.editor) lines.push(`  as the editor runs it ${apart(r.picture.editor)}`);
   lines.push(`  as exported           ${apart(r.picture.exported)}`);
   lines.push(`  by the fastest ways   ${apart(r.picture.chosen)}`);
   lines.push(`  the two against each other   ${apart(r.picture.between)}`);
@@ -66,7 +69,7 @@ export function numbers(r) {
   const cpu = (/** @type {string} */ build, /** @type {boolean} */ all) => { const rows = (r.cpu?.rows || []).filter((x) => x.build === build); return Math.round(100 * ((all ? rows.at(-1) : rows[0])?.gmacs || 0)); };
   const row = (/** @type {string} */ name, /** @type {number[]} */ list) => Object.fromEntries(list.map((v, j) => [`${name}${j + 1}`, Math.round(v)]));   // (op0 is the cut, as in an export's timings)
   return { at: r.at, kind: 'tune', ms: r.took, px: Math.round(r.mp * 1e6), op0: Math.round(r.cut), ...row('op', r.ms), ...row('alt', r.tried.map((t) => t[0]?.ms ?? -1)), ...row('wid', r.tried.map((t) => t[1]?.ms ?? -1)), ...row('one', r.tried.map((t) => t[2]?.ms ?? -1)), ...row('blk', r.tried.map((t) => t[3]?.ms ?? -1)), ...row('nar', r.tried.map((t) => t[4]?.ms ?? -1)),
-    whole: Math.round(r.whole.exported), chosen: Math.round(r.whole.chosen ?? -1), floats: Math.round(r.whole.full ?? -1), after: Math.round(r.whole.after), ways: Number(r.kept.join('')) || 0,
+    whole: Math.round(r.whole.exported), wino: Math.round(r.whole.editor ?? -1), chosen: Math.round(r.whole.chosen ?? -1), floats: Math.round(r.whole.full ?? -1), after: Math.round(r.whole.after), ways: Number(r.kept.join('')) || 0,
     apart: Math.round(1000 * (r.picture.exported?.p999 ?? -0.001)), apartc: Math.round(1000 * (r.picture.chosen?.p999 ?? -0.001)), cpu1: cpu('conv', false), cpun: cpu('conv', true), fuse1: cpu('conv-fused', false), fusen: cpu('conv-fused', true), threads: r.cpu?.cores || 0, ...two(r) };
 }
 

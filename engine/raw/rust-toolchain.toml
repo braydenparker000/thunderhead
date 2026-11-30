@@ -1,0 +1,6 @@
+# The stable Rust the one-thread build (frontend/lab/engine/pkg/) is made with; the threads build names its own
+# nightly (scripts/engine-raw-build.mjs, NIGHTLY). Both are recorded in build.json.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+targets = ["wasm32-unknown-unknown"]
