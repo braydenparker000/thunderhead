@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { choosePoints } from '../../frontend/lab/selftest/metrics.js';
-import { canvasPng, drag, exportRegion, facts, launch, openRaf, quiet, setValues, settled, site, until, zoomState, zoomTo } from './page.mjs';
+import { canvasPng, detailCanvas, drag, exportRegion, facts, launch, openRaf, quiet, setValues, settled, site, until, zoomState, zoomTo } from './page.mjs';
 
 const args = process.argv.slice(2), opt = (/** @type {string} */ k, d = '') => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; }, flag = (/** @type {string} */ k) => args.includes(`--${k}`);
 
@@ -52,7 +52,7 @@ async function main() {
     manifest.points = points;
     const grab = async (/** @type {import('playwright').Page} */ page, /** @type {number} */ i, /** @type {string} */ step, /** @type {boolean} */ sf, /** @type {number} */ took) => {
       await zoomState(page);
-      const live = await canvasPng(page, 'live'), cap = /** @type {any} */ ({ point: i, step, took, ...points[i] });
+      const via = await detailCanvas(page), live = await canvasPng(page, via), cap = /** @type {any} */ ({ point: i, step, took, via, ...points[i] });
       if (live?.at) { cap.classic = { file: `p${i}-${step}-classic.png`, at: live.at, width: live.width, height: live.height }; await b64png(live, join(dir, cap.classic.file)); }
       if (sf) { const c = await canvasPng(page, 'closer'); if (c?.at && c.shown) { cap.starfish = { file: `p${i}-${step}-starfish.png`, at: c.at, width: c.width, height: c.height }; await b64png(c, join(dir, cap.starfish.file)); } }
       for (const [kind, best] of /** @type {[string, boolean][]} */ ([['classic', false], ['starfish', true]])) if (flag('export') && step === 'in' && cap[kind]) {   // the same place by the export's path: what shows at 100 % should be what exports

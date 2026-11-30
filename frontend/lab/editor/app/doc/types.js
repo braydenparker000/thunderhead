@@ -1,7 +1,7 @@
 // @ts-check
 // The edit document's types (docs/design/EDITOR-ARCHITECTURE.md §2.2, §2.4), copied from the design as JSDoc: no code.
-// A wave-0 stub (WP0); WP5 owns it from wave 1 (doc/schema.js, open.js, store.js, migrate.js build on it).
-// Types the design names without defining are stubs here, marked "stub", for their owner to fill.
+// WP5 owns it. Additions to the design's shapes (each additive, listed in the WP5 report as amendments) are marked
+// "added". Types the design names without defining are stubs here, marked "stub", for their owner to fill.
 
 /** Named in §2.2 without a definition of their own.
  * @typedef {[number, number][]} Pts   // [x, y] in 0..1, monotone cubic
@@ -18,7 +18,7 @@
  *   current: string,                 // variant id
  *   variants: Variant[],             // 1..32
  *   modified: number,                // ms epoch
- *   legacy?: { from: 'edits-v2' | 'edits-v1', hash: string },   // the legacy record it came from (kept, never deleted)
+ *   legacy?: { from: 'edits-v2' | 'edits-v1', hash: string, dropped?: string[] },   // the legacy record it came from (kept, never deleted); dropped: its keys with no place here (added)
  * }} PhotoDoc */
 /** @typedef {{
  *   id: string,                      // 'v1', 'v2'… unique within the photo
@@ -31,7 +31,7 @@
  * }} Variant */
 /** @typedef {{
  *   process: { v: number,            // engine process version (§2.3); new edits: Settings › Defaults › Process (default LATEST)
- *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean } },   // legacy quirks kept for this photo only
+ *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean, noiseByIso?: boolean } },   // legacy quirks kept for this photo only; noiseByIso (added): Noise and its start were never saved, the session sets both from the ISO at the first open
  *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
  *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },
  *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number },
@@ -86,12 +86,24 @@
  * @typedef {{ k: 'set', p: string, v: any, was: any }
  * | { k: 'layer.add', layer: Layer, at: number } | { k: 'layer.remove', id: string, was: Layer, at: number }
  * | { k: 'layer.move', id: string, from: number, to: number }
- * | { k: 'item.add', layer: string, item: MaskItem } | { k: 'item.remove', layer: string, id: string, was: MaskItem }
+ * | { k: 'item.add', layer: string, item: MaskItem, at?: number } | { k: 'item.remove', layer: string, id: string, was: MaskItem, at?: number }
  * | { k: 'stroke', layer: string, item: string, stroke: Stroke }
  * | { k: 'spot.add', spot: Spot } | { k: 'spot.remove', i: number, was: Spot }
  * | { k: 'replace', edit: Edit, was: Edit }
  * } OpBody */
-/** @typedef {OpBody & { t: number, g?: string, label: string }} Op   // t ms epoch; g gesture id; label 'Exposure +0.80' */
-/** @typedef {{ ops: Op[], at: number, base: Edit, checkpoints: Record<number, Edit> }} History */
+/** t ms epoch; g gesture id; label 'Exposure +0.80'; legacy (added): a migrated step's own name and value, so the
+ * legacy adapter gives the record's `steps` back exactly.
+ * @typedef {OpBody & { t: number, g?: string, label: string, legacy?: { name: string, val: string } }} Op */
+/** legacy (added): the name and value of a migrated record's first step ('Imported', 'RAF'), for the adapter.
+ * @typedef {{ ops: Op[], at: number, base: Edit, checkpoints: Record<number, Edit>, legacy?: { name: string, val: string } }} History */
+
+/** A style (preset, §2.7): the groups it holds and a partial Edit with only those groups' paths.
+ * `amount`: whether applying it may be scaled (0..100 %). `from`: where it came from.
+ * @typedef {{ id: string, name: string, group?: string, created: number, from: 'mine' | 'xmp' | 'recipe' | 'pack',
+ *   groups: string[], edit: Partial<Edit>, amount?: boolean }} Style */
+/** What Copy holds (§2.7): the photo it came from, the groups chosen, and those groups' part of its Edit.
+ * @typedef {{ from: { photo: string, name: string }, groups: string[], edit: Partial<Edit>, at: number }} Clip */
+/** A change event's detail (open.js `events` 'change').
+ * @typedef {{ paths: string[], op: Op | null, source: 'ui' | 'undo' | 'paste' | 'open' }} Change */
 
 export {};

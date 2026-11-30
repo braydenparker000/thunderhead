@@ -1,0 +1,108 @@
+// Today's saved edits → the edit document → today's saved edits (frontend/lab/editor/app/doc/migrate.js, legacy.js;
+// docs/design/EDITOR-ARCHITECTURE.md §2.6, gate §7.3 row 5). Every record shape session.js has written (v absent, v 2,
+// push 0/1, start0, noise0 or none, masks of each kind, brush strokes, spots, versions, 60 steps, a JPEG's), invented
+// here as session.js `record()` writes them: migrated, it is a valid document (no repair needed); given back through the
+// legacy adapter, session.js `open` makes exactly the same photo of it (values, white balance, look, crop, curve, LUT,
+// masks, spots, quirks, history and versions: so the frame drawn is the same bytes); and a record in today's shape comes
+// back as the same text, so even its kept picture's mark (kept-view.js `stampOf`) holds. Migration is idempotent.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DOC, ZERO, legacyView, record, state } from './helpers/doc.mjs';
+
+const { fromLegacy, stateOf } = await import(`${DOC}migrate.js`);
+const { toLegacy, ORDER } = await import(`${DOC}legacy.js`);
+const { validate } = await import(`${DOC}schema.js`);
+
+const NOW = 1_764_000_000_000;
+const linear = { kind: 'Linear', n: 1, vals: { Exposure: -0.6, Highlights: -20, Feather: 70 }, invert: false, a: [0.5, 0.1, 0.5, 0.45], pick: null };
+const radial = { kind: 'Radial', n: 1, vals: { Exposure: 0.4, Temp: 12, Tint: -6, Clarity: 15 }, invert: true, a: [0.48, 0.33, 0.2, 0.16], pick: null };
+const color = { kind: 'Color', n: 1, vals: { Saturation: -40, Hue: 10, Range: 45 }, invert: false, a: null, pick: [0.12, -0.04] };
+const luma = { kind: 'Luminance', n: 1, vals: { Shadows: 30, Amount: 60 }, invert: false, a: null, pick: [0.22] };
+const brush = { kind: 'Brush', n: 1, vals: { Exposure: 0.3, Sharpness: 25, Dehaze: -10 }, invert: false, a: null, pick: null,
+  strokes: [{ id: 176400000000001, r: 0.03, feather: 0.5, flow: 0.6, erase: false, pts: [0.31, 0.42, 0.33, 0.43, 0.36, 0.45] }, { id: 176400000000102, r: 0.02, feather: 0.4, flow: 1, erase: true, pts: [0.34, 0.44] }] };
+const brush2 = { ...brush, n: 2, vals: { Whites: 10 }, strokes: [] };
+const spots = [{ x: 0.3, y: 0.41, r: 0.012, sx: 0.33, sy: 0.4, tool: 'Heal', feather: 0.5, opacity: 1 }, { x: 0.7, y: 0.2, r: 0.02, sx: 0.66, sy: 0.25, tool: 'Remove', feather: 0.3, opacity: 0.8 }];
+const geo = { quarter: 1, flipH: false, flipV: true, angle: -1.25, vertical: 8, horizontal: 0, scale: 0, rect: { x: 0.05, y: 0.1, w: 0.9, h: 0.8 }, aspect: '3:2', portrait: false };
+const curve = { RGB: [[0, 0], [0.25, 0.2], [0.75, 0.82], [1, 1]], Luma: [[0, 0.05], [1, 0.95]] };
+const edited = state({ Exposure: 0.35, Contrast: 12, Highlights: -48, Shadows: 31, Blacks: -9, Temp: 5450, Tint: 4, Vibrance: 15, 'Mix Red Hue': -6, 'Mix Blue Sat': -20, 'Grade Shadows Hue': 210, 'Grade Shadows Sat': 18, Blending: 70, Chrome: 60, Noise: 12, Defringe: 30, 'Grain size': 45, Grain: 9, Amount: 120, Cube: 80 },
+  { wb: 'Custom', profile: 'classic-chrome', geo, curve, cube: 'c-mx81k2', masks: [linear, radial, color, luma, brush, brush2], spots });
+const steps = (n) => Array.from({ length: n }, (_, i) => ({ name: i ? 'Exposure' : 'Imported', val: i ? `+${(i / 100).toFixed(2)}` : 'RAF', st: state({ Exposure: i / 100, Noise: 12 }) }));
+
+/** Every record shape, invented as session.js wrote it. `exact`: today's shape, so it comes back as the same text. */
+const FIXTURES = {
+  'v2, everything set': { r: record(edited, { noise0: 12, steps: [{ name: 'Imported', val: 'RAF', st: state({ Noise: 12 }) }, { name: 'Exposure', val: '+0.35', st: { ...edited, values: { ...edited.values, Cube: 80 } } }], at: 1 }), exact: false },
+  'v2 plain, exact': { r: record(state({ Exposure: -0.5, Temp: 6100, Tint: -3, Noise: 20 }, { wb: 'Daylight', profile: 'velvia', geo, spots }), { noise0: 20 }), exact: true },
+  'v2 masks, exact': { r: record(state({ Noise: 0 }, { masks: [{ ...linear, vals: { Exposure: -0.6, Highlights: -20 } }, { ...radial }, { ...color, vals: { Saturation: -40 } }, { ...brush }] }), { noise0: 0 }), exact: true },
+  'v absent, Custom (Tint kept relative to the shot)': { r: (() => { const x = record(state({ Temp: 5200, Tint: 3, Noise: 8 }, { wb: 'Custom' }), { noise0: 8 }); delete x.v; return x; })(), exact: true },
+  'push 0 with a history (brightness from the DR setting)': { r: record(state({ Exposure: 0.2 }), { push: 0, steps: steps(3), at: 2 }), exact: true },
+  'push 0 without a history': { r: record(state({ Exposure: 0.2 }), { push: 0, steps: [{ name: 'Imported', val: 'RAF', st: state() }], at: 0 }), exact: false },
+  'start0 (camera and lens start)': { r: record(state({ Distortion: 40, Vignetting: 30, Sharpening: 60 }), { start0: { Distortion: 40, Vignetting: 30, Sharpening: 60, 'Mix Red Hue': 0, Cube: 100 } }), exact: true },
+  'no noise0 and no Noise (oldest)': { r: (() => { const x = { Exposure: 0.4, Contrast: 10, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [] }; return x; })(), exact: false },
+  'Noise without noise0': { r: { Exposure: 0.1, Noise: 15, wb: 'Auto', Temp: 4800, Tint: 2, profile: 'astia', masks: [luma] }, exact: false },
+  'versions': { r: record(state({ Exposure: 0.3 }), { versions: [{ name: 'Version 1', st: state({ Saturation: -100 }) }, { name: 'Black and white', st: state({ Saturation: -100, Contrast: 20 }, { profile: 'acros' }) }] }), exact: true },
+  '60 steps': { r: record(state({ Exposure: 0.59, Noise: 12 }), { noise0: 12, steps: steps(60), at: 59 }), exact: true },
+  '60 steps, undone to 17': { r: record(state({ Exposure: 0.17, Noise: 12 }), { noise0: 12, steps: steps(60), at: 17 }), exact: true },
+  'a JPEG': { r: record(state({ Exposure: -0.2 }, {}, 'jpeg'), { steps: [{ name: 'Imported', val: 'JPEG', st: state({}, {}, 'jpeg') }, { name: 'Exposure', val: '−0.20', st: state({ Exposure: -0.2 }, {}, 'jpeg') }] }), kind: 'jpeg', exact: true },
+  'no steps, edited (history made up as past.js does)': { r: { ...state({ Exposure: 1 }).values, wb: 'As shot', profile: '', v: 2, push: 1, noise0: 0 }, exact: false },
+  'odd keys and names': { r: { ...record(state({ Exposure: 1, Temp: 5000 }, { wb: 'Moonlight', curve: { RGB: [[0, 0], [1, 1]], Luma: null } })), Bogus: 3, Exposure: 1 }, exact: false },
+};
+
+for (const [name, f] of Object.entries(FIXTURES)) {
+  test(`migration: ${name}`, () => {
+    const kind = f.kind || 'raf', m = fromLegacy(f.r, kind, { photo: 'p-test01', now: NOW });
+    assert.ok(m, 'a document');
+    const v = validate(structuredClone(m.doc), kind);
+    assert.ok(v.ok); assert.deepEqual(v.errors, [], 'nothing to repair');
+    const back = toLegacy(m.doc, m.histories);
+    assert.deepEqual(legacyView(back, kind), legacyView(f.r, kind), 'session.js opens the same photo from it');
+    if (f.exact) assert.equal(JSON.stringify(back), JSON.stringify(f.r), 'the same text (so kept-view.js stampOf, a mark of it, is the same)');
+    assert.deepEqual(fromLegacy(f.r, kind, { photo: 'p-test01', now: NOW }), m, 'the same document again');
+    const again = fromLegacy(back, kind, { photo: 'p-test01', now: NOW });
+    assert.deepEqual(again.doc.variants.map((x) => x.edit), m.doc.variants.map((x) => x.edit), 'migrating what it gives back changes no edit');
+  });
+}
+
+test('the quirks session.js resolves at open are kept as the photo\'s, and nothing is rescaled', () => {
+  const m = (r, kind = 'raf') => fromLegacy(r, kind, { photo: 'p', now: NOW }).doc.variants[0].edit;
+  assert.deepEqual(m(FIXTURES['v absent, Custom (Tint kept relative to the shot)'].r).process, { v: 2, compat: { push: 'raf', tintRelative: true } });
+  assert.deepEqual(m(FIXTURES['push 0 with a history (brightness from the DR setting)'].r).process.compat, { push: 'dr' });
+  assert.deepEqual(m(FIXTURES['push 0 without a history'].r).process.compat, { push: 'raf' });
+  assert.deepEqual(m(FIXTURES['no noise0 and no Noise (oldest)'].r).process.compat, { push: 'raf', noiseByIso: true });
+  const e = m(FIXTURES['v2, everything set'].r);
+  assert.equal(e.light.exposure, 0.35); assert.equal(e.wb.temp, 5450); assert.deepEqual(e.wb, { mode: 'custom', temp: 5450, tint: 4 });
+  assert.equal(e.detail.noise.luma, 12); assert.equal(e.detail.noise.starfish, 12); assert.equal(e.optics.defringe.amount, 30);
+  assert.deepEqual(e.color.mixer.red, { h: -6, s: 0, l: 0 }); assert.deepEqual(e.color.grading.shadows, { h: 210, s: 18, l: 0 });
+  assert.deepEqual(e.look, { profile: 'classic-chrome', amount: 120, lut: { id: 'c-mx81k2', amount: 80 } });
+  assert.deepEqual(e.curves, { rgb: curve.RGB, luma: curve.Luma });
+  assert.deepEqual(e.geometry, geo);
+  assert.deepEqual(e.layers.map((l) => [l.name, l.mask.items[0].kind]), [['Linear gradient', 'linear'], ['Radial gradient', 'radial'], ['Color', 'color'], ['Luminance', 'luma'], ['Brush', 'brush'], ['Brush 2', 'brush']]);
+  assert.deepEqual(e.layers[0].mask.items[0], { id: 'I1', kind: 'linear', op: 'add', invert: false, amount: 100, a: linear.a, feather: 70, range: 30 });
+  assert.deepEqual(e.layers[1].adjust, { exposure: 0.4, temp: 12, tint: -6, clarity: 15 });
+  assert.deepEqual(e.layers[4].mask.items[0].strokes, brush.strokes);
+  assert.deepEqual(e.retouch, spots);
+  assert.equal(m(FIXTURES['a JPEG'].r, 'jpeg').detail.sharpen.amount, 0);
+  const s = fromLegacy(FIXTURES['start0 (camera and lens start)'].r, 'raf', { photo: 'p', now: NOW }).doc.variants[0].edit.start;
+  assert.deepEqual(s, { values: { 'optics.distortion': 40, 'optics.vignetting': 30, 'detail.sharpen.amount': 60, 'color.mixer.red.h': 0, 'look.lut.amount': 100 }, noise: 0 });
+});
+
+test('history, versions and what has no place', () => {
+  const sixty = fromLegacy(FIXTURES['60 steps, undone to 17'].r, 'raf', { photo: 'p', now: NOW });
+  const h = sixty.histories.v1;
+  assert.equal(h.ops.length, 59); assert.equal(h.at, 17); assert.deepEqual(h.legacy, { name: 'Imported', val: 'RAF' });
+  assert.equal(h.ops[16].label, 'Exposure +0.17'); assert.ok(h.ops.every((o) => o.k === 'replace'));
+  const made = fromLegacy(FIXTURES['no steps, edited (history made up as past.js does)'].r, 'raf', { photo: 'p', now: NOW }).histories.v1;
+  assert.deepEqual(made.ops.map((o) => o.label), ['Earlier edits']);
+  const vs = fromLegacy(FIXTURES.versions.r, 'raf', { photo: 'p', now: NOW });
+  assert.deepEqual(vs.doc.variants.map((v) => [v.id, v.name, v.origin]), [['v1', 'Main', 'import'], ['v2', 'Version 1', 'legacy-version'], ['v3', 'Black and white', 'legacy-version']]);
+  assert.deepEqual(vs.histories.v3.ops.map((o) => o.label), ['Made from version']);
+  const odd = fromLegacy(FIXTURES['odd keys and names'].r, 'raf', { photo: 'p', now: NOW }).doc;
+  assert.deepEqual(odd.legacy.dropped, ['Bogus', 'wb:Moonlight']);
+  assert.equal(odd.legacy.from, 'edits-v2');
+  assert.equal(fromLegacy(FIXTURES['no noise0 and no Noise (oldest)'].r, 'raf', { photo: 'p', now: NOW }).doc.legacy.from, 'edits-v1');
+  assert.equal(fromLegacy({}, 'raf'), null); assert.equal(fromLegacy(undefined, 'raf'), null);
+});
+
+test('the document\'s legacy names are values.js ZERO, in its order; stateOf reads a record as session.js does', () => {
+  assert.deepEqual(ORDER, Object.keys(ZERO));
+  assert.deepEqual(stateOf({ Exposure: 'x', Contrast: 5, wb: 0, geo: 'no' }, 'raf'), { ...state({ Contrast: 5 }), cube: '' });
+});

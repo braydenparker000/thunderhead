@@ -8,11 +8,18 @@ import { copyName, metaName } from './copy-kept.js';
 import { open as openDb, request } from './db.js';
 
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
- *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
+ *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } } & Filed} Photo `taken`: when, by the camera's clock where its
  *   Exif says, else the file's time; `stamp`: the file's own time (an import knows a file it has by it); `shot`: what the camera wrote of the shot (engine/exif.js);
  *   `kind`: what the original is when it is not a RAF (a JPEG; frames stacked into one, app/stack.js); `source`: where a photo handed over by the old Photos app came from (only photos already on a phone have one);
  *   `deleted`: when it was deleted, while it can
  *   still be brought back (`remove`); `view`: the mark of the edit its kept picture was made from (`saveView`) */
+/** What the Library added to a record (ui/library, EDITOR-ARCHITECTURE.md §2.5), every field optional so a record
+ * from before reads as it did and old code reads a new one: `label` a colour, `keywords`, `title`, `caption`;
+ * `meta` what the Exif says beyond `shot` (size, film simulation, the camera's frame number; `v` the reading's version,
+ * filled lazily, ui/library/meta.js); `exported` when last exported; `batch` the import it came in with; `stack` the
+ * stack it was put in by hand, `top` the one a closed stack shows.
+ * @typedef {{ label?: 'none' | 'red' | 'yellow' | 'green' | 'blue' | 'purple', keywords?: string[], title?: string, caption?: string,
+ *   meta?: { v: number, w: number, h: number, film: string, seq: number }, exported?: number, batch?: string, stack?: string, top?: boolean }} Filed */
 /** @typedef {Record<string, number | string>} Edit */
 
 const open = () => openDb();   // th-editor v2 (app/db.js: the one place IndexedDB is opened)
@@ -27,6 +34,9 @@ async function write(folder, name, data) {
   try { await w.write(data); await w.close(); } catch (err) { await w.abort().catch(() => {}); throw err; }   // (left open, the file stays locked, and its swap file beside it: neither could be cleared)
 }
 
+/** Tells the page which photos' records changed (the Library redraws those tiles alone); `th-editor-photos` stays the
+ * old boards' word for "read the roll again". @param {string[]} ids */
+const tell = (ids) => dispatchEvent(new CustomEvent('th-editor-photo', { detail: { ids } }));
 /** @type {Photo[]} */
 let cache = [];
 /** @type {Photo[]} */
@@ -71,7 +81,11 @@ async function fill() {
   if (n) cache.sort((a, b) => b.taken - a.taken);
   return n;
 }
-export async function init() {
+let last = /** @type {Promise<Photo[]> | null} */ (null);
+/** The photos as `init` read them: its promise, begun now if no one began it (a page that is only the Library). */
+export const loaded = () => last || init();
+export function init() { const p = (last = starting()); p.catch(() => { if (last === p) last = null; }); return p; }   // (blocked by another tab: the next ask tries again)
+async function starting() {
   safe = (await navigator.storage?.persist?.().catch(() => false)) || false;
   const all = /** @type {Photo[]} */ (await tx('photos', (s) => s.getAll())).sort((a, b) => b.taken - a.taken);
   cache = all.filter((p) => !p.deleted); bin = all.filter((p) => p.deleted);
@@ -163,18 +177,23 @@ async function adopt(id, name, file) {
  * Returns how many were copied, how many were here already, how many could not be read, and (`full`, when any) how
  * many there was no room for on the phone.
  * @param {File[]} files @param {(k: number, n: number) => void} step */
-export async function add(files, step) {
-  const ours = files.filter((f) => RAF.test(f.name) || JPEG.test(f.name));
-  let k = 0, had = 0, bad = 0, out = 0;
+/** `o.signal` stops between files (what was copied stays: `stopped` says so); `o.again` copies a file even when one
+ * like it is here (the owner chose it on the import screen); `o.more` goes on every new record (the import's `batch`).
+ * `ids`: the photos copied, in order. @param {File[]} files @param {(k: number, n: number) => void} step
+ * @param {{ signal?: AbortSignal, again?: boolean, more?: Partial<Photo> }} [o] */
+export async function add(files, step, o = {}) {
+  const ours = files.filter((f) => RAF.test(f.name) || JPEG.test(f.name)), ids = /** @type {string[]} */ ([]);
+  let k = 0, had = 0, bad = 0, out = 0, stopped = false;
   for (const f of ours) {
-    const same = (/** @type {Photo} */ p) => p.name === f.name && p.size === f.size && (p.stamp ?? p.taken) === f.lastModified, gone = bin.find(same);
+    if (o.signal?.aborted) { stopped = true; break; }
+    const same = (/** @type {Photo} */ p) => p.name === f.name && p.size === f.size && (p.stamp ?? p.taken) === f.lastModified, gone = o.again ? null : bin.find(same);
     if (gone) { await restore([gone.id]); had++; }   // deleted lately and picked again: brought back, not copied twice
-    else if (cache.some(same)) had++;
+    else if (!o.again && cache.some(same)) had++;
     else if (out || !(await room(f.size))) out++;   // no room for it: not begun (once one did not fit, nor the rest)
-    else try { const p = await copyIn(f); cache = [p, ...cache].sort((a, b) => b.taken - a.taken); } catch (err) { if (isFull(err)) out++; else bad++; }
+    else try { const p = await copyIn(f, o.more); cache = [p, ...cache].sort((a, b) => b.taken - a.taken); ids.push(p.id); tell([p.id]); } catch (err) { if (isFull(err)) out++; else bad++; }
     step(++k, ours.length);
   }
-  return { added: ours.length - had - bad - out, had, bad, ...(out ? { full: out } : {}) };
+  return { added: ids.length, had, bad, ids, ...(out ? { full: out } : {}), ...(stopped ? { stopped: ours.length - k } : {}) };
 }
 /** Whether the browser says there is room for `bytes` more (and a little over, for its camera JPEG and tile); yes when it cannot say. @param {number} bytes */
 async function room(bytes) {
@@ -201,6 +220,18 @@ export async function update(id, patch) {
   if (!p) return;
   Object.assign(p, patch);
   await tx('photos', (s) => s.put(p), 'readwrite');
+  tell([id]);
+}
+/** Changes many records in one transaction, settled when it commits (a phone out of room aborts it whole, and the
+ * records in memory go back to what they were). @param {[string, Partial<Photo>][]} patches */
+export async function updateMany(patches) {
+  const was = /** @type {[Photo, Photo][]} */ ([]), by = new Map(cache.map((p) => [p.id, p]));
+  for (const [id, patch] of patches) { const p = by.get(id); if (p) { was.push([p, { ...p }]); Object.assign(p, patch); } }
+  if (!was.length) return;
+  try {
+    await putAll(was.map(([p]) => p));
+  } catch (err) { for (const [p, old] of was) { for (const k of Object.keys(p)) if (!(k in old)) delete /** @type {any} */ (p)[k]; Object.assign(p, old); } throw err; }
+  finally { tell(was.map(([p]) => p.id)); }
 }
 
 /** An object URL for the photo's camera JPEG (kept for the session). @param {string} id */
@@ -209,6 +240,40 @@ export async function jpegUrl(id) {
     try { urls.set(id, URL.createObjectURL(await (await (await dir('jpg')).getFileHandle(`${id}.jpg`)).getFile())); } catch { urls.set(id, '/lab/editor/assets/sample.jpg'); }
   }
   return urls.get(id);
+}
+/** The photo's tile as a file, to decode off the page's thread (createImageBitmap): its edit's, else its own small
+ * tile, else the camera's JPEG; null when it has none. @param {string} id */
+export async function tileBlob(id) {
+  for (const [folder, ok] of /** @type {[string, boolean][]} */ ([['thumb', !!cache.find((x) => x.id === id)?.edited], ['grid', true], ['jpg', true]])) {
+    if (ok) try { return await (await (await dir(folder)).getFileHandle(`${id}.jpg`)).getFile(); } catch { /* the next */ }
+  }
+  return null;
+}
+/** The ids whose original is on the phone (one listing of the folder): a record without is a photo whose file was lost. */
+export async function originals() {
+  const out = new Set(), d = await dir('raw');
+  for await (const name of /** @type {any} */ (d).keys()) out.add(String(name).replace(/\.\w+$/, ''));
+  return out;
+}
+/** Bytes kept in each of this site's folders on the phone: originals, camera JPEGs, tiles, edit tiles, kept views,
+ * kept copies and an export's kept bands. */
+export async function sizes() {
+  const out = /** @type {Record<string, number>} */ ({}), root = await navigator.storage.getDirectory();
+  const walk = async (/** @type {any} */ d) => { let n = 0; for await (const h of d.values()) n += h.kind === 'file' ? (await h.getFile()).size : await walk(h); return n; };
+  for (const folder of ['raw', 'jpg', 'grid', 'thumb', 'view', 'copy', 'export']) out[folder] = await walk(await root.getDirectoryHandle(folder, { create: true })).catch(() => 0);
+  return out;
+}
+/** Frees what is made again when wanted: the kept views (made at the next open), the kept copies (made from the RAF)
+ * and an export's kept bands (`but` the running export's). Originals, tiles, edits are never touched. @param {string} [but] */
+export async function clearCaches(but = '') {
+  const root = await navigator.storage.getDirectory();
+  for (const folder of ['view', 'copy', 'export']) {
+    const d = await root.getDirectoryHandle(folder, { create: true });
+    for await (const name of /** @type {any} */ (d).keys()) if (name !== but) await d.removeEntry(name, { recursive: true }).catch(() => {});
+  }
+  const marked = [...cache, ...bin].filter((p) => p.view);
+  for (const p of marked) delete p.view;
+  if (marked.length) await putAll(marked).catch(() => {});   // (a mark left behind only makes a view that is gone looked for, and not found)
 }
 /** The first bytes of the photo's camera JPEG (of a JPEG itself: its small copy carries none): its Exif is in them. @param {string} id */
 export async function jpegHead(id) {
@@ -238,15 +303,34 @@ export const KEEP_DAYS = 7;
 /** Deletes photos: they leave the Library at once and can be brought back for KEEP_DAYS (`restore`), after which
  * they go from this phone for good (`init`), or at once with `empty`. @param {string[]} ids */
 export async function remove(ids) {
-  for (const p of cache.filter((x) => ids.includes(x.id))) { p.deleted = Date.now(); await tx('photos', (s) => s.put(p), 'readwrite'); bin.push(p); await dropView(p.id); }   // its kept picture goes now: it is made again from the edit
-  cache = cache.filter((p) => !ids.includes(p.id));
+  const out = new Set(ids), going = cache.filter((x) => out.has(x.id)), now = Date.now();
+  if (!going.length) return;
+  for (const p of going) p.deleted = now;
+  try { await putAll(going); } catch (err) { for (const p of going) delete p.deleted; throw err; }   // (none deleted when the phone would not keep it)
+  bin.push(...going);
+  cache = cache.filter((p) => !out.has(p.id));
+  for (const p of going) await dropView(p.id);   // its kept picture goes now: it is made again from the edit
+  tell(going.map((p) => p.id));
+}
+/** Every record given, in one transaction, settled when it commits. @param {Photo[]} list */
+async function putAll(list) {
+  const d = await open();
+  await new Promise((res, rej) => {
+    const t = d.transaction('photos', 'readwrite'), s = t.objectStore('photos');
+    for (const p of list) s.put(p);
+    t.oncomplete = () => res(undefined); t.onabort = t.onerror = () => rej(t.error || new DOMException('The write was not kept.', 'AbortError'));
+  });
 }
 /** The photos deleted and not yet gone. */
 export const deleted = () => bin;
 /** Brings deleted photos back, with their edits. @param {string[]} [ids] all of them when not given */
 export async function restore(ids) {
-  for (const p of bin.filter((x) => !ids || ids.includes(x.id))) { delete p.deleted; await tx('photos', (s) => s.put(p), 'readwrite'); cache.push(p); }
-  bin = bin.filter((p) => p.deleted); cache.sort((a, b) => b.taken - a.taken);
+  const want = ids && new Set(ids), back = bin.filter((x) => !want || want.has(x.id)), was = back.map((p) => p.deleted);
+  if (!back.length) return;
+  for (const p of back) delete p.deleted;
+  try { await putAll(back); } catch (err) { back.forEach((p, i) => { p.deleted = was[i]; }); throw err; }
+  bin = bin.filter((p) => p.deleted); cache.push(...back); cache.sort((a, b) => b.taken - a.taken);
+  tell(back.map((p) => p.id));
 }
 /** Takes deleted photos from this phone for good: the original, its JPEG and tile, its record and its edit.
  * @param {string[]} [ids] every deleted photo when not given */

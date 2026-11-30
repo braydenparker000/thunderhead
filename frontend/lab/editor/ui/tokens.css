@@ -1,6 +1,6 @@
 /* The editor's tokens (docs/design/EDITOR.md "Tokens"; EDITOR-ARCHITECTURE.md §4.13): today's values, as the boards and
    legacy.css draw them, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
-   Owned by WP0 until wave 1 (then WP6). Defining a token changes nothing on screen; using one is each package's change.
+   Owned by WP6 from wave 1. Defining a token changes nothing on screen; using one is each package's change.
    EDITOR.md's proposed accessible inks (ink-off #9a9ea4, ink-value #8a8e93, red text #ff5a5f) are noted beside the
    values in use: switching to them is a visible change for the package that makes it. */
 :root{
@@ -53,4 +53,76 @@
   /* the reference frame (boot.js fits it to the screen) */
   --ed-frame-w:412px;
   --ed-frame-h:915px;
+
+  /* ---- wave 1 (WP6): the rest of the set, for the new frame (ui/shell, ui/settings, ui/motion) and the packages
+     after it. Nothing on the old boards reads these, so the default layout is unchanged. ---- */
+  /* surfaces, darkest first: the page, a raised page (Settings, Export), a group on it, a pressed row, a line */
+  --ed-surface-0:#000;
+  --ed-surface-1:#0c0d0e;
+  --ed-surface-2:#17191b;
+  --ed-surface-3:#212427;
+  --ed-line:rgba(255,255,255,0.08);
+  --ed-line-strong:rgba(255,255,255,0.16);
+  --ed-scrim:rgba(0,0,0,0.5);
+  /* the accessible inks EDITOR.md proposes, for new UI on dark surfaces (contrast on --ed-surface-2: 5.9, 4.9, 5.0:1) */
+  --ed-ink-3:#9a9ea4;
+  --ed-ink-4:#8a8e93;
+  --ed-red-ink:#ff5a5f;
+  --ed-on-red:#fff;
+  /* type: a ramp in px, Switzer's weights 400/500/600 only (DESIGN-SYSTEM rule 1; EDITOR.md: no 700) */
+  --ed-fs-micro:10px;          /* engraved markings, tab labels (spaced capitals) */
+  --ed-fs-label:12px;          /* explanations under a row, badges */
+  --ed-fs-small:13px;          /* secondary lines, values */
+  --ed-fs-body:15px;           /* rows, buttons */
+  --ed-fs-input:16px;          /* fields (16: no zoom on focus) */
+  --ed-fs-title:17px;          /* the top bar's title */
+  --ed-fs-heading:22px;        /* a page's title */
+  --ed-lh-tight:1.2;
+  --ed-lh-body:1.4;
+  --ed-track-caps:0.14em;
+  /* space: the 4/8 scale (DESIGN-SYSTEM §3) */
+  --ed-s-1:4px;
+  --ed-s-2:8px;
+  --ed-s-3:12px;
+  --ed-s-4:16px;
+  --ed-s-5:20px;
+  --ed-s-6:24px;
+  --ed-s-7:32px;
+  /* shape (DESIGN-SYSTEM §4, nested: sheet 26 − 8 = 18 → rows 16) */
+  --ed-r-s:10px;
+  --ed-r-m:12px;
+  --ed-r-row:16px;
+  --ed-r-l:22px;
+  --ed-r-sheet:26px;
+  --ed-r-full:999px;
+  /* elevation (DESIGN-SYSTEM §5, night) */
+  --ed-e1:inset 0 1px 0 rgba(255,255,255,0.07);
+  --ed-e2:inset 0 1px 0 rgba(255,255,255,0.07),0 10px 28px -16px #000;
+  --ed-e3:0 24px 50px -22px #000;
+  /* the bands of the new frame (EDITOR-ARCHITECTURE.md §4.1, §4.5) */
+  --ed-bar-h:52px;
+  --ed-tabs-h:56px;
+  --ed-peek:176px;
+  --ed-half:46vh;
+  --ed-full:88vh;
+  --ed-panel-w:360px;
+  --ed-hit-min:44px;
+  /* motion: one set for every move (ui/motion; DESIGN-SYSTEM §8, the shell's frozen springs) */
+  --ed-d-fast:160ms;
+  --ed-d-quick:240ms;
+  --ed-d-sheet:380ms;
+  --ed-d-page:460ms;
+  --ed-d-cross:150ms;          /* reduced motion: every move is this cross-fade (§3.5) */
+  --ed-settle:linear(0, .047, .156, .292, .433, .563, .678, .772, .847, .904, .946, .975, .994, 1.006, 1.012, 1.015, 1.015, 1.014, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1);
+  --ed-pop:linear(0, .071, .235, .436, .632, .801, .93, 1.018, 1.069, 1.092, 1.094, 1.082, 1.065, 1.046, 1.028, 1.013, 1.003, .996, .992, .991, .991, .993, .995, .996, 1);
+  --ed-ease-out:cubic-bezier(.2,.8,.2,1);
+  --ed-ease-in:cubic-bezier(.4,0,1,1);
+  /* layers (DESIGN-SYSTEM §11's order, the editor's own numbers) */
+  --ed-z-bar:20;
+  --ed-z-sheet:40;
+  --ed-z-ghost:60;
 }
+/* the new frame's face (§4.13, amendment "The font"): Switzer from the shell, only with ?shell=2 for now, so the
+   default layout stays as it is to the pixel */
+:root[data-shell="2"]{--ed-font:Switzer,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){:root{--ed-d-fast:0ms;--ed-d-quick:0ms;--ed-d-sheet:150ms;--ed-d-page:150ms;--ed-settle:linear;--ed-pop:linear}}

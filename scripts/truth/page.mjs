@@ -75,10 +75,10 @@ export const facts = (page) => page.evaluate(async () => {
   return { shape: p.shape(), fitted: z.fitted(), meta: pick(m), adapter, dpr: devicePixelRatio, build: document.querySelector('meta[name=build]')?.getAttribute('content') || null };
 });
 
-/** A canvas's pixels as a lossless PNG (base64), read straight from the canvas, never from a screenshot. @param {import('playwright').Page} page @param {string} which 'fitted' | 'live' | 'closer' */
+/** A canvas's pixels as a lossless PNG (base64), read straight from the canvas, never from a screenshot. @param {import('playwright').Page} page @param {string} which 'fitted' | 'live' (the 100 % view in one pass) | 'still' (in tiles: from a third to 100 %, and at 100 % after a GPU reset) | 'closer' (Starfish's) */
 export const canvasPng = (page, which) => page.evaluate(async (k) => {
   const p = await import('/lab/editor/app/session.js'), kids = /** @type {HTMLElement} */ (document.querySelector('.fillphoto'))?.children;
-  const c = /** @type {HTMLCanvasElement} */ (k === 'fitted' ? p.canvas : k === 'live' ? kids?.[3] : kids?.[4]);
+  const c = /** @type {HTMLCanvasElement} */ (k === 'fitted' ? p.canvas : k === 'still' ? kids?.[2] : k === 'live' ? kids?.[3] : kids?.[4]);
   if (!c || !c.width) return null;
   const at = (() => {   // the sensor rectangle it holds, from how zoom.js laid it (`place`: translate(X·q, Y·q) scale(w·q / width, …), q the fitted photo's share of the sensor)
     if (k === 'fitted') return { X: 0, Y: 0, w: c.width, h: c.height };
@@ -126,8 +126,8 @@ export async function settled(page, neural, ms = 1_800_000) {
   return until(async () => {
     const z = await zoomState(page);
     if (!z.rest || !(await quiet(page))) return false;
-    const shown = await page.evaluate(() => { const k = /** @type {HTMLElement} */ (document.querySelector('.fillphoto')).children; return { live: /** @type {HTMLElement} */ (k[3]).style.display === 'block', closer: /** @type {HTMLElement} */ (k[4]).style.display === 'block' }; });
-    return neural ? shown.closer : shown.live || shown.closer;
+    const shown = await page.evaluate(() => { const k = /** @type {HTMLElement} */ (document.querySelector('.fillphoto')).children, on = (/** @type {number} */ i) => /** @type {HTMLElement} */ (k[i]).style.display === 'block'; return { still: on(2), live: on(3), closer: on(4) }; });
+    return neural ? shown.closer : shown.live || shown.still || shown.closer;
   }, ms, `the 100 % view is made${neural ? ' (and Starfish\'s)' : ''}`);
 }
 
@@ -173,3 +173,6 @@ export const setValues = (page, values) => page.evaluate(async (vals) => {
   for (const [k, v] of Object.entries(vals)) a.setValues({ [k]: v }, k, k, String(v));
   for (let i = 0; i < 600 && p.busy(); i++) await new Promise((r) => setTimeout(r, 20));
 }, values);
+
+/** Which canvas holds the 100 % view now: 'live' (one pass) or 'still' (in tiles). @param {import('playwright').Page} page */
+export const detailCanvas = (page) => page.evaluate(() => { const k = /** @type {HTMLElement} */ (document.querySelector('.fillphoto')).children; return /** @type {HTMLElement} */ (k[3]).style.display !== 'block' && /** @type {HTMLElement} */ (k[2]).style.display === 'block' ? 'still' : 'live'; });
