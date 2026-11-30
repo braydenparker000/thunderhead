@@ -1,13 +1,12 @@
 // @ts-check
-// A Lightroom preset (`.xmp`) as a look of the owner's own (engine/raw/ROADMAP.md stage 4). The file is read by the
-// reader the editor before has (apps/photos/edit/xmp-import.js: only develop settings it knows, each held inside
-// its range, a Look block's parameters scaled by its Amount; no author, no thumbnail), and what it holds is laid on
-// this editor's own controls, which carry Lightroom's names and scales: the Light and Color sliders, Texture,
+// A Lightroom preset (`.xmp`) as a look of the owner's own (engine/raw/ROADMAP.md stage 4). The file is read by
+// xmp-read.js (only develop settings it knows, each held inside its range, a Look block's parameters scaled by its
+// Amount; no author, no thumbnail), and what it holds is laid on this editor's own controls, which carry Lightroom's names and scales: the Light and Color sliders, Texture,
 // Clarity, Dehaze, the colour mixer's eight colours, grading's three ranges, the point curves, Sharpening and the
 // two Noise sliders, Vignette and Grain. A preset says nothing of a photo's exposure, white balance, crop or
 // profile here: wearing it leaves those the photo's own. The strengths are not yet matched to Lightroom's
 // (ROADMAP.md stage 4), so a preset lands near what it does there, not on it.
-import { XMP_MAX_BYTES, presetOfXmp } from '../../../apps/photos/edit/xmp-import.js';
+import { XMP_MAX_BYTES, presetOfXmp } from './xmp-read.js';
 import { COLOURS } from '../../engine/grade.js';
 
 export { XMP_MAX_BYTES };

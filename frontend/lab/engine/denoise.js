@@ -23,6 +23,7 @@
 //             brightness is alike (the guide, so a colour edge that is also a brightness edge stays where it is). Only
 //             the change is laid back on the full-size colour (read between the half-size pixels), so finer colour is
 //             as the guided fit left it. Its threshold follows the Color noise dial; its buffers are the passes' own spare ones.
+//             Not yet used by default (`run`'s `coarse`): measured on the made-up photo it is a wash; it waits on a real high-ISO RAF.
 import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
 
 const WGSL = /* wgsl */ `
@@ -160,8 +161,10 @@ export async function denoiser(device, raw) {
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh the rectangle's size
      * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off)
-     * @param {boolean} [coarse] colour's coarse steps too (false: the guided fit alone, as before 2026-11-30) */
-    run(enc, rw, rh, noise, luma, colour, coarse = true) {
+     * @param {boolean} [coarse] colour's coarse steps too (denoise-coarse.js). Off unless asked: on the made-up photo they moved
+     *   colour by -0.01 to +0.07 dB (its noise is white, a site at a time; a real high-ISO RAF's blotches are what they are for,
+     *   and none was to hand to tune them on) */
+    run(enc, rw, rh, noise, luma, colour, coarse = false) {
       const cw = Math.ceil(rw / 8), ch = Math.ceil(rh / 8), u = new ArrayBuffer(64);
       new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, 0, 0], 4);
       device.queue.writeBuffer(uni, 0, u);

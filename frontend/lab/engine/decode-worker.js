@@ -1,6 +1,7 @@
 // @ts-nocheck
-// The engine test page's decoder thread (docs/engineering/ENGINE-RESEARCH.md): rawler in wasm opens the
-// RAF and bins the X-Trans mosaic into the editing proxy, off the page's thread so the UI never stalls.
+// The editor's shared decoder thread (frontend/lab/editor/app/decoder.js starts it and queues its work; engine/raw is the
+// Rust decoder it runs, built by scripts/engine-raw-build.mjs): it opens the RAF and bins the X-Trans mosaic into the
+// editing proxy, off the page's thread so the UI never stalls.
 // On a cross-origin isolated page (our service worker's COOP and COEP) it loads the threads build (pkg-threads/:
 // shared memory, a rayon pool on Web Workers) so rawler decodes the RAF's strips on every core; otherwise, or
 // if the pool does not start, the one-thread build.

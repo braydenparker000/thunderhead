@@ -1,27 +1,23 @@
-// What is left of the old Photos app (retired 2026-11-30) for the editor's XMP preset import
-// (frontend/lab/editor/app/xmp.js): the .xmp preset reader and a look applied with its Amount and its
-// relative white balance, on small synthetic texts written here (never a real preset), and the phone's
-// copies of the recipe and its panels match shared/contract/photos-recipe.ts and photos-paste.ts.
+// The editor's XMP preset reader (frontend/lab/editor/app/xmp-read.js, moved from the old Photos app when it was
+// retired on 2026-11-30): only the values the recipe has, held in range, on small synthetic texts written here (never a
+// real preset), and its copies of the recipe's ranges and panels match shared/contract/photos-recipe.ts and photos-paste.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RECIPE_CURVES, RECIPE_NUMBERS, RECIPE_WB } from '../shared/contract/photos-recipe.ts';
 import { PANEL_KEYS as CONTRACT_PANELS, PASTE_PANELS } from '../shared/contract/photos-paste.ts';
-import { CURVES, NUMBERS } from '../frontend/apps/photos/edit/fields.js';
-import { PANEL_KEYS, PANEL_NAMES } from '../frontend/apps/photos/copied.js';
-import { lookOf, lookOnto, WB_REF } from '../frontend/apps/photos/edit/looks-apply.js';
-import { presetOfXmp } from '../frontend/apps/photos/edit/xmp-import.js';
+import { CURVES, NUMBERS, PANEL_KEYS, WB_REF, presetOfXmp } from '../frontend/lab/editor/app/xmp-read.js';
 
 const CRS = 'xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"';
 const packet = (attrs, inner = '') => `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
 <rdf:Description rdf:about="" ${CRS} xmlns:dc="http://purl.org/dc/elements/1.1/" ${attrs}>${inner}</rdf:Description></rdf:RDF></x:xmpmeta>`;
 const alt = (k, v) => `<crs:${k}><rdf:Alt><rdf:li xml:lang="x-default">${v}</rdf:li></rdf:Alt></crs:${k}>`;
 
-test('the phone has the contract’s ranges, curves and panels, and a look’s white balance reads against 5,500 K', () => {
+test('the editor has the contract’s ranges, curves and panels, and a preset’s white balance reads against 5,500 K', () => {
   for (const [k, v] of Object.entries(RECIPE_NUMBERS)) assert.deepEqual(NUMBERS[k], [...v], k);
   assert.deepEqual(NUMBERS.Temperature.slice(0, 2), [...RECIPE_WB.Temperature]);
   assert.deepEqual(NUMBERS.Tint.slice(0, 2), [...RECIPE_WB.Tint]);
   assert.deepEqual(CURVES, [...RECIPE_CURVES]);
-  assert.deepEqual(PANEL_NAMES.map(([p]) => p), [...PASTE_PANELS]);
+  assert.deepEqual(Object.keys(PANEL_KEYS), [...PASTE_PANELS]);
   for (const p of PASTE_PANELS) assert.deepEqual(PANEL_KEYS[p], [...CONTRACT_PANELS[p]], p);
   assert.equal(WB_REF, 5500);
 });
@@ -63,25 +59,4 @@ test('white balance only as Custom, as offsets; elements, the Look block and the
   assert.equal(presetOfXmp('<x:xmpmeta><rdf:RDF><rdf:Description dc:title="x"/></rdf:RDF></x:xmpmeta>'), null);
   assert.equal(presetOfXmp(packet('crs:Version="15.0"')), null, 'no setting the recipe has');
   assert.equal(presetOfXmp(packet('crs:Exposure2012="1"', alt('Name', 'n'.repeat(90)))).name.length, 60);
-});
-
-test('a look applied: its panels replace the photo’s, Amount scales the change, white balance shifts', () => {
-  const shot = { temperature: 4000, tint: 5 };
-  const look = { panels: ['light', 'color'], recipe: { Exposure2012: -0.5, Contrast2012: 20, WhiteBalance: 'Custom', Temperature: 6000, Tint: 4, ToneCurvePV2012: [[0, 20], [255, 255]] } };
-  const base = { Exposure2012: 0.8, Shadows2012: 10, Texture: 12, CropAngle: 3 };
-  const full = lookOnto(base, look, shot);
-  assert.deepEqual({ ...full, Temperature: undefined }, { Exposure2012: -0.5, Contrast2012: 20, Texture: 12, CropAngle: 3, WhiteBalance: 'Custom', Temperature: undefined, Tint: 9, ToneCurvePV2012: [[0, 20], [255, 255]] });
-  assert.equal(full.Temperature, Math.round(1e6 / (1e6 / 4000 - (1e6 / 5500 - 1e6 / 6000))), 'as shot moved by the look’s mired');
-  assert.deepEqual(lookOnto(base, look, shot, 0), base);
-  const half = lookOnto(base, look, shot, 0.5);
-  assert.deepEqual([half.Exposure2012, half.Contrast2012, half.Shadows2012, half.ToneCurvePV2012], [0.15, 10, 5, [[0, 10], [255, 255]]]);
-  const twice = lookOnto(base, look, shot, 2);
-  assert.deepEqual([twice.Exposure2012, twice.Contrast2012, twice.Tint], [-1.8, 40, 13]);
-  assert.equal(lookOnto(base, { panels: ['effects'], recipe: { GrainAmount: 80 } }, shot, 2).GrainAmount, 100, 'held inside its range');
-  const noWb = lookOnto({ WhiteBalance: 'Custom', Temperature: 5100, Tint: 2 }, { panels: ['color'], recipe: { Vibrance: 10 } }, shot);
-  assert.deepEqual(noWb, { WhiteBalance: 'Custom', Temperature: 5100, Tint: 2, Vibrance: 10 }, 'a look with no white balance leaves the photo’s');
-  // Saved from an edit, white balance relative: applied to the same photo as shot it gives the edit back.
-  const mine = lookOf({ WhiteBalance: 'Custom', Temperature: 4500, Tint: 10, Exposure2012: 0.5, CropAngle: 2 }, ['light', 'color'], shot);
-  assert.equal(mine.CropAngle, undefined);
-  assert.deepEqual(lookOnto({}, { panels: ['light', 'color'], recipe: mine }, shot), { Exposure2012: 0.5, WhiteBalance: 'Custom', Temperature: 4500, Tint: 10 });
 });

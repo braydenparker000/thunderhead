@@ -22,16 +22,18 @@ import { finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { compile as compileSharp, sharpener } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
+import { framePlane, needsLight, planePipe } from './light-plane.js';
 
 // the frame pass writing floats, which every view uses (its last pass, finish.js, sharpens them): compiled at the
 // first view, kept with its device. A screen view's are 16-bit (it ends in 8 bits); an export's 32-bit: its values
 // are sRGB's numbers, and a half float holds those to 1/2048 above a half, eleven bits, where a 16-bit file wants
 // sixteen (tests/lab-engine-quality-export16*.test.mjs)
 const deeps = /** @type {WeakMap<GPUDevice, Record<string, Promise<GPUComputePipeline>>>} */ (new WeakMap());
-const deepPipe = (/** @type {GPUDevice} */ device, /** @type {'rgba16float' | 'rgba32float'} */ format = 'rgba16float') => {
-  const mine = deeps.get(device) || {};
+// (`plane`: its area brightness read from a plane made first, light-plane.js)
+const deepPipe = (/** @type {GPUDevice} */ device, /** @type {'rgba16float' | 'rgba32float'} */ format = 'rgba16float', plane = false) => {
+  const mine = deeps.get(device) || {}, code = (plane && framePlane(format)) || WGSL.replace('texture_storage_2d<rgba8unorm, write>', `texture_storage_2d<${format}, write>`);
   deeps.set(device, mine);
-  return (mine[format] ||= device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL.replace('texture_storage_2d<rgba8unorm, write>', `texture_storage_2d<${format}, write>`) }), entryPoint: 'main' } }));
+  return (mine[format + plane] ||= device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } }));
 };
 
 /** Puts a photo's sensor pixels on the GPU, or a picture's own (a JPEG: picture.js). Null where full resolution
@@ -95,13 +97,15 @@ export async function full(e, img, mosaic) {
    * @param {number} [tta] 1 (default) or 4: 4-way D4 symmetry test-time augmentation for Starfish */
   const view = async (maxW, maxH, canvas = null, readback = false, deep = false, best = false, cpu = false, tta = 1) => {
     const format = deep ? 'rgba32float' : 'rgba8unorm', inner = deep ? 'rgba32float' : 'rgba16float', size = deep ? 16 : 4;
-    const [pipe, last] = await Promise.all([deepPipe(device, inner), finishPipe(device, /** @type {any} */ (format))]);
     // The sensor rectangle a view draws on is larger than the view: by the lens's stretch, the resampling's
     // margin and, most, a straighten angle. The demosaic's buffers hold 1.6 times the view's pixels in any
     // shape; `room` is the largest rectangle of the picture, in the view's proportions, that never needs more.
     let lost = '';   // why the network, asked for, is not what makes this view
     const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32, net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
     const team = net && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
+    // the area tools' brightness plane (light-plane.js) lies in the demosaic's result buffer, free once a rectangle is laid out
+    // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
+    const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, /** @type {any} */ (format)), lit ? planePipe(device) : null]);
     const dm = net || (sensor ? await demosaicer(device, tex, typeof best === 'string' ? { ...info, quick: best === 'once' } : info, side, side) : await copier(device, tex, side, side));
     // How much sensor a rectangle takes round what it draws on (warp.js `reach`). An export's piece by the network
     // needs less: noise reduction's neighbourhoods are not used (the network took the noise out), and the 12 pixels
@@ -136,6 +140,7 @@ export async function full(e, img, mosaic) {
     // the frame pass writes `mid`; the last pass sharpens that into `out`
     const mid = device.createTexture({ size: [maxW, maxH], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     const out = device.createTexture({ size: [maxW, maxH], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
+    const lightBind = lightP ? device.createBindGroup({ layout: lightP.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 12, resource: { buffer: dm.out } }] }) : null;
     const lastBind = device.createBindGroup({ layout: last.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }, { binding: 1, resource: { buffer: funi } }, { binding: 2, resource: out.createView() }] });
     const ctx = canvas && !readback ? /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu')) : null;
     ctx?.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque', ...e.space });   // the screen's colours, as the fitted photo's (gpu.js)
@@ -204,7 +209,7 @@ export async function full(e, img, mosaic) {
       /** The geometry changed: the same rectangle of the picture now draws on another part of the sensor. */
       bent: () => { fit = room(); held = ''; const a = at; if (a) { at = null; place(a.X, a.Y, a.cw, a.ch); } },
       /** @param {GPUBuffer} tab the profile's tables, re-made with each profile */
-      bind: (tab) => { bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: mid.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: e.gpu.mask }, { binding: 7, resource: e.gpu.fine }, { binding: 8, resource: e.gpu.haze }, { binding: 9, resource: e.gpu.brushed }] }); },
+      bind: (tab) => { bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: mid.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: e.gpu.mask }, { binding: 7, resource: e.gpu.fine }, { binding: 8, resource: e.gpu.haze }, { binding: 9, resource: e.gpu.brushed }, ...(lit ? [{ binding: 12, resource: { buffer: dm.out } }] : [])] }); },
       /** The view's part of a render: the rectangle's colours if it moved, then the frame pass over it with the
        * frame's settings, its own size, and where it sits in the tone mask. @param {GPUCommandEncoder} enc @param {ArrayBuffer} u */
       frame: (enc, u) => {
@@ -218,6 +223,7 @@ export async function full(e, img, mosaic) {
         const fu = new ArrayBuffer(32); new Uint32Array(fu).set([at.cw, at.ch, deep ? 0 : 1, 0]); new Float32Array(fu).set([0, f[97], f[98], f[683]], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
         device.queue.writeBuffer(funi, 0, fu);
         const pass = enc.beginComputePass();
+        if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); }
         pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8));
         pass.setPipeline(last); pass.setBindGroup(0, lastBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); pass.end();
         made = at;

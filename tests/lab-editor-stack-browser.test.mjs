@@ -1,18 +1,18 @@
 // Stacking for noise in the new editor at /lab/editor/ (frontend/lab/editor/app/stack.js, engine/stack.js;
 // engine/raw/ROADMAP.md stage 8), end to end on a real RAF: the Library's sheet stacks the frames it is showing
 // into a new photo, kept as sensor data, which opens like any RAF. The frames here are the public X-E5 sample
-// three times over (tests/photos-engine.test.mjs fetches it; never committed), so the stack must come out as the
+// three times over (tests/fixtures/sample-raf.mjs fetches it; never committed), so the stack must come out as the
 // one frame does: what averaging gains is held by tests/lab-engine-stack.test.mjs. Skipped where the sample is not.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 
-const RAF = join(tmpdir(), 'th-photos-engine-sample', 'xe5-8509.raf');
-const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : !existsSync(RAF) && 'the sample RAF is not on this machine', timeout: 420_000 };
+const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 420_000 };
 let server, browser, base, dir;
 before(async () => {
   if (opts.skip) return;

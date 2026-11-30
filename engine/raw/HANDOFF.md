@@ -159,6 +159,11 @@ built, [ROADMAP.md](ROADMAP.md) what was agreed before the audit.
   network does: a GPU machine's work for hours, not this container's. DxO's own model cannot be used (closed);
   its PureRAW trial can serve as a yardstick if the owner sends its DNGs of a few RAFs. No author was contacted.
 
+- **2026-11-30: one editor.** The old Photos app and the Drive backup are gone, the decoder's cells sit on the
+  pattern (copy 2575 × 1717, sensor 7725 wide), its builds are pinned (`node scripts/engine-raw-build.mjs`), drags draw
+  drafts and a photo opened again is drawn from its kept copy at once. AUDIT 2.2 (the decoder's held memory) is fixed,
+  7.1 is gone with the backup. What each part did: STATUS.md "2026-11-30: one editor".
+
 ## How this owner works (learnt the hard way in this session)
 
 - **Merging is pre-approved** (the owner, 2026-11-16: "You always have my approval to merge and go live"): once
@@ -290,7 +295,7 @@ in as the finger lifts (over 2° off). Check the Export board's dial too (AUDIT 
 | 8.10 The browser's prompt | a glass sheet of the editor's own for a look's name | no `prompt(` in `frontend/lab/editor` |
 | 8.11 Less motion | `@media (prefers-reduced-motion: reduce)` in `editor.css` as EDITOR.md says: rows and tiles in place, the plate fades | a test with the media emulated |
 | 2.1 A decoder that failed | `decoder.js`: start a new thread after an error answer from a decode | a test that a bad file is followed by a good one opening |
-| 7.1 Backed-up mark | set `source` when the upload is done, not when it is handed over (Drive is parked: ask first) | by reading with Photos' import |
+| 7.1 Backed-up mark | **Gone 2026-11-30**: the Drive backup was taken out with the old Photos app | — |
 | P.2 Zoom stalls | not found: first make the `move` log say what ran in the worst gap (a full-size part, a tile, a map, a board redraw) | the phone's next log |
 | P.3 Two-minute export | the network's time on the GPU; ROADMAP's CPU-beside-GPU and tuning notes are the leads | the phone's `save` log |
 | 1.5 The wheel's 47 MB picture | suspect only: log the strip's decode on the phone before changing anything | the phone |
@@ -300,6 +305,6 @@ The C notes need no order; take them with whatever touches the same file.
 ## What the audit could not reach (do not assume these are fine)
 
 The phone itself; colour through the owner's Adobe profiles; a whole 40 MP export by the network; ISO above
-800; the Drive backup end to end; two tabs at once; a phone short of space. The network's tuning files
+800; two tabs at once; a phone short of space. The network's tuning files
 (`net-auto`, `net-tune`, `net-ways`, `net-both`, `net-pace` past its head) were skimmed, not read line by line,
 and the engine test page, the compare page and `HealPlate.js` past its dial were not read. AUDIT.md lists them.

@@ -19,7 +19,7 @@ import { releaseViews } from './zoom.js';
 
 const base = { fmt: 'JPEG', space: 'sRGB', sharpen: 'Off', amt: 'Standard', ultra: false, mark: false, meta: 'All', gps: false, naming: 'Camera name' }, KEPT = 'th.editor.export.presets';
 /** The two files an export saves as the Export board first has them: the whole photo, and a small one for a screen. */
-export const START = [{ ...base, name: 'Full', on: true, size: 'Full', long: 7728, q: 95 }, { ...base, name: 'Small', on: true, size: '2048', long: 2048, q: 85, sharpen: 'Screen', mark: true }];
+export const START = [{ ...base, name: 'Full', on: true, size: 'Full', long: 7725, q: 95 }, { ...base, name: 'Small', on: true, size: '2048', long: 2048, q: 85, sharpen: 'Screen', mark: true }];
 /** The export's two files as the owner last set them on this phone (the Export board keeps them here), or as they start. */
 export function presets() {
   try { const p = JSON.parse(localStorage.getItem(KEPT) || 'null'); if (Array.isArray(p) && p.length === 2 && p.every((x) => x && typeof x.fmt === 'string' && x.long > 0 && x.q > 0)) return p.map((x, i) => ({ ...START[i], ...x, sharpen: x.sharpen === 'No sharpen' ? 'Off' : x.sharpen })); } catch { /* nothing kept */ }

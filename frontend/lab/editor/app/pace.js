@@ -10,15 +10,24 @@
 // drawn of them, edits a frame took over (one drawn for several is the point, not a loss), and the longest the
 // GPU kept a frame waiting.
 
+import { sayBusy } from '../../engine/busy.js';
+
 const down = /** @type {Set<number>} */ (new Set()), lifts = /** @type {Set<() => void>} */ (new Set());
+let runOn = false;
+/** While a finger is down or the dial runs on, the page's root carries `data-drafting` (editor.css: nothing over the
+ * photo blurs the changing picture behind it then), and the engine's long work hears the page is busy (engine/busy.js). */
+const mark = () => { const on = down.size > 0 || runOn, root = document.documentElement; if (root.hasAttribute('data-drafting') !== on) root.toggleAttribute('data-drafting', on); };
 const opt = { capture: true, passive: true };
-addEventListener('pointerdown', (e) => { down.add(e.pointerId); }, opt);
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (down.delete(/** @type {PointerEvent} */ (e).pointerId) && !down.size) for (const f of [...lifts]) f(); }, opt);
+addEventListener('pointerdown', (e) => { down.add(e.pointerId); mark(); }, opt);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (down.delete(/** @type {PointerEvent} */ (e).pointerId) && !down.size) { mark(); for (const f of [...lifts]) f(); } }, opt);
 // (a page hidden with a finger down never hears it lift)
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && down.size) { down.clear(); for (const f of [...lifts]) f(); } });
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && down.size) { down.clear(); mark(); for (const f of [...lifts]) f(); } });
+sayBusy(() => down.size > 0 || runOn);
 
 /** How many fingers are on the page now. */
 export const fingers = () => down.size;
+/** The tone dial runs on after the finger (session.js `setDraft`), or has stopped. @param {boolean} on */
+export function runningOn(on) { runOn = on; mark(); }
 /** `f` hears the last finger lift. @param {() => void} f */
 export const onLift = (f) => { lifts.add(f); };
 

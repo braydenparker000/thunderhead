@@ -1,20 +1,18 @@
 // The RAW stage as the browser runs it (frontend/lab/engine/pkg/ and pkg-threads/, engine/raw): the decode worker
-// opens a real RAF (raw.pixls.us's public CC0 X-E5 sample, which tests/lightcraft-lab.test.mjs fetches into the temp
+// opens a real RAF (raw.pixls.us's public CC0 X-E5 sample, which tests/fixtures/sample-raf.mjs fetches into the temp
 // folder; skipped without it) on one thread when the page is not cross-origin isolated and on a pool of them when it
 // is, and both builds give the same editing copy, bit for bit. Its 3 x 3 cells start where green is at each cell's
 // corners and centre, so the pattern from the copy's origin is vkdt's own layout (demosaic.js's phase 0, 0); the
 // sensor's pixels line up with the copy three to one (binned again in JS they make the same copy); the metadata is JSON.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 
-const RAF = join(tmpdir(), 'th-photos-engine-sample', 'xe5-8509.raf');
 const LAYOUT = '101121212010101121121101010212121101';
-const opts = { skip: process.env.SITE_URL ? 'local only' : !existsSync(RAF) && 'the sample RAF is not here', timeout: 600_000 };
+const opts = { skip: process.env.SITE_URL ? 'local only' : sampleRaf().why, timeout: 600_000 };
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;

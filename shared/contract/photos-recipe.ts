@@ -1,8 +1,7 @@
-// A photo's recipe: the old Photos app's edit as a small JSON object. That app and its Worker routes were
-// retired (2026-11-30); this table stays because the editor's XMP preset import (lab/editor/app/xmp.js,
-// through frontend/apps/photos/edit/) reads presets onto it. Keys are Lightroom's crs field names
-// where one maps (so an XMP sidecar can carry them later); a key left out is its default, so the
-// "as shot" recipe is `{}`. Ranges as the plan sets them. Plain data with erasable types only.
+// A photo's recipe: the old Photos app's edit as a small JSON object. That app and its Worker routes were retired
+// (2026-11-30); this table stays only because the editor's XMP preset reader (frontend/lab/editor/app/xmp-read.js)
+// reads presets by it and keeps a copy that tests/lab-editor-xmp-read.test.mjs checks against this. Keys are
+// Lightroom's crs field names; a key left out is its default. Plain data with erasable types only.
 
 /** Numeric controls: [min, max, default]. Temperature and Tint are apart (their default is the file's). */
 export const RECIPE_NUMBERS = {
@@ -93,7 +92,6 @@ export const RECIPE_WB = { Temperature: [2000, 50000], Tint: [-150, 150] } as co
 /** Point curves: 2–16 points of [input, output], 0–255, inputs strictly increasing. */
 export const RECIPE_CURVES = ['ToneCurvePV2012', 'ToneCurvePV2012Red', 'ToneCurvePV2012Green', 'ToneCurvePV2012Blue'] as const;
 export type RecipeCurve = (typeof RECIPE_CURVES)[number];
-export const CURVE_POINTS = { min: 2, max: 16 } as const;
 
 /** On or off: black and white, remove chromatic aberration, the lens's own corrections, keep the crop
  * inside the warped photo, and the two flips (ours: Lightroom keeps a flip in the file's orientation). */
@@ -105,23 +103,3 @@ export type PhotoRecipe = { [K in RecipeNumber]?: number } & { [K in RecipeCurve
   Temperature?: number;
   Tint?: number;
 };
-
-/** The recipe without its defaults, keys sorted: what is stored and hashed, so equal edits are equal. */
-export function canonicalRecipe(r: PhotoRecipe): PhotoRecipe {
-  const out: Record<string, unknown> = {};
-  for (const k of Object.keys(r).sort()) {
-    const v = (r as Record<string, unknown>)[k];
-    const n = RECIPE_NUMBERS[k as RecipeNumber];
-    if (v === undefined || (n && v === n[2])) continue;
-    if (k === 'WhiteBalance' && v === 'As Shot') continue;
-    if (RECIPE_FLAGS.includes(k as RecipeFlag) && v === false) continue;
-    if ((k === 'Temperature' || k === 'Tint') && r.WhiteBalance !== 'Custom') continue;
-    if (RECIPE_CURVES.includes(k as RecipeCurve) && isLinear(v as [number, number][])) continue;
-    out[k] = v;
-  }
-  return out as PhotoRecipe;
-}
-
-/** A curve that changes nothing: the two corners only. */
-const isLinear = (c: [number, number][]) =>
-  c.length === 2 && c[0]?.[0] === 0 && c[0]?.[1] === 0 && c[1]?.[0] === 255 && c[1]?.[1] === 255;

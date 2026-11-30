@@ -6,12 +6,11 @@
 // The photos are JPEGs drawn by the test, on a software GPU; the files are the browser's real downloads.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { timing, until } from './fixtures/waits.mjs';
+import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 // EXPORT_ON_PAGE=1 makes the smoothness check below export the old way, all on the page, to show that it fails there.
@@ -110,8 +109,8 @@ test('an export at quality 100 is the encoder\'s 100: every table all ones; at 9
   await context.close();
 });
 
-// The longest the page may be held by one task while a large photo exports. Measured here (7728 × 1100, the width of
-// the owner's 40 MP sensor; a full-size JPEG sharpened for print and a small one for a screen; 2026-11-12, this
+// The longest the page may be held by one task while a large photo exports. Measured here (7728 × 1100, about the width of
+// the owner's 40 MP sensor, 7725 as the decoder gives it; a full-size JPEG sharpened for print and a small one for a screen; 2026-11-12, this
 // software GPU): on its own thread no task of the page's reached 50 ms (the browser reports none shorter) and the
 // longest gap between frames was 17 ms (67 and 300 ms on busy runs, the software GPU's own); all on the page, the old way (EXPORT_ON_PAGE=1), a band
 // held the page for 445 ms and the frames stopped for 417 ms. A machine twice as slow still sits on its own side.
@@ -145,11 +144,10 @@ test('while a large photo exports, the page keeps drawing', opts, async () => {
 });
 
 // An export the network was making, given up: not taken for the network failing (app/save.js leaves the network
-// alone for a day after that). Needs the CC0 X-E5 sample (tests/photos-engine.test.mjs fetches it); skipped without it.
-const RAF = join(tmpdir(), 'th-photos-engine-sample', 'xe5-8509.raf');
+// alone for a day after that). Needs the CC0 X-E5 sample (tests/fixtures/sample-raf.mjs fetches it); skipped without it.
 // It opens a forty-megapixel photo and develops its first band by the network on a software GPU: about six minutes, more
 // than a part of CI may take, so it runs only when asked for (TH_LONG=1), never by chance of the sample being there.
-test('a cancelled export by the network leaves the network on', { ...opts, skip: opts.skip || (!process.env.TH_LONG && 'a long test: TH_LONG=1 runs it') || (!existsSync(RAF) && 'the sample RAF is not here'), timeout: 900_000 }, async () => {
+test('a cancelled export by the network leaves the network on', { ...opts, skip: opts.skip || (!process.env.TH_LONG && 'a long test: TH_LONG=1 runs it') || sampleRaf().why, timeout: 900_000 }, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));

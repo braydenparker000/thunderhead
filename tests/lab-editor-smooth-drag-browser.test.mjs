@@ -85,8 +85,8 @@ test('a long drag on the dial: one draft frame a display frame, nothing made, sa
   const steps0 = await page.evaluate(async () => (await import('/lab/editor/app/session.js')).history().steps.length);
   // three kinds of control: one the frame takes as it is (Exposure), one that bakes the colour table again (Contrast), the white balance
   for (const [face, name] of [['Light', 'Exposure'], ['Light', 'Contrast'], ['Color', 'Temp']]) {
-    await control(page, face, name); await page.waitForTimeout(100);
-    assert.match(await page.locator('#stage [role=slider]').first().getAttribute('aria-label'), new RegExp(name === 'Temp' ? 'Temp' : name));
+    await control(page, face, name);
+    await until(async () => new RegExp(name === 'Temp' ? 'Temp' : name).test((await page.locator('#stage [role=slider]').first().getAttribute('aria-label')) || ''), { message: `the dial is ${name}'s` });
     await rest(page);
     const v0 = await page.evaluate(async (n) => (await import('/lab/editor/app/session.js')).value(n), name);
     await watch(page);

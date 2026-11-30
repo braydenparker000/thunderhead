@@ -11,6 +11,7 @@
 // is waiting, the page says it is animating, or a while has gone by, and the rest can be left undone the moment a
 // finger comes down. The sums are the same sums in the same order: the picture is the same to the last bit as the
 // window made in one go.
+import { busy } from './busy.js';
 
 /** A way's code, able to start at any of its output blocks: its window's settings gain `z0`, added to the
  * workgroup's place along z (`wg.z`, or `g.z` where a way goes by the invocation's own place: its workgroups are
@@ -44,9 +45,10 @@ const canTell = () => typeof /** @type {any} */ (globalThis.navigator)?.scheduli
  * @param {GPUDevice} device @param {Paced[]} passes @param {GPUBuffer} valid the window's settings (z0 is its third word)
  * @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, busy?: () => boolean }} [o] `note`: told how long each submission took; `aim`: ms a submission
  *   should take (SLICE_MS; less on a phone whose chip reset making it: gentle.js); `busy`: says when the page is animating, so a frame is let through after every submission
+ *   (busy.js's, what the page says there, when not given)
  * @returns {Promise<boolean>} whether all of it was made */
 export async function paced(device, passes, valid, o = {}) {
-  const aim = o.aim || SLICE_MS, guess = aim / 3;
+  const aim = o.aim || SLICE_MS, guess = aim / 3, isBusy = o.busy || busy;
   // the page is let draw at least this often, ms (more often where the browser cannot say whether input waits)
   const most = canTell() ? 8 * aim : 2 * aim;
   let zNow = -1;
@@ -109,7 +111,7 @@ export async function paced(device, passes, valid, o = {}) {
       const now = next();   // queued behind the one the GPU is on
       if (running) { await settle(running); if (o.stop?.()) return false; }
       running = now;
-      if (i < passes.length && (pending() || o.busy?.() || performance.now() - frameAt >= most)) {
+      if (i < passes.length && (pending() || isBusy() || performance.now() - frameAt >= most)) {
         const y = breathe();
         if (y) { await y; if (o.stop?.()) return false; }
         frameAt = performance.now();

@@ -1,15 +1,52 @@
 // @ts-check
-// Kept when the old Photos app was retired (2026-11-30): the editor's XMP preset import (lab/editor/app/xmp.js)
-// reads presets with this, copied.js, fields.js and looks-apply.js; nothing else of that app is left.
-// A preset from the common desktop editor (PHOTOS.md, Looks: the .xmp table): an XMP file whose crs:
-// values (attributes, elements, or a list) are a develop setting each. Only the values our recipe has
-// are read, held inside its ranges; a Look block's parameters fill keys the preset leaves out, scaled by
-// its Amount. Temperature and Tint come only with WhiteBalance="Custom", as offsets: kelvin are read
-// against 5,500 K, the ±100 increments of a preset made for JPEGs as about ±50 mired. Its name is
-// crs:Name (else the file's), its group a tag. Nothing else is read or kept: no author, no thumbnail.
-import { PANEL_KEYS } from '../copied.js';
-import { CURVES, NUMBERS } from './fields.js';
-import { WB_REF } from './looks-apply.js';
+// A preset from the common desktop editor (engine/raw/ROADMAP.md stage 4): an XMP file whose crs: values (attributes,
+// elements, or a list) are a develop setting each. Only the values the recipe has are read, held inside its ranges;
+// a Look block's parameters fill keys the preset leaves out, scaled by its Amount. Temperature and Tint come only with
+// WhiteBalance="Custom", as offsets: kelvin are read against 5,500 K, the ±100 increments of a preset made for JPEGs as
+// about ±50 mired. Its name is crs:Name (else the file's), its group a tag. Nothing else is read or kept: no author,
+// no thumbnail. xmp.js lays what this reads on the editor's own controls.
+// Moved here from the old Photos app (frontend/apps/photos/, retired 2026-11-30) with the recipe's ranges, curves and
+// panels it reads by; they match shared/contract/photos-recipe.ts and photos-paste.ts (tests/lab-editor-xmp-read.test.mjs).
+
+/** @typedef {import('../../../../shared/contract/photos-recipe.ts').PhotoRecipe} Recipe */
+/** @typedef {import('../../../../shared/contract/photos-paste.ts').PastePanel} Panel */
+/** @typedef {{ name: string, tag: string | null, recipe: Recipe, panels: Panel[], used: number, skipped: number }} Preset */
+
+const pm = (/** @type {number} */ n) => [-n, n, 0];
+export const HUES = ['Red', 'Orange', 'Yellow', 'Green', 'Aqua', 'Blue', 'Purple', 'Magenta'];
+/** [min, max, default], the contract's RECIPE_NUMBERS and RECIPE_WB. */
+export const NUMBERS = /** @type {Record<string, number[]>} */ ({
+  Exposure2012: [-5, 5, 0], Contrast2012: pm(100), Highlights2012: pm(100), Shadows2012: pm(100), Whites2012: pm(100), Blacks2012: pm(100),
+  Vibrance: pm(100), Saturation: pm(100),
+  ...Object.fromEntries(['Hue', 'Saturation', 'Luminance'].flatMap((p) => HUES.map((c) => [`${p}Adjustment${c}`, pm(100)]))),
+  SplitToningShadowHue: [0, 359, 0], SplitToningShadowSaturation: [0, 100, 0], ColorGradeShadowLum: pm(100),
+  ColorGradeMidtoneHue: [0, 359, 0], ColorGradeMidtoneSat: [0, 100, 0], ColorGradeMidtoneLum: pm(100),
+  SplitToningHighlightHue: [0, 359, 0], SplitToningHighlightSaturation: [0, 100, 0], ColorGradeHighlightLum: pm(100),
+  ColorGradeBlending: [0, 100, 50], SplitToningBalance: pm(100),
+  Texture: pm(100), Clarity2012: pm(100), Dehaze: pm(100),
+  PostCropVignetteAmount: pm(100), PostCropVignetteMidpoint: [0, 100, 50], PostCropVignetteFeather: [0, 100, 50], PostCropVignetteRoundness: pm(100),
+  GrainAmount: [0, 100, 0], GrainSize: [0, 100, 25], GrainFrequency: [0, 100, 50],
+  Sharpness: [0, 150, 40], SharpenRadius: [0.5, 3, 1], SharpenDetail: [0, 100, 25], SharpenEdgeMasking: [0, 100, 0],
+  LuminanceSmoothing: [0, 100, 0], LuminanceNoiseReductionDetail: [0, 100, 50], ColorNoiseReduction: [0, 100, 25], ColorNoiseReductionDetail: [0, 100, 50],
+  Temperature: [2000, 50000, 5500], Tint: [-150, 150, 0],
+  LensManualDistortionAmount: pm(100), VignetteAmount: pm(100),
+  CropTop: [0, 1, 0], CropLeft: [0, 1, 0], CropBottom: [0, 1, 1], CropRight: [0, 1, 1], CropAngle: [-45, 45, 0],
+  PerspectiveVertical: pm(100), PerspectiveHorizontal: pm(100),
+});
+export const CURVES = ['ToneCurvePV2012', 'ToneCurvePV2012Red', 'ToneCurvePV2012Green', 'ToneCurvePV2012Blue'];
+/** Every recipe key, under the one panel that holds it (the contract's PANEL_KEYS). @type {Record<Panel, string[]>} */
+export const PANEL_KEYS = {
+  light: ['Exposure2012', 'Contrast2012', 'Highlights2012', 'Shadows2012', 'Whites2012', 'Blacks2012', ...CURVES],
+  color: ['WhiteBalance', 'Temperature', 'Tint', 'Vibrance', 'Saturation', ...['Hue', 'Saturation', 'Luminance'].flatMap((p) => HUES.map((h) => `${p}Adjustment${h}`)),
+    'SplitToningShadowHue', 'SplitToningShadowSaturation', 'ColorGradeShadowLum', 'ColorGradeMidtoneHue', 'ColorGradeMidtoneSat', 'ColorGradeMidtoneLum',
+    'SplitToningHighlightHue', 'SplitToningHighlightSaturation', 'ColorGradeHighlightLum', 'ColorGradeBlending', 'SplitToningBalance', 'ConvertToGrayscale'],
+  effects: ['Texture', 'Clarity2012', 'Dehaze', 'PostCropVignetteAmount', 'PostCropVignetteMidpoint', 'PostCropVignetteFeather', 'PostCropVignetteRoundness', 'GrainAmount', 'GrainSize', 'GrainFrequency'],
+  detail: ['Sharpness', 'SharpenRadius', 'SharpenDetail', 'SharpenEdgeMasking', 'LuminanceSmoothing', 'LuminanceNoiseReductionDetail', 'ColorNoiseReduction', 'ColorNoiseReductionDetail'],
+  optics: ['AutoLateralCA', 'LensProfileEnable', 'LensManualDistortionAmount', 'VignetteAmount'],
+  crop: ['CropTop', 'CropLeft', 'CropBottom', 'CropRight', 'CropAngle', 'PerspectiveVertical', 'PerspectiveHorizontal', 'CropConstrainToWarp', 'FlipHorizontal', 'FlipVertical'],
+};
+/** The white balance a preset's Temperature reads against. */
+export const WB_REF = 5500;
 
 /** The largest file read, in bytes: a preset is a few KB. */
 export const XMP_MAX_BYTES = 512 * 1024;
@@ -18,9 +55,6 @@ const SKIP_CROP = new Set(PANEL_KEYS.crop);
 const FLAGS = ['ConvertToGrayscale', 'AutoLateralCA', 'LensProfileEnable'];
 /** A preset's own description of itself, not a setting: never counted as skipped. */
 const META = /^(Name|Group|UUID|Version|ProcessVersion|PresetType|Cluster|Supports\w*|CameraModelRestriction|Copyright|ContactInfo|ShortName|SortName|Description|HasSettings|Thumbnail|Look|Parameters|Amount|ToneCurveName\w*|AlreadyApplied|RequiresRGBTables|CameraProfile\w*|HasCrop)$/;
-/** @typedef {import('./fields.js').Recipe} Recipe */
-/** @typedef {import('../copied.js').Panel} Panel */
-/** @typedef {{ name: string, tag: string | null, recipe: Recipe, panels: Panel[], used: number, skipped: number }} Preset */
 
 const ENTITIES = /** @type {Record<string, string>} */ ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" });
 const decode = (/** @type {string} */ s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITIES[e.toLowerCase()]));
@@ -77,7 +111,7 @@ function valuesOf(f, scale = 1) {
   return { r, skipped };
 }
 
-/** One .xmp file's text to a look, or null when it holds no setting the recipe has. @param {string} xml @param {string} [file] @returns {Preset | null} */
+/** One .xmp file's text to a preset, or null when it holds no setting the recipe has. @param {string} xml @param {string} [file] @returns {Preset | null} */
 export function presetOfXmp(xml, file = '') {
   if (xml.length > XMP_MAX_BYTES || !/camera-raw-settings|\bcrs:/.test(xml)) return null;
   const block = xml.match(/<crs:Look>[\s\S]*?<\/crs:Look>/)?.[0] ?? '';

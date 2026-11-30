@@ -29,8 +29,7 @@ Worker's `/v1/photos/*` routes and its daily Drive pass) was removed on 2026-11-
   and `photos_gone` (schema steps 41–46) and the Auth object's `drive_grant` and `drive_states` (Auth
   step 4) stay exactly as they were; nothing reads, writes, prunes or purges them any more. The
   previews in the private bucket stay too, and the originals stay in the owner's Google Drive.
-- **Kept for the editor:** its XMP preset import reads presets through four small modules of the old
-  app (`frontend/apps/photos/copied.js`, `edit/fields.js`, `edit/looks-apply.js`,
-  `edit/xmp-import.js`) and the recipe tables `shared/contract/photos-recipe.ts` and
-  `photos-paste.ts`. `apps/photos/drive.js` and `import.js` are stubs that fail plainly, kept only
-  until the editor's own Drive backup (`lab/editor/app/backup.js`) is taken out.
+- **Kept for the editor:** its XMP preset import reads presets with the old app's preset reader, moved
+  into the editor as `frontend/lab/editor/app/xmp-read.js` with the recipe's ranges and panels it needs;
+  `shared/contract/photos-recipe.ts` and `photos-paste.ts` keep only those tables, which
+  `tests/lab-editor-xmp-read.test.mjs` checks the editor's copy against. Nothing is left in `frontend/apps/photos/`.

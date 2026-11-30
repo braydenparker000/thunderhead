@@ -6,10 +6,12 @@
 
 /** How strong the colour noise left at each step is, as a share of a full-size pixel's (r − g, b − g: √2 in the noise's
  * scale) at the Color noise dial's 100: a half-size pixel is the mean of four (half of √2), and an à-trous step of the
- * B3 spline keeps 0.89, 0.20 and 0.086 of white noise's spread (Starck and Murtagh); colour noise after a demosaic is
- * far from white (it is blotches: what this is for), so each is raised by what the measurement found best
- * (tests/lab-engine-quality-denoise-browser.test.mjs). */
-export const STEPS = [0.63 * 1.6, 0.14 * 3, 0.061 * 5];
+ * B3 spline keeps 0.89, 0.20 and 0.086 of white noise's spread (Starck and Murtagh). Colour noise after a demosaic is
+ * not white (its blotches are what this is for), so the finer step is taken at less and the coarser at more: measured on
+ * the made-up photo at ISO 6400 and 12800 (tests/lab-engine-quality-denoise-browser.test.mjs), at the dial's default these
+ * gained 0.06 to 0.07 dB of colour over the guided fit alone, twice as much 0.0 to 0.03, four times as much lost colour
+ * detail (-0.1 dB at 12800). */
+export const STEPS = [0.63 * 0.8, 0.14 * 1.5, 0.061 * 2.5];
 /** How far half-size brightness (noise's scale: its own noise there about 0.3) may differ and the pixel still be mixed in. */
 const GUIDE = 1.2;
 

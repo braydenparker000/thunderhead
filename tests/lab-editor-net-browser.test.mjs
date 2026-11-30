@@ -1,17 +1,15 @@
 // The network in the new editor at /lab/editor/ (frontend/lab/engine/neural.js; engine/raw/ROADMAP.md milestone 3):
 // zoomed to 100 % or closer (tried here at 200 %), what shows is made again by the network once the photo rests and laid over the live
 // view; while a control moves the live view shows, and the network's picture comes back for the new edit. Needs
-// the CC0 X-E5 sample (tests/photos-engine.test.mjs fetches it into the temp folder); skipped without it.
+// the CC0 X-E5 sample (tests/fixtures/sample-raf.mjs fetches it into the temp folder); skipped without it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 
-const RAF = join(tmpdir(), 'th-photos-engine-sample', 'xe5-8509.raf');
-const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : !existsSync(RAF) && 'the sample RAF is not here', timeout: 900_000 };
+const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 900_000 };
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;

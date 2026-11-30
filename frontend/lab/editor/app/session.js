@@ -23,7 +23,7 @@ import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../engine/work.js';
 import { inMB } from '../../engine/gpu-memory.js';
 import { reset } from './reset.js';
-import { count, fingers, idle, onLift } from './pace.js';
+import { count, fingers, idle, onLift, runningOn } from './pace.js';
 
 import { BASELINE_EV, STILL, WB, ZERO, noiseStart } from './values.js';
 export { LIVE, STILL, WB, ZERO, noiseStart } from './values.js';
@@ -54,7 +54,7 @@ export let cur = null;
 export const took = { open: 0, detail: 0, save: 0 };
 export const view = { mask: -1 };   // the mask laid over the picture in red while the Masks board is up (masks.js)
 let masking = false;
-let bent = '', base = false, whole0 = [7728, 5152], opened = 0;   // what the engine's geometry was last made with; whether the picture shows uncropped (the Crop board); its uncropped size; when the photo open was asked for
+let bent = '', base = false, whole0 = [7725, 5151], opened = 0;   // what the engine's geometry was last made with; whether the picture shows uncropped (the Crop board); its uncropped size; when the photo open was asked for
 let list = /** @type {Awaited<ReturnType<typeof catalogue>>} */ ([]), saveT = 0, drawing = false, again = false, film = '';
 // The open photo as saving knows it: opened whole (only an edit of a photo developed is ever written),
 // changed since it was read, failed to open (tapped again, it opens anew), its full-size pixels not to be had.
@@ -193,7 +193,7 @@ export function custom() {
 let draftOn = false, bentFine = true, drafted = false, againWhole = false, raf = 0, still = 0, owed = /** @type {null | [string | undefined, string | undefined, string | undefined]} */ (null);
 const STILL_MS = 350;
 /** Interactive dial drag state: uses 33^3 draft LUT + fast present + draft optics while turning, snapping crisp on release. @param {boolean} on */
-export function setDraft(on) { if (on === draftOn) return; draftOn = on; if (!on) lifted(); }
+export function setDraft(on) { if (on === draftOn) return; draftOn = on; runningOn(on); if (!on) lifted(); }
 /** Whether a dial is currently held or coasting. */
 export const dialing = () => draftOn;
 /** Whether frames are drafts now: a finger is down, or the dial runs on. */
@@ -332,7 +332,7 @@ export const whole = () => big;
 export const settle = (/** @type {{ wide?: boolean }} */ more = {}) => paint({ fit: false, ...more });   // wide: for a Display P3 file's pieces (save.js): never left so for the screen
 export { jpegBand } from './decoder.js';
 /** The upright photo's size in sensor pixels. */
-export const shape = () => (ready && eng ? eng.size().map((v) => v * 3) : img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : [7728, 5152]);
+export const shape = () => (ready && eng ? eng.size().map((v) => v * 3) : img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : [7725, 5151]);
 /** Draws the 100 % view where it now looks. */
 export async function frame() { while (drawing) await sleep(8); await draw(false); }
 /** Saves the edit to this phone, shortly. Given a name, the change is first noted as a step of the photo's history
