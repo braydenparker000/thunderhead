@@ -14,7 +14,9 @@ import { note as keep } from './timings.js';
 
 // A JPEG at 0.85: measured in Chromium on the editor's sample photo (1405 × 937, 2026-11-13), it is 64 KB at 46.9 dB, where
 // a WebP of that quality (0.96 or so) is larger and a WebP at 0.85 is 17 KB but only 45.0 dB; the JPEG encodes ten times faster.
-const LONG = 1600, TYPE = 'image/jpeg', QUALITY = 0.85;
+// VIEW: the way the kept picture is made; 2 from the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30): one
+// kept before is not shown (it stood 2 to 3 sensels off), the camera JPEG is, until the edit is kept again
+const VIEW = 2, LONG = 1600, TYPE = 'image/jpeg', QUALITY = 0.85;
 
 /** A short mark of a text: two edits with one mark are the same edit (FNV-1a, with the text's length). @param {string} s */
 export function mark(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return `${s.length}.${(h >>> 0).toString(36)}`; }
@@ -23,7 +25,7 @@ export function mark(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++)
 export function stampOf(edit) {
   if (!edit) return '';
   const { steps, at, versions, ...rest } = /** @type {Record<string, unknown>} */ (edit);
-  return mark(JSON.stringify(rest));
+  return mark(`${VIEW}|${JSON.stringify(rest)}`);
 }
 
 // fingers on the screen (pace.js): a dial still turning is never made to wait for an encoder

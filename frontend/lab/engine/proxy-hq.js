@@ -24,8 +24,8 @@ export const SIDE = 3 * TILE + 2 * REACH + 1;
 const sinc = (/** @type {number} */ x) => (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x));
 const WEIGHTS = Array.from({ length: 2 * REACH + 1 }, (_, i) => sinc((i - REACH) / 3) * sinc((i - REACH) / 9));
 const SUM = WEIGHTS.reduce((s, w) => s + w, 0);
-/** The GPU memory making the copy again asks, its maker's included (a demosaic's buffers are about 52 bytes a pixel of `SIDE` squared), for a copy w x h. @param {number} w @param {number} h */
-export const need = (w, h) => w * h * 8 + SIDE * TILE * 48 + CHUNK + SIDE * SIDE * 52;
+/** The GPU memory making the copy again asks, its maker's included (a demosaic's buffers are about 48 bytes a pixel of `SIDE` squared, margins and all), for a copy w x h. @param {number} w @param {number} h */
+export const need = (w, h) => w * h * 8 + SIDE * TILE * 48 + CHUNK + SIDE * SIDE * 48;
 
 // The shader is written plainly for the phones' graphics drivers (2026-11-17: the A35's chip reset half a second into
 // the first copy, at 254 of its 720 MB): no array or vector indexed by a number known only as it runs (the 17 taps each

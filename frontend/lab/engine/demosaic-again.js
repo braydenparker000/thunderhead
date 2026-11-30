@@ -26,7 +26,7 @@ const KEEP = 0.5;
 
 export const AGAIN = /* wgsl */ `
 @group(0) @binding(7) var<storage, read_write> est: array<u32>;   // the first look's picture, two a pixel: the rectangle and ${REACH} more each way
-fn estAt(q: vec2i) -> vec3f { let s = q - d.at.xy + ${REACH}; let n = u32(s.y * (d.at.z + ${2 * REACH}) + s.x) * 2u; let a = est[n]; let b = est[n + 1u]; return vec3f(f32(a & 0xfffffu), f32((a >> 20u) | ((b & 0xffu) << 12u)), f32((b >> 8u) & 0xfffffu)) / 262144.0; }   // (demosaic.js fix: 20 bits a colour over 0..4)
+fn estAt(q: vec2i) -> vec3f { let s = q - d.at.xy + ${REACH}; let n = u32(s.y * (d.at.z + ${2 * REACH}) + s.x) * 2u; let a = est[n]; let b = est[n + 1u]; return vec3f(f32(a & 0xfffffu), f32((a >> 20u) | ((b & 0xffu) << 12u)), f32((b >> 8u) & 0xfffffu)) / 65535.0; }   // (demosaic.js fix: 20 bits a colour, up to 16)
 @compute @workgroup_size(8, 8)
 fn again(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= d.at.z + 8 || i32(id.y) >= d.at.w + 8) { return; }

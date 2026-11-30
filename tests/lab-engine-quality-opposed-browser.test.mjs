@@ -1,9 +1,10 @@
 // Blown highlights rebuilt on the sensor's sites before the demosaic (frontend/lab/engine/oppose.js, after darktable's
 // "inpaint opposed"). The made-up photo (known.js) has a white sun in its sky that clips green and nothing else (the
-// usual daylight case: green is the most sensitive), so where green clipped the truth is a near-white and the old way
-// (the rebuild after the demosaic only, `opposed: false`) leaves a ring and disc of pink-magenta, its green made from
-// clipped greens. Each is measured at 100 % on a software GPU: how many of the pixels with a clipped colour have a
-// magenta cast (Oklab a over 0.02 with b under 0.02, i.e. red and blue over green), and how far their colour is from the truth's.
+// usual daylight case: green is the most sensitive), so where green clipped the truth is a near-white. Both ways, the
+// old (the rebuild after the demosaic only, `opposed: false`) and the new, are measured at 100 % on a software GPU: how
+// many of the pixels with a clipped colour have a magenta cast (Oklab a over 0.02 with b under 0.02, i.e. red and blue
+// over green), how rough the clipped disc is (a first try, whose demosaic kept its first look's colours to the
+// sensor's white while green went over it, left a pattern of 15 levels there), and that nothing else moved.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -45,7 +46,9 @@ test('blown highlights rebuilt on the mosaic: no magenta where green clipped, an
         if (clipped(x, y)) { cnt++; mag += m ? 1 : 0; sumA += a; }
         else { let near = false; for (let q = -3; q <= 3 && !near; q++) for (let p = -3; p <= 3 && !near; p++) near = clipped(x + p, y + q); if (near) { ring++; ringMag += m ? 1 : 0; } }
       }
-      return { cnt, mag: mag / Math.max(1, cnt), ring, ringMag: ringMag / Math.max(1, ring), a: sumA / Math.max(1, cnt) }; };
+      // how rough the clipped disc is: the mean step between a pixel and the next (a rebuild that goes wrong site by site shows as a pattern)
+      let rough = 0, rn = 0; for (let j = 0; j < S; j++) for (let i = 0; i + 1 < S; i++) if (clipped(X + i, Y + j)) { const o = (j * S + i) * 4; for (let c = 0; c < 3; c++) rough += Math.abs(d[o + c] - d[o + 4 + c]); rn += 3; }
+      return { cnt, mag: mag / Math.max(1, cnt), ring, ringMag: ringMag / Math.max(1, ring), a: sumA / Math.max(1, cnt), rough: rough / Math.max(1, rn) }; };
     // and away from the sun the picture is the same: the rebuild touches clipped sites alone
     let same = 0, far = 0;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const x = X + i, y = Y + j; if (Math.hypot(x - 0.8 * n, y - 0.72 * n) < 40) continue; far++; const o = (j * S + i) * 4; if ([0, 1, 2].every((c) => on.d[o + c] === off.d[o + c])) same++; }
@@ -54,9 +57,12 @@ test('blown highlights rebuilt on the mosaic: no magenta where green clipped, an
     return { at: [off.at, on.at], off: stats(off.d), on: stats(on.d), same, far, png: { off: await save(off.d), on: await save(on.d) } };
   });
   if (process.env.TH_CROPS) { const { writeFileSync } = await import('node:fs'); for (const [k, v] of Object.entries(r.png)) writeFileSync(`${process.env.TH_CROPS}/opposed-known-${k}.png`, Buffer.from(v, 'base64')); }
-  console.log(`# clipped pixels: ${r.on.cnt}; magenta-cast ${(100 * r.off.mag).toFixed(1)} % before, ${(100 * r.on.mag).toFixed(1)} % after (mean Oklab a ${r.off.a.toFixed(4)} -> ${r.on.a.toFixed(4)}); ring round them: ${(100 * r.off.ringMag).toFixed(1)} % -> ${(100 * r.on.ringMag).toFixed(1)} % of ${r.on.ring}; away from the sun ${r.same} of ${r.far} pixels the same`);
+  console.log(`# clipped pixels: ${r.on.cnt}; magenta-cast ${(100 * r.off.mag).toFixed(1)} % before, ${(100 * r.on.mag).toFixed(1)} % after (mean Oklab a ${r.off.a.toFixed(4)} -> ${r.on.a.toFixed(4)}); ring round them: ${(100 * r.off.ringMag).toFixed(1)} % -> ${(100 * r.on.ringMag).toFixed(1)} % of ${r.on.ring}; roughness ${r.off.rough.toFixed(3)} -> ${r.on.rough.toFixed(3)}; away from the sun ${r.same} of ${r.far} pixels the same`);
   assert.ok(r.on.cnt > 300, `the sun clipped (${r.on.cnt} pixels)`);
-  assert.ok(r.on.mag < r.off.mag / 2 && r.on.mag < 0.1, `fewer magenta pixels where it clipped (${r.off.mag.toFixed(3)} -> ${r.on.mag.toFixed(3)})`);
+  // (the old way leaves this neutral sun clean too: the frame pass's rebuild lifts green from the flagged colours. What is
+  // held here is that the rebuild on the sites makes it no worse, and makes no pattern of its own)
+  assert.ok(r.on.mag <= r.off.mag && r.on.mag < 0.05, `no more magenta pixels where it clipped (${r.off.mag.toFixed(3)} -> ${r.on.mag.toFixed(3)})`);
+  assert.ok(r.on.rough <= r.off.rough * 1.15 + 0.05, `no pattern in the rebuilt disc (mean step ${r.off.rough.toFixed(3)} -> ${r.on.rough.toFixed(3)} levels)`);
   assert.ok(r.on.ringMag <= r.off.ringMag + 0.02, `and no more round it (${r.off.ringMag.toFixed(3)} -> ${r.on.ringMag.toFixed(3)})`);
   assert.equal(r.same, r.far, 'away from the sun, nothing changed');
   assert.deepEqual(errors, []);

@@ -24,11 +24,11 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 /** A W × H JPEG drawn by the page, open on the Edit board with its own pixels ready, at a phone's size and touch. */
-async function opened(W = 900, H = 600) {
+async function opened(W = 1800, H = 1200) {   // (fitted, under a third of its own size: no full-size view is made, whose test-page readback makes buffers of its own)
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });   // (the WebGPU canvas, as on the phone: the frames are read from the GPU)
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });   // (the software GPU shows its frames by way of a 2D canvas)
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');

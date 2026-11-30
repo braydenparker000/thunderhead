@@ -19,7 +19,7 @@ import { profileFor } from './recipe-map.js';
 import { ask } from './decoder.js';
 import { firstPicture, keepView, note, onScreen, tap } from './kept-view.js';
 import { begin as job } from './timings.js';
-import { loadCopy, saveCopy } from './copy-kept.js';
+import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../engine/work.js';
 import { inMB } from '../../engine/gpu-memory.js';
 import { reset } from './reset.js';
@@ -96,26 +96,39 @@ export async function open(id, quick = false, again = false) {
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; film = ''; gen++; past = hist.load(edit, { values: zero, wb: 'As shot', profile: '' }, state(), plain ? 'JPEG' : 'RAF'); img.src = url; opening.id = ''; place(); onScreen(); changed();
   const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
   if (unread) { fail(unread); return; }
-  let buf = /** @type {ArrayBuffer | null} */ (null), file = /** @type {File | null} */ (null);
-  try { if (plain || stack) file = await store.rawFile(id); else buf = await store.raw(id); }   // a stack: frames averaged into one (stack.js), kept as sensor data
-  catch (err) { console.warn('original not read', err); fail("Couldn't open it: its original is not on this phone, or could not be read."); return; }
+  // Opened before, with its better copy kept (copy-kept.js): developed from that at once; the RAF is read and decoded
+  // meanwhile only for the sensor's own pixels (100 % and export wait on those, not the photo on screen).
+  const keptR = !plain && !stack && !quick ? await loadKept(id) : null, preview = /** @type {Record<string, any>} */ (keptR?.preview || {});
+  if (cur !== me) return;
+  const shot = (/** @type {any} */ d) => { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; };
+  if (keptR) { shot(preview); changed(); }
   let sensor = (/** @type {Uint16Array | ImageBitmap} */ m) => {}, lose = (/** @type {Error} */ e) => {}, copied = false;
   const mosaic = /** @type {Promise<Uint16Array | ImageBitmap>} */ (new Promise((res, rej) => { sensor = res; lose = rej; }));
   mosaic.catch(() => {});   // (heard below, once the engine is made)
-  const r = await new Promise((res) => ask(buf ? { buf, full: !quick } : plain ? { picture: file } : { stack: file, full: !quick }, buf ? [buf] : [], (d) => {
-    if (cur !== me) { d.picture?.close(); res(d); return true; }   // a photo left behind, still answering (or passed over before it was decoded)
-    if (d.mosaic) { sensor(d.mosaic); return true; }
-    if (d.preview) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; changed(); return false; }
-    // the decoder failed after the editing copy (the sensor's pixels out of memory, its thread stopped): what waits on them is told now
-    if (copied) { if (d.error) lose(new Error(d.error)); return true; }
-    copied = true; res(d);
-    return !!d.error || plain || quick || d.meta.cfaWidth !== 6;   // else the sensor's own pixels follow
-  }, 'open'));
+  const answer = /** @type {Promise<any>} */ ((async () => {
+    let buf = /** @type {ArrayBuffer | null} */ (null), file = /** @type {File | null} */ (null);
+    try { if (plain || stack) file = await store.rawFile(id); else buf = await store.raw(id); }   // a stack: frames averaged into one (stack.js), kept as sensor data
+    catch (err) { console.warn('original not read', err); if (keptR) lose(/** @type {Error} */ (err)); else fail("Couldn't open it: its original is not on this phone, or could not be read."); return null; }
+    if (cur !== me) return null;
+    return new Promise((res) => ask(buf ? { buf, full: !quick } : plain ? { picture: file } : { stack: file, full: !quick }, buf ? [buf] : [], (d) => {
+      if (cur !== me) { d.picture?.close(); res(d); return true; }   // a photo left behind, still answering (or passed over before it was decoded)
+      if (d.mosaic) { sensor(d.mosaic); return true; }
+      if (d.preview) { Object.assign(preview, { dr: d.dr, dr0: d.dr0, settings: d.settings }); if (!keptR) { shot(d); changed(); } return false; }
+      // the decoder failed after the editing copy (the sensor's pixels out of memory, its thread stopped): what waits on them is told now
+      if (copied) { if (d.error) lose(new Error(d.error)); return true; }
+      copied = true; res(d); if (keptR && d.error) lose(new Error(d.error));   // (opened from the kept copy: its own copy is not wanted)
+      return !!d.error || plain || quick || d.meta.cfaWidth !== 6;   // else the sensor's own pixels follow
+    }, 'open'));
+  })());
+  const r = keptR || (await answer);
+  if (!r) return;
   const heard = performance.now(); if (cur !== me) { r.picture?.close(); return; }
   if (r.picture) { if (quick) r.picture.close(); else sensor(r.picture); }
   if (r.error) { fail(`Couldn't open it: ${r.error}`); return; }
   try {
-    const keptCopy = r.proxy ? await loadCopy(id, r.proxy.length) : null; if (keptCopy) { r.proxy = keptCopy; r.meta.copyKept = true; }   // the better copy made before for this photo (copy-kept.js), from the first frame
+    // what the decoder said of it, kept beside the copy (before the engine adds its own to the metadata); none where it would not read back the same
+    const { copyKept: _k, ...meta0 } = r.meta, said = plain || stack ? '' : (() => { try { return JSON.stringify({ meta: meta0, width: r.width, height: r.height, preview }, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { return ''; } })();
+    const keptCopy = r.proxy && !keptR ? await loadCopy(id, r.proxy.length) : null; if (keptCopy) { r.proxy = keptCopy; r.meta.copyKept = true; }   // the better copy made before for this photo (copy-kept.js), from the first frame
     const [e, l] = await Promise.all([engine(canvas, r, new URLSearchParams(location.search).has('readback'), wideScreen), plain ? [] : profilesFor(`${r.meta.make} ${r.meta.model}`), kept.ready]);
     if (cur !== me) { e.dispose(); return; }
     // A photo not opened before starts with the noise reduction its ISO wants (measured: it helps at every ISO, most at the highest); one opened before keeps the start it was given then.
@@ -127,14 +140,14 @@ export async function open(id, quick = false, again = false) {
     if (color) { me.profile = color.id; if (past) for (const st of past.steps) st.st.profile = color.id; }
     begin(me, past, fresh ? p.shot || {} : null, edit);   // the start kept for its camera and lens (starts.js)
     r.meta.quick = pref('photos.demosaic') === 'faster'; r.meta.net = prefOn('photos.neural', true);   // Full-size detail: Faster (engine/demosaic.js)
-    r.meta.onCopy = (/** @type {Uint16Array} */ copy) => { saveCopy(id, copy); if (cur === me) draw(); };   // the copy made again later, a while after a reset (engine/full.js)
+    r.meta.onCopy = (/** @type {Uint16Array} */ copy) => { saveCopy(id, copy, said); if (cur === me) draw(); };   // the copy made again later, a while after a reset (engine/full.js)
     applyProfile();
-    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(''); if (was.dirty) save(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
+    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(''); if (was.dirty) save(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), ...(keptR ? { fromCopy: 1 } : {}), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
     if (cur === me && fresh && prefOn('photos.new_auto', false)) auto();   // (above: a change made while it opened is written now it is whole)
     mosaic.then(async (m) => {
       const fulled = job('full'), b = cur === me ? await full(e, r, m).finally(() => fulled(cur === me ? 'done' : 'left')) : (fulled('left'), null);
       if (m instanceof Uint16Array) /** @type {any} */ (m.buffer).transfer?.(0); else m.close();   // its 80 MB given back now: the GPU has its own copy
-      if (r.meta.copyMade) { saveCopy(id, r.meta.copyMade); delete r.meta.copyMade; }   // kept for the next open
+      if (r.meta.copyMade) { saveCopy(id, r.meta.copyMade, said); delete r.meta.copyMade; }   // kept for the next open
       if (cur === me) { big = b; changed(); draw(); note('full', performance.now() - began, { ...inMB(), ...(b ? {} : { left: 1 }) }); } else b?.dispose();   // (drawn: the editing copy was made again from the sensor; left: none made)
     }).catch((err) => { console.warn('full size', err); note('full', performance.now() - began, { ...inMB(), left: 1 }); if (cur === me) { was.lost = was.failed = true; say(LOST); } });
   } catch (err) { fail(String(/** @type {any} */ (err)?.message || err)); }
@@ -189,10 +202,11 @@ export const drafting = () => draftOn || fingers() > 0;
 function lifted() {
   if (drafting()) return;
   clearTimeout(still); still = 0;
-  if (told) { cancelAnimationFrame(told); tell(); }
   settleOwed();
   if (raf) { cancelAnimationFrame(raf); raf = 0; drafted = true; }   // (a frame asked for and not yet drawn: drawn whole now)
+  const was = drafted;
   if (drafted && ready && eng && cur) void now(true, false, false);
+  if (told || was) { cancelAnimationFrame(told); tell(); }   // the boards hear it once more (what they held back while it moved: the histogram, the tiles)
 }
 onLift(lifted);
 /** The step and the save a drag held back, made now (it ended, or the photo goes). */
@@ -210,7 +224,7 @@ export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
   if (fit && drafting()) {   // a finger works a control: one frame when the display's next comes, of the values as they are then
-    count.asked++; gen++;   // (what was made of the photo as it was is old from now: zoom.js hears it with the change)
+    count.asked++; gen++; clearTimeout(still); still = 0;   // (what was made of the photo as it was is old from now: zoom.js hears it with the change)
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; void now(true, all, true); });
     return;
   }
@@ -232,7 +246,7 @@ async function now(fit, all, draft) {
     await paint({ fit: shown, draft: draft && shown });
   } finally { drawing = false; mine(); }   // a frame that fails must not hold every later one; work that can wait waits for it (engine/work.js)
   if (was && was !== `${eng?.size()}`) { place(); changed(); }   // a crop changed the picture's size: its slot lays it out again
-  if (drafted) { clearTimeout(still); still = window.setTimeout(() => { still = 0; if (drafted && !raf) void now(true, false, false); }, STILL_MS); }   // a finger held still: the frame whole
+  if (drafted && draft) { clearTimeout(still); still = window.setTimeout(() => { still = 0; if (drafted && !raf && !drawing) void now(true, false, false); }, STILL_MS); }   // a finger held still: the frame whole
   if (again) { again = false; const whole = againWhole; againWhole = false; if (whole) void now(true, false, false); else draw(); } else if (behind) rest = window.setTimeout(function due() { if (!behind) return; if (drawing) rest = window.setTimeout(due, 100); else draw(true, true); }, 300);   // (busy then: tried again, never drawn the covered way)
 }
 /** Whether a frame is being drawn or waiting to be, a draft's whole frame included (check scripts wait on this, not on a clock). */

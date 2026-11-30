@@ -225,9 +225,10 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
   }
   var c3 = sum / max(vec3f(1e-8), wsum); c3.g = gc;
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], raw(q), OWN * trust(q, me)); }   // a red or blue site mostly keeps its own reading (where it was recorded here)
-  // 20 bits a colour over 0..4 (finer than the result's 16 over 0..1, and room for what oppose.js rebuilt above white, so
-  // red and blue keep their ratio to a green that is over it), the clipped colours in bits 28 to 30 of the second
-  let u = vec3u(clamp(c3, vec3f(0.0), vec3f(3.99999)) * 262144.0 + 0.5);
+  // 20 bits a colour, in steps of the result's own (1/65535: the second look's choices are as they were) but on up to 16,
+  // room for what oppose.js rebuilt above white, so red and blue keep their ratio to a green that is over it; the
+  // clipped colours in bits 28 to 30 of the second
+  let u = vec3u(clamp(c3, vec3f(0.0), vec3f(15.99)) * 65535.0 + 0.5);
   let n = (id.y * u32(ew) + id.x) * 2u;
   est[n] = u.x | (u.y << 20u); est[n + 1u] = (u.y >> 12u) | (u.z << 8u) | (clip << 28u);
 }
@@ -307,5 +308,8 @@ export async function demosaicer(device, mosaic, info, maxW, maxH) {
     steps.forEach((s, k) => { if ((only !== undefined && k !== only) || (info.quick && (k === 7 || k === 8 || k === 9))) return; pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(sizes[k][0] / 8), Math.ceil(sizes[k][1] / 8)); });   // quick: no greens made again, none judged again
     pass.end();
   };
-  return { out, run, parts: steps.length, destroy: () => { for (const b of [uni, cov, out, ways, flat, est, bends]) b.destroy(); } };
+  // (bytes: what it holds on the GPU. 44 a pixel of a large rectangle, from 48 until 2026-11: green now lies in bends' buffer and
+  // the rebuilt highlights in the result's, while each is otherwise unused; tests/lab-engine-quality-demosaic-browser.test.mjs)
+  const held = [uni, cov, out, ways, flat, est, bends];
+  return { out, run, parts: steps.length, bytes: held.reduce((s, b) => s + b.size, 0), destroy: () => { for (const b of held) b.destroy(); } };
 }

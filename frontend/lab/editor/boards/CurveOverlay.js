@@ -34,7 +34,7 @@ export default class Component extends DCLogic {
     const setPts = (next, s) => { if (real) { photo.picked.i = s; photo.setCurve(ch, next); } else this.setState({ curves: { ...this.state.curves, [ch]: next }, sel: s }); };
     const local = (e, r = e.currentTarget.getBoundingClientRect()) => { const k = r.width / 300 || 1; return [Math.max(0, Math.min(1, ((e.clientX - r.left) / k - 14) / 272)), Math.max(0, Math.min(1, (286 - (e.clientY - r.top) / k) / 272))]; };   // the page is scaled to the screen (boot.js)
     return {
-      hill: real ? scope(this.drag === null && !photo.dialing())?.hills[ch] || '' : 'M14 286 C40 280 52 230 74 236 S110 160 128 190 S170 120 190 150 S236 210 252 240 S280 270 286 286 Z',
+      hill: real ? scope(this.drag === null && !photo.drafting())?.hills[ch] || '' : 'M14 286 C40 280 52 230 74 236 S110 160 128 190 S170 120 190 150 S236 210 252 240 S280 270 286 286 Z',
       channel: ch, chanUp: ch === 'RGB' ? 'RGB · TONE CURVE' : ch === 'Luma' ? 'LUMA · TONE CURVE' : `${ch} CHANNEL`, ink, path, dots,
       readout: `In ${Math.round(pts[sel][0] * 255)} · Out ${Math.round(pts[sel][1] * 255)}`,
       down: (e) => {

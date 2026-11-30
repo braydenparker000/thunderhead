@@ -9,7 +9,7 @@
 // simulation from its JPEG): with both, a photo opened again is developed from the kept copy at once, before the RAF
 // is even read, and the decoder is only asked for the sensor's own pixels (session.js `open`).
 
-const FOLDER = 'copy', KEEP = 6, V = 1;
+const FOLDER = 'copy', KEEP = 6, V = 2;   // 2: the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30): a copy made at the old origin is never taken
 const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true });
 /** The file a photo's kept copy is in, and the one what the decoder said of it is in. @param {string} id */
 export const copyName = (id) => `${id}.v${V}`, metaName = (/** @type {string} */ id) => `${id}.m${V}`;
@@ -40,7 +40,10 @@ export async function saveCopy(id, copy, said) {
     await w.write(/** @type {any} */ (copy)); await w.close();
     if (said) { const m = await (await d.getFileHandle(metaName(id), { create: true })).createWritable(); await m.write(said); await m.close(); }
     const all = /** @type {[string, number][]} */ ([]);
-    for await (const [n, h] of /** @type {any} */ (d).entries()) if (h.kind === 'file' && n.endsWith(`.v${V}`)) all.push([n, (await h.getFile()).lastModified]);
+    for await (const [n, h] of /** @type {any} */ (d).entries()) {
+      if (h.kind !== 'file') continue;
+      if (n.endsWith(`.v${V}`)) all.push([n, (await h.getFile()).lastModified]); else if (!n.endsWith(`.m${V}`)) await d.removeEntry(n).catch(() => {});   // one made another way (an older V) is never taken: its room is given back
+    }
     all.sort((a, b) => b[1] - a[1]);
     for (const [n] of all.slice(KEEP)) { await d.removeEntry(n).catch(() => {}); await d.removeEntry(n.replace(/\.v\d+$/, `.m${V}`)).catch(() => {}); }
   } catch { /* a full phone: it is made again next time */ }
