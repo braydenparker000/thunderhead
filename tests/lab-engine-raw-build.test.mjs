@@ -32,9 +32,8 @@ test('the toolchains and every dependency are pinned', () => {
   assert.match(build.rustc, new RegExp(`^rustc ${channel.replace(/\./g, '\\.')} `));
   assert.match(NIGHTLY, /^nightly-\d{4}-\d{2}-\d{2}$/);
   assert.equal(build.nightly.toolchain, NIGHTLY);
-  const lock = read('engine/raw/Cargo.lock'), toml = read('engine/raw/Cargo.toml');
+  const lock = read('engine/raw/Cargo.lock'), toml = read('engine/raw/Cargo.toml').split('[dependencies]')[1].split('[features]')[0];
   for (const [, name, spec] of toml.matchAll(/^([a-z0-9-]+) = (?:\{ version = )?"([^"]+)"/gm)) {
-    if (['name', 'version', 'edition', 'license', 'description', 'opt-level', 'lto', 'panic', 'channel'].includes(name)) continue;
     assert.match(spec, /^=\d+\.\d+\.\d+$/, `${name} is pinned exactly`);
     assert.ok(lock.includes(`name = "${name}"\nversion = "${spec.slice(1)}"`), `${name} ${spec} is the version Cargo.lock has`);
   }

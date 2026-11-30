@@ -22,24 +22,24 @@
   },
   "files": {
     "pkg/th_raw.js": {
-      "bytes": 11872,
-      "sha256": "82c3830c7b3abd3cb3fc0f71971d6c141471d148118a503af7c9abaddc93dbd4"
+      "bytes": 9774,
+      "sha256": "a5dcf45c45a4a0264d2c8bf948cec3699184226582cf17906c561f858a8ad19c"
     },
     "pkg/th_raw_bg.wasm": {
-      "bytes": 4161714,
-      "sha256": "31bbe66716a3ba4c16c1f3db869c9f3e17deabf2cae1e492eaa82dd35fb73203"
+      "bytes": 4162701,
+      "sha256": "568cf42667da8c8c35f858d1135659ec30f5ce6d3fb33c9413d58a433146f9de"
     },
     "pkg-threads/snippets/wasm-bindgen-rayon-38edf6e439f6d70d/src/workerHelpers.no-bundler.js": {
       "bytes": 2947,
       "sha256": "9801503f464f848c6c7405462fca9a5c721556904c5fee5ee0afcb0887ea1b7f"
     },
     "pkg-threads/th_raw.js": {
-      "bytes": 16633,
-      "sha256": "c86ee6397ac6d5fe931f0773dcad25cf6da482bc88221346d1da12c302c5224f"
+      "bytes": 14422,
+      "sha256": "cf2bd0afb52dadde03e986c251b04e5146173c20e2f7f9d91879bf7b1e31a4ca"
     },
     "pkg-threads/th_raw_bg.wasm": {
-      "bytes": 4196930,
-      "sha256": "6ecd00b4b76a4dfa42ec4ffaa606c89567baa9f56d43a75a8145ab84483b3f02"
+      "bytes": 4197578,
+      "sha256": "dcd1920a5b34dac0485d9e12095d3449d182cc2f999ed5adefbd773bb1091e0a"
     }
   }
 }

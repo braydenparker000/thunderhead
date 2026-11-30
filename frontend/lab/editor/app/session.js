@@ -23,13 +23,17 @@ import { loadCopy, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../engine/work.js';
 import { inMB } from '../../engine/gpu-memory.js';
 import { reset } from './reset.js';
+import { count, fingers, idle, onLift } from './pace.js';
 
 import { BASELINE_EV, STILL, WB, ZERO, noiseStart } from './values.js';
 export { LIVE, STILL, WB, ZERO, noiseStart } from './values.js';
 export const wideScreen = matchMedia('(color-gamut: p3)').matches, space = /** @type {{ colorSpace: PredefinedColorSpace }} */ ({ colorSpace: wideScreen ? 'display-p3' : 'srgb' });   // a screen that shows Display P3 (a phone's does): the photo is drawn in its colours, stronger than sRGB's where the photo has them; a tile, the histogram, a kept picture and an export's frames stay as asked
 
 export const events = new EventTarget();
-export const changed = () => events.dispatchEvent(new Event('change'));
+const tell = () => { told = 0; events.dispatchEvent(new Event('change')); };
+/** The boards hear that the photo changed: at once, or while a finger works a control once a display frame (pace.js). */
+export const changed = () => { if (!drafting()) { if (told) { cancelAnimationFrame(told); } tell(); } else if (!told) told = requestAnimationFrame(tell); };
+let told = 0;
 export const canvas = document.createElement('canvas'), img = document.createElement('img');
 canvas.setAttribute('aria-label', 'The photo being edited'); img.alt = 'The photo being edited';
 for (const el of [canvas, img]) el.style.cssText = 'max-width: 100%; max-height: 100%; display: block';
@@ -78,6 +82,7 @@ export async function open(id, quick = false, again = false) {
   const p = store.photos().find((x) => x.id === id);
   const here = () => cur?.id === id && !again && !was.failed;   // the photo open already, or opening (one that failed to open opens anew)
   if (!p || here()) return;
+  settleOwed();   // (a drag's step, held while the finger was down, is the photo's before: noted on it)
   Object.assign(opening, { id, name: p.name }); tap(); changed();   // the boards name it at once (shown.js)
   const turn = ++asked, began = performance.now(), opened1 = job('open'), plain = p.kind === 'jpeg', zero = { ...ZERO, ...(plain ? STILL : {}) };   // a JPEG: a picture already (engine/picture.js)
   let [saved, url, unread] = /** @type {[store.Edit | undefined, string, string]} */ ([undefined, '', '']);
@@ -86,7 +91,7 @@ export async function open(id, quick = false, again = false) {
   // a frame of the photo before may be in flight (its tile, a dial's last turn, a redraw for the screen's size): waited for after the last await, so none starts before its engine is let go;
   // and its tile, due shortly, is made now, from its own engine (a quick switch left it as it was)
   for (;;) { while (drawing) await sleep(8); if (turn !== asked || here()) { if (turn === asked) { opening.id = ''; changed(); } return; } if (!(await tileDue())) break; }
-  took.open = took.detail = took.save = 0; again = false; opened = began; was.dirty = was.failed = was.lost = false;
+  took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.dirty = was.failed = was.lost = false;
   cur = { id, name: p.name, plain, values: { ...zero, ...Object.fromEntries(Object.entries(edit).filter(([k, v]) => k in ZERO && typeof v === 'number')) }, wb: String(edit.wb || 'As shot'), profile: String(edit.profile || ''), geo: edit.geo && typeof edit.geo === 'object' ? /** @type {any} */ (edit.geo) : null, curve: edit.curve && typeof edit.curve === 'object' ? /** @type {any} */ (edit.curve) : null, cube: typeof edit.cube === 'string' ? edit.cube : '', masks: Array.isArray(edit.masks) ? /** @type {any} */ (edit.masks) : [], spots: Array.isArray(edit.spots) ? /** @type {any} */ (edit.spots) : [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: edit.wb === 'Custom' && edit.v !== 2, push: !edit.push && edit.steps?.length > 1 ? 0 : 1, status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; film = ''; gen++; past = hist.load(edit, { values: zero, wb: 'As shot', profile: '' }, state(), plain ? 'JPEG' : 'RAF'); img.src = url; opening.id = ''; place(); onScreen(); changed();
   const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
@@ -169,32 +174,70 @@ export function custom() {
   cur.wb = cur.values.Temp === k && cur.values.Tint === t ? 'As shot' : 'Custom'; white();
 }
 
-let draftOn = false, bentFine = true;
+// While a finger is on the page, or the tone dial runs on after it (DialPlate.js), the photo is drawn as a draft once a display
+// frame (pace.js): the 33-point colour table, the quick optics, no fitted sharpening, never waiting on the GPU. Let go, it is
+// drawn whole once; held still a moment, too (a finger resting on a control sees the photo as it will be).
+let draftOn = false, bentFine = true, drafted = false, againWhole = false, raf = 0, still = 0, owed = /** @type {null | [string | undefined, string | undefined, string | undefined]} */ (null);
+const STILL_MS = 350;
 /** Interactive dial drag state: uses 33^3 draft LUT + fast present + draft optics while turning, snapping crisp on release. @param {boolean} on */
-export function setDraft(on) { if (on === draftOn) return; draftOn = on; if (!on && ready && eng && cur) draw(); }
+export function setDraft(on) { if (on === draftOn) return; draftOn = on; if (!on) lifted(); }
 /** Whether a dial is currently held or coasting. */
 export const dialing = () => draftOn;
+/** Whether frames are drafts now: a finger is down, or the dial runs on. */
+export const drafting = () => draftOn || fingers() > 0;
+/** The finger has lifted and the dial is still: the frame whole, and the edit noted and saved (`save` held them meanwhile). */
+function lifted() {
+  if (drafting()) return;
+  clearTimeout(still); still = 0;
+  if (told) { cancelAnimationFrame(told); tell(); }
+  settleOwed();
+  if (raf) { cancelAnimationFrame(raf); raf = 0; drafted = true; }   // (a frame asked for and not yet drawn: drawn whole now)
+  if (drafted && ready && eng && cur) void now(true, false, false);
+}
+onLift(lifted);
+/** The step and the save a drag held back, made now (it ended, or the photo goes). */
+const settleOwed = () => { if (owed) { const o = owed; owed = null; save(...o); } };
 /** One render with the photo's values. @param {Parameters<NonNullable<typeof eng>['render']>[2]} [more] */
 function paint(more) {
   performance.mark('th:frame'); const e = /** @type {NonNullable<typeof eng>} */ (eng), c = /** @type {NonNullable<typeof cur>} */ (cur), v = c.values, h = (/** @type {string} */ k) => v[k] / 100;
-  const draft = more?.draft ?? (draftOn && more?.screen !== false);
+  const draft = !!more?.draft;
   const crop = base ? null : c.geo, key = `${v.Distortion},${v.Vignetting},${JSON.stringify(crop)},${JSON.stringify(c.spots)}`;
   if (bent !== key || (!draft && !bentFine)) { bent = key; bentFine = !draft; e.setGeometry({ distortion: h('Distortion'), vignetting: h('Vignetting'), crop, spots: c.spots, draft }); }   // Optics by hand, or the crop: the picture is laid out again
-  return e.render(v.Exposure + c.shotEv, 2 ** (h('Contrast') * 0.6), { ...dials(v, c.curve), masks: c.masks, baseEv: c.shotEv, showMaskNo: masking && more?.screen !== false ? view.mask : -1, wide: wideScreen && more?.screen !== false, fitSharpen: true, draft, fast: draft && more?.screen !== false, ...more });
+  return e.render(v.Exposure + c.shotEv, 2 ** (h('Contrast') * 0.6), { ...dials(v, c.curve), masks: c.masks, baseEv: c.shotEv, showMaskNo: masking && more?.screen !== false ? view.mask : -1, wide: wideScreen && more?.screen !== false, fitSharpen: !draft, draft, fast: draft && more?.screen !== false, ...more });   // (fitted sharpening is a whole pass of its own: the settled frame has it)
 }
 export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit = (/** @type {boolean} */ yes) => { if (yes !== fitNow) { fitNow = yes; if (ready) draw(true, true); } };   // atFit: zoom.js, zoomed in or out: drawn once, so the 100 % view's layer shows before the first edit there   // zoom.js: the 100 % view covers the window, so an edit draws it alone and the fitted photo under it once edits rest (AUDIT.md P.1)
 /** @param {boolean} [fit] false: only the 100 % view is drawn again, the fitted photo left as it is @param {boolean} [all] the fitted photo too, covered or not */
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
-  if (drawing) { again = true; return; }
-  drawing = true; if (fit) gen++;
-  const was = `${eng.size()}`, hid = fit && !all && covered(); behind = hid || (behind && !fit);
-  const mine = claim(); clearTimeout(rest); try { await paint({ fit: fit && !hid }); } finally { drawing = false; mine(); }   // a frame that fails must not hold every later one; work that can wait waits for it (engine/work.js)
-  if (was !== `${eng?.size()}`) { place(); changed(); }   // a crop changed the picture's size: its slot lays it out again
-  if (again) { again = false; draw(); } else if (behind) rest = window.setTimeout(function due() { if (!behind) return; if (drawing) rest = window.setTimeout(due, 100); else draw(true, true); }, 300);   // (busy then: tried again, never drawn the covered way)
+  if (fit && drafting()) {   // a finger works a control: one frame when the display's next comes, of the values as they are then
+    count.asked++;
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; void now(true, all, true); });
+    return;
+  }
+  return now(fit, all, false);
 }
-/** Whether a frame is being drawn or waiting to be (check scripts wait on this, not on a clock). */
-export const busy = () => drawing || again;
+/** Draws a frame now (or as soon as the one being drawn is done). @param {boolean} fit @param {boolean} all @param {boolean} draft */
+async function now(fit, all, draft) {
+  if (!eng || !cur) return;
+  if (drawing) { again = true; againWhole ||= !draft && fit; return; }
+  drawing = true;
+  const e = eng, mine = claim(), t0 = performance.now(); clearTimeout(rest);
+  let was = '';
+  try {
+    await e.idle();   // the frame before is done on the GPU: the values are read now, not when this one was asked for
+    if (draft) count.worstWait = Math.max(count.worstWait, performance.now() - t0);
+    if (e !== eng || !cur) return;
+    if (fit) gen++;
+    was = `${e.size()}`; const hid = fit && !all && covered(); behind = hid || (behind && !fit);
+    const shown = fit && !hid; if (shown) { drafted = draft; if (draft) count.drawn++; }
+    await paint({ fit: shown, draft: draft && shown });
+  } finally { drawing = false; mine(); }   // a frame that fails must not hold every later one; work that can wait waits for it (engine/work.js)
+  if (was && was !== `${eng?.size()}`) { place(); changed(); }   // a crop changed the picture's size: its slot lays it out again
+  if (drafted) { clearTimeout(still); still = window.setTimeout(() => { still = 0; if (drafted && !raf) void now(true, false, false); }, STILL_MS); }   // a finger held still: the frame whole
+  if (again) { again = false; const whole = againWhole; againWhole = false; if (whole) void now(true, false, false); else draw(); } else if (behind) rest = window.setTimeout(function due() { if (!behind) return; if (drawing) rest = window.setTimeout(due, 100); else draw(true, true); }, 300);   // (busy then: tried again, never drawn the covered way)
+}
+/** Whether a frame is being drawn or waiting to be, a draft's whole frame included (check scripts wait on this, not on a clock). */
+export const busy = () => drawing || again || !!raf || (drafted && !!eng);
 /** Whether a frame is waiting on a job that has the engine to itself (zoom.js leaves a full-size view it is making). */
 export const wanted = () => again;
 /** Runs a job that needs the engine to itself, between the dial's frames. @param {() => Promise<void>} job */
@@ -202,11 +245,12 @@ export async function alone(job) {
   while (drawing) await sleep(30);
   drawing = true;
   const mine = claim(); try { await job(); } finally { drawing = false; mine(); }
-  if (again) { again = false; await draw(); }
+  if (again) { again = false; const whole = againWhole; againWhole = false; await (whole ? now(true, false, false) : draw()); }
 }
-/** The photo as last rendered, `w` pixels wide (0: the editing copy's own size), as a JPEG; `also` is handed the frame whole. @param {number} w @param {(im: ImageData) => void} [also] */
-async function small(w, also) {
-  const im = await /** @type {NonNullable<typeof eng>} */ (eng).snapshot(), bm = await createImageBitmap(im, w ? { resizeWidth: w, resizeHeight: Math.round((w * im.height) / im.width), resizeQuality: 'medium' } : {}); also?.(im);
+/** A frame read from the GPU (`eng.snapshot`), `w` pixels wide (0: its own size), as a JPEG: the browser's own work, off the
+ * engine (it is not held meanwhile). @param {ImageData} im @param {number} w */
+async function small(im, w) {
+  const bm = await createImageBitmap(im, w ? { resizeWidth: w, resizeHeight: Math.round((w * im.height) / im.width), resizeQuality: 'medium' } : {});
   try {
     const c = new OffscreenCanvas(bm.width, bm.height); /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d')).drawImage(bm, 0, 0);
     return await c.convertToBlob({ type: 'image/jpeg', quality: w ? 0.8 : 0.92 });
@@ -224,18 +268,15 @@ const put = (/** @type {hist.State} */ st) => { if (cur) Object.assign(cur, { va
 /** The photo developed off screen (tiles.js): as it is now, or as the edit `st` would have it. A JPEG's URL, `w`
  * pixels wide; '' if the photo closes first. @param {hist.State | null} st @param {number} w @param {Parameters<typeof paint>[0]} [more] */
 export async function picture(st, w, more) {
-  const me = cur; let url = '';
+  const me = cur; let im = /** @type {ImageData | null} */ (null), thumb = false;
   await alone(async () => {
     if (cur !== me || !eng || !me) return;
-    if (w > 0 && w <= 320 && eng.size()[0] > w) {
-      await unseen(st, { ...more, thumbW: w, draft: true });
-      url = URL.createObjectURL(await smallDirect(await eng.readThumb()));
-    } else {
-      await unseen(st, more);
-      url = URL.createObjectURL(await small(w));
-    }
+    thumb = w > 0 && w <= 320 && eng.size()[0] > w;
+    await unseen(st, thumb ? { ...more, thumbW: w, draft: true } : more);
+    im = await (thumb ? eng.readThumb() : eng.snapshot());
   });
-  return url;
+  const got = /** @type {ImageData | null} */ (im);
+  return got && cur === me ? URL.createObjectURL(await (thumb ? smallDirect(got) : small(got, w))) : '';
 }
 /** One frame off screen, of the edit `st` (null: the photo's own), always as cropped whatever board is up. The frame is
  * sent to the GPU and the photo's own edit put back in the same breath, before anything else can run: a tap that
@@ -284,13 +325,17 @@ export async function frame() { while (drawing) await sleep(8); await draw(false
 /** Saves the edit to this phone, shortly. Given a name, the change is first noted as a step of the photo's history
  * (past.js): `key` is the control, so one that keeps moving stays one step. @param {string} [key] @param {string} [name] @param {string} [val] */
 export function save(key, name, val) {
-  clearTimeout(saveT);
   const me = cur, p = past;
+  if (me) { was.dirty = true; edits++; }
+  if (me && drafting()) { if (name !== undefined || !owed) owed = [key, name, val]; return; }   // a finger still works it: noted and saved once it lifts (pace.js)
+  clearTimeout(saveT); cancelSave();
   if (me && p && name !== undefined) hist.note(p, key || '', name, val || '', { values: me.values, wb: me.wb, profile: me.profile, geo: me.geo, curve: me.curve, cube: me.cube, masks: me.masks, spots: me.spots });
-  if (me) was.dirty = true;
-  clearTimeout(tileT); tileT = setTimeout(() => { tileT = 0; keepTile(me)?.catch?.((err) => console.warn('tile not kept', err)); }, 1500);
-  saveT = setTimeout(() => { if (me && was.live.has(me)) store.saveEdit(me.id, record(me, p)).catch((err) => unsaved(me, err)); }, 400);   // (one not opened whole is not written: what it holds is not its edit yet)
+  clearTimeout(tileT); tileT = setTimeout(function due() { if (drafting() || drawing) { tileT = setTimeout(due, 500); return; } tileT = 0; keepTile(me)?.catch?.((err) => console.warn('tile not kept', err)); }, 1500);   // (never while a finger works a control)
+  // written when the page is idle (the record holds the history: up to 60 whole edits), and only an edit not written yet
+  saveT = setTimeout(() => { saveT = 0; cancelSave = idle(() => { cancelSave = () => {}; if (me && was.live.has(me) && wrote.get(me) !== edits) { const n = edits; store.saveEdit(me.id, record(me, p)).then(() => { if (!wrote.has(me) || /** @type {number} */ (wrote.get(me)) < n) wrote.set(me, n); }, (err) => unsaved(me, err)); } }); }, 400);   // (one not opened whole is not written: what it holds is not its edit yet)
 }
+let edits = 0, cancelSave = () => {};
+const wrote = /** @type {WeakMap<object, number>} */ (new WeakMap());   // the count of edits each photo's record was last written at
 /** An edit the phone would not keep (its storage full, most often): said on the photo, since nothing else would show it. */
 const unsaved = (/** @type {NonNullable<typeof cur>} */ me, /** @type {unknown} */ err) => { console.warn('edit not saved', err); if (cur === me) say('This edit could not be saved on this phone. Free some space, then change something to try again.'); };
 const record = (/** @type {NonNullable<typeof cur>} */ me, /** @type {hist.Past | null} */ p) => ({ ...me.values, noise0: me.noise0 || 0, ...(me.start ? { start0: me.start } : {}), wb: me.wb, profile: me.profile, geo: me.geo, curve: me.curve, cube: me.cube, masks: me.masks, spots: me.spots, v: 2, push: me.push, ...(p ? hist.dump(p) : {}) });
@@ -299,9 +344,10 @@ const record = (/** @type {NonNullable<typeof cur>} */ me, /** @type {hist.Past 
  * not changed since it was read: what is saved for it then would not be its edit. */
 export async function saveNow() {
   const me = cur;
+  settleOwed();
   if (!me || !ready || !eng || !was.live.has(me) || !was.dirty) return;
-  clearTimeout(saveT); clearTimeout(tileT); tileT = 0;
-  await store.saveEdit(me.id, record(me, past)); await keepTile(me);
+  clearTimeout(saveT); cancelSave(); clearTimeout(tileT); tileT = 0;
+  const n = edits; await store.saveEdit(me.id, record(me, past)); wrote.set(me, n); await keepTile(me);
 }
 let tileT = 0;
 /** The open photo's tile, when one is due shortly: made now (another photo is opening). Whether one was. */
@@ -315,7 +361,9 @@ async function tileDue() {
 async function keepTile(/** @type {typeof cur} */ me) {
   if (!me || cur !== me || !past || !ready || !eng || !was.live.has(me)) return;   // (its engine gone or not yet made, a tile would read as "back as imported")
   let blob = /** @type {Blob | null} */ (null);
-  if (!hist.same(state(), past.steps[0].st)) await alone(async () => { if (cur === me && eng) { const rec = record(me, past); await unseen(null); blob = await small(480, (im) => keepView(me.id, rec, im)); } });   // the edit read before its frame is drawn: a change in between leaves a mark that matches no saved edit
+  let im = /** @type {ImageData | null} */ (null), rec = /** @type {any} */ (null);
+  if (!hist.same(state(), past.steps[0].st)) await alone(async () => { if (cur === me && eng) { rec = record(me, past); await unseen(null); im = await eng.snapshot(); } });   // the edit read before its frame is drawn: a change in between leaves a mark that matches no saved edit
+  const got = /** @type {ImageData | null} */ (im); if (got) { keepView(me.id, rec, got); blob = await small(got, 480); }
   if (cur === me) { await store.saveTile(me.id, blob); changed(); }
 }
 /** Closes the open photo (it was deleted). */
@@ -357,4 +405,4 @@ export function lay(st, name) { if (!cur) return; put(st); applyProfile(); chang
 /** Puts a saved look on. @param {hist.State} st @param {string} name */
 export const wear = (st, name) => lay(worn(st), `Look · ${name}`);
 /** Press and hold: the photo as shot, without the chosen look. @param {boolean} on */
-export function hold(on) { if (!eng || !cur) return; applyProfile(on ? asShot() : chosen(), on); draw(); }
+export function hold(on) { if (!eng || !cur) return; applyProfile(on ? asShot() : chosen(), on); void now(true, false, false); }   // (whole at once: a still view to look at, finger down or not)

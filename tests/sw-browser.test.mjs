@@ -87,7 +87,7 @@ test("The editor (Photos) and the LightCraft and engine test pages are cross-ori
     '/lab/island/': [false, null],
   });
   // the editor's engine worker gets COEP too, so it loads under the isolated page and can share memory
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/engine/`, { waitUntil: 'load' });
   const worker = await page.evaluate(async () => {
     const r = await fetch('/lab/engine/decode-worker.js');
     return { sab: typeof SharedArrayBuffer, plain: r.headers.get('cross-origin-embedder-policy') };

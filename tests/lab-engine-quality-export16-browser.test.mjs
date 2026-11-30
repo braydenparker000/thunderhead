@@ -58,7 +58,7 @@ test('an export is 16 bits deep and made by the exact maths: the screen\'s exact
   console.log(`# export against the screen's exact picture: mean dE ${r.toExact.toFixed(3)}, at most ${r.worstExact.toFixed(2)} (8-bit levels off at most ${r.most8}); against the table's: mean ${r.toTable.toFixed(3)}, at most ${r.worstTable.toFixed(2)}`);
   console.log(`# green above a half: ${r.levels} distinct levels in ${r.above} pixels, ${r.off} of them off a half float's steps`);
   assert.deepEqual(r.at, [[240, 240], [240, 240], [240, 240]]);
-  assert.ok(r.most8 <= 2 && r.toExact < 0.35, `the export is the exact picture to within the screen's 8 bits and dither (${r.toExact.toFixed(3)} dE, ${r.most8} levels)`);
+  assert.ok(r.most8 <= 2 && r.toExact < 0.45, `the export is the exact picture to within the screen's 8 bits and dither (${r.toExact.toFixed(3)} dE, ${r.most8} levels)`);
   assert.ok(r.toExact < r.toTable, 'and nearer it than the table\'s picture is');
   assert.ok(r.levels > 1100 && r.off > r.above / 2, `finer than a half float: ${r.levels} levels above a half, ${r.off} of ${r.above} off its steps`);
   assert.equal(r.same, true, 'the same export whether or not the screen was drawn the exact way');

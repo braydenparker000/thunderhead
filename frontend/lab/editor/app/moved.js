@@ -7,8 +7,11 @@
 // And what ran in the worst gap (`ran`, AUDIT.md P.2): whatever can hold a frame up marks itself as it runs, with the
 // browser's own performance marks (th:frame an engine frame, th:part a part of a full-size view, th:tile a tile of the
 // still canvas, th:map the zoom's map, th:board a board drawn again, th:copy a tile of the editing copy made again),
-// and `long` is a long task the browser saw (a script that held the page 50 ms or more).
+// and `long` is a long task the browser saw (a script that held the page 50 ms or more). A gesture that edited the photo adds
+// the edits asked for (`asked`), the frames drawn of them (`drawn`, at most one a display frame), the edits a frame took over
+// (`merged`) and the longest a frame waited on the GPU before it was begun (`gpuWait`, ms): pace.js.
 import { note } from './timings.js';
+import { fresh, took } from './pace.js';
 
 const KINDS = ['frame', 'part', 'tile', 'map', 'board', 'copy'];
 const clear = () => { for (const k of KINDS) performance.clearMarks(`th:${k}`); };
@@ -22,14 +25,14 @@ let run = 0, wasBusy = false;
 /** A gesture has begun (or goes on): frames are watched until `active` says it is over. A finger that comes down
  * again while one is watched (a glide caught, a second finger) is part of the same. @param {() => boolean} active
  * fingers still move the photo, or it glides @param {boolean} busy the GPU was making a full-size view when a finger came down
- * @param {'move' | 'turn' | 'swipe' | 'tools'} [kind] `turn`: the dial is being turned (boards/DialPlate.js), `swipe`: the panel slid
+ * @param {'move' | 'turn' | 'swipe' | 'tools' | 'edit'} [kind] `turn`: the dial is being turned (boards/DialPlate.js), `swipe`: the panel slid
  * between sections (boards/Barrel.js), `tools`: the tool dial is held (boards/ToolDial.js); what is watched is how the page kept up
  * @param {Record<string, number | string>} [more] noted with it, as it is when the gesture is over (a turn: how far the photo is zoomed
  * in, per cent; a swipe: the sections passed, the photo fitted again and its detail put away meanwhile, how it ended) */
 export function moved(active, busy, kind = 'move', more = {}) {
   wasBusy ||= busy;
   if (run) return;
-  clear();
+  clear(); fresh();   // (the edits asked for while it lasts, and the frames drawn of them: pace.js)
   const began = performance.now();
   let last = began, frames = 0, worst = 0, slow = 0, idle = 0, wa = 0, wb = 0;
   const tick = () => {
@@ -40,7 +43,7 @@ export function moved(active, busy, kind = 'move', more = {}) {
     idle = active() ? 0 : idle + 1;
     if (idle < 3) { run = requestAnimationFrame(tick); return; }   // over once nothing has moved it for three frames
     run = 0;
-    if (frames > 6) note(kind, now - began, { frames, worst: Math.round(worst), ran: within(wa, wb), slow, busy: wasBusy ? 1 : 0, ...more });   // (a tap is no gesture)
+    if (frames > 6) note(kind, now - began, { frames, worst: Math.round(worst), ran: within(wa, wb), slow, busy: wasBusy ? 1 : 0, ...more, ...took() });   // (a tap is no gesture)
     wasBusy = false;
   };
   run = requestAnimationFrame(tick);

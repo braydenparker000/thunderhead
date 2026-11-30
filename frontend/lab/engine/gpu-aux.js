@@ -75,7 +75,7 @@ export function auxHelper(device, pipes) {
   const read = device.createBuffer({ size: BINS_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const dUni = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   let sFlat = /** @type {GPUBuffer | null} */ (null), sOut = /** @type {GPUTexture | null} */ (null), sBack = /** @type {GPUBuffer | null} */ (null);
-  let tw = 0, th = 0, sRow = 0, fromGen = -1;
+  let tw = 0, th = 0, sRow = 0, fromGen = -1, histFor = /** @type {GPUTexture | null} */ (null), histBg = /** @type {GPUBindGroup | null} */ (null), shrinkFor = /** @type {unknown[]} */ ([]), shrinkBg = /** @type {GPUBindGroup | null} */ (null);
 
   /** Computes 256-bin R/G/B histogram + shadow/highlight clip counts in ~0.4 ms with a 3 KB readback.
    * @param {GPUTexture} tex @param {number} w @param {number} h */
@@ -83,7 +83,8 @@ export function auxHelper(device, pipes) {
     device.queue.writeBuffer(bins, 0, ZERO_BINS);
     const step = Math.max(1, Math.floor(Math.min(w, h) / 400));
     const gx = Math.ceil(Math.ceil(w / step) / 8), gy = Math.ceil(Math.ceil(h / step) / 8);
-    const bg = device.createBindGroup({ layout: pipes.hist.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: { buffer: bins } }] });
+    if (histFor !== tex) { histBg = device.createBindGroup({ layout: pipes.hist.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: { buffer: bins } }] }); histFor = tex; }   // (kept for the texture it reads)
+    const bg = /** @type {GPUBindGroup} */ (histBg);
     const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
     pass.setPipeline(pipes.hist); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(gx, gy); pass.end();
     enc.copyBufferToBuffer(bins, 0, read, 0, BINS_BYTES);
@@ -111,7 +112,8 @@ export function auxHelper(device, pipes) {
     }
     if (fromGen !== gen) {
       device.queue.writeBuffer(dUni, 0, new Uint32Array([sw, sh, tw, th]));
-      const bg = device.createBindGroup({ layout: pipes.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: dUni } }, { binding: 1, resource: { buffer: flat } }, { binding: 2, resource: { buffer: sFlat } }] });
+      if (shrinkFor[0] !== flat || shrinkFor[1] !== sFlat) { shrinkBg = device.createBindGroup({ layout: pipes.shrink.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: dUni } }, { binding: 1, resource: { buffer: flat } }, { binding: 2, resource: { buffer: sFlat } }] }); shrinkFor = [flat, sFlat]; }
+      const bg = /** @type {GPUBindGroup} */ (shrinkBg);
       const pass = enc.beginComputePass();
       pass.setPipeline(pipes.shrink); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(tw / 8), Math.ceil(th / 8)); pass.end();
       fromGen = gen;
@@ -129,6 +131,6 @@ export function auxHelper(device, pipes) {
     return new ImageData(px, tw, th, space);
   }
 
-  function destroy() { for (const b of [bins, read, dUni, sFlat, sBack]) b?.destroy(); sOut?.destroy(); sFlat = sBack = null; sOut = null; }
+  function destroy() { for (const b of [bins, read, dUni, sFlat, sBack]) b?.destroy(); sOut?.destroy(); sFlat = sBack = null; sOut = null; histFor = histBg = shrinkBg = null; shrinkFor = []; }
   return { histogram, thumbTarget, readThumb, destroy };
 }

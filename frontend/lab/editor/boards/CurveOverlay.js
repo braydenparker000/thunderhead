@@ -7,6 +7,7 @@ import * as photo from '../app/session.js';
 import { app } from '../app/shown.js';
 import { scope } from '../app/scope.js';
 import { tangents } from '../../engine/grade.js';
+import { moved } from '../app/moved.js';
 
 export default class Component extends DCLogic {
   constructor(props) {
@@ -31,22 +32,23 @@ export default class Component extends DCLogic {
     const sel = Math.min(real ? photo.picked.i : this.state.sel, n - 1);
     const dots = pts.map(([u, v], i) => ({ x: X(u), y: Y(v), s: i === sel ? 14 : 10, m: i === sel ? -7 : -5, bg: i === sel ? ink : '#0b0c0e', ring: ink }));
     const setPts = (next, s) => { if (real) { photo.picked.i = s; photo.setCurve(ch, next); } else this.setState({ curves: { ...this.state.curves, [ch]: next }, sel: s }); };
-    const local = (e) => { const r = e.currentTarget.getBoundingClientRect(), k = r.width / 300 || 1; return [Math.max(0, Math.min(1, ((e.clientX - r.left) / k - 14) / 272)), Math.max(0, Math.min(1, (286 - (e.clientY - r.top) / k) / 272))]; };   // the page is scaled to the screen (boot.js)
+    const local = (e, r = e.currentTarget.getBoundingClientRect()) => { const k = r.width / 300 || 1; return [Math.max(0, Math.min(1, ((e.clientX - r.left) / k - 14) / 272)), Math.max(0, Math.min(1, (286 - (e.clientY - r.top) / k) / 272))]; };   // the page is scaled to the screen (boot.js)
     return {
       hill: real ? scope(this.drag === null && !photo.dialing())?.hills[ch] || '' : 'M14 286 C40 280 52 230 74 236 S110 160 128 190 S170 120 190 150 S236 210 252 240 S280 270 286 286 Z',
       channel: ch, chanUp: ch === 'RGB' ? 'RGB · TONE CURVE' : ch === 'Luma' ? 'LUMA · TONE CURVE' : `${ch} CHANNEL`, ink, path, dots,
       readout: `In ${Math.round(pts[sel][0] * 255)} · Out ${Math.round(pts[sel][1] * 255)}`,
       down: (e) => {
-        const [u, v] = local(e);
+        const box = e.currentTarget.getBoundingClientRect(), [u, v] = local(e, box);   // (measured as the finger lands, not at each move: pace.js)
         let best = -1, bd = 0.06, curPts = pts;
         pts.forEach(([pu, pv], i) => { const d = Math.hypot(pu - u, pv - v); if (d < bd) { bd = d; best = i; } });
         if (best < 0) { const next = [...pts, [u, v]].sort((a, b) => a[0] - b[0]); best = next.findIndex((p) => p[0] === u); curPts = next; setPts(next, best); } else { photo.picked.i = best; this.setState({ sel: best }); }
-        this.drag = { i: best, id: e.pointerId, pts: curPts };
+        this.drag = { i: best, id: e.pointerId, pts: curPts, box };
+        moved(() => !!this.drag, false, 'edit', { what: 'curve' });
         if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
       },
       move: (e) => {
         const d = this.drag; if (!d || e.pointerId !== d.id) return;
-        const [u, v] = local(e), i = d.i, cur = d.pts || pts;
+        const [u, v] = local(e, d.box), i = d.i, cur = d.pts || pts;
         const lo = i === 0 ? 0 : cur[i - 1][0] + 0.02, hi = i === cur.length - 1 ? 1 : cur[i + 1][0] - 0.02;
         const next = cur.map((p, k) => (k === i ? [i === 0 || i === cur.length - 1 ? p[0] : Math.max(lo, Math.min(hi, u)), v] : p));
         d.pts = next;

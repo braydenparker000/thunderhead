@@ -7,6 +7,7 @@
 import { DCLogic } from '../dc.js';
 import * as photo from '../app/session.js';
 import { app } from '../app/shown.js';
+import { moved } from '../app/moved.js';
 
 const ZONES = ['Shadows', 'Midtones', 'Highlights', 'Global'], D = 176, MINI = 38;
 export default class Component extends DCLogic {
@@ -31,7 +32,7 @@ export default class Component extends DCLogic {
     return {
       zone, zoneUp: zone.toUpperCase(), hue, sat, tint: sat ? `${hue}° · ${sat}` : 'NO TINT', px: px.toFixed(1), py: py.toFixed(1), puck: `hsl(${hue} ${Math.round(sat * 0.8)}% 50%)`,
       lumText: (lum > 0 ? '+' : lum < 0 ? '−' : '') + Math.abs(lum), lumNow: lum, fillL: (80 + Math.min(0, f) * 72).toFixed(1), fillW: (Math.abs(f) * 72).toFixed(1), knobX: (80 + f * 72).toFixed(1),
-      down: (e) => { const k = e.currentTarget.getBoundingClientRect().width / D || 1; this.drag = { x: e.clientX, y: e.clientY, k, px: px - D / 2, py: D / 2 - py, far: 0, t: e.timeStamp }; if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); },
+      down: (e) => { const k = e.currentTarget.getBoundingClientRect().width / D || 1; this.drag = { x: e.clientX, y: e.clientY, k, px: px - D / 2, py: D / 2 - py, far: 0, t: e.timeStamp }; moved(() => !!this.drag, false, 'edit', { what: 'wheel' }); if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); },
       move: (e) => { const d = this.drag; if (!d) return; const dx = (e.clientX - d.x) / d.k, dy = (e.clientY - d.y) / d.k; d.far = Math.max(d.far, Math.hypot(dx, dy)); if (d.far > 2) setTint(d.px + dx, d.py - dy); },
       up: (e) => { const d = this.drag; this.drag = null; if (d && d.far < 4 && e.timeStamp - d.t < 320 && twice(e)) setTint(0, 0); },
       lDown: (e) => { const k = e.currentTarget.getBoundingClientRect().width / 160 || 1; this.lum = { x: e.clientX, k, v: lum, far: 0, t: e.timeStamp }; if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); },
