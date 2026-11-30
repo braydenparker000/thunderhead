@@ -4,11 +4,18 @@
 // making it again (the owner, 2026-11-16: "built once per photo ... saved on the phone"). In the origin's private
 // files, folder `copy`, about 35 MB a 40 MP photo; the newest KEEP stay. `V` is the way the copy is made: one made
 // another way is never taken. A photo deleted takes its own with it (store.js).
+//
+// Beside it, what the decoder said of the photo (its metadata, the copy's size, and the camera's push and film
+// simulation from its JPEG): with both, a photo opened again is developed from the kept copy at once, before the RAF
+// is even read, and the decoder is only asked for the sensor's own pixels (session.js `open`).
 
 const FOLDER = 'copy', KEEP = 6, V = 1;
 const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true });
-/** The file a photo's kept copy is in. @param {string} id */
-export const copyName = (id) => `${id}.v${V}`;
+/** The file a photo's kept copy is in, and the one what the decoder said of it is in. @param {string} id */
+export const copyName = (id) => `${id}.v${V}`, metaName = (/** @type {string} */ id) => `${id}.m${V}`;
+
+/** What is kept of the decoder's answer: the photo's metadata as it gave it, the copy's size, and its JPEG's word on the push and the film.
+ * @typedef {{ meta: Record<string, any>, width: number, height: number, preview: { dr?: number, dr0?: number, settings?: string } }} Said */
 
 /** The photo's kept copy, if there is one of this size (four 16-bit values a pixel, `length` of them), else null. @param {string} id @param {number} length */
 export async function loadCopy(id, length) {
@@ -17,14 +24,24 @@ export async function loadCopy(id, length) {
     return f.size === length * 2 ? new Uint16Array(await f.arrayBuffer()) : null;
   } catch { return null; }
 }
-/** Keeps the photo's copy, and lets the oldest go past KEEP. @param {string} id @param {Uint16Array} copy */
-export async function saveCopy(id, copy) {
+/** The kept copy with what the decoder said of the photo, as the engine takes a decoded photo; null without both. @param {string} id */
+export async function loadKept(id) {
+  try {
+    const said = /** @type {Said} */ (JSON.parse(await (await (await (await dir()).getFileHandle(metaName(id))).getFile()).text()));
+    if (!said?.meta || !(said.width > 0) || !(said.height > 0)) return null;
+    const proxy = await loadCopy(id, said.width * said.height * 4);
+    return proxy ? { proxy, width: said.width, height: said.height, meta: { ...said.meta, copyKept: true }, preview: said.preview || {} } : null;
+  } catch { return null; }
+}
+/** Keeps the photo's copy (and, given, what the decoder said of it), and lets the oldest go past KEEP. @param {string} id @param {Uint16Array} copy @param {string} [said] a Said, as JSON */
+export async function saveCopy(id, copy, said) {
   try {
     const d = await dir(), w = await (await d.getFileHandle(copyName(id), { create: true })).createWritable();
     await w.write(/** @type {any} */ (copy)); await w.close();
+    if (said) { const m = await (await d.getFileHandle(metaName(id), { create: true })).createWritable(); await m.write(said); await m.close(); }
     const all = /** @type {[string, number][]} */ ([]);
-    for await (const [n, h] of /** @type {any} */ (d).entries()) if (h.kind === 'file') all.push([n, (await h.getFile()).lastModified]);
+    for await (const [n, h] of /** @type {any} */ (d).entries()) if (h.kind === 'file' && n.endsWith(`.v${V}`)) all.push([n, (await h.getFile()).lastModified]);
     all.sort((a, b) => b[1] - a[1]);
-    for (const [n] of all.slice(KEEP)) await d.removeEntry(n).catch(() => {});
+    for (const [n] of all.slice(KEEP)) { await d.removeEntry(n).catch(() => {}); await d.removeEntry(n.replace(/\.v\d+$/, `.m${V}`)).catch(() => {}); }
   } catch { /* a full phone: it is made again next time */ }
 }
