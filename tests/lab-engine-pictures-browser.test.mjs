@@ -399,8 +399,9 @@ test('a picture that is off is told apart, and a missing reference is said', opt
 
 test('at full size a turn of Sharpening or Noise starts from the demosaiced rectangle kept aside, and makes the same picture as from the sensor', { ...opts, timeout: 300_000 }, async () => {
   // full.js: noise reduction and sharpening work on the demosaiced rectangle in place, so each turn of either used
-  // to demosaic the rectangle again (most of the work at 100 %). It is kept aside now and copied back; moving
-  // the rectangle, or a retouch spot (the geometry), makes it again from the sensor.
+  // to demosaic the rectangle again (most of the work at 100 %). What it was made of is kept now, a tile at a time
+  // (tile-cache.js; tests/lab-engine-quality-tiles-browser.test.mjs), and laid back; a rectangle moved onto tiles not
+  // yet made, or a retouch spot, makes them from the sensor.
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -418,7 +419,7 @@ test('at full size a turn of Sharpening or Noise starts from the demosaiced rect
     const moved = await shot(0.4, 0.5, 60), after = { ...v.stats };
     // the same settings on a view made new: from the sensor, never from a copy
     const v2 = await big.view(240, 240, null, true); await v2.region(120, 120, 240, 240); const fresh = [...(await v2.read()).data];
-    eng.setGeometry({ distortion: 0, vignetting: 0, crop: null, spots: [] }); await shot(0.4, 0.5, 60); const bent = { ...v.stats };
+    eng.setGeometry({ distortion: 0, vignetting: 0, crop: null, spots: [{ x: 0.3, y: 0.5, r: 0.04, sx: 0.6, sy: 0.5, tool: 'Heal', feather: 0.5, opacity: 1 }] }); await shot(0.4, 0.5, 60); const bent = { ...v.stats };
     // the network is compiled behind the photo only where it will be used (meta.net, the owner's setting), a moment after
     // (only that it was begun is checked: compiling it on a software GPU is the network test's minutes, not this one's)
     const N = await import('/lab/engine/neural.js'), warm = [N.begun(eng.gpu.device)];
@@ -427,14 +428,14 @@ test('at full size a turn of Sharpening or Noise starts from the demosaiced rect
     v.dispose(); v2.dispose(); big.dispose(); big2.dispose(); eng.dispose();
     return { first, turned, after, bent, warm, differs: [!same(a, sharper), !same(a, cleaner), !same(a, moved)], back: same(a, back), fresh: same(a, fresh) };
   });
-  assert.deepEqual(r.first, { demosaic: 1, kept: 0 });
+  assert.deepEqual([r.first.demosaic, r.first.kept], [1, 0]);
   assert.equal(r.turned.demosaic, 1, 'three turns of Sharpening and Noise: the sensor is not gone back to');
   assert.ok(r.turned.kept >= 3, `each started from the copy (${r.turned.kept})`);
   assert.deepEqual(r.differs, [true, true, true], 'Sharpening, Noise and the place each change the picture');
   assert.ok(r.back, 'back at the first settings the picture is the first one, to the last value');
   assert.ok(r.fresh, 'and it is what a view made new draws from the sensor');
-  assert.equal(r.after.demosaic, 2, 'another rectangle is made from the sensor');
-  assert.equal(r.bent.demosaic, 3, 'and so is the same one once the geometry (a retouch spot) changed');
+  assert.deepEqual([r.after.demosaic, r.after.kept], [1, r.turned.kept + 1], 'another rectangle of this small photo is laid from the tiles the first made (they hold all of its sensor)');
+  assert.equal(r.bent.demosaic, 2, 'and made again from the sensor once a retouch spot is laid');
   assert.deepEqual(r.warm, [false, false, true], 'the network: not asked for without the setting, nor at once, but behind the photo a moment later');
   assert.deepEqual(errors, []);
   await page.close();

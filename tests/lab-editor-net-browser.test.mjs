@@ -78,9 +78,11 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   const second = await layers();
   assert.equal(second.shown, true);
   assert.ok(second.light > first.light + 5, 'and it comes back brighter by the edit');
-  // It was made a part at a time (engine/net-pace.js, full.js `region`), so the page is drawn while it is made.
+  // It was made a part at a time (engine/net-pace.js, full.js `region`), so the page is drawn while it is made; after
+  // an edit of tone nothing of the network's is made again (engine/tile-cache.js): only the frame pass runs, in no parts.
   const made = await fines();
-  assert.ok(made.every((t) => t.parts > 10 && t.part > 0 && !t.left), `each of its pictures was made in many turns on the GPU (${JSON.stringify(made.map((t) => [t.parts, t.part]))})`);
+  assert.ok(made[0].parts > 10 && made[0].part > 0 && !made[0].left, `its first picture was made in many turns on the GPU (${JSON.stringify(made.map((t) => [t.parts, t.part]))})`);
+  assert.ok(made.slice(1).every((t) => !t.parts && !t.left), `after the edit, none (${JSON.stringify(made.map((t) => [t.parts, t.part]))})`);
   // A finger that moves the photo while a view is being made: the work is left at once, the gesture is noted, and
   // the picture is made for where the photo comes to rest. (The photo is first moved to a new place, so there is
   // real work to leave: an edit alone keeps the network's colours and only lays them out again.)

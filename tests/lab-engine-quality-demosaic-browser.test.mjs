@@ -22,8 +22,12 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-// FNV-1a over the result's 16-bit values (a 400 x 400 rectangle at 40, 40), as the demosaic made it before
-const BEFORE = { 0: 3150279183, 3200: 246043152 };
+// FNV-1a over the result's 16-bit values (a 400 x 400 rectangle at 40, 40), as the demosaic made it before. Made again
+// on 2026-11-30 for one change meant to change it: red and blue (`fix`) read the direction of the block that holds each
+// pixel, (q + phase) / 3, where they read the next one along for a third of the pixels (q + phase + 1). On the known photo
+// 27 of 691 200 values moved at base ISO (by 4/65535 at most) and 61 at ISO 3200 (by 94 at most); its truth to the scene
+// is the same to 0.001 dB (48.844 and 47.300), and the test bench's pictures are their reference's to every digit kept.
+const BEFORE = { 0: 1858181721, 3200: 2282459458 };
 
 test('the demosaic holds less and makes the same picture', opts, async () => {
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });

@@ -7,6 +7,25 @@
 // A mask's shape lives in the upright, uncropped picture, in units of its width (x 0..1, y 0..height/width):
 // crop, straighten or turn the photo and the mask stays on what it was laid on.
 import { LAYERS } from './brush.js';
+import { neutralFor } from './dcp.js';
+
+/** How far a whole turn of a mask's Temp and Tint (±100) moves the white, in the photo's own units (dcp.js): Temp 64
+ * mired, Tint 59 of the Tint dial's. Chosen so the dials feel as they did when they were stops on ProPhoto's red and
+ * blue (Temp 100: red over blue by 0.7 stops; Tint 100: red and blue over green by 0.3), on the X-E5's camera matrix at
+ * its own white (5036 K): the same pull, now the camera's own channels' as the photo's Temp and Tint move them. */
+export const MIRED = 64, TINT = 59;
+/** What a mask's Temp and Tint (−1..1) do, as stops on the camera's red, green and blue, made as the photo's own white
+ * balance makes its gains (gpu.js: the camera's neutral for a Temp and Tint, `neutralFor`; the colour matrix divides by
+ * it): the neutral of the white `kelvin`, `tint` against that of the white moved by the mask. @param {import('./dcp.js').Profile} profile
+ * @param {number} kelvin @param {number} tint @returns {(t: number, s: number) => number[]} */
+export function wbStops(profile, kelvin, tint) {
+  const n0 = neutralFor(profile, kelvin, tint);
+  return (t, s) => { const n = neutralFor(profile, 1 / (1 / kelvin - (t * MIRED) / 1e6), tint + s * TINT); return n0.map((x, k) => Math.log2(x / n[k])); };
+}
+/** The same where the photo's profile and white are not given (gpu.js passes none yet): linear in the two dials, the mean
+ * of `wbStops` either way for the X-E5 at 5036 K: within 0.03 stop of it along either dial; with both turned far at once
+ * the white's path bends (the Tint dial's direction turns with Temp), up to 0.3 stop apart at both ends. */
+const STOPS = (/** @type {number} */ t, /** @type {number} */ s) => [0.32 * t + 0.268 * s, 0, -0.372 * t + 0.328 * s];
 
 /** @typedef {{ kind: 'Linear' | 'Radial' | 'Color' | 'Luminance' | 'Brush', n: number, vals: Record<string, number>, invert: boolean,
  *   a?: number[] | null, pick?: number[] | null, strokes?: import('./brush.js').Stroke[] }} Mask
@@ -42,8 +61,9 @@ export function toneOf(c) {
 /** The masks as the frame's settings carry them: the 3 × 3 to mask units, how many there are and which one to
  * show in red, then seven rows a mask. Null when there are none.
  * @param {Mask[] | null | undefined} masks @param {ReturnType<typeof import('./warp.js').geometry>} g
- * @param {number} show the mask to lay red over the picture (−1: none) @param {number} base the stops the range masks read brightness at */
-export function localRows(masks, g, show, base) {
+ * @param {number} show the mask to lay red over the picture (−1: none) @param {number} base the stops the range masks read brightness at
+ * @param {(t: number, s: number) => number[]} [stops] what Temp and Tint do to the camera's channels (`wbStops` for the photo's profile and white) */
+export function localRows(masks, g, show, base, stops = STOPS) {
   if (!masks?.length) return null;
   const out = new Float32Array(FLOATS), h = toMask(g), live = masks.slice(0, MOST);
   let painted = 0;   // brush masks so far: each has the next layer (brush.js), while there are layers
@@ -56,11 +76,11 @@ export function localRows(masks, g, show, base) {
     else if (m.kind === 'Radial' && a) { kind = KIND.Radial; s = a.slice(0, 4); e = [1, 0, f, 0]; }
     else if (m.kind === 'Color' && p) { kind = KIND.Color; s = [p[0], p[1], 0.01 + 0.3 * range * range, f]; }   // colours sit close together in these units: the dial's low end is fine
     else if (m.kind === 'Luminance' && p) { kind = KIND.Luminance; s = [p[0], 0.03 + 0.5 * range, f, 0]; }
-    const temp = v('Temp') / 100, tint = v('Tint') / 100;
+    const temp = v('Temp') / 100, tint = v('Tint') / 100, wb = temp || tint ? stops(temp, tint) : [0, 0, 0];
     out.set([kind, v('Amount', 100) / 100, m.invert ? 1 : 0, layer, ...s, ...e,
       v('Exposure'), (v('Contrast') / 100) * 0.6, v('Highlights') / 100, v('Shadows') / 100,
       v('Whites') / 100, v('Blacks') / 100, v('Saturation') / 100, (v('Hue') / 100) * Math.PI,
-      0.35 * temp + 0.1 * tint, -0.2 * tint, -0.35 * temp + 0.1 * tint, 0,
+      wb[0], wb[1], wb[2], 0,
       v('Clarity') / 100, v('Texture') / 100, v('Dehaze') / 100, v('Sharpness') / 100], o);
   });
   return out;
@@ -69,7 +89,7 @@ export function localRows(masks, g, show, base) {
 /** The masks' part of the frame's shader (wgsl.js puts it before `main`; `lab` is grade.js's). */
 export const LOCAL = /* wgsl */ `
 // What the masks add at one place: exposure, contrast, highlights, shadows · whites, blacks, saturation, hue ·
-// white balance (stops on each colour) · clarity, texture, dehaze, sharpness · and how much of the mask being shown is here.
+// white balance (stops on each of the camera's colours) · clarity, texture, dehaze, sharpness · and how much of the mask being shown is here.
 struct Local { a: vec4f, b: vec4f, wb: vec3f, fx: vec4f, show: f32 }
 @group(0) @binding(9) var brushed: texture_2d_array<f32>;   // the painted masks, a layer each (brush.js)
 fn painted(q: vec2f, layer: i32) -> f32 {
@@ -104,6 +124,17 @@ fn locals(spot: vec2f, c: vec3f) -> Local {
     if (f32(k) + 1.0 == p.mi.y) { o.show = w; }
     if (w <= 0.0) { continue; }
     o.a += w * p.mk[k * 7u + 3u]; o.b += w * p.mk[k * 7u + 4u]; o.wb += w * p.mk[k * 7u + 5u].xyz; o.fx += w * p.mk[k * 7u + 6u];
+  }
+  // A mask's white balance is made as the photo's own is: gains on the camera's channels, before its colour matrix
+  // (pixel(): ProPhoto = M camera, so in ProPhoto M diag(g) M^-1). The frame pass multiplies this pixel's three values
+  // by what o.wb comes to (wgsl.js main), so it is given back as that: the stops from c to where the gains take it.
+  if (any(o.wb != vec3f(0.0))) {
+    let r0 = p.m0.xyz; let r1 = p.m1.xyz; let r2 = p.m2.xyz; let det = dot(r0, cross(r1, r2));
+    if (abs(det) > 1e-12) {
+      let cam = (cross(r1, r2) * c.x + cross(r2, r0) * c.y + cross(r0, r1) * c.z) / det;   // M^-1 c (the inverse's columns, as cross products of M's rows)
+      let to = max(mv(p.m0, p.m1, p.m2, cam * exp2(o.wb)), vec3f(0.0));
+      o.wb = select(vec3f(0.0), log2(max(to, vec3f(1e-12)) / max(c, vec3f(1e-12))), c > vec3f(1e-7));
+    }
   }
   return o;
 }

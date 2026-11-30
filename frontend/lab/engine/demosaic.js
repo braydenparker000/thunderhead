@@ -201,7 +201,8 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= ew || i32(id.y) >= d.at.w + ${2 * REACH}) { return; }
   let q = d.at.xy - ${REACH} + vec2i(id.xy); let gc = greenAt(q);
   nearby(vec2f(q) + 0.5, 12.0);
-  let b = clamp((max(q, vec2i(0)) + d.phase + 1) / 3 - d.blocks.xy, vec2i(0), d.blocks.zw - 1); let c = cov[b.y * d.blocks.z + b.x];
+  // the block holding q: gauss's block b starts at 3b − phase (its first sensor pixel), so it is (q + phase) / 3
+  let b = clamp((max(q, vec2i(0)) + d.phase) / 3 - d.blocks.xy, vec2i(0), d.blocks.zw - 1); let c = cov[b.y * d.blocks.z + b.x];
   let ev = 3.0 * clamp(c.xy, vec2f(1.0), vec2f(10.0));
   var sum = vec3f(0.0); var wsum = vec3f(0.0); var clip = 0u;
   for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
