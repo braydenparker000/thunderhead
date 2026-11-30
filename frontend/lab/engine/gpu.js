@@ -8,7 +8,7 @@
 // the camera matrix and a filmic curve. Before all of it, colours the sensor clipped are rebuilt (wgsl.js), and
 // before that the photo is laid out as the picture: the lens's faults undone, cropped, upright (warp.js).
 import { N, USIZE, WGSL } from './wgsl.js';
-import { fromMask, localRows, through, toMask, toneOf } from './local.js';
+import { fromMask, localRows, through, toMask, toneOf, wbStops } from './local.js';
 import { brushes } from './brush.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
@@ -181,6 +181,14 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   /** White balance: null for as shot, else a Temp (K) and Tint; returns the white now in use. @param {null | { kelvin: number, tint: number }} wb */
   const setWhite = (wb) => { white = wb; setProfile(picked); return whiteOf(/** @type {any} */ (picked?.profile || fallback), neutral); };
   /** The shot's own white as Temp and Tint, under the current profile. */
+  /** What a mask's Temp and Tint do on this photo: the stops its own profile and white give (local.js `wbStops`), made again only when either changes; none for a picture with no camera profile, which keeps local.js's own. */
+  let stopsFor = /** @type {null | [unknown, unknown, ReturnType<typeof wbStops>]} */ (null);
+  const maskStops = () => {
+    const p = /** @type {any} */ (picked?.profile || fallback);
+    if (!p?.cm1) return undefined;
+    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) { const w = whiteOf(p, neutral); stopsFor = [p, neutral, wbStops(p, w.kelvin, w.tint)]; }
+    return stopsFor[2];
+  };
   const shotWhite = () => whiteOf(/** @type {any} */ (picked?.profile || fallback), asShot);
   /** The white that makes a point of the shown photo neutral (the eyedropper): `u` across and `v` down it,
    * 0..1. Null where the sensor clipped. @param {number} u @param {number} v */
@@ -233,7 +241,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     f[154] = more.chrome || 0; f[155] = more.chromeBlue || 0;
     if (more.curve) { f.set(more.curve, 156); n[55] |= 131072; }
     if (more.luma) { f.set(more.luma, 908); n[55] |= 16777216; }
-    const lo = localRows(more.masks, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset);
+    const lo = localRows(more.masks, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, more.masks?.length ? maskStops() : undefined);
     if (lo) f.set(lo, 668);
     f[683] = more.defringe || 0;
     // curve, luma, and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.

@@ -1233,8 +1233,28 @@ What this branch changed, by part. The quality pass on top of it is described se
   opened again is developed from the copy before its RAF is read; the decoder is asked only for the sensor's pixels,
   which 100 % and export wait on (`copy-kept.js` `loadKept`, `session.js` `open`; the open's timing says `fromCopy: 1`;
   tests/lab-editor-reopen-raf-browser.test.mjs on the real sample).
-- **Quality.** Highlights on the mosaic, chroma denoise, 16-bit export, the tile cache and ICC: quality pass: see the
-  orchestrator's final edit.
+- **Exports.** A deep (export) view is made in 32-bit floats and handed over as 16-bit codes, so a 16-bit TIFF or PNG
+  holds 16 bits (`full.js` `halves`, `reduce.js`; a ramp keeps all 65,536 levels where it kept 1,025 above a half). An
+  export follows the exact maths, not the 65-point table (flag 64; mean ΔE 0.30 against the exact frame, 1.34 through
+  the table), so a file can differ from the 100 % view by the table's error. Every file carries its profile, sRGB's
+  included (`files.js`). Bands kept for a cut-off export are named `v2-`; older ones are deleted (`save.js`).
+- **Highlights on the mosaic.** Clipped sites are rebuilt before the demosaic (`oppose.js`, after darktable's "inpaint
+  opposed", GPL 3). On the two samples it moves values by 3/255 at most: no magenta edge was reproduced, so its worth
+  is still to be shown on a photo that has one. Starfish reads the sites without it.
+- **Coarser colour noise** (`denoise-coarse.js`): three chroma-only steps at half size. **Off** (`run(..., coarse =
+  false)`): on made-up noise it gained nothing measurable; it wants a real high-ISO photo to tune against.
+- **100 % from tiles.** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
+  (`tile-cache.js`; 16/32/96 MB by the phone's memory, least recently used first): a pan makes only the tiles it has
+  not met, and a tone or colour edit makes none and runs the frame pass alone. Bit-identical to a view with no cache;
+  exports keep their own path. The first view makes about 13 % more pixels (whole tiles). No tiles are made ahead of a pan.
+- **Masks.** A brush mask is 2048 on its long side (1024 before; saved strokes fit). A mask's Temp and Tint now move
+  the camera's own channels as the photo's white balance does (`local.js` `wbStops`, from the photo's profile and white
+  in `gpu.js`): against the same move of the whole photo, mean ΔE 0.2 to 1.0 where it was 1.9 to 8.2. **Masks saved
+  with Temp or Tint look different than before** (mean ΔE 3.9 at Temp 50, 7.4 at 100).
+- **Checked and left.** The lens distortion knots are read the right way round: against the camera's own JPEG the
+  leftover at the corners is 0.07 px, 3.1 px the other way (X-E5). The demosaic's block index in `fix` was one off and
+  is corrected (27 of 691,200 values move at base ISO, 4/65535 at most). Demosaic memory is 8 % down, not the 30 %
+  hoped for: half-float bends changed choices. Not done: HDR output, a swipe to the next photo, content-adaptive TTA.
 
 ## How to work here
 

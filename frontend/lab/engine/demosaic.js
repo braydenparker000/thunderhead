@@ -1,4 +1,6 @@
 // @ts-check
+// SPDX-License-Identifier: GPL-3.0-or-later (green after darktable's Markesteijn code, GPL-3.0-or-later; red and blue after vkdt,
+// BSD-2-Clause): see NOTICES.txt and licenses/ beside this file.
 // Full resolution from the sensor's own pixels: an X-Trans sensor records one colour at each, and this makes
 // the other two. Green is made the way Frank Markesteijn's X-Trans method makes it (dcraw 9.20, as darktable
 // carries it in src/iop/demosaicing/xtrans.c, GPL 3): at each red or blue site four guesses, along the row, the
