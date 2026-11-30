@@ -50,9 +50,9 @@ function tables(pick, w) {
   return { all, u };
 }
 
-/** @type {null | Promise<{ adapter: GPUAdapter, device: GPUDevice, pipe: GPUComputePipeline, bakePipe: GPUComputePipeline, maskP: Awaited<ReturnType<typeof maskPipes>>, bendP: Awaited<ReturnType<typeof warpPipe>>, auxP: Awaited<ReturnType<typeof auxPipes>>, lut: GPUTexture }>} */
+/** @type {null | Promise<{ adapter: GPUAdapter, device: GPUDevice, pipe: GPUComputePipeline, bakePipe: GPUComputePipeline, maskP: Awaited<ReturnType<typeof maskPipes>>, bendP: Awaited<ReturnType<typeof warpPipe>>, auxP: Awaited<ReturnType<typeof auxPipes>> }>} */
 let shared = null;
-/** The device, its compiled pipelines and the 3D table, made once and kept for every photo (compiling
+/** The device and its compiled pipelines, made once and kept for every photo (compiling
  * the shader is the slow part on a phone). A lost device is made again on the next photo. */
 function gpu() {
   shared ??= (async () => {
@@ -67,8 +67,7 @@ function gpu() {
     const module = device.createShaderModule({ code: WGSL });
     const [pipe, bakePipe, maskP, bendP, auxP] = await Promise.all([device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'bake' } }), maskPipes(device), warpPipe(device), auxPipes(device)]);
-    const lut = device.createTexture({ size: [N, N, N], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    return { adapter, device, pipe, bakePipe, maskP, bendP, auxP, lut };
+    return { adapter, device, pipe, bakePipe, maskP, bendP, auxP };
   })();
   shared.catch(() => { shared = null; });
   return shared;
@@ -80,15 +79,25 @@ export const warm = () => gpu().then(() => true, () => false);
  * @param {HTMLCanvasElement} canvas @param {{ width: number, height: number, proxy: Uint16Array, meta: any }} img @param {boolean} readback
  * @param {boolean} [wideScreen] the screen shows Display P3: the canvas is set up for it, and frames asked `wide` fill it (the editor's own) */
 export async function engine(canvas, img, readback = false, wideScreen = false) {
-  const { adapter, device, pipe, bakePipe, maskP, bendP, auxP, lut } = await gpu();
+  const { adapter, device, pipe, bakePipe, maskP, bendP, auxP } = await gpu();
   const { width: w, height: h } = img, cell = (img.meta.fullWidth ??= w * 3) / w;
   img.meta.fullHeight ??= h * 3; img.meta.width = w;
+  const SRGB = /** @type {{ colorSpace: PredefinedColorSpace }} */ ({ colorSpace: 'srgb' }), P3 = /** @type {{ colorSpace: PredefinedColorSpace }} */ ({ colorSpace: 'display-p3' });
+  let shownSpace = SRGB, thumbSpace = SRGB;   // what the last frame, and the last thumbnail, were made in
   const ctx = readback ? null : /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu'));
   const space = /** @type {{ colorSpace: PredefinedColorSpace }} */ ({ colorSpace: wideScreen ? 'display-p3' : 'srgb' });   // the screen's own colours: a canvas and its pictures say which
   ctx?.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque', ...space });
   const t0 = performance.now();
   const src = device.createBuffer({ size: img.proxy.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   device.queue.writeBuffer(src, 0, img.proxy.buffer, img.proxy.byteOffset, img.proxy.byteLength);
+  // The colour tables are the engine's own (2.2 MB, 0.3 MB): one shared by the device's engines was re-made by another
+  // photo's frame while this one's `baked` still said it held its own. `tLut` is a thumbnail's (always the 33-point
+  // draft), so a tile never overwrites the table the shown frame and its full-size views (full.js) read.
+  const lutOf = (/** @type {number} */ n) => device.createTexture({ size: [n, n, n], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+  const lut = lutOf(N), tLut = lutOf(33);
+  // the masks' settings: the frame's, but always at the picture's own size (a thumbnail's frame says its own, and the
+  // masks read `flat`, the picture's, by it: rows of the wrong length made them of scrambled pixels)
+  const mUni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), crisp = fitSharpener(device), aux = auxHelper(device, auxP);
   // The photo laid out as the picture (warp.js) is what the tone mask and every frame read. It, the frame's
   // output, the canvas and the mask are the picture's size, so a crop makes them anew (`lay`).
@@ -102,7 +111,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     ow = nw; oh = nh; row = Math.ceil((ow * 4) / 256) * 256;
     out = shownTex = device.createTexture({ size: [ow, oh], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });   // (read by fit-sharp.js)
     flat = device.createBuffer({ size: ow * oh * 8, usage: GPUBufferUsage.STORAGE }); bend = warper(device, bendP, src, flat);
-    mask = masks(device, maskP, flat, uni, ow, oh);
+    mask = masks(device, maskP, flat, mUni, ow, oh);
     back = readback ? device.createBuffer({ size: row * oh, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
     return true;
   };
@@ -113,7 +122,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   let neutral = asShot, white = /** @type {null | { kelvin: number, tint: number }} */ (null), picked = /** @type {null | { profile: import('./dcp.js').Profile, table: any }} */ (null);
   // a picture (picture.js) has its tones already: its curve is straight, where a sensor's data with no profile gets a filmic one
   const fallback = { cm1: img.meta.xyzToCamD65, cm2: null, fm1: null, fm2: null, t1: 6504, t2: 6504, hsm: null, look: null, tone: img.meta.picture ? new Float32Array([0, 0, 1, 1]) : null, expOffset: 0, name: 'Camera matrix', model: '' };
-  let tab = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE }), bind = /** @type {GPUBindGroup | null} */ (null), bakeBind = /** @type {GPUBindGroup | null} */ (null), baked = '', masked = '', fined = '', hazed = '', air = [1, 1, 1], airFor = /** @type {number[] | null} */ (null), state = { m: /** @type {number[]} */ ([]), u: tables(null, 1).u, kelvin: 0, wb: [1, 1, 1], chroma: [0, 0, 0] };
+  let tab = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE }), bind = /** @type {GPUBindGroup | null} */ (null), bakeBind = /** @type {GPUBindGroup | null} */ (null), tBakeBind = /** @type {GPUBindGroup | null} */ (null), baked = '', tBaked = '', masked = '', fined = '', hazed = '', air = [1, 1, 1], airFor = /** @type {number[] | null} */ (null), state = { m: /** @type {number[]} */ ([]), u: tables(null, 1).u, kelvin: 0, wb: [1, 1, 1], chroma: [0, 0, 0] };
   /** Full-resolution views (full.js): each adds its own frame pass to a render. @type {{ bind: (tab: GPUBuffer) => void, bent: () => void, frame: (enc: GPUCommandEncoder, u: ArrayBuffer) => void, after: () => Promise<void> }[]} */
   const views = [];
   let lastU = new ArrayBuffer(USIZE);   // the last shown frame's settings
@@ -129,9 +138,10 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     tab = device.createBuffer({ size: t.all.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(tab, 0, t.all);
     bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: out.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: mask.tone.view }, { binding: 7, resource: mask.fine.view }, { binding: 8, resource: mask.haze.view }, { binding: 9, resource: painted.view() }] });
-    bakeBind = device.createBindGroup({ layout: bakePipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: uni } }, { binding: 3, resource: { buffer: tab } }, { binding: 4, resource: lut.createView() }] });
+    const bakeTo = (/** @type {GPUTexture} */ t) => device.createBindGroup({ layout: bakePipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: uni } }, { binding: 3, resource: { buffer: tab } }, { binding: 4, resource: t.createView() }] });
+    bakeBind = bakeTo(lut); tBakeBind = bakeTo(tLut);
     for (const v of views) v.bind(tab);
-    baked = ''; masked = fined = hazed = '';
+    baked = tBaked = ''; masked = fined = hazed = '';
     const wb = [neutral[1] / neutral[0], 1, neutral[1] / neutral[2]];
     state = { m: conv.matrix, u: t.u, kelvin: Math.round(conv.kelvin), wb, chroma: (img.meta.chroma ?? [0, 0, 0]).map((/** @type {number} */ c, /** @type {number} */ k) => c * wb[k]) };
     return state.kelvin;
@@ -170,9 +180,9 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     const g = [more.highlights || 0, more.shadows || 0, more.whites || 0, more.blacks || 0, more.saturation || 0, more.vibrance || 0, 0, 0];
     // wide: Display P3 (4194304) stays wide-gamut for Point & Luma curves; only external sRGB .cube LUTs (262144) convert via sRGB (8388608).
     const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
-    const draftLut = !!more.draft && !more.exact;
     const thumbW = more.thumbW && more.thumbW > 0 && more.thumbW < ow ? Math.max(8, Math.round(more.thumbW)) : 0;
     const thumbH = thumbW ? Math.max(8, Math.round((thumbW * oh) / ow)) : 0;
+    const draftLut = thumbW ? true : !!more.draft && !more.exact;   // a thumbnail reads its own table, always the 33-point one (`tLut`)
     f.set([...rows(state.m), ...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE)), ev + state.u.offset, contrast, more.amount ?? 1, thumbW ? ow / thumbW : 1]);
     n.set([thumbW || ow, thumbH || oh, state.u.cube, state.u.flags | (more.exact ? 64 : 0) | (more.rebuild === false ? 512 : 0) | (more.dither === false ? 1024 : 0) | (more.edge === false ? 1048576 : 0) | (img.meta.picture ? 2097152 : 0) | wide | (draftLut ? 33554432 : 0) | (more.mask === false ? 2048 : 0) | (more.showMask ? 4096 : 0) | (more.time === 'nearest' ? 8192 : more.time === 'bare' ? 16384 : 0), ...state.u.hsm, ...state.u.look, ...state.u.tab], 52);
     f.set(g, 68); n.set(state.u.look2, 76); f.set([...state.wb, geo.head, ...state.chroma, more.grainSize || 1], 80);
@@ -193,24 +203,30 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     // curve, luma, and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
     const key = [contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, draftLut].join(), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
     device.queue.writeBuffer(uni, 0, u);
+    const mOn = () => { const mu = u.slice(0); new Uint32Array(mu).set([ow, oh], 52); device.queue.writeBuffer(mUni, 0, mu); };   // (before the encoder is submitted: queue writes go first)
     const enc = device.createCommandEncoder();
     if (!bent) { bend.run(enc, geo, { x: 0, y: 0, scale: cell, w: ow, h: oh }, { x: 0, y: 0, scale: cell, w, h }, fine, true); bent = true; bentGen++; masked = fined = hazed = ''; }
-    last.baked = baked !== key;
+    // the table this frame reads, made again where it holds another frame's (a thumbnail's is its own: `tLut`)
+    last.baked = (thumbW ? tBaked : baked) !== key;
     if (last.baked) {
       const ln = draftLut ? 33 : N, bp = enc.beginComputePass();
-      bp.setPipeline(bakePipe); bp.setBindGroup(0, bakeBind); bp.dispatchWorkgroups(Math.ceil(ln / 4), Math.ceil(ln / 4), Math.ceil(ln / 4)); bp.end(); baked = key;
+      bp.setPipeline(bakePipe); bp.setBindGroup(0, thumbW ? tBakeBind : bakeBind); bp.dispatchWorkgroups(Math.ceil(ln / 4), Math.ceil(ln / 4), Math.ceil(ln / 4)); bp.end();
+      if (thumbW) tBaked = key; else baked = key;
     }
+    // the masks are the picture's whatever the frame's size (`mUni`), so one made for a thumbnail serves the next frame too
     last.masked = Boolean(g[0] || g[1] || more.clarity || mTone || more.showMask) && more.mask !== false && masked !== lit;
+    const fineNow = Boolean(more.texture || more.clarity || mFine || mTone) && more.mask !== false && fined !== lit, hazeNow = ((more.dehaze || 0) > 0 || mHaze) && hazed !== lit;
+    if (last.masked || fineNow || hazeNow) mOn();
     if (last.masked) { mask.tone.run(enc); masked = lit; }
-    if ((more.texture || more.clarity || mFine || mTone) && more.mask !== false && fined !== lit) { mask.fine.run(enc); fined = lit; }
-    if (((more.dehaze || 0) > 0 || mHaze) && hazed !== lit) { mask.haze.run(enc); hazed = lit; }
+    if (fineNow) { mask.fine.run(enc); fined = lit; }
+    if (hazeNow) { mask.haze.run(enc); hazed = lit; }
     const shown = more.screen !== false, fit = more.fit !== false;
     if (thumbW) {
       const tt = aux.thumbTarget(enc, flat, ow, oh, thumbW, thumbH, bentGen);
-      const tBind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: tt.flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: tt.out.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: mask.tone.view }, { binding: 7, resource: mask.fine.view }, { binding: 8, resource: mask.haze.view }, { binding: 9, resource: painted.view() }] });
+      const tBind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: tt.flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: tt.out.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: tLut.createView() }, { binding: 6, resource: mask.tone.view }, { binding: 7, resource: mask.fine.view }, { binding: 8, resource: mask.haze.view }, { binding: 9, resource: painted.view() }] });
       const pass = enc.beginComputePass(); pass.setPipeline(pipe); pass.setBindGroup(0, tBind); pass.dispatchWorkgroups(Math.ceil(thumbW / 8), Math.ceil(thumbH / 8)); pass.end();
       enc.copyTextureToBuffer({ texture: tt.out }, { buffer: tt.back, bytesPerRow: tt.row }, [thumbW, thumbH]);
-      device.queue.submit([enc.finish()]);
+      device.queue.submit([enc.finish()]); thumbSpace = more.wide ? P3 : SRGB;
       await device.queue.onSubmittedWorkDone();
       return performance.now() - t;
     }
@@ -218,6 +234,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     if (fit) {
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(ow / 8), Math.ceil(oh / 8)); pass.end();
+      shownSpace = more.wide ? P3 : SRGB;   // the colours the frame was made in: P3's only where it was asked `wide`
       shownTex = more.fitSharpen && (more.sharpen || 0) > 0 ? crisp.run(enc, out, ow, oh, /** @type {number} */ (more.sharpen), more.detail ?? 0.25) : out;   // direct present without extra 18 MB copy back to out
       if (ctx && shown) enc.copyTextureToTexture({ texture: shownTex }, { texture: ctx.getCurrentTexture() }, [ow, oh]);
       if (back && shown) enc.copyTextureToBuffer({ texture: shownTex }, { buffer: back, bytesPerRow: row }, [ow, oh]);
@@ -236,7 +253,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
       const b8 = new Uint8Array(back.getMappedRange()), px = new Uint8ClampedArray(ow * oh * 4);
       for (let y = 0; y < oh; y++) px.set(b8.subarray(y * row, y * row + ow * 4), y * ow * 4);
       back.unmap();
-      /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', space)).putImageData(new ImageData(px, ow, oh, space), 0, 0);
+      /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', space)).putImageData(new ImageData(px, ow, oh, shownSpace), 0, 0);
     }
     return gpuMs;
   };
@@ -249,13 +266,13 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     const b8 = new Uint8Array(b.getMappedRange()), px = new Uint8ClampedArray(ow * oh * 4);
     for (let y = 0; y < oh; y++) px.set(b8.subarray(y * row, y * row + ow * 4), y * ow * 4);
     b.unmap(); b.destroy();
-    return new ImageData(px, ow, oh, space);
+    return new ImageData(px, ow, oh, shownSpace);   // (an off-screen frame is sRGB's, whatever the screen: AUDIT 4)
   };
   /** 3 KB GPU compute histogram of the last rendered frame (replaces 17.7 MB readback in scope.js). */
   const histogram = async () => { await inFlight; return aux.histogram(shownTex, ow, oh); };
-  const readThumb = () => aux.readThumb(space);
+  const readThumb = () => aux.readThumb(thumbSpace);
   /** Frees this photo's GPU memory (the device and pipelines stay for the next). */
-  const dispose = () => { gone = true; for (const b of [src, flat, uni, tab, back]) b?.destroy(); out.destroy(); mask.destroy(); bend.destroy(); painted.destroy(); crisp.destroy(); aux.destroy(); };
+  const dispose = () => { gone = true; for (const b of [src, flat, uni, mUni, tab, back]) b?.destroy(); out.destroy(); lut.destroy(); tLut.destroy(); mask.destroy(); bend.destroy(); painted.destroy(); crisp.destroy(); aux.destroy(); };
   /** The editing copy was made again in `src` (proxy-hq.js): laid out and its masks made anew at the next render, and the page's copy is `proxy`. @param {Uint16Array} proxy */
   const refresh = (proxy) => { img.proxy = proxy; bent = false; masked = fined = hazed = ''; airFor = null; };
   /** The lens corrections added by hand (each −1..1): the picture is laid out again at the next render.
@@ -268,7 +285,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   /** Auto white balance (autowhite.js): the light read from the editing copy's colours, as Temp and Tint under the profile. */
   const autoWb = () => autoWhite(samples(img), asShot, /** @type {any} */ (picked?.profile || fallback));
   /** What full.js builds on. */
-  const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt(img.meta.iso || 200) };
+  const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt((img.meta.iso || 200) * 100 / Math.max(25, img.meta.dr || 100)) };   // DR200/DR400 shoot at a lower ISO and lift it: noise as of the lifted one (noise-fit.js)
   /** Retouching (heal.js): where a spot's replacement is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} [wide] */
   const healSource = (s, wide) => findSource(s, geo, img, wide);
   return { render, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };

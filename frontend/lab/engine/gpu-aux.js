@@ -106,7 +106,7 @@ export function auxHelper(device, pipes) {
       sFlat?.destroy(); sOut?.destroy(); sBack?.destroy();
       tw = nw; th = nh; sRow = Math.ceil((tw * 4) / 256) * 256; fromGen = -1;
       sFlat = device.createBuffer({ size: tw * th * 8, usage: GPUBufferUsage.STORAGE });
-      sOut = device.createTexture({ size: [tw, th], format: 'rgba8unorm', usage: GPUBufferUsage.STORAGE_BINDING | GPUBufferUsage.COPY_SRC });
+      sOut = device.createTexture({ size: [tw, th], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });   // (texture usages: GPUBufferUsage's numbers made it a sampled-only texture the frame pass could not write)
       sBack = device.createBuffer({ size: sRow * th, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     }
     if (fromGen !== gen) {
@@ -119,7 +119,7 @@ export function auxHelper(device, pipes) {
     return { flat: sFlat, out: sOut, back: sBack, row: sRow, tw, th };
   }
 
-  /** Reads back the tiny thumbnail buffer as ImageData. @param {{ colorSpace: PredefinedColorSpace }} space */
+  /** Reads back the tiny thumbnail buffer as ImageData. @param {{ colorSpace: PredefinedColorSpace }} space the colours the thumbnail was rendered in (gpu.js: sRGB unless it was asked `wide`) */
   async function readThumb(space) {
     const b = /** @type {GPUBuffer} */ (sBack);
     await b.mapAsync(GPUMapMode.READ);

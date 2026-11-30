@@ -38,7 +38,7 @@ export function fitSharpener(device) {
   return {
     /** @param {GPUCommandEncoder} enc @param {GPUTexture} out @param {number} w @param {number} h @param {number} sharpen Sharpening / 40 @param {number} detail 0..1 */
     run(enc, out, w, h, sharpen, detail) {
-      if (!tmp || tmp.width !== w || tmp.height !== h) { tmp?.destroy(); tmp = device.createTexture({ size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC }); }
+      if (!tmp || tmp.width !== w || tmp.height !== h) { tmp?.destroy(); tmp = device.createTexture({ size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING }); }   // (sampled: it is the shown frame then, which the scope's histogram reads, gpu-aux.js)
       if (!bg || bgOut !== out || bgTmp !== tmp) {
         bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: out.createView() }, { binding: 1, resource: tmp.createView() }, { binding: 2, resource: { buffer: uni } }] });
         bgOut = out; bgTmp = tmp;
