@@ -74,7 +74,7 @@ export const warm = () => {
   if (now) return;
   // a thread whose pool did not start (engine/decode-worker.js) asks to be started again as one thread: its
   // half-started pool goes with it, and every thread after it is a one-thread one
-  const w = new Worker(new URL('../../engine/decode-worker.js', import.meta.url), { type: 'module', name: one ? 'one-thread' : 'decoder' });
+  const w = new Worker(new URL('/lab/engine/decode-worker.js', import.meta.url), { type: 'module', name: one ? 'one-thread' : 'decoder' });
   const t = now = /** @type {Thread} */ ({ w, up: false, posted: new Map(), opens: 0, used: false, spent: false, dog: 0, rest: 0 });
   w.addEventListener('message', (m) => {
     const d = m.data || {};

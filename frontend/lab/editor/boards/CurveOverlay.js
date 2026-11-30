@@ -2,11 +2,11 @@
 // The CurveOverlay board, as designed (docs/design/editor/boards/CurveOverlay.dc.html.dc.html). With a photo open the
 // points are the photo's own point curve (app/session.js), which the engine draws through the same cubic, over the
 // photo's own histogram (app/scope.js); the point last touched is the one the plate's dial turns.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import { app } from '../app/shown.js';
 import { scope } from '../app/scope.js';
-import { tangents } from '../../engine/grade.js';
+import { tangents } from '/lab/engine/grade.js';
 import { moved } from '../app/moved.js';
 
 export default class Component extends DCLogic {
@@ -58,3 +58,21 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="CurveOverlay">): dc.js `register`.
+register('CurveOverlay', `
+<div data-drag on-pointerdown="{{down}}" on-pointermove="{{move}}" on-pointerup="{{up}}" on-pointercancel="{{up}}" role="group" aria-label="Tone curve, {{channel}} channel. Drag a point; tap the line to add one."
+     style="width: 300px; height: 300px; position: relative; border-radius: 18px; overflow: hidden; contain: layout paint; touch-action: none; background: rgba(8,9,11,0.55); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.16), 0 18px 40px rgba(0,0,0,0.5); font-family: var(--ed-font)">
+  <svg width="300" height="300" viewBox="0 0 300 300" style="position: absolute; inset: 0" aria-hidden="true">
+    <path d="{{hill}}" fill="rgba(255,255,255,0.07)"/>
+    <path d="M14 105.3H286M14 196.7H286M105.3 14V286M196.7 14V286" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+    <path d="M14 286L286 14" stroke="rgba(255,255,255,0.18)" stroke-width="1" stroke-dasharray="3 4"/>
+    <path d="{{path}}" fill="none" stroke="{{ink}}" stroke-width="2.2" stroke-linecap="round"/>
+  </svg>
+  <sc-for list="{{dots}}" as="p" hint-placeholder-count="4">
+    <span style="position: absolute; left: {{p.x}}px; top: {{p.y}}px; width: {{p.s}}px; height: {{p.s}}px; margin: {{p.m}}px 0 0 {{p.m}}px; border-radius: 50%; background: {{p.bg}}; box-shadow: 0 0 0 2px {{p.ring}}, 0 2px 6px rgba(0,0,0,0.6)"></span>
+  </sc-for>
+  <span style="position: absolute; left: 14px; top: 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: {{ink}}">{{chanUp}}</span>
+  <span style="position: absolute; left: 14px; top: 10px; font-size: 10px; color: #a6b0bc; font-variant-numeric: tabular-nums; pointer-events: none">{{readout}}</span>
+</div>
+`);

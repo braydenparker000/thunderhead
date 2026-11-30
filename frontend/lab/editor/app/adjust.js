@@ -4,10 +4,10 @@
 // which hands these on as its own (boards import session.js alone).
 import { STILL, WB, ZERO, canvas, changed, cur, custom, draw, eng, save, say, shotWb, white } from './session.js';
 import { photos } from './store.js';
-import { curveRows, gradeRows, lumaRow, mixerRows } from '../../engine/grade.js';
+import { curveRows, gradeRows, lumaRow, mixerRows } from '/lab/engine/grade.js';
 
 /** An edit's adjustments as the engine's frame takes them (session.js draws with them; cube-out.js makes a table).
- * @param {Record<string, number>} v @param {import('../../engine/grade.js').Curves | null} curve */
+ * @param {Record<string, number>} v @param {import('/lab/engine/grade.js').Curves | null} curve */
 export function dials(v, curve) {
   const h = (/** @type {string} */ k) => v[k] / 100;
   if (curve !== bent.of) bent = { of: curve, rows: curveRows(curve), luma: lumaRow(curve) };   // (a curve is never changed in place: made once for each)
@@ -94,7 +94,7 @@ export function auto() {
   const line = moved.slice(0, 4).map((k) => `${k} ${text(k)}`).join(' · ');
   changed(); draw(); save('', 'Auto', line); hint(`Auto: ${line}`);
 }
-let guess = { key: '', at: /** @type {null | import('../../engine/autowhite.js').AutoWhite} */ (null) };
+let guess = { key: '', at: /** @type {null | import('/lab/engine/autowhite.js').AutoWhite} */ (null) };
 /** The light Auto white balance reads from the photo (engine/autowhite.js), kept while the photo and its profile stay. */
 function estimate() {
   if (!eng || !cur) return null;

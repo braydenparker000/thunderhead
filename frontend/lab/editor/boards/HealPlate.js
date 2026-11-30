@@ -4,7 +4,7 @@
 // dragged, and the photo itself shows the result. A swipe up or down on the panel chooses the tool (Heal, Clone, Remove); the dial sets
 // the chosen spot's size, feather and opacity (and the next one's), and shows the chosen spot's own. In the app with no
 // photo open it shows none (app/shown.js); a screen of the design on its own plays a sample.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import * as heal from '../app/heal.js';
 import * as zoom from '../app/zoom.js';   // two fingers zoom and move the photo; one retouches
@@ -90,3 +90,51 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="HealPlate">): dc.js `register`.
+register('HealPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
+    <button aria-label="Back to Photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fileName}}</span>
+      <span style="font-size: 11px; color: #a6b0bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{shotLine}}</span>
+    </div>
+    <div style="display: flex; align-items: center">
+      <button aria-label="Show histogram" aria-pressed="false" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a6b0bc" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20V14l3-5 3 6 3-9 3 7 2-3 2 4v6"/></svg></button>
+      <button aria-label="Undo" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button class="hit" style="--hit: -6px 0; height: 32px; padding: 0 13px; margin-left: 4px; border-radius: 16px; background: #2468d8; color: #fff; font-size: 13px; font-weight: 600">Export</button>
+    </div>
+  </header>
+
+  <div style="position: absolute; top: 52px; left: 0; width: 412px; height: calc(649px - var(--cut)); overflow: hidden">
+    <sc-if value="{{real}}"><div data-keep="photo" data-zoom="tool" style="position: absolute; inset: 0; overflow: hidden; touch-action: none; filter: {{viz}}"></div></sc-if>
+    <div data-zoom-with on-pointerdown="{{pDown}}" on-pointermove="{{pMove}}" on-pointerup="{{pUp}}" on-pointercancel="{{pUp}}" aria-label="Photo. Tap a spot to {{toolVerb}} it."
+         style="position: absolute; left: {{pL}}px; top: {{pT}}px; width: {{pW}}px; height: {{pH}}px; touch-action: none; cursor: crosshair; transform: {{zoomT}}; transform-origin: 0 0">
+      <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The photo being retouched" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: {{viz}}"></sc-if>
+      <sc-for list="{{patches}}" as="p" hint-placeholder-count="0">
+        <span aria-hidden="true" style="position: absolute; left: {{p.x}}px; top: {{p.y}}px; width: {{p.s}}px; height: {{p.s}}px; margin: {{p.m}}px 0 0 {{p.m}}px; border-radius: 50%; overflow: hidden; -webkit-mask-image: radial-gradient(circle, #000 {{p.hard}}%, transparent 72%); mask-image: radial-gradient(circle, #000 {{p.hard}}%, transparent 72%); opacity: {{p.o}}">
+          <img src="/lab/editor/assets/sample.jpg" alt="" style="position: absolute; left: {{p.il}}px; top: {{p.it}}px; width: 372px; height: 248px; max-width: none; filter: {{viz}}">
+        </span>
+      </sc-for>
+      <sc-for list="{{rings}}" as="r" hint-placeholder-count="0">
+        <svg aria-hidden="true" width="372" height="248" style="position: absolute; inset: 0; pointer-events: none; overflow: visible">
+          <line x1="{{r.x}}" y1="{{r.y}}" x2="{{r.sx}}" y2="{{r.sy}}" stroke="rgba(255,255,255,{{r.a}})" stroke-width="{{r.thin}}" stroke-dasharray="{{r.d1}}"/>
+          <circle cx="{{r.x}}" cy="{{r.y}}" r="{{r.r}}" fill="none" stroke="{{r.ink}}" stroke-width="{{r.w}}"/>
+          <circle cx="{{r.sx}}" cy="{{r.sy}}" r="{{r.r}}" fill="none" stroke="rgba(255,255,255,{{r.a}})" stroke-width="{{r.thin}}" stroke-dasharray="{{r.d2}}"/>
+        </svg>
+      </sc-for>
+    </div>
+    <span class="glass" style="position: absolute; left: 12px; top: 12px; padding: 5px 10px; border-radius: 12px; font-size: 11px">{{status}}</span>
+  </div>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc(705px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <div style="position: absolute; left: 0; top: 4px">
+      <dc-import name="DialPlate" label="{{dialLabel}}" unit="{{unit}}" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" left="{{dialLeft}}" hint-size="412px,144px"></dc-import>
+    </div>
+    <div style="position: absolute; left: 10px; top: 152px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+</div>
+`);

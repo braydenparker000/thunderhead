@@ -6,8 +6,8 @@
 // area; Texture, Clarity, Dehaze, sharpening, noise, the vignette, grain, masks, spots), and it leaves out what is
 // the photo's own (Exposure, the white balance, the camera's profile). It is made by the engine itself: a picture
 // that is every point of the table goes through the same frame as a photo, each pixel developed exactly.
-import { engine } from '../../engine/gpu.js';
-import { XYZ_TO_SRGB } from '../../engine/picture.js';
+import { engine } from '/lab/engine/gpu.js';
+import { XYZ_TO_SRGB } from '/lab/engine/picture.js';
 import { ZERO, dials } from './session.js';
 import * as kept from './looks.js';
 

@@ -1,7 +1,9 @@
 // @ts-nocheck
 // A small runtime for the editor's design boards (docs/design/EDITOR.md, docs/design/editor/boards/):
-// the boards' markup lives in <template data-dc="Name"> on the page and their logic in boards/Name.js,
-// so the lab plays them exactly as designed under the site's CSP (no inline scripts, no eval). It knows
+// a board's markup is registered from its own module (`register`, as boards/Name.js does) or, on a page that carries
+// one, a <template data-dc="Name"> (the page's own wins), and its logic is boards/Name.js's default export or a class
+// given to `define` (docs/design/EDITOR-ARCHITECTURE.md §4.12), so the lab plays them exactly as designed under the
+// site's CSP (no inline scripts, no eval: a template's on-<event> attributes are bound here, never by the browser). It knows
 // the canvas's small template language: {{path}} in text and attributes, on-<event>="{{fn}}" (or on<Event>), <sc-for
 // list as>, <sc-if value>, <dc-import name ...props>. Each render builds a light tree and patches the
 // DOM in place, so elements keep their identity (pointer capture survives a drag), each matched to the template node it
@@ -112,8 +114,34 @@ function patch(parent, list) {
   });
 }
 
-const classes = {};
-async function load(name) { return classes[name] || (classes[name] = (await import(`./boards/${name}.js`)).default); }
+const classes = {}, templates = {}, ahead = [];
+/** Registers a board's template by name from a JS module, so it needs no edit to index.html. The markup is the
+ * template language above, parsed once as a page's <template> is (inert: nothing in it loads or runs until drawn).
+ * A page's own <template data-dc="name"> still wins over it. @param {string} name @param {string | HTMLTemplateElement} html */
+export function register(name, html) {
+  let t = html;
+  if (typeof html === 'string') { t = document.createElement('template'); t.innerHTML = html; }
+  templates[name] = t;
+}
+/** Registers a board's logic class (what boards/<Name>.js exports by default) for a board whose module is not
+ * boards/<Name>.js. @param {string} name @param {typeof DCLogic} Logic */
+export function define(name, Logic) { classes[name] = Logic; }
+/** Boards to load before any is drawn (the app's own, in the order index.html once carried their templates). @param {string[]} names */
+export function preload(names) { ahead.push(...names); }
+const tplOf = (name) => document.querySelector(`template[data-dc="${name}"]`) || templates[name] || null;
+async function load(name) {
+  if (classes[name]) return classes[name];
+  const C = (await import(`./boards/${name}.js`)).default;
+  return classes[name] || (classes[name] = C);
+}
+/** A board and every board its template imports (<dc-import name>), each loaded once. */
+async function need(name, seen = new Set()) {
+  if (seen.has(name)) return;
+  seen.add(name);
+  await load(name);
+  const t = tplOf(name);
+  if (t) for (const d of t.content.querySelectorAll('dc-import')) await need(d.getAttribute('name'), seen);
+}
 
 function mountChild(host, v) {
   host._comp = v.comp;
@@ -123,7 +151,7 @@ function mountChild(host, v) {
 }
 
 class Host {
-  constructor(el, C, name, props) { this.el = el; this.c = new C(props); this.c._host = this; this.tpl = document.querySelector(`template[data-dc="${name}"]`); }
+  constructor(el, C, name, props) { this.el = el; this.c = new C(props); this.c._host = this; this.tpl = tplOf(name); }
   /** A board the app has replaced (another mounted on its element) or removed: it must not draw again. */
   get stale() { return !this.el.isConnected || (this.el._root !== undefined && this.el._root !== this); }
   render() { if (!this.stale) patch(this.el, build(this.tpl.content.childNodes, this.c.renderVals())); }
@@ -132,6 +160,8 @@ class Host {
 /** Mount the page's main board (and preload what it imports) into the element. */
 export async function mount(el, name) {
   for (const t of document.querySelectorAll('template[data-dc]')) await load(t.dataset.dc);
+  for (const n of ahead) await load(n);
+  await need(name);
   el._comp = name;
   const h = new Host(el, classes[name], name, {});
   el._root = h;

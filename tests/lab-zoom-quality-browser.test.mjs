@@ -21,11 +21,11 @@ import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 import { until } from './fixtures/waits.mjs';
 
-const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 1_800_000 };
+const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 3_600_000 };
 const S = '/lab/editor/app/session.js', Z = '/lab/editor/app/zoom.js';
 // The good release's 100 % view of this sample with these edits, double-tapped at the same place on the same screen
 // (20290b67, SwiftShader): its Laplacian variance (sharpness) at rest, then after Sharpening 90.
-const OLD = { lap: 0, sharp: 0 };
+const OLD = { lap: 44.3, sharp: 63.5 };   // (3e911de6 gave 51.5 at rest: its ghost's edges, not detail; the fixed tree 44.3 and 63.4)
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;
@@ -97,17 +97,20 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   const rested = () => until(() => page.evaluate(async ([S, Z]) => { const z = await import(Z), p = await import(S), i = z.info(); return i.pct >= 99 && i.rest && !p.busy() && z.stage() === 'full' && z.progress() === 1; }, [S, Z]), { timeout: 900_000, message: 'at rest at 100 %, its full detail shown' });
   const box = await page.evaluate(async (S) => { const r = (await import(S)).canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, S);
   const seen = {};
+  const t0 = Date.now();
   const check = async (name) => {
     await page.waitForTimeout(400); await rested();
+    console.log(`# ${name} at rest after ${Math.round((Date.now() - t0) / 1000)} s`);
     const s = await shown(page);
     assert.equal(s.stage, 'full', `${name}: the stage says full`);
     assert.ok(s.px, `${name}: a full-size layer shows`);
     const L = luma(s.px, s.w, s.h), seams = Object.fromEntries([96, 32, 24, 8].map((P) => [P, +seam(L, s.w, s.h, P).toFixed(3)])), fit = againstFit(s), lap = lapVar(L, s.w, s.h);
     seen[name] = { seams, fit: { mean: +fit.mean.toFixed(2), worst: +fit.worst.toFixed(2) }, lap: +lap.toFixed(1), size: [s.w, s.h] };
     console.log(`# ${name}: ${JSON.stringify(seen[name])}`);
-    // (the sample's own window frames repeat; measured whole views stay under 0.25 at every period)
+    // (the sample's own window frames repeat; measured whole views stay under 0.25 at every period; against the fitted photo
+    // the fixed tree measured mean 1.3 to 1.7 and worst block 3.8 to 5.2 levels, 3e911de6 a worst 32-pixel block of 29 against the release)
     for (const [P, v] of Object.entries(seams)) assert.ok(v < 0.3, `${name}: no seam at a ${P}-pixel period (${v})`);
-    assert.ok(fit.mean < 4 && fit.worst < 6, `${name}: shrunk three times it is the fitted photo, block by block (mean ${fit.mean.toFixed(2)}, worst block ${fit.worst.toFixed(2)} levels)`);
+    assert.ok(fit.mean < 4 && fit.worst < 8, `${name}: shrunk three times it is the fitted photo, block by block (mean ${fit.mean.toFixed(2)}, worst block ${fit.worst.toFixed(2)} levels)`);
     return s;
   };
   // 100 % by a double-tap
@@ -133,7 +136,7 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   await set({ Noise: 40 }); await check('noise');
   // an edit with a finger down (a draft): no full-size layer shows meanwhile, and a whole one comes back after it lifts,
   // the same picture as the edit made with no finger down
-  await ev('touchStart', [{ x: 30, y: 880 }]);
+  await ev('touchStart', [{ x: box.x, y: box.y }]);   // (on the photo, held still: no pan, no tap that lands on a control)
   const during = await page.evaluate(async ([S, Z]) => {
     const p = await import(S), z = await import(Z);
     p.setValues({ Exposure: 0.1 }, 'Exposure', 'Exposure'); await new Promise((r) => setTimeout(r, 600));

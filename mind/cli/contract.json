@@ -1877,6 +1877,30 @@
       "status": "built",
       "note": "removes a file, every piece"
     },
+    "PUT /v1/selftest/:id/:name": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB); kept 14 days"
+    },
+    "GET /v1/selftest": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "the reports kept, newest first, each with its files"
+    },
+    "GET /v1/selftest/:id/:name": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "one file's bytes (private, no-store)"
+    },
     "GET /v1/astra/backup": {
       "who": [
         "D"

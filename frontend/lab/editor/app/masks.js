@@ -2,10 +2,10 @@
 // The open photo's masks (engine/local.js): adding one, laying it on the picture, its own adjustments, and what
 // a range mask picks up under a tap. They are part of the edit (session.js keeps, draws and saves them), so
 // every change here is a step of the history like any other.
-import { LAYERS } from '../../engine/brush.js';
+import { LAYERS } from '/lab/engine/brush.js';
 import { changed, cur, draw, eng, save, view } from './session.js';
 
-/** @typedef {import('../../engine/local.js').Mask} Mask */
+/** @typedef {import('/lab/engine/local.js').Mask} Mask */
 export const DRAW = ['Brush', 'Linear', 'Radial'], RANGE = ['Color', 'Luminance'];
 /** The settings that run 0..100, and where each starts. */
 export const UNI = /** @type {Record<string, number>} */ ({ Feather: 50, Range: 30, Amount: 100 });

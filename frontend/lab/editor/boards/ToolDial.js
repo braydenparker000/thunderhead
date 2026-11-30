@@ -9,7 +9,7 @@
 // closes it. The arrow keys step it from a keyboard. The app owns it (boot.js): it hears which board shows
 // (`editor:board`) and which section (`editor:section`, boards/Barrel.js), and asks for a tool with `editor:open`.
 // Opening it tells the board (`editor:dial`), which shuts what it had open over the panel.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import { tick } from '../app/haptic.js';
 import { moved } from '../app/moved.js';
 import { info } from '../app/zoom.js';
@@ -137,3 +137,41 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="ToolDial">): dc.js `register`.
+register('ToolDial', `
+<div style="position: absolute; inset: 0; display: {{shown}}; color: #eceff4; font-family: var(--ed-font); user-select: none">
+  <div aria-hidden="true" on-click="{{close}}" style="{{veil}}"></div>
+  <div aria-hidden="true" on-click="{{close}}" style="{{plates}}">
+    <div style="position: absolute; inset: 0; transform-style: preserve-3d">
+      <sc-for list="{{faces}}" as="f" hint-placeholder-count="1">
+        <div style="{{f.box}}">
+          <span class="eng" style="font-size: 26px; font-weight: 700; letter-spacing: 0.22em; color: #f2efe8">{{f.name}}</span>
+          <span style="max-width: 230px; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 9px; font-weight: 600; letter-spacing: 0.16em">
+            <sc-for list="{{f.subs}}" as="s" hint-placeholder-count="4"><span style="color: {{s.ink}}">{{s.label}}</span></sc-for>
+          </span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div role="group" aria-label="Tools" aria-hidden="{{closed}}" on-pointerdown="{{sdown}}" on-pointermove="{{move}}" on-pointerup="{{up}}" on-pointercancel="{{cancel}}" style="{{dialBox}}">
+    <span aria-hidden="true" style="{{knurl}}"></span>
+    <span aria-hidden="true" style="{{face}}"></span>
+    <button aria-label="Close the tools" on-click="{{close}}" style="position: absolute; left: 102px; top: 102px; width: 116px; height: 116px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #34363a 0, #1a1b1d 70%); box-shadow: 0 0 0 1px #0b0c0c, 0 3px 10px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.14)"></button>
+    <span aria-hidden="true" style="position: absolute; left: 160px; top: 159px; width: 24px; height: 2px; border-radius: 1px; background: #e8202a; box-shadow: 0 0 6px rgba(232,32,42,0.6); transform-origin: 0 50%; transform: rotate(225deg) translateX(26px); pointer-events: none"></span>
+    <div style="{{labels}}">
+      <sc-for list="{{ring}}" as="r" hint-placeholder-count="6"><button on-click="{{r.pick}}" aria-label="{{r.name}}" class="eng" style="{{r.style}}">{{r.label}}</button></sc-for>
+      <span aria-hidden="true" style="{{win}}"></span>
+      <span aria-hidden="true" style="position: absolute; left: 41px; top: 41px; width: 0; height: 0; margin: -4.5px 0 0 -6px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid #e8202a; transform: rotate(315deg); pointer-events: none"></span>
+    </div>
+  </div>
+  <button aria-label="{{restLabel}}" on-pointerdown="{{down}}" on-pointermove="{{move}}" on-pointerup="{{up}}" on-pointercancel="{{cancel}}" on-keydown="{{key}}" on-click="{{tapKey}}" style="{{rest}}">
+    <span aria-hidden="true" style="position: absolute; inset: 0; border-radius: 84px 0 0 0; overflow: hidden"><span style="{{restKnurl}}"></span></span>
+    <span aria-hidden="true" class="eng" style="{{restFace}}">
+      <span style="position: absolute; right: 12px; bottom: 30px; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; color: #f2efe8">{{toolUp}}</span>
+      <span style="position: absolute; right: 12px; bottom: 18px; font-size: 6.5px; font-weight: 600; letter-spacing: 0.16em; color: #80848a; white-space: nowrap">{{sectionUp}}</span>
+      <span style="position: absolute; left: 17px; top: 17px; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid #e8202a; transform: rotate(315deg)"></span>
+    </span>
+  </button>
+</div>
+`);

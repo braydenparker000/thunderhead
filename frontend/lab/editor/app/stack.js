@@ -9,7 +9,7 @@
 import { frame } from './decoder.js';
 import { changed, stem } from './session.js';
 import * as store from './store.js';
-import { STILL, finerOf, gainOf, pack, shiftOf, stackMeta, summer } from '../../engine/stack.js';
+import { STILL, finerOf, gainOf, pack, shiftOf, stackMeta, summer } from '/lab/engine/stack.js';
 
 /** A sensel this far up the sensor's range has clipped, or is near enough that it no longer answers in step. */
 const CLIP = 0.9;

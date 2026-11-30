@@ -2,7 +2,7 @@
 // The editor's adjustments where they start, with no photo needed to know them: each one's zero, those the GPU applies
 // today, the white balance presets, where a JPEG starts that a RAF does not, and where Noise starts for an ISO. Kept
 // here, apart from the session that uses them (app/session.js), which re-exports them as the boards have always read them.
-import { START } from '../../engine/grade.js';
+import { START } from '/lab/engine/grade.js';
 
 /** Each adjustment's starting value (display units: EV, K, or −100..100). */
 export const ZERO = /** @type {Record<string, number>} */ ({ Amount: 100, Cube: 100, Exposure: 0, Contrast: 0, Highlights: 0, Shadows: 0, Whites: 0, Blacks: 0, Temp: 0, Tint: 0, Vibrance: 0, Saturation: 0, Texture: 0, Clarity: 0, Dehaze: 0, Vignette: 0, Grain: 0, 'Grain size': 25, Sharpening: 40, Radius: 1, Detail: 25, Noise: 0, 'Color noise': 25, Distortion: 0, Vignetting: 0, Defringe: 0, ...START });

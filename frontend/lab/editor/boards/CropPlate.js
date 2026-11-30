@@ -7,9 +7,9 @@
 // the frame fills the stage again. The stage is whatever room the screen leaves above the panel. A crop set from
 // elsewhere (Undo, History, a version) is taken up at once; each change is a step of the history that says what it
 // did (rotated, flipped, straightened 1.5°, or the size it leaves), and the size shown is the export's (app/shown.js).
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
-import { frame, isNone } from '../../engine/crop.js';
+import { frame, isNone } from '/lab/engine/crop.js';
 import * as shown from '../app/shown.js';
 
 /** What a change of the crop did, for its step in the history. @param {any} a before @param {any} b after @param {number[] | null} size */
@@ -152,3 +152,51 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="CropPlate">): dc.js `register`.
+register('CropPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; background: #000000; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
+    <button aria-label="Back to Photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fileName}}</span>
+      <span style="font-size: 11px; color: #a6b0bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{shotLine}}</span>
+    </div>
+    <div style="display: flex; align-items: center">
+      <button aria-label="Show histogram" aria-pressed="false" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a6b0bc" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20V14l3-5 3 6 3-9 3 7 2-3 2 4v6"/></svg></button>
+      <button aria-label="Undo" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button class="hit" style="--hit: -6px 0; height: 32px; padding: 0 13px; margin-left: 4px; border-radius: 16px; background: #2468d8; color: #fff; font-size: 13px; font-weight: 600">Export</button>
+    </div>
+  </header>
+
+  <div on-pointerdown="{{sDown}}" on-pointermove="{{sMove}}" on-pointerup="{{sUp}}" on-pointercancel="{{sUp}}" style="position: absolute; top: 52px; left: 0; width: 412px; height: calc(649px - var(--cut)); overflow: hidden; touch-action: none">
+    <div style="position: absolute; left: {{boxL}}px; top: {{boxT}}px; width: {{boxW}}px; height: {{boxH}}px; transform-origin: 0 0; transform: {{viewTf}}; transition: transform {{viewTr}}; perspective: 900px; perspective-origin: 50% 50%">
+      <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The photo being cropped" style="position: absolute; left: 50%; top: 50%; width: {{imgW}}px; height: {{imgH}}px; margin: {{imgMT}}px 0 0 {{imgML}}px; transform: {{imgTf}}; transition: transform {{imgTr}}; display: block"></sc-if>
+      <sc-if value="{{real}}"><div data-keep="photo" data-base class="fillphoto" style="position: absolute; left: 50%; top: 50%; width: {{imgW}}px; height: {{imgH}}px; margin: {{imgMT}}px 0 0 {{imgML}}px; transform: {{imgTf}}; transition: transform {{imgTr}}"></div></sc-if>
+    </div>
+    <div style="position: absolute; left: {{cx}}px; top: {{cy}}px; width: {{cw}}px; height: {{ch}}px; box-shadow: 0 0 0 1px rgba(255,255,255,0.85), 0 0 0 2000px rgba(0,0,0,0.62); transition: {{cropTr}}">
+      <sc-for list="{{grid}}" as="g" hint-placeholder-count="4">
+        <span aria-hidden="true" style="position: absolute; left: {{g.l}}; top: {{g.t}}; width: {{g.w}}; height: {{g.h}}; background: rgba(255,255,255,{{g.a}})"></span>
+      </sc-for>
+      <sc-for list="{{handles}}" as="h" hint-placeholder-count="8">
+        <span role="button" aria-label="Drag the {{h.name}}" on-pointerdown="{{h.down}}" on-pointermove="{{h.move}}" on-pointerup="{{h.up}}" on-pointercancel="{{h.up}}"
+              style="position: absolute; left: {{h.l}}; top: {{h.t}}; width: 44px; height: 44px; margin: -22px 0 0 -22px; touch-action: none; cursor: {{h.cursor}}">
+          <sc-if value="{{h.corner}}"><span aria-hidden="true" style="position: absolute; left: {{h.il}}px; top: {{h.it}}px; width: 18px; height: 18px; border-style: solid; border-color: #fff; border-width: {{h.bw}}; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7))"></span></sc-if>
+          <span aria-hidden="true" style="position: absolute; left: {{h.bl}}px; top: {{h.bt}}px; width: {{h.bwid}}px; height: {{h.bhgt}}px; border-radius: 1.5px; background: #fff; opacity: {{h.bar}}; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.7))"></span>
+        </span>
+      </sc-for>
+    </div>
+
+    <span style="position: absolute; right: 12px; top: 10px; font-size: 11px; font-weight: 500; padding: 4px 9px; border-radius: 11px; background: rgba(0,0,0,0.6); font-variant-numeric: tabular-nums">{{dims}}</span>
+  </div>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc(705px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <div style="position: absolute; left: 0; top: 4px">
+      <dc-import name="DialPlate" label="{{dialLabel}}" unit="" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" onhold="{{dialHold}}" auto="{{auto}}" onauto="{{pressAuto}}" hint-size="412px,144px"></dc-import>
+    </div>
+    <div style="position: absolute; left: 10px; top: 152px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+</div>
+`);

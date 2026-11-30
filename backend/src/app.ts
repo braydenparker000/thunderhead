@@ -8,8 +8,8 @@ import { ASTRA_BACKUP } from '../../shared/contract/astra.ts';
 import { FILE_LIMITS } from '../../shared/contract/files.ts';
 import { IMPORT_PART_BYTES } from '../../shared/contract/imports.ts';
 import { LIBRARY_LIMITS } from '../../shared/contract/library.ts';
-import { TASTE_LIMITS } from '../../shared/contract/taste.ts';
 import { SELFTEST_LIMITS } from '../../shared/contract/selftest.ts';
+import { TASTE_LIMITS } from '../../shared/contract/taste.ts';
 import { WORKSHOP_LIMITS } from '../../shared/contract/workshop.ts';
 import { astraRoutes } from './areas/astra/routes';
 import { authRoutes } from './areas/auth/routes';
@@ -127,11 +127,11 @@ const limitFor = (path: string) =>
                           ? workshopPart
                           : SELFTEST_FILE.test(path)
                             ? selftestFile
-                          : path === '/v1/astra/backup'
-                            ? astraCopy
-                            : path === '/v1/music/playlists'
-                              ? musicPlaylists
-                              : small;
+                            : path === '/v1/astra/backup'
+                              ? astraCopy
+                              : path === '/v1/music/playlists'
+                                ? musicPlaylists
+                                : small;
 
 export const app = new Hono<AppEnv>()
   .use(async (c, next) => {

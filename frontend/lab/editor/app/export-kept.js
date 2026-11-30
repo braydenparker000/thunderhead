@@ -42,7 +42,7 @@ export async function rowsKept(key) {
 /** The kept bands of the export named `key`, every other export's cleared: `get` a band if it was made (its first
  * row, how many rows, how wide), `put` one that has been, `clear` them all. A band that cannot be read or written
  * is one that was not kept. @param {string} key
- * @returns {Promise<import('../../engine/export.js').Keep>} */
+ * @returns {Promise<import('/lab/engine/export.js').Keep>} */
 export async function keep(key) {
   await sweep(key);
   const d = await dir(key, true).catch(() => null), name = (/** @type {number} */ y, /** @type {number} */ n, /** @type {number} */ w) => `${y}-${n}-${w}`;

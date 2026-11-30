@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Photos self-test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/lab/selftest/selftest.css">
+<script type="module" src="/lab/selftest/selftest.js"></script>
+</head>
+<body>
+<main>
+<h1>Photos self-test</h1>
+<p class="lead">Makes a few squares of a photo the way the editor shows it at 100&nbsp;% and the way it exports it, on this phone's graphics chip, and checks they agree with no seams.</p>
+<label>Photo <select id="photo"></select></label>
+<label class="file">Or a RAF from the phone <input id="file" type="file" accept=".raf,.RAF,image/*"></label>
+<label class="check"><input id="neural" type="checkbox" checked> Starfish too (slower)</label>
+<div class="row"><button id="run" type="button">Run</button><button id="send" type="button" disabled>Send to Thunderhead</button></div>
+<p id="status" role="status" aria-live="polite">Reading the Library…</p>
+<p id="verdict"></p>
+<section id="out"></section>
+</main>
+</body>
+</html>

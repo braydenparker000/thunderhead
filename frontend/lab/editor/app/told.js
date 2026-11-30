@@ -8,7 +8,7 @@ import { tick } from './haptic.js';
 const line = document.createElement('div');
 line.setAttribute('role', 'status');
 line.className = 'glass'; line.id = 'told';
-line.style.cssText = 'position: absolute; left: 50%; top: 60px; transform: translateX(-50%); max-width: 360px; padding: 6px 14px; border-radius: 16px; font: 500 12px Inter, system-ui, sans-serif; color: #f2efe8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 8; pointer-events: none; display: none';
+line.style.cssText = 'position: absolute; left: 50%; top: 60px; transform: translateX(-50%); max-width: 360px; padding: 6px 14px; border-radius: 16px; font: 500 12px var(--ed-font); color: #f2efe8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 8; pointer-events: none; display: none';
 let timer = 0;
 
 /** Says `text` over the photo for a couple of seconds. @param {string} text */

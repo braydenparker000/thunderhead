@@ -1328,3 +1328,33 @@ the back gesture with Samsung's settings and predictive back, OPFS quota and evi
 the installed-app (WebAPK) behaviour of home ↔ Photos navigation, and AI model speed. The self-test page
 (colleague) carries `verify.js`'s invariants to the phone; the flight recorder's timings (`timings.js`,
 `moved.js`) carry the rest.
+
+---
+
+## 9. Amendments (orchestrator's rulings, 2026-11-30, after wave 0)
+
+These override the sections they name.
+
+- **Words.** `where.js` exports `HOME` = the editor's base path (`/lab/editor/` until the move) and `SHELL` = `/`, the
+  Thunderhead home. §3.7's "home" is `SHELL`.
+- **The move (§3.8)** is a search-and-replace of the literal `/lab/editor/` (about 109 places: template asset URLs,
+  CSS `url()`s, tests, comments) plus the checklist; it is not a one-constant edit. New code uses `at()` from
+  `where.js` in JS and paths relative to its own CSS file in CSS, so the count only falls.
+- **No engine → editor imports**, types included. `engine/graph/types.js` declares the edit's shape it needs itself;
+  `editor/app/doc/types.js` is the editor's.
+- **IndexedDB v2 keys (§2.5):** `docs` keyPath `photo`; `history` and `settings` out-of-line keys; `collections`
+  and `styles` keyPath `id`. The legacy `edits` store is written until `doc/` lands (WP5), read-only after.
+- **A blocked upgrade** (an older tab holding v1) rejects with `BlockedError`: the Library says "Photos is open in
+  another tab: close it" (WP9 shows it, WP6 routes it).
+- **CSS order:** `ui/tokens.css`, then `legacy.css`, then the package files: a package's rule beats a legacy one of
+  equal specificity.
+- **Tokens** are the editor's own (`editor/ui/tokens.css`), not the shell's.
+- **Owners after wave 0:** `ui/tokens.css`, `app/where.js`, `app/bus.js`, `index.html`, `boot.js`, `dc.js`,
+  `editor.css`, `legacy.css` → WP6. `app/db.js` → WP5. Unassigned engine files (`acr3.js`, `compare.js`, `engine.js`,
+  `engine.css`, `index.html`, `build.js`, `fresh.js`, `isolate.js`, `nets/*`) → WP3, except `nets/*` → WP2; `pkg*`,
+  `NOTICES.txt`, `licenses/*` are nobody's to edit by hand (`scripts/engine-raw-build.mjs`).
+- **Components** not at `boards/<Name>.js` are imported (their module calls `define` and `register`) before they are
+  mounted or named in a `<dc-import>`.
+- **The font** moves to Switzer with the new shell (WP6), not before: `--ed-font` in `ui/tokens.css`.
+- **Machine load.** Browser suites on the software GPU time out when several engineers run them at once: run only your
+  own package's tests while building, one browser test file at a time.

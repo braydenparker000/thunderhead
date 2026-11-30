@@ -1,0 +1,56 @@
+/* The editor's tokens (docs/design/EDITOR.md "Tokens"; EDITOR-ARCHITECTURE.md §4.13): today's values, as the boards and
+   legacy.css draw them, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
+   Owned by WP0 until wave 1 (then WP6). Defining a token changes nothing on screen; using one is each package's change.
+   EDITOR.md's proposed accessible inks (ink-off #9a9ea4, ink-value #8a8e93, red text #ff5a5f) are noted beside the
+   values in use: switching to them is a visible change for the package that makes it. */
+:root{
+  /* type: the boards' Inter (assets/inter-*.woff2, legacy.css). Every board, the name sheet and the undo line read
+     var(--ed-font), so the move to the shell's Switzer (§4.13) is this one line (Switzer,system-ui,sans-serif) plus
+     @import url(/ui/fonts.css) at the top of editor.css; then legacy.css's Inter @font-face lines and assets/inter-* go. */
+  --ed-font:Inter,system-ui,sans-serif;
+  /* the plate */
+  --ed-plate:#232525;
+  --ed-plate-image:url(/lab/editor/assets/plate.webp);
+  --ed-plate-shadow:0 -10px 24px rgba(0,0,0,0.7);
+  --ed-bg:#000;
+  /* inks */
+  --ed-ink:#eceff4;            /* text over the photo and in headers */
+  --ed-ink-2:#a6b0bc;          /* secondary text in headers */
+  --ed-ink-on:#f2efe8;         /* active markings, numbers */
+  --ed-ink-off:#7d8187;        /* inactive markings (EDITOR.md proposes #9a9ea4) */
+  --ed-ink-value:#6a6e73;      /* values under markings, the window's centre mark (EDITOR.md proposes #8a8e93) */
+  --ed-ink-key:#dedbd4;        /* a key's label */
+  --ed-ink-muted:#80848a;      /* engraved captions */
+  /* Fuji red */
+  --ed-red:#e8202a;
+  --ed-red-text:#e8202a;       /* red text on the plate (EDITOR.md proposes #ff5a5f) */
+  --ed-red-glow:0 0 8px rgba(232,32,42,0.55);
+  --ed-overlay:rgba(232,32,42,0.5);
+  /* the primary key in the header */
+  --ed-primary:#2468d8;
+  --ed-link:#6aa2ff;
+  --ed-link-hover:#9cc0ff;
+  /* materials (as legacy.css .glass, .key, .eng, the value window) */
+  --ed-glass-fill:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.06));
+  --ed-glass-blur:blur(18px) saturate(1.8);
+  --ed-glass-rim:1px solid rgba(255,255,255,0.22);
+  --ed-glass-shadow:inset 0 1px 0 rgba(255,255,255,0.38),inset 0 -1px 1px rgba(255,255,255,0.06),0 14px 34px rgba(0,0,0,0.55);
+  --ed-glass-drafting:rgba(34,36,38,0.92);
+  --ed-key-fill:linear-gradient(180deg,#2c2e2f,#1b1c1d);
+  --ed-key-shadow:inset 0 1px 0 rgba(255,255,255,0.12),inset 0 -1px 0 rgba(0,0,0,0.5),0 0 0 1px #0b0c0c,0 2px 4px rgba(0,0,0,0.7);
+  --ed-key-radius:12px;
+  --ed-engrave:0 -1px 0 rgba(0,0,0,0.85),0 1px 0 rgba(255,255,255,0.06);
+  --ed-window-fill:linear-gradient(180deg,rgba(8,9,10,0.55),rgba(8,9,10,0.32));
+  --ed-window-shadow:inset 0 0 0 1px rgba(255,255,255,0.10),inset 0 2px 6px rgba(0,0,0,0.55);
+  --ed-focus:2px solid rgba(232,32,42,0.9);
+  /* motion */
+  --ed-ease-plate:cubic-bezier(0.2,0.85,0.2,1);
+  --ed-d-plate:320ms;          /* the photo's room and the plate gliding to a board's place */
+  --ed-d-rise:300ms;           /* a board's panel rising in */
+  --ed-d-press:90ms;           /* a key giving under the finger */
+  --ed-d-fade:180ms;           /* zoom's sharper layers fading in */
+  --ed-hit:-6px 0;             /* a small key's room for a finger (.hit) */
+  /* the reference frame (boot.js fits it to the screen) */
+  --ed-frame-w:412px;
+  --ed-frame-h:915px;
+}

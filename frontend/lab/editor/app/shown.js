@@ -5,7 +5,7 @@
 // is named at once, with "Opening…", and its camera JPEG is decoded before it is shown, so the photo before is
 // never seen under the new name (session.js `open`).
 import { current, geo, kindLine, ready, stem, uncropped } from './session.js';
-import { frame, isNone } from '../../engine/crop.js';
+import { frame, isNone } from '/lab/engine/crop.js';
 import { jpegUrl } from './store.js';
 
 /** Whether this is the app, not a screen of the design on its own. */
@@ -35,7 +35,7 @@ export async function preview(id) {
 
 /** The picture's size as an export makes it before its long edge is set (engine/warp.js `geometry`: the crop's frame
  * in whole editing-copy pixels, a third of the sensor's), for the crop `g` (the photo's own when not given): Crop and
- * Export both say this one. Null until the photo's size is known. @param {import('../../engine/crop.js').Crop | null} [g] */
+ * Export both say this one. Null until the photo's size is known. @param {import('/lab/engine/crop.js').Crop | null} [g] */
 export function outSize(g = geo()) {
   if (!ready) return null;
   const [w, h] = uncropped();

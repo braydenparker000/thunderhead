@@ -6,7 +6,7 @@
 // with its row (Mask, Light, Color, Effects); the engine lays the mask over the picture in red. Without a photo it
 // shows none in the app (app/shown.js) and plays a sample on a screen of the design on its own. Not built yet, so
 // not offered with a photo: detection (Subject, Sky …), and Noise for a mask.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import * as mk from '../app/masks.js';
 import * as zoom from '../app/zoom.js';   // two fingers zoom and move the photo; one is the mask's
@@ -178,3 +178,87 @@ export default class Component extends DCLogic {
     this.setState({ masks: S.masks.map((q, i) => (i === S.sel ? { ...q, dots } : q)) });
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="MaskPlate">): dc.js `register`.
+register('MaskPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
+    <button aria-label="Back to Photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fileName}}</span>
+      <span style="font-size: 11px; color: #a6b0bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{shotLine}}</span>
+    </div>
+    <div style="display: flex; align-items: center">
+      <button aria-label="Show histogram" aria-pressed="false" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a6b0bc" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20V14l3-5 3 6 3-9 3 7 2-3 2 4v6"/></svg></button>
+      <button aria-label="Undo" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button class="hit" style="--hit: -6px 0; height: 32px; padding: 0 13px; margin-left: 4px; border-radius: 16px; background: #2468d8; color: #fff; font-size: 13px; font-weight: 600">Export</button>
+    </div>
+  </header>
+
+  <div style="position: absolute; top: 52px; left: 0; width: 412px; height: calc(613px - var(--cut)); overflow: hidden">
+    <sc-if value="{{real}}"><div data-keep="photo" data-zoom="tool" data-masks style="position: absolute; inset: 0; overflow: hidden; touch-action: none"></div></sc-if>
+    <div data-zoom-with on-pointerdown="{{pDown}}" on-pointermove="{{pMove}}" on-pointerup="{{pUp}}" on-pointercancel="{{pUp}}" aria-label="{{photoAria}}"
+         style="position: absolute; left: {{pL}}px; top: {{pT}}px; width: {{pW}}px; height: {{pH}}px; touch-action: {{photoTouch}}; cursor: {{photoCursor}}; transform: {{zoomT}}; transform-origin: 0 0">
+      <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The photo being masked" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block"></sc-if>
+      <div aria-hidden="true" style="position: absolute; inset: 0; background: {{overlay}}; -webkit-mask-image: {{lumMask}}; mask-image: {{lumMask}}; mask-size: 100% 100%; mask-mode: luminance; opacity: {{overlayO}}; transition: opacity 260ms ease"></div>
+      <sc-for list="{{dots}}" as="d" hint-placeholder-count="0">
+        <span aria-hidden="true" style="position: absolute; left: {{d.x}}px; top: {{d.y}}px; width: {{d.s}}px; height: {{d.s}}px; margin: {{d.m}}px 0 0 {{d.m}}px; border-radius: 50%; background: radial-gradient(circle, rgba(232,32,42,0.55) 0, rgba(232,32,42,0.55) 45%, rgba(232,32,42,0) 70%); opacity: {{overlayO}}"></span>
+      </sc-for>
+      <sc-if value="{{guides}}" hint-placeholder-val="{{false}}">
+        <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+          <sc-for list="{{guideLines}}" as="g" hint-placeholder-count="3">
+            <span style="position: absolute; left: {{g.x}}px; top: {{g.y}}px; width: {{g.w}}px; margin-left: {{g.ml}}px; height: 0; border-top: {{g.t}}px {{g.style}} rgba(255,255,255,0.9); box-shadow: 0 1px 0 rgba(0,0,0,0.35); transform: rotate({{g.rot}}deg)"></span>
+          </sc-for>
+          <sc-if value="{{isRadial}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: {{rad.l}}; top: {{rad.t}}; width: {{rad.w}}; height: {{rad.h}}; box-sizing: border-box; border-radius: 50%; border: {{rad.b}}px solid rgba(255,255,255,0.9); box-shadow: 0 0 0 1px rgba(0,0,0,0.3); transform: rotate({{rad.rot}}deg)"></span></sc-if>
+        </div>
+      </sc-if>
+      <sc-if value="{{detecting}}" hint-placeholder-val="{{false}}">
+        <div class="scan" aria-hidden="true" style="position: absolute; inset: 0; background: linear-gradient(100deg, rgba(232,32,42,0) 30%, rgba(232,32,42,0.45) 50%, rgba(232,32,42,0) 70%) 0 0 / 250% 100%"></div>
+      </sc-if>
+    </div>
+    <sc-if value="{{hasNote}}" hint-placeholder-val="{{false}}">
+      <span role="status" class="glass" style="position: absolute; left: 50%; top: {{noteT}}px; transform: translateX(-50%); padding: 7px 14px; border-radius: 16px; font-size: 12px; white-space: nowrap; pointer-events: none">{{note}}</span>
+    </sc-if>
+
+    <sc-if value="{{adding}}" hint-placeholder-val="{{false}}">
+      <div class="glass" role="dialog" aria-label="Add a mask" style="position: absolute; left: 12px; right: 12px; bottom: 10px; padding: 12px; box-sizing: border-box; border-radius: 20px; z-index: 2">
+        <sc-for list="{{addGroups}}" as="grp" hint-placeholder-count="3">
+          <div style="font-size: 9px; font-weight: 600; letter-spacing: 0.16em; color: #a6b0bc; margin: 2px 4px 6px">{{grp.title}}</div>
+          <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px">
+            <sc-for list="{{grp.items}}" as="it" hint-placeholder-count="5">
+              <button on-click="{{it.pick}}" style="height: 58px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 10.5px; background: rgba(255,255,255,0.06)">
+                <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 7px; background: {{it.thumb}}; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.3)"></span>{{it.name}}
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc(669px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <button class="key hit" on-click="{{openAdd}}" aria-expanded="{{adding}}" aria-label="Add mask" style="--hit: -6px 0 -10px; position: absolute; z-index: 1; left: 12px; top: 6px; height: 28px; padding: 0 10px 0 6px; border-radius: 9px; display: flex; align-items: center; gap: 6px; font-size: 9.5px; font-weight: 600; letter-spacing: 0.14em; color: #dedbd4">
+      <span aria-hidden="true" style="width: 16px; height: 16px; border-radius: 5px; display: flex; align-items: center; justify-content: center; background: #e8202a; color: #fff; font-size: 13px; line-height: 1; letter-spacing: 0">+</span>ADD
+    </button>
+    <div class="hscroll" role="listbox" aria-label="Masks" style="position: absolute; left: 80px; right: 62px; top: 3px; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 2px; box-sizing: border-box">
+      <sc-for list="{{list}}" as="m" hint-placeholder-count="2">
+        <button role="option" aria-selected="{{m.on}}" on-click="{{m.pick}}" style="flex: none; height: 28px; padding: 0 9px 0 5px; border-radius: 9px; display: flex; align-items: center; gap: 6px; background: {{m.bg}}; box-shadow: {{m.ring}}">
+          <span aria-hidden="true" style="flex: none; width: 18px; height: 18px; border-radius: 5px; background: {{m.thumb}}; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25)"></span>
+          <span style="font-size: 11px; font-weight: {{m.weight}}; color: {{m.ink}}; white-space: nowrap">{{m.name}}</span>
+          <span style="font-size: 9.5px; color: {{m.countInk}}; font-variant-numeric: tabular-nums">{{m.count}}</span>
+        </button>
+      </sc-for>
+    </div>
+    <button class="key hit" on-click="{{toggleOverlay}}" aria-pressed="{{overlayOn}}" aria-label="Overlay" style="--hit: -6px -1px -10px; position: absolute; z-index: 1; right: 12px; top: 6px; width: 42px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; gap: 5px">
+      <span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 50%; background: {{overlayDot}}; box-shadow: {{overlayGlow}}"></span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#dedbd4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+    </button>
+    <div style="position: absolute; left: 0; top: 40px">
+      <dc-import name="DialPlate" label="{{dialLabel}}" unit="{{unit}}" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" onhold="{{dialHold}}" left="{{dialLeft}}" hint-size="412px,144px"></dc-import>
+    </div>
+    <div style="position: absolute; left: 10px; top: 188px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+</div>
+`);

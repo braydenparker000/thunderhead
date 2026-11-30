@@ -8,8 +8,8 @@
 // own reads (the Export board's estimate: eta.js). Never a photo, its name or its settings: only times, sizes and fixed words.
 import { begin, log, start, allow } from '/th/report/journal.js';
 import { prefOn } from '/th/pref.js';
-import { allMaking, onMaking } from '../../engine/work.js';
-import { jobOf } from '../../engine/gentle.js';
+import { allMaking, onMaking } from '/lab/engine/work.js';
+import { jobOf } from '/lab/engine/gentle.js';
 
 const KEY = 'th.editor.timings', MOST = 120;
 start(); void allow(prefOn('privacy.editor_timings', true));

@@ -61,7 +61,8 @@ export function sharpness(im) {
   return { lapVar: n ? s2 / n - (s / n) ** 2 : 0, fine: g2 ? g1 / g2 : 0 };
 }
 
-/** Seams at a fixed period: the mean absolute luminance step across each column (row) boundary, folded by
+/** Seams at a fixed period: the absolute luminance step across each column (row) boundary (the mean of its smaller 80 % along
+ * the boundary), folded by
  * (origin + x) mod `period` (the sensor's own phase when `ox`, `oy` say where the crop sits), and how far the strongest
  * phase stands above the median phase (0: no seam; 0.3: steps there are 30 % larger than elsewhere). Columns and rows
  * apart; the larger is the score. @param {Img} im @param {number} period @param {number} [ox] @param {number} [oy] */
@@ -75,9 +76,12 @@ export function seams(im, period, ox = 0, oy = 0) {
     if (v[0] > v[best]) best = 0;
     return { score: v[best] / med - 1, phase: best };
   };
-  const gx = new Float64Array(w), gy = new Float64Array(h);
-  for (let y = 0; y < h; y++) for (let x = 1; x < w; x++) gx[x] += Math.abs(L[y * w + x] - L[y * w + x - 1]) / h;
-  for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) gy[y] += Math.abs(L[y * w + x] - L[(y - 1) * w + x]) / w;
+  // each boundary's step as a trimmed mean over the line it runs along: a tile's seam runs the whole length, an edge of the
+  // picture's own rarely does (a plain mean would be led by a few strong edges that happen to fall on the period)
+  const med = (/** @type {Float32Array} */ a) => { a.sort(); const n = Math.max(1, Math.floor(a.length * 0.8)); let t = 0; for (let i = 0; i < n; i++) t += a[i]; return t / n; };   // the mean of the smaller 80 %
+  const gx = new Float64Array(w), gy = new Float64Array(h), col = new Float32Array(h), row = new Float32Array(w);
+  for (let x = 1; x < w; x++) { for (let y = 0; y < h; y++) col[y] = Math.abs(L[y * w + x] - L[y * w + x - 1]); gx[x] = med(col); }
+  for (let y = 1; y < h; y++) { for (let x = 0; x < w; x++) row[x] = Math.abs(L[y * w + x] - L[(y - 1) * w + x]); gy[y] = med(row); }
   const cx = fold(gx, ox), cy = fold(gy, oy);
   return { score: Math.max(cx.score, cy.score), cols: cx, rows: cy };
 }
@@ -139,4 +143,45 @@ export function amplified(a, b, gain = 8) {
   const d = new Uint8ClampedArray(a.data.length);
   for (let i = 0; i < d.length; i += 4) { for (let c = 0; c < 3; c++) d[i + c] = Math.abs(a.data[i + c] - b.data[i + c]) * gain; d[i + 3] = 255; }
   return { data: d, width: a.width, height: a.height };
+}
+
+/** Places worth looking at 100 %: the `n - 2` windows of most local detail (variance of a Laplacian over windows of about
+ * 768 sensor pixels, none overlapping another), then the centre and a corner. From the fitted view's pixels.
+ * @param {Uint8Array | Uint8ClampedArray} rgba @param {number} w @param {number} h @param {number} sensorW @param {number} n */
+export function choosePoints(rgba, w, h, sensorW, n = 6) {
+  const k = Math.max(8, Math.round((768 * w) / sensorW)), L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = 0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2];
+  const cands = [];
+  for (let y = k; y + k < h - k; y += Math.max(2, k >> 2)) for (let x = k; x + k < w - k; x += Math.max(2, k >> 2)) {
+    let s = 0, s2 = 0, m = 0;
+    for (let j = y; j < y + k; j++) for (let i = x; i < x + k; i++) { const q = j * w + i, d = 4 * L[q] - L[q - 1] - L[q + 1] - L[q - w] - L[q + w]; s += d; s2 += d * d; m++; }
+    cands.push({ u: (x + k / 2) / w, v: (y + k / 2) / h, score: s2 / m - (s / m) ** 2 });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const out = /** @type {{ u: number, v: number, why: string }[]} */ ([]), far = (/** @type {{ u: number, v: number }} */ p) => out.every((q) => Math.abs(q.u - p.u) * w > 1.6 * k || Math.abs(q.v - p.v) * h > 1.6 * k);
+  for (const c of cands) { if (out.length >= n - 2) break; if (far(c)) out.push({ u: +c.u.toFixed(4), v: +c.v.toFixed(4), why: 'detail' }); }
+  out.push({ u: 0.5, v: 0.5, why: 'centre' }, { u: 0.12, v: 0.12, why: 'corner' });
+  return out;
+}
+
+/** Whether the 100 % view agrees with the fitted picture where it lies (low frequencies only): the view (sensor
+ * rectangle X, Y of `im`) averaged over cells of `k` sensor pixels, against the fitted picture's pixels there (`fit`
+ * shows the sensor's `sensorW` pixels across its width). The mean and the 99th percentile of the absolute difference,
+ * in levels of 255, over the cells wholly inside both. A full-size view that reads the tone mask or another plane from
+ * the wrong place shows a ghost of elsewhere in the photo: large here, though sharpness and seams look fine.
+ * @param {Img} im @param {number} X @param {number} Y @param {Img} fit @param {number} sensorW */
+export function agreesWithFitted(im, X, Y, fit, sensorW) {
+  const s = fit.width / sensorW, k = 1 / s, diffs = [];
+  for (let fy = Math.ceil(Y * s); (fy + 1) * k <= Y + im.height; fy++) for (let fx = Math.ceil(X * s); (fx + 1) * k <= X + im.width; fx++) {
+    if (fy >= fit.height || fx >= fit.width) continue;
+    const x0 = Math.round(fx * k - X), y0 = Math.round(fy * k - Y), x1 = Math.min(im.width, Math.round((fx + 1) * k - X)), y1 = Math.min(im.height, Math.round((fy + 1) * k - Y));
+    if (x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0) continue;
+    for (let c = 0; c < 3; c++) {
+      let sum = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += im.data[(y * im.width + x) * 4 + c];
+      diffs.push(Math.abs(sum / ((x1 - x0) * (y1 - y0)) - fit.data[(fy * fit.width + fx) * 4 + c]));
+    }
+  }
+  if (!diffs.length) return { mean: 0, p99: 0, cells: 0 };
+  diffs.sort((a, b) => a - b);
+  return { mean: +(diffs.reduce((a, b) => a + b, 0) / diffs.length).toFixed(2), p99: +diffs[Math.floor(diffs.length * 0.99)].toFixed(2), cells: diffs.length / 3 };
 }

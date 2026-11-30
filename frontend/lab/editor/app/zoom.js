@@ -216,7 +216,7 @@ function settle(ms) {
     if ((g && !tool()) || gliding() || flying() || dialing() || photo.busy()) { settle(ms); return; }   // fingers still move the photo, it glides, the dial turns or an edit's frame is drawn: once it rests
     photo.events.dispatchEvent(new Event('change'));
     const mine = job, began = performance.now(), sharp = z / full() >= THIRD && !!photo.whole();   // (the badge's dot beats while they are made: zoom-note.js)
-    detail(mine).catch((e) => console.error('zoom detail', e)).then(() => { if (mine !== job) return; if (sharp) { photo.took.detail = (performance.now() - began) / 1000; note('detail', photo.took.detail * 1000, { stage: stage() }); photo.events.dispatchEvent(new Event('change')); } });
+    detail(mine).catch((e) => console.error('zoom detail', e)).then(() => { if (mine !== job) return; if (sharp) { photo.took.detail = (performance.now() - began) / 1000; note('detail', photo.took.detail * 1000, { stage: stage(), ...(level('detail') ? { level: level('detail') } : {}) });   /* (level: after a reset, drawn in pieces) */ photo.events.dispatchEvent(new Event('change')); } });
   }, ms);
 }
 const ensure = () => (making ||= (async () => {

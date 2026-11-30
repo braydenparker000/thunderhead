@@ -10,7 +10,7 @@
 // starts (0, the middle, unless given; a `left` dial has none unless given): turning past it, or into either end of the
 // range, gives a small tick under the finger (app/haptic.js). How the page kept up while it was turned is noted with
 // the timings (app/moved.js: frames drawn, the longest gap, and how far the photo was zoomed in).
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import { tick } from '../app/haptic.js';
 import { moved } from '../app/moved.js';
 import { dial, info } from '../app/zoom.js';
@@ -87,3 +87,29 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="DialPlate">): dc.js `register`.
+register('DialPlate', `
+<div style="width: 412px; height: {{tall}}px; position: relative; color: #eceff4; font-family: var(--ed-font); user-select: none">
+
+  <div role="status" aria-label="{{label}} {{valueText}} {{unit}}" style="position: absolute; left: 20px; top: 2px; width: 372px; height: 40px; contain: layout; border-radius: 10px; background: linear-gradient(180deg, rgba(8,9,10,0.55), rgba(8,9,10,0.32)); -webkit-backdrop-filter: blur(5px) saturate(1.3); backdrop-filter: blur(5px) saturate(1.3); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.06), inset 0 0 0 1px rgba(255,255,255,0.10), inset 0 2px 6px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.5)">
+    <span style="position: absolute; left: 12px; top: 5px; font-size: 8.5px; font-weight: 600; letter-spacing: 0.16em; color: #7d8187">{{labelUp}}</span>
+    <div aria-hidden="true" style="position: absolute; inset: 0">
+      <span style="position: absolute; left: {{trackL}}px; width: {{trackW}}px; top: 27px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: rgba(255,255,255,0.13); box-shadow: inset 0 1px 1px rgba(0,0,0,0.5)"></span>
+      <span style="position: absolute; left: {{midX}}px; top: 27px; width: 1.5px; height: 10px; margin: -5px 0 0 -0.75px; background: #6a6e73"></span>
+      <span style="position: absolute; left: {{fillL}}px; width: {{fillW}}px; top: 27px; height: 3px; margin-top: -1.5px; border-radius: 2px; background: #e8202a; box-shadow: 0 0 8px rgba(232,32,42,0.55)"></span>
+    </div>
+    <span style="position: absolute; left: {{numX}}px; top: 27px; transform: translate(-50%, -50%); height: 20px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; background: #0b0c0d; box-shadow: 0 0 0 1.5px #e8202a, 0 2px 6px rgba(0,0,0,0.8); color: #f2efe8; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap">{{valueText}}</span>
+    <span aria-hidden="true" style="position: absolute; inset: 0; border-radius: 10px; pointer-events: none; background: linear-gradient(170deg, rgba(255,255,255,0.16) 0, rgba(255,255,255,0.05) 34%, rgba(255,255,255,0) 52%), radial-gradient(120% 60% at 50% 0, rgba(255,255,255,0.08), rgba(255,255,255,0) 70%)"></span>
+    <sc-if value="{{hasAuto}}" hint-placeholder-val="{{false}}">
+      <button class="key hit" on-click="{{pressAuto}}" aria-label="{{auto}}" style="--hit: -9px 0; position: absolute; right: 6px; top: 7px; height: 26px; padding: 0 9px; border-radius: 8px; display: flex; align-items: center; gap: 5px; font-size: 9px; font-weight: 600; letter-spacing: 0.14em; color: #dedbd4"><span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 50%; background: #e8202a; box-shadow: 0 0 6px rgba(232,32,42,0.7)"></span>{{auto}}</button>
+    </sc-if>
+  </div>
+
+  <sc-if value="{{wheel}}"><div aria-hidden="true" style="position: absolute; left: 0; top: 44px; width: 412px; height: 98px; overflow: hidden; contain: strict"><div class="wheelp" style="width: 412px; height: 1800px; transform: translateY({{offset}}px)"></div></div></sc-if>
+  <div role="slider" aria-label="{{label}}" aria-valuemin="-5" aria-valuemax="5" aria-valuenow="{{valueNow}}" aria-valuetext="{{valueText}} {{unit}}" tabindex="0"
+       on-pointerdown="{{down}}" on-pointermove="{{move}}" on-pointerup="{{up}}" on-pointercancel="{{up}}" on-keydown="{{key}}"
+       style="position: absolute; left: 0; top: {{hitT}}px; width: {{hitW}}px; height: {{hitH}}px; touch-action: none; cursor: ew-resize; outline: none"></div>
+  <sc-if value="{{wheel}}"><span aria-hidden="true" style="position: absolute; left: 50%; top: 50px; margin-left: -4px; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 6px solid #e8202a"></span></sc-if>
+</div>
+`);

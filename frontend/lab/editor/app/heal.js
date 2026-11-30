@@ -2,10 +2,10 @@
 // The open photo's retouching (engine/heal.js): spots, each replaced by another place in the photo. They are part
 // of the edit (session.js keeps them and hands them to the engine with the geometry), so every change here is a
 // step of the history.
-import { MOST } from '../../engine/heal.js';
+import { MOST } from '/lab/engine/heal.js';
 import { changed, cur, draw, eng, save } from './session.js';
 
-/** @typedef {import('../../engine/heal.js').Spot} Spot */
+/** @typedef {import('/lab/engine/heal.js').Spot} Spot */
 export const list = () => /** @type {Spot[]} */ (cur?.spots || []);
 const done = (/** @type {string} */ key, /** @type {string} */ name, val = '') => { changed(); draw(); save(key, name, val); };
 

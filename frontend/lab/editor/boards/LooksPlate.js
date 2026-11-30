@@ -6,7 +6,7 @@
 // Profile face. First on the Presets face is the Weekly Fuji recipes card (app/recipes.js): a tap opens the recipes,
 // grouped by the sensor each was made for; a tap on one puts its profile and settings on. A pack of looks brought in as
 // one `.zip` is a card too, on the face its looks belong to: a tap opens it, and its looks are walked by the groups they name. In the app with no photo open it shows none (app/shown.js); a screen of the design on its own plays a few samples.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import * as store from '../app/store.js';
 import { dropStart, forWhat, keepStart, startFor } from '../app/starts.js';
@@ -127,3 +127,36 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="LooksPlate">): dc.js `register`.
+register('LooksPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
+    <button aria-label="Back to Photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fileName}}</span>
+      <span style="font-size: 11px; color: #a6b0bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{shotLine}}</span>
+    </div>
+    <div style="display: flex; align-items: center">
+      <button aria-label="Show histogram" aria-pressed="false" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a6b0bc" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20V14l3-5 3 6 3-9 3 7 2-3 2 4v6"/></svg></button>
+      <button aria-label="Undo" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button class="hit" style="--hit: -6px 0; height: 32px; padding: 0 13px; margin-left: 4px; border-radius: 16px; background: #2468d8; color: #fff; font-size: 13px; font-weight: 600">Export</button>
+    </div>
+  </header>
+
+  <div style="position: absolute; top: 52px; left: 0; right: 0; height: calc(649px - var(--cut))">
+    <sc-if value="{{real}}"><div data-keep="photo" data-zoom="low" style="position: absolute; inset: 0; overflow: hidden; touch-action: none"></div></sc-if>
+    <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The photo with the look" style="position: absolute; left: 20px; right: 20px; top: 50%; width: 372px; transform: translateY(-50%); filter: {{lookFilter}}; transition: filter 260ms ease"></sc-if>
+    <sc-if value="{{hasStatus}}"><span role="status" style="position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 500; padding: 4px 9px; border-radius: 11px; background: rgba(0,0,0,0.6)">{{status}}</span></sc-if>
+  </div>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc(705px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <sc-if value="{{strong}}" hint-placeholder-val="{{false}}"><div style="position: absolute; left: 0; top: 4px"><dc-import name="DialPlate" slim="{{strong}}" left="{{strong}}" label="{{dialLabel}}" unit="%" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" hint-size="412px,44px"></dc-import></div></sc-if>
+    <sc-if value="{{plain}}"><span role="status" style="position: absolute; left: 20px; right: 20px; top: 6px; height: 40px; display: flex; align-items: center; font-size: 11.5px; line-height: 1.35; color: #8d9197">{{hint}}</span></sc-if>
+    <div style="position: absolute; left: 0; top: 52px"><dc-import name="Strip" tiles="{{tiles}}" label="{{stripLabel}}" empty="{{noTiles}}" onnear="{{near}}" hint-size="412px,92px"></dc-import></div>
+    <div style="position: absolute; left: 10px; top: 152px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+</div>
+`);

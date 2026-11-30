@@ -5,7 +5,7 @@
 // changes which layer shows. `?open=<photo id>` opens a photo; with none, the Library's photos to pick from.
 import { init, jpegUrl, photos, urlNow } from '../app/store.js';
 import * as photo from '../app/session.js';
-import { isolate } from '../../engine/isolate.js';
+import { isolate } from '/lab/engine/isolate.js';
 import { S, changed, method } from './state.js';
 import { TILE, letters } from './tiles.js';
 import { pump, ready, show } from './render.js';

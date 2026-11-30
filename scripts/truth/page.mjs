@@ -30,19 +30,25 @@ export async function launch() {
 
 /** The editor with `raf` open on the Edit board, the photo's full-size pixels on the GPU and the page quiet.
  * @param {import('playwright').Browser} browser @param {string} base @param {string} raf
- * @param {{ dpr?: number, neural?: boolean, tiles?: number, log?: (s: string) => void }} [o] */
+ * @param {{ dpr?: number, neural?: boolean, tiles?: number, gentle?: number, log?: (s: string) => void }} [o] `gentle`: as after that many GPU resets
+ *   blamed on making the full detail and Starfish (engine/gentle.js), so the 100 % view is drawn in smaller pieces, as on a phone that reset */
 export async function openRaf(browser, base, raf, o = {}) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: o.dpr || 2, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') o.log?.(`[page ${m.type()}] ${m.text().slice(0, 300)}`); });
   const neural = o.neural !== false;
-  await page.addInitScript((n) => { try { if (!n) localStorage.setItem('th.s.photos.neural', 'false'); else localStorage.removeItem('th.s.photos.neural'); } catch {} }, neural);
+  await page.addInitScript(([n, g]) => {
+    try {
+      if (!n) localStorage.setItem('th.s.photos.neural', 'false'); else localStorage.removeItem('th.s.photos.neural');
+      if (g) localStorage.setItem('th.editor.gentle.3', JSON.stringify({ last: 0, jobs: { detail: { level: g, ok: 0 }, starfish: { level: g, ok: 0 } } }));
+    } catch {}
+  }, [neural, o.gentle || 0]);
   const bytes = readFileSync(raf);
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: bytes, headers: { 'content-type': 'application/octet-stream' } }));
   const t0 = Date.now();
-  await page.goto(`${base}/lab/editor/?readback${o.tiles ? `&tiles=${o.tiles}` : ''}`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback${o.tiles ? `&tiles=${o.tiles}` : ''}`, { waitUntil: 'load', timeout: 300_000 });
+  await page.waitForSelector('#stage header', { timeout: 300_000 });
   await page.evaluate(async () => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer();
     const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
@@ -139,7 +145,7 @@ export async function drag(page, dx, dy) {
 
 /** The sensor rectangle X, Y, w × h made by the export's path (engine/export.js: a deep view, 32-bit floats, exact colour
  * maths, no dither; `best` by Starfish) with a 12-pixel margin as the export has, read as 16-bit sRGB numbers and given
- * back rounded to 8 bits as a PNG, with the rectangle it holds. @param {import('playwright').Page} page
+ * back rounded to 8 bits as a PNG, with the rectangle it holds; null on a build whose deep views have no `halves()`. @param {import('playwright').Page} page
  * @param {number} X @param {number} Y @param {number} w @param {number} h @param {boolean} [best] */
 export const exportRegion = (page, X, Y, w, h, best = false) => page.evaluate(async ({ X, Y, w, h, best }) => {
   const p = await import('/lab/editor/app/session.js'), E = 12, big = /** @type {any} */ (p.whole());
@@ -147,6 +153,7 @@ export const exportRegion = (page, X, Y, w, h, best = false) => page.evaluate(as
   await p.alone(async () => {
     await p.settle();
     const v = await big.view(w + 2 * E, h + 2 * E, null, false, true, best);
+    if (typeof v.halves !== 'function') { v.dispose(); return; }   // (a build before 16-bit sRGB exports, 3e911de6's parent: its deep views read otherwise; not measured)
     try {
       const at = await v.region(X - E, Y - E, w + 2 * E, h + 2 * E, {}), half = await v.halves(), d = new Uint8ClampedArray(w * h * 4);
       for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = ((Y - at.Y + r) * at.cw + X - at.X + c) * 4, o = (r * w + c) * 4; for (let k = 0; k < 3; k++) d[o + k] = Math.round(half[i + k] / 257); d[o + 3] = 255; }

@@ -6,7 +6,7 @@
 // grows for them and the photo's room gives way. The dial turns the chosen one, runs on when flicked, and two taps on it put the value
 // back where it starts. With a photo open (app/session.js) every value is the photo's; in the app with none open (or
 // another opening) it shows none (app/shown.js); only a screen of the design on its own plays a sample.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import '../app/zoom.js';   // the photo's own layer, zoomed with two fingers
 import { tile } from '../app/tiles.js';
@@ -103,3 +103,67 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="EditPlate">): dc.js `register`.
+register('EditPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
+    <button aria-label="Back to Photos" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{fileName}}</span>
+      <span style="font-size: 11px; color: #a6b0bc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{shotLine}}</span>
+    </div>
+    <div style="display: flex; align-items: center">
+      <button aria-label="Show histogram" aria-pressed="false" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a6b0bc" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M4 20V14l3-5 3 6 3-9 3 7 2-3 2 4v6"/></svg></button>
+      <button aria-label="Undo" style="width: 40px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button class="hit" style="--hit: -6px 0; height: 32px; padding: 0 13px; margin-left: 4px; border-radius: 16px; background: #2468d8; color: #fff; font-size: 13px; font-weight: 600">Export</button>
+    </div>
+  </header>
+
+  <div data-room style="position: absolute; top: 52px; left: 0; right: 0; height: calc({{photoH}}px - var(--cut)); transition: height 320ms cubic-bezier(0.2, 0.85, 0.2, 1)">
+    <sc-if value="{{real}}"><div data-keep="photo" data-zoom="low" style="position: absolute; inset: 0; overflow: hidden; touch-action: none"></div></sc-if>
+    <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The photo being edited" style="position: absolute; left: 20px; top: 50%; width: 372px; transform: translateY(-50%)"></sc-if>
+    <sc-if value="{{hasStatus}}"><span role="status" style="position: absolute; top: 10px; left: 10px; font-size: 11px; font-weight: 500; padding: 4px 9px; border-radius: 11px; background: rgba(0,0,0,0.6)">{{status}}</span></sc-if>
+  </div>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc({{plateTop}}px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7); transition: top 320ms cubic-bezier(0.2, 0.85, 0.2, 1)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <sc-if value="{{isDial}}"><div style="position: absolute; left: 0; top: 4px">
+      <dc-import name="DialPlate" label="{{dialLabel}}" unit="{{unit}}" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" auto="{{auto}}" onauto="{{pressAuto}}" left="{{dialLeft}}" start="{{dialStart}}" hint-size="412px,144px"></dc-import>
+    </div></sc-if>
+    <sc-if value="{{isTiles}}" hint-placeholder-val="{{false}}">
+      <div style="position: absolute; left: 0; top: 4px"><dc-import name="DialPlate" slim="{{isTiles}}" left="{{isTiles}}" label="{{dialLabel}}" unit="{{unit}}" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" hint-size="412px,44px"></dc-import></div>
+      <div style="position: absolute; left: 0; top: 52px"><dc-import name="Strip" tiles="{{tiles}}" label="Profiles" empty="{{noTiles}}" hint-size="412px,92px"></dc-import></div>
+    </sc-if>
+    <sc-if value="{{isWheel}}" hint-placeholder-val="{{false}}"><div style="position: absolute; left: 0; top: 6px">
+      <dc-import name="GradeWheel" zone="{{zone}}" onzone="{{pickZone}}" hint-size="412px,196px"></dc-import>
+    </div></sc-if>
+    <sc-if value="{{isCurve}}" hint-placeholder-val="{{false}}">
+      <div style="position: absolute; left: 14px; top: 10px; width: 264px; height: 264px"><div style="transform: scale(0.88); transform-origin: 0 0">
+        <dc-import name="CurveOverlay" channel="{{chan}}" hint-size="300px,300px"></dc-import>
+      </div></div>
+      <div style="position: absolute; left: 290px; top: 10px; width: 108px; height: 264px; display: flex; flex-direction: column; gap: 8px">
+        <div role="status" style="height: 64px; border-radius: 10px; padding: 9px 12px; box-sizing: border-box; background: linear-gradient(180deg, rgba(8,9,10,0.55), rgba(8,9,10,0.32)); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.10), inset 0 2px 6px rgba(0,0,0,0.55); display: flex; flex-direction: column; justify-content: space-between">
+          <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 8.5px; font-weight: 600; letter-spacing: 0.16em; color: #7d8187">IN</span><span style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: #c9ccd1">{{curveIn}}</span></span>
+          <span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 8.5px; font-weight: 600; letter-spacing: 0.16em; color: #7d8187">OUT</span><span style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: #f2efe8">{{curveOut}}</span></span>
+        </div>
+        <button class="key" aria-label="Lift the point" on-pointerdown="{{nudgeUp}}" on-click="{{nudgeUpTap}}" on-pointerup="{{nudgeStop}}" on-pointercancel="{{nudgeStop}}" on-pointerleave="{{nudgeStop}}" style="flex: 1; border-radius: 12px; font-size: 18px; color: #dedbd4; touch-action: none">▲</button>
+        <button class="key" aria-label="Lower the point" on-pointerdown="{{nudgeDown}}" on-click="{{nudgeDownTap}}" on-pointerup="{{nudgeStop}}" on-pointercancel="{{nudgeStop}}" on-pointerleave="{{nudgeStop}}" style="flex: 1; border-radius: 12px; font-size: 18px; color: #dedbd4; touch-action: none">▼</button>
+        <button class="key" aria-label="Remove the point" on-click="{{removePoint}}" style="height: 40px; border-radius: 12px; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: {{removeInk}}">REMOVE</button>
+      </div>
+    </sc-if>
+    <div style="position: absolute; left: 10px; top: {{rowTop}}px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+
+  <sc-if value="{{wbMenu}}" hint-placeholder-val="{{false}}">
+    <div class="glass" role="menu" aria-label="White balance" style="position: absolute; left: 14px; bottom: 76px; width: 200px; padding: 6px; box-sizing: border-box; border-radius: 18px; z-index: 4">
+      <sc-for list="{{wbList}}" as="w" hint-placeholder-count="8">
+        <button role="menuitemradio" aria-checked="{{w.on}}" on-click="{{w.pick}}" style="width: 100%; height: 36px; padding: 0 12px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; background: {{w.bg}}">
+          <span>{{w.name}}</span><span style="font-size: 11px; color: #a6b0bc; font-variant-numeric: tabular-nums">{{w.k}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </sc-if>
+</div>
+`);

@@ -1,0 +1,73 @@
+// The truth harness's CI check (docs/engineering/TRUTH.md): the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs; skipped
+// without it) opened in the real editor, with the area tools that read the tone mask moved (Highlights, Shadows, Clarity,
+// Texture), and zoomed to 100 % at a detailed place by a double tap, as the owner does. Classic ("Full detail") only: a
+// software GPU takes many minutes for Starfish at 100 %. Each check reads the zoomed view's own canvas, never a screenshot:
+//  (a) no seams beyond the last good release's at that place (tile-sized periods), after the zoom, after a pan away and
+//      back (which must give the same picture), and after a tone edit while zoomed;
+//  (b) what shows at 100 % is what exports: the export's path (a deep view) of the same rectangle equals it within dither;
+//  (c) its sharpness is within a small tolerance of the last good release's (scripts/truth/golden-xe5-8509.json: numbers
+//      only, measured by scripts/truth/render.mjs on commit 20290b67);
+//  (d) averaged down, it agrees with the fitted picture at that place as well as the release's did (a full-size view
+//      that reads the tone mask from the wrong place shows a ghost of elsewhere, as 3e911de6 did; sharpness and seams miss it).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
+import { sampleRaf } from './fixtures/sample-raf.mjs';
+import { canvasPng, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
+import { agreesWithFitted, blockiness, crop, diff, sharpness } from '../frontend/lab/selftest/metrics.js';
+
+const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
+const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
+const PERIODS = ['96', '32', '16'], SEAM_ROOM = 0.1, SHARP = [0.9, 1.15], DITHER = { mean: 1.0, max: 12 }, SIDE = 512;
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  ({ server, base } = await site(process.env.TRUTH_ROOT || new URL('..', import.meta.url).pathname));   // TRUTH_ROOT: another checkout's site, to see the check fail on a known-bad build
+  browser = await launch();
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/** A canvas read as pixels, with the sensor rectangle it holds. @param {any} c */
+const pixels = async (c) => { const { data, info } = await sharp(Buffer.from(c.png, 'base64')).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8ClampedArray(data), width: info.width, height: info.height }; };
+/** The middle SIDE × SIDE of a capture and where it lies on the sensor. @param {any} c */
+async function middle(c) {
+  const im = await pixels(c), x = (im.width - SIDE) >> 1, y = (im.height - SIDE) >> 1;
+  return { im: crop(im, x, y, SIDE, SIDE), X: c.at.X + x, Y: c.at.Y + y, whole: im, at: c.at };
+}
+const seamsOver = (/** @type {any} */ m, /** @type {string} */ when) => {
+  const s = blockiness(m.im, m.X, m.Y);
+  for (const p of PERIODS) assert.ok(s[p] <= GOLD.seams[p] + SEAM_ROOM, `${when}: seams at ${p} px ${s[p]} against the release's ${GOLD.seams[p]} (+${SEAM_ROOM})`);
+  return s;
+};
+
+test('at 100 % (classic): no seams, the same after a pan back, what shows is what exports, as sharp as the last good release and true to the fitted picture', opts, async () => {
+  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false });
+  try {
+    await setValues(page, GOLD.edit);
+    await until(() => quiet(page), 600_000, 'the edit is drawn');
+    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = (await page.evaluate(async () => (await import('/lab/editor/app/session.js')).shape()[0]));
+    await zoomTo(page, GOLD.point.u, GOLD.point.v); await settled(page, false);
+    const first = await middle(await canvasPng(page, 'live'));
+    const report = { seams: seamsOver(first, 'after the zoom'), sharp: sharpness(first.im).lapVar, agree: agreesWithFitted(first.whole, first.at.X, first.at.Y, fit, sensorW) };
+    console.log(`# zoomed: ${JSON.stringify(report)}; the release: ${JSON.stringify({ seams: GOLD.seams, sharp: GOLD.sharp, agree: GOLD.agree })}`);
+    // (c) as sharp as the release, within a tolerance
+    const ratio = report.sharp / GOLD.sharp;
+    assert.ok(ratio >= SHARP[0] && ratio <= SHARP[1], `sharpness ${report.sharp.toFixed(1)} is ×${ratio.toFixed(3)} the release's ${GOLD.sharp} (allowed ${SHARP})`);
+    // (d) true to the fitted picture at low frequencies, as the release was
+    assert.ok(report.agree.mean <= GOLD.agree.mean + 1.5 && report.agree.p99 <= GOLD.agree.p99 + 6, `against the fitted picture: mean ${report.agree.mean}, p99 ${report.agree.p99} (the release: ${GOLD.agree.mean}, ${GOLD.agree.p99})`);
+    // (b) what shows is what exports
+    const ex = await pixels(await exportRegion(page, first.X, first.Y, SIDE, SIDE)), d = diff(first.im, ex);
+    console.log(`# 100 % against the export's path: mean ${d.mean.toFixed(3)}, max ${d.max}, PSNR ${d.psnr.toFixed(1)} dB`);
+    assert.ok(d.mean <= DITHER.mean && d.max <= DITHER.max, `the 100 % view is what exports, within dither (mean ${d.mean.toFixed(3)} ≤ ${DITHER.mean}, max ${d.max} ≤ ${DITHER.max})`);
+    // (a) after a pan away and back: the same picture, no seams
+    await drag(page, 300, 0); await settled(page, false); await drag(page, -300, 0); await settled(page, false);
+    const back = await middle(await canvasPng(page, 'live'));
+    seamsOver(back, 'after a pan away and back');
+    if (back.X === first.X && back.Y === first.Y) { const b = diff(first.im, back.im); assert.ok(b.mean <= 0.5 && b.max <= 8, `panned back, the same picture (mean ${b.mean.toFixed(3)}, max ${b.max})`); }
+    // (a) after a tone edit while zoomed
+    await setValues(page, { Exposure: (GOLD.edit.Exposure || 0) + 0.5 }); await settled(page, false);
+    seamsOver(await middle(await canvasPng(page, 'live')), 'after a tone edit while zoomed');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});

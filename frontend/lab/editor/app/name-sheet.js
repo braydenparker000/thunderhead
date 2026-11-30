@@ -14,10 +14,10 @@ export function askName(title, start, max = 40) {
     const keys = document.createElement('div'), no = document.createElement('button'), yes = document.createElement('button');
     veil.style.cssText = 'position: absolute; inset: 0; z-index: 30; background: rgba(0,0,0,0.35); display: flex; align-items: flex-start; justify-content: center';
     sheet.className = 'glass'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', title);
-    sheet.style.cssText = 'margin-top: 120px; width: 352px; padding: 16px; box-sizing: border-box; border-radius: 20px; animation: enter 220ms cubic-bezier(0.2,0.85,0.2,1) both; font: 13px Inter, system-ui, sans-serif; color: #eceff4';
+    sheet.style.cssText = 'margin-top: 120px; width: 352px; padding: 16px; box-sizing: border-box; border-radius: 20px; animation: enter 220ms cubic-bezier(0.2,0.85,0.2,1) both; font: 13px var(--ed-font); color: #eceff4';
     head.textContent = title; head.style.cssText = 'font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #a6b0bc; margin-bottom: 10px';
     field.value = start; field.maxLength = max; field.setAttribute('aria-label', title); field.autocomplete = 'off'; field.spellcheck = false; field.enterKeyHint = 'done';
-    field.style.cssText = 'width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid #26282c; background: #0d0e10; color: #eceff4; font: 15px Inter, system-ui, sans-serif; outline: none';
+    field.style.cssText = 'width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid #26282c; background: #0d0e10; color: #eceff4; font: 15px var(--ed-font); outline: none';
     keys.style.cssText = 'display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px';
     for (const [b, text, kind] of /** @type {const} */ ([[no, 'CANCEL', 'button'], [yes, 'SAVE', 'submit']])) {
       b.type = kind; b.textContent = text; b.className = 'key';

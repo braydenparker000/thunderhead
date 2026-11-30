@@ -7,7 +7,7 @@
 // the view is also captured after a pan away and back, a tone edit (and undoing it), and a sharpening/noise change.
 //
 //   node scripts/truth/render.mjs --root <checkout> --raf <file> --out <folder> [--label new] [--points <points.json>]
-//        [--neural] [--starfish-points 2] [--dpr 2] [--interact] [--n 6]
+//        [--neural] [--starfish-points 2] [--dpr 2] [--interact] [--export] [--edit local] [--gentle 1] [--n 6] [--fitted-only]
 //
 // The places are shares of the picture (u, v), chosen once a photo from its fitted view (the most detailed windows by
 // local variance, the centre and a corner) and kept in <out>/points.json, so two builds look at the same scene; compare.mjs
@@ -16,28 +16,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import sharp from 'sharp';
+import { choosePoints } from '../../frontend/lab/selftest/metrics.js';
 import { canvasPng, drag, exportRegion, facts, launch, openRaf, quiet, setValues, settled, site, until, zoomState, zoomTo } from './page.mjs';
 
 const args = process.argv.slice(2), opt = (/** @type {string} */ k, d = '') => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; }, flag = (/** @type {string} */ k) => args.includes(`--${k}`);
-
-/** Places worth looking at 100 %: the `n - 2` windows of most local detail (variance of a Laplacian over windows of about
- * 768 sensor pixels, none overlapping another), then the centre and a corner. From the fitted view's pixels.
- * @param {Buffer} rgba @param {number} w @param {number} h @param {number} sensorW @param {number} n */
-export function choosePoints(rgba, w, h, sensorW, n = 6) {
-  const k = Math.max(8, Math.round((768 * w) / sensorW)), L = new Float32Array(w * h);
-  for (let i = 0; i < w * h; i++) L[i] = 0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2];
-  const cands = [];
-  for (let y = k; y + k < h - k; y += Math.max(2, k >> 2)) for (let x = k; x + k < w - k; x += Math.max(2, k >> 2)) {
-    let s = 0, s2 = 0, m = 0;
-    for (let j = y; j < y + k; j++) for (let i = x; i < x + k; i++) { const q = j * w + i, d = 4 * L[q] - L[q - 1] - L[q + 1] - L[q - w] - L[q + w]; s += d; s2 += d * d; m++; }
-    cands.push({ u: (x + k / 2) / w, v: (y + k / 2) / h, score: s2 / m - (s / m) ** 2 });
-  }
-  cands.sort((a, b) => b.score - a.score);
-  const out = /** @type {{ u: number, v: number, why: string }[]} */ ([]), far = (/** @type {{ u: number, v: number }} */ p) => out.every((q) => Math.abs(q.u - p.u) * w > 1.6 * k || Math.abs(q.v - p.v) * h > 1.6 * k);
-  for (const c of cands) { if (out.length >= n - 2) break; if (far(c)) out.push({ u: +c.u.toFixed(4), v: +c.v.toFixed(4), why: 'detail' }); }
-  out.push({ u: 0.5, v: 0.5, why: 'centre' }, { u: 0.12, v: 0.12, why: 'corner' });
-  return out;
-}
 
 /** Edits made before any capture (--edit): none, or the area tools that read the tone mask (local: a full-size view
  * that reads the mask from the wrong place, as 3e911de6 did, shows a ghost of elsewhere in the photo only with these). */
@@ -52,10 +34,10 @@ async function main() {
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
   const log = (/** @type {string} */ s) => console.log(`[${label} ${new Date().toISOString().slice(11, 19)}] ${s}`);
   const { server, base } = await site(root), browser = await launch();
-  const manifest = /** @type {any} */ ({ label, root, raf: raf.startsWith('/home/user/th-truth') ? '(private)' : raf, dpr, neural, captures: [], t: {} });
+  const manifest = /** @type {any} */ ({ label, root, gentle: Number(opt('gentle', '0')), raf: raf.startsWith('/home/user/th-truth') ? '(private)' : raf, dpr, neural, captures: [], t: {} });
   try {
     // classic everywhere first (fast); Starfish on its own page afterwards, for the first `sfPoints` places (a software GPU is slow at it)
-    const a = await openRaf(browser, base, raf, { dpr, neural: false, log });
+    const gentle = Number(opt('gentle', '0')), a = await openRaf(browser, base, raf, { dpr, neural: false, gentle, log });
     manifest.t.open = a.opened; manifest.facts = await facts(a.page); manifest.edit = EDITS[opt('edit', 'none')] || {};
     await edit(a.page, manifest.edit);
     const fit = await canvasPng(a.page, 'fitted'); if (!fit) throw new Error('no fitted view');
@@ -81,14 +63,14 @@ async function main() {
       writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 1));
     };
     const timed = async (/** @type {() => Promise<unknown>} */ f) => { const t = Date.now(); await f(); return (Date.now() - t) / 1000; };
-    for (let i = 0; i < points.length; i++) {
+    for (let i = 0; i < (flag('fitted-only') ? 0 : points.length); i++) {
       const took = await timed(async () => { await zoomTo(a.page, points[i].u, points[i].v); await settled(a.page, false); });
       await grab(a.page, i, 'in', false, took);
       if (i === 0 && flag('interact')) await interact(a.page, (step, t) => grab(a.page, 0, step, false, t), timed, false);
     }
     manifest.errors = a.errors; await a.context.close();
-    if (neural) {
-      const b = await openRaf(browser, base, raf, { dpr, neural: true, log });
+    if (neural && !flag('fitted-only')) {
+      const b = await openRaf(browser, base, raf, { dpr, neural: true, gentle, log });
       manifest.t.openNeural = b.opened; await edit(b.page, manifest.edit);
       for (let i = 0; i < Math.min(sfPoints, points.length); i++) {
         const took = await timed(async () => { await zoomTo(b.page, points[i].u, points[i].v); await settled(b.page, true); });

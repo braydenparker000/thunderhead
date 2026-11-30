@@ -7,7 +7,7 @@
 // profile here: wearing it leaves those the photo's own. The strengths are not yet matched to Lightroom's
 // (ROADMAP.md stage 4), so a preset lands near what it does there, not on it.
 import { XMP_MAX_BYTES, presetOfXmp } from './xmp-read.js';
-import { COLOURS } from '../../engine/grade.js';
+import { COLOURS } from '/lab/engine/grade.js';
 
 export { XMP_MAX_BYTES };
 /** Lightroom's name for a setting, and this editor's. */
@@ -27,7 +27,7 @@ export function lookOfXmp(xml, file = '') {
   if (!p) return null;
   const r = /** @type {Record<string, unknown>} */ (p.recipe), values = /** @type {Record<string, number>} */ ({});
   for (const [theirs, ours] of Object.entries(PLAIN)) { const v = r[theirs]; if (typeof v === 'number' && Number.isFinite(v)) values[ours] = v; }
-  let curve = /** @type {import('../../engine/grade.js').Curves | null} */ (null), curves = 0;
+  let curve = /** @type {import('/lab/engine/grade.js').Curves | null} */ (null), curves = 0;
   for (const [theirs, ours] of CURVES) {
     const pts = r[theirs];
     if (!Array.isArray(pts) || pts.length < 2) continue;

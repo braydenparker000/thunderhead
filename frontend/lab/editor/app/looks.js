@@ -1,14 +1,11 @@
 // @ts-check
 // The looks kept on this phone that are not camera profiles: `.cube` files brought in (engine/cube.js) and the
 // owner's own, saved from an edit. They live in their own IndexedDB database; nothing leaves the phone.
-import { parseCube } from '../../engine/cube.js';
+import { parseCube } from '/lab/engine/cube.js';
+import { openLooks } from './db.js';
 
-/** @typedef {{ id: string, kind: 'cube' | 'mine', name: string, added: number, pack?: string, group?: string, cube?: import('../../engine/cube.js').Cube, st?: import('./past.js').State }} Look */
-const open = () => /** @type {Promise<IDBDatabase>} */ (new Promise((res, rej) => {
-  const r = indexedDB.open('th-looks', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('looks', { keyPath: 'id' }); };
-  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-}));
+/** @typedef {{ id: string, kind: 'cube' | 'mine', name: string, added: number, pack?: string, group?: string, cube?: import('/lab/engine/cube.js').Cube, st?: import('./past.js').State }} Look */
+const open = openLooks;   // th-looks v1, a connection of its own each time (app/db.js: the one place IndexedDB is opened)
 /** @param {(s: IDBObjectStore) => IDBRequest} fn */
 const tx = async (fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => {
   const d = await open();

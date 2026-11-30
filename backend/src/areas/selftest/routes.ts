@@ -86,7 +86,9 @@ export const selftestRoutes = new Hono<AppEnv>()
       it.at = Math.min(it.at, o.uploaded.getTime());
       items.set(id, it);
     }
-    const out: SelftestListResponse = { items: [...items.values()].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)) };
+    const out: SelftestListResponse = {
+      items: [...items.values()].sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)),
+    };
     for (const it of out.items) it.files.sort((a, b) => (a.name < b.name ? -1 : 1));
     return c.json(out);
   })
@@ -96,7 +98,10 @@ export const selftestRoutes = new Hono<AppEnv>()
     const o = await vaultOf(c.env).get(`${PREFIX}${dayOf(uuidv7Time(id))}/${id}/${name}`);
     if (!o) throw new ApiError('not_found');
     return new Response(o.body, {
-      headers: { 'Content-Type': name.endsWith('.png') ? 'image/png' : 'application/json', 'Cache-Control': 'private, no-store' },
+      headers: {
+        'Content-Type': name.endsWith('.png') ? 'image/png' : 'application/json',
+        'Cache-Control': 'private, no-store',
+      },
     });
   })
   // One file of a report, exactly its Content-Length, streamed into the bucket (never held whole).
@@ -119,7 +124,9 @@ export const selftestRoutes = new Hono<AppEnv>()
     const { readable, writable } = new FixedLengthStream(size);
     const piped = body.pipeTo(writable);
     try {
-      await vault.put(dir + name, readable, { httpMetadata: { contentType: name.endsWith('.png') ? 'image/png' : 'application/json' } });
+      await vault.put(dir + name, readable, {
+        httpMetadata: { contentType: name.endsWith('.png') ? 'image/png' : 'application/json' },
+      });
       await piped;
     } catch {
       await piped.catch(() => undefined);

@@ -8,13 +8,14 @@
 // imported RAFs live on the phone (app/store.js) and open, developed, in Edit. Culling's EDIT › opens the photo on
 // screen itself (boards/LibraryPlate.js); the header's Undo says what it took back (app/told.js).
 import { prefOn } from '/th/pref.js';
-import { mount } from './dc.js';
+import { mount, preload } from './dc.js';
 import { init } from './app/store.js';
 import { open as openPhoto, pickWhite, saveNow } from './app/session.js';
 import { undo } from './app/told.js';
 import { warm } from './app/decoder.js';
-import { isolate } from '../engine/isolate.js';
-import { fresh } from '../engine/fresh.js';
+import { isolate } from '/lab/engine/isolate.js';
+import { fresh } from '/lab/engine/fresh.js';
+import { HOME } from './app/where.js';
 
 const frame = /** @type {HTMLElement} */ (document.getElementById('frame') || document.getElementById('stage'));
 const stage = /** @type {HTMLElement} */ (document.getElementById('stage'));
@@ -34,7 +35,10 @@ const board = document.body.dataset.board || 'EditPlate';
 if (board !== 'App') mount(stage, board);
 else {
   // the app decodes RAFs on every core once the page is cross-origin isolated (the screens pages don't decode)
-  isolate('/lab/editor/');
+  isolate(HOME);
+  // Every board is loaded before the first is drawn, in the order index.html carried their templates until each
+  // board registered its own (dc.js `register`, wave 0): what each module does as it loads happens as it did.
+  preload(['EditPlate', 'CurveOverlay', 'DialPlate', 'GradeWheel', 'Strip', 'Row', 'Barrel', 'ToolDial', 'CropPlate', 'MaskPlate', 'LooksPlate', 'LibraryPlate', 'ExportPlate', 'ViewTools', 'HealPlate']);
   const BOARDS = /** @type {Record<string, string>} */ ({ Library: 'LibraryPlate', Edit: 'EditPlate', Crop: 'CropPlate', Masks: 'MaskPlate', Looks: 'LooksPlate', Heal: 'HealPlate', Versions: 'ViewTools', Export: 'ExportPlate' });
   mount(/** @type {HTMLElement} */ (document.getElementById('tooldial')), 'ToolDial');   // the tool dial, the app's own: it hears which board shows and asks for another with editor:open
   let current = '';
@@ -88,5 +92,5 @@ else {
   });
   // Once for each release: the known photo developed on this phone's own graphics chip and held against the
   // reference (engine/checked.js), a while after the Library shows and only if it is still what shows.
-  setTimeout(() => { if (history.state?.name === 'Library') import('../engine/checked.js').then((m) => m.onceForBuild()).catch((e) => console.warn('the picture check:', e)); }, 12_000);
+  setTimeout(() => { if (history.state?.name === 'Library') import('/lab/engine/checked.js').then((m) => m.onceForBuild()).catch((e) => console.warn('the picture check:', e)); }, 12_000);
 }

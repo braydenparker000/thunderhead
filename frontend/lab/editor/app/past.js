@@ -4,7 +4,7 @@
 // name. Both are saved with the photo's edit on this phone; neither copies the RAF.
 
 /** An edit: every adjustment's value, the white balance's name, the look, the crop (engine/crop.js), the point curve, a `.cube` look on top (looks.js) by its id, the masks (engine/local.js) and the retouched spots (engine/heal.js).
- * @typedef {{ values: Record<string, number>, wb: string, profile: string, geo?: import('../../engine/crop.js').Crop | null, curve?: import('../../engine/grade.js').Curves | null, cube?: string, masks?: import('../../engine/local.js').Mask[], spots?: import('../../engine/heal.js').Spot[] }} State */
+ * @typedef {{ values: Record<string, number>, wb: string, profile: string, geo?: import('/lab/engine/crop.js').Crop | null, curve?: import('/lab/engine/grade.js').Curves | null, cube?: string, masks?: import('/lab/engine/local.js').Mask[], spots?: import('/lab/engine/heal.js').Spot[] }} State */
 /** @typedef {{ key: string, name: string, val: string, st: State }} Step */
 /** @typedef {{ steps: Step[], at: number, versions: { name: string, st: State }[] }} Past */
 const MOST = 60, PAUSE = 1500;   // steps kept; a control still for this long starts a new step when it moves again

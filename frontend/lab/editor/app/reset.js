@@ -8,9 +8,9 @@
 // A photo is opened again on its own a few times in a page's life at most (2026-11-16: a photo opened over and over);
 // past that it is said, and opening it again is the owner's. Each reset is in the timings (`lost`): what it blamed,
 // how long after the photo opened, the GPU memory held, and whether and when the photo was opened again.
-import { allMaking } from '../../engine/work.js';
-import { blame, calmIn, jobOf } from '../../engine/gentle.js';
-import { memory } from '../../engine/gpu-memory.js';
+import { allMaking } from '/lab/engine/work.js';
+import { blame, calmIn, jobOf } from '/lab/engine/gentle.js';
+import { memory } from '/lab/engine/gpu-memory.js';
 import { note } from './timings.js';
 
 const MOST = 3, MB = 1 << 20;   // a photo opened again on its own at most this often in a page's life

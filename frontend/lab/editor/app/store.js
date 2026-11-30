@@ -3,10 +3,10 @@
 // browser's private file system (OPFS) with the camera's own JPEG beside it (for a JPEG, a smaller copy of itself) and, once edited, a small picture
 // of the edit for its Library tile and one the screen's size to show while it opens again (kept-view.js); the photo's record and its edit live in IndexedDB. Nothing leaves the phone. Persistent storage is asked for so Chrome
 // keeps all of it when space runs low.
-import { shot } from '../../engine/exif.js';
+import { shot } from '/lab/engine/exif.js';
 import { copyName, metaName } from './copy-kept.js';
+import { open as openDb, request } from './db.js';
 
-const DB = 'th-editor';
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
  *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
  *   Exif says, else the file's time; `stamp`: the file's own time (an import knows a file it has by it); `shot`: what the camera wrote of the shot (engine/exif.js);
@@ -15,24 +15,11 @@ const DB = 'th-editor';
  *   still be brought back (`remove`); `view`: the mark of the edit its kept picture was made from (`saveView`) */
 /** @typedef {Record<string, number | string>} Edit */
 
-let dbP = /** @type {Promise<IDBDatabase> | null} */ (null);
-const open = () => (dbP ||= new Promise((res, rej) => {
-  const r = indexedDB.open(DB, 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('photos', { keyPath: 'id' }); r.result.createObjectStore('edits'); };
-  r.onsuccess = () => { const d = r.result; d.onclose = () => { dbP = null; }; res(d); };
-  r.onerror = () => { dbP = null; rej(r.error); };
-}));
+const open = () => openDb();   // th-editor v2 (app/db.js: the one place IndexedDB is opened)
 /** One request in a transaction of its own; it resolves once the transaction is committed, not when the request
  * succeeds: a write the phone will not keep (its storage full) aborts at the commit, after its request succeeded.
  * @param {'photos' | 'edits'} store @param {(s: IDBObjectStore) => IDBRequest} fn */
-const tx = async (store, fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => {
-  const d = await open();
-  return new Promise((res, rej) => {
-    const t = d.transaction(store, mode), r = fn(t.objectStore(store));
-    t.oncomplete = () => res(r.result);
-    t.onabort = t.onerror = () => rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError'));
-  });
-};
+const tx = async (store, fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => request(await open(), store, fn, mode);
 const dir = async (/** @type {string} */ name) => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
 /** @param {string} folder @param {string} name @param {Blob | ArrayBuffer} data */
 async function write(folder, name, data) {

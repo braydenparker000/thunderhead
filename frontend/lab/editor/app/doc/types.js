@@ -1,0 +1,97 @@
+// @ts-check
+// The edit document's types (docs/design/EDITOR-ARCHITECTURE.md §2.2, §2.4), copied from the design as JSDoc: no code.
+// A wave-0 stub (WP0); WP5 owns it from wave 1 (doc/schema.js, open.js, store.js, migrate.js build on it).
+// Types the design names without defining are stubs here, marked "stub", for their owner to fill.
+
+/** Named in §2.2 without a definition of their own.
+ * @typedef {[number, number][]} Pts   // [x, y] in 0..1, monotone cubic
+ * @typedef {{ h: number, s: number, l: number }} HSL   // h 0..360, s 0..100, l −100..100
+ * @typedef {import('/lab/engine/crop.js').Crop} Crop   // engine/crop.js Crop, unchanged
+ * @typedef {import('/lab/engine/heal.js').Spot} Spot   // engine/heal.js Spot, unchanged
+ * @typedef {import('/lab/engine/brush.js').Stroke} Stroke   // engine/brush.js Stroke, unchanged
+ * @typedef {Record<string, any>} Filter   // stub: a Library filter (§4.6); WP9 fills */
+
+/** The stored document of one photo. IndexedDB 'th-editor' store 'docs', key = photo id. */
+/** @typedef {{
+ *   schema: 1,
+ *   photo: string,
+ *   current: string,                 // variant id
+ *   variants: Variant[],             // 1..32
+ *   modified: number,                // ms epoch
+ *   legacy?: { from: 'edits-v2' | 'edits-v1', hash: string },   // the legacy record it came from (kept, never deleted)
+ * }} PhotoDoc */
+/** @typedef {{
+ *   id: string,                      // 'v1', 'v2'… unique within the photo
+ *   name: string,                    // 'Main', 'Black and white'…
+ *   created: number, modified: number,
+ *   origin: 'import' | 'copy' | 'legacy-version' | 'paste',
+ *   edit: Edit,
+ *   snapshots: { id: string, name: string, created: number, edit: Edit }[],   // ≤ 50, named states (LR "Snapshots")
+ *   rating?: number,                 // per variant (C1); the photo's own rating stays on the photo record
+ * }} Variant */
+/** @typedef {{
+ *   process: { v: number,            // engine process version (§2.3); new edits: Settings › Defaults › Process (default LATEST)
+ *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean } },   // legacy quirks kept for this photo only
+ *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
+ *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },
+ *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number },
+ *   presence: { texture: number, clarity: number, dehaze: number, vibrance: number, saturation: number },
+ *   curves: null | { rgb?: Pts, r?: Pts, g?: Pts, b?: Pts, luma?: Pts },        // Pts = [x, y][] in 0..1, monotone cubic
+ *   levels: null | { black: number, white: number, gamma: number, outBlack: number, outWhite: number },   // per 'rgb' only
+ *   color: {
+ *     chrome: number, chromeBlue: number,
+ *     mixer: Record<'red'|'orange'|'yellow'|'green'|'aqua'|'blue'|'purple'|'magenta', { h: number, s: number, l: number }>,
+ *     ranges: ColorRange[],           // advanced colour editor, ≤ 8 (new)
+ *     skin: null | { hue: number, sat: number, lum: number, uniformity: { hue: number, sat: number, lum: number }, pick: [number, number] },   // new
+ *     grading: { shadows: HSL, midtones: HSL, highlights: HSL, global: HSL, blending: number, balance: number },   // HSL = { h: 0..360, s: 0..100, l: −100..100 }
+ *     balance3?: null,                // reserved: 3-way balance is `grading` (one tool, two views)
+ *   },
+ *   detail: {
+ *     sharpen: { amount: number, radius: number, detail: number, masking: number },   // masking new, default 0
+ *     noise: { luma: number, color: number, method: 'auto' | 'classic' | 'starfish', starfish: number },   // starfish: strength (= today's Noise dial when Starfish runs)
+ *   },
+ *   optics: { profile: boolean, distortion: number, vignetting: number, ca: boolean, defringe: { amount: number, purpleHue: [number, number], greenAmount: number, greenHue: [number, number] } },
+ *   geometry: Crop,                   // engine/crop.js Crop, unchanged (quarter, flips, angle, vertical, horizontal, scale, rect, aspect, portrait)
+ *   effects: { vignette: { amount: number, midpoint: number, roundness: number, feather: number, highlights: number }, grain: { amount: number, size: number, roughness: number } },
+ *   look: { profile: string, amount: number, lut: null | { id: string, amount: number } },   // profile id ('' = as shot), DCP RGB-table amount 0..150, a .cube look
+ *   layers: Layer[],                  // ≤ 16, bottom first
+ *   retouch: Spot[],                  // ≤ 32: engine/heal.js Spot, unchanged
+ *   styles: { id: string, name: string, at: number }[],   // provenance only: what was applied, in order
+ * }} Edit */
+/** @typedef {{
+ *   id: string, name: string, on: boolean, opacity: number,   // 0..100
+ *   mask: { items: MaskItem[], invert: boolean, feather: number, density: number },   // feather/density apply to the combined mask
+ *   adjust: Partial<LocalAdjust>,
+ * }} Layer */
+/** @typedef {{
+ *   id: string, op: 'add' | 'subtract' | 'intersect', invert: boolean, amount: number,
+ *   kind: 'all' | 'brush' | 'linear' | 'radial' | 'luma' | 'color' | 'subject' | 'sky',
+ *   a?: number[],                    // linear: x0,y0,x1,y1 · radial: cx,cy,rx,ry,angle (mask units)
+ *   feather?: number, range?: number, pick?: number[],   // range masks: as engine/local.js today
+ *   strokes?: Stroke[],              // engine/brush.js Stroke, unchanged
+ *   raster?: { blob: string, model: string, w: number, h: number },   // AI: frozen result in OPFS masks/<photo>/<blob>.png
+ * }} MaskItem */
+/** Per-layer adjustments (all default 0; display units as the global ones):
+ * @typedef {{ exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number,
+ *   temp: number, tint: number, saturation: number, vibrance: number, hue: number,
+ *   clarity: number, texture: number, dehaze: number, sharpness: number, noise: number,
+ *   grade: { h: number, s: number } }} LocalAdjust */
+/** @typedef {{ id: string, center: [number, number],   // Oklab a, b picked
+ *   width: number, smooth: number, h: number, s: number, l: number }} ColorRange */
+
+/** §2.4 history: an operation log per variant (IndexedDB store 'history', key `${photo}/${variant}`).
+ * `set`: a control, p = 'light.exposure', 'layers.L3.adjust.temp'. `stroke`: inverse drops the stroke by id.
+ * `replace`: paste, style, reset all, variant switch-in, migrate, process update.
+ * (The design's comments inside the union are moved here: TypeScript's JSDoc parser refuses them there.)
+ * @typedef {{ k: 'set', p: string, v: any, was: any }
+ * | { k: 'layer.add', layer: Layer, at: number } | { k: 'layer.remove', id: string, was: Layer, at: number }
+ * | { k: 'layer.move', id: string, from: number, to: number }
+ * | { k: 'item.add', layer: string, item: MaskItem } | { k: 'item.remove', layer: string, id: string, was: MaskItem }
+ * | { k: 'stroke', layer: string, item: string, stroke: Stroke }
+ * | { k: 'spot.add', spot: Spot } | { k: 'spot.remove', i: number, was: Spot }
+ * | { k: 'replace', edit: Edit, was: Edit }
+ * } OpBody */
+/** @typedef {OpBody & { t: number, g?: string, label: string }} Op   // t ms epoch; g gesture id; label 'Exposure +0.80' */
+/** @typedef {{ ops: Op[], at: number, base: Edit, checkpoints: Record<number, Edit> }} History */
+
+export {};

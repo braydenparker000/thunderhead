@@ -15,7 +15,7 @@
 // (app/haptic.js), and how each swipe went is noted for the reports (app/moved.js: `swipe`). For a keyboard and a
 // screen reader the sections are a list (role listbox: the arrow keys slide it, an option chosen slides to it).
 // Props: `faces` [{ label, count }], `at`, `onpick(i)`. The section is told to the tool dial as `editor:section`, once landed.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import { tick } from '../app/haptic.js';
 import { moved } from '../app/moved.js';
 import { counts, dial, info } from '../app/zoom.js';
@@ -219,3 +219,10 @@ export default class Component extends DCLogic {
     const nx = this.next; this.next = null; if (nx) this.go(...nx);
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="Barrel">): dc.js `register`.
+register('Barrel', `
+<div role="listbox" aria-label="Sections: {{now}}" aria-orientation="vertical" tabindex="0" on-keydown="{{key}}" style="position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; outline: none">
+  <sc-for list="{{faces}}" as="f" hint-placeholder-count="9"><span role="option" aria-selected="{{f.on}}" on-click="{{f.pick}}">{{f.label}}<sup>{{f.count}}</sup></span></sc-for>
+</div>
+`);

@@ -8,7 +8,7 @@
 // says how long the export should take, from this phone's own past exports (app/eta.js), and, when an export of
 // this photo stopped part-way, how much of it is made already (app/save.js `madeAlready`: Save carries on from
 // there); while saving, how long is left.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 import * as photo from '../app/session.js';
 import '../app/zoom.js';   // the photo's own layer: it stays as it was on the board before
 import { cancelled, day, helped, jobs, keepPresets, madeAlready, netWhy, presets, save } from '../app/save.js';
@@ -120,3 +120,59 @@ export default class Component extends DCLogic {
     };
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="ExportPlate">): dc.js `register`.
+register('ExportPlate', `
+<div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
+
+  <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 8px; z-index: 2">
+    <button aria-label="Back to the editor" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#eceff4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">Export</div><div style="font-size: 11px; color: #a6b0bc">{{who}}</div></div>
+    <sc-if value="{{stoppable}}"><button class="hit" on-click="{{cancel}}" aria-label="Cancel the export" style="height: 32px; padding: 0 13px; border-radius: 16px; background: rgba(255,255,255,0.14); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; white-space: nowrap">CANCEL</button></sc-if>
+    <button on-click="{{save}}" style="height: 32px; padding: 0 13px; border-radius: 16px; background: {{saveBg}}; color: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; white-space: nowrap; font-variant-numeric: tabular-nums">{{saveLabel}}</button>
+  </header>
+
+  <div style="position: absolute; top: 52px; left: 0; width: 412px; height: calc(603px - var(--cut))">
+    <sc-if value="{{real}}"><div data-keep="photo" data-zoom="low" style="position: absolute; inset: 0; overflow: hidden; touch-action: none"></div></sc-if>
+    <sc-if value="{{demo}}"><img src="/lab/editor/assets/sample.jpg" alt="The edited photo" style="position: absolute; left: 20px; top: 50%; width: 372px; transform: translateY(-50%); filter: contrast(1.12) saturate(0.85) sepia(0.08)"></sc-if>
+  </div>
+
+  <sc-if value="{{showDone}}" hint-placeholder-val="{{false}}">
+    <div class="glass" role="status" style="position: absolute; left: 12px; right: 12px; top: 64px; padding: 12px 14px; box-sizing: border-box; border-radius: 16px; z-index: 3">
+      <div style="font-size: 13px; font-weight: 600; margin-bottom: 4px">{{doneTitle}}</div>
+      <sc-for list="{{doneLines}}" as="d" hint-placeholder-count="2"><div style="font-size: 11px; color: #c9d0d8; font-variant-numeric: tabular-nums">{{d}}</div></sc-for>
+      <div style="display: flex; gap: 8px; margin-top: 10px">
+        <sc-if value="{{canShare}}"><button on-click="{{share}}" style="height: 32px; padding: 0 14px; border-radius: 16px; background: rgba(255,255,255,0.14); font-size: 12px">Share…</button></sc-if>
+        <sc-if value="{{demo}}"><button style="height: 32px; padding: 0 14px; border-radius: 16px; background: rgba(255,255,255,0.14); font-size: 12px">Open Downloads</button></sc-if>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{showTell}}" hint-placeholder-val="{{false}}">
+    <div class="glass" aria-live="polite" data-tell="export" style="position: absolute; left: 12px; right: 12px; top: 64px; padding: 10px 12px 10px 14px; box-sizing: border-box; border-radius: 16px; z-index: 3; display: flex; align-items: center; gap: 10px">
+      <div style="flex: 1; min-width: 0"><sc-for list="{{tellLines}}" as="t" hint-placeholder-count="1"><div style="font-size: 11.5px; line-height: 1.4; color: #c9d0d8; font-variant-numeric: tabular-nums">{{t}}</div></sc-for></div>
+    </div>
+  </sc-if>
+
+  <div class="plate" style="position: absolute; left: 0; top: calc(659px - var(--cut)); width: 412px; height: 340px; background: #232525 url(/lab/editor/assets/plate.webp) 0 0 / 412px 340px no-repeat; box-shadow: 0 -10px 24px rgba(0,0,0,0.7)">
+    <dc-import name="Barrel" faces="{{faces}}" at="{{faceAt}}" onpick="{{pickFace}}" hint-size="1px,1px"></dc-import>
+    <sc-if value="{{working}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="position: absolute; left: 0; top: 0; height: 2px; width: {{donePct}}%; background: #e8202a; box-shadow: 0 0 8px rgba(232,32,42,0.6); transition: width 200ms linear"></span></sc-if>
+    <div style="position: absolute; left: 12px; right: 12px; top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="2">
+        <div style="position: relative; height: 46px; border-radius: 10px; background: linear-gradient(180deg, rgba(8,9,10,0.55), rgba(8,9,10,0.32)); box-shadow: inset 0 0 0 {{c.ringW}}px #e8202a, inset 0 0 0 1px rgba(255,255,255,0.10), inset 0 2px 6px rgba(0,0,0,0.55)">
+          <button on-click="{{c.pick}}" aria-pressed="{{c.sel}}" aria-label="Edit the {{c.name}} export" style="position: absolute; inset: 0; padding: 0 52px 0 11px; box-sizing: border-box; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 3px">
+            <span style="font-size: 11.5px; font-weight: 600; color: {{c.ink}}; white-space: nowrap">{{c.name}} <span style="font-weight: 400; color: #a6b0bc">· {{c.fmt}}</span></span>
+            <span style="font-size: 10px; color: #a6b0bc; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.line}}</span>
+          </button>
+          <button on-click="{{c.toggle}}" role="switch" aria-checked="{{c.on}}" aria-label="Include the {{c.name}} export" class="hit" style="--hit: -11px -3px; position: absolute; right: 8px; top: 12px; width: 38px; height: 22px; border-radius: 11px; background: {{c.track}}; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5)">
+            <span style="position: absolute; top: 2px; left: {{c.knob}}px; width: 18px; height: 18px; border-radius: 50%; background: #f2efe8; box-shadow: 0 1px 3px rgba(0,0,0,0.5); transition: left 180ms ease"></span>
+          </button>
+        </div>
+      </sc-for>
+    </div>
+    <div style="position: absolute; left: 0; top: 56px">
+      <dc-import name="DialPlate" label="{{dialLabel}}" unit="{{unit}}" value="{{dialValue}}" text="{{dialText}}" onturn="{{dialTurn}}" on-reset="{{dialReset}}" left="{{dialLeft}}" span="{{dialSpan}}" hint-size="412px,144px"></dc-import>
+    </div>
+    <div style="position: absolute; left: 10px; top: 204px"><dc-import name="Row" chips="{{chips}}" label="{{rowAria}}" hint-size="316px,48px"></dc-import></div>
+  </div>
+</div>
+`);

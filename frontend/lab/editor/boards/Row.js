@@ -6,7 +6,7 @@
 // boxed; `swatch`: a colour's dot; `dropper`: the picker's glyph), `label`, `wide`.
 // Each is at least 44 wide and (by its hit box, editor.css `.hit`) 44 tall. Where the row runs on past an edge the
 // markings fade there, so it shows there is more; scrolled to its end, the last one stands clear of the fade.
-import { DCLogic } from '../dc.js';
+import { DCLogic, register } from '../dc.js';
 
 export default class Component extends DCLogic {
   renderVals() {
@@ -29,3 +29,18 @@ export default class Component extends DCLogic {
     if (more !== (this.state.more || '')) this.setState({ more });
   }
 }
+
+// The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="Row">): dc.js `register`.
+register('Row', `
+<div class="hscroll" role="toolbar" aria-label="{{label}}" on-scroll="{{scrolled}}" data-more="{{more}}" style="width: {{wide}}px; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 6px; box-sizing: border-box; -webkit-mask-image: {{mask}}; mask-image: {{mask}}">
+  <sc-for list="{{chips}}" as="p" hint-placeholder-count="7">
+        <button on-click="{{p.pick}}" aria-pressed="{{p.on}}" aria-label="{{p.aria}}" class="eng hit" style="--hit: -3px 0; flex: none; position: relative; height: 38px; min-width: 44px; box-sizing: border-box; padding: 0 {{p.pad}}px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 6px; box-shadow: {{p.box}}">
+          <sc-if value="{{p.isDot}}" hint-placeholder-val="{{false}}"><span style="width: 13px; height: 13px; border-radius: 50%; background: {{p.dot}}; box-shadow: {{p.dotRing}}"></span></sc-if>
+          <sc-if value="{{p.isDropper}}" hint-placeholder-val="{{false}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#dedbd4" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5l5 5M17 2.5l4.5 4.5-3 3-4.5-4.5z"/><path d="M15 9l-9 9-2.5.5.5-2.5 9-9"/></svg></sc-if>
+          <span style="font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: {{p.ink}}; white-space: nowrap">{{p.name}}</span>
+          <span style="font-size: 9px; letter-spacing: 0.04em; color: {{p.valueInk}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{p.value}}</span>
+          <span aria-hidden="true" style="position: absolute; left: 50%; bottom: 0; width: 12px; height: 2px; margin-left: -6px; border-radius: 1px; background: {{p.bar}}"></span>
+        </button>
+  </sc-for>
+</div>
+`);

@@ -1,8 +1,8 @@
 // @ts-check
 // Export from the editor (docs/design/EDITOR.md): the open photo, as edited, developed from the sensor's own
 // pixels and saved to the phone's Downloads: one file for each preset that is on, all from one development.
-import { OUTPUT, develop } from '../../engine/export.js';
-import { carry, taken } from '../../engine/exif.js';
+import { OUTPUT, develop } from '/lab/engine/export.js';
+import { carry, taken } from '/lab/engine/exif.js';
 import * as photo from './session.js';
 import { outSize } from './shown.js';
 import { begin, note } from './timings.js';
