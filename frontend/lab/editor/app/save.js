@@ -101,7 +101,7 @@ export const cancelled = (err) => err?.name === 'AbortError';
  * @param {Preset[]} presets @param {(done: number) => void} progress @param {{ signal?: AbortSignal, worker?: boolean }} [how] */
 export async function save(presets, progress, how = {}) {
   const p = photo.current(), big = photo.whole();
-  if (!p || !big) throw new Error('The full-size photo is still loading. Try again in a moment.');
+  if (!p || !big) throw new Error(photo.lost() ? photo.LOST : 'The full-size photo is still loading. Try again in a moment.');   // (lost: it will not come, so waiting is no use)
   const began = performance.now(), exporting = begin('export'), clock = /** @type {Record<string, any>} */ ({}), head = await store.jpegHead(p.id), saved = /** @type {{ file: string, width: number, height: number, bytes: number, blob: Blob }[]} */ ([]);
   const best = netOn(), lock = await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);   // the screen kept awake: a phone that sleeps takes the tab back
   try { localStorage.setItem(MARK, JSON.stringify({ id: p.id, name: p.name, net: best })); } catch { /* a private window */ }
@@ -158,7 +158,7 @@ export async function saveMany(ids, step, signal) {
       try {
         signal?.throwIfAborted();
         await photo.open(id);
-        for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
+        for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
         signal?.throwIfAborted();
         const p = photo.current();
         if (p?.id !== id || !photo.whole()) throw new Error('not opened');

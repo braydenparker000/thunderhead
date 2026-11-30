@@ -71,7 +71,17 @@ async function plain() {
   return { decode: glue.decode, jpeg: glue.jpeg, threads: 1 };
 }
 let threadsError = '';
-const ready = self.crossOriginIsolated && THREADS > 1 ? threaded().catch((err) => { threadsError = String(err?.message || err); console.warn(`decoder: one thread (${err})`); return plain(); }) : plain();
+// A pool that did not start leaves its half-started threads where this thread cannot reach them. The editor's
+// (app/decoder.js: its threads are named 'decoder', or 'one-thread' once one asked) is asked to let this thread go
+// and start a one-thread one, which never tries the pool; another page's thread goes on in one thread, as before.
+const editor = self.name === 'decoder' || self.name === 'one-thread', pooled = self.crossOriginIsolated && THREADS > 1 && self.name !== 'one-thread';
+const ready = pooled ? threaded().catch((err) => {
+  threadsError = String(err?.message || err); console.warn(`decoder: one thread (${err})`);
+  if (!editor) return plain();
+  self.postMessage({ restart: true, why: threadsError }); return new Promise(() => {});
+}) : plain();
+// The editor holds its requests until this is said; one that cannot be decoded hears why from its own answer.
+if (editor) ready.then(({ threads }) => self.postMessage({ up: true, threads }), (err) => self.postMessage({ up: false, error: String(err?.message || err) }));
 // A message is a RAF's bytes, or { buf, full: true, tag } to also get the sensor's own pixels, for 100 % and
 // export. Every answer carries the request's tag, so a page that has moved on to another photo can tell.
 // { jpeg: [rgb, width, rows, quality, fine], tag } is one band of an export's JPEG to encode (files.js).
@@ -117,7 +127,8 @@ self.onmessage = async (e) => {
     const d = decode(new Uint8Array(buf));
     const t1 = performance.now();
     const proxy = d.proxy();
-    const meta = JSON.parse(d.meta());
+    let meta;
+    try { meta = JSON.parse(d.meta()); } catch (err) { d.free(); throw new Error(`its metadata could not be read (${err?.message || err})`); }   // (a NaN or an infinity the Rust side wrote)
     if (meta.orientation === 'Normal') meta.orientation = info.orientation;
     meta.iso = info.iso; meta.dr = info.dr; meta.fNumber = info.fNumber; meta.lens = lens;   // the lens's own corrections, from the RAF (lens.js)
     const msg = { meta, width: d.width(), height: d.height(), proxy, decodeMs: t1 - t0, threads, threadsError, tag, boot: { ...boot, waited: Math.round(t0 - asked), age: Math.round(asked - born) } };

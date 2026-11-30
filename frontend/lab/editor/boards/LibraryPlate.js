@@ -12,6 +12,8 @@ import { cancelled, cutOff, presets, saveMany } from '../app/save.js';
 import * as backup from '../app/backup.js';
 
 const DAY = (/** @type {number} */ t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return today ? 'TODAY' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase(); };
+/** An open that threw (session.js says on the photo what it can): never left unheard. */
+const notOpened = (/** @type {unknown} */ e) => console.warn('photo not opened', e);
 /** The stored photos as the board's roll. */
 /** What Find reads of a photo, in small letters: its name, what kind of file it is, the camera, the lens, how it
  * was shot (iso 3200, f/5.6, 23mm, 1/250), the day it was taken (2026-03-14, march) and its flag.
@@ -78,7 +80,7 @@ export default class Component extends DCLogic {
       pos: p.pos, zoom: p.zoom, filter: p.filter, sim: p.sim, simShow: p.sim ? 'block' : 'none', stars: '★'.repeat(p.rating), edited: p.edited ? '#e8202a' : 'transparent',
       flag: p.flag === 'pick' ? '⚑' : p.flag === 'reject' ? '✕' : '', flagInk: p.flag === 'reject' ? '#e8202a' : '#f2efe8', dim: p.flag === 'reject' ? 0.45 : 1,
       // CULL on: a photo opens culling at it; off: it opens in the editor (the app takes editor:open)
-      open: () => { if (S.cullMode) { set({ view: 'cull', idx: p.id }); return; } if (p.key) photo.open(p.key); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); } });
+      open: () => { if (S.cullMode) { set({ view: 'cull', idx: p.id }); return; } if (p.key) photo.open(p.key).catch(notOpened); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); } });
     const groups = S.sort === 2 ? [{ title: 'BY RATING', count: String(shown.length), items: order(shown).map(tile) }]
       : (S.sort === 1 ? shoots.map((_, i) => i).reverse() : shoots.map((_, i) => i)).map((g) => ({ title: shoots[g], count: String(shown.filter((p) => p.shoot === g).length), items: order(shown.filter((p) => p.shoot === g)).map(tile) })).filter((g) => g.items.length);
     const n = P.length, cur = P[Math.max(0, Math.min(S.idx, n - 1))] || { id: -1, name: ' ', src: '', pos: '50% 50%', zoom: '1', sim: '', filter: 'none', rating: 0, flag: 'none', shoot: 0 };   // none at all: an empty stand-in
@@ -101,9 +103,9 @@ export default class Component extends DCLogic {
       input.onchange = async () => {
         const files = [...(input.files || [])];
         this.setState({ progress: { label: 'Copying to this phone', k: 0, total: files.length } });
-        const { added, had, bad } = await store.add(files, (k, total) => this.setState({ progress: { label: 'Copying to this phone', k, total } }));
-        const r = roll(), n = added + had + bad;
-        this.setState({ photos: r.photos, shoots: r.shoots, idx: 0, used: await store.usage(), progress: { label: 'Copying to this phone', k: n, total: n, done: `Done · ${added} photo${added === 1 ? '' : 's'} copied${had ? ` · ${had} already here` : ''}${bad ? ` · ${bad} could not be read` : ''}` } });
+        const { added, had, bad, full = 0 } = await store.add(files, (k, total) => this.setState({ progress: { label: 'Copying to this phone', k, total } }));
+        const r = roll(), n = added + had + bad + full;
+        this.setState({ photos: r.photos, shoots: r.shoots, idx: 0, used: await store.usage(), progress: { label: 'Copying to this phone', k: n, total: n, done: `Done · ${added} photo${added === 1 ? '' : 's'} copied${had ? ` · ${had} already here` : ''}${bad ? ` · ${bad} could not be read` : ''}${full ? ` · ${full} not copied: this phone is out of space` : ''}` } });
       };
       input.click();
     };
@@ -146,7 +148,7 @@ export default class Component extends DCLogic {
     const gb = S.used ? ` · ${S.used >= 1e9 ? (S.used / 1e9).toFixed(1) + ' GB' : Math.round(S.used / 1e6) + ' MB'} on this phone${real && !store.kept() ? ', which Chrome may clear if space runs low' : ''}` : '';
     const doomed = real && S.view === 'grid' && S.filter === 'Rejects' ? shown.filter((p) => p.key) : [], armed = doomed.length > 0 && Date.now() - (S.armed || 0) < 5000;
     const subTap = async () => {
-      if (S.cut && S.view === 'grid') { set({ cut: null }); photo.open(S.cut.id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Export' })); return; }
+      if (S.cut && S.view === 'grid') { set({ cut: null }); photo.open(S.cut.id).catch(notOpened); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Export' })); return; }
       if (!doomed.length) return;
       if (!armed) { set({ armed: Date.now() }); setTimeout(() => this.setState({}), 5100); return; }
       const ids = doomed.map((p) => p.key);
@@ -203,7 +205,7 @@ export default class Component extends DCLogic {
       flags: [['pick', 'PICK ⚑'], ['none', 'UNFLAG'], ['reject', 'REJECT ✕']].map(([f, label]) => ({ label, on: String(cur.flag === f),
         ink: cur.flag === f ? (f === 'reject' ? '#e8202a' : '#f2efe8') : '#7d8187', dot: cur.flag === f ? '#e8202a' : 'transparent', pick: () => setPhoto({ flag: f }) })),
       // EDIT ›: the photo on screen, in the editor (the app takes editor:open)
-      toEdit: () => { if (cur.key) photo.open(cur.key); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); },
+      toEdit: () => { if (cur.key) photo.open(cur.key).catch(notOpened); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); },
       toGrid: () => set({ view: 'grid' }), skip: String(S.skip), skipDot: S.skip ? '#e8202a' : '#4f5357', toggleSkip: () => set({ skip: !S.skip }), noop: () => {},
     };
   }

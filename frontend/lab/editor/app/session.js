@@ -44,7 +44,7 @@ const fill = (/** @type {HTMLElement} */ s) => {
 document.addEventListener('dc:keep', (e) => { const s = /** @type {HTMLElement} */ (/** @type {CustomEvent} */ (e).detail); if (s.dataset.keep === 'photo') fill(s); });
 
 export let eng = /** @type {null | Awaited<ReturnType<typeof engine>>} */ (null), ready = false;
-/** @type {{ id: string, name: string, values: Record<string, number>, wb: string, profile: string, geo: import('../../engine/crop.js').Crop | null, curve: import('../../engine/grade.js').Curves | null, cube: string, masks: import('../../engine/local.js').Mask[], spots: import('../../engine/heal.js').Spot[], plain: boolean, start?: Record<string, number>, noise0?: number, shotEv: number, shotK: number, shotTint: number, oldTint: boolean, status: string, shot: string, count: string } | null} */
+/** @type {{ id: string, name: string, values: Record<string, number>, wb: string, profile: string, geo: import('../../engine/crop.js').Crop | null, curve: import('../../engine/grade.js').Curves | null, cube: string, masks: import('../../engine/local.js').Mask[], spots: import('../../engine/heal.js').Spot[], plain: boolean, start?: Record<string, number>, noise0?: number, push: number, shotEv: number, shotK: number, shotTint: number, oldTint: boolean, status: string, shot: string, count: string } | null} */
 export let cur = null;
 /** How long the open photo's last waits were, in seconds (0: not yet): to open, for 100 % to turn sharp, to save. The boards say them, so the phone's own speed can be read off the screen. */
 export const took = { open: 0, detail: 0, save: 0 };
@@ -52,6 +52,9 @@ export const view = { mask: -1 };   // the mask laid over the picture in red whi
 let masking = false;
 let bent = '', base = false, whole0 = [7728, 5152], opened = 0;   // what the engine's geometry was last made with; whether the picture shows uncropped (the Crop board); its uncropped size; when the photo open was asked for
 let list = /** @type {Awaited<ReturnType<typeof catalogue>>} */ ([]), saveT = 0, drawing = false, again = false, film = '';
+// The open photo as saving knows it: opened whole (only an edit of a photo developed is ever written),
+// changed since it was read, failed to open (tapped again, it opens anew), its full-size pixels not to be had.
+const was = { live: /** @type {WeakSet<object>} */ (new WeakSet()), dirty: false, failed: false, lost: false };
 // the sensor's own pixels, for 100 % and export (they follow the editing copy); the photo's history and versions;
 // a count that moves whenever the fitted photo is drawn anew
 let big = /** @type {Awaited<ReturnType<typeof full>>} */ (null), asked = 0, past = /** @type {hist.Past | null} */ (null), gen = 0, covered = () => false, behind = false, rest = 0, fitNow = true;
@@ -73,30 +76,41 @@ export const say = (status) => { if (cur) { cur.status = status; changed(); } };
  * @param {boolean} [again] the photo that is open already, anew (its GPU device was lost) */
 export async function open(id, quick = false, again = false) {
   const p = store.photos().find((x) => x.id === id);
-  if (!p || (cur?.id === id && !again)) return;
+  const here = () => cur?.id === id && !again && !was.failed;   // the photo open already, or opening (one that failed to open opens anew)
+  if (!p || here()) return;
   Object.assign(opening, { id, name: p.name }); tap(); changed();   // the boards name it at once (shown.js)
-  const turn = ++asked, began = performance.now(), opened1 = job('open'), [saved, url] = await firstPicture(id), edit = saved || {}, plain = p.kind === 'jpeg', zero = { ...ZERO, ...(plain ? STILL : {}) };   // a JPEG: a picture already (engine/picture.js)
-  while (drawing) await sleep(8);   // a frame of the photo before may be in flight (its tile, a dial's last turn, a redraw for the screen's size): waited for after the last await, so none starts before its engine is let go
-  if (turn !== asked || (cur?.id === id && !again)) return;
-  took.open = took.detail = took.save = 0; again = false; opened = began;
-  cur = { id, name: p.name, plain, values: { ...zero, ...Object.fromEntries(Object.entries(edit).filter(([k, v]) => k in ZERO && typeof v === 'number')) }, wb: String(edit.wb || 'As shot'), profile: String(edit.profile || ''), geo: edit.geo && typeof edit.geo === 'object' ? /** @type {any} */ (edit.geo) : null, curve: edit.curve && typeof edit.curve === 'object' ? /** @type {any} */ (edit.curve) : null, cube: typeof edit.cube === 'string' ? edit.cube : '', masks: Array.isArray(edit.masks) ? /** @type {any} */ (edit.masks) : [], spots: Array.isArray(edit.spots) ? /** @type {any} */ (edit.spots) : [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: edit.wb === 'Custom' && edit.v !== 2, status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
+  const turn = ++asked, began = performance.now(), opened1 = job('open'), plain = p.kind === 'jpeg', zero = { ...ZERO, ...(plain ? STILL : {}) };   // a JPEG: a picture already (engine/picture.js)
+  let [saved, url, unread] = /** @type {[store.Edit | undefined, string, string]} */ ([undefined, '', '']);
+  try { [saved, url] = await firstPicture(id); } catch (err) { console.warn('edit not read', err); url = store.urlNow(id); unread = 'Its edit could not be read on this phone. Open it again.'; }   // (nothing is written for it: it is not opened whole)
+  const edit = saved || {};
+  // a frame of the photo before may be in flight (its tile, a dial's last turn, a redraw for the screen's size): waited for after the last await, so none starts before its engine is let go;
+  // and its tile, due shortly, is made now, from its own engine (a quick switch left it as it was)
+  for (;;) { while (drawing) await sleep(8); if (turn !== asked || here()) { if (turn === asked) { opening.id = ''; changed(); } return; } if (!(await tileDue())) break; }
+  took.open = took.detail = took.save = 0; again = false; opened = began; was.dirty = was.failed = was.lost = false;
+  cur = { id, name: p.name, plain, values: { ...zero, ...Object.fromEntries(Object.entries(edit).filter(([k, v]) => k in ZERO && typeof v === 'number')) }, wb: String(edit.wb || 'As shot'), profile: String(edit.profile || ''), geo: edit.geo && typeof edit.geo === 'object' ? /** @type {any} */ (edit.geo) : null, curve: edit.curve && typeof edit.curve === 'object' ? /** @type {any} */ (edit.curve) : null, cube: typeof edit.cube === 'string' ? edit.cube : '', masks: Array.isArray(edit.masks) ? /** @type {any} */ (edit.masks) : [], spots: Array.isArray(edit.spots) ? /** @type {any} */ (edit.spots) : [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: edit.wb === 'Custom' && edit.v !== 2, push: !edit.push && edit.steps?.length > 1 ? 0 : 1, status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; film = ''; gen++; past = hist.load(edit, { values: zero, wb: 'As shot', profile: '' }, state(), plain ? 'JPEG' : 'RAF'); img.src = url; opening.id = ''; place(); onScreen(); changed();
-  const me = cur, stack = p.kind === 'stack', buf = plain || stack ? null : await store.raw(id);   // a stack: frames averaged into one (stack.js), kept as sensor data
-  let sensor = (/** @type {Uint16Array | ImageBitmap} */ m) => {};
-  const mosaic = /** @type {Promise<Uint16Array | ImageBitmap>} */ (new Promise((res) => { sensor = res; }));
-  const file = buf ? null : await store.rawFile(id);
+  const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
+  if (unread) { fail(unread); return; }
+  let buf = /** @type {ArrayBuffer | null} */ (null), file = /** @type {File | null} */ (null);
+  try { if (plain || stack) file = await store.rawFile(id); else buf = await store.raw(id); }   // a stack: frames averaged into one (stack.js), kept as sensor data
+  catch (err) { console.warn('original not read', err); fail("Couldn't open it: its original is not on this phone, or could not be read."); return; }
+  let sensor = (/** @type {Uint16Array | ImageBitmap} */ m) => {}, lose = (/** @type {Error} */ e) => {}, copied = false;
+  const mosaic = /** @type {Promise<Uint16Array | ImageBitmap>} */ (new Promise((res, rej) => { sensor = res; lose = rej; }));
+  mosaic.catch(() => {});   // (heard below, once the engine is made)
   const r = await new Promise((res) => ask(buf ? { buf, full: !quick } : plain ? { picture: file } : { stack: file, full: !quick }, buf ? [buf] : [], (d) => {
-    if (cur !== me) { d.picture?.close(); return true; }   // a photo left behind, still answering
+    if (cur !== me) { d.picture?.close(); res(d); return true; }   // a photo left behind, still answering (or passed over before it was decoded)
     if (d.mosaic) { sensor(d.mosaic); return true; }
-    if (d.preview) { me.shotEv = BASELINE_EV + Math.log2(((!edit.push && edit.steps?.length > 1 ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; changed(); return false; }
-    res(d);
+    if (d.preview) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; changed(); return false; }
+    // the decoder failed after the editing copy (the sensor's pixels out of memory, its thread stopped): what waits on them is told now
+    if (copied) { if (d.error) lose(new Error(d.error)); return true; }
+    copied = true; res(d);
     return !!d.error || plain || quick || d.meta.cfaWidth !== 6;   // else the sensor's own pixels follow
-  }));
+  }, 'open'));
   const heard = performance.now(); if (cur !== me) { r.picture?.close(); return; }
   if (r.picture) { if (quick) r.picture.close(); else sensor(r.picture); }
-  if (r.error) { say(`Couldn't open it: ${r.error}`); return; }
-  const keptCopy = r.proxy ? await loadCopy(id, r.proxy.length) : null; if (keptCopy) { r.proxy = keptCopy; r.meta.copyKept = true; }   // the better copy made before for this photo (copy-kept.js), from the first frame
+  if (r.error) { fail(`Couldn't open it: ${r.error}`); return; }
   try {
+    const keptCopy = r.proxy ? await loadCopy(id, r.proxy.length) : null; if (keptCopy) { r.proxy = keptCopy; r.meta.copyKept = true; }   // the better copy made before for this photo (copy-kept.js), from the first frame
     const [e, l] = await Promise.all([engine(canvas, r, new URLSearchParams(location.search).has('readback'), wideScreen), plain ? [] : profilesFor(`${r.meta.make} ${r.meta.model}`), kept.ready]);
     if (cur !== me) { e.dispose(); return; }
     // A photo not opened before starts with the noise reduction its ISO wants (measured: it helps at every ISO, most at the highest); one opened before keeps the start it was given then.
@@ -110,17 +124,21 @@ export async function open(id, quick = false, again = false) {
     r.meta.quick = pref('photos.demosaic') === 'faster'; r.meta.net = prefOn('photos.neural', true);   // Full-size detail: Faster (engine/demosaic.js)
     r.meta.onCopy = (/** @type {Uint16Array} */ copy) => { saveCopy(id, copy); if (cur === me) draw(); };   // the copy made again later, a while after a reset (engine/full.js)
     applyProfile();
-    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; place(); say(''); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
-    if (cur === me && fresh && prefOn('photos.new_auto', false)) auto();
+    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(''); if (was.dirty) save(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
+    if (cur === me && fresh && prefOn('photos.new_auto', false)) auto();   // (above: a change made while it opened is written now it is whole)
     mosaic.then(async (m) => {
       const fulled = job('full'), b = cur === me ? await full(e, r, m).finally(() => fulled(cur === me ? 'done' : 'left')) : (fulled('left'), null);
       if (m instanceof Uint16Array) /** @type {any} */ (m.buffer).transfer?.(0); else m.close();   // its 80 MB given back now: the GPU has its own copy
       if (r.meta.copyMade) { saveCopy(id, r.meta.copyMade); delete r.meta.copyMade; }   // kept for the next open
       if (cur === me) { big = b; changed(); draw(); note('full', performance.now() - began, { ...inMB(), ...(b ? {} : { left: 1 }) }); } else b?.dispose();   // (drawn: the editing copy was made again from the sensor; left: none made)
-    }).catch((err) => { console.warn('full size', err); note('full', performance.now() - began, { ...inMB(), left: 1 }); if (cur === me) say('The full-size photo could not be made, so 100 % and export are not there. Open the photo again.'); });
-  } catch (err) { say(String(/** @type {any} */ (err)?.message || err)); }
+    }).catch((err) => { console.warn('full size', err); note('full', performance.now() - began, { ...inMB(), left: 1 }); if (cur === me) { was.lost = was.failed = true; say(LOST); } });
+  } catch (err) { fail(String(/** @type {any} */ (err)?.message || err)); }
 }
 
+/** Said when the photo's full-size pixels cannot be had (export and 100 % wait on them: save.js `lost`). */
+export const LOST = 'The full-size photo could not be made, so 100 % and export are not there. Open the photo again.';
+/** Whether the open photo's full-size pixels will not come. */
+export const lost = () => was.lost;
 /** The shot's film simulation as a profile label to look for, from the camera's settings line. @param {string} [s] */
 const filmOf = (s) => (s || '').split(' · ')[0] || '';
 /** The profile the camera's film simulation stands for (Adobe Color when none matches, else Adobe Standard). */
@@ -269,18 +287,33 @@ export function save(key, name, val) {
   clearTimeout(saveT);
   const me = cur, p = past;
   if (me && p && name !== undefined) hist.note(p, key || '', name, val || '', { values: me.values, wb: me.wb, profile: me.profile, geo: me.geo, curve: me.curve, cube: me.cube, masks: me.masks, spots: me.spots });
-  clearTimeout(tileT); tileT = setTimeout(() => { keepTile(me)?.catch?.((err) => console.warn('tile not kept', err)); }, 1500);
-  saveT = setTimeout(() => { if (me) store.saveEdit(me.id, record(me, p)).catch((err) => unsaved(me, err)); }, 400);
+  if (me) was.dirty = true;
+  clearTimeout(tileT); tileT = setTimeout(() => { tileT = 0; keepTile(me)?.catch?.((err) => console.warn('tile not kept', err)); }, 1500);
+  saveT = setTimeout(() => { if (me && was.live.has(me)) store.saveEdit(me.id, record(me, p)).catch((err) => unsaved(me, err)); }, 400);   // (one not opened whole is not written: what it holds is not its edit yet)
 }
 /** An edit the phone would not keep (its storage full, most often): said on the photo, since nothing else would show it. */
 const unsaved = (/** @type {NonNullable<typeof cur>} */ me, /** @type {unknown} */ err) => { console.warn('edit not saved', err); if (cur === me) say('This edit could not be saved on this phone. Free some space, then change something to try again.'); };
-const record = (/** @type {NonNullable<typeof cur>} */ me, /** @type {hist.Past | null} */ p) => ({ ...me.values, noise0: me.noise0 || 0, ...(me.start ? { start0: me.start } : {}), wb: me.wb, profile: me.profile, geo: me.geo, curve: me.curve, cube: me.cube, masks: me.masks, spots: me.spots, v: 2, push: 1, ...(p ? hist.dump(p) : {}) });
-/** Saves now what `save` would shortly, the tile too: for work that goes straight on to another photo (clip.js). */
-export async function saveNow() { const me = cur; clearTimeout(saveT); clearTimeout(tileT); if (me) { await store.saveEdit(me.id, record(me, past)); await keepTile(me); } }
+const record = (/** @type {NonNullable<typeof cur>} */ me, /** @type {hist.Past | null} */ p) => ({ ...me.values, noise0: me.noise0 || 0, ...(me.start ? { start0: me.start } : {}), wb: me.wb, profile: me.profile, geo: me.geo, curve: me.curve, cube: me.cube, masks: me.masks, spots: me.spots, v: 2, push: me.push, ...(p ? hist.dump(p) : {}) });
+/** Saves now what `save` would shortly, the tile too: for work that goes straight on to another photo (clip.js), and
+ * as the page is hidden (boot.js). Nothing is written for a photo not opened whole (still opening, or failed to), or
+ * not changed since it was read: what is saved for it then would not be its edit. */
+export async function saveNow() {
+  const me = cur;
+  if (!me || !ready || !eng || !was.live.has(me) || !was.dirty) return;
+  clearTimeout(saveT); clearTimeout(tileT); tileT = 0;
+  await store.saveEdit(me.id, record(me, past)); await keepTile(me);
+}
 let tileT = 0;
+/** The open photo's tile, when one is due shortly: made now (another photo is opening). Whether one was. */
+async function tileDue() {
+  const me = cur; if (!tileT || !me) return false;
+  clearTimeout(tileT); tileT = 0;
+  await keepTile(me).catch((err) => console.warn('tile not kept', err));
+  return true;
+}
 /** The photo's Library tile follows its edit: a small picture of it as it now looks, or none once it is back as imported; the picture kept to show while it opens again (kept-view.js) is made from the same frame. */
 async function keepTile(/** @type {typeof cur} */ me) {
-  if (!me || cur !== me || !past) return;
+  if (!me || cur !== me || !past || !ready || !eng || !was.live.has(me)) return;   // (its engine gone or not yet made, a tile would read as "back as imported")
   let blob = /** @type {Blob | null} */ (null);
   if (!hist.same(state(), past.steps[0].st)) await alone(async () => { if (cur === me && eng) { const rec = record(me, past); await unseen(null); blob = await small(480, (im) => keepView(me.id, rec, im)); } });   // the edit read before its frame is drawn: a change in between leaves a mark that matches no saved edit
   if (cur === me) { await store.saveTile(me.id, blob); changed(); }
@@ -288,7 +321,7 @@ async function keepTile(/** @type {typeof cur} */ me) {
 /** Closes the open photo (it was deleted). */
 export function shut() { big?.dispose(); big = null; eng?.dispose(); eng = null; cur = null; past = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
-addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: () => store.saveEdit(me.id, record(me, past)), open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
+addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me) && was.dirty) await store.saveEdit(me.id, record(me, past)); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history: each step's name and value, and the step it is at. */
 export const history = () => ({ steps: past ? past.steps.map(({ name, val }) => ({ name, val })) : [], at: past ? past.at : 0 });
 /** Back, or forward again, to a step: the edit as it stood then. @param {number} i */

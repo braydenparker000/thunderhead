@@ -12,7 +12,12 @@ const open = () => /** @type {Promise<IDBDatabase>} */ (new Promise((res, rej) =
 /** @param {(s: IDBObjectStore) => IDBRequest} fn */
 const tx = async (fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => {
   const d = await open();
-  return new Promise((res, rej) => { const r = fn(d.transaction('looks', mode).objectStore('looks')); r.onsuccess = () => { d.close(); res(r.result); }; r.onerror = () => { d.close(); rej(r.error); }; });
+  // settled by the transaction, not its request: a write the phone will not keep (its storage full) aborts at the commit
+  return new Promise((res, rej) => {
+    const t = d.transaction('looks', mode), r = fn(t.objectStore('looks'));
+    t.oncomplete = () => { d.close(); res(r.result); };
+    t.onabort = t.onerror = () => { d.close(); rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError')); };
+  });
 };
 let all = /** @type {Look[]} */ ([]);
 /** Read once, before the first photo opens. */
