@@ -158,8 +158,11 @@ async function lab(req, path, nav = false) {
   const now = c?.same.has(key) ? await caches.match(key, { cacheName: `th-lab-${BUILD}` }) : undefined;
   if (now) return now;
   if (!c && Date.now() - slowAt < LAB_WAIT * 2) { const hit = await kept(); if (hit) return hit; }   // the list just went unanswered: the network is not tried again for each file
+  // The wait is cut short only where a kept release could serve instead: with none (a first open, the keeping off), a
+  // slow network is still the only way to the editor, and is waited for as any page's is.
+  const stand = fell || (await keptLab());
   try {
-    return await inTime(net(req));
+    return await (stand ? inTime(net(req)) : net(req));
   } catch (e) {
     const hit = await kept();
     if (hit) return hit;

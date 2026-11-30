@@ -58,3 +58,10 @@ test('a file the kept release lacks still goes to the network, in time or not at
   assert.match(failed, /did not answer in time/);
   assert.ok(Date.now() - t < 8000);
 });
+
+test('with no release kept, a slow network is waited for: nothing else could open the editor', { timeout: 30_000 }, async () => {
+  const w = loadWorker(async (url) => { await new Promise((r) => setTimeout(r, 4000)); return new Response(`new ${new URL(url, ORIGIN).pathname}`, { status: 200 }); }, { build: 2 });
+  const page = await get(w, '/lab/editor/', true);
+  assert.equal(page.body, 'new /lab/editor/', 'the page came, late, rather than an error');
+  assert.ok(page.ms >= 3500, `it took the network's own time (${page.ms} ms)`);
+});

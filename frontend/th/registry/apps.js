@@ -66,5 +66,7 @@ export function deepLink(id, path) {
   } catch {
     return null;
   }
+  // A chip or tile kept from before Photos became the editor (2026-11-30) names the old page: it opens the Library.
+  if (id === 'photos' && u.host === '' && u.pathname.startsWith('/photos/')) return a.path;
   return u.host === '' && u.pathname.startsWith(a.path) ? `${u.pathname}${u.search}${u.hash}` : null;
 }
