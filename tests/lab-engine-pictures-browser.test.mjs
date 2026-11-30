@@ -399,9 +399,9 @@ test('a picture that is off is told apart, and a missing reference is said', opt
 
 test('at full size a turn of Sharpening or Noise starts from the demosaiced rectangle kept aside, and makes the same picture as from the sensor', { ...opts, timeout: 300_000 }, async () => {
   // full.js: noise reduction and sharpening work on the demosaiced rectangle in place, so each turn of either used
-  // to demosaic the rectangle again (most of the work at 100 %). What it was made of is kept now, a tile at a time
-  // (tile-cache.js; tests/lab-engine-quality-tiles-browser.test.mjs), and laid back; a rectangle moved onto tiles not
-  // yet made, or a retouch spot, makes them from the sensor.
+  // to demosaic the rectangle again (most of the work at 100 %). The whole rectangle is kept aside and copied back; a
+  // rectangle moved elsewhere, or a retouch spot, is made from the sensor again, whole (the tile cache of 3e911de6 was
+  // taken out of the screen's path: tests/lab-zoom-*.test.mjs).
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -434,8 +434,8 @@ test('at full size a turn of Sharpening or Noise starts from the demosaiced rect
   assert.deepEqual(r.differs, [true, true, true], 'Sharpening, Noise and the place each change the picture');
   assert.ok(r.back, 'back at the first settings the picture is the first one, to the last value');
   assert.ok(r.fresh, 'and it is what a view made new draws from the sensor');
-  assert.deepEqual([r.after.demosaic, r.after.kept], [1, r.turned.kept + 1], 'another rectangle of this small photo is laid from the tiles the first made (they hold all of its sensor)');
-  assert.equal(r.bent.demosaic, 2, 'and made again from the sensor once a retouch spot is laid');
+  assert.deepEqual([r.after.demosaic, r.after.kept], [2, r.turned.kept], 'another rectangle is made from the sensor, whole');
+  assert.equal(r.bent.demosaic, 3, 'and made again from the sensor once a retouch spot is laid');
   assert.deepEqual(r.warm, [false, false, true], 'the network: not asked for without the setting, nor at once, but behind the photo a moment later');
   assert.deepEqual(errors, []);
   await page.close();

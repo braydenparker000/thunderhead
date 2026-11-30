@@ -14,3 +14,20 @@ export function badgeLines(badge, shown) {
   onMaking(() => { const m = making(); pct.classList.toggle('busy', !!m); note.textContent = m; note.style.display = m ? 'block' : 'none'; shown(); });
   return pct;
 }
+
+/* The zoomed view's stage, for a badge (the owner, 2026-11-30): what the screen rests on, 'preview' (the editing copy, stretched),
+ * 'full' (the full-size detail) or 'starfish' (the network's), each shown only once the whole view is made at that stage; and how
+ * far the next one has come (0..1; 1: nothing more is coming). `stageEvents` hears 'stage' whenever either changes. */
+export const stageEvents = new EventTarget();
+let now = /** @type {'preview' | 'full' | 'starfish'} */ ('preview'), part = 1;
+/** What the zoomed view shows now. */
+export const stage = () => now;
+/** How far the next stage has come, 0..1. */
+export const progress = () => part;
+/** Says the stage and progress (zoom.js, zoom-fine.js). @param {'preview' | 'full' | 'starfish'} s @param {number} [p] */
+export function setStage(s, p = 1) {
+  p = Math.max(0, Math.min(1, p));
+  if (s === now && Math.abs(p - part) < 0.005) return;
+  now = s; part = p;
+  stageEvents.dispatchEvent(new CustomEvent('stage', { detail: { stage: s, progress: p } }));
+}

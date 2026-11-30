@@ -15,6 +15,7 @@ import { missingMethod } from '../../objects/rpc';
 import { refreshCalendars } from '../briefing/calendar';
 import { runAfter } from '../proposals/after';
 import { deliver } from '../push/routes';
+import { pruneSelftest } from '../selftest/routes';
 
 export async function runCron(env: Env, now = Date.now()): Promise<string[]> {
   const core = coreObject(env);
@@ -45,6 +46,8 @@ export async function runCron(env: Env, now = Date.now()): Promise<string[]> {
     }),
   ]);
   if (rolled) await step('calendars', () => rollCalendars(core));
+  // the Photos self-test's reports past their 14 days (areas/selftest/routes.ts), once a day
+  if (rolled) await step('selftest', () => pruneSelftest(env, now));
   await step('checkin', () => checkinStep(core));
   await step('approvals', () => retryApprovals(env, core));
   await step('pushes', () => sendPushes(env));

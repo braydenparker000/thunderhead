@@ -1,0 +1,13 @@
+{
+  "about": "Public CC0 Fujifilm X-Trans RAFs from raw.pixls.us (40 MP X-Trans V unless noted) for the truth harness (docs/engineering/TRUTH.md). Fetched into the OS temp folder by scripts/truth/fetch.mjs and checked by SHA-256; never committed.",
+  "files": [
+    { "id": "xe5-8509", "camera": "X-E5", "note": "lossy compressed; the CI sample (tests/fixtures/sample-raf.mjs)", "url": "https://raw.pixls.us/getfile.php/8509/nice/Fujifilm%20-%20X-E5%20-%2014bit%20lossy%20compressed%20%283:2%29.RAF", "sha256": "28f56cc9784164209e92fae209bdcc78267bd692aa2fb964595485f7e93692ab" },
+    { "id": "xe5-8508", "camera": "X-E5", "note": "lossless compressed", "url": "https://raw.pixls.us/getfile.php/8508/nice/Fujifilm%20-%20X-E5%20-%2014bit%20lossless%20compressed%20%283:2%29.RAF", "sha256": "ff94e2e0d90ba29cacfacceab150a666e329945bd9e281cfced9564d06fc4070" },
+    { "id": "xh2-6001", "camera": "X-H2", "note": "compressed", "url": "https://raw.pixls.us/getfile.php/6001/nice/Fujifilm%20-%20X-H2%20-%2014bit%2014bit%20compressed%20%283:2%29.RAF", "sha256": "caeadb2666f6c5d9bbe32fbe692c2079b6a7e028f8514a13173f360656d08507" },
+    { "id": "xt5-6122", "camera": "X-T5", "note": "lossless compressed", "url": "https://raw.pixls.us/getfile.php/6122/nice/Fujifilm%20-%20X-T5%20-%2014bit%2014bit%20compressed%20%283:2%29.RAF", "sha256": "b2a067e7fda16338f15c2532caa12b238b2415dc1c75a96a6d24d3445cfd0ae3" },
+    { "id": "xt5-6123", "camera": "X-T5", "note": "compressed", "url": "https://raw.pixls.us/getfile.php/6123/nice/Fujifilm%20-%20X-T5%20-%2014bit%2014bit%20compressed%20%283:2%29.RAF", "sha256": "cddd7ae0c43f9280876e5fdcbdf8878718972ebd3d034d8affc8cfc6752d33dc" },
+    { "id": "xt5-7271", "camera": "X-T5", "note": "16:9 sports-finder raw crop (31.8 MP), 70-300 lens", "url": "https://raw.pixls.us/getfile.php/7271/nice/Fujifilm%20-%20X-T5%20-%2014bit%2014bit%20compressed%20%2816:9%29.RAF", "sha256": "b77b0352a02c5a9272f5e4ee0bfb9ba270cf7482a727f5ffb91cf1d41a280e2c" },
+    { "id": "x100vi-7302", "camera": "X100VI", "note": "lossy compressed", "url": "https://raw.pixls.us/getfile.php/7302/nice/Fujifilm%20-%20X100VI%20-%2014bit%2014bit%20compressed%20%283:2%29.RAF", "sha256": "7f19c7c5914542b91829ac2e41c8d4c10e414b28b0f7a793001e1a979c8c6056" },
+    { "id": "xt50-7807", "camera": "X-T50", "note": "compressed", "url": "https://raw.pixls.us/getfile.php/7807/nice/Fujifilm%20-%20X-T50%20-%2014bit%20compressed%20%283:2%29.RAF", "sha256": "3a8a9ac6d92274969aaa1f55ea669191b98bb8f588d00ec8ec17afd8b3963dea" }
+  ]
+}

@@ -210,7 +210,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     return toneOf([0, 3, 6].map((o) => Math.max(0, m[o] * s[0] + m[o + 1] * s[1] + m[o + 2] * s[2]) * k));
   };
   /** @param {number} ev @param {number} contrast
-   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number }} [more] */
+   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number, views?: boolean }} [more] */
   const render = async (ev, contrast, more = {}) => {
     const mine = want;   // the profile as asked when the frame was (see `use`)
     await inFlight;
@@ -284,15 +284,20 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
       if (ctx && shown) enc.copyTextureToTexture({ texture: shownTex }, { texture: ctx.getCurrentTexture() }, [ow, oh]);
       if (back && shown) enc.copyTextureToBuffer({ texture: shownTex }, { buffer: back, bytesPerRow: row }, [ow, oh]);
     }
-    if (shown) { for (const v of views) v.frame(enc, u); lastU = u; }
+    // A draft (a finger down: the 33-point table, the quick optics) is the fitted photo's alone: no full-size view is drawn
+    // from it, and the settings full-size views take (`settings`) stay the last whole frame's. `views: false` (session.js
+    // `settle`) sets those settings and the tables without drawing the views (tests/lab-zoom-*.test.mjs)
+    const whole = shown && !more.draft && more.views !== false;
+    if (shown && !more.draft) lastU = u;
+    if (whole) for (const v of views) v.frame(enc, u);
     device.queue.submit([enc.finish()]); last.frames++; last.binds = binds;
-    if (more.fast && !back && shown) {   // a draft: back at once, the next frame waits for this one (a full-size view's own read, the test page's, after it)
-      inFlight = device.queue.onSubmittedWorkDone().then(async () => { for (const v of views) await v.after(); }).catch(() => {});
+    if (more.fast && !back && shown) {   // a draft: back at once, the next frame waits for this one
+      inFlight = device.queue.onSubmittedWorkDone().then(async () => { if (whole) for (const v of views) await v.after(); }).catch(() => {});
       return performance.now() - t;
     }
     await device.queue.onSubmittedWorkDone();
     const gpuMs = performance.now() - t;
-    if (shown) for (const v of views) await v.after();
+    if (whole) for (const v of views) await v.after();
     if (back && shown && fit && !gone) {   // (a photo closed while its frame was drawn: nothing to read)
       await back.mapAsync(GPUMapMode.READ);
       const b8 = new Uint8Array(back.getMappedRange()), px = new Uint8ClampedArray(ow * oh * 4);

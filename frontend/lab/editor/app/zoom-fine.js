@@ -12,16 +12,15 @@ import { room } from '../../engine/gpu-memory.js';
 import { level, share, wait, waitIn, went } from '../../engine/gentle.js';
 import { doing } from '../../engine/work.js';
 import { SLICE_MS } from '../../engine/net-pace.js';
-import { tileBudget } from '../../engine/tile-cache.js';
+import { setStage } from './zoom-note.js';
 
 /** @typedef {NonNullable<ReturnType<typeof photo.whole>>} Big */
 /** @typedef {Awaited<ReturnType<Big['view']>>} View */
 const CAP = 944;   // fits inside one Starfish v0.2.0 window (CORE = 978) with STRIP_TILES=10 + 0-byte sharpener scratch reuse (~118 MB total)
-/** The GPU memory a full-size view w x h asks: Starfish shares its scratch planes with deconv (~24 B/px + 82 MB pool, capped at CAP); classic ~50 B/px.
- * Its kept tiles (engine/tile-cache.js) stand where the copy it kept aside stood (8 B/px), and may take more. @param {number} w @param {number} h */
+/** The GPU memory a full-size view w x h asks: Starfish shares its scratch planes with deconv (~24 B/px + 82 MB pool, capped at CAP); classic ~50 B/px. @param {number} w @param {number} h */
 export const viewMem = (w, h, net = false) => {
   const cw = net ? Math.min(w, CAP) : w, ch = net ? Math.min(h, CAP) : h, px = (Math.sqrt(cw * ch * 1.6) + 32) ** 2;
-  return px * (net ? 24 : 50) + (net ? 82e6 : 0) + Math.max(0, tileBudget() - 8 * px);
+  return px * (net ? 24 : 50) + (net ? 82e6 : 0);
 };
 
 /** Starfish for the zoom: `closer` its canvas, `place` lays it over the sensor rectangle it holds, `pace` and `parts`
@@ -75,8 +74,8 @@ export function starfish(z) {
         z.busy(1); try { await photo.alone(async () => { if (!mine() || !fine) return; await photo.settle(); at = await fine.region(rx0, ry0, allW, allH, null, { ...z.pace(job, took), aim }); im = at && (await fine.read()); fine.rest(); }); } finally { z.busy(-1); }
         if (!mine() || !im || !at) { if (took.length) note('fine', performance.now() - began, { left: 1, ...z.parts(took) }); z.again(job); return; }
         z.closer.width = im.width; z.closer.height = im.height; ctx.putImageData(im, 0, 0);
-        z.place(z.closer, at.X, at.Y, at.cw, at.ch); went('starfish');
-        note('fine', performance.now() - began, { px: at.cw * at.ch, ...(made ? { made } : {}), ...z.parts(took), ...(level('starfish') ? { level: level('starfish') } : {}) });
+        z.place(z.closer, at.X, at.Y, at.cw, at.ch); went('starfish'); setStage('starfish', 1);
+        note('fine', performance.now() - began, { stage: 'starfish', px: at.cw * at.ch, ...(made ? { made } : {}), ...z.parts(took), ...(level('starfish') ? { level: level('starfish') } : {}) });
         return;
       }
       // High-DPI 100 % viewport wider/taller than one Starfish window: balanced grid with EDGE=12 overlap (zero tile seams), center-outward
@@ -92,19 +91,21 @@ export function starfish(z) {
         }
       }
       grid.sort((a, b) => a.d - b.d);
-      z.closer.width = allW; z.closer.height = allH; ctx.clearRect(0, 0, allW, allH);
-      let ok = true;
+      // made off screen and shown whole once every cell is in: never Starfish's cells beside the full detail's
+      const off = new OffscreenCanvas(allW, allH), octx = /** @type {OffscreenCanvasRenderingContext2D} */ (off.getContext('2d', photo.space));
+      let ok = true, n = 0;
       for (const g of grid) {
         let im = /** @type {ImageData | null} */ (null), at = fine.at();
         z.busy(1); try { await photo.alone(async () => { if (!mine() || !fine) return; await photo.settle(); at = await fine.region(g.x - EDGE, g.y - EDGE, g.tw + 2 * EDGE, g.th + 2 * EDGE, null, { ...z.pace(job, took), aim }); im = at && (await fine.read()); fine.rest(); }); } finally { z.busy(-1); }
         if (!mine() || !im || !at) { ok = false; break; }
         const sx = g.x - at.X, sy = g.y - at.Y;
-        ctx.putImageData(im, g.x - rx0 - sx, g.y - ry0 - sy, sx, sy, g.tw, g.th);
-        z.place(z.closer, rx0, ry0, allW, allH);
+        octx.putImageData(im, g.x - rx0 - sx, g.y - ry0 - sy, sx, sy, g.tw, g.th);
+        setStage('full', ++n / grid.length);
       }
       if (!ok) { if (took.length) note('fine', performance.now() - began, { left: 1, ...z.parts(took) }); z.again(job); return; }
-      went('starfish');
-      note('fine', performance.now() - began, { px: allW * allH, ...(made ? { made } : {}), ...z.parts(took), ...(level('starfish') ? { level: level('starfish') } : {}) });
+      z.closer.width = allW; z.closer.height = allH; ctx.clearRect(0, 0, allW, allH); ctx.drawImage(off, 0, 0);
+      z.place(z.closer, rx0, ry0, allW, allH); went('starfish'); setStage('starfish', 1);
+      note('fine', performance.now() - began, { stage: 'starfish', px: allW * allH, ...(made ? { made } : {}), ...z.parts(took), ...(level('starfish') ? { level: level('starfish') } : {}) });
     } finally { sd(); }
   }
   return { finer, letFine };

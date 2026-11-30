@@ -8,6 +8,10 @@ export const PHONE_ROUTES = {
   'GET /v1/workshop': { who: ['D'], phase: 'P9', note: 'the files sent for the workshop, newest first, and how much room they take' },
   'PUT /v1/workshop/:id/parts/:n': { who: ['D'], phase: 'P9', note: '?bytes=<the whole file>; one piece, bytes: 8 MiB but the last; TH-File-Name, TH-Sha256 of the piece' },
   'DELETE /v1/workshop/:id': { who: ['D'], phase: 'P9', note: 'removes a file, every piece' },
+  // The Photos self-test's reports (selftest.ts): the owner's phone only; crops are personal, never logged.
+  'PUT /v1/selftest/:id/:name': { who: ['D'], phase: 'P9', note: 'name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB); kept 14 days' },
+  'GET /v1/selftest': { who: ['D'], phase: 'P9', note: 'the reports kept, newest first, each with its files' },
+  'GET /v1/selftest/:id/:name': { who: ['D'], phase: 'P9', note: "one file's bytes (private, no-store)" },
   // Astra's copy of the owner's data (astra.ts, ASTRA.md §5.3): the owner's phone only (agent keys 403); sealed, never read or logged.
   'GET /v1/astra/backup': { who: ['D'], phase: 'P8', note: '?known=<version>: {version, saved_at, copy}: the copy kept for every phone, opened; all null when none; copy null when it does not open; {version, saved_at, same: true} when known is the version kept' },
   'PUT /v1/astra/backup': { who: ['D'], phase: 'P8', note: '?base=<version>; the body is the copy (≤ 1 MiB as sent, tagged sync/1, known keys only), sealed as sent in place of the copy base names; another kept now is 409 conflict' },

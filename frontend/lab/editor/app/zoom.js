@@ -23,7 +23,8 @@ import { hear } from './taps.js';
 import { tell } from './told.js';
 import { moved } from './moved.js';
 import { flip, flying } from './flip.js';
-import { badgeLines } from './zoom-note.js';
+import { badgeLines, setStage, stage } from './zoom-note.js';
+export { stage, progress, stageEvents } from './zoom-note.js';   // what the zoomed view rests on, for a badge
 import { forget, tiles } from './zoom-tiles.js';
 import { doing, hold as claim, making as loading } from '../../engine/work.js';
 import { room } from '../../engine/gpu-memory.js';
@@ -204,7 +205,7 @@ function launch(now) {
 export function toggle() { zoomAt(z > 1.02 ? 1 : full(), f.W / 2, f.H / 2, true); settle(300); }
 
 /* Detail: the sensor's pixels, drawn once the photo rests. */
-function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); }
+function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1); }
 const rest = () => settle(120);
 /** The photo has come to rest (or will, in `ms`): tell the boards, and draw what the zoom now needs. @param {number} ms */
 function settle(ms) {
@@ -215,7 +216,7 @@ function settle(ms) {
     if ((g && !tool()) || gliding() || flying() || dialing() || photo.busy()) { settle(ms); return; }   // fingers still move the photo, it glides, the dial turns or an edit's frame is drawn: once it rests
     photo.events.dispatchEvent(new Event('change'));
     const mine = job, began = performance.now(), sharp = z / full() >= THIRD && !!photo.whole();   // (the badge's dot beats while they are made: zoom-note.js)
-    detail(mine).catch((e) => console.error('zoom detail', e)).then(() => { if (mine !== job) return; if (sharp) { photo.took.detail = (performance.now() - began) / 1000; note('detail', photo.took.detail * 1000); photo.events.dispatchEvent(new Event('change')); } });
+    detail(mine).catch((e) => console.error('zoom detail', e)).then(() => { if (mine !== job) return; if (sharp) { photo.took.detail = (performance.now() - began) / 1000; note('detail', photo.took.detail * 1000, { stage: stage() }); photo.events.dispatchEvent(new Event('change')); } });
   }, ms);
 }
 const ensure = () => (making ||= (async () => {
@@ -238,7 +239,7 @@ function place(/** @type {HTMLCanvasElement} */ c, /** @type {number} */ X, /** 
 }
 let own = false;   // a frame the detail asked for itself
 /** A full-size view is made for the screen a part at a time (engine/full.js `region`) and left undone the moment fingers move the photo, it glides, a newer job has begun or an edit's frame waits; `took` gathers each part's time. */
-let making2 = 0; const pace = (/** @type {number} */ mine, /** @type {number[]} */ took) => ({ stop: () => mine !== job || (!!g && !tool()) || gliding() || dialing() || photo.wanted(), note: (/** @type {number} */ ms) => { took.push(ms); performance.mark('th:part'); } });
+let making2 = 0; const pace = (/** @type {number} */ mine, /** @type {number[]} */ took) => { let of = 0; return { stop: () => mine !== job || (!!g && !tool()) || gliding() || dialing() || photo.wanted(), total: (/** @type {number} */ n) => { of = n; }, note: (/** @type {number} */ ms) => { took.push(ms); performance.mark('th:part'); if (of && mine === job) setStage(stage(), Math.min(0.99, took.length / of)); } }; };   // (the parts done: the next stage's progress)
 const parts = (/** @type {number[]} */ took) => (took.length ? { parts: took.length, part: Math.round(Math.max(...took)) } : {});
 const again1 = (/** @type {number} */ mine) => { if (mine === job && !g && !gliding()) settle(400); };   // a view left for an edit's waiting frame (no finger, no newer job) is made again once the frames stop
 const sf = starfish({ closer, place, pace, parts, again: again1, drop: () => { view?.dispose(); view = null; cap = 0; }, busy: (n) => { making2 += n; } }), letFine = sf.letFine;   // Starfish's view (zoom-fine.js)
@@ -269,7 +270,9 @@ async function detail(/** @type {number} */ mine) {
       if (!ok) { if (mine !== job || g || gliding()) note('detail', 0, { left: 1 }); again1(mine); return; }
       if (mine !== job) return;
       still.style.display = 'none'; madeFor = stamp; went('detail'); done();
+      setStage('full', p >= FINE && prefOn('photos.neural', true) && !photo.current()?.plain ? 0 : 1);
       await fin();
+      if (mine === job && stage() === 'full') setStage('full', 1);   // (Starfish not wanted, or not to be had here)
       return;
     }
     // a third to 100 %: more than the view holds, so a tile at a time onto the still canvas, tiles made before at this scale for this edit taken as kept;
@@ -284,8 +287,9 @@ async function detail(/** @type {number} */ mine) {
     } });
     if (!ok) { again1(mine); return; }
     if (mine !== job) return;
-    place(still, X, Y, X1 - X, Y1 - Y); madeFor = stamp; went('detail'); done();
+    place(still, X, Y, X1 - X, Y1 - Y); madeFor = stamp; went('detail'); done(); setStage('full', p >= 0.999 && prefOn('photos.neural', true) && !photo.current()?.plain ? 0 : 1);
     if (p >= 0.999) await fin();
+    if (mine === job && stage() === 'full') setStage('full', 1);
   } finally { done(); }
 }
 // An edit while a layer shows, or where one would be made: the layer is of the photo as it was, so the copy shows, and the full detail is made REST ms
