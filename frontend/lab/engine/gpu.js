@@ -278,8 +278,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     }
     if (shown) { for (const v of views) v.frame(enc, u); lastU = u; }
     device.queue.submit([enc.finish()]); last.frames++; last.binds = binds;
-    if (more.fast && !back && !views.length && shown) {
-      inFlight = device.queue.onSubmittedWorkDone().catch(() => {});
+    if (more.fast && !back && shown) {   // a draft: back at once, the next frame waits for this one (a full-size view's own read, the test page's, after it)
+      inFlight = device.queue.onSubmittedWorkDone().then(async () => { for (const v of views) await v.after(); }).catch(() => {});
       return performance.now() - t;
     }
     await device.queue.onSubmittedWorkDone();

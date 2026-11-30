@@ -81,6 +81,7 @@ const G7 = array<f32, 49>(${Array.from({ length: 49 }, (_, k) => { const dx = (k
 fn tint(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= p.tile.z || i32(id.y) >= p.tile.w) { return; }
   let n = (u32(p.tile.y + i32(id.y)) * p.copy.x + u32(p.tile.x + i32(id.x))) * 2u; let a = outp[n]; let b = outp[n + 1u];
+  if ((b >> 16u) != 0u) { return; }   // a cell with a clipped colour keeps the demosaic's, rebuilt on the sensor's sites (oppose.js): its own sites say clipped values
   let v = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu));
   let c = vec2i(3 * (p.tile.x + i32(id.x)) + 1, 3 * (p.tile.y + i32(id.y)) + 1); let e = vec2i(textureDimensions(mos)) - 1;
   var s = vec3f(0.0); var w = vec3f(0.0); var gi = 0u;

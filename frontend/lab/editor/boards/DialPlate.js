@@ -44,7 +44,7 @@ export default class Component extends DCLogic {
       else if (Math.abs(now) >= edge && Math.abs(was) < edge) tick('end');
     };
     // (`own` holds until the board has drawn what this turn gave: its draw is queued by `onturn`, before the line that lets go)
-    const setAngle = (a) => { const c = Math.max(-180, Math.min(180, a)); felt(this.state.angle, c); this.own = true; this.setState({ angle: c }); this.props.onturn?.(c / 36); queueMicrotask(() => { this.own = false; }); return c; };
+    const setAngle = (a, live = false) => { const c = Math.max(-180, Math.min(180, a)); felt(this.state.angle, c); this.own = true; if (live) this.setStateFrame({ angle: c }); else this.setState({ angle: c }); this.props.onturn?.(c / 36); queueMicrotask(() => { this.own = false; }); return c; };   // live: under the finger or running on, drawn once a display frame
     // The dial has come to rest. A value more than 2 degrees from where the wheel stands is a click of a coarse control (Radius: 14 degrees
     // a step) or the end of a range the wheel was turned past: the wheel goes there now, as the finger lifts. Nearer than that it is only
     // the value's own rounding (a whole number of a 0 to 100 control is 3.6 degrees), and the wheel stays under where the finger was.
@@ -55,7 +55,7 @@ export default class Component extends DCLogic {
       const step = (now) => {
         if (this._host?.stale) { stop(); dial(false); setDraft(false); return; }
         const dt = Math.min(40, now - last); last = now;
-        const a = setAngle(this.state.angle + vel * dt); vel *= Math.exp(-dt / 320);
+        const a = setAngle(this.state.angle + vel * dt, true); vel *= Math.exp(-dt / 320);
         this.spin = Math.abs(vel) < 0.012 || Math.abs(a) >= 180 ? 0 : requestAnimationFrame(step);
         if (!this.spin) { this.setState({}); this.props.onhold?.(false); dial(false); setDraft(false); rest(); }
       };
@@ -74,7 +74,7 @@ export default class Component extends DCLogic {
         const deg = (px) => (slim ? (px / d.k / (Rt - L)) * 360 : (px / d.k / R) * (180 / Math.PI)), dt = e.timeStamp - d.lt;   // slim: the number rides under the finger
         d.far = Math.max(d.far, Math.abs(e.clientX - d.x));
         if (dt > 0) { d.v = d.v * 0.55 + (deg(e.clientX - d.lx) / dt) * 0.45; d.lx = e.clientX; d.lt = e.timeStamp; }
-        setAngle(d.a + deg(e.clientX - d.x));
+        setAngle(d.a + deg(e.clientX - d.x), true);
       },
       up: (e) => {
         const d = this.drag; this.drag = null; if (!d) return;

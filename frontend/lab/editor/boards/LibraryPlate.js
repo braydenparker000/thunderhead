@@ -9,7 +9,6 @@ import * as photo from '../app/session.js';
 import * as clip from '../app/clip.js';
 import { stackOn } from '../app/stack.js';
 import { cancelled, cutOff, presets, saveMany } from '../app/save.js';
-import * as backup from '../app/backup.js';
 
 const DAY = (/** @type {number} */ t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return today ? 'TODAY' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase(); };
 /** An open that threw (session.js says on the photo what it can): never left unheard. */
@@ -24,11 +23,20 @@ function words(p) {
     t ? (t >= 0.4 ? `${+t.toFixed(1)}s` : `1/${Math.round(1 / t)}`) : '', `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, d.toLocaleDateString('en-US', { month: 'long' }), p.flag === 'none' ? '' : p.flag, p.edited ? 'edited' : '']
     .filter(Boolean).join(' ').toLowerCase();
 }
+// Each photo's entry is made again only when something it shows changed (its tile, rating, flag, mark, day or place),
+// so a change to one photo (its tile made, its edit saved) neither reads every photo's words again nor draws every tile.
+const entries = /** @type {WeakMap<object, { sig: string, e: any }>} */ (new WeakMap());
 function roll() {
   const real = store.photos(), days = [...new Set(real.map((p) => DAY(p.taken)))];
-  return { shoots: days, photos: real.map((p, i) => ({ id: i, key: p.id, name: p.name, src: store.urlNow(p.id), pos: '50% 50%', zoom: '1', sim: '', filter: 'none',
-    rating: p.rating, flag: p.flag, edited: !!p.edited, shoot: days.indexOf(DAY(p.taken)), words: words(p) })) };
+  return { shoots: days, photos: real.map((p, i) => {
+    const src = store.urlNow(p.id), shoot = days.indexOf(DAY(p.taken)), sig = `${i}|${src}|${p.name}|${p.rating}|${p.flag}|${!!p.edited}|${shoot}|${p.taken}|${p.shot ? 1 : 0}`, had = entries.get(p);
+    if (had?.sig === sig) return had.e;
+    const e = { id: i, key: p.id, name: p.name, src, pos: '50% 50%', zoom: '1', sim: '', filter: 'none', rating: p.rating, flag: p.flag, edited: !!p.edited, shoot, words: words(p) };
+    entries.set(p, { sig, e }); return e;
+  }) };
 }
+/** Whether two rolls show the same (the same entries, by the same days). @param {any[]} a @param {any[]} b */
+const alike = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export default class Component extends DCLogic {
   constructor(props) {
@@ -49,15 +57,13 @@ export default class Component extends DCLogic {
     this.drag = null;
     // a photo's tile follows its edit, so the roll is read again when the open photo changes; and what the photos take on this phone
     this.keep('Library', ['filter', 'find', 'sort', 'cols']);
-    const hear = () => { if (this._host?.stale) { photo.events.removeEventListener('change', hear); removeEventListener('th-editor-photos', hear); return; } if (this.state.shoots) { const r = roll(), some = r.photos.length > 0 || this.app; this.setState({ photos: some ? r.photos : this.demo, shoots: some ? r.shoots : null, idx: some ? Math.max(0, Math.min(this.state.idx, r.photos.length - 1)) : 6 }); } };
+    const hear = () => { if (this._host?.stale) { photo.events.removeEventListener('change', hear); removeEventListener('th-editor-photos', hear); return; } if (this.state.shoots) { const r = roll(), some = r.photos.length > 0 || this.app; if (some && alike(r.photos, this.state.photos) && alike(r.shoots, this.state.shoots)) return; this.setState({ photos: some ? r.photos : this.demo, shoots: some ? r.shoots : null, idx: some ? Math.max(0, Math.min(this.state.idx, r.photos.length - 1)) : 6 }); } };   // (nothing it shows changed: not drawn again)
     photo.events.addEventListener('change', hear);
     addEventListener('th-editor-photos', hear);   // photos from before their shooting data was kept got it, and their place by the camera's clock; or their small tiles were made (app/store.js)
     if (this.app) store.usage().then((used) => this.setState({ used }), () => {});
     // an export the page did not live to finish is offered again, once (app/save.js)
     const cut = this.app ? cutOff() : null;
     if (cut) this.state.cut = cut;
-    // Backup to Drive (app/backup.js): an extra. What there is to back up is read here, with no network.
-    if (this.app) backup.state().then((b) => { if (!this._host?.stale) this.setState({ backup: b }); }, () => {});
     // the Import sheet goes away at a tap anywhere outside it (the tap does nothing else); its own key toggles it
     const outside = (e) => {
       if (this._host?.stale) { document.removeEventListener('click', outside, true); return; }
@@ -109,14 +115,7 @@ export default class Component extends DCLogic {
       };
       input.click();
     };
-    // Back up to Drive: the originals not there yet (Photos' own import) and the edits that changed
-    const B = S.backup, mb = (/** @type {number} */ n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`), count = (/** @type {number} */ k, /** @type {string} */ w) => `${k} ${w}${k === 1 ? '' : 's'}`;
-    const cell = /** @type {any} */ (navigator).connection?.type === 'cellular';
-    const backupNote = !B ? 'Your originals and edits, kept in your Google Drive' : !B.signedIn ? 'Sign in on the home screen first. The editor works without it'
-      : !B.originals.length && !B.edits.length ? 'Everything here is in your Drive'
-      : [B.originals.length ? `${count(B.originals.length, 'original')} (${mb(B.bytes)})` : '', B.edits.length ? count(B.edits.length, 'edit') : ''].filter(Boolean).join(' and ') + ` to back up${cell && B.originals.length ? ' · you are on mobile data' : ''}`;
-    // Photos' page does it (the one page that may reach Drive) and comes straight back
-    const backUp = () => { if (B?.signedIn && (B.originals.length || B.edits.length)) location.assign('/photos/?backup'); };
+    const count = (/** @type {number} */ k, /** @type {string} */ w) => `${k} ${w}${k === 1 ? '' : 's'}`;
     // One thing done to every photo shown (app/clip.js, app/save.js): paste the copied edit, match them to the open
     // photo, export them. Each is two taps, the second within 5 s, and each photo is opened in turn.
     const all = real && this.app && S.view === 'grid' ? shown.filter((p) => p.key).map((p) => p.key) : [], open = photo.current(), held = all.length ? clip.held() : null, kinds = presets().filter((x) => x.on);
@@ -168,7 +167,6 @@ export default class Component extends DCLogic {
       canChoose: !n && this.app, choose, cols: S.cols, find: S.find || '', onFind: (e) => set({ find: e.target.value }),
       importing: S.importing, toggleImport: () => set({ importing: !S.importing, progress: null }),
       sources: [{ glyph: '▦', name: 'Choose photos', note: 'Pick RAFs or JPEGs from the phone’s files', pick: choose },
-        ...(this.app && B ? [{ glyph: '☁', name: 'Back up to Drive', note: backupNote, pick: backUp }] : []),   // (once what there is to back up is known: until then a tap would do nothing)
         ...rows,
         // deleted lately: still on the phone, and back with their edits at a tap; or gone now, to free their room (two taps)
         ...(this.app && store.deleted().length ? [{ glyph: '↺', name: `Bring back ${count(store.deleted().length, 'deleted photo')}`, note: `Deleted in the last ${store.KEEP_DAYS} days · they come back with their edits`, pick: async () => { await store.restore(); const r = roll(); this.setState({ photos: r.photos, shoots: r.shoots, filter: 'All', used: await store.usage() }); } },

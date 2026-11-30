@@ -57,7 +57,7 @@ export async function full(e, img, mosaic) {
   let gone = false;
   const copy = async () => {
     if (gone || !room(need(e.gpu.w, e.gpu.h))) return null;
-    const made1 = mark('copy-maker'), maker = await (sensor ? demosaicer(device, tex, { phase, black: img.meta.black, white: img.meta.white, wb: img.meta.wb, fringe: null }, SIDE, SIDE) : copier(device, tex, SIDE, SIDE)); made1();
+    const made1 = mark('copy-maker'), maker = await (sensor ? demosaicer(device, tex, { phase, black: img.meta.black, white: img.meta.white, wb: img.meta.wb, chroma: img.meta.chroma, fringe: null }, SIDE, SIDE) : copier(device, tex, SIDE, SIDE)); made1();
     const tile = Math.max(28, Math.round(TILE * share('copy')));
     return remake(device, e.gpu.src, e.gpu.w, e.gpu.h, maker, W, H, () => e.alive() && !gone, sensor ? { mos: tex, phase, black: /** @type {number} */ (img.meta.black), white: /** @type {number} */ (img.meta.white), wb: /** @type {number[]} */ (img.meta.wb) } : null, tile)
       .then((made) => { if (made && !gone) { e.refresh(made); went('copy'); return made; } return null; }, (err) => { console.warn('the editing copy was not made again:', err); return null; }).finally(() => maker.destroy());
@@ -80,7 +80,7 @@ export async function full(e, img, mosaic) {
     const n = fit.ok && fit.a > 0.15 * own.a && fit.a < 3 * own.a ? fit : own;
     return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
   })();
-  const pic = () => { const g = e.gpu.geo(); return [g.ow, g.oh]; }, info = { phase, black: /** @type {number} */ (img.meta.black), white: /** @type {number} */ (img.meta.white), wb: /** @type {number[]} */ (img.meta.wb), quick: !!img.meta.quick, iso: /** @type {number} */ (img.meta.iso) || 100, noise: told,
+  const pic = () => { const g = e.gpu.geo(); return [g.ow, g.oh]; }, info = { phase, black: /** @type {number} */ (img.meta.black), white: /** @type {number} */ (img.meta.white), wb: /** @type {number[]} */ (img.meta.wb), chroma: /** @type {number[] | null} */ (img.meta.chroma || null), opposed: img.meta.opposed !== false, quick: !!img.meta.quick, iso: /** @type {number} */ (img.meta.iso) || 100, noise: told,
     fringe: fringeOf(img.meta.lens, W, H) };   // the lens's colour fringing is undone in the demosaic, where it costs detail least (demosaic.js `lead`)
   const open = /** @type {Set<() => void>} */ (new Set());
   /** A view of up to maxW × maxH pixels, shown on `canvas` if one is given. Once it has a place it follows the

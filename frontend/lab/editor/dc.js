@@ -19,6 +19,12 @@ export class DCLogic {
     if (this._keep) kept[this._keep[0]] = Object.fromEntries(this._keep[1].map((k) => [k, this.state[k]]));
     if (this._host && !this._queued) { this._queued = true; queueMicrotask(() => { this._queued = false; performance.mark('th:board'); this._host.render(); }); }
   }
+  /** As setState, but drawn when the display's next frame comes: a control under a finger draws once a frame, however
+   * many moves the finger made in it (app/pace.js). */
+  setStateFrame(patch) {
+    this.state = { ...this.state, ...patch };
+    if (this._host && !this._framed) this._framed = requestAnimationFrame(() => { this._framed = 0; if (!this._queued) { performance.mark('th:board'); this._host.render(); } });
+  }
 }
 
 const SVG = 'http://www.w3.org/2000/svg';

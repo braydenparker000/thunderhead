@@ -6,8 +6,10 @@
 // a crop changed since makes it again, and the one made before goes (standing in meanwhile).
 import * as photo from './session.js';
 import { idle } from './pace.js';
+import { gliding } from './fling.js';
+import { flying } from './flip.js';
 
-const drafting = () => photo.drafting();
+const drafting = () => photo.drafting() || gliding() || flying();   // (a finger works a control, or the photo moves on its own)
 
 let of = /** @type {unknown} */ (null);   // the photo these were made from
 const made = /** @type {Map<string, string>} */ (new Map()), asked = /** @type {Set<string>} */ (new Set());

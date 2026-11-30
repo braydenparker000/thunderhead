@@ -26,7 +26,7 @@ const KEEP = 0.5;
 
 export const AGAIN = /* wgsl */ `
 @group(0) @binding(7) var<storage, read_write> est: array<u32>;   // the first look's picture, two a pixel: the rectangle and ${REACH} more each way
-fn estAt(q: vec2i) -> vec3f { let s = q - d.at.xy + ${REACH}; let n = u32(s.y * (d.at.z + ${2 * REACH}) + s.x) * 2u; let a = est[n]; return vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(est[n + 1u] & 0xffffu)) / 65535.0; }
+fn estAt(q: vec2i) -> vec3f { let s = q - d.at.xy + ${REACH}; let n = u32(s.y * (d.at.z + ${2 * REACH}) + s.x) * 2u; let a = est[n]; let b = est[n + 1u]; return vec3f(f32(a & 0xfffffu), f32((a >> 20u) | ((b & 0xffu) << 12u)), f32((b >> 8u) & 0xfffffu)) / 262144.0; }   // (demosaic.js fix: 20 bits a colour over 0..4)
 @compute @workgroup_size(8, 8)
 fn again(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= d.at.z + 8 || i32(id.y) >= d.at.w + 8) { return; }
@@ -97,5 +97,5 @@ fn pick(@builtin(global_invocation_id) id: vec3u) {
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], e[me], ${KEEP}); }   // its own colour follows the new green by half
   let u = vec3u(clamp(c3, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
   let n = (id.y * u32(d.at.z) + id.x) * 2u; let m = (u32(id.y + ${REACH}u) * u32(d.at.z + ${2 * REACH}) + id.x + ${REACH}u) * 2u + 1u;
-  rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | (est[m] & 0xffff0000u);   // the clipped colours, as the first look flagged them
+  rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | ((est[m] >> 28u) << 16u);   // the clipped colours, as the first look flagged them
 }`;

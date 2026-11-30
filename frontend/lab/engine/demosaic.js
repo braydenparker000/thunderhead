@@ -21,6 +21,7 @@
 // own form (two u32 a pixel, the clipped colours flagged), so the frame pass (wgsl.js) develops it unchanged.
 
 import { AGAIN, REACH } from './demosaic-again.js';
+import { OPPOSE, oppBytes } from './oppose.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
 /** The pattern as vkdt lays it out (0 red, 1 green, 2 blue): green at the corners and centre of each 3 × 3 block. */
@@ -49,11 +50,12 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            wb: vec4f,       // what brings red, green and blue to one scale (the shot's white balance): guess compares them
            cen: vec4f,      // colour fringing: the lens's centre on the sensor (x, y), 15 over the furthest distance the table reaches, and 1 when there is any
            ca: array<vec4f, 16>,   // by distance from the centre: how much further out red (x) and blue (y) are drawn than green, as a share of that distance
+           hl: vec4f,       // the blown highlights' rebuild (oppose.js): the photo's chroma offsets (raw's metadata), and 1 when it is on
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
-@group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way
+@group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
 @group(0) @binding(4) var<storage, read_write> rgb: array<u32>;     // the result, two a pixel
 @group(0) @binding(5) var<storage, read_write> ways: array<u32>;    // green four ways (half floats, two u32 a pixel): the rectangle and 12 more each way
 @group(0) @binding(6) var<storage, read_write> calm: array<u32>;    // how level each way is (a byte each): the rectangle and 10 more each way
@@ -67,7 +69,6 @@ fn fold(q: vec2i) -> vec2i {
   if (p.y < 0) { p.y += ((-p.y + 5) / 6) * 6; } else if (p.y >= n.y) { p.y -= ((p.y - n.y + 6) / 6) * 6; }
   return clamp(p, vec2i(0), n - 1);
 }
-fn own(q: vec2i) -> f32 { return (f32(textureLoad(mosaic, fold(q), 0).r) - d.black) * d.scale; }
 fn colour(q: vec2i) -> u32 {   // 0 red, 1 green, 2 blue
   let s = q + d.phase + 6000; let b = s / 3; let m = s - b * 3;
   if (((m.x + m.y) & 1) == 0) { return 1u; }
@@ -224,11 +225,14 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
   }
   var c3 = sum / max(vec3f(1e-8), wsum); c3.g = gc;
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], raw(q), OWN * trust(q, me)); }   // a red or blue site mostly keeps its own reading (where it was recorded here)
-  let u = vec3u(clamp(c3, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
+  // 20 bits a colour over 0..4 (finer than the result's 16 over 0..1, and room for what oppose.js rebuilt above white, so
+  // red and blue keep their ratio to a green that is over it), the clipped colours in bits 28 to 30 of the second
+  let u = vec3u(clamp(c3, vec3f(0.0), vec3f(3.99999)) * 262144.0 + 0.5);
   let n = (id.y * u32(ew) + id.x) * 2u;
-  est[n] = u.x | (u.y << 16u); est[n + 1u] = u.z | (clip << 16u);
+  est[n] = u.x | (u.y << 20u); est[n + 1u] = (u.y >> 12u) | (u.z << 8u) | (clip << 28u);
 }
-${AGAIN}`;
+${AGAIN}
+${OPPOSE}`;
 
 /** Where the sensor's pattern sits against vkdt's layout: what to add to a sensor position to land on it. Null
  * for a sensor that is not X-Trans. @param {{ cfa?: string, cfaWidth?: number }} meta @returns {null | [number, number]} */
@@ -246,12 +250,12 @@ export function phaseOf(meta) {
 
 /** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline[]>>} */
 const made = new WeakMap();
-/** The ten passes, compiled once for a device, the first time full resolution is wanted. @param {GPUDevice} device */
+/** The eleven passes, compiled once for a device, the first time full resolution is wanted. @param {GPUDevice} device */
 function pipes(device) {
   let p = made.get(device);
   if (!p) {
     const module = device.createShaderModule({ code: WGSL });
-    p = Promise.all(['gauss', 'guess', 'bend1', 'level', 'mean', 'fix', 'again', 'bend2', 'level2', 'pick'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
+    p = Promise.all(['oppose', 'gauss', 'guess', 'bend1', 'level', 'mean', 'fix', 'again', 'bend2', 'level2', 'pick'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
     made.set(device, p);
   }
   return p;
@@ -264,25 +268,27 @@ export const compile = (device) => pipes(device);
  * to a frame's commands (one rectangle a submit: its place is written when `run` is called); the result
  * is in `out`, rw pixels a row.
  * @param {GPUDevice} device @param {GPUTexture} mosaic the sensor's pixels, r16uint
- * @param {{ phase: number[], black: number, white: number, wb: number[], quick?: boolean, fringe?: null | { centre: number[], reach: number, table: Float32Array } }} info
+ * @param {{ phase: number[], black: number, white: number, wb: number[], quick?: boolean, chroma?: number[] | null, opposed?: boolean, fringe?: null | { centre: number[], reach: number, table: Float32Array } }} info
  *   `wb`: the shot's white balance (red, green, blue); `fringe`: the lens's colour fringing (lens.js `fringeOf`), undone here;
- *   `quick`: the first look alone, about half the work (the owner's "Full-size detail: Faster")
+ *   `quick`: the first look alone, about half the work (the owner's "Full-size detail: Faster");
+ *   `chroma`: the photo's chroma offsets for the blown highlights' rebuild (raw's metadata; oppose.js), `opposed: false` leaves the sites as they are
  * @param {number} maxW @param {number} maxH */
 export async function demosaicer(device, mosaic, info, maxW, maxH) {
-  const [gauss, guess, bend1, level, mean, fix, again, bend2, level2, pick] = await pipes(device), W = mosaic.width, H = mosaic.height, [px, py] = info.phase;
+  const [oppose, gauss, guess, bend1, level, mean, fix, again, bend2, level2, pick] = await pipes(device), W = mosaic.width, H = mosaic.height, [px, py] = info.phase;
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const SIZE = 352 + SPOTS * SPOT_ROWS * 16, uni = buf(SIZE, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  const SIZE = 368 + SPOTS * SPOT_ROWS * 16, uni = buf(SIZE, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   const cov = buf((Math.ceil(maxW / 3) + 8) * (Math.ceil(maxH / 3) + 8) * 16, GPUBufferUsage.STORAGE);
-  const green = buf((maxW + 16) * (maxH + 16) * 4, GPUBufferUsage.STORAGE);
-  const out = buf(maxW * maxH * 8, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);   // (copied aside and back by full.js: what follows works in place)
+  // (the result buffer holds the rebuilt sites until the last pass writes the result over them: oppose.js)
+  const out = buf(Math.max(maxW * maxH * 8, oppBytes(maxW, maxH)), GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);   // (copied aside and back by full.js: what follows works in place)
   const ways = buf((maxW + 24) * (maxH + 24) * 8, GPUBufferUsage.STORAGE), flat = buf((maxW + 20) * (maxH + 20) * 4, GPUBufferUsage.STORAGE);
   const est = buf((maxW + 2 * REACH) * (maxH + 2 * REACH) * 8, GPUBufferUsage.STORAGE);
-  const bends = buf((maxW + 22) * (maxH + 22) * 16, GPUBufferUsage.STORAGE);
-  const all = [mosaic.createView(), ...[uni, cov, green, out, ways, flat, est, bends].map((buffer) => ({ buffer }))];
-  // each pass is given just what it uses: mosaic 0, settings 1, directions 2, green 3, result 4, ways 5, calm 6, est 7, bends 8
+  const bends = buf((maxW + 22) * (maxH + 22) * 16, GPUBufferUsage.STORAGE), green = bends;   // green is made after the first bends are last read, and read before the second are made
+  const all = [mosaic.createView(), ...[uni, cov, green, out, ways, flat, est, bends, out].map((buffer) => ({ buffer }))];
+  // each pass is given just what it uses: mosaic 0, settings 1, directions 2, green 3, result 4, ways 5, calm 6, est 7, bends 8, the rebuilt sites 9
   const group = (/** @type {GPUComputePipeline} */ pipe, /** @type {number[]} */ uses) => ({ pipe, bind: device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: uses.map((binding) => ({ binding, resource: all[binding] })) }) });
-  const steps = [group(gauss, [0, 1, 2]), group(guess, [0, 1, 5]), group(bend1, [1, 5, 8]), group(level, [1, 6, 8]), group(mean, [0, 1, 3, 5, 6]), group(fix, [0, 1, 2, 3, 7]),
-    group(again, [0, 1, 5, 7]), group(bend2, [0, 1, 5, 7, 8]), group(level2, [1, 6, 8]), group(pick, [1, 4, 5, 6, 7])];
+  const steps = [group(oppose, [0, 1, 9]), group(gauss, [0, 1, 2, 9]), group(guess, [0, 1, 5, 9]), group(bend1, [1, 5, 8]), group(level, [1, 6, 8]), group(mean, [0, 1, 3, 5, 6, 9]), group(fix, [0, 1, 2, 3, 7, 9]),
+    group(again, [0, 1, 5, 7, 9]), group(bend2, [0, 1, 5, 7, 8, 9]), group(level2, [1, 6, 8]), group(pick, [1, 4, 5, 6, 7])];
+  const hl = info.opposed === false ? [0, 0, 0, 0] : [...[0, 1, 2].map((k) => (Number.isFinite(info.chroma?.[k]) ? /** @type {number[]} */ (info.chroma)[k] : 0)), 1];
   /** @param {GPUCommandEncoder} enc @param {number} rx @param {number} ry @param {number} rw @param {number} rh
    * @param {Float32Array | null} [spots] retouching, as heal.js's `spotRows` gives it @param {number} [only] this one of its `parts` steps alone (the screen's views give the GPU a step at a time: full.js) */
   const run = (enc, rx, ry, rw, rh, spots, only) => {
@@ -294,11 +300,12 @@ export async function demosaicer(device, mosaic, info, maxW, maxH) {
     n.set([rx, ry, rw, rh, bx, by, bw, bh, px, py]); f[10] = info.black; f[11] = 1 / (info.white - info.black);
     const g1 = info.wb?.[1] || 1; f.set([(info.wb?.[0] || g1) / g1, 1, (info.wb?.[2] || g1) / g1, info.quick ? 1 : 0], 16);   // a photo with no white balance of its own: the colours as they are
     if (info.fringe) { f.set([...info.fringe.centre, 15 / info.fringe.reach, 1], 20); f.set(info.fringe.table, 24); }
-    if (spots) { n[12] = spots[0]; f.set(spots.subarray(4), 88); }
+    f.set(hl, 88);
+    if (spots) { n[12] = spots[0]; f.set(spots.subarray(4), 92); }
     device.queue.writeBuffer(uni, 0, u);
-    const pass = enc.beginComputePass(), sizes = [[bw, bh], [rw + 24, rh + 24], [rw + 22, rh + 22], [rw + 20, rh + 20], [rw + 16, rh + 16], [rw + 12, rh + 12], [rw + 8, rh + 8], [rw + 6, rh + 6], [rw + 4, rh + 4], [rw, rh]];
-    steps.forEach((s, k) => { if ((only !== undefined && k !== only) || (info.quick && (k === 6 || k === 7 || k === 8))) return; pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(sizes[k][0] / 8), Math.ceil(sizes[k][1] / 8)); });   // quick: no greens made again, none judged again
+    const pass = enc.beginComputePass(), sizes = [[Math.ceil((rw + 37) / 2), rh + 36], [bw, bh], [rw + 24, rh + 24], [rw + 22, rh + 22], [rw + 20, rh + 20], [rw + 16, rh + 16], [rw + 12, rh + 12], [rw + 8, rh + 8], [rw + 6, rh + 6], [rw + 4, rh + 4], [rw, rh]];
+    steps.forEach((s, k) => { if ((only !== undefined && k !== only) || (info.quick && (k === 7 || k === 8 || k === 9))) return; pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(sizes[k][0] / 8), Math.ceil(sizes[k][1] / 8)); });   // quick: no greens made again, none judged again
     pass.end();
   };
-  return { out, run, parts: steps.length, destroy: () => { for (const b of [uni, cov, green, out, ways, flat, est, bends]) b.destroy(); } };
+  return { out, run, parts: steps.length, destroy: () => { for (const b of [uni, cov, out, ways, flat, est, bends]) b.destroy(); } };
 }

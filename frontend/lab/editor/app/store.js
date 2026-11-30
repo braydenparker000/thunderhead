@@ -8,10 +8,10 @@ import { copyName } from './copy-kept.js';
 
 const DB = 'th-editor';
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
- *   editFile?: string, backed?: string, kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
+ *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } }} Photo `taken`: when, by the camera's clock where its
  *   Exif says, else the file's time; `stamp`: the file's own time (an import knows a file it has by it); `shot`: what the camera wrote of the shot (engine/exif.js);
- *   `kind`: what the original is when it is not a RAF (a JPEG; frames stacked into one, app/stack.js); `source`: where it came from or is backed up to (`photos:<id>`, the owner's library in Drive);
- *   `editFile`: its edit's backup in Drive; `backed`: a mark of the edit as last backed up (app/backup.js); `deleted`: when it was deleted, while it can
+ *   `kind`: what the original is when it is not a RAF (a JPEG; frames stacked into one, app/stack.js); `source`: where a photo handed over by the old Photos app came from (only photos already on a phone have one);
+ *   `deleted`: when it was deleted, while it can
  *   still be brought back (`remove`); `view`: the mark of the edit its kept picture was made from (`saveView`) */
 /** @typedef {Record<string, number | string>} Edit */
 
@@ -146,7 +146,7 @@ async function copyIn(file, more = {}) {
 async function copying(id, kind, file, more) {
   let jpg = /** @type {Blob | null} */ (null);
   if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
-  else { jpg = await embeddedBlob(file); if (!jpg && more.source) throw new Error('not a RAF'); await write('raw', orig(id), file); }
+  else { jpg = await embeddedBlob(file); await write('raw', orig(id), file); }
   if (jpg) { await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg); }
   const { at, ...made } = shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
   /** @type {Photo} */
@@ -206,21 +206,6 @@ export async function addMade(name, parts, from, more) {
   await tx('photos', (s) => s.put(p), 'readwrite');
   cache = [p, ...cache].sort((a, b) => b.taken - a.taken);
   return p;
-}
-
-/** One original handed over by another part of the app (Photos' Edit, apps/photos/to-editor.js), kept under
- * where it came from (`photos:<id>`) so the same photo is copied once and its edit is found again.
- * Works before `init`. @param {string} source @returns {Promise<string | null>} its id here, if it is here */
-export async function fromSource(source) {
-  const all = /** @type {Photo[]} */ (await tx('photos', (s) => s.getAll()));
-  return all.find((p) => p.source === source)?.id ?? null;
-}
-/** @param {File} file @param {string} source @param {Partial<Photo>} [more] what is already known of it (a backup's rating, flag and marks)
- * @returns {Promise<string>} the photo's id here */
-export async function addFrom(file, source, more = {}) {
-  const had = await fromSource(source);
-  if (had) return had;
-  return (await copyIn(file, { taken: file.lastModified, ...more, source })).id;   // the time it comes with is the library's own for it
 }
 
 /** @param {string} id @param {Partial<Photo>} patch */

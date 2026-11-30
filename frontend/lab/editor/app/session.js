@@ -210,7 +210,7 @@ export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
   if (fit && drafting()) {   // a finger works a control: one frame when the display's next comes, of the values as they are then
-    count.asked++;
+    count.asked++; gen++;   // (what was made of the photo as it was is old from now: zoom.js hears it with the change)
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; void now(true, all, true); });
     return;
   }
@@ -220,14 +220,13 @@ export async function draw(fit = true, all = false) {
 async function now(fit, all, draft) {
   if (!eng || !cur) return;
   if (drawing) { again = true; againWhole ||= !draft && fit; return; }
-  drawing = true;
+  drawing = true; if (fit) gen++;
   const e = eng, mine = claim(), t0 = performance.now(); clearTimeout(rest);
   let was = '';
   try {
     await e.idle();   // the frame before is done on the GPU: the values are read now, not when this one was asked for
     if (draft) count.worstWait = Math.max(count.worstWait, performance.now() - t0);
     if (e !== eng || !cur) return;
-    if (fit) gen++;
     was = `${e.size()}`; const hid = fit && !all && covered(); behind = hid || (behind && !fit);
     const shown = fit && !hid; if (shown) { drafted = draft; if (draft) count.drawn++; }
     await paint({ fit: shown, draft: draft && shown });
