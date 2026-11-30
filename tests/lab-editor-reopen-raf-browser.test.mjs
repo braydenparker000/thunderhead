@@ -115,16 +115,19 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   const size = await page.evaluate(async (S) => { const p = await import(S), b = p.whole(); return [b.width, b.height, b.raw]; }, S);
   assert.deepEqual(size, [7725, 5151, true], 'the sensor\'s own size');
   assert.ok(apart(await shown(page), before).mean < 2.5, 'and the photo looks the same once it is in');
-  // Export, after such an open.
-  const file = await page.evaluate(async () => {
-    const save = await import('/lab/editor/app/save.js');
-    const [f] = await save.save([{ fmt: 'JPEG', long: 1200, q: 90, meta: 'None', gps: false, file: 'DSCF8509.jpg' }], () => {});
+  // Export, after such an open: of a small crop (the whole 40 MP photo takes over half an hour on a software GPU; a
+  // crop is developed from the same sensor pixels, the photo's full size in hand), then the crop let go again.
+  const file = await page.evaluate(async (S) => {
+    const p = await import(S), save = await import('/lab/editor/app/save.js');
+    p.setGeo({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: { x: 0.4, y: 0.4, w: 0.12, h: 0.12 }, aspect: 'Free', portrait: false }); await p.draw();
+    const [f] = await save.save([{ fmt: 'JPEG', long: 600, q: 90, meta: 'None', gps: false, file: 'DSCF8509.jpg' }], () => {});
     const bm = await createImageBitmap(f.blob), head = [...new Uint8Array(await f.blob.slice(0, 2).arrayBuffer())];
+    p.setGeo(null); await p.draw(); await p.saveNow();
     return { size: [bm.width, bm.height], head, bytes: f.blob.size };
-  });
+  }, S);
   assert.deepEqual(file.head, [0xff, 0xd8], 'a JPEG');
-  assert.deepEqual(file.size, [1200, 800], `at the size asked for (${file.size})`);
-  assert.ok(file.bytes > 50_000, `with a picture in it (${file.bytes} bytes)`);
+  assert.deepEqual(file.size, [600, 400], `at the size asked for (${file.size})`);
+  assert.ok(file.bytes > 10_000, `with a picture in it (${file.bytes} bytes)`);
   // A copy kept the old way (an older version key, as a release before this one wrote it) is never taken: the photo
   // is decoded again, and the old files' room is given back once the new copy is kept.
   await page.evaluate(async ([S, id]) => {
