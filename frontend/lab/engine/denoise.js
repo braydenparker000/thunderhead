@@ -15,6 +15,16 @@
 //             3 × 3 patch round each against the patch round it (the weight of non-local means; Buades, Coll
 //             and Morel). Measured at ISO 6400 it keeps about 0.4 dB more of the green than the single-value
 //             weight did, nearly what a full non-local means finds, for a twelfth of its reads.
+//   coarse    colour again, at half size in three widening steps (à trous, holes of 2, 4 and 8 pixels): the guided fit
+//             reaches about 20 pixels, and a 40 MP sensor's colour noise at high ISO is blotches larger than that. In
+//             the same scale, so one threshold serves everywhere (after darktable's profiled wavelets, which shrink
+//             each scale's detail by that scale's noise), each step's colour detail is let through where it is well
+//             over that step's noise and taken out where it is within it; each step's mean mixes only pixels whose
+//             brightness is alike (the guide, so a colour edge that is also a brightness edge stays where it is). Only
+//             the change is laid back on the full-size colour (read between the half-size pixels), so finer colour is
+//             as the guided fit left it. Its threshold follows the Color noise dial; its buffers are the passes' own spare ones.
+import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
+
 const WGSL = /* wgsl */ `
 struct D { at: vec4u,    // the rectangle's width and height, its cells across and down
            a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue
@@ -28,6 +38,8 @@ struct D { at: vec4u,    // the rectangle's width and height, its cells across a
 @group(0) @binding(6) var<storage, read_write> yOut: array<f32>;
 @group(0) @binding(7) var<storage, read> cIn: array<u32>;          // packed half2 colour differences (r-g, b-g) in GAT scale
 @group(0) @binding(8) var<storage, read_write> cOut: array<u32>;
+@group(0) @binding(10) var<storage, read_write> ha: array<u32>;   // half size: colour and what each step let through (half floats, two u32 a pixel), then brightness (f32) after them
+@group(0) @binding(11) var<storage, read_write> hb: array<u32>;   // half size: the same, the other of the pair
 const R = 2;          // a neighbourhood's reach in cells
 const EPS = 2.0;      // how much brightness must vary across it before colour is taken to follow brightness
 fn off() -> vec3f { return 0.375 + d.b.xyz / (d.a.xyz * d.a.xyz); }   // exact Generalized Anscombe offset (b is variance, not sigma)
@@ -114,6 +126,7 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   }
   let idx = id.y * d.at.x + id.x; yOut[idx] = v.x; cOut[idx] = pack2x16float(v.yz);
 }
+${COARSE}
 @compute @workgroup_size(8, 8)
 fn second(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
@@ -125,7 +138,7 @@ const pipes = (/** @type {GPUDevice} */ device) => {
   const have = made.get(device);
   if (have) return have;
   const module = device.createShaderModule({ code: WGSL });
-  const all = Promise.all(['stat', 'across', 'fitted', 'down', 'lum', 'first', 'second'].map(async (entryPoint) => [entryPoint, await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })])).then(Object.fromEntries);
+  const all = Promise.all(['stat', 'across', 'fitted', 'down', 'lum', 'first', 'second', ...COARSE_PASSES].map(async (entryPoint) => [entryPoint, await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })])).then(Object.fromEntries);
   made.set(device, all);
   return all;
 };
@@ -141,17 +154,23 @@ export async function denoiser(device, raw) {
   const init = group('lum', { 0: raw, 6: y[0], 8: c[0] });
   const small = [group('stat', { 4: s[0], 5: y[0], 7: c[0] }), group('across', { 3: s[0], 4: s[1] }), group('fitted', { 3: s[1], 4: s[0] }), group('across', { 3: s[0], 4: s[1] }), group('down', { 3: s[1], 4: s[0] })];
   const big = [group('first', { 3: s[0], 5: y[0], 6: y[1], 7: c[0], 8: c[1] }), group('second', { 2: raw, 5: y[1], 7: c[1] })];
+  // the coarse colour (denoise-coarse.js), between them: half size in y[0] and c[0] (free once the first step has read them), the new colour into y[0]
+  const halfs = [group('halve', { 5: y[1], 7: c[1], 10: y[0] }), ...[0, 1, 2].map((k) => group(`coarse${k}`, { 10: y[0], 11: c[0] }))];
+  const widen = group('widen', { 5: y[1], 7: c[1], 8: y[0], 11: c[0] }), last = group('second', { 2: raw, 5: y[1], 7: y[0] });
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh the rectangle's size
-     * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off) */
-    run(enc, rw, rh, noise, luma, colour) {
+     * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off)
+     * @param {boolean} [coarse] colour's coarse steps too (false: the guided fit alone, as before 2026-11-30) */
+    run(enc, rw, rh, noise, luma, colour, coarse = true) {
       const cw = Math.ceil(rw / 8), ch = Math.ceil(rh / 8), u = new ArrayBuffer(64);
       new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, 0, 0], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
       if (colour > 0) for (const g of small) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(cw / 8), Math.ceil(ch / 8)); }
-      for (const g of big) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8)); }
+      const at = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ g, /** @type {number} */ w, /** @type {number} */ h) => { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); };
+      at(big[0], rw, rh);
+      if (colour > 0 && coarse) { for (const g of halfs) at(g, Math.ceil(rw / 2), Math.ceil(rh / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
       pass.end();
     },
     /** Buffers free once `run` has been added to a frame: sharpening (deconv.js), which comes next, works in them. */

@@ -1,0 +1,66 @@
+// @ts-check
+// Noise reduction's coarse colour (denoise.js describes it): three à-trous steps of colour at half size, after the
+// guided fit, in the noise's own scale. Appended to denoise.js's shader; uses its names (d, yIn, cIn, cOut, ha, hb).
+// Half-size pixel i keeps its colour (two half floats) and what the steps so far let through (two more) at 2i and 2i + 1
+// of ha or hb; its brightness, the guide, at 2n + i of ha (n half-size pixels), as an f32.
+
+/** How strong the colour noise left at each step is, as a share of a full-size pixel's (r − g, b − g: √2 in the noise's
+ * scale) at the Color noise dial's 100: a half-size pixel is the mean of four (half of √2), and an à-trous step of the
+ * B3 spline keeps 0.89, 0.20 and 0.086 of white noise's spread (Starck and Murtagh); colour noise after a demosaic is
+ * far from white (it is blotches: what this is for), so each is raised by what the measurement found best
+ * (tests/lab-engine-quality-denoise-browser.test.mjs). */
+export const STEPS = [0.63 * 1.6, 0.14 * 3, 0.061 * 5];
+/** How far half-size brightness (noise's scale: its own noise there about 0.3) may differ and the pixel still be mixed in. */
+const GUIDE = 1.2;
+
+const step = (/** @type {number} */ k, /** @type {string} */ from, /** @type {string} */ to) => /* wgsl */ `
+@compute @workgroup_size(8, 8)
+fn coarse${k}(@builtin(global_invocation_id) id: vec3u) {
+  let n = halfSize(); if (any(id.xy >= n)) { return; }
+  let p = vec2i(id.xy); let me = ${from}[(id.y * n.x + id.x) * 2u]; let own = unpack2x16float(me); let ly = halfY(p);
+  let w1 = array<f32, 3>(0.375, 0.25, 0.0625); var s = vec2f(0.0); var ws = 0.0;
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let q = clamp(p + vec2i(x, y) * ${1 << k}, vec2i(0), vec2i(n) - 1); let e = halfY(q) - ly;
+    let w = w1[abs(x)] * w1[abs(y)] * exp(-e * e / (2.0 * ${GUIDE} * ${GUIDE}));
+    s += w * unpack2x16float(${from}[(u32(q.y) * n.x + u32(q.x)) * 2u]); ws += w;
+  } }
+  s /= ws;
+  let t = max(d.k.y, 1e-6) * ${STEPS[k].toFixed(4)} * 1.414; let detail = own - s; let f = detail / t;
+  let kept = unpack2x16float(${from}[(id.y * n.x + id.x) * 2u + 1u]) + detail * (vec2f(1.0) - exp(-f * f));   // within the noise: out; well over it: kept
+  ${to}[(id.y * n.x + id.x) * 2u] = pack2x16float(s); ${to}[(id.y * n.x + id.x) * 2u + 1u] = pack2x16float(kept);
+}`;
+
+export const COARSE = /* wgsl */ `
+fn halfSize() -> vec2u { return (d.at.xy + 1u) / 2u; }
+fn halfY(q: vec2i) -> f32 { let n = halfSize(); return bitcast<f32>(ha[n.x * n.y * 2u + u32(q.y) * n.x + u32(q.x)]); }
+// the four full-size pixels' mean (the colour as the guided fit left it), from yIn and cIn
+fn quad(q: vec2i) -> vec3f {
+  var s = vec3f(0.0);
+  for (var j = 0; j < 2; j++) { for (var i = 0; i < 2; i++) { let a = q * 2 + vec2i(i, j); s += vec3f(yAt(a), cAt(a)); } }
+  return s * 0.25;
+}
+@compute @workgroup_size(8, 8)
+fn halve(@builtin(global_invocation_id) id: vec3u) {
+  let n = halfSize(); if (any(id.xy >= n)) { return; }
+  let v = quad(vec2i(id.xy)); let i = id.y * n.x + id.x;
+  ha[i * 2u] = pack2x16float(v.yz); ha[i * 2u + 1u] = 0u; ha[n.x * n.y * 2u + i] = bitcast<u32>(v.x);
+}
+${step(0, 'ha', 'hb')}
+${step(1, 'hb', 'ha')}
+${step(2, 'ha', 'hb')}
+// back at full size: the change the steps made (the last step's mean and what they let through, less the colour as it
+// came), read between the four half-size pixels round this one, added to the pixel's own colour, into cOut
+fn change(q: vec2i) -> vec2f {
+  let n = halfSize(); let c = clamp(q, vec2i(0), vec2i(n) - 1); let i = (u32(c.y) * n.x + u32(c.x)) * 2u;
+  return unpack2x16float(hb[i]) + unpack2x16float(hb[i + 1u]) - quad(c).yz;
+}
+@compute @workgroup_size(8, 8)
+fn widen(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= d.at.x || id.y >= d.at.y) { return; }
+  let u = (vec2f(id.xy) + 0.5) / 2.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let dc = mix(mix(change(i), change(i + vec2i(1, 0)), f.x), mix(change(i + vec2i(0, 1)), change(i + vec2i(1, 1)), f.x), f.y);
+  cOut[id.y * d.at.x + id.x] = pack2x16float(cAt(vec2i(id.xy)) + dc);
+}`;
+
+/** The passes, by name, in order. */
+export const COARSE_PASSES = ['halve', 'coarse0', 'coarse1', 'coarse2', 'widen'];
