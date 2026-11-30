@@ -9,12 +9,13 @@
 //      only, measured by scripts/truth/render.mjs on commit 20290b67);
 //  (d) averaged down, it agrees with the fitted picture at that place as well as the release's did (a full-size view
 //      that reads the tone mask from the wrong place shows a ghost of elsewhere, as 3e911de6 did; sharpness and seams miss it).
+// And the same on the path a phone takes after a GPU reset, where the 100 % view is drawn in tiles (the second test).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { sampleRaf } from './fixtures/sample-raf.mjs';
-import { canvasPng, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
+import { canvasPng, detailCanvas, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
 import { agreesWithFitted, blockiness, crop, diff, sharpness } from '../frontend/lab/selftest/metrics.js';
 
 const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
@@ -35,9 +36,9 @@ async function middle(c) {
   const im = await pixels(c), x = (im.width - SIDE) >> 1, y = (im.height - SIDE) >> 1;
   return { im: crop(im, x, y, SIDE, SIDE), X: c.at.X + x, Y: c.at.Y + y, whole: im, at: c.at };
 }
-const seamsOver = (/** @type {any} */ m, /** @type {string} */ when) => {
+const seamsOver = (/** @type {any} */ m, /** @type {string} */ when, gold = GOLD) => {
   const s = blockiness(m.im, m.X, m.Y);
-  for (const p of PERIODS) assert.ok(s[p] <= GOLD.seams[p] + SEAM_ROOM, `${when}: seams at ${p} px ${s[p]} against the release's ${GOLD.seams[p]} (+${SEAM_ROOM})`);
+  for (const p of PERIODS) assert.ok(s[p] <= gold.seams[p] + SEAM_ROOM, `${when}: seams at ${p} px ${s[p]} against the release's ${gold.seams[p]} (+${SEAM_ROOM})`);
   return s;
 };
 
@@ -71,3 +72,27 @@ test('at 100 % (classic): no seams, the same after a pan back, what shows is wha
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
+
+// After a GPU reset (engine/gentle.js) the 100 % view is drawn as several regions laid side by side (app/zoom-tiles.js): the
+// phone's path where 3e911de6 showed hard seams and blocks (each region read the tone mask from a different wrong place).
+test('at 100 % drawn in tiles, as after a GPU reset: no seams at their edges, as sharp as the release, true to the fitted picture', opts, async () => {
+  const gold = GOLD.tiled;
+  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, gentle: gold.gentle });
+  try {
+    await setValues(page, GOLD.edit);
+    await until(() => quiet(page), 600_000, 'the edit is drawn');
+    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = await page.evaluate(async () => (await import('/lab/editor/app/session.js')).shape()[0]);
+    await zoomTo(page, GOLD.point.u, GOLD.point.v); await settled(page, false);
+    assert.equal(await detailCanvas(page), 'still', 'drawn in tiles');
+    const view = await middle(await canvasPng(page, 'still'));
+    const r = { seams: seamsOver(view, 'in tiles', gold), sharp: sharpness(view.im).lapVar, agree: agreesWithFitted(view.whole, view.at.X, view.at.Y, fit, sensorW) };
+    console.log(`# in tiles: ${JSON.stringify(r)}; the release: ${JSON.stringify({ seams: gold.seams, sharp: gold.sharp, agree: gold.agree })}`);
+    const ratio = r.sharp / gold.sharp;
+    assert.ok(ratio >= SHARP[0] && ratio <= SHARP[1], `in tiles, sharpness ${r.sharp.toFixed(1)} is ×${ratio.toFixed(3)} the release's ${gold.sharp} (allowed ${SHARP})`);
+    assert.ok(r.agree.mean <= gold.agree.mean + 1.5 && r.agree.p99 <= gold.agree.p99 + 6, `in tiles, against the fitted picture: mean ${r.agree.mean}, p99 ${r.agree.p99} (the release: ${gold.agree.mean}, ${gold.agree.p99})`);
+    const ex = await pixels(await exportRegion(page, view.X, view.Y, SIDE, SIDE)), d = diff(view.im, ex);
+    assert.ok(d.mean <= DITHER.mean && d.max <= DITHER.max, `in tiles, the 100 % view is what exports (mean ${d.mean.toFixed(3)}, max ${d.max})`);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+

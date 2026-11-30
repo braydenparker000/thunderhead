@@ -164,6 +164,7 @@ export async function mount(el, route = {}) {
   const root = h('div.lib', { 'data-screen': 'library' }, top(), main, els.empty, els.blocked, plate(), lay);
   root.classList.toggle('selecting', S.selecting);
   el.append(root); ui.root = root;
+  import('./import.js').then((m) => m.dropOn(root), () => {});   // photos dropped on it (a desktop)
   ui.grid = new Grid(main, {
     open: (id, tile) => { S.left = { id, offset: tile.getBoundingClientRect().top - ui.grid.scroll.getBoundingClientRect().top }; persist(); deps.openPhoto(id, tile); },
     hold: (id) => { const was = S.selecting; if (!was) { S.selecting = true; root.classList.add('selecting'); } S.sel.add(id); S.last = id; navigator.vibrate?.(8); selected(); if (!was) bars(); },

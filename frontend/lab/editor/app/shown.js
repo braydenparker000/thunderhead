@@ -22,6 +22,8 @@ export function face() {
   if (!app) return { real: false, demo: true, ...SAMPLE, status: '' };
   return { real: false, demo: false, fileName: next ? stem(opening.name) : '', shotLine: '', status: next ? 'Opening…' : 'No photo open · pick one in the Library' };
 }
+/** The id of the photo being opened, else the open one's, else '' (the router's editor route names it). */
+export const openId = () => opening.id || current()?.id || '';
 /** The open photo, unless another is being opened (a board then shows no photo's values). */
 export const shownPhoto = () => (face().real ? current() : null);
 

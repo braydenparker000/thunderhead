@@ -75,7 +75,7 @@ async function show(r, how) {
   }
   const from = prevName ? screenOf(prevName) : null;
   if (from?.save && prevRoute) keepUiState(stateKey(prevRoute), from.save());
-  const shared = sharedNext?.(prevRoute, r, how.dir) || null;
+  const shared = sharedNext?.(prevRoute, r, how.dir) || from?.shared?.(prevRoute, r, how.dir) || screenOf(name)?.shared?.(prevRoute, r, how.dir) || null;
   sharedNext = null;
   shown = name; shownRoute = r;
   const el = elOf(name), prevEl = prevName ? els.get(prevName) || null : null;
@@ -94,6 +94,8 @@ async function show(r, how) {
     left: (gone) => { if (gone !== els.get(shown)) hide(prevName, gone); },
   });
 }
+/** Draws the first route of this page load (no move: nothing was there before it). @param {Route} r */
+export const showFirst = (r) => show(r, { dir: 'replace', from: null });
 /** A screen left: hidden and kept, or unmounted. @param {string} name @param {HTMLElement} el */
 function hide(name, el) {
   const s = screenOf(name);

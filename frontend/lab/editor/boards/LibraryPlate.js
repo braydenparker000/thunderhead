@@ -41,6 +41,8 @@ const alike = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 export default class Component extends DCLogic {
   constructor(props) {
     super(props);
+    // `?library=2`: the new Library (ui/library/, EDITOR-ARCHITECTURE.md §4.6) takes the page in this board's place, until the new shell shows it as a screen
+    if (document.body.dataset.board === 'App' && new URLSearchParams(location.search).get('library') === '2') { this.v2 = true; import('../ui/library/index.js').then((m) => m.standalone(), (e) => console.warn('library:', e)); return; }
     // one sample image stands in for a roll: each "photo" is a different crop and look of it
     const sims = [['CC', 'contrast(1.12) saturate(0.72) sepia(0.08) hue-rotate(-6deg)'], ['AC', 'grayscale(1) contrast(1.25)'], ['CN', 'contrast(1.2) saturate(0.85) sepia(0.12) hue-rotate(-12deg)'], ['PV', 'none'], ['VV', 'contrast(1.18) saturate(1.5)']];
     const photos = [];
@@ -73,6 +75,7 @@ export default class Component extends DCLogic {
     document.addEventListener('click', outside, true);
   }
   renderVals() {
+    if (this.v2) return { title: '', subtitle: '', isGrid: false, isCull: false, importing: false, progress: false, groups: [], filters: [], sources: [], strip: [], marks: [], rates: [], flags: [] };
     const S = this.state, set = (o) => this.setState(o), P = S.photos;
     const real = !!S.shoots, shoots = S.shoots || ['TODAY · OLD TOWN', 'NOV 7 · COAST', 'NOV 2 · HOME'];
     const fname = (p) => p.name || `DSCF0${p.n}.RAF`;

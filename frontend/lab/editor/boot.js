@@ -17,6 +17,12 @@ import { isolate } from '/lab/engine/isolate.js';
 import { fresh } from '/lab/engine/fresh.js';
 import { HOME } from './app/where.js';
 
+// The new frame (docs/design/EDITOR-ARCHITECTURE.md §3, §4.1; WP6 wave 1) is behind one switch: ?shell=2 for this visit
+// (?shell=1 the old layout), or Settings › Interface › Layout kept on this phone (app/settings.js mirrors it to
+// localStorage so it is known before anything is drawn). Off, everything below runs exactly as it did.
+const asked0 = new URLSearchParams(location.search);
+const shell2 = document.body.dataset.board === 'App' && (asked0.get('shell') === '2' || (asked0.get('shell') !== '1' && (() => { try { return localStorage.getItem('th.editor.shell') === '2'; } catch { return false; } })()));
+if (shell2) document.documentElement.dataset.shell = '2';
 const frame = /** @type {HTMLElement} */ (document.getElementById('frame') || document.getElementById('stage'));
 const stage = /** @type {HTMLElement} */ (document.getElementById('stage'));
 const fit = () => {
@@ -27,9 +33,11 @@ const fit = () => {
   frame.style.height = `${915 - cut}px`;
   frame.style.transform = `translateY(${Math.max(0, (vh - (915 - cut) * s) / 2)}px) scale(${s})`;
 };
-addEventListener('resize', fit);
-window.visualViewport?.addEventListener('resize', fit);
-fit();
+if (!shell2) {   // with the new frame the board is fitted into its screen's slot instead (ui/shell/legacy.js)
+  addEventListener('resize', fit);
+  window.visualViewport?.addEventListener('resize', fit);
+  fit();
+}
 
 const board = document.body.dataset.board || 'EditPlate';
 if (board !== 'App') mount(stage, board);
@@ -40,38 +48,44 @@ else {
   // board registered its own (dc.js `register`, wave 0): what each module does as it loads happens as it did.
   preload(['EditPlate', 'CurveOverlay', 'DialPlate', 'GradeWheel', 'Strip', 'Row', 'Barrel', 'ToolDial', 'CropPlate', 'MaskPlate', 'LooksPlate', 'LibraryPlate', 'ExportPlate', 'ViewTools', 'HealPlate']);
   const BOARDS = /** @type {Record<string, string>} */ ({ Library: 'LibraryPlate', Edit: 'EditPlate', Crop: 'CropPlate', Masks: 'MaskPlate', Looks: 'LooksPlate', Heal: 'HealPlate', Versions: 'ViewTools', Export: 'ExportPlate' });
-  mount(/** @type {HTMLElement} */ (document.getElementById('tooldial')), 'ToolDial');   // the tool dial, the app's own: it hears which board shows and asks for another with editor:open
   let current = '';
-  const show = (/** @type {string} */ name) => {
+  /** Shows a board on the stage; resolves once it is drawn. @param {string} name */
+  const show = (name) => {
     current = name;
     pickWhite(false);   // the eyedropper's ask is the Edit board's: it goes with it
     frame.dataset.board = name; document.dispatchEvent(new CustomEvent('editor:board', { detail: name }));
     stage.replaceChildren();
-    stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
-    mount(stage, BOARDS[name]);
+    if (!shell2) { stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter'); }   // (the new frame moves through ui/motion instead)
+    return mount(stage, BOARDS[name]);
   };
-  const go = (/** @type {string} */ name) => { if (!BOARDS[name] || name === current) return; history.pushState({ name }, ''); show(name); };
-  addEventListener('popstate', (e) => show(e.state?.name || 'Library'));
-  document.addEventListener('editor:open', (e) => go(/** @type {CustomEvent} */ (e).detail || 'Edit'));
-  // The boards' own navigation buttons, taken over by the app (the boards stay exactly as designed).
-  stage.addEventListener('click', (e) => {
-    const b = /** @type {HTMLElement} */ (e.target).closest('button,[role=button]');
-    if (!b) return;
-    const label = b.getAttribute('aria-label') || '', text = (b.textContent || '').trim();
-    let to = '';
-    if (label === 'Undo') { undo(); return; }
-    if (label === 'Back to Photos' || label === 'Back to Library') to = 'Library';
-    else if (label === 'Show histogram') to = 'Versions';   // the View board holds the histogram and its clipping
-    else if (label === 'Back to the editor') to = 'Edit';
-    else if (text === 'Export' && b.closest('header')) to = 'Export';
-    if (!to) return;
-    e.stopPropagation(); e.preventDefault();
-    go(to);
-  }, true);
+  /** With the new frame: the router and the shell (ui/shell/start.js); without: the boards' own navigation, as it was. */
+  const nav = shell2 ? import('./ui/shell/start.js').then((m) => m.start({ frame, stage, show, now: () => current, open: openPhoto })) : null;
+  const atLibrary = () => (shell2 ? current === 'Library' : history.state?.name === 'Library');
+  if (!shell2) {
+    mount(/** @type {HTMLElement} */ (document.getElementById('tooldial')), 'ToolDial');   // the tool dial, the app's own: it hears which board shows and asks for another with editor:open
+    const go = (/** @type {string} */ name) => { if (!BOARDS[name] || name === current) return; history.pushState({ name }, ''); show(name); };
+    addEventListener('popstate', (e) => show(e.state?.name || 'Library'));
+    document.addEventListener('editor:open', (e) => go(/** @type {CustomEvent} */ (e).detail || 'Edit'));
+    // The boards' own navigation buttons, taken over by the app (the boards stay exactly as designed).
+    stage.addEventListener('click', (e) => {
+      const b = /** @type {HTMLElement} */ (e.target).closest('button,[role=button]');
+      if (!b) return;
+      const label = b.getAttribute('aria-label') || '', text = (b.textContent || '').trim();
+      let to = '';
+      if (label === 'Undo') { undo(); return; }
+      if (label === 'Back to Photos' || label === 'Back to Library') to = 'Library';
+      else if (label === 'Show histogram') to = 'Versions';   // the View board holds the histogram and its clipping
+      else if (label === 'Back to the editor') to = 'Edit';
+      else if (text === 'Export' && b.closest('header')) to = 'Export';
+      if (!to) return;
+      e.stopPropagation(); e.preventDefault();
+      go(to);
+    }, true);
+  }
   addEventListener('contextmenu', (e) => { if (!(/** @type {HTMLElement} */ (e.target)).closest('input, textarea')) e.preventDefault(); });   // a long press is the app's own (hold to compare), not the browser's menu
   // `?open=<a photo's id>` opens that photo in Edit at once (a reload keeps it: isolate.js). Otherwise the Library.
   const asked = new URLSearchParams(location.search), wanted = asked.get('open');
-  history.replaceState({ name: wanted ? 'Edit' : 'Library', first: Boolean(wanted) }, ''); // the address keeps its ask, so a reload (isolate.js) opens the same photo
+  if (!shell2) history.replaceState({ name: wanted ? 'Edit' : 'Library', first: Boolean(wanted) }, ''); // the address keeps its ask, so a reload (isolate.js) opens the same photo
   // the Library shows the photos on this phone, so read them first (none yet: the design's sample roll)
   // Kept for use with no signal: with one, the service worker fetches what this release's editor is made of, once
   // (sw.js `keepEditor`: only the files that changed since the release before), unless the owner turned that off
@@ -80,7 +94,7 @@ else {
   // A new release is taken when the editor opens, not when the shell next finds a moment (lab/engine/fresh.js): at
   // once if it was already waiting (the address keeps its ask, so the same photo opens), else when the Library shows.
   const began = Date.now();
-  fresh({ rest: () => history.state?.name === 'Library' || Date.now() - began < 1500 });
+  fresh({ rest: () => atLibrary() || Date.now() - began < 1500 });
   // Android may take a tab in the background without a word: the edit is written the moment the page is hidden,
   // not left to the timer that follows a change (session.js `save`).
   const keepNow = () => { saveNow().catch((e) => console.warn('edit not saved on leaving', e)); };
@@ -88,9 +102,10 @@ else {
   addEventListener('pagehide', keepNow);
   init().catch((e) => console.warn('photos:', e)).then((all) => {
     if (all?.length) warm();   // the decoder starts while the Library is looked at (decoder.js)
+    if (nav) { void nav.then((n) => n.ready(all || [])); return; }   // the router shows what the address asks (a deep link included)
     if (wanted && all?.some((p) => p.id === wanted)) { openPhoto(wanted); show('Edit'); } else show('Library');
   });
   // Once for each release: the known photo developed on this phone's own graphics chip and held against the
   // reference (engine/checked.js), a while after the Library shows and only if it is still what shows.
-  setTimeout(() => { if (history.state?.name === 'Library') import('/lab/engine/checked.js').then((m) => m.onceForBuild()).catch((e) => console.warn('the picture check:', e)); }, 12_000);
+  setTimeout(() => { if (atLibrary()) import('/lab/engine/checked.js').then((m) => m.onceForBuild()).catch((e) => console.warn('the picture check:', e)); }, 12_000);
 }

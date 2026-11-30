@@ -27,7 +27,8 @@ import { emit } from './bus.js';
 /** @typedef {{ v: 1, run: string, depth: number, route: Route, overlay?: Overlay, root?: { from: 'home' | 'cold' } }} Entry */
 /** @typedef {{ mount: (el: HTMLElement, route: Route) => void | Promise<void>, unmount?: (el: HTMLElement) => void,
  *   restore?: (state: any, route: Route) => void, save?: () => any, route?: (route: Route, how: { dir: 'forward' | 'back' | 'replace' }) => void,
- *   keep?: boolean, kind?: import('../ui/motion/motion.js').RouteKind }} Screen */
+ *   keep?: boolean, kind?: import('../ui/motion/motion.js').RouteKind,
+ *   shared?: (from: Route | null, to: Route, dir: string) => Parameters<typeof import('../ui/motion/motion.js').fly>[0] | null }} Screen */
 
 export const TABS = /** @type {TabId[]} */ (['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']);
 export const run = Math.random().toString(36).slice(2, 10);

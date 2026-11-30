@@ -203,6 +203,8 @@ export function residents(backend, budget) {
     /** @param {Whole} e @param {Pins} pins */ pin(e, pins) { pins.add(r, /** @type {any} */ (e)); },
     /** @param {Whole} e */ unpin(e) { e.pins = Math.max(0, e.pins - 1); },
     shrink,
+    /** Lets go of one photo's wholes (its key base starts `prefix`) that nothing pins. @param {string} prefix */
+    drop(prefix) { for (const e of [...entries.values()]) if (e.base.startsWith(prefix) && !e.pins && e.state === 'ready') forget(e); },
     /** @param {boolean} [lost] */ clear(lost = false) { gen++; for (const e of [...entries.values()]) forget(e, lost); latest.clear(); },
     close() { r.clear(); stop(); },
     get stats() { let bytes = 0; for (const e of entries.values()) bytes += e.bytes; return { entries: entries.size, bytes }; },

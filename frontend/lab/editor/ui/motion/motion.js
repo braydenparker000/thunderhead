@@ -112,16 +112,19 @@ export function contain(box, aspect) {
   return { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
 }
 
+/** @typedef {{ left: number, top: number, width: number, height: number }} Box */
 /** The shared-element move (§3.5 Library ⇄ Editor): a copy of the picture flies from one rect to the other, by
  * transform only, over everything; it stays until `until` settles (the editor's own picture is there under it), then
  * fades. Reduced motion: no flight, the copy is not drawn.
- * @param {{ src: string, from: { left: number, top: number, width: number, height: number }, to: { left: number, top: number, width: number, height: number },
+ * @param {{ src: string, from: Box | Promise<Box>, to: Box | Promise<Box>,
  *   aspect?: number, until?: Promise<any>, host?: HTMLElement }} o */
 export async function fly(o) {
-  if (reduced() || !o.src || !o.from.width || !o.to.width) return;
+  if (reduced() || !o.src) return;
+  const [from, to] = await Promise.all([o.from, o.to]);   // either may be known only once the screen has drawn
+  if (!from?.width || !to?.width) return;
   const img = document.createElement('img');
   img.src = o.src; img.alt = ''; img.className = 'ed-ghost'; img.setAttribute('aria-hidden', 'true');
-  const t = o.aspect ? contain(o.to, o.aspect) : o.to, f = o.aspect ? contain(o.from, o.aspect) : o.from;
+  const t = o.aspect ? contain(to, o.aspect) : to, f = o.aspect ? contain(from, o.aspect) : from;
   Object.assign(img.style, { left: `${t.left}px`, top: `${t.top}px`, width: `${t.width}px`, height: `${t.height}px` });
   (o.host || document.body).append(img);
   const s = f.width / t.width, x = f.left - t.left, y = f.top - t.top;

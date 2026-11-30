@@ -8,7 +8,7 @@
 // waited for by another, not made twice. Drafts (§1.8 P3) reuse the last completed tile of a B–D node whose key
 // changed and write nothing to the caches (their pictures are approximations, never to be found again by key).
 import { nodeKey, tileKey } from './keys.js';
-import { blockOf, centreOut, edgeOf, foldedBounds, gridOf, intersect, levelSize, residues, tilesOf, toLevel, PICTURE_TILE, SENSOR_TILE } from './grid.js';
+import { blockOf, centreOut, edgeOf, foldedBounds, gridOf, intersect, levelSize, residues, tilesOf, toLevel, PICTURE_TILE } from './grid.js';
 import { Pins, arena as makeArena, pool as makePool, residents as makeResidents } from './cache.js';
 import { NoRoom } from './budget.js';
 import { implOf, inputsOf, isLight, needOf, nodeOf } from './node.js';
@@ -126,7 +126,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     for (;;) {
       const e = res.get(plan.key) || (run.draft && !plan.light ? res.latest(plan.base) : null);
       if (e) { res.pin(e, pins); return as(e); }
-      const wait = eng.inflight.get(plan.key);
+      const wait = run.draft || run.fresh ? null : eng.inflight.get(plan.key);
       if (wait) { await wait.catch(() => {}); continue; }
       if (run.draft || plan.keep !== 'resident' || run.fresh) {   // made for this reader only
         const s = { store: eng.arena.get(rect.w * rect.h * plan.words * 4, pins), offset: 0, rect, stride: rect.w, words: plan.words };
@@ -156,7 +156,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       await compute(plan, fb, s, run);
       return [s];
     }
-    return tiles(plan, tilesOf(fb, /** @type {NonNullable<Plan['grid']>} */ (plan.grid)), run, pins);
+    return [...new Set(await tiles(plan, tilesOf(fb, /** @type {NonNullable<Plan['grid']>} */ (plan.grid)), run, pins))];
   }
 
   /** A cached node's tiles, made where missing (a block at a time), pinned. @param {Plan} plan @param {import('./grid.js').Tile[]} want @param {Run} run @param {Pins} pins @returns {Promise<Surface[]>} */
@@ -169,7 +169,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         if (out[k]) return;
         const key = tileKey(plan.key, t.i, t.j), e = pool.get(key) || (run.draft && !plan.light ? pool.latest(`${plan.base}:${t.i},${t.j}`) : null);
         if (e) { pool.pin(e, pins); out[k] = e.surface; return; }
-        const w = eng.inflight.get(key);
+        const w = run.draft || run.fresh ? null : eng.inflight.get(key);   // (a draft never waits on work a lifted finger would wait for)
         if (w) waits.push(w.catch(() => {})); else missing.push(k);
       });
       // missing tiles grouped by block (anchored on the grid's multiples), each block's as one rectangle
@@ -281,4 +281,3 @@ function bbox(ts) {
   const x = Math.min(...ts.map((t) => t.x)), y = Math.min(...ts.map((t) => t.y));
   return { x, y, w: Math.max(...ts.map((t) => t.x + t.w)) - x, h: Math.max(...ts.map((t) => t.y + t.h)) - y };
 }
-export { SENSOR_TILE };
