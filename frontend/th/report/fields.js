@@ -10,7 +10,7 @@
    * was running when the page or the chip died), `died` (a visit that never closed, found by the next), `phone` and
    * `gpu` (what this phone is), `mark` (the compare page's verdicts), `dropped` (a field not in this list, by name). */
   const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped'];
-  const NUMBERS = new Set(['at', 'ms', 'heard', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
+  const NUMBERS = new Set(['at', 'ms', 'heard', 'fromCopy', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
       ...['op', 'alt', 'wid', 'one', 'blk', 'nar'].flatMap((k) => Array.from({ length: 16 }, (_, i) => `${k}${i}`)),   // the network's passes timed apart: as the phone runs them (an export: net-tune.js `timed`), and on the engine test page each other way too (-1 none, -2 it did not compile)
       'laid', 'whole', 'chosen', 'floats', 'after', 'ways', 'apart', 'apartc', 'cpu1', 'cpun', 'fuse1', 'fusen', 'gpu1', 'tog', 'togn', 'togl',
       'shots', 'same', 'diff', 'offdb', 'offgrid', 'netdb', 'netndb',
