@@ -180,7 +180,7 @@ fn grain(o: vec3f, spot: vec2f) -> vec3f {
 // lightness) and fades to none at black and white. Roughness mixes in more of a finer, rotated octave (graph/wgsl/extras.js).
 fn grain3(o: vec3f, spot: vec2f) -> vec3f {
   let at = spot * p.noise.zw; let cell = 0.55 * p.chroma.w; let e = max(cell, p.f.w); let k = cell / e;
-  let q1 = at / e;
+  let q1 = mat2x2f(0.8775826, 0.4794255, -0.4794255, 0.8775826) * at / e;   // (turned half a radian: pixels sample the cells at every offset, not one)
   var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
   let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 * r.z + vec2f(17.3, 41.9);
   let n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2)) * 1.52;
