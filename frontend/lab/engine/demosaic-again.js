@@ -50,8 +50,8 @@ fn again(@builtin(global_invocation_id) id: vec3u) {
 // one way's YCbCr picture at x (avoids computing unused directions at neighbours)
 fn lookW(x: vec2i, w: u32) -> vec3f {
   let k = colour(x); let e = estAt(x); let own = select(mix(e[min(k, 2u)], raw(x), trust(x, k)), raw(x), d.cen.w == 0.0 || k == 1u);
-  let g = select(waysAt(x)[w], own, k == 1u);
-  let red = select(follow(e.r, g, e.g), own, k == 0u) * d.wb.x; let blue = select(follow(e.b, g, e.g), own, k == 2u) * d.wb.z;
+  let g = select(waysAt(x)[w], own, k == 1u); let t = g / (e.g + 1e-5);
+  let red = select(e.r * t, own, k == 0u) * d.wb.x; let blue = select(e.b * t, own, k == 2u) * d.wb.z;
   let y = 0.2627 * red + 0.678 * g + 0.0593 * blue;
   return vec3f(y, (blue - y) * 0.56433, (red - y) * 0.67815);
 }
@@ -64,8 +64,8 @@ fn bend2(@builtin(global_invocation_id) id: vec3u) {
   let k = colour(q); let e = estAt(q); let own = select(mix(e[min(k, 2u)], raw(q), trust(q, k)), raw(q), d.cen.w == 0.0 || k == 1u);
   let g4 = select(waysAt(q), vec4f(own), k == 1u); var v = vec4f(0.0);
   for (var w = 0u; w < 4u; w++) {
-    let g = g4[w];
-    let red = select(follow(e.r, g, e.g), own, k == 0u) * d.wb.x; let blue = select(follow(e.b, g, e.g), own, k == 2u) * d.wb.z;
+    let g = g4[w]; let t0 = g / (e.g + 1e-5);
+    let red = select(e.r * t0, own, k == 0u) * d.wb.x; let blue = select(e.b * t0, own, k == 2u) * d.wb.z;
     let y = 0.2627 * red + 0.678 * g + 0.0593 * blue;
     let c0 = vec3f(y, (blue - y) * 0.56433, (red - y) * 0.67815);
     let t = 2.0 * c0 - lookW(q + WAY[w], w) - lookW(q - WAY[w], w);
@@ -93,7 +93,7 @@ fn pick(@builtin(global_invocation_id) id: vec3u) {
     let take = vec4f(n >= vec4u(most));
     g = dot(waysAt(q), take) / (take.x + take.y + take.z + take.w);
   }
-  var c3 = vec3f(follow(e.r, g, e.g), g, follow(e.b, g, e.g));
+  let t = select(g / max(e.g, 1e-6), 1.0, abs(g - e.g) < 1e-7 || e.g < 1e-4); var c3 = vec3f(e.r * t, g, e.b * t);
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], e[me], ${KEEP}); }   // its own colour follows the new green by half
   let u = vec3u(clamp(c3, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
   let n = (id.y * u32(d.at.z) + id.x) * 2u; let m = (u32(id.y + ${REACH}u) * u32(d.at.z + ${2 * REACH}) + id.x + ${REACH}u) * 2u + 1u;
