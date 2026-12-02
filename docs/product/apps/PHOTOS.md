@@ -2,24 +2,112 @@
 
 The seventh app on the ring, and Settings › Photos. Since 2026-11-30 (the owner's decision) there is
 one photo editor and one shelf: the editor at `/lab/editor/` and its **Library**. Its design is
-[EDITOR.md](../../design/EDITOR.md); its engine is [engine/raw/README.md](../../../engine/raw/README.md).
+[EDITOR.md](../../design/EDITOR.md); its engine is [engine/raw/README.md](../../../engine/raw/README.md); how the editor is built is [EDITOR-ARCHITECTURE.md](../../design/EDITOR-ARCHITECTURE.md) (the layout below is its §3 and §4).
 
 ## 1. What it is
 
-- **The Library is the shelf.** Photos are brought in from the phone (a RAF, or a JPEG) and kept on the
-  phone itself: the originals in the browser's private files (OPFS), the edits, ratings, flags and
-  looks in IndexedDB (`th-editor`, `th-looks`, `th-engine`; Settings › Account and data › On this phone
-  shows them as "Photo editor"). Nothing about a photo goes to the Worker.
-- **Every way in lands there.** The ring, a chip, a Briefing tile and the mind's `app.open` open
-  `/lab/editor/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js`
-  sends any old `/photos/…` link there too). `/photos/` itself is a one-line page that forwards to the
-  Library, so old links and the installed app's shortcut still work; `?photo=`, `?edit=` and `?day=`
-  simply land on the Library.
-- **Settings › Photos** holds the editor's own settings (`photos.*` in `shared/contract/settings.ts`).
-- The editor's page is cross-origin isolated by the service worker (`sw.js`, `EDITOR`) so its engine
-  can run threads, and is kept for offline use once opened (`photos.offline`).
+A RAW editor for the phone. The owner shoots a Fujifilm X-E5 and edits on a Galaxy A15. Nothing here has yet
+been measured on a real phone GPU: the engine was checked on a software GPU, and the phone's own check is the
+self-test page at `/lab/selftest/` (also reachable from Settings › Diagnostics).
 
-## 2. What was retired, and what was kept
+- **Photos stay on the phone.** The originals are in the browser's private files (OPFS). Edits, history, styles,
+  collections and settings are documents in IndexedDB (`th-editor`; Settings › Account and data › On this phone
+  shows them as "Photo editor"). Nothing about a photo goes to the Worker.
+- **Every way in lands in the Library.** The ring, a chip, a Briefing tile and the mind's `app.open` open
+  `/lab/editor/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js` sends any old
+  `/photos/…` link there too). `/photos/` is a one-line page that forwards to the Library. `?open=<id>` opens a
+  photo with the Library beneath it, so Back reaches the Library.
+- **The view is the export.** The picture on screen and the exported file are made by the same code. The app can
+  check this itself (Settings › Diagnostics › Check the view now).
+- The page is cross-origin isolated by the service worker (`sw.js`) so the engine can use threads, and is kept
+  for offline use once opened (Settings › Storage › Keep Photos for offline use).
+
+## 2. The screens
+
+### Library
+
+A grid grouped by day, in three sizes. Tiles show the edit. Badges: rating, flag, colour label, edited, variants,
+and JPEG or stack. Find by name or shot data (camera, lens, ISO, shutter, aperture, focal length, date). Filter by
+rating, flag, label, edited, camera and more; a filter can be saved as a smart collection, and albums are filled by
+hand. Long-press a tile to select; then rate, flag, label, add to an album, copy and paste settings, apply a style,
+export, compare, stack or delete. Deleted photos stay for 7 days (Storage) and can be brought back. Import takes
+RAFs and JPEGs from the phone's files or a card, shows what it found first, and leaves out photos already here.
+Cull steps through the shown photos big, with ratings and flags. Storage shows what Photos takes on the phone and
+whether Chrome has promised to keep it. The Home arrow at the top left goes back to Thunderhead.
+
+### Editor
+
+The top bar has back, the photo's name, undo, redo, before/after, the histogram, a menu (⋯) and Export. The photo
+fills the middle. Under it is a row of nine tabs and a sheet that rises to three heights; the photo shrinks to fit
+above the sheet and is never covered by it. Tabs change by tap only.
+
+| Tab | What is in it |
+|---|---|
+| Light | Exposure, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
+| Color | White balance, vibrance and saturation, the colour editor, colour grading |
+| Detail | Sharpening and noise reduction |
+| Effects | Vignette and grain |
+| Optics | Lens corrections, distortion, lens vignetting, defringe |
+| Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
+| Layers | Layers with masks and their own adjustments |
+| Retouch | Heal, Clone, Remove |
+| Looks | Camera profiles, styles, `.cube` looks, import |
+
+Sliders move relatively under the finger. A long press gives fine mode; a double-tap on the label resets; a tap on
+the value types a number. A red dot marks what you changed, in the control, its section and its tab. The dial
+is still there as an input mode (Settings › Interface › Adjust with). On wide screens the sheet becomes a panel
+on the right and the keys 1 to 9 pick the tabs.
+
+The ⋯ menu holds History (each step by name), Snapshots, Variants, Copy settings, Paste, Paste selected, Styles,
+Info, Reset all and the keyboard shortcuts.
+
+### Layers and masks
+
+A layer has a mask and its own Light, Color and Effects adjustments, an opacity, and can be switched off, renamed,
+duplicated, reordered and deleted. A mask starts as Brush, Linear gradient, Radial gradient, Luminance range,
+Color range, Fill, Subject or Sky. Subject and Sky are found by two networks (U²-Netp and DeepLabV3+) that are
+fetched at build time by `scripts/seg-model.mjs`; they are not in the repository, and without them those two say
+the networks are missing. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
+
+### Compare, versions and styles
+
+Compare is a mode of the editor, not a page. Pick any two of: the original, the current edit, a variant, a
+snapshot, a history step, or another photo. Layouts: split (vertical or across), side by side, hold to flip. Zoom
+and pan move together, and 100 % works in compare. Editing in compare changes the current edit; the other side stays.
+Variants are named edits of one photo. Snapshots keep a state to return to. A style is a named part of an edit that
+can be laid on a photo whole or by group, at an amount. Lightroom `.xmp` presets and `.cube` looks come in through
+Looks › Import (a `.zip` pack too).
+
+### Export
+
+Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, PNG or 16-bit TIFF, colour
+space, sharpening, metadata, file name). Turn on several to make several files at once. Export works for the open
+photo or the Library's selection, keeps the screen awake while it runs (a setting), and carries on where it stopped
+if it was cut off. Starfish, the neural X-Trans demosaic (v0.2.0, open source, unchanged), is used where this
+phone can run it.
+
+### Settings
+
+Settings are the editor's own page, in six groups: Rendering, Defaults, Interface, Export recipes, Storage and
+Diagnostics. Rendering has the drawing pipeline: the render graph by default, or Classic, kept for one release.
+Storage can save every edit to one file and read it back (it adds what is missing and never deletes). The
+editor's font is Satoshi, fetched at build time by `scripts/fonts.mjs` and never committed.
+
+### Back
+
+System Back, Escape and the on-screen arrows walk one ladder, top first: a menu or sheet, a sub-panel, zoom (back
+to fit), compare or survey (back to editing), export, the editor (back to the Library at the photo just edited),
+settings (back to where it was opened), and last the Library, whose Back goes to Thunderhead home. Nothing reloads.
+Filters, sort, scroll and selection come back when you return to the Library; so do the tab, sheet height, zoom and
+selected layer when you return to a photo.
+
+### Not built yet
+
+A separate brightness control, HDR sliders, a black-and-white mix, HDR output, a swipe to the next photo while
+editing. Some controls are hidden because the engine cannot draw them yet: sharpening Masking, the noise Method and
+Starfish strength, the lens profile and chromatic aberration off states, a layer's Noise, and the brush's Auto.
+
+## 3. What was retired, and what was kept
 
 The Photos app before (the shelf at `frontend/apps/photos/`, its editor and RAW engine
 `engine/photos/`, the Google Drive connection, From Drive import (Google's picker), Recently deleted, the
