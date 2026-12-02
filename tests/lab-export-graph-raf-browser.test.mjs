@@ -7,6 +7,9 @@
 // pixels are the 100 % view's (the graph's own render of the same edit) within a JPEG's error; the PNG and the 16-bit
 // TIFF in Display P3 come out too, their sizes and colour space read from their bytes; the export's timing is kept
 // (app/timings.js `save`, graph: 1), as today's export keeps it.
+// And the same RAF in the editor's viewer at 412 × 915 (the new shell): a double tap by touch and a mouse double-click go
+// to 100 % about the tapped spot and back to fit (Settings › Interface › Double-tap the photo), one finger drags at 100 %,
+// two fingers pinch, and the graph's 100 % view keeps its times as the classic zoom does (`detail`, graph: 1).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -138,15 +141,10 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   const idle = () => until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'), Z = await import('/photos/app/zoom.js'), s = d.stage(); return !s.label && s.progress === 1 && Z.info().rest; }), { timeout: 120_000, message: 'the view at rest' });
   await idle();
   const [x, y] = await at(0.3, 0.4);
-  const top = () => page.evaluate(() => document.querySelector('.vw-slot')?.getBoundingClientRect().top);
-  console.log('DBG top', await top());
   // a double tap of the finger (Playwright's touchscreen: touch → pointer events), then again: 100 % with the spot kept under the finger, then fit
-  await page.evaluate(() => { window.EV = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend']) addEventListener(t, (e) => window.EV.push(`${t} ${Math.round(e.timeStamp)} ${Math.round(performance.now())} ${e.target?.className || e.target?.tagName}`), { capture: true }); });
-  const t0 = Date.now(); await page.touchscreen.tap(x, y); const t1 = Date.now(); await page.touchscreen.tap(x, y); console.log('DBG taps', t1 - t0, Date.now() - t1);
-  try { await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double tap went to 100 %' }); } catch (e) { console.log('DBG', JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await zoomed()), JSON.stringify(await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'); return Z.state(); }))); throw e; }
-  try {
-    await until(async () => { const p = await under(x, y); return Math.abs(p.u - 0.3) < 0.005 && Math.abs(p.v - 0.4) < 0.005; }, { timeout: 10_000, message: 'the tapped spot stays under the finger' });
-  } catch (e) { console.log('DBG2', await top(), x, y, JSON.stringify(await under(x, y)), JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'); return Z.state(); }))); throw e; }
+  await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
+  await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double tap went to 100 %' });
+  await until(async () => { const p = await under(x, y); return Math.abs(p.u - 0.3) < 0.005 && Math.abs(p.v - 0.4) < 0.005; }, { timeout: 10_000, message: 'the tapped spot stays under the finger' });
   // the 100 % view's times (app/timings.js `detail`, as the classic zoom keeps them), from where it came to rest
   await until(() => page.evaluate(async () => (await import('/photos/app/timings.js')).kept().some((t) => t.kind === 'detail' && t.graph === 1 && t.stage === 'full')), { timeout: 120_000, message: 'the 100 % view\'s full detail is timed' });
   const times = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'detail' && t.graph === 1));
@@ -172,3 +170,4 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   assert.deepEqual(errors, []);
   await context.close();
 });
+
