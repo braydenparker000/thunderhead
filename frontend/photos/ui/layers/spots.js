@@ -48,15 +48,15 @@ let filling = 0;
 async function fillIn(spot) {
   const mine = ++filling, lasso = /** @type {any} */ (spot).lasso;
   toast('Removing…', undefined, 60_000);
-  let patch = null;
-  try { patch = await deps.removeFill({ x: spot.x, y: spot.y, r: spot.r, path: spot.path, lasso }); } catch (e) { console.warn('remove', e); }
+  let patch = null, why = '';
+  try { patch = await deps.removeFill({ x: spot.x, y: spot.y, r: spot.r, path: spot.path, lasso }); } catch (e) { console.warn('remove', e); why = /** @type {any} */ (e)?.name === 'TimeoutError' ? 'Remove took too long and was stopped: healed from nearby instead. Try a smaller area, or again.' : 'Remove failed: healed from nearby instead.'; }
   document.querySelector('.ly-toast')?.remove();
   if (mine !== filling) return;
   const s = list(); if (s.length >= MOST) return;
   const { lasso: _, ...plain } = /** @type {any} */ (spot);
   const out = patch ? { ...plain, patch: lasso ? { ...patch, lasso } : patch } : plain;
   put([...s, out], patch ? (lasso ? 'Remove (lasso)' : 'Remove') : 'Remove spot');
-  if (!patch) toast('Healed from nearby: content-aware Remove needs LaMa (Settings › Storage)');
+  if (!patch) toast(why || 'Healed from nearby: content-aware Remove needs LaMa (Settings › Storage)');
   sel = s.length; tell();
 }
 /** A lassoed region (mask units, a closed outline) removed. @param {number[]} pts */
