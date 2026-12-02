@@ -26,8 +26,6 @@
 //   TH_WINDOW=WxH@cx,cy   the window's size in sensor pixels and its centre as shares of the frame (default 1920x1278@0.5,0.5;
 //                     W and H are rounded to multiples of 6)
 //   TH_CACHE_DIR=<dir>  where intermediates are kept (default: <os.tmpdir()>/th-test-cache; CI caches that folder)
-//   TH_GPU=lavapipe   opt-in: Mesa lavapipe through Dawn's Vulkan backend instead of SwiftShader (see gpuArgs; falls back to
-//                     SwiftShader, saying so, where the ICD is not installed)
 //   TH_RESULT_DIR=<dir> `report()` also writes each result as <dir>/<name>.json (the fan-out workflow gathers them)
 //   CHROMIUM_PATH     the browser, as for the browser tests
 //
@@ -89,17 +87,11 @@ export function rafPath() {
   return sampleRaf();
 }
 
-/** Chromium's flags and environment for the software GPU. Default SwiftShader (as every browser test). `TH_GPU=lavapipe`:
- * Dawn's Vulkan backend with Mesa's lavapipe ICD (needs mesa-vulkan-drivers; see docs/engineering/TRUTH.md "A faster
- * software GPU" for what was measured). Falls back to SwiftShader, with a line saying so, where lavapipe is not installed.
- * @returns {{ args: string[], env: Record<string, string>, name: string }} */
-export function gpuArgs(want = process.env.TH_GPU || '') {
-  const swift = { name: 'swiftshader', env: {}, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] };
-  if (!/^lavapipe|llvmpipe|lvp$/i.test(want)) return swift;
-  const icd = ['/usr/share/vulkan/icd.d/lvp_icd.json', '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json', '/etc/vulkan/icd.d/lvp_icd.json'].find(existsSync);
-  if (!icd) { console.log('TH_GPU=lavapipe: no lvp_icd.json (apt install mesa-vulkan-drivers): using SwiftShader'); return swift; }
-  return { name: 'lavapipe', env: { VK_ICD_FILENAMES: icd }, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=native', '--use-angle=vulkan', '--use-webgpu-adapter=vulkan', '--ignore-gpu-blocklist', '--disable-gpu-sandbox', '--no-sandbox'] };
-}
+/** Chromium's flags for the software GPU: SwiftShader, as every browser test. (Mesa's lavapipe through Dawn's Vulkan backend was
+ * tried on 2026-12-02 and cannot be had: see docs/engineering/TRUTH.md "A faster software GPU".) One place for them, so the
+ * harness tests agree. @returns {{ args: string[], env: Record<string, string>, name: string }} */
+export const gpuArgs = () => ({ name: 'swiftshader', env: {}, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] });
+
 /** Prints a result line and, with TH_RESULT_DIR, writes it as <dir>/<name>.json for scripts/truth/gather.mjs: numbers only (never pixels).
  * @param {string} name @param {Record<string, any>} data */
 export function report(name, data) {
