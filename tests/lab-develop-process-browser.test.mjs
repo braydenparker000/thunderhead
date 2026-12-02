@@ -2,7 +2,9 @@
 // 1. an edit of process 2 renders exactly as before process 3 existed: frames at pushed settings (Highlights and Shadows
 //    ±100, a darkening vignette that keeps highlights, strong grading in the shadows, bright highlights, the widest
 //    Radius, noise reduction) hash as pinned from the tree before it (5af51e37: tests/fixtures/lab-develop-p2.json;
-//    `TH_PIN=1` writes them again, only ever on purpose);
+//    `TH_PIN=1` writes them again, only ever on purpose; re-pinned 2026-12-02 for the full-size region only, on the owner's
+//    ruling that old looks are not kept: the demosaic's colour ratios now have a floor at the sensor's noise, so dark
+//    high-ISO areas no longer grow saturated dots, and the warp resamples by Lanczos-3 — every process alike);
 // 2. process 3 keeps every pixel under the highlight shoulder's start (0.7 of white) within 1/255 of process 2's, and
 //    moves what it is meant to;
 // 3. a draft whose colour is the settled frame's draws as the settled frame does (it reads the same 65-point table).
