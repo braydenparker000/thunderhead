@@ -1,0 +1,12 @@
+LaMa (big-lama): the network behind the editor's Remove (content-aware fill)
+============================================================================
+
+File          lab/engine/seg/models/lama.onnx (208,044,816 bytes,
+              SHA-256 1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6), unchanged
+Work          Resolution-robust Large Mask Inpainting with Fourier Convolutions (WACV 2022)
+              Roman Suvorov, Elizaveta Logacheva, Anton Mashikhin, et al. (Samsung AI Center)
+Source        https://github.com/advimman/lama (code and big-lama weights, Apache License 2.0)
+ONNX export   https://huggingface.co/Carve/LaMa-ONNX, revision c3c0c9e468934d62e79c329e35d82dd09ff8c444, lama_fp32.onnx
+Dataset       Places365-Challenge, as its release says
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Attribution   LaMa by Samsung AI Center, Apache-2.0; ONNX export by Carve.

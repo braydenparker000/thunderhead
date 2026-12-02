@@ -1,0 +1,13 @@
+BiRefNet (general): the network behind the editor's best-quality AI Subject and Background masks
+================================================================================================
+
+File          lab/engine/seg/models/birefnet-fp16.onnx (489,666,272 bytes,
+              SHA-256 3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09), unchanged
+Work          Bilateral Reference for High-Resolution Dichotomous Image Segmentation (CAAI AIR 2024)
+              Peng Zheng, Dehong Gao, Deng-Ping Fan, Li Liu, Jorma Laaksonen, Wanli Ouyang, Nicu Sebe
+Source        https://github.com/ZhengPeng7/BiRefNet (code and weights, MIT Licence)
+ONNX export   https://huggingface.co/onnx-community/BiRefNet-ONNX, revision 534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67,
+              onnx/model_fp16.onnx; scripts/seg-model.mjs fetches exactly that file and checks its hash
+Licence       MIT Licence (Copyright (c) 2024 ZhengPeng); the export's model card states MIT
+Changes       none; run by ONNX Runtime Web (onnxruntime-web.txt) and its output refined to the photo's edges
+Attribution   BiRefNet by Peng Zheng et al., MIT.

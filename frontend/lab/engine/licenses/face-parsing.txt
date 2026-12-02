@@ -1,0 +1,14 @@
+Face parsing (SegFormer-B5, CelebAMask-HQ): the network behind the editor's eyebrows, eyes, iris, sclera, lips and teeth masks
+==============================================================================================================================
+
+File          lab/engine/seg/models/face-parsing.onnx (340,316,611 bytes,
+              SHA-256 6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3), unchanged
+Work          SegFormer (Enze Xie et al., NeurIPS 2021, NVIDIA), fine-tuned for face parsing by Jonathan Dinu
+Source        https://huggingface.co/jonathandinu/face-parsing, revision a99b26503a09c8cc0de4aad7057d39ac9224979e,
+              onnx/model.onnx
+Dataset       CelebAMask-HQ (Cheng-Han Lee et al., CVPR 2020): "for non-commercial research purposes only"
+Licence       NOT a permissive licence. The model card gives no explicit licence of its own (recorded as found,
+              December 2026). Its base, SegFormer, is under the NVIDIA Source Code Licence (non-commercial), and
+              its training data, CelebAMask-HQ, is for non-commercial research only. Used here in a personal,
+              non-commercial editor; it is downloaded only when the user asks, never bundled.
+Attribution   SegFormer by NVIDIA; face-parsing fine-tune by Jonathan Dinu; CelebAMask-HQ by Lee et al.
