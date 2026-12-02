@@ -24,8 +24,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   slow:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' }}
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
       files: slow
+  # Run workflow on a commit: the fan-out (fan.yml), the same tests in parts small enough to finish, with the harness and truth renders.
+  fan:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/fan.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      what: all

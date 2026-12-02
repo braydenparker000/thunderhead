@@ -16,6 +16,12 @@
 name: Fan-out
 run-name: Fan-out ${{ inputs.ref }} (${{ inputs.what }}${{ inputs.full && ', full files' || '' }})
 on:
+  # Called by slow.yml's Run workflow: a workflow can only be dispatched once it is on the default branch, and slow.yml is.
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
+      what: { type: string, default: all }
+      full: { type: boolean, default: false }
   workflow_dispatch:
     inputs:
       ref:

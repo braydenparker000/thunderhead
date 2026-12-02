@@ -71,6 +71,8 @@ export function reach(g, X, Y, w, h, pad = 36) {
   return [ax, ay, Math.max(8, Math.min(g.W, Math.ceil(x1) + pad) - ax), Math.max(8, Math.min(g.H, Math.ceil(y1) + pad) - ay)];
 }
 
+/** Remove's patches (patch.js) the pass holds, and their rows in its settings (declared before the code, which reads them). */
+export const PATCHES = 8, PATCH_ROWS = 1 + PATCHES * 2;
 /** The pass's code (graph/nodes/warp.js runs it with offsets: graph/wgsl/frame.js `edit`). */
 export const WARP = /* wgsl */ `
 struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); picture pixels to one of this pass's; unused
@@ -203,7 +205,6 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   dst[i] = o.r | (o.g << 16u); dst[i + 1u] = o.b | (bits << 16u);
 }`;
 /** Remove's patches (patch.js) the pass lays in: how many, and the rows they take (one of counts, two a patch). */
-export const PATCHES = 8, PATCH_ROWS = 1 + PATCHES * 2;
 export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16 + PATCH_ROWS * 16;   // the pass's settings in bytes (struct G)
 export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
