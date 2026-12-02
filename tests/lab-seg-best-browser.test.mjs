@@ -109,6 +109,7 @@ test('Settings › Storage lists every model with its size, licence and what it 
 test('Object: tap to select in the Layers tab, a live preview, then a layer recording its taps', opts, async () => {
   const { tap, photoRect, layersNow, until } = await import('./helpers/layers.mjs');
   const e = await opened(s.browser, s.base, { photo: { name: 'IMG_0303.jpg', w: 900, h: 600 } }), page = e.page;
+  await page.evaluate(async (SEG) => { const seg = await import(SEG); await seg.downloadNet(seg.BEST.find((n) => n.id === 'sam2.1-small')); }, SEG);   // (a new context: its own cache)
   await page.evaluate(() => import('/photos/ui/layers/pick.js').then((p) => p.start()));
   await page.waitForSelector('.ly-pick-bar');
   await until(async () => /Tap the object/.test(await page.locator('.ly-pick-say').textContent()), { timeout: 900_000, message: 'the photo was encoded' });
