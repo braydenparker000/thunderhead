@@ -67,7 +67,7 @@ export function frameBlock(u, ev, contrast, more, ctx) {
   layerRows(f, layers, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, layers.length ? ctx.stops : undefined);
   f[683] = more.defringe || 0;
   n[55] |= extraRows(f, more);
-  if ((more.process ?? 2) >= 3) { f[V3] = 1; if (0) f.set([more.noiseDetail ?? 0.5, more.noiseContrast || 0, more.masking || 0, more.starfish ?? -1], SENSOR); }
+  if ((more.process ?? 2) >= 3) { f[V3] = 1; f.set([more.noiseDetail ?? 0.5, more.noiseContrast || 0, more.masking || 0, more.starfish ?? -1], SENSOR); }
   return { thumbW, thumbH, draftLut, g, layers };
 }
 
