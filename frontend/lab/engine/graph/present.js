@@ -12,6 +12,7 @@
 import { levelFor, SCALE, intersect } from './grid.js';
 import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
+import { reach } from './reach.js';
 
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ zoom: number, cx: number, cy: number, w?: number, h?: number }} View   zoom: device pixels a picture pixel at L0; cx, cy: the view's middle in L0 picture pixels; w, h: the viewport in device pixels (default the canvas parent's)
@@ -21,8 +22,9 @@ import { NoRoom } from './budget.js';
 const LADDER = /** @type {Tier[]} */ (['preview', 'full', 'best']);
 let ids = 0;
 
-/** The steps a view climbs at a level up to a cap: best only at L0 (at L1 and up `best` makes what `full` does). @param {number} level @param {Tier} cap */
-export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.indexOf(cap === 'draft' ? 'preview' : cap) + 1)).filter((t) => level === 0 || t !== 'best');
+/** The steps a view climbs at a level up to a cap: best only at L0 (at L1 and up `best` makes what `full` does), unless
+ * Starfish is set to reach every level (reach.js: then L1's copy is the network's). @param {number} level @param {Tier} cap */
+export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.indexOf(cap === 'draft' ? 'preview' : cap) + 1)).filter((t) => level === 0 || t !== 'best' || reach.starfish === 'always');
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
