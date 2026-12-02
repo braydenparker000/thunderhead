@@ -110,7 +110,7 @@ export async function openPhoto(source, o = {}) {
     return { eng, ev };
   };
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
-    purpose: r.purpose, process: processOf(r.edit), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
+    purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, signal: r.signal || null });
 
   /** One request at one tier and level: cell by cell into CPU memory. @param {Request} req */

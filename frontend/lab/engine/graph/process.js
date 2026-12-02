@@ -21,9 +21,14 @@ export const PROCESSES = Object.freeze(/** @type {Record<number, Readonly<Proces
 /** What every edit renders with. */
 export const LATEST = 3;
 
-/** The process an edit renders with: the one there is (an edit naming an older one is moved up when its document is
- * read, app/doc/schema.js). @param {any} _edit @returns {number} */
-export const processOf = (_edit) => LATEST;
+/** The process an edit renders with: the one it names where the manifest has it, else the latest (an edit naming an
+ * older one is moved up when its document is read, app/doc/schema.js; until then it renders the latest way, as it will
+ * after). One newer than the build knows is passed on, for `variantOf` to refuse. @param {any} edit
+ * @param {Record<number, Record<string, string>>} [manifest] @returns {number} */
+export function processOf(edit, manifest = PROCESSES) {
+  const v = edit?.process?.v, top = Math.max(...Object.keys(manifest).map(Number));
+  return Number.isInteger(v) && (manifest[v] || v > top) ? v : top;
+}
 
 /** The variant id `stage` runs under `process`. A stage the manifest does not version (presentation, scheduling,
  * tests' own nodes) is 'v0' under every process. An unknown process is refused: rendering it the latest way would
