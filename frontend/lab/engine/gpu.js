@@ -15,8 +15,8 @@ import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
 import { airOf } from './haze.js';
 import { noiseAt } from './noise.js';
-import { cameraToProPhoto, neutralFor, whiteOf } from './dcp.js';
-import { spline } from './look.js';
+import { whiteOf } from './dcp.js';
+import { asShotOf, blended, fallbackOf, stopsOf, wantOf } from './graph/colour.js';
 import { neutralAt } from './white.js';
 import { autoTone } from './auto.js';
 import { autoWhite, samples } from './autowhite.js';
@@ -24,31 +24,6 @@ import { geometry, toSensor, warpPipe, warper } from './warp.js';
 import { count } from './gpu-memory.js';
 import { fitSharpener } from './fit-sharp.js';
 import { auxHelper, auxPipes } from './gpu-aux.js';
-
-/** The profile's tables in one buffer, and what the shader needs to find them. @param {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} pick @param {number} w */
-function tables(pick, w) {
-  const parts = /** @type {Float32Array[]} */ ([]); let off = 0;
-  const add = (/** @type {Float32Array} */ a) => { parts.push(a); const o = off; off += a.length; return o; };
-  const p = pick?.profile, u = { hsm: [0, 0, 0, 0], look: [0, 0, 0, 0], look2: [0, 0, 0, 0], tab: [0, 0, 0, 0], cube: 0, flags: 0, offset: p?.expOffset || 0 };
-  if (p?.hsm) {
-    const d = p.hsm.d2 ? p.hsm.d1.map((x, k) => x * w + /** @type {Float32Array} */ (p.hsm?.d2)[k] * (1 - w)) : p.hsm.d1;
-    u.hsm = [p.hsm.dims[0], p.hsm.dims[1], p.hsm.dims[2] || 1, add(d)]; u.flags |= 1 | (p.hsm.srgb ? 16 : 0);
-  }
-  if (p?.look) { u.look = [p.look.dims[0], p.look.dims[1], p.look.dims[2] || 1, add(p.look.d)]; u.flags |= 2 | (p.look.srgb ? 32 : 0); }
-  if (p?.look2) { u.look2 = [p.look2.dims[0], p.look2.dims[1], p.look2.dims[2] || 1, add(p.look2.d)]; u.flags |= 128 | (p.look2.srgb ? 256 : 0); }
-  if (p?.tone) {
-    // DNG cubic spline (fixes up to 4.37/255 linear-interpolation error on sparse DCP ProfileToneCurve knots).
-    const pts = p.tone, n = pts.length / 2, out = new Float32Array(1024);
-    const X = Array.from({ length: n }, (_, i) => pts[i * 2]), Y = Array.from({ length: n }, (_, i) => pts[i * 2 + 1]);
-    const fn = n >= 2 ? spline(X, Y) : null;
-    for (let k = 0; k < 1024; k++) out[k] = fn ? Math.max(0, Math.min(1, fn(k / 1023))) : k / 1023;
-    u.tab[0] = add(out); u.flags |= 4;
-  }
-  if (pick?.table) { u.tab[1] = pick.table.n; u.tab[2] = add(pick.table.d); u.flags |= 8; }
-  if (pick?.cube) { u.cube = pick.cube.n; u.tab[3] = add(pick.cube.d); u.flags |= 262144; }   // a look's own table, on the finished picture
-  const all = new Float32Array(Math.max(4, off)); let o = 0; for (const a of parts) { all.set(a, o); o += a.length; }
-  return { all, u };
-}
 
 /** @type {null | Promise<{ adapter: GPUAdapter, device: GPUDevice, pipe: GPUComputePipeline, bakePipe: GPUComputePipeline, maskP: Awaited<ReturnType<typeof maskPipes>>, bendP: Awaited<ReturnType<typeof warpPipe>>, auxP: Awaited<ReturnType<typeof auxPipes>> }>} */
 let shared = null;
@@ -118,19 +93,19 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   lay(); canvas.width = ow; canvas.height = oh;
   await device.queue.onSubmittedWorkDone();
   const uploadMs = performance.now() - t0;
-  const wb0 = img.meta.wb, asShot = wb0?.[0] > 0 && wb0?.[1] > 0 && wb0?.[2] > 0 ? [wb0[1] / wb0[0], 1, wb0[1] / wb0[2]] : [0.5, 1, 0.6];
+  const asShot = asShotOf(img.meta);
   let neutral = asShot, white = /** @type {null | { kelvin: number, tint: number }} */ (null), picked = /** @type {null | { profile: import('./dcp.js').Profile, table: any }} */ (null);
   // a picture (picture.js) has its tones already: its curve is straight, where a sensor's data with no profile gets a filmic one
-  const fallback = { cm1: img.meta.xyzToCamD65, cm2: null, fm1: null, fm2: null, t1: 6504, t2: 6504, hsm: null, look: null, tone: img.meta.picture ? new Float32Array([0, 0, 1, 1]) : null, expOffset: 0, name: 'Camera matrix', model: '' };
+  const fallback = fallbackOf(img.meta);   // (graph/colour.js: the same maths the graph's photos use without an engine)
   // The profile's tables (`tab`) and the bind groups that read them are made again only when the tables' size changes; a white
   // balance moved writes the one part that follows it (a dual-illuminant HueSatMap's blend) into the buffer as it stands, and
   // nothing at all for a profile with one table. What a frame reads is the profile asked for when its render was called (`want`,
   // set at once by setProfile), uploaded as its commands are encoded (`use`): a look's tile drawn in another profile, with the
   // photo's own put back in the same breath (session.js `unseen`), is drawn in its own, not in whatever was asked for last.
   let tab = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), bind = /** @type {GPUBindGroup | null} */ (null), bakeBind = /** @type {GPUBindGroup | null} */ (null), tBakeBind = /** @type {GPUBindGroup | null} */ (null), baked = '', tBaked = '', masked = '', fined = '', hazed = '', air = [1, 1, 1], airFor = /** @type {number[] | null} */ (null), binds = 0;
-  /** @typedef {{ p: any, t: any, c: any, all: Float32Array, u: ReturnType<typeof tables>['u'], hsm: number }} Layout */
+  /** @typedef {import('./graph/colour.js').Layout} Layout */
   let layout = /** @type {Layout | null} */ (null), tabV = 0, maskM = /** @type {number[] | null} */ (null), blend = new Float32Array(0);   // the tables' version (the colour table is baked from them); the colour matrix the masks were made with
-  /** @typedef {{ pick: any, L: Layout, w: number, state: { m: number[], u: Layout['u'], kelvin: number, wb: number[], chroma: number[] } }} Want */
+  /** @typedef {import('./graph/colour.js').Want} Want */
   let want = /** @type {Want} */ (/** @type {any} */ (null)), applied = /** @type {Want | null} */ (null);
   /** Full-resolution views (full.js): each adds its own frame pass to a render. @type {{ bind: (tab: GPUBuffer) => void, bent: () => void, frame: (enc: GPUCommandEncoder, u: ArrayBuffer) => void, after: () => Promise<void> }[]} */
   const views = [];
@@ -166,14 +141,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   /** @param {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} pick */
   const setProfile = (pick) => {
     picked = pick;
-    const prof = /** @type {any} */ (pick?.profile || fallback);
-    neutral = white ? neutralFor(prof, white.kelvin, white.tint) : asShot;
-    const conv = cameraToProPhoto(prof, neutral), from = img.meta.picture && !pick?.profile ? { ...pick, profile: prof } : pick;
-    if (!layout || layout.p !== from?.profile || layout.t !== from?.table || layout.c !== (from?.cube || null)) {
-      const t = tables(from, conv.weight); layout = { p: from?.profile, t: from?.table, c: from?.cube || null, all: t.all, u: t.u, hsm: t.u.hsm[3] };
-    }
-    const wb = [neutral[1] / neutral[0], 1, neutral[1] / neutral[2]];
-    want = { pick, L: layout, w: conv.weight, state: { m: conv.matrix, u: layout.u, kelvin: Math.round(conv.kelvin), wb, chroma: (img.meta.chroma ?? [0, 0, 0]).map((/** @type {number} */ c, /** @type {number} */ k) => c * wb[k]) } };
+    const r = wantOf(img.meta, pick, white, layout, asShot, fallback);
+    neutral = r.neutral; layout = r.want.L; want = r.want;
     return want.state.kelvin;
   };
   setProfile(null); bindAll();
@@ -185,7 +154,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const maskStops = () => {
     const p = /** @type {any} */ (picked?.profile || fallback);
     if (!p?.cm1) return undefined;
-    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) { const w = whiteOf(p, neutral); stopsFor = [p, neutral, wbStops(p, w.kelvin, w.tint)]; }
+    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) stopsFor = [p, neutral, stopsOf(p, neutral)];
     return stopsFor[2];
   };
   const shotWhite = () => whiteOf(/** @type {any} */ (picked?.profile || fallback), asShot);
@@ -324,9 +293,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
    * profile and white (`state`), the profile's tables as the frame reads them (a dual HueSatMap blended for this white),
    * the haze's colour, a mask's white balance. Nothing of the frame's own state is changed. */
   const colour = () => {
-    const wt = want, L = wt.L, d2 = L.p?.hsm?.d2; let all = L.all;
-    if (d2) { all = L.all.slice(); const d1 = L.p.hsm.d1; for (let k = 0; k < d1.length; k++) all[k] = d1[k] * wt.w + d2[k] * (1 - wt.w); }
-    return { state: wt.state, tables: all, air: airFor === wt.state.m ? air.slice() : airOf(img, wt.state.m), stops: maskStops(), picture: !!img.meta.picture, tabV };
+    const wt = want;
+    return { state: wt.state, tables: blended(wt), air: airFor === wt.state.m ? air.slice() : airOf(img, wt.state.m), stops: maskStops(), picture: !!img.meta.picture, tabV };
   };
   /** What full.js builds on. */
   const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt((img.meta.iso || 200) * 100 / Math.max(25, img.meta.dr || 100)) };   // DR200/DR400 shoot at a lower ISO and lift it: noise as of the lifted one (noise-fit.js)
