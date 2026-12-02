@@ -18,6 +18,7 @@ import * as M from './view-math.js';
 
 /** @typedef {import('./deps.js').Drawer} Drawer */
 const READBACK = new URLSearchParams(location.search).has('readback');
+const note = D.timing;   // (app/timings.js `note`, through the viewer's door)
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
 const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
@@ -44,6 +45,9 @@ function make(P, editNow, own) {
   let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '', level: 0 };
   let seen = false, dog = 0;   // a complete layer shown since attached; the watchdog (§9.1's safety net: nothing shown in time is a failure)
   let settled = false, stillT = 0, lastEdit = /** @type {any} */ (null);   // a finger held still: the ladder climbs with it down
+  // the times the classic zoom notes (app/zoom.js `detail`, zoom-fine.js `fine`), here for the 100 % view: from where it
+  // came to rest, how long until its preview, its full detail and Starfish were up (app/timings.js: the phone's reports)
+  let clock = { key: '', at: 0, told: /** @type {Set<string>} */ (new Set()), level: -1, cap: '' };
   const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
   const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
   const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
@@ -59,6 +63,22 @@ function make(P, editNow, own) {
   const graphView = () => {
     const v = /** @type {() => M.View} */ (view)(), k = D.Z.state().k, [pw, ph] = P.size(editNow(), 0), c = M.centre(v);
     return { zoom: (v.f.w * v.z * k) / pw, cx: c.u * pw, cy: c.v * ph, w: Math.round(v.f.W * k), h: Math.round(v.f.H * k) };
+  };
+  /** A view come to rest (or another edit shown at rest): its clock starts; one left before Starfish was up says so. @param {any} e @param {any} gv */
+  const rested = (e, gv) => {
+    const key = `${gv.zoom.toFixed(4)}|${Math.round(gv.cx)}|${Math.round(gv.cy)}|${gv.w}|${gv.h}|${tier}`;
+    if (key === clock.key && e === lastClocked) return;
+    if (clock.level === 0 && clock.cap === 'best' && clock.told.has('full') && !clock.told.has('best')) note('fine', performance.now() - clock.at, { left: 1, graph: 1 });
+    clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e;
+  };
+  let lastClocked = /** @type {any} */ (null);
+  /** A whole layer up: the first of its tier since the view came to rest, at 100 % (L0), is timed. @param {any} l */
+  const timed = (l) => {
+    if (!own || l.tier === 'draft' || l.level !== 0 || l.edit !== lastClocked || clock.told.has(l.tier)) return;
+    clock.told.add(l.tier);
+    const ms = performance.now() - clock.at, px = l.region.w * l.region.h;
+    if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px });
+    else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px });
   };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
   const sink = {
@@ -87,7 +107,7 @@ function make(P, editNow, own) {
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
-        onLayer: (/** @type {any} */ l) => { seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onLayer: (/** @type {any} */ l) => { timed(l); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
       });
       if (own) { S.hooks.busy = () => !!info.making; const ms = S.watchMs?.() || 25000; dog = window.setTimeout(() => { if (!seen) fail('stall'); }, ms); }
@@ -109,7 +129,9 @@ function make(P, editNow, own) {
       lastEdit = e;
       if (down && settled) vp.still(); else vp.draft(down);
       vp.moving(!resting && !down);
-      vp.show(e, graphView(), tier, aids());
+      const gv = graphView();
+      if (resting && !down) rested(e, gv);
+      vp.show(e, gv, tier, aids());
     },
     cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier, aids()); },
     stage: () => {
