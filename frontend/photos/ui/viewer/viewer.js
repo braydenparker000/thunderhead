@@ -95,12 +95,10 @@ function rung() {
   }, 380);
 }
 
-/** The zoom's rung went with its place (the router's `go`): into compare or back to editing, the editor still shows, so
- * the zoom stays and is a rung of the new place (compare at 100 % is both sides at 100 %); anywhere else, fit. */
-function navigated() {
-  if (deps.route()?.screen === 'editor') { rung(); return; }
-  if (view().z > 1.02) zoomTo('fit');
-}
+/** The zoom's rung went with its place (the router's `go`): into compare or survey the editor still shows, so the zoom
+ * stays (compare at 100 % is both sides at 100 %; there Back and Done leave the mode, and editing again makes the zoom a
+ * rung once more: `mount`'s route listener); anywhere else, fit. */
+function navigated() { if (deps.route()?.screen !== 'editor' && view().z > 1.02) zoomTo('fit'); }
 
 /** What the viewer tells the other packages as the photo moves: `viewer:zoom`, at most once a display frame. */
 function moved() {
@@ -173,7 +171,7 @@ export async function mount(el) {
     ...offs,
     deps.Z.onView(() => { moved(); drawMoved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),
     deps.settingEvents.addEventListener ? (() => { const f = () => { options(); aids.settings(); }; deps.settingEvents.addEventListener('change', f); return () => deps.settingEvents.removeEventListener('change', f); })() : () => {},
-    deps.onRoute((e) => { cmp.route(e.route); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
+    deps.onRoute((e) => { cmp.route(e.route); if (e.route?.screen === 'editor' && (e.route.mode || 'edit') === 'edit') rung(); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
     deps.on('viewer:mode', () => options()),
   ];
   const ro = new ResizeObserver(() => { measure(true); told(); map.draw(); aids.moved(); });
