@@ -59,7 +59,7 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
 @group(0) @binding(1) var<uniform> d: D;
 // the second look's red or blue following the new green by their ratio to the first look's, over a floor of about twice
 // the sensor's noise in the dark (2026-12-02), so a green near black at ISO 6400 and up cannot make a dot (a colour
-// difference there, a ratio above it, as RawTherapee's offsets do); the first look's own ratio: \`fix\`
+// difference there, a ratio above it, as RawTherapee's offsets do); the first look takes its own ratio in fix
 fn follow(c: f32, g: f32, was: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(was, 0.0) + e) - e; }
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
 @group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
