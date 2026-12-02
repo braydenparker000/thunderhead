@@ -78,12 +78,15 @@ export const importRaf = (page) => page.evaluate(async () => {
   await K.saveCopy(id, d.proxy, JSON.stringify({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: d.dr0, settings: d.settings } }));
   return id;
 });
-/** Opens the photo as the Library does, with the pipeline asked (Settings › Rendering › Advanced), and waits until it is up. */
-export async function openAs(page, id, pipeline) {
+/** Opens the photo as the Library does, with the pipeline asked (Settings › Rendering › Advanced), and waits until it is up:
+ * on classic, with its full-size engine made (`whole`) unless `o.whole` is false (the harness's sensor window, real-crop.mjs:
+ * its file is only the RAF's header and camera JPEG, so the classic decoder cannot read its sensor and says so; only the
+ * fitted frame from the kept copy is there). */
+export async function openAs(page, id, pipeline, o = { whole: true }) {
   await page.evaluate(async ([id, pipeline]) => {
     const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.pipeline', pipeline);
     const S = await import('/photos/app/session.js'), bus = await import('/photos/app/bus.js');
     if (S.current()?.id === id) await S.open(id, false, true); else bus.emit('library:open', { id });
   }, [id, pipeline]);
-  await until(() => page.evaluate(async ([id, pipeline]) => { const S = await import('/photos/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === pipeline && (pipeline === 'classic' ? !!S.whole() && !S.busy() : !!S.photo()); }, [id, pipeline]), { timeout: 900_000, message: `the photo opens (${pipeline})` });
+  await until(() => page.evaluate(async ([id, pipeline, whole]) => { const S = await import('/photos/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === pipeline && (pipeline === 'classic' ? (!whole || !!S.whole()) && !S.busy() : !!S.photo()); }, [id, pipeline, o.whole !== false]), { timeout: 900_000, message: `the photo opens (${pipeline})` });
 }
