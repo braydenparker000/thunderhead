@@ -4,13 +4,12 @@
 // (engine/known.js), its editing copy handed in as the scene: the graph's fitted picture (L1) equals the classic fitted
 // frame to the bit, by the table (preview) and by the exact maths (full), at rest and strongly edited with layers; every
 // node passes seamCheck at maximum settings (L1, and at L0 on a scene made from the copy); and the 100 % view equals the
-// export of the same region (I1). On the public X-E5 RAF (tests/fixtures/sample-raf.mjs) the same comparison, measured.
+// export of the same region (I1). On the public X-E5 RAF the same comparison is a harness check (it takes some nine minutes
+// on a software GPU, past the slow suite's five-minute watchdog): tests/harness/graph-develop-xe5-browser.test.mjs.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { readFileSync } from 'node:fs';
 import { serve } from '../scripts/serve.mjs';
-import { sampleRaf } from './fixtures/sample-raf.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 900_000 };
 let server, browser, page;
@@ -91,43 +90,4 @@ test('seamCheck passes for every develop node at maximum settings, at L1 and at 
   });
   console.log(JSON.stringify(r));
   for (const [k, v] of Object.entries(r)) assert.ok(v.ok, `${k}: ${JSON.stringify(v)}`);
-});
-
-test('on the public X-E5 RAF: the graph\'s fitted picture against the classic frame', { ...opts, skip: opts.skip || sampleRaf().why || false }, async () => {
-  const p2 = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
-  p2.on('pageerror', (e) => console.log('page error:', e.message));
-  const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
-  await p2.route('**/sample.raf', (r) => r.fulfill({ body: raf, contentType: 'application/octet-stream' }));
-  await p2.goto(`http://127.0.0.1:${server.address().port}/lab/engine/NOTICES.txt`, { waitUntil: 'load' });
-  const r = await p2.evaluate(async (EDITS) => {
-    const buf = await (await fetch('/sample.raf')).arrayBuffer(), w = new Worker('/lab/engine/decode-worker.js', { type: 'module' }), img = /** @type {any} */ ({});
-    await new Promise((done, fail) => { w.onerror = (e) => fail(new Error(e.message)); w.onmessage = (e) => { if (e.data.error) fail(new Error(e.data.error)); if (e.data.proxy) { Object.assign(img, { proxy: e.data.proxy, width: e.data.width, height: e.data.height, meta: e.data.meta }); done(); } }; w.postMessage({ buf, full: false, tag: 1 }, [buf]); });
-    w.terminate();
-    const { engine } = await import('/lab/engine/gpu.js'), G = await import('/lab/engine/graph/index.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
-    const S = await import('/photos/app/doc/schema.js'), P = await import('/photos/app/doc/paths.js');
-    for (const n of ['warp', 'analysis', 'masks', 'develop', 'finish', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
-    const eng = await engine(document.createElement('canvas'), img, true);
-    eng.setProfile(null);
-    G.registerNode({ id: 'wp3.xe5', domain: 'sensor', cache: 'resident', cost: 'A', words: 2, precision: 'packed', extent: () => [img.width, img.height], keyFields: () => ({ xe5: 1 }),
-      run: async (job) => { job.device.queue.writeBuffer(job.out.store.buffer, job.out.offset, img.proxy.buffer, img.proxy.byteOffset, img.proxy.byteLength); await job.submit(() => {}); } });
-    const meta = { ...img.meta, width: img.meta.fullWidth, height: img.meta.fullHeight, copy: { proxy: img.proxy, width: img.width, height: img.height }, colour: () => eng.colour(), shotEv: 0.25, scene: (/** @type {number} */ level) => ({ id: 'wp3.xe5', level }) };
-    const photo = await G.openPhoto({ id: 'xe5', kind: 'raf', kept: { meta } });
-    // eslint-disable-next-line no-new-func
-    const E = new Function('S', 'P', `return ${EDITS}`)(S, P), out = {};
-    for (const [name, edit] of Object.entries(E)) for (const tier of ['preview', 'full']) {
-      const a = frameArgs(edit, { shotEv: 0.25 });
-      eng.setGeometry(a.geometry); await eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true });
-      const classic = (await eng.snapshot()).data, t0 = performance.now();
-      const g = await photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
-      const b = new Uint8Array(g.words.buffer, g.words.byteOffset, g.words.byteLength);
-      let most = 0, diff = 0, sum = 0;
-      for (let i = 0; i < classic.length; i++) { const d = Math.abs(classic[i] - b[i]); if (d) diff++; sum += d; most = Math.max(most, d); }
-      out[`${name}/${tier}`] = { size: [g.rect.w, g.rect.h], classic: [eng.size()[0], eng.size()[1]], most, diff, mean: sum / classic.length, ms: Math.round(performance.now() - t0) };
-    }
-    eng.dispose();
-    return out;
-  }, EDITS);
-  console.log('X-E5', JSON.stringify(r));
-  for (const [k, v] of Object.entries(r)) { assert.deepEqual(v.size, v.classic, k); assert.equal(v.most, 0, `${k}: ${JSON.stringify(v)}`); }
-  await p2.close();
 });
