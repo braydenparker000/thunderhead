@@ -140,7 +140,8 @@ test('Starfish (f32 here): one block, seams and equal to the network made the cl
     const R = { x: inner.x - 300, y: inner.y - 200, w: 700, h: 500 }, ctx = p.graph.ctxOf({ edit, tier: 'best', purpose: 'view', level: 0 });
     const noSharp = { ...edit, detail: { ...edit.detail, sharpen: { amount: 0, radius: 1, detail: 0 } } };
     const c = k.cut(await k.classic(R, noSharp, 'starfish', ctx), R, inner);
-    return { ms: Math.round(ms), seams: s.ok, cuts: s.cuts.map((x) => x.max), twice: tw.ok, vsClassic: k.diff(c, whole.words) };
+    const mem = (await import('/lab/engine/gpu-memory.js')).memory, MB = 1 << 20;
+    return { gpuPeakMB: Math.round(mem.peak / MB), budgetPeakMB: Math.round(p.graph.engine.budget.stats.peak / MB), ms: Math.round(ms), seams: s.ok, cuts: s.cuts.map((x) => x.max), twice: tw.ok, vsClassic: k.diff(c, whole.words) };
   }, MAX);
   console.log(JSON.stringify(r));
   assert.ok(r.seams && r.twice, JSON.stringify(r));

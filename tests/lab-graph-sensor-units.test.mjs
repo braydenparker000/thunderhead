@@ -1,0 +1,54 @@
+// The sensor nodes' pure parts, without a GPU: the mosaic read from the graph's buffer (demosaic.js `mosaicCode`) swaps
+// every texture read of each shader that reads one; Starfish's blocks are anchored on the sensor grid whatever is asked;
+// the edit's sensor settings are read as the frame block holds them (graph/params.js frameArgs → f[96..101]); detail's
+// reach follows its settings; the nodes register with the keys, halos and caches the report states.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const { mosaicCode } = await import('../frontend/lab/engine/demosaic.js');
+await import('../frontend/lab/engine/graph/nodes/sensor-all.js');
+const { nodeOf } = await import('../frontend/lab/engine/graph/node.js');
+const { blocksOf, demosaicBytes } = await import('../frontend/lab/engine/graph/nodes/scene.js');
+const { reachOf, DETAIL_HALO, DENOISE_REACH } = await import('../frontend/lab/engine/graph/nodes/detail.js');
+const { sensorArgs, sceneProducer, ttaOf } = await import('../frontend/lab/engine/graph/nodes/sensor-photo.js');
+
+test('the mosaic from a buffer: every read swapped, the rest as it was', () => {
+  const m = { buffer: /** @type {any} */ ({}), width: 7725, height: 5151 };
+  const code = 'var mosaic: texture_2d<u32>;\nfn a(q: vec2i) -> f32 { let n = vec2i(textureDimensions(mosaic)); return f32(textureLoad(mosaic, fold(q + vec2i(1, 2)), 0).r) + f32(textureLoad(mosaic, q, 0).r); }';
+  const out = mosaicCode(code, 'mosaic', m);
+  assert.ok(!out.includes('textureLoad') && !out.includes('textureDimensions') && !out.includes('texture_2d'), out);
+  assert.match(out, /mosaicAt\(fold\(q \+ vec2i\(1, 2\)\)\)/); assert.match(out, /mosaicAt\(q\)/); assert.match(out, /vec2u\(7725u, 5151u\)/);
+  assert.equal(mosaicCode(code, 'mosaic', /** @type {any} */ ({ createView() {}, width: 1, height: 1 })), code, 'a texture: unchanged');
+});
+
+test('Starfish blocks: anchored on the grid (960, from the pattern origin), clipped only at the far edges', () => {
+  const meta = { width: 7725, height: 5151, phase: [1, 2] };   // origin (5, 4)
+  const a = blocksOf({ x: 1000, y: 1000, w: 10, h: 10 }, meta), b = blocksOf({ x: 965, y: 964, w: 960, h: 960 }, meta);
+  assert.deepEqual(a.map((x) => x.rect), [{ x: 965, y: 964, w: 960, h: 960 }]);
+  assert.deepEqual(b.map((x) => x.rect), a.map((x) => x.rect));
+  const edge = blocksOf({ x: 0, y: 0, w: 4, h: 4 }, meta)[0].rect, far = blocksOf({ x: 7720, y: 5150, w: 5, h: 1 }, meta)[0].rect;
+  assert.deepEqual(edge, { x: -955, y: -956, w: 960, h: 960 }, 'the near edge: never moved');
+  assert.equal(far.x + far.w, 7725); assert.equal(far.y + far.h, 5151);
+  assert.ok(demosaicBytes(240, 240) > 240 * 240 * 40 && demosaicBytes(240, 240) < 240 * 240 * 80);
+});
+
+test('sensor settings read as the frame holds them; producers by tier; detail reach by settings', () => {
+  const e = { detail: { sharpen: { amount: 40, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
+  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1.2, detail: 0.25, luma: 0.5, color: 1, dial: 20 });
+  const ctx = (/** @type {any} */ tier, /** @type {any} */ o = {}) => ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151 } }, edit: e, level: 0, tier, purpose: 'view', process: 2, output: null, produce: null, aids: null, ...o });
+  assert.deepEqual(['draft', 'preview', 'full', 'best'].map((t) => sceneProducer(/** @type {any} */ (t), /** @type {any} */ (ctx(t)))), ['classic1', 'classic1', 'classic2', 'starfish']);
+  assert.equal(sceneProducer('best', /** @type {any} */ (ctx('best', { produce: { scene: 'classic2' } }))), 'classic2');
+  assert.equal(ttaOf(/** @type {any} */ (ctx('best', { purpose: 'export', produce: { tta: 4 } }))), 4);
+  assert.equal(ttaOf(/** @type {any} */ (ctx('best', { produce: { tta: 4 } }))), 1, 'TTA only for an export');
+  assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), DENOISE_REACH + 36);
+  assert.equal(reachOf(e, /** @type {any} */ (ctx('best'))), 36, 'Starfish: no noise reduction');
+  assert.equal(reachOf({}, /** @type {any} */ (ctx('full'))), 0);
+});
+
+test('the nodes as declared', () => {
+  const raw = nodeOf('raw'), scene = nodeOf('scene.l0'), detail = nodeOf('detail.l0'), proxy = nodeOf('proxy');
+  assert.deepEqual([raw.cache, scene.cache, detail.cache, proxy.cache], ['resident', 'n1', 'n2', 'resident']);
+  assert.deepEqual([scene.words, detail.words, proxy.words], [2, 2, 2]);
+  assert.equal(scene.group, 4); assert.equal(scene.fallback, 'full'); assert.equal(detail.halo, DETAIL_HALO);
+  assert.equal(DETAIL_HALO % 6, 0); assert.equal(DENOISE_REACH % 6, 0);
+});
