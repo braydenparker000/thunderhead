@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { resample, u2Input, deeplabInput, softmaxOf, guided, bytes, keepAt, maskSize, box } from '../frontend/lab/engine/seg/pre.js';
 import { run } from '../frontend/lab/engine/seg/cpu.js';
 import { node } from '../frontend/lab/engine/seg/ir.js';
-import { NETS, SKY, SUBJECT } from '../frontend/lab/engine/seg/nets.js';
+import { NETS, SKY, SUBJECT, ISNET, PEOPLE } from '../frontend/lab/engine/seg/nets.js';
 import { graphOf, mask } from '../frontend/lab/engine/seg/pipeline.js';
 import { runCpu } from '../frontend/lab/engine/seg/cpu.js';
 import { present, fileOf } from '../scripts/seg-model.mjs';
@@ -97,4 +97,23 @@ test('the sky network finds a synthetic sky over a synthetic ground, the same by
   assert.equal(a.width, W); assert.equal(a.height, H); assert.deepEqual(a.data, b.data);
   const mean = (y0, y1) => { let s = 0, n = 0; for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) { s += a.data[y * W + x]; n++; } return s / n; };
   assert.ok(mean(0, 40) > 200, `sky: ${mean(0, 40)}`); assert.ok(mean(100, H) < 30, `ground: ${mean(100, H)}`);
+});
+
+/** The most a run holds at once, in bytes: the weights (half where half) and the live tensors as plan() lets them go. */
+function peak(g) {
+  const { nodes, last } = g.plan(), size = (t) => g.shapes.get(t).reduce((a, b) => a * b, 4), live = new Map([[g.input, size(g.input)]]);
+  let w = 0, most = 0;
+  for (const n of nodes) w += (n.w?.byteLength || 0) + (n.w16?.byteLength || 0) + (n.b?.byteLength || 0) + (n.b16?.byteLength || 0);
+  nodes.forEach((n, k) => { live.set(n.output, size(n.output)); most = Math.max(most, [...live.values()].reduce((a, b) => a + b, 0)); for (const i of n.inputs) if ((last.get(i) ?? -1) <= k) live.delete(i); });
+  return { w, most, total: w + most };
+}
+test('the high quality\'s networks read: IS-Net to one 1024 × 1024 map with half weights, the people network to six classes; each within its GPU budget', opts, async () => {
+  const i = graphOf(ISNET, new Uint8Array(await readFile(fileOf(ISNET)))), p = graphOf(PEOPLE, new Uint8Array(await readFile(fileOf(PEOPLE))));
+  assert.deepEqual(i.shapes.get(i.output), [1, 1024, 1024]); assert.ok(i.macs() > 1.2e11 && i.macs() < 2e11, `IS-Net: ${i.macs()}`);
+  assert.ok(i.nodes.filter((n) => n.op === 'conv').every((n) => n.w16 && !n.w), 'IS-Net\'s weights stay half');
+  assert.equal(p.shapes.get(p.output)[0], 6, 'background, hair, body skin, face skin, clothes, others');
+  for (const [n, g] of [[ISNET, i], [PEOPLE, p], [SUBJECT, graphOf(SUBJECT, new Uint8Array(await readFile(fileOf(SUBJECT))))]]) {
+    const m = peak(g);
+    assert.ok(m.total <= n.gpuBytes, `${n.id}: ${(m.w / 1e6).toFixed(0)} MB weights + ${(m.most / 1e6).toFixed(0)} MB live = ${(m.total / 1e6).toFixed(0)} MB, over its ${n.gpuBytes / 1e6} MB`);
+  }
 });
