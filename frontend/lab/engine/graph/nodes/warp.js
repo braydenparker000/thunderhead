@@ -1,0 +1,49 @@
+// @ts-check
+// G1, geometry (docs/design/EDITOR-ARCHITECTURE.md §1.2): the picture at a level laid out from the scene at that level by
+// warp.js's own pass (lens distortion and vignetting, crop, straighten, quarter turns, flips, keystone with its Aspect,
+// retouch spots read at k ≥ 1), run with offsets so it reads the resident scene and writes the graph's surface. A pure
+// function of picture coordinates (each output pixel samples the whole resident scene by its own global place), so it is
+// cut anywhere: no halo of its own. Also the photo's geometry services: the picture's size, picture ↔ mask units, heal sources.
+import { registerNode } from '../node.js';
+import { SCALE } from '../grid.js';
+import { WARP, SIZE, warpUniform } from '../../warp.js';
+import { through, toMask, fromMask } from '../../local.js';
+import { findSource } from '../../heal.js';
+import { edit as replace } from '../wgsl/frame.js';
+import { geoOf, fitted } from './develop.js';
+
+/** The warp pass reading its source from a word offset and writing rows of a stride (both in the uniform's spare slots). */
+const CODE = replace(WARP, [
+  ['return src[(u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }', 'return src[bitcast<u32>(g.sen.z) + (u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }'],
+  ['let i = (u32(c.y) * g.dims.z + u32(c.x)) * 2u;', 'let i = bitcast<u32>(g.sen.z) + (u32(c.y) * g.dims.z + u32(c.x)) * 2u;'],
+  ['let i = (id.y * g.dims.x + id.x) * 2u;', 'let i = bitcast<u32>(g.sen.w) + (id.y * bitcast<u32>(g.out.w) + id.x) * 2u;'],
+]);
+/** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). @param {Record<string, any>} meta @param {number} level */
+export const sceneOf = (meta, level) => meta.scene?.(level) ?? (level === 0 ? { id: 'detail.l0', level: 0 } : { id: 'proxy', level });
+
+registerNode({
+  id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
+  inputs: (ctx) => [sceneOf(ctx.photo.meta, ctx.level)],
+  need: (_rect, ctx) => ({ [sceneOf(ctx.photo.meta, ctx.level).id]: 'all' }),
+  keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
+  run: async (job) => {
+    const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, g = geoOf(meta, job.edit), src = job.inputs[sceneOf(meta, job.level).id];
+    // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own)
+    const cell = meta.fullWidth / src.rect.w, scale = job.level === 0 ? 1 : (cell * SCALE[job.level]) / 3, r = job.rect, o = job.out;
+    const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: 0, y: 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', job.level > 0, false);
+    const f = new Float32Array(b), u = new Uint32Array(b);
+    u[30] = src.offset / 4; u[31] = o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2; u[3] = o.stride; void f;
+    const uni = /** @type {GPUBuffer} */ (job.uniform(b));
+    const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
+    const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (o.store.buffer) } }] });
+    await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(r.w / 8), Math.ceil(r.h / 8)); p.end(); });
+  },
+  services: {
+    /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */
+    size: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta) => { const [w, h] = fitted(meta, geoOf(meta, edit)), cell = meta.fullWidth / meta.width; return [Math.round(w * cell), Math.round(h * cell)]; },
+    /** Picture pixels at L0 → mask units, and back (local.js: the masks' own 3 × 3). */
+    toMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit); return through(toMask(g), x / g.ow, y / g.oh); },
+    fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },
+    healSource: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(meta, edit), meta.copy, wide),
+  },
+});

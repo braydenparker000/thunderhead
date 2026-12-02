@@ -1,0 +1,84 @@
+// @ts-check
+// The classic frame pass's shaders as the graph's nodes run them (docs/design/EDITOR-ARCHITECTURE.md §9.1: a develop
+// feature is written once, in wgsl.js and its parts, and both pipelines call it). Each is made from the classic text by
+// a handful of exact replacements, never by a copy, so the two cannot drift; a replacement that no longer finds its text
+// throws (tests/lab-graph-develop-*.test.mjs load them all), rather than quietly running the old maths.
+//
+// What changes for a node: it reads its input as the graph gathered it (core + halo, rows of the gathered width, from a
+// byte offset into a storage buffer) and writes its core into a storage buffer at the graph's offset and stride; every
+// place-dependent thing (the tone mask's cell, vignette, grain, dither) reads the pixel's GLOBAL place at its level as
+// whole numbers (`job.org` + the invocation), so a tile is the same as the whole picture to the bit (§1.5 rule 1-2).
+// With the whole picture as one tile at L1 this is the classic fitted frame's own arithmetic, term for term.
+import { WGSL } from '../../wgsl.js';
+import { wgsl as finishWgsl } from '../../finish.js';
+
+/** Replaces each [from, to] in text, each exactly `times` (default 1) times. @param {string} text @param {[string, string, number?][]} pairs */
+export function edit(text, pairs) {
+  let s = text;
+  for (const [a, b, n = 1] of pairs) {
+    const got = s.split(a).length - 1;
+    if (got !== n) throw new Error(`graph/wgsl/frame.js: '${a.slice(0, 60)}…' found ${got} times, ${n} expected: wgsl.js changed under the graph`);
+    s = s.split(a).join(b);
+  }
+  return s;
+}
+
+/** Where a node's job is: the global place of the gathered rectangle's first pixel; the core in gathered pixels; byte
+ * offsets (in words) of the input and output, and the output's stride. */
+const JOB = /* wgsl */ `
+struct J { org: vec2i, lo: vec2i, hi: vec2i, inOff: u32, outOff: u32, outStride: u32, pad0: u32, pad1: u32, pad2: u32 }
+@group(0) @binding(10) var<uniform> job: J;`;
+
+/** The develop pass (D1): the classic `main`, reading the gathered warp output and writing rgba32f words (4 a pixel). */
+export const DEVELOP = edit(WGSL, [
+  ['@group(0) @binding(2) var dst: texture_storage_2d<rgba8unorm, write>;', `@group(0) @binding(2) var<storage, read_write> dst: array<u32>;${JOB}
+fn put(q: vec2u, v: vec4f) {
+  let g = vec2i(q); if (any(g < job.lo) || any(g >= job.hi)) { return; }
+  let i = job.outOff + (u32(g.y - job.lo.y) * job.outStride + u32(g.x - job.lo.x)) * 4u;
+  dst[i] = bitcast<u32>(v.x); dst[i + 1u] = bitcast<u32>(v.y); dst[i + 2u] = bitcast<u32>(v.z); dst[i + 3u] = bitcast<u32>(v.w);
+}`],
+  ['let i = (y * p.size.x + x) * 2u;', 'let i = job.inOff + (y * p.size.x + x) * 2u;'],
+  ['  var c = pixel(id.x, id.y);\n', '  var c = pixel(id.x, id.y); let gxy = vec2u(vec2i(id.xy) + job.org);\n'],
+  ['let spot = ((vec2f(id.xy) + 0.5) * p.f.w + p.k.zw)', 'let spot = ((vec2f(gxy) + 0.5) * p.f.w + p.k.zw)'],
+  ['m = area(id.xy, l) + ev;', 'm = area(gxy, l) + ev;'],
+  ['areaOf(fine, 4.0, id.xy, l)', 'areaOf(fine, 4.0, gxy, l)', 2],
+  ['areaOf(haze, f32(CELL), id.xy, l)', 'areaOf(haze, f32(CELL), gxy, l)'],
+  ['  let at = id.xy;\n', '  let at = gxy;\n'],
+  ['textureStore(dst, vec2i(at), vec4f(o, ', 'put(id.xy, vec4f(o, '],
+]);
+
+/** The picture neighbourhood (D2): finish.js's pass (a layer's Sharpness, Defringe and its hues) reading the gathered
+ * develop output (f32 words) and writing its core, 4 words a pixel, undithered (the output node dithers). */
+export const FINISH = edit(finishWgsl('rgba32float'), [
+  ['@group(0) @binding(0) var src: texture_2d<f32>;', `@group(0) @binding(0) var<storage, read> src: array<u32>;${JOB}
+fn ld(q: vec2i) -> vec4f { let i = job.inOff + (u32(q.y) * f.size.x + u32(q.x)) * 4u; return vec4f(bitcast<f32>(src[i]), bitcast<f32>(src[i + 1u]), bitcast<f32>(src[i + 2u]), bitcast<f32>(src[i + 3u])); }`],
+  ['@group(0) @binding(2) var dst: texture_storage_2d<rgba32float, write>;', `@group(0) @binding(2) var<storage, read_write> dst: array<u32>;
+fn put(q: vec2i, v: vec4f) {
+  if (any(q < job.lo) || any(q >= job.hi)) { return; }
+  let i = job.outOff + (u32(q.y - job.lo.y) * job.outStride + u32(q.x - job.lo.x)) * 4u;
+  dst[i] = bitcast<u32>(v.x); dst[i + 1u] = bitcast<u32>(v.y); dst[i + 2u] = bitcast<u32>(v.z); dst[i + 3u] = bitcast<u32>(v.w);
+}`],
+  ['textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0)', 'ld(clamp(q, vec2i(0), vec2i(f.size.xy) - 1))'],
+  ['textureLoad(src, at, 0)', 'ld(at)'],
+  ['textureLoad(src, clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1), 0)', 'ld(clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1))'],
+  ['if (f.size.z != 0u) { o = dither(o, id.xy); }', ''],
+  ['textureStore(dst, at, vec4f(o, 1.0));', 'put(at, vec4f(o, 1.0));'],
+]);
+
+/** The encoder (O1): f32 words to the screen's 8 bits, dithered on global coordinates as the classic frame does (wgsl.js
+ * DITHER, the same function), or to 16-bit codes (rg, ba) for a file, undithered. */
+export const OUTPUT = /* wgsl */ `
+struct O { org: vec2i, size: vec2u, inOff: u32, outOff: u32, outStride: u32, mode: u32 }   // mode: 0 eight bits dithered, 1 eight bits, 2 sixteen
+@group(0) @binding(0) var<storage, read> src: array<u32>;
+@group(0) @binding(1) var<uniform> o: O;
+@group(0) @binding(2) var<storage, read_write> dst: array<u32>;
+${WGSL.slice(WGSL.indexOf('fn dither('), WGSL.indexOf('}', WGSL.indexOf('fn dither(')) + 1)}
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= o.size.x || id.y >= o.size.y) { return; }
+  let i = o.inOff + (id.y * o.size.x + id.x) * 4u; var c = vec3f(bitcast<f32>(src[i]), bitcast<f32>(src[i + 1u]), bitcast<f32>(src[i + 2u]));
+  let w = o.outOff + (id.y * o.outStride + id.x) * select(1u, 2u, o.mode == 2u);
+  if (o.mode == 2u) { let h = vec3u(round(clamp(c, vec3f(0.0), vec3f(1.0)) * 65535.0)); dst[w] = h.x | (h.y << 16u); dst[w + 1u] = h.z | (65535u << 16u); return; }
+  if (o.mode == 0u) { c = dither(c, vec2u(vec2i(id.xy) + o.org)); }
+  dst[w] = pack4x8unorm(vec4f(c, 1.0));
+}`;

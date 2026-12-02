@@ -1,0 +1,119 @@
+// @ts-check
+// The render graph's drawing (docs/design/EDITOR-ARCHITECTURE.md §1.8, §1.11, §9.1: the default pipeline): the photo
+// shown by a graph viewport (engine/graph/present.js) that climbs preview → full → Starfish, each layer whole, and any
+// other edit drawn by the graph's own request (`photo.render(req)`: compare's other side, before/after, the loupe, the
+// aids' pixels, verify's export-path render). app/zoom.js still moves the photo (pan, pinch, glide, the rubber band);
+// here the view it stands at is told to the viewport once it rests, and meanwhile the last whole layer moves with it.
+//
+// Two ways to put a layer on screen: a WebGPU canvas the viewport presents to (a phone), or, where presenting is not
+// possible (?readback: the headless software GPU loses its device on a present; the CPU backend), the viewport's layer
+// read back into a 2D canvas laid in the zoom's own space (the same transform as its detail canvases, view-math.js
+// `placed`). The graph's photo is WP5's session's to hand over (`session.photo()`, §7.2), or a test's (deps.js `useGraph`).
+import * as D from './deps.js';
+import * as M from './view-math.js';
+
+/** @typedef {import('./deps.js').Drawer} Drawer */
+const READBACK = new URLSearchParams(location.search).has('readback');
+const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
+const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
+let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
+void import('/lab/engine/graph/grid.js').then((m) => { grid = m; }, () => {});
+
+/** Why there is no graph drawer now. */
+export const why = () => why0;
+/** Lets go of what the graph drawer holds for the screen (nothing: the graph's caches are its own, under its budget). */
+export const release = () => {};
+
+/** The graph drawer for the photo the session (or a test) hands over; null where there is none. @param {any} injected */
+export function graphDrawer(injected) {
+  const S = /** @type {any} */ (D.S), photo = injected?.photo || (typeof S?.photo === 'function' ? S.photo() : null);
+  if (!photo || typeof photo.viewport !== 'function') { why0 = typeof S?.photo === 'function' ? 'The render graph has not opened this photo' : 'The render graph has no stages yet: drawn the classic way'; return null; }
+  if (made?.photo === photo) return made.d;
+  made = { photo, d: make(photo, () => { const e = injected?.edit; return typeof e === 'function' ? e() : e || D.editOf(null); }) };
+  return made.d;
+}
+
+/** @param {any} P the PhotoGraph @param {() => any} editNow @returns {Drawer} */
+function make(P, editNow) {
+  let vp = /** @type {any} */ (null), box = /** @type {HTMLElement | null} */ (null), wrap = /** @type {HTMLElement | null} */ (null), cvs = /** @type {HTMLCanvasElement | null} */ (null);
+  let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '' };
+  const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
+  /** The graph's view for where the zoom stands: device pixels a picture pixel, the middle in picture pixels, the window. */
+  const graphView = () => {
+    const v = /** @type {() => M.View} */ (view)(), k = D.Z.state().k, [pw, ph] = P.size(editNow(), 0), c = M.centre(v);
+    return { zoom: (v.f.w * v.z * k) / pw, cx: c.u * pw, cy: c.v * ph, w: Math.round(v.f.W * k), h: Math.round(v.f.H * k) };
+  };
+  // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
+  const sink = {
+    /** @param {{ words: Uint32Array, rect: { w: number, h: number }, region: { x: number, y: number, w: number, h: number } }} l */
+    draw(l) {
+      if (!cvs || !view) return;
+      cvs.width = l.rect.w; cvs.height = l.rect.h;
+      /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength), l.rect.w, l.rect.h), 0, 0);
+      const v = view(), [pw] = P.size(editNow(), 0), q = v.f.fw / pw;   // (the zoom's sensor pixels against the graph's picture pixels)
+      cvs.style.transform = M.placed(v.f, l.rect.w, l.rect.h, l.region.x * q, l.region.y * q, l.region.w * q, l.region.h * q);
+      cvs.hidden = false;
+    },
+  };
+  const follow = () => { if (!wrap || !view) return; const v = view(); Object.assign(wrap.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); };
+  const offs = /** @type {(() => void)[]} */ ([]);
+  /** @type {Drawer} */
+  const d = {
+    kind: 'graph', why: '',
+    attach(o) {
+      view = o.view;
+      cvs = document.createElement('canvas'); cvs.className = 'vw-graph-canvas'; cvs.hidden = true; cvs.setAttribute('aria-hidden', 'true');
+      wrap = document.createElement('div'); wrap.className = 'vw-graph-wrap'; wrap.append(cvs);
+      box = document.createElement('div'); box.className = 'vw-graph'; box.append(wrap);
+      o.root.insertBefore(box, o.root.children[1] || null);
+      const present = !READBACK && P.graph?.engine?.backend?.kind !== 'cpu';
+      if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
+      vp = P.viewport(present ? cvs : sink, { onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '' }; tell(); } });
+      if (present) cvs.hidden = false;
+      const docEvents = D.docEvents();
+      const changed = () => d.moved(true);
+      docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
+      D.onLift(() => vp?.draft(false));
+      d.moved(true);
+      return () => { for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
+    },
+    moved(resting) {
+      if (!vp || !view) return;
+      follow();
+      const drafting = !!(/** @type {any} */ (D.S)?.drafting?.());
+      vp.draft(drafting);
+      vp.moving(!resting && !drafting);
+      vp.show(editNow(), graphView(), tier);
+    },
+    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier); },
+    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why }),
+    onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
+    async altFit(st) {
+      const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
+      const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8 });
+      return /** @type {ImageData} */ (r.pixels);
+    },
+    async altRegion(st, X, Y, w, h) {
+      const e = st ? D.editOf(st) : editNow(), q = scaleOf(), rect = { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) };
+      const r = await P.render({ edit: e, region: rect, level: 0, tier: tier === 'best' ? 'full' : tier, purpose: 'view', output: SRGB8 });
+      return { im: /** @type {ImageData} */ (r.pixels), X: r.rect.x * q, Y: r.rect.y * q, w: r.rect.w * q, h: r.rect.h * q };
+    },
+    async exportRegion(X, Y, w, h) {
+      const q = scaleOf(), r = await P.render({ edit: editNow(), region: { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) }, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } });
+      const px = /** @type {Uint16Array} */ (r.pixels), n = r.rect.w * r.rect.h, out = new Uint8ClampedArray(n * 4);
+      for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(px[i * 4 + c] / 257); out[i * 4 + 3] = 255; }
+      return new ImageData(out, r.rect.w, r.rect.h);
+    },
+    async shown() {
+      const l = vp?.layer;
+      if (!l || l.level !== 0) return null;
+      const im = /** @type {ImageData} */ (await vp.readback()), q = scaleOf();
+      return { im, X: l.region.x * q, Y: l.region.y * q, w: l.region.w * q, h: l.region.h * q, stage: STAGE[l.tier] || 'full' };
+    },
+    pixels: () => d.altFit(null),
+    release: () => {},
+  };
+  /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
+  const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };
+  return d;
+}

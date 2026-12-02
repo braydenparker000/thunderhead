@@ -62,7 +62,7 @@ export function pane(parent, name) {
       if (mine !== job || !im) return;
       fitC.width = im.width; fitC.height = im.height;
       /** @type {CanvasRenderingContext2D} */ (fitC.getContext('2d', { colorSpace: im.colorSpace })).putImageData(im, 0, 0);
-      ratio = deps.Z.state().f.fw / (deps.S.canvas.width || im.width);
+      ratio = deps.Z.state().f.fw / im.width;   // (the picture's pixels a pixel of what was drawn: a third for the classic copy)
       fitFor = key; refit(); if (mainView) sync(mainView);
       say('preview', 1, deps.lookDiffers(st) ? 'Its look is shown as the photo’s own' : '');
       return;   // (sync drew it again: the region, if wanted, follows)

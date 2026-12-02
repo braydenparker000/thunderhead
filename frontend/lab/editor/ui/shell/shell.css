@@ -2,10 +2,10 @@
    imported by editor.css after ui/tokens.css and legacy.css. Every rule here is scoped to the new frame's own classes
    (.ed-*) or to [data-shell="2"], so the default layout is untouched to the pixel. */
 
-/* Switzer from the shell (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
+/* Satoshi, Photos' own face (owner, 2026-12-01), fetched at build beside the shell's Switzer (scripts/fonts.mjs) (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
    editor. Declared here rather than by importing /ui/fonts.css, whose frame guard would hide this page. Not fetched
    unless a rule uses it (only [data-shell="2"] does). */
-@font-face{font-family:Switzer;font-style:normal;font-weight:100 900;font-display:swap;src:url(/ui/fonts/Switzer.woff2) format('woff2')}
+@font-face{font-family:Satoshi;font-style:normal;font-weight:300 900;font-display:swap;src:url(/ui/fonts/Satoshi.woff2) format('woff2')}
 
 /* the old boards under the new chrome: their headers stand under the bar (their keys are pressed from it), the corner
    dial gives way to the tab row */

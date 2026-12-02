@@ -135,7 +135,7 @@ export function compareKey() {
 // ---- mount ------------------------------------------------------------------------------------------------------------
 /** Hosts the photo in `el` (the new frame's photo area). Returns what puts it away. @param {HTMLElement} el */
 export async function mount(el) {
-  await deps.ready;
+  await deps.ready; await deps.drawReady;
   if (root) unmount();
   host = el;
   root = h('div', { class: 'vw', dataset: { mode: 'edit' } });
@@ -149,14 +149,22 @@ export async function mount(el) {
   const b = makeBadge(chrome, { pick: (id) => zoomTo(id), view, stops: () => M.stops(view()) });
   const map = makeMap(chrome, { view, centreOn: (u, v) => deps.Z.centreOn(view().z, u, v, false), picture: () => deps.S.jpeg() });
   const aids = makeAids({ root, layer: /** @type {HTMLElement} */ (layer), chrome, view, transform, toPicture });
+  // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
+  // itself only for classic; the graph's viewport is told the view once it rests
+  let dr = deps.drawer(), detach = dr.attach({ root, view }), restT = 0;
+  const swap = () => { const n = deps.drawer(); if (n === dr) return; detach(); dr = n; detach = dr.attach({ root: /** @type {HTMLElement} */ (root), view }); options(); };
+  deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); detach(); });
+  const drawMoved = () => { dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
   const options = () => {
-    const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto');
-    deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: q === 'best' && sf !== 'off' && !cmp.active() ? 'starfish' : 'full',
-      why: cmp.active() ? 'Starfish off in compare: both sides at full detail' : q !== 'best' ? `Starfish off: Detail at 100 % is ${q === 'fast' ? 'Fast' : 'Full'}` : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
+    const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto'), top = q === 'best' && sf !== 'off' && !cmp.active();
+    deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
+      why: cmp.active() ? 'Starfish off in compare: both sides at full detail' : sf === 'off' ? 'Starfish off in Settings' : q !== 'best' ? `Starfish off: Detail at 100 % is ${q === 'fast' ? 'Fast' : 'Full'}` : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
+    dr.cap(top ? 'best' : 'full');
   };
   options();
   offs = [
-    deps.Z.onView(() => { moved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),
+    ...offs,
+    deps.Z.onView(() => { moved(); drawMoved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),
     deps.settingEvents.addEventListener ? (() => { const f = () => { options(); aids.settings(); }; deps.settingEvents.addEventListener('change', f); return () => deps.settingEvents.removeEventListener('change', f); })() : () => {},
     deps.onRoute((e) => { cmp.route(e.route); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
     deps.on('viewer:mode', () => options()),
@@ -190,8 +198,8 @@ export async function mount(el) {
   };
   document.addEventListener('keydown', keys); offs.push(() => document.removeEventListener('keydown', keys));
   // the stage, for the other packages (bus `viewer:stage`)
-  const st = () => deps.emit('viewer:stage', { shown: deps.N.stage(), making: deps.N.progress() < 1 ? deps.making() || 'next' : null, why: deps.N.why() });
-  deps.N.stageEvents.addEventListener('stage', st); offs.push(() => deps.N.stageEvents.removeEventListener('stage', st));
+  const st = () => { const s = deps.stage(); deps.emit('viewer:stage', { shown: s.stage, making: s.progress < 1 ? deps.making() || 'next' : null, why: s.why }); };
+  deps.stageEvents.addEventListener('stage', st); offs.push(() => deps.stageEvents.removeEventListener('stage', st));
   offs.push(() => { b.remove(); map.remove(); aids.remove(); });
   cmp.init({ root, slot, layer: /** @type {HTMLElement} */ (layer), chrome, view, measure: () => measure(true), options });
   // the session puts the photo in the window (and zoom.js its layer round it)

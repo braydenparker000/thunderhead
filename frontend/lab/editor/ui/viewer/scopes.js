@@ -43,7 +43,7 @@ async function read() {
       if (x) got = { im: x.im, at: 'region', X: x.X, Y: x.Y, scale: 1 };
     }
     if (!got && deps.photo()) {
-      const im = await deps.S.pixels();
+      const im = await deps.pixels();
       if (im) got = { im, at: 'fit', X: 0, Y: 0, scale: v.f.fw / im.width };
     }
     if (got) { src = got; reads++; for (const f of heard) { try { f(); } catch (e) { console.error('scope', e); } } }

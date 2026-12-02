@@ -124,5 +124,5 @@
 }
 /* the new frame's face (§4.13, amendment "The font"): Switzer from the shell, only with ?shell=2 for now, so the
    default layout stays as it is to the pixel */
-:root[data-shell="2"]{--ed-font:Switzer,system-ui,sans-serif}
+:root[data-shell="2"]{--ed-font:Satoshi,system-ui,sans-serif}
 @media (prefers-reduced-motion:reduce){:root{--ed-d-fast:0ms;--ed-d-quick:0ms;--ed-d-sheet:150ms;--ed-d-page:150ms;--ed-settle:linear;--ed-pop:linear}}

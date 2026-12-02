@@ -23,7 +23,8 @@ export function finishBlock(f, w, h, dither) {
   return fu;
 }
 
-const wgsl = (/** @type {string} */ format) => /* wgsl */ `
+/** The pass's code for an output format (graph/wgsl/frame.js makes the graph's from it). */
+export const wgsl = (/** @type {string} */ format) => /* wgsl */ `
 struct F { size: vec4u,   // width, height, 1: dither, unused
            s: vec4f,      // amount, radius in pixels, detail 0..1, defringe 0..1 (purple; green too, unless e.y)
            d: vec4f,      // defringe's purple hues from, to; green's from, to (0..1 of their sliders)

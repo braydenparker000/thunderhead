@@ -61,7 +61,8 @@ export function reach(g, X, Y, w, h, pad = 36) {
   return [ax, ay, Math.max(8, Math.min(g.W, Math.ceil(x1) + pad) - ax), Math.max(8, Math.min(g.H, Math.ceil(y1) + pad) - ay)];
 }
 
-const WGSL = /* wgsl */ `
+/** The pass's code (graph/nodes/warp.js runs it with offsets: graph/wgsl/frame.js `edit`). */
+export const WARP = /* wgsl */ `
 struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); picture pixels to one of this pass's; unused
            pic: vec4f,    // the picture's size; the cosine and sine of its straighten angle
            crop: vec4f,   // the crop's centre in the upright picture; the upright picture's size
@@ -145,9 +146,18 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   let i = (id.y * g.dims.x + id.x) * 2u;
   dst[i] = o.r | (o.g << 16u); dst[i + 1u] = o.b | (bits << 16u);
 }`;
-const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16;   // the pass's settings in bytes (struct G)
-export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'warp' } });
+export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16;   // the pass's settings in bytes (struct G)
+export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
+/** The pass's settings (struct G). @param {Geo} g @param {{ x: number, y: number, scale: number, w: number, h: number }} to
+ * @param {{ x: number, y: number, scale: number, w: number, h: number }} from @param {boolean} fine @param {boolean} mend @param {boolean} aligned */
+export function warpUniform(g, to, from, fine, mend, aligned) {
+  const b = new ArrayBuffer(SIZE), f = new Float32Array(b), n = new Uint32Array(b), [uw, uh] = g.rot % 2 ? [g.H, g.W] : [g.W, g.H], m = g.h;
+  f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
+  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
+  if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
+  return b;
+}
 /** A pass from a source buffer (the editing copy, or a demosaiced rectangle) to a buffer laid out as the picture.
  * @param {GPUDevice} device @param {GPUComputePipeline} pipe @param {GPUBuffer} src @param {GPUBuffer} dst */
 export function warper(device, pipe, src, dst) {
@@ -160,11 +170,7 @@ export function warper(device, pipe, src, dst) {
      * @param {boolean} [mend] retouch here (the editing copy): the geometry's spots are laid in
      * @param {boolean} [aligned] the source's red and blue are on green's places already (the demosaic undid the lens's fringing) */
     run(enc, g, to, from, fine = true, mend = false, aligned = false) {
-      const b = new ArrayBuffer(SIZE), f = new Float32Array(b), n = new Uint32Array(b), [uw, uh] = g.rot % 2 ? [g.H, g.W] : [g.W, g.H], m = g.h;
-      f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
-      n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
-      if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
-      device.queue.writeBuffer(uni, 0, b);
+      device.queue.writeBuffer(uni, 0, warpUniform(g, to, from, fine, mend, aligned));
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(to.w / 8), Math.ceil(to.h / 8)); pass.end();
     },

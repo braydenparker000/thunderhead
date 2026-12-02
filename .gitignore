@@ -11,3 +11,4 @@ __pycache__/
 
 # Switzer: fetched from Fontshare at build (scripts/fonts.mjs); its licence forbids a public repository
 frontend/ui/fonts/Switzer.woff2
+frontend/ui/fonts/Satoshi.woff2

@@ -11,14 +11,15 @@ import { h } from '../shell/dom.js';
 import { pop } from '../motion/motion.js';
 
 /** @typedef {{ stage: string, progress: number, why: string }} Stage */
-const NAME = /** @type {Record<string, string>} */ ({ preview: 'Preview', full: 'Full detail', starfish: 'Starfish' });
-const NEXT = /** @type {Record<string, string>} */ ({ preview: 'Making full detail', full: 'Making Starfish', starfish: '' });
+const NAME = /** @type {Record<string, string>} */ ({ draft: 'Draft', preview: 'Preview', full: 'Full', starfish: 'Starfish' });
+const NEXT = /** @type {Record<string, string>} */ ({ draft: 'Making the preview', preview: 'Making full detail', full: 'Making Starfish', starfish: '' });
 const EXPLAIN = /** @type {Record<string, string>} */ ({
+  draft: 'A quick picture while your finger moves; the proper one follows when you stop.',
   preview: 'The editing copy, a third of the sensor: what you see is close, not every pixel.',
   full: 'Every sensor pixel, developed as an export would be.',
   starfish: 'Every sensor pixel, its colours made by the Starfish network: the truest there is.',
 });
-const RANK = /** @type {Record<string, number>} */ ({ preview: 0, full: 1, starfish: 2 });
+const RANK = /** @type {Record<string, number>} */ ({ draft: -1, preview: 0, full: 1, starfish: 2 });
 
 /** Another side's stage (compare's A), or null. @type {null | (() => Stage | null)} */
 let other = null;
@@ -43,7 +44,7 @@ export function badge(parent, o) {
     const v = o.view(), zoomedIn = v.z > 1.02, p = v.z / v.full;
     const txt = !zoomedIn ? 'Fit' : `${p < 0.1 ? (p * 100).toFixed(1) : Math.round(p * 100)} %`;
     if (pct.textContent !== txt) pct.textContent = txt;
-    const me = /** @type {Stage} */ ({ stage: deps.N.stage(), progress: deps.N.progress(), why: deps.N.why() }), a = other?.() || null;
+    const me = /** @type {Stage} */ (deps.stage()), a = other?.() || null;
     const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1;
     const sides = a && a.stage !== me.stage ? `A ${NAME[a.stage]} · B ${NAME[me.stage]}` : NAME[low.stage] + (a ? ' · both' : '');
     const label = making ? `${NEXT[low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage] || NAME[low.stage]}…` : sides;
@@ -87,11 +88,11 @@ export function badge(parent, o) {
   el.append(explain);
   let hideT = 0;
   const onStage = () => draw();
-  deps.N.stageEvents.addEventListener('stage', onStage);
+  deps.stageEvents.addEventListener('stage', onStage);
   const offMaking = deps.onMaking(draw);
   draws.add(draw); draw();
   return {
     el, draw,
-    remove: () => { closeMenu(); draws.delete(draw); deps.N.stageEvents.removeEventListener('stage', onStage); offMaking?.(); el.remove(); },
+    remove: () => { closeMenu(); draws.delete(draw); deps.stageEvents.removeEventListener('stage', onStage); offMaking?.(); el.remove(); },
   };
 }

@@ -320,9 +320,17 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const auto = (ev) => autoTone(img, want.state.m, ev + want.state.u.offset);
   /** Auto white balance (autowhite.js): the light read from the editing copy's colours, as Temp and Tint under the profile. */
   const autoWb = () => autoWhite(samples(img), asShot, /** @type {any} */ (picked?.profile || fallback));
+  /** The photo's colour as the frame has it now, for the graph's develop nodes (graph/nodes/develop.js `meta.colour`): the
+   * profile and white (`state`), the profile's tables as the frame reads them (a dual HueSatMap blended for this white),
+   * the haze's colour, a mask's white balance. Nothing of the frame's own state is changed. */
+  const colour = () => {
+    const wt = want, L = wt.L, d2 = L.p?.hsm?.d2; let all = L.all;
+    if (d2) { all = L.all.slice(); const d1 = L.p.hsm.d1; for (let k = 0; k < d1.length; k++) all[k] = d1[k] * wt.w + d2[k] * (1 - wt.w); }
+    return { state: wt.state, tables: all, air: airFor === wt.state.m ? air.slice() : airOf(img, wt.state.m), stops: maskStops(), picture: !!img.meta.picture, tabV };
+  };
   /** What full.js builds on. */
   const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt((img.meta.iso || 200) * 100 / Math.max(25, img.meta.dr || 100)) };   // DR200/DR400 shoot at a lower ISO and lift it: noise as of the lifted one (noise-fit.js)
   /** Retouching (heal.js): where a spot's replacement is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} [wide] */
   const healSource = (s, wide) => findSource(s, geo, img, wide);
-  return { render, idle, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };
+  return { render, colour, idle, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };
 }

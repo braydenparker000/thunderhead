@@ -91,7 +91,7 @@ export const room = (bytes) => (mem?.room ? mem.room(bytes) : true);
 export const viewMem = (w, h) => (fine?.viewMem ? fine.viewMem(w, h) : w * h * 50);
 
 /** Whether a State's look (camera profile, .cube) differs from the photo's own now: `withEdit` cannot lay it. @param {any} st */
-export const lookDiffers = (st) => { const c = S?.current(); return !!c && ((st.profile || '') !== (c.profile || '') || (st.cube || '') !== (c.cube || '')); };
+export const lookDiffers = (st) => { const c = S?.current(); return !!c && drawer().kind === 'classic' && ((st.profile || '') !== (c.profile || '') || (st.cube || '') !== (c.cube || '')); };
 
 // ---- the drawing: one adapter, two implementations (§9.1: the render graph by default, classic the escape hatch) -------
 /** @typedef {{ stage: string, progress: number, why: string }} Stage   stage: 'draft' | 'preview' | 'full' | 'starfish'
@@ -122,6 +122,11 @@ export const whyNotGraph = () => (pipeline() === 'graph' && drawer().kind === 'c
  * (a document Edit, or a function giving it). null goes back to the session's. @param {{ photo: any, edit: any } | null} g */
 export function useGraph(g) { injected = g; drawerEvents.dispatchEvent(new Event('change')); }
 export const drawerEvents = new EventTarget();
+/** Hears every change of the main view's stage, whoever draws it ('stage'). */
+export const stageEvents = new EventTarget();
+void ready.then(() => N.stageEvents.addEventListener('stage', () => { if (drawer().kind === 'classic') stageEvents.dispatchEvent(new Event('stage')); }));
+/** The open document's events (doc/open.js), for the graph drawer to follow the edit. */
+export const docEvents = () => O?.events || null;
 /** @param {any} st */ export const altFit = (st) => drawer().altFit(st);
 /** @param {any} st @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop] */
 export const altRegion = (st, X, Y, w, h, stop) => drawer().altRegion(st, X, Y, w, h, stop);
@@ -207,9 +212,12 @@ export const mark = (id, patch) => store.update(id, patch);
  * camera JPEG, else its tile. @param {string} id @returns {Promise<string>} */
 export async function pictureOf(id) {
   const f = await store.viewFile?.(id).catch(() => null);
-  if (f && record(id)?.view) return URL.createObjectURL(f);
+  if (f && record(id)?.view) { const u = URL.createObjectURL(f); own.add(u); return u; }
   return (await store.jpegUrl(id).catch(() => '')) || store.urlNow(id);
 }
+const own = /** @type {Set<string>} */ (new Set());
+/** Lets go of a picture `pictureOf` made (the store's own are kept by the store). @param {string} url */
+export const dropPicture = (url) => { if (own.delete(url)) URL.revokeObjectURL(url); };
 /** The camera's own JPEG (the loupe's first picture). @param {string} id */
 export const jpegOf = (id) => store.jpegUrl(id);
 /** Opens a photo in the editor (as the Library does: the shell opens it and goes to the editor). @param {string} id */
