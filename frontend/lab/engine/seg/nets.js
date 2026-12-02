@@ -29,6 +29,10 @@ export const SKY_CLASS = 3, CLASSES = 32;
 export const servedAt = (n) => `/lab/engine/seg/models/${n.file}`;
 /** What a mask records of the network that made it (doc/layers.js `newItem`: 'birefnet-lite@1.0'). @param {Net} n */
 export const label = (n) => `${n.id}@${n.version}`;
-/** How each network's coarse answer is taken to the photo's edges (pre.js `guided`): a subject's edges are fine and
- * near (hair), so a small window and a low threshold; the sky's answer is coarse (32 × 32), so a wide window. */
-export const REFINE = { [SUBJECT.id]: { r: 4, eps: 4e-4, work: 768 }, [SKY.id]: { r: 10, eps: 2e-3, work: 768 } };
+/** How each network's coarse answer is taken to the photo's edges (pre.js `guided`): a subject's map is already near its
+ * edges, so one narrow round that follows fine colour edges (hair); the sky's is coarse (32 × 32 scores), so a wide round
+ * pulls it to the skyline first, then a narrow one to the leaves and wires, and the end is made crisp. */
+export const REFINE = {
+  [SUBJECT.id]: { work: 768, steps: [[4, 2e-4, 0, 1]], final: [0.05, 0.95] },
+  [SKY.id]: { work: 768, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] },
+};

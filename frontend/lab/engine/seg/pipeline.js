@@ -5,7 +5,7 @@
 import { SUBJECT, SKY, SKY_CLASS, CLASSES, REFINE } from './nets.js';
 import { onnxGraph } from './onnx.js';
 import { tfliteGraph } from './tflite.js';
-import { planes, resample, u2Input, deeplabInput, softmaxOf, stretch, maskSize, lightness, guided, bytes } from './pre.js';
+import { planes, resample, u2Input, deeplabInput, softmaxOf, stretch, maskSize, guide, guided, bytes } from './pre.js';
 
 /** A network's graph from its file. @param {import('./nets.js').Net} net @param {Uint8Array} file */
 export function graphOf(net, file) {
@@ -23,11 +23,11 @@ export function inputOf(net, pic) {
 export function probability(net, out, shape) {
   return net.id === SUBJECT.id ? /** @type {const} */ ([stretch(out), shape[2], shape[1]]) : /** @type {const} */ ([softmaxOf(out, CLASSES, SKY_CLASS), shape[2], shape[1]]);
 }
-/** The mask: r8 bytes at the picture's size (≤ `long`), edges from its lightness. @param {import('./nets.js').Net} net
+/** The mask: r8 bytes at the picture's size (≤ `long`), edges from its colour. @param {import('./nets.js').Net} net
  * @param {import('./pre.js').Picture} pic @param {Float32Array} prob @param {number} pw @param {number} ph @param {number} [long] */
 export function refine(net, pic, prob, pw, ph, long = 2048) {
-  const [W, H] = maskSize(pic.width, pic.height, long), I = lightness(pic, W, H);
-  return { width: W, height: H, data: bytes(guided(I, W, H, prob, pw, ph, REFINE[net.id])) };
+  const [W, H] = maskSize(pic.width, pic.height, long), G = guide(pic, W, H);
+  return { width: W, height: H, data: bytes(guided(G, W, H, prob, pw, ph, REFINE[net.id])) };
 }
 /** All of it. @param {import('./nets.js').Net} net @param {import('./ir.js').Graph} g @param {import('./pre.js').Picture} pic
  * @param {(input: Float32Array) => Promise<Float32Array>} run @param {number} [long] */
