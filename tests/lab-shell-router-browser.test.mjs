@@ -98,7 +98,7 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   assert.equal((await where(page)).tool, 'crop');
   // settings from the editor's menu, a page inside it: Back walks the pages, then is the editor
   await shown(page, '[aria-label=More]').tap();
-  await page.locator('.t2-pop-layer button', { hasText: 'Settings' }).tap();
+  await page.locator('.t2-pop-layer').getByRole('button', { name: 'Settings', exact: true }).tap();
   await atScreen(page, 'settings');
   await page.locator('.ed-set-nav[data-page=storage]').tap();
   await until(page, () => document.querySelector('.ed-set-page[data-page=storage]') && document.querySelectorAll('.ed-set-page').length === 1);
@@ -181,8 +181,9 @@ test('reduced motion: screen changes are a cross-fade of 150 ms at most, nothing
   const { context, page, errors } = await phone({ reduced: true });
   // every move the page starts, as it starts it
   await page.evaluate(() => { window.MOVES = []; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { const r = a.call(this, k, o); window.MOVES.push({ ms: r.effect.getTiming().duration, frames: r.effect.getKeyframes().map((f) => f.transform || '') }); return r; }; });
-  await shown(page, '[aria-label=Menu]').tap();
-  await page.locator('.ed-layer .ed-row', { hasText: 'Settings' }).tap();
+  await openFirst(page);   // Settings from the editor's ⋯ menu (the Library's menu has none)
+  await shown(page, '[aria-label=More]').tap();
+  await page.locator('.t2-pop-layer').getByRole('button', { name: 'Settings', exact: true }).tap();
   await atScreen(page, 'settings');
   await page.locator('.ed-set-nav[data-page=storage]').tap();
   await until(page, () => window.MOVES.length > 0);
