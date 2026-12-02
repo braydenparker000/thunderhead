@@ -4,7 +4,7 @@
 // Subject or Sky mask is asked for and keeps them, Settings › Storage can let them go). A mask records the network
 // that made it (`id@version`, the version the file's own hash), and is kept as made: a later network never changes it.
 
-/** @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string what: string }} Net
+/** @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string, what: string }} Net
  * Where each comes from upstream (its pinned URL) is in scripts/seg-model.mjs and the notice: the site names no outside host. */
 
 /** Subject: U²-Netp (Qin et al. 2020, "U²-Net: Going deeper with nested U-structure for salient object detection"),

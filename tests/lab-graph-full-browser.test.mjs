@@ -2,8 +2,8 @@
 // §9.1). On the known photo (engine/known.js): graph/colour.js's colour state equals the classic engine's own `colour()`
 // (profile, white, tables, haze, a mask's white), so a photo needs no classic engine; the graph's fitted settled frame
 // (fit-sharp.js at k ≥ 1, in the output node on the encoded words as gpu.js does it) equals the classic settled frame with
-// Sharpening at its default and at its most; an export through the graph (graph/export.js) gives the classic export's
-// pixels and files, keeping 16 bits. On the public X-E5 RAF through the real sensor nodes, with the 4 GB phone's budget
+// Sharpening at its default and at its most; an export through the graph (graph/export.js, the same writers) gives the
+// classic export's pixels away from the frame's edge band (mirror against clamp), keeping 16 bits. On the public X-E5 RAF through the real sensor nodes, with the 4 GB phone's budget
 // (budget.js TABLE.small, 480 MB): a 100 % region at L0 made preview → full without the whole detail layer, never above
 // the budget, and the 100 % view equals the export of that region (I1). Small regions: the software GPU is slow.
 import { test, before, after } from 'node:test';
@@ -98,6 +98,10 @@ test('known photo: colour without an engine, the fitted settled frame with its s
   assert.ok(r.colourShot && r.colourWhite && r.stops, 'graph/colour.js gives the classic colour state');
   for (const k of Object.keys(r).filter((x) => x.startsWith('fit'))) { assert.ok(r[k].size, k); assert.ok(r[k].sharpened > 0, `${k}: the classic frame is sharpened`); assert.equal(r[k].most, 0, `${k}: ${JSON.stringify(r[k])}`); }
   assert.ok(r.export.greens > 1100 && r.export.odd > 0, '16-bit codes, not 8 bits widened');
+  // the classic export clamps at the sensor's edge where the graph mirrors on the pattern (§1.5 rule 4): the band within
+  // 50 pixels of the frame differs; inside it the two exports agree to a 16-bit code (rounding: WGSL's round to even, JS's up)
+  assert.ok(r.export.innerMost <= 1 && r.export.diff - r.export.edge < r.export.size[0] / 1000, JSON.stringify(r.export));
+  assert.equal(r.export.progress[1], 1, 'progress reaches the end');
   await page.close();
 });
 

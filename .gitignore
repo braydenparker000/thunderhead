@@ -12,3 +12,6 @@ __pycache__/
 # Switzer: fetched from Fontshare at build (scripts/fonts.mjs); its licence forbids a public repository
 frontend/ui/fonts/Switzer.woff2
 frontend/ui/fonts/Satoshi.woff2
+
+# The AI mask networks: fetched at build (scripts/seg-model.mjs), served from the site, never committed
+frontend/lab/engine/seg/models/
