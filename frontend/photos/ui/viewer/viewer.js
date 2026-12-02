@@ -18,6 +18,7 @@ import { minimap as makeMap } from './minimap.js';
 import { aids as makeAids } from './overlays.js';
 import * as cmp from './compare.js';
 import { loupe as openLoupe } from './loupe.js';
+import { swipe } from './swipe.js';
 import './survey.js';   // listens for `library:survey` from the first moment the viewer is loaded
 
 export { attach as scopesAttach } from './scopes.js';
@@ -192,6 +193,7 @@ export async function mount(el) {
   root.addEventListener('wheel', wheel, { passive: false });
   root.addEventListener('pointerdown', () => measure(true), { capture: true, passive: true });
   for (const t of ['pointerup', 'dblclick']) root.addEventListener(t, rung, { passive: true });
+  offs.push(swipe(root, slot, view));   // one finger across the photo at fit: the next or previous photo (swipe.js)
   const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else if (!cmp.hold(on) && !cmp.active()) holdBefore(on); });
   offs.push(press);
   const keys = (/** @type {KeyboardEvent} */ e) => {
