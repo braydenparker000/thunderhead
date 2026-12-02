@@ -7,12 +7,10 @@
 // here through its `keyFields`, so equal keys make equal pixels.
 import { phaseOf } from '../../demosaic.js';
 import { fringeOf } from '../../lens.js';
-import { noiseAt } from '../../noise.js';
 import { dialled, fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
-import { processOf, variantOf } from '../process.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null }} Decoded   the decoder's answer (decode-worker.js)
@@ -85,21 +83,19 @@ export function toldOf(meta, mosaic) {
   const n = fit.ok && fit.a > 0.15 * own.a && fit.a < 3 * own.a ? fit : own;
   return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
 }
-/** The classic denoise's noise (gpu.js: DR200/DR400 shoot at a lower ISO and lift it). @param {Record<string, any>} meta */
-export const classicNoise = (meta) => noiseAt(((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100));
-/** The noise the classic noise reduction is told under a process: from process 3 (denoise n2) the photo's own scale
- * (noise-fit.js `photoNoise`), before it the table. @param {Record<string, any>} meta @param {number} process */
-export const detailNoise = (meta, process) => (variantOf('denoise', process) === 'n2' ? photoNoise(meta) : classicNoise(meta));
+/** The noise the classic noise reduction is told (denoise n2): the photo's own scale (noise-fit.js `photoNoise`).
+ * @param {Record<string, any>} meta */
+export const detailNoise = (meta) => photoNoise(meta);
 /** The lens's colour fringing on this sensor, undone in the demosaic (lens.js `fringeOf`). @param {Record<string, any>} meta */
 export const fringe = (meta) => fringeOf(meta.lens, meta.fullWidth ?? meta.width, meta.fullHeight ?? meta.height);
 
 /** The edit's sensor settings, as the frame block holds them (graph/params.js frameArgs → frameBlock f[96..101]). @param {any} e */
 export function sensorArgs(e) {
   const S = e?.detail?.sharpen || {}, N = e?.detail?.noise || {};
-  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1, processOf(e)), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100),
-    // what Starfish is told: from process 3 its own Strength dial (the session starts it where Luminance starts), before it Luminance
-    dial: processOf(e) >= 3 ? (N.starfish ?? N.luma ?? 0) : N.luma || 0,
-    // process 3's own (read only under it: denoise n2, sharpen rl2): Luminance Detail and Contrast, Sharpening's Masking, each 0..1
+  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100),
+    // what Starfish is told: its own Strength dial (the session starts it where Luminance starts; none set: Luminance)
+    dial: N.starfish ?? N.luma ?? 0,
+    // denoise n2's Luminance Detail and Contrast, sharpen rl2's Masking, each 0..1
     noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100 };
 }
 /** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */

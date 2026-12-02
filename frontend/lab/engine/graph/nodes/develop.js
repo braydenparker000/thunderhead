@@ -14,7 +14,6 @@ import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { hashOf } from '../keys.js';
 import { DRAFT_LUT, developParams, settledKey } from '../params.js';
-import { processOf } from '../process.js';
 import { geometry } from '../../warp.js';
 import { patchRows } from '../../patch.js';
 import { spotRows } from '../../heal.js';
@@ -51,7 +50,7 @@ export function blockOf(ctx, over = {}) {
   const req = { exact: ctx.tier === 'full' || ctx.tier === 'best', draft: ctx.tier === 'draft', wide: ctx.output?.space === 'display-p3', dither: false,
     showMaskNo: aids.mask?.layer ?? -1, maskView: aids.mask?.view, rangeShown: aids.range,
     ...(ctx.output?.hdr ? { edge: false, hdr: typeof ctx.output.hdr === 'number' ? ctx.output.hdr : HDR_STOPS } : {}), ...over };
-  const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: processOf(edit) === 1 ? undefined : c.stops, shotEv: meta.shotEv ?? 0 }, req);
+  const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: c.stops, shotEv: meta.shotEv ?? 0 }, req);
   return { ...r, colour: c, geo: g, ow, oh };
 }
 

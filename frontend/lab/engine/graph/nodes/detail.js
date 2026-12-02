@@ -33,21 +33,20 @@ export const sharpenReach = (_radius) => 36;
 /** The most this node reads round its core (its declared halo; `need` asks for what the settings need). */
 export const DETAIL_HALO = COARSE_REACH + sharpenReach(3);
 
-/** The coarse colour steps' share for an edit on a photo: all of them when the edit asks (`detail.noise.coarse`); from
- * process 3 (denoise n2) by the shot's ISO (denoise-coarse.js `coarseAt`: none at base ISO); else none. @param {any} edit @param {Ctx} ctx */
+/** The coarse colour steps' share for an edit on a photo: all of them when the edit asks (`detail.noise.coarse`); else by
+ * the shot's ISO (denoise n2, denoise-coarse.js `coarseAt`: none at base ISO). @param {any} edit @param {Ctx} ctx */
 export function coarseOf(edit, ctx) {
   if (edit?.detail?.noise?.coarse) return 1;
   const meta = ctx.photo?.meta || {};
-  return variantOf('denoise', ctx.process ?? 2) === 'n2' ? coarseAt(((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100)) : 0;
+  return coarseAt(((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100));
 }
 /** What the node does for an edit. @param {any} edit @param {Ctx} ctx */
 export function detailOf(edit, ctx) {
   const a = sensorArgs(edit), net = sceneProducer(ctx.tier, ctx) === 'starfish';
   const noise = !net && (a.luma > 0 || a.color > 0), share = noise && a.color > 0 ? coarseOf(edit, ctx) : 0, coarse = share > 0, sharp = a.amount > 0;
-  const v3 = variantOf('denoise', ctx.process ?? 2) === 'n2';
-  // process 3: the mottle levels (denoise-wave.js) with Luminance on, and Sharpening's Masking (deconv.js)
-  const wave = noise && v3 && a.luma > 0 ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null;
-  const masking = sharp && variantOf('sharpen', ctx.process ?? 2) === 'rl2' ? a.masking : 0;
+  // the mottle levels (denoise-wave.js) with Luminance on, and Sharpening's Masking (deconv.js)
+  const wave = noise && a.luma > 0 ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null;
+  const masking = sharp ? a.masking : 0;
   return { noise, coarse, share, sharp, a, wave, masking };
 }
 /** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
@@ -62,7 +61,7 @@ export function reachOf(edit, ctx) {
 /** The key fields. @param {any} edit @param {Ctx} ctx */
 export function detailFields(edit, ctx) {
   const d = detailOf(edit, ctx), meta = ctx.photo.meta;
-  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: detailNoise(meta, ctx.process ?? 2), ...(d.wave ? { wave: d.wave } : {}) } : null,
+  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: detailNoise(meta), ...(d.wave ? { wave: d.wave } : {}) } : null,
     sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}) } : null };
 }
 
@@ -76,7 +75,7 @@ async function run(job) {
     if (d.noise) {
       dn = await denoiser(device, raw);
       const D = /** @type {NonNullable<typeof dn>} */ (dn);
-      await job.submit((enc) => D.run(enc, n.w, n.h, detailNoise(meta, job.ctx.process ?? 2), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }, d.wave));
+      await job.submit((enc) => D.run(enc, n.w, n.h, detailNoise(meta), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }, d.wave));
     }
     if (d.sharp) {
       crisp = await sharpener(device, raw, dn ? dn.spare : []);
@@ -89,7 +88,7 @@ async function run(job) {
 
 /** The detail node. */
 export const DETAIL = registerNode({
-  id: 'detail.l0', domain: 'sensor', cache: 'n2', cost: 'C', words: 2, precision: 'packed', stage: 'denoise', variants: { n1: true, n2: true },
+  id: 'detail.l0', domain: 'sensor', cache: 'n2', cost: 'C', words: 2, precision: 'packed', stage: 'denoise', variants: { n2: true },
   inputs: () => ['scene.l0'], halo: DETAIL_HALO,
   need: (rect, ctx) => ({ 'scene.l0': grow(rect, reachOf(ctx.edit, ctx)) }),
   keyFields: detailFields,
