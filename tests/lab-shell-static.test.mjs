@@ -1,6 +1,6 @@
 // The new shell's files without a browser (docs/design/EDITOR-ARCHITECTURE.md §3, §5, WP6): the settings catalogue holds
-// every key of §5.2 and each is described in plain words; the router's address round-trips; the shell's styles touch
-// nothing of the old layout (every rule is scoped to the new frame's own classes or [data-shell="2"]); every file of
+// every key of §5.2 and each is described in plain words; the router's address round-trips; the shell's styles are
+// scoped to the frame's own classes, and the page's font is Satoshi; every file of
 // the package stays under the line cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ test('the catalogue holds every key of §5.2, each with a label, a line, a page 
 });
 
 test('the router\'s address: each route to its URL and back (deep links, §3.2, §3.6)', async () => {
-  globalThis.location = /** @type {any} */ ({ search: '?shell=2&readback', origin: 'http://x' });
+  globalThis.location = /** @type {any} */ ({ search: '?readback', origin: 'http://x' });
   globalThis.navigator ??= /** @type {any} */ ({});
   const r = await import(join(ED, 'app/router.js'));
   const routes = [
@@ -54,7 +54,7 @@ test('the router\'s address: each route to its URL and back (deep links, §3.2, 
   ];
   for (const route of routes) {
     const url = r.urlOf(route);
-    assert.match(url, /^\/lab\/editor\/\?shell=2&readback/, 'the page\'s own switches stay');
+    assert.match(url, /^\/lab\/editor\/\?readback/, 'the page\'s own switches stay');
     assert.deepEqual(r.routeOf(url.slice(url.indexOf('?'))), route, url);
   }
   const c = r.routeOf('?compare=p1&a=original&b=v3');
@@ -62,19 +62,19 @@ test('the router\'s address: each route to its URL and back (deep links, §3.2, 
   assert.equal(r.place({ screen: 'editor', photo: 'p', tool: 'light', mode: 'edit' }), r.place({ screen: 'editor', photo: 'p', tool: 'crop', mode: 'edit' }), 'a tab is not a place');
 });
 
-test('the shell\'s styles touch nothing of the old layout', () => {
+test('the shell\'s styles are scoped to the frame\'s own classes', () => {
   for (const f of ['ui/shell/shell.css', 'ui/settings/settings.css']) {
     const css = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{/g, '').replace(/@font-face\{[^}]*\}/g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^}]*\})*[^}]*\}/g, '');
     for (const [, sel] of css.matchAll(/([^{}]+)\{[^{}]*\}/g)) for (const one of sel.split(',')) {
       const s = one.trim();
       if (!s) continue;
-      assert.match(s, /(^|[\s>:(])\.ed-|\[data-shell="2"\]/, `${f}: "${s}" is scoped to the new frame`);
+      assert.match(s, /(^|[\s>:(])\.ed-/, `${f}: "${s}" is scoped to the new frame`);
     }
   }
-  // the font only switches with the switch on, and Inter stays the default (wave-0 test)
+  // the page's font is Satoshi (Inter went with the old layout, 2026-12-02)
   const tokens = read('ui/tokens.css');
-  assert.match(tokens, /:root\{[^}]*--ed-font:Inter,system-ui,sans-serif;/);
-  assert.match(tokens, /:root\[data-shell="2"\]\{--ed-font:Satoshi/);
+  assert.match(tokens, /:root\{[^}]*--ed-font:Satoshi,system-ui,sans-serif;/);
+  assert.doesNotMatch(tokens, /data-shell/);
 });
 
 test('every file of the package stays under the line cap', () => {
