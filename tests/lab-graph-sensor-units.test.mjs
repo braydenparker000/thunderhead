@@ -10,6 +10,7 @@ await import('../frontend/lab/engine/graph/nodes/sensor-all.js');
 const { nodeOf } = await import('../frontend/lab/engine/graph/node.js');
 const { blocksOf, demosaicBytes } = await import('../frontend/lab/engine/graph/nodes/scene.js');
 const { reachOf, DETAIL_HALO, DENOISE_REACH } = await import('../frontend/lab/engine/graph/nodes/detail.js');
+const { WAVE_REACH } = await import('../frontend/lab/engine/denoise-wave.js');
 const { sensorArgs, sceneProducer, ttaOf } = await import('../frontend/lab/engine/graph/nodes/sensor-photo.js');
 
 test('the mosaic from a buffer: every read swapped, the rest as it was', () => {
