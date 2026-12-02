@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+import { until, resting } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -48,14 +49,17 @@ test('a swipe at fit goes to the next or previous photo, the edit kept; edge, cr
   assert.equal(await swipe(box.x + 8, midY, box.x + box.width * 0.6, midY), order[at], 'from the screen\'s edge: the phone\'s Back, not a swipe');
   assert.equal(await swipe(from, box.y + box.height * 0.2, from - 40, box.y + box.height * 0.8), order[at], 'more down than across: not a swipe');
   await page.evaluate(async () => (await import('/photos/app/router.js')).replace({ tool: 'crop' }));
-  await page.waitForTimeout(400);
+  await until(() => page.evaluate(async () => (await import('/photos/app/router.js')).current()?.tool === 'crop'), { message: 'the Crop tab is open' });
+  await resting(page);
   assert.equal(await swipe(from, midY, to, midY), order[at], 'on the Crop tab one finger is the crop\'s');
   await page.evaluate(async () => (await import('/photos/app/router.js')).replace({ tool: 'light' }));
   await page.evaluate(async () => (await import('/photos/ui/viewer/viewer.js')).zoomTo('100'));
-  await page.waitForTimeout(500);
+  await until(() => page.evaluate(async () => (await import('/photos/ui/viewer/viewer.js')).zoomed().on), { message: 'zoomed past fit' });
+  await resting(page);
   assert.equal(await swipe(from, midY, to, midY), order[at], 'zoomed in: a pan, not a swipe');
   await page.evaluate(async () => (await import('/photos/ui/viewer/viewer.js')).zoomTo('fit'));
-  await page.waitForTimeout(500);
+  await until(() => page.evaluate(async () => !(await import('/photos/ui/viewer/viewer.js')).zoomed().on), { message: 'back at fit' });
+  await resting(page);
   // the last photo: it springs back
   const last = order.at(-1);
   await openPhoto(page, last);
