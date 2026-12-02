@@ -143,9 +143,26 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
     }
     photo.close();
     }
+    // the mask laid over the picture in red (the Layers tab): classic's `showMaskNo` and the graph's aids, a brush layer painted
+    const pick = full, edit = { ...legacy.fromState({ values: { Exposure: 0.3 }, wb: 'As shot', profile: 'p', geo: null, curve: null, cube: 'c', masks: [], spots: [] }, emptyEdit('raf')),
+      layers: [{ id: 'L1', name: 'Brush', on: true, opacity: 100, mask: { items: [{ id: 'i1', op: 'add', invert: false, amount: 100, kind: 'brush', strokes: [{ id: 1, r: 0.08, feather: 0.5, flow: 1, erase: false, pts: [0.2, 0.2, 0.5, 0.35, 0.8, 0.3] }] }], invert: false, feather: 0, density: 100 }, adjust: { exposure: 0.5 } }] };
+    const eng = await engine(document.createElement('canvas'), { ...k, meta: { ...k.meta } }, true), a = frameArgs(edit, { shotEv: 0.25 });
+    eng.setProfile(pick); eng.setWhite(null);
+    eng.setGeometry({ distortion: a.geometry.distortion, vignetting: a.geometry.vignetting, crop: null, spots: edit.retouch, draft: false });
+    const src = { id: 'known-flip-mask', kind: 'raf', decoded: { ...k, mosaic: k.mosaic.slice() }, kept: { l1: k.proxy, meta: { ...k.meta, width: k.n, height: k.n, copyWidth: k.width, copyHeight: k.height, copy: { width: k.width, height: k.height, proxy: k.proxy } } }, pick: () => pick, shotEv: 0.25 };
+    (await import('/lab/engine/graph/nodes/sensor-photo.js')).remember(src.id, src);
+    const photo = await g.openPhoto(src);
+    for (const tier of ['preview', 'full']) {
+      await eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true, showMaskNo: 0 }); const c = await eng.snapshot();
+      const res = await photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: { mask: { layer: 0 } } });
+      const bare = await photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+      out[`mask shown ${tier}`] = { apart: G.apart(c, new ImageData(new Uint8ClampedArray(res.words.buffer).slice(), res.rect.w, res.rect.h)), shows: G.apart(new ImageData(new Uint8ClampedArray(bare.words.buffer).slice(), bare.rect.w, bare.rect.h), c).n > 0 };
+    }
+    eng.dispose(); photo.close();
     return out;
   });
   for (const [label, x] of Object.entries(r)) assert.equal(x.apart.n, 0, `bit for bit, ${label} (${JSON.stringify(r)})`);
+  for (const t of ['preview', 'full']) assert.ok(r[`mask shown ${t}`].shows, `the red mask changes the picture (${t})`);
   await context.close();
 });
 
@@ -269,6 +286,58 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   const after3 = await page.evaluate(async () => { const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'); /** @type {any} */ (globalThis).thFlip.forget(); return { pipeline: S.pipeline(), setting: s.setting('render.pipeline') }; });
   assert.deepEqual(after3, { pipeline: 'classic', setting: 'graph' }, 'three in a row: classic for the session, not saved');
   console.log(`# flip: ${JSON.stringify(report)}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+/** Where the gaps' screenshots go (GAPS_SHOTS: a folder; none when unset). */
+const SHOTS = process.env.GAPS_SHOTS || '';
+test('the X-E5 on the graph: the Layers tab\'s red mask is drawn fitted and at 100 % (the viewport\'s aids), and a finger held still settles to Full with it down', opts, async () => {
+  const { context, page, errors } = await editor();
+  const id = await importRaf(page);
+  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });
+  await openAs(page, id, 'graph');
+  const MASK = String(async (zoom) => {   // a brush layer, the Masks board's slot up (session.js `fill`: data-masks), its mask shown in red
+    const S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), mk = await import('/lab/editor/app/masks.js'), G = /** @type {any} */ (globalThis);
+    const { vp } = await G.view();
+    if (!zoom) {
+      E.put((e) => ({ ...e, layers: [{ id: 'L1', name: 'Brush', on: true, opacity: 100, mask: { items: [{ id: 'i1', op: 'add', invert: false, amount: 100, kind: 'brush', strokes: [{ id: 1, r: 0.06, feather: 0.5, flow: 1, erase: false, pts: [0.3, 0.3, 0.5, 0.33, 0.7, 0.36] }] }], invert: false, feather: 0, density: 100 }, adjust: {} }] }), 'Brush');
+      const win = document.createElement('div'); win.dataset.keep = 'photo'; win.dataset.zoom = 'tool'; win.dataset.masks = ''; win.style.cssText = 'position: fixed; inset: 0';
+      document.body.append(win); document.dispatchEvent(new CustomEvent('dc:keep', { detail: win }));
+      mk.show(0);
+    } else (await import('/lab/editor/app/zoom.js')).toggle();
+    const t0 = performance.now();
+    for (;;) { const l = vp.layer, st = vp.stage(); if (S.maskShown() === 0 && l && st.shown === 'full' && !st.making && l.edit === E.edit() && (!zoom || l.level === 0)) break; if (performance.now() - t0 > 900_000) throw new Error(`never settled with the mask: ${JSON.stringify(st)}`); await new Promise((r) => setTimeout(r, 100)); }
+    const l = vp.layer, on = await vp.readback(), out = { space: 'srgb', depth: 8, dither: true }, ph = S.photo();
+    const want = await ph.render({ edit: l.edit, region: l.region, level: l.level, tier: 'full', purpose: 'view', output: out, aids: { mask: { layer: 0 } } });
+    const bare = await ph.render({ edit: l.edit, region: l.region, level: l.level, tier: 'full', purpose: 'view', output: out });
+    const im = (r) => new ImageData(new Uint8ClampedArray(r.words.buffer).slice(), r.rect.w, r.rect.h), red = (x) => { let s = 0; for (let i = 0; i < x.data.length; i += 4) s += x.data[i] - (x.data[i + 1] + x.data[i + 2]) / 2; return s / (x.data.length / 4); };
+    const c = document.createElement('canvas'); c.width = on.width; c.height = on.height; c.getContext('2d').putImageData(on, 0, 0);
+    return { level: l.level, size: [on.width, on.height], asAids: G.apart(on, im(want)), redder: +(red(on) - red(im(bare))).toFixed(2), png: c.toDataURL('image/png').split(',')[1] };
+  });
+  const save = async (name, b64) => { if (!SHOTS) return; const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(SHOTS, { recursive: true }); writeFileSync(`${SHOTS}/${name}.png`, Buffer.from(b64, 'base64')); };
+  const fit = await page.evaluate(`(${MASK})(false)`);
+  await save('mask-fitted-layer', fit.png); if (SHOTS) await page.screenshot({ path: `${SHOTS}/mask-fitted-page.png` });
+  console.log(`# mask fitted: ${JSON.stringify({ ...fit, png: undefined })}`);
+  assert.equal(fit.asAids.n, 0, `the layer on screen is the graph's render with the mask's aids (${JSON.stringify(fit.asAids)})`);
+  assert.ok(fit.redder > 0.5, `the mask is laid in red (${fit.redder})`);
+  const hundred = await page.evaluate(`(${MASK})(true)`);
+  await save('mask-100-layer', hundred.png); if (SHOTS) await page.screenshot({ path: `${SHOTS}/mask-100-page.png` });
+  console.log(`# mask 100 %: ${JSON.stringify({ ...hundred, png: undefined })}`);
+  assert.equal(hundred.level, 0); assert.equal(hundred.asAids.n, 0, `100 %: the layer is the render with the mask's aids (${JSON.stringify(hundred.asAids)})`);
+  // a finger held still on a control (the dial held: `setDraft(true)`): its draft shown, then Full, the finger still down
+  const held = await page.evaluate(async () => {
+    const S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), Z = await import('/lab/editor/app/zoom.js'), mk = await import('/lab/editor/app/masks.js');
+    Z.toggle(); mk.show(-1);
+    const { vp } = await /** @type {any} */ (globalThis).view(), tiers = [];
+    S.setDraft(true); S.setValues({ Exposure: 0.4 }, 'Exposure', 'Exposure', '0.4');
+    const e = E.edit(), t0 = performance.now();
+    for (;;) { const l = vp.layer, st = vp.stage(); if (l?.edit === e && !tiers.includes(`${l.tier}`)) tiers.push(l.tier); if (l?.edit === e && st.shown === 'full' && !st.making) break; if (!S.drafting()) throw new Error('the finger lifted'); if (performance.now() - t0 > 900_000) throw new Error(`never settled while held: ${JSON.stringify({ st, tiers })}`); await new Promise((r) => setTimeout(r, 50)); }
+    const down = S.drafting(), ms = Math.round(performance.now() - t0); S.setDraft(false);
+    return { tiers, down, ms };
+  });
+  console.log(`# held still: ${JSON.stringify(held)}`);
+  assert.equal(held.tiers[0], 'draft', `a draft first (${held.tiers})`); assert.ok(held.down, 'Full while the finger is still down');
   assert.deepEqual(errors, []);
   await context.close();
 });
