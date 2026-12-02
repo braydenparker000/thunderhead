@@ -1079,6 +1079,7 @@ removed at the move (§3.8 #10).
 | **Rendering** | | | | |
 | `render.zoomQuality` | `fast` \| `full` \| `best` | `best` | top tier the viewport climbs to at L0 | |
 | `render.starfish` | `off` \| `auto` \| `on` | `auto` (on where proved and memory allows) | the `best` producer | |
+| `render.starfishAt` | `100` \| `always` | `100` (Starfish at 100 % and above) | the viewport ladder at L1 and up (graph/reach.js), proxy.js producer `starfish` | 2026-12-02 |
 | `render.starfishStrength` | 0–100 | 75 (today's dial start: ¾ grain kept) | default `detail.noise.starfish` for new photos | |
 | `render.drafts` | boolean | true | P3 drafts while dragging; off: every move waits for preview | |
 | `render.fitTier` | `preview` \| `full` | `full` | fitted view's top tier (full needs the hq copy) | Adv. |
