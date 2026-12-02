@@ -146,7 +146,7 @@ function keys(e) {
   const set = (/** @type {any} */ patch) => { void deps.mark(id, patch).then(marks); };
   /** @type {Record<string, () => void>} */
   const act = { arrowright: () => { chosen = (chosen + 1) % ids.length; marks(); }, arrowleft: () => { chosen = (chosen - 1 + ids.length) % ids.length; marks(); },
-    p: () => set({ flag: 'pick' }), x: () => set({ flag: 'reject' }), u: () => set({ flag: 'none' }), delete: () => remove(id), backspace: () => remove(id), enter: () => { leave(); deps.openInEditor(id); } };
+    p: () => set({ flag: 'pick' }), x: () => set({ flag: 'reject' }), u: () => set({ flag: 'none' }), delete: () => remove(id), backspace: () => remove(id), enter: () => { leave(); deps.openInEditor(id); }, escape: () => leave() };
   if (act[k]) { e.preventDefault(); e.stopPropagation(); act[k](); return; }
   if (/^[0-5]$/.test(k)) { e.preventDefault(); e.stopPropagation(); set({ rating: Number(k) }); return; }
   if (/^[6-9]$/.test(k)) { e.preventDefault(); e.stopPropagation(); const l = LABELS[Number(k) - 6]; set({ label: rec?.label === l ? 'none' : l }); }

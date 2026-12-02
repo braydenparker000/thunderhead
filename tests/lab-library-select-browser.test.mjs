@@ -100,12 +100,15 @@ test('compare and delete: library:survey with the chosen photos; delete asks pla
   await key(page, 'Select').click();
   for (const id of ['p0', 'p1', 'p2']) await page.click(`.lib-tile[data-id="${id}"]`);
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Compare/ }).click();
-  await page.waitForSelector('.lib-survey .lib-pane');
+  // the editor's survey mode (ui/viewer/survey.js): the shell is always there now, so the Library's own survey is not shown
+  await page.waitForSelector('.vw-survey .vw-sv-pane');
   assert.deepEqual(await page.evaluate(() => /** @type {any} */ (window).SURVEY), ['p0', 'p1', 'p2']);
-  assert.equal(await page.locator('.lib-pane').count(), 3, 'on today’s editor, the Library’s own survey');
+  assert.equal(await page.locator('.vw-survey .vw-sv-pane').count(), 3, 'the three chosen, side by side');
+  assert.equal(await page.locator('.lib-survey').count(), 0, 'not the Library’s own survey as well');
   await page.keyboard.press('4');   // the first pane chosen: rated 4
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p0').rating === 4);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');   // leaves the survey: Back to the Library, the three still selected
+  await page.waitForFunction(() => !document.querySelector('.vw-survey'));
   // delete
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Delete/ }).click();
   const said = await page.textContent('.lib-sheet.confirm');
