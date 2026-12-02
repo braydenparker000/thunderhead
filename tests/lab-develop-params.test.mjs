@@ -88,12 +88,14 @@ test('the block layout: every part where LAYOUT says, the new controls silent at
 });
 
 test('process 3 (§9.2): one flag in the block, Radius spread over its travel; process 2 as before', () => {
+  { const f = new Float32Array(P.developParams(set(emptyEdit(), { process: { v: 3 }, 'detail.noise.detail': 20, 'detail.noise.contrast': 40, 'detail.sharpen.masking': 60, 'detail.noise.starfish': 30 }), ctxOf(null)).buffer);
+    assert.deepEqual(Array.from(f.subarray(P.SENSOR, P.SENSOR + 4)).map((x) => Math.round(x * 100) / 100), [0.2, 0.4, 0.6, 30], 'the sensor row under process 3'); }
   const ctx = ctxOf(null), V = P.V3;
   for (const [name, e] of Object.entries(FIXTURES)) {
     const a = new Float32Array(P.developParams(e, ctx).buffer), b = new Float32Array(P.developParams({ ...e, process: { v: 3 } }, ctx).buffer);
     assert.equal(a[V], 0, `${name}: process 2 leaves it 0`); assert.equal(b[V], 1, `${name}: process 3 sets it`);
     const diff = [...b.keys()].filter((i) => a[i] !== b[i] && !Object.is(a[i], b[i]));
-    assert.deepEqual(diff.filter((i) => i !== V && i !== 97), [], `${name}: nothing else moves`);
+    assert.deepEqual(diff.filter((i) => i !== V && i !== 97 && !(i >= P.SENSOR && i < P.SENSOR + 4)), [], `${name}: nothing else moves (but the sensor row: noise Detail, Contrast, Masking, Starfish strength)`);
   }
   const r = (v, x) => new Float32Array(P.developParams(set(emptyEdit(), { process: { v }, 'detail.sharpen.radius': x }), ctx).buffer)[97];
   assert.equal(r(3, 1), 1, 'the start renders as before'); assert.equal(r(3, 0.5), 0.5);

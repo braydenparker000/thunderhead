@@ -34,7 +34,10 @@ test('Starfish blocks: anchored on the grid (960, from the pattern origin), clip
 
 test('sensor settings read as the frame holds them; producers by tier; detail reach by settings', () => {
   const e = { detail: { sharpen: { amount: 40, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
-  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1.2, detail: 0.25, luma: 0.5, color: 1, dial: 20 });
+  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1.2, detail: 0.25, luma: 0.5, color: 1, dial: 20, noiseDetail: 0.5, noiseContrast: 0, masking: 0 });
+  const e3 = { process: { v: 3 }, detail: { sharpen: { amount: 40, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30 } } }, a3 = sensorArgs(e3);
+  assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking], [35, 0.1, 0.3, 0.5], 'process 3: Starfish its own dial; Detail, Contrast, Masking read');
+  assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'classic2', 'Method Classic: never the network');
   const ctx = (/** @type {any} */ tier, /** @type {any} */ o = {}) => ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151 } }, edit: e, level: 0, tier, purpose: 'view', process: 2, output: null, produce: null, aids: null, ...o });
   assert.deepEqual(['draft', 'preview', 'full', 'best'].map((t) => sceneProducer(/** @type {any} */ (t), /** @type {any} */ (ctx(t)))), ['classic1', 'classic1', 'classic2', 'starfish']);
   assert.equal(sceneProducer('best', /** @type {any} */ (ctx('best', { produce: { scene: 'classic2' } }))), 'classic2');
@@ -43,6 +46,7 @@ test('sensor settings read as the frame holds them; producers by tier; detail re
   assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), DENOISE_REACH + 36);
   assert.equal(reachOf(e, /** @type {any} */ (ctx('best'))), 36, 'Starfish: no noise reduction');
   assert.equal(reachOf({}, /** @type {any} */ (ctx('full'))), 0);
+  assert.equal(reachOf(e, /** @type {any} */ (ctx('full', { process: 3 }))), DENOISE_REACH + WAVE_REACH + 36, 'process 3: the wavelet levels reach further');
 });
 
 test('the nodes as declared', () => {
