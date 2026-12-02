@@ -89,6 +89,7 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   await page.waitForFunction(() => ['done', 'failed', 'cancelled'].includes(window.XR.run.status), null, { timeout: 600_000 });
   const why = await page.evaluate(() => window.XR.run.rows.map((x) => `${x.job.file}: ${x.state} ${x.why || ''}`));
   assert.equal(await page.evaluate(() => window.XR.run.status), 'done', why.join('; '));
+  assert.deepEqual(await page.evaluate(() => window.XR.run.rows.map((x) => x.state)), ['done', 'done', 'done'], why.join('; '));
   await until(() => downloads.length >= 3, { message: 'three files downloaded' });
   const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: await readFile(await d.path()) })));
   const by = Object.fromEntries(files.map((f) => [f.name.split('.').pop(), { name: f.name, bytes: f.bytes, ...facts(f.bytes) }]));

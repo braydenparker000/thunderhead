@@ -71,7 +71,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step }, clock = /** @type {Record<string, any>} */ ({}), began = performance.now();
       const held = await g.exportKey(photo, edit, gh).then(save.keepGraph).catch(() => null);
       // as today's export (app/save.js `save`): JPEGs by the decoder thread's encoder, the timings kept (the Export board's estimate reads them)
-      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, clock }); }
+      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand, clock }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
       const px = files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.width * f.height, 0), [pw, ph] = photo.size(edit, 0);
