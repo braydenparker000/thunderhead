@@ -7,6 +7,7 @@
 // Usage: node scripts/seg-store.mjs <live listing: JSON [{ n: name, l: bytes }]> <folder to write the missing files to>
 //        node scripts/seg-store.mjs --verify <live listing>   exit 1 unless every file the release names is live
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +35,7 @@ async function bytesOf(e) {
   return got;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const verify = process.argv[2] === '--verify';
   const [listing, dir] = verify ? [process.argv[3], ''] : process.argv.slice(2);
   if (!listing || (!verify && !dir)) throw new Error('usage: node scripts/seg-store.mjs <live.json> <dir> | --verify <live.json>');
