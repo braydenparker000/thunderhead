@@ -33,7 +33,7 @@ export const engine = {
   /** The whole mask list, one step of the history (`key`: a gesture that keeps moving stays one step). @param {Mask[]} m @param {string} key @param {string} name @param {string} [val] */
   putMasks: (m, key, name, val = '') => mk.put(/** @type {any} */ (m), key, name, val),
   /** Draws these masks for a moment, saving nothing; null puts the photo's own back. @param {Mask[] | null} m */
-  previewMasks: (m) => mk.preview(/** @type {any} */ (m)),
+  previewMasks: (m) => { if (!m) { photo.preview(null); void photo.draw(); return; } photo.preview((/** @type {any} */ e) => ({ ...e, layers: M0.decode(/** @type {any} */ (m)) })); void photo.draw(); },
   /** The engine's red over mask i while it is shown (−1: none). @param {number} i */
   showMask: (i) => mk.show(i),
   /** @returns {Spot[]} */ spots: () => heal.list(),
@@ -53,10 +53,10 @@ export const engine = {
   /** Where a spot's source is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} wide */
   healSource: (s, wide) => (photo.eng ? photo.eng.healSource(s, wide) : [s.x + 2.4 * s.r, s.y]),
   /** How far the picture's lines lean (engine/level.js), degrees clockwise. */ level: () => photo.level(),
-  undo: () => photo.undo(),
-  redo: () => { const h = photo.history(); if (h.at < h.steps.length - 1) photo.goto(h.at + 1); },
-  canUndo: () => photo.history().at > 0,
-  canRedo: () => { const h = photo.history(); return h.at < h.steps.length - 1; },
+  undo: () => { D?.open.undo(); },
+  redo: () => { D?.open.redo(); },
+  canUndo: () => !!D?.open.canUndo(),
+  canRedo: () => !!D?.open.canRedo(),
   /** The last step's name, for Undo's line. */ step: () => { const h = photo.history(); return h.steps[h.at]?.name || ''; },
   /** Hears every change of the photo (an edit, a frame, another photo). @param {() => void} fn */
   onChange: (fn) => { photo.events.addEventListener('change', fn); return () => photo.events.removeEventListener('change', fn); },
@@ -68,8 +68,9 @@ export const engine = {
   /** The photo drawn with some of its own values changed for a moment, nothing saved (a section's before/after); null
    * puts them back. @param {Record<string, number> | null} patch */
   previewValues: (patch) => {
-    const c = photo.current(); if (!c) return;
-    if (patch) { held ||= { ...c.values }; Object.assign(c.values, patch); } else if (held) { Object.assign(c.values, held); held = null; } else return;
+    if (!photo.current()) return;
+    if (patch) { held = patch; photo.preview((/** @type {any} */ e) => { let x = e; for (const [n, v] of Object.entries(/** @type {Record<string, number>} */ (patch))) for (const p of D?.legacy.pathsOf(n) || []) x = setPath(x, p, v); return x; }); }
+    else if (held) { held = null; photo.preview(null); } else return;
     void photo.draw();
   },
   /** @param {string[]} names @param {string} name */ resetValues: (names, name) => photo.resetAll(names, name),
@@ -82,6 +83,11 @@ const here = () => { const [w, h] = engine.uncropped(); return space(photo.geo()
 
 // ---- what the engine can draw (WP3 raises it; tests may too) ----
 let capsNow = { ...TODAY };
+// What the engine draws since the switch-over (2026-12-02: the session draws the document through graph/params.js
+// `frameArgs`): 16 layers, combined items in every mode, opacity, the layer's feather and density, a turned radial, a
+// Fill, every layer adjustment but noise. A brush's auto mask is not drawn yet (autoMask stays off).
+void import(at('app/doc/controls.js')).then((m) => { capsNow = { ...capsNow, layers: 16, brushes: 8, combine: true, modes: ['add', 'subtract', 'intersect'], radialAngle: true, layerFeather: true, brushOpacity: true,
+  kinds: [...new Set([...capsNow.kinds, 'all'])], adjust: m.LOCAL.map((/** @type {any} */ d) => d.path.slice('adjust.'.length)).filter((/** @type {string} */ k) => k !== 'noise') }; }, () => {});
 /** What the engine can draw now. */
 export const caps = () => capsNow;
 /** For tests and the engine's own announcement when WP3 lands: more the engine can draw. @param {Partial<typeof TODAY>} more */
@@ -193,88 +199,25 @@ export function setSetting(key, v) {
 /** Leaves the tabs for the Edit board. */
 export const leave = () => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
 
-// ---- WP5's edit document, wave 1 (orchestrator, 2026-11-30): the legacy record session.js writes stays the one truth.
-// The open photo's document is made from it in memory (bridge.js `adoptLegacy`, nothing written to the `docs` or
-// `history` stores); the tabs change the document (app/doc/layers.js, open.js `set`), and each change is put back on
-// the session (bridge.js `mirror`, with session's functions passed from here). The session's `lay` is wrapped so that
-// the masks it is given are this package's encoding of every layer (model.js `encode`: opacity and on/off through
-// Amount, names and ids kept on the mask), and a drag stays one step there too (the op's gesture is its key). A change
-// made outside the document (an old board, its Undo) is seen on the session and the document is made from it again.
+// ---- WP5's edit document: since the switch-over (2026-12-02) the session opens the photo's document and draws from it,
+// so the tabs change it directly (app/doc/layers.js, open.js `set`; one op each, a drag one op by its gesture): its layers
+// go to the engine whole (graph/params.js `frameArgs`), with no encoding onto today's masks.
 import * as M0 from './model.js';
-/** @typedef {{ open: any, layers: any, bridge: any, legacy: any }} DocMods */
-let D = /** @type {DocMods | null} */ (null), mirrored = '', lastOp = /** @type {any} */ (null), sig = '', adopting = false;
-const docMods = once(async () => {
-  const [open, layers, bridge, legacy] = await Promise.all(['app/doc/open.js', 'app/doc/layers.js', 'app/doc/bridge.js', 'app/doc/legacy.js'].map((p) => maybe(at(p))));
-  return open && layers && bridge && legacy && typeof bridge.adoptLegacy === 'function' ? { open, layers, bridge, legacy } : null;
-});
-/** The session's step count and place: moves when anything is noted on the photo's history. */
-const stepSig = () => { const h = photo.history(); return `${engine.id()}|${h.steps.length}|${h.at}|${h.steps[h.at]?.name || ''}`; };
-/** The masks the session should hold for the document's layers (keeping a mask the document did not change). */
-const masksFor = (/** @type {any[]} */ layers) => M0.encode(layers, capsNow, { masks: /** @type {any} */ (mk.list()), layers: M0.decode(/** @type {any} */ (mk.list())) });
-/** The session's edit, made again from the document: masks in this package's encoding; the rest as bridge.js gives it. */
-const session = {
-  state: () => photo.state(),
-  /** @param {any} st @param {string} name */
-  lay(st, name) {
-    const c = D?.open.current(); if (!c) return;
-    const now = photo.state(), masks = masksFor(c.edit.layers), key = lastOp?.g ? `doc:${lastOp.g}` : '';   // a drag one step; anything else its own
-    const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-    const others = same({ ...st, masks: 0, spots: 0, geo: 0 }, { ...now, masks: 0, spots: 0, geo: 0, cube: now.cube || '', curve: now.curve || null });
-    if (others && same(st.spots, now.spots) && same(st.geo, now.geo)) { if (!same(masks, now.masks)) mk.put(/** @type {any} */ (masks), key, name); }
-    else if (others && same(masks, now.masks) && same(st.geo, now.geo)) heal.put(st.spots || [], key, name);
-    else if (others && same(masks, now.masks) && same(st.spots, now.spots)) photo.setGeo(st.geo || /** @type {any} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null }), name.replace(/^Crop · /, ''));   // (the session names the step Crop itself)
-    else photo.lay({ ...st, masks }, name);
-    sig = stepSig();
-  },
-  /** @param {Record<string, number>} patch @param {string} key @param {string} name @param {string} [val] */
-  setValues: (patch, key, name, val) => { photo.setValues(patch, key, name, val); sig = stepSig(); },
-};
-/** Makes the open photo's document from the session's edit as it stands (names and hidden layers from the masks). */
-function adoptNow() {
-  if (!D || !engine.open()) return;
-  adopting = true;
-  try {
-    const st = photo.state(), c = /** @type {any} */ (photo.current());
-    D.bridge.adoptLegacy(c.id, { ...st.values, wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, v: 2, push: c.push, noise0: c.noise0 || 0 }, c.plain ? 'jpeg' : 'raf');
-    // the layers as this package reads the masks (ids, names, on/off, opacity where they carry them), so the document's
-    // layers encode back to the very masks the session holds
-    const doc = D.open.doc(), layers = M0.decode(/** @type {any} */ (st.masks || []));
-    if (doc) D.open.adopt({ ...doc, variants: doc.variants.map((/** @type {any} */ v) => (v.id === doc.current ? { ...v, edit: { ...v.edit, layers } } : v)) }, {}, { kind: D.open.kind(), sink: null });
-  } finally { adopting = false; }
-  sig = stepSig(); mirrored = engine.id();
-}
-/** Whether the session's edit is no longer what the document makes (an old board or its Undo changed it). */
-function differs() {
-  const c = D?.open.current(); if (!c) return true;
-  const want = D?.legacy.toState(c.edit), now = photo.state(), j = (/** @type {any} */ x) => JSON.stringify(x ?? null);
-  if (j(masksFor(c.edit.layers)) !== j(now.masks) || j(want.spots) !== j(now.spots) || j(want.geo) !== j(now.geo) || want.wb !== now.wb || want.profile !== now.profile) return true;
-  return Object.entries(want.values).some(([k, v]) => typeof now.values[k] === 'number' && k !== 'Temp' && k !== 'Tint' && Math.abs(now.values[k] - /** @type {number} */ (v)) > 1e-9);
-}
-let stopMirror = () => {};
-/** Starts the wave-1 document over the session where WP5's modules are here; resolves true when it is on. */
+/** @typedef {{ open: any, layers: any, legacy: any }} DocMods */
+let D = /** @type {DocMods | null} */ (null);
+/** @param {any} e @param {string} p @param {any} v */
+const setPath = (e, p, v) => { const k = p.split('.'), out = { ...e }; let o = out; for (let i = 0; i < k.length - 1; i++) { o[k[i]] = { ...(o[k[i]] || {}) }; o = o[k[i]]; } o[k[k.length - 1]] = v; return out; };
+/** The document's modules; resolves true when they are here. */
 export const docReady = once(async () => {
-  D = await docMods();
-  if (!D) return false;
-  D.open.events.addEventListener('change', (/** @type {any} */ e) => { lastOp = e.detail?.op || null; });   // (heard before the mirror: the op's gesture is the session's key)
-  stopMirror = D.bridge.mirror(session);
-  // the document's layer changes that the mirror passes over (a rename: the old engine's State is the same) still reach the record
-  D.open.events.addEventListener('change', (/** @type {any} */ e) => {
-    if (adopting || e.detail?.source === 'open' || !engine.open()) return;
-    const c = D?.open.current(); if (!c) return;
-    const m = masksFor(c.edit.layers);
-    if (JSON.stringify(m) !== JSON.stringify(mk.list())) { mk.put(/** @type {any} */ (m), lastOp?.g ? `doc:${lastOp.g}` : '', lastOp?.label || 'Layers'); sig = stepSig(); }
-  });
-  // another photo, or a change made outside the document: the document is made again from the session
-  let due = 0;
-  engine.onChange(() => { if (!due) due = requestAnimationFrame(() => { due = 0; if (engine.open() && (mirrored !== engine.id() || D?.open.current()?.photo !== engine.id() || (stepSig() !== sig && differs()))) adoptNow(); sig = stepSig(); }); });
-  adoptNow();
-  return true;
+  const [open, layers, legacy] = await Promise.all(['app/doc/open.js', 'app/doc/layers.js', 'app/doc/legacy.js'].map((p) => maybe(at(p))));
+  D = open && layers && legacy ? { open, layers, legacy } : null;
+  return !!D;
 });
+void docReady();
 let acts = 0;
-/** A gesture id for a change that is one step on its own (open.js merges changes of one path that come within 1.5 s of
- * each other unless each names its gesture: two spots placed, two crops turned, are two steps). */
+/** A gesture id for a change that is one op on its own (open.js joins changes only of one named gesture). */
 export const act = () => `act:${Date.now()}:${++acts}`;
-/** The wave-1 document, when it is on: open.js and layers.js. */
+/** The open photo's document: open.js and layers.js. */
 export const doc = () => (D && D.open.current() && D.open.current().photo === engine.id() ? D : null);
-/** Stops the mirror (tests). */
-export const stopDoc = () => stopMirror();
+/** (The wave-1 mirror is gone: nothing to stop. Kept for tests.) */
+export const stopDoc = () => {};

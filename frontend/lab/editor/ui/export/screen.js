@@ -51,7 +51,7 @@ function planView() {
   body.replaceChildren(
     kept ? resumeCard(kept) : null,
     many && last.length ? h('button', { type: 'button', class: 'xp-quick', onclick: () => go(list.filter((r) => last.includes(r.id))) },
-      icon('lightning', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : null,
+      icon('sparkle', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : null,
     section('Recipes', `${on.length} on`,
       h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeCard(r, xs[r.id], first))),
       h('button', { type: 'button', class: 'xp-new', disabled: list.length >= 24, onclick: newRecipe }, icon('plus', 18), h('span', {}, 'New recipe')),
@@ -61,7 +61,7 @@ function planView() {
       const off = k !== 'full' && !S.star.can, t = deps.etaMs(sum.px, k !== 'full', k === 'ultra' ? 4 : 1, sensor);
       return h('button', { type: 'button', role: 'radio', class: 'xp-det', 'aria-checked': String(d === k), disabled: off, onclick: () => deps.setDetail(k).then(draw) },
         h('span', { class: 'xp-det-top' }, h('b', {}, name), h('span', { class: 'xp-det-t' }, off ? 'Not here' : t === null ? (k === 'full' ? 'Quickest' : k === 'ultra' ? '≈ 4× Starfish' : '') : deps.about(t))), h('span', { class: 'xp-det-line' }, line));
-    })), S.star.why ? h('p', { class: `xp-note${S.star.can ? '' : ' warn'}` }, icon(S.star.can ? 'info' : 'warning', 16), h('span', {}, S.star.why)) : null),
+    })), S.star.why ? h('p', { class: `xp-note${S.star.can ? '' : ' warn'}` }, icon(S.star.can ? 'info' : 'warning-circle', 16), h('span', {}, S.star.why)) : null),
     section('Save to', '', destRow()),
     section('Summary', '', summaryCard(sum, ms, best, sensor)),
     h('p', { class: 'xp-fine' }, 'JPEG and PNG are written 8-bit, TIFF 16-bit with lossless Deflate; every file carries its colour profile.'));
@@ -115,7 +115,7 @@ function summaryCard(sum, ms, best, sensor) {
     h('div', { class: 'xp-per' }, ...sum.per.map((p) => h('div', { class: 'xp-per-row' }, h('span', { class: 'xp-per-n' }, p.name), h('span', { class: 'xp-per-v' }, `${p.varies ? 'up to ' : ''}${p.w} × ${p.h}`), h('span', { class: 'xp-per-f' }, `${p.format.toUpperCase()} ${p.bits}-bit · ${p.space === 'srgb' ? 'sRGB' : 'P3'}`)))),
     h('div', { class: 'xp-tot' }, stat('Size', `≈ ${mb(sum.bytes)}`), stat('Time', ms === null ? 'First run sets it' : deps.about(ms).replace('about ', '≈ ')), stat('Free', S.room === null ? '—' : mb(S.room))),
     S.made >= 0.01 ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, `${Math.round(S.made * 100)} % of this photo’s export is made already: it carries on from there.`)) : null,
-    tight ? h('p', { class: 'xp-note warn' }, icon('warning', 16), h('span', {}, `Space is tight: about ${mb(/** @type {number} */ (S.room))} free, and this export needs about ${mb(need)} while it works. Free some space or export fewer files.`)) : null);
+    tight ? h('p', { class: 'xp-note warn' }, icon('warning-circle', 16), h('span', {}, `Space is tight: about ${mb(/** @type {number} */ (S.room))} free, and this export needs about ${mb(need)} while it works. Free some space or export fewer files.`)) : null);
 }
 const num = (/** @type {number} */ n, /** @type {string} */ w, big = false) => h('span', { class: `xp-num${big ? ' big' : ''}` }, h('b', {}, String(n)), h('span', {}, w));
 const stat = (/** @type {string} */ k, /** @type {string} */ v) => h('div', { class: 'xp-stat' }, h('span', { class: 'xp-cap' }, k), h('b', {}, v));
