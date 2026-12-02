@@ -147,14 +147,6 @@
 .xp-live::before{content:'→ ';color:var(--ed-red-text)}
 .xp-err{margin:4px 0 0;font-size:var(--ed-fs-label);font-weight:500;color:#ff9a9e}
 .xp-err:empty{display:none}
-/* Settings' recipe page, inside the editor here: the rows this screen does in its own way (size, file name, the bit
-   depth today's engine fixes, the XMP sidecar it does not write) are left out */
-.xp-edit .ed-set-row:has(> button[aria-label^="Size:"]),
-.xp-edit .ed-set-row:has(input[aria-label="Pixels"]),
-.xp-edit .ed-set-row:has(input[aria-label="Megapixels"]),
-.xp-edit .ed-set-row:has([role=radiogroup][aria-label="File name"]),
-.xp-edit .ed-set-row:has([role=radiogroup][aria-label="Bit depth"]),
-.xp-edit .ed-set-row:has([aria-label="XMP sidecar"]){display:none}
 
 @media (min-width:720px){
   .xp-body,.xp-edit-body{padding-left:max(var(--ed-s-4),calc(50% - 300px));padding-right:max(var(--ed-s-4),calc(50% - 300px))}

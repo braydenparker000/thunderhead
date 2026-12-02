@@ -52,8 +52,10 @@ function mini(label, ic, off, run) {
   return b;
 }
 
-/** One recipe's page: every field of the schema. A recipe gone (deleted elsewhere) says so. @param {string} id */
-export function recipePage(id) {
+/** One recipe's page: every field of the schema, but the rows whose key is in `o.omit` ('size', 'file', 'bits', 'xmp'). A recipe
+ * gone (deleted elsewhere) says so. @param {string} id @param {{ omit?: string[] }} [o] */
+export function recipePage(id, o = {}) {
+  const shows = (/** @type {string} */ k) => !o.omit?.includes(k);
   const el = h('div', { class: 'ed-set-group' });
   const draw = () => {
     const l = list(), r = l.find((x) => x.id === id);
@@ -83,20 +85,20 @@ export function recipePage(id) {
       h('h3', { class: 'ed-set-sub' }, 'File'),
       h('div', { class: 'ed-set-card' },
         choose('Format', RECIPE.format, r.format, (v) => put({ format: v })),
-        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : choose('Bit depth', RECIPE.depth, r.depth, (v) => put({ depth: v })),
+        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : shows('bits') ? choose('Bit depth', RECIPE.depth, r.depth, (v) => put({ depth: v })) : null,
         choose('Colour space', RECIPE.space, r.space, (v) => put({ space: v })),
-        choose('File name', RECIPE.file, r.file, (v) => put({ file: v }))),
-      h('h3', { class: 'ed-set-sub' }, 'Size and sharpening'),
+        shows('file') ? choose('File name', RECIPE.file, r.file, (v) => put({ file: v })) : null),
+      h('h3', { class: 'ed-set-sub' }, shows('size') ? 'Size and sharpening' : 'Sharpening'),
       h('div', { class: 'ed-set-card' },
-        choose('Size', RECIPE.sizeMode, r.size.mode, (v) => put({ size: { mode: v, value: v === 'mp' ? 12 : 2048 } })),
-        r.size.mode === 'full' ? null : field(r.size.mode === 'mp' ? 'Megapixels' : 'Pixels', sizeIn),
+        shows('size') ? choose('Size', RECIPE.sizeMode, r.size.mode, (v) => put({ size: { mode: v, value: v === 'mp' ? 12 : 2048 } })) : null,
+        !shows('size') || r.size.mode === 'full' ? null : field(r.size.mode === 'mp' ? 'Megapixels' : 'Pixels', sizeIn),
         choose('Sharpen for', RECIPE.sharpenFor, r.sharpen.for, (v) => put({ sharpen: { ...r.sharpen, for: v } })),
         r.sharpen.for === 'none' ? null : choose('Amount', RECIPE.sharpenAmount, r.sharpen.amount, (v) => put({ sharpen: { ...r.sharpen, amount: v } }))),
       h('h3', { class: 'ed-set-sub' }, 'Metadata'),
       h('div', { class: 'ed-set-card' },
         choose('Include', RECIPE.metadata, r.metadata, (v) => put({ metadata: v })),
         h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Location')), toggle(`r-loc-${id}`, r.location, (v) => put({ location: v }), 'Location')),
-        h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'XMP sidecar'), h('p', { class: 'ed-set-help' }, 'The edit as a file beside the photo, for other editors.')), toggle(`r-xmp-${id}`, r.sidecar, (v) => put({ sidecar: v }), 'XMP sidecar'))),
+        shows('xmp') ? h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'XMP sidecar'), h('p', { class: 'ed-set-help' }, 'The edit as a file beside the photo, for other editors.')), toggle(`r-xmp-${id}`, r.sidecar, (v) => put({ sidecar: v }), 'XMP sidecar')) : null),
       h('div', { class: 'ed-set-foot' }, del));
   };
   draw();

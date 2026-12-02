@@ -57,6 +57,14 @@ export function storagePart() {
     h('div', { class: 'ed-set-card' }, backupRows()));
 }
 
+/** After a restore: the open photo is opened anew (its restored edit shows), or with none open the Library reads the roll again. */
+async function refresh() {
+  try {
+    const S = await import('../../app/session.js'), c = S.current();
+    if (c) await S.open(c.id, false, true); else dispatchEvent(new Event('th-editor-photos'));
+  } catch (e) { console.warn('restore: reload', e); }
+}
+
 /** The backup's two keys, through doc/backup.js (WP5): absent, they say so. */
 function backupRows() {
   const box = h('div', { class: 'ed-set-rows' });
@@ -81,7 +89,7 @@ function backupRows() {
         const f = pick.files?.[0]; pick.remove();
         if (!f) return;
         b.disabled = true;
-        try { await m.restore(f, async (/** @type {any} */ q) => q?.default ?? 'both'); toast('Edits restored'); } catch (e) { console.warn('restore', e); toast('Not restored'); } finally { b.disabled = false; }
+        try { await m.restore(f, async (/** @type {any} */ q) => q?.default ?? 'both'); toast('Edits restored'); await refresh(); } catch (e) { console.warn('restore', e); toast('Not restored'); } finally { b.disabled = false; }
       });
       document.body.append(pick); pick.click();
     } }));
