@@ -167,3 +167,70 @@ blamed for) and the editor's last `detail` and `fine` timings.
 
 The page needs the editor's isolation for its threads: `/lab/selftest/` in sw.js's isolated pages (`EDITOR`), and the
 API's address in its CSP at stage time (`OWN_PAGES` in scripts/site-config.mjs).
+
+## Fast fixtures and caches (2026-12-02)
+
+A 100 % render of a 40 MP X-Trans RAF takes about 150 s on the software GPU, and the editor's first open of a RAF makes a
+full-size "hq" kept copy that takes about 12 minutes. Most checks do not need 40 MP: they need real sensor values, the real
+pattern and levels. `tests/helpers/real-crop.mjs` gives them that on about 1/16 of the pixels.
+
+- **The window.** The RAF is decoded once by the engine's own decoder (`decode-worker.js`, in headless Chromium) and a
+  1920 × 1278 sensor window around the centre is cut on the 6 × 6 pattern's grid (origin a multiple of 6, so `meta.cfa` and the
+  phase are unchanged; the decoder's 3 × 3 editing copy is cut from its own). It keeps black, white, white balance, colour
+  matrices, ISO, DR and orientation; `meta.crop` says where it was cut. It is the test's `decoded` source for
+  `graph/index.js openPhoto` (`__real.decoded` in the page, via `prepare(page)`), or, for editor-level tests, a stack-format
+  photo (`engine/stack.js pack`, put in the Library by `store.addMade`: `importCrop`) that the editor opens as a RAW photo.
+- **Lens correction is off in a window** (`meta.lens = null`). The RAF's lens tables are splines of the distance from the
+  frame's centre, normalised to the frame's diagonal; the engine has no notion of a window's offset in the frame, so applying
+  them to a window would bend and darken it about the wrong centre. A window therefore renders with no distortion, vignetting
+  or fringing correction. Checks about the lens itself need the whole file. (A product hook, if wanted: `meta.crop` is already
+  there; `lens.js` `lensTable`/`fringeOf` would take the window's offset and the frame's size from it.)
+- **Switches** (environment, or `--full` on the command line): `TH_FULL=1` the whole file (the harness tests' old behaviour);
+  `TH_RAF=<path>` any local RAF, a private one included (nothing here writes it, a window of it or a cache of either anywhere but
+  the cache folder, outside the repository); `TH_WINDOW=WxH@cx,cy` the window; `TH_CACHE_DIR` the cache; `TH_RESULT_DIR` where
+  `report()` also writes each result as JSON. `npm run test:harness` runs the windows; `TH_FULL=1 npm run test:harness` the files.
+- **Caches** (`TH_CACHE_DIR`, default `<os.tmpdir()>/th-test-cache`; CI: `actions/cache` on `$RUNNER_TEMP/th-test-cache`):
+  the window (`crop-<key>.json/.bin`, key = SHA-256 of the RAF + the decoder's build + the window; a hit opens in milliseconds, a
+  miss costs one decode, about 10 s) and an editor kept copy (`kept-<key>`, key = RAF's SHA-256 + the engine's build, `keptKey`,
+  `saveKept` after the better copy is made, `restoreKept` before the photo is opened: no twelve-minute copy the second time).
+  The RAF's own hash is remembered by path, size and mtime (`hashes.json`).
+- Measured: the window's first cut 9.5 s, from the cache 16 ms. Everything else on the software GPU is first-render cost: the
+  made-up photo's first 100 % render takes about 60 s on SwiftShader (the shaders and pipelines are compiled on first use) and
+  the second 22 ms. A persistent browser profile (Dawn's own `DawnWebGPUCache`) does not shorten it (61 s, then 66 s): SwiftShader
+  compiles again whatever is cached.
+
+### A faster software GPU: Mesa lavapipe (tried, not available)
+
+Tried 2026-12-02 on Chromium 158 (Chrome for Testing) with `mesa-vulkan-drivers` 25.2 installed from apt (`lvp_icd.json`; the
+Vulkan loader enumerates "llvmpipe (LLVM 20.1.2, 256 bits)"): `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` with
+`--use-vulkan=native`, `--use-angle=vulkan`, `--use-webgpu-adapter=vulkan` or `default`, `--ignore-gpu-blocklist`,
+`--disable-gpu-sandbox`, `--enable-webgpu-developer-features`. Every combination exposes the same adapter, "SwiftShader Device
+(Subzero)" (a bad ICD path gives no adapter at all, so the loader path is used, but lavapipe is never offered to WebGPU), and the
+made-up photo's first render took 41–77 s on all of them, as on SwiftShader (64 s): the same renderer. There is therefore no
+opt-in switch; the flags stay in `gpuArgs()` (tests/helpers/real-crop.mjs). A Chromium build whose Dawn offers the system's
+Vulkan CPU adapter would be needed.
+
+## The fan-out (`.github/workflows/fan.yml`)
+
+Run by hand (Actions minutes are free on this public repository, and parallel jobs are cheap):
+
+```sh
+gh api repos/braydenparker000/thunderhead/actions/workflows/fan.yml/dispatches \
+  -f ref=<branch that holds fan.yml> -f 'inputs[ref]=<full commit SHA or branch to test>' [-f 'inputs[what]=all|heavy|harness|truth'] [-f 'inputs[full]=true']
+```
+
+- **heavy**: `scripts/test-part.mjs k 12 --slow` in 12 parts dealt by `ciWeights` (the `ci` times in
+  `scripts/test-durations.json`: what CI measured on 2026-12-02, and an estimate, listed in `ciEstimated`, for each file those
+  runs never finished), a 45 minute limit, a progress line a minute (`TH_HEARTBEAT_S`) and a stall limit of 25 minutes of
+  silence (`TH_QUIET_S=1500`; the default five minutes ended three of five parts in the 2026-12-02 runs, each on a single test
+  that is silent for longer). Each part prints its `test-durations` line: replace the estimates in `ci` with what it prints.
+- **harness**: each `tests/harness/*-browser.test.mjs` on the window (or the whole file with `full`).
+- **truth**: `render.mjs --pipeline graph --n 3 --only <i>` and `pair.mjs` for each public photo × place (8 × 3 jobs): the
+  classic 100 % view and the graph's crop of the same rectangle, side by side with the difference × 8, and the ΔE2000 numbers
+  against `gate.json`.
+- **gather**: `gather.mjs` puts every job's numbers in one table in the run's summary and is red if a pair is past the gate.
+
+Jobs hand their results to `gather` through `actions/cache` (one key a job and run), not artifacts: SECURITY.md §12.2 forbids
+`actions/upload-artifact`. The side-by-side PNGs are therefore in the cache (`gh cache list`), the numbers in the summary. To
+have downloadable PNGs, an owner who accepts public-corpus pictures as artifacts adds `actions/upload-artifact` (pinned by SHA)
+after the `truth` job's last step. Only the made-up photo and the public CC0 corpus are used; no private photo enters CI.
