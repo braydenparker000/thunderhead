@@ -32,6 +32,7 @@ export function createViewport(photo, canvas, opts = {}) {
   let want = /** @type {{ edit: any, view: View, cap: Tier } | null} */ (null), sig = '';
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null);
+  let retries = 0;   // asked again after a shortage, since the owner last asked for something
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
 
@@ -84,6 +85,8 @@ export function createViewport(photo, canvas, opts = {}) {
       if (name === 'DeviceLost') return false;   // the photo says lost; the view starts again
       if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
+      // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
+      if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
       if (name !== 'NoRoom' && name !== 'Degrade') console.error(e);
       return false;
     }
@@ -137,7 +140,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (moving) { place(); return; }
       const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}`;
       if (s === sig && edit === asked) { place(); return; }
-      sig = s; asked = edit; place(); void start();
+      sig = s; asked = edit; retries = 0; place(); void start();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
     draft(on) { if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },

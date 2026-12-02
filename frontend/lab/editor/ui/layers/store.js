@@ -97,7 +97,7 @@ export function moveLayer(id, to) { const ls = layers(), l = find(id), d = deps.
 /** A layer's own setting through the document, or the whole list without it. @param {string} id @param {string} key @param {any} v @param {Partial<Layer>} patch @param {string} label @param {string} g @param {string} [text] */
 function setLayer(id, key, v, patch, label, g, text = '') {
   const d = deps.doc();
-  if (d) d.layers.setLayer(id, key, v, g ? { gesture: g } : {});
+  if (d) d.layers.setLayer(id, key, v, { gesture: g || deps.act() });
   else commit(M.patch(layers(), id, patch), label, g, text);
 }
 /** @param {string} id @param {string} name */
@@ -109,7 +109,7 @@ export function opacity(id, v, g = '') { const l = find(id), o = Math.round(Math
 /** A layer's adjustment. @param {string} id @param {string} key @param {number} v @param {string} [g] @param {string} [text] */
 export function adjust(id, key, v, g = '', text = '') {
   const l = find(id), d = deps.doc(); if (!l || (/** @type {any} */ (l.adjust)[key] ?? 0) === v) return;
-  if (d) d.layers.setLayer(id, `adjust.${key}`, v, g ? { gesture: g } : {});
+  if (d) d.layers.setLayer(id, `adjust.${key}`, v, { gesture: g || deps.act() });
   else commit(M.setAdjust(layers(), id, key, v), named(l, `· ${key[0].toUpperCase()}${key.slice(1)}`), g, text);
 }
 /** Its adjustments back to none. @param {string} id @param {string[]} [keys] only these */
@@ -126,7 +126,7 @@ export function setItem(id, iid, p, what, g = '', text = '') {
   const l = find(id), d = deps.doc(); if (!l) return;
   if (!d) { commit(M.patchItem(layers(), id, iid, p), named(l, what), g, text); return; }
   const m = l.mask.items.find((x) => x.id === iid) || {}, keys = Object.keys(p).filter((k) => JSON.stringify(/** @type {any} */ (m)[k]) !== JSON.stringify(/** @type {any} */ (p)[k]));
-  if (keys.length === 1 || (g && keys.length)) for (const k of keys) d.layers.setItem(id, iid, k, /** @type {any} */ (p)[k], g ? { gesture: g } : {});
+  if (keys.length === 1 || (g && keys.length)) for (const k of keys) d.layers.setItem(id, iid, k, /** @type {any} */ (p)[k], { gesture: g || deps.act() });
   else if (keys.length) d.open.batch(keys.map((k) => [`layers.${id}.mask.items.${iid}.${k}`, /** @type {any} */ (p)[k]]), named(l, what));
 }
 /** A brush stroke laid or grown: one step a stroke (its id is the gesture), drawn as it grows. @param {string} id @param {string} iid @param {any} s */

@@ -23,7 +23,7 @@ export function renderList(el) {
   el.replaceChildren(head, rows, foot);
 
   const draw = async () => {
-    if (drag) return;   // a row is being moved: the list stays as it is until it lands
+    if (drag || rows.querySelector('.ly-rename')) return;   // a row is being moved or renamed: the list stays as it is until it lands
     const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), full = ls.length >= c.layers;
     const add = h('button', { type: 'button', class: 'ly-add', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => openAdd(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus', 18), 'Add');
     head.replaceChildren(...[h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add].filter((x) => !!x).map((x) => /** @type {Node} */ (x)));
@@ -95,7 +95,7 @@ function rename(l, name) {
   const f = h('input', { class: 'ly-rename', type: 'text', value: l.name, maxlength: '40', 'aria-label': 'Layer name' });
   name.replaceWith(f); f.focus(); f.select();
   let gone = false;
-  const done = (/** @type {boolean} */ keep) => { if (gone) return; gone = true; f.replaceWith(name); if (keep) store.rename(l.id, f.value); };
+  const done = (/** @type {boolean} */ keep) => { if (gone) return; gone = true; f.replaceWith(name); if (keep) store.rename(l.id, f.value); store.tell(); };
   f.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
   f.addEventListener('click', (e) => e.stopPropagation());
   f.addEventListener('blur', () => done(true));

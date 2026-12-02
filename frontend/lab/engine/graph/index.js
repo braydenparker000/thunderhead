@@ -17,6 +17,7 @@ import { levelSize } from './grid.js';
 import { createViewport } from './present.js';
 import { jobOf, blame } from '../gentle.js';
 import { allMaking } from '../work.js';
+import { outOfMemory } from '../gpu-memory.js';
 
 export { registerNode } from './node.js';
 export { hashOf, nodeKey } from './keys.js';
@@ -60,7 +61,7 @@ let gpuEngine = /** @type {Promise<Engine> | null} */ (null);
 export function engineFor() {
   gpuEngine ??= (async () => {
     const g = await acquire(), budget = pageBudget();
-    const eng = createEngine({ backend: gpuBackend(g.device, { onOom: () => budget.lower() }), budget });
+    const eng = createEngine({ backend: gpuBackend(g.device, { onOom: outOfMemory }), budget });   // (gpu-memory.js lowers the phone's budget for good; the page budget follows it)
     eng.gpu = g;
     const stop = onLost((lost) => {
       if (lost !== g) return;

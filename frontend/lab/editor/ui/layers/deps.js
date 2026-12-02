@@ -213,7 +213,7 @@ const session = {
   /** @param {any} st @param {string} name */
   lay(st, name) {
     const c = D?.open.current(); if (!c) return;
-    const now = photo.state(), masks = masksFor(c.edit.layers), key = lastOp?.g ? `doc:${lastOp.g}` : lastOp?.k === 'set' ? `doc:${lastOp.p}` : '';
+    const now = photo.state(), masks = masksFor(c.edit.layers), key = lastOp?.g ? `doc:${lastOp.g}` : '';   // a drag one step; anything else its own
     const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     const others = same({ ...st, masks: 0, spots: 0, geo: 0 }, { ...now, masks: 0, spots: 0, geo: 0, cube: now.cube || '', curve: now.curve || null });
     if (others && same(st.spots, now.spots) && same(st.geo, now.geo)) { if (!same(masks, now.masks)) mk.put(/** @type {any} */ (masks), key, name); }
@@ -266,6 +266,10 @@ export const docReady = once(async () => {
   adoptNow();
   return true;
 });
+let acts = 0;
+/** A gesture id for a change that is one step on its own (open.js merges changes of one path that come within 1.5 s of
+ * each other unless each names its gesture: two spots placed, two crops turned, are two steps). */
+export const act = () => `act:${Date.now()}:${++acts}`;
 /** The wave-1 document, when it is on: open.js and layers.js. */
 export const doc = () => (D && D.open.current() && D.open.current().photo === engine.id() ? D : null);
 /** Stops the mirror (tests). */

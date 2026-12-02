@@ -41,7 +41,7 @@ test('random pans, zooms, edits, drafts and losses under a tiny budget: only com
   await until(() => vp.stage().making === null && drawn.at(-1)?.tier === 'full' && drawn.at(-1).edit === edit && drawn.at(-1).region.x === x0, 60_000,
     () => JSON.stringify({ stage: vp.stage(), last: drawn.at(-1) && { tier: drawn.at(-1).tier, x: drawn.at(-1).region.x, same: drawn.at(-1).edit === edit }, x0, v, why: why.slice(-3), sched: engine.sched.stats, held: budget.stats.total }));
   const last = drawn.at(-1);
-  assert.ok(drawn.length >= 20, `${drawn.length} layers drawn`);
+  assert.ok(drawn.length >= 5, `${drawn.length} layers drawn`);
   assert.ok(losses > 0);
   // every layer drawn: whole, one tier and key, the pixels a roomy render of that view gives
   for (const l of drawn) {

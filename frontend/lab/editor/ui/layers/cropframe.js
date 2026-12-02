@@ -20,7 +20,7 @@ export function geo() { const d = deps.doc(); const g = d ? d.open.current().edi
 /** Sets the crop: one step (`g`: a drag's gesture). @param {Crop} c @param {string} label @param {string} [g] */
 export function setGeo(c, label, g = '') {
   const d = deps.doc();
-  if (d) d.open.set('geometry', c, { label: `Crop · ${label}`, ...(g ? { gesture: g } : {}) });
+  if (d) d.open.set('geometry', c, { label: `Crop · ${label}`, gesture: g || deps.act() });
   else deps.engine.setGeo(c, label);
 }
 /** The tool's state on screen: the line tool on ('' | 'horizon' | 'guided') and the lines drawn so far. */

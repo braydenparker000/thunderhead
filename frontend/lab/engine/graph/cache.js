@@ -59,13 +59,12 @@ export function arena(backend, budget) {
       let s = list?.pop();
       if (s) idle -= size;
       else {
-        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) { if (globalThis.DBG && size < MB) { console.log('OUTSTANDING', out); for (const v of globalThis.OUT.values()) console.log('  ', v.join(' ')); } throw new NoRoom(`scratch: ${Math.round(size / MB)} MB do not fit`); } }
+        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${Math.round(size / MB)} MB do not fit`); }
         s = backend.alloc(size);
       }
       const store = s, g = gen;
       out += size;
-      const tag = globalThis.DBG ? new Error().stack.split('\n').slice(2, 6).map((x) => x.trim().replace(/\(file.*graph\//, '(')).join(' < ') : ''; if (tag) (globalThis.OUT ||= new Map()).set(store, [size, tag]);
-      pins.on(() => { if (tag) globalThis.OUT.delete(store); if (g !== gen) { store.destroy(); return; } out -= size; let l = free.get(size); if (!l) free.set(size, (l = [])); l.push(store); idle += size; });
+      pins.on(() => { if (g !== gen) { store.destroy(); return; } out -= size; let l = free.get(size); if (!l) free.set(size, (l = [])); l.push(store); idle += size; });
       return store;
     },
     /** Everything idle goes (and what is in use is forgotten when let go). @param {boolean} [lost] */

@@ -16,8 +16,8 @@ export const TABLE = Object.freeze({
 });
 /** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2
  * N2 a picture tile reads stay pinned, a picture cell's output, a 336² gather and its output). Below these a request
- * does not fit even alone. */
-export const LEAST = Object.freeze({ n1: 16 * 460_800, n2: 6 * 460_800, picture: 6 * 262_144, scratch: 4 * MB, resident: 0 });
+ * does not fit even alone. Scratch: a Starfish block's packed output (960² × 8 B, 7.4 MB) with room beside it. */
+export const LEAST = Object.freeze({ n1: 16 * 460_800, n2: 6 * 460_800, picture: 6 * 262_144, scratch: 8 * MB, resident: 0 });
 
 /** @typedef {'resident' | 'n1' | 'n2' | 'picture' | 'scratch' | 'work' | string} Part
  * @typedef {{ limit: number, starfish: number } & Record<string, number>} Plan */

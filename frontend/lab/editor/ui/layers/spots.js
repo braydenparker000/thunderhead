@@ -19,7 +19,7 @@ export function list() { const d = deps.doc(); return d ? d.open.current().edit.
 /** The whole list written, one step (`g`: a drag's gesture). @param {Spot[]} s @param {string} label @param {string} [g] */
 export function put(s, label, g = '') {
   const d = deps.doc();
-  if (d) d.open.set('retouch', s.slice(0, MOST), { label, ...(g ? { gesture: g } : {}) });
+  if (d) d.open.set('retouch', s.slice(0, MOST), { label, gesture: g || deps.act() });
   else deps.engine.putSpots(s, g, label);
 }
 /** A new spot at shown (u, v), sized `px` screen pixels across. @param {number} u @param {number} v @param {number} px */

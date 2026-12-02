@@ -27,9 +27,9 @@ test('below the 4 GB row the pools shrink together, never under one job\'s worki
   const p = plan(220 * MB);
   assert.ok(p.n1 < 40 * MB && p.n1 >= LEAST.n1); assert.ok(p.resident + p.n1 + p.n2 + p.picture + p.scratch <= 220 * MB);
   assert.ok(p.n1 < 40 * MB && p.n2 < 30 * MB && p.picture < 12 * MB, 'together');
-  const tiny = plan(16 * MB);
+  const tiny = plan(24 * MB);
   for (const k of ['n1', 'n2', 'picture', 'scratch']) assert.equal(tiny[k], LEAST[k]);
-  assert.ok(tiny.resident <= 16 * MB - LEAST.n1 - LEAST.n2 - LEAST.picture - LEAST.scratch);
+  assert.ok(tiny.resident <= 24 * MB - LEAST.n1 - LEAST.n2 - LEAST.picture - LEAST.scratch);
   assert.ok(TABLE.small.n1 < TABLE.large.n1);
 });
 

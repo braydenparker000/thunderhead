@@ -5,7 +5,9 @@
 // chip allows), half floats where `shader-f16` (Starfish's f16 path), and timestamps where offered (timings only). A
 // lost device is never reused: `acquire` makes a new one, and its generation is one more, so anything holding the old
 // (tiles, pipelines, requests) can tell it is gone. Until the graph's device is the editor's only one (G9), gpu.js keeps
-// its own: this one says `th-graph-lost`, not `th-gpu-lost`, so the editor's reopen logic is not set off by it.
+// its own: this one says `th-graph-lost`, not `th-gpu-lost`, so the editor's reopen logic is not set off by it. Its
+// buffers and textures are counted in gpu-memory.js beside gpu.js's (each device its own era there).
+import { count } from '../gpu-memory.js';
 
 /** @typedef {{ maxStorageBufferBindingSize: number, maxBufferSize: number, maxStorageBuffersPerShaderStage: number,
  *   maxComputeWorkgroupStorageSize: number, maxComputeInvocationsPerWorkgroup: number, maxTextureDimension2D: number,
@@ -48,6 +50,7 @@ export function acquire() {
     const device = await adapter.requestDevice({ requiredFeatures: want, requiredLimits: {
       maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize,
       maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage } });
+    count(device);
     return adopt(device, { adapter, vendor: adapter.info?.vendor || '', arch: adapter.info?.architecture || '' });
   })();
   current.catch(() => { current = null; });
