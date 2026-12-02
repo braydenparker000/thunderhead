@@ -83,3 +83,45 @@ test('Remove: a brushed stroke is filled by LaMa, kept as the spot\'s patch, dra
   assert.deepEqual(e.errors.filter((x) => !/WebGPU|powerPreference/.test(x)), []);
   await page.context().close();
 });
+
+test('Settings › Storage lists every model with its size, licence and what it enables; Download shows progress, then Delete', opts, async () => {
+  const r = await ed.page.evaluate(async (SEG) => {
+    const seg = await import(SEG), card = seg.modelsCard(); document.body.append(card);
+    const rows = async () => { for (let i = 0; i < 400 && card.querySelectorAll('[data-model-row]').length < seg.ALL.length; i++) await new Promise((r) => setTimeout(r, 25)); return [...card.querySelectorAll('[data-model-row]')]; };
+    const all = await rows(), text = all.map((x) => x.textContent);
+    await seg.dropNet(seg.BEST.find((n) => n.id === 'rfdetr-base'));
+    const again = seg.modelsCard(); card.replaceWith(again);
+    for (let i = 0; i < 400 && !again.querySelector('[data-model="rfdetr-base"]'); i++) await new Promise((r) => setTimeout(r, 25));
+    const key = again.querySelector('[data-model="rfdetr-base"]'), was = key.textContent; key.click();
+    const seen = new Set();
+    for (let i = 0; i < 24000; i++) { const k = again.querySelector('[data-model="rfdetr-base"]'); seen.add(k?.textContent); if (k?.textContent === 'Delete') break; await new Promise((r) => setTimeout(r, 25)); }
+    return { n: all.length, total: seg.ALL.length, text, was, seen: [...seen], has: await seg.hasNet(seg.BEST.find((n) => n.id === 'rfdetr-base')) };
+  }, SEG);
+  assert.equal(r.n, r.total);
+  for (const t of r.text) assert.match(t, /\d+\.\d MB/);
+  assert.ok(r.text.some((t) => /SAM 2\.1.*Apache-2\.0/s.test(t) && /tap/i.test(t)), r.text.join('\n'));
+  assert.ok(r.text.some((t) => /Face parsing.*non-commercial/s.test(t)), 'the face parser says its licence is non-commercial');
+  assert.equal(r.was, 'Download');
+  assert.ok(r.seen.some((x) => /^\d+%$/.test(x)), `progress was shown: ${r.seen}`);
+  assert.ok(r.has, 'downloaded');
+});
+
+test('Object: tap to select in the Layers tab, a live preview, then a layer recording its taps', opts, async () => {
+  const { tap, photoRect, layersNow, until } = await import('./helpers/layers.mjs');
+  const e = await opened(s.browser, s.base, { photo: { name: 'IMG_0303.jpg', w: 900, h: 600 } }), page = e.page;
+  await page.evaluate(() => import('/photos/ui/layers/pick.js').then((p) => p.start()));
+  await page.waitForSelector('.ly-pick-bar');
+  await until(async () => /Tap the object/.test(await page.locator('.ly-pick-say').textContent()), { timeout: 900_000, message: 'the photo was encoded' });
+  const r = await photoRect(page);
+  await tap(e.cdp, [r.left + r.width * 0.31, r.top + r.height * 0.5]);
+  await until(async () => /Selected/.test(await page.locator('.ly-pick-say').textContent()), { timeout: 300_000, message: 'a preview' });
+  const tinted = await page.evaluate(() => { const c = document.querySelector('[data-overlay="pick"] canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); });
+  assert.ok(tinted > 0.001 && tinted < 0.9, `the preview tints part of the photo: ${tinted}`);
+  await page.click('.ly-pick-bar button:has-text("Done")');
+  await until(async () => (await layersNow(page)).some((l) => l.mask?.items?.[0]?.raster?.source?.kind === 'object'), { timeout: 300_000, message: 'an Object layer' });
+  const l = (await layersNow(page)).find((x) => x.mask.items[0].raster?.source?.kind === 'object'), src = l.mask.items[0].raster.source;
+  assert.equal(src.taps.length, 1); assert.equal(src.taps[0].add, true);
+  assert.match(l.mask.items[0].raster.model, /^sam2\.1-small@/);
+  assert.equal(await page.locator('.ly-pick-bar').count(), 0);
+  await page.context().close();
+});
