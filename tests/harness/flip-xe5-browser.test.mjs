@@ -26,7 +26,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 const editor = (o) => flip.editor({ browser, base }, o);
 const { openAs } = flip;
-/** The photo in the Library with its kept copy: the whole RAF (TH_FULL), or the window as a stack-format photo (cut once, cached). */
+/** The photo in the Library with its kept copy: the whole RAF (TH_FULL), or the window as a placeholder-RAF photo with its kept copy (cut once, cached). */
 let fixture = /** @type {Promise<any> | null} */ (null);
 const importRaf = async (/** @type {import('playwright').Page} */ page) => {
   if (FULL) return flip.importRaf(page);
