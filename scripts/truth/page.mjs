@@ -173,7 +173,7 @@ export const exportRegion = (page, X, Y, w, h, best = false) => page.evaluate(as
 
 /** Sets controls as the dial does (adjust.js setValues), and waits for the frame. @param {import('playwright').Page} page @param {Record<string, number>} values */
 export const setValues = (page, values) => page.evaluate(async (vals) => {
-  const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/adjust.js');
+  const p = await import('/lab/editor/app/session.js'), a = /** @type {any} */ (p).setValues ? p : await import('/lab/editor/app/adjust.js');   // (the session's own since the document; an older build's adjust.js)
   for (const [k, v] of Object.entries(vals)) a.setValues({ [k]: v }, k, k, String(v));
   for (let i = 0; i < 600 && p.busy(); i++) await new Promise((r) => setTimeout(r, 20));
 }, values);

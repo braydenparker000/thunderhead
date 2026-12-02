@@ -182,7 +182,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   // 2. back on the graph: a slider drag draws drafts, and settles to what a fresh render makes
   await openAs(page, id, 'graph');
   const drag = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), A = await import('/lab/editor/app/adjust.js'), G = /** @type {any} */ (globalThis);
+    const S = await import('/lab/editor/app/session.js'), A = S, G = /** @type {any} */ (globalThis);
     const { vp } = await /** @type {any} */ (globalThis).view(); const seen = new Set();
     S.setDraft(true);
     for (let i = 1; i <= 12; i++) { A.setValues({ Exposure: i * 0.05 }, 'Exposure', 'Exposure', String(i * 0.05)); await new Promise((r) => requestAnimationFrame(() => r(0))); if (vp.layer) seen.add(vp.layer.tier); await new Promise((r) => setTimeout(r, 60)); }
