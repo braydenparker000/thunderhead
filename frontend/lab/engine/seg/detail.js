@@ -38,6 +38,7 @@ export function detail(pic, hole, coarse, w, h, scale, random = mulberry(1)) {
   const D = 3 * GRID * GRID, want = new Float32Array(D), got = new Float32Array(D);
   const cost = (/** @type {number} */ p) => { desc(p % w, (p / w) | 0, got); let s = 0; for (let j = 0; j < D; j++) { const d = got[j] - want[j]; s += d * d; } return s; };
   const acc = new Float32Array(3 * n), wsum = new Float32Array(n), win = new Float32Array(B);
+  let want2 = 0;   // the copied detail's own strength (weighted): blending overlapping blocks lowers it, so it is given back below
   for (let i = 0; i < B; i++) win[i] = Math.sin((Math.PI * (i + 0.5)) / B) ** 2;
   for (let by = 0; by < rows; by++) for (let bx = 0; bx < cols; bx++) {
     const x = Math.min(bx * STEP, w - B), y = Math.min(by * STEP, h - B);
@@ -59,12 +60,16 @@ export function detail(pic, hole, coarse, w, h, scale, random = mulberry(1)) {
     const sx = best % w, sy = (best / w) | 0;
     for (let v = 0; v < B; v++) for (let u = 0; u < B; u++) {
       const t = (y + v) * w + x + u, s = (sy + v) * w + sx + u, q = win[u] * win[v];
-      for (let k = 0; k < 3; k++) acc[k * n + t] += q * (pic[k * n + s] - low[k * n + s]);
+      for (let k = 0; k < 3; k++) { const d = pic[k * n + s] - low[k * n + s]; acc[k * n + t] += q * d; want2 += q * d * d; }
       wsum[t] += q;
     }
   }
-  const out = base;
-  for (let i = 0; i < n; i++) if (hole[i] > 0 && wsum[i] > 1e-3) for (let k = 0; k < 3; k++) out[k * n + i] = Math.min(255, Math.max(0, low[k * n + i] + acc[k * n + i] / wsum[i]));
+  // the blend of two blocks that differ is weaker than either (their detail partly cancels): one gain over the hole gives
+  // the detail the strength of what it was copied from (at most 1.6 times: where neighbours agree, the blend is not weaker)
+  let got2 = 0, ws = 0;
+  for (let i = 0; i < n; i++) if (wsum[i] > 1e-3) { ws += wsum[i]; for (let k = 0; k < 3; k++) got2 += (acc[k * n + i] / wsum[i]) ** 2 * wsum[i]; }
+  const gain = got2 > 0 ? Math.min(1.6, Math.max(1, Math.sqrt(want2 / got2))) : 1, out = base;
+  for (let i = 0; i < n; i++) if (hole[i] > 0 && wsum[i] > 1e-3) for (let k = 0; k < 3; k++) out[k * n + i] = Math.min(255, Math.max(0, low[k * n + i] + (gain * acc[k * n + i]) / wsum[i]));
   return out;
 }
 
