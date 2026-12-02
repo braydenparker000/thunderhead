@@ -3,7 +3,8 @@
 // shows at once, the RAF decodes on a worker (/lab/engine/'s), the GPU develops it through the camera profile
 // matching the shot's film simulation. Its edit is the photo's edit document (app/doc/open.js, session/edit.js since the
 // switch-over, 2026-12-02): every change is an op there, saved to this phone by the document; the picture is drawn from
-// the document (`drawWith`, graph/params.js `frameArgs` on the classic engine). Boards read values through
+// the document: by the render graph (§9.1, the default: the viewer's graph viewport, `photo()`, session/graph.js and its
+// safety net), else the classic engine (`drawWith`, graph/params.js `frameArgs`). Boards read values through
 // `value`/`text`/`toDial` (the session's view of the document) and listen for `change`.
 import { engine, warm } from '../../engine/gpu.js';
 import { full } from '../../engine/full.js';
@@ -17,7 +18,8 @@ import * as kept from './looks.js';
 import * as doc from './doc/open.js';
 import * as dstore from './doc/store.js';
 import * as E from './session/edit.js';
-import { graphPhoto, close as closeGraph } from './session/graph.js';
+import * as GP from './session/graph.js';
+import { graphEngine, fittedOf, imageOf } from './session/graph-eng.js';
 import { frameArgs } from '../../engine/graph/params.js';
 import * as store from './store.js';
 import { profileFor } from './recipe-map.js';
@@ -44,9 +46,9 @@ canvas.setAttribute('aria-label', 'The photo being edited'); img.alt = 'The phot
 for (const el of [canvas, img]) el.style.cssText = 'max-width: 100%; max-height: 100%; display: block';
 // boards mark where the photo goes with data-keep="photo" (dc.js leaves its insides alone); a slot that is also
 // data-zoom is filled by zoom.js, which puts itself here
-export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null) };
+export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null) };   // busy: the graph's viewport making a layer (graph-draw.js)
 const fill = (/** @type {HTMLElement} */ s) => {
-  const el = ready ? canvas : img, b = s.dataset.base !== undefined, mk = s.dataset.masks !== undefined;
+  const el = ready && !G ? canvas : img, b = s.dataset.base !== undefined, mk = s.dataset.masks !== undefined;
   if (s.dataset.zoom !== undefined && hooks.fill) hooks.fill(s, el); else { hooks.away?.(); s.replaceChildren(el); }
   if (b !== base || mk !== masking) { base = b; masking = mk; if (ready) draw(); }   // the Crop board's slot (data-base) shows the picture before its crop; the Masks board's (data-masks) may show a mask in red
 };
@@ -59,6 +61,8 @@ export let cur = null;
 export const took = { open: 0, detail: 0, save: 0 };
 export const view = { mask: -1 };   // the mask laid over the picture in red while the Masks board is up (masks.js)
 let masking = false;
+// the open photo on the render graph when it draws it (null: the classic engine does; `eng` is then graph-eng.js's services)
+let G = /** @type {any} */ (null), watchKept = false;
 let bent = '', base = false, whole0 = [7725, 5151], opened = 0;   // what the engine's geometry was last made with; whether the picture shows uncropped (the Crop board); its uncropped size; when the photo open was asked for
 let list = /** @type {Awaited<ReturnType<typeof catalogue>>} */ ([]), drawing = false, again = false, film = '';
 // The open photo as saving knows it: opened whole (only an edit of a photo developed is ever written: the document's
@@ -113,16 +117,17 @@ export async function open(id, quick = false, again = false) {
   for (;;) { while (drawing) await sleep(8); if (turn !== asked || here()) { if (turn === asked) { opening.id = ''; changed(); } return; } if (!(await tileDue())) break; }
   const fresh0 = !!r0?.fresh;
   took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.failed = was.lost = false;
-  E.opened(unread ? null : doc.current()?.edit || null); closeGraph(); void rasters().then((m) => m?.forget?.()); made = lit = ''; holding = false;
+  E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forget?.()); made = lit = ''; holding = false;
   cur = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
-  ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
+  ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
   const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
   if (unread) { fail(unread); return; }
+  if (!quick && GP.pipelineFor(id, p.kind || 'raf') === 'graph' && (await viaGraph(me, p, began, fresh0, opened1) || cur !== me)) return;   // (failed: the classic way, below)
   // Opened before, with its better copy kept (copy-kept.js): developed from that at once; the RAF is read and decoded
   // meanwhile only for the sensor's own pixels (100 % and export wait on those, not the photo on screen).
   const keptR = !plain && !stack && !quick ? await loadKept(id) : null, preview = /** @type {Record<string, any>} */ (keptR?.preview || {});
   if (cur !== me) return;
-  const shot = (/** @type {any} */ d) => { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; };
+  const shot = (/** @type {any} */ d) => shotFrom(me, d);
   if (keptR) { shot(preview); changed(); }
   let sensor = (/** @type {Uint16Array | ImageBitmap} */ m) => {}, lose = (/** @type {Error} */ e) => {}, copied = false;
   const mosaic = /** @type {Promise<Uint16Array | ImageBitmap>} */ (new Promise((res, rej) => { sensor = res; lose = rej; }));
@@ -171,6 +176,62 @@ export async function open(id, quick = false, again = false) {
   } catch (err) { fail(String(/** @type {any} */ (err)?.message || err)); }
 }
 
+/** The shot's brightness and film from what the camera's JPEG said (its DR push). @param {NonNullable<typeof cur>} me @param {any} d */
+function shotFrom(me, d) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; }
+/** Opens the photo on the render graph (session/graph.js). True when it opened (or another photo was asked meanwhile);
+ * false when the graph failed: the photo is then on the classic pipeline, noted and said, and `open` goes on that way.
+ * @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: string) => void} done */
+async function viaGraph(me, p, began, fresh, done) {
+  let fromCopy = false;
+  const heard = (/** @type {any} */ said, /** @type {boolean} */ k) => { fromCopy = k; if (cur === me) { shotFrom(me, said.preview || {}); changed(); } };
+  try {
+    const ph = await GP.openGraph(me.id, () => store.raw(me.id), { pick: pickOf, heard, shotEv: () => me.shotEv });
+    const m = ph.meta, l = cur === me ? (await Promise.all([profilesFor(`${m.make} ${m.model}`), kept.ready]))[0] : [];
+    if (cur !== me) { ph.close(); return true; }
+    G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy;
+    whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
+    look(/** @type {any} */ (E.edit()));
+    E.begin({ fresh, kind: p.kind || 'raf', iso: m.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
+    done('done'); ready = true; was.live.add(me); place(); say('');
+    if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
+    if (E.edited() && store.photos().find((x) => x.id === me.id)?.view !== markOf(E.markEdit())) tileSoon();
+    took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: 'raf', quick: false, graph: 1, ...(fromCopy ? { fromCopy: 1 } : {}), px: whole0[0] * whole0[1] });
+    if (fresh && prefOn('photos.new_auto', false)) auto();
+    return true;
+  } catch (err) {
+    if (cur !== me || /** @type {any} */ (err)?.name === 'AbortError') return true;
+    console.warn('the graph did not open the photo: the classic way', err);
+    GP.fellBack(me.id, GP.codeOf(err)); G = null; eng = null; changed();
+    return false;
+  }
+}
+/** The graph could not draw the open photo (ui/viewer/graph-draw.js: a node's error, the device lost for good, nothing shown
+ * in time): the photo goes to the classic pipeline and opens again that way, its picture up meanwhile. @param {string} code */
+export function graphFailed(code) {
+  const me = cur; if (!me || !G) return;
+  console.warn(`the graph could not draw the photo (${code}): the classic way`);
+  GP.fellBack(me.id, code); G = null; eng = null; ready = false; GP.close(); place(); changed();
+  void open(me.id, false, true);
+}
+/** A complete picture of the open photo came from the graph (the run of failures is over). */
+export const graphShown = () => GP.drewOk();
+/** The pipeline drawing the open photo ('graph' | 'classic'): Settings', the session's, or this photo's after a fallback. */
+export const pipeline = () => (G ? 'graph' : cur && GP.fallbackWhy(cur.id) ? 'classic' : GP.asked());
+/** The stage badge's line when the open photo fell back ('' otherwise). */
+export const pipelineNote = () => { const w = cur ? GP.fallbackWhy(cur.id) : ''; return w ? `Standard pipeline: ${w}` : ''; };
+/** How long the graph viewport may show nothing before it counts as a failure (session/graph.js `WATCH`). */
+export const watchMs = () => (GP.flags.stall ? 1500 : watchKept ? GP.WATCH.kept : GP.WATCH.first);
+/** The camera profile, look table and .cube an edit names, as loaded here (graph/colour.js `Pick`). @param {any} e */
+function pickOf(e) { const l = list.find((x) => x.id === e?.look?.profile) || asShot(); return { .../** @type {any} */ (l || {}), cube: kept.get(e?.look?.lut?.id || '')?.cube || null }; }
+let shownFor = /** @type {any[]} */ ([]);
+/** The edit as the photo shows now (the graph draws this): uncropped on the Crop board, its camera's look while "as shot" is held. @param {any} [e] */
+export function shownEdit(e = E.edit()) {
+  if (!e || (!base && !holding)) return e;
+  if (shownFor[0] === e && shownFor[1] === base && shownFor[2] === holding) return shownFor[3];
+  const s = { ...e, ...(base ? { geometry: null } : {}), ...(holding ? { look: { ...e.look, profile: asShot()?.id || '', lut: null } } : {}) };
+  shownFor = [e, base, holding, s]; return s;
+}
+
 /** Said when the photo's full-size pixels cannot be had (export and 100 % wait on them: save.js `lost`). */
 export const LOST = 'The full-size photo could not be made, so 100 % and export are not there. Open the photo again.';
 /** Whether the open photo's full-size pixels will not come. */
@@ -195,6 +256,7 @@ function applyProfile(pick, bare, cube) {
 /** The engine given an edit's look and white, where they changed since it was last given them. @param {import('./doc/types.js').Edit} e */
 function look(e) {
   if (!eng || !cur || !e) return;
+  if (G) { const w = /** @type {any} */ (eng).shotWhite(); if (cur.shotK !== w.kelvin || cur.shotTint !== w.tint) { cur.shotK = w.kelvin; cur.shotTint = w.tint; E.project(); } return; }   // (the graph's colour is the edit's own: only the shot's white is the session's to know)
   const k = `${e.look.profile}|${e.look.lut?.id || ''}`;
   if (!holding && k !== made) { made = k; applyProfile(list.find((x) => x.id === e.look.profile) || asShot(), false, e.look.lut?.id || ''); }
   const w = e.wb.mode === 'shot' ? null : { kelvin: e.wb.temp, tint: e.wb.tint }, wk = JSON.stringify(w);
@@ -239,11 +301,12 @@ function paint(more, edit = E.edit()) {
 }
 /** The one place the picture is drawn from an edit: the classic engine here. `render.pipeline` = 'graph' switches this to
  * the render graph (`photo().viewport(canvas)` / `photo().render(req)`, docs/design/EDITOR-ARCHITECTURE.md §9.1). */
-export const drawWith = paint;
+export const drawWith = (/** @type {Parameters<typeof paint>[0]} */ more, /** @type {any} */ edit) => (G ? fittedOf(G, edit || shownEdit()) : paint(more, edit));
 export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit = (/** @type {boolean} */ yes) => { if (yes !== fitNow) { fitNow = yes; if (ready) draw(true, true); } };   // atFit: zoom.js, zoomed in or out: drawn once, so the 100 % view's layer shows before the first edit there   // zoom.js: the 100 % view covers the window, so an edit draws it alone and the fitted photo under it once edits rest (AUDIT.md P.1)
 /** @param {boolean} [fit] false: only the 100 % view is drawn again, the fitted photo left as it is @param {boolean} [all] the fitted photo too, covered or not */
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
+  if (G) { look(/** @type {any} */ (E.edit())); events.dispatchEvent(new Event('draw')); return; }   // the graph's viewport draws (ui/viewer/graph-draw.js hears this and the document)
   if (fit && drafting()) {   // a finger works a control: one frame when the display's next comes, of the values as they are then
     count.asked++; gen++; clearTimeout(still); still = 0;   // (what was made of the photo as it was is old from now: zoom.js hears it with the change)
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; void now(true, all, true); });
@@ -253,7 +316,7 @@ export async function draw(fit = true, all = false) {
 }
 /** Draws a frame now (or as soon as the one being drawn is done). @param {boolean} fit @param {boolean} all @param {boolean} draft */
 async function now(fit, all, draft) {
-  if (!eng || !cur) return;
+  if (!eng || !cur || G) return;
   if (drawing) { again = true; againWhole ||= !draft && fit; return; }
   drawing = true; if (fit) gen++;
   const e = eng, mine = claim(), t0 = performance.now(); clearTimeout(rest);
@@ -271,11 +334,12 @@ async function now(fit, all, draft) {
   if (again) { again = false; const whole = againWhole; againWhole = false; if (whole) void now(true, false, false); else draw(); } else if (behind) rest = window.setTimeout(function due() { if (!behind) return; if (drawing) rest = window.setTimeout(due, 100); else draw(true, true); }, 300);   // (busy then: tried again, never drawn the covered way)
 }
 /** Whether a frame is being drawn or waiting to be, a draft's whole frame included (check scripts wait on this, not on a clock). */
-export const busy = () => drawing || again || !!raf || (drafted && !!eng);
+export const busy = () => (G ? !!hooks.busy?.() : drawing || again || !!raf || (drafted && !!eng));
 /** Whether a frame is waiting on a job that has the engine to itself (zoom.js leaves a full-size view it is making). */
 export const wanted = () => again;
 /** Runs a job that needs the engine to itself, between the dial's frames. @param {() => Promise<void>} job */
 export async function alone(job) {
+  if (G) { await job(); return; }   // (the graph shares its device itself)
   while (drawing) await sleep(30);
   drawing = true;
   const mine = claim(); try { await job(); } finally { drawing = false; mine(); }
@@ -302,6 +366,7 @@ export const state = E.state;
  * pixels wide; '' if the photo closes first. @param {any} st an Edit or a State (null: the photo's own) @param {number} w @param {Parameters<typeof paint>[0]} [more] */
 export async function picture(st, w, more) {
   const me = cur; let im = /** @type {ImageData | null} */ (null), thumb = false;
+  if (G) { const ph = G, e = st ? E.asEdit(st) || E.edit() : E.edit(), [pw] = ph.size(e, 0), lv = [4, 3, 2, 1, 0].find((l) => !w || pw / [1, 3, 6, 12, 24][l] >= w) ?? 0, got = await fittedOf(ph, e, lv); return cur === me ? URL.createObjectURL(await small(got, w && got.width > w ? w : 0)) : ''; }
   await alone(async () => {
     if (cur !== me || !eng || !me) return;
     thumb = w > 0 && w <= 320 && eng.size()[0] > w;
@@ -321,27 +386,40 @@ function unseen(st, more) {
   try { return paint({ screen: false, ...more }, e); } finally { base = shown; if (e !== own) look(/** @type {any} */ (own)); }
 }
 /** Another edit drawn without touching the open one (compare, a look's tile): the fitted frame's pixels, or a full-size
- * region (`region: [X, Y, w, h]`, engine/full.js). Null when the photo closes first. @param {any} edit @param {{ fit?: boolean, region?: number[] }} [o] */
+ * region (`region: [X, Y, w, h]`, sensor pixels: on the graph its L0 picture pixels) as `{ im, X, Y, w, h }`, its pixels and
+ * where they lie (engine/full.js `region`, or the graph's request). Null when the photo closes first. @param {any} edit @param {{ fit?: boolean, region?: number[] }} [o] */
 export async function render(edit, o = {}) {
-  const me = cur; let im = /** @type {ImageData | null} */ (null);
+  const me = cur; let im = /** @type {ImageData | null} */ (null), reg = /** @type {{ im: ImageData, X: number, Y: number, w: number, h: number } | null} */ (null);
+  if (G) {
+    const ph = G, e = edit ? E.asEdit(edit) || edit : shownEdit();
+    if (!o.region) { const f = await fittedOf(ph, e); return cur === me ? f : null; }
+    const [X, Y, w, h] = o.region, r = await ph.render({ edit: e, region: { x: X, y: Y, w, h }, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner: 'session' });
+    return cur === me ? { im: imageOf(r), X: r.rect.x, Y: r.rect.y, w: r.rect.w, h: r.rect.h } : null;
+  }
   await alone(async () => {
     if (cur !== me || !eng || !me) return;
-    if (o.region && big) { await unseen(edit, { fit: false, views: false }); const [X, Y, w, h] = o.region, v = await big.view(w, h, null, false); try { im = await v.region(X, Y, w, h); } finally { v.dispose(); } await paint({ fit: false, views: false }); }
+    if (o.region && big) {   // the edit's frame settings (its look too), then that rectangle by the full-size path: its pixels and where they lie
+      await unseen(edit, { fit: false, views: false }); const [X, Y, w, h] = o.region, v = await big.view(w, h, null, false);
+      try { const r = await v.region(X, Y, w, h); if (r) { reg = { im: await v.read(), X: r.X, Y: r.Y, w: r.cw, h: r.ch }; v.rest(); } } finally { v.dispose(); } await paint({ fit: false, views: false });
+    }
     else { await unseen(edit, { fit: true }); im = await eng.snapshot(); }
   });
-  return im;
+  return o.region ? reg : im;
 }
-/** The open photo on the render graph (the viewer's graph drawer draws through it); null until made (asking starts it). */
-export const photo = () => (cur && ready ? graphPhoto(cur.id, cur.plain ? 'jpeg' : store.photos().find((x) => x.id === cur?.id)?.kind || 'raf', () => store.raw(/** @type {any} */ (cur).id), () => changed()) : null);
+/** The open photo on the render graph (the viewer's graph drawer draws through it); null until opened. With the classic
+ * pipeline chosen, one made when asked (asking starts it) for renders off screen. */
+export const photo = () => (G ? (ready ? G : null) : cur && ready ? GP.graphPhoto(cur.id, cur.plain ? 'jpeg' : store.photos().find((x) => x.id === cur?.id)?.kind || 'raf', () => store.raw(/** @type {any} */ (cur).id), () => changed(), { pick: pickOf, shotEv: () => cur?.shotEv ?? 0 }) : null);   // (classic: made when asked, never drawn on screen: the harness's and the self-test's)
 /** The fitted photo's pixels as it is now (for clipping overlay); null if the photo closes first. */
 export async function pixels() {
   const me = cur; let im = /** @type {ImageData | null} */ (null);
+  if (G) { const f = await fittedOf(G, shownEdit()); return cur === me ? f : null; }
   await alone(async () => { if (cur === me && eng && me) { await unseen(null); im = await eng.snapshot(); } });
   return im;
 }
 /** 3 KB GPU compute histogram of the photo as it is now (replaces 17.7 MB readback in scope.js). */
 export async function histogram() {
   const me = cur; let h = /** @type {Awaited<ReturnType<NonNullable<typeof eng>['histogram']>> | null} */ (null);
+  if (G) return /** @type {any} */ (eng).histogram();
   await alone(async () => { if (cur === me && eng && me) { if (behind) await unseen(null); h = await eng.histogram(); } });
   return h;
 }
@@ -355,7 +433,7 @@ export const curve = () => cur?.curve || null;
 /** Sets one channel's points (RGB, R, G or B); none, with no channel, straightens them all. */
 export const setCurve = E.setCurve;
 /** How far the picture's lines lean, in degrees clockwise (engine/level.js), read from it as cropped and turned but not straightened. */
-export async function level() { const me = cur, own = /** @type {any} */ (E.edit()), st = own && { ...own, geometry: { ...own.geometry, angle: 0 } }; let im = /** @type {ImageData | null} */ (null); await alone(async () => { if (cur === me && eng && me) { await unseen(st); im = await eng.snapshot(); } }); return im ? tilt(im) : 0; }   // read with no straightening, so pressing Auto again gives the same angle (AUDIT.md 4.1)
+export async function level() { const me = cur, own = /** @type {any} */ (E.edit()), st = own && { ...own, geometry: { ...own.geometry, angle: 0 } }; let im = /** @type {ImageData | null} */ (null); if (G && st) im = await fittedOf(G, st); else await alone(async () => { if (cur === me && eng && me) { await unseen(st); im = await eng.snapshot(); } }); return im && cur === me ? tilt(im) : 0; }   // read with no straightening, so pressing Auto again gives the same angle (AUDIT.md 4.1)
 /** Moves whenever the fitted photo is drawn anew or another photo opens: what was made from it is then old. */
 export const stamp = () => gen;
 
@@ -363,12 +441,12 @@ export const stamp = () => gen;
 export const whole = () => big;
 /** Brings the engine's colour table and tone mask back to the photo as it is on screen: a look's tile or the
  * 100 % view's map may have drawn it another way since. For work that draws without a frame of its own (export). */
-export const settle = (/** @type {{ wide?: boolean }} */ more = {}) => paint({ fit: false, views: false, ...more });   // wide: for a Display P3 file's pieces (save.js): never left so for the screen; views: no full-size view drawn by it (one shown would be put away by the zoom, and the next made unpaced)
+export const settle = (/** @type {{ wide?: boolean }} */ more = {}) => (G ? Promise.resolve(0) : paint({ fit: false, views: false, ...more }));   // wide: for a Display P3 file's pieces (save.js): never left so for the screen; views: no full-size view drawn by it (one shown would be put away by the zoom, and the next made unpaced)
 export { jpegBand } from './decoder.js';
 /** The upright photo's size in sensor pixels. */
 export const shape = () => (ready && eng ? eng.size().map((v) => v * 3) : img.naturalWidth ? [img.naturalWidth, img.naturalHeight] : [7725, 5151]);
 /** Draws the 100 % view where it now looks. */
-export async function frame() { while (drawing) await sleep(8); await draw(false); }
+export async function frame() { if (G) return; while (drawing) await sleep(8); await draw(false); }
 /** (Saving is the document's since the switch-over: every op is written on idle by doc/open.js. Kept for callers.) */
 export function save() {}
 /** An edit the phone would not keep (its storage full, most often): said on the photo, since nothing else would show it. */
@@ -395,14 +473,14 @@ async function tileDue() {
 async function keepTile(/** @type {typeof cur} */ me) {
   if (!me || cur !== me || !ready || !eng || !was.live.has(me) || !E.live()) return;   // (its engine gone or not yet made, a tile would read as "back as imported")
   let blob = /** @type {Blob | null} */ (null), im = /** @type {ImageData | null} */ (null), at = '';
-  if (E.edited()) await alone(async () => { if (cur === me && eng) { at = markOf(E.markEdit()); await unseen(null); im = await eng.snapshot(); } });   // the mark read before its frame is drawn: a change in between leaves a mark that matches no saved edit
+  if (E.edited()) await alone(async () => { if (cur === me && eng) { at = markOf(E.markEdit()); if (G) im = await fittedOf(G, E.edit()); else { await unseen(null); im = await eng.snapshot(); } } });   // the mark read before its frame is drawn: a change in between leaves a mark that matches no saved edit
   const got = /** @type {ImageData | null} */ (im); if (got) { keepView(me.id, at, got); blob = await small(got, 480); }
   if (cur === me) { await store.saveTile(me.id, blob); changed(); }
 }
 /** Closes the open photo (it was deleted). */
 const rasters = () => import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);   // (AI masks: the pixels of a mask loaded draw the photo again; the photo's own let go when it closes)
 void rasters().then((m) => m?.onLoaded?.(() => void draw()));
-export function shut() { void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; closeGraph(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
+export function shut() { void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history and versions: the document's own (session/edit.js). */
@@ -430,4 +508,4 @@ export function worn(st) { const now = state(), v = { ...st.values }; for (const
 /** Puts a saved look on. @param {import('./doc/legacy.js').State} st @param {string} name */
 export const wear = (st, name) => E.lay(worn(st), `Look · ${name}`);
 /** Press and hold: the photo as shot, without the chosen look. @param {boolean} on */
-export function hold(on) { if (!eng || !cur) return; holding = on; made = ''; if (on) applyProfile(asShot(), true, ''); void now(true, false, false); }   // (whole at once: a still view to look at, finger down or not)
+export function hold(on) { if (!eng || !cur) return; holding = on; made = ''; if (G) { events.dispatchEvent(new Event('draw')); return; } if (on) applyProfile(asShot(), true, ''); void now(true, false, false); }   // (whole at once: a still view to look at, finger down or not)
