@@ -23,7 +23,7 @@ async function tools(o = {}) {
   const ed = await openEditor(browser, base, { query: '?tools=2&readback', viewport: o.viewport, context: o.context });
   const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id);
-  await ed.page.waitForSelector('.t2-ed .t2-sl');
+  await ed.page.waitForSelector('.t2-ed .t2-sheet-body .t2-sl', { state: 'attached' });
   await ed.page.waitForTimeout(300);
   return ed;
 }

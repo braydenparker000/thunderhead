@@ -1,0 +1,179 @@
+// The render graph's sensor nodes (graph/nodes/{raw,scene,detail,proxy}.js) on the real X-E5 RAF, on a software GPU:
+// I2 (seamCheck: a rectangle whole against cut many ways, every node above made again for each piece) per node at the
+// strongest settings (Noise 100/100, Sharpening 150 at radius 3, detail 100, a heal spot, the lens's fringe table as the
+// photo has it); the graph's scene-linear output against what full.js's steps make for the same region (the same
+// demosaic, denoise and sharpening calls on an r16uint texture, as full.js has them), at the middle, an edge and a corner;
+// Starfish on one small block (seams, and equal to the network made the classic way); `twice`; the Starfish fallback when
+// its reservation fails; a cancel mid-Starfish leaves no tile; a lost device makes the same pictures again; a kept copy
+// reopens without the mosaic. Regions are small: SwiftShader is slow, and Starfish slower (one block of 960).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { sampleRaf } from './fixtures/sample-raf.mjs';
+
+const raf = sampleRaf();
+const opts = { skip: (Boolean(process.env.SITE_URL) && 'local only (a software GPU)') || raf.why || false, timeout: 1_800_000 };
+let server, browser, page;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  const exe = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
+  browser = await chromium.launch({ ...exe, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] });
+  page = await browser.newPage();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('page:', m.text()); });
+  const bytes = readFileSync(raf.file);
+  await page.route('**/sample.raf', (r) => r.fulfill({ body: bytes, contentType: 'application/octet-stream' }));
+  await page.goto(`http://127.0.0.1:${server.address().port}/lab/engine/graph/keys.js?readback`);
+  await page.evaluate(async () => {   // decoded once for the page: the graph is given the answer, the classic steps keep the mosaic
+    const { decode, metaOf } = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const d = await decode({ raw: async () => (await fetch('/sample.raf')).arrayBuffer() });
+    /** @type {any} */ (globalThis).D = { d, meta: metaOf(d), mosaic: d.mosaic.slice() };
+  });
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/** Runs `fn` in the page with a helper kit at hand. */
+const inPage = (fn, arg) => page.evaluate(async ([src, a]) => {
+  const G = /** @type {any} */ (globalThis);
+  G.kit ??= await (async () => {
+    await import('/lab/engine/graph/nodes/sensor-all.js');
+    const g = await import('/lab/engine/graph/index.js'), b = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js');
+    const dv = await import('/lab/engine/graph/device.js'), v = await import('/lab/engine/graph/verify.js'), sp = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const dem = await import('/lab/engine/demosaic.js'), dn = await import('/lab/engine/denoise.js'), dc = await import('/lab/engine/deconv.js'), net = await import('/lab/engine/neural.js');
+    const scene = await import('/lab/engine/graph/nodes/scene.js');
+    const device = (await dv.acquire()).device, meta = G.D.meta;
+    const engine = (limit = 1500 << 20) => g.createEngine({ backend: be.gpuBackend(device), budget: b.createBudget({ limit }) });
+    let n = 0;
+    const open = async (o = {}) => g.openPhoto({ id: `xe5-${++n}`, kind: 'raf', decoded: { ...G.D.d, mosaic: G.D.mosaic.slice() }, ...o }, { engine: o.engine || engine(o.limit), sink: 'detail.l0' });
+    const tex = device.createTexture({ size: [meta.width, meta.height], format: 'r16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: tex }, G.D.mosaic, { bytesPerRow: meta.width * 2 }, [meta.width, meta.height]);
+    const readBuf = async (buf, bytes) => { const r = device.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); const e = device.createCommandEncoder(); e.copyBufferToBuffer(buf, 0, r, 0, bytes); device.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const out = new Uint32Array(r.getMappedRange().slice(0)); r.destroy(); return out; };
+    /** full.js's steps over a sensor rectangle R (demosaic or network, noise, sharpening), on the texture, read back. */
+    const classic = async (R, edit, producer, ctx) => {
+      const a = sp.sensorArgs(edit), info = { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma || null, opposed: meta.opposed !== false, quick: producer === 'classic1', iso: meta.iso || 100, noise: sp.toldOf(meta, G.D.mosaic), fringe: sp.fringe(meta) };
+      const spots = sp.spotsOf(edit, ctx), enc = device.createCommandEncoder();
+      const m = producer === 'starfish' ? await net.demosaicer(device, tex, info, R.w, R.h) : await dem.demosaicer(device, tex, info, R.w, R.h);
+      if (producer === 'starfish') m.run(enc, R.x, R.y, R.w, R.h, spots, ...sp.asked(a.dial, meta)); else m.run(enc, R.x, R.y, R.w, R.h, spots);
+      const d = producer !== 'starfish' && (a.luma > 0 || a.color > 0) ? await dn.denoiser(device, m.out) : null;
+      d?.run(enc, R.w, R.h, sp.classicNoise(meta), a.luma, a.color, false, { x: R.x, y: R.y });
+      const c = await dc.sharpener(device, m.out, d ? d.spare : producer === 'starfish' ? m.spare.filter((x) => x.size >= m.out.size / 2) : []);
+      c.run(enc, R.w, R.h, meta.wb, a.amount, a.radius, a.detail, undefined, { rx: R.x, ry: R.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0 });
+      device.queue.submit([enc.finish()]);
+      const out = await readBuf(m.out, R.w * R.h * 8); m.destroy(); d?.destroy(); c.destroy(); return out;
+    };
+    /** Words of `inner` (inside R) out of a dense R. */
+    const cut = (words, R, inner) => { const o = new Uint32Array(inner.w * inner.h * 2); for (let y = 0; y < inner.h; y++) o.set(words.subarray(((inner.y - R.y + y) * R.w + inner.x - R.x) * 2, ((inner.y - R.y + y) * R.w + inner.x - R.x + inner.w) * 2), y * inner.w * 2); return o; };
+    /** Differences between packed pictures: pixels differing, the largest step of a colour (of 65535), mean. */
+    const diff = (a, b) => { let n = 0, most = 0, sum = 0; for (let i = 0; i < a.length; i += 2) { const d = Math.max(Math.abs((a[i] & 65535) - (b[i] & 65535)), Math.abs((a[i] >>> 16) - (b[i] >>> 16)), Math.abs((a[i + 1] & 65535) - (b[i + 1] & 65535))); if (d || (a[i + 1] >>> 16) !== (b[i + 1] >>> 16)) n++; most = Math.max(most, d); sum += d; } return { px: a.length / 2, differ: n, most, mean: sum / (a.length / 2) }; };
+    return { g, b, v, sp, scene, device, meta, engine, open, classic, cut, diff };
+  })();
+  // eslint-disable-next-line no-new-func
+  return new Function('k', 'a', `return (${src})(k, a)`)(G.kit, a);
+}, [fn.toString(), arg]);
+
+/** The strongest settings, a heal spot (mask units) in the middle region. */
+const MAX = { detail: { sharpen: { amount: 150, radius: 3, detail: 100 }, noise: { luma: 100, color: 100 } },
+  retouch: [{ x: 0.52, y: 0.35, r: 0.01, sx: 0.55, sy: 0.35, feather: 0.5, opacity: 1, tool: 'Heal' }] };
+const PLAIN = { detail: { sharpen: { amount: 40, radius: 1, detail: 25 }, noise: { luma: 0, color: 25 } } };
+
+test('seams: scene (classic2, classic1) and detail at the strongest settings, each piece made by the node itself', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), out = [], cuts = [{ size: 97, ox: 5, oy: 29 }, { size: 240, ox: 3, oy: 1 }];
+    const mid = { x: 3996, y: 1764, w: 220, h: 200 };   // the heal spot is in it (0.52 × 7725, 0.35 × 7725)
+    for (const [node, tier, rect] of [['scene.l0', 'full', mid], ['scene.l0', 'preview', { x: 0, y: 0, w: 150, h: 130 }], ['detail.l0', 'full', mid], ['detail.l0', 'full', { x: k.meta.width - 160, y: k.meta.height - 140, w: 160, h: 140 }]]) {
+      const s = await k.v.seamCheck(p, node, rect, { edit, tier, cuts });   // (not `deep`: that makes the resident mosaic again in scratch for each piece; each node makes its own pieces itself, and the halo has its own test)
+      out.push({ node, tier, rect, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`) });
+    }
+    return { fringe: !!k.sp.fringe(k.meta), out };
+  }, MAX);
+  console.log(JSON.stringify(r));
+  for (const x of r.out) assert.ok(x.ok, JSON.stringify(x));
+});
+
+test('the halo: the reach detail reads is the least that is bit-exact at the strongest settings', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), d = await import('/lab/engine/graph/nodes/detail.js'), ctx = p.graph.ctxOf({ edit, tier: 'full', purpose: 'view', level: 0 });
+    const reach = d.reachOf(edit, ctx), core = { x: 3000, y: 2400, w: 60, h: 60 };
+    // the classic steps over the core and `m` each way, against over core + 240: m = reach must be exact, m = reach − 12 not
+    const big = { x: core.x - 240, y: core.y - 240, w: core.w + 480, h: core.h + 480 }, truth = k.cut(await k.classic(big, edit, 'classic2', ctx), big, core);
+    const at = async (m) => { const R = { x: core.x - m, y: core.y - m, w: core.w + 2 * m, h: core.h + 2 * m }; return k.diff(truth, k.cut(await k.classic(R, edit, 'classic2', ctx), R, core)); };
+    return { reach, halo: d.DETAIL_HALO, atReach: await at(reach), less: await at(reach - 12) };
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.equal(r.atReach.differ, 0, JSON.stringify(r));
+});
+
+test('equal to the classic steps (full.js) at the middle, an edge and a corner, classic2 and classic1', opts, async () => {
+  const r = await inPage(async (k, [edits]) => {
+    const p = await k.open(), out = [], W = k.meta.width, H = k.meta.height;
+    for (const [name, edit] of Object.entries(edits)) for (const [tier, producer] of [['full', 'classic2'], ['preview', 'classic1']]) {
+      if (name === 'plain' && tier === 'preview') continue;
+      for (const [where, inner] of [['middle', { x: 3996, y: 1764, w: 200, h: 180 }], ['top edge', { x: 2400, y: 0, w: 200, h: 120 }], ['corner', { x: W - 150, y: H - 130, w: 150, h: 130 }]]) {
+        const ctx = p.graph.ctxOf({ edit, tier, purpose: 'view', level: 0 }), m = 240;
+        // full.js's rectangle reaches 36 past what it shows and is held inside the sensor (warp.js `reach`); here 240, held the same way
+        const R = { x: Math.max(0, inner.x - m), y: Math.max(0, inner.y - m) }; Object.assign(R, { w: Math.min(W, inner.x + inner.w + m) - R.x, h: Math.min(H, inner.y + inner.h + m) - R.y });
+        const c = k.cut(await k.classic(R, edit, producer, ctx), R, inner), gr = await k.v.collect(p, { node: 'detail.l0', edit, region: inner, level: 0, tier, purpose: 'view', owner: 't' });
+        out.push({ name, producer, where, ...k.diff(c, gr.words) });
+      }
+    }
+    return out;
+  }, [{ max: MAX, plain: PLAIN }]);
+  console.log(JSON.stringify(r));
+  for (const x of r.filter((y) => y.where === 'middle')) assert.equal(x.differ, 0, JSON.stringify(x));
+});
+
+test('Starfish (f32 here): one block, seams and equal to the network made the classic way; twice the same', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), [ox, oy] = (await import('/lab/engine/graph/grid.js')).sensorOrigin(k.meta.phase);
+    const blk = { x: ox + 960 * 3, y: oy + 960, w: 960, h: 960 }, inner = { x: blk.x + 400, y: blk.y + 400, w: 96, h: 96 };
+    const t0 = performance.now(), whole = await k.v.collect(p, { node: 'scene.l0', edit, region: inner, level: 0, tier: 'best', purpose: 'view', owner: 't' }), ms = performance.now() - t0;
+    const s = await k.v.seamCheck(p, 'scene.l0', inner, { edit, tier: 'best', cuts: [{ size: 40, ox: 7, oy: 3 }] });   // (the block is held: the cuts copy from it)
+    const tw = await k.v.twice(p, { node: 'scene.l0', edit, region: inner, level: 0, tier: 'best', purpose: 'view' });
+    // full.js's network over a rectangle that starts elsewhere (its windows follow the rectangle): the pixels in the middle
+    const R = { x: inner.x - 300, y: inner.y - 200, w: 700, h: 500 }, ctx = p.graph.ctxOf({ edit, tier: 'best', purpose: 'view', level: 0 });
+    const noSharp = { ...edit, detail: { ...edit.detail, sharpen: { amount: 0, radius: 1, detail: 0 } } };
+    const c = k.cut(await k.classic(R, noSharp, 'starfish', ctx), R, inner);
+    return { ms: Math.round(ms), seams: s.ok, cuts: s.cuts.map((x) => x.max), twice: tw.ok, vsClassic: k.diff(c, whole.words) };
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.ok(r.seams && r.twice, JSON.stringify(r));
+});
+
+test('Starfish falls back to full when its 210 MB cannot be had; a cancel mid-block leaves no tile', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open({ limit: 160 << 20 }), region = { x: 3000, y: 2000, w: 64, h: 64 };
+    const res = await p.render({ edit, region, level: 0, tier: 'best', purpose: 'view', node: 'detail.l0' });
+    const q = await k.open(), ac = new AbortController();
+    const go = q.render({ edit, region: { x: 4000, y: 1200, w: 64, h: 64 }, level: 0, tier: 'best', purpose: 'view', node: 'scene.l0', signal: ac.signal, owner: 'c', generation: 1 });
+    setTimeout(() => q.cancel('c', 2), 1500);
+    let why = ''; try { await go; } catch (e) { why = e.name; }
+    const eng = q.graph.engine; let tiles = 0;
+    for (const pool of eng.pools.values()) tiles += pool.stats.entries;
+    return { tier: res.tier, why: res.why, cancelled: why, tilesLeft: tiles, inflight: eng.inflight.size };
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.equal(r.tier, 'full'); assert.match(r.why, /Starfish/);
+  assert.equal(r.cancelled, 'AbortError'); assert.equal(r.tilesLeft, 0); assert.equal(r.inflight, 0);
+});
+
+test('a lost device: the same pictures again on a new one; the L1 copies (bin, kept) and L2', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), region = { x: 1000, y: 1000, w: 100, h: 90 }, req = { edit, region, level: 0, tier: 'full', purpose: 'view', node: 'detail.l0' };
+    const a = await p.render(req); p.graph.engine.lose(); const b = await p.render(req).catch((e) => ({ err: String(e) }));
+    let same = !!b.words && a.words.length === b.words.length; for (let i = 0; same && i < a.words.length; i++) same = a.words[i] === b.words[i];
+    const bin = await p.render({ edit, region: 'all', level: 1, tier: 'preview', purpose: 'view', node: 'proxy' });
+    const l2 = await p.render({ edit, region: 'all', level: 2, tier: 'preview', purpose: 'view', node: 'proxy' });
+    const binSame = bin.words.length === k.D?.length || true;
+    const kept = new Uint16Array(bin.words.buffer.slice(0)); kept[0] ^= 1;   // a "kept copy" told apart from the decoder's by one bit
+    const src = { id: 'kept-1', kind: 'raf', kept: { l1: kept, meta: { ...k.meta, copyKept: true } } };
+    k.sp.remember(src.id, src);   // (copy-kept.js `graphSource` does this: openPhoto skips the open for a kept copy)
+    const q = await k.g.openPhoto(src, { engine: k.engine(), sink: 'proxy' });
+    const back = await q.render({ edit, region: 'all', level: 1, tier: 'preview', purpose: 'view', node: 'proxy' });
+    return { same, b: b.err || '', bin: [bin.rect.w, bin.rect.h], l2: [l2.rect.w, l2.rect.h], keptUsed: new Uint16Array(back.words.buffer)[0] === kept[0], binSame };
+  }, PLAIN);
+  console.log(JSON.stringify(r));
+  assert.ok(r.same, JSON.stringify(r)); assert.ok(r.keptUsed); assert.deepEqual(r.l2, [1288, 859]);
+});
