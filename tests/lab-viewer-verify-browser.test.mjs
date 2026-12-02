@@ -24,7 +24,7 @@ async function at100(broken) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: GOLD.dpr, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => { try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
+  await page.addInitScript(() => { /** @type {any} */ (globalThis).__ed = '/photos'; try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });   // (__ed: where scripts/truth/page.mjs's helpers import the editor from, as its `openRaf` sets it)
   const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: raf, headers: { 'content-type': 'application/octet-stream' } }));
   if (broken) await page.route('**/lab/engine/full.js', async (r) => { const res = await r.fetch(), src = await res.text(); assert.ok(src.includes(BUG), 'the line is where it shipped'); await r.fulfill({ response: res, body: src.replace(BUG, '') }); });
@@ -32,6 +32,8 @@ async function at100(broken) {
   await shellReady(page, 300_000);
   await page.evaluate(async () => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer(), store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
+    // on the classic pipeline on purpose: the bug it must catch is in the classic engine's full.js, and the 100 % view it waits for is the classic zoom's canvases (page.mjs `settled`)
+    const settings = await import('/photos/app/settings.js'); await settings.ready; await settings.set('render.pipeline', 'classic');
     await store.add([new File([b], 'DSCF0001.RAF', { lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
     (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
