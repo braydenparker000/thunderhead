@@ -27,14 +27,14 @@ export const NEAR = 6, REACH = 18;
 
 export const WGSL = /* wgsl */ `
 struct D { rect: vec4i,    // the rectangle the network made: x, y, width, height (sensor pixels)
-           std: vec4i,     // the rectangle the standard demosaic made round it
+           base: vec4i,    // the rectangle the standard demosaic made round it
            black: f32, scale: f32, lo: f32, clip: f32 };
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> hit: array<atomic<u32>>;
 @group(0) @binding(3) var<storage, read_write> rows: array<f32>;
 @group(0) @binding(4) var<storage, read_write> net: array<u32>;   // the network's pixels, two u32 each (neural.js place), mixed in place
-@group(0) @binding(5) var<storage, read> std: array<u32>;         // the standard demosaic's, the same form
+@group(0) @binding(5) var<storage, read> base: array<u32>;        // the standard demosaic's, the same form
 const R = ${REACH};
 fn near(q: vec2i) -> f32 {   // off the frame: the edge's site (a function of the global site all the same)
   let n = vec2i(textureDimensions(mosaic)); let p = clamp(q, vec2i(0), n - 1);
@@ -61,8 +61,8 @@ fn blend(@builtin(global_invocation_id) id: vec3u) {
   for (var k = -R; k <= R; k++) { w = max(w, rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x] * fall(k)); }
   if (w <= 0.0) { return; }
   let n = (id.y * u32(d.rect.z) + id.x) * 2u;
-  let s = vec2i(d.rect.xy + vec2i(id.xy) - d.std.xy); let m = u32(s.y * d.std.z + s.x) * 2u;
-  let a0 = net[n]; let a1 = net[n + 1u]; let b0 = std[m]; let b1 = std[m + 1u];
+  let s = vec2i(d.rect.xy + vec2i(id.xy) - d.base.xy); let m = u32(s.y * d.base.z + s.x) * 2u;
+  let a0 = net[n]; let a1 = net[n + 1u]; let b0 = base[m]; let b1 = base[m + 1u];
   let a = vec3f(f32(a0 & 0xffffu), f32(a0 >> 16u), f32(a1 & 0xffffu));
   let b = vec3f(f32(b0 & 0xffffu), f32(b0 >> 16u), f32(b1 & 0xffffu));
   let u = vec3u(clamp(mix(a, b, w), vec3f(0.0), vec3f(65535.0)) + 0.5);
