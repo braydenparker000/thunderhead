@@ -47,6 +47,29 @@ export function outOfMemory() {
   globalThis.dispatchEvent?.(new Event('th-gpu-oom'));
 }
 
+/** Whether the GPU is getting on with something (2026-12-02, the graph's watchdog: graph-draw.js): `at` the last time a
+ * pipeline was made or submitted work finished, `compiling` the pipelines being made now (asynchronously), `working` the
+ * submissions not yet done. A phone's first open compiles every pipeline on first use, many seconds on a Mali, and a
+ * software GPU runs one pass for seconds: neither is a stall while either count is above zero or `at` keeps moving. */
+export const activity = { at: 0, compiling: 0, working: 0 };
+const busy = () => { activity.at = performance.now(); };
+/** The device's pipeline making and its queue's work, heard for `activity`. @param {GPUDevice} device */
+function heard(device) {
+  const d = /** @type {any} */ (device);
+  for (const k of ['createComputePipeline', 'createRenderPipeline', 'createShaderModule']) {
+    const f = d[k]?.bind(device); if (!f) continue;
+    d[k] = (/** @type {any} */ x) => { try { return f(x); } finally { busy(); } };
+  }
+  for (const k of ['createComputePipelineAsync', 'createRenderPipelineAsync']) {
+    const f = d[k]?.bind(device); if (!f) continue;
+    d[k] = (/** @type {any} */ x) => { activity.compiling++; busy(); const p = f(x); p.then(() => {}, () => {}).finally(() => { activity.compiling--; busy(); }); return p; };
+  }
+  const q = device.queue, submit = q?.submit?.bind(q);
+  if (submit && typeof q.onSubmittedWorkDone === 'function') {
+    q.submit = (/** @type {any} */ list) => { submit(list); activity.working++; busy(); q.onSubmittedWorkDone().then(() => {}, () => {}).finally(() => { activity.working--; busy(); }); };
+  }
+}
+
 /** Counts what `device` makes from now on, and hears it run out. A lost device's memory is gone with it (and only its). @param {GPUDevice} device */
 export function count(device) {
   let mine = 0;   // what this device holds (its late destroys after a loss count for nothing)
@@ -61,6 +84,7 @@ export function count(device) {
   };
   device.createBuffer = (d) => held(buffer(d), d.size);
   device.createTexture = (d) => held(texture(d), texBytes(d));
+  heard(device);
   device.addEventListener('uncapturederror', (e) => {
     if (/** @type {GPUUncapturedErrorEvent} */ (e).error instanceof GPUOutOfMemoryError) outOfMemory();
   });
