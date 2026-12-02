@@ -90,9 +90,16 @@ function rung() {
   setTimeout(() => {
     if (!root?.isConnected || !deps.shellOn()) return;
     const on = view().z > 1.02;
-    if (on && !zoomRung) zoomRung = deps.overlay('zoom', 'photo', (why) => { zoomRung = null; if (why !== 'fit' && view().z > 1.02) zoomTo('fit'); });
+    if (on && !zoomRung) zoomRung = deps.overlay('zoom', 'photo', (why) => { zoomRung = null; if (why === 'navigate') { setTimeout(navigated, 0); return; } if (why !== 'fit' && view().z > 1.02) zoomTo('fit'); });
     else if (!on && zoomRung) { const c = zoomRung; zoomRung = null; c(); }
   }, 380);
+}
+
+/** The zoom's rung went with its place (the router's `go`): into compare or back to editing, the editor still shows, so
+ * the zoom stays and is a rung of the new place (compare at 100 % is both sides at 100 %); anywhere else, fit. */
+function navigated() {
+  if (deps.route()?.screen === 'editor') { rung(); return; }
+  if (view().z > 1.02) zoomTo('fit');
 }
 
 /** What the viewer tells the other packages as the photo moves: `viewer:zoom`, at most once a display frame. */
