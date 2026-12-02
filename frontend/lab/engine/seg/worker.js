@@ -16,7 +16,7 @@ import { keepAt, maskSize, guide, guided, bytes, resample, classesOf } from './p
 import { BEST } from './best.js';
 import * as best from './bestrun.js';
 import { PEOPLE, PARTS, REFINE } from './nets.js';
-import { CACHE } from './files.js';
+import { CACHE, read } from './files.js';
 
 const cancelled = new Set();
 /** @type {Map<string, Promise<{ g: import('./ir.js').Graph, run: (x: Float32Array, tick: () => Promise<void>) => Promise<Float32Array>, way: string, dispose: () => void }>>} */
