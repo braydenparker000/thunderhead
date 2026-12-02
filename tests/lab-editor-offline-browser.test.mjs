@@ -50,7 +50,7 @@ test('opened once with a signal, the editor opens with none: its page, its engin
   server.signal(false);   // no signal, for the page and the worker alike
   await page.reload({ waitUntil: 'load' });
   await shellReady(page);
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await page.waitForSelector('.lib .lib-top');   // the Library shows
   // The engine's worker and both decoders are there too (a RAF opens with no signal).
   const got = await page.evaluate(async () => Promise.all(['/lab/engine/decode-worker.js', '/lab/engine/pkg/th_raw_bg.wasm', '/lab/engine/pkg-threads/th_raw_bg.wasm', '/lab/engine/gpu.js', '/lab/editor/app/session.js']
     .map(async (u) => { const r = await fetch(u); return r.ok ? (await r.arrayBuffer()).byteLength > 0 : false; })));
@@ -84,7 +84,7 @@ test('a later release fetches only what changed, and with no signal the release 
   server.signal(false);   // no signal, for the page and the worker alike
   await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
   await shellReady(page);
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await page.waitForSelector('.lib .lib-top');   // the Library shows
   assert.deepEqual(await labCaches(page), ['th-lab-1'], "release 2's cannot be fetched, so release 1's is what opened");
   // With a signal again it is kept as release 2's: nothing but its label changed, so nothing else is fetched, and release 1's goes.
   server.signal(true);
@@ -167,7 +167,6 @@ test('after a release the editor\'s pages take it when they are opened, say whic
   // release 3: the editor, opened, takes it at once (nothing is open yet that a reload would lose)
   server.release(3);
   await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForFunction(async () => document.querySelector('#stage header') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await page.waitForFunction(async () => document.querySelector('.lib .lib-top') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
   await context.close();
 });

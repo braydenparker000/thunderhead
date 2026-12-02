@@ -54,6 +54,7 @@ test('a frame that starts while the next photo opens is waited for before the ph
     for (let k = 1; k <= 3; k++) { const o = p.open(ids[k % 2]); p.draw(); await o; await calm(); }   // (before: each of these read a freed buffer)
     return 3;
   });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));   // the frames begun last have run
   assert.equal(rounds, 3);
   assert.deepEqual(errors, [], 'no frame read memory its photo had given up');
   await context.close();
