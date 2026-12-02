@@ -1,0 +1,70 @@
+// @ts-check
+// The best quality's networks (Settings › Storage lists each with its size, licence and what it enables; each is
+// downloaded alone, on request, and kept). Unlike the standard and high networks, which our own runner reads (ir.js),
+// these are transformers and larger CNNs run by ONNX Runtime Web (ortrun.js: its WebGPU execution provider, the
+// WebAssembly one where WebGPU is missing or fails), vendored like the networks: scripts/seg-model.mjs fetches each
+// file from its pinned upstream revision and checks its hash; the site serves them from lab/engine/seg/models/, never
+// precached. A network is several files (`assets`: a graph and its external weights); `bytes` and `sha256` are its
+// first file's. Every network here needs the runtime (RUNTIME), 28.9 MB more, downloaded with the first.
+//
+// What each is for, and what running it holds at most (`gpuBytes`, measured in headless Chromium's GPU process on a
+// 1024 picture; a phone's own driver can differ): a network is offered only where `deviceMemory` says it fits
+// (`minMemory`, GB; Chrome says 8 at most, so 8 means "8 GB or more").
+
+/** @typedef {{ file: string, bytes: number, sha256: string, url: string }} Asset
+ * @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string, what: string,
+ *   short: string, tier: 'best', gpuBytes: number, minMemory: number, ort: true, assets: Asset[], enables: string }} Best */
+
+const HF = 'https://huggingface.co';
+/** An asset. @param {string} file @param {number} bytes @param {string} sha256 @param {string} url */
+const A = (file, bytes, sha256, url) => ({ file, bytes, sha256, url });
+/** A network from its assets (its version: its first file's hash). @param {Omit<Best, 'version' | 'file' | 'bytes' | 'sha256' | 'tier' | 'ort'>} n @returns {Best} */
+const net = (n) => ({ ...n, version: n.assets[0].sha256.slice(0, 8), file: n.assets[0].file, bytes: n.assets.reduce((s, a) => s + a.bytes, 0), sha256: n.assets[0].sha256, tier: 'best', ort: true });
+
+/** ONNX Runtime Web 1.31.1 (Microsoft, MIT), its WebGPU build: the module, and the WebAssembly runtime it loads. */
+export const RUNTIME = /** @type {Asset[]} */ ([
+  A('ort/ort.webgpu.min.mjs', 70_742, '329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379', 'npm:onnxruntime-web@1.31.1/dist/ort.webgpu.min.mjs'),
+  A('ort/ort-wasm-simd-threaded.asyncify.mjs', 53_457, '59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302', 'npm:onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.mjs'),
+  A('ort/ort-wasm-simd-threaded.asyncify.wasm', 28_747_738, 'ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec', 'npm:onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.asyncify.wasm'),
+]);
+/** The npm tarball the runtime comes from, pinned (scripts/seg-model.mjs reads the three files out of it). */
+export const RUNTIME_TARBALL = { url: 'https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.31.1.tgz', bytes: 0, sha256: 'bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c' };
+
+/** Subject and Background: BiRefNet (Zheng et al. 2024, "Bilateral Reference for High-Resolution Dichotomous Image
+ * Segmentation"), general weights, Swin-L backbone, 1024 × 1024, half floats (onnx-community's export). */
+export const BIREFNET = net({
+  id: 'birefnet', size: 1024, licence: 'MIT', notice: '/lab/engine/licenses/birefnet.txt', what: 'BiRefNet (general), subject at 1024 px', short: 'BiRefNet',
+  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 0, minMemory: 8,
+  assets: [A('birefnet-fp16.onnx', 489_666_272, '3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09', `${HF}/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx`)],
+});
+/** Tap to select: SAM 2.1 (Meta, 2024), Hiera-Small, half floats (onnx-community's export): the image encoder once a
+ * photo (its answer kept beside the photo), the prompt decoder for each tap, point and box. */
+export const SAM = net({
+  id: 'sam2.1-small', size: 1024, licence: 'Apache-2.0', notice: '/lab/engine/licenses/sam2.txt', what: 'SAM 2.1 (Hiera-Small), tap to select', short: 'SAM 2.1',
+  enables: 'Object: tap anything to select it, tap again to add or take away', gpuBytes: 0, minMemory: 4,
+  assets: [
+    A('sam21s/vision_encoder_fp16.onnx', 422_501, 'f236074c31a7ba9d1e00362e8c29cb95bf9dcdd61e208048493902878d9dc4db', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder_fp16.onnx`),
+    A('sam21s/vision_encoder_fp16.onnx_data', 81_182_784, '557e013522bace72a6b8441f66747f1c4b2a237d1e3c86f84dba86b6d814ec1f', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder_fp16.onnx_data`),
+    A('sam21s/prompt_encoder_mask_decoder_fp16.onnx', 229_799, 'b36b0f515864220402b18054e37f236e7ef33486a7716fb45d0df17c64332392', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder_fp16.onnx`),
+    A('sam21s/prompt_encoder_mask_decoder_fp16.onnx_data', 10_454_016, '33fc89eb7fb87fd638c7232a5bb6f8a1743bd4eee1a4aadca88a141f5b35945f', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/prompt_encoder_mask_decoder_fp16.onnx_data`),
+  ],
+});
+/** Face parts: SegFormer-B5 fine-tuned on CelebAMask-HQ (jonathandinu/face-parsing), 512 × 512 face crops, 19 classes. */
+export const FACE = net({
+  id: 'face-parsing', size: 512, licence: 'NVIDIA Source Code Licence (non-commercial) + CelebAMask-HQ (non-commercial research)', notice: '/lab/engine/licenses/face-parsing.txt',
+  what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera), lips, teeth, face skin, per person', gpuBytes: 0, minMemory: 6,
+  assets: [A('face-parsing.onnx', 340_316_611, '6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3', `${HF}/jonathandinu/face-parsing/resolve/a99b26503a09c8cc0de4aad7057d39ac9224979e/onnx/model.onnx`)],
+});
+/** Finding people, however small (their boxes, so each is parsed at its own size): RF-DETR base (Roboflow, 2025), COCO. */
+export const DETECT = net({
+  id: 'rfdetr-base', size: 560, licence: 'Apache-2.0', notice: '/lab/engine/licenses/rfdetr.txt', what: 'RF-DETR (base), finds people', short: 'RF-DETR',
+  enables: 'People and their parts for small and distant figures (each found, then parsed alone)', gpuBytes: 0, minMemory: 4,
+  assets: [A('rfdetr-fp16.onnx', 55_235_811, '960b58271b5c3d2040d99885ebc78c7a07b0f4cd64dd5d169624caae9372476c', `${HF}/onnx-community/rfdetr_base-ONNX/resolve/7b18fa82ba7b1d6bc9446518cf2cc1d991097a3f/onnx/model_fp16.onnx`)],
+});
+/** Remove: LaMa (Suvorov et al. 2022, big-lama), 512 × 512, Carve's ONNX export (its Fourier convolutions as matrix products). */
+export const LAMA = net({
+  id: 'lama', size: 512, licence: 'Apache-2.0', notice: '/lab/engine/licenses/lama.txt', what: 'LaMa (big-lama), fills what is removed', short: 'LaMa',
+  enables: 'Remove: content-aware fill of a brushed or lassoed region', gpuBytes: 0, minMemory: 4,
+  assets: [A('lama.onnx', 208_044_816, '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6', `${HF}/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx`)],
+});
+export const BEST = [BIREFNET, SAM, FACE, DETECT, LAMA];
