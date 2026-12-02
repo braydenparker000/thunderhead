@@ -9,7 +9,7 @@ import { topbar } from '../shell/topbar.js';
 import { confirmSheet } from '../shell/sheet.js';
 import { registerScreen, go, back } from '../../app/router.js';
 import { reset, setting, changed, ready } from '../../app/settings.js';
-import { open, request } from '../../app/db.js';
+import { openDoc as open, request } from '../../app/db.js';   // (th-editor-doc)
 import { route as moveTo } from '../motion/motion.js';
 import { edgeDrag } from '../motion/edge.js';
 import { CATALOGUE, GROUPS } from './catalogue.js';

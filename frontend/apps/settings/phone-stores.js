@@ -121,7 +121,7 @@ export const STORES = [
   { id: 'photos-own', title: 'Old Photos app · Waiting and edits', detail: 'Uploads, edits and ratings the app before the editor left on this phone.', unit: ['record', 'records'], units: { idb: ['th-photos'], skip: PHOTOS_KEPT } },
   { id: 'guitar', title: 'Guitar · Saved tabs', detail: 'Copies of saved songs’ tabs, covers and sounds.', unit: ['entry', 'entries'], units: { caches: /^jarvis-guitar-v\d+$/ } },
   { id: 'chat', title: 'Chat and conversations', detail: 'Conversations, the Briefing and messages not sent yet.', unit: ['record', 'records'], units: { idb: ['th-data'] } },
-  { id: 'lab', title: 'Photo editor', detail: 'Edits, looks and the photos opened in it.', unit: ['item', 'items'], units: { idb: ['th-editor', 'th-looks', 'th-engine'], opfs: /^(?!study$)/ } },
+  { id: 'lab', title: 'Photo editor', detail: 'Edits, looks and the photos opened in it.', unit: ['item', 'items'], units: { idb: ['th-editor', 'th-editor-doc', 'th-looks', 'th-engine'], opfs: /^(?!study$)/ } },
   { id: 'signin', title: 'Sign-in', detail: 'This phone’s sign-in.', unit: ['record', 'records'], units: { idb: ['th-auth', 'th-setup', 'th-recover'] } },
   { id: 'reports', title: 'Problem reports', detail: 'Kept here until you send one.', unit: ['record', 'records'], units: { idb: ['th-report'] } },
   { id: 'code', title: 'The app’s own code', detail: 'Home, Music, Podcasts, Astra and the lab, to open without a signal.', unit: ['file', 'files'],

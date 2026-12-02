@@ -14,3 +14,5 @@ export const BASELINE_EV = 0.25;   // measured against the camera's JPEG (/lab/e
 export const STILL = /** @type {Record<string, number>} */ ({ Sharpening: 0, 'Color noise': 0 });
 /** Where Noise starts for a photo shot at an ISO: nothing up to 400, then 20 more for each doubling, to 40 from 1600 up. @param {number} iso */
 export const noiseStart = (iso) => Math.max(0, Math.min(40, Math.round(20 * Math.log2((iso || 100) / 400))));
+/** How long a finger held still on a control waits before the photo is drawn whole, finger still down (both pipelines). */
+export const STILL_MS = 350;

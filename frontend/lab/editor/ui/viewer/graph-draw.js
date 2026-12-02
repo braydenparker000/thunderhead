@@ -9,6 +9,10 @@
 // possible (?readback: the headless software GPU loses its device on a present; the CPU backend), the viewport's layer
 // read back into a 2D canvas laid in the zoom's own space (the same transform as its detail canvases, view-math.js
 // `placed`). The graph's photo is WP5's session's to hand over (`session.photo()`, §7.2), or a test's (deps.js `useGraph`).
+//
+// As classic draws them: the mask the Layers tab lays over the picture in red (`session.maskShown()`, the viewport's aids,
+// at every level); a finger held still on a control for `STILL_MS` (350 ms) after its draft is shown sees the ladder
+// climb, finger still down (the next change drafts again); "Making the better copy" says how far the copy is (proxy.js).
 import * as D from './deps.js';
 import * as M from './view-math.js';
 
@@ -39,10 +43,18 @@ function make(P, editNow, own) {
   let vp = /** @type {any} */ (null), box = /** @type {HTMLElement | null} */ (null), wrap = /** @type {HTMLElement | null} */ (null), cvs = /** @type {HTMLCanvasElement | null} */ (null);
   let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '', level: 0 };
   let seen = false, dog = 0;   // a complete layer shown since attached; the watchdog (§9.1's safety net: nothing shown in time is a failure)
+  let settled = false, stillT = 0, lastEdit = /** @type {any} */ (null);   // a finger held still: the ladder climbs with it down
   const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
   const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
   const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
   const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
+  const drafting = () => !!S?.drafting?.();
+  /** The aids the view carries: the mask shown in red (the session's, as classic's `showMaskNo`). */
+  const aids = () => { const i = own ? S?.maskShown?.() ?? -1 : -1; return i >= 0 ? { mask: { layer: i } } : null; };
+  /** A draft of `e` is up: held still that long with the finger down, the ladder climbs (session.js `STILL_MS`). @param {any} e */
+  const still = (e) => { clearTimeout(stillT); stillT = window.setTimeout(() => { stillT = 0; if (vp && view && drafting() && editNow() === e) { settled = true; d.moved(true); } }, S?.STILL_MS ?? 350); };
+  /** How far the better copy is (proxy.js tells the photo's meta), while it is what is being made. */
+  const copyAt = () => { const f = P.meta?.hqProgress; return typeof f === 'number' && f < 1 ? f : null; };
   /** The graph's view for where the zoom stands: device pixels a picture pixel, the middle in picture pixels, the window. */
   const graphView = () => {
     const v = /** @type {() => M.View} */ (view)(), k = D.Z.state().k, [pw, ph] = P.size(editNow(), 0), c = M.centre(v);
@@ -75,7 +87,7 @@ function make(P, editNow, own) {
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
-        onLayer: () => { seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); },
+        onLayer: (/** @type {any} */ l) => { seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
       });
       if (own) { S.hooks.busy = () => !!info.making; const ms = S.watchMs?.() || 25000; dog = window.setTimeout(() => { if (!seen) fail('stall'); }, ms); }
@@ -84,22 +96,27 @@ function make(P, editNow, own) {
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
-      D.onLift(() => vp?.draft(false));
+      if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
       d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
     },
     moved(resting) {
       if (!vp || !view) return;
       follow();
       if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
-      const drafting = !!(/** @type {any} */ (D.S)?.drafting?.());
-      vp.draft(drafting);
-      vp.moving(!resting && !drafting);
-      vp.show(editNow(), graphView(), tier);
+      const down = drafting(), e = editNow();
+      if (!down || e !== lastEdit) { settled = false; clearTimeout(stillT); stillT = 0; }   // (a change drafts again; its draft shown arms the wait)
+      lastEdit = e;
+      vp.draft(down && !settled);
+      vp.moving(!resting && !down);
+      vp.show(e, graphView(), tier, aids());
     },
-    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier); },
-    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why,
-      ...(info.making ? { label: info.making === 'full' && info.level > 0 && own && S?.copyComing?.() ? 'Making the better copy' : MAKING[info.making] } : {}) }),   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
+    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier, aids()); },
+    stage: () => {
+      const copy = info.making === 'full' && info.level > 0 && own && S?.copyComing?.(), at = copy ? copyAt() : null;
+      return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: at ?? info.progress, why: info.why,
+        ...(info.making ? { label: copy ? 'Making the better copy' : MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
+    },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st) {
       const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
@@ -130,6 +147,7 @@ function make(P, editNow, own) {
     pixels: () => d.altFit(null),
     release: () => {},
   };
+  D.onLift(() => { settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });   // (once a drawer: pace.js keeps what it is given)
   /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)
   /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
   const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };

@@ -16,7 +16,7 @@
  * type check; tests/lab-doc-schema.test.mjs checks the copies against the engine's values.)
  * @typedef {Record<string, any>} Filter   // stub: a Library filter (§4.6); WP9 fills */
 
-/** The stored document of one photo. IndexedDB 'th-editor' store 'docs', key = photo id. */
+/** The stored document of one photo. IndexedDB 'th-editor-doc' store 'docs', key = photo id. */
 /** @typedef {{
  *   schema: 1,
  *   photo: string,

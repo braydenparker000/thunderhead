@@ -1,5 +1,5 @@
 // @ts-check
-// The editor's settings (docs/design/EDITOR-ARCHITECTURE.md §5): kept in IndexedDB `th-editor` store `settings`
+// The editor's settings (docs/design/EDITOR-ARCHITECTURE.md §5): kept in IndexedDB `th-editor-doc` store `settings`
 // (key → value, app/db.js), read once at start into memory so `setting(key)` is synchronous, written on each change,
 // told as a `change` event. Only values that differ from the default are stored, so a default changed in a later
 // release reaches everyone who never touched it. Every value is checked against the catalogue
@@ -9,7 +9,7 @@
 // Until the packages that read these land, the old boards and the engine read the shell's `th.s.photos.*` (th/pref.js)
 // at the moment of use. So each key with a shell twin is mirrored there as it changes (`BRIDGE`), and a change made on
 // the shell's Settings › Photos page since the editor last mirrored is taken in at start: one truth, either side.
-import { open, request } from './db.js';
+import { openDoc as open, request } from './db.js';   // (th-editor-doc)
 import { CATALOGUE, defOf, normRecipe } from '../ui/settings/catalogue.js';
 
 /** The settings' own version: each step in `STEPS` takes the stored keys from one version to the next. */

@@ -3,7 +3,7 @@
 // in part (the owner unticks groups first), and at an amount (Capture One's style opacity: each number moved that share
 // of the way from the photo's own value to the style's). Applying one is one `replace` op and leaves its name in the
 // Edit's `styles` (provenance only). They replace "Mine" looks; `.xmp` presets (xmp-map.js) and the owner's own become
-// styles; Fuji recipes stay recipe-map.js's maths, laid through the same path. Kept in IndexedDB `th-editor` `styles`.
+// styles; Fuji recipes stay recipe-map.js's maths, laid through the same path. Kept in IndexedDB `th-editor-doc` `styles`.
 import { DEFAULT_GROUPS, group, held, known, lay, leaves, pick } from './groups.js';
 import { getAt, setAt } from './paths.js';
 import { emptyEdit } from './schema.js';

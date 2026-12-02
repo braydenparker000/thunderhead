@@ -1,10 +1,10 @@
 // @ts-check
 // Collections (EDITOR-ARCHITECTURE.md §2.5, §4.6): albums the owner fills by hand (`manual`, the photos' ids) and saved
-// filters (`smart`, a `rule` the index runs each time, so new photos join by themselves). Kept in th-editor's
+// filters (`smart`, a `rule` the index runs each time, so new photos join by themselves). Kept in th-editor-doc's
 // `collections` store, each write a transaction settled when it commits. A manual collection's `ids` is the one place
 // membership is kept (a photo's record does not carry it: two lists would drift), and the Library keeps a reverse map
 // in memory for "which collections is this photo in".
-import { open, request } from '../../app/db.js';
+import { openDoc as open, request } from '../../app/db.js';   // (th-editor-doc)
 
 /** @typedef {import('./model.js').Filter} Filter */
 /** @typedef {{ id: string, name: string, kind: 'manual' | 'smart', ids?: string[], rule?: Filter, created: number }} Collection */

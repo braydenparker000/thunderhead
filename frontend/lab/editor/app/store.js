@@ -22,7 +22,7 @@ import { open as openDb, request } from './db.js';
  *   meta?: { v: number, w: number, h: number, film: string, seq: number }, exported?: number, batch?: string, stack?: string, top?: boolean }} Filed */
 /** @typedef {Record<string, number | string>} Edit */
 
-const open = () => openDb();   // th-editor v2 (app/db.js: the one place IndexedDB is opened)
+const open = () => openDb();   // th-editor v1, as the release before kept it (app/db.js: the one place IndexedDB is opened)
 /** One request in a transaction of its own; it resolves once the transaction is committed, not when the request
  * succeeds: a write the phone will not keep (its storage full) aborts at the commit, after its request succeeded.
  * @param {'photos' | 'edits'} store @param {(s: IDBObjectStore) => IDBRequest} fn */

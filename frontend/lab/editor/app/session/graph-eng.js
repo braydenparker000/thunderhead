@@ -5,14 +5,14 @@
 // the graph photo (its meta, its editing copy, its colour for an edit and its own requests) by the same maths the classic
 // engine (engine/gpu.js) uses, with no classic engine made. `edit()` is the edit as shown (the Crop board's uncropped,
 // "as shot" held); `pick(edit)` the profile, look table and .cube it names (graph/colour.js `Pick`).
-import { through, toMask, fromMask, toneOf } from '../../../engine/local.js';
-import { toSensor } from '../../../engine/warp.js';
-import { neutralAt } from '../../../engine/white.js';
-import { autoTone } from '../../../engine/auto.js';
-import { autoWhite, samples } from '../../../engine/autowhite.js';
-import { findSource } from '../../../engine/heal.js';
-import { whiteOf } from '../../../engine/dcp.js';
-import { fitted, geoOf } from '../../../engine/graph/nodes/develop.js';
+import { through, toMask, fromMask, toneOf } from '/lab/engine/local.js';
+import { toSensor } from '/lab/engine/warp.js';
+import { neutralAt } from '/lab/engine/white.js';
+import { autoTone } from '/lab/engine/auto.js';
+import { autoWhite, samples } from '/lab/engine/autowhite.js';
+import { findSource } from '/lab/engine/heal.js';
+import { whiteOf } from '/lab/engine/dcp.js';
+import { fitted, geoOf } from '/lab/engine/graph/nodes/develop.js';
 
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 /** @param {Record<string, any>} meta */
