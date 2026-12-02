@@ -14,12 +14,18 @@
 export const PROCESSES = Object.freeze(/** @type {Record<number, Readonly<ProcessRow>>} */ ({
   1: Object.freeze({ label: 'Before 30 Nov 2026', localWb: 'stops-v1', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' }),
   2: Object.freeze({ label: '30 Nov 2026', localWb: 'camera-v2', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' }),
+  // §9.2: the hue-keeping highlight shoulder, grading's tint held by headroom, Highlights/Shadows' second scale and the
+  // vignette's Highlights fixed (d3: one flag in the frame's block, params.js `V3`); coarse colour noise by ISO (n2);
+  // Sharpening's Radius over its whole travel (rl2)
+  3: Object.freeze({ label: '2 Dec 2026', localWb: 'camera-v2', develop: 'd3', demosaic: 'm2', denoise: 'n2', sharpen: 'rl2', proxy: 'hq1', grain: 'g1' }),
 }));
 /** What a new edit is made with. */
-export const LATEST = 2;
+export const LATEST = 3;
+/** What an edit that names no process renders as: a legacy one, made before process 3 (§2.3 "Legacy records"). */
+export const LEGACY = 2;
 
 /** The process an edit names (a legacy edit without one renders as process 2: §2.3 "Legacy records"). @param {any} edit @returns {number} */
-export const processOf = (edit) => (Number.isInteger(edit?.process?.v) ? edit.process.v : LATEST);
+export const processOf = (edit) => (Number.isInteger(edit?.process?.v) ? edit.process.v : LEGACY);
 
 /** The variant id `stage` runs under `process`. A stage the manifest does not version (presentation, scheduling,
  * tests' own nodes) is 'v0' under every process. An unknown process is refused: rendering it the latest way would
