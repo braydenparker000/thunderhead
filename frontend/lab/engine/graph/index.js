@@ -91,8 +91,8 @@ export async function openPhoto(source, o = {}) {
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });
   if (!(meta.width > 0 && meta.height > 0)) throw new Error('openPhoto: the source said no size (meta.width, meta.height)');
   // the brightness the shot opens at (the editor's baseline and the camera's DR push: session.js `shotEv`), read once the decoder has said
-  const ev = typeof source.shotEv === 'function' ? source.shotEv() : source.shotEv;
-  if (meta.shotEv == null && typeof ev === 'number') meta.shotEv = ev;
+  const shotEv = typeof source.shotEv === 'function' ? source.shotEv() : source.shotEv;
+  if (meta.shotEv == null && typeof shotEv === 'number') meta.shotEv = shotEv;
   // the photo's colour for an edit (develop nodes): graph/colour.js's, unless the source gave its own
   if (typeof meta.colour !== 'function') {
     const copy = meta.copy?.proxy ? meta.copy : source.kept?.l1 ? { proxy: source.kept.l1, width: meta.copyWidth, height: meta.copyHeight } : null;
