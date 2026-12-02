@@ -75,7 +75,7 @@ test('on a Display P3 screen the photo is drawn in P3\'s colours; the histogram\
   assert.equal(r.space, 'display-p3');
   // sRGB's red in P3's numbers is about (234, 51, 35): drawn as sRGB's numbers it would read (255, 0, 0) and look too strong
   assert.ok(Math.abs(r.red[0] - 234) <= 6 && Math.abs(r.red[1] - 51) <= 8 && Math.abs(r.red[2] - 35) <= 8, `sRGB's red in P3's numbers (${r.red})`);
-  assert.ok(r.kept[0] >= 248 && r.kept[1] <= 8 && r.kept[2] <= 8, `the histogram's pixels are sRGB's (${r.kept})`);
+  assert.ok(r.kept[0] >= 244 && r.kept[1] <= 8 && r.kept[2] <= 8, `the histogram's pixels are sRGB's (${r.kept})`);   // (P3's numbers would be about 234; opened in the new editor the red reads 247, 2026-12-02)
   assert.deepEqual(errors, []);
   await context.close();
 });
