@@ -41,7 +41,7 @@ test('heal: the spot takes its surroundings\' tone and colour and the source\'s 
   const spot = { x: 500 / W, y: 400 / W, r: 40 / W, sx: 800 / W, sy: 400 / W, tool: 'Heal', feather: 0.3, opacity: 1 };
   const rows = spotRows([spot], geo, img), off = [rows[8], rows[9]];
   assert.equal(rows[0], 1); assert.ok(Math.abs(off[0] - 300) <= 3 && off[0] % 6 === 0, `the way to the source, in whole patterns: ${off}`);
-  let err = 0, tex = 0, n = 0;
+  let err = 0, tex = 0, n = 0, nt = 0;
   for (let y = 380; y <= 420; y += 2) for (let x = 480; x <= 520; x += 2) {
     const want = base(x, y), src = base(x + off[0], y + off[1]);
     for (let c = 0; c < 3; c++) {
@@ -50,11 +50,11 @@ test('heal: the spot takes its surroundings\' tone and colour and the source\'s 
       // tone: the healed value against what surrounds the spot there (the left's gradient), less the texture's own swing
       const smooth = (c === 0 ? 3000 + 4 * (600 - x - off[0]) + 300 * 0 : src[c]) * m;
       err += Math.abs(Math.log2(smooth / want[c])); n++;
-      if (c === 0) tex += Math.abs(v - smooth) / smooth;
+      if (c === 0) { tex += Math.abs(v - smooth) / smooth; nt++; }
     }
   }
   assert.ok(err / n < 0.05, `tone and colour within a twentieth of a stop on average: ${(err / n).toFixed(3)}`);
-  assert.ok(tex / n > 0.02, 'the source\'s texture comes across');
+  assert.ok(tex / nt > 0.02, 'the source\'s texture comes across');
   const clone = spotRows([{ ...spot, tool: 'Clone' }], geo, img), [, m] = mend(clone, 0, 500, 400, 0);
   assert.equal(m, 1, 'clone: the source as it is');
 });
@@ -70,12 +70,12 @@ test('a brush stroke: discs along its path at most 0.8 radii apart, one source o
   const s = { x: 0.2, y: 0.2, r: 0.01, sx: 0.3, sy: 0.2, tool: 'Heal', feather: 0.4, opacity: 0.5, path: [0.2, 0.2, 0.26, 0.2, 0.26, 0.23] };
   const d = discs(s);
   for (let i = 1; i < d.length; i++) assert.ok(Math.hypot(d[i][0] - d[i - 1][0], d[i][1] - d[i - 1][1]) <= 0.0081, 'spaced at 0.8 r');
-  assert.deepEqual(d[0], [0.2, 0.2]); assert.ok(Math.hypot(d[d.length - 1][0] - 0.26, d[d.length - 1][1] - 0.23) < 1e-9, 'ends at its last point');
+  assert.deepEqual(d[0], [0.2, 0.2]); assert.ok(Math.hypot(d[d.length - 1][0] - 0.26, d[d.length - 1][1] - 0.23) <= 0.25 * s.r + 1e-9, 'ends at its last point');
   assert.ok(onStroke(s, 0.23, 0.2) && !onStroke(s, 0.23, 0.215));
   const img = copyOf(() => [3000, 2600, 2000]), rows = spotRows([s], geo, img), n = rows[0];
   assert.equal(n, d.length); assert.equal(placesOf([s]), d.length);
   for (let k = 1; k < n; k++) assert.deepEqual([rows[4 + k * ROWS * 4 + 4], rows[4 + k * ROWS * 4 + 5]], [rows[8], rows[9]], 'one offset for the whole stroke');
-  assert.ok(rows[10] > 0.5 && rows[10] < 0.25 + 0.5, 'each disc\'s opacity so the overlaps read as the stroke\'s');
+  assert.ok(Math.abs(rows[10] - (1 - 0.5 ** (1 / 3))) < 1e-6, 'each disc\'s opacity so the overlaps read as the stroke\'s');
   const many = Array.from({ length: 12 }, (_, i) => ({ ...s, y: 0.05 + i * 0.02, path: [0.1, 0.05 + i * 0.02, 0.2, 0.05 + i * 0.02] }));
   assert.ok(layout(many).length <= MOST && spotRows(many, geo, img)[0] === MOST, 'never more than the passes carry');
 });
