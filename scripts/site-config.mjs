@@ -113,10 +113,13 @@ export function precached(path) {
  * at every release would be dear), kept instead once the editor has been opened, for use with no signal
  * (sw.js `keepEditor`). */
 export const keptLab = (path) => path.startsWith('lab/editor/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
+// (2026-12-02) Less the AI mask networks (lab/engine/seg/models/, 8.5 MB): fetched only when a Subject or Sky mask is first
+// asked for, after the owner agrees, and kept in their own cache (engine/seg/files.js), so never in a release's list.
+export const segModel = (path) => path.startsWith('lab/engine/seg/models/');
 /** /lab/offline.json: those files with their sizes and hashes, so a later release fetches only what changed.
  * @param {number} build @param {{ path: string, size: number, hash: string }[]} list */
 export function labJson(build, list) {
-  return `${JSON.stringify({ build, files: list.filter((f) => keptLab(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1)) })}\n`;
+  return `${JSON.stringify({ build, files: list.filter((f) => keptLab(f.path) && !segModel(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1)) })}\n`;
 }
 
 /** /precache.json: the release's files with their sizes and hashes, so a later release copies the unchanged ones

@@ -9,6 +9,8 @@ import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FONTS, needed, present } from './fonts.mjs';
+import { present as segPresent } from './seg-model.mjs';
+import { NETS as SEG_NETS } from '../frontend/lab/engine/seg/nets.js';
 import { createHash } from 'node:crypto';
 import { astraFiles } from './astra/files.mjs';
 import { APP_ROUTES, CONTENT_TYPES, configJs, keptLab, labBuildJs, labJson, lookBudgets, precacheJson, precached, stageLook, swJs, withApi } from './site-config.mjs';
@@ -25,6 +27,13 @@ for (const f of FONTS) {
   const state = await present(f);
   if (state === 'wrong' || (state === 'missing' && process.env.TH_FONTS === 'required')) throw new Error(`${f.file} is ${state}: run node scripts/fonts.mjs`);
   if (state === 'missing') console.warn(`${f.file} is missing (node scripts/fonts.mjs); staging on the fallback face`);
+}
+// (2026-12-02) The AI mask networks (scripts/seg-model.mjs, pinned by SHA-256): a wrong file never ships; a missing one
+// only where required (TH_SEG=required), else the editor ships without AI masks working.
+for (const n of SEG_NETS) {
+  const state = await segPresent(n);
+  if (state === 'wrong' || (state === 'missing' && process.env.TH_SEG === 'required')) throw new Error(`${n.file} is ${state}: run node scripts/seg-model.mjs`);
+  if (state === 'missing') console.warn(`${n.file} is missing (node scripts/seg-model.mjs); staging without AI masks`);
 }
 await rm(join(repo, '.deploy'), { recursive: true, force: true });
 await cp(join(repo, 'frontend'), out, { recursive: true });
@@ -290,6 +299,11 @@ const budgets = [
   // (2026-11-09) Two builds of the RAW stage: pkg/ (one thread) and pkg-threads/ (a rayon pool, on the isolated page).
   // (2026-11-30) The decoder rebuilt and pinned (scripts/engine-raw-build.mjs): 8,386,674 measured for both builds, so the
   // limit falls from 11,500,000 to just above it.
+  // (2026-12-02) The AI mask networks (lab/engine/seg/models/): U²-Netp 4,574,861 and DeepLabV3+ EdgeTPU 3,934,592, measured.
+  // Outside the precache and the editor's kept list (site-config.mjs `segModel`): fetched once, when first asked for.
+  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 8_509_453],
+  // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
+  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 90_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.

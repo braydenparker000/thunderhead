@@ -1,0 +1,15 @@
+U²-Netp: the network behind the editor's AI Subject masks (frontend/lab/engine/seg/)
+===================================================================================
+
+File          lab/engine/seg/models/u2netp.onnx (4,574,861 bytes,
+              SHA-256 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8), served unmodified
+Work          U²-Net: Going Deeper with Nested U-Structure for Salient Object Detection
+              Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane, Martin Jagersand
+              (Pattern Recognition 106, 2020); the small model, U²-Netp
+Source        https://github.com/xuebinqin/U-2-Net (code and weights, Apache License 2.0)
+ONNX export   rembg's u2netp.onnx (https://github.com/danielgatis/rembg, MIT), taken from the copy at
+              https://huggingface.co/BritishWerewolf/U-2-Netp (revision 7112208dbac3a3642496c8d54e2f0f9bb3dc1dc8,
+              onnx/model.onnx, Apache-2.0); scripts/seg-model.mjs fetches exactly that file and checks its hash
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Changes       none: the file is served as released. The editor reads and runs it with its own code
+              (frontend/lab/engine/seg/onnx.js, cpu.js, gpu.js) and post-processes its output (pre.js).
