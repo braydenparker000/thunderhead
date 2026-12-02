@@ -33,7 +33,7 @@ export const RUNTIME_TARBALL = { url: 'https://registry.npmjs.org/onnxruntime-we
  * Segmentation"), general weights, Swin-L backbone, 1024 × 1024, half floats (onnx-community's export). */
 export const BIREFNET = net({
   id: 'birefnet', size: 1024, licence: 'MIT', notice: '/lab/engine/licenses/birefnet.txt', what: 'BiRefNet (general), subject at 1024 px', short: 'BiRefNet',
-  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 6_800_000_000, minMemory: 8,
+  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 7_900_000_000, minMemory: 8,
   assets: [A('birefnet-fp16.onnx', 489_666_272, '3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09', `${HF}/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx`)],
 });
 /** Tap to select: SAM 2.1 (Meta, 2024), Hiera-Small, half floats (onnx-community's export): the image encoder once a
@@ -67,7 +67,7 @@ export const LAMA = net({
   assets: [A('lama.onnx', 208_044_816, '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6', `${HF}/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx`)],
 });
 // gpuBytes: the peak memory of one run, measured (2026-12-02) with ONNX Runtime 1.29 on the CPU, arena off: BiRefNet
-// as the lite float32 export at 1024 (6.7 GB: the general one is larger still, so 8 GB phones only, and even those may
-// fail it), SAM 2.1's encoder 1.6 GB, the face parser 975 MB, LaMa 981 MB, RF-DETR 362 MB. A WebGPU run keeps half
+// general at 1024 as float32 7.9 GB (the lite export 6.7 GB, and it misses fine twigs the general one keeps: so the
+// general one, on 8 GB phones only, and even those may fail it), SAM 2.1's encoder 1.6 GB, the face parser 975 MB, LaMa 981 MB, RF-DETR 362 MB. A WebGPU run keeps half
 // weights and frees as it goes, so these are upper bounds; minMemory is set from them for Chrome's deviceMemory.
 export const BEST = [BIREFNET, SAM, FACE, DETECT, LAMA];
