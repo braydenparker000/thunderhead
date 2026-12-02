@@ -102,7 +102,6 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   await page.evaluate(async (S) => { const p = await import(S); p.setValues({ Exposure: 0.6, Saturation: -40 }, 'Exposure', 'Exposure'); await p.draw(); await p.saveNow(); }, S);
   await whole(page);
   const before = await shown(page);
-  console.log('# DBG first', JSON.stringify(await page.evaluate(async (S) => { const p = await import(S); return { shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S)));
   // Left: the page goes, and comes back.
   await load(page);
   const again = await openNow(page, id);
@@ -114,7 +113,6 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   console.log(`# opened again in ${again.open.ms} ms (first time ${first.open.ms} ms); against the picture before leaving: mean ${d.mean.toFixed(2)}, most ${d.most}`);
   assert.ok(d.mean < 2.5 && d.most < 24, `the first picture is the one shown before leaving (mean ${d.mean.toFixed(2)}, most ${d.most} levels apart)`);
   assert.deepEqual(await page.evaluate(async (S) => { const p = await import(S); return [p.value('Exposure'), p.value('Saturation')]; }, S), [0.6, -40], 'with its edit');
-  console.log('# DBG again', JSON.stringify(await page.evaluate(async (S) => { const p = await import(S); return { shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S)));
   // The sensor's own pixels still follow: the full size (100 % and export) is made from the mosaic.
   await whole(page);
   const full = (await timings(page, 'full')).at(-1);
@@ -129,7 +127,7 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
     p.setGeo({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: { x: 0.4, y: 0.4, w: 0.12, h: 0.12 }, aspect: 'Free', portrait: false }); await p.draw();
     const [f] = await save.save([{ fmt: 'JPEG', long: 600, q: 90, meta: 'None', gps: false, file: 'DSCF8509.jpg' }], () => {});
     const bm = await createImageBitmap(f.blob), head = [...new Uint8Array(await f.blob.slice(0, 2).arrayBuffer())];
-    p.setGeo(null); await p.draw(); await p.saveNow();
+    p.setGeo((await import('/photos/app/doc/schema.js')).NONE); await p.draw(); await p.saveNow();   // (no crop again: setGeo merges, so null would leave the crop on)
     return { size: [bm.width, bm.height], head, bytes: f.blob.size };
   }, S);
   assert.deepEqual(file.head, [0xff, 0xd8], 'a JPEG');
@@ -151,9 +149,8 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   assert.equal(old.open.fromCopy, undefined, `the old copy is not taken (${JSON.stringify(old.open)})`);
   assert.ok(old.drawn && old.open.decode > 0, 'the photo is decoded and opens');
   await whole(page);
-  const g2 = await shown(page), lum = (g) => (g.reduce((a, v, i) => a + (i % 4 === 3 ? 0 : v), 0) / (g.length * 0.75)).toFixed(1); console.log(`# DBG before ${lum(before)} now ${lum(g2)} first ${lum(first.grid)} old ${lum(old.grid)} ${JSON.stringify(old.open)}`);
-  const again2 = apart(g2, before), how = await page.evaluate(async (S) => { const p = await import(S); return { pipeline: p.pipeline?.(), values: [p.value('Exposure'), p.value('Saturation')], shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S);
-  assert.ok(again2.mean < 2.5, `the same picture, made again (mean ${again2.mean.toFixed(2)}, most ${again2.most}; ${JSON.stringify(how)})`);
+  const again2 = apart(await shown(page), before);
+  assert.ok(again2.mean < 2.5, `the same picture, made again (mean ${again2.mean.toFixed(2)}, most ${again2.most})`);
   await keep(page, id);
   assert.deepEqual(await kept(page), [`${id}.m2`, `${id}.v2`], 'once a new copy is kept, the old one\'s room is given back');
   assert.deepEqual(errors, []);
