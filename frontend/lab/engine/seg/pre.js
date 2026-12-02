@@ -83,3 +83,19 @@ export function guided(I, W, H, m, mw, mh, o = {}) {
 }
 /** A mask as bytes, 0..255. @param {Float32Array} q */
 export const bytes = (q) => { const out = new Uint8Array(q.length); for (let k = 0; k < q.length; k++) out[k] = Math.round(Math.min(1, Math.max(0, q[k])) * 255); return out; };
+/** "Tap the subject": keeps only the part of a mask joined to the place (u, v) (0..1 across and down) where the mask
+ * is at least a quarter on, with a few pixels' margin for its soft edge; a tap off every part keeps it all. In place.
+ * @param {{ width: number, height: number, data: Uint8Array }} m @param {number} u @param {number} v */
+export function keepAt(m, u, v) {
+  const { width: W, height: H, data } = m, x0 = Math.min(W - 1, Math.max(0, Math.floor(u * W))), y0 = Math.min(H - 1, Math.max(0, Math.floor(v * H)));
+  if (data[y0 * W + x0] < 64) return m;
+  const on = new Uint8Array(W * H), stack = [y0 * W + x0];
+  on[stack[0]] = 1;
+  while (stack.length) {
+    const i = /** @type {number} */ (stack.pop()), x = i % W, y = (i - x) / W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) if (j >= 0 && !on[j] && data[j] >= 64) { on[j] = 1; stack.push(j); }
+  }
+  const near = box(Float32Array.from(on), W, H, 3);
+  for (let i = 0; i < data.length; i++) if (near[i] === 0) data[i] = 0;
+  return m;
+}
