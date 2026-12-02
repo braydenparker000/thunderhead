@@ -132,15 +132,19 @@ function untar(tar, name) {
   }
   throw new Error(`${name} is not in the runtime's tarball`);
 }
-/** One file out of a zip (stored or deflated), by name. @param {Uint8Array} z @param {string} name */
+/** One file out of a zip (stored or deflated), by name, read by its central directory. @param {Uint8Array} z @param {string} name */
 export function unzip(z, name) {
   const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
-  for (let p = 0; p + 30 <= z.length && dv.getUint32(p, true) === 0x04034b50;) {
-    const method = dv.getUint16(p + 8, true), size = dv.getUint32(p + 18, true), n = dv.getUint16(p + 26, true), extra = dv.getUint16(p + 28, true);
-    const file = new TextDecoder().decode(z.subarray(p + 30, p + 30 + n)), at = p + 30 + n + extra;
-    if (dv.getUint16(p + 6, true) & 8) throw new Error('a zip with data descriptors');
-    if (file === name) return method === 0 ? z.slice(at, at + size) : new Uint8Array(inflateRawSync(z.subarray(at, at + size)));
-    p = at + size;
+  let e = z.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  for (let p = dv.getUint32(e + 16, true), k = dv.getUint16(e + 10, true); k > 0; k--) {
+    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), n = dv.getUint16(p + 28, true), skip = dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true), local = dv.getUint32(p + 42, true);
+    const file = new TextDecoder().decode(z.subarray(p + 46, p + 46 + n));
+    if (file === name) {
+      const at = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+      return method === 0 ? z.slice(at, at + size) : new Uint8Array(inflateRawSync(z.subarray(at, at + size)));
+    }
+    p += 46 + n + skip;
   }
   throw new Error(`${name} is not in the zip`);
 }
