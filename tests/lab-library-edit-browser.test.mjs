@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { addDrawn } from './helpers/editor.mjs';
 import { launchOptions, openLibrary, reload } from './lab-library-helpers.mjs';
+import { until as waitUntil } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -72,7 +73,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   assert.match(await finished(page), /^2 files from 1 photo in Downloads$/);
   await page.waitForFunction(() => document.querySelector('.lib-tile.on')?.getAttribute('aria-label') && !document.querySelector('.lib-tile.on .lib-b-out')?.hidden);
   assert.ok((await page.evaluate(async (b) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
-  for (let i = 0; i < 50 && downloads.length < 2; i++) await page.waitForTimeout(100);
+  await waitUntil(() => downloads.length >= 2, { message: 'two files downloaded' });
   assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);
   assert.deepEqual(errors, []);
   await context.close();

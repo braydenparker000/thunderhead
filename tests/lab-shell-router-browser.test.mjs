@@ -182,7 +182,7 @@ test('reduced motion: screen changes are a cross-fade of 150 ms at most, nothing
   await page.locator('.ed-layer .ed-row', { hasText: 'Settings' }).tap();
   await atScreen(page, 'settings');
   await page.locator('.ed-set-nav[data-page=storage]').tap();
-  await page.waitForTimeout(400);
+  await until(page, () => window.MOVES.length > 0);
   const moves = await page.evaluate(() => window.MOVES);
   assert.ok(moves.length, 'the change ran through the motion system');
   for (const m of moves) { assert.ok(m.ms <= 150, `${m.ms} ms`); assert.equal(new Set(m.frames).size, 1, 'no transform moves'); }

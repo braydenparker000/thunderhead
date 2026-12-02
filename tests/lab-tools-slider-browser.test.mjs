@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+import { until as waitUntil, outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -50,7 +51,7 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await page.evaluate(() => { window.__raf = 0; const f = () => { window.__raf++; window.__rid = requestAnimationFrame(f); }; f(); });
   await page.evaluate(async () => { const p = await import('/lab/editor/app/pace.js'); p.fresh(); });
   await page.mouse.move(x0, y); await page.mouse.down();
-  await page.waitForTimeout(60);
+  await outlast(page, 60);
   assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
   // a quarter of the track to the right: a quarter of the range (10 EV) = +2.5 EV, as the finger travelled
   const track = await row.locator('.t2-sl-track').boundingBox();
@@ -80,7 +81,8 @@ test('fine mode, typing, the ± keys and the keyboard', opts, async () => {
   const { row, box } = await exposureRow(page);
   const track = await row.locator('.t2-sl-track').boundingBox(), y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
   // held still, then dragged: a tenth of the speed, "Fine" on the row
-  await page.mouse.move(x0, y); await page.mouse.down(); await page.waitForTimeout(450);
+  await page.mouse.move(x0, y); await page.mouse.down();
+  await waitUntil(async () => /Fine ×0\.1/.test((await row.locator('.t2-sl-fine').evaluateAll((els) => els.map((e) => e.textContent).join())) || ''), { message: 'Fine ×0.1 shown' });
   assert.match(await row.locator('.t2-sl-fine').textContent(), /Fine ×0\.1/);
   for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (track.width / 4) * (i / 10), y);
   await page.mouse.up(); await rest(page);
@@ -125,10 +127,11 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
   await page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().setHeight('full'));
   await page.click('#t2-tab-light'); assert.equal(await height(), h0, 'Light kept its height');
   await page.click('#t2-tab-color'); assert.equal(await height(), 'full', 'Color kept its height');
-  await page.waitForTimeout(600);
+  await waitUntil(async () => ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.8, { message: 'the sheet reached full height' });
   const full = (await page.locator('.t2-sheet').boundingBox()).height;
   assert.ok(full > 915 * 0.8, `full is 88 % (${full})`);
-  await page.locator('.t2-grab').click(); await page.waitForTimeout(500);
+  await page.locator('.t2-grab').click();
+  await waitUntil(async () => (await height()) === 'peek' && ((await page.locator('.t2-sheet').boundingBox())?.height ?? 999) <= 250, { message: 'the sheet came down to peek' });
   assert.equal(await height(), 'peek');
   const peek = (await page.locator('.t2-sheet').boundingBox()).height;
   assert.ok(peek >= 220 && peek <= 250, `peek (${peek})`);

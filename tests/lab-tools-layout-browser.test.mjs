@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+import { until as waitUntil } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -81,11 +82,11 @@ test('desktop: the keys of §4.5', opts, async () => {
   const s = page.locator('.t2-sheet-body .t2-sl[data-path="light.contrast"] [role=slider]');
   await s.focus(); await page.keyboard.press('Shift+ArrowRight');
   const val = () => page.evaluate(async (S) => (await import(S)).value('Contrast'), SESSION);
-  for (let i = 0; i < 40 && (await val()) !== 10; i++) await page.waitForTimeout(25);
+  await waitUntil(async () => (await val()) === 10, { message: 'Contrast reached 10' });
   assert.equal(await val(), 10);
   await page.locator('.t2-bar-name').click();
   await page.keyboard.press('Control+z');
-  for (let i = 0; i < 40 && (await val()) !== 0; i++) await page.waitForTimeout(25);
+  await waitUntil(async () => (await val()) === 0, { message: 'Contrast went back to 0' });
   assert.equal(await val(), 0, 'Ctrl Z undid it');
   await page.keyboard.press('h'); assert.ok(await page.locator('.t2-hist').isVisible(), 'H: the histogram');
   await page.keyboard.press('\\'); assert.ok(await page.locator('.t2-ed.comparing').count() === 1, '\\: before/after');

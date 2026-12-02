@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, addDrawn, EDITOR_URL } from './helpers/editor.mjs';
+import { until as waitUntil } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 let server, browser, base;
@@ -103,7 +104,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
   await page.waitForFunction(() => window.XR.run.status === 'cancelled', null, { timeout: 300_000 });
   assert.equal(await status(page), 'cancelled');
-  await page.waitForTimeout(500);
+  await waitUntil(async () => (await states(page)).every((s) => s === 'stopped'), { message: 'the rows stopped' });
   assert.equal(downloads.length, 2, 'a cancelled export leaves no file');
   assert.deepEqual(await states(page), ['stopped', 'stopped']);
 
@@ -119,7 +120,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   await page.tap('.xp-resume .xp-btn.primary');
   await page.waitForFunction(() => window.XR.run.status === 'done', null, { timeout: 300_000 });
   assert.equal(await status(page), 'done');
-  for (let i = 0; i < 50 && downloads.length < 4; i++) await page.waitForTimeout(100);
+  await waitUntil(() => downloads.length >= 4, { message: 'four files downloaded' });
   assert.equal(downloads.length, 4);
   assert.equal(await page.evaluate(() => localStorage.getItem('th.editor.export.run')), null, 'the plan goes when it is done');
   // (app/zoom.js measures its frame on each change of the photo, and there is none when a photo is opened for export

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { PHONES, holdAndDrag, launchOptions, openLibrary, seed, tileAt } from './lab-library-helpers.mjs';
+import { outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 240_000 };
 let server, browser, base;
@@ -139,7 +140,7 @@ test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Es
   // auto-advance off: a mark stays on the photo
   await page.getByRole('button', { name: /AUTO-ADVANCE/ }).click();
   await page.keyboard.press('u');
-  await page.waitForTimeout(300);
+  await outlast(page, 300);   // the 160 ms advance timer, had there been one, has run
   assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
   assert.equal(await page.textContent('.lib-cull-pos'), '3 / 30');

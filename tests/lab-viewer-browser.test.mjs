@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, openEditor, addDrawn, openPhoto } from './helpers/editor.mjs';
+import { until as waitUntil, outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 const V = '/lab/editor/ui/viewer/', SHOTS = process.env.VIEWER_SHOTS || '';
@@ -71,7 +72,7 @@ test('transform and toPicture are exact under zoom; stops; the badge climbs to F
     await page.click('.vw-pct'); await page.getByRole('menuitemradio', { name: '200 %' }).click();
     assert.equal((await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).pct, 200);
     await call(page, async (V) => (await import(V + 'viewer.js')).zoomTo('fit'), V);
-    await page.waitForTimeout(400);
+    await waitUntil(async () => (await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).on === false, { message: 'zoom is off' });
     assert.equal((await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).on, false);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
@@ -94,7 +95,7 @@ test('a real pinch and pan (CDP touch) zoom about the fingers and move the photo
     await touch('touchStart', [[cx - 40, cy], [cx + 80, cy]]);
     for (let i = 1; i <= 10; i++) { await touch('touchMove', [[cx - 40 - i * 12, cy], [cx + 80 + i * 12, cy]]); await page.waitForTimeout(30); }
     const during = await call(page, () => window.READS());
-    await page.waitForTimeout(700);   // still down: nothing is read
+    await outlast(page, 700);   // still down: nothing is read
     assert.equal(await call(page, () => window.READS()), during, 'no read while fingers are down');
     await touch('touchEnd', []);
     const after1 = await call(page, async ([V, x, y]) => { const v = await import(V + 'viewer.js'); return { z: v.zoomed(), at: v.toPicture(x, y) }; }, [V, cx + 20, cy]);
@@ -104,7 +105,8 @@ test('a real pinch and pan (CDP touch) zoom about the fingers and move the photo
     const t0 = await call(page, async (V) => (await import(V + 'viewer.js')).transform(), V);
     await touch('touchStart', [[cx, cy]]);
     for (let i = 1; i <= 8; i++) { await touch('touchMove', [[cx - i * 15, cy - i * 5]]); await page.waitForTimeout(20); }
-    await touch('touchEnd', []); await page.waitForTimeout(900);
+    await touch('touchEnd', []);
+    await waitUntil(async () => (await call(page, async (V) => (await import(V + 'viewer.js')).transform(), V)).left < t0.left - 30, { message: 'the drag panned' });
     const t1 = await call(page, async (V) => (await import(V + 'viewer.js')).transform(), V);
     assert.ok(t1.left < t0.left - 30, `a one-finger drag pans (${t0.left} → ${t1.left})`);
     assert.deepEqual(errors, []);
@@ -156,16 +158,19 @@ test('compare at 100 %: synced, one stage, variant and snapshot sources, divider
     assert.match(clip, /inset\(0px? (\d+(\.\d+)?)%/); assert.ok(Number(clip.match(/inset\(0px? ([\d.]+)%/)[1]) > 55, clip);
     // side by side, then hold to flip
     await page.getByRole('button', { name: /^Layout/ }).click(); await page.getByRole('menuitemradio', { name: 'Side by side' }).click();
-    await page.waitForTimeout(600); await shot(page, 'compare-side-100');
+    await page.waitForFunction(() => /^side-/.test(document.querySelector('.vw')?.getAttribute('data-layout') || ''));
+    await shot(page, 'compare-side-100');
     assert.match(await page.locator('.vw').getAttribute('data-layout'), /^side-/);
     await page.getByRole('button', { name: /^Layout/ }).click(); await page.getByRole('menuitemradio', { name: 'Hold to flip' }).click();
-    await page.waitForTimeout(400);
+    await page.locator('.vw-pane-a').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.vw-pane-a').isVisible(), false, 'flip shows B');
     const hold = page.getByRole('button', { name: 'Hold to show A' }), hb = await hold.boundingBox();
-    await page.mouse.move(hb.x + 10, hb.y + 10); await page.mouse.down(); await page.waitForTimeout(200);
+    await page.mouse.move(hb.x + 10, hb.y + 10); await page.mouse.down();
+    await page.locator('.vw-pane-a').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.vw-pane-a').isVisible(), true, 'held: A');
     await shot(page, 'compare-flip-held');
-    await page.mouse.up(); await page.waitForTimeout(100);
+    await page.mouse.up();
+    await page.locator('.vw-pane-a').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.vw-pane-a').isVisible(), false);
     await page.getByRole('button', { name: 'Done' }).click();
     assert.equal(await page.locator('.vw-cmp-bar').count(), 0);
@@ -178,23 +183,26 @@ test('survey of 4 and of 8: synced zoom, a star by key, one taken out; the graph
   try {
     await call(page, async ([V, ids]) => (await import(V + 'survey.js')).open(ids.slice(0, 4)), [V, ids]);
     await page.waitForSelector('.vw-survey .vw-sv-pane img[src]');
-    await page.waitForTimeout(600); await shot(page, 'survey-4');
+    await page.waitForFunction(() => document.querySelectorAll('.vw-sv-pane').length === 4 && [...document.querySelectorAll('.vw-sv-pane img')].every((i) => i.complete && i.naturalWidth));
+    await shot(page, 'survey-4');
     assert.equal(await page.locator('.vw-sv-pane').count(), 4);
     const p0 = page.locator('.vw-sv-pane').nth(1), b = await p0.boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);   // a double tap zooms all
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await call(page, async (V) => (await import(V + 'survey.js')).shown(), V)).zoom > 1, { message: 'the survey zoomed' });
     const z = await call(page, async (V) => (await import(V + 'survey.js')).shown(), V);
     assert.ok(z.zoom > 1, 'zoomed');
     const wraps = await page.locator('.vw-sv-wrap').evaluateAll((els) => els.map((e) => e.style.transform.match(/scale\(([\d.]+)\)/)?.[1]));
     assert.equal(new Set(wraps).size, 1, `every pane at one scale: ${wraps}`);
     await page.keyboard.press('4');
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await call(page, async ([id]) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen])) === 4, { message: 'the rating was stored' });
     assert.equal(await call(page, async ([id]) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen]), 4);
-    await page.locator('.vw-sv-x').first().click(); await page.waitForTimeout(300);
+    await page.locator('.vw-sv-x').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('.vw-sv-pane').length === 3);
     assert.equal(await page.locator('.vw-sv-pane').count(), 3);
     await page.getByRole('button', { name: 'Done' }).click();
     await call(page, async ([V, ids]) => (await import(V + 'survey.js')).open(ids), [V, ids]);
-    await page.waitForSelector('.vw-survey .vw-sv-pane img[src]'); await page.waitForTimeout(800);
+    await page.waitForSelector('.vw-survey .vw-sv-pane img[src]');
+    await page.waitForFunction(() => document.querySelectorAll('.vw-sv-pane').length === 8 && [...document.querySelectorAll('.vw-sv-pane img')].every((i) => i.complete && i.naturalWidth));
     assert.equal(await page.locator('.vw-sv-pane').count(), 8); await shot(page, 'survey-8');
     await page.getByRole('button', { name: 'Done' }).click();
     // the render graph, its synthetic nodes on the CPU, as the drawer: the viewport draws a layer and the badge reads its stage

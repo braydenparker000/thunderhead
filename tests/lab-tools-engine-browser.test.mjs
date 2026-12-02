@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+import { until as waitUntil } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 let server, browser, base;
@@ -94,8 +95,9 @@ test('curves: channels and points move the picture; the editor keeps its points;
   // the selected point's output, typed
   const out = sec.locator('input[aria-label="Output"]');
   await out.fill('200'); await out.press('Enter');
-  await page.waitForTimeout(200);
-  const typed = await page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  const curveRgb = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  await waitUntil(async () => Math.abs((await curveRgb())[1][1] * 255 - 200) < 0.6, { message: 'the typed output reached the curve' });
+  const typed = await curveRgb();
   assert.ok(Math.abs(typed[1][1] * 255 - 200) < 0.6);
   // the red channel is its own; a preset; reset per channel
   await sec.getByRole('radio', { name: 'Red' }).click();
@@ -128,7 +130,7 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   await deps(`deps.doc().reset(['color.grading.shadows.h', 'color.grading.shadows.s'], 'x')`);
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
   await page.keyboard.press('Control+v');
-  await page.waitForTimeout(300);
+  await waitUntil(async () => (await deps(`deps.doc().get('color.grading.shadows.s')`)) === sat, { message: 'the paste landed' });
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), sat, 'pasted');
   // the History list: back to as opened
   await page.locator('.t2-bar-k[aria-label="More"]').click();
