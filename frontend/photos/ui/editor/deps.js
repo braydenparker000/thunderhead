@@ -192,6 +192,8 @@ export function back() {
   if (routerMod?.back) { routerMod.back(); return; }
   history.back();
 }
+/** The tab the router's place names now, when it is the editor's ('' else): a tab asked for while the editor mounted. */
+export function routeTool() { try { const r = routerMod?.current?.(); return r?.screen === 'editor' && typeof r.tool === 'string' ? r.tool : ''; } catch { return ''; } }
 /** The router's place patched (the tool in the address). @param {any} patch */
 export function setRoute(patch) { try { if (routerMod?.current?.().screen === 'editor') routerMod.replace(patch); } catch { /* not the router's place */ } }
 /** Opens Export for the open photo. */

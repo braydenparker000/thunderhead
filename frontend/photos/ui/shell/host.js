@@ -96,9 +96,10 @@ async function show(r, how) {
   if (prevEl) prevEl.style.zIndex = how.dir === 'back' ? '1' : '0';
   if (!mounted.has(name)) await mountIn(name, el, r);
   if (my !== gen) return;
-  const s = screenOf(name);
-  s?.restore?.(uiState(stateKey(r)), r);
-  s?.route?.(r, { dir: how.dir === 'replace' ? 'forward' : how.dir });
+  // (a change on the same screen while it mounted, a tab, moved `shownRoute` on: the screen is given the latest)
+  const s = screenOf(name), now = shownRoute || r;
+  s?.restore?.(uiState(stateKey(now)), now);
+  s?.route?.(now, { dir: how.dir === 'replace' ? 'forward' : how.dir });
   // the move: a page (Settings, Export) slides from the right and leaves the same way; the editor rises over the Library
   const kind = how.dir === 'back' ? (from?.kind || 'fade') : (s?.kind || 'fade');
   await moveTo(prevEl, el, {

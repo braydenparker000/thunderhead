@@ -123,7 +123,8 @@ export async function mountEditor(el, o = {}) {
   const onZoom = () => void deps.zoomToggle(), onTab = (/** @type {Event} */ e) => show(/** @type {CustomEvent} */ (e).detail);
   document.addEventListener('tools:zoom', onZoom); document.addEventListener('tools:tab', onTab);
 
-  let first = o.tool || ''; try { first ||= sessionStorage.getItem(TAB_KEY) || ''; } catch { /* none kept */ }
+  // the tab the address names now: one asked for while the viewer mounted (a deep link, a test's `replace`) is not lost
+  let first = deps.routeTool() || o.tool || ''; try { first ||= sessionStorage.getItem(TAB_KEY) || ''; } catch { /* none kept */ }
   show(TABS.includes(/** @type {any} */ (first)) ? first : 'light');
   changed();
   return {
