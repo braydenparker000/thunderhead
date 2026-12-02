@@ -266,7 +266,7 @@ export function custom() { white(); }
 let draftOn = false, bentFine = true, drafted = false, againWhole = false, raf = 0, still = 0;
 const STILL_MS = 350;
 /** Interactive dial drag state: uses 33^3 draft LUT + fast present + draft optics while turning, snapping crisp on release. @param {boolean} on */
-export function setDraft(on) { if (on === draftOn) return; draftOn = on; runningOn(on); if (!on) lifted(); }
+export function setDraft(on) { if (on === draftOn) return; draftOn = on; runningOn(on); if (G) events.dispatchEvent(new Event('draw')); if (!on) lifted(); }   // (the graph's viewport hears it: drafts, or the climb on lift)
 /** Whether a dial is currently held or coasting. */
 export const dialing = () => draftOn;
 /** Whether frames are drafts now: a finger is down, or the dial runs on. */
