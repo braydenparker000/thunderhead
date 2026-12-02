@@ -110,6 +110,7 @@ export function pool(backend, name, tile, budget) {
     }
     const v = victim();
     if (v) { forget(v); evicted++; const c = v.chunk; return { c, s: /** @type {number} */ (c.free.pop()) }; }
+    if ((budget.usedBy(name) + chunkBytes > (budget.caps[name] ?? Infinity)) && budget.within(name, chunkBytes, `room for ${name}`, shrink) >= chunkBytes) return slot();   // the part's other pools gave room under its cap
     if (budget.take(name, chunkBytes, { evict: true })) return slot();   // other parts gave room under the limit (not this part's cap)
     return null;
   };

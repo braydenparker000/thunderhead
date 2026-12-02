@@ -77,6 +77,13 @@ export function createBudget(o = {}) {
       }
       return freed;
     },
+    /** Asks a part's other pools (all its shrinkers but `mine`) to free `bytes`: one pool at the part's cap while the
+     * part's other pools hold it all unpinned. @param {Part} part @param {number} bytes @param {string} why @param {Shrinker} [mine] */
+    within(part, bytes, why, mine) {
+      let freed = 0;
+      for (const s of shrinkers.get(part) || []) { if (s === mine) continue; if (freed >= bytes) break; freed += s(bytes - freed, why); }
+      return freed;
+    },
     /** Room for a working set that exists only while a job runs (Starfish's 210 MB): taken now from the limit, pools
      * shrunk to make it. Resolves to the way to give it back, or rejects with NoRoom when even pinned tiles leave too
      * little (the caller degrades: §1.6 "the request downgrades to full"). @param {number} bytes @param {string} why */
