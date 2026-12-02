@@ -12,8 +12,9 @@ import { NETS, servedAt } from './nets.js';
 import { graphOf, inputOf, probability, refine } from './pipeline.js';
 import { runCpu } from './cpu.js';
 import { gpuRunner } from './gpu.js';
-import { keepAt, maskSize, guide, guided, bytes, resample, classesOf } from './pre.js';
-import { BEST } from './best.js';
+import { keepAt, maskSize, guide, guided, bytes, resample, classesOf, planes } from './pre.js';
+import { BEST, IRIS } from './best.js';
+import { tfliteGraph } from './tflite.js';
 import * as best from './bestrun.js';
 import { PEOPLE, PARTS, REFINE } from './nets.js';
 import { CACHE, read } from './files.js';
@@ -94,6 +95,25 @@ function edges(pic, prob, pw, ph, long = 2048, o = REFINE[PEOPLE.id]) {
 }
 /** The face parser's classes each part is, and how a pixel's brightness splits a class (iris from sclera, teeth from the mouth). */
 const FACE_PARTS = /** @type {Record<string, { k: number[], light?: number }>} */ ({ face: { k: [1, 2, 8, 9] }, brows: { k: [6, 7] }, eyes: { k: [4, 5] }, iris: { k: [4, 5], light: -1 }, sclera: { k: [4, 5], light: 1 }, lips: { k: [11, 12] }, teeth: { k: [10], light: 1 }, mouth: { k: [10] } });
+let irisG = /** @type {Promise<import('./ir.js').Graph> | null} */ (null);
+/** The two irises on a face's crop (best.js IRIS: MediaPipe's face landmarks, on this runner's CPU kernels, about a
+ * second): each [x, y, r] in the crop's pixels, or null where the network is not kept. @param {{ width: number, height: number, data: Uint8ClampedArray }} f */
+async function irises(f) {
+  irisG ||= (async () => {
+    const url = servedAt(IRIS), b = (await read(await caches.open(CACHE), url)) || (/** @type {any} */ (self).SEG_FETCH ? new Uint8Array(await (await fetch(url)).arrayBuffer()) : null);
+    if (!b) throw Object.assign(new Error('the iris network is not on this phone'), { name: 'NotReady' });
+    return tfliteGraph(b, null);
+  })().catch((e) => { irisG = null; throw e; });
+  const g = await irisG.catch(() => null);
+  if (!g) return null;
+  const x = resample(planes(f), 3, f.width, f.height, 256, 256).map((v) => v / 255), y = await runCpu(g, x), k = f.width / 256;
+  // points 468–472 and 473–477: each iris's middle, then four points on its edge
+  return [468, 473].map((c) => {
+    const cx = y[c * 3], cy = y[c * 3 + 1];
+    let r = 0; for (let i = 1; i <= 4; i++) r += Math.hypot(y[(c + i) * 3] - cx, y[(c + i) * 3 + 1] - cy);
+    return [cx * k, cy * k, (r / 4) * k];
+  });
+}
 /** People and their parts, each person on their own: found by RF-DETR where it is kept (else the whole picture is one
  * person), their body by MediaPipe's people network on the person's own crop, their face's parts by the face parser
  * on the face's crop; laid together at the mask's size and taken to the photo's edges.
@@ -118,6 +138,20 @@ async function parts(m, tick) {
     const fx = c.x + ((x0 + x1 + 1) / 2) * (c.width / pw), fy = c.y + ((y0 + y1 + 1) / 2) * (c.height / ph), side = 1.7 * Math.max((x1 - x0 + 1) * (c.width / pw), (y1 - y0 + 1) * (c.height / ph));
     const f = best.crop(P, [fx - side / 2, fy - side / 2, side, side]), fc = await best.faceClasses(f), n = fc.w * fc.h, prob = new Float32Array(n);
     for (const k of fp.k) for (let i = 0; i < n; i++) prob[i] += fc.p[k * n + i];
+    // the iris and the white of the eye: the eye (the face parser's) inside or outside each iris's circle (the face
+    // landmarks'), laid at 512 across the crop so a small iris is still many pixels; where the landmarks are not here
+    // or miss the eye, the eye split by its lightness as before
+    const eyes = part === 'iris' || part === 'sclera' ? await irises(f).catch(() => null) : null;
+    const E = 512, sx = fc.w / E;
+    const held = eyes && eyes.every(([cx, cy]) => { const gx = Math.floor((cx / f.width) * fc.w), gy = Math.floor((cy / f.height) * fc.h); return gx >= 0 && gy >= 0 && gx < fc.w && gy < fc.h && prob[gy * fc.w + gx] > 0.2; });
+    if (eyes && held) {
+      const up = resample(prob, 1, fc.w, fc.h, E, E), out = new Float32Array(E * E), px = f.width / E;
+      for (let yy = 0; yy < E; yy++) for (let xx = 0; xx < E; xx++) {
+        let disc = 0; for (const [cx, cy, r] of eyes) disc = Math.max(disc, Math.min(1, Math.max(0, r - Math.hypot((xx + 0.5) * px - cx, (yy + 0.5) * px - cy)) / px + 0.5));
+        out[yy * E + xx] = up[yy * E + xx] * (part === 'iris' ? disc : 1 - disc);
+      }
+      void sx; lay(out, E, E, f); await tick(); continue;
+    }
     if (fp.light) {   // within the eye, the iris is the dark part and the sclera the light; within the mouth, teeth are light
       const g = resample(Float32Array.from({ length: f.width * f.height }, (_, i) => (f.data[i * 4] + f.data[i * 4 + 1] + f.data[i * 4 + 2]) / 765), 1, f.width, f.height, fc.w, fc.h);
       let s = 0, wsum = 0; for (let i = 0; i < n; i++) { s += g[i] * prob[i]; wsum += prob[i]; }
