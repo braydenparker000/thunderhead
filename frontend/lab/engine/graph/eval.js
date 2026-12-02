@@ -228,7 +228,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         if (!ks.length) continue;
         const ts = ks.map((k) => want[k]);
         const made = await makeTiles(plan, pool, ts, run, pins);
-        made.forEach((s, k) => { out[ks[k]] = s; });
+        made.forEach((s, k) => { if (s) out[ks[k]] = s; });
       }
       await Promise.all(waits);
     }
@@ -236,7 +236,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     return /** @type {Surface[]} */ (out);
   }
 
-  /** Makes tiles into the pool (one run over their bounding rectangle). @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
+  /** Makes tiles into the pool (one run over their bounding rectangle); null for one made elsewhere meanwhile. @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
   async function makeTiles(plan, pool, ts, run, pins) {
     // a block is made as one rectangle only where it and its inputs leave room in scratch for what it reads (a sixth of the part each)
     const r = bbox(ts), roomy = r.w * r.h * plan.words * 4 <= (eng.budget.caps.scratch ?? Infinity) / 6;
@@ -245,8 +245,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       catch (e) { if (!(e instanceof NoRoom) || e instanceof Degrade) throw e; }   // a block too big for the memory there is now: tile by tile
     }
     if (ts.length === 1) return makeGroup(plan, pool, ts, run, pins);
-    const out = /** @type {Surface[]} */ ([]);
-    for (const t of ts) out.push(...await makeGroup(plan, pool, [t], run, pins));
+    // tile by tile, each awaited: one another request has made or begun meanwhile is left (null) for `tiles` to find
+    const out = /** @type {(Surface | null)[]} */ ([]);
+    for (const t of ts) { const key = tileKey(plan.key, t.i, t.j); out.push(pool.has(key) || eng.inflight.has(key) ? null : (await makeGroup(plan, pool, [t], run, pins))[0]); }
     return out;
   }
   /** @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
