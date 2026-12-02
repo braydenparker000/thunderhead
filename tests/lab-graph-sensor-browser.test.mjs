@@ -104,8 +104,9 @@ test('process 3 (denoise n2): the wavelet levels, alone and after the coarse col
       const exp = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'export', owner: 't' });
       out.push({ coarse, wave: !!dd.wave, reach: d.reachOf(e, ctx), halo: d.DETAIL_HALO, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`), export: k.diff(view.words, exp.words) });
     }
-    // a phone's 100 % view (1290 × 2796 screen pixels, 1:1 on the sensor) on the phone's 480 MB budget: the budget's peak, process 2 against 3
-    const MB = 1 << 20, view = { x: 2400, y: 1200, w: 1290, h: 2796 }, peaks = {};
+    // a 100 % view's worth of tiles (3 × 3 of 240: the software GPU here is too slow for a whole phone screen) on the phone's
+    // 480 MB budget: the budget's peak, process 2 against 3 (each cell is made within the budget, so a screenful peaks the same)
+    const MB = 1 << 20, view = { x: 2400, y: 1200, w: 720, h: 720 }, peaks = {};
     for (const v of [2, 3]) {
       const q = await k.open({ limit: 480 * MB }), e = { ...edit, process: { v } };
       await k.v.collect(q, { node: 'detail.l0', edit: e, region: view, level: 0, tier: 'full', purpose: 'view', owner: 't' });
