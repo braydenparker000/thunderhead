@@ -17,8 +17,8 @@ export const SUBJECT = /** @type {Net} */ ({
 /** Sky: DeepLabV3+ on MobileNetEdgeTPUV2-XS, 32 ADE20K classes at 512 × 512 (TensorFlow Model Garden's EdgeTPU vision
  * project), int8 as Google released it, from NXP's copy; class 3 is the sky. */
 export const SKY = /** @type {Net} */ ({
-  id: 'deeplab-edgetpu-ade32', version: 'b76b9ef2', file: 'deeplab-edgetpu-ade32.tflite', bytes: 3_934_592,
-  sha256: 'b76b9ef2b895b922868b5b7a20225f37a182ec796878b1242400761deecd2e6e1', size: 512,
+  id: 'deeplab-edgetpu-ade32', version: 'b76bb2b5', file: 'deeplab-edgetpu-ade32.tflite', bytes: 3_934_592,
+  sha256: 'b76bb2b5895b922868b5b7a20225f37a182ec796878b1242400761deecd2e6e1', size: 512,
   licence: 'Apache-2.0', notice: '/lab/engine/licenses/deeplab-edgetpu.txt', what: 'DeepLabV3+ EdgeTPU, ADE20K (sky)',
   url: 'https://huggingface.co/nxp/deeplabv3-ade20k-imx/resolve/d3f9d37a424a7f9da97d4bc14a07165fe82271b3/assets/quantized_tflite_model/deeplabv3plus_mobilenet_edgetpuv2_xs_fused_quant.tflite',
 });
