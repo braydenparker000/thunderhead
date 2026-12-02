@@ -65,9 +65,11 @@ function heard(device) {
     d[k] = (/** @type {any} */ x) => { activity.compiling++; busy(); const p = f(x); p.then(() => {}, () => {}).finally(() => { activity.compiling--; busy(); }); return p; };
   }
   const q = device.queue, submit = q?.submit?.bind(q);
+  let mine = 0, gone = false;   // (a lost device's waits may never end: what it still owed is let go with it)
   if (submit && typeof q.onSubmittedWorkDone === 'function') {
-    q.submit = (/** @type {any} */ list) => { submit(list); activity.working++; busy(); q.onSubmittedWorkDone().then(() => {}, () => {}).finally(() => { activity.working--; busy(); }); };
+    q.submit = (/** @type {any} */ list) => { submit(list); if (gone) return; activity.working++; mine++; busy(); q.onSubmittedWorkDone().then(() => {}, () => {}).finally(() => { if (!gone) { activity.working--; mine--; } busy(); }); };
   }
+  device.lost?.then(() => { gone = true; activity.working = Math.max(0, activity.working - mine); mine = 0; });
 }
 
 /** Counts what `device` makes from now on, and hears it run out. A lost device's memory is gone with it (and only its). @param {GPUDevice} device */
