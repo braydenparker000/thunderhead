@@ -3,10 +3,10 @@
 #   gh api repos/OWNER/REPO/actions/workflows/fan.yml/dispatches -f ref=main -f 'inputs[ref]=<full commit SHA or branch>'
 #   heavy    the slow suite (scripts/test-part.mjs --slow) in 12 parts, dealt by what CI measured (scripts/test-durations.json
 #            `ci`), each part's limit raised to 45 minutes, a progress line every minute and a stall limit of 25 minutes of
-#            silence instead of five (a single 100 %% render is silent for minutes);
+#            silence instead of five (a single 100 % render is silent for minutes);
 #   harness  tests/harness/*: each on a sensor window of the public X-E5 RAF (tests/helpers/real-crop.mjs), or on the whole file
 #            with `full`;
-#   truth    scripts/truth/render.mjs on the public CC0 corpus, one job per photo x place: the classic 100 %% view and the render
+#   truth    scripts/truth/render.mjs on the public CC0 corpus, one job per photo x place: the classic 100 % view and the render
 #            graph's crop of the same rectangle, side by side with ΔE2000 numbers (scripts/truth/pair.mjs);
 #   gather   one summary of all of it (scripts/truth/gather.mjs), red if a picture has moved past scripts/truth/gate.json.
 # Only the public corpus and the made-up photo are used: no private photo ever enters the repository or CI (TRUTH.md).
