@@ -236,7 +236,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   });
   report.classic100 = cl; console.log(`# classic100: ${JSON.stringify(report.classic100)}`);
   assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
-  assert.ok(cl.dE.mean <= GATE.flip.mean, `100 % by the graph is the classic pipeline's within the measured bound (${JSON.stringify(cl.dE)} vs ${JSON.stringify(GATE.flip)})`);
+  assert.ok(cl.dE.mean <= GATE.floor.mean + GATE.flip.mean && cl.dE.most <= GATE.floor.max + GATE.flip.max, `100 % by the graph is the classic pipeline's within the measured bound above the floor (${JSON.stringify(cl.dE)} vs ${JSON.stringify({ floor: GATE.floor, flip: GATE.flip })})`);
   // 5. the safety net: a graph that fails to open → classic, the picture up, the badge's line, the recorder's note
   const fell = [];
   for (const how of ['open', 'stall', 'open']) {

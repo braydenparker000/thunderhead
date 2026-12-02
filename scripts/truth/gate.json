@@ -1,1 +1,8 @@
-{"floor":{"mean":0,"max":0},"gate":{"mean":0.3,"max":2},"flip":{"mean":1}}
+{
+ "about": "Numbers only. ΔE2000 at 100 %, X-E5 8509, points p0..p2 of runs gfull-plain (scripts/truth/render.mjs, dpr 2, no edit), measured 2026-12-02. floor: the last good release (20290b67) against itself at crop origins 2-3 px apart (two independent dither phases). graph, classic: this tree against that release. gate: the sanctioned re-anchoring, allowed above the floor. flip: the graph against the classic pipeline of the same build, allowed above the floor (tests/lab-truth-zoom-browser.test.mjs, tests/lab-flip-browser.test.mjs).",
+ "floor": { "mean": 0.532, "max": 2.62, "means": [0.522, 0.532, 0.438], "maxes": [2.62, 2.36, 1.64] },
+ "graph": { "means": [0.424, 0.457, 0.410], "maxes": [3.71, 2.80, 2.35] },
+ "classic": { "means": [0.545, 0.521, 0.448], "maxes": [3.11, 3.38, 2.09] },
+ "gate": { "mean": 0.3, "max": 2.0 },
+ "flip": { "mean": 0.3, "max": 2.0 }
+}
