@@ -1401,14 +1401,20 @@ New edits, and photos opened with no edit, are process 3 (`doc/process.js` LATES
 the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.js` `V3`, read in the shared shader as
 `v3()`), so both pipelines change together and process 2 runs its own maths unchanged. What changed:
 
-- **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`): the strongest display channel is eased from 0.8 of white
-  to white at 1.6 and all three are scaled with it, so hue and saturation ratios hold (process 2 clipped each channel,
-  so bright oranges and skin went yellow); past white the colour is mixed towards white by process 2's own amount
-  (`(1 − e^(−0.8·(mx−1)))·0.65·smoothstep(1, 2.2, mx)`: an eighth of the way at 1.6, two fifths at 2.2), so from 1.6 up
-  process 3 is process 2 and the two differ only in the transition, where 3 holds hue. Anything under 0.8 is untouched.
-  (A first wash, `1 − e^(−0.55·(mx−1))`, was stronger than process 2's: a bright blue sky came out paler, L +2.6, chroma
-  20.6 → 16.4, ΔE 4.9 against process 2 on the gate's photo 1; with process 2's amount it is ΔE 0.02 there, while sunlit
-  stone, an orange roof and a light-blue shirt still keep their hue within about 1° where process 2 drifts 3–9°.)
+- **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`; 2026-12-02, a tone mapper with headroom after darktable's
+  filmic/sigmoid and ACR's roll-off): on the strongest display channel mx, in stops, so all three are scaled with it and
+  hue and saturation ratios hold (process 2 clipped each channel: oranges and skin went yellow) and nothing leaves the
+  gamut. From 0.7 of white (slope 1) a cubic Hermite in log2 carries mx to white at `TOP` = 2.0, a stop past white, about
+  where a Fuji sensor clips at the default exposure, ending at slope 0.3: x = log2 mx, a = log2 0.7, b = 1, u = (x−a)/(b−a),
+  k = (b−a)/−a, h = k(u−2u²+u³) + 3u²−2u³ + 0.3(u³−u²), y = a(1−h). Then, by the stops compressed c = x − y, mixed
+  towards the neutral of the same strength by 0.3·(1 − 2^(−c/1.2))·smoothstep(0, 0.6, c): the brightest things pale a
+  little, a bright sky keeps its blue. Past `TOP`: white. Anything under 0.7 is untouched. Measured on five private RAFs
+  (DSCF0159/0194/0195/0199/0202, default edit, level 2): the old shoulder (0.8 → white at 1.6, flat beyond) left 11.5 % of
+  0202's sky and 5.1 % of 0199's with the blue channel flat at 255; the new one leaves 3.4 % and 0 % at ≥ 254, keeps
+  highlight chroma within 0.01 and mean level within 0.002. Against the camera's own JPEG (0159) the camera's highlights are
+  flatter still (0.7–1.1 → 0.93–0.97), so the earlier start costs no likeness. A picture (JPEG) keeps the old ease from
+  white to 1.6. (History: the first process-3 shoulder eased 0.8 → 1.6 then washed by process 2's amount; an earlier wash
+  `1 − e^(−0.55·(mx−1))` paled a blue sky, ΔE 4.9.)
 - **Coarse colour noise** (`denoise-coarse.js` `coarseAt`, `graph/nodes/detail.js` `coarseOf`, `full.js`): the coarse
   wavelet steps run by default, their threshold the Color noise dial's times a share by ISO (none to ISO 400, so
   base-ISO files are untouched; a third at 800; all from 3200).
