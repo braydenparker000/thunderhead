@@ -9,8 +9,10 @@ export { OUTPUT, crisp } from './reduce.js';
 
 const SPLIT = 4;   // an export's first pieces are timed a step at a time (full.js `region`), for the phone's own numbers
 const NET_SIDE = 954;   // a piece by the network, each way: with its edge (12 each side), one Starfish v0.2.0 window whole (978 sensor pixels; full.js `room` takes the lens's reach off)
-const BAND = 256, TILE = 1024, EDGE = 12;   // the picture's rows a step and how wide a piece of them is developed at once (less, strongly
-// straightened); and how far past a piece it is developed, so sharpening sees the same neighbours either side of a join
+const BAND = 256, TILE = 1024;   // the picture's rows a step and how wide a piece of them is developed at once (less, strongly straightened)
+/** How far past a piece it is developed, so sharpening sees the same neighbours either side of a join (graph/export.js,
+ * whose pieces need none, takes it off what `develop` asks a view for). */
+export const EDGE = 12;
 
 /** A file to make: its size (`long` pixels on its long edge), output sharpening's strength (`OUTPUT`; 0 or none for
  * none), and either `file`, what it is to be given its size (files.js `Spec`: made on the export's thread), or

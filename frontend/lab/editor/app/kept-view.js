@@ -3,8 +3,9 @@
 // a couple of seconds on the phone; until it is developed, the screen showed the camera's own JPEG, which is not
 // the owner's edit. So when an edit is kept, its Library tile and this are made from the one frame (session.js
 // `keepTile`): the editing copy's frame, cropped and edited, about the screen's size (LONG on its longer side),
-// kept on this phone beside the tile (store.js `saveView`) with a mark of the edit it was made from. On open it
-// shows in place of the camera JPEG only while that mark is the mark of the edit saved now: an edit changed in
+// kept on this phone beside the tile (store.js `saveView`) with a mark of the edit it was made from (the edit
+// document's hash, since the switch-over). On open it shows in place of the camera JPEG only while that mark is the
+// mark of the photo's edit now: an edit changed in
 // any other way (another tab, a paste on many) shows the camera JPEG as before. It is made from the edit again whenever
 // it is wanted.
 import * as store from './store.js';
@@ -20,24 +21,18 @@ const VIEW = 2, LONG = 1600, TYPE = 'image/jpeg', QUALITY = 0.85;
 
 /** A short mark of a text: two edits with one mark are the same edit (FNV-1a, with the text's length). @param {string} s */
 export function mark(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return `${s.length}.${(h >>> 0).toString(36)}`; }
-/** The mark of a saved edit without its history and versions (they do not change the picture). '' for none.
- * @param {store.Edit | Record<string, unknown> | undefined} edit */
-export function stampOf(edit) {
-  if (!edit) return '';
-  const { steps, at, versions, ...rest } = /** @type {Record<string, unknown>} */ (edit);
-  return mark(`${VIEW}|${JSON.stringify(rest)}`);
-}
+/** The mark of an edit, from its hash (doc/paths.js `hashOf` of the current variant's Edit; '' for none). @param {string} hash */
+export const markOf = (hash) => (hash ? mark(`${VIEW}|${hash}`) : '');
 
 // fingers on the screen (pace.js): a dial still turning is never made to wait for an encoder
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 let chain = Promise.resolve();
 
 /** Keeps the frame `im` (the photo as edited, the size of its editing copy) for the photo `id`, made from the edit
- * `rec` (the record as saved, read before the frame was drawn). Nothing is done when the kept one was made from this
+ * marked `at` (`markOf`, read before the frame was drawn). Nothing is done when the kept one was made from this
  * edit already. One at a time, after the fingers have let go; the resize and the encoding are the browser's own asynchronous work.
- * @param {string} id @param {store.Edit} rec @param {ImageData} im */
-export function keepView(id, rec, im) {
-  const at = stampOf(rec);
+ * @param {string} id @param {string} at @param {ImageData} im */
+export function keepView(id, at, im) {
   if (!at || store.photos().find((p) => p.id === id)?.view === at) return;
   chain = chain.then(async () => {
     for (let i = 0; fingers() && i < 50; i++) await sleep(200);   // (a finger whose lifting was never heard holds it 10 s at most)
@@ -54,12 +49,14 @@ const seen = { tap: 0, first: 0, kept: false };
 let made = /** @type {string[]} */ ([]), pending = '';
 /** The tap on a photo to open it. */
 export const tap = () => { seen.tap = performance.now(); seen.first = 0; seen.kept = false; };
-/** The photo's saved edit, and the first picture to show of it, decoded: the kept one when it was made from this
- * edit, else the camera's JPEG (shown.js `preview`). @param {string} id @returns {Promise<[store.Edit | undefined, string]>} */
-export async function firstPicture(id) {
+/** The photo's edit document opened (`openDoc`, which resolves once doc/open.js holds it), and the first picture to show
+ * of it, decoded: the kept one when it was made from this edit, else the camera's JPEG (shown.js `preview`).
+ * @template T @param {string} id @param {() => Promise<T>} openDoc @returns {Promise<[T, string]>} */
+export async function firstPicture(id, openDoc) {
   const p = store.photos().find((x) => x.id === id), camera = p?.view ? null : preview(id);   // nothing kept: the JPEG is decoded while the edit is read
-  const [saved, file] = await Promise.all([store.loadEdit(id), p?.view ? store.viewFile(id) : null]);
-  if (file && saved && p?.view === stampOf(saved)) {
+  const [saved, file] = await Promise.all([openDoc(), p?.view ? store.viewFile(id) : null]);
+  const doc = await import('./doc/open.js'), { hashOf } = await import('./doc/paths.js'), c = doc.current();
+  if (file && c?.photo === id && p?.view === markOf(hashOf(c.edit))) {
     const url = URL.createObjectURL(file), im = new Image();
     im.src = url;
     if (await im.decode().then(() => true, () => false)) { made.push(url); pending = url; seen.kept = true; return [saved, url]; }
