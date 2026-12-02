@@ -142,7 +142,7 @@ async function parts(m, tick) {
     // landmarks'), laid at 512 across the crop so a small iris is still many pixels; where the landmarks are not here
     // or miss the eye, the eye split by its lightness as before
     const eyes = part === 'iris' || part === 'sclera' ? await irises(f).catch(() => null) : null;
-    const E = 512, sx = fc.w / E;
+    const E = 512;
     const held = eyes && eyes.every(([cx, cy]) => { const gx = Math.floor((cx / f.width) * fc.w), gy = Math.floor((cy / f.height) * fc.h); return gx >= 0 && gy >= 0 && gx < fc.w && gy < fc.h && prob[gy * fc.w + gx] > 0.2; });
     if (eyes && held) {
       const up = resample(prob, 1, fc.w, fc.h, E, E), out = new Float32Array(E * E), px = f.width / E;
@@ -150,7 +150,7 @@ async function parts(m, tick) {
         let disc = 0; for (const [cx, cy, r] of eyes) disc = Math.max(disc, Math.min(1, Math.max(0, r - Math.hypot((xx + 0.5) * px - cx, (yy + 0.5) * px - cy)) / px + 0.5));
         out[yy * E + xx] = up[yy * E + xx] * (part === 'iris' ? disc : 1 - disc);
       }
-      void sx; lay(out, E, E, f); await tick(); continue;
+      lay(out, E, E, f); await tick(); continue;
     }
     if (fp.light) {   // within the eye, the iris is the dark part and the sclera the light; within the mouth, teeth are light
       const g = resample(Float32Array.from({ length: f.width * f.height }, (_, i) => (f.data[i * 4] + f.data[i * 4 + 1] + f.data[i * 4 + 2]) / 765), 1, f.width, f.height, fc.w, fc.h);
