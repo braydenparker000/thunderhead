@@ -105,7 +105,7 @@ test('the chips say each part of the filter and take it off alone', () => {
   const c = chips(f, (id) => (id === 'c1' ? 'Coast' : id));
   assert.deepEqual(c.map((x) => x.text), ['Picks', '★★★ or more', 'Red', 'JPEG', 'FUJIFILM X-E5', 'ISO 100–800', 'Coast', '“harbour”']);
   const off = c.find((x) => x.key === 'rating')?.without;
-  assert.deepEqual(off, { ...f, rating: undefined, ...{} } && Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'rating')));
+  assert.deepEqual(off, Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'rating')));
 });
 
 test('a legacy record (before the Library’s fields) reads with every new field at its plain value', () => {

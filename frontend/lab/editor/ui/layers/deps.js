@@ -108,7 +108,9 @@ export const tool = (tabId) => tools.get(tabId) || null;
 /** The slider factory: WP7's (`slider({ control, value, onInput, onCommit })`), else this package's own. */
 export const sliderFn = once(async () => {
   const m = await maybe(at('ui/controls/slider.js'));
-  if (m && typeof m.slider === 'function') return /** @type {(o: any) => any} */ (m.slider);
+  // WP7's, once its styles are on the page too (a slider with no styles would be worse than this package's own)
+  const styled = () => { try { return [...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /t2-sl/.test(r.cssText) || (r instanceof CSSImportRule && !!r.styleSheet && [...r.styleSheet.cssRules].some((q) => /t2-sl/.test(q.cssText)))); } catch { return false; } }); } catch { return false; } };
+  if (m && typeof m.slider === 'function' && styled()) return /** @type {(o: any) => any} */ ((/** @type {any} */ o) => m.slider({ ...o, onCompare: o.onCompare || o.onHold }));
   return (await import('./slider.js')).slider;
 });
 

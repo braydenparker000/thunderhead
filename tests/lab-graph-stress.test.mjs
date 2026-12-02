@@ -1,0 +1,54 @@
+// The graph under a tiny budget (frontend/lab/engine/graph/, §1.6, §1.8): long random pans, zooms across levels, edits,
+// drafts, moves and device losses on the CPU backend with a budget a few tiles deep. Every layer drawn is complete and
+// equal to the same view rendered by a roomy engine (never part of a picture, never tiles of two edits or tiers), the
+// graph never holds more than its limit (by its own ledger and by what the backend allocated), and the view settles at
+// the top of its ladder for the last thing asked.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openPhoto, createEngine } from '../frontend/lab/engine/graph/index.js';
+import { createBudget } from '../frontend/lab/engine/graph/budget.js';
+import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
+
+const MB = 1 << 20, LIMIT = 30 * MB;
+const until = async (ok, ms = 60_000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); } };
+let seed = 20261130;
+const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
+
+test('random pans, zooms, edits, drafts and losses under a tiny budget: only complete, right layers; never over the limit; settles', { timeout: 600_000 }, async () => {
+  registerTestNodes();
+  const W = 900, H = 700, src = { id: 'stress', kind: 'raf', w: W, h: H, phase: [4, 1] };
+  const budget = createBudget({ limit: LIMIT }), engine = createEngine({ backend: 'cpu', budget });
+  const photo = await openPhoto(src, { engine, sink: 't.output' });
+  const ref = await openPhoto(src, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 1024 * MB }) }), sink: 't.output' });
+  const drawn = [], why = [];
+  const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { onStage: (s) => { if (s.why) why.push(s.why); }, frame: () => new Promise((r) => setTimeout(r, 1)) });
+  const edits = Array.from({ length: 5 }, (_, k) => ({ gain: k * 3, sharp: k % 3 }));
+  let edit = edits[0], v = { zoom: 1, cx: 450, cy: 350, w: 300, h: 200 }, drafting = false, moving = false, losses = 0;
+  for (let step = 0; step < 120; step++) {
+    const r = rnd();
+    if (r < 0.35) v = { ...v, cx: Math.round(rnd() * W), cy: Math.round(rnd() * H) };
+    else if (r < 0.5) v = { ...v, zoom: [1, 2, 0.5, 0.3, 0.15][Math.floor(rnd() * 5)] };
+    else if (r < 0.7) edit = edits[Math.floor(rnd() * edits.length)];
+    else if (r < 0.8) { drafting = !drafting; vp.draft(drafting); }
+    else if (r < 0.9) { moving = !moving; vp.moving(moving); }
+    else if (r < 0.93) { engine.lose(); losses++; }
+    vp.show(edit, v, rnd() < 0.5 ? 'best' : 'full');
+    assert.ok(budget.stats.total <= LIMIT, `step ${step}: ${budget.stats.total} held`);
+    await new Promise((res) => setTimeout(res, Math.floor(rnd() * 40)));
+  }
+  vp.draft(false); vp.moving(false); vp.show(edit, v, 'full');
+  try { await until(() => vp.stage().making === null && drawn.at(-1)?.tier === 'full' && drawn.at(-1).edit === edit, 8000); } catch (e) { console.log("DEBUG", JSON.stringify(vp.stage()), drawn.length, drawn.at(-1)?.tier, drawn.at(-1)?.edit === edit, why.slice(-5), engine.sched.stats, budget.stats); throw e; }
+  const last = drawn.at(-1);
+  assert.ok(drawn.length >= 20, `${drawn.length} layers drawn`);
+  assert.ok(losses > 0);
+  // every layer drawn: whole, one tier and key, the pixels a roomy render of that view gives
+  for (const l of drawn) {
+    assert.equal(l.words.length, l.rect.w * l.rect.h);
+    const want = await ref.render({ edit: l.edit, region: l.region, level: l.level, tier: l.tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+    assert.ok(want.words.every((w, i) => w === l.words[i]), `a ${l.tier} layer at level ${l.level} differs`);
+  }
+  assert.ok(budget.stats.peak <= LIMIT, `the ledger's peak ${budget.stats.peak}`);
+  assert.ok(engine.backend.peak <= LIMIT, `allocated at most ${engine.backend.peak}`);
+  assert.equal(last.region.x, Math.max(0, Math.floor(v.cx - 150 / v.zoom)));
+  vp.dispose();
+});

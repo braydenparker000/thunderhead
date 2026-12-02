@@ -187,3 +187,11 @@ export const preview = () => /[?&]wip=1\b/.test(location.search);
 export const sessionModule = () => S;
 export { COLOURS as MIX_COLOURS };
 export const zero = () => fallback?.zero?.() || {};
+/** A legacy whole state (a style kept by app/looks.js, a recipe's) as a document Edit, over the photo's own. @param {any} st */
+export const editOfState = (st) => (legacy && schema ? legacy.fromState(st, doc().edit() || schema.emptyEdit()) : null);
+/** The groups a style or paste offers, and laying a part of an Edit over the current one (doc/groups.js). */
+export const groups = { pick, lay, held };
+/** Zooms the photo to 100 % and back (the viewer's; app/zoom.js until WP10). */
+export async function zoomToggle() { const z = await load('../../app/zoom.js').catch(() => null); z?.toggle?.(); }
+/** Asks for a name (app/name-sheet.js's sheet; the browser's prompt where it is missing). @param {string} title @param {string} def @returns {Promise<string | null>} */
+export async function askName(title, def) { const m = await load('../../app/name-sheet.js').catch(() => null); return m?.askName ? m.askName(title, def) : prompt(title, def); }

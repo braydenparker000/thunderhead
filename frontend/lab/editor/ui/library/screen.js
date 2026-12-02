@@ -55,7 +55,7 @@ export function redraw(ids) {
   ui.view = v;
   if (!ui.grid) return;
   const same = ids && was.rows.length === v.rows.length && was.sections.length === v.sections.length && v.rows.every((r, i) => r.id === was.rows[i].id);
-  if (same) ui.grid.refresh(ids); else ui.grid.setView(v);
+  if (same) ui.grid.refresh(ids, v); else ui.grid.setView(v);
   bars();
 }
 /** The selection changed: marks, the count, the batch bar (not the chips: a paint calls this at every move). */

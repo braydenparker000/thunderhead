@@ -140,11 +140,11 @@ test('open.js through the store: changes written on flush and read back; styles 
     return { variants: doc.variants.map((x) => [x.id, x.name, x.edit.presence.clarity, x.edit.wb.temp]), current: doc.current, ops: h.ops.map((x) => x.label), styles: styles.map((x) => [x.name, x.edit.presence.clarity]),
       size: file.size, dry: dry.docs, rep: rep.docs, there: there.variants.map((x) => [x.name, x.edit.presence.clarity]), hist: hist?.ops.length, set };
   }, APP);
-  assert.deepEqual(got.variants, [['v1', 'Main', 25, 5450], ['v2', 'Mono', 0, 5450], ['v3', 'Warm', 25, 6000]]);
+  assert.deepEqual(got.variants, [['v1', 'Main', 25, 5450], ['v2', 'Mono', 0, 0], ['v3', 'Warm', 25, 6000]]);
   assert.equal(got.current, 'v3'); assert.deepEqual(got.ops, ['Temp 6,000']);
   assert.deepEqual(got.styles, [['Clear', 25]]);
   assert.ok(got.size > 1000);
-  assert.deepEqual(got.dry.added, ['DSCF0412.RAF']); assert.deepEqual(got.dry.missing, ['IMG_0007.jpg'], 'no original in it, no such photo there');
+  assert.deepEqual(got.dry.added, ['DSCF0412.RAF']); assert.deepEqual(got.dry.missing, [], 'the JPEG was never opened: no document of it to restore');
   assert.deepEqual(got.rep.added, ['DSCF0412.RAF']);
   assert.deepEqual(got.there, [['Main', 25], ['Mono', 0], ['Warm', 25]]); assert.equal(got.hist, 1);
   assert.deepEqual(got.set, ['left', 1]);

@@ -21,6 +21,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 const tiles = (page) => page.evaluate(() => [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => t.dataset.id));
+const chip = (page, re) => page.locator('.lib-chips .lib-chip').filter({ hasText: re });
 const firstTile = (page) => page.evaluate(() => { const top = document.querySelector('.lib-scroll').getBoundingClientRect().top; return [...document.querySelectorAll('.lib-tile')].filter((t) => t.dataset.id).map((t) => [t.dataset.id, t.getBoundingClientRect()]).filter(([, r]) => r.bottom > top + 44).sort((a, b) => a[1].top - b[1].top || a[1].left - b[1].left)[0]?.[0]; });
 
 test('5,000 photos: a bounded page, a scroll without long tasks, the last photo reached by the scrubber', opts, async () => {
@@ -59,29 +60,29 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   await seed(page, 240);
   assert.equal(await firstTile(page), 'p0', 'newest first');
   // capture time, oldest first
-  await page.getByRole('button', { name: /^Capture time/ }).click();
+  await chip(page, /^Capture time/).click();
   await page.getByRole('button', { name: 'Oldest first' }).click();
   await page.keyboard.press('Escape');
   assert.equal(await firstTile(page), 'p239');
   // by name, A to Z / Z to A
-  await page.getByRole('button', { name: /^Capture time/ }).click();
+  await chip(page, /^Capture time/).click();
   await page.getByRole('button', { name: 'File name' }).click();
   assert.equal(await firstTile(page), 'p0', 'DSCF1000 first, A to Z');
-  await page.getByRole('button', { name: /^Name/ }).click();
+  await chip(page, /^Name/).click();
   await page.getByRole('button', { name: 'Z to A' }).click();
   await page.keyboard.press('Escape');
   assert.equal(await firstTile(page), 'p239');
   // rating: most stars first, sections by stars
-  await page.getByRole('button', { name: /^Name/ }).click();
+  await chip(page, /^Name/).click();
   await page.getByRole('button', { name: 'Rating', exact: true }).click();
-  await page.getByRole('button', { name: /^Rating/ }).click();
+  await chip(page, /^Rating/).click();
   await page.getByRole('button', { name: 'Most stars first' }).click();
   await page.keyboard.press('Escape');
   const top = await firstTile(page);
   assert.equal(Number(top.slice(1)) % 6, 5, 'a five-star photo first');
   assert.match(await page.textContent('.lib-head'), /★★★★★/);
   // import time
-  await page.getByRole('button', { name: /^Rating/ }).click();
+  await chip(page, /^Rating/).click();
   await page.getByRole('button', { name: 'Import time' }).click();
   assert.match(await page.textContent('.lib-head'), /^IMPORTED/);
   await page.getByRole('button', { name: 'Capture time' }).click();

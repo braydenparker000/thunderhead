@@ -155,8 +155,8 @@ export class Grid {
     if (n.textContent !== c) n.textContent = c;
     if (this.pin.style.transform !== tr) this.pin.style.transform = tr;
   }
-  /** Repaints these photos' tiles if they are on screen (a rating changed: one tile). @param {Iterable<string>} ids */
-  refresh(ids) { for (const id of ids) { const el = this.live.get(id), i = this.at.get(id); if (el && i != null) this.paintTile(el, this.view.rows[i]); } }
+  /** Repaints these photos' tiles if they are on screen (a rating changed: one tile); `view` the same order, its rows made again. @param {Iterable<string>} ids @param {View} [view] */
+  refresh(ids, view = this.view) { this.view = view; for (const id of ids) { const el = this.live.get(id), i = this.at.get(id); if (el && i != null) this.paintTile(el, this.view.rows[i]); } }
   /** Every tile on screen's selection mark again. */
   marks() { for (const [id, el] of this.live) this.mark(el, this.hooks.selected(id)); }
   /** @param {HTMLElement} el @param {boolean} on */

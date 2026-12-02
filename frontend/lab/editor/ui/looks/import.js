@@ -1,0 +1,38 @@
+// @ts-check
+// Bringing looks in (as boards/LooksPlate.js IMPORT does, with the same app modules and rules): `.cube` tables become LUTs,
+// Lightroom presets (`.xmp`) become styles of the owner's own, a `.zip` pack is opened and every look inside brought in,
+// remembering its pack and group; one already here is not kept twice. Resolves with a line saying what happened.
+import * as deps from '../editor/deps.js';
+
+/** Asks for files and brings them in. @returns {Promise<string>} */
+export function importLooks() {
+  return new Promise((res) => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.multiple = true; i.accept = '.cube,.xmp,.zip';
+    i.addEventListener('change', async () => res(await bring([...(i.files || [])])));
+    i.addEventListener('cancel', () => res(''));
+    i.click();
+  });
+}
+/** @param {File[]} picked */
+export async function bring(picked) {
+  const [kept, xmp, pack] = await deps.looksImport();
+  let cubes = 0, mine = 0, here = 0, other = 0;
+  const not = /** @type {string[]} */ ([]), files = /** @type {[any, string?, string?][]} */ ([]);
+  for (const f of picked) {
+    if (!/\.zip$/i.test(f.name)) { files.push([f]); continue; }
+    try { for (const e of await pack.unpack(f)) if (/\.(xmp|cube)$/i.test(e.name)) files.push([e, f.name.replace(/\.zip$/i, ''), e.path.split('/').slice(0, -1).pop() || '']); else other++; } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
+  }
+  for (const [f, from, folder] of files) {
+    try {
+      if (/\.xmp$/i.test(f.name)) {
+        const look = f.size <= xmp.XMP_MAX_BYTES ? xmp.lookOfXmp(await f.text(), f.name) : null;
+        if (!look) { not.push(`${f.name}: not a preset this editor reads`); continue; }
+        if (await kept.addMine(look.name, look.st, { pack: from, group: from && (look.group || folder), once: true })) mine++; else here++;
+      } else if (/\.cube$/i.test(f.name)) { if (await kept.addCube(f, { pack: from, group: folder })) cubes++; else here++; }
+      else not.push(`${f.name}: only .cube, .xmp and .zip`);
+    } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
+  }
+  return [cubes ? `${cubes} LUT${cubes === 1 ? '' : 's'} added` : '', mine ? `${mine} style${mine === 1 ? '' : 's'} added` : '', here ? `${here} here already` : '',
+    not[0] || '', not.length > 1 ? `${not.length - 1} more not read` : '', other ? `${other} other file${other === 1 ? '' : 's'} left` : ''].filter(Boolean).join(' · ') || 'Nothing brought in';
+}
