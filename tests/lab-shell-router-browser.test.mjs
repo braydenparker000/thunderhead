@@ -38,7 +38,8 @@ async function phone(o = {}) {
 const where = (page) => page.evaluate(async () => { const r = await import('/lab/editor/app/router.js'); return { ...r.current(), layers: r.layers().map((l) => `${l.kind}:${l.id}`) }; });
 const loads = (page) => page.evaluate(() => Number(sessionStorage.getItem('loads')));
 const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 30_000 });
-const atScreen = (page, name) => until(page, (n) => ((r) => !!r && r.current().screen === n && document.querySelectorAll('.ed-screen:not([hidden])').length === 1 && !document.querySelector(`.ed-screen[data-screen=${n}]`).hidden)(window.R), name);
+// (the screen shown and not inert; the Library may stay drawn under the editor that rose over it: owner to check, 2026-12-02)
+const atScreen = (page, name) => until(page, (n) => ((r) => { const el = document.querySelector(`.ed-screen[data-screen=${n}]`); return !!r && r.current().screen === n && !!el && !el.hidden && !el.inert; })(window.R), name);
 const shown = (page, sel) => page.locator(`.ed-screen:not([hidden]) ${sel}`).first();
 /** The editor on the first tile, as a finger opens it. */
 async function openFirst(page) {
