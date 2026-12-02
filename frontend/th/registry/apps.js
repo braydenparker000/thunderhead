@@ -51,6 +51,8 @@ const OLD_EDITOR = '/lab/editor/';
  * before it moved to `/photos/`) land in the same place under `/photos/`; every other place lands where it says.
  * @param {string} path */
 export function landing(path) {
+  // The Photos app retired on 2026-11-30 linked a photo as /photos/?photo=…: that lands in the Library.
+  if (path.startsWith(`${EDITOR_PATH}?photo=`)) return EDITOR_PATH;
   return path === OLD_EDITOR.slice(0, -1) || path.startsWith(OLD_EDITOR) ? EDITOR_PATH + path.slice(OLD_EDITOR.length) : path;
 }
 
