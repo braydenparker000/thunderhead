@@ -114,7 +114,7 @@ export abstract class CoreHeld extends CorePodcasts {
           if (n) dbg.push(Object.keys(CORE_TABLES).find((k) => (CORE_TABLES as never)[k] === t) + '=' + n);
           if (n >= PRUNE_STEP) short = false;
         }
-        if (dbg[0] === 'past=3') throw new Error('DBGX ' + dbg.join(' ') + ' dropped=' + dropped);
+        if (dbg[0] !== 'past=0') throw new Error('DBGX ' + dbg.join(' ') + ' dropped=' + dropped);
         if (short) putSetting(this.db, 'prune.day', today, 'worker', now);
         return total;
       })
