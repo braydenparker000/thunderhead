@@ -1482,7 +1482,7 @@ the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.
 
 Not process-versioned since 2026-12-02 (the owner: old looks are not kept sacred): the warp's settled passes resample
 by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lanczos`, mode + 4; graph only, the classic
-pipeline keeps the cubic); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
+pipeline's settled `warper.run` uses it too, `sharp`); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
 `trimLens`; with the fringe off on a scene the demosaic aligned, the warp reads red and blue from `unfringe`, k_g²/k_c);
 Defringe looks ±2 pixels for the edge and borrows colour from ±3 (`finish.js`).
 
