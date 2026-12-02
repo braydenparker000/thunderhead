@@ -71,4 +71,9 @@ export const REFINE = {
   [ISNET.id]: { work: 1024, steps: [[2, 1e-4, 0, 1]], final: [0.03, 0.97] },
   [SKY.id]: { work: 768, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] },
   [PEOPLE.id]: { work: 768, steps: [[8, 1e-3, 0, 1], [3, 2e-4, 0.1, 0.9]], final: [0.05, 0.95] },
+  // the best quality's (best.js): BiRefNet's map is drawn at 1024 and follows hair already; SAM's is 256 × 256, so a
+  // wider round first; a face's parts are small, so a fine round at a larger working size
+  birefnet: { work: 1024, steps: [[2, 1e-4, 0, 1]], final: [0.02, 0.98] },
+  sam: { work: 1024, steps: [[8, 1e-3, 0, 1], [2, 2e-4, 0.1, 0.9]], final: [0.05, 0.95] },
+  face: { work: 1536, steps: [[2, 4e-4, 0, 1]], final: [0.1, 0.9] },
 };
