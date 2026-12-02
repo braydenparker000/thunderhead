@@ -172,8 +172,10 @@ test('compare at 100 %: synced, one stage, variant and snapshot sources, divider
     await page.mouse.up();
     await page.locator('.vw-pane-a').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.vw-pane-a').isVisible(), false);
-    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Done' }).click();   // Done is Back (the browser's own: it lands a moment later)
+    await page.waitForFunction(() => !document.querySelector('.vw-cmp-bar'), null, { timeout: 10_000 });
     assert.equal(await page.locator('.vw-cmp-bar').count(), 0);
+    assert.equal((await call(page, async (V) => (await import(V + 'viewer.js')).zoomed(), V)).pct, 100, 'back to editing at the 100 % compare was at');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
