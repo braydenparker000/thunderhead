@@ -135,7 +135,9 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   await until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'); return d.drawer().kind === 'graph' && ['preview', 'full'].includes(d.stage().stage); }), { timeout: 120_000, message: 'the graph draws the photo' });
   const [x, y] = await at(0.3, 0.4);
   // a double tap of the finger (Playwright's touchscreen: touch → pointer events), then again: 100 % with the spot kept under the finger, then fit
-  await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
+  await page.evaluate(() => { window.EV = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend']) addEventListener(t, (e) => window.EV.push(`${t} ${Math.round(e.timeStamp)} ${Math.round(performance.now())} ${e.target?.className || e.target?.tagName}`), { capture: true }); });
+  const t0 = Date.now(); await page.touchscreen.tap(x, y); const t1 = Date.now(); await page.touchscreen.tap(x, y); console.log('DBG taps', t1 - t0, Date.now() - t1);
+  await page.waitForTimeout(3000); console.log('DBG', JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await zoomed()));
   await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double tap went to 100 %' });
   await until(async () => { const p = await under(x, y); return Math.abs(p.u - 0.3) < 0.005 && Math.abs(p.v - 0.4) < 0.005; }, { timeout: 10_000, message: 'the tapped spot stays under the finger' });
   // the 100 % view's times (app/timings.js `detail`, as the classic zoom keeps them), from where it came to rest
