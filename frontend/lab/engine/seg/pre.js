@@ -49,6 +49,12 @@ export function softmaxOf(s, classes, k) {
   for (let i = 0; i < n; i++) { let m = -Infinity; for (let c = 0; c < classes; c++) m = Math.max(m, s[c * n + i]); let sum = 0; for (let c = 0; c < classes; c++) sum += Math.exp(s[c * n + i] - m); out[i] = Math.exp(s[k * n + i] - m) / sum; }
   return out;
 }
+/** The share of some classes from scores (classes × n, channels first): their softmax probabilities summed. @param {Float32Array} s @param {number} classes @param {number[]} ks */
+export function classesOf(s, classes, ks) {
+  const n = s.length / classes, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = -Infinity; for (let c = 0; c < classes; c++) m = Math.max(m, s[c * n + i]); let sum = 0, mine = 0; for (let c = 0; c < classes; c++) { const e = Math.exp(s[c * n + i] - m); sum += e; if (ks.includes(c)) mine += e; } out[i] = mine / sum; }
+  return out;
+}
 /** Scaled to 0..1 by its own least and most (U²-Net's map, as its authors normalise it). @param {Float32Array} m */
 export function stretch(m) { let lo = Infinity, hi = -Infinity; for (const v of m) { lo = Math.min(lo, v); hi = Math.max(hi, v); } const k = hi > lo ? 1 / (hi - lo) : 0; return m.map((v) => (v - lo) * k); }
 

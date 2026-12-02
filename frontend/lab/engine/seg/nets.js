@@ -7,7 +7,7 @@
 // Two qualities (`tier`), the owner's choice (index.js `setTier`, the download sheet and Settings › Storage):
 //   standard  U²-Netp (subject) and DeepLabV3+ EdgeTPU (sky): 8.5 MB, a second or two on a phone
 //   high      adds IS-Net (DIS, general use) for the subject at 1024 × 1024 and MediaPipe's multiclass selfie network for
-//             people and their parts (hair, face skin, body skin, clothes): 107 MB more
+//             people and their parts (hair, face skin, body skin, clothes): 107 MB more (90.6 + 16.4)
 // A mask asked for at high quality on a phone that has not downloaded it, or cannot hold it (index.js `fits`), is made
 // by the standard network, and says so (its label and the layer's note).
 
@@ -39,11 +39,21 @@ export const ISNET = /** @type {Net} */ ({
   sha256: '13534d82ac18c13b0103779c7cc2d5cb4f339a5c62ee8e57d8ac64587a2602eb', size: 1024,
   licence: 'Apache-2.0', notice: '/lab/engine/licenses/isnet.txt', what: 'IS-Net (DIS), salient subject at 1024 px', short: 'IS-Net', tier: 'high', gpuBytes: 380e6,
 });
-export const NETS = [SUBJECT, SKY, ISNET];
+/** People and their parts, high: MediaPipe's multiclass selfie segmenter (Google, 2023; a MobileViT-style network,
+ * float32, 256 × 256), as Google released it: six classes, background, hair, body skin, face skin, clothes, others
+ * (accessories). Made for people who fill much of the frame; a small figure far off is found less well. */
+export const PEOPLE = /** @type {Net} */ ({
+  id: 'selfie-multiclass', version: 'c6748b12', file: 'selfie-multiclass-256.tflite', bytes: 16_371_837,
+  sha256: 'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0', size: 256,
+  licence: 'Apache-2.0', notice: '/lab/engine/licenses/mediapipe-selfie-multiclass.txt', what: 'MediaPipe multiclass selfie, people and their parts', short: 'MediaPipe people', tier: 'high', gpuBytes: 70e6,
+});
+export const NETS = [SUBJECT, SKY, ISNET, PEOPLE];
 /** The networks each quality downloads. */
-export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET] });
-/** Which network makes a kind of mask, best first. @type {Record<string, Net[]>} */
-export const MAKERS = { subject: [ISNET, SUBJECT], background: [ISNET, SUBJECT], sky: [SKY] };
+export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET, PEOPLE] });
+/** The people network's classes each kind of mask is made of (the softmax of its six, summed). */
+export const PARTS = /** @type {Record<string, number[]>} */ ({ people: [1, 2, 3, 4, 5], hair: [1], skin: [2, 3], face: [3], body: [2], clothes: [4] });
+/** Which network makes a kind of mask, best first (people and their parts by the people network alone: no fallback). @type {Record<string, Net[]>} */
+export const MAKERS = { subject: [ISNET, SUBJECT], background: [ISNET, SUBJECT], sky: [SKY], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) };
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */
 export const SKY_CLASS = 3, CLASSES = 32;
 /** Where the site serves a network. @param {Net} n */
@@ -60,4 +70,5 @@ export const REFINE = {
   [SUBJECT.id]: { work: 768, steps: [[4, 2e-4, 0, 1]], final: [0.05, 0.95] },
   [ISNET.id]: { work: 1024, steps: [[2, 1e-4, 0, 1]], final: [0.03, 0.97] },
   [SKY.id]: { work: 768, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] },
+  [PEOPLE.id]: { work: 768, steps: [[8, 1e-3, 0, 1], [3, 2e-4, 0.1, 0.9]], final: [0.05, 0.95] },
 };
