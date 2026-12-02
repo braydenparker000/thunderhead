@@ -101,7 +101,7 @@ export const jpegBand = (rgb, w, h, quality, fine) => new Promise((res, rej) => 
 /** A RAF decoded whole: what the camera's settings line says, the editing copy with what the engine needs to
  * know of it, and the sensor's own pixels (null for a sensor full size is not offered for).
  * @param {ArrayBuffer} buf the RAF; it is given away
- * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, settings: string }>} */
+ * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, dr0?: number, settings: string }>} */
 export const frame = (buf) => new Promise((res, rej) => {
   let got = /** @type {any} */ (null), dr = 100, dr0 = /** @type {number | undefined} */ (undefined), settings = '';
   ask({ buf, full: true }, [buf], (d) => {
