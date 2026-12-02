@@ -21,7 +21,7 @@ import { dialled, fitNoise, photoNoise, sensorNoise } from './noise-fit.js';
 import { finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { coarseAt } from './denoise-coarse.js';
-import { V3, SENSOR } from './graph/params.js';
+import { SENSOR } from './graph/params.js';
 import { compile as compileSharp, sharpener } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
 import { framePlane, needsLight, planePipe } from './light-plane.js';
@@ -128,13 +128,13 @@ export async function full(e, img, mosaic) {
     let fit = room(), cleaned = '';
     // What the Noise dial asks of the network (noise-fit.js `dialled`): how much noise it is told of, and how much grain is put back.
     const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep, d.quiet]); };
-    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${f[V3]},${Array.from(f.subarray(SENSOR, SENSOR + 4))}`;   // the settings a rectangle's colours are made with
-    // process 3 (§9.2): the Starfish dial is its own (−1: Luminance's), the noise is the photo's own scale (noise-fit.js
-    // `photoNoise`), Luminance has its mottle levels and Detail/Contrast (denoise-wave.js), Sharpening its Masking (deconv.js)
-    const dialOf = (/** @type {Float32Array} */ f) => (f[V3] && f[SENSOR + 3] >= 0 ? f[SENSOR + 3] : f[100] * 40), own = photoNoise(img.meta);
-    const waveOf = (/** @type {Float32Array} */ f) => (f[V3] && f[100] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1] } : null);
-    const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[V3] ? f[SENSOR + 2] : 0 });
-    const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // process 3: the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
+    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${Array.from(f.subarray(SENSOR, SENSOR + 4))}`;   // the settings a rectangle's colours are made with
+    // §9.2: the Starfish dial is its own (−1: Luminance's), the noise is the photo's own scale (noise-fit.js `photoNoise`),
+    // Luminance has its mottle levels and Detail/Contrast (denoise-wave.js), Sharpening its Masking (deconv.js)
+    const dialOf = (/** @type {Float32Array} */ f) => (f[SENSOR + 3] >= 0 ? f[SENSOR + 3] : f[100] * 40), own = photoNoise(img.meta);
+    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1] } : null);
+    const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[SENSOR + 2] });
+    const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
     const dn = net ? null : await denoiser(device, dm.out);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
     const crisp = await sharpener(device, dm.out, spare);
@@ -204,7 +204,7 @@ export async function full(e, img, mosaic) {
         if (aside && !given) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } else held = '';
         stats.demosaic++;
       }],
-      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, f[V3] ? own : e.gpu.noise, f[100], f[101], f[V3] ? coarse : 0, { x: r.rx, y: r.ry }, waveOf(f)); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
+      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, own, f[100], f[101], coarse, { x: r.rx, y: r.ry }, waveOf(f)); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
       ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOf(r, f))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
       ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.X, y: r.Y, scale: 1, w: r.cw, h: r.ch }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
     ];

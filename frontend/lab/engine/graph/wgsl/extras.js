@@ -89,9 +89,6 @@ export function extraRows(f, more) {
 
 /** The colour work: ranges and skin tone, in Oklab as the mixer is (grade.js), per pixel before the table; levels; the vignette's shape. */
 export const EXTRAS = /* wgsl */ `
-// §9.2: the edit is process 3 or later (graph/params.js V3: xa's first row, z). Each of process 3's changes asks this, so a
-// process-2 frame runs its own maths unchanged.
-fn v3() -> bool { return p.xa[${XA.view}u].z != 0.0; }
 // How much of colour range i a colour (Oklab v) is: by its hue's distance from the range's, eased over the range's
 // smoothness, and not at all for colours too weak to have a hue.
 fn rangeW(i: u32, v: vec3f) -> f32 {
@@ -173,6 +170,6 @@ fn vignetteShaped(c: vec3f, spot: vec2f) -> vec3f {
   if (v.z < 0.0) { let q = 2.0 - 6.0 * v.z; let e = pow(abs(d), vec2f(q)); r = 0.5 * pow(e.x + e.y, 2.0 / q); }
   var k = p.fx.w * 2.0 * smoothstep(v.x, v.y, r);
   // (c has the exposure already, wgsl.js main: process 2 took it a second time, so Highlights kept bright areas by the wrong measure)
-  if (k < 0.0 && v.w > 0.0) { k = k * (1.0 - v.w * smoothstep(0.5, 2.0, dot(c, LUM) * select(exp2(p.f.x), 1.0, v3()))); }
+  if (k < 0.0 && v.w > 0.0) { k = k * (1.0 - v.w * smoothstep(0.5, 2.0, dot(c, LUM))); }
   return c * exp2(k);
 }`;

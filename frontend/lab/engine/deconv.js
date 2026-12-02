@@ -106,10 +106,10 @@ const pipes = (/** @type {GPUDevice} */ device) => {
 /** Starts compiling the passes, so the first 100 % does not wait for them. */
 export const compile = pipes;
 
-/** Sharpening's Radius as `run` takes it (σ = 0.7 × radius, held to 1.6 with the lens's diffraction): process 3 (§9.2)
- * spreads the slider's 1..3 over σ 0.7..1.6, so its whole travel does something (before, nothing changed past about 2.3);
- * 1, its start, and below are as before. graph/params.js and the graph's detail node both read it. @param {number} r @param {number} process */
-export const radiusOf = (r, process) => (process >= 3 && r > 1 ? 1 + ((r - 1) * (1.6 / 0.7 - 1)) / 2 : r);
+/** Sharpening's Radius as `run` takes it (σ = 0.7 × radius, held to 1.6 with the lens's diffraction): the slider's 1..3
+ * is spread over σ 0.7..1.6 (§9.2), so its whole travel does something; 1, its start, and below are σ 0.7 × radius.
+ * graph/params.js and the graph's detail node both read it. @param {number} r */
+export const radiusOf = (r) => (r > 1 ? 1 + ((r - 1) * (1.6 / 0.7 - 1)) / 2 : r);
 
 /** Sharpens rectangles held in `raw` (the demosaic's result, two u32 a pixel), in place.
  * @param {GPUDevice} device @param {GPUBuffer} raw
