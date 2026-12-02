@@ -150,7 +150,7 @@ export function createViewport(photo, canvas, opts = {}) {
     draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
     /** A finger held still on a control: the ladder climbs now, finger down, its work let past the scheduler's hold (as
      * classic's whole frame is); the next `draft(true)` ends it. */
-    still() { held = false; this.draft(false); },
+    still() { held = true; this.draft(false); },
     /** A finger moves the photo: nothing is asked while on; on lift the view of now is asked. @param {boolean} on */
     moving(on) { if (moving === on) return; moving = on; if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap, want.aids); } },
     /** @returns {StageInfo} */ stage: () => ({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level }),
