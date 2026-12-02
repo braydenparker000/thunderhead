@@ -56,6 +56,10 @@ const CONV1 = /* wgsl */ `${HEAD}${W8}
   }
   y[oc * p.H * p.W + px] = clamp(acc, p.lo, p.hi);
 }`;
+// the same two with half weights (f16.js): four output channels' weights as two words (vec2u), one as half a word
+const CONV4H = CONV4.replace('array<vec4f>', 'array<vec2u>').replace('fn main', 'fn wq(i: u32) -> vec4f { let v = w[i]; return vec4f(unpack2x16float(v.x), unpack2x16float(v.y)); }\n@compute @workgroup_size(64) fn main').replace('@compute @workgroup_size(64) fn wq', 'fn wq')
+  .replace('var acc = w[p.bias / 4u + id.y];', 'var acc = wq(p.bias / 4u + id.y);').replace('* w[((id.y * p.I + ic) * p.kh + ky) * p.kw + kx]', '* wq(((id.y * p.I + ic) * p.kh + ky) * p.kw + kx)');
+const CONV1H = CONV1.replace('array<f32>;', 'array<u32>;\nfn wq(i: u32) -> f32 { return unpack2x16float(w[i / 2u])[i % 2u]; }').replace('w[p.bias + oc]', 'wq(p.bias + oc)').replace('* w[((oc * p.I + ic) * p.kh + ky) * p.kw + kx]', '* wq(((oc * p.I + ic) * p.kh + ky) * p.kw + kx)');
 // pools (k: 0 max, 1 mean of what lies inside), bilinear resizes (mode: 0 half-pixel, 1 corners, 2 legacy)
 const POOL = /* wgsl */ `${HEAD}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
@@ -102,15 +106,16 @@ export function gpuRunner(device, g) {
   const { nodes, last } = g.plan(), count = (/** @type {number[]} */ s) => s[0] * s[1] * s[2];
   // each convolution's weights (and bias, after them) uploaded once: four output channels interleaved for the vec4 kernel
   const weights = new Map();
+  // (half weights, `w16`: the same layout in 16-bit codes, uploaded as they are, half the memory)
   for (const n of nodes) if (n.op === 'conv') {
-    const four = n.O % 4 === 0 && (n.O / n.groups) % 4 === 0, K = n.I * n.kh * n.kw, wl = n.O * K;
-    const data = new Float32Array(wl + n.O + 4);
-    if (four) { for (let q = 0; q < n.O / 4; q++) for (let k = 0; k < K; k++) for (let l = 0; l < 4; l++) data[(q * K + k) * 4 + l] = n.w[(q * 4 + l) * K + k]; }
-    else data.set(n.w);
-    if (n.b) data.set(n.b, wl);
-    const buf = device.createBuffer({ size: data.byteLength, usage: S | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(buf, 0, data);
-    weights.set(n, { buf, four, bias: wl });
+    const four = n.O % 4 === 0 && (n.O / n.groups) % 4 === 0, K = n.I * n.kh * n.kw, wl = n.O * K, half = !n.w && !!n.w16, W = half ? n.w16 : n.w, B = half ? n.b16 : n.b;
+    const data = half ? new Uint16Array(wl + n.O + 8) : new Float32Array(wl + n.O + 4);
+    if (four) { for (let q = 0; q < n.O / 4; q++) for (let k = 0; k < K; k++) for (let l = 0; l < 4; l++) data[(q * K + k) * 4 + l] = W[(q * 4 + l) * K + k]; }
+    else data.set(W);
+    if (B) data.set(B, wl);
+    const buf = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: S | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(buf, 0, data.buffer, 0, Math.ceil(data.byteLength / 4) * 4);
+    weights.set(n, { buf, four, bias: wl, half });
   }
   /** One pass. @param {GPUCommandEncoder} enc @param {string} code @param {number[]} u @param {number[]} lohi @param {GPUBuffer} xb @param {GPUBuffer} yb @param {GPUBuffer | null} wb @param {number[]} groups @param {GPUBuffer[]} spent */
   function pass(enc, code, u, lohi, xb, yb, wb, groups, spent) {
@@ -119,7 +124,7 @@ export function gpuRunner(device, g) {
     dv.setFloat32(80, Math.max(-BIG, lohi[0]), true); dv.setFloat32(84, Math.min(BIG, lohi[1]), true); dv.setUint32(88, lohi[2] || 0, true);
     device.queue.writeBuffer(ub, 0, a); spent.push(ub);
     const p = pipe(code), entries = [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: xb } }, { binding: 2, resource: { buffer: yb } }];
-    if (code === CONV4 || code === CONV1 || code === ELEM) entries.push({ binding: 3, resource: { buffer: wb || dummy } });
+    if (code === CONV4 || code === CONV1 || code === CONV4H || code === CONV1H || code === ELEM) entries.push({ binding: 3, resource: { buffer: wb || dummy } });
     const cp = enc.beginComputePass(); cp.setPipeline(p); cp.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries })); cp.dispatchWorkgroups(groups[0], groups[1] || 1); cp.end();
   }
   /** @param {Float32Array} input @param {() => Promise<void> | void} [tick] */
@@ -132,7 +137,7 @@ export function gpuRunner(device, g) {
       const base = [C, H, W, xs[0], xs[1], xs[2]];
       if (n.op === 'conv') {
         const wt = weights.get(n), q = [n.I, n.kh, n.kw, n.sh, n.sw, n.dh, n.dw, n.pt, n.pl, C / n.groups, wt.bias, n.b ? 1 : 0];
-        pass(enc, wt.four ? CONV4 : CONV1, [...base, ...q], lh, xb, out, wt.buf, [px, wt.four ? C / 4 : C], spent);
+        pass(enc, wt.four ? (wt.half ? CONV4H : CONV4) : wt.half ? CONV1H : CONV1, [...base, ...q], lh, xb, out, wt.buf, [px, wt.four ? C / 4 : C], spent);
         work += C * H * W * n.I * n.kh * n.kw;
       } else if (n.op === 'maxpool' || n.op === 'avgpool') pass(enc, POOL, [...base, 0, n.kh, n.kw, n.sh, n.sw, 0, 0, n.pt, n.pl, 0, 0, n.op === 'maxpool' ? 0 : 1], lh, xb, out, null, [px, C], spent);
       else if (n.op === 'resize') pass(enc, RESIZE, [...base], [n.lo, n.hi, n.mode === 'align' ? 1 : n.mode === 'asym' ? 2 : 0], xb, out, null, [px, C], spent);

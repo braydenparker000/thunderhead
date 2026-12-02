@@ -3,13 +3,15 @@
 // unit tests run, and what a phone without WebGPU uses (slowly: seconds per network). A convolution adds each weight
 // times a shifted input plane into the output plane, row by row, which keeps the inner loop a plain run of floats.
 import { source } from './ir.js';
+import { widen } from './f16.js';
 
 /** @typedef {import('./ir.js').Node} Node */
 /** One node's output from its inputs. @param {Node} n @param {Float32Array[]} xs @param {number[][]} ss their shapes */
 export function run(n, xs, ss) {
   const [C, H, W] = n.shape, out = new Float32Array(C * H * W), x = xs[0], [xc, xh, xw] = ss[0];
   if (n.op === 'conv') {
-    const { w, b, I, kh, kw, sh, sw, dh, dw, pt, pl, groups } = n, perOut = C / groups, plane = xh * xw;
+    const { I, kh, kw, sh, sw, dh, dw, pt, pl, groups } = n, perOut = C / groups, plane = xh * xw;
+    const w = n.w || widen(n.w16), b = n.b || (n.b16 ? widen(n.b16) : null);   // half weights (f16.js) widened exactly, for this node only
     for (let oc = 0; oc < C; oc++) {
       const o = out.subarray(oc * H * W, (oc + 1) * H * W), g = Math.floor(oc / perOut);
       if (b) o.fill(b[oc]);
