@@ -185,7 +185,7 @@ async function viaGraph(me, p, began, fresh, done) {
   let fromCopy = false;
   const heard = (/** @type {any} */ said, /** @type {boolean} */ k) => { fromCopy = k; if (cur === me) { shotFrom(me, said.preview || {}); changed(); } };
   try {
-    const ph = await GP.openGraph(me.id, () => store.raw(me.id), { pick: pickOf, heard, shotEv: () => me.shotEv });
+    const ph = await GP.openGraph(me.id, () => store.raw(me.id), { pick: pickOf, heard, shotEv: () => me.shotEv, copied: () => { if (cur === me) { watchKept = true; changed(); } } });
     const m = ph.meta, l = cur === me ? (await Promise.all([profilesFor(`${m.make} ${m.model}`), kept.ready]))[0] : [];
     if (cur !== me) { ph.close(); return true; }
     G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy; whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
@@ -212,6 +212,7 @@ export const pipeline = () => (G ? 'graph' : cur && GP.fallbackWhy(cur.id) ? 'cl
 /** The stage badge's line when the open photo fell back ('' otherwise). */
 export const pipelineNote = () => { const w = cur ? GP.fallbackWhy(cur.id) : ''; return w ? `Standard pipeline: ${w}` : ''; };
 /** How long the graph viewport may show nothing before it counts as a failure (session/graph.js `WATCH`). */
+export const copyComing = () => !!G && !watchKept;   // a first open: the better copy is being made (the badge says so)
 export const watchMs = () => (GP.flags.stall ? 1500 : watchKept ? GP.WATCH.kept : GP.WATCH.first);
 /** The camera profile, look table and .cube an edit names, as loaded here (graph/colour.js `Pick`). @param {any} e */
 function pickOf(e) { const l = list.find((x) => x.id === e?.look?.profile) || asShot(); return { .../** @type {any} */ (l || {}), cube: kept.get(e?.look?.lut?.id || '')?.cube || null }; }

@@ -52,7 +52,7 @@ const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() =>
 let made = /** @type {{ id: string, p: Promise<any>, photo: any } | null} */ (null);
 /** Opens a photo on the graph for the screen; rejects on any failure (session.js then opens it the classic way).
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
- * @param {{ pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number }} o */
+ * @param {{ pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number, copied?: () => void }} o */
 export async function openGraph(id, raw, o) {
   close();
   if (flags.failOpen > 0) { flags.failOpen--; throw Object.assign(new Error('a test asked the graph to fail'), { code: 'test' }); }
@@ -61,7 +61,7 @@ export async function openGraph(id, raw, o) {
   const photo = await within((async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
-    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick, heard: o.heard }));
+    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick, heard: o.heard, copied: o.copied }));
     src.shotEv = o.shotEv;
     return G.openPhoto(src);
   })(), OPEN_MS).catch((e) => { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { code: e?.code || (e?.name === 'TimeoutError' ? 'stall' : 'open') }); });

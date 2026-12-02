@@ -4,10 +4,9 @@
 // detail by app/zoom.js and zoom-fine.js on engine/full.js's views, and another edit drawn through those same paths
 // (`withEdit`). ui/viewer/deps.js picks this or the graph's (graph-draw.js); nothing else in the viewer knows which.
 //
-// `altFit` draws another edit by the session's `render` (app/session.js). `withEdit` stays for `altRegion` alone: `render`'s
-// `region` gives the engine's rectangle (full.js `region`), not pixels, so the edit is laid on its `cur` and the frame's settings written by `settle`, all inside `alone`, and put
-// back before anything else draws. A different camera profile or .cube look cannot be laid this way (`applyProfile` is the
-// session's own): such a side is drawn with the photo's look and says so (deps.js `lookDiffers`).
+// `altFit` and `altRegion` draw another edit by the session's `render(edit, { fit | region })` (app/session.js), its camera
+// profile and .cube included; the photo's own edit at 100 % by the extra view. `withEdit` (an edit laid on the session's
+// `cur`, put back before anything else draws) stays for callers that need the engine as another edit.
 import * as D from './deps.js';
 
 /** Runs `job` with the open photo drawn as the edit `st` (see the top), the engine to itself; then the photo's own edit
@@ -55,6 +54,7 @@ function releaseExtra() { if (extra) { try { if (extra.of === D.S?.whole()) extr
  * @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop]
  * @returns {Promise<{ im: ImageData, X: number, Y: number, w: number, h: number } | null>} */
 async function altRegion(st, X, Y, w, h, stop = () => false) {
+  if (st) return D.S.render(st, { region: [X, Y, w, h] });   // another edit, its look too: the session's `render(edit, { region })` (pixels and where they lie)
   const v = await extraView(Math.ceil(w), Math.ceil(h));
   if (!v) return null;
   const job = async () => {

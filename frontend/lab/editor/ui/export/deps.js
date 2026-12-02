@@ -47,7 +47,7 @@ export async function graphExport() {
  * null where there is none (a JPEG or a stack has none yet; the session not yet on documents). */
 async function graphTarget() {
   const s = /** @type {any} */ (await session()), E = /** @type {any} */ (await import('../../app/session/edit.js').catch(() => null));
-  if (typeof s.photo !== 'function' || typeof E?.edit !== 'function' || s.current()?.plain) return null;
+  if (typeof s.photo !== 'function' || typeof E?.edit !== 'function' || s.current()?.plain || s.pipeline?.() === 'classic') return null;   // (a photo the graph could not draw is exported the classic way too)
   for (let i = 0; i < 300; i++) { const p = s.photo(), e = E.edit(); if (p && e) return { photo: p, edit: e }; await new Promise((r) => setTimeout(r, 100)); }
   return null;
 }

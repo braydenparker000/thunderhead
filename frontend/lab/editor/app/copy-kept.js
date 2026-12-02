@@ -58,7 +58,7 @@ export async function saveCopy(id, copy, said) {
  * once from the kept copy's, before `openPhoto` resolves, so the session knows the shot's brightness (`meta.shotEv`) and
  * film before the first picture; what it said is kept with a new copy, so the next open is from that copy.
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
- * @param {{ said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void }} [o] */
+ * @param {{ said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] `copied`: the better copy is made */
 export async function graphSource(id, raw, o = {}) {
   const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
   let said = o.said || '';
@@ -70,7 +70,7 @@ export async function graphSource(id, raw, o = {}) {
     return d;
   };
   if (kept) o.heard?.({ meta: kept.meta, width: kept.width, height: kept.height, preview: /** @type {any} */ (kept.preview) }, true);
-  const source = { id, kind: 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said || undefined); },
+  const source = { id, kind: 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said || undefined); o.copied?.(); },
     ...(kept ? { kept: { l1: kept.proxy, meta: { ...kept.meta, width: /** @type {any} */ (kept.meta).fullWidth, height: /** @type {any} */ (kept.meta).fullHeight, copyWidth: kept.width, copyHeight: kept.height, copy: { width: kept.width, height: kept.height, proxy: kept.proxy } } } } : {}) };
   remember(id, source);
   return source;

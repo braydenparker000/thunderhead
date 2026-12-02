@@ -177,11 +177,12 @@ export async function save(presets, progress, how = {}) {
  * AbortError when `signal` gives it up, and with 'not opened' when it did not open. @param {string} id @param {AbortSignal} [signal] */
 export async function openFor(id, signal) {
   signal?.throwIfAborted();
-  if (photo.current()?.id !== id || !photo.whole()) await photo.open(id);
-  for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
+  const whole = () => !!photo.whole() || (photo.pipeline() === 'graph' && !!photo.photo());   // (on the render graph: the graph photo, which makes its own full size)
+  if (photo.current()?.id !== id || !whole()) await photo.open(id);
+  for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
   signal?.throwIfAborted();
   const p = photo.current();
-  if (p?.id !== id || !photo.whole()) throw new Error(photo.lost() ? photo.LOST : 'not opened');
+  if (p?.id !== id || !whole()) throw new Error(photo.lost() ? photo.LOST : 'not opened');
   return p;
 }
 

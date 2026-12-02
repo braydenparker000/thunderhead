@@ -29,14 +29,18 @@ export function graphDrawer(injected) {
   const S = /** @type {any} */ (D.S), photo = injected?.photo || (typeof S?.photo === 'function' ? S.photo() : null);
   if (!photo || typeof photo.viewport !== 'function') { why0 = typeof S?.photo === 'function' ? 'The render graph has not opened this photo' : 'The render graph has no stages yet: drawn the classic way'; return null; }
   if (made && made.photo === photo) return made.d;
-  made = { photo, d: make(photo, () => { const e = injected?.edit; return typeof e === 'function' ? e() : e || D.editOf(null); }) };
+  made = { photo, d: make(photo, () => { const e = injected?.edit; return typeof e === 'function' ? e() : e || (typeof S?.shownEdit === 'function' ? S.shownEdit() : D.editOf(null)); }, !injected) };
   return made.d;
 }
 
-/** @param {any} P the PhotoGraph @param {() => any} editNow @returns {Drawer} */
-function make(P, editNow) {
+/** @param {any} P the PhotoGraph @param {() => any} editNow @param {boolean} own the session's photo (its safety net is told of a failure; a test's is not) @returns {Drawer} */
+function make(P, editNow, own) {
   let vp = /** @type {any} */ (null), box = /** @type {HTMLElement | null} */ (null), wrap = /** @type {HTMLElement | null} */ (null), cvs = /** @type {HTMLCanvasElement | null} */ (null);
-  let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '' };
+  let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '', level: 0 };
+  let seen = false, dog = 0;   // a complete layer shown since attached; the watchdog (§9.1's safety net: nothing shown in time is a failure)
+  const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
+  const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
+  const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
   const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
   /** The graph's view for where the zoom stands: device pixels a picture pixel, the middle in picture pixels, the window. */
   const graphView = () => {
@@ -68,25 +72,32 @@ function make(P, editNow) {
       o.root.insertBefore(box, o.root.children[1] || null);
       const present = !READBACK && P.graph?.engine?.backend?.kind !== 'cpu';
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
-      vp = P.viewport(present ? cvs : sink, { onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '' }; tell(); } });
+      vp = P.viewport(present ? cvs : sink, {
+        onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
+        onLayer: () => { seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); },
+        onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
+      });
+      if (own) { S.hooks.busy = () => !!info.making; const ms = S.watchMs?.() || 25000; dog = window.setTimeout(() => { if (!seen) fail('stall'); }, ms); }
       if (present) cvs.hidden = false;
       const docEvents = D.docEvents();
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
+      S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
       D.onLift(() => vp?.draft(false));
       d.moved(true);
-      return () => { for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
+      return () => { clearTimeout(dog); dog = 0; if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
     },
     moved(resting) {
       if (!vp || !view) return;
       follow();
+      if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
       const drafting = !!(/** @type {any} */ (D.S)?.drafting?.());
       vp.draft(drafting);
       vp.moving(!resting && !drafting);
       vp.show(editNow(), graphView(), tier);
     },
     cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier); },
-    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why }),
+    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why, ...(info.making === 'full' && info.level > 0 && own && S?.copyComing?.() ? { label: 'Making the better copy' } : {}) }),
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st) {
       const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
@@ -95,6 +106,10 @@ function make(P, editNow) {
     },
     async altRegion(st, X, Y, w, h) {
       const e = st ? D.editOf(st) : editNow(), q = scaleOf(), rect = { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) };
+      if (own && typeof S?.render === 'function') {   // the session's `render(edit, { region })`: the one door another edit is drawn by
+        const r = await S.render(e, { region: [rect.x, rect.y, rect.w, rect.h] });
+        return r ? { im: r.im, X: r.X * q, Y: r.Y * q, w: r.w * q, h: r.h * q } : null;
+      }
       const r = await P.render({ edit: e, region: rect, level: 0, tier: tier === 'best' ? 'full' : tier, purpose: 'view', output: SRGB8 });
       return { im: /** @type {ImageData} */ (r.pixels), X: r.rect.x * q, Y: r.rect.y * q, w: r.rect.w * q, h: r.rect.h * q };
     },
