@@ -276,8 +276,6 @@ fn colour(c0: vec3f) -> vec3f {
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
   if (p.k.x != 0.0 || p.k.y != 0.0) { c = vivid(c); }
   if ((fl & 32768u) != 0u) { c = mixer(c); }
-  if ((fl & 134217728u) != 0u) { c = ranges(c); }
-  if ((fl & 268435456u) != 0u) { c = skin(c); }
   if ((fl & 65536u) != 0u) { c = grade(c); }
   if ((fl & 2u) != 0u) { c = hsd(c, p.look, (fl & 32u) != 0u); }
   if ((fl & 128u) != 0u) { c = hsd(c, p.look2, (fl & 256u) != 0u); }
@@ -398,6 +396,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // Vignette, after the crop: the picture's corners darker or lighter by up to 2 stops, easing in from near its middle
   if (p.fx.w != 0.0) { if ((fl & 536870912u) != 0u) { c = vignetteShaped(c, spot); } else { let d = (spot - 0.5) * 2.0; c = c * exp2(p.fx.w * 2.0 * smoothstep(0.1, 1.1, 0.5 * dot(d, d))); } }
   let view = u32(p.xa[${XA.view}u].x);
+  // the colour editor's ranges and skin tone, per pixel ahead of the table (graph/wgsl/extras.js): the same in both paths
+  if ((fl & 134217728u) != 0u && view != 3u) { c = ranges(c); }
+  if ((fl & 268435456u) != 0u) { c = skin(c); }
   var o = c;
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)

@@ -73,7 +73,7 @@ test('colourKey follows the colour work and nothing else', () => {
   for (const [p, v] of [['light.contrast', 10], ['presence.saturation', 5], ['color.mixer.red.h', 3], ['color.grading.midtones.s', 4], ['color.chrome', 10]]) assert.notEqual(k(set(emptyEdit(), { [p]: v })), base, p);
   for (const [p, v] of [['light.exposure', 1], ['effects.vignette.amount', 30], ['effects.grain.amount', 20], ['curves', { rgb: [[0, 0], [0.5, 0.6], [1, 1]] }], ['levels', { black: 10, white: 250, gamma: 1.2, outBlack: 0, outWhite: 255 }]])
     assert.equal(k(set(emptyEdit(), { [p]: v })), base, `${p} is per pixel, not in the table`);
-  assert.notEqual(k(set(emptyEdit(), { 'color.ranges': [{ id: 'R1', center: [0.1, 0.05], width: 30, smooth: 50, h: 20, s: 0, l: 0 }] })), base, 'a colour range is in the table');
+  assert.equal(k(set(emptyEdit(), { 'color.ranges': [{ id: 'R1', center: [0.1, 0.05], width: 30, smooth: 50, h: 20, s: 0, l: 0 }] })), base, 'a colour range is per pixel, ahead of the table');
 });
 
 test('the block layout: every part where LAYOUT says, the new controls silent at their starts', () => {

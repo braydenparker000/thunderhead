@@ -176,7 +176,7 @@ export async function mount(el) {
   root.addEventListener('wheel', wheel, { passive: false });
   root.addEventListener('pointerdown', () => measure(true), { capture: true, passive: true });
   for (const t of ['pointerup', 'dblclick']) root.addEventListener(t, rung, { passive: true });
-  const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else holdBefore(on); });
+  const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else if (!cmp.hold(on) && !cmp.active()) holdBefore(on); });
   offs.push(press);
   const keys = (/** @type {KeyboardEvent} */ e) => {
     const t = /** @type {HTMLElement} */ (e.target);

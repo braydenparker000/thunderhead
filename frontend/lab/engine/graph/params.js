@@ -108,8 +108,8 @@ export function developParams(edit, ctx, req = {}) {
  * tone and colour floats, the flags that steer `colour()`, the table's size. Position, masks, the point curves and the
  * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. @param {ArrayBuffer} buffer @param {boolean} draft */
 export function lutKey(buffer, draft) {
-  const f = new Float32Array(buffer), n = new Uint32Array(buffer), X = LAYOUT.xa;
-  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(68, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), Array.from(f.subarray(X + 8, X + 8 + 108)), draft]);
+  const f = new Float32Array(buffer), n = new Uint32Array(buffer);
+  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(68, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft]);
 }
 /** §1.11: the key of the colour work an edit asks for (the colour group of the process): equal keys, equal tables. @param {any} edit @param {FrameCtx & { shotEv?: number }} ctx */
 export function colourKey(edit, ctx) { return developParams(edit, ctx).lutKey; }

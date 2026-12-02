@@ -5,9 +5,11 @@
 // turns on with its own flag in size.w, so with every one at its start the shader runs exactly the code it ran before
 // and the picture is the same to the bit (tests/lab-develop-rest-browser.test.mjs).
 //
-// Ranges and skin tone are colour work (in `colour()`, so the colour table holds them and the exact path agrees with
-// it); levels work on the encoded values in `finish()` beside the point curves; the vignette and grain are by position
-// and stay outside the table in both paths, as they were.
+// Ranges and skin tone work on the scene's colour per pixel just before the colour table is read (or `colour()` run), in
+// Oklab as the mixer does: kept out of the table because a narrow hue window between its points (4 a stop) came out
+// 0.7 ΔE2000 off the exact maths on strong blues, where a step per pixel is the same in both paths (measured:
+// tests/lab-develop-colour-browser.test.mjs). Levels work on the encoded values in `finish()` beside the point curves;
+// the vignette and grain are by position and stay outside the table in both paths, as they were.
 
 /** Flags in the block's size.w word (wgsl.js lists the older ones). */
 export const FLAG = { levels: 67108864, ranges: 134217728, skin: 268435456, vignette: 536870912, grain: 1073741824 };
@@ -74,7 +76,7 @@ export function extraRows(f, more) {
   return flags;
 }
 
-/** The colour work: ranges and skin tone, in Oklab as the mixer is (grade.js), inside `colour()` (so in the table). */
+/** The colour work: ranges and skin tone, in Oklab as the mixer is (grade.js), per pixel before the table; levels; the vignette's shape. */
 export const EXTRAS = /* wgsl */ `
 // How much of colour range i a colour (Oklab v) is: by its hue's distance from the range's, eased over the range's
 // smoothness, and not at all for colours too weak to have a hue.
