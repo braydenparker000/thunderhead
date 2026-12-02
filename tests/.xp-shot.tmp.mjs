@@ -3,7 +3,7 @@ import { serve } from '../scripts/serve.mjs';
 import { launchOptions, addDrawn } from './helpers/editor.mjs';
 const OUT = '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/export';
 const server = await serve(0), base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch(launchOptions());
-for (const [w, h, batch] of [[412, 915, false], [390, 844, true]]) {
+for (const [w, h, batch] of [[412, 915, false]]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`${base}/lab/editor/?shell=2&readback`, { waitUntil: 'load' }); await page.waitForTimeout(2500); await page.waitForSelector('#ed-shell');
@@ -29,6 +29,7 @@ for (const [w, h, batch] of [[412, 915, false], [390, 844, true]]) {
   await page.screenshot({ path: `${OUT}/${tag}-2-recipe-edit.png` });
   await page.evaluate(() => { const b = document.querySelector('.xp-edit-body'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${tag}-2b-recipe-edit-bottom.png` });
+  await page.evaluate(() => { const b = document.querySelector('.xp-edit-body'); b.scrollTop = b.scrollHeight * 0.45; }); await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/${tag}-2c-recipe-edit-middle.png` }); await browser.close(); server.close(); process.exit(0);
   await page.tap('.xp-edit .ed-bar-back'); await page.waitForTimeout(500);
   await page.evaluate(async () => { const bus = await import('/lab/editor/app/bus.js'); window.GOT = 0; bus.on('export:progress', () => { window.GOT++; }); });
   await page.tap('.xp-foot .xp-go');
