@@ -63,7 +63,7 @@ test('the Retouch tab fits a 390 × 844 phone, and the dust view lays its filter
   await page.click('.ly-check:has-text("Visualise spots") input'); await settled(page);
   assert.match(await page.evaluate(() => document.querySelector('.vw-slot').style.filter), /url\(["']?#ly-dust/);
   const t0 = await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t);
-  await until(async () => (await page.locator('[data-control="retouch.level"], .ly-checks + *').count()) > 0, { message: 'the threshold slider shows' });
+  await until(async () => (await page.getByText('Threshold').count()) > 0, { message: 'the threshold slider shows' });
   await page.evaluate(async () => { const v = await import('/photos/ui/layers/view.js'); v.setView({ retouch: { ...v.view.retouch, level: 80 } }); });
   await until(async () => (await page.evaluate(() => document.getElementById('ly-dust-svg').dataset.t)) !== t0, { message: 'the threshold moves the filter' });
   await shot(page, 'retouch-390-dust');
