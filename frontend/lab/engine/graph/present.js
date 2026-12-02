@@ -8,6 +8,7 @@
 // drafts are asked, at most one at a time (the newest edit waits for the one being made), and on lift the ladder
 // starts again from preview for the newest edit: the settle is owed, whatever is called after. While a finger moves
 // the photo (P4) nothing is asked; the layer is moved. A newer view cancels the older's work at its next submission.
+// A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
 import { levelFor, SCALE, intersect } from './grid.js';
 import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
@@ -30,7 +31,7 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
   let gen = 0, drafting = false, moving = false, disposed = false;
-  let want = /** @type {{ edit: any, view: View, cap: Tier } | null} */ (null), sig = '';
+  let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null);
   let retries = 0, configured = /** @type {any} */ (null);   // asked again after a shortage, since the owner last asked for something
@@ -56,7 +57,7 @@ export function createViewport(photo, canvas, opts = {}) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
-    const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
+    const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
     const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do)
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
@@ -128,7 +129,7 @@ export function createViewport(photo, canvas, opts = {}) {
     let from = 0;
     try {
       const { ev } = await photo.graph.current();
-      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view' }), region)) { from = k; break; }
+      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region)) { from = k; break; }
     } catch { /* no plan yet: from preview */ }
     for (let k = from; k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
   }
@@ -136,18 +137,19 @@ export function createViewport(photo, canvas, opts = {}) {
   const unLost = photo.onLost(() => { shown = null; making = null; say(); void start(); });
 
   return {
-    /** What to show; cheap, call per frame: asks only when the edit, level or rectangle changed. @param {any} edit @param {View} view @param {Tier} tierCap */
-    show(edit, view, tierCap) {
-      want = { edit, view, cap: tierCap };
+    /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.
+     * @param {any} edit @param {View} view @param {Tier} tierCap @param {Record<string, unknown> | null} [aids] */
+    show(edit, view, tierCap, aids = null) {
+      want = { edit, view, cap: tierCap, aids };
       if (moving) { place(); return; }
-      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}`;
+      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}|${aids ? JSON.stringify(aids) : ''}`;
       if (s === sig && edit === asked) { place(); return; }
       sig = s; asked = edit; retries = 0; place(); void start();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
     draft(on) { if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
     /** A finger moves the photo: nothing is asked while on; on lift the view of now is asked. @param {boolean} on */
-    moving(on) { if (moving === on) return; moving = on; if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap); } },
+    moving(on) { if (moving === on) return; moving = on; if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap, want.aids); } },
     /** @returns {StageInfo} */ stage: () => ({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level }),
     /** The shown layer's pixels. */
     async readback() {
