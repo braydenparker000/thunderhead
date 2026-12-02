@@ -93,6 +93,8 @@ export const CATALOGUE = [
     label: 'Detail at 100 %', help: 'How far the photo goes when you zoom in. Best is the truest; Fast shows sooner and needs less memory.', reads: 'WP1/WP10 (graph tier at L0)', wired: 'Fast → th.s.photos.demosaic "faster" (zoom.js, save.js)' },
   { key: 'render.starfish', group: 'rendering', kind: 'choice', def: 'auto', options: [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']],
     label: 'Neural detail (Starfish)', help: 'A neural network makes the finest detail and clears high-ISO noise. Auto uses it where this phone has proved it and has the memory.', reads: 'WP2 (best producer)', wired: 'Off → th.s.photos.neural false (zoom.js, save.js)' },
+  { key: 'render.starfishAt', group: 'rendering', kind: 'choice', def: '100', options: [['100', '100 % and above'], ['always', 'Always']],
+    label: 'Starfish at', help: 'Where the neural detail is used. Always also builds the fitted and zoomed-out photo from it: the cleanest look at every size, but slower to settle and heavier on the battery.', reads: 'graph/reach.js (the viewport ladder, proxy.js producer starfish)', wired: 'ui/viewer/viewer.js options → graph/reach.js setStarfishAt' },
   { key: 'render.starfishStrength', group: 'rendering', kind: 'number', def: 75, min: 0, max: 100, step: 5, unit: '%',
     label: 'Starfish strength on new photos', help: 'Where the noise control starts on a photo opened for the first time.', reads: 'WP5 (doc start detail.noise.starfish)' },
   { key: 'render.drafts', group: 'rendering', kind: 'bool', def: true,

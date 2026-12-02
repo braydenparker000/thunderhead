@@ -144,7 +144,7 @@ export function createViewport(photo, canvas, opts = {}) {
     show(edit, view, tierCap, aids = null) {
       want = { edit, view, cap: tierCap, aids };
       if (moving) { place(); return; }
-      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}|${aids ? JSON.stringify(aids) : ''}`;
+      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}`;
       if (s === sig && edit === asked) { place(); return; }
       sig = s; asked = edit; retries = 0; place(); void start();
     },
