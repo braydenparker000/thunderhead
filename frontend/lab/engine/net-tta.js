@@ -11,7 +11,7 @@
 // disagrees with the first, pixel by pixel: d = max over colours |v1 - v0| / (FLOOR + max(v0)), counted in a histogram of
 // eight bins at log2 steps from 2^-9 (`agreement`). Where the two orientations of the network agree the other two add
 // little (the views differ only where the network is unsure: fine repeating detail, aliasing, edges at the pattern's
-// scale, noise it reads as texture); where more than SPLIT of a window's pixels differ by more than LOOSE, all four are
+// scale, noise it reads as texture); where more than SPLIT (2 %) of a window's pixels differ by more than LOOSE, all four are
 // run. Views are summed at weight 1 and the finish divides by how many ran.
 
 /** @param {GPUDevice} device @param {import('./neural.js').Graph} g */
@@ -20,7 +20,7 @@ const FLOOR = '0.02';
 /** A pixel the two views disagree on: a relative difference of at least 2^(LOOSE_BIN − 9) (the histogram's bin). */
 export const LOOSE_BIN = 3;   // 2^-6 = 1.6 %: well past the f16 output's rounding, below what reads as a different texture
 /** The share of a window's pixels past LOOSE that asks for all four views. */
-export const SPLIT = 0.01;
+export const SPLIT = 0.02;   // measured on the X-E5 sample at ISO 250: two 978-pixel windows of detail, 3.4 % and 4.9 % past LOOSE (both four views)
 
 export async function compileTta(device, g) {
   const f16 = g.kind === 'f16', hdr = f16 ? 'enable f16;\nalias T = f16;\n' : 'alias T = f32;\n';
