@@ -12,7 +12,8 @@
  * 7.42 in the copy's frame and 8.44 in the export; 0.24 brings the frame to 8.44 (2026-11-16). */
 export const STRENGTH = 0.24;
 
-const SHADER = /* wgsl */ `
+/** The pass's code (graph/wgsl/frame.js `FIT` runs the same text on the graph's 8-bit words, by exact replacements). */
+export const SHADER = /* wgsl */ `
 struct P { size: vec2u, amount: f32, floor: f32 }
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
@@ -29,6 +30,10 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, q, vec4f(clamp(c.rgb + k * d, vec3f(0.0), vec3f(1.0)), c.a));
 }`;
 
+/** The pass's two settings for Sharpening / 40 and Detail 0..1: the amount, and the wobble below which it holds back.
+ * @param {number} sharpen @param {number} detail @returns {[number, number]} */
+export const fitParams = (sharpen, detail) => [STRENGTH * sharpen, 0.012 * (1 - Math.min(1, Math.max(0, detail)))];
+
 /** The pass, for one device: `run` sharpens `out` (the frame, w x h, rgba8unorm) in place, by way of a texture of its own.
  * @param {GPUDevice} device */
 export function fitSharpener(device) {
@@ -44,7 +49,7 @@ export function fitSharpener(device) {
         bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: out.createView() }, { binding: 1, resource: tmp.createView() }, { binding: 2, resource: { buffer: uni } }] });
         bgOut = out; bgTmp = tmp;
       }
-      new Uint32Array(u).set([w, h]); new Float32Array(u).set([STRENGTH * sharpen, 0.012 * (1 - Math.min(1, Math.max(0, detail)))], 2);
+      new Uint32Array(u).set([w, h]); new Float32Array(u).set(fitParams(sharpen, detail), 2);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bg);

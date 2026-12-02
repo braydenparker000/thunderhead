@@ -11,6 +11,7 @@
 // With the whole picture as one tile at L1 this is the classic fitted frame's own arithmetic, term for term.
 import { WGSL } from '../../wgsl.js';
 import { wgsl as finishWgsl } from '../../finish.js';
+import { SHADER as FIT_SHARP } from '../../fit-sharp.js';
 
 /** Replaces each [from, to] in text, each exactly `times` (default 1) times. @param {string} text @param {[string, string, number?][]} pairs */
 export function edit(text, pairs) {
@@ -82,3 +83,16 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (o.mode == 0u) { c = dither(c, vec2u(vec2i(id.xy) + o.org)); }
   dst[w] = pack4x8unorm(vec4f(c, 1.0));
 }`;
+
+/** The fitted frame's sharpening (fit-sharp.js, the classic settled frame's last pass) on the graph's encoded 8-bit words:
+ * it reads the output node's dithered words gathered round the core (`org` their global place, rows of `inW`), clamped to
+ * the picture's frame as the classic pass clamps to its texture, and writes the core's words. Same text, same maths. */
+export const FIT = edit(FIT_SHARP, [
+  ['struct P { size: vec2u, amount: f32, floor: f32 }', 'struct P { size: vec2u, amount: f32, floor: f32, org: vec2i, frame: vec2i, lo: vec2i, inW: u32, inOff: u32, outOff: u32, outStride: u32, p0: u32, p1: u32 }'],
+  ['@group(0) @binding(0) var src: texture_2d<f32>;', '@group(0) @binding(0) var<storage, read> src: array<u32>;'],
+  ['@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;', '@group(0) @binding(1) var<storage, read_write> dst: array<u32>;'],
+  ['@group(0) @binding(2) var<uniform> p: P;', '@group(0) @binding(2) var<uniform> p: P;\nfn ld(g: vec2i) -> vec4f { let q = g - p.org; return unpack4x8unorm(src[p.inOff + u32(q.y) * p.inW + u32(q.x)]); }'],
+  ['let q = vec2i(id.xy); let n = vec2i(p.size) - 1; let c = textureLoad(src, q, 0);', 'let q = vec2i(id.xy) + p.lo + p.org; let n = p.frame - 1; let c = ld(q);'],
+  ['textureLoad(src, clamp(q + vec2i(i, j), vec2i(0), n), 0)', 'ld(clamp(q + vec2i(i, j), vec2i(0), n))'],
+  ['textureStore(dst, q, vec4f(clamp(c.rgb + k * d, vec3f(0.0), vec3f(1.0)), c.a));', 'dst[p.outOff + id.y * p.outStride + id.x] = pack4x8unorm(vec4f(clamp(c.rgb + k * d, vec3f(0.0), vec3f(1.0)), c.a));'],
+]);
