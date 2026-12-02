@@ -313,8 +313,9 @@ const budgets = [
   // multiclass selfie network 16,371,837, measured: 115,493,216 in all. A phone downloads only the quality its owner picks.
   // (2026-12-02, best quality) ONNX Runtime Web 1.31.1 (28,871,937) and the best quality's networks: BiRefNet 489,666,272,
   // SAM 2.1 Small 92,289,100, face parsing 340,316,611, RF-DETR 55,235,811, LaMa 208,044,816, measured: 1,214,424,547,
-  // with the standard and high 115,493,216 1,329,917,763 in all. Raised to it, honestly: none is precached; each is fetched only when its owner downloads it in Settings › Storage.
-  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 1_330_000_000],
+  // with the standard and high 115,493,216 and the high sky network (skyseg as half floats) 88,034,839: 1,417,952,602 in
+  // all. Raised to it, honestly: none is precached; each is fetched only when its owner downloads it in Settings › Storage.
+  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 1_418_000_000],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
   // (2026-12-02, best quality) ONNX Runtime's sessions, the best networks' asking and answers, Remove: 150 KB measured.

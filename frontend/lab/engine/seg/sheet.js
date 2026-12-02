@@ -14,7 +14,7 @@ const BTN = 'min-height:44px;padding:0 18px;border-radius:22px;border:0;font:inh
 /** What each quality is, for the owner (the costs on a phone are estimates from the work each does; nets.js). */
 export const ABOUT = {
   standard: 'Small networks (U²-Netp for the subject at 320 px, DeepLab EdgeTPU for the sky): about a second or two a mask on a phone, little memory.',
-  high: 'Adds IS-Net, which finds the subject at 1024 px and follows hair and fine edges far better, and keeps the small ones for the sky and as the fallback. About 5–20 s a Subject mask on a phone’s GPU, and about 380 MB of GPU memory while it runs (phones of 6 GB or more; others use the small network and say so).',
+  high: 'Adds IS-Net, which finds the subject at 1024 px and follows hair and fine edges far better, a U²-Net trained for the sky that keeps the sky between twigs and leaves, and MediaPipe’s people network; the small ones stay as the fallback. About 5–20 s a Subject mask on a phone’s GPU, and about 380 MB of GPU memory while it runs (phones of 6 GB or more; others use the small network and say so).',
 };
 
 /** Resolves true once a quality's networks are on this phone (asking first, with the size and licences), false when

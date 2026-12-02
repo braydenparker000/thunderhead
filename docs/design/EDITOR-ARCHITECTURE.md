@@ -1517,7 +1517,7 @@ quality the owner picks in Settings › Storage (`nets.js` `TIERS`):
 | Quality | Networks | Download | GPU while running | Phone time (estimate) |
 |---|---|---|---|---|
 | Standard | U²-Netp 320 (subject), DeepLabV3+ EdgeTPU 512 (sky) | 8.5 MB | ≤ 125 MB | 1–3 s a mask |
-| High | adds IS-Net (DIS) 1024 for Subject/Background, MediaPipe multiclass selfie 256 for People, Hair, Skin, Clothes | +107 MB | ≤ 356 MB (IS-Net: 88 MB half weights + 268 MB live) | 5–20 s a Subject mask |
+| High | adds IS-Net (DIS) 1024 for Subject/Background, a U²-Net trained for sky (skyseg, MIT, half weights) 320 for Sky, MediaPipe multiclass selfie 256 for People, Hair, Skin, Clothes | +195 MB | ≤ 356 MB (IS-Net: 88 MB half weights + 268 MB live; skyseg 88 + 117 MB) | 5–20 s a Subject mask |
 
 IS-Net's weights are rewritten to half floats at build (`f16.js` `onnxToHalf`; masks within 0.6/255 of float32), kept
 half on the GPU and unpacked in the convolution (`unpack2x16float`); activations are float32. The people network's
@@ -1567,3 +1567,8 @@ in the segmentation worker, taken back to camera values and kept as an RGBA16 pa
 patches in from an atlas texture (binding 3, up to `PATCHES` = 8) at their sensor rectangles, after the raw sample, so
 view and export are the same pass; a lost patch is made again from the spot (`seg/remove.js` `remake`). MI-GAN (MIT,
 28 MB) was compared and left out: it smears and invents figures where LaMa continues lines and texture.
+
+Sky was compared on trees against the sky (DeepLab EdgeTPU, skyseg, SegFormer-B5 ADE20K): skyseg keeps the sky
+between twigs and leaves where DeepLab leaves blobs unmasked and SegFormer halos the branches, so it is the High sky
+network; DeepLab stays the Standard one and the fallback. BiRefNet was compared with IS-Net on hair, people, a skater
+in a crowd, a dog and bare branches: BiRefNet takes the whole person (IS-Net often only hair and hat) and every branch.
