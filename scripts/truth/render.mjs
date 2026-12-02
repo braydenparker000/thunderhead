@@ -8,6 +8,15 @@
 //
 //   node scripts/truth/render.mjs --root <checkout> --raf <file> --out <folder> [--label new] [--points <points.json>]
 //        [--neural] [--starfish-points 2] [--dpr 2] [--interact] [--export] [--edit local] [--gentle 1] [--n 6] [--fitted-only]
+//        [--pipeline classic|graph] [--tier full]
+//
+// --pipeline (docs/design/EDITOR-ARCHITECTURE.md §9.1): `classic` sets Settings › Rendering › Advanced `render.pipeline` to
+// the classic path before anything is drawn (the working tree's escape hatch); `graph` keeps the page placing the 100 %
+// view as classic does (so the places and rectangles are the same as any other build's) and makes each crop of that
+// same rectangle through the render graph: the session's own graph photo (app/session.js `photo()`, the editor's source
+// and kept copy) asked `render({ purpose: 'view', level: 0, tier })` with the document's edit as it stands. The graph's
+// crop is what the manifest's `classic` entry names (so compare.mjs reads it as this build's), the classic one beside it
+// as `live`. A release without the setting ignores the flag.
 //
 // The places are shares of the picture (u, v), chosen once a photo from its fitted view (the most detailed windows by
 // local variance, the centre and a corner) and kept in <out>/points.json, so two builds look at the same scene; compare.mjs
@@ -29,6 +38,7 @@ const b64png = async (/** @type {{ png: string }} */ c, /** @type {string} */ fi
 
 async function main() {
   const root = resolve(opt('root', '.')), raf = resolve(opt('raf')), out = resolve(opt('out')), label = opt('label', 'new');
+  const pipe = opt('pipeline', ''), tier = opt('tier', 'full');
   const neural = flag('neural'), dpr = Number(opt('dpr', '2')), n = Number(opt('n', '6')), sfPoints = Number(opt('starfish-points', '2'));
   if (!existsSync(raf)) throw new Error(`no RAF at ${raf}`);
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
@@ -38,6 +48,7 @@ async function main() {
   try {
     // classic everywhere first (fast); Starfish on its own page afterwards, for the first `sfPoints` places (a software GPU is slow at it)
     const gentle = Number(opt('gentle', '0')), a = await openRaf(browser, base, raf, { dpr, neural: false, gentle, log });
+    if (pipe) { manifest.pipeline = pipe; manifest.tier = pipe === 'graph' ? tier : undefined; await classicPlaces(a.page); }
     manifest.t.open = a.opened; manifest.facts = await facts(a.page); manifest.edit = EDITS[opt('edit', 'none')] || {};
     await edit(a.page, manifest.edit);
     const fit = await canvasPng(a.page, 'fitted'); if (!fit) throw new Error('no fitted view');
@@ -54,6 +65,11 @@ async function main() {
       await zoomState(page);
       const via = await detailCanvas(page), live = await canvasPng(page, via), cap = /** @type {any} */ ({ point: i, step, took, via, ...points[i] });
       if (live?.at) { cap.classic = { file: `p${i}-${step}-classic.png`, at: live.at, width: live.width, height: live.height }; await b64png(live, join(dir, cap.classic.file)); }
+      if (live?.at && pipe === 'graph') {   // the same rectangle by the render graph: this build's crop
+        const t = Date.now(), g = await graphPng(page, live.at, tier);
+        cap.live = cap.classic; cap.classic = { file: `p${i}-${step}-graph.png`, at: live.at, width: g.width, height: g.height, graph: { tier: g.tier, why: g.why || '', took: (Date.now() - t) / 1000 } };
+        await b64png(g, join(dir, cap.classic.file));
+      }
       if (sf) { const c = await canvasPng(page, 'closer'); if (c?.at && c.shown) { cap.starfish = { file: `p${i}-${step}-starfish.png`, at: c.at, width: c.width, height: c.height }; await b64png(c, join(dir, cap.starfish.file)); } }
       for (const [kind, best] of /** @type {[string, boolean][]} */ ([['classic', false], ['starfish', true]])) if (flag('export') && step === 'in' && cap[kind]) {   // the same place by the export's path: what shows at 100 % should be what exports
         const at = cap[kind].at, s = Math.min(512, at.w - 16, at.h - 16), X = at.X + ((at.w - s) >> 1), Y = at.Y + ((at.h - s) >> 1), t = Date.now(), ex = await exportRegion(page, X, Y, s, s, best);
@@ -85,6 +101,27 @@ async function main() {
   }
   log(`done: ${join(dir, 'manifest.json')}`);
 }
+
+/** The page draws the classic way (`render.pipeline`, the editor's own setting): where the 100 % view is placed, and
+ * the classic crops, are then the same as any build's. @param {import('playwright').Page} page */
+const classicPlaces = (page) => page.evaluate(async () => {
+  const s = await import('/lab/editor/app/settings.js').catch(() => null);
+  if (s?.set) { await s.ready?.catch?.(() => {}); await s.set('render.pipeline', 'classic').catch(() => {}); }
+});
+/** A rectangle of the picture at 100 % through the render graph, as a PNG: the session's graph photo (made on asking, then
+ * waited for), the document's edit, the screen's 8 bits dithered. @param {import('playwright').Page} page @param {{ X: number, Y: number, w: number, h: number }} at @param {string} tier */
+const graphPng = (page, at, tier) => page.evaluate(async ([a, t]) => {
+  const S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js');
+  let ph = S.photo();
+  for (let k = 0; !ph && k < 1200; k++) { await new Promise((r) => setTimeout(r, 500)); ph = S.photo(); }
+  if (!ph) throw new Error('the session gave no graph photo');
+  const r = await ph.render({ edit: E.edit(), region: { x: a.X, y: a.Y, w: a.w, h: a.h }, level: 0, tier: t, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false, owner: 'truth' });
+  const px = new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength);
+  const o = new OffscreenCanvas(r.rect.w, r.rect.h); /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d')).putImageData(new ImageData(px.slice(), r.rect.w, r.rect.h), 0, 0);
+  const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768));
+  return { png: btoa(s), width: r.rect.w, height: r.rect.h, tier: r.tier, why: r.why };
+}, /** @type {const} */ ([at, tier]));
 
 /** After the first zoom: a pan away and back, a tone edit and its undoing, a sharpening and noise change, each captured
  * once the view rests again (the regression may show only after an interaction).

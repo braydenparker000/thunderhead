@@ -168,17 +168,18 @@ const mock = (() => {
 const real = once(async () => { const m = await maybe(at('ui/viewer/viewer.js')); return m && typeof m.overlay === 'function' && typeof m.toPicture === 'function' ? m : null; });
 let V = /** @type {any} */ (null);
 void real().then((m) => { V = m; });
-/** The viewer: WP10's when it has landed, else the stand-in. */
+/** The viewer: WP10's while it is mounted (the editor screen hosts it), else the stand-in (the `?layers=2` host). */
+const Vm = () => (V && (typeof V.elements !== 'function' || V.elements().layer) ? V : null);
 export const viewer = {
   /** @param {HTMLElement | null} el */ setWindow: (el) => mock.setWindow(el),
-  /** @param {string} name @param {HTMLElement} el @returns {() => void} */ overlay: (name, el) => (V ? V.overlay(name, el) : mock.overlay(name, el)),
-  /** @returns {Transform} */ transform: () => (V ? { scale: 1, ...V.transform() } : mock.transform()),
-  /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (V ? V.toPicture(x, y) : mock.toPicture(x, y)),
-  reclaim: () => (V && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
-  release: () => (V && typeof V.release === 'function' ? V.release() : mock.release()),
-  /** @param {string} css */ filter: (css) => (V && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
+  /** @param {string} name @param {HTMLElement} el @returns {() => void} */ overlay: (name, el) => (Vm() ? V.overlay(name, el) : mock.overlay(name, el)),
+  /** @returns {Transform} */ transform: () => (Vm() ? { scale: 1, ...V.transform() } : mock.transform()),
+  /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (Vm() ? V.toPicture(x, y) : mock.toPicture(x, y)),
+  reclaim: () => (Vm() && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
+  release: () => (Vm() && typeof V.release === 'function' ? V.release() : mock.release()),
+  /** @param {string} css */ filter: (css) => (Vm() && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
-  on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
+  on: (fn) => { if (Vm() && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
 };
 
 // ---- WP6: settings (the editor's own store), else this phone's localStorage ----
