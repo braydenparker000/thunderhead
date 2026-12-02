@@ -1411,8 +1411,10 @@ the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.
 - **Colour grading** (`grade.js` `graded3`): the tint grows with lightness from none at black (full from Oklab L 0.2)
   and is shortened where it would leave the working space.
 - **Highlights/Shadows** (`mask.js` COARSE and `merge`, `wgsl.js` `coarseArea`, `areas2`): the tone mask also holds the
-  same guided filter on cells of 32 (four times the reach) in its z, w; the two areas are mixed by how near each is to
-  the pixel's own brightness, which takes the skyline halo out at ±100. Its textures are on the analysis node's ledger
+  same guided filter on cells of 32 (four times the reach) in its z, w; the fine area moves halfway to the coarse one
+  where they agree within about a stop, decided against the fine area itself, never the pixel's own brightness, so
+  wires and twigs thinner than the fine kernel follow their surroundings (a first blend by the pixel's brightness lifted
+  them by up to 72 levels at ±100; this one by at most 16) while the canopy-edge rim at ±100 is still evened out. Its textures are on the analysis node's ledger
   (`mask.js` `maskBytes`: +1/16 of the tone mask).
 - **Vignette Highlights** (`graph/wgsl/extras.js` `vignetteShaped`): the brightness it keeps is read once exposed, not
   twice.

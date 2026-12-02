@@ -64,7 +64,7 @@ test('the graph\'s fitted picture equals the classic fitted frame, to the bit, b
     const out = {};
     for (const [name, edit] of Object.entries(E)) for (const tier of ['preview', 'full']) {
       const a = frameArgs(edit, { shotEv: 0.25 });
-      W.eng.setGeometry(a.geometry); await W.eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full' });
+      W.eng.setGeometry(a.geometry); await W.eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true });   // (the settled frame as the session draws it: with its fitted sharpening, which the graph's output node does too)
       const classic = (await W.eng.snapshot()).data;
       const g = await W.photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
       const b = new Uint8Array(g.words.buffer, g.words.byteOffset, g.words.byteLength);
@@ -116,7 +116,7 @@ test('on the public X-E5 RAF: the graph\'s fitted picture against the classic fr
     const E = new Function('S', 'P', `return ${EDITS}`)(S, P), out = {};
     for (const [name, edit] of Object.entries(E)) for (const tier of ['preview', 'full']) {
       const a = frameArgs(edit, { shotEv: 0.25 });
-      eng.setGeometry(a.geometry); await eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full' });
+      eng.setGeometry(a.geometry); await eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true });
       const classic = (await eng.snapshot()).data, t0 = performance.now();
       const g = await photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
       const b = new Uint8Array(g.words.buffer, g.words.byteOffset, g.words.byteLength);
