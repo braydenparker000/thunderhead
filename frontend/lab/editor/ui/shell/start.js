@@ -12,7 +12,7 @@ import { toast } from './dom.js';
 import { on } from '../../app/bus.js';
 
 /** The packages' screen modules, each registering itself with the router as it loads (§7.2). */
-const REAL = ['../library/index.js', '../editor/screen.js'];   // (the editor screen mounts the viewer, ui/viewer/viewer.js, itself; Layers, Retouch and Crop are its tabs)
+const REAL = ['../library/index.js', '../editor/screen.js', '../export/index.js'];   // (the editor screen mounts the viewer, ui/viewer/viewer.js, itself; Layers, Retouch and Crop are its tabs)
 
 /** @param {{ frame: HTMLElement, stage: HTMLElement, show: (board: string) => Promise<void>, now: () => string, open: (id: string) => Promise<void> }} o */
 export function start(o) {
