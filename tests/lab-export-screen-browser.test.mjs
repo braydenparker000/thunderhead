@@ -32,6 +32,7 @@ async function exportScreen(page, id, first = true) {
     if (first) { await settings.set('export.recipes', recipes); await settings.set('export.extra', {}); await settings.set('export.method', 'best'); }
     if (id) { const s = await import('/lab/editor/app/save.js'); await s.openFor(id); }
     await import('/lab/editor/ui/export/index.js');   // (as boards/ExportPlate.js loads it with the new frame)
+    window.XR = await import('/lab/editor/ui/export/runner.js');
     window.PROG = [];
     (await import('/lab/editor/app/bus.js')).on('export:progress', (d) => window.PROG.push(d));
     (await import('/lab/editor/app/router.js')).go({ screen: 'export', photos: id ? 'open' : [], from: 'editor' });
@@ -80,7 +81,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   assert.equal(await page.locator('.xp-go').innerText(), 'Export 2 files');
 
   await page.tap('.xp-go');
-  await page.waitForSelector('.xp-big.done', { timeout: 300_000 });
+  await page.waitForFunction(() => window.XR.run.status === 'done', null, { timeout: 300_000 });
   assert.equal(await status(page), 'done');
   for (let i = 0; i < 50 && downloads.length < 2; i++) await page.waitForTimeout(100);
   const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), ...facts(await readFile(await d.path())) })));
@@ -100,7 +101,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   // Cancel as soon as the first progress is heard: nothing is saved
   await page.evaluate(async () => { const r = await import('/lab/editor/ui/export/runner.js'), bus = await import('/lab/editor/app/bus.js'); window.ST = []; r.events.addEventListener('change', () => { if (window.ST.at(-1) !== r.run.status) window.ST.push(r.run.status); }); bus.on('export:progress', (d) => { window.ST.push(`p${JSON.stringify(d)}`); r.cancel(); }, { once: true }); });
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
-  await page.waitForFunction(async () => (await import('/lab/editor/ui/export/runner.js')).run.status === 'cancelled', null, { timeout: 300_000 });
+  await page.waitForFunction(() => window.XR.run.status === 'cancelled', null, { timeout: 300_000 });
   assert.equal(await status(page), 'cancelled', JSON.stringify(await page.evaluate(() => window.ST)));
   await page.waitForTimeout(500);
   assert.equal(downloads.length, 2, 'a cancelled export leaves no file');
@@ -109,14 +110,14 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   // Pause, then the page is reloaded: the screen says Resume, and finishes
   await page.evaluate(async () => { const r = await import('/lab/editor/ui/export/runner.js'), bus = await import('/lab/editor/app/bus.js'); bus.on('export:progress', () => r.pause(), { once: true }); });
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
-  await page.waitForFunction(async () => (await import('/lab/editor/ui/export/runner.js')).run.status === 'paused', null, { timeout: 300_000 });
+  await page.waitForFunction(() => window.XR.run.status === 'paused', null, { timeout: 300_000 });
   assert.ok(await page.evaluate(() => !!localStorage.getItem('th.editor.export.run')), 'the plan is kept');
   await page.reload({ waitUntil: 'load' });
   await exportScreen(page, '', false);
   await page.waitForSelector('.xp-resume');
   assert.match(await page.locator('.xp-resume').innerText(), /0 of 2 files made/);
   await page.tap('.xp-resume .xp-btn.primary');
-  await page.waitForSelector('.xp-big.done', { timeout: 300_000 });
+  await page.waitForFunction(() => window.XR.run.status === 'done', null, { timeout: 300_000 });
   assert.equal(await status(page), 'done');
   for (let i = 0; i < 50 && downloads.length < 4; i++) await page.waitForTimeout(100);
   assert.equal(downloads.length, 4);
