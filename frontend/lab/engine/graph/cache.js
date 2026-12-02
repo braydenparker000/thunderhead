@@ -59,7 +59,7 @@ export function arena(backend, budget) {
       let s = list?.pop();
       if (s) idle -= size;
       else {
-        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${Math.round(size / MB)} MB do not fit`); }
+        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${(size / MB).toFixed(1)} MB do not fit (${(out / MB).toFixed(1)} MB in use of ${((budget.caps.scratch ?? 0) / MB).toFixed(1)})`); }
         s = backend.alloc(size);
       }
       const store = s, g = gen;

@@ -97,7 +97,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         const n = need[p.id];
         if (n === 'all') { inputs[p.id] = await whole(p, run, jp); continue; }
         if (p.level !== plan.level && !def.need?.(rect, plan.ctx)?.[p.id]) throw new Error(`node ${def.id}: input ${p.id} is at level ${p.level}; say what is needed of it (need)`);
-        const s = { store: eng.arena.get(n.w * n.h * p.words * 4, jp), offset: 0, rect: n, stride: n.w, words: p.words };
+        let s;
+        try { s = { store: eng.arena.get(n.w * n.h * p.words * 4, jp), offset: 0, rect: n, stride: n.w, words: p.words }; }
+        catch (e) { if (e instanceof NoRoom && !(e instanceof Degrade)) throw new NoRoom(`${def.id} reading ${p.id} ${n.w}×${n.h}: ${e.message}`); throw e; }
         for (const band of bandsOf(p, n)) {   // (in bands of tile rows where the input's tiles would not all fit its pool at once)
           const bp = new Pins();
           try {

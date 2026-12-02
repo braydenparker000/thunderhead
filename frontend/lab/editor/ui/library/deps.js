@@ -13,19 +13,59 @@ const maybe = async (path) => { try { return await import(at(path)); } catch { r
 /** @template T @param {() => Promise<T>} f @returns {() => Promise<T>} */
 const once = (f) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= f()); };
 
-/** The new shell is on (WP6 turns it on with `?shell=2`); the Library is then a screen of its router. */
-export const shellOn = () => new URLSearchParams(location.search).get('shell') === '2';
+/** The new shell is on (the default since the switch-over; `?shell=1` the old layout for one release): the Library is then a screen of its router. */
+export const shellOn = () => document.documentElement.dataset.shell === '2' || new URLSearchParams(location.search).get('shell') === '2';
 const router = once(async () => (shellOn() ? maybe('app/router.js') : null));
 const motion = once(async () => (shellOn() ? maybe('ui/motion/route.js') : null));
 const settingsMod = once(async () => maybe('app/settings.js').then((m) => (m && typeof m.setting === 'function' ? m : null)));
-/** The edit document's batch paths (doc/clipboard.js, doc/styles.js, doc/store.js). Off until wave 2 (orchestrator,
- * wave 1): the legacy edit record is the one truth till then, so nothing here may write the `docs` or `history`
- * stores; batch paste, sync and styles go through today's editor. Wave 2 flips this one line. */
-export const DOCS = false;
+/** The edit document's batch paths (doc/clipboard.js, doc/styles.js, doc/store.js): on since the switch-over (the
+ * document is the photo's edit): paste, sync and styles on many photos are pure data (`clipboard.sync`, `store.updateDoc`),
+ * no photo opened and nothing decoded; each photo is marked edited and its tile made again when it is next opened. */
+export const DOCS = true;
 const doc = once(async () => {
   if (!DOCS) return { clipboard: null, groups: null, styles: null, store: null };
-  const [clipboard, groups, styles, store] = await Promise.all(['clipboard', 'groups', 'styles', 'store'].map((n) => maybe(`app/doc/${n}.js`)));
-  return { clipboard, groups, styles, store };
+  const [C, groups, St, store, schema] = await Promise.all(['clipboard', 'groups', 'styles', 'store', 'schema'].map((n) => maybe(`app/doc/${n}.js`)));
+  if (!C || !St || !store) return { clipboard: null, groups, styles: null, store: null };
+  const edited = async (/** @type {string[]} */ ids, /** @type {string[]} */ bad = []) => { const s = await today('store'); await s.updateMany(ids.filter((id) => !bad.includes(id)).map((id) => [id, { edited: true }])).catch(() => {}); };
+  const name = async (/** @type {string} */ id) => (await today('store')).photos().find((/** @type {any} */ p) => p.id === id)?.name || id;
+  const many = async (/** @type {string[]} */ ids, /** @type {any} */ clip, /** @type {string[] | null} */ groups, /** @type {(k: number, n: number) => void} */ step) => {
+    const r = await C.sync(ids, clip, { groups: groups || undefined, step }); await edited(ids, r.bad); return { done: r.done + r.same, bad: r.bad.length };
+  };
+  const clipboard = {
+    held: () => { const h = C.held(); return h ? { name: h.from.name, groups: h.groups } : null; },
+    /** @param {string} id @param {string[]} groups */
+    copyFrom: async (id, groups) => { const d = await store.loadDoc(id), v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0]; const clip = C.clipOf(v.edit, { photo: id, name: await name(id) }, groups); C.remember(groups); localStorage.setItem('th.editor.clip2', JSON.stringify(clip)); return { name: clip.from.name, groups: clip.groups }; },
+    /** @param {string[]} ids @param {{ groups: string[] | null }} o @param {(k: number, n: number) => void} step */
+    pasteOn: async (ids, o, step) => { const clip = C.held(); return clip ? many(ids, clip, o.groups, step) : { done: 0, bad: ids.length }; },
+    /** @param {string} from @param {string[]} ids @param {{ groups: string[] }} o @param {(k: number, n: number) => void} step */
+    sync: async (from, ids, o, step) => { const d = await store.loadDoc(from), v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0]; return many(ids.filter((x) => x !== from), C.clipOf(v.edit, { photo: from, name: await name(from) }, o.groups), o.groups, step); },
+  };
+  const styles = {
+    list: async () => { const [own, looks] = await Promise.all([St.listStyles(), today('looks')]); await looks.ready; return [...own, ...looks.list('mine').filter((/** @type {any} */ l) => l.st).map((/** @type {any} */ l) => St.fromMine(l))]; },
+    /** @param {string[]} ids @param {string} styleId @param {any} o @param {(k: number, n: number) => void} step */
+    applyOn: async (ids, styleId, o, step) => {
+      const style = (await styles.list()).find((/** @type {any} */ x) => x.id === styleId);
+      if (!style) return { done: 0, bad: ids.length };
+      const H = await import(at('app/doc/history.js')), P = await import(at('app/doc/paths.js')), O = await import(at('app/doc/open.js'));
+      let done = 0; const bad = /** @type {string[]} */ ([]);
+      for (const [k, id] of ids.entries()) {
+        try {
+          if (O.current()?.photo === id) { St.applyStyle(style, o); done++; }
+          else if (await store.updateDoc(id, (/** @type {any} */ d, /** @type {any} */ h) => { const v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0], after = schema.freeze(St.styled(v.edit, style, o)); if (!P.changed(v.edit, after).length) return null; const now = Date.now(); return { doc: { ...d, modified: now, variants: d.variants.map((/** @type {any} */ x) => (x === v ? { ...x, edit: after, modified: now } : x)) }, history: H.record(h || H.newHistory(v.edit), { k: 'replace', edit: after, was: v.edit, t: now, label: St.labelOf(style, o) }, after).history }; })) done++;
+          else done++;
+        } catch { bad.push(id); }
+        step(k + 1, ids.length);
+      }
+      await edited(ids, bad);
+      return { done, bad: bad.length };
+    },
+  };
+  const summary = async (/** @type {string} */ id) => {
+    const d = await store.loadDoc(id), v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0], h = await store.loadHistory(id, v.id), L = await import(at('app/doc/legacy.js'));
+    const st = L.toState(v.edit), r = await (await legacy()).summary({ ...st.values, wb: st.wb, curve: st.curve, geo: st.geo, masks: st.masks, spots: st.spots });
+    return { lines: [...r.lines, ...(v.edit.layers.length > st.masks.length ? [`${v.edit.layers.length} layers`] : [])], steps: h?.at || 0 };
+  };
+  return { clipboard, groups, styles, store: { summary } };
 });
 const legacy = once(() => /** @type {Promise<typeof import('./legacy-edit.js')>} */ (import('./legacy-edit.js')));
 /** Today's editor's modules, for the fallbacks (by a computed path: the type check stays out of them, they are not this package's). @param {string} name */
@@ -52,7 +92,7 @@ export function setSetting(key, v) {
   try { if (S) S.set(`library.${key}`, v); else localStorage.setItem(local(key), JSON.stringify(v)); } catch { /* a private window keeps nothing */ }
 }
 /** The style the owner chose in Settings › Defaults to put on every import, or ''. */
-export const importStyle = () => { try { return String((S && S.setting('defaults.importStyle')) || setting('importStyle', '')); } catch { return ''; } };
+export const importStyle = () => { try { const v = S && S.setting('defaults.styleOnImport'); return String((v && v !== 'none' ? v : '') || setting('importStyle', '')); } catch { return ''; } };
 
 // ---- navigation ----
 /** Back to Thunderhead home (§3.7): the router's ladder where there is one (it knows whether home is behind this
@@ -93,7 +133,7 @@ function flyer(tile) {
 }
 /** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false on today's editor (the Library shows its
  * own simple survey then, as it does until WP10's survey (ui/viewer/survey.js) is there). @param {string[]} ids */
-export async function survey(ids) { emit('library:survey', { ids }); return shellOn() && !!(await router()) && !!(await maybe('ui/viewer/survey.js')); }
+export async function survey(ids) { const m = shellOn() && (await router()) ? await maybe('ui/viewer/survey.js') : null; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded first: it hears the first emit)
 /** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. @param {string[]} ids */
 export async function exportScreen(ids) {
   const r = await router();
