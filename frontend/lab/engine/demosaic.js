@@ -49,7 +49,7 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            blocks: vec4i,   // the first block of directions kept (x, y), and how many across and down
            phase: vec2i,    // added to a sensor position, it lands on the pattern as laid out above
            black: f32, scale: f32,
-           n: vec4u,        // spots to retouch (heal.js): how many; the ratios' floor (f32 bits: `follow`)
+           n: vec4u,        // spots to retouch (heal.js): how many; the ratios' floor (f32 bits: follow)
            wb: vec4f,       // what brings red, green and blue to one scale (the shot's white balance): guess compares them
            cen: vec4f,      // colour fringing: the lens's centre on the sensor (x, y), 15 over the furthest distance the table reaches, and 1 when there is any
            ca: array<vec4f, 16>,   // by distance from the centre: how much further out red (x) and blue (y) are drawn than green, as a share of that distance
