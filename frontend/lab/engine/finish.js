@@ -34,7 +34,8 @@ struct F { size: vec4u,   // width, height, 1: dither, unused
 @group(0) @binding(2) var dst: texture_storage_2d<${format}, write>;
 ${DITHER}
 const W = vec3f(0.2126, 0.7152, 0.0722);
-fn lum(q: vec2i) -> f32 { return dot(textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb, W); }
+fn rgbAt(q: vec2i) -> vec3f { return textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; }
+fn lum(q: vec2i) -> f32 { return dot(rgbAt(q), W); }
 @compute @workgroup_size(8, 8)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= f.size.x || id.y >= f.size.y) { return; }
@@ -67,7 +68,7 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
       let c0 = px.rgb; let l0 = dot(c0, W); let tol = 0.015 + 0.05 * nz; let sp = -0.5 / (1.0 + 2.0 * nz * nz * 4.0);
       var sum = vec3f(0.0); var ws = 0.0;
       for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) {
-        let n = textureLoad(src, clamp(at + vec2i(x, y), vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; let e = (dot(n, W) - l0) / tol;
+        let n = rgbAt(at + vec2i(x, y)); let e = (dot(n, W) - l0) / tol;
         let w = exp(sp * f32(x * x + y * y) - 0.5 * e * e); sum += w * n; ws += w;
       } }
       let m = sum / ws; let ml = dot(m, W);

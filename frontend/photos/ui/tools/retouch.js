@@ -24,7 +24,7 @@ const tool = {
   render(el) {
     let made = '', sl = /** @type {Record<string, any>} */ ({}), g = '';
     const draw = async () => {
-      const R = view.retouch, i = spots.chosen(), key = `${R.tool}|${R.rings}|${R.dust}|${i}`;
+      const R = view.retouch, i = spots.chosen(), key = `${R.tool}|${R.rings}|${R.dust}|${R.lasso}|${i}`;
       const vals = { size: i >= 0 ? sizeOf(i) : R.size, feather: i >= 0 ? Math.round(spots.list()[i].feather * 100) : R.feather, opacity: i >= 0 ? Math.round(spots.list()[i].opacity * 100) : R.opacity };
       if (key === made) { for (const k of Object.keys(sl)) sl[k]?.set?.(/** @type {any} */ (vals)[k]); return; }
       made = key; sl = {};
@@ -46,7 +46,11 @@ const tool = {
       el.replaceChildren(
         h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Retouch tool' }, ...TOOLS.map(([t, ic]) => h('button', { type: 'button', class: `ly-seg-key${R.tool === t ? ' on' : ''}`, 'aria-pressed': String(R.tool === t),
           onclick: () => { setView({ retouch: { ...view.retouch, tool: t } }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } }, icon(ic, 16), t))),
-        h('p', { class: 'ly-hint' }, icon('crosshair', 16), 'Tap a spot to retouch it · drag across a scratch to paint one · drag a circle to move it'),
+        // Remove's region: brushed (a stroke, the size wide) or lassoed (drawn round, any shape)
+        ...(R.tool === 'Remove' ? [h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Remove region' }, ...(/** @type {const} */ ([['Brush', 'paint-brush', false], ['Lasso', 'pencil-simple', true]])).map(([t, ic, on]) => h('button', { type: 'button', class: `ly-seg-key${!!R.lasso === on ? ' on' : ''}`, 'aria-pressed': String(!!R.lasso === on),
+          onclick: () => setView({ retouch: { ...view.retouch, lasso: on } }) }, icon(ic, 16), t)))] : []),
+        h('p', { class: 'ly-hint' }, icon('crosshair', 16), R.tool === 'Remove' ? (R.lasso ? 'Draw round what to remove: it is filled from what surrounds it' : 'Paint over what to remove: it is filled from what surrounds it')
+          : 'Tap a spot to retouch it · drag across a scratch to paint one · drag a circle to move it'),
         slide('size', 'Size', 8, 300, 'px', 40), slide('feather', 'Feather'), slide('opacity', 'Opacity', 0, 100, '%', 100),
         h('div', { class: 'ly-checks' },
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.rings, onchange: () => setView({ retouch: { ...view.retouch, rings: !view.retouch.rings } }) }), h('span', {}, 'Show spots')),
