@@ -75,7 +75,7 @@ export const SKY_CLASS = 3, CLASSES = 32;
 export const servedAt = (n) => `/seg-models/${storeName(n)}`;
 /** A model file's name on the site: its SHA-256 and its extension, content-addressed, so a release adds a model file once
  * and never replaces or deletes one (scripts/deploy-models.sh). @param {{ file: string, sha256: string }} n */
-export const storeName = (n) => `${n.sha256}.${n.file.slice(n.file.indexOf('.') + 1)}`;
+export const storeName = (n) => `${n.sha256}.${n.file.slice(n.file.lastIndexOf('.') + 1)}`;
 /** What a mask records of the network that made it (doc/layers.js `newItem`). */
 export const label = (/** @type {{ id: string, version: string }} */ n) => `${n.id}@${n.version}`;
 /** The network a label names. @param {string} l */
