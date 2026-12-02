@@ -171,13 +171,12 @@ test('a lost device: the same pictures again on a new one; the L1 copies (bin, k
     let same = !!b.words && a.words.length === b.words.length; for (let i = 0; same && i < a.words.length; i++) same = a.words[i] === b.words[i];
     const bin = await p.render({ edit, region: 'all', level: 1, tier: 'preview', purpose: 'view', node: 'proxy' });
     const l2 = await p.render({ edit, region: 'all', level: 2, tier: 'preview', purpose: 'view', node: 'proxy' });
-    const binSame = bin.words.length === k.D?.length || true;
     const kept = new Uint16Array(bin.words.buffer.slice(0)); kept[0] ^= 1;   // a "kept copy" told apart from the decoder's by one bit
     const src = { id: 'kept-1', kind: 'raf', kept: { l1: kept, meta: { ...k.meta, copyKept: true } } };
     k.sp.remember(src.id, src);   // (copy-kept.js `graphSource` does this: openPhoto skips the open for a kept copy)
     const q = await k.g.openPhoto(src, { engine: k.engine(), sink: 'proxy' });
     const back = await q.render({ edit, region: 'all', level: 1, tier: 'preview', purpose: 'view', node: 'proxy' });
-    return { same, b: b.err || '', bin: [bin.rect.w, bin.rect.h], l2: [l2.rect.w, l2.rect.h], keptUsed: new Uint16Array(back.words.buffer)[0] === kept[0], binSame };
+    return { same, b: b.err || '', bin: [bin.rect.w, bin.rect.h], l2: [l2.rect.w, l2.rect.h], keptUsed: new Uint16Array(back.words.buffer)[0] === kept[0] };
   }, PLAIN);
   console.log(JSON.stringify(r));
   assert.ok(r.same, JSON.stringify(r)); assert.ok(r.keptUsed); assert.deepEqual(r.l2, [1288, 859]);
