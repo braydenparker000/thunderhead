@@ -31,7 +31,7 @@ export async function setTier(t) { if (t === 'standard') stop(); await files.cho
  * at once) want a phone of 6 GB or more (Chrome's `deviceMemory`, which says 8 at most; a browser that does not say is
  * given the benefit of the doubt, and a run that fails for memory falls back in layer.js). @param {Net} n */
 export function fits(n) {
-  if (n.gpuBytes < 100e6) return true;
+  if (n.gpuBytes < 200e6) return true;
   const mem = /** @type {any} */ (navigator).deviceMemory;
   return typeof mem === 'number' ? mem >= 6 : true;
 }

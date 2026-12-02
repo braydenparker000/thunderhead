@@ -55,7 +55,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
     await tick();
     let out;
     // a large network (nets.js `gpuBytes`) lets its weights and buffers go once its answer is read: the editor needs the room
-    try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 100e6) { p.dispose(); ready.delete(net.id); } }
+    try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 200e6) { p.dispose(); ready.delete(net.id); } }
     const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)), m.part || 'people');
     await tick();
     const mask = refine(net, m.picture, prob, pw, ph, m.long || 2048);

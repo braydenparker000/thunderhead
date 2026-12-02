@@ -22,7 +22,7 @@
 export const SUBJECT = /** @type {Net} */ ({
   id: 'u2netp', version: '309c8469', file: 'u2netp.onnx', bytes: 4_574_861,
   sha256: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8', size: 320,
-  licence: 'Apache-2.0', notice: '/lab/engine/licenses/u2netp.txt', what: 'U²-Netp, salient subject (small)', short: 'U²-Netp', tier: 'standard', gpuBytes: 60e6,
+  licence: 'Apache-2.0', notice: '/lab/engine/licenses/u2netp.txt', what: 'U²-Netp, salient subject (small)', short: 'U²-Netp', tier: 'standard', gpuBytes: 125e6,
 });
 /** Sky: DeepLabV3+ on MobileNetEdgeTPUV2-XS, 32 ADE20K classes at 512 × 512 (TensorFlow Model Garden's EdgeTPU vision
  * project), int8 as Google released it, from NXP's copy; class 3 is the sky. */

@@ -8,14 +8,14 @@
 // turns, warp.js `fromUpright`) at GUIDE pixels on the long side, each guide pixel the mean of the copy's pixels under it.
 // Kept as Oklab lightness L and colour as a share of it (a/L, b/L: local.js `toneOf`'s), so the same thing in light and
 // shade reads as one colour. A stroke's reference is the guide's mean over the middle of its first dab (half its radius).
-// A dab's weight at a pixel is multiplied by the gate there: distance d = hypot(DL·(L − Lr)/max(Lr, 0.08), Δa', Δb'),
-// gate = 1 − smoothstep(NEAR, FAR, d). Read between the guide's pixels, so the edge it draws is as soft as one of them.
+// A dab's weight at a pixel is multiplied by the gate there: distance d = hypot(DL·ln(L/Lr), Δa', Δb') (lightness as a
+// ratio: a stop and a half of shade on the same thing is still near), gate = 1 − smoothstep(NEAR, FAR, d). Read between the guide's pixels, so the edge it draws is as soft as one of them.
 // Because the guide is the photo as shot (no edit reaches it), a stroke is laid again the same after any tone or colour edit.
 
 /** The guide's longer side, pixels. */
 export const GUIDE = 1024;
 /** How much a step of lightness counts against one of colour; where the gate starts to close and where it is shut. */
-export const DL = 0.6, NEAR = 0.1, FAR = 0.28;
+export const DL = 0.2, NEAR = 0.06, FAR = 0.14;
 
 /** @typedef {{ w: number, h: number, L: Float32Array, a: Float32Array, b: Float32Array }} Guide */
 
@@ -67,7 +67,7 @@ export function refAt(G, x, y, r) {
 
 /** The gate at (x, y), mask units, for a reference. @param {Guide} G @param {number[]} ref @param {number} x @param {number} y */
 export function gate(G, ref, x, y) {
-  const [L, a, b] = at(G, x * G.w, y * G.w), d = Math.hypot((DL * (L - ref[0])) / Math.max(ref[0], 0.08), a - ref[1], b - ref[2]);
+  const [L, a, b] = at(G, x * G.w, y * G.w), d = Math.hypot(DL * Math.log(Math.max(L, 0.02) / Math.max(ref[0], 0.02)), a - ref[1], b - ref[2]);
   const t = Math.max(0, Math.min(1, (d - NEAR) / (FAR - NEAR)));
   return 1 - t * t * (3 - 2 * t);
 }
