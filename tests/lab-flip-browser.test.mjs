@@ -58,6 +58,8 @@ const MAKE = String(() => {
     return new Blob([...loc, ...cen, new Uint8Array(e.buffer)]).arrayBuffer();
   };
   G.PICKS = (f) => ({ none: null, profile: { profile: f.profile, table: null, cube: null }, cube: { cube: f.cube }, both: f });
+  /** The viewer's graph drawer and its viewport (graph-draw.js). */
+  G.view = async () => { const D = await import('/lab/editor/ui/viewer/deps.js'); const d = /** @type {any} */ (D.drawer()); return { D, d, vp: d.viewport?.() }; };
   G.CUBE = 'LUT_3D_SIZE 2\n0.02 0 0\n1 0.02 0\n0 0.98 0.02\n1 1 0\n0 0 0.94\n1 0 0.96\n0.03 1 1\n1 0.97 0.9\n';
   /** Differences of two ImageData: bytes that differ, the most, the mean. */
   G.apart = (a, b) => { if (!a || !b || a.width !== b.width || a.height !== b.height) return { size: [a?.width, a?.height, b?.width, b?.height] }; let n = 0, most = 0, sum = 0; for (let i = 0; i < a.data.length; i++) { if (i % 4 === 3) continue; const d = Math.abs(a.data[i] - b.data[i]); if (d) n++; most = Math.max(most, d); sum += d; } return { n, most, mean: sum / (a.data.length * 0.75) }; };
@@ -107,8 +109,6 @@ async function openAs(page, id, pipeline) {
   }, [id, pipeline]);
   await until(() => page.evaluate(async ([id, pipeline]) => { const S = await import('/lab/editor/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === pipeline && (pipeline === 'classic' ? !!S.whole() && !S.busy() : !!S.photo()); }, [id, pipeline]), { timeout: 900_000, message: `the photo opens (${pipeline})` });
 }
-/** The viewer's graph drawer and its viewport (graph-draw.js). */
-const VIEW = String(async () => { const D = await import('/lab/editor/ui/viewer/deps.js'); const d = /** @type {any} */ (D.drawer()); return { D, d, vp: d.viewport?.() }; });
 
 const opts = { skip: local || raf.why || false, timeout: 1_800_000 };
 
@@ -145,5 +145,119 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
     return out;
   });
   for (const [label, x] of Object.entries(r)) assert.equal(x.apart.n, 0, `bit for bit, ${label} (${JSON.stringify(r)})`);
+  await context.close();
+});
+
+test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profile and a LUT on, drafts settle to a fresh render, 100 % is Full, the export\'s and the classic\'s, compare\'s other side by render(edit, { region }), and every failure falls back to classic', opts, async () => {
+  const { context, page, errors } = await editor();
+  const id = await importRaf(page);
+  const report = /** @type {Record<string, any>} */ ({});
+  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });   // (Starfish on a software GPU: many minutes; it is the best tier, not what is tried here)
+  // 1. opened on the graph from the kept copy, the profile and the .cube on, the fitted view settles on Full
+  await openAs(page, id, 'graph');
+  const fit = await page.evaluate(async () => {
+    const S = await import('/lab/editor/app/session.js'), looks = await import('/lab/editor/app/looks.js'), G = /** @type {any} */ (globalThis);
+    const prof = S.looks().find((l) => /Flip Test/.test(l.label)); S.pickLook(prof.id); S.pickCube(looks.list('cube')[0].id);
+    const { vp } = await /** @type {any} */ (globalThis).view();
+    const t0 = performance.now(); while (!(vp.stage().shown === 'full' && !vp.stage().making && vp.layer?.edit?.look?.lut)) { if (performance.now() - t0 > 600_000) throw new Error(`fitted never settled: ${JSON.stringify(vp.stage())}`); await new Promise((r) => setTimeout(r, 100)); }
+    const ph = S.photo(), E = await import('/lab/editor/app/session/edit.js'), e = E.edit();
+    const preview = await ph.render({ edit: e, region: 'all', level: 1, tier: 'preview', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+    G.graphPreview = new ImageData(new Uint8ClampedArray(preview.words.buffer).slice(), preview.rect.w, preview.rect.h);
+    G.graphFull = await S.pixels();
+    return { shotEv: S.current().shotEv, look: e.look, layer: { tier: vp.layer.tier, level: vp.layer.level }, open: JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'open').at(-1) };
+  });
+  report.fitted = fit;
+  assert.ok(fit.open?.graph === 1 && fit.open?.fromCopy === 1, `opened on the graph from the kept copy (${JSON.stringify(fit.open)})`);
+  assert.ok(fit.look.profile && fit.look.lut?.id, 'a profile and a LUT on');
+  // the same photo and edit by the classic pipeline: its fitted canvas is the table's (the graph's preview), and the graph's Full the exact maths
+  await openAs(page, id, 'classic');
+  const cmp = await page.evaluate(async () => {
+    const S = await import('/lab/editor/app/session.js'), G = /** @type {any} */ (globalThis), c = await S.pixels();
+    return { shotEv: S.current().shotEv, preview: G.apart(c, G.graphPreview), full: G.apart(c, G.graphFull), dE: G.dE(c, G.graphFull) };
+  });
+  report.classicFitted = cmp;
+  assert.equal(cmp.shotEv, fit.shotEv, 'the same brightness the shot opens at');
+  assert.equal(cmp.preview.n, 0, `the graph's preview is the classic fitted frame, bit for bit (${JSON.stringify(cmp)})`);
+  // 2. back on the graph: a slider drag draws drafts, and settles to what a fresh render makes
+  await openAs(page, id, 'graph');
+  const drag = await page.evaluate(async () => {
+    const S = await import('/lab/editor/app/session.js'), A = await import('/lab/editor/app/adjust.js'), G = /** @type {any} */ (globalThis);
+    const { vp } = await /** @type {any} */ (globalThis).view(); const seen = new Set();
+    S.setDraft(true);
+    for (let i = 1; i <= 12; i++) { A.setValues({ Exposure: i * 0.05 }, 'Exposure', 'Exposure', String(i * 0.05)); await new Promise((r) => requestAnimationFrame(() => r(0))); if (vp.layer) seen.add(vp.layer.tier); await new Promise((r) => setTimeout(r, 60)); }
+    const t1 = performance.now(); while (!seen.has('draft') && performance.now() - t1 < 60_000) { if (vp.layer) seen.add(vp.layer.tier); await new Promise((r) => setTimeout(r, 20)); }
+    S.setDraft(false);
+    const t0 = performance.now(); while (!(vp.stage().shown === 'full' && !vp.stage().making)) { if (performance.now() - t0 > 600_000) throw new Error('never settled'); await new Promise((r) => setTimeout(r, 100)); }
+    const l = vp.layer, shown = await vp.readback(), r = await S.photo().render({ edit: l.edit, region: l.region, level: l.level, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+    return { tiers: [...seen], settled: G.apart(shown, new ImageData(new Uint8ClampedArray(r.words.buffer).slice(), r.rect.w, r.rect.h)), exposure: l.edit.light.exposure };
+  });
+  report.drag = drag;
+  assert.ok(drag.tiers.includes('draft'), `drafts drawn while the finger is down (${drag.tiers})`);
+  assert.equal(drag.settled.n, 0, 'settled on what a fresh render makes');
+  assert.ok(Math.abs(drag.exposure - 0.6) < 1e-6, 'the last value');
+  // 3. 100 %: Full, complete layers only, the export's (I1), and the classic pipeline's within the measured bound
+  const z = await page.evaluate(async () => {
+    const Z = await import('/lab/editor/app/zoom.js'), S = await import('/lab/editor/app/session.js'), V = await import('/lab/engine/graph/verify.js');
+    const { vp } = await /** @type {any} */ (globalThis).view(); const layers = [];
+    const t0 = performance.now(); Z.toggle();
+    for (;;) { const l = vp.layer; if (l && !layers.includes(l)) layers.push(l); const s = vp.stage(); if (l?.level === 0 && s.shown === 'full' && !s.making && Z.info().rest) break; if (performance.now() - t0 > 900_000) throw new Error(`100 % never reached Full: ${JSON.stringify(s)}`); await new Promise((r) => setTimeout(r, 50)); }
+    const l = vp.layer, ph = S.photo(), im = await vp.readback(), took = (performance.now() - t0) / 1000;
+    const complete = layers.every((x) => x.words === null || x.words.length === x.rect.w * x.rect.h);
+    const c = { x: l.region.x + (l.region.w >> 1) - 96, y: l.region.y + (l.region.h >> 1) - 96, w: 192, h: 192 };
+    const I1 = await V.viewEqualsExport(ph, l.edit, c, 'full');
+    const ex = await ph.render({ edit: l.edit, region: c, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }), h = /** @type {Uint16Array} */ (ex.pixels);
+    let most = 0; for (let y = 0; y < c.h; y++) for (let x = 0; x < c.w; x++) for (let k = 0; k < 3; k++) most = Math.max(most, Math.abs(im.data[((c.y - l.rect.y + y) * l.rect.w + c.x - l.rect.x + x) * 4 + k] - Math.round(h[(y * c.w + x) * 4 + k] / 257)));
+    const crop = new ImageData(c.w, c.h); for (let y = 0; y < c.h; y++) crop.data.set(im.data.subarray(((c.y - l.rect.y + y) * l.rect.w + c.x - l.rect.x) * 4, ((c.y - l.rect.y + y) * l.rect.w + c.x - l.rect.x + c.w) * 4), y * c.w * 4);
+    /** @type {any} */ (globalThis).zoomCrop = { crop, c };
+    return { took, tiers: layers.map((x) => `${x.tier}@${x.level}`), complete, region: l.region, I1, shownVsExport: most, c };
+  });
+  report.zoom = { ...z, I1: { ok: z.I1.ok, develop: z.I1.develop.max, encoded: z.I1.encoded.max } };
+  assert.ok(z.complete, 'every layer shown whole');
+  assert.ok(z.I1.ok, `I1: the view is the export (${JSON.stringify(z.I1)})`);
+  assert.ok(z.shownVsExport <= 1, `the layer on screen is the export of its region within one level (${z.shownVsExport})`);
+  // 4. compare's other side at 100 %: another edit through `render(edit, { region })`, pixels and where they lie
+  const side = await page.evaluate(async () => {
+    const D = await import('/lab/editor/ui/viewer/deps.js'), S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), { c } = /** @type {any} */ (globalThis).zoomCrop;
+    const st = S.versions()[0].st, q = D.Z.state().f.fw / S.photo().size(E.edit(), 0)[0];
+    const got = await D.altRegion(st, c.x * q, c.y * q, c.w * q, c.h * q);
+    const r = await S.photo().render({ edit: E.asEdit(st), region: c, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+    return { size: [got?.im?.width, got?.im?.height], same: /** @type {any} */ (globalThis).apart(got?.im, new ImageData(new Uint8ClampedArray(r.words.buffer).slice(), r.rect.w, r.rect.h)), kind: D.drawer().kind };
+  });
+  report.compare = side;
+  assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
+  // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json)
+  await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle());
+  await openAs(page, id, 'classic');
+  const cl = await page.evaluate(async () => {
+    const S = await import('/lab/editor/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
+    const r = await S.render(null, { region: [c.x, c.y, c.w, c.h] });
+    return { at: r && [r.X, r.Y, r.w, r.h], dE: r && r.w === c.w ? /** @type {any} */ (globalThis).dE(r.im, crop) : null };
+  });
+  report.classic100 = cl;
+  assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
+  assert.ok(cl.dE.mean <= GATE.flip.mean, `100 % by the graph is the classic pipeline's within the measured bound (${JSON.stringify(cl.dE)} vs ${JSON.stringify(GATE.flip)})`);
+  // 5. the safety net: a graph that fails to open → classic, the picture up, the badge's line, the recorder's note
+  const fell = [];
+  for (const how of ['open', 'stall', 'open']) {
+    await page.evaluate(async (how) => { const F = /** @type {any} */ (globalThis).thFlip; F.forget(); if (how === 'open') F.failOpen = 1; else F.stall = true; }, how);
+    await openAs(page, id, 'graph').catch(() => {});   // (asked for the graph; it falls back)
+    const f = await until(() => page.evaluate(async () => {
+      const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'), slot = document.querySelector('.vw-slot');
+      if (!(S.current() && S.ready && S.pipeline() === 'classic' && S.whole())) return null;
+      const note = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'pipeline').at(-1);
+      /** @type {any} */ (globalThis).thFlip.stall = false;
+      return { note, badge: document.querySelector('.vw-stage-why')?.textContent || '', picture: !!slot?.querySelector('canvas, img'), setting: s.setting('render.pipeline'), session: S.pipelineNote() };
+    }), { timeout: 900_000, message: `fell back (${how})` });
+    fell.push(f);
+  }
+  report.fell = fell;
+  assert.deepEqual(fell.map((f) => f.note?.why), ['test', 'stall', 'test'], 'each failure noted, with why');
+  assert.ok(fell.every((f) => f.note.from === 'graph' && f.note.to === 'classic' && f.picture), 'from the graph to classic, the picture up');
+  assert.match(fell[0].badge, /^Standard pipeline: a test asked for it$/); assert.match(fell[1].badge, /^Standard pipeline: the picture took too long$/);
+  // three in a row: the session is on classic (Settings unchanged)
+  const after3 = await page.evaluate(async () => { const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'); /** @type {any} */ (globalThis).thFlip.forget(); return { pipeline: S.pipeline(), setting: s.setting('render.pipeline') }; });
+  assert.deepEqual(after3, { pipeline: 'classic', setting: 'graph' }, 'three in a row: classic for the session, not saved');
+  console.log(`# flip: ${JSON.stringify(report)}`);
+  assert.deepEqual(errors, []);
   await context.close();
 });
