@@ -95,7 +95,8 @@ test('drafts while a finger works: one at a time, the newest edit next; on lift 
   vp.draft(false);   // the finger lifts; nothing else is asked
   await until(() => drawn.at(-1).tier === 'full');
   const after = drawn.slice(n + drafts.length);
-  assert.deepEqual(after.map((l) => l.tier), ['preview', 'full']);
+  // A draft already on its way when the finger lifts may still land first; the ladder follows it.
+  assert.deepEqual(after.map((l) => l.tier).filter((t) => t !== 'draft'), ['preview', 'full']);
   assert.ok(after.every((l) => l.edit === edits.at(-1)), 'the settle is for the newest edit');
   vp.dispose();
 });

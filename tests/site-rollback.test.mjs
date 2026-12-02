@@ -104,7 +104,7 @@ test('each of the last five releases on main stages from its own worktree', { ti
   const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
   const merges = () => git('log', '--merges', '--first-parent', '-n', '5', '--format=%H', 'HEAD').split('\n').filter(Boolean);
   // CI checks out one commit: fetch enough of main's history (the repository is public).
-  if (merges().length < 5) git('fetch', '--quiet', '--deepen=200', 'origin');
+  if (merges().length < 5) git('fetch', '--quiet', '--deepen=3000', 'origin');
   const list = merges();
   assert.equal(list.length, 5, 'five releases on main to stage');
   const temp = mkdtempSync(join(tmpdir(), 'stage-releases-'));
