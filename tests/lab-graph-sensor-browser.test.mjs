@@ -93,6 +93,23 @@ test('seams: scene (classic2, classic1) and detail at the strongest settings, ea
   for (const x of r.out) assert.ok(x.ok, JSON.stringify(x));
 });
 
+test('process 3 (denoise n2): the wavelet levels, alone and after the coarse colour steps, seamless on the 240 grid; view = export', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), d = await import('/lab/engine/graph/nodes/detail.js'), out = [], mid = { x: 3996, y: 1764, w: 220, h: 200 };
+    for (const coarse of [false, true]) {
+      const e = { ...edit, process: { v: 3 }, detail: { ...edit.detail, noise: { ...edit.detail.noise, detail: 0, contrast: 0, coarse } } };
+      const ctx = p.graph.ctxOf({ edit: e, tier: 'full', purpose: 'view', level: 0 }), dd = d.detailOf(e, ctx);
+      const s = await k.v.seamCheck(p, 'detail.l0', mid, { edit: e, tier: 'full', cuts: [{ size: 97, ox: 5, oy: 29 }, { size: 240, ox: 3, oy: 1 }] });
+      const view = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'view', owner: 't' });
+      const exp = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'export', owner: 't' });
+      out.push({ coarse, wave: !!dd.wave, reach: d.reachOf(e, ctx), halo: d.DETAIL_HALO, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`), export: k.diff(view.words ?? view.out ?? view, exp.words ?? exp.out ?? exp) });
+    }
+    return out;
+  }, MAX);
+  console.log(JSON.stringify(r));
+  for (const x of r) { assert.ok(x.wave && x.ok, JSON.stringify(x)); assert.ok(x.reach <= x.halo, JSON.stringify(x)); assert.equal(x.export.differ, 0, JSON.stringify(x)); }
+});
+
 test('the halo: the reach detail reads is the least that is bit-exact at the strongest settings', opts, async () => {
   const r = await inPage(async (k, edit) => {
     const p = await k.open(), d = await import('/lab/engine/graph/nodes/detail.js'), ctx = p.graph.ctxOf({ edit, tier: 'full', purpose: 'view', level: 0 });
