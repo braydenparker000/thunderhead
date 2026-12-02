@@ -132,6 +132,7 @@ export function gpuRunner(device, g) {
     const live = /** @type {Map<string, GPUBuffer>} */ (new Map()), first = take(input.byteLength);
     device.queue.writeBuffer(first, 0, input); live.set(g.input, first);
     let enc = device.createCommandEncoder(), spent = /** @type {GPUBuffer[]} */ ([]), work = 0;
+    try {
     for (let k = 0; k < nodes.length; k++) {
       const n = nodes[k], [C, H, W] = n.shape, out = take(count(n.shape) * 4), xb = /** @type {GPUBuffer} */ (live.get(n.inputs[0])), xs = /** @type {number[]} */ (g.shapes.get(n.inputs[0])), px = Math.ceil((H * W) / 64), lh = [n.lo, n.hi];
       const base = [C, H, W, xs[0], xs[1], xs[2]];
@@ -158,6 +159,7 @@ export function gpuRunner(device, g) {
         if (tick) await tick();
       }
     }
+    } catch (e) { for (const b of live.values()) give(b); for (const b of spent) b.destroy(); throw e; }   // (cancelled: every buffer back to the pool)
     const res = /** @type {GPUBuffer} */ (live.get(g.output)), n = count(/** @type {number[]} */ (g.shapes.get(g.output))), read = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     const e2 = device.createCommandEncoder(); e2.copyBufferToBuffer(res, 0, read, 0, n * 4); device.queue.submit([e2.finish()]);
     await read.mapAsync(GPUMapMode.READ); const out = new Float32Array(read.getMappedRange().slice(0)); read.unmap(); read.destroy(); give(res);

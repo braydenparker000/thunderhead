@@ -11,7 +11,7 @@ import { keepAt } from './pre.js';
 import { CACHE } from './files.js';
 
 const cancelled = new Set();
-/** @type {Map<string, Promise<{ g: import('./ir.js').Graph, run: (x: Float32Array, tick: () => Promise<void>) => Promise<Float32Array>, way: string }>>} */
+/** @type {Map<string, Promise<{ g: import('./ir.js').Graph, run: (x: Float32Array, tick: () => Promise<void>) => Promise<Float32Array>, way: string, dispose: () => void }>>} */
 const ready = new Map();
 let device = /** @type {Promise<GPUDevice | null> | null} */ (null);
 const gpu = () => (device ||= (async () => {
@@ -31,8 +31,8 @@ const prepared = (net) => {
   if (!p) {
     p = (async () => {
       const g = graphOf(net, await bytesOf(net)), d = await gpu();
-      if (d) { const r = gpuRunner(d, g); return { g, run: r.run, way: 'webgpu' }; }
-      return { g, run: (/** @type {Float32Array} */ x, /** @type {() => Promise<void>} */ tick) => runCpu(g, x, tick), way: 'cpu' };
+      if (d) { const r = gpuRunner(d, g); return { g, run: r.run, way: 'webgpu', dispose: r.dispose }; }
+      return { g, run: (/** @type {Float32Array} */ x, /** @type {() => Promise<void>} */ tick) => runCpu(g, x, tick), way: 'cpu', dispose: () => {} };
     })();
     p.catch(() => ready.delete(net.id));
     ready.set(net.id, p);
@@ -53,7 +53,10 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
     if (!net) throw new Error(`no such network: ${m.net}`);
     const p = await prepared(net);
     await tick();
-    const out = await p.run(inputOf(net, m.picture), tick), [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)));
+    let out;
+    // a large network (nets.js `gpuBytes`) lets its weights and buffers go once its answer is read: the editor needs the room
+    try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 100e6) { p.dispose(); ready.delete(net.id); } }
+    const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)));
     await tick();
     const mask = refine(net, m.picture, prob, pw, ph, m.long || 2048);
     if (m.point) keepAt(mask, m.point[0], m.point[1]);

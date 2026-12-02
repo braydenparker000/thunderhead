@@ -21,10 +21,10 @@ after(async () => { await browser?.close(); server?.close(); });
 test('a swipe at fit goes to the next or previous photo, the edit kept; edge, crop, zoom and a vertical drag do not', opts, async () => {
   const { page, errors } = await openEditor(browser, base, { query: '?readback' });
   const ids = await addDrawn(page, [{ name: 'SW_A.jpg', hue: 0 }, { name: 'SW_B.jpg', hue: 120 }, { name: 'SW_C.jpg', hue: 240 }]);
-  await openPhoto(page, ids[0]);
-  await page.waitForSelector('.vw .vw-slot');
   const order = await page.evaluate(async () => (await import('/photos/ui/viewer/swipe.js')).order());
-  const at = order.indexOf(ids[0]);
+  const mine = order.filter((id) => ids.includes(id)), at = order.indexOf(mine[1]);   // the middle one of the three
+  await openPhoto(page, order[at]);
+  await page.waitForSelector('.vw .vw-slot');
   /** One finger from (x0, y0) to (x1, y1) over the photo, in steps; the current photo's id afterwards once it settles. */
   const swipe = (x0, y0, x1, y1, goes = false) => page.evaluate(async ([S, x0, y0, x1, y1, goes]) => {
     const s = await import(S), was = s.current()?.id, root = /** @type {HTMLElement} */ (document.querySelector('.vw'));
