@@ -158,7 +158,7 @@ export async function mount(el) {
   const options = () => {
     const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto'), top = q === 'best' && sf !== 'off' && !cmp.active();
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
-      why: cmp.active() ? 'Starfish off in compare: both sides at full detail' : sf === 'off' ? 'Starfish off in Settings' : q !== 'best' ? `Starfish off: Detail at 100 % is ${q === 'fast' ? 'Fast' : 'Full'}` : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
+      why: cmp.active() ? 'Starfish off in compare' : sf === 'off' ? 'Starfish off in Settings' : q !== 'best' ? `Starfish off: Detail at 100 % is ${q === 'fast' ? 'Fast' : 'Full'}` : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
     dr.cap(top ? 'best' : 'full');
   };
   options();
