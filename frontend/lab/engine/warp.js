@@ -8,13 +8,13 @@
 // From a point of the picture back to the sensor: out of the crop and its straighten angle, through the
 // perspective, across the flips, back through the quarter turns, then outwards or inwards along the line from
 // the centre by the lens table, once for each colour.
-import { N, REACH, lensTable } from './lens.js';
+import { N, REACH, lensTable, trimLens } from './lens.js';
 import { frame, isNone } from './crop.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
 const ROT = /** @type {Record<string, number>} */ ({ Rotate90: 1, Rotate180: 2, Rotate270: 3 });
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, spots?: Float32Array | null }} Geo
+/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, unfringe?: Float32Array | null, spots?: Float32Array | null }} Geo
  * the sensor's size; quarter turns; flips (1 across, 2 down); the straighten angle; the crop's centre in the
  * upright picture; the picture's size; the perspective's 3 × 3; the lens table and its largest gain */
 

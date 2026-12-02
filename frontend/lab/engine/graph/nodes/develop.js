@@ -28,7 +28,7 @@ export const copyWidth = (meta) => meta.copy?.width ?? Math.round(meta.fullWidth
 const geos = /** @type {Map<string, any>} */ (new Map());
 /** The edit's geometry for the photo (warp.js), kept for the last few. @param {Record<string, any>} meta @param {any} edit */
 export function geoOf(meta, edit) {
-  const o = { distortion: (edit?.optics?.distortion || 0) / 100, vignetting: (edit?.optics?.vignetting || 0) / 100, crop: edit?.geometry || null };
+  const o = { distortion: (edit?.optics?.distortion || 0) / 100, vignetting: (edit?.optics?.vignetting || 0) / 100, profile: edit?.optics?.profile !== false, ca: edit?.optics?.ca !== false, crop: edit?.geometry || null };
   const key = JSON.stringify([meta.fullWidth, meta.fullHeight, meta.orientation, copyWidth(meta), o, edit?.retouch || []]);
   let g = geos.get(key);
   if (!g) {

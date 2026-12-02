@@ -132,7 +132,7 @@ export function spotsOf(edit, ctx) {
   const meta = ctx.photo.meta, side = sideOf(ctx.photo.id), proxy = meta.copy?.proxy || side.bin || side.source.kept?.l1 || null;
   if (!proxy) throw new Error('retouch spots need the decoder\'s copy');
   const h = (/** @type {number} */ x) => (x || 0) / 100, o = edit.optics || {};
-  const g = geometry({ ...meta, width: meta.copyWidth, height: meta.copyHeight }, { distortion: h(o.distortion), vignetting: h(o.vignetting), crop: edit.geometry || null });
+  const g = geometry({ ...meta, width: meta.copyWidth, height: meta.copyHeight }, { distortion: h(o.distortion), vignetting: h(o.vignetting), profile: o.profile !== false, ca: o.ca !== false, crop: edit.geometry || null });
   const rows = spotRows(list, g, { proxy, width: meta.copyWidth, height: meta.copyHeight });
   spotMemo.set(list, rows);
   return rows;

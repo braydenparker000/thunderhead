@@ -57,7 +57,7 @@ registerNode({
     const [x, y, w, h] = reach(geoOf(ctx.photo.meta, ctx.edit), rect.x, rect.y, rect.w, rect.h, REACH_PAD);
     return { [s.id]: { x, y, w, h } };
   },
-  keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
+  keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
   run: (job) => { const o = job.out, r = job.rect; return warpInto(job, job.inputs[sceneOf(job.meta, job.level).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level); },
   services: {
     /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */

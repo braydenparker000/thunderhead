@@ -115,7 +115,7 @@ export function frameArgs(e, o = {}) {
     // centre (0.6·c + 0.4·c³ stops): Capture One's and darktable's strongest contrast are about this.
     ev: L.exposure + shotEv, contrast: 2 ** (processOf(e) >= 3 ? 0.6 * h(L.contrast) + 0.4 * h(L.contrast) ** 3 : h(L.contrast) * 0.6), more,
     white: e.wb.mode === 'shot' ? null : { kelvin: e.wb.temp, tint: e.wb.tint }, profile: e.look.profile, lut: e.look.lut?.id || '',
-    geometry: { distortion: h(e.optics.distortion), vignetting: h(e.optics.vignetting), crop: e.geometry, spots: e.retouch },
+    geometry: { distortion: h(e.optics.distortion), vignetting: h(e.optics.vignetting), profile: e.optics.profile !== false, ca: e.optics.ca !== false, crop: e.geometry, spots: e.retouch },
   };
 }
 
