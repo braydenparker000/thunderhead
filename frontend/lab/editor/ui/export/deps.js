@@ -1,0 +1,167 @@
+// @ts-check
+// The Export screen's one door to the rest of the editor (docs/design/EDITOR-ARCHITECTURE.md §7.2): settings, the
+// router and shell, the Library's store, the open photo, and the export itself. `exportPhoto(photo, edit, jobs, how)`
+// is written against §7.2: where the render graph's export exists (`/lab/engine/graph/export.js`) and
+// `render.pipeline` is not 'classic', it is that; otherwise today's path (app/save.js `save`, one development per
+// colour space and way, the files given back rather than downloaded). Nothing else in ui/export knows which ran.
+import { setting, set, watch, ready } from '../../app/settings.js';
+import { go, back, overlay, registerScreen, current } from '../../app/router.js';
+import { emit } from '../../app/bus.js';
+import * as store from '../../app/store.js';
+import * as save from '../../app/save.js';
+import { estimate, countdown, about, left } from '../../app/eta.js';
+import { kept } from '../../app/timings.js';
+import { tick } from '../../app/haptic.js';
+import { outSize } from '../../app/shown.js';
+import { topbar } from '../shell/topbar.js';
+import { confirmSheet } from '../shell/sheet.js';
+import { edgeDrag } from '../motion/edge.js';
+import { recipePage } from '../settings/recipes.js';
+import { toggle, segmented } from '../settings/rows.js';
+import { groups, toPreset } from './recipes.js';
+
+export { setting, set, watch, ready, go, back, overlay, registerScreen, current, topbar, confirmSheet, edgeDrag, recipePage, toggle, segmented, about, left, countdown, tick };
+/** @typedef {import('./recipes.js').Job} Job */
+/** @typedef {import('./recipes.js').PhotoInfo} PhotoInfo */
+/** A file made: its job, its bytes and its real size. @typedef {{ job: Job, blob: Blob, width: number, height: number }} Made */
+/** @typedef {{ signal?: AbortSignal, onProgress?: (done: number) => void, best?: boolean, tta?: 1 | 4, keepAwake?: boolean, keepOnAbort?: boolean }} How */
+
+const session = () => import('../../app/session.js');   // (the open photo; another package is moving it onto documents)
+
+/** A private value of the screen's (`export.*`), or `d`. @param {string} key @param {any} d */
+export const mine = (key, d) => { try { return setting(key) ?? d; } catch { return d; } };
+/** Each recipe's extra (recipes.js `Extra`), by id. @returns {Record<string, any>} */
+export const extras = () => mine('export.extra', {});
+/** @param {string} id @param {any} x */
+export const setExtra = (id, x) => { const all = { ...extras() }; if (x) all[id] = x; else delete all[id]; for (const k of Object.keys(all)) if (!setting('export.recipes').some((/** @type {any} */ r) => r.id === k)) delete all[k]; return set('export.extra', all); };
+
+/** Which pipeline draws (§9.1: the graph unless the owner chose the classic paths). */
+export const pipeline = () => { try { return setting('render.pipeline') === 'classic' ? 'classic' : 'graph'; } catch { return 'graph'; } };
+let graphMod = /** @type {Promise<any> | null} */ (null);
+/** The render graph's export where it exists and the pipeline is the graph's, else null. */
+export async function graphExport() {
+  if (pipeline() === 'classic') return null;
+  graphMod ||= import('/lab/engine/graph/export.js').catch(() => null);
+  const m = await graphMod;
+  return m && typeof m.exportPhoto === 'function' ? m : null;
+}
+/** Which way an export runs now, for the screen's fine print: 'graph' or 'today'. */
+export const way = async () => ((await graphExport()) ? 'graph' : 'today');
+
+/** Exports one photo (§7.2): every job's file, given back (not yet saved anywhere). `photo` and `edit` are the open
+ * photo's (the graph's PhotoGraph and its edit document; today's path develops the open photo, as on screen).
+ * @param {any} photo @param {any} edit @param {Job[]} jobs @param {How} [how] @returns {Promise<Made[]>} */
+export async function exportPhoto(photo, edit, jobs, how = {}) {
+  const g = await graphExport();
+  if (g) return g.exportPhoto(photo, edit, jobs, how);
+  const parts = groups(jobs, { best: how.best !== false, tta: how.tta || 1 }), out = /** @type {Made[]} */ ([]);
+  let doneBefore = 0;
+  for (const part of parts) {
+    const share = part.jobs.length / jobs.length;
+    const files = await save.save(part.jobs.map(toPreset), (d) => how.onProgress?.(doneBefore + d * share),
+      { signal: how.signal, deliver: false, best: part.best, tta: part.tta, keepAwake: how.keepAwake, get keepOnAbort() { return !!how.keepOnAbort; } });
+    files.forEach((f, i) => out.push({ job: part.jobs[i], blob: f.blob, width: f.width, height: f.height }));
+    doneBefore += share;
+  }
+  return out;
+}
+/** Opens the photo `id` (when it is not the open one) and exports its jobs. @param {string} id @param {Job[]} jobs @param {How} how */
+export async function exportOne(id, jobs, how) {
+  await save.openFor(id, how.signal);
+  const s = /** @type {any} */ (await session());
+  const photo = typeof s.photo === 'function' ? s.photo() : s.current(), edit = typeof s.edit === 'function' ? s.edit() : s.state();
+  return exportPhoto(photo, edit, jobs, how);
+}
+/** How much of the open photo's export is made already (0 to 1): an export that stopped carries on from there. @param {{ wide?: boolean, ultra?: boolean }} o */
+export const madeAlready = (o) => save.madeAlready(o).catch(() => 0);
+/** An export given up (Cancel or Pause). @param {any} e */
+export const cancelled = (e) => save.cancelled(e);
+
+const day = (/** @type {number | undefined} */ t) => (t ? new Date(t).toISOString().slice(0, 10) : '');
+/** What the export starts from for each photo: 'open' is the editor's (its cropped size); ids are the Library's.
+ * @param {string[] | 'open'} photos @returns {Promise<PhotoInfo[]>} */
+export async function photoInfos(photos) {
+  const s = await session(), open = s.current(), all = store.photos();
+  const ids = photos === 'open' ? (open ? [open.id] : []) : photos;
+  return ids.map((id) => {
+    const p = /** @type {any} */ (all.find((x) => x.id === id)), here = open?.id === id;
+    const [w, h] = here ? (outSize() || s.shape()) : p?.meta?.w ? [p.meta.w, p.meta.h] : [7725, 5151];
+    return { id, name: p?.name || (here ? open.name : 'photo'), w, h, rating: p?.rating || 0, taken: day(p?.shot?.time || p?.taken) };
+  }).filter((p) => p.name);
+}
+/** The open photo, if any, and whether it is a plain JPEG. */
+export const openPhoto = async () => { const c = (await session()).current(); return c ? { id: c.id, name: c.name, plain: !!c.plain } : null; };
+/** A photo's tile for the progress list. @param {string} id */
+export const thumb = (id) => store.urlNow(id);
+/** The Library's `exported` mark on each photo (app/store.js `exported`: when it was last exported). @param {string[]} ids */
+export const markExported = (ids) => (ids.length ? store.updateMany(ids.map((id) => [id, { exported: Date.now() }])).catch(() => {}) : Promise.resolve());
+
+/** The detail an export is made with (§5.2 `export.method`, `export.tta`, `render.starfish`): 'full' | 'starfish' | 'ultra'. */
+export const detail = () => (setting('export.method') === 'classic' ? 'full' : setting('export.tta') === 4 ? 'ultra' : 'starfish');
+/** @param {'full' | 'starfish' | 'ultra'} d */
+export async function setDetail(d) { await set('export.method', d === 'full' ? 'classic' : 'best'); await set('export.tta', d === 'ultra' ? 4 : 1); }
+/** Whether Starfish can make this export, and if not why, in the engine's words where it gave them (`NoBest`). */
+export async function starfish() {
+  const p = await openPhoto(), last = mine('export.noBest', null);
+  if (setting('render.starfish') === 'off') return { can: false, why: 'Starfish is off in Settings › Rendering.' };
+  if (save.netWhy() !== 'on') return { can: false, why: 'Starfish is off in this browser’s Photos settings.' };
+  if (p?.plain) return { can: false, why: 'Starfish works on RAW files; this photo is a JPEG, so it is made at full detail.' };
+  if (last?.why && Date.now() - last.at < 7 * 864e5) return { can: true, why: `Last time it could not run here: ${last.why}.` };
+  return { can: true, why: '' };
+}
+/** Keeps the engine's reason when Starfish was refused, for the screen to say next time. @param {any} err */
+export function noteRefusal(err) {
+  if (err?.name !== 'NoBest') return;
+  const why = /\(([^)]+)\)/.exec(String(err.message))?.[1] || String(err.message);
+  set('export.noBest', { why: why.slice(0, 200), at: Date.now() }).catch(() => {});
+}
+/** About how many ms an export of `px` output pixels takes on this phone, by the way asked, or null where it has not
+ * made one so. `sensorPx`: Starfish develops the whole sensor whatever the file's size. @param {number} px @param {boolean} best @param {1 | 4} tta @param {number} [sensorPx] */
+export function etaMs(px, best, tta, sensorPx = 0) { const e = estimate(/** @type {any} */ (kept()), best, best ? Math.max(px, sensorPx) : px); return e === null ? null : e * (best ? tta : 1); }
+/** Free room in the browser's storage, in bytes, or null where it does not say. */
+export async function room() { try { const e = await navigator.storage.estimate(); return e.quota ? e.quota - (e.usage || 0) : null; } catch { return null; } }
+
+/** The progress every package may hear (§7.2). @param {number} done @param {number} of @param {number | null} eta */
+export const progress = (done, of, eta) => emit('export:progress', { done, of, eta });
+
+// ---- where the files go ----
+/** @param {Blob} blob @param {string} name */
+export function download(blob, name) {
+  const a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+/** Whether this browser lets a page write into a folder the owner picks. */
+export const canPickFolder = () => typeof (/** @type {any} */ (window).showDirectoryPicker) === 'function';
+const DB = 'th-editor-export';
+const kv = (/** @type {'get' | 'put'} */ op, /** @type {any} */ v) => new Promise((res) => {
+  try {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => { const t = r.result.transaction('kv', op === 'get' ? 'readonly' : 'readwrite').objectStore('kv'), q = op === 'get' ? t.get('folder') : t.put(v, 'folder'); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); };
+    r.onerror = () => res(null);
+  } catch { res(null); }
+});
+/** The folder chosen last time (a handle the browser keeps), or null. @returns {Promise<any>} */
+export const savedFolder = () => (canPickFolder() ? kv('get') : Promise.resolve(null));
+/** Asks for a folder (inside a tap) and remembers it. @returns {Promise<any>} */
+export async function pickFolder() {
+  const d = await /** @type {any} */ (window).showDirectoryPicker({ id: 'th-export', mode: 'readwrite', startIn: 'pictures' });
+  await kv('put', d);
+  return d;
+}
+/** Whether the folder may be written now; asks (inside a tap) when it must. @param {any} d */
+export async function mayWrite(d) {
+  try { const o = { mode: 'readwrite' }; return (await d.queryPermission(o)) === 'granted' || (await d.requestPermission(o)) === 'granted'; } catch { return false; }
+}
+/** Writes a file into the folder, in its subfolder. @param {any} d @param {string} sub @param {string} name @param {Blob} blob */
+export async function toFolder(d, sub, name, blob) {
+  const dir = sub ? await d.getDirectoryHandle(sub, { create: true }) : d;
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  await w.write(blob); await w.close();
+}
+/** Files for the share sheet, where the phone takes them. @param {Made[]} made */
+export function shareable(made) {
+  const files = made.map((m) => new File([m.blob], m.job.file, { type: m.blob.type || 'application/octet-stream' }));
+  try { return files.length && navigator.canShare?.({ files }) ? files : null; } catch { return null; }
+}
