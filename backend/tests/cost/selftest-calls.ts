@@ -4,7 +4,7 @@
 import { exports } from 'cloudflare:workers';
 import type { SignedIn } from '../../../shared/contract/api';
 import { uuidv7 } from '../../src/lib/ids';
-import { api, type core } from '../helpers';
+import { api, PASSWORD, type core } from '../helpers';
 
 type Cost = (
   name: string,
@@ -14,7 +14,7 @@ type Cost = (
 ) => Promise<void>;
 
 export async function selftestCalls(cost: Cost, grant: (ip: string, password?: string) => Promise<SignedIn>) {
-  const d = await grant('192.0.2.248');
+  const d = await grant('192.0.2.248', `${PASSWORD} new`);
   const id = uuidv7();
   const put = (name: string, bytes: Uint8Array) =>
     exports.default.fetch(
