@@ -40,7 +40,7 @@ const sheetAt = (page, h) => page.evaluate(async (h) => (await import('/photos/u
 async function inEditor(page, id) {
   const here = await page.evaluate(async ([S, id]) => { const r = await import('/photos/app/router.js'); return r.current().screen === 'editor' && (await import(S)).current()?.id === id; }, [SESSION, id]);
   if (!here) await openPhoto(page, id);
-  await page.waitForSelector('.ed-screen[data-screen="editor"]:not([hidden]) .t2-sl');
+  await page.waitForSelector('.ed-screen[data-screen="editor"]:not([hidden]) .t2-sl').catch(async (e) => { await page.screenshot({ path: '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/dbg-in.png' }); console.log('DBG', here, await page.evaluate(() => [location.href, [...document.querySelectorAll('.ed-screen')].map((e) => e.dataset.screen + ':' + e.hidden + ':' + e.inert), document.querySelectorAll('.t2-sl').length])); throw e; });
 }
 const lastStep = (page) => page.evaluate(async () => { const x = (await import('/photos/app/doc/open.js')).history(); return { at: x.at, label: x.items[x.at - 1]?.label || '' }; });
 
