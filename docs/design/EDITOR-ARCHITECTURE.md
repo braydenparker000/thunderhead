@@ -1358,3 +1358,30 @@ These override the sections they name.
 - **The font** moves to Switzer with the new shell (WP6), not before: `--ed-font` in `ui/tokens.css`.
 - **Machine load.** Browser suites on the software GPU time out when several engineers run them at once: run only your
   own package's tests while building, one browser test file at a time.
+
+### 9.1 Rulings after wave 1 (2026-12-01)
+
+- **The proven engine stays the default until the phone says otherwise.** The last release broke the 100 % view with
+  one line that no software-GPU test saw. So in this build the render graph (§1) lands complete and tested, with the
+  real stages on it, as a second pipeline chosen by `render.pipeline` = `classic` | `graph` (Settings › Rendering ›
+  Advanced; default `classic`), and the self-test page (`/lab/selftest/`) runs the invariants and the goldens on the
+  phone for both. The default flips, and the old paths are deleted (G8, G9), only after a phone has passed: a later
+  change, not this one. Nothing in the UI may depend on which pipeline is drawing.
+- **New develop features are written once, in the shared shader and parameter code** (`wgsl.js` and its parts,
+  `local.js`, `grade.js`, `finish.js`, `warp.js`, and `graph/params.js` `developParams(edit, ctx, req)`), which both
+  today's frame pass (`gpu.js`, `full.js`) and the graph's develop nodes call: layers' opacity and combined mask
+  items, the colour editor's ranges, skin tone, levels, per-channel curves, keystone, the vignette's and grain's shape
+  controls, the defringe hues. A feature exists in both pipelines or in neither.
+- **The edit reaches both pipelines through one function**: `developParams(edit, ctx, req)` makes the frame's
+  settings from the document. `doc/legacy.js` `toState` remains only for records not yet migrated.
+- **The graph's API is as WP1 built it** (its report, 2026-12-01): `run(job)`/`cpu(job)` in place of `plan()`,
+  `reserve` + `fallback` in place of `bytes`, `inputs(ctx)` in place of `parents`, levels scaled 1, 3, 6, 12, 24,
+  sensor tiles starting on the pattern's period, the edge rule done by the graph's gather, keys holding the variant
+  not the process number, drafts never writing to caches, device loss told as `th-graph-lost`.
+- **Settings:** `defaults.styleOnImport` is the key (the Library reads that, not `defaults.importStyle`); a Recipe's
+  file-name template is `file`; packages' own remembered choices live under their private prefixes (`library.*`,
+  `editor.*`, `tools.*`, `layers.*`, `viewer.*`, `export.*`, `survey.*`).
+- **Screens** registered with the router give `save` and `keep` so the router restores them; `library:survey` is
+  routed by the viewer package (WP10) to the survey mode.
+- **Browser tests that open the editor on the software GPU** carry `readback` in the query: presenting a WebGPU canvas
+  there destroys the device.
