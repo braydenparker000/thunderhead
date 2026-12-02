@@ -9,6 +9,7 @@ import { go, back, overlay, registerScreen, current } from '../../app/router.js'
 import { emit } from '../../app/bus.js';
 import * as store from '../../app/store.js';
 import * as save from '../../app/save.js';
+import { jpegBand } from '../../app/decoder.js';
 import { estimate, countdown, about, left } from '../../app/eta.js';
 import { kept } from '../../app/timings.js';
 import { tick } from '../../app/haptic.js';
@@ -69,7 +70,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
     if (g) {
       const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step };
       const held = await g.exportKey(photo, edit, gh).then(save.keepGraph).catch(() => null);
-      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held }); }
+      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
     } else {

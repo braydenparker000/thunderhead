@@ -289,14 +289,14 @@ fn colour(c0: vec3f) -> vec3f {
 }
 // Process 3's highlight shoulder (§9.2, as darktable's filmic and sigmoid keep hue): the strongest channel eased from 0.8
 // of the screen's white to white at 1.6 (slope 1 where it starts, 0 where it ends), every channel scaled with it, so the
-// three keep their proportions (an orange stays orange, skin stays skin); then, past white, mixed towards white at the
-// same strength, more the further past (a fifth of the way at 1.4, half at about 2.2), as film's highlights wash out.
+// three keep their proportions (an orange stays orange, skin stays skin); then, past white, mixed towards white by
+// process 2's own amount (an eighth of the way at 1.6, two fifths at 2.2), so a bright sky keeps the blue it had.
 // Anything whose strongest channel is under 0.8 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
 // shows, finished by its camera: its shoulder starts at white, so it comes through unchanged until it is pushed past it.
 const SHOULDER = 0.8;
 fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
   let u = clamp((mx - s0) / (1.6 - s0), 0.0, 1.0); let q = 1.0 - u; let to = s0 + (1.0 - s0) * (1.0 - q * q * q * q);
-  return mix(s * (to / mx), vec3f(to), 1.0 - exp(-0.55 * max(mx - 1.0, 0.0)));
+  return mix(s * (to / mx), vec3f(to), (1.0 - exp(-0.8 * max(mx - 1.0, 0.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
 // then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
