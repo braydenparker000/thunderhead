@@ -27,7 +27,7 @@ const list = {
   /** The photo without any layer while held. */
   beforeAfter: (on) => deps.engine.previewMasks(on ? [] : null),
 };
-const mask = { ...maskSection(), hidden: () => !store.chosen() };
+const mask = maskSection();   // always there: with no layer chosen it says so (mask.js), so it never has to appear later
 
 export const TOOL = {
   title: 'Layers', icon: 'stack', sections: [list, mask, ...adjustSections()],
