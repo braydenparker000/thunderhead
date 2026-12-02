@@ -1,8 +1,12 @@
 // @ts-check
 // The Retouch tab's spots (engine/heal.js `Spot`, in mask units): the list, its changes (one step each, a drag one
 // step), and the overlay on the photo. A tap on an empty place makes a spot of the chosen tool (Heal, Clone, Remove)
-// with its source picked by the engine nearby; the solid circle is the spot, the dashed one its source, joined by a
-// line; either is dragged to move it, a tap on one chooses it. Two fingers zoom instead (the tap waits for the lift).
+// with its source picked by the engine nearby; a drag across an empty place paints a stroke instead (a spot with a
+// `path`: engine/heal.js lays it as discs sharing one source, a scratch or a wire healed whole). The solid circle (or
+// band) is the spot, the dashed one its source, joined by a line; either is dragged to move it, a tap on one chooses
+// it. Two fingers zoom instead (the tap waits for the lift). Visualise spots (`dust`): the photo's fine detail alone,
+// white where it stands out from its surroundings by more than the threshold (a high-pass, as an SVG filter on the
+// photo's element: the view only, never the edit), so specks and dust show as white dots on black.
 import * as deps from './deps.js';
 import { tell, listen } from './store.js';
 import { view } from './view.js';
@@ -23,15 +27,36 @@ export function put(s, label, g = '') {
   else deps.engine.putSpots(s, g, label);
 }
 /** A new spot at shown (u, v), sized `px` screen pixels across. @param {number} u @param {number} v @param {number} px */
-export function add(u, v, px) {
+export function add(u, v, px, path = /** @type {number[] | null} */ (null)) {
   const s = list(); if (s.length >= MOST) return -1;
-  const t = deps.viewer.transform(), [x, y] = deps.engine.toMask(u, v), e = deps.engine.toMask(u + px / 2 / t.width, v), r = Math.hypot(e[0] - x, e[1] - y), R = view.retouch;
-  const [sx, sy] = deps.engine.healSource({ x, y, r }, R.tool === 'Remove');
-  const spot = /** @type {Spot} */ ({ x: +x.toFixed(5), y: +y.toFixed(5), r: +r.toFixed(5), sx: +sx.toFixed(5), sy: +sy.toFixed(5), tool: R.tool, feather: R.feather / 100, opacity: R.opacity / 100 });
-  put([...s, spot], `${R.tool} spot`);
+  const [x, y] = deps.engine.toMask(u, v), r = radius(u, v, px), R = view.retouch;
+  const p = path && path.length >= 4 ? { path: path.map((k) => +k.toFixed(5)) } : {};
+  const [sx, sy] = deps.engine.healSource({ x, y, r, ...p }, R.tool === 'Remove');
+  const spot = /** @type {Spot} */ ({ x: +x.toFixed(5), y: +y.toFixed(5), r: +r.toFixed(5), sx: +sx.toFixed(5), sy: +sy.toFixed(5), tool: R.tool, feather: R.feather / 100, opacity: R.opacity / 100, ...p });
+  put([...s, spot], p.path ? `${R.tool} stroke` : `${R.tool} spot`);
   sel = s.length; tell();
   return sel;
 }
+/** A spot's radius in mask units for `px` screen pixels across at shown (u, v). @param {number} u @param {number} v @param {number} px */
+function radius(u, v, px) { const t = deps.viewer.transform(), [x, y] = deps.engine.toMask(u, v), e = deps.engine.toMask(u + px / 2 / t.width, v); return Math.hypot(e[0] - x, e[1] - y); }
+/** How many of the passes' places the spots take (a stroke takes one a disc: engine/heal.js `placesOf`). */
+export const places = () => deps.engine.places(list());
+/** The SVG filter Visualise spots lays on the photo: luminance less its blur (a high-pass about mid-grey, four times
+ * over), then white wherever that strays from grey by more than `level` (0..100: 0 shows the faintest detail). */
+export function dustFilter(level = 30) {
+  const id = 'ly-dust', t = 0.02 + (Math.max(0, Math.min(100, level)) / 100) * 0.3, n = 64;
+  const table = Array.from({ length: n + 1 }, (_, k) => (Math.abs(k / n - 0.5) > t ? 1 : 0)).join(' ');
+  let svg = document.getElementById(`${id}-svg`);
+  if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = `${id}-svg`; svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;width:0;height:0'); document.body.append(svg); }
+  if (svg.dataset.t !== String(t)) {
+    svg.dataset.t = String(t);
+    svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 0 1" result="l"/>`
+      + `<feGaussianBlur in="l" stdDeviation="3" result="b"/><feComposite in="l" in2="b" operator="arithmetic" k1="0" k2="4" k3="-4" k4="0.5" result="d"/>`
+      + `<feComponentTransfer in="d"><feFuncR type="discrete" tableValues="${table}"/><feFuncG type="discrete" tableValues="${table}"/><feFuncB type="discrete" tableValues="${table}"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter>`;
+  }
+  return `url(#${id})`;
+}
+const look = () => deps.viewer.filter(view.retouch.dust ? dustFilter(view.retouch.level ?? 30) : '');
 /** @param {number} i @param {Partial<Spot>} p @param {string} label @param {string} [g] */
 export const patch = (i, p, label, g = '') => { const s = list(); if (s[i]) put(s.map((x, k) => (k === i ? { ...x, ...p } : x)), label, g); };
 /** @param {number} i */
@@ -43,17 +68,22 @@ export function mount() {
   if (o) return;
   o = overlay('retouch', { draw, down, move, up, label: 'Photo: tap a spot to retouch it, drag a circle to move it' });
   off = listen(() => o?.redraw());
-  deps.viewer.filter(view.retouch.dust ? 'grayscale(1) contrast(4) brightness(1.15)' : '');
+  look();
 }
 export function unmount() { off(); o?.remove(); o = null; deps.viewer.filter(''); }
 /** @param {any} o */
 function draw(o) {
   o.clear();
-  deps.viewer.filter(view.retouch.dust ? 'grayscale(1) contrast(4) brightness(1.15)' : '');
+  look();
+  if (g?.path) { const pts = []; for (let k = 0; k < g.path.length; k += 2) pts.push(o.at(g.path[k], g.path[k + 1]).map((v) => v.toFixed(1)).join(',')); o.add('polyline', { points: pts.join(' '), class: 'ly-stroke-live', 'stroke-width': g.w }); }
   if (!view.retouch.rings) return;
   list().forEach((s, i) => {
     const c = o.at(s.x, s.y), e = o.at(s.x + s.r, s.y), q = o.at(s.sx, s.sy), r = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1])), on = i === chosen();
     const d = Math.hypot(q[0] - c[0], q[1] - c[1]);
+    if (s.path && s.path.length >= 4) for (const [dx, dy, cls] of /** @type {[number, number, string][]} */ ([[0, 0, 'spot'], [s.sx - s.x, s.sy - s.y, 'source']])) {
+      const pts = []; for (let k = 0; k < s.path.length; k += 2) pts.push(o.at(s.path[k] + dx, s.path[k + 1] + dy).map((v) => v.toFixed(1)).join(','));
+      o.add('polyline', { points: pts.join(' '), class: `ly-stroke ${cls}${on ? ' on' : ''}`, 'stroke-width': 2 * r });
+    }
     if (d > 2 * r) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
     for (const [p, cls, kind] of /** @type {[number[], string, string][]} */ ([[c, 'spot', `t${i}`], [q, 'source', `s${i}`]])) {
       o.add('circle', { cx: p[0], cy: p[1], r, class: `ly-spot-under ${cls}` });
@@ -80,15 +110,25 @@ function move(e, o) {
   if (!g) return;
   if (!g.began && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return;
   g.began = true;
-  if (!g.on) return;
+  if (!g.on) {   // a stroke across an empty place: its points in mask units, a quarter of the brush apart
+    if (list().length >= MOST) return;
+    const w = o.where(e), q = w.q;
+    if (!g.path) { g.r = radius(g.p.u, g.p.v, view.retouch.size); g.w = view.retouch.size; g.path = [g.p.q[0], g.p.q[1]]; }
+    const n = g.path.length; if (Math.hypot(q[0] - g.path[n - 2], q[1] - g.path[n - 1]) >= g.r / 4) { g.path.push(q[0], q[1]); o.redraw(); }
+    return;
+  }
   const [i, part] = g.on, s = list()[i], q = o.where(e).q; if (!s) return;
   if (part === 's') patch(i, { sx: +q[0].toFixed(5), sy: +q[1].toFixed(5) }, 'Spot source moved', g.key);
-  else patch(i, { x: +q[0].toFixed(5), y: +q[1].toFixed(5) }, 'Spot moved', g.key);
+  else {   // a stroke moves whole, its source with it
+    const dx = q[0] - s.x, dy = q[1] - s.y, mv = (/** @type {number} */ v) => +v.toFixed(5);
+    patch(i, { x: mv(q[0]), y: mv(q[1]), ...(s.path ? { path: s.path.map((v, k) => mv(v + (k % 2 ? dy : dx))), sx: mv(s.sx + dx), sy: mv(s.sy + dy) } : {}) }, 'Spot moved', g.key);
+  }
   if (chosen() !== i) choose(i);
 }
 /** @param {PointerEvent} e */
 function up(e) {
   const was = g; g = null;
+  if (was?.path) { o?.redraw(); if (e.type === 'pointerup' && !deps.engine.pinching() && was.path.length >= 4) add(was.p.u, was.p.v, view.retouch.size, was.path); return; }
   if (!was || e.type !== 'pointerup' || was.began || deps.engine.pinching()) return;
   if (was.on) { choose(was.on[0]); return; }
   add(was.p.u, was.p.v, view.retouch.size);
