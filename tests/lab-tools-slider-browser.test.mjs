@@ -96,6 +96,7 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
   };
   // back to the Library with the bar's back key, and the photo opened again from its tile
   await page.click('.t2-bar-back');
+  console.log('DBG', await page.evaluate(async () => { const r = await import('/lab/editor/app/router.js'); return JSON.stringify({ cur: r.current(), url: location.href, tiles: document.querySelectorAll('.lib-tile').length, ids: [...document.querySelectorAll('.lib-tile')].map((t) => t.dataset.id), shown: [...document.querySelectorAll('.ed-screen')].map((e) => `${e.dataset.screen}:${e.hidden}`) }); }), id);
   await reopen();
   assert.equal(await value(page, 'Exposure'), v, 'kept on going back and opening it again');
   // the page loaded anew (the session's write on leaving): the Library, the tile, the same value
