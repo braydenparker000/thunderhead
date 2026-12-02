@@ -24,20 +24,41 @@ export { PATCHES, PATCH_ROWS };
  * ([x, y, w, h] in copy pixels), its pixels, the hole (1 where filled) and the copy's cell (sensor pixels to a copy pixel).
  * @param {Region} reg @param {any} g geometry (warp.js Geo) @param {{ proxy: Uint16Array, width: number, height: number }} img */
 export function cropFor(reg, g, img) {
-  const cell = g.W / img.width, uw = g.rot % 2 ? g.H : g.W, at = (/** @type {number} */ x, /** @type {number} */ y) => fromUpright(g, x * uw, y * uw).map((v) => v / cell);
+  const c = placeOf(reg, g, g.W / img.width, img.width, img.height, Infinity), rgba = new Uint16Array(c.w * c.h * 4);
+  for (let y = 0; y < c.h; y++) rgba.set(img.proxy.subarray(((c.y + y) * img.width + c.x) * 4, ((c.y + y) * img.width + c.x + c.w) * 4), y * c.w * 4);
+  return { ...c, rgba };
+}
+/** The same at the sensor's full resolution (one sensor pixel a pixel, `cell` 1), its pixels made by `read` (full.js
+ * `crop`): a removed thing is then filled at the detail the photo has, sharp at 100 % and in the export. Null where
+ * there is no reader, or the region is too large to fill at full size (`MAX_FULL`: the editing copy's crop is used).
+ * @param {Region} reg @param {any} g @param {((x: number, y: number, w: number, h: number) => Promise<Uint16Array | null>) | null | undefined} read */
+export async function cropFull(reg, g, read) {
+  if (!read) return null;
+  const c = placeOf(reg, g, 1, g.W, g.H, MAX_FULL);
+  if (!c) return null;
+  const rgba = await read(c.x, c.y, c.w, c.h);
+  return rgba ? { ...c, rgba } : null;
+}
+/** The longest side of a full-size crop (sensor pixels; about 37 MB of pixels at most): a hole larger than this is filled on the editing copy. */
+export const MAX_FULL = 3072;
+/** The crop's place and hole at `cell` sensor pixels a pixel on a picture w × h; null when it is longer than `most`.
+ * @param {Region} reg @param {any} g @param {number} cell @param {number} W @param {number} H @param {number} most */
+function placeOf(reg, g, cell, W, H, most) {
+  const uw = g.rot % 2 ? g.H : g.W, at = (/** @type {number} */ x, /** @type {number} */ y) => fromUpright(g, x * uw, y * uw).map((v) => v / cell);
   const poly = reg.lasso && reg.lasso.length >= 6 ? chunk(reg.lasso).map(([x, y]) => at(x, y)) : null;
   const dots = poly ? [] : chunk(reg.path && reg.path.length >= 2 ? reg.path : [reg.x, reg.y]).map(([x, y]) => at(x, y)), rad = (reg.r * uw) / cell;
   const pts = poly || dots, pad = poly ? 0 : rad;
   let x0 = Math.min(...pts.map((p) => p[0])) - pad, x1 = Math.max(...pts.map((p) => p[0])) + pad, y0 = Math.min(...pts.map((p) => p[1])) - pad, y1 = Math.max(...pts.map((p) => p[1])) + pad;
   const room = Math.max(24, 0.75 * Math.max(x1 - x0, y1 - y0));   // what surrounds it, as much again on each side
-  x0 = Math.max(0, Math.floor(x0 - room)); y0 = Math.max(0, Math.floor(y0 - room)); x1 = Math.min(img.width, Math.ceil(x1 + room)); y1 = Math.min(img.height, Math.ceil(y1 + room));
-  const w = Math.max(8, x1 - x0), h = Math.max(8, y1 - y0), rgba = new Uint16Array(w * h * 4), hole = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) rgba.set(img.proxy.subarray(((y0 + y) * img.width + x0) * 4, ((y0 + y) * img.width + x0 + w) * 4), y * w * 4);
+  x0 = Math.max(0, Math.floor(x0 - room)); y0 = Math.max(0, Math.floor(y0 - room)); x1 = Math.min(W, Math.ceil(x1 + room)); y1 = Math.min(H, Math.ceil(y1 + room));
+  const w = Math.max(8, x1 - x0), h = Math.max(8, y1 - y0);
+  if (Math.max(w, h) > most) return /** @type {any} */ (null);
+  const hole = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const px = x0 + x + 0.5, py = y0 + y + 0.5;
     hole[y * w + x] = poly ? +inside(poly, px, py) : +dots.some((d, i) => near(d, dots[i + 1] || d, px, py) <= rad);
   }
-  return { x: x0, y: y0, w, h, rgba, hole, cell };
+  return { x: x0, y: y0, w, h, hole, cell };
 }
 const chunk = (/** @type {number[]} */ a) => Array.from({ length: a.length >> 1 }, (_, i) => [a[2 * i], a[2 * i + 1]]);
 /** Even-odd. @param {number[][]} p @param {number} x @param {number} y */
@@ -58,18 +79,26 @@ export function toPicture(c) {
  * fill where the hole is and a little round it (a soft edge of two copy pixels), nothing elsewhere.
  * @param {ReturnType<typeof cropFor>} c @param {Float32Array} rgb @param {number} white @returns {Pixels & { rect: number[] }} */
 export function patchOf(c, rgb, white) {
-  const { w, h } = c, n = w * h, a = soften(c.hole, w, h), data = new Uint16Array(n * 4);
-  for (let i = 0; i < n; i++) {
-    for (let k = 0; k < 3; k++) data[i * 4 + k] = a[i] > 0 ? Math.round(Math.min(65535, white * Math.max(0, rgb[k * n + i] / 255) ** 2.2)) : c.rgba[i * 4 + k];
-    data[i * 4 + 3] = Math.round(a[i] * 65535);
+  // the soft edge: two copy pixels wide whatever the patch's resolution (six sensor pixels at full size on a RAW)
+  const { w, h } = c, n = w * h, a = soften(c.hole, w, h, Math.max(1, Math.round(3 / c.cell)));
+  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;   // only the fill and its edge are kept: the crop's context is the photo's own
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x] > 0) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
+  if (bx1 < 0) { bx0 = by0 = 0; bx1 = by1 = 0; }
+  const pw = bx1 - bx0 + 1, ph = by1 - by0 + 1, data = new Uint16Array(pw * ph * 4);
+  for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+    const i = (by0 + y) * w + bx0 + x, o = (y * pw + x) * 4;
+    for (let k = 0; k < 3; k++) data[o + k] = a[i] > 0 ? Math.round(Math.min(65535, white * Math.max(0, rgb[k * n + i] / 255) ** 2.2)) : c.rgba[i * 4 + k];
+    data[o + 3] = Math.round(a[i] * 65535);
   }
-  return { w, h, data, rect: [c.x * c.cell, c.y * c.cell, (c.x + w) * c.cell, (c.y + h) * c.cell] };
+  return { w: pw, h: ph, data, rect: [(c.x + bx0) * c.cell, (c.y + by0) * c.cell, (c.x + bx0 + pw) * c.cell, (c.y + by0 + ph) * c.cell] };
 }
-/** The hole grown by a copy pixel and its edge softened over two: the fill's weight. @param {Float32Array} m @param {number} w @param {number} h */
-function soften(m, w, h) {
-  const grow = new Float32Array(m.length), out = new Float32Array(m.length);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) v = Math.max(v, m[Y * w + X]); } grow[y * w + x] = v; }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { s += grow[Y * w + X]; k++; } } out[y * w + x] = Math.max(m[y * w + x], s / k); }
+/** The hole grown by `k` pixels and its edge softened over twice that: the fill's weight. @param {Float32Array} m @param {number} w @param {number} h @param {number} [k] */
+function soften(m, w, h, k = 1) {
+  let grow = m;
+  for (let j = 0; j < k; j++) { const g = new Float32Array(m.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) v = Math.max(v, grow[Y * w + X]); } g[y * w + x] = v; } grow = g; }
+  let out = grow;
+  for (let j = 0; j < k; j++) { const o = new Float32Array(m.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, q = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { s += out[Y * w + X]; q++; } } o[y * w + x] = s / q; } out = o; }
+  for (let i = 0; i < m.length; i++) out[i] = Math.max(m[i], out[i]);
   return out;
 }
 
