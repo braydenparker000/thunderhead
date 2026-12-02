@@ -85,9 +85,11 @@ export function createSheet(host, o) {
     const p = paneOf(id), t = toolOf(id);
     if (!t) { p.el.replaceChildren(h('p', { class: 't2-empty' }, `${TAB_INFO[id]?.title || id} comes with ${TAB_INFO[id]?.owner || 'its package'}.`)); return; }
     const want = t.sections.filter((s) => !s.hidden?.());
-    for (const s of want) {
+    for (const s of want) {   // a section shown later (its hidden() turned false: Layers' Mask once a layer is chosen) goes in its place
       if (p.heads.has(s.id)) continue;
-      p.el.append(sectionEl(id, s, p));
+      const next = t.sections.slice(t.sections.indexOf(s) + 1).find((x) => p.heads.has(x.id));
+      const el = sectionEl(id, s, p), at = next ? /** @type {HTMLElement} */ (p.heads.get(next.id)).parentElement : null;
+      if (at) p.el.insertBefore(el, at); else p.el.append(el);
     }
     for (const [sid, el] of p.heads) { const s = t.sections.find((x) => x.id === sid); /** @type {HTMLElement} */ (el.parentElement).hidden = !s || !!s.hidden?.(); }
     refreshHeads(id);
@@ -189,7 +191,7 @@ export function createSheet(host, o) {
   return {
     show, tab: () => tab, height: () => height, setHeight, px,
     /** The document changed: each shown section's dots, and the section's own refresh. */
-    refresh: () => { if (tab) refreshHeads(tab); },
+    refresh: () => { if (tab) drawPane(tab); },   // drawPane: sections whose hidden() changed, then the heads
     /** Sections a tool says are hidden now may show (the engine's abilities known, a photo opened). */
     redraw: () => { if (tab) drawPane(tab); },
     /** Re-lays for docked or not (landscape ↔ portrait). */
