@@ -25,7 +25,7 @@ export const LO = 0.9, CLIP = 0.97;
 /** The weight is whole within NEAR sensor pixels of such a site and none from REACH. */
 export const NEAR = 6, REACH = 18;
 
-const WGSL = /* wgsl */ `
+export const WGSL = /* wgsl */ `
 struct D { rect: vec4i,    // the rectangle the network made: x, y, width, height (sensor pixels)
            std: vec4i,     // the rectangle the standard demosaic made round it
            black: f32, scale: f32, lo: f32, clip: f32 };
