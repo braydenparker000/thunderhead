@@ -23,13 +23,13 @@ export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, ico
 
 const P3 = typeof matchMedia === 'function' && matchMedia('(color-gamut: p3)').matches;
 
-/** One export recipe (§5.2). `file` is the file-name template ('{name}', '{name}_{recipe}', '{date}_{seq}'): the
+/** One export recipe (§5.2). `file` is the file-name template (any text and {tokens}, e.g. '{name}_{recipe}'): the
  * doc's typedef names it `name` a second time, which an object cannot hold (amendment noted in the WP6 report).
  * @typedef {{ id: string, name: string, on: boolean, format: 'jpeg' | 'png' | 'tiff', quality: number, depth: 8 | 16,
- *   space: 'srgb' | 'display-p3', size: { mode: 'full' | 'long' | 'short' | 'mp', value: number },
+ *   space: 'srgb' | 'display-p3', size: { mode: 'full' | 'long' | 'short' | 'mp' | 'pct' | 'fit', value: number, w?: number, h?: number },
  *   sharpen: { for: 'none' | 'screen' | 'matte' | 'glossy', amount: 'low' | 'standard' | 'high' },
  *   metadata: 'all' | 'copyright' | 'none', location: boolean, sidecar: boolean, file: string,
- *   method?: 'best' | 'classic', tta?: 1 | 4 }} Recipe */
+ *   method?: 'best' | 'classic', tta?: 1 | 4, upscale?: boolean, folder?: string, suffix?: string }} Recipe */
 
 /** A recipe's fields and what each may be, for checking and for the recipe page. */
 export const RECIPE = {
@@ -55,7 +55,7 @@ const num = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} 
 /** A recipe made whole and within its ranges (a field missing or wrong takes the Full recipe's). @param {any} r @param {number} [i] */
 export function normRecipe(r, i = 0) {
   const d = startRecipes()[0], o = r && typeof r === 'object' ? r : {};
-  const format = pick(RECIPE.format, o.format, d.format), mode = pick(RECIPE.sizeMode, o.size?.mode, 'full');
+  const format = pick(RECIPE.format, o.format, d.format), mode = pick([...RECIPE.sizeMode, ['pct'], ['fit']], o.size?.mode, 'full');
   /** @type {Recipe} */
   const out = {
     id: typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : `r${i}-${Math.random().toString(36).slice(2, 8)}`,
@@ -64,11 +64,16 @@ export function normRecipe(r, i = 0) {
     format, quality: num(o.quality, 1, 100, d.quality),
     depth: format === 'jpeg' ? 8 : pick(RECIPE.depth, o.depth, 8),
     space: pick(RECIPE.space, o.space, d.space),
-    size: { mode, value: mode === 'full' ? 0 : mode === 'mp' ? num(o.size?.value, 1, 40, 12) : num(o.size?.value, 64, 7725, 2048) },
+    size: mode === 'fit' ? { mode, value: 0, w: num(o.size?.w, 16, 20000, 2048), h: num(o.size?.h, 16, 20000, 2048) }
+      : { mode, value: mode === 'full' ? 0 : mode === 'mp' ? num(o.size?.value, 1, 40, 12) : mode === 'pct' ? num(o.size?.value, 1, 400, 50) : num(o.size?.value, 64, 7725, 2048) },
     sharpen: { for: pick(RECIPE.sharpenFor, o.sharpen?.for, 'none'), amount: pick(RECIPE.sharpenAmount, o.sharpen?.amount, 'standard') },
     metadata: pick(RECIPE.metadata, o.metadata, 'all'), location: o.location !== false, sidecar: o.sidecar === true,
-    file: typeof o.file === 'string' && o.file.length <= 60 && /^[\w{}\- ]+$/.test(o.file) ? o.file : '{name}',
+    file: typeof o.file === 'string' && o.file.trim() && o.file.length <= 60 ? o.file : '{name}',
   };
+  const word = (/** @type {string} */ v, /** @type {number} */ n) => v.replace(/[^\w\- ]+/g, '').trim().slice(0, n);
+  if (typeof o.upscale === 'boolean') out.upscale = o.upscale;
+  if (typeof o.folder === 'string') out.folder = word(o.folder, 32);
+  if (typeof o.suffix === 'string') out.suffix = word(o.suffix, 24);
   if (o.method === 'best' || o.method === 'classic') out.method = o.method;
   if (o.tta === 1 || o.tta === 4) out.tta = o.tta;
   return out;
