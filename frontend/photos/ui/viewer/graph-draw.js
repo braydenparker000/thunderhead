@@ -24,6 +24,11 @@ const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 
 const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
 let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
 void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
+/** The GPU's own sign of life (engine/gpu-memory.js `activity`): pipelines being made, work submitted and not done. */
+let gpu = /** @type {{ at: number, compiling: number, working: number } | null} */ (null);
+void import(['/lab/engine', 'gpu-memory.js'].join('/')).then((m) => { gpu = m.activity || null; }, () => {});
+/** However busy the GPU says it is, nothing shown this long after the viewport was asked is a stall (a pass that never ends). */
+const HARD_MS = 180_000;
 
 /** Why there is no graph drawer now. */
 export const why = () => why0;
@@ -50,6 +55,28 @@ function make(P, editNow, own) {
   let clock = { key: '', at: 0, told: /** @type {Set<string>} */ (new Set()), level: -1, cap: '' };
   const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
   const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
+  /** The watchdog (§9.1's safety net) measures a lack of progress, not the time taken (2026-12-02: a phone's first open
+   * compiles its pipelines on first use, many seconds on a Mali, and the badge said "the picture took too long" on a
+   * software GPU that was only slow): nothing shown AND nothing getting on (no pipeline made, no GPU work outstanding or
+   * finished, no change of the viewport's stage) for `ms` is a stall; so is nothing shown in `HARD_MS` whatever. A test's
+   * `stall` viewport is judged by time alone. @param {number} ms */
+  const watch = (ms) => {
+    const t0 = performance.now(), step = Math.max(100, Math.min(1000, ms / 4));
+    let last = t0, was = '';
+    const tick = () => {
+      dog = 0;
+      if (seen || !vp) return;
+      const now = performance.now();
+      if (!flip.stall) {
+        if (gpu) last = gpu.compiling > 0 || gpu.working > 0 ? now : Math.max(last, gpu.at);
+        const st = `${info.shown}|${info.making}|${info.progress}`;
+        if (st !== was) { was = st; last = now; }
+      }
+      if (now - last >= ms || now - t0 >= HARD_MS) { fail('stall'); return; }
+      dog = window.setTimeout(tick, step);
+    };
+    dog = window.setTimeout(tick, step);
+  };
   const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
   const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
   const drafting = () => !!S?.drafting?.();
@@ -110,7 +137,7 @@ function make(P, editNow, own) {
         onLayer: (/** @type {any} */ l) => { timed(l); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
       });
-      if (own) { S.hooks.busy = () => !!info.making; const ms = S.watchMs?.() || 25000; dog = window.setTimeout(() => { if (!seen) fail('stall'); }, ms); }
+      if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
       if (present) cvs.hidden = false;
       const docEvents = D.docEvents();
       const changed = () => d.moved(true);
