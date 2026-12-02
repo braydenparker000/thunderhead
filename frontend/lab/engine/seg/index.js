@@ -7,14 +7,19 @@
 // the network that made it and what was asked (layer.js), and rasters.js keeps beside the photo. The networks are
 // fetched the first time, after a sheet that says how big and under what licence (sheet.js `prepare`), and kept on the
 // phone (files.js). Two qualities (nets.js `TIERS`): the owner's choice, kept on this phone (`setTier`).
-import { SUBJECT, SKY, NETS, TIERS, MAKERS, PARTS, label } from './nets.js';
+import { SUBJECT, SKY, NETS, TIERS, MAKERS, PARTS, FACE_KINDS, ALL, label } from './nets.js';
+import { BEST, FACE, DETECT, SAM, LAMA } from './best.js';
 import * as files from './files.js';
 export { save, load, attach, onLoaded, onMissing, drop, hold, forget } from './rasters.js';
 export { prepare, tierCard } from './sheet.js';
-export { NETS, TIERS, PARTS, label };
+export { NETS, TIERS, PARTS, FACE_KINDS, BEST, ALL, label };
+/** One network: kept here, bytes still to fetch, fetch it, let it go (Settings › Storage's list). */
+export const hasNet = files.has, missingOf = files.missing, dropNet = files.drop, bytesOf = files.bytesOf;
+/** @param {Net} n @param {{ onProgress?: (d: number, t: number) => void, signal?: AbortSignal }} [o] */
+export const downloadNet = (n, o = {}) => files.download({ ...o, nets: [n] });
 
 /** @typedef {{ width: number, height: number, data: Uint8ClampedArray | Uint8Array }} Picture
- * @typedef {import('./nets.js').Net} Net
+ * @typedef {import('./nets.js').Net | import('./best.js').Best} Net
  * @typedef {{ raster: { width: number, height: number, data: Uint8Array }, model: { id: string, version: string }, label: string, ms: number, way: string, net: Net, fallback: string }} Result
  * `fallback`: '' when the best network the chosen quality has made it; else why a smaller one did (said to the owner). */
 
@@ -31,9 +36,8 @@ export async function setTier(t) { if (t === 'standard') stop(); await files.cho
  * at once) want a phone of 6 GB or more (Chrome's `deviceMemory`, which says 8 at most; a browser that does not say is
  * given the benefit of the doubt, and a run that fails for memory falls back in layer.js). @param {Net} n */
 export function fits(n) {
-  if (n.gpuBytes < 200e6) return true;
-  const mem = /** @type {any} */ (navigator).deviceMemory;
-  return typeof mem === 'number' ? mem >= 6 : true;
+  const mem = /** @type {any} */ (navigator).deviceMemory, need = 'minMemory' in n ? n.minMemory : n.gpuBytes < 200e6 ? 0 : 6;
+  return typeof mem === 'number' ? mem >= need : true;
 }
 
 /** The networks of the chosen quality are on this phone. */
@@ -57,10 +61,10 @@ export async function ensure(o = {}) {
  * (a mask made again from what its item recorded), when it is here @returns {Promise<{ net: Net, fallback: string }>} */
 export async function pick(kind, o = {}) {
   const t = o.tier || tier(), makers = MAKERS[kind] || [SUBJECT];
-  if (o.model) { const want = NETS.find((n) => label(n) === o.model || n.id === o.model.split('@')[0]); if (want && (await files.has(want))) return { net: want, fallback: '' }; }
+  if (o.model) { const want = ALL.find((n) => label(n) === o.model || n.id === o.model.split('@')[0]); if (want && (await files.has(want))) return { net: want, fallback: '' }; }
   let why = '';
   for (const n of makers) {
-    if (n.tier === 'high' && t !== 'high') continue;
+    if (n.tier === 'high' && t !== 'high' && !(await files.has(n))) continue;   // (a best-quality network is used wherever it is kept)
     if (!(await files.has(n))) { why ||= `${n.short} is not downloaded`; continue; }
     if (!fits(n)) { why ||= `${n.short} needs more memory than this phone has`; continue; }
     return { net: n, fallback: why ? `${why}: made by ${n.short}` : '' };
@@ -89,17 +93,17 @@ function theWorker() {
 export function configure(c) { config = { ...config, ...c }; worker?.postMessage({ type: 'config', ...config }); }
 
 /** @param {Net} net @param {Picture} pic @param {{ point?: number[], signal?: AbortSignal, long?: number, part?: string }} o @param {string} [fallback] @returns {Promise<Result>} */
-function job(net, pic, o, fallback = '') {
+function job(net, pic, o, fallback = '', extra = /** @type {Record<string, any>} */ ({ type: 'run' })) {
   if (o.signal?.aborted) return Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
   const id = ++seq, w = theWorker(), data = new Uint8ClampedArray(pic.data);
   return new Promise((ok, no) => {
     const abort = () => { w.postMessage({ type: 'cancel', id }); jobs.delete(id); no(Object.assign(new Error('cancelled'), { name: 'AbortError' })); };
     o.signal?.addEventListener('abort', abort, { once: true });
     jobs.set(id, {
-      ok: (m) => { o.signal?.removeEventListener('abort', abort); ok({ raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
+      ok: (m) => { o.signal?.removeEventListener('abort', abort); ok({ ...m, raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
       no: (e) => { o.signal?.removeEventListener('abort', abort); no(e); },
     });
-    w.postMessage({ type: 'run', id, net: net.id, picture: { width: pic.width, height: pic.height, data }, long: o.long || 2048, point: o.point || null, part: o.part || null }, [data.buffer]);
+    w.postMessage({ type: 'run', ...extra, id, net: net.id, picture: { width: pic.width, height: pic.height, data }, long: o.long || 2048, point: o.point || null, part: o.part || null }, [data.buffer]);
   });
 }
 /** The main subject's mask, by the best network the quality has here (`pick`). `point` (0..1 across and down the
@@ -112,7 +116,28 @@ export const sky = (photo, o = {}) => job(SKY, photo, o);
  * it is not on this phone at the chosen quality (`pick` says why in `fallback`). @param {Picture} photo
  * @param {{ part?: string, signal?: AbortSignal, long?: number, point?: number[] }} [o] @returns {Promise<Result | null>} */
 export async function people(photo, o = {}) {
-  const part = o.part && PARTS[o.part] ? o.part : 'people', p = await pick(part, { tier: 'high' });
-  if (!(await files.has(p.net)) || !fits(p.net) || tier() !== 'high') return null;
-  return job(p.net, photo, { ...o, part });
+  const part = o.part && (PARTS[o.part] || FACE_KINDS.includes(o.part)) ? o.part : 'people', p = await pick('people', { tier: 'high' });
+  if (!(await files.has(p.net)) || !fits(p.net)) return null;
+  const face = (await files.has(FACE)) && fits(FACE), detect = (await files.has(DETECT)) && fits(DETECT);
+  if (FACE_KINDS.includes(part) && !face) return null;
+  if (!face && !detect) return job(p.net, photo, { ...o, part });
+  // each person alone (RF-DETR), their face's parts by the face parser: the mask records the network that decides it
+  const by = FACE_KINDS.includes(part) || part === 'face' ? (face ? FACE : p.net) : p.net;
+  return job(by, photo, { ...o, part }, '', { type: 'parts', part, detect, face: face && (FACE_KINDS.includes(part) || part === 'face') });
+}
+
+// ---- tap to select (SAM 2.1): the encoding once a photo, then a mask for each change of taps ----
+/** SAM's encoding of a picture (64 MB of floats: the caller keeps it for the photo). @param {Picture} photo @param {{ signal?: AbortSignal }} [o] */
+export async function encode(photo, o = {}) { if (!(await files.has(SAM))) return null; const r = await job(SAM, photo, { ...o, long: 1 }, '', { type: 'sam-encode' }); return /** @type {any} */ (r).emb; }
+/** The object under taps (u, v in 0..1; `add` false takes away) and a box, from an encoding (`encode`).
+ * @param {Picture} photo @param {any} emb @param {{ u: number, v: number, add: boolean }[]} taps @param {number[] | null} [box] @param {{ signal?: AbortSignal, long?: number }} [o] */
+export function select(photo, emb, taps, box = null, o = {}) {
+  const copy = { e0: emb.e0.slice(), e1: emb.e1.slice(), e2: emb.e2.slice() };   // (the caller keeps its own: the worker is sent copies)
+  return job(SAM, photo, o, '', { type: 'sam-decode', emb: copy, taps, box });
+}
+/** LaMa's fill of a picture where `hole` (0..1, the picture's size) is set: RGB planes 0..255 at the picture's size.
+ * @param {Picture} pic @param {Float32Array} hole @param {{ signal?: AbortSignal }} [o] @returns {Promise<{ rgb: Float32Array, ms: number, way: string, label: string }>} */
+export async function fill(pic, hole, o = {}) {
+  if (!(await files.has(LAMA))) throw Object.assign(new Error('Remove needs LaMa (Settings › Storage)'), { name: 'NotReady' });
+  return /** @type {any} */ (await job(LAMA, pic, o, '', { type: 'fill', hole: hole.slice() }));
 }
