@@ -5,27 +5,25 @@
 // asks `variantOf(stage, process)` and runs the node's implementation of that id, and the id is part of the node's key.
 //
 // Why the key holds the variant and not the process number: the variant is exactly what decides the pixels, so two
-// edits of processes 1 and 2 (which differ only in `localWb`) share every sensor tile instead of making them twice.
-// Two processes that name the same variant render that stage identically by definition.
+// processes that differ in one stage would share every other stage's tiles instead of making them twice.
 
 /** @typedef {{ label: string } & Record<string, string>} ProcessRow */
 
-/** The manifest. Rows are only ever added; a shipped row never changes. */
+/** The manifest. One process renders today (2 Dec 2026: the owner chose one rendering over keeping older edits' looks;
+ * app/doc/process.js `toLatest` moves an older edit's numbers to their nearest equivalent when it opens). A later
+ * process adds a row and the variants it names; a shipped row never changes. */
 export const PROCESSES = Object.freeze(/** @type {Record<number, Readonly<ProcessRow>>} */ ({
-  1: Object.freeze({ label: 'Before 30 Nov 2026', localWb: 'stops-v1', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' }),
-  2: Object.freeze({ label: '30 Nov 2026', localWb: 'camera-v2', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' }),
-  // §9.2: the hue-keeping highlight shoulder, grading's tint held by headroom, Highlights/Shadows' second scale and the
-  // vignette's Highlights fixed (d3: one flag in the frame's block, params.js `V3`); coarse colour noise by ISO (n2);
-  // Sharpening's Radius over its whole travel (rl2)
+  // §9.2: the hue-keeping highlight shoulder, grading's tint held by headroom, Highlights/Shadows' second scale, the
+  // vignette's Highlights by the picture's own brightness, coarse colour noise by ISO (n2), Sharpening's Radius over
+  // its whole travel (rl2), the local white balance by the camera's colours (camera-v2)
   3: Object.freeze({ label: '2 Dec 2026', localWb: 'camera-v2', develop: 'd3', demosaic: 'm2', denoise: 'n2', sharpen: 'rl2', proxy: 'hq1', grain: 'g1' }),
 }));
-/** What a new edit is made with. */
+/** What every edit renders with. */
 export const LATEST = 3;
-/** What an edit that names no process renders as: a legacy one, made before process 3 (§2.3 "Legacy records"). */
-export const LEGACY = 2;
 
-/** The process an edit names (a legacy edit without one renders as process 2: §2.3 "Legacy records"). @param {any} edit @returns {number} */
-export const processOf = (edit) => (Number.isInteger(edit?.process?.v) ? edit.process.v : LEGACY);
+/** The process an edit renders with: the one there is (an edit naming an older one is moved up when its document is
+ * read, app/doc/schema.js). @param {any} _edit @returns {number} */
+export const processOf = (_edit) => LATEST;
 
 /** The variant id `stage` runs under `process`. A stage the manifest does not version (presentation, scheduling,
  * tests' own nodes) is 'v0' under every process. An unknown process is refused: rendering it the latest way would
