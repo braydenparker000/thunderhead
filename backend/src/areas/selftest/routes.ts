@@ -59,25 +59,23 @@ export async function putExact(
   let ended = false;
   let notPng = false;
   const head: number[] = [];
-  const check = (ctl: TransformStreamDefaultController<Uint8Array>) => {
-    if (o.png && head.length >= PNG.length && PNG.some((b, i) => head[i] !== b)) {
-      notPng = true;
-      ctl.error(new Error('not a PNG'));
-    }
-  };
+  const held: Uint8Array[] = [];   // a crop's first chunks, passed on once its first bytes are a PNG's
   const count = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, ctl) {
       seen += chunk.byteLength;
+      if (!o.png) return ctl.enqueue(chunk);
+      if (notPng) return;   // (dropped: the bucket gets fewer bytes than said, so nothing of it is kept)
+      if (head.length >= PNG.length) return ctl.enqueue(chunk);
       for (let i = 0; head.length < PNG.length && i < chunk.byteLength; i++) head.push(chunk[i] as number);
-      check(ctl);
-      if (!notPng) ctl.enqueue(chunk);
+      held.push(chunk);
+      if (head.length < PNG.length) return;
+      if (PNG.some((b, i) => head[i] !== b)) notPng = true;
+      else for (const c of held.splice(0)) ctl.enqueue(c);
+      held.length = 0;
     },
-    flush(ctl) {
+    flush() {
       ended = true;
-      if (o.png && head.length < PNG.length) {
-        notPng = true;
-        ctl.error(new Error('not a PNG'));
-      }
+      if (o.png && head.length < PNG.length) notPng = true;   // (held back: never passed on)
     },
   });
   const { readable, writable } = new FixedLengthStream(size);
@@ -86,6 +84,7 @@ export async function putExact(
     await vault.put(key, readable, { httpMetadata: { contentType: o.contentType } });
     await piped;
   } catch {
+    await readable.cancel().catch(() => undefined);   // (a bucket that gave up without reading: the pipe settles)
     await piped.catch(() => undefined);
     throw new ApiError(...faultError(notPng ? 'not_png' : seen > size || (ended && seen !== size) ? 'length' : 'store'));
   }
