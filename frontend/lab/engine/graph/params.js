@@ -125,7 +125,8 @@ export function developParams(edit, ctx, req = {}) {
 }
 /** What a colour table baked from a block depends on (wgsl.js `bake` runs `colour()`, which reads these): the matrix,
  * tone and colour floats (not Highlights and Shadows, f68..69: per pixel, in `main`), the flags that steer `colour()`, the table's size. Position, masks, the point curves and the
- * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. @param {ArrayBuffer} buffer @param {boolean} draft */
+ * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. (The 1 after `draft` is where
+ * process 3's flag stood when there were others: kept so a key is what it was.) @param {ArrayBuffer} buffer @param {boolean} draft */
 export function lutKey(buffer, draft) {
   const f = new Float32Array(buffer), n = new Uint32Array(buffer);
   return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(70, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, 1, ...(f[TONE] || f[TONE + 1] ? [Array.from(f.subarray(MONO_AT, TONE + 2))] : [])]);
