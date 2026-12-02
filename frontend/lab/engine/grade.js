@@ -162,6 +162,7 @@ fn smoothNoise(q: vec2f) -> f32 {
   return mix(mix(speck(g), speck(g + vec2i(1, 0)), u.x), mix(speck(g + vec2i(0, 1)), speck(g + vec2i(1, 1)), u.x), u.y);
 }
 fn grain(o: vec3f, spot: vec2f) -> vec3f {
+  if (v3()) { return grain3(o, spot); }
   let q1 = (spot * p.noise.zw + select(vec2f(0.0), vec2f(0.23, 0.41), p.f.w >= 1.0)) * select(2.0, 1.73, p.f.w >= 1.0) / p.chroma.w;
   // Octave 2 rotated 37 degrees at 1.85x frequency breaks axis alignment and produces organic silver-halide clumping.
   let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 + vec2f(17.3, 41.9);
@@ -169,6 +170,25 @@ fn grain(o: vec3f, spot: vec2f) -> vec3f {
   if ((p.size.w & 1073741824u) != 0u) { let r = p.xa[31]; n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2 * r.z)) * 1.52; }   // Roughness (graph/wgsl/extras.js): more of the finer octave, finer
   let lum = dot(o, vec3f(0.2126, 0.7152, 0.0722));
   return o + n * p.sharp.w * 0.10 * sqrt(max(4.0 * lum * (1.0 - lum), 0.0)) * select(1.0, 0.58, p.f.w >= 1.0);
+}
+// Process 3's grain (§9.2): resolution-referred, so a fitted frame, 100 % and the export show the same grain. Its cells are
+// held to the picture (editing-copy pixels: 0.55 × Size, a third of that in sensor pixels at 25), and where a pixel of this
+// frame spans more of the picture than a cell (p.f.w, editing-copy pixels a pixel) the noise is made at the pixel's size and
+// weakened by cell ÷ pixel, as averaging that many independent cells would: a fitted frame is the export's grain seen from
+// further away, not the export's grain enlarged. It acts as film's does: a change of density (a factor on linear light, the
+// same on all three channels, so colour holds), whose spread is largest in the midtones (4·Y·(1 − Y) of the encoded
+// lightness) and fades to none at black and white. Roughness mixes in more of a finer, rotated octave (graph/wgsl/extras.js).
+fn grain3(o: vec3f, spot: vec2f) -> vec3f {
+  let at = spot * p.noise.zw; let cell = 0.55 * p.chroma.w; let e = max(cell, p.f.w); let k = cell / e;
+  let q1 = at / e;
+  var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
+  let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 * r.z + vec2f(17.3, 41.9);
+  let n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2)) * 1.52;
+  let y = clamp(dot(o, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+  let d = n * k * p.sharp.w * 0.11 * 4.0 * y * (1.0 - y);   // density: ±0.11 at Amount 100 in the midtones, one cell a pixel
+  let lin = vec3f(dec(o.r), dec(o.g), dec(o.b)) * pow(10.0, -d);
+  let w = clamp(lin, vec3f(0.0), vec3f(1.0));
+  return vec3f(enc(w.r), enc(w.g), enc(w.b));
 }
 fn point(x: f32, k: u32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.crv[i][k], p.crv[j][k], f - f32(i)); }
 fn lumaPoint(x: f32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.luma[i >> 2u][i & 3u], p.luma[j >> 2u][j & 3u], f - f32(i)); }`;
