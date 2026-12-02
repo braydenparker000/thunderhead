@@ -94,21 +94,29 @@ export const caps = () => capsNow;
 export const setCaps = (more) => { capsNow = { ...capsNow, ...more }; };
 /** Whether AI subject/sky masks can be made: the segmentation package (WP11) is on this site. */
 export const seg = once(async () => !!(await maybe('/lab/engine/seg/index.js')));
-/** An AI Subject or Sky layer (WP11, engine/seg/layer.js): the picture as developed, upright and uncropped (the engine's
- * mask units: no crop, turn or straightening, no layers), its mask made and frozen into the layer `add` makes. Its id, or ''.
- * @param {'subject' | 'sky'} kind @param {(o: any) => string} add @param {(words: string) => void} say */
-export async function addAi(kind, add, say) {
+/** The picture AI masks are made from: as developed, upright and uncropped (the engine's mask units: no crop, turn or
+ * straightening, no layers). */
+async function aiPicture() {
+  const e = D?.open.current()?.edit;
+  if (!e || !engine.open()) return null;
+  const im = await photo.render({ ...e, layers: [], geometry: { quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null, aspect: 'Original', portrait: false } }, { fit: true });
+  void photo.draw();
+  return im;
+}
+/** An AI Subject, Background or Sky layer (WP11, engine/seg/layer.js): its mask made from `aiPicture` and frozen into
+ * the layer `add` makes. Its id, or ''. @param {'subject' | 'background' | 'sky'} kind @param {(o: any) => string} add
+ * @param {(words: string) => void} say @param {(id: string, name: string) => void} [rename] */
+export async function addAi(kind, add, say, rename) {
   const m = await maybe('/lab/engine/seg/layer.js');
   if (!m || !D) { say('AI masks need the edit document'); return ''; }
-  const picture = async () => {
-    const e = D?.open.current()?.edit;
-    if (!e || !engine.open()) return null;
-    const im = await photo.render({ ...e, layers: [], geometry: { quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null, aspect: 'Original', portrait: false } }, { fit: true });
-    void photo.draw();
-    return im;
-  };
-  return m.addAi(kind, { photo: engine.id(), picture, add, say });
+  return m.addAi(kind, { photo: engine.id(), picture: aiPicture, add, say, rename });
 }
+// A mask whose pixels are not on this phone (a document restored without its masks folder) is made again from what its
+// item recorded, by the network it names (engine/seg/layer.js `remake`), for the photo open now.
+void (async () => {
+  const [r, m] = await Promise.all([maybe('/lab/engine/seg/rasters.js'), maybe('/lab/engine/seg/layer.js')]);
+  r?.onMissing?.((/** @type {any} */ raster) => { if (engine.open()) void m?.remake(raster, { photo: engine.id(), picture: aiPicture }); });
+})();
 
 // ---- WP5: the controls' table (ranges, labels) ----
 /** The per-layer controls (doc/controls.js `LOCAL`) and the global ones by legacy name; null without the module. */

@@ -1,6 +1,7 @@
 // @ts-check
 // The add-layer menu: the kinds a layer's mask can start as (Brush, Linear and Radial gradients, Luminance and Color
-// ranges, Fill; Subject and Sky only where the segmentation package is on the site), and Paste, for a layer copied
+// ranges, Fill; Subject, Background and Sky only where the segmentation package is on the site: AI masks, engine/seg/
+// layer.js, Background being the subject's mask inverted), and Paste, for a layer copied
 // from this or another photo. A gradient starts laid over the picture as it is shown (a linear one down from the top
 // third, a radial one in the middle), in mask units, so it lies the same whatever the zoom or crop.
 import * as deps from './deps.js';
@@ -9,6 +10,8 @@ import * as M from './model.js';
 import { popover, kindIcon } from './list.js';
 import { toast } from './dom.js';
 
+/** The AI kinds the menu offers (a Background is a Subject item inverted: the document knows subject and sky). */
+const AI = ['subject', 'background', 'sky'];
 /** Where a new item of `kind` lies on the picture as shown now. @param {string} kind */
 export function startOf(kind) {
   const P = deps.engine.toMask, c = P(0.5, 0.5), e = P(0.75, 0.5), r = Math.hypot(e[0] - c[0], e[1] - c[1]);
@@ -18,7 +21,7 @@ export function startOf(kind) {
 }
 /** Adds a layer of `kind`, chosen (store.js says why not at a limit). @param {string} kind */
 export function addKind(kind) {
-  if (kind === 'subject' || kind === 'sky') { void deps.addAi(kind, (/** @type {any} */ o) => store.addLayer(kind, o), toast); return; }   // WP11: made by the networks, then frozen
+  if (AI.includes(kind)) { void deps.addAi(/** @type {any} */ (kind), (/** @type {any} */ o) => store.addLayer(kind === 'sky' ? 'sky' : 'subject', o), toast, (id, name) => store.rename(id, name)); return; }   // WP11: made by the networks, then frozen
   store.addLayer(kind, startOf(kind));
 }
 /** The text of a layer copied for pasting, from the clipboard or this phone's own note of it. */
@@ -37,9 +40,10 @@ export async function paste() {
 /** Opens the menu under `from`. @param {HTMLElement} from */
 export function openAdd(from) {
   const c = deps.caps(), ls = store.layers(), full = ls.length >= c.layers, brushes = ls.filter((l) => l.mask.items[0]?.kind === 'brush').length;
-  const kinds = M.KINDS.filter((k) => c.kinds.includes(k) || ((k === 'subject' || k === 'sky') && store.segmentation()));
+  const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI : [])];
+  const name = (/** @type {string} */ k) => (k === 'background' ? 'Background' : M.NAMES[k]), ic = (/** @type {string} */ k) => (k === 'background' ? 'selection-inverse' : kindIcon(k));
   popover(from, 'Add a layer', [
-    ...kinds.map((k) => /** @type {[string, string, () => void, boolean]} */ ([kindIcon(k), M.NAMES[k], () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)])),
+    ...kinds.map((k) => /** @type {[string, string, () => void, boolean]} */ ([ic(k), name(k), () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)])),
     ['clipboard-text', 'Paste layer', () => void paste(), full],
   ]);
 }
