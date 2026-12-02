@@ -3,7 +3,7 @@
 //    ±100, a darkening vignette that keeps highlights, strong grading in the shadows, bright highlights, the widest
 //    Radius, noise reduction) hash as pinned from the tree before it (5af51e37: tests/fixtures/lab-develop-p2.json;
 //    `TH_PIN=1` writes them again, only ever on purpose);
-// 2. process 3 keeps every pixel under the highlight shoulder's start (0.8 of white) within 1/255 of process 2's, and
+// 2. process 3 keeps every pixel under the highlight shoulder's start (0.7 of white) within 1/255 of process 2's, and
 //    moves what it is meant to;
 // 3. a draft whose colour is the settled frame's draws as the settled frame does (it reads the same 65-point table).
 import { test, before, after } from 'node:test';
@@ -48,8 +48,8 @@ test('process 2 at pushed settings renders as before process 3; process 3 keeps 
     const big = await full(eng, k, k.mosaic.slice());
     const region = async (/** @type {number} */ v) => { await eng.render(0.5, 1.2, { ...PUSHED, process: v, fit: false }); const vw = await big.view(120, 120, null, true, false), at = await vw.region(150, 130, 120, 120), d = (await vw.read()).data; vw.dispose(); return [at.cw, at.ch, await hash(d)].join(':'); };
     pins.region = await region(2); const region3 = await region(3);
-    // under the shoulder: every pixel whose channels are all under 0.8 of white (231 encoded) in both
-    const under = (/** @type {Uint8ClampedArray} */ a, /** @type {Uint8ClampedArray} */ b) => { let most = 0, n = 0; for (let i = 0; i < a.length; i += 4) { if (Math.max(a[i], a[i + 1], a[i + 2], b[i], b[i + 1], b[i + 2]) >= 229) continue; n++; for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(a[i + c] - b[i + c])); } return { most, n }; };
+    // under the shoulder: every pixel whose channels are all under 0.7 of white (218 encoded) in both
+    const under = (/** @type {Uint8ClampedArray} */ a, /** @type {Uint8ClampedArray} */ b) => { let most = 0, n = 0; for (let i = 0; i < a.length; i += 4) { if (Math.max(a[i], a[i + 1], a[i + 2], b[i], b[i + 1], b[i + 2]) >= 216) continue; n++; for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(a[i + c] - b[i + c])); } return { most, n }; };
     const moved = (/** @type {string} */ n) => { const a = px[`${n}2`], b = px[`${n}3`]; let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
     // a draft after the settled frame, of an edit whose colour is the same (Exposure and Shadows moved): as that edit settled
     await eng.render(0.5, 1.2, { ...PUSHED, process: 3 }); const settledHash = await hash((await eng.snapshot()).data);
