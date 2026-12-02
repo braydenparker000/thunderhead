@@ -113,6 +113,20 @@ export async function addAi(kind, add, say, rename) {
   if (!m || !D) { say('AI masks need the edit document'); return ''; }
   return m.addAi(kind, { photo: engine.id(), picture: aiPicture, add, say, rename });
 }
+/** Remove's content-aware fill of a region (mask units: a circle, a brushed path, or a lasso): engine/seg/remove.js,
+ * LaMa asked to download in place the first time. The patch for the spot, or null (not here, or declined). @param {any} reg */
+export async function removeFill(reg) {
+  const [r, idx] = await Promise.all([maybe('/lab/engine/seg/remove.js'), maybe('/lab/engine/seg/index.js')]);
+  if (!r || !idx || !engine.open()) return null;
+  const lama = idx.BEST.find((/** @type {any} */ n) => n.id === 'lama');
+  if (!(await idx.hasNet(lama)) && (!(await idx.prepare({ nets: [lama] })) || !(await idx.hasNet(lama)))) return null;
+  return r.removeRegion(reg, { photo: engine.id(), crop: (/** @type {any} */ g) => engine.removeCrop(g) });
+}
+// A Remove spot whose patch is not on this phone is filled again from what it recorded (engine/seg/remove.js `remake`).
+void (async () => {
+  const [p, r] = await Promise.all([maybe('/lab/engine/patch.js'), maybe('/lab/engine/seg/remove.js')]);
+  p?.onMissing?.((/** @type {any} */ spot) => { if (engine.open()) void r?.remake(spot, { photo: engine.id(), crop: (/** @type {any} */ g) => engine.removeCrop(g) }); });
+})();
 // A mask whose pixels are not on this phone (a document restored without its masks folder) is made again from what its
 // item recorded, by the network it names (engine/seg/layer.js `remake`), for the photo open now.
 void (async () => {

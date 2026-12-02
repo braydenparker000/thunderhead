@@ -13,7 +13,7 @@ export const view = {
   /** a slider is moving now */ adjusting: false,
   /** brush: size in screen pixels, hardness, flow 0..100, erasing, the Auto mask */ brush: { auto: false, ...deps.setting('brush', { size: 60, hardness: 50, flow: 60, erase: false }) },
   /** retouch: tool, size in screen pixels, feather and opacity 0..100, rings shown, dust visualised (Visualise spots) at its threshold `level` 0..100 */
-  retouch: deps.setting('retouch', { tool: 'Heal', size: 40, feather: 50, opacity: 100, rings: true, dust: false, level: 30 }),
+  retouch: deps.setting('retouch', { tool: 'Heal', size: 40, feather: 50, opacity: 100, rings: true, dust: false, level: 30, lasso: false }),
   /** crop: the frame's overlay, and whether its shape is held */ cropGrid: deps.setting('cropGrid', 'thirds'), cropLocked: deps.setting('cropLocked', true),
 };
 /** Sets part of the view and keeps it. @param {Partial<typeof view>} p */

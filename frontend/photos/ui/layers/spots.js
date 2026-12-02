@@ -6,12 +6,14 @@
 // band) is the spot, the dashed one its source, joined by a line; either is dragged to move it, a tap on one chooses
 // it. Two fingers zoom instead (the tap waits for the lift). Visualise spots (`dust`): the photo's fine detail alone,
 // white where it stands out from its surroundings by more than the threshold (a high-pass, as an SVG filter on the
-// photo's element: the view only, never the edit), so specks and dust show as white dots on black.
+// photo's element: the view only, never the edit), so specks and dust show as white dots on black. Remove fills what
+// is brushed (or lassoed, `view.retouch.lasso`) by LaMa (`fillIn`), kept as the spot's patch (engine/patch.js).
 import * as deps from './deps.js';
 import { tell, listen } from './store.js';
 import { view } from './view.js';
 import { overlay, handle, line } from './overlay.js';
 import { heal } from './engine.js';
+import { toast } from './dom.js';
 
 /** @typedef {import('./engine.js').Spot} Spot */
 export const MOST = 32;
@@ -34,9 +36,35 @@ export function add(u, v, px, path = /** @type {number[] | null} */ (null)) {
   const p = path && path.length >= 4 ? { path: path.map((k) => +k.toFixed(5)) } : {};
   const [sx, sy] = deps.engine.healSource({ x, y, r, ...p }, R.tool === 'Remove');
   const spot = /** @type {Spot} */ ({ x: +x.toFixed(5), y: +y.toFixed(5), r: +r.toFixed(5), sx: +sx.toFixed(5), sy: +sy.toFixed(5), tool: R.tool, feather: R.feather / 100, opacity: R.opacity / 100, ...p });
+  if (R.tool === 'Remove') { void fillIn(spot); return s.length; }
   put([...s, spot], p.path ? `${R.tool} stroke` : `${R.tool} spot`);
   sel = s.length; tell();
   return sel;
+}
+let filling = 0;
+/** Remove, content-aware: the region filled by the inpainter (deps.js `removeFill`: LaMa, asked to download in place
+ * the first time) and kept as the spot's patch; where it cannot be (no LaMa here, or it failed), the spot is healed from
+ * the source the engine chose, as before, and says so. @param {Spot} spot */
+async function fillIn(spot) {
+  const mine = ++filling, lasso = /** @type {any} */ (spot).lasso;
+  toast('Removing…', undefined, 60_000);
+  let patch = null;
+  try { patch = await deps.removeFill({ x: spot.x, y: spot.y, r: spot.r, path: spot.path, lasso }); } catch (e) { console.warn('remove', e); }
+  document.querySelector('.ly-toast')?.remove();
+  if (mine !== filling) return;
+  const s = list(); if (s.length >= MOST) return;
+  const { lasso: _, ...plain } = /** @type {any} */ (spot);
+  const out = patch ? { ...plain, patch: lasso ? { ...patch, lasso } : patch } : plain;
+  put([...s, out], patch ? (lasso ? 'Remove (lasso)' : 'Remove') : 'Remove spot');
+  if (!patch) toast('Healed from nearby: content-aware Remove needs LaMa (Settings › Storage)');
+  sel = s.length; tell();
+}
+/** A lassoed region (mask units, a closed outline) removed. @param {number[]} pts */
+function lassoed(pts) {
+  const xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2 === 1), cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const r = Math.max(...xs.map((x, i) => Math.hypot(x - cx, ys[i] - cy)));
+  const R = view.retouch, spot = /** @type {any} */ ({ x: +cx.toFixed(5), y: +cy.toFixed(5), r: +r.toFixed(5), sx: +cx.toFixed(5), sy: +cy.toFixed(5), tool: 'Remove', feather: R.feather / 100, opacity: R.opacity / 100, lasso: pts.map((k) => +k.toFixed(5)) });
+  void fillIn(spot);
 }
 /** A spot's radius in mask units for `px` screen pixels across at shown (u, v). @param {number} u @param {number} v @param {number} px */
 function radius(u, v, px) { const t = deps.viewer.transform(), [x, y] = deps.engine.toMask(u, v), e = deps.engine.toMask(u + px / 2 / t.width, v); return Math.hypot(e[0] - x, e[1] - y); }
@@ -79,7 +107,7 @@ export function unmount() { off(); o?.remove(); o = null; deps.viewer.filter('')
 function draw(o) {
   o.clear();
   look();
-  if (g?.path) { const pts = []; for (let k = 0; k < g.path.length; k += 2) pts.push(o.at(g.path[k], g.path[k + 1]).map((/** @type {number} */ v) => v.toFixed(1)).join(',')); o.add('polyline', { points: pts.join(' '), class: 'ly-stroke-live', 'stroke-width': g.w }); }
+  if (g?.path) { const pts = []; for (let k = 0; k < g.path.length; k += 2) pts.push(o.at(g.path[k], g.path[k + 1]).map((/** @type {number} */ v) => v.toFixed(1)).join(',')); o.add('polyline', view.retouch.tool === 'Remove' && view.retouch.lasso ? { points: [...pts, pts[0]].join(' '), class: 'ly-lasso-live' } : { points: pts.join(' '), class: 'ly-stroke-live', 'stroke-width': g.w }); }
   if (!view.retouch.rings) return;
   list().forEach((s, i) => {
     const c = o.at(s.x, s.y), e = o.at(s.x + s.r, s.y), q = o.at(s.sx, s.sy), r = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1])), on = i === chosen();
@@ -132,7 +160,13 @@ function move(e, o) {
 /** @param {PointerEvent} e */
 function up(e) {
   const was = g; g = null;
-  if (was?.path) { o?.redraw(); if (e.type === 'pointerup' && !deps.engine.pinching() && was.path.length >= 4) add(was.p.u, was.p.v, view.retouch.size, was.path); return; }
+  if (was?.path) {
+    o?.redraw();
+    if (e.type !== 'pointerup' || deps.engine.pinching()) return;
+    if (view.retouch.tool === 'Remove' && view.retouch.lasso) { if (was.path.length >= 6) lassoed(was.path); return; }
+    if (was.path.length >= 4) add(was.p.u, was.p.v, view.retouch.size, was.path);
+    return;
+  }
   if (!was || e.type !== 'pointerup' || was.began || deps.engine.pinching()) return;
   if (was.on) { choose(was.on[0]); return; }
   add(was.p.u, was.p.v, view.retouch.size);
