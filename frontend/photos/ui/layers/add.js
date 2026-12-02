@@ -10,8 +10,11 @@ import * as M from './model.js';
 import { popover, kindIcon } from './list.js';
 import { toast } from './dom.js';
 
-/** The AI kinds the menu offers (a Background is a Subject item inverted: the document knows subject and sky). */
-const AI = ['subject', 'background', 'sky'];
+/** The AI kinds the menu offers (engine/seg/layer.js: a Background is a Subject item inverted, People and their parts
+ * Subject items whose raster records which; the document knows subject and sky). */
+const AI = ['subject', 'background', 'sky', 'people', 'hair', 'skin', 'clothes'];
+const AI_NAMES = /** @type {Record<string, string>} */ ({ background: 'Background', people: 'People', hair: 'Hair', skin: 'Skin', clothes: 'Clothes' });
+const AI_ICONS = /** @type {Record<string, string>} */ ({ background: 'selection-inverse', people: 'person', hair: 'person', skin: 'drop', clothes: 'square' });
 /** Where a new item of `kind` lies on the picture as shown now. @param {string} kind */
 export function startOf(kind) {
   const P = deps.engine.toMask, c = P(0.5, 0.5), e = P(0.75, 0.5), r = Math.hypot(e[0] - c[0], e[1] - c[1]);
@@ -41,7 +44,7 @@ export async function paste() {
 export function openAdd(from) {
   const c = deps.caps(), ls = store.layers(), full = ls.length >= c.layers, brushes = ls.filter((l) => l.mask.items[0]?.kind === 'brush').length;
   const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI : [])];
-  const name = (/** @type {string} */ k) => (k === 'background' ? 'Background' : M.NAMES[k]), ic = (/** @type {string} */ k) => (k === 'background' ? 'selection-inverse' : kindIcon(k));
+  const name = (/** @type {string} */ k) => AI_NAMES[k] || M.NAMES[k], ic = (/** @type {string} */ k) => AI_ICONS[k] || kindIcon(k);
   popover(from, 'Add a layer', [
     ...kinds.map((k) => /** @type {[string, string, () => void, boolean]} */ ([ic(k), name(k), () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)])),
     ['clipboard-text', 'Paste layer', () => void paste(), full],

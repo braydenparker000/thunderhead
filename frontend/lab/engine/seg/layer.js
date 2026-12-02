@@ -1,33 +1,43 @@
 // @ts-check
 // Adding an AI layer (the Layers tab's add menu, through ui/layers/deps.js `addAi`): Subject, Background (the subject's
-// mask inverted: the same raster, the item's `invert`) or Sky. The networks fetched if this is the first time at the
+// mask inverted: the same raster, the item's `invert`), Sky, or People and their parts (hair, skin, face skin, body skin,
+// clothes: the high quality's people network). The networks fetched if this is the first time at the
 // chosen quality (sheet.js asks), the picture as shown before crop and straightening, its mask made in the worker by the
 // best network here (index.js `pick`), kept beside the photo (rasters.js) and held for the engine, then the layer added
 // with its raster frozen into the document: { blob, model: 'id@version', w, h, source }, `source` being what was asked
 // ({ kind, point? }): what `remake` needs to make the same mask again where its pixels are missing (a document restored
 // without its masks folder), by the network the item names, under the blob name it names. A second add while one is
 // being made replaces it. A mask made by a smaller network than the quality wanted says so (`fallback`).
-import { prepare, subject, sky, save, hold } from './index.js';
-import { netOf } from './nets.js';
+import { prepare, subject, sky, people, save, hold, tier, setTier, ready } from './index.js';
+import { netOf, PARTS } from './nets.js';
 
 let running = /** @type {AbortController | null} */ (null);
 /** @typedef {{ width: number, height: number, data: Uint8ClampedArray }} Pic
  * @typedef {{ photo: string, picture: () => Promise<Pic | null>, add: (o: any) => string, say: (words: string) => void, point?: number[], rename?: (id: string, name: string) => void }} Ctx
- * @typedef {'subject' | 'background' | 'sky'} Kind */
-/** What the document's item is for each kind (the schema knows subject and sky; Background is an inverted Subject). */
-export const ITEM = /** @type {Record<Kind, 'subject' | 'sky'>} */ ({ subject: 'subject', background: 'subject', sky: 'sky' });
-const WORDS = /** @type {Record<Kind, string[]>} */ ({ subject: ['Finding the subject…', 'No clear subject found in this photo'], background: ['Finding the background…', 'No clear subject found in this photo'], sky: ['Finding the sky…', 'No sky found in this photo'] });
+ * @typedef {'subject' | 'background' | 'sky' | 'people' | 'hair' | 'skin' | 'face' | 'body' | 'clothes'} Kind */
+/** What the document's item is for each kind (the schema knows subject and sky: Background is an inverted Subject, and
+ * people and their parts are Subject items whose `source` says which). */
+export const ITEM = (/** @type {Kind} */ k) => (k === 'sky' ? 'sky' : 'subject');
+/** The kinds the add menu offers, with their names: the parts only at the high quality's network. */
+export const NAMES = /** @type {Record<Kind, string>} */ ({ subject: 'Subject', background: 'Background', sky: 'Sky', people: 'People', hair: 'Hair', skin: 'Skin', face: 'Face skin', body: 'Body skin', clothes: 'Clothes' });
+const WORDS = (/** @type {Kind} */ k) => [`Finding ${k === 'subject' ? 'the subject' : k === 'sky' ? 'the sky' : k === 'background' ? 'the background' : NAMES[k].toLowerCase()}…`,
+  k === 'sky' ? 'No sky found in this photo' : k in PARTS ? `No ${NAMES[k].toLowerCase()} found in this photo` : 'No clear subject found in this photo'];
 
 /** Makes the mask of a kind. @param {Kind} kind @param {Pic} pic @param {{ signal?: AbortSignal, point?: number[], model?: string }} o */
-const make = (kind, pic, o) => (kind === 'sky' ? sky(pic, { signal: o.signal }) : subject(pic, { signal: o.signal, point: o.point, model: o.model }));
+async function make(kind, pic, o) {
+  if (kind === 'sky') return sky(pic, { signal: o.signal });
+  if (kind in PARTS) { const r = await people(pic, { part: kind, signal: o.signal }); if (!r) throw Object.assign(new Error('People masks need the High quality (Settings › Storage)'), { name: 'NotReady' }); return r; }
+  return subject(pic, { signal: o.signal, point: o.point, model: o.model });
+}
 
 /** Adds an AI layer of `kind`; its id, or '' when it was not added (said why). @param {Kind} kind @param {Ctx} ctx */
 export async function addAi(kind, ctx) {
   running?.abort();
   const ctl = (running = new AbortController());
   try {
+    if (kind in PARTS && tier() !== 'high') { if (!(await prepare({ tier: 'high' }))) return ''; await setTier('high'); if (!(await ready())) { await setTier('standard'); ctx.say('People masks need the High quality download'); return ''; } }
     if (!(await prepare())) return '';
-    ctx.say(WORDS[kind][0]);
+    ctx.say(WORDS(kind)[0]);
     const pic = await ctx.picture();
     if (!pic) { ctx.say('Open a photo first'); return ''; }
     const r = await make(kind, pic, { signal: ctl.signal, point: ctx.point });
@@ -37,8 +47,8 @@ export async function addAi(kind, ctx) {
     hold(raster, r.raster.data);
     if (ctl.signal.aborted) return '';
     const id = ctx.add({ raster, ...(kind === 'background' ? { invert: true } : {}) });
-    if (id && kind === 'background') ctx.rename?.(id, 'Background');
-    if (id && on < r.raster.data.length * 0.002) ctx.say(WORDS[kind][1]);
+    if (id && kind !== 'subject' && kind !== 'sky') ctx.rename?.(id, NAMES[kind]);
+    if (id && on < r.raster.data.length * 0.002) ctx.say(WORDS(kind)[1]);
     else if (id && r.fallback) ctx.say(`${r.fallback} (lower quality)`);
     return id;
   } catch (e) {
@@ -61,7 +71,7 @@ export async function remake(r, ctx) {
   try {
     const pic = await ctx.picture();
     if (!pic) return false;
-    const kind = r.source?.kind || (netOf(r.model)?.id.startsWith('deeplab') ? 'sky' : 'subject'), m = await make(kind, pic, { point: r.source?.point, model: r.model });
+    const kind = r.source?.kind || (netOf(r.model)?.id.startsWith('deeplab') ? 'sky' : 'subject'), m = await make(kind, pic, { point: r.source?.point, model: r.model });   // (people and parts: one network, so the one it names)
     if (m.label !== r.model) return false;   // the network it names is not here: not made by another
     await save(ctx.photo, m.raster, r.blob);
     hold({ blob: r.blob, model: r.model, w: m.raster.width, h: m.raster.height }, m.raster.data);
