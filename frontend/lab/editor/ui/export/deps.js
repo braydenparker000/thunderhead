@@ -72,6 +72,8 @@ export async function exportOne(id, jobs, how) {
   const photo = typeof s.photo === 'function' ? s.photo() : s.current(), edit = typeof s.edit === 'function' ? s.edit() : s.state();
   return exportPhoto(photo, edit, jobs, how);
 }
+/** Opens a photo again (the one that was open before a batch). @param {string} id */
+export const reopen = (id) => save.openFor(id).then(() => {}, () => {});
 /** How much of the open photo's export is made already (0 to 1): an export that stopped carries on from there. @param {{ wide?: boolean, ultra?: boolean }} o */
 export const madeAlready = (o) => save.madeAlready(o).catch(() => 0);
 /** An export given up (Cancel or Pause). @param {any} e */

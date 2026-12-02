@@ -1,0 +1,119 @@
+// @ts-check
+// An export as it runs (docs/design/EDITOR-ARCHITECTURE.md §3.1 Export, §7.2): the photos one after another, each
+// photo's files from one development (deps.js `exportOne`), each file saved where the owner chose as soon as it is made,
+// so nothing made is lost to a reload. A file that fails says why and the rest carry on. Pause keeps what the engine had
+// made of the photo in hand (app/export-kept.js bands) and Resume carries on from there, also after the page was
+// reloaded or the phone took the tab back: the plan is kept in localStorage until the export ends. The screen is kept
+// awake while it runs (`export.keepScreenOn`), asked again when the page is shown again. It lives at module level, so
+// leaving the screen does not stop it; the screen draws it on each `change`.
+import * as deps from './deps.js';
+import { allJobs, count } from './recipes.js';
+
+/** @typedef {import('./recipes.js').Job} Job */
+/** @typedef {import('./recipes.js').Recipe} Recipe */
+/** @typedef {'waiting' | 'making' | 'done' | 'error' | 'stopped'} FileState */
+/** @typedef {{ job: Job, state: FileState, why?: string, made?: import('./deps.js').Made, where?: string }} Row */
+/** @typedef {{ kind: 'downloads' } | { kind: 'folder', handle: any, name: string }} Dest */
+/** @typedef {{ photos: string[], recipes: string[], best: boolean, tta: 1 | 4, done: string[], at: number, total: number }} Kept */
+
+const KEY = 'th.editor.export.run';
+export const events = new EventTarget();
+/** @type {{ status: 'idle' | 'running' | 'paused' | 'done' | 'cancelled', rows: Row[], photos: string[], recipes: string[], best: boolean, tta: 1 | 4, dest: Dest, part: number, eta: number | null, began: number, ms: number, note: string, resumed: number }} */
+export const run = { status: 'idle', rows: [], photos: [], recipes: [], best: true, tta: 1, dest: { kind: 'downloads' }, part: 0, eta: null, began: 0, ms: 0, note: '', resumed: 0 };
+let stop = /** @type {AbortController | null} */ (null), pausing = false, lock = /** @type {any} */ (null), was = '';
+const tell = () => events.dispatchEvent(new Event('change'));
+
+/** What an export that stopped left (the page closed, the tab taken back), if its photos are still here. @returns {Kept | null} */
+export function leftOff() {
+  if (run.status === 'running' || run.status === 'paused') return null;
+  try { const k = JSON.parse(localStorage.getItem(KEY) || 'null'); return k && Array.isArray(k.photos) && k.photos.length ? k : null; } catch { return null; }
+}
+export const forget = () => { try { localStorage.removeItem(KEY); } catch { /* private window */ } };
+const keepPlan = () => { try { localStorage.setItem(KEY, JSON.stringify({ photos: run.photos, recipes: run.recipes, best: run.best, tta: run.tta, done: run.rows.filter((r) => r.state === 'done').map((r) => r.job.key), at: Date.now(), total: run.rows.length })); } catch { /* full or private */ } };
+
+/** The files done and of how many, the fraction of the whole export, and the ms left. */
+export function figures() {
+  const of = run.rows.length, done = run.rows.filter((r) => r.state === 'done' || r.state === 'error').length;
+  const making = run.rows.filter((r) => r.state === 'making').length;
+  return { of, done, frac: of ? Math.min(1, (done + making * run.part) / of) : 0, errors: run.rows.filter((r) => r.state === 'error').length, eta: run.eta };
+}
+
+/** Starts an export of `recipes` over `photos` (ids, in order), saved to `dest`. `skip`: job keys made before (a resume).
+ * @param {{ photos: import('./recipes.js').PhotoInfo[], recipes: Recipe[], dest: Dest, best: boolean, tta: 1 | 4, guess: number | null, skip?: string[] }} plan */
+export async function start(plan) {
+  if (run.status === 'running') return;
+  const jobs = allJobs(plan.recipes, plan.photos, deps.extras()), skip = new Set(plan.skip || []), before = new Map(run.rows.map((r) => [r.job.key, r]));
+  Object.assign(run, { status: 'running', photos: plan.photos.map((p) => p.id), recipes: plan.recipes.map((r) => r.id), best: plan.best, tta: plan.tta, dest: plan.dest,
+    rows: jobs.map((job) => /** @type {Row} */ (skip.has(job.key) ? { where: 'before', ...before.get(job.key), job, state: 'done' } : { job, state: 'waiting' })), part: 0, eta: plan.guess, began: performance.now(), ms: 0, note: '', resumed: skip.size });
+  keepPlan(); tell();
+  const s = await deps.openPhoto(); was = s?.id || '';
+  await awake(true);
+  const count0 = deps.countdown(plan.guess), leftOver = () => run.rows.filter((r) => r.state === 'waiting');
+  for (const id of run.photos) {
+    const mine = run.rows.filter((r) => r.job.photo === id && r.state === 'waiting');
+    if (!mine.length) continue;
+    stop = new AbortController(); pausing = false;
+    for (const r of mine) r.state = 'making';
+    run.part = 0; tell();
+    const n0 = run.rows.filter((r) => r.state === 'done' || r.state === 'error').length;
+    try {
+      const made = await deps.exportOne(id, mine.map((r) => r.job), {
+        signal: stop.signal, best: run.best, tta: run.tta, keepAwake: false, get keepOnAbort() { return pausing; },
+        onProgress: (d) => { run.part = d; const f = figures(); run.eta = count0((n0 + d * mine.length) / f.of, performance.now() - run.began); deps.progress(Math.round((n0 + d * mine.length) * 100) / 100, f.of, run.eta); tell(); },
+      });
+      for (const m of made) {
+        const r = /** @type {Row} */ (mine.find((x) => x.job.key === m.job.key));
+        try { r.where = await deliver(m); r.made = m; r.state = 'done'; } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; }
+      }
+      for (const r of mine) if (r.state === 'making') { r.state = 'error'; r.why = 'The engine gave no file for it.'; }
+    } catch (err) {
+      if (deps.cancelled(err)) { for (const r of mine) r.state = pausing ? 'waiting' : 'stopped'; break; }
+      deps.noteRefusal(err);
+      for (const r of mine) { r.state = 'error'; r.why = reason(err); }
+    }
+    keepPlan(); tell();
+  }
+  stop = null;
+  run.ms = performance.now() - run.began;
+  if (pausing) { run.status = 'paused'; await awake(false); tell(); return; }
+  for (const r of leftOver()) r.state = 'stopped';
+  const cancelledNow = run.rows.some((r) => r.state === 'stopped');
+  run.status = cancelledNow ? 'cancelled' : 'done';
+  const exported = run.photos.filter((id) => run.rows.some((r) => r.job.photo === id && r.state === 'done' && r.where !== 'before' || r.made && r.job.photo === id));
+  await deps.markExported(exported);
+  forget(); await awake(false);
+  if (!cancelledNow) deps.tick('done');
+  const f = figures(); deps.progress(f.done, f.of, 0);
+  if (was && (await deps.openPhoto())?.id !== was) await deps.reopen(was);   // the photo that was open, open again
+  tell();
+}
+/** Pause: the photo in hand stops, what the engine made of it is kept; Resume carries on. */
+export function pause() { if (run.status !== 'running' || !stop) return; pausing = true; stop.abort(); }
+/** Cancel: nothing more is made; files already saved stay, the one in hand leaves nothing. */
+export function cancel() { if (run.status === 'paused') { for (const r of run.rows) if (r.state === 'waiting') r.state = 'stopped'; run.status = 'cancelled'; forget(); tell(); return; } if (run.status !== 'running' || !stop) return; pausing = false; stop.abort(); }
+/** Back to the recipes (a finished export's figures go). */
+export function reset() { if (run.status === 'running') return; Object.assign(run, { status: 'idle', rows: [], part: 0, eta: null, note: '' }); tell(); }
+
+/** Saves one file where the owner chose; says where. @param {import('./deps.js').Made} m */
+async function deliver(m) {
+  if (run.dest.kind === 'folder') { await deps.toFolder(run.dest.handle, m.job.folder, m.job.file, m.blob); return `${run.dest.name}${m.job.folder ? `/${m.job.folder}` : ''}`; }
+  deps.download(m.blob, m.job.file);
+  return 'Downloads';
+}
+/** Saves every made file again (the done view's Save): to Downloads, or to a folder. @param {Dest} dest */
+export async function saveAgain(dest) {
+  let n = 0;
+  for (const r of run.rows) if (r.made) { if (dest.kind === 'folder') await deps.toFolder(dest.handle, r.job.folder, r.job.file, r.made.blob); else deps.download(r.made.blob, r.job.file); n++; }
+  return `${count(n, 'file')} saved to ${dest.kind === 'folder' ? dest.name : 'Downloads'}`;
+}
+/** @param {any} err */
+const reason = (err) => String(err?.message || err || 'unknown').replace(/^Error: /, '').slice(0, 240);
+
+/** The screen kept on while it runs (`export.keepScreenOn`); a lock the browser let go when the page was hidden is
+ * asked for again when it is shown. @param {boolean} on */
+async function awake(on) {
+  if (!on || !deps.setting('export.keepScreenOn')) { const l = lock; lock = null; await l?.release?.().catch(() => {}); return; }
+  if (lock && !lock.released) return;
+  lock = await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run.status === 'running') void awake(true); });
