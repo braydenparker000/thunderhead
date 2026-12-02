@@ -62,9 +62,9 @@ for (const [name, f] of Object.entries(FIXTURES)) {
   });
 }
 
-test('the quirks session.js resolves at open are kept as the photo\'s, and nothing is rescaled', () => {
+test('the quirks session.js resolves at open are kept as the photo\'s; the edit moves to the one process, its values kept', () => {
   const m = (r, kind = 'raf') => fromLegacy(r, kind, { photo: 'p', now: NOW }).doc.variants[0].edit;
-  assert.deepEqual(m(FIXTURES['v absent, Custom (Tint kept relative to the shot)'].r).process, { v: 2, compat: { push: 'raf', tintRelative: true } });
+  assert.deepEqual(m(FIXTURES['v absent, Custom (Tint kept relative to the shot)'].r).process, { v: 3, compat: { push: 'raf', tintRelative: true } });
   assert.deepEqual(m(FIXTURES['push 0 with a history (brightness from the DR setting)'].r).process.compat, { push: 'dr' });
   assert.deepEqual(m(FIXTURES['push 0 without a history'].r).process.compat, { push: 'raf' });
   assert.deepEqual(m(FIXTURES['no noise0 and no Noise (oldest)'].r).process.compat, { push: 'raf', noiseByIso: true });

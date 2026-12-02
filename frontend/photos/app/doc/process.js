@@ -28,10 +28,10 @@ function uncube(/** @type {number} */ y, /** @type {number} */ k) {
 const whole = (/** @type {number} */ x) => Math.round(x) + 0;   // (+ 0: no −0)
 /** What process 3 rescaled (engine graph/params.js, grade.js, deconv.js), each as the process-2 number → the process-3
  * number that renders nearest it, held to the control's range and step:
- * - Contrast: slope 2^(0.6·c) became 2^(0.6·c + 0.4·c³) (c = Contrast/100), so ±100 of process 2 is ±80;
+ * - Contrast: slope 2^(0.6·c) became 2^(0.6·c + 0.4·c³) (c = Contrast/100), so ±100 of process 2 is ±74;
  * - Sharpening Radius: σ above 1 spread over the whole slider (1 + (r − 1)·0.643), so 2 is 2.6 and 2.3 and up is 3;
- * - the mixer's Hue: the turn a·0.5 became a·(0.5 + 0.55·a²), so ±100 is ±75; its Luminance: 0.6 of a stop became 1, so ±100 is ±60;
- * - grading's Saturation: a chroma step 0.08·s became 0.08·s·(1 + 0.5·s²), so 100 is 84. */
+ * - the mixer's Hue: the turn a·0.5 became a·(0.5 + 0.55·a²), so ±100 is ±67; its Luminance: 0.6 of a stop became 1, so ±100 is ±60;
+ * - grading's Saturation: a chroma step 0.08·s became 0.08·s·(1 + 0.5·s²), so 100 is 77. */
 const RESCALED = /** @type {[RegExp, (v: number) => number][]} */ ([
   [/^light\.contrast$/, (v) => whole(100 * uncube(v / 100, 2 / 3))],
   [/^detail\.sharpen\.radius$/, (v) => (v > 1 ? Math.min(3, Math.round(10 * (1 + (v - 1) * 2 / (1.6 / 0.7 - 1))) / 10) : v)],
