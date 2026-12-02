@@ -40,7 +40,7 @@ const sheetAt = (page, h) => page.evaluate(async (h) => (await import('/photos/u
 async function inEditor(page, id) {
   const here = await page.evaluate(async ([S, id]) => { const r = await import('/photos/app/router.js'); return r.current().screen === 'editor' && (await import(S)).current()?.id === id; }, [SESSION, id]);
   if (!here) await openPhoto(page, id);
-  await page.waitForSelector('.ed-screen[data-screen="editor"]:not([hidden]) .t2-sl');
+  await page.waitForSelector('.ed-screen[data-screen="editor"]:not([hidden]) .t2-bar [aria-label="More"]');
 }
 const lastStep = (page) => page.evaluate(async () => { const x = (await import('/photos/app/doc/open.js')).history(); return { at: x.at, label: x.items[x.at - 1]?.label || '' }; });
 
@@ -151,13 +151,13 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
   await page.evaluate(async ([S, id]) => {
     const s = await import(S), w = /** @type {any} */ (window); w.KV = [];
-    const look = () => { const c = s.current(); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: s.img.isConnected && !!s.img.closest('.vw-slot'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
+    const look = () => { const c = s.current(); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: s.img.isConnected && !!s.img.closest('.ed-screen[data-screen="editor"] [data-keep="photo"]') && !s.img.closest('[hidden]'), at: [s.img.closest('.ed-screen')?.dataset.screen, s.img.closest('[data-keep]')?.dataset.keep, s.img.closest('[hidden]')?.className].join('/'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
     requestAnimationFrame(look);
   }, [SESSION, id]);
   await page.locator(`.lib-tile[data-id="${id}"]`).tap();
   await until(page, async ([S, id]) => { const s = await import(S); return s.current()?.id === id && s.ready; }, [SESSION, id]);
   const seen = await page.evaluate(() => /** @type {any} */ (window).KV);
-  assert.ok(seen.some((x) => !x.ready && x.on && x.src.startsWith('blob:')), `the kept picture was on screen while it opened (${JSON.stringify(seen.slice(0, 3))})`);
+  assert.ok(seen.some((x) => !x.ready && x.on && x.src.startsWith('blob:')), `the kept picture was on screen while it opened (${JSON.stringify(seen.filter((x) => !x.ready).slice(-3))})`);
 });
 
 test('settings load sweeps the old layers host’s keys (th.layers.host.*), as it did th.editor.shell', opts, async () => {
