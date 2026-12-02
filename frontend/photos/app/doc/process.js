@@ -53,7 +53,8 @@ export function rescaled(path, v) {
  * Luminance's (as it was told before), Sharpening's Masking none. Pure. @template {{ process: { v: number } }} E @param {E} edit @returns {E} */
 export function toLatest(edit) {
   if (!edit || typeof edit !== 'object' || !older(edit.process?.v)) return edit;
-  const e = /** @type {any} */ (rescaled('', edit)), N = e.detail?.noise, S = e.detail?.sharpen;
+  const e = /** @type {any} */ (rescaled('', edit)), N = e.detail?.noise, S = e.detail?.sharpen, st = e.start?.values;
+  if (st && typeof st === 'object') e.start = { ...e.start, values: Object.fromEntries(Object.entries(st).map(([p, x]) => [p, rescaled(p, x)])) };   // (a camera's start, by path)
   if (N && typeof N.luma === 'number') e.detail = { ...e.detail, noise: { ...N, starfish: N.luma } };
   if (S && typeof S.masking === 'number') e.detail = { ...e.detail, sharpen: { ...S, masking: 0 } };
   e.process = { ...e.process, v: LATEST };

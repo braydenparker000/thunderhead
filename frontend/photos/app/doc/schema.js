@@ -4,7 +4,7 @@
 // an immutable Edit to the render graph. The defaults are built from controls.js, so the table and the empty edit can
 // never disagree.
 import { CONTROLS, ITEM, LAYER, LOCAL, RANGE, WB_MODES, clampTo, controlAt } from './controls.js';
-import { LATEST, known } from './process.js';
+import { LATEST, known, older, toLatest } from './process.js';
 import { getAt, setAt } from './paths.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').Variant} Variant
