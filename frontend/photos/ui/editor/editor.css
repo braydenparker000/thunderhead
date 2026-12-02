@@ -21,10 +21,10 @@
 .t2-bar-export{font-weight:700!important;height:44px;margin-left:0;padding:0 13px;border:6px solid transparent;background-clip:padding-box!important;border-radius:22px;background:var(--ed-primary)!important;color:#fff!important;font-size:13px!important;font-weight:600!important;position:relative}
 .t2-bar-export::before{content:'';position:absolute;inset:-6px -2px}
 .t2-ed.narrow .t2-bar-hist{display:none}
-/* the photo's name needs the room on a phone: the bar's keys are 40 wide (36 under 400 px), still a finger's height */
-.t2-bar-acts .t2-bar-k{width:40px}
-.t2-ed.narrow .t2-bar-acts .vw-cmp-key{width:36px}
-@media (max-width:399px){.t2-bar-acts .t2-bar-k,.t2-ed.narrow .t2-bar-acts .vw-cmp-key{width:36px}.t2-bar-export{padding:0 9px}.t2-bar{padding-right:4px}}
+/* the photo's name needs the room on a phone: the bar's keys stay 44 × 44 to the finger but stand closer, their edges
+   overlapping by 4 px (8 under 400 px), glyphs still 36 apart or more */
+.t2-bar-acts .t2-bar-k,.t2-bar-acts .vw-cmp-key{margin:0 -2px}
+@media (max-width:399px){.t2-bar-acts .t2-bar-k,.t2-bar-acts .vw-cmp-key{margin:0 -4px}.t2-bar-export{padding:0 9px}.t2-bar{padding-right:4px}}
 
 /* ---- the photo ---- */
 .t2-photo{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#000}
