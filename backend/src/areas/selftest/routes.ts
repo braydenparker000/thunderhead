@@ -2,7 +2,9 @@
 // (frontend/lab/selftest/, docs/engineering/TRUTH.md): a JSON report and up to 12 PNG crops, each streamed
 // straight into the private bucket as `selftest/<day>/<id>/<name>`, the day read from the id (a UUIDv7). The
 // bucket is the only record (no table, no rows). The crops are of the owner's photos: nothing here logs a name
-// or a byte of them. `pruneSelftest` (the cron, on the day roll) removes the days older than `keep_days`.
+// or a byte of them. `pruneSelftest` (the cron, on the day roll) removes the days older than `keep_days`; the owner
+// removes one report at once with DELETE (its own 13 keys, nothing else). At most `reports_per_day` reports a day.
+// Files are served as downloads (`attachment`, `nosniff`): the bucket's bytes are never rendered as a page.
 import { Hono } from 'hono';
 import {
   SELFTEST_LIMITS as L,
@@ -31,6 +33,81 @@ const nameParam = (c: { req: { param: (k: string) => string | undefined } }) => 
   if (!SELFTEST_NAME.test(name)) throw bad('name', 'report.json or crop-01.png … crop-12.png');
   return name;
 };
+
+/** Every key a report may have: its report and its crops. */
+export const reportNames = (): string[] => [
+  'report.json',
+  ...Array.from({ length: L.crops }, (_, i) => `crop-${String(i + 1).padStart(2, '0')}.png`),
+];
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** Why a streamed put failed: the body (its length was not the one said, or a crop is no PNG: 422), or the
+ * bucket (5xx: nothing the phone sent was wrong, it may try again). */
+export type PutFault = 'length' | 'not_png' | 'store';
+
+/** Streams `body` into `key`, exactly `size` bytes (never held whole), a crop checked for the PNG signature as its
+ * first bytes pass. Resolves on success; rejects with an ApiError: 422 when the body was the cause, 503 when the
+ * bucket failed. */
+export async function putExact(
+  vault: R2Bucket,
+  key: string,
+  body: ReadableStream<Uint8Array>,
+  size: number,
+  o: { png: boolean; contentType: string },
+): Promise<void> {
+  let seen = 0;
+  let ended = false;
+  let notPng = false;
+  const head: number[] = [];
+  const check = (ctl: TransformStreamDefaultController<Uint8Array>) => {
+    if (o.png && head.length >= PNG.length && PNG.some((b, i) => head[i] !== b)) {
+      notPng = true;
+      ctl.error(new Error('not a PNG'));
+    }
+  };
+  const count = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, ctl) {
+      seen += chunk.byteLength;
+      for (let i = 0; head.length < PNG.length && i < chunk.byteLength; i++) head.push(chunk[i] as number);
+      check(ctl);
+      if (!notPng) ctl.enqueue(chunk);
+    },
+    flush(ctl) {
+      ended = true;
+      if (o.png && head.length < PNG.length) {
+        notPng = true;
+        ctl.error(new Error('not a PNG'));
+      }
+    },
+  });
+  const { readable, writable } = new FixedLengthStream(size);
+  const piped = body.pipeThrough(count).pipeTo(writable);
+  try {
+    await vault.put(key, readable, { httpMetadata: { contentType: o.contentType } });
+    await piped;
+  } catch {
+    await piped.catch(() => undefined);
+    throw new ApiError(...faultError(notPng ? 'not_png' : seen > size || (ended && seen !== size) ? 'length' : 'store'));
+  }
+}
+const faultError = (f: PutFault): ConstructorParameters<typeof ApiError> =>
+  f === 'not_png'
+    ? ['validation', [{ path: 'body', issue: 'a PNG file' }]]
+    : f === 'length'
+      ? ['validation', [{ path: 'Content-Length', issue: 'the body was not the size it said' }]]
+      : ['unavailable'];
+
+/** The reports (ids) a day holds (one listing by delimiter). */
+async function idsOf(vault: R2Bucket, day: string): Promise<string[]> {
+  const out: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await vault.list({ prefix: `${PREFIX}${day}/`, delimiter: '/', cursor });
+    out.push(...page.delimitedPrefixes);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
 
 /** Every object under a prefix (paged). */
 async function listAll(vault: R2Bucket, prefix: string): Promise<R2Object[]> {
@@ -101,8 +178,17 @@ export const selftestRoutes = new Hono<AppEnv>()
       headers: {
         'Content-Type': name.endsWith('.png') ? 'image/png' : 'application/json',
         'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': `attachment; filename="${name}"`,
       },
     });
+  })
+  // One report removed at once by the owner: only its own keys (report.json, crop-01 … crop-12) under its day.
+  .delete('/selftest/:id', guard('DELETE /v1/selftest/:id'), async (c) => {
+    const id = idParam(c);
+    const dir = `${PREFIX}${dayOf(uuidv7Time(id))}/${id}/`;
+    await vaultOf(c.env).delete(reportNames().map((n) => dir + n));
+    return c.body(null, 204);
   })
   // One file of a report, exactly its Content-Length, streamed into the bucket (never held whole).
   .put('/selftest/:id/:name', guard('PUT /v1/selftest/:id/:name'), async (c) => {
@@ -117,21 +203,23 @@ export const selftestRoutes = new Hono<AppEnv>()
     const body = c.req.raw.body;
     if (!body) throw bad('body', 'the file');
     const vault = vaultOf(c.env);
-    const dir = `${PREFIX}${dayOf(at)}/${id}/`;
+    const day = dayOf(at);
+    const dir = `${PREFIX}${day}/${id}/`;
     const have = await listAll(vault, dir);
+    if (!have.length) {
+      const today = await idsOf(vault, day);
+      if (!today.includes(dir) && today.length >= L.reports_per_day)
+        throw new ApiError('rate_limited', [{ path: 'id', issue: `${L.reports_per_day} reports a day at most; send again tomorrow` }], {
+          retry_after: Math.max(1, Math.ceil((Date.parse(`${day}T00:00:00Z`) + DAY - Date.now()) / 1000)),
+          scope: 'account',
+        });
+    }
     const crops = have.filter((o) => o.key.endsWith('.png') && o.key !== dir + name).length;
     if (name.endsWith('.png') && crops >= L.crops) throw bad('name', `at most ${L.crops} crops a report`);
-    const { readable, writable } = new FixedLengthStream(size);
-    const piped = body.pipeTo(writable);
-    try {
-      await vault.put(dir + name, readable, {
-        httpMetadata: { contentType: name.endsWith('.png') ? 'image/png' : 'application/json' },
-      });
-      await piped;
-    } catch {
-      await piped.catch(() => undefined);
-      throw bad('Content-Length', 'the body was not the size it said');
-    }
+    await putExact(vault, dir + name, body, size, {
+      png: name.endsWith('.png'),
+      contentType: name.endsWith('.png') ? 'image/png' : 'application/json',
+    });
     const out: SelftestPutResponse = { id, name, files: have.filter((o) => o.key !== dir + name).length + 1 };
     return c.json(out);
   });

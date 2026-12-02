@@ -1883,7 +1883,7 @@
       ],
       "phase": "P9",
       "status": "built",
-      "note": "name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB); kept 14 days"
+      "note": "name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB, a PNG); kept 14 days; a 21st report a day: 429"
     },
     "GET /v1/selftest": {
       "who": [
@@ -1899,7 +1899,15 @@
       ],
       "phase": "P9",
       "status": "built",
-      "note": "one file's bytes (private, no-store)"
+      "note": "one file's bytes (private, no-store, nosniff, attachment)"
+    },
+    "DELETE /v1/selftest/:id": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "removes one report: its report.json and crops, nothing else: 204"
     },
     "GET /v1/astra/backup": {
       "who": [

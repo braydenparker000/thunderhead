@@ -790,5 +790,9 @@
   "GET /v1/selftest/:id/:name": {
     "rows_read_max": 0,
     "rows_written_max": 0
+  },
+  "DELETE /v1/selftest/:id": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
   }
 }
