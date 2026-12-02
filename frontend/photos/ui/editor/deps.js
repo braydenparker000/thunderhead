@@ -67,9 +67,10 @@ const UNDRAWN = new Set(/** @type {string[]} */ ([]));
 /** Paths drawn from process 3 only (§9.2: denoise n2's Detail, Contrast and Starfish strength, sharpen rl2's Masking): an
  * older edit shows them once it is moved to the current process. */
 const FROM3 = new Set(['detail.noise.detail', 'detail.noise.contrast', 'detail.noise.starfish', 'detail.sharpen.masking']);
-/** Paths drawn from a RAF's sensor data only (graph/nodes/sensor-photo.js `sceneProducer`, the raw node's hot pixels): a JPEG
- * has no Starfish and no mosaic, so on one these would be dead controls (§6). */
-const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.method', 'detail.noise.hot']);
+/** Paths drawn from a RAF's sensor data only: Starfish and the Method (graph/nodes/sensor-photo.js `sceneProducer`), hot
+ * pixels (the raw node), and process 3's Detail, Contrast and Masking (the sensor's denoise n2 and deconvolution rl2:
+ * full.js, graph/nodes/detail.js). A JPEG has none of these passes, so on one they would be dead controls (§6). */
+const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
 
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
  * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
