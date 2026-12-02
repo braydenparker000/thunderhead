@@ -1,5 +1,5 @@
 // The editor's wave-0 foundations (docs/design/EDITOR-ARCHITECTURE.md §7.1, §4.12, §3.8): index.html is the shell's
-// skeleton only and each board registers its own template; editor.css is the packages' @import list in its fixed
+// skeleton only (the screens draw themselves, ui/shell/start.js); editor.css is the packages' @import list in its fixed
 // order; every editor → engine import is absolute (/lab/engine/…), so the editor's folder can move; where.js and
 // bus.js do what they say. No browser.
 import { test } from 'node:test';
@@ -18,32 +18,16 @@ test('index.html is the skeleton and its CSP: no template, no inline script, sty
   assert.doesNotMatch(html, /<template/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
   assert.doesNotMatch(html, /<style[\s>]|\son[a-z]+=/);
-  assert.match(html, /<div id="frame"><div id="stage"><\/div>\n<div id="tooldial"><\/div>\n<\/div>/);
-});
-
-test('every board registers its own template, and every board a template imports is one', () => {
-  const boards = readdirSync(join(ED, 'boards')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3));
-  const imported = new Set();
-  for (const b of boards) {
-    const src = read(`boards/${b}.js`);
-    const m = [...src.matchAll(/^register\('([^']+)', `([\s\S]*?)`\);$/gm)];
-    assert.deepEqual(m.map((x) => x[1]), [b], `boards/${b}.js registers its own template once`);
-    assert.match(src, /import \{ DCLogic, register \} from '\.\.\/dc\.js';/);
-    for (const [, name] of m[0][2].matchAll(/<dc-import name="([^"]+)"/g)) imported.add(name);
-  }
-  for (const n of imported) assert.ok(boards.includes(n), `${n} is a board`);
-  // the app loads every board ahead, as index.html's templates once had it do (boot.js `preload`)
-  const ahead = JSON.parse(read('boot.js').match(/preload\((\[[^\]]+\])\)/)[1].replaceAll("'", '"'));
-  assert.deepEqual([...ahead].sort(), [...boards].sort());
+  assert.match(html, /<body>\n<\/body>/, 'an empty body: the shell builds the page (ui/shell/host.js)');
 });
 
 test('editor.css is the packages\' @import list in the fixed order, each file there', () => {
   const css = read('editor.css').replace(/\/\*[\s\S]*?\*\//g, '').trim().split('\n');
-  const order = ['ui/tokens.css', 'legacy.css', 'ui/shell/shell.css', 'ui/editor/editor.css', 'ui/tools/tools.css', 'ui/layers/layers.css', 'ui/library/library.css', 'ui/viewer/viewer.css', 'ui/export/export.css', 'ui/settings/settings.css'];   // (§9 amendment: legacy.css second, so a package's rule beats a legacy one)
+  const order = ['ui/tokens.css', 'ui/base.css', 'ui/shell/shell.css', 'ui/editor/editor.css', 'ui/tools/tools.css', 'ui/layers/layers.css', 'ui/library/library.css', 'ui/viewer/viewer.css', 'ui/export/export.css', 'ui/settings/settings.css'];   // (§9 amendment: the base second, so a package's rule beats a base one; ui/base.css is what was kept of legacy.css, 2026-12-02)
   assert.deepEqual(css, order.map((f) => `@import url(/lab/editor/${f});`));
   for (const f of order) assert.ok(existsSync(join(ED, f)), f);
-  assert.match(read('ui/tokens.css'), /--ed-font:Inter,system-ui,sans-serif;/, 'the type is one token');
-  for (const f of [...readdirSync(join(ED, 'boards')).map((b) => `boards/${b}`), 'app/name-sheet.js', 'app/told.js']) assert.doesNotMatch(read(f), /font(-family)?:[^;"']*Inter/, `${f} reads the type from var(--ed-font)`);
+  assert.match(read('ui/tokens.css'), /--ed-font:Satoshi,system-ui,sans-serif;/, 'the type is one token');
+  for (const f of ['ui/base.css', 'app/name-sheet.js', 'app/told.js']) assert.doesNotMatch(read(f), /font(-family)?:[^;"']*(Inter|Satoshi)/, `${f} reads the type from var(--ed-font)`);
   for (const f of order) assert.doesNotMatch(read(f).replace(/\/\*[\s\S]*?\*\//g, ''), /@import/, `${f} imports nothing itself (one level, one order)`);
 });
 
@@ -62,7 +46,7 @@ test('where.js: the editor\'s base path is one constant', async () => {
   assert.equal(w.HOME, '/lab/editor/');
   assert.equal(w.at('assets/plate.webp'), '/lab/editor/assets/plate.webp');
   assert.equal(w.at('/x.js'), '/lab/editor/x.js');
-  assert.equal(w.inside('/lab/editor/compare/'), true);
+  assert.equal(w.inside('/lab/editor/ui/shell/start.js'), true);
   assert.equal(w.inside('/lab/engine/gpu.js'), false);
   assert.equal(w.ENGINE, '/lab/engine/');
   assert.equal(w.SHELL, '/');
