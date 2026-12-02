@@ -21,16 +21,12 @@ export { NETS, TIERS, label };
 /** This phone can make AI masks (a worker that can run modules, and an off-screen canvas for the kept PNGs). */
 export const available = () => typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof caches !== 'undefined';
 
-// ---- the quality (nets.js TIERS): the owner's choice for this phone ----
-const KEY = 'th.seg.tier';
-/** The quality chosen on this phone: 'standard' (the default) or 'high'. @returns {'standard' | 'high'} */
-export function tier() { try { return localStorage.getItem(KEY) === 'high' ? 'high' : 'standard'; } catch { return 'standard'; } }
+// ---- the quality (nets.js TIERS): the owner's choice for this phone (files.js keeps it) ----
+/** The quality chosen on this phone: 'standard' (the default) or 'high'. */
+export const tier = files.chosen;
 /** Chooses the quality (Settings › Storage, the download sheet). Choosing standard again lets the larger networks go.
  * @param {'standard' | 'high'} t */
-export async function setTier(t) {
-  try { localStorage.setItem(KEY, t); } catch { /* private mode: this session only */ }
-  if (t === 'standard') { stop(); for (const n of TIERS.high) if (!TIERS.standard.includes(n)) await files.drop(n); }
-}
+export async function setTier(t) { if (t === 'standard') stop(); await files.choose(t); }
 /** Whether this phone can hold a network while the editor holds its own pictures: the larger ones (≈ 380 MB on the GPU
  * at once) want a phone of 6 GB or more (Chrome's `deviceMemory`, which says 8 at most; a browser that does not say is
  * given the benefit of the doubt, and a run that fails for memory falls back in layer.js). @param {Net} n */

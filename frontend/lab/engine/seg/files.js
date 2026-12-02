@@ -11,6 +11,14 @@ export const CACHE = 'th-seg';
 export const bytesOf = (nets) => nets.reduce((s, n) => s + n.bytes, 0);
 /** Bytes the standard download is (the two small networks). */
 export const TOTAL = bytesOf(TIERS.standard);
+const KEY = 'th.seg.tier';
+/** The quality chosen on this phone (nets.js TIERS): 'standard' (the default) or 'high'. @returns {'standard' | 'high'} */
+export function chosen() { try { return globalThis.localStorage?.getItem(KEY) === 'high' ? 'high' : 'standard'; } catch { return 'standard'; } }
+/** Chooses it; standard again lets the larger networks go. @param {'standard' | 'high'} t */
+export async function choose(t) {
+  try { localStorage.setItem(KEY, t); } catch { /* private mode: this session only */ }
+  if (t === 'standard') for (const n of TIERS.high) if (!TIERS.standard.includes(n)) await drop(n);
+}
 /** Whether one network is kept here. @param {Net} n */
 export async function has(n) { try { return !!(await (await caches.open(CACHE)).match(servedAt(n))); } catch { return false; } }
 const hex = (/** @type {ArrayBuffer} */ b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
