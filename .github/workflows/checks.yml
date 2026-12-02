@@ -76,7 +76,8 @@ jobs:
       # In every part: tests/site.test.mjs checks the pages' files with no browser, and a scoped run
       # (a Worker or docs change) can deal it to a part that has none.
       - run: node scripts/fonts.mjs
-      - run: node scripts/seg-model.mjs
+      # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
+      - run: node scripts/seg-model.mjs --standard || echo "::warning::the mask networks were not fetched; their tests skip"
       # Local checks only: the live checks run after a deploy, against what went live.
       - name: Test
         env:

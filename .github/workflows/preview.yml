@@ -48,12 +48,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Fetch the face
         run: node scripts/fonts.mjs
-      - name: Fetch the mask networks
-        run: node scripts/seg-model.mjs
+      # No AI mask networks: they are served from the live site's model store (/seg-models/, deploy-models.sh), which a
+      # preview does not have, so AI masks are off on a preview (the editor says the networks are not available).
       - name: Stage
         env:
           TH_FONTS: required
-          TH_SEG: required
           TH_PREVIEW: ${{ inputs.ref }}
         run: node scripts/stage.mjs "$(git rev-parse HEAD)"
       - name: Publish to the preview address
