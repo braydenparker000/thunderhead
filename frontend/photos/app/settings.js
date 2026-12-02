@@ -165,6 +165,7 @@ async function load() {
   }
   for (const b of BRIDGE) mirror(b.key);
   try { localStorage.removeItem('th.editor.shell'); } catch { /* none kept */ }   // the old layout's switch (ui.layout, gone 2026-12-02)
+  try { for (const k of Object.keys(localStorage)) if (k === 'th.layers.host' || k.startsWith('th.layers.host.')) localStorage.removeItem(k); } catch { /* none kept */ }   // the old layers host's sheet heights and open sections (gone with it)
   meta.version = VERSION;
   const puts = /** @type {Record<string, any>} */ ({ [META]: meta });
   if (from < VERSION) { for (const k of kept.keys()) if (!values.has(k) && !unknown.has(k)) puts[k] = undefined; for (const [k, v] of values) puts[k] = v; }
