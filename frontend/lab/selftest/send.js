@@ -1,7 +1,8 @@
 // @ts-check
 // "Send to Thunderhead": the self-test's report (JSON) and its crops (PNG) put, one file a request, in the owner's private
 // bucket behind sign-in (backend/src/areas/selftest/routes.ts, shared/contract/selftest.ts), under one UUIDv7 id. The crops
-// are of the owner's photos: they go there and nowhere else.
+// are of the owner's photos: they go there and nowhere else, only after the owner says yes on the page (selftest.js), and
+// the owner can delete a report sent (`unsend`) at once; otherwise it is deleted after 14 days.
 import { CONFIG } from '/config.js';
 import { signedIn } from '/th/client.js';
 
@@ -34,4 +35,14 @@ export async function send(report, crops, say) {
     }
   });
   return id;
+}
+
+/** Deletes a report sent (every file of it) from the owner's private storage. @param {string} id */
+export async function unsend(id) {
+  const base = String(CONFIG.api || '').replace(/\/+$/, '');
+  if (!base) throw new Error('this copy of the site has no Thunderhead address');
+  await signedIn(async (token) => {
+    const r = await fetch(`${base}/v1/selftest/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}`, 'TH-Client': 'selftest.1' } });
+    if (!r.ok) { const e = /** @type {any} */ (new Error(`delete: ${r.status}`)); e.status = r.status; throw e; }
+  });
 }

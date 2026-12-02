@@ -15,9 +15,12 @@
 <h1>Photos self-test</h1>
 <p class="lead">Makes a few squares of a photo the way the editor shows it at 100&nbsp;% and the way it exports it, on this phone's graphics chip, and checks they agree with no seams.</p>
 <label>Photo <select id="photo"></select></label>
-<label class="file">Or a RAF from the phone <input id="file" type="file" accept=".raf,.RAF,image/*"></label>
+<label class="file">Or a RAF from the phone (opened for this test only, not added to the Library) <input id="file" type="file" accept=".raf,.RAF,image/*"></label>
 <label class="check"><input id="neural" type="checkbox" checked> Starfish too (slower)</label>
 <div class="row"><button id="run" type="button">Run</button><button id="send" type="button" disabled>Send to Thunderhead</button></div>
+<p class="note" id="sends">Sending puts 12 small squares of this photo, plus the numbers measured, in your private storage on Thunderhead. The assistant working on the editor reads them. They are deleted after 14 days.</p>
+<div class="confirm" id="confirm" hidden><p id="ask"></p><div class="row"><button id="yes" type="button">Yes, send</button><button id="no" type="button" class="quiet">Cancel</button></div></div>
+<div class="row" id="sent" hidden><button id="unsend" type="button" class="quiet">Delete what I sent</button></div>
 <p id="status" role="status" aria-live="polite">Reading the Library…</p>
 <p id="verdict"></p>
 <section id="out"></section>
