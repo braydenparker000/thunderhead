@@ -320,7 +320,8 @@ const budgets = [
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
   // (2026-12-02, best quality) ONNX Runtime's sessions, the best networks' asking and answers, Remove: 150 KB measured.
   ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 165_000],
-  ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
+  // (2026-12-02) ONNX Runtime's wasm (lab/engine/seg/models/ort/) is a seg model file, counted above, not here twice.
+  ['engine lab wasm bytes', sum(/^lab\/engine\/(?!seg\/models\/).*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.
   // (2026-11-16) Three one-expression patches to the readers (H.264 in AVI, H.263 in 3GP, WMA in MKV) and their note in

@@ -95,14 +95,14 @@ async function best(check) {
     let b;
     if (a.url.startsWith('npm:')) {
       if (!tar) {
-        const res = await patient(RUNTIME_TARBALL.url, 600_000); if (!res.ok) throw new Error(`the runtime's tarball: ${res.status}`);
+        const res = await patient(RUNTIME_TARBALL.url.replace(/^npm-tarball:/, 'https://registry.npmjs.org/'), 600_000); if (!res.ok) throw new Error(`the runtime's tarball: ${res.status}`);
         const gz = new Uint8Array(await res.arrayBuffer());
         if (sha(gz) !== RUNTIME_TARBALL.sha256) throw new Error(`the runtime's tarball changed (sha256 ${sha(gz)})`);
         tar = new Uint8Array(gunzipSync(gz));
       }
       b = untar(tar, `package/${a.url.split('/').slice(1).join('/')}`);
     } else {
-      const res = await patient(a.url, 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
+      const res = await patient(a.url.replace(/^hf:/, 'https://huggingface.co/'), 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
       b = new Uint8Array(await res.arrayBuffer());
     }
     if (b.length !== a.bytes || sha(b) !== a.sha256) throw new Error(`${a.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one in frontend/lab/engine/seg/best.js`);
