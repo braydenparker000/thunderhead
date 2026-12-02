@@ -77,7 +77,7 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   await shown(page, '#t2-tab-color').tap();
   await sheetAt(page, 'half');
   const n0 = (await lastStep(page)).at;
-  await shown(page, '.t2-key-auto').tap();
+  await shown(page, '[aria-label="Auto white balance"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
   await shown(page, '[aria-label^="Pick white balance from the photo"]').tap();
