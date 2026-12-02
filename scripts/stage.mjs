@@ -316,7 +316,9 @@ const budgets = [
   // all. Raised to it, honestly: none is precached; each is fetched only when its owner downloads it in Settings › Storage.
   // (2026-12-02, deploy safety) Counted from the release's list of model files (.deploy/seg-models.json), which the
   // model store serves (/seg-models/), not from the release's own files: none of them is in it.
-  ['seg model bytes', segStore.reduce((a, e) => a + e.bytes, 0), 1_418_000_000],
+  // (2026-12-02, the phone's BiRefNet and the irises) BiRefNet general at 512 (473,498,113) and MediaPipe's face landmarks
+  // (2,553,590): 1,894,004,305 in all, measured. None is precached; the store keeps each once.
+  ['seg model bytes', segStore.reduce((a, e) => a + e.bytes, 0), 1_894_100_000],
   ['seg model files in the release', sum(/^(lab\/engine\/seg\/models|seg-models)\//), 0],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
