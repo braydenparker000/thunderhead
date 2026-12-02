@@ -8,6 +8,9 @@
 // The deploy runs it before stage.mjs, which then refuses to publish without them (TH_SEG=required); without them the
 // editor still runs, and its AI masks say the networks are missing. Licences: frontend/lab/engine/licenses/u2netp.txt,
 // deeplab-edgetpu.txt, isnet.txt, mediapipe-selfie-multiclass.txt (all Apache-2.0).
+// The best quality (seg/best.js): larger networks run by ONNX Runtime Web, each file pinned there with its upstream
+// URL, and the runtime itself, three files read out of its npm tarball (pinned by hash). Their licences: the notices
+// best.js names. `--standard` fetches only the standard and high networks (a quick build).
 // Usage: node scripts/seg-model.mjs            fetch what is missing or wrong
 //        node scripts/seg-model.mjs --check    exit 1 if anything is missing or wrong (no network)
 import { createHash } from 'node:crypto';
@@ -17,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { NETS } from '../frontend/lab/engine/seg/nets.js';
 import { patient } from './fonts.mjs';
 import { onnxToHalf } from '../frontend/lab/engine/seg/f16.js';
+import { BEST, RUNTIME, RUNTIME_TARBALL } from '../frontend/lab/engine/seg/best.js';
+import { gunzipSync } from 'node:zlib';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 
@@ -66,5 +71,45 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await writeFile(fileOf(n), b);
     console.log(`${n.file}: fetched, ${b.length} bytes, sha256 checked`);
   }
+  if (!process.argv.includes('--standard')) bad += await best(check);
   if (bad) process.exit(1);
+}
+
+/** Every file of the best quality, and the runtime. Resolves how many are missing or wrong (with --check). @param {boolean} check */
+async function best(check) {
+  let bad = 0, tar = /** @type {Uint8Array | null} */ (null);
+  const assets = [...RUNTIME, ...new Map(BEST.flatMap((n) => n.assets).map((a) => [a.file, a])).values()];
+  for (const a of assets) {
+    const path = join(repo, 'frontend/lab/engine/seg/models', a.file), b0 = await readFile(path).catch(() => null);
+    if (b0 && b0.length === a.bytes && sha(b0) === a.sha256) { console.log(`${a.file}: ok`); continue; }
+    if (check) { console.error(`${a.file}: ${b0 ? 'wrong' : 'missing'} (run node scripts/seg-model.mjs)`); bad++; continue; }
+    let b;
+    if (a.url.startsWith('npm:')) {
+      if (!tar) {
+        const res = await patient(RUNTIME_TARBALL.url, 600_000); if (!res.ok) throw new Error(`the runtime's tarball: ${res.status}`);
+        const gz = new Uint8Array(await res.arrayBuffer());
+        if (sha(gz) !== RUNTIME_TARBALL.sha256) throw new Error(`the runtime's tarball changed (sha256 ${sha(gz)})`);
+        tar = new Uint8Array(gunzipSync(gz));
+      }
+      b = untar(tar, `package/${a.url.split('/').slice(1).join('/')}`);
+    } else {
+      const res = await patient(a.url, 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
+      b = new Uint8Array(await res.arrayBuffer());
+    }
+    if (b.length !== a.bytes || sha(b) !== a.sha256) throw new Error(`${a.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one in frontend/lab/engine/seg/best.js`);
+    await mkdir(dirname(path), { recursive: true }); await writeFile(path, b);
+    console.log(`${a.file}: fetched, ${b.length} bytes, sha256 checked`);
+  }
+  return bad;
+}
+/** One file out of a tar archive (ustar: 512-byte headers, the size in octal). @param {Uint8Array} tar @param {string} name */
+function untar(tar, name) {
+  const text = (/** @type {number} */ o, /** @type {number} */ n) => new TextDecoder().decode(tar.subarray(o, o + n)).replace(/\0.*$/s, '');
+  for (let o = 0; o + 512 <= tar.length;) {
+    const n = text(o, 100), size = parseInt(text(o + 124, 12).trim() || '0', 8);
+    if (!n) break;
+    if (n === name) return tar.slice(o + 512, o + 512 + size);
+    o += 512 + Math.ceil(size / 512) * 512;
+  }
+  throw new Error(`${name} is not in the runtime's tarball`);
 }

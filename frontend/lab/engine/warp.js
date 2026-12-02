@@ -208,7 +208,7 @@ export function warper(device, pipe, src, dst) {
      * @param {boolean} [mend] retouch here (the editing copy): the geometry's spots are laid in
      * @param {boolean} [aligned] the source's red and blue are on green's places already (the demosaic undid the lens's fringing) */
     run(enc, g, to, from, fine = true, mend = false, aligned = false) {
-      device.queue.writeBuffer(uni, 0, warpUniform(g, to, from, fine, mend, aligned));
+      device.queue.writeBuffer(uni, 0, warpUniform(g, to, from, fine, mend, aligned, true));   // (Lanczos-3 as the graph's warp node: one picture)
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(to.w / 8), Math.ceil(to.h / 8)); pass.end();
     },

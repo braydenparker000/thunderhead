@@ -14,7 +14,7 @@
 
 /** How many noise spreads past its own colour's extreme a site may read, by mode and ISO; 0: off. @param {string} mode @param {number} iso */
 export function impulseK(mode, iso) {
-  if (mode === 'off') return 0;
+  if (mode === "off" || globalThis.__noHot) return 0;
   if (mode === 'strong') return 1;
   const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 400) / 4));   // 0 at ISO 400, 1 at 6400
   return 3 - 1.5 * t;
