@@ -12,7 +12,7 @@ import * as deps from '../editor/deps.js';
 import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
 
 const SHARPEN = ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking'];
-const NOISE = ['detail.noise.luma', 'detail.noise.color', 'detail.noise.starfish'];
+const NOISE = ['detail.noise.luma', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.color', 'detail.noise.starfish'];
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
 const LENS = ['optics.distortion', 'optics.vignetting'];
@@ -21,12 +21,14 @@ const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'opti
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
 const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
+/** What a choice row shows: the method's stored 'starfish' (an older choice) is the same as 'auto'. @param {string} path */
+const shown = (path) => { const v = String(deps.doc().get(path)); return path === 'detail.noise.method' && v === 'starfish' ? 'auto' : v; };
 /** A choice row bound to a document path (the noise method). @param {HTMLElement} el @param {string} path @param {string} label @param {[string, string][]} options */
 function choiceRow(el, path, label, options) {
   if (!deps.renders(path)) return;
-  const s = segmented({ label, options, value: String(deps.doc().get(path)), onChange: (v) => deps.doc().commit(path, v, '', `${label} ${v}`) });
+  const s = segmented({ label, options, value: shown(path), onChange: (v) => deps.doc().commit(path, v, '', `${label} ${v}`) });
   el.append(h('div', { class: 't2-field' }, h('span', { class: 't2-field-l' }, label), s.el));
-  onRefresh(() => { if (s.el.isConnected) s.set(String(deps.doc().get(path))); });
+  onRefresh(() => { if (s.el.isConnected) s.set(shown(path)); });
 }
 /** A switch row bound to a document path. @param {HTMLElement} el @param {string} path @param {string} label @param {string} [hint] */
 function switchRow(el, path, label, hint) {
@@ -40,10 +42,12 @@ registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN, open: true,
-      keys: () => [loupe()], before: (el) => { const w = wip(['detail.sharpen.masking']); if (w && deps.renders('detail.sharpen.masking')) el.append(w); } }),
+      keys: () => [loupe()] }),
     controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE, also: ['detail.noise.method'], open: true,
       labels: { 'detail.noise.luma': 'Luminance' },
-      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Auto'], ['classic', 'Classic'], ['starfish', 'Starfish']]); const w = wip(['detail.noise.method', 'detail.noise.starfish']); if (w && deps.renders('detail.noise.method')) el.append(w); } }),
+      // Method: Starfish (the network, where the device and Settings › Rendering run it; a stored 'starfish' reads as it) or
+      // Classic (the patch-weighted blur and the wavelet levels, never the network): graph/nodes/sensor-photo.js `sceneProducer`
+      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Starfish'], ['classic', 'Classic']]); } }),
   ],
   peek: peekFor('detail', ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.noise.luma', 'detail.noise.color'],
     { 'detail.sharpen.amount': 'Sharpening', 'detail.noise.luma': 'Luminance noise', 'detail.noise.color': 'Color noise' }),

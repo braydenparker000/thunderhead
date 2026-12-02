@@ -63,7 +63,10 @@ export function doc() {
   return /** @type {DocLike} */ (fallback);
 }
 /** Paths the engine does not draw yet (EDITOR-ARCHITECTURE §9.1; graph/params.js `frameArgs` draws the rest). */
-const UNDRAWN = new Set(['detail.sharpen.masking', 'detail.noise.method', 'detail.noise.starfish', 'optics.profile', 'optics.ca']);
+const UNDRAWN = new Set(/** @type {string[]} */ ([]));
+/** Paths drawn from process 3 only (§9.2: denoise n2's Detail, Contrast and Starfish strength, sharpen rl2's Masking): an
+ * older edit shows them once it is moved to the current process. */
+const FROM3 = new Set(['detail.noise.detail', 'detail.noise.contrast', 'detail.noise.starfish', 'detail.sharpen.masking']);
 
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
  * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
@@ -80,7 +83,7 @@ function docOfOpen() {
     ...fb,
     mode: 'doc', ready: () => true,
     get, startOf, shotOf: shot,
-    renders: (p) => !UNDRAWN.has(p) && !/^layers\.[^.]+\.adjust\.noise$/.test(p),
+    renders: (p) => !UNDRAWN.has(p) && !(FROM3.has(p) && !((O.get('process.v') ?? 0) >= 3)) && !/^layers\.[^.]+\.adjust\.noise$/.test(p),
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
     batch: (pairs, label) => O.batch(pairs, label),

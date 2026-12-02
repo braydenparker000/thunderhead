@@ -210,13 +210,13 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     const g = /** @type {NonNullable<Plan['grid']>} */ (plan.grid), pool = eng.poolOf(plan.def.cache || 'picture', g.size, plan.words);
     const out = /** @type {(Surface | null)[]} */ (want.map(() => null));
     for (let pass = 0; pass < 8 && out.some((s) => !s); pass++) {
-      const missing = /** @type {number[]} */ ([]), waits = /** @type {Promise<void>[]} */ ([]);
+      const missing = /** @type {number[]} */ ([]), waits = /** @type {Promise<void>[]} */ ([]), claimed = new Set();
       want.forEach((t, k) => {
         if (out[k]) return;
         const key = tileKey(plan.key, t.i, t.j), e = pool.get(key);
         if (e) { pool.pin(e, pins); out[k] = e.surface; return; }
         const w = eng.inflight.get(key);
-        if (w) waits.push(w.catch(() => {})); else missing.push(k);
+        if (w) waits.push(w.catch(() => {})); else if (!claimed.has(key)) { claimed.add(key); missing.push(k); }   // (one tile asked twice, as a fold at the frame's edge can: made once, found in the next pass)
       });
       // missing tiles grouped by block (anchored on the grid's multiples), each block's as one rectangle
       const n = plan.def.group || 1, blocks = /** @type {Map<string, number[]>} */ (new Map());

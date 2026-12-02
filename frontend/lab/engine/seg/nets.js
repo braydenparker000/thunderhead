@@ -1,37 +1,63 @@
 // @ts-check
-// The two networks behind AI masks, each as its authors released it, byte for byte (scripts/seg-model.mjs fetches and
-// pins them; the site serves them from lab/engine/seg/models/, never precached: a phone fetches them the first time a
-// Subject or Sky mask is asked for and keeps them, Settings › Storage can let them go). A mask records the network
-// that made it (`id@version`, the version the file's own hash), and is kept as made: a later network never changes it.
+// The networks behind AI masks (scripts/seg-model.mjs fetches and pins them; the site serves them from
+// lab/engine/seg/models/, never precached: a phone fetches them the first time an AI mask is asked for, after the owner
+// agrees, and keeps them; Settings › Storage shows what is kept, lets it go, and picks the quality). A mask records the
+// network that made it (`id@version`, the version the served file's own hash) and what was asked (layer.js `source`).
+//
+// Two qualities (`tier`), the owner's choice (index.js `setTier`, the download sheet and Settings › Storage):
+//   standard  U²-Netp (subject) and DeepLabV3+ EdgeTPU (sky): 8.5 MB, a second or two on a phone
+//   high      adds IS-Net (DIS, general use) for the subject at 1024 × 1024 and MediaPipe's multiclass selfie network for
+//             people and their parts (hair, face skin, body skin, clothes): 107 MB more
+// A mask asked for at high quality on a phone that has not downloaded it, or cannot hold it (index.js `fits`), is made
+// by the standard network, and says so (its label and the layer's note).
 
-/** @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string, what: string }} Net
- * Where each comes from upstream (its pinned URL) is in scripts/seg-model.mjs and the notice: the site names no outside host. */
+/** @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string,
+ *   what: string, short: string, tier: 'standard' | 'high', gpuBytes: number }} Net
+ * `size`: the square input; `gpuBytes`: what running it holds on the GPU at most (weights and the live tensors, measured
+ * by tests/lab-seg-pre.test.mjs from the plan), for the phone's budget. Where each comes from upstream (its pinned URL,
+ * and for a converted file the upstream file's hash) is in scripts/seg-model.mjs and the notice. */
 
-/** Subject: U²-Netp (Qin et al. 2020, "U²-Net: Going deeper with nested U-structure for salient object detection"),
- * the 1.1-million-weight form, salient-object detection at 320 × 320; rembg's ONNX export. */
+/** Subject, standard: U²-Netp (Qin et al. 2020), the 1.1-million-weight form, salient-object detection at 320 × 320;
+ * rembg's ONNX export. */
 export const SUBJECT = /** @type {Net} */ ({
   id: 'u2netp', version: '309c8469', file: 'u2netp.onnx', bytes: 4_574_861,
   sha256: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8', size: 320,
-  licence: 'Apache-2.0', notice: '/lab/engine/licenses/u2netp.txt', what: 'U²-Netp, salient subject',
+  licence: 'Apache-2.0', notice: '/lab/engine/licenses/u2netp.txt', what: 'U²-Netp, salient subject (small)', short: 'U²-Netp', tier: 'standard', gpuBytes: 60e6,
 });
 /** Sky: DeepLabV3+ on MobileNetEdgeTPUV2-XS, 32 ADE20K classes at 512 × 512 (TensorFlow Model Garden's EdgeTPU vision
  * project), int8 as Google released it, from NXP's copy; class 3 is the sky. */
 export const SKY = /** @type {Net} */ ({
   id: 'deeplab-edgetpu-ade32', version: 'b76bb2b5', file: 'deeplab-edgetpu-ade32.tflite', bytes: 3_934_592,
   sha256: 'b76bb2b5895b922868b5b7a20225f37a182ec796878b1242400761deecd2e6e1', size: 512,
-  licence: 'Apache-2.0', notice: '/lab/engine/licenses/deeplab-edgetpu.txt', what: 'DeepLabV3+ EdgeTPU, ADE20K (sky)',
+  licence: 'Apache-2.0', notice: '/lab/engine/licenses/deeplab-edgetpu.txt', what: 'DeepLabV3+ EdgeTPU, ADE20K (sky)', short: 'DeepLab EdgeTPU', tier: 'standard', gpuBytes: 40e6,
 });
-export const NETS = [SUBJECT, SKY];
+/** Subject, high: IS-Net (Qin et al., "Highly Accurate Dichotomous Image Segmentation", ECCV 2022), the authors'
+ * general-use weights (44 million) at 1024 × 1024, from rembg's ONNX export; its weights rewritten as half floats at
+ * build (f16.js: the same network, half the download; masks within 0.6/255 of the float32 file's). */
+export const ISNET = /** @type {Net} */ ({
+  id: 'isnet-general', version: '13534d82', file: 'isnet-general-f16.onnx', bytes: 90_611_926,
+  sha256: '13534d82ac18c13b0103779c7cc2d5cb4f339a5c62ee8e57d8ac64587a2602eb', size: 1024,
+  licence: 'Apache-2.0', notice: '/lab/engine/licenses/isnet.txt', what: 'IS-Net (DIS), salient subject at 1024 px', short: 'IS-Net', tier: 'high', gpuBytes: 380e6,
+});
+export const NETS = [SUBJECT, SKY, ISNET];
+/** The networks each quality downloads. */
+export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET] });
+/** Which network makes a kind of mask, best first. @type {Record<string, Net[]>} */
+export const MAKERS = { subject: [ISNET, SUBJECT], background: [ISNET, SUBJECT], sky: [SKY] };
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */
 export const SKY_CLASS = 3, CLASSES = 32;
 /** Where the site serves a network. @param {Net} n */
 export const servedAt = (n) => `/lab/engine/seg/models/${n.file}`;
-/** What a mask records of the network that made it (doc/layers.js `newItem`: 'birefnet-lite@1.0'). @param {Net} n */
+/** What a mask records of the network that made it (doc/layers.js `newItem`). @param {Net} n */
 export const label = (n) => `${n.id}@${n.version}`;
+/** The network a label names. @param {string} l */
+export const netOf = (l) => NETS.find((n) => label(n) === l || n.id === String(l).split('@')[0]) || null;
 /** How each network's coarse answer is taken to the photo's edges (pre.js `guided`): a subject's map is already near its
- * edges, so one narrow round that follows fine colour edges (hair); the sky's is coarse (32 × 32 scores), so a wide round
- * pulls it to the skyline first, then a narrow one to the leaves and wires, and the end is made crisp. */
+ * edges, so one narrow round that follows fine colour edges (hair); IS-Net's is drawn at 1024 and already follows them,
+ * so a narrower one at its own size; the sky's is coarse (32 × 32 scores), so a wide round pulls it to the skyline
+ * first, then a narrow one to the leaves and wires, and the end is made crisp. */
 export const REFINE = {
   [SUBJECT.id]: { work: 768, steps: [[4, 2e-4, 0, 1]], final: [0.05, 0.95] },
+  [ISNET.id]: { work: 1024, steps: [[2, 1e-4, 0, 1]], final: [0.03, 0.97] },
   [SKY.id]: { work: 768, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] },
 };

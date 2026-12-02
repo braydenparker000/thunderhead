@@ -132,9 +132,9 @@ num('detail.noise.luma', 'Luminance', 0, 100, 0, { legacy: 'Noise', xmp: 'Lumina
 num('detail.noise.detail', 'Detail', 0, 100, 50, { xmp: 'LuminanceNoiseReductionDetail' });
 num('detail.noise.contrast', 'Contrast', 0, 100, 0, { xmp: 'LuminanceNoiseReductionContrast' });
 num('detail.noise.color', 'Color', 0, 100, 25, { legacy: 'Color noise', xmp: 'ColorNoiseReduction' });
-// Kept so stored values read, never shown (2026-12-02): the producer (classic or Starfish) is the device's and the zoom's
-// (Settings › Rendering), and Starfish's strength is the Luminance dial (graph/nodes/sensor-photo.js `sensorArgs` `dial`),
-// so a photo has one noise dial whatever draws it, as Lightroom and Capture One have.
+// Method (2026-12-02): 'auto' lets Starfish draw where the device and Settings › Rendering run it, 'classic' keeps it off
+// this photo (graph/nodes/sensor-photo.js `sceneProducer`); a stored 'starfish' reads as 'auto'. Starfish strength (process
+// 3): what the network is told, apart from Luminance, which from process 3 drives the classic blur and wavelets only.
 choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto');
 num('detail.noise.starfish', 'Starfish strength', 0, 100, 0);
 
