@@ -77,6 +77,7 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   await shown(page, '#t2-tab-color').tap();
   await sheetAt(page, 'half');
   const n0 = (await lastStep(page)).at;
+  await page.screenshot({ path: '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/dbg-wb.png' }); console.log('DBG', await page.evaluate(() => [...document.querySelectorAll('[aria-label="Auto white balance"]')].map((e) => [e.closest('.ed-screen')?.dataset.screen, e.getBoundingClientRect().toJSON(), getComputedStyle(e).visibility, e.closest('[hidden]')?.className])));
   await shown(page, '[aria-label="Auto white balance"]').tap();
   await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
   // the eyedropper: armed, a tap on the photo picks the white there
