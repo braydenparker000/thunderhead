@@ -117,7 +117,9 @@ let graphMod = /** @type {any} */ (null), classicMod = /** @type {any} */ (null)
 const drawers = /** @type {Promise<void>} */ (ready.then(async () => { [classicMod, graphMod] = await Promise.all([load('./classic-draw.js'), opt('./graph-draw.js')]); }));
 /** Resolves once both drawers are loaded. */ export const drawReady = drawers;
 /** The pipeline asked for (Settings › Rendering › Advanced, `render.pipeline`; the graph by default, §9.1). */
-export const pipeline = () => (injected ? 'graph' : String(setting('render.pipeline', 'graph')) === 'classic' ? 'classic' : 'graph');
+export const pipeline = () => (injected ? 'graph' : typeof S?.pipeline === 'function' ? S.pipeline() : String(setting('render.pipeline', 'graph')) === 'classic' ? 'classic' : 'graph');   // (the session's: Settings', or classic for a photo the graph failed, or for the session after three)
+/** The badge's line when the graph could not draw the open photo ("Standard pipeline: …"), else ''. */
+export const pipelineNote = () => { try { return S?.pipelineNote?.() || ''; } catch { return ''; } };
 /** The drawer in use: the graph's where it is asked for and has a photo to draw (WP5's session hands one over as
  * `photo()`, or a test stands one up: `useGraph`); else classic, and `graphWhy` says why. @returns {Drawer} */
 export function drawer() {
@@ -137,6 +139,9 @@ export const drawerEvents = new EventTarget();
 /** Hears every change of the main view's stage, whoever draws it ('stage'). */
 export const stageEvents = new EventTarget();
 void ready.then(() => N.stageEvents.addEventListener('stage', () => { if (drawer().kind === 'classic') stageEvents.dispatchEvent(new Event('stage')); }));
+// the session opened the photo on the graph, or put it on classic (a fallback): the viewer swaps drawers
+let lastDrawer = /** @type {any} */ (null);
+void drawers.then(() => { lastDrawer = drawer(); S.events.addEventListener('change', () => { const d = drawer(); if (d !== lastDrawer) { lastDrawer = d; drawerEvents.dispatchEvent(new Event('change')); } }); });
 /** The open document's events (doc/open.js), for the graph drawer to follow the edit. */
 export const docEvents = () => O?.events || null;
 /** @param {any} st */ export const altFit = (st) => drawer().altFit(st);

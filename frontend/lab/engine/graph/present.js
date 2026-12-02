@@ -25,7 +25,8 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
- * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, frame?: () => Promise<unknown> }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame) */
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown> }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ *   `onError`: a layer could not be made (not a cancel, not a shortage it retries) */
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
   let gen = 0, drafting = false, moving = false, disposed = false;
@@ -87,6 +88,7 @@ export function createViewport(photo, canvas, opts = {}) {
       why = /** @type {Error} */ (e).message; making = null; say();
       // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
       if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
+      else if (name !== 'Degrade') opts.onError?.(/** @type {Error} */ (e));   // a node's error, or memory not had after the retries: the owner decides (the editor's safety net)
       if (name !== 'NoRoom' && name !== 'Degrade') console.error(e);
       return false;
     }

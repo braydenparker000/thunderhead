@@ -10,7 +10,7 @@ import * as deps from './deps.js';
 import { h } from '../shell/dom.js';
 import { pop } from '../motion/motion.js';
 
-/** @typedef {{ stage: string, progress: number, why: string }} Stage */
+/** @typedef {{ stage: string, progress: number, why: string, label?: string }} Stage */
 const NAME = /** @type {Record<string, string>} */ ({ draft: 'Draft', preview: 'Preview', full: 'Full', starfish: 'Starfish' });
 const NEXT = /** @type {Record<string, string>} */ ({ draft: 'Making the preview', preview: 'Making full detail', full: 'Making Starfish', starfish: '' });
 const EXPLAIN = /** @type {Record<string, string>} */ ({
@@ -47,7 +47,7 @@ export function badge(parent, o) {
     const me = /** @type {Stage} */ (deps.stage()), a = other?.() || null;
     const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1;
     const sides = a && a.stage !== me.stage ? `A ${NAME[a.stage]} · B ${NAME[me.stage]}` : NAME[low.stage] + (a ? ' · both' : '');
-    const label = making ? `${NEXT[low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage] || NAME[low.stage]}…` : sides;
+    const label = making ? `${(me.progress < 1 && me.label) || NEXT[low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage] || NAME[low.stage]}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
     // fitted, the stage says nothing unless something is being made for the screen: the readout alone stands
     const show = zoomedIn || making || !!deps.making();
     stage.hidden = !show;
@@ -55,7 +55,7 @@ export function badge(parent, o) {
     el.dataset.stage = low.stage; stage.classList.toggle('busy', making);
     const prog = Math.max(0, Math.min(1, Math.min(me.progress, a ? a.progress : 1)));
     /** @type {HTMLElement} */ (bar.firstChild).style.transform = `scaleX(${making ? Math.max(0.04, prog) : 0})`;
-    const reason = zoomedIn && !making ? (a?.why || me.why) : '';
+    const reason = (zoomedIn && !making ? (a?.why || me.why) : '') || deps.pipelineNote();   // a photo the graph could not draw: "Standard pipeline: …", fitted too
     why.hidden = !reason; if (why.textContent !== reason) why.textContent = reason;
     const key = `${label}|${reason}`;
     if (key !== shown) { shown = key; stage.setAttribute('aria-label', `${label}${reason ? `. ${reason}` : ''}`); }
