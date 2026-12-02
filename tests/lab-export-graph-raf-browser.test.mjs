@@ -124,3 +124,42 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   assert.deepEqual(errors.filter((e) => !/at scale \(.*app\/zoom\.js/.test(e)), []);
   await context.close();
 });
+
+test('on the RAF on the graph: a double tap (touch, and a mouse double-click) goes to 100 % about the spot and back; pinch and pan by touch; the 100 % view is timed', opts, async () => {
+  const { context, page, errors } = await rafOnGraph();
+  const V = '/photos/ui/viewer/viewer.js', zoomed = () => page.evaluate(async (V) => (await import(V)).zoomed(), V);
+  const at = (u, v) => page.evaluate(async ([V, u, v]) => { const t = (await import(V)).transform(); return [t.left + t.width * u, t.top + t.height * v]; }, [V, u, v]);
+  const under = (x, y) => page.evaluate(async ([V, x, y]) => (await import(V)).toPicture(x, y), [V, x, y]);
+  const fitted = () => until(async () => (await zoomed()).on === false, { timeout: 30_000, message: 'back to fit' });
+  await page.waitForSelector('.vw .vw-graph');
+  await until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'); return d.drawer().kind === 'graph' && ['preview', 'full'].includes(d.stage().stage); }), { timeout: 120_000, message: 'the graph draws the photo' });
+  const [x, y] = await at(0.3, 0.4);
+  // a double tap of the finger (Playwright's touchscreen: touch → pointer events), then again: 100 % with the spot kept under the finger, then fit
+  await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
+  await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double tap went to 100 %' });
+  await until(async () => { const p = await under(x, y); return Math.abs(p.u - 0.3) < 0.005 && Math.abs(p.v - 0.4) < 0.005; }, { timeout: 10_000, message: 'the tapped spot stays under the finger' });
+  // the 100 % view's times (app/timings.js `detail`, as the classic zoom keeps them), from where it came to rest
+  await until(() => page.evaluate(async () => (await import('/photos/app/timings.js')).kept().some((t) => t.kind === 'detail' && t.graph === 1 && t.stage === 'full')), { timeout: 120_000, message: 'the 100 % view\'s full detail is timed' });
+  const times = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'detail' && t.graph === 1));
+  assert.ok(times.every((t) => t.ms >= 0 && t.px > 0), JSON.stringify(times));
+  // a one-finger drag at 100 % moves the photo; a double tap goes back to fit
+  const cdp = await context.newCDPSession(page), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
+  const before = await under(206, 300);
+  await touch('touchStart', [[206, 300]]); for (let k = 1; k <= 8; k++) await touch('touchMove', [[206 + k * 8, 300]]); await touch('touchEnd', []);
+  await until(async () => (await under(206, 300)).u < before.u - 0.02, { timeout: 10_000, message: 'a drag moves the photo' });
+  await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
+  await fitted();
+  // the mouse: a double-click, then another
+  await page.mouse.dblclick(x, y);
+  await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double-click went to 100 %' });
+  await page.mouse.dblclick(x, y);
+  await fitted();
+  // two fingers spreading: past fit
+  const [cx, cy] = await at(0.5, 0.5);
+  await touch('touchStart', [[cx - 30, cy]]); await touch('touchStart', [[cx - 30, cy], [cx + 30, cy]]);
+  for (let d = 34; d <= 90; d += 4) await touch('touchMove', [[cx - d, cy], [cx + d, cy]]);
+  await touch('touchEnd', []);
+  await until(async () => (await zoomed()).on, { timeout: 10_000, message: 'a pinch zooms' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
