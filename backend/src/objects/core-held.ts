@@ -100,7 +100,7 @@ export abstract class CoreHeld extends CorePodcasts {
     const purged = await this.purgeHeld(now);
     if (getSetting(this.db, 'prune.day') === today) return purged;
     // Outside facts nobody kept, in their own commit: they write the ledger (memory/expire.ts).
-    const dropped = this.write((w) => dropUnkept(w, now), now); console.error('DBGDROP', dropped);
+    const dropped = this.write((w) => dropUnkept(w, now), now);
     return (
       purged +
       dropped +
@@ -109,7 +109,7 @@ export abstract class CoreHeld extends CorePodcasts {
         let short = dropped < DROP_STEP && total < RETENTION_STEP;
         for (const t of Object.values(CORE_TABLES)) {
           const n = t.prune?.(this.db, now, PRUNE_STEP) ?? 0;
-          total += n; if (n) console.error('DBGPRUNE', n);
+          total += n;
           if (n >= PRUNE_STEP) short = false;
         }
         if (short) putSetting(this.db, 'prune.day', today, 'worker', now);
