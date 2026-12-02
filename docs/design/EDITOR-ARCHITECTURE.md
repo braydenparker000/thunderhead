@@ -1544,7 +1544,7 @@ with progress) or in place the first time a mask needs it (`sheet.js` `prepare({
 
 | Network | Does | Download | Licence | Phone |
 |---|---|---|---|---|
-| BiRefNet general, fp16, 1024 | Subject/Background | 490 MB | MIT | ≥ 8 GB |
+| BiRefNet general, fp16, 1024 | Subject/Background | 490 MB | MIT | ≥ 8 GB and a GPU with shader-f16 (about 2.6 GB at once) |
 | SAM 2.1 Hiera-Small, fp16 | Object (tap to select) | 92 MB | Apache-2.0 | ≥ 4 GB |
 | SegFormer-B5 face parsing, 512 | eyebrows, eyes, iris, sclera, lips, teeth, face skin | 340 MB | NVIDIA NC + CelebAMask-HQ (research only) | ≥ 6 GB |
 | RF-DETR base, fp16, 560 | finds each person (parts parsed per person crop) | 55 MB | Apache-2.0 | ≥ 4 GB |
@@ -1564,9 +1564,13 @@ structure in the source (`busy`) and overlap with other spots and sources (`repe
 all spots together hold at most 32 shader places (`placesOf`). Visualise spots is a high-pass (luminance less a σ 2
 blur, ×4) thresholded to white for detail darker than its surroundings (`ui/layers/spots.js` `dustFilter`, an SVG
 filter on the view only). The heal is evaluated per pixel from uniforms in the sensor-stage passes, so view and export
-agree at every zoom. Remove (content-aware): the brushed or lassoed region (Retouch › Remove, Brush or Lasso) is cropped from the
-editing copy with a context margin (max(24 px, 0.75 × its size); `engine/patch.js` `cropFor`), filled by LaMa at 512
-in the segmentation worker, taken back to camera values and kept as an RGBA16 patch beside the photo (OPFS
+agree at every zoom. Remove (content-aware): the brushed or lassoed region (Retouch › Remove, Brush or Lasso) is cropped with a context
+margin (max(24 px, 0.75 × its size)) at the sensor's full resolution (`engine/patch.js` `cropFull`, pixels by
+`full.js` `crop` in the copy's form; a crop over 2048 px falls back to the editing copy, `cropFor`), filled by LaMa at
+512 for structure in the segmentation worker, and, when the crop is larger than LaMa saw, its fine detail put back by
+guided texture transfer (`seg/detail.js`: the fill is the low part, each 16 px block's detail copied from the block
+round the hole whose low part matches best, cosine-blended, gain-matched), so the patch is sharp at 100 % and in the
+export; taken back to camera values and kept as an RGBA16 patch beside the photo (OPFS
 `masks/<photo>/<blob>.patch`); the spot records `patch: { blob, model, rect, w, h, lasso? }`. The warp pass lays
 patches in from an atlas texture (binding 3, up to `PATCHES` = 8) at their sensor rectangles, after the raw sample, so
 view and export are the same pass; a lost patch is made again from the spot (`seg/remove.js` `remake`). MI-GAN (MIT,
