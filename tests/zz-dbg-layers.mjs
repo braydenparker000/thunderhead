@@ -3,6 +3,7 @@ const env = await start();
 const { page } = await opened(env.browser, env.base);
 await addLayer(page, 'Linear gradient');
 await typeValue(page, 'layer.exposure', -1.5);
+console.log(await page.evaluate(async () => { const v = await import('/photos/ui/viewer/viewer.js'); const e = v.elements(); return { vwl: !!document.querySelector('.vw-layers'), kids: [...(e.layer?.children||[])].map(c=>c.className), lyOverlay: [...document.querySelectorAll('.ly-overlay,.vw-overlay')].map(c=>c.className+'|'+c.parentElement?.className), rootConnected: e.root?.isConnected }; }));
 console.log(await page.evaluate(() => ({ touch: !!document.querySelector('.ly-touch'), handles: [...document.querySelectorAll('[data-handle]')].map((g) => g.getAttribute('data-handle')), svg: document.querySelector('.ly-touch')?.outerHTML.slice(0, 400), route: location.href })));
 console.log(JSON.stringify((await layersNow(page)).map((l) => [l.name, l.mask.items.map(i=>i.kind)])));
 await page.screenshot({ path: '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/dbg/layers.png' });
