@@ -15,3 +15,4 @@ frontend/ui/fonts/Satoshi.woff2
 
 # The AI mask networks: fetched at build (scripts/seg-model.mjs), served from the site, never committed
 frontend/lab/engine/seg/models/
+frontend/seg-models/

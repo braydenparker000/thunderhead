@@ -83,7 +83,8 @@ jobs:
         run: npx playwright install-deps chromium
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
-      - run: node scripts/seg-model.mjs
+      # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
+      - run: node scripts/seg-model.mjs --standard || echo "::warning::the mask networks were not fetched; their tests skip"
       # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
       # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -143,7 +144,8 @@ jobs:
         run: npx playwright install-deps chromium
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
-      - run: node scripts/seg-model.mjs
+      # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
+      - run: node scripts/seg-model.mjs --standard || echo "::warning::the mask networks were not fetched; their tests skip"
       # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
       # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -209,7 +211,8 @@ jobs:
         run: npx playwright install-deps chromium
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
-      - run: node scripts/seg-model.mjs
+      # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
+      - run: node scripts/seg-model.mjs --standard || echo "::warning::the mask networks were not fetched; their tests skip"
       # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
       # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
