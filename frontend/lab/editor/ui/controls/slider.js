@@ -34,7 +34,7 @@ const HOLD = 350, SLOP = 7, DOUBLE = 320, STICK = 0.012;
 /** The slow-down for a finger this far (px) from the row while it drags. @param {number} dy */
 export const awayFactor = (dy) => (dy < 56 ? 1 : dy < 120 ? 0.5 : dy < 190 ? 0.25 : 0.1);
 
-/** Value ↔ place on the track (0..1): kelvin on a log scale (5,500 K near the middle of 1,000..50,000), all else linear.
+/** Value ↔ place on the track (0..1): kelvin on a log scale (5,500 K at the middle of 2,000..15,000: √(2000 × 15000) = 5,477 K), all else linear.
  * @param {Control} c @param {'linear' | 'log'} scale */
 export function mapping(c, scale) {
   if (scale === 'log' && c.min > 0) {

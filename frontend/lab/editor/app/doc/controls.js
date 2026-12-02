@@ -60,11 +60,13 @@ export const WB_NAMES = /** @type {Record<string, string>} */ ({ shot: 'As shot'
 export const ASPECTS = ['Original', 'Free', '1:1', '4:5', '5:4', '3:2', '2:3', '16:9', '65:24', '7:5'];
 
 under('process', 'info', 'Process');
-choice('process.v', 'Process', [1, 2], 2, { legacy: undefined });
+choice('process.v', 'Process', [1, 2, 3], 3, { legacy: undefined });
 
 under('wb', 'color', 'White balance');
 choice('wb.mode', 'White balance', WB_MODES, 'shot');
-num('wb.temp', 'Temp', 1000, 50000, 5500, { unit: 'K', step: 50, fine: 10, legacy: 'Temp', xmp: 'Temperature', local: true });
+// Temp's range is what the white is made from (engine/dcp.js `neutralFor` holds kelvin to 2,000..15,000): a stored value
+// outside it is held to it on load, which is how it has always rendered.
+num('wb.temp', 'Temp', 2000, 15000, 5500, { unit: 'K', step: 50, fine: 10, legacy: 'Temp', xmp: 'Temperature', local: true });
 num('wb.tint', 'Tint', -200, 200, 0, { legacy: 'Tint', xmp: 'Tint', local: true });
 
 under('light', 'light', 'Exposure');
