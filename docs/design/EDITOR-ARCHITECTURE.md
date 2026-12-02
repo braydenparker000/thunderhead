@@ -1218,7 +1218,7 @@ Status: **Now** = exists (module); **Build** = this build (work package); **Late
 | Tethering, camera import over USB | C1, LrC | Later | – |
 | Watermark | all | Later | – |
 
-**AI segmentation (WP11, stretch).** Downloaded on first use into the Cache API (`th-models`), never bundled.
+**AI segmentation (WP11, stretch; what was built, and why not ONNX Runtime: §9.2, AI masks and retouching).** Downloaded on first use into the Cache API (`th-models`), never bundled.
 Candidates (sizes approximate, to verify at download): **BiRefNet-lite** (MIT; ~45 M params, ~90 MB in f16) for
 subject; **U²-Netp** (Apache-2.0; ~4.7 MB) as the small fallback; **MobileSAM** (Apache-2.0; ~40 MB with its
 TinyViT encoder) for tap-to-select objects; **SegFormer-B0 ADE20K** (NVIDIA Source Code License, non-commercial;
@@ -1453,3 +1453,35 @@ always rendered; a draft whose colour key is the settled frame's reads the settl
 33-point one (`graph/params.js` `settledKey`, `gpu.js`, `graph/nodes/develop.js`), and Highlights and Shadows left the
 table's key (they are per pixel), so dragging any tone or place control no longer shifts the picture as it settles.
 Drafts still skip the fitted sharpening pass (a whole pass: the draft frame stays as fast as before).
+
+**AI masks and retouching (not process-versioned).** Masks are made by our own runner (`engine/seg/`: ONNX and TFLite
+read into one channels-first graph, `ir.js`; WebGPU kernels, `gpu.js`, held to the CPU reference, `cpu.js`), at a
+quality the owner picks in Settings › Storage (`nets.js` `TIERS`):
+
+| Quality | Networks | Download | GPU while running | Phone time (estimate) |
+|---|---|---|---|---|
+| Standard | U²-Netp 320 (subject), DeepLabV3+ EdgeTPU 512 (sky) | 8.5 MB | ≤ 125 MB | 1–3 s a mask |
+| High | adds IS-Net (DIS) 1024 for Subject/Background, MediaPipe multiclass selfie 256 for People, Hair, Skin, Clothes | +107 MB | ≤ 356 MB (IS-Net: 88 MB half weights + 268 MB live) | 5–20 s a Subject mask |
+
+IS-Net's weights are rewritten to half floats at build (`f16.js` `onnxToHalf`; masks within 0.6/255 of float32), kept
+half on the GPU and unpacked in the convolution (`unpack2x16float`); activations are float32. The people network's
+MobileViT attention is read as views (`tflite.js`: reshape/transpose chains aliased, `psoftmax`, `psum`, broadcast
+`bc`). Every map is taken to the photo's edges by a guided filter (`REFINE`). A large network runs only where
+`deviceMemory` ≥ 6 GB and is let go after each mask; otherwise the small one makes it and the layer says so.
+Background is the Subject raster with the item's `invert`; People and parts are Subject items. An AI item freezes
+`raster.source` ({ kind, point? }) beside its model; a missing PNG is made again from them by the named network under
+its own blob name (`seg/layer.js` `remake`, `rasters.js` `onMissing`). The export reads the same raster as the view
+(`rasters.js` `attach`, through `graph/params.js`). Not built: a Best tier (BiRefNet, SAM-class tap-to-select) needs a
+transformer runner (layer norm, GELU, general matmul attention); eyes/lips/teeth (no permissive face parser of
+usable size).
+
+Retouching (`engine/heal.js`): Heal fits a membrane, a multiplicative harmonic field to the third order, by weighted
+least squares on 32 ring samples at 1.2 r, with outliers (over 3× the median miss) refitted out and a ridge as
+samples thin; Clone copies; Remove searches wider. Source choice scores 32 directions × 3–4 distances by ring misfit,
+structure in the source (`busy`) and overlap with other spots and sources (`repeat`). A brush stroke is a spot with a
+`path`: discs ≤ 0.8 r apart sharing one offset, the ring masked off the stroke, each disc's opacity 1 − (1 − o)^⅓;
+all spots together hold at most 32 shader places (`placesOf`). Visualise spots is a high-pass (luminance less a σ 2
+blur, ×4) thresholded to white for detail darker than its surroundings (`ui/layers/spots.js` `dustFilter`, an SVG
+filter on the view only). The heal is evaluated per pixel from uniforms in the sensor-stage passes, so view and export
+agree at every zoom. Not built: content-aware Remove by PatchMatch or a learned inpainter (MI-GAN, MIT, 28 MB): both
+need a texture binding and a full-resolution region solve in those passes, which are other packages' files.

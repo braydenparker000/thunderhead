@@ -65,9 +65,12 @@ Info, Reset all and the keyboard shortcuts.
 
 A layer has a mask and its own Light, Color and Effects adjustments, an opacity, and can be switched off, renamed,
 duplicated, reordered and deleted. A mask starts as Brush, Linear gradient, Radial gradient, Luminance range,
-Color range, Fill, Subject or Sky. Subject and Sky are found by two networks (U²-Netp and DeepLabV3+) that are
-fetched at build time by `scripts/seg-model.mjs`; they are not in the repository, and without them those two say
-the networks are missing. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
+Color range, Fill, Subject, Background, Sky, or (at High quality) People, Hair, Skin and Clothes. These are found on
+the phone by open networks fetched at build time by `scripts/seg-model.mjs` (not in the repository) and downloaded
+once, after asking, on first use. Settings › Storage picks the quality: Standard (U²-Netp and DeepLabV3+, 8.5 MB, a
+second or two) or High (adds IS-Net at 1024 px, which follows hair and fine edges, and MediaPipe's people network:
+107 MB more, 5–20 s for a Subject on a phone, 6 GB phones and up). A mask made by the smaller network than asked says
+so. A mask whose picture is lost is made again from what it recorded. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
 
 ### Compare, versions and styles
 
