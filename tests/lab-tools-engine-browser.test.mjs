@@ -32,13 +32,13 @@ const HASH = `async () => { const s = await import('${SESSION}'); for (let i = 0
 
 /** What a control needs on before it shows (a hue with no saturation, sharpening's radius at amount 0: a JPEG starts so). */
 const PRE = { 'color.grading.shadows.h': ['color.grading.shadows.s', 60], 'color.grading.blending': ['color.grading.shadows.s', 60], 'color.grading.balance': ['color.grading.shadows.s', 60],
-  'detail.sharpen.radius': ['detail.sharpen.amount', 120], 'detail.sharpen.detail': ['detail.sharpen.amount', 120], 'effects.grain.size': ['effects.grain.amount', 60],
+  'detail.sharpen.radius': ['detail.sharpen.amount', 120], 'detail.sharpen.detail': ['detail.sharpen.amount', 120], 'detail.sharpen.masking': ['detail.sharpen.amount', 120], 'effects.grain.size': ['effects.grain.amount', 60],
   // (shown since the switch-over: the vignette's shape and the grain's roughness act on a vignette or grain there)
   'effects.vignette.midpoint': ['effects.vignette.amount', -60], 'effects.vignette.roundness': ['effects.vignette.amount', -60], 'effects.vignette.feather': ['effects.vignette.amount', -60],
   'effects.vignette.highlights': ['effects.vignette.amount', -60], 'effects.grain.roughness': ['effects.grain.amount', 60] };
 /** Drawn at 100 % and in export only (the fitted view is made smaller than the noise and the fringes): checked by the engine's own tests. */
-const AT_FULL = ['detail.noise.luma', 'detail.noise.color', 'optics.defringe.amount', 'detail.sharpen.radius',
-  'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];   // (the defringe hues, shown since the switch-over, with defringe)
+const AT_FULL = ['detail.noise.luma', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.color', 'optics.defringe.amount', 'detail.sharpen.radius',
+  'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];   // (the defringe hues, shown since the switch-over, with defringe; Luminance's Detail and Contrast, process 3, act where Luminance does)
 
 test('every slider on every tab moves the picture, and its reset puts it back', opts, async () => {
   const { context, page, errors } = await tools();
