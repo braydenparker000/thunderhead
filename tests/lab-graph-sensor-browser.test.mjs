@@ -104,10 +104,18 @@ test('process 3 (denoise n2): the wavelet levels, alone and after the coarse col
       const exp = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'export', owner: 't' });
       out.push({ coarse, wave: !!dd.wave, reach: d.reachOf(e, ctx), halo: d.DETAIL_HALO, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`), export: k.diff(view.words, exp.words) });
     }
-    return out;
+    // a phone's 100 % view (1290 × 2796 screen pixels, 1:1 on the sensor) on the phone's 480 MB budget: the budget's peak, process 2 against 3
+    const MB = 1 << 20, view = { x: 2400, y: 1200, w: 1290, h: 2796 }, peaks = {};
+    for (const v of [2, 3]) {
+      const q = await k.open({ limit: 480 * MB }), e = { ...edit, process: { v } };
+      await k.v.collect(q, { node: 'detail.l0', edit: e, region: view, level: 0, tier: 'full', purpose: 'view', owner: 't' });
+      peaks[v] = Math.round(q.graph.engine.budget.stats.peak / MB);
+    }
+    return { out, peaks };
   }, MAX);
   console.log(JSON.stringify(r));
-  for (const x of r) { assert.ok(x.wave && x.ok, JSON.stringify(x)); assert.ok(x.reach <= x.halo, JSON.stringify(x)); assert.equal(x.export.differ, 0, JSON.stringify(x)); }
+  for (const x of r.out) { assert.ok(x.wave && x.ok, JSON.stringify(x)); assert.ok(x.reach <= x.halo, JSON.stringify(x)); assert.equal(x.export.differ, 0, JSON.stringify(x)); }
+  assert.ok(r.peaks[3] <= 480, JSON.stringify(r.peaks));
 });
 
 test('the halo: the reach detail reads is the least that is bit-exact at the strongest settings', opts, async () => {
