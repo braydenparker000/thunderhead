@@ -16,6 +16,7 @@ import * as M from './view-math.js';
 const READBACK = new URLSearchParams(location.search).has('readback');
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
+const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
 let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
 void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
 
@@ -97,7 +98,8 @@ function make(P, editNow, own) {
       vp.show(editNow(), graphView(), tier);
     },
     cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier); },
-    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why, ...(info.making === 'full' && info.level > 0 && own && S?.copyComing?.() ? { label: 'Making the better copy' } : {}) }),
+    stage: () => ({ stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why,
+      ...(info.making ? { label: info.making === 'full' && info.level > 0 && own && S?.copyComing?.() ? 'Making the better copy' : MAKING[info.making] } : {}) }),   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st) {
       const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
