@@ -4,7 +4,9 @@
 // with the CPU; a mask is r8 at the picture's size; adding a Sky layer freezes a raster item (blob + model) into the
 // document with its PNG beside the photo, which the engine draws (brighter inside the mask, unchanged outside: through
 // rasters.js `attach`, the hook graph/params.js takes) and which is there again after a reload, byte for byte.
-// Skips when scripts/seg-model.mjs has not fetched the networks.
+// The high quality: the kernels it added agree with the CPU on a small graph (half weights, transposed convolution,
+// nearest resize, broadcasts, patch softmax and sum); the people network agrees with the CPU; IS-Net (SEG_HIGH=1,
+// slow on a software GPU) finds a figure. Skips when scripts/seg-model.mjs has not fetched the networks.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, opened, settled, until } from './helpers/layers.mjs';
