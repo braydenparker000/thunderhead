@@ -120,7 +120,7 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
       const S = await import('/lab/editor/app/session.js'), Z = await import('/lab/editor/app/zoom.js'), D = await import('/lab/editor/ui/viewer/deps.js'), E = await import('/lab/editor/app/session/edit.js'), G = await import('/lab/engine/graph/grid.js');
       const b64 = (/** @type {Uint8ClampedArray} */ d) => { let t = ''; for (let i = 0; i < d.length; i += 32768) t += String.fromCharCode(...d.subarray(i, i + 32768)); return btoa(t); };
       if (S.pipeline() !== 'graph') throw new Error(`not on the graph: ${S.pipelineNote()}`);
-      const ph = S.photo(), fit = await ph.render({ edit: E.edit(), region: 'all', level: 2, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+      const ph = S.photo(), fit = await ph.render({ edit: E.edit(), region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
       Z.centreOn(Z.state().full, u, v);
       const vp = /** @type {any} */ (D.drawer()).viewport(), t0 = performance.now();
       for (;;) { const s = vp.stage(); if (vp.layer?.level === 0 && s.shown === 'full' && !s.making && Z.info().rest && vp.layer.edit === S.shownEdit()) break; if (performance.now() - t0 > 1_200_000) throw new Error(`100 % never reached Full: ${JSON.stringify(s)}`); await new Promise((r) => setTimeout(r, 100)); }
