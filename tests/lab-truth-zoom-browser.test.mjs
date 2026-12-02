@@ -137,7 +137,8 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
       const r = seams(whole, p, g.X - o[0], g.Y - o[1]), near = (/** @type {number} */ q) => Math.min(q, p - q) <= 1;
       assert.ok(!near(r.cols.phase) && !near(r.rows.phase), `graph: a seam on its ${p} px grid (the strongest step of that period at phase ${r.cols.phase}, ${r.rows.phase})`);
     }
-    if (process.env.TRUTH_DUMP) await sharp(Buffer.from(whole.data.buffer), { raw: { width: whole.width, height: whole.height, channels: 4 } }).png().toFile(`${process.env.TRUTH_DUMP}/graph-100-${g.X}-${g.Y}.png`);   // (a look at what was measured)
+    if (process.env.TRUTH_DUMP) await sharp(Buffer.from(whole.data.buffer), { raw: { width: whole.width, height: whole.height, channels: 4 } }).png().toFile(`${process.env.TRUTH_DUMP}/graph-100-${g.X}-${g.Y}.png`);
+    if (process.env.TRUTH_DUMP) { const f = unb64(g.fit, g.fw, g.fh); await sharp(Buffer.from(f.data.buffer), { raw: { width: f.width, height: f.height, channels: 4 } }).png().toFile(`${process.env.TRUTH_DUMP}/graph-fit.png`); }   // (a look at what was measured)
     const report = { seams: seamsOver(m, 'graph, after the zoom', GOLD, ['32', '16']), sharp: sharpness(im).lapVar, agree: agreesWithFitted(whole, g.X, g.Y, unb64(g.fit, g.fw, g.fh), g.sensorW) };
     console.log(`# graph zoomed: ${JSON.stringify(report)}; the release: ${JSON.stringify({ seams: GOLD.seams, sharp: GOLD.sharp, agree: GOLD.agree })}`);
     const ratio = report.sharp / GOLD.sharp;
