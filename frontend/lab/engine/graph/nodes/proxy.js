@@ -4,7 +4,8 @@
 //   L1 `hq`   the better copy (proxy-hq.js: the sensor demosaiced at full resolution a tile at a time and shrunk by Lanczos-3
 //             in linear light), made in pieces from the resident mosaic, each piece in the graph's scheduler's turn; or the
 //             copy kept on the phone (copy-kept.js) given at open, so a reopened photo draws at once (then it is `hq` at every
-//             tier). Once made, the source's `onCopy` is told (the editor keeps it).
+//             tier). Once made, the source's `onCopy` is told (the editor keeps it). How far it is (tiles done of all, one turn
+//             a tile) is said on the photo's meta, `hqProgress` 0..1, to `meta.hqHeard` (the badge's "Making the better copy").
 //   L2–L4     each from the level below by two in linear light (Lanczos-2, held between the least and the most of the two
 //             by two it stands for, so no edge rings; the clip flags any of the four's).
 // A sensor that is not X-Trans has only `bin`. Position independence is by construction: each level is made whole.
@@ -68,15 +69,20 @@ async function level1(job) {
   const side = sideOf(job.ctx.photo.id), kept = side.source.kept?.l1;
   if (job.producer === 'bin' || (kept && job.producer === 'hq')) return upload(job, kept && job.producer === 'hq' ? kept : /** @type {Uint16Array} */ ((await decoded(job.ctx.photo.id)).proxy));
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, mos = mosaicOf(job);
+  // proxy-hq.js `remake` takes one turn a tile, its tiles of T: counted here, so the copy says how far it is for nothing
+  const tile = Math.max(28, Math.round(TILE * share('copy'))), T = Math.max(8, Math.min(TILE, tile)), tiles = Math.ceil(job.frame.w / T) * Math.ceil(job.frame.h / T);
+  let done = -1;
+  const say = (/** @type {number} */ f) => { meta.hqProgress = f; for (const h of /** @type {Set<() => void> | undefined} */ (meta.hqHeard) || []) { try { h(); } catch (e) { console.error(e); } } };
+  say(0);
   const maker = await demosaicer(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma, fringe: null }, SIDE, SIDE);
   try {
     const copy = await remake(device, /** @type {GPUBuffer} */ (job.out.store.buffer), job.frame.w, job.frame.h, maker, meta.width, meta.height, () => job.alive(),
-      { mos, phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb }, Math.max(28, Math.round(TILE * share('copy'))),
-      { turn: () => job.submit(() => {}), budget: Infinity, read: !!side.source.onCopy });
+      { mos, phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb }, tile,
+      { turn: () => { if (++done > 0) say(Math.min(0.99, done / tiles)); return job.submit(() => {}); }, budget: Infinity, read: !!side.source.onCopy });
     if (!copy) await job.submit(() => {});   // (stopped: the turn says why)
     went('copy');
     if (copy?.length) side.source.onCopy?.(copy);
-  } finally { maker.destroy(); }
+  } finally { maker.destroy(); say(1); }
 }
 
 /** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */
