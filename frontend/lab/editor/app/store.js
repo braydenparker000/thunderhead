@@ -355,6 +355,7 @@ export async function empty(ids) {
   for (const { id } of bin.filter((x) => !ids || ids.includes(x.id))) {
     for (const [folder, name] of [['raw', `${id}.raf`], ['raw', `${id}.jpg`], ['raw', `${id}.stk`], ['jpg', `${id}.jpg`], ['thumb', `${id}.jpg`], ['view', `${id}.pic`], ['grid', `${id}.jpg`], ['copy', copyName(id)], ['copy', metaName(id)]]) await (await dir(folder)).removeEntry(name).catch(() => {});
     await tx('photos', (s) => s.delete(id), 'readwrite'); await tx('edits', (s) => s.delete(id), 'readwrite');
+    await import('./doc/store.js').then((d) => d.tx(['docs', 'history'], 'readwrite', (t) => { t.objectStore('docs').delete(id); t.objectStore('history').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)); return () => undefined; })).catch(() => {});   // its edit document and histories
     for (const m of [urls, tiles, grid]) { const u = m.get(id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); m.delete(id); }
     bin = bin.filter((p) => p.id !== id);
   }
@@ -378,7 +379,6 @@ export async function edits() {
 /** The original RAF. @param {string} id */
 export const raw = async (id) => (await (await (await dir('raw')).getFileHandle(`${id}.raf`)).getFile()).arrayBuffer();
 
-/** The saved edit, if any. @param {string} id @returns {Promise<Edit | undefined>} */
+/** The legacy saved edit, if any (read-only since the switch-over, 2026-12-02: edits live in the `docs` and `history`
+ * stores, app/doc/store.js; this record is only read, to migrate it). @param {string} id @returns {Promise<Edit | undefined>} */
 export const loadEdit = (id) => tx('edits', (s) => s.get(id));
-/** @param {string} id @param {Edit} edit */
-export const saveEdit = (id, edit) => tx('edits', (s) => s.put(edit, id), 'readwrite');

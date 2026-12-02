@@ -49,7 +49,7 @@ const layers = (page) => page.evaluate(async () => {
 test('zoomed out, the copy shows with Sharpening as an export has it, and no full-size layer lies over it', opts, async () => {
   const { context, page, errors } = await opened();
   const detail = (sharpening) => page.evaluate(async (v) => {
-    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/adjust.js');
+    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/session.js');
     a.setValues({ Sharpening: v }, 'Sharpening', 'Sharpening', String(v)); while (p.busy()) await new Promise((r) => setTimeout(r, 5));
     const c = p.canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width; let s = 0, n = 0;
     for (let i = 4 * (w + 1); i < d.length - 4 * (w + 1); i += 4) { s += Math.abs(2 * d[i + 1] - d[i - 3] - d[i + 5]); n++; }

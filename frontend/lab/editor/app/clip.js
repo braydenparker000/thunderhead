@@ -13,7 +13,7 @@ import { ALL_GROUPS } from './doc/groups.js';
 // (Since the switch-over the copied edit is doc/clipboard.js's, and Paste on many is its `sync`: pure data, each photo's
 // document changed and written without opening it or decoding anything; their tiles follow when each is next opened.)
 /** What goes across: the look of the picture, not where it is (crop, spots, masks). */
-const LOOK = ALL_GROUPS.filter((g) => !['crop', 'geometry', 'retouch', 'layers', 'masks', 'process', 'optics'].includes(g));
+const LOOK = ALL_GROUPS.filter((g) => !['geometry', 'retouch', 'layers', 'process'].includes(g));
 /** @typedef {{ name: string, st: { values: Record<string, number>, wb: string, profile: string, curve: any, cube: string } }} Clip the photo it came from, and the edit (as today's names) */
 
 /** The copied edit, if there is one. @returns {Clip | null} */
@@ -37,7 +37,7 @@ export async function pasteOn(ids, step) {
   const clip = board.held();
   if (!clip) return { done: 0, bad: ids.length };
   const r = await board.sync(ids, clip, { step });
-  await store.updateMany(ids.filter((id) => !r.bad.includes(id) && id !== photo.current()?.id).map((id) => ({ id, edited: true }))).catch(() => {});
+  await store.updateMany(ids.filter((id) => !r.bad.includes(id) && id !== photo.current()?.id).map((id) => /** @type {[string, any]} */ ([id, { edited: true }]))).catch(() => {});
   return { done: r.done + r.same, bad: r.bad.length };
 }
 

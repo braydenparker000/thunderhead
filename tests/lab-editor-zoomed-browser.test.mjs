@@ -58,7 +58,7 @@ test('at 100 % an edit shows the copy at once, and the full-size view comes back
   const before = await fitted();
   // an edit at 100 %: the copy shows it at once, the full-size view of the photo as it was hidden
   const hidden = await page.evaluate(async () => {
-    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/adjust.js'), L = /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]);
+    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/session.js'), L = /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]);
     a.setValues({ Exposure: 1.5 }, 'Exposure', 'Exposure', '+1.5'); await Promise.resolve(); await Promise.resolve();
     const at = L.style.display !== 'block';   // as the edit's frame begins (it may be made again once the edit rests, on a slow machine before the frame is read)
     while (p.busy()) await new Promise((r) => setTimeout(r, 5));
