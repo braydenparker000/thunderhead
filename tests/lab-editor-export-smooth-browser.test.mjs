@@ -1,8 +1,8 @@
 // An export in the new editor at /lab/editor/ keeps the page free (frontend/lab/engine/export.js, export-thread.js,
 // export-worker.js): the page does the GPU's part and reads each band back; reducing, sharpening and writing the
 // files happen on the export's own thread. The files are the same to the byte as when all of it is done on the
-// page (the way kept for a phone where the thread cannot start). And an export can be given up: Cancel on the
-// Export board leaves no file, no mark of an unfinished export, and the board ready to save again.
+// page (the way kept for a phone where the thread cannot start). (Cancel on the Export screen:
+// tests/lab-export-screen-browser.test.mjs.)
 // The photos are JPEGs drawn by the test, on a software GPU; the files are the browser's real downloads.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,32 +177,3 @@ test('a cancelled export by the network leaves the network on', { ...opts, skip:
   assert.deepEqual(errors, []);
   await context.close();
 });
-
-test('Cancel gives an export up: no file, no mark, and the board saves again', opts, async () => {
-  const { context, page, errors, saved } = await opened(2400, 1600);
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Export' })));
-  await page.getByRole('button', { name: 'SAVE BOTH' }).click();
-  // under way: a band or more done, the mark of an unfinished export kept
-  await page.waitForFunction(() => /SAVING · [1-9]/.test(document.querySelector('#stage header')?.textContent ?? ''), null, { timeout: 120_000, polling: 50 });
-  assert.notEqual(await page.evaluate(() => localStorage.getItem('th.editor.export')), null);
-  const stop = page.getByRole('button', { name: 'Cancel the export' });
-  // 44 px of room for a finger: the key answers 5 px above and below its 32 px
-  const room = await stop.evaluate((b) => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2; return [r.height, r.width >= 44, [r.top - 5, r.bottom + 5].map((y) => b.contains(document.elementFromPoint(x, y)))]; });
-  assert.deepEqual(room, [32, true, [true, true]]);
-  await stop.click();
-  await page.getByText('Export cancelled').waitFor({ timeout: 60_000 });
-  const after = await page.evaluate(() => ({ mark: localStorage.getItem('th.editor.export'), net: localStorage.getItem('th.editor.net'), head: document.querySelector('#stage header').textContent }));
-  assert.deepEqual([after.mark, after.net], [null, null], 'no mark of an unfinished export, and the network not blamed');
-  assert.match(after.head, /SAVE BOTH/);
-  assert.doesNotMatch(after.head, /CANCEL/);
-  // ready again: the next export makes both files, and they are the only downloads there are
-  await page.getByRole('button', { name: 'SAVE BOTH' }).click();
-  await page.getByText(/Saved to Downloads/).waitFor({ timeout: 240_000 });
-  await until(() => saved.length >= 2, { message: 'the two downloads reached the test' });
-  await new Promise((r) => setTimeout(r, 1000));   // anything late from the cancelled export would show by now
-  assert.deepEqual(saved.map((d) => d.suggestedFilename()).sort(), ['IMG_0007.jpg', 'IMG_0007_small.jpg']);
-  assert.equal(await page.evaluate(() => localStorage.getItem('th.editor.export')), null);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-

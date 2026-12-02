@@ -2,8 +2,7 @@
 // editing copy at once, the full-size view laid over it hidden (a layer only shows for the edit it was made for), and
 // the full-size view comes back once edits rest, the badge naming it under its beating dot meanwhile; zoomed out it is
 // the same picture. What is checked is the fitted photo's own canvas (the page runs with ?readback, so its pixels can be
-// read) and the zoom's layers. And the full detail waits for the dial to come to rest, not for the finger to lift while it
-// runs on (2026-11-17). The photo is a JPEG drawn by the test, on a software GPU.
+// read) and the zoom's layers. (The old dial's run-on case went with it, 2026-12-02.) The photo is a JPEG drawn by the test, on a software GPU.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -75,32 +74,6 @@ test('at 100 % an edit shows the copy at once, and the full-size view comes back
   await until(() => page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).info().rest), { timeout: 120_000, message: 'the zoom rests' });   // (whatever it would make, made)
   assert.ok(Math.abs((await fitted()) - edited) < 0.5, 'zoomed out, the fitted photo is the edit');
   assert.equal(await page.evaluate(async () => !!(await import('/lab/editor/app/session.js')).canvas.parentElement?.querySelector('canvas.zl[style*="display: block"]')), false, 'and no full-size layer lies over it');
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
-test('at 100 % the full detail waits for the dial to come to rest, not for the finger to lift while it runs on', opts, async () => {
-  const { context, page, errors } = await opened(), live = () => liveOf(page);
-  await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle());
-  await until(async () => (await live()) && (await page.evaluate(async () => { const z = await import('/lab/editor/app/zoom.js'), p = await import('/lab/editor/app/session.js'); return z.info().pct >= 100 && z.info().rest && !p.busy(); })), { timeout: 120_000, message: 'at 100 % with its full-size view' });
-  // on the page's clock: each step the dial moves (its value as it shows it), and each time the full detail begins to be made
-  await page.evaluate(async () => {
-    const w = await import('/lab/engine/work.js'), log = (window.__log = []), dial = /** @type {Element} */ (document.querySelector('#stage [role=slider]')); let on = false;
-    new MutationObserver(() => log.push(['dial', performance.now()])).observe(dial, { attributes: true, attributeFilter: ['aria-valuenow'] });
-    w.onMaking(() => { const now = w.allMaking().includes('Loading full detail'); if (now && !on) log.push(['detail', performance.now()]); on = now; });
-  });
-  // the dial flicked: a quick swipe let go while moving, so it runs on, slowing (its events timed: 2.5 px a millisecond on any machine)
-  const box = await page.locator('#stage [role=slider]').first().boundingBox(), y = box.y + box.height / 2, cdp = await context.newCDPSession(page);
-  const t1 = Date.now() / 1000, at = (/** @type {number} */ i) => t1 + (i * 8) / 1000;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 120, y }], timestamp: at(0) });
-  for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 120 + 20 * i, y }], timestamp: at(i) });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: at(7) });
-  const lifted = await page.evaluate(() => performance.now());
-  await until(async () => (await live()) && (await page.evaluate(async () => { const z = await import('/lab/editor/app/zoom.js'), p = await import('/lab/editor/app/session.js'); return z.info().rest && !p.busy(); })), { timeout: 120_000, message: 'the full detail back once the dial rested' });
-  const log = /** @type {[string, number][]} */ (await page.evaluate(() => window.__log)), moves = log.filter((e) => e[0] === 'dial').map((e) => e[1]), began = log.filter((e) => e[0] === 'detail').map((e) => e[1]);
-  const last = Math.max(...moves);
-  assert.ok(moves.some((t) => t > lifted + 30), 'the dial ran on after the finger lifted');
-  assert.ok(began.length > 0 && began.every((t) => t >= last + 100), `the full detail began only once the dial had rested (${began.map((t) => Math.round(t - last))} ms after its last turn)`);
   assert.deepEqual(errors, []);
   await context.close();
 });
