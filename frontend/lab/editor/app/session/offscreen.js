@@ -58,7 +58,7 @@ export async function render(edit, o = {}) {
 /** The fitted photo's pixels as it is now (for clipping overlay); null if the photo closes first. */
 export async function pixels() {
   const me = cur; let im = /** @type {ImageData | null} */ (null);
-  if (graphNow()) { const f = await fittedOf(G, shownEdit()); return cur === me ? f : null; }
+  if (graphNow()) { const f = await fittedOf(graphNow(), shownEdit()); return cur === me ? f : null; }
   await alone(async () => { if (cur === me && eng && me) { await unseen(null); im = await eng.snapshot(); } });
   return im;
 }

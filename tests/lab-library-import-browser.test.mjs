@@ -156,7 +156,7 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   await context.close();
 });
 
-test('another tab holding the old database: said plainly, and the Library comes once it is closed', opts, async () => {
+test('another tab of the release before holding `th-editor` v1: the Library opens anyway, and the database stays at version 1', opts, async () => {
   const context = await browser.newContext({ viewport: PHONES.a15, hasTouch: true, serviceWorkers: 'block' });
   const old = await context.newPage();
   await old.goto(`${base}${EDITOR_URL}assets/INTER-LICENSE.txt`);
@@ -164,12 +164,11 @@ test('another tab holding the old database: said plainly, and the Library comes 
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}${EDITOR_URL}?shell=1&library=2`, { waitUntil: 'load' });
-  await page.waitForSelector('.lib-blocked:not([hidden])');
-  assert.match(await page.textContent('.lib-blocked'), /Photos is open in another tab: close it/);
-  await old.close();
-  await page.getByRole('button', { name: 'Try again' }).click();
   await settled(page);
   assert.match(await page.textContent('.lib-empty'), /No photos yet/);
+  // the old release opens it again as it always did: no VersionError
+  const again = await old.evaluate(() => new Promise((res) => { const r = indexedDB.open('th-editor', 1); r.onsuccess = () => { const v = r.result.version; r.result.close(); res(v); }; r.onerror = () => res(r.error?.name); }));
+  assert.equal(again, 1);
   assert.deepEqual(errors, []);
   await context.close();
 });
