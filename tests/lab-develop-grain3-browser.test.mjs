@@ -1,7 +1,7 @@
-// Process 3's grain (docs/design/EDITOR-ARCHITECTURE.md §9.2; grade.js `grain3`) on the known photo (engine/known.js):
+// The grain (docs/design/EDITOR-ARCHITECTURE.md §9.2; grade.js `grain`, process 3's, the one there is) on the known photo (engine/known.js):
 // 1. resolution-referred: the fitted frame (a pixel spans one editing-copy pixel) shows the grain of the full-size export
-//    seen from that far, i.e. the full-size grain averaged over 3 × 3 pixels has the fitted frame's spread (process 2's
-//    did not: its cells were the same size in every frame's own pixels, so a fitted frame showed it three times coarser);
+//    seen from that far, i.e. the full-size grain averaged over 3 × 3 pixels has the fitted frame's spread (process 2's,
+//    retired 2026-12-02, did not: its cells were the same size in every frame's own pixels);
 // 2. it is a change of density: one factor on all three channels of linear light, so a pixel's colour holds;
 // 3. strongest in the midtones: its spread in density there is several times that near black and near white;
 // 4. Size makes its cells larger (neighbouring pixels more alike); Roughness changes it.
@@ -44,8 +44,8 @@ test('process 3 grain looks the same fitted and at full size, keeps colour, live
     const spread = (/** @type {number[]} */ v) => { const m = v.reduce((t, x) => t + x, 0) / v.length; return Math.sqrt(v.reduce((t, x) => t + (x - m) ** 2, 0) / v.length); };
     const mids = (/** @type {{ d: Float32Array, y: Float32Array }} */ g, lo = 0.35, hi = 0.65) => Array.from(g.d).filter((x, i) => g.y[i] >= lo && g.y[i] <= hi && Number.isFinite(x));
     const out = /** @type {Record<string, any>} */ ({});
-    for (const v of [3, 2]) {
-      const off = set({ 'process.v': v }), on = set({ 'process.v': v, 'effects.grain.amount': 80 });
+    for (const v of [3]) {
+      const off = set({}), on = set({ 'effects.grain.amount': 80 });
       const fit = density(await fitted(off), await fitted(on));
       const A = await region(off), B = await region(on), g = density(A.px, B.px);
       // the full-size grain seen from the fitted frame's distance: its linear light averaged over 3 × 3 pixels
@@ -61,9 +61,9 @@ test('process 3 grain looks the same fitted and at full size, keeps colour, live
         let hue = 0; for (let i = 0; i < A.w * A.h; i++) { const f = [0, 1, 2].map((c) => B.px[i * 3 + c] / A.px[i * 3 + c]); if ([0, 1, 2].some((c) => A.px[i * 3 + c] < 0.02 || B.px[i * 3 + c] > 0.98)) continue; hue = Math.max(hue, Math.abs(f[0] - f[1]), Math.abs(f[2] - f[1])); }
         out.hue = hue;
         // Size: neighbouring pixels' grain alike (correlation at one pixel), small and large
-        const corr = async (/** @type {number} */ size) => { const G = density(A.px, (await region(set({ 'process.v': 3, 'effects.grain.amount': 80, 'effects.grain.size': size }))).px); let sxy = 0, sxx = 0; for (let y = 0; y < A.h; y++) for (let x = 0; x + 1 < A.w; x++) { const p = G.d[y * A.w + x], q = G.d[y * A.w + x + 1]; if (Number.isFinite(p) && Number.isFinite(q)) { sxy += p * q; sxx += p * p; } } return sxy / sxx; };
+        const corr = async (/** @type {number} */ size) => { const G = density(A.px, (await region(set({ 'effects.grain.amount': 80, 'effects.grain.size': size }))).px); let sxy = 0, sxx = 0; for (let y = 0; y < A.h; y++) for (let x = 0; x + 1 < A.w; x++) { const p = G.d[y * A.w + x], q = G.d[y * A.w + x + 1]; if (Number.isFinite(p) && Number.isFinite(q)) { sxy += p * q; sxx += p * p; } } return sxy / sxx; };
         out.size = [await corr(5), await corr(90)];
-        const R = density(A.px, (await region(set({ 'process.v': 3, 'effects.grain.amount': 80, 'effects.grain.roughness': 100 }))).px);
+        const R = density(A.px, (await region(set({ 'effects.grain.amount': 80, 'effects.grain.roughness': 100 }))).px);
         let moved = 0; for (let i = 0; i < R.d.length; i++) if (Number.isFinite(R.d[i]) && Number.isFinite(g.d[i])) moved = Math.max(moved, Math.abs(R.d[i] - g.d[i]));
         out.rough = moved;
       }
@@ -72,10 +72,9 @@ test('process 3 grain looks the same fitted and at full size, keeps colour, live
     return out;
   });
   console.log(JSON.stringify(r));
-  const ratio = r.p3.fitted / r.p3.full3, was = r.p2.fitted / r.p2.full3;
+  const ratio = r.p3.fitted / r.p3.full3;
   assert.ok(r.p3.n[0] > 500 && r.p3.n[1] > 300, `enough midtone pixels measured (${r.p3.n})`);
-  assert.ok(ratio > 0.7 && ratio < 1.45, `the fitted frame's grain is the full-size grain seen from its distance (spread ${r.p3.fitted} against ${r.p3.full3}: ${ratio.toFixed(2)}; process 2 ${was.toFixed(2)})`);
-  assert.ok(Math.abs(ratio - 1) < Math.abs(was - 1), `nearer than process 2's (${ratio.toFixed(2)} against ${was.toFixed(2)})`);
+  assert.ok(ratio > 0.7 && ratio < 1.45, `the fitted frame's grain is the full-size grain seen from its distance (spread ${r.p3.fitted} against ${r.p3.full3}: ${ratio.toFixed(2)})`);
   assert.ok(r.hue < 0.01, `one factor on all three channels: colour holds (${r.hue})`);
   // (near black one 8-bit code is itself a large step of density, so the dark measure holds the frame's rounding as well)
   assert.ok(r.mid > 2.2 * r.dark && r.mid > 3 * r.bright, `strongest in the midtones (${r.mid} against ${r.dark} dark, ${r.bright} bright)`);
