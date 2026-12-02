@@ -7,8 +7,7 @@
 // precached. A network is several files (`assets`: a graph and its external weights); `bytes` and `sha256` are its
 // first file's. Every network here needs the runtime (RUNTIME), 28.9 MB more, downloaded with the first.
 //
-// What each is for, and what running it holds at most (`gpuBytes`, measured in headless Chromium's GPU process on a
-// 1024 picture; a phone's own driver can differ): a network is offered only where `deviceMemory` says it fits
+// What each is for, and what running it holds at most (`gpuBytes`, measured as below): a network is offered only where `deviceMemory` says it fits
 // (`minMemory`, GB; Chrome says 8 at most, so 8 means "8 GB or more").
 
 /** @typedef {{ file: string, bytes: number, sha256: string, url: string }} Asset
@@ -34,14 +33,14 @@ export const RUNTIME_TARBALL = { url: 'https://registry.npmjs.org/onnxruntime-we
  * Segmentation"), general weights, Swin-L backbone, 1024 × 1024, half floats (onnx-community's export). */
 export const BIREFNET = net({
   id: 'birefnet', size: 1024, licence: 'MIT', notice: '/lab/engine/licenses/birefnet.txt', what: 'BiRefNet (general), subject at 1024 px', short: 'BiRefNet',
-  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 0, minMemory: 8,
+  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 6_800_000_000, minMemory: 8,
   assets: [A('birefnet-fp16.onnx', 489_666_272, '3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09', `${HF}/onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx`)],
 });
 /** Tap to select: SAM 2.1 (Meta, 2024), Hiera-Small, half floats (onnx-community's export): the image encoder once a
  * photo (its answer kept beside the photo), the prompt decoder for each tap, point and box. */
 export const SAM = net({
   id: 'sam2.1-small', size: 1024, licence: 'Apache-2.0', notice: '/lab/engine/licenses/sam2.txt', what: 'SAM 2.1 (Hiera-Small), tap to select', short: 'SAM 2.1',
-  enables: 'Object: tap anything to select it, tap again to add or take away', gpuBytes: 0, minMemory: 4,
+  enables: 'Object: tap anything to select it, tap again to add or take away', gpuBytes: 1_600_000_000, minMemory: 6,
   assets: [
     A('sam21s/vision_encoder_fp16.onnx', 422_501, 'f236074c31a7ba9d1e00362e8c29cb95bf9dcdd61e208048493902878d9dc4db', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder_fp16.onnx`),
     A('sam21s/vision_encoder_fp16.onnx_data', 81_182_784, '557e013522bace72a6b8441f66747f1c4b2a237d1e3c86f84dba86b6d814ec1f', `${HF}/onnx-community/sam2.1-hiera-small-ONNX/resolve/a7df49d8de14b9d2e4504d1687b0d568f905fd8d/onnx/vision_encoder_fp16.onnx_data`),
@@ -52,19 +51,23 @@ export const SAM = net({
 /** Face parts: SegFormer-B5 fine-tuned on CelebAMask-HQ (jonathandinu/face-parsing), 512 × 512 face crops, 19 classes. */
 export const FACE = net({
   id: 'face-parsing', size: 512, licence: 'NVIDIA Source Code Licence (non-commercial) + CelebAMask-HQ (non-commercial research)', notice: '/lab/engine/licenses/face-parsing.txt',
-  what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera), lips, teeth, face skin, per person', gpuBytes: 0, minMemory: 6,
+  what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera), lips, teeth, face skin, per person', gpuBytes: 980_000_000, minMemory: 6,
   assets: [A('face-parsing.onnx', 340_316_611, '6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3', `${HF}/jonathandinu/face-parsing/resolve/a99b26503a09c8cc0de4aad7057d39ac9224979e/onnx/model.onnx`)],
 });
 /** Finding people, however small (their boxes, so each is parsed at its own size): RF-DETR base (Roboflow, 2025), COCO. */
 export const DETECT = net({
   id: 'rfdetr-base', size: 560, licence: 'Apache-2.0', notice: '/lab/engine/licenses/rfdetr.txt', what: 'RF-DETR (base), finds people', short: 'RF-DETR',
-  enables: 'People and their parts for small and distant figures (each found, then parsed alone)', gpuBytes: 0, minMemory: 4,
+  enables: 'People and their parts for small and distant figures (each found, then parsed alone)', gpuBytes: 360_000_000, minMemory: 4,
   assets: [A('rfdetr-fp16.onnx', 55_235_811, '960b58271b5c3d2040d99885ebc78c7a07b0f4cd64dd5d169624caae9372476c', `${HF}/onnx-community/rfdetr_base-ONNX/resolve/7b18fa82ba7b1d6bc9446518cf2cc1d991097a3f/onnx/model_fp16.onnx`)],
 });
 /** Remove: LaMa (Suvorov et al. 2022, big-lama), 512 × 512, Carve's ONNX export (its Fourier convolutions as matrix products). */
 export const LAMA = net({
   id: 'lama', size: 512, licence: 'Apache-2.0', notice: '/lab/engine/licenses/lama.txt', what: 'LaMa (big-lama), fills what is removed', short: 'LaMa',
-  enables: 'Remove: content-aware fill of a brushed or lassoed region', gpuBytes: 0, minMemory: 4,
+  enables: 'Remove: content-aware fill of a brushed or lassoed region', gpuBytes: 980_000_000, minMemory: 4,
   assets: [A('lama.onnx', 208_044_816, '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6', `${HF}/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx`)],
 });
+// gpuBytes: the peak memory of one run, measured (2026-12-02) with ONNX Runtime 1.29 on the CPU, arena off: BiRefNet
+// as the lite float32 export at 1024 (6.7 GB: the general one is larger still, so 8 GB phones only, and even those may
+// fail it), SAM 2.1's encoder 1.6 GB, the face parser 975 MB, LaMa 981 MB, RF-DETR 362 MB. A WebGPU run keeps half
+// weights and frees as it goes, so these are upper bounds; minMemory is set from them for Chrome's deviceMemory.
 export const BEST = [BIREFNET, SAM, FACE, DETECT, LAMA];
