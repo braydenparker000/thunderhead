@@ -100,10 +100,14 @@ test('the halo: the reach detail reads is the least that is bit-exact at the str
     // the classic steps over the core and `m` each way, against over core + 240: m = reach must be exact, m = reach − 12 not
     const big = { x: core.x - 240, y: core.y - 240, w: core.w + 480, h: core.h + 480 }, truth = k.cut(await k.classic(big, edit, 'classic2', ctx), big, core);
     const at = async (m) => { const R = { x: core.x - m, y: core.y - m, w: core.w + 2 * m, h: core.h + 2 * m }; return k.diff(truth, k.cut(await k.classic(R, edit, 'classic2', ctx), R, core)); };
-    return { reach, halo: d.DETAIL_HALO, atReach: await at(reach), less: await at(reach - 12) };
+    const scan = {}; for (const m of [24, 36, 48, 60, 72, 84, 96]) scan[m] = (await at(m)).differ;   // pixels of the core that differ with only m round it
+    const plain = { ...edit, detail: { ...edit.detail, noise: { luma: 0, color: 0 } } }, sharpOnly = {};   // sharpening alone (Starfish's case)
+    const t2 = k.cut(await k.classic(big, plain, 'classic2', ctx), big, core);
+    for (const m of [24, 36, 48, 54]) { const R = { x: core.x - m, y: core.y - m, w: core.w + 2 * m, h: core.h + 2 * m }; sharpOnly[m] = k.diff(t2, k.cut(await k.classic(R, plain, 'classic2', ctx), R, core)).differ; }
+    return { reach, halo: d.DETAIL_HALO, atReach: await at(reach), scan, sharpOnly, sharpReach: d.sharpenReach(3) };
   }, MAX);
   console.log(JSON.stringify(r));
-  assert.equal(r.atReach.differ, 0, JSON.stringify(r));
+  assert.equal(r.atReach.differ, 0, JSON.stringify(r)); assert.equal(r.sharpOnly[r.sharpReach], 0, JSON.stringify(r));
 });
 
 test('equal to the classic steps (full.js) at the middle, an edge and a corner, classic2 and classic1', opts, async () => {

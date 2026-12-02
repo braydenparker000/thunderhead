@@ -46,7 +46,9 @@ test('transform and toPicture are exact under zoom; stops; the badge climbs to F
     // record the detail canvas showing, and the stage when it does: it must never show before its stage is full
     await call(page, async (V) => {
       const d = await import(V + 'deps.js'); window.SEEN = [];
-      const watch = () => { for (const c of document.querySelectorAll('.vw .zl')) if (c.style.display === 'block' && d.stage().stage === 'preview' && d.stage().progress < 1) window.SEEN.push('partial'); };
+      // a detail canvas shown is a whole stage: the zoom says so in the same breath (its frame first, then the stage), never
+      // a canvas left showing while its stage is still being made
+      const watch = () => { for (const c of document.querySelectorAll('.vw .zl')) if (c.style.display === 'block') setTimeout(() => { if (c.style.display === 'block' && d.stage().stage === 'preview') window.SEEN.push('partial'); }, 120); };
       new MutationObserver(watch).observe(document.querySelector('.vw'), { subtree: true, attributes: true, attributeFilter: ['style'] });
       window.STAGES = []; d.stageEvents.addEventListener('stage', () => { const s = d.stage(); window.STAGES.push(`${s.stage}:${s.progress < 1 ? 'making' : 'done'}`); });
     }, V);
@@ -206,7 +208,7 @@ test('survey of 4 and of 8: synced zoom, a star by key, one taken out; the graph
       const c = document.querySelector('.vw-graph-canvas');
       return { kind: d.drawer().kind, shown: !!c && !c.hidden, w: c?.width || 0, stage: d.stage() };
     }, V);
-    assert.equal(g.kind, 'graph'); assert.ok(g.shown && g.w > 0, JSON.stringify(g)); assert.ok(['preview', 'full'].includes(g.stage.stage), JSON.stringify(g.stage));
+    assert.equal(g.kind, 'graph'); assert.ok(g.shown && g.w > 0, JSON.stringify(g)); assert.ok(['preview', 'full', 'starfish'].includes(g.stage.stage), JSON.stringify(g.stage));   // (the synthetic chain climbs to its best)
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

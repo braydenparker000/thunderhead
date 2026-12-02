@@ -19,7 +19,7 @@ html[data-viewer] .ed-mode{display:none}
 /* glass over the photo: one recipe (flat, no blur while a finger works) */
 .vw-badge,.vw-view-key,.vw-chip,.vw-map,.vw-cmp-bar,.vw-menu,.vw-scope,.vw-probe,.vw-explain,.vw-pane-tag{background:rgba(12,13,15,0.82);border:1px solid rgba(255,255,255,0.12);box-shadow:0 6px 18px rgba(0,0,0,0.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:none}
-.vw button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:where(.vw) button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .vw button:focus-visible,.vw-survey button:focus-visible{outline:var(--ed-focus);outline-offset:2px}
 
 /* the badge: stage then zoom readout, top right */
