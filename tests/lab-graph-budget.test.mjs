@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, createBudget, NoRoom, LEAST, TABLE } from '../frontend/lab/engine/graph/budget.js';
-import { pool, Pins } from '../frontend/lab/engine/graph/cache.js';
+import { pool, residents, Pins } from '../frontend/lab/engine/graph/cache.js';
 import { cpuBackend } from '../frontend/lab/engine/graph/cpu.js';
 import { memory } from '../frontend/lab/engine/gpu-memory.js';
 
@@ -13,8 +13,9 @@ const MB = 1 << 20;
 
 test('the parts: the 4 GB row at 480 MB, the 8 GB row from 720 MB; Starfish fits beside the pools on both', () => {
   const s = plan(480 * MB), l = plan(720 * MB);
-  assert.deepEqual([s.resident, s.n1, s.n2, s.picture + s.scratch].map((b) => b / MB), [177, 40, 30, 20]);
-  assert.deepEqual([l.resident, l.n1, l.n2, l.picture + l.scratch].map((b) => b / MB), [177, 120, 100, 60]);
+  assert.deepEqual([s.resident, s.n1, s.n2, s.picture, s.scratch].map((b) => b / MB), [177, 40, 26, 12, 12], 'scratch 12 MB, 4 of them from N2 (the owner\'s ruling, 2026-12-02)');
+  assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [177, 120, 100, 40, 20]);
+  assert.ok(s.scratch - LEAST.scratch >= 4 * MB, 'room above a Starfish block\'s 7.4 MB output'); assert.equal(Math.floor(s.n2 / 460_800), 59, 'N2: 59 tiles of 460 KB');
   for (const p of [s, l]) assert.ok(p.resident + p.starfish + p.n1 + p.n2 + p.picture + p.scratch <= p.limit, 'resident + Starfish + pools within the limit');
   assert.equal(s.starfish, 210 * MB);
   assert.equal(Math.floor(s.n1 / 460_800), 91, '§1.6 says 87 tiles of 460 KB (decimal); 91 by MB');
@@ -26,7 +27,7 @@ test('below the 4 GB row the pools shrink together, never under one job\'s worki
   assert.equal(plan(300 * MB).n1, 40 * MB, 'room for the pools beside the resident: as the row');
   const p = plan(220 * MB);
   assert.ok(p.n1 < 40 * MB && p.n1 >= LEAST.n1); assert.ok(p.resident + p.n1 + p.n2 + p.picture + p.scratch <= 220 * MB);
-  assert.ok(p.n1 < 40 * MB && p.n2 < 30 * MB && p.picture < 12 * MB, 'together');
+  assert.ok(p.n1 < 40 * MB && p.n2 < 26 * MB && p.picture < 12 * MB && p.scratch < 12 * MB, 'together');
   const tiny = plan(24 * MB);
   for (const k of ['n1', 'n2', 'picture', 'scratch']) assert.equal(tiny[k], LEAST[k]);
   assert.ok(tiny.resident <= 24 * MB - LEAST.n1 - LEAST.n2 - LEAST.picture - LEAST.scratch);
@@ -68,4 +69,14 @@ test('a lower limit (an OOM heard) shrinks what is held to the new caps; lower()
   const held = b.stats.total; b.lower();
   assert.ok(b.limit <= Math.max(held * 0.85, LEAST.n1 + LEAST.n2 + LEAST.picture + LEAST.scratch) + 1);
   assert.ok(b.stats.total <= b.limit);
+});
+
+test('a whole\'s own textures (the brush layers, the analysis maps: `job.keep`\'s bytes) are on the ledger and go with it', () => {
+  const be = cpuBackend(), b = createBudget({ limit: 480 * MB, caps: { resident: 40 * MB } }), res = residents(be, b), pins = new Pins();
+  const e = res.make('masks#1', 'masks', { x: 0, y: 0, w: 1, h: 1 }, 1, pins);
+  res.extra(e, 22 * MB); res.ready(e);
+  assert.ok(b.usedBy('resident') >= 22 * MB && b.stats.peaks.resident >= 22 * MB, 'counted');
+  assert.throws(() => res.extra(e, 30 * MB), NoRoom, 'over the part: refused while pinned');
+  pins.release(); res.drop('masks');
+  assert.equal(b.usedBy('resident'), 0, 'given back with the whole');
 });

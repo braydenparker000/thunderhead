@@ -34,10 +34,10 @@ const LEGACY = {
   'p-jpg': record(state({ Exposure: -0.2 }, {}, 'jpeg'), { steps: [{ name: 'Imported', val: 'JPEG', st: state({}, {}, 'jpeg') }, { name: 'Exposure', val: '−0.20', st: state({ Exposure: -0.2 }, {}, 'jpeg') }] }),
 };
 const PHOTOS = [{ id: 'p-raf', name: 'DSCF0412.RAF', size: 1, taken: 1, added: 1, film: '', rating: 0, flag: 'none', hash: 'h-raf' }, { id: 'p-jpg', name: 'IMG_0007.jpg', size: 1, taken: 2, added: 2, film: '', rating: 0, flag: 'none', kind: 'jpeg', hash: 'h-jpg' }];
-/** A fresh database of `name` at version 1 as store.js made it, with these photos and legacy edits; the doc modules
- * pointed at it. */
+/** A fresh database of `name` at version 1 as store.js made it, with these photos and legacy edits, and no documents'
+ * database (`${name}-doc`) yet; the doc modules pointed at them. */
 const fresh = (name, photos = PHOTOS, edits = LEGACY) => page.evaluate(async ([APP, name, photos, edits]) => {
-  await new Promise((res, rej) => { const r = indexedDB.deleteDatabase(name); r.onsuccess = res; r.onerror = rej; });
+  for (const n of [name, `${name}-doc`]) await new Promise((res, rej) => { const r = indexedDB.deleteDatabase(n); r.onsuccess = res; r.onerror = rej; });
   await new Promise((res, rej) => {
     const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => { r.result.createObjectStore('photos', { keyPath: 'id' }); r.result.createObjectStore('edits'); };
@@ -131,7 +131,7 @@ test('open.js through the store: changes written on flush and read back; styles 
     const file = await b.saveAll({ now: 1_764_500_000_000 });
     await o.close();
     // another phone: the same two photos (matched by hash), nothing else
-    await new Promise((res) => { const r = indexedDB.deleteDatabase('th-doc-6'); r.onsuccess = res; });
+    for (const n of ['th-doc-6', 'th-doc-6-doc']) await new Promise((res) => { const r = indexedDB.deleteDatabase(n); r.onsuccess = res; });
     s.use({ name: 'th-doc-6' });
     await s.tx(['photos'], 'readwrite', (t) => { t.objectStore('photos').put({ id: 'q-1', name: 'DSCF0412.RAF', hash: 'h-raf' }); return () => undefined; });
     const dry = await b.restore(file, () => 'phone', { dryRun: true });
@@ -148,4 +148,52 @@ test('open.js through the store: changes written on flush and read back; styles 
   assert.deepEqual(got.rep.added, ['DSCF0412.RAF']);
   assert.deepEqual(got.there, [['Main', 25], ['Mono', 0], ['Warm', 25]]); assert.equal(got.hist, 1);
   assert.deepEqual(got.set, ['left', 1]);
+});
+
+/** A stored document as it is now, by key, from the test's documents' database. */
+const raw = (store, key) => page.evaluate(async ([APP, store, key]) => (await import(`${APP}doc/store.js`)).tx([store], 'readonly', (t) => { const q = t.objectStore(store).get(key); return () => q.result; }), [APP, store, key]);
+
+test('a stored document that cannot be read is copied to `unreadable` before anything is written over it (open and sync alike)', opts, async () => {
+  await fresh('th-doc-7');
+  const broken = { photo: 'p-raf', schema: 1, current: 'v1', variants: [{ id: 'v1' }], modified: 5 };   // no edit: past repair
+  const got = await page.evaluate(async ([APP, broken]) => {
+    const s = await import(`${APP}doc/store.js`), cb = await import(`${APP}doc/clipboard.js`), { emptyEdit } = await import(`${APP}doc/schema.js`), { setAt } = await import(`${APP}doc/paths.js`);
+    await s.saveDoc(broken);
+    const a = await s.loadDocAndKind('p-raf');
+    const aside = await s.unreadable('p-raf');
+    await s.loadDocAndKind('p-raf');
+    await s.saveDoc({ ...broken, photo: 'p-jpg' });
+    const clip = cb.clipOf(setAt(emptyEdit(), 'color.chrome', 60), { photo: 'p-src', name: 'DSCF0001.RAF' }, ['color']);
+    const r = await cb.sync(['p-jpg'], clip, {});
+    return { migrated: a.migrated, readOnly: a.readOnly, errors: a.errors, aside, asideJ: await s.unreadable('p-jpg'), r, again: (await s.unreadable('p-raf')).length };
+  }, [APP, broken]);
+  assert.equal(got.migrated, true); assert.equal(got.readOnly, false);
+  assert.ok(got.errors.some((e) => /copied to unreadable/.test(e)));
+  assert.equal(got.aside.length, 1); assert.deepEqual(got.aside[0].doc, broken, 'the unreadable document, exactly as it was');
+  assert.equal(got.again, 1, 'opened again: not copied twice');
+  assert.deepEqual(got.r.done, 1); assert.equal(got.asideJ.length, 1); assert.deepEqual(got.asideJ[0].doc, { ...broken, photo: 'p-jpg' });
+});
+
+test('a document made by a newer version is never written over: opened read-only (said), sync refuses it, the background migration leaves it', opts, async () => {
+  await fresh('th-doc-8');
+  const future = { photo: 'p-raf', schema: 99, current: 'v1', variants: [{ id: 'v1', edit: { future: true } }], modified: 7 };
+  const got = await page.evaluate(async ([APP, future]) => {
+    const s = await import(`${APP}doc/store.js`), o = await import(`${APP}doc/open.js`), cb = await import(`${APP}doc/clipboard.js`), { emptyEdit } = await import(`${APP}doc/schema.js`), { setAt } = await import(`${APP}doc/paths.js`);
+    await s.saveDoc(future);
+    const l = await s.loadDocAndKind('p-raf');
+    const opened = await o.open('p-raf');
+    o.set('presence.clarity', 25); await o.flush();
+    const ro = o.readOnly(), note = o.READ_ONLY_NOTE; await o.close();
+    const clip = cb.clipOf(setAt(emptyEdit(), 'color.chrome', 60), { photo: 'p-src', name: 'DSCF0001.RAF' }, ['color']);
+    const r = await cb.sync(['p-raf'], clip, {});
+    await s.migrateAll();
+    return { readOnly: l.readOnly, migrated: l.migrated, exposure: l.doc.variants[0].edit.light.exposure, opened, ro, note, r, hist: await s.loadHistory('p-raf', 'v1'), aside: (await s.unreadable('p-raf')).length };
+  }, [APP, future]);
+  assert.equal(got.readOnly, true); assert.equal(got.migrated, false);
+  assert.equal(got.exposure, 0.35, 'shown with its legacy edit');
+  assert.deepEqual(got.opened, { fresh: false, readOnly: true }); assert.equal(got.ro, true);
+  assert.equal(got.note, 'This photo was edited by a newer version; changes here are not saved.');
+  assert.equal(got.r.done, 0); assert.deepEqual(got.r.bad, ['p-raf']); assert.match(got.r.why['p-raf'], /newer version/);
+  assert.deepEqual(await raw('docs', 'p-raf'), future, 'the newer document exactly as it was');
+  assert.equal(got.hist, null, 'no history written'); assert.equal(got.aside, 0);
 });
