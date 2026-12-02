@@ -91,3 +91,21 @@ test('seamCheck passes for every develop node at maximum settings, at L1 and at 
   console.log(JSON.stringify(r));
   for (const [k, v] of Object.entries(r)) assert.ok(v.ok, `${k}: ${JSON.stringify(v)}`);
 });
+
+test('a layer\'s Noise (finish.js, at 100 %): smooths inside its mask, leaves the rest, seamless, view = export', opts, async () => {
+  const r = await inPage(async ({ W, V, E }) => {
+    const base = E.rest, mask = { items: [{ id: 'I1', kind: 'radial', op: 'add', invert: false, amount: 100, feather: 0, a: [0.25, 0.5, 0.2, 0.45, 0] }], invert: false, feather: 0, density: 100 };
+    const edit = { ...base, layers: [{ id: 'LN', name: 'N', on: true, opacity: 100, mask, adjust: { noise: 100 } }] };
+    const rect = { x: 0, y: 0, w: 480, h: 480 }, out = /** @type {any} */ ({});
+    const get = async (e) => (await W.photo.render({ edit: e, region: rect, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: false } })).words;
+    const [a, b] = [new Uint8Array((await get(base)).buffer), new Uint8Array((await get(edit)).buffer)];
+    // the difference of each pixel's green from its right neighbour, summed, inside the mask (left middle) and outside it (right middle)
+    const rough = (px, x0) => { let s = 0; for (let y = 200; y < 280; y++) for (let x = x0; x < x0 + 80; x++) s += Math.abs(px[(y * 480 + x) * 4 + 1] - px[(y * 480 + x + 1) * 4 + 1]); return s; };
+    out.inside = [rough(a, 80), rough(b, 80)]; out.outside = [rough(a, 380), rough(b, 380)];
+    const s = await V.seamCheck(W.photo, 'finish', { x: 60, y: 150, w: 260, h: 200 }, { edit, level: 0, tier: 'full', output: { space: 'srgb', depth: 8, dither: true }, cuts: [{ size: 97, ox: 5, oy: 29 }] });
+    out.seams = s.ok; out.i1 = (await V.viewEqualsExport(W.photo, edit, { x: 60, y: 150, w: 200, h: 180 }, 'full')).ok;
+    return out;
+  });
+  console.log(JSON.stringify(r));
+  assert.ok(r.inside[1] < 0.8 * r.inside[0], JSON.stringify(r)); assert.equal(r.outside[1], r.outside[0], JSON.stringify(r)); assert.ok(r.seams && r.i1, JSON.stringify(r));
+});
