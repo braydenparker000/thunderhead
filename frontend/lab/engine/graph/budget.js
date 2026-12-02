@@ -44,7 +44,7 @@ export function plan(limit = memory.budget) {
  *   gpu-memory.js under the phone's budget (the graph's device is not counted there until it is the only one) */
 export function createBudget(o = {}) {
   let limit = o.limit ?? memory.budget, caps = { ...plan(limit), ...(o.caps || {}) };
-  const used = /** @type {Record<string, number>} */ ({}), shrinkers = /** @type {Map<string, Set<Shrinker>>} */ (new Map());
+  const used = /** @type {Record<string, number>} */ ({}), peaks = /** @type {Record<string, number>} */ ({}), shrinkers = /** @type {Map<string, Set<Shrinker>>} */ (new Map());
   let total = 0, peak = 0, reserved = 0, refused = 0;
   const global = o.global ?? false;
   const fits = (/** @type {number} */ bytes) => total + reserved + bytes <= limit && (!global || memory.used + total + reserved + bytes <= memory.budget);
@@ -52,8 +52,8 @@ export function createBudget(o = {}) {
   const b = {
     /** The parts' caps now. */ get caps() { return caps; },
     /** Bytes the graph may hold. */ get limit() { return limit; },
-    /** Bytes held now (taken + reserved), the most ever held, and refusals. */
-    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, used: { ...used } }; },
+    /** Bytes held now (taken + reserved), the most ever held (in all, and by each part), and refusals. */
+    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, used: { ...used }, peaks: { ...peaks } }; },
     /** Bytes a part holds. @param {Part} part */ usedBy: (part) => used[part] || 0,
     /** Takes `bytes` for `part` if its cap and the limit allow; false (and nothing taken) if not.
      * @param {Part} part @param {number} bytes @param {{ evict?: boolean }} [o2] evict: let other parts' shrinkers make room under the limit */
@@ -61,7 +61,7 @@ export function createBudget(o = {}) {
       if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) { refused++; return false; }
       if (!fits(bytes) && o2.evict) b.shrink(total + reserved + bytes - limit, `room for ${part}`, part);
       if (!fits(bytes)) { refused++; return false; }
-      used[part] = (used[part] || 0) + bytes; total += bytes; peak = Math.max(peak, total + reserved);
+      used[part] = (used[part] || 0) + bytes; total += bytes; peak = Math.max(peak, total + reserved); peaks[part] = Math.max(peaks[part] || 0, used[part]);
       return true;
     },
     /** Gives back what a part took. @param {Part} part @param {number} bytes */

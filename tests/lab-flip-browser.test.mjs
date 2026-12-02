@@ -261,3 +261,30 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('100 % with a strong straighten and the keystone at its most fits the 4 GB phone\'s budget, scratch included', opts, async () => {
+  const { context, page } = await editor();
+  const r = await page.evaluate(async () => {
+    for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
+    const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js');
+    const S = await import('/lab/editor/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const d = await decode({ raw: async () => (await fetch('/__flip/photo.raf')).arrayBuffer() });
+    const out = /** @type {any} */ ({});
+    for (const [name, geometry] of /** @type {[string, any][]} */ ([['none', null], ['straighten 10°', { ...S.NONE, angle: 10 }], ['keystone max', { ...S.NONE, vertical: 100, horizontal: 100 }]])) {
+      const budget = B.createBudget({ limit: 480 << 20 }), device = (await dv.acquire()).device;
+      const eng = G.createEngine({ backend: be.gpuBackend(device), budget });
+      const photo = await G.openPhoto({ id: `xe5-room-${name}`, kind: 'raf', decoded: { ...d, mosaic: d.mosaic.slice() } }, { engine: eng });
+      const edit = { ...S.emptyEdit(), geometry }, [pw, ph] = photo.size(edit);
+      const region = { x: Math.round(pw / 2) - 206, y: Math.round(ph / 2) - 380, w: 412, h: 760 };   // the phone's window at 100 % (412 × 760 picture pixels)
+      let err = '';
+      try { await photo.render({ edit, region, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false }); } catch (e) { err = String(/** @type {any} */ (e)?.message || e); }
+      const s = budget.stats;
+      out[name] = { err, peakMb: +(s.peak / 1048576).toFixed(1), scratchMb: +((s.peaks.scratch || 0) / 1048576).toFixed(2), scratchCapMb: +(budget.caps.scratch / 1048576).toFixed(2), refused: s.refused, limitMb: budget.limit / 1048576 };
+      photo.close(); eng.clear?.(true);
+    }
+    return out;
+  });
+  console.log(`# room: ${JSON.stringify(r)}`);
+  for (const [name, x] of Object.entries(r)) { assert.equal(x.err, '', `${name}: made`); assert.ok(x.peakMb <= x.limitMb, `${name}: inside the budget`); assert.ok(x.scratchMb <= x.scratchCapMb, `${name}: scratch inside its part`); }
+  await context.close();
+});
