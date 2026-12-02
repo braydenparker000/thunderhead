@@ -8,15 +8,20 @@
 // copy is let go (as full.js does); a lost device or an eviction decodes the photo again from its source.
 import { registerNode } from '../node.js';
 import { DECODER, decode, decoded, metaOf, remember, sideOf, toldOf } from './sensor-photo.js';
-import { impulses, impulseK, patch } from '../../impulse.js';
+import { impulses, impulseK, patch, IMPULSE, impulseUniform } from '../../impulse.js';
 import { photoNoise } from '../../noise-fit.js';
 
 /** Detail › Hot pixels: 'off', 'auto' (the default) or 'strong'. @param {any} edit */
 export const hotOf = (edit) => { const v = edit?.detail?.noise?.hot; return v === 'off' || v === 'strong' ? v : 'auto'; };
 /** The impulse sites the mode takes out (impulse.js), [index, value] pairs. @param {Record<string, any>} meta @param {Uint16Array} mosaic @param {string} mode */
 function impulseList(meta, mosaic, mode) {
+  const { noise, k } = impulseOf(meta, mode);
+  return impulses(mosaic, meta.width, meta.height, meta.cfa, meta.black, meta.white, noise, k);
+}
+/** The noise (green's: the demosaic's colours are the camera's own, one model for all) and `k` for a mode. @param {Record<string, any>} meta @param {string} mode */
+function impulseOf(meta, mode) {
   const n = photoNoise(meta), iso = ((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100);
-  return impulses(mosaic, meta.width, meta.height, meta.cfa, meta.black, meta.white, { a: n.a[1], b: n.b[1] }, impulseK(mode, iso));
+  return { noise: { a: n.a[1], b: n.b[1] }, k: meta.cfa?.length === 36 ? impulseK(mode, iso) : 0 };
 }
 
 /** Rows of the sensor a turn uploads (15 MB at 7725 wide): an even number, so each band starts on a whole word. */
@@ -27,6 +32,8 @@ export const RAW = registerNode({
   id: 'raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u16x2',
   extent: (ctx) => [Math.ceil(ctx.photo.meta.width / 2), ctx.photo.meta.height],
   keyFields: (edit) => ({ decoder: DECODER, hot: hotOf(edit) }),   // (a change of Hot pixels decodes the photo again: the page's copy is let go once uploaded)
+  // the hot-pixel pass's scratch band while the mosaic goes up (impulse.js), on the ledger
+  reserve: (_rect, ctx) => Math.ceil(((BAND + 6) * ctx.photo.meta.width + 8) / 2) * 4 + 4096,
   note: 'Loading full detail',
   /** Decodes and says the meta (the kept copy's reopen skips this: copy-kept.js `graphSource` remembers its source). @param {any} source @param {{ id: string }} photo */
   open: async (source, photo) => {
@@ -38,14 +45,29 @@ export const RAW = registerNode({
     const id = job.ctx.photo.id, W = job.meta.width, H = job.meta.height, { mosaic } = await decoded(id);
     if (!mosaic || mosaic.length !== W * H) throw new Error('the decoder gave no mosaic of the sensor\'s size (not X-Trans?)');
     const device = /** @type {GPUDevice} */ (job.device), buf = /** @type {GPUBuffer} */ (job.out.store.buffer), off = job.out.offset;
-    const list = impulseList(job.meta, mosaic, hotOf(job.edit));   // (read whole before any band is laid: the page's copy itself is left as decoded)
-    for (let y = 0; y < H; y += BAND) {
-      const rows = Math.min(BAND, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
-      await job.submit(() => {
-        const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n)); patch(t, from, from + n, list);   // (an odd count at the end: padded to a word)
-        device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2);
-      });
-    }
+    // Hot pixels (impulse.js): each band goes up with two rows round it as decoded, to a scratch buffer of its own (16 MB at
+    // 7725 wide, let go after: `reserve`), and the pass writes it cleaned into the mosaic; off, the band goes straight in
+    const { noise, k } = impulseOf(job.meta, hotOf(job.edit)), m = job.meta;
+    const pipe = k > 0 ? await job.pipeline('impulse', (dv) => dv.createComputePipelineAsync({ layout: 'auto', compute: { module: dv.createShaderModule({ code: IMPULSE }), entryPoint: 'impulse' } })) : null;
+    const tmp = pipe ? device.createBuffer({ size: Math.ceil(((BAND + 6) * W + 8) / 2) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) : null;
+    try {
+      for (let y = 0; y < H; y += BAND) {
+        const rows = Math.min(BAND, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
+        await job.submit((enc) => {
+          if (!pipe || !tmp) {
+            const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n));   // (an odd count at the end: padded to a word)
+            device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2); return;
+          }
+          const s0 = Math.max(0, from - 2 * W - 2) & ~1, s1 = Math.min(W * H, from + n + 2 * W + 2), t = new Uint16Array((s1 - s0) + ((s1 - s0) % 2));
+          t.set(mosaic.subarray(s0, s1)); device.queue.writeBuffer(tmp, 0, t.buffer, 0, t.length * 2);
+          const u = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+          device.queue.writeBuffer(u, 0, impulseUniform(W, H, s0, from, from + n, off / 4, m.black, m.white, noise, k, m.cfa));
+          const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: tmp } }, { binding: 1, resource: { buffer: u } }, { binding: 2, resource: { buffer: buf } }] });
+          const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(Math.ceil(n / 2) / 64)); p.end();
+        });
+        await device.queue.onSubmittedWorkDone();   // (the scratch buffer is written again by the next band)
+      }
+    } finally { tmp?.destroy(); }
     sideOf(id).mosaic = null;   // the GPU holds it now
   },
   cpu: async (job) => {   // (the CPU backend's tests: the same words)
