@@ -118,5 +118,11 @@ export function lutKey(buffer, draft) {
   const f = new Float32Array(buffer), n = new Uint32Array(buffer);
   return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(68, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, ...(f[V3] ? [f[V3]] : [])]);
 }
+/** What `lutKey` says of the settled frame's table (65 points) for a draft's block: a draft whose colour settings are the
+ * settled frame's reads that table, not one of 33 made anew (item 7 of §9.2: only tone or place moved, so the picture
+ * does not shift as the finger lifts). @param {ArrayBuffer} buffer */
+export function settledKey(buffer) { const c = buffer.slice(0); new Uint32Array(c)[55] &= ~DRAFT_LUT; return lutKey(c, false); }
+/** The block's flag for the 33-point table (wgsl.js `lutN`). */
+export const DRAFT_LUT = 33554432;
 /** §1.11: the key of the colour work an edit asks for (the colour group of the process): equal keys, equal tables. @param {any} edit @param {FrameCtx & { shotEv?: number }} ctx */
 export function colourKey(edit, ctx) { return developParams(edit, ctx).lutKey; }

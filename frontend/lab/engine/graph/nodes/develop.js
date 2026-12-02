@@ -13,7 +13,7 @@
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { hashOf } from '../keys.js';
-import { developParams } from '../params.js';
+import { DRAFT_LUT, developParams, settledKey } from '../params.js';
 import { processOf } from '../process.js';
 import { geometry } from '../../warp.js';
 import { spotRows } from '../../heal.js';
@@ -92,7 +92,9 @@ registerNode({
   keyFields: (edit, ctx) => { const b = blockOf({ ...ctx, edit }); return { block: hashOf(Array.from(new Uint32Array(b.buffer))), tab: b.colour.tabV ?? 0 }; },
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), src = job.inputs.warp, ctx = { ...job.ctx, edit: job.edit };
-    const b = blockOf(ctx), f = new Float32Array(b.buffer), n = new Uint32Array(b.buffer);
+    let b = blockOf(ctx); const f = new Float32Array(b.buffer), n = new Uint32Array(b.buffer);
+    // a draft whose colour is the settled frame's reads the settled frame's 65-point table where it is baked (no bake, no shift as it settles)
+    if (b.draftLut) { const k = settledKey(b.buffer); if (stash(device).luts.has(`${k}|${b.colour.tabV ?? ''}`)) { n[55] &= ~DRAFT_LUT; b = { ...b, flags: n[55], draftLut: false, lutKey: k }; } }
     // the gathered rectangle is the pass's frame; the tone mask's cells are L1 picture pixels (f[51]); the place is global (job.org)
     n[52] = src.rect.w; n[53] = src.rect.h; n[55] |= 1024 | (job.level === 0 ? 524288 : 0); f[51] = SCALE[job.level] / 3; f[74] = 0; f[75] = 0;
     const uni = /** @type {GPUBuffer} */ (job.uniform(b.buffer)), ju = /** @type {GPUBuffer} */ (job.uniform(jobUniform(job, src, 4)));

@@ -9,7 +9,7 @@
 // before that the photo is laid out as the picture: the lens's faults undone, cropped, upright (warp.js).
 import { N, USIZE, WGSL } from './wgsl.js';
 import { fromMask, fromMasks, paints, through, toMask, toneOf, wbStops } from './local.js';
-import { frameBlock, lutKey } from './graph/params.js';
+import { DRAFT_LUT, frameBlock, lutKey, settledKey } from './graph/params.js';
 import { brushes } from './brush.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
@@ -194,11 +194,14 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     if (maskM !== state.m && (!more.draft || !maskM)) { if (maskM) masked = fined = hazed = ''; maskM = state.m; }
     if ((more.dehaze || on('dehaze')) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
     // the frame's settings (graph/params.js: the same maths the graph's develop node and `developParams` use)
-    const { thumbW, thumbH, draftLut, g } = frameBlock(u, ev, contrast, { ...more, layers }, { state, geo, ow, oh, picture: !!img.meta.picture, air, stops: layers.length ? maskStops() : undefined });
+    let { thumbW, thumbH, draftLut, g } = frameBlock(u, ev, contrast, { ...more, layers }, { state, geo, ow, oh, picture: !!img.meta.picture, air, stops: layers.length ? maskStops() : undefined });
     const mTone = on('highlights') || on('shadows') || on('clarity'), mFine = on('texture'), mHaze = mList.some((a) => (a.dehaze || 0) > 0);
     const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
     // curve, luma, levels and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
-    const key = [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, draftLut, lutKey(u, draftLut)].join(), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
+    const keyOf = (/** @type {boolean} */ d, /** @type {string} */ k) => [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, d, k].join();
+    let key = keyOf(draftLut, lutKey(u, draftLut)), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
+    // a draft whose colour is the settled frame's reads the 65-point table that frame baked (no bake, no shift as it settles: §9.2)
+    if (draftLut && !thumbW) { const k = keyOf(false, settledKey(u)); if (baked === k) { new Uint32Array(u)[55] &= ~DRAFT_LUT; draftLut = false; key = k; } }
     device.queue.writeBuffer(uni, 0, u);
     const mOn = () => { new Uint8Array(mu).set(new Uint8Array(u)); new Uint32Array(mu).set([ow, oh], 52); device.queue.writeBuffer(mUni, 0, mu); };   // (before the encoder is submitted: queue writes go first)
     const enc = device.createCommandEncoder();

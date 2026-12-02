@@ -17,11 +17,11 @@ const SHELL = ['/', '/settings/', '/settings/password/', '/settings/agents/', '/
  * into the release's precache, so it comes from the release's cache like every other file and a start never
  * waits on the network for it (the update check is sw.js itself, `registration.update()`, th/update.js). */
 const FRESH = ['/release.json'];
-/** The editor (Photos, `/lab/editor/`, and its compare page) and the LightCraft and engine test pages (`/lab/lightcraft/`,
+/** The editor (Photos, `/lab/editor/`) and the LightCraft and engine test pages (`/lab/lightcraft/`,
  * `/lab/engine/`) are cross-origin isolated so their RAW engines can run threads (PHOTOS.md; SECURITY.md;
  * engine/lightcraft-web/README.md): the page gets COOP and COEP, and the workers it starts (the engine's) COEP.
  * Nothing else does. */
-const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/editor/compare/' || url.pathname === '/lab/selftest/';
+const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/selftest/';
 const ENGINE_WORKERS = /^\/(lab\/lightcraft|lab\/engine)\//;
 
 // The editor's reports go from here (th/report/send.js): when a page asks, and on the browser's own retries (sync).
