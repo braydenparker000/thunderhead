@@ -11,6 +11,8 @@ import { noiseAt } from '../../noise.js';
 import { dialled, fitNoise, sensorNoise } from '../../noise-fit.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
+import { radiusOf } from '../../deconv.js';
+import { processOf } from '../process.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null }} Decoded   the decoder's answer (decode-worker.js)
@@ -91,7 +93,7 @@ export const fringe = (meta) => fringeOf(meta.lens, meta.fullWidth ?? meta.width
 /** The edit's sensor settings, as the frame block holds them (graph/params.js frameArgs → frameBlock f[96..101]). @param {any} e */
 export function sensorArgs(e) {
   const S = e?.detail?.sharpen || {}, N = e?.detail?.noise || {};
-  return { amount: (S.amount || 0) / 40, radius: S.radius ?? 1, detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100), dial: N.luma || 0 };
+  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1, processOf(e)), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100), dial: N.luma || 0 };
 }
 /** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */
 export function asked(dial, meta) {

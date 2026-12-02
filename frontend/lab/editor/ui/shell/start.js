@@ -1,12 +1,10 @@
 // @ts-check
-// The new frame, switched on (?shell=2, or Settings › Interface › Layout): the router on this page, the screen host,
-// the old boards in the new chrome where no new screen exists yet (legacy.js), Settings, and the keys of §4.5. boot.js
-// imports this only with the switch on; without it nothing here loads.
+// The editor's frame (docs/design/EDITOR-ARCHITECTURE.md §3, §4): the router on this page, the screen host, the
+// packages' screens (the Library, the editor, Export), Settings, and the keys of §4.5. boot.js starts it.
 import { start as startRouter, current, go, replace, TABS } from '../../app/router.js';
 import { ready as settingsReady } from '../../app/settings.js';
 import { undo, redo } from '../../app/told.js';
 import { frame as makeFrame, showFirst } from './host.js';
-import { legacyScreens } from './legacy.js';
 import { registerSettings } from '../settings/screen.js';
 import { toast } from './dom.js';
 import { on } from '../../app/bus.js';
@@ -14,17 +12,14 @@ import { on } from '../../app/bus.js';
 /** The packages' screen modules, each registering itself with the router as it loads (§7.2). */
 const REAL = ['../library/index.js', '../editor/screen.js', '../export/index.js'];   // (the editor screen mounts the viewer, ui/viewer/viewer.js, itself; Layers, Retouch and Crop are its tabs)
 
-/** @param {{ frame: HTMLElement, stage: HTMLElement, show: (board: string) => Promise<void>, now: () => string, open: (id: string) => Promise<void> }} o */
+/** @param {{ open: (id: string) => Promise<void> }} o */
 export function start(o) {
-  document.body.classList.add('ed-new');
   makeFrame(document.body);
-  legacyScreens({ frame: o.frame, stage: o.stage, board: o.show, now: o.now });
   registerSettings();
   // a photo opened from the new Library (WP9 emits library:open, and names its tile to ui/motion/route.js)
   on('library:open', ({ id }) => { void o.open(id); const r = current(); go({ screen: 'editor', photo: id, tool: r.screen === 'editor' ? r.tool : 'light', mode: 'edit' }); });
-  // The packages' real screens replace the stubs and the old boards as they land: each registers itself under its
-  // name when its module loads (?real=0 keeps the old boards, to compare). A module not there yet changes nothing.
-  if (new URLSearchParams(location.search).get('real') !== '0') for (const m of REAL) import(m).catch(() => {});
+  // The packages' screens replace the host's stubs: each registers itself under its name when its module loads.
+  for (const m of REAL) import(m).catch((e) => console.error('screen not loaded', m, e));
   const first = startRouter();
   showFirst(first);
   addEventListener('keydown', keys);

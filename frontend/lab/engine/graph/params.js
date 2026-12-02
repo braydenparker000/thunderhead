@@ -9,10 +9,15 @@ import { USIZE } from '../wgsl.js';
 import { PROPHOTO_TO_SRGB, PROPHOTO_TO_ADOBE, inv } from '../dcp.js';
 import { curveRows, gradeRows, lumaRow, mixerRows } from '../grade.js';
 import { layerRows, fromEdit, fromMasks } from '../local.js';
-import { extraRows } from './wgsl/extras.js';
+import { extraRows, XA } from './wgsl/extras.js';
+import { processOf } from './process.js';
+import { radiusOf } from '../deconv.js';
 import { attach } from '../seg/rasters.js';
 import { hashOf } from './keys.js';
 
+/** §9.2: where the block says the edit is process 3 or later (xa's first row, z: 1), which the shared shader reads as `v3()`;
+ * 0 for processes 1 and 2, so their frame is the frame as before to the bit. */
+export const V3 = 684 + XA.view * 4 + 2;
 const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
 const FIXED = [...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE))];   // the frame's fixed matrices, made once
 
@@ -56,6 +61,7 @@ export function frameBlock(u, ev, contrast, more, ctx) {
   layerRows(f, layers, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, layers.length ? ctx.stops : undefined);
   f[683] = more.defringe || 0;
   n[55] |= extraRows(f, more);
+  if ((more.process ?? 2) >= 3) f[V3] = 1;
   return { thumbW, thumbH, draftLut, g, layers };
 }
 
@@ -82,7 +88,7 @@ export function frameArgs(e, o = {}) {
   const v = named(e);
   const more = {
     amount: (e.look.amount ?? 100) / 100, highlights: h(L.highlights), shadows: h(L.shadows), whites: h(L.whites), blacks: h(L.blacks), saturation: h(P.saturation), vibrance: h(P.vibrance), texture: h(P.texture), clarity: h(P.clarity), dehaze: h(P.dehaze),
-    sharpen: S.amount / 40, radius: S.radius, detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
+    process: processOf(e), sharpen: S.amount / 40, radius: radiusOf(S.radius, processOf(e)), detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
     cube: (e.look.lut?.amount ?? 100) / 100, defringe: e.optics.defringe.amount / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: curveMemo.rows, luma: curveMemo.luma,
     layers: fromEdit(attach(e.layers)), baseEv: shotEv,
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before
@@ -110,7 +116,7 @@ export function developParams(edit, ctx, req = {}) {
  * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. @param {ArrayBuffer} buffer @param {boolean} draft */
 export function lutKey(buffer, draft) {
   const f = new Float32Array(buffer), n = new Uint32Array(buffer);
-  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(68, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft]);
+  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(68, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, ...(f[V3] ? [f[V3]] : [])]);
 }
 /** §1.11: the key of the colour work an edit asks for (the colour group of the process): equal keys, equal tables. @param {any} edit @param {FrameCtx & { shotEv?: number }} ctx */
 export function colourKey(edit, ctx) { return developParams(edit, ctx).lutKey; }
