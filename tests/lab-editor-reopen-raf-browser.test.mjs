@@ -149,7 +149,8 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   assert.equal(old.open.fromCopy, undefined, `the old copy is not taken (${JSON.stringify(old.open)})`);
   assert.ok(old.drawn && old.open.decode > 0, 'the photo is decoded and opens');
   await whole(page);
-  const again2 = apart(await shown(page), before), how = await page.evaluate(async (S) => { const p = await import(S); return { pipeline: p.pipeline?.(), values: [p.value('Exposure'), p.value('Saturation')] }; }, S);
+  const g2 = await shown(page), lum = (g) => (g.reduce((a, v, i) => a + (i % 4 === 3 ? 0 : v), 0) / (g.length * 0.75)).toFixed(1); console.log(`# DBG before ${lum(before)} now ${lum(g2)} first ${lum(first.grid)} old ${lum(old.grid)} ${JSON.stringify(old.open)}`);
+  const again2 = apart(g2, before), how = await page.evaluate(async (S) => { const p = await import(S); return { pipeline: p.pipeline?.(), values: [p.value('Exposure'), p.value('Saturation')] }; }, S);
   assert.ok(again2.mean < 2.5, `the same picture, made again (mean ${again2.mean.toFixed(2)}, most ${again2.most}; ${JSON.stringify(how)})`);
   await keep(page, id);
   assert.deepEqual(await kept(page), [`${id}.m2`, `${id}.v2`], 'once a new copy is kept, the old one\'s room is given back');
