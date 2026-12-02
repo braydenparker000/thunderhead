@@ -21,7 +21,7 @@
 .t2-bar-k[aria-pressed="true"]{color:var(--ed-red-ink)}
 .t2-bar-k:active:not(:disabled){background:rgba(255,255,255,0.08)}
 .t2-bar-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:2px}
-.t2-bar-name{font-size:var(--ed-fs-body);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t2-bar-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t2-bar-line{font-size:11px;color:var(--ed-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .t2-bar-acts{display:flex;align-items:center;flex:none}
 .t2-bar-slot{display:contents}

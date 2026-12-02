@@ -69,7 +69,8 @@
   --ed-ink-4:#8a8e93;
   --ed-red-ink:#ff5a5f;
   --ed-on-red:#fff;
-  /* type: a ramp in px, Switzer's weights 400/500/600 only (DESIGN-SYSTEM rule 1; EDITOR.md: no 700) */
+  /* type: a ramp in px, in the Satoshi face (the owner, 2026: "bold and modern"): weights by role, 800 titles, 700 values, 500 labels, 400 text */
+  --ed-w-title:800; --ed-w-value:700; --ed-w-label:500; --ed-w-body:400;
   --ed-fs-micro:10px;          /* engraved markings, tab labels (spaced capitals) */
   --ed-fs-label:12px;          /* explanations under a row, badges */
   --ed-fs-small:13px;          /* secondary lines, values */

@@ -11,7 +11,7 @@
 .ly-host[data-height="full"]{--ly-sheet-h:88vh}
 .ly-bar{background:var(--ed-surface-0);display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;gap:2px;padding:0 6px;border-bottom:1px solid var(--ed-line)}
 .ly-title{display:flex;flex-direction:column;min-width:0;padding-left:4px}
-.ly-title-name{font-size:var(--ed-fs-body);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ly-title-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ly-title-sub{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .ly-window{position:relative;overflow:hidden;touch-action:none;min-height:120px}
 .ly-sheet{position:relative;display:flex;flex-direction:column;height:min(var(--ly-sheet-h),calc(100vh - 200px));background:var(--ed-surface-1);border-top:1px solid var(--ed-line-strong);border-radius:var(--ed-r-l) var(--ed-r-l) 0 0;box-shadow:var(--ed-e3);transition:height var(--ed-d-sheet) var(--ed-ease-out)}
@@ -133,7 +133,7 @@
 .ly-sl-dot{width:6px;height:6px;border-radius:3px;background:transparent}
 .ly-slider.edited .ly-sl-dot{background:var(--ed-red)}
 .ly-slider.fine .ly-sl-name::after{content:' · Fine';color:var(--ed-red-ink)}
-.ly-sl-value{min-width:56px;min-height:28px;text-align:right;font-size:var(--ed-fs-small);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);padding:0 0 0 8px}
+.ly-sl-value{min-width:56px;min-height:28px;text-align:right;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);padding:0 0 0 8px}
 .ly-sl-input{width:72px;font:inherit;font-size:var(--ed-fs-input);text-align:right;color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:6px;padding:2px 6px}
 .ly-sl-track{position:relative;height:4px;border-radius:2px;background:var(--ed-surface-3)}
 .ly-sl-track.centred::before{content:'';position:absolute;left:50%;top:-3px;width:1px;height:10px;background:var(--ed-ink-off)}
@@ -193,7 +193,7 @@
 .ly-size{display:flex;align-items:center;gap:8px;padding:6px 16px;font-size:var(--ed-fs-small);color:var(--ed-ink-on);font-variant-numeric:tabular-nums}
 .ly-size .ly-text-key{margin-left:auto}
 .ly-angle{display:flex;justify-content:center;padding:2px 0}
-.ly-angle-value{font-size:var(--ed-fs-title);font-weight:600;color:var(--ed-ink-on);font-variant-numeric:tabular-nums}
+.ly-angle-value{font-size:var(--ed-fs-title);font-weight:var(--ed-w-value);color:var(--ed-ink-on);font-variant-numeric:tabular-nums}
 .ly-ruler{position:relative;height:48px;margin:0 16px;overflow:hidden;touch-action:pan-y;cursor:ew-resize;border-radius:var(--ed-r-s);background:var(--ed-surface-2);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .ly-ruler-ticks{position:absolute;left:50%;top:0;bottom:0;display:flex;align-items:flex-start;will-change:transform}
 .ly-tick{position:relative;width:12px;flex:none;height:100%}

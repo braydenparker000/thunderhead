@@ -29,7 +29,7 @@
 .ed-bar-back span{font-size:var(--ed-fs-body);padding-right:4px}
 .ed-bar-back[hidden]{display:none}
 .ed-bar-title{min-width:0;padding:0 4px}
-.ed-bar-name{font-size:var(--ed-fs-title);font-weight:600;line-height:var(--ed-lh-tight);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed-bar-name{font-size:var(--ed-fs-title);font-weight:var(--ed-w-title);line-height:var(--ed-lh-tight);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ed-bar-sub{font-size:var(--ed-fs-label);line-height:var(--ed-lh-tight);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;margin-top:2px}
 .ed-bar-sub[role=button]{color:var(--ed-red-ink);cursor:pointer}
 .ed-bar-sub[hidden]{display:none}
@@ -85,7 +85,7 @@
 .ed-row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:0 var(--ed-s-3);box-sizing:border-box;border-radius:var(--ed-r-row);text-align:left;color:var(--ed-ink)}
 .ed-row:active{background:var(--ed-surface-3)}
 .ed-row .ed-i{color:var(--ed-ink-3)}
-.ed-row-label{flex:1;font-weight:500}
+.ed-row-label{flex:1;font-weight:var(--ed-w-label)}
 .ed-row-hint{color:var(--ed-ink-4);font-size:var(--ed-fs-small)}
 .ed-row.danger{color:var(--ed-red-ink)}
 .ed-btns{display:flex;gap:var(--ed-s-2);justify-content:flex-end;padding:var(--ed-s-2) var(--ed-s-3) var(--ed-s-2)}
