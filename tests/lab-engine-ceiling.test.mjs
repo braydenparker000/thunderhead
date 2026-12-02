@@ -59,7 +59,8 @@ test('CIE 1960 uv Planckian white balance round-trips accurately from 2500 K to 
 
 test('WGSL frame shader carries hue-preserving highlight roll-off, tetrahedral LUT, ProPhoto film luma, tanh clarity, and Luma curve', () => {
   assert.equal(USIZE, 10288);   // (4144 before WP3's layers and controls: graph/params.js LAYOUT)
-  assert.match(WGSL, /mix\(s \/ mx, vec3f\(1\.0\),/);
+  assert.match(WGSL, /s = shoulder\(s, mx, s0\)/); assert.match(WGSL, /mix\(s \* \(to \/ mx\), vec3f\(to\),/);   // (the hue-keeping shoulder, §9.2: the one roll-off)
+  assert.doesNotMatch(WGSL, /v3\(\)/, 'one process: no branch on it');
   assert.match(WGSL, /p\.luma\[/);
   assert.match(WGSL, /tanh\(rawLocal \/ 0\.65\)/);
   assert.match(WGSL, /smoothstep\(-6\.0, -3\.5,/);

@@ -1095,7 +1095,6 @@ removed at the move (§3.8 #10).
 | `defaults.lensProfile` | boolean | true | `optics.profile` | |
 | `defaults.ca` | boolean | true | `optics.ca` | |
 | `defaults.styleOnImport` | style id \| none | none | applied once at import | |
-| `defaults.process` | process number | `LATEST` | new docs | Adv. |
 | `defaults.cameraStarts` | boolean | true | camera/lens starts (`starts.js`) | |
 | **Interface** | | | | |
 | `ui.input` | `sliders` \| `dial` | `sliders` | §4.3 | |
