@@ -14,7 +14,7 @@
 /** Flags in the block's size.w word (wgsl.js lists the older ones). */
 export const FLAG = { levels: 67108864, ranges: 134217728, skin: 268435456, vignette: 536870912, grain: 1073741824 };
 /** Rows of `xa` (vec4 each). */
-export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32, mono: 34, tone: 36 };
+export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32, mono: 34, tone: 36, sensor: 52 };   // sensor: process 3's detail settings for the classic path (graph/params.js `frameBlock`; full.js reads them)
 /** The black & white mix's colours, in the mixer's order (grade.js COLOURS), as the document names them (color.bw.mix.*). */
 export const MONO = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
 /** How many ranges the colour editor holds (§2.2). */

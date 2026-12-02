@@ -20,6 +20,9 @@ import { hashOf } from './keys.js';
 export const V3 = 684 + XA.view * 4 + 2;
 /** Where the black & white mix and Brightness sit (extras.js XA.mono, XA.tone): the colour table reads them, so its key does
  * when they are set (and only then: a frame without them keeps the key it had). */
+/** Process 3's sensor settings for the classic path (full.js): Luminance Detail, Contrast, Sharpening's Masking (0..1), the
+ * Starfish strength dial (0..100; −1: the Luminance dial's). */
+export const SENSOR = 684 + XA.sensor * 4;
 const MONO_AT = 684 + XA.mono * 4, TONE = 684 + XA.tone * 4;
 const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
 const FIXED = [...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE))];   // the frame's fixed matrices, made once
@@ -64,7 +67,7 @@ export function frameBlock(u, ev, contrast, more, ctx) {
   layerRows(f, layers, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, layers.length ? ctx.stops : undefined);
   f[683] = more.defringe || 0;
   n[55] |= extraRows(f, more);
-  if ((more.process ?? 2) >= 3) f[V3] = 1;
+  if ((more.process ?? 2) >= 3) { f[V3] = 1; f.set([more.noiseDetail ?? 0.5, more.noiseContrast || 0, more.masking || 0, more.starfish ?? -1], SENSOR); }
   return { thumbW, thumbH, draftLut, g, layers };
 }
 
@@ -91,7 +94,7 @@ export function frameArgs(e, o = {}) {
   const v = named(e);
   const more = {
     amount: (e.look.amount ?? 100) / 100, highlights: h(L.highlights), shadows: h(L.shadows), whites: h(L.whites), blacks: h(L.blacks), saturation: h(P.saturation), vibrance: h(P.vibrance), texture: h(P.texture), clarity: h(P.clarity), dehaze: h(P.dehaze),
-    process: processOf(e), sharpen: S.amount / 40, radius: radiusOf(S.radius, processOf(e)), detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
+    process: processOf(e), sharpen: S.amount / 40, radius: radiusOf(S.radius, processOf(e)), detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), noiseDetail: h(N.detail ?? 50), noiseContrast: h(N.contrast || 0), masking: h(S.masking || 0), starfish: N.starfish ?? -1, vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
     cube: (e.look.lut?.amount ?? 100) / 100, defringe: e.optics.defringe.amount / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: curveMemo.rows, luma: curveMemo.luma,
     layers: fromEdit(attach(e.layers)), baseEv: shotEv,
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before

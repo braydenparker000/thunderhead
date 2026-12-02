@@ -9,11 +9,10 @@ import { phaseOf } from '../../demosaic.js';
 import { fringeOf } from '../../lens.js';
 import { noiseAt } from '../../noise.js';
 import { dialled, fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
-import { variantOf } from '../process.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
-import { processOf } from '../process.js';
+import { processOf, variantOf } from '../process.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null }} Decoded   the decoder's answer (decode-worker.js)
