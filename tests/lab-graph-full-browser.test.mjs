@@ -5,13 +5,12 @@
 // Sharpening at its default and at its most; an export through the graph (graph/export.js, the same writers) gives the
 // classic export's pixels away from the frame's edge band (mirror against clamp), keeping 16 bits. On the public X-E5 RAF through the real sensor nodes, with the 4 GB phone's budget
 // (budget.js TABLE.small, 480 MB): a 100 % region at L0 made preview → full without the whole detail layer, never above
-// the budget, and the 100 % view equals the export of that region (I1). Small regions: the software GPU is slow.
+// the budget, and the 100 % view equals the export of that region (I1): that case takes 30 minutes and more on a software GPU,
+// past the slow suite's 20 a part, so it is a harness check (tests/harness/graph-full-xe5-browser.test.mjs, `npm run test:harness`).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { sampleRaf } from './fixtures/sample-raf.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 1_800_000 };
 let server, browser;
@@ -102,37 +101,5 @@ test('known photo: colour without an engine, the fitted settled frame with its s
   // 50 pixels of the frame differs; inside it the two exports agree to a 16-bit code (rounding: WGSL's round to even, JS's up)
   assert.ok(r.export.innerMost <= 1 && r.export.diff - r.export.edge < r.export.size[0] / 1000, JSON.stringify(r.export));
   assert.equal(r.export.progress[1], 1, 'progress reaches the end');
-  await page.close();
-});
-
-test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s budget; the view equals the export (I1)', { ...opts, skip: opts.skip || sampleRaf().why || false }, async () => {
-  const page = await pageOn('/lab/engine/graph/keys.js?readback');
-  const bytes = readFileSync(/** @type {string} */ (sampleRaf().file));
-  await page.route('**/sample.raf', (q) => q.fulfill({ body: bytes, contentType: 'application/octet-stream' }));
-  const r = await page.evaluate(async (NODES) => {
-    await import('/lab/engine/graph/nodes/sensor-all.js'); for (const n of NODES) await import(`/lab/engine/graph/nodes/${n}.js`);
-    const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js'), V = await import('/lab/engine/graph/verify.js');
-    const S = await import('/photos/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
-    const d = await decode({ raw: async () => (await fetch('/sample.raf')).arrayBuffer() });
-    const budget = B.createBudget({ limit: 480 << 20 }), device = (await dv.acquire()).device;
-    const eng = G.createEngine({ backend: be.gpuBackend(device), budget });
-    const photo = await G.openPhoto({ id: 'xe5-full', kind: 'raf', decoded: d }, { engine: eng });
-    const edit = S.emptyEdit(), [pw, ph] = photo.size(edit), out = /** @type {any} */ ({ picture: [pw, ph], caps: budget.caps });
-    const region = { x: Math.round(pw / 2) - 192, y: Math.round(ph / 2) - 256, w: 384, h: 512 };
-    for (const tier of ['preview', 'full']) {
-      const t0 = performance.now(), g = await photo.render({ edit, region, level: 0, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false });
-      out[tier] = { rect: g.rect, tier: g.tier, ms: Math.round(performance.now() - t0), peak: budget.stats.peak, refused: budget.stats.refused, used: budget.stats.used };
-    }
-    const edge = { x: 0, y: Math.round(ph / 2), w: 128, h: 128 }, ge = await photo.render({ edit, region: edge, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false });
-    out.edge = { rect: ge.rect, peak: budget.stats.peak };
-    const i1 = await V.viewEqualsExport(photo, edit, { x: region.x + 64, y: region.y + 64, w: 192, h: 160 }, 'full');
-    out.I1 = { ok: i1.ok, develop: i1.develop.same, encoded: i1.encoded.max };
-    out.peak = budget.stats.peak; out.limit = budget.limit;
-    return out;
-  }, NODES);
-  console.log('X-E5', JSON.stringify(r));
-  assert.ok(r.peak <= r.limit, `the budget was never passed: ${r.peak} of ${r.limit}`);
-  assert.equal(r.full.tier, 'full');
-  assert.ok(r.I1.ok, JSON.stringify(r.I1));
   await page.close();
 });
