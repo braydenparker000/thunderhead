@@ -57,7 +57,7 @@ export function createViewport(photo, canvas, opts = {}) {
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
     const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
-    const ticket = photo.graph.ticketOf(req), pins = new Pins();
+    const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do)
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     try {
