@@ -109,7 +109,7 @@ test('the GPU kernels the high quality added agree with the CPU: half weights, t
     const rnd = (n, s = 1) => Float32Array.from({ length: n }, (_, i) => Math.sin(i * 12.9898 + s) * 0.5);
     const g = new Graph(); g.input = 'x'; g.shapes.set('x', [4, 8, 8]);
     g.add(node('conv', ['x'], 'c', [8, 8, 8], { w: null, w16: Uint16Array.from(rnd(8 * 4 * 9, 1), half), b: null, b16: Uint16Array.from(rnd(8, 2), half), O: 8, I: 4, kh: 3, kw: 3, sh: 1, sw: 1, dh: 1, dw: 1, pt: 1, pl: 1, groups: 1, lo: 0 }));
-    g.add(node('deconv', ['c'], 'd', [4, 16, 16], { I: 8, kh: 2, kw: 2, sh: 2, sw: 2, w: rnd(4 * 8 * 4, 3), b: rnd(4, 4) }));
+    g.add(node('deconv', ['c'], 'd', [4, 16, 16], { O: 4, I: 8, groups: 1, kh: 2, kw: 2, sh: 2, sw: 2, w: rnd(4 * 8 * 4, 3), b: rnd(4, 4) }));
     g.add(node('resize', ['d'], 'n', [4, 24, 24], { nearest: true, mode: 'half' }));
     g.add(node('resize', ['n'], 'm', [4, 16, 16], { nearest: true, mode: 'asym' }));
     g.add(node('slice', ['m'], 's', [1, 16, 16], { c0: 2 }));
