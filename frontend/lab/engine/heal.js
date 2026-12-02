@@ -134,7 +134,7 @@ export function layout(spots) {
   return out;
 }
 /** Places in the passes a list of spots takes (a circle one, a stroke one a disc). @param {Spot[]} spots */
-export const placesOf = (spots) => spots.reduce((n, s) => n + discs(s).length, 0);
+export const placesOf = (spots) => spots.reduce((n, s) => n + (/** @type {any} */ (s).patch ? 0 : discs(s).length), 0);
 
 /** The spots as the passes carry them, eight rows each: centre and radius on the sensor, feather · the way to the
  * source, opacity · then for red, green and blue two rows of the stops to add (`fit`). Null for none.

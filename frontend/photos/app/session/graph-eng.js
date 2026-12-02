@@ -11,6 +11,7 @@ import { neutralAt } from '/lab/engine/white.js';
 import { autoTone } from '/lab/engine/auto.js';
 import { autoWhite, samples } from '/lab/engine/autowhite.js';
 import { findSource } from '/lab/engine/heal.js';
+import { cropFor } from '/lab/engine/patch.js';
 import { whiteOf } from '/lab/engine/dcp.js';
 import { fitted, geoOf } from '/lab/engine/graph/nodes/develop.js';
 
@@ -73,6 +74,8 @@ export function graphEngine(photo, edit, pick) {
     },
     /** @param {{ x: number, y: number, r: number }} s @param {boolean} [wide] */
     healSource: (s, wide) => findSource(s, geo(), /** @type {any} */ (img()), wide),
+    /** Remove's region on the editing copy, with what surrounds it (patch.js `cropFor`). @param {any} reg */
+    removeCrop: (reg) => cropFor(reg, geo(), /** @type {any} */ (img())),
     /** @param {number} ev */ auto: (ev) => { const st = colour().state; return autoTone(/** @type {any} */ (img()), st.m, ev + st.u.offset); },
     autoWb: () => autoWhite(samples(/** @type {any} */ (img())), asShotOf(meta), prof()),
     /** The fitted frame as drawn (the edit shown). */ snapshot: () => fittedOf(photo, edit()),

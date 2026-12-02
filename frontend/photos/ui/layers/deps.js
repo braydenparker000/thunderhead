@@ -52,6 +52,8 @@ export const engine = {
   toneAt: (u, v) => (photo.eng && photo.current() ? photo.eng.toneAt(u, v, /** @type {any} */ (photo.current()).shotEv) : null),
   /** Where a spot's source is best taken from. @param {{ x: number, y: number, r: number, path?: number[] }} s @param {boolean} wide */
   healSource: (s, wide) => (photo.eng ? photo.eng.healSource(s, wide) : [s.x + 2.4 * s.r, s.y]),
+  /** Remove's region on the editing copy (engine/patch.js `cropFor`), or null where the engine has none. @param {any} reg */
+  removeCrop: (reg) => (photo.eng?.removeCrop ? photo.eng.removeCrop(reg) : null),
   /** How far the picture's lines lean (engine/level.js), degrees clockwise. */ level: () => photo.level(),
   undo: () => { D?.open.undo(); },
   redo: () => { D?.open.redo(); },
