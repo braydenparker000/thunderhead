@@ -774,5 +774,21 @@
   "POST /v1/music/uploads/quota (Core, the operation alone)": {
     "rows_read_max": 20,
     "rows_written_max": 5
+  },
+  "PUT /v1/selftest/:id/:name (report)": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
+  },
+  "PUT /v1/selftest/:id/:name (crop, 5 KB)": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
+  },
+  "GET /v1/selftest (1 report)": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
+  },
+  "GET /v1/selftest/:id/:name": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
   }
 }
