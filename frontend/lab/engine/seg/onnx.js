@@ -36,10 +36,15 @@ function ints(vs) {
   }
   return out;
 }
-/** A TensorProto: dims, and its values (floats, or integers for int64/int32). @param {Uint8Array} u8 */
+/** A TensorProto: dims, and its values (floats; half codes for float16, f16.js; integers for int64/int32). @param {Uint8Array} u8
+ * @returns {{ name: string, dims: number[], data: any, half?: boolean }} */
 function tensor(u8) {
   const f = fields(u8), dims = ints(f.get(1)), type = Number(f.get(2)?.[0] ?? 1), raw = /** @type {Uint8Array | undefined} */ (f.get(9)?.[0]), n = dims.reduce((a, b) => a * b, 1);
   const name = f.has(8) ? text(f.get(8)?.[0]) : '';
+  if (type === 10) {   // half floats (f16.js): kept as their codes
+    if (!raw) throw new Error(`tensor ${name}: half floats not raw`);
+    return { name, dims, data: new Uint16Array(raw.slice().buffer, 0, n), half: true };
+  }
   if (type === 1) {
     if (raw) return { name, dims, data: new Float32Array(raw.slice().buffer, 0, n) };
     const fl = f.get(4) || [], data = new Float32Array(n);
@@ -71,7 +76,8 @@ function attrs(list) {
 export function onnxGraph(u8, shape) {
   const model = fields(u8), gr = fields(/** @type {Uint8Array} */ (model.get(7)?.[0])), g = new Graph();
   const weights = new Map(), small = /** @type {Map<string, number[]>} */ (new Map());   // float initialisers; integer sums worked out
-  for (const t of gr.get(5) || []) { const x = tensor(/** @type {Uint8Array} */ (t)); if (x.data instanceof Float32Array) weights.set(x.name, x); else small.set(x.name, /** @type {number[]} */ (x.data)); }
+  const isW = (/** @type {any} */ t) => t.data instanceof Float32Array || t.half;
+  for (const t of gr.get(5) || []) { const x = tensor(/** @type {Uint8Array} */ (t)); if (isW(x)) weights.set(x.name, x); else small.set(x.name, /** @type {number[]} */ (x.data)); }
   const inputs = (gr.get(11) || []).map((v) => text(fields(/** @type {Uint8Array} */ (v)).get(1)?.[0])).filter((n) => !weights.has(n));
   const outputs = (gr.get(12) || []).map((v) => text(fields(/** @type {Uint8Array} */ (v)).get(1)?.[0]));
   g.input = inputs[0]; g.shapes.set(g.input, shape);
@@ -80,7 +86,7 @@ export function onnxGraph(u8, shape) {
     const f = fields(/** @type {Uint8Array} */ (raw)), ins = (f.get(1) || []).map(text), outs = (f.get(2) || []).map(text), op = text(f.get(4)?.[0]), a = attrs(f.get(5) || []);
     const y = outs[0], x = at(ins[0]), xs = g.shapes.get(x);
     const num = (/** @type {string} */ n) => small.get(n) ?? (g.shapes.has(at(n)) ? null : null);
-    if (op === 'Constant') { const t = a.value; if (t.data instanceof Float32Array) weights.set(y, t); else small.set(y, t.data); continue; }
+    if (op === 'Constant') { const t = a.value; if (isW(t)) weights.set(y, t); else small.set(y, t.data); continue; }
     if (op === 'Shape') { small.set(y, [1, .../** @type {number[]} */ (xs)]); continue; }
     if (op === 'Gather') { const d = /** @type {number[]} */ (num(ins[0])), i = /** @type {number[]} */ (num(ins[1])); small.set(y, i.map((k) => d[k < 0 ? d.length + k : k])); continue; }
     if (op === 'Unsqueeze' || op === 'Cast') { small.set(y, /** @type {number[]} */ (num(ins[0]))); continue; }
@@ -89,7 +95,9 @@ export function onnxGraph(u8, shape) {
     if (op === 'Conv') {
       const w = weights.get(ins[1]), b = ins[2] ? weights.get(ins[2]) : null, [O, I, kh, kw] = w.dims, [sh, sw] = a.strides || [1, 1], [dh, dw] = a.dilations || [1, 1], [pt, pl, pb, pr] = a.pads || [0, 0, 0, 0], groups = a.group || 1;
       const oh = Math.floor((xs[1] + pt + pb - (kh - 1) * dh - 1) / sh) + 1, ow = Math.floor((xs[2] + pl + pr - (kw - 1) * dw - 1) / sw) + 1;
-      g.add(node('conv', [x], y, [O, oh, ow], { w: w.data, b: b ? b.data : null, O, I, kh, kw, sh, sw, dh, dw, pt, pl, groups }));
+      // half weights (f16.js) stay as their codes, `w16`/`b16`: gpu.js uploads them so, cpu.js widens them as it runs
+      const ws = w.half ? { w: null, w16: w.data, b: null, b16: b ? b.data : null } : { w: w.data, b: b ? b.data : null };
+      g.add(node('conv', [x], y, [O, oh, ow], { ...ws, O, I, kh, kw, sh, sw, dh, dw, pt, pl, groups }));
     } else if (op === 'Relu') {
       const prev = g.nodes[g.nodes.length - 1];
       if (prev && prev.output === x && prev.op === 'conv') { prev.lo = Math.max(0, prev.lo); alias.set(y, x); }   // folded into the convolution before it

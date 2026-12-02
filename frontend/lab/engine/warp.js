@@ -70,7 +70,7 @@ struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); pict
            src: vec4f,    // the source's first pixel on the sensor (x, y); sensor pixels to one of its; 1 / the largest gain
            sen: vec4f,    // the sensor's size; unused
            dims: vec4u,   // this pass's size; the source's size
-           mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place; spots to retouch
+           mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place, + 4: Lanczos-3 in place of the cubic; spots to retouch
            lens: array<vec4f, ${N}>,     // by distance from the centre: red, green and blue's shift, the gain
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };   // retouching (heal.js), for the editing copy: the sensor's own pixels come already retouched
 @group(0) @binding(0) var<storage, read> src: array<u32>;
@@ -112,6 +112,32 @@ fn sample(s: vec2f, colour: u32) -> f32 {
   } sum += wy[y] * row; }
   return clamp(sum, lo, hi);
 }
+// Lanczos-3 (process 3, graph/nodes/warp.js w2): thirty-six taps, sharper in the pass band than the cubic (Catmull-Rom
+// gives up about 6 % at a third of the way to the sensor's limit and 30 % at half of it, Lanczos-3 about 1 % and 13 %),
+// and held between the middle four as the cubic is, so an edge doesn't ring either
+fn lz3(t: f32) -> f32 { let a = abs(t); if (a < 1e-4) { return 1.0; } if (a >= 3.0) { return 0.0; } let p = 3.14159265 * a; return 3.0 * sin(p) * sin(p / 3.0) / (p * p); }
+fn lanczos(s: vec2f, colour: u32) -> f32 {
+  let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
+  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
+  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
+  var sum = 0.0; var lo = 1e9; var hi = -1e9;
+  for (var y = 0; y < 6; y++) { var row = 0.0; for (var x = 0; x < 6; x++) {
+    let v = one(i + vec2i(x - 2, y - 2), colour); row += wx[x] * v;
+    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
+  } sum += wy[y] * row; }
+  return clamp(sum / (sx * sy), lo, hi);
+}
+fn lanczos3(s: vec2f) -> vec3f {
+  let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
+  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
+  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
+  var sum = vec3f(0.0); var lo = vec3f(1e9); var hi = vec3f(-1e9);
+  for (var y = 0; y < 6; y++) { var row = vec3f(0.0); for (var x = 0; x < 6; x++) {
+    let v = one3(i + vec2i(x - 2, y - 2)); row += wx[x] * v;
+    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
+  } sum += wy[y] * row; }
+  return clamp(sum / (sx * sy), lo, hi);
+}
 // all three colours at the same place: one load pair per pixel instead of three
 fn sample3(s: vec2f) -> vec3f {
   let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
@@ -139,6 +165,8 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   nearby(at, 6.0 * g.src.z);
   var raw: vec3f;
   if (g.mode.z == 1u) { raw = vec3f(sample(c + v * k.r, 0u), sample(at, 1u), sample(c + v * k.b, 2u)); }
+  else if (g.mode.z == 5u) { raw = vec3f(lanczos(c + v * k.r, 0u), lanczos(at, 1u), lanczos(c + v * k.b, 2u)); }
+  else if (g.mode.z == 6u) { raw = lanczos3(at); }
   else { raw = sample3(at); }
   let n = vec2i(floor((at - g.src.xy) / g.src.z - 0.5));   // a colour the sensor clipped in any of the four pixels around stays marked
   let bits = ((word(n, 1u) | word(n + vec2i(1, 0), 1u) | word(n + vec2i(0, 1), 1u) | word(n + vec2i(1, 1), 1u)) >> 16u) & 7u;
@@ -150,11 +178,12 @@ export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16;   // the pass's setti
 export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
 /** The pass's settings (struct G). @param {Geo} g @param {{ x: number, y: number, scale: number, w: number, h: number }} to
- * @param {{ x: number, y: number, scale: number, w: number, h: number }} from @param {boolean} fine @param {boolean} mend @param {boolean} aligned */
-export function warpUniform(g, to, from, fine, mend, aligned) {
+ * @param {{ x: number, y: number, scale: number, w: number, h: number }} from @param {boolean} fine @param {boolean} mend @param {boolean} aligned
+ * @param {boolean} [sharp] a fine pass by Lanczos-3, not the cubic (process 3's warp, w2) */
+export function warpUniform(g, to, from, fine, mend, aligned, sharp = false) {
   const b = new ArrayBuffer(SIZE), f = new Float32Array(b), n = new Uint32Array(b), [uw, uh] = g.rot % 2 ? [g.H, g.W] : [g.W, g.H], m = g.h;
   f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
-  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
+  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
   if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
   return b;
 }
