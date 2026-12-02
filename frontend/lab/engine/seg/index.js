@@ -7,11 +7,11 @@
 // the network that made it and what was asked (layer.js), and rasters.js keeps beside the photo. The networks are
 // fetched the first time, after a sheet that says how big and under what licence (sheet.js `prepare`), and kept on the
 // phone (files.js). Two qualities (nets.js `TIERS`): the owner's choice, kept on this phone (`setTier`).
-import { SUBJECT, SKY, NETS, TIERS, MAKERS, label } from './nets.js';
+import { SUBJECT, SKY, NETS, TIERS, MAKERS, PARTS, label } from './nets.js';
 import * as files from './files.js';
 export { save, load, attach, onLoaded, onMissing, drop, hold, forget } from './rasters.js';
 export { prepare, tierCard } from './sheet.js';
-export { NETS, TIERS, label };
+export { NETS, TIERS, PARTS, label };
 
 /** @typedef {{ width: number, height: number, data: Uint8ClampedArray | Uint8Array }} Picture
  * @typedef {import('./nets.js').Net} Net
@@ -53,7 +53,7 @@ export async function ensure(o = {}) {
   return files.download({ ...o, nets });
 }
 /** The network that makes a kind of mask now, and why not a better one ('' when it is the best the quality allows).
- * @param {'subject' | 'background' | 'sky'} kind @param {{ tier?: 'standard' | 'high', model?: string }} [o] `model`: this one
+ * @param {string} kind subject, background, sky, or a part of people (nets.js PARTS) @param {{ tier?: 'standard' | 'high', model?: string }} [o] `model`: this one
  * (a mask made again from what its item recorded), when it is here @returns {Promise<{ net: Net, fallback: string }>} */
 export async function pick(kind, o = {}) {
   const t = o.tier || tier(), makers = MAKERS[kind] || [SUBJECT];
@@ -88,7 +88,7 @@ function theWorker() {
  * @param {{ cpu?: boolean, fetch?: boolean }} c */
 export function configure(c) { config = { ...config, ...c }; worker?.postMessage({ type: 'config', ...config }); }
 
-/** @param {Net} net @param {Picture} pic @param {{ point?: number[], signal?: AbortSignal, long?: number }} o @param {string} [fallback] @returns {Promise<Result>} */
+/** @param {Net} net @param {Picture} pic @param {{ point?: number[], signal?: AbortSignal, long?: number, part?: string }} o @param {string} [fallback] @returns {Promise<Result>} */
 function job(net, pic, o, fallback = '') {
   if (o.signal?.aborted) return Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
   const id = ++seq, w = theWorker(), data = new Uint8ClampedArray(pic.data);
@@ -99,7 +99,7 @@ function job(net, pic, o, fallback = '') {
       ok: (m) => { o.signal?.removeEventListener('abort', abort); ok({ raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
       no: (e) => { o.signal?.removeEventListener('abort', abort); no(e); },
     });
-    w.postMessage({ type: 'run', id, net: net.id, picture: { width: pic.width, height: pic.height, data }, long: o.long || 2048, point: o.point || null }, [data.buffer]);
+    w.postMessage({ type: 'run', id, net: net.id, picture: { width: pic.width, height: pic.height, data }, long: o.long || 2048, point: o.point || null, part: o.part || null }, [data.buffer]);
   });
 }
 /** The main subject's mask, by the best network the quality has here (`pick`). `point` (0..1 across and down the
@@ -108,3 +108,11 @@ function job(net, pic, o, fallback = '') {
 export async function subject(photo, o = {}) { const p = await pick('subject', o); return job(p.net, photo, o, p.fallback); }
 /** The sky's mask. @param {Picture} photo @param {{ signal?: AbortSignal, long?: number }} [o] */
 export const sky = (photo, o = {}) => job(SKY, photo, o);
+/** People, or a part of them (nets.js PARTS: people, hair, skin, face, body, clothes), by the people network; null when
+ * it is not on this phone at the chosen quality (`pick` says why in `fallback`). @param {Picture} photo
+ * @param {{ part?: string, signal?: AbortSignal, long?: number, point?: number[] }} [o] @returns {Promise<Result | null>} */
+export async function people(photo, o = {}) {
+  const part = o.part && PARTS[o.part] ? o.part : 'people', p = await pick(part, { tier: 'high' });
+  if (!(await files.has(p.net)) || !fits(p.net) || tier() !== 'high') return null;
+  return job(p.net, photo, { ...o, part });
+}

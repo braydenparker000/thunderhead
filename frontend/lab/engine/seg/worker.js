@@ -1,8 +1,8 @@
 // @ts-check
 // The segmentation worker: off the editor's thread, it reads a network from this phone's cache (files.js put it
 // there), runs it on WebGPU where the phone has it and on the CPU where not, and makes the mask (pipeline.js). A
-// network is read and compiled once and kept while the worker lives. Messages: { type: 'run', id, net, picture, long,
-// point? } → { type: 'done', id, mask, ms, way } or { type: 'error', id, name, message }; { type: 'cancel', id }.
+// network is read and compiled once and kept while the worker lives (a large one, nets.js `gpuBytes`, only while it
+// runs). Messages: { type: 'run', id, net, picture, long, point?, part? } → { type: 'done', id, mask, ms, way } or { type: 'error', id, name, message }; { type: 'cancel', id }.
 import { NETS, servedAt } from './nets.js';
 import { graphOf, inputOf, probability, refine } from './pipeline.js';
 import { runCpu } from './cpu.js';
@@ -56,7 +56,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
     let out;
     // a large network (nets.js `gpuBytes`) lets its weights and buffers go once its answer is read: the editor needs the room
     try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 100e6) { p.dispose(); ready.delete(net.id); } }
-    const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)));
+    const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)), m.part || 'people');
     await tick();
     const mask = refine(net, m.picture, prob, pw, ph, m.long || 2048);
     if (m.point) keepAt(mask, m.point[0], m.point[1]);
