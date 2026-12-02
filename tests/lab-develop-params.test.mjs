@@ -84,30 +84,24 @@ test('colourKey follows the colour work and nothing else', () => {
 test('the block layout: every part where LAYOUT says, the new controls silent at their starts', () => {
   assert.equal(P.LAYOUT.end * 4, USIZE);
   const r = P.developParams(FIXTURES.rest, ctxOf(null)), f = new Float32Array(r.buffer);
-  assert.ok(f.subarray(P.LAYOUT.xa, P.LAYOUT.luma).every((x) => x === 0), 'xa all zeros at rest');
+  const N = FIXTURES.rest.detail.noise;
+  assert.ok(f.subarray(P.LAYOUT.xa, P.LAYOUT.luma).every((x, i) => x === 0 || (P.LAYOUT.xa + i >= P.SENSOR && P.LAYOUT.xa + i < P.SENSOR + 4)), 'xa all zeros at rest, but the sensor row');
+  assert.deepEqual(Array.from(f.subarray(P.SENSOR, P.SENSOR + 4)), [N.detail / 100, 0, 0, N.starfish ?? -1], 'the sensor row at its starts: noise Detail, Contrast, Masking, Starfish strength');
   assert.ok(f.subarray(P.LAYOUT.ly, P.LAYOUT.end).every((x) => x === 0), 'no layer rows at rest');
   const shaped = P.developParams(set(emptyEdit(), { 'effects.vignette.midpoint': 30, levels: { black: 10, white: 240, gamma: 1.1, outBlack: 5, outWhite: 250 } }), ctxOf(null));
   assert.ok(shaped.flags & 536870912 && shaped.flags & 67108864, 'vignette shape and levels flagged');
 });
 
-test('process 3 (§9.2): one flag in the block, Radius spread over its travel; process 2 as before', () => {
-  { const f = new Float32Array(P.developParams(set(emptyEdit(), { process: { v: 3 }, 'detail.noise.detail': 20, 'detail.noise.contrast': 40, 'detail.sharpen.masking': 60, 'detail.noise.starfish': 30 }), ctxOf(null)).buffer);
-    assert.deepEqual(Array.from(f.subarray(P.SENSOR, P.SENSOR + 4)).map((x) => Math.round(x * 100) / 100), [0.2, 0.4, 0.6, 30], 'the sensor row under process 3'); }
-  const ctx = ctxOf(null), V = P.V3;
-  for (const [name, e] of Object.entries(FIXTURES)) {
-    const a = new Float32Array(P.developParams(e, ctx).buffer), b = new Float32Array(P.developParams({ ...e, process: { v: 3 } }, ctx).buffer);
-    assert.equal(a[V], 0, `${name}: process 2 leaves it 0`); assert.equal(b[V], 1, `${name}: process 3 sets it`);
-    const diff = [...b.keys()].filter((i) => a[i] !== b[i] && !Object.is(a[i], b[i]));
-    // (49: Contrast's slope, wider under process 3 from 2026-12-02: 0.6·c + 0.4·c³ stops, 0.5..2 at ±100; 136..151: the
-    // grading's tints, up to 1.5× stronger at the end of their travel)
-    assert.deepEqual(diff.filter((i) => i !== V && i !== 97 && i !== 49 && !(i >= 136 && i < 152) && !(i >= P.SENSOR && i < P.SENSOR + 4)), [], `${name}: nothing else moves (but the sensor row: noise Detail, Contrast, Masking, Starfish strength; Contrast's slope)`);
-  }
-  const k = (v, c) => new Float32Array(P.developParams(set(emptyEdit(), { process: { v }, 'light.contrast': c }), ctx).buffer)[49];
-  assert.ok(Math.abs(k(3, 100) - 2) < 1e-6 && Math.abs(k(3, -100) - 0.5) < 1e-6, 'process 3: Contrast ±100 is slope 2 and 0.5');
-  assert.ok(Math.abs(k(2, 100) - 2 ** 0.6) < 1e-6, 'process 2: as before (1.52)');
-  assert.ok(Math.abs(k(3, 20) - k(2, 20)) < 0.01, 'near the middle the two feel alike');
-  const r = (v, x) => new Float32Array(P.developParams(set(emptyEdit(), { process: { v }, 'detail.sharpen.radius': x }), ctx).buffer)[97];
-  assert.equal(r(3, 1), 1, 'the start renders as before'); assert.equal(r(3, 0.5), 0.5);
-  assert.ok(Math.abs(r(3, 3) * 0.7 - 1.6) < 1e-5, 'Radius 3 reaches the sharpener\'s widest σ (1.6)'); assert.equal(r(2, 3), 3);
-  assert.notEqual(P.colourKey(set(emptyEdit(), { process: { v: 3 } }), ctx), P.colourKey(FIXTURES.rest, ctx), 'grading changes in 3: the table is its own');
+test('the one process (§9.2): the sensor row, Contrast\'s and Radius\' travel, grading\'s reach', () => {
+  const ctx = ctxOf(null);
+  { const f = new Float32Array(P.developParams(set(emptyEdit(), { 'detail.noise.detail': 20, 'detail.noise.contrast': 40, 'detail.sharpen.masking': 60, 'detail.noise.starfish': 30 }), ctx).buffer);
+    assert.deepEqual(Array.from(f.subarray(P.SENSOR, P.SENSOR + 4)).map((x) => Math.round(x * 100) / 100), [0.2, 0.4, 0.6, 30], 'the sensor row'); }
+  const k = (c) => new Float32Array(P.developParams(set(emptyEdit(), { 'light.contrast': c }), ctx).buffer)[49];
+  assert.ok(Math.abs(k(100) - 2) < 1e-6 && Math.abs(k(-100) - 0.5) < 1e-6, 'Contrast ±100 is slope 2 and 0.5');
+  assert.ok(Math.abs(k(20) - 2 ** 0.12) < 0.01, 'near the middle 0.6·c stops');
+  const r = (x) => new Float32Array(P.developParams(set(emptyEdit(), { 'detail.sharpen.radius': x }), ctx).buffer)[97];
+  assert.equal(r(1), 1, 'the start is σ 0.7'); assert.equal(r(0.5), 0.5);
+  assert.ok(Math.abs(r(3) * 0.7 - 1.6) < 1e-5, 'Radius 3 reaches the sharpener\'s widest σ (1.6)');
+  const g = (s) => { const f = new Float32Array(P.developParams(set(emptyEdit(), { 'color.grading.midtones.h': 30, 'color.grading.midtones.s': s }), ctx).buffer); return Math.hypot(f[140], f[141]); };
+  assert.ok(Math.abs(g(100) - 0.12) < 1e-6, 'grading at saturation 100: a chroma step of 0.12'); assert.ok(Math.abs(g(10) / 0.008 - 1.005) < 1e-4, 'near 0: 0.08 × s');
 });
