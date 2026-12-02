@@ -54,8 +54,8 @@ export const PEOPLE = /** @type {Net} */ ({
  * weights rewritten as half floats at build like IS-Net's. Chosen over DeepLab EdgeTPU and SegFormer-B5 (ADE20K) by
  * eye on trees against the sky: it keeps the sky between twigs and leaves where the others fill it or halo it. */
 export const SKYHIGH = /** @type {Net} */ ({
-  id: 'skyseg', version: 'PENDING', file: 'skyseg-f16.onnx', bytes: 0,
-  sha256: 'PENDING', size: 320,
+  id: 'skyseg', version: 'f1061223', file: 'skyseg-f16.onnx', bytes: 88_034_839,
+  sha256: 'f10612233ce528e375b619ff6d4a11697b4568386f0b4604c4fadbdc9801e995', size: 320,
   licence: 'MIT', notice: '/lab/engine/licenses/skyseg.txt', what: 'U²-Net sky segmentation (skyseg), sky at 320 px', short: 'Sky U²-Net', tier: 'high', gpuBytes: 380e6,
 });
 export const NETS = [SUBJECT, SKY, ISNET, PEOPLE, SKYHIGH];
