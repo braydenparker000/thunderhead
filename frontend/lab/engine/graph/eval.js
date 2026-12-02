@@ -88,7 +88,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
   }
 
   /** The job's ticket: the run's, light where the node is (a finger down lets it run). @param {Run} run @param {Plan} plan @returns {Ticket} */
-  const ticketOf = (run, plan) => ({ ...run.ticket, light: run.draft || !!run.light || plan.light });
+  const ticketOf = (run, plan) => ({ ...run.ticket, light: run.draft || !!run.light || plan.light || !!run.ticket.light });   // (the asker's light too: a held-still climb, present.js `still`)
 
   /** Runs a node over `rect` into `out`. @param {Plan} plan @param {Rect} rect @param {Surface} out @param {Run} run @param {(v: unknown, d?: () => void, bytes?: number) => void} [keep] */
   async function compute(plan, rect, out, run, keep) {

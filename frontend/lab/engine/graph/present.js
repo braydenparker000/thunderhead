@@ -33,7 +33,7 @@ export function createViewport(photo, canvas, opts = {}) {
   let gen = 0, drafting = false, moving = false, disposed = false;
   let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
-  let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null);
+  let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
   let retries = 0, configured = /** @type {any} */ (null);   // asked again after a shortage, since the owner last asked for something
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
@@ -58,7 +58,7 @@ export function createViewport(photo, canvas, opts = {}) {
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
     const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
-    const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do)
+    const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' || held }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do; so does a held-still climb)
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     try {
@@ -147,7 +147,10 @@ export function createViewport(photo, canvas, opts = {}) {
       sig = s; asked = edit; retries = 0; place(); void start();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
-    draft(on) { if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
+    draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
+    /** A finger held still on a control: the ladder climbs now, finger down, its work let past the scheduler's hold (as
+     * classic's whole frame is); the next `draft(true)` ends it. */
+    still() { held = true; this.draft(false); },
     /** A finger moves the photo: nothing is asked while on; on lift the view of now is asked. @param {boolean} on */
     moving(on) { if (moving === on) return; moving = on; if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap, want.aids); } },
     /** @returns {StageInfo} */ stage: () => ({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level }),

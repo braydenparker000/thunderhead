@@ -107,7 +107,7 @@ function make(P, editNow, own) {
       const down = drafting(), e = editNow();
       if (!down || e !== lastEdit) { settled = false; clearTimeout(stillT); stillT = 0; }   // (a change drafts again; its draft shown arms the wait)
       lastEdit = e;
-      vp.draft(down && !settled);
+      if (down && settled) vp.still(); else vp.draft(down);
       vp.moving(!resting && !down);
       vp.show(e, graphView(), tier, aids());
     },
