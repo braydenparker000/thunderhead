@@ -2,7 +2,8 @@
 // The Color tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 2; from boards/EditPlate.js's Color, Mixer and Grading
 // faces): White balance (the mode menu with each preset's kelvin, the eyedropper, Auto, Temp, Tint), Vibrance &
 // Saturation (with Color Chrome and Chrome blue), the Color editor (Basic: eight hue bands × hue, saturation, lightness;
-// Advanced: picked colour ranges; Skin tone) and Color grading (the 3-way wheels and Global, Blending, Balance).
+// Advanced: picked colour ranges; Skin tone), Black & white (the switch, the eight colours' mix and Auto: bw.js) and Color
+// grading (the 3-way wheels and Global, Blending, Balance), which tones a black & white photo.
 import { h } from '../controls/h.js';
 import { select } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
@@ -11,6 +12,7 @@ import { pickFromPhoto, picking, stopPicking } from '../editor/pick.js';
 import { controlSection, peekFor, key, onRefresh } from './kit.js';
 import { basicSection, advancedSection, skinSection } from './color-editor.js';
 import { gradingSection } from './grading.js';
+import { bwSection, bwOn } from './bw.js';
 
 const WB = ['wb.temp', 'wb.tint'];
 const PRESENCE = ['presence.vibrance', 'presence.saturation', 'color.chrome', 'color.chromeBlue'];
@@ -44,7 +46,8 @@ registerTool('color', {
   sections: [
     controlSection({ id: 'wb', title: 'White balance', tab: 'color', paths: WB, also: ['wb.mode'], open: true, before: wbRow, keys: wbKeys }),
     controlSection({ id: 'presence', title: 'Vibrance & Saturation', tab: 'color', paths: PRESENCE, open: true }),
-    basicSection(),
+    bwSection(),
+    (() => { const b = basicSection(), was = b.hidden; return { ...b, hidden: () => bwOn() || !!was?.() }; })(),   // (while B&W is on its mix stands in for the bands)
     advancedSection(),
     skinSection(),
     gradingSection(),

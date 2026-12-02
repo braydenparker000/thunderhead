@@ -37,6 +37,8 @@ export function artOf(path) {
     if (m[2] === 's') return `linear-gradient(90deg,${hsl(b, 0, 52)},${hsl(b, 85, 50)})`;
     return `linear-gradient(90deg,${hsl(b, 60, 14)},${hsl(b, 70, 48)},${hsl(b, 70, 82)})`;
   }
+  const bw = /^color\.bw\.mix\.(\w+)$/.exec(path);   // a B&W mix row: its colour going from dark grey to light grey
+  if (bw) { const b = BAND_HUE[bw[1]] ?? 0; return `linear-gradient(90deg,#1c1c1c,${hsl(b, 55, 46)},#e6e6e6)`; }
   if (/\.h$/.test(path) && path.startsWith('color.grading')) return `linear-gradient(90deg,${[0, 60, 120, 180, 240, 300, 360].map((x) => hsl(x, 70, 50)).join(',')})`;
   if (path === 'presence.saturation' || path === 'presence.vibrance') return 'linear-gradient(90deg,#6c6c6c,#9a8f86 50%,#d9583d 75%,#2f9be0)';
   if (path === 'light.exposure') return 'linear-gradient(90deg,#0b0b0b,#6d6d6d 50%,#f4f4f4)';

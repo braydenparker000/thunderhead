@@ -50,7 +50,7 @@ export function autoMix(data, most = 40_000) {
   const live = [...W.keys()].filter((k) => C[k] / count >= 0.01 && W[k] > 0).map((k) => ({ k, L: S[k] / W[k], ramp: W[k] / C[k] }));
   if (live.length < 2) return out;
   live.sort((a, b) => a.L - b.L || a.k - b.k);
-  const span = Math.max(0.35, live.at(-1).L - live[0].L);
+  const span = Math.max(0.35, live[live.length - 1].L - live[0].L);
   live.forEach((x, rank) => {
     const even = mean - span / 2 + (span * rank) / (live.length - 1), goal = Math.max(0.02, 0.5 * x.L + 0.5 * even);
     out[BANDS[x.k]] = Math.max(-80, Math.min(80, Math.round((100 * Math.log2(goal / Math.max(x.L, 0.02))) / Math.max(0.1, x.ramp))));

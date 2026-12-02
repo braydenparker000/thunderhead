@@ -1,6 +1,6 @@
 // @ts-check
 // The Light tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 1; from boards/EditPlate.js's Light and Curve faces):
-// Exposure (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, and Auto), Presence (Texture, Clarity, Dehaze),
+// Exposure (Exposure, Brightness, Contrast, Highlights, Shadows, Whites, Blacks, and Auto), Presence (Texture, Clarity, Dehaze),
 // Curves (RGB, Luma, R, G, B), Levels (input black, midtone and white, output black and white, over the histogram).
 // Every slider is generated from the document's control table; a section with nothing the engine draws yet is left out.
 import { h } from '../controls/h.js';
@@ -9,7 +9,7 @@ import * as deps from '../editor/deps.js';
 import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
 import { curvesSection } from './curves.js';
 
-const EXPOSURE = ['light.exposure', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
+const EXPOSURE = ['light.exposure', 'light.brightness', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
 const PRESENCE = ['presence.texture', 'presence.clarity', 'presence.dehaze'];
 const LEVELS = ['levels.black', 'levels.gamma', 'levels.white', 'levels.outBlack', 'levels.outWhite'];
 
