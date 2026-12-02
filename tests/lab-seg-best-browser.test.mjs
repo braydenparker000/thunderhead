@@ -67,7 +67,7 @@ test('Remove: a brushed stroke is filled by LaMa, kept as the spot\'s patch, dra
   const [m0] = await sample(page, [M]);
   const a = px(A), b = px(B);
   await swipe(e.cdp, Array.from({ length: 16 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 15, a[1]]));
-  await until(async () => (await page.waitForTimeout(1000), (await saved(page)).spots[0]?.patch?.blob), { timeout: 1_800_000, message: 'the stroke was filled' });
+  await until(async () => (await saved(page)).spots[0]?.patch?.blob, { timeout: 1_800_000, message: 'the stroke was filled' });
   const sp = (await saved(page)).spots[0];
   assert.equal(sp.tool, 'Remove');
   assert.match(sp.patch.model, /^lama@[0-9a-f]{8}$/);
