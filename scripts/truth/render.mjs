@@ -87,6 +87,7 @@ async function main() {
     manifest.errors = a.errors; await a.context.close();
     if (neural && !flag('fitted-only')) {
       const b = await openRaf(browser, base, raf, { dpr, neural: true, gentle, log });
+      if (pipe) await classicPlaces(b.page);
       manifest.t.openNeural = b.opened; await edit(b.page, manifest.edit);
       for (let i = 0; i < Math.min(sfPoints, points.length); i++) {
         const took = await timed(async () => { await zoomTo(b.page, points[i].u, points[i].v); await settled(b.page, true); });
