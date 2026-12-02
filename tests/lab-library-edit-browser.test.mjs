@@ -1,8 +1,8 @@
-// The new Library's batch edits and export on today's editor (frontend/photos/ui/library/batch.js through deps.js →
-// legacy-edit.js and app/save.js, EDITOR-ARCHITECTURE.md §2.7, §4.6, WP9; the edit document's path stays off in wave 1,
-// deps.js `DOCS`): sync from the first selected takes only the groups chosen, copy and paste likewise, each a step of the
-// photo's own history; export saves the Export board's files of each and marks the photos exported. JPEGs drawn by the
-// test, on a software GPU.
+// The new Library's batch edits and export (frontend/photos/ui/library/batch.js through deps.js → app/doc/clipboard.js
+// on the edit documents, app/doc/store.js, EDITOR-ARCHITECTURE.md §2.7, §3.1, §4.6): sync from the first selected takes
+// only the groups chosen, copy and paste likewise, each a step of the photo's own history ("Synced from …", "Pasted
+// from …"); Export takes the selection to the Export screen, whose recipes make each photo's files, and marks the
+// photos exported. JPEGs drawn by the test, on a software GPU.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -83,7 +83,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   assert.match(await page.locator('.ed-screen[data-screen="export"] .xp-go').innerText(), /^Export 2 files$/);
   await page.tap('.ed-screen[data-screen="export"] .xp-go');
   await page.waitForFunction(async () => (await import('/photos/ui/export/runner.js')).run.status === 'done', null, { timeout: 200_000 });
-  assert.ok((await page.evaluate(async (b) => (await import('/photos/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
+  await waitUntil(async () => (await page.evaluate(async (b) => (await import('/photos/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0, { message: 'B marked exported' });
   await waitUntil(() => downloads.length >= 2, { message: 'two files downloaded' });
   assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);
   assert.deepEqual(errors, []);
