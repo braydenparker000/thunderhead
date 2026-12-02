@@ -5,7 +5,7 @@
 
 /** engine/crop.js Crop. @typedef {{ quarter: number, flipH: boolean, flipV: boolean, angle: number, vertical: number, horizontal: number, scale: number,
  *   rect: { x: number, y: number, w: number, h: number } | null, aspect?: string, portrait?: boolean }} Crop */
-/** engine/heal.js Spot. @typedef {{ x: number, y: number, r: number, sx: number, sy: number, tool: 'Heal' | 'Clone' | 'Remove', feather: number, opacity: number, path?: number[] }} Spot */
+/** engine/heal.js Spot. @typedef {{ x: number, y: number, r: number, sx: number, sy: number, tool: 'Heal' | 'Clone' | 'Remove', feather: number, opacity: number, path?: number[], patch?: { blob: string, model: string, rect: number[], w: number, h: number, lasso?: number[] } }} Spot */
 /** engine/crop.js `frame`'s result. @typedef {{ bw: number, bh: number, rect: { x: number, y: number, w: number, h: number }, cover: number, mag: number, ow: number, oh: number, h: number[] }} Frame */
 const load = (/** @type {string} */ p) => import(p);
 /** @type {{ frame: (c: Crop, w: number, h: number) => Frame, isNone: (c: Crop | null | undefined) => boolean, NONE: Crop }} */

@@ -116,8 +116,10 @@ function draw(o) {
       const pts = []; for (let k = 0; k < s.path.length; k += 2) pts.push(o.at(s.path[k] + dx, s.path[k + 1] + dy).map((/** @type {number} */ v) => v.toFixed(1)).join(','));
       o.add('polyline', { points: pts.join(' '), class: `ly-stroke ${cls}${on ? ' on' : ''}`, 'stroke-width': 2 * r });
     }
-    if (d > 2 * r) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
-    for (const [p, cls, kind] of /** @type {[number[], string, string][]} */ ([[c, 'spot', `t${i}`], [q, 'source', `s${i}`]])) {
+    if (d > 2 * r && !(/** @type {any} */ (s).patch)) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
+    const fill = /** @type {any} */ (s).patch;   // Remove's fill: no source; a lasso drawn as its outline
+    if (fill?.lasso) { const pts = []; for (let k = 0; k < fill.lasso.length; k += 2) pts.push(o.at(fill.lasso[k], fill.lasso[k + 1]).map((/** @type {number} */ v) => v.toFixed(1)).join(',')); o.add('polygon', { points: pts.join(' '), class: `ly-lasso${on ? ' on' : ''}` }); }
+    for (const [p, cls, kind] of /** @type {[number[], string, string][]} */ (fill ? [[c, 'spot', `t${i}`]] : [[c, 'spot', `t${i}`], [q, 'source', `s${i}`]])) {
       o.add('circle', { cx: p[0], cy: p[1], r, class: `ly-spot-under ${cls}` });
       o.add('circle', { cx: p[0], cy: p[1], r, class: `ly-spot ${cls}${on ? ' on' : ''}` });
       const hnd = handle(o, p[0], p[1], kind, 'spot-hit'); hnd.setAttribute('data-r', String(r));

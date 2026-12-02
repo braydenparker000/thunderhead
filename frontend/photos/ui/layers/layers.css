@@ -182,3 +182,5 @@
 .ly-stroke.on{stroke:rgba(255,80,80,.25)}
 .ly-stroke-live{stroke:rgba(255,255,255,.35)}
 .ly-lasso-live{fill:rgba(255,80,80,.15);stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
+.ly-lasso{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
+.ly-lasso.on{stroke:var(--ed-red-ink)}
