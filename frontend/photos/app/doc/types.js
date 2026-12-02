@@ -35,7 +35,7 @@
  *   rating?: number,                 // per variant (C1); the photo's own rating stays on the photo record
  * }} Variant */
 /** @typedef {{
- *   process: { v: number,            // engine process version (§2.3); new edits: Settings › Defaults › Process (default LATEST)
+ *   process: { v: number,            // engine process version (§2.3): LATEST (an older one is moved up when read: process.js `toLatest`)
  *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean, noiseByIso?: boolean } },   // legacy quirks kept for this photo only; noiseByIso (added): Noise and its start were never saved, the session sets both from the ISO at the first open
  *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
  *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },

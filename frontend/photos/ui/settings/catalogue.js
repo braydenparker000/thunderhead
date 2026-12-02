@@ -126,8 +126,6 @@ export const CATALOGUE = [
     label: 'Remove colour fringes', help: 'Takes out the red and blue edges lenses leave near the corners.', reads: 'WP5/WP3 (optics.ca)' },
   { key: 'defaults.styleOnImport', group: 'defaults', kind: 'choice', def: 'none', open: true, more: 'styles', options: [['none', 'None']],
     label: 'Style on import', help: 'A style put on each photo once, as it comes in. Your styles show here once you have some.', reads: 'WP9 (import) with WP5 applyStyle' },
-  { key: 'defaults.process', group: 'defaults', kind: 'choice', def: 'latest', open: true, options: [['latest', 'Latest'], [1, 'Process 1']], adv: true,
-    label: 'Process for new photos', help: 'The engine version new edits are made with. Older edits keep theirs, so they never change.', reads: 'WP5 (doc process)' },
   { key: 'defaults.cameraStarts', group: 'defaults', kind: 'bool', def: true,
     label: 'Camera and lens starting points', help: 'Starts each photo from what suits its camera and lens.', reads: 'WP5 (starts.js)' },
   // Interface

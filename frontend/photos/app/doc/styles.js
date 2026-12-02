@@ -51,7 +51,7 @@ export function applyStyle(style, o = {}) {
  * not in by default: they are each photo's own, as a look's always were). @param {Edit} edit @param {string} name
  * @param {{ groups?: string[], from?: Style['from'], group?: string, id?: string, now?: number, keepExposure?: boolean }} [o] @returns {Style} */
 export function fromEdit(edit, name, o = {}) {
-  const groups = known(o.groups || DEFAULT_GROUPS.filter((g) => g !== 'wb' && g !== 'process'));
+  const groups = known(o.groups || DEFAULT_GROUPS.filter((g) => g !== 'wb'));
   /** @type {any} */
   const part = pick(edit, groups);
   if (part.light && !o.keepExposure) { delete part.light.exposure; }

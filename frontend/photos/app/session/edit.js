@@ -139,8 +139,7 @@ export function begin(o) {
     if (color) at['look.profile'] = color.id;
     if (setting('defaults.lensProfile', true) === false) at['optics.profile'] = false;
     if (setting('defaults.ca', true) === false) at['optics.ca'] = false;
-    const proc = setting('defaults.process', 'latest');
-    let e = emptyEdit(o.kind === 'jpeg' ? 'jpeg' : 'raf', { at, ...(typeof proc === 'number' ? { process: proc } : {}) });
+    let e = emptyEdit(o.kind === 'jpeg' ? 'jpeg' : 'raf', { at });
     const s = setting('defaults.cameraStarts', true) !== false && o.shot ? startFor(o.shot) : null;
     if (s) { const st = toState(e); Object.assign(st.values, s.values); if (s.profile) st.profile = s.profile; st.curve = s.curve || null; st.cube = s.cube || ''; e = fromState(st, e); }
     doc.rebase({ ...e, start: { values: startToPaths(s?.values || {}), noise: n } });

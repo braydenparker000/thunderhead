@@ -91,7 +91,7 @@ registerTool('looks', {
     tileSection('styles', 'Styles', (el, s) => {
       const part = key('Apply part of the last style tapped', async () => {
         const look = deps.engine.keptGet(lastStyle); if (!look) { deps.say('Tap a style first'); return; }
-        const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS.filter((g) => g.id !== 'process'), chosen: STYLE_GROUPS, action: 'Apply' });
+        const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: STYLE_GROUPS, action: 'Apply' });
         if (got?.length) applyStyle(look, got);
       }, { text: 'Apply part…' });
       const save = key('Save this edit as a style', async () => {

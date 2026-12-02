@@ -8,7 +8,6 @@ import { control, controlAt, clampTo } from './controls.js';
 import { changed as diff, getAt, setAt } from './paths.js';
 import { LIMITS, emptyEdit, freeze, shell } from './schema.js';
 import { editAt, forward, goto as gotoAt, items, newHistory, record, redo as redoAt, setOp, undo as undoAt } from './history.js';
-import { label as processLabel, toProcess } from './process.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').History} History
  * @typedef {import('./types.js').Op} Op @typedef {import('./types.js').OpBody} OpBody @typedef {import('./types.js').Change} Change */
@@ -135,7 +134,7 @@ export function batch(change, label, source = 'ui', o = {}) {
   else for (const [p, v] of change) { const d = controlAt(p); e = setAt(e, p, d ? clampTo(d, v) : v, shell); }
   return replace(e, label, source, o);
 }
-/** The whole Edit replaced as one op (paste, style, reset all, a snapshot, a process update). False when the same. @param {Edit} e
+/** The whole Edit replaced as one op (paste, style, reset all, a snapshot). False when the same. @param {Edit} e
  * @param {string} label @param {Change['source']} [source] @param {{ gesture?: string }} [o] */
 export function replace(e, label, source = 'ui', o = {}) {
   if (!s) return false;
@@ -234,8 +233,6 @@ export function startOf(path) {
 export const edited = (path) => !!s && !Object.is(get(path), startOf(path));
 /** Puts controls back where they start, as one op. @param {string[]} paths @param {string} [label] */
 export function reset(paths, label = 'Reset') { return batch(paths.map((p) => [p, startOf(p)]), label); }
-/** The edit's process moved (Info panel › "Update to latest"): one op, so Undo returns. @param {number} v */
-export function setProcess(v) { return !!s && replace(toProcess(variant().edit, v), `Process: ${processLabel(v)}`); }
 
 /** The History as it stands at op `i` (for a preview of a History row without going there). @param {number} i */
 export const editAtStep = (i) => (s ? editAt(s.histories[variant().id], i) : null);

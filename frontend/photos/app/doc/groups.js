@@ -21,7 +21,6 @@ export const GROUPS = [
   { id: 'look', label: 'Look', paths: ['look'], all: true },
   { id: 'layers', label: 'Layers', paths: ['layers'], all: false },
   { id: 'retouch', label: 'Retouch', paths: ['retouch'], all: false },
-  { id: 'process', label: 'Process', paths: ['process.v'], all: true },
 ];
 const byId = new Map(GROUPS.map((g) => [g.id, g]));
 /** A group by id. @param {string} id */

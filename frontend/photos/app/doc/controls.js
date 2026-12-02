@@ -59,9 +59,6 @@ export const WB_NAMES = /** @type {Record<string, string>} */ ({ shot: 'As shot'
 /** The crop's aspect presets (§4.2 Crop tab); a custom ratio is stored as its text, e.g. '11:7'. */
 export const ASPECTS = ['Original', 'Free', '1:1', '4:5', '5:4', '3:2', '2:3', '16:9', '65:24', '7:5'];
 
-under('process', 'info', 'Process');
-choice('process.v', 'Process', [1, 2, 3], 3, { legacy: undefined });
-
 under('wb', 'color', 'White balance');
 choice('wb.mode', 'White balance', WB_MODES, 'shot');
 // Temp's range is what the white is made from (engine/dcp.js `neutralFor` holds kelvin to 2,000..15,000): a stored value

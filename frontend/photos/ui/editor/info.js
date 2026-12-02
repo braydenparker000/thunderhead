@@ -1,9 +1,7 @@
 // @ts-check
 // The info sheet (docs/design/EDITOR-ARCHITECTURE.md §4.4 "Info", §6 "Metadata panel"): the photo's histogram, how it was
-// shot (camera, lens, focal length, aperture, shutter, ISO, date), the file (name, kind, size, pixels), the process it is
-// rendered with, and the edit in a list: every control moved from where it starts, by tab, with its value.
+// shot (camera, lens, focal length, aperture, shutter, ISO, date), the file (name, kind, size, pixels), and the edit in a list: every control moved from where it starts, by tab, with its value.
 import { h } from '../controls/h.js';
-import { LATEST, LEGACY, label as processLabel } from '../../app/doc/process.js';
 import * as deps from './deps.js';
 import { pop } from './pop.js';
 import { TAB_INFO } from './sheet.js';
@@ -51,7 +49,6 @@ export function openInfo() {
         ['Camera', [s.make, s.camera || s.model].filter(Boolean).join(' ')], ['Lens', s.lens || ''], ['Focal length', s.mm ? `${Math.round(s.mm)} mm` : ''],
         ['Aperture', s.f ? `f/${+Number(s.f).toFixed(1)}` : ''], ['Shutter', speed], ['ISO', s.iso ? String(s.iso) : ''],
         ['Taken', s.date || rec.taken ? new Date(s.date || rec.taken).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''],
-        ['Process', processLabel(deps.doc().mode === 'doc' ? Number(deps.doc().get('process.v')) || LATEST : LEGACY)],
       ]);
       el.append(h('h3', { class: 't2-sub' }, 'Photo'), h('dl', { class: 't2-facts' }, ...facts.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
       const sum = editSummary();

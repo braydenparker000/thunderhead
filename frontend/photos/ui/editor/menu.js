@@ -12,7 +12,7 @@ import { openMatch, importXmp, saveXmp } from './files.js';
 
 /** What was copied: a part of an Edit, its groups and the photo's name. Kept for this visit (and this tab). */
 let clip = /** @type {null | { part: any, groups: string[], from: string }} */ (null);
-const GROUPS = () => deps.GROUPS.filter((g) => g.id !== 'process');
+const GROUPS = () => deps.GROUPS;
 const names = (/** @type {string[]} */ ids) => ids.map((id) => deps.GROUPS.find((g) => g.id === id)?.label || id).join(', ');
 const CHOSEN = 't2.copy.groups';
 const chosen = () => { try { return JSON.parse(localStorage.getItem(CHOSEN) || 'null') || deps.DEFAULT_GROUPS; } catch { return deps.DEFAULT_GROUPS; } };
@@ -41,7 +41,7 @@ export async function paste(ask) {
 export async function resetAll() {
   const e = deps.doc().edit();
   if (!e) return;
-  const global = deps.GROUPS.filter((g) => g.all && g.id !== 'process').map((g) => g.id);
+  const global = deps.GROUPS.filter((g) => g.all).map((g) => g.id);
   const got = await pickGroups({ title: 'Reset all', groups: [{ id: 'global', label: 'Every global adjustment' }, { id: 'layers', label: 'Also the layers' }, { id: 'retouch', label: 'Also the retouch spots' }, { id: 'geometry', label: 'Also the crop and rotation' }],
     chosen: ['global'], action: 'Reset', disabled: ['global'] });
   if (!got) return;
