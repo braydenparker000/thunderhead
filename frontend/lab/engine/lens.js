@@ -76,14 +76,6 @@ export function fringeOf(lens, W, H) {
   return { centre: [W / 2, H / 2], reach: (MOST * Math.hypot(W, H)) / 2, table };
 }
 
-/** The lens's own corrections as the photo's Lens profile and Chromatic aberration switches leave them (optics.profile,
- * optics.ca): the profile off takes its distortion and darkening away, the switch off its red and blue. @param {Lens | null | undefined} lens
- * @param {boolean} profile @param {boolean} ca @returns {Lens | null} */
-export function trimLens(lens, profile, ca) {
-  if (!lens || (profile && ca)) return lens || null;
-  return { ...lens, dist: profile ? lens.dist : lens.dist.map(() => 0), vig: profile ? lens.vig : lens.vig.map(() => 100), red: ca ? lens.red : lens.red.map(() => 0), blue: ca ? lens.blue : lens.blue.map(() => 0) };
-}
-
 /** The correction as a table by distance from the centre of the corrected picture (0 to REACH, a share of the
  * half diagonal): by how much to multiply that distance to find where red, green and blue were recorded, and
  * the gain that undoes the darkening there. With no lens data, or one that corrects nothing, null.

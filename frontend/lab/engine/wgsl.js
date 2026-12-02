@@ -434,6 +434,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)
     if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))); } else { o = moved(c, lookup(c)); }
+    if (p.xa[${XA.tone}u].z != 0.0) { o = o * p.xa[${XA.tone}u].z; }   // an HDR rendition (extras.js tone.z: the export's gain map)
     o = finish(o);
   }
   if (view == 1u && p.mi.y > 0.0) { o = vec3f(lo.show); }   // the mask being worked on, as grey (Layers' view), or in red, or its edges in red

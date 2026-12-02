@@ -8,38 +8,29 @@
 // From a point of the picture back to the sensor: out of the crop and its straighten angle, through the
 // perspective, across the flips, back through the quarter turns, then outwards or inwards along the line from
 // the centre by the lens table, once for each colour.
-import { N, REACH, lensTable, trimLens } from './lens.js';
+import { N, REACH, lensTable } from './lens.js';
 import { frame, isNone } from './crop.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
 const ROT = /** @type {Record<string, number>} */ ({ Rotate90: 1, Rotate180: 2, Rotate270: 3 });
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, unfringe?: Float32Array | null, spots?: Float32Array | null }} Geo
+/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, spots?: Float32Array | null }} Geo
  * the sensor's size; quarter turns; flips (1 across, 2 down); the straighten angle; the crop's centre in the
  * upright picture; the picture's size; the perspective's 3 × 3; the lens table and its largest gain */
 
 /** A photo's geometry. @param {any} meta the decoder's (orientation, fullWidth, fullHeight, lens)
- * @param {{ distortion?: number, vignetting?: number, profile?: boolean, ca?: boolean, crop?: import('./crop.js').Crop | null }} [o] the lens corrections added by
+ * @param {{ distortion?: number, vignetting?: number, crop?: import('./crop.js').Crop | null }} [o] the lens corrections added by
  * hand, each −1..1; the crop (none: the whole upright picture) @returns {Geo} */
 export function geometry(meta, o = {}) {
   const W = meta.fullWidth, H = meta.fullHeight, rot = ROT[meta.orientation] || 0, [uw, uh] = rot % 2 ? [H, W] : [W, H];
-  const profile = o.profile !== false, ca = o.ca !== false, one = () => new Float32Array(N * 4).fill(1);
-  const lens = lensTable(trimLens(meta.lens, profile, ca), W, H, o.distortion || 0, o.vignetting || 0) || one();
-  // Chromatic aberration off where the demosaic laid red and blue on green's places already (`aligned`, every L0 scene of a
-  // lens with a fringe table): the warp puts the fringe back, reading red at k_g²/k_r (where the demosaic took it from)
-  let unfringe = /** @type {Float32Array | null} */ (null);
-  if (!ca && meta.lens && (meta.lens.red.some(Boolean) || meta.lens.blue.some(Boolean))) {
-    const full = lensTable(trimLens(meta.lens, profile, true), W, H, o.distortion || 0, o.vignetting || 0) || one();
-    unfringe = lens.slice();
-    for (let j = 0; j < N * 4; j += 4) { const k = lens[j + 1]; unfringe[j] = (k * k) / full[j]; unfringe[j + 2] = (k * k) / full[j + 2]; }
-  }
+  const lens = lensTable(meta.lens || null, W, H, o.distortion || 0, o.vignetting || 0) || new Float32Array(N * 4).fill(1);
   let head = 1;
   for (let j = 3; j < lens.length; j += 4) head = Math.max(head, lens[j]);
-  if (!o.crop || isNone(o.crop)) return { W, H, rot, flip: 0, cos: 1, sin: 0, cx: uw / 2, cy: uh / 2, ow: uw, oh: uh, h: IDENTITY, lens, head, unfringe };
+  if (!o.crop || isNone(o.crop)) return { W, H, rot, flip: 0, cos: 1, sin: 0, cx: uw / 2, cy: uh / 2, ow: uw, oh: uh, h: IDENTITY, lens, head };
   // the crop's frame in its box, enlarged (cos holds the enlargement: the crop's own turns and flips are in its 3 × 3);
   // the picture's size in whole editing-copy pixels
   const c = frame(o.crop, uw, uh), cell = W / meta.width || 3, whole = (/** @type {number} */ v) => Math.max(8 * cell, Math.round(v / cell) * cell);
-  return { W, H, rot, flip: 0, cos: c.mag, sin: 0, cx: c.rect.x + c.rect.w / 2, cy: c.rect.y + c.rect.h / 2, ow: whole(c.ow), oh: whole(c.oh), h: c.h, lens, head, unfringe };
+  return { W, H, rot, flip: 0, cos: c.mag, sin: 0, cx: c.rect.x + c.rect.w / 2, cy: c.rect.y + c.rect.h / 2, ow: whole(c.ow), oh: whole(c.oh), h: c.h, lens, head };
 }
 /** Where a point of the picture was recorded on the sensor (both in sensor pixels, a pixel's middle at .5).
  * @param {Geo} g @param {number} x @param {number} y @param {number} [colour] 0 red, 1 green, 2 blue */
@@ -79,7 +70,7 @@ struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); pict
            src: vec4f,    // the source's first pixel on the sensor (x, y); sensor pixels to one of its; 1 / the largest gain
            sen: vec4f,    // the sensor's size; unused
            dims: vec4u,   // this pass's size; the source's size
-           mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place, + 4: Lanczos-3 in place of the cubic; spots to retouch
+           mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place; spots to retouch
            lens: array<vec4f, ${N}>,     // by distance from the centre: red, green and blue's shift, the gain
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };   // retouching (heal.js), for the editing copy: the sensor's own pixels come already retouched
 @group(0) @binding(0) var<storage, read> src: array<u32>;
@@ -121,32 +112,6 @@ fn sample(s: vec2f, colour: u32) -> f32 {
   } sum += wy[y] * row; }
   return clamp(sum, lo, hi);
 }
-// Lanczos-3 (process 3, graph/nodes/warp.js w2): thirty-six taps, sharper in the pass band than the cubic (Catmull-Rom
-// gives up about 6 % at a third of the way to the sensor's limit and 30 % at half of it, Lanczos-3 about 1 % and 13 %),
-// and held between the middle four as the cubic is, so an edge doesn't ring either
-fn lz3(t: f32) -> f32 { let a = abs(t); if (a < 1e-4) { return 1.0; } if (a >= 3.0) { return 0.0; } let p = 3.14159265 * a; return 3.0 * sin(p) * sin(p / 3.0) / (p * p); }
-fn lanczos(s: vec2f, colour: u32) -> f32 {
-  let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
-  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
-  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
-  var sum = 0.0; var lo = 1e9; var hi = -1e9;
-  for (var y = 0; y < 6; y++) { var row = 0.0; for (var x = 0; x < 6; x++) {
-    let v = one(i + vec2i(x - 2, y - 2), colour); row += wx[x] * v;
-    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
-  } sum += wy[y] * row; }
-  return clamp(sum / (sx * sy), lo, hi);
-}
-fn lanczos3(s: vec2f) -> vec3f {
-  let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
-  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
-  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
-  var sum = vec3f(0.0); var lo = vec3f(1e9); var hi = vec3f(-1e9);
-  for (var y = 0; y < 6; y++) { var row = vec3f(0.0); for (var x = 0; x < 6; x++) {
-    let v = one3(i + vec2i(x - 2, y - 2)); row += wx[x] * v;
-    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
-  } sum += wy[y] * row; }
-  return clamp(sum / (sx * sy), lo, hi);
-}
 // all three colours at the same place: one load pair per pixel instead of three
 fn sample3(s: vec2f) -> vec3f {
   let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
@@ -174,8 +139,6 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   nearby(at, 6.0 * g.src.z);
   var raw: vec3f;
   if (g.mode.z == 1u) { raw = vec3f(sample(c + v * k.r, 0u), sample(at, 1u), sample(c + v * k.b, 2u)); }
-  else if (g.mode.z == 5u) { raw = vec3f(lanczos(c + v * k.r, 0u), lanczos(at, 1u), lanczos(c + v * k.b, 2u)); }
-  else if (g.mode.z == 6u) { raw = lanczos3(at); }
   else { raw = sample3(at); }
   let n = vec2i(floor((at - g.src.xy) / g.src.z - 0.5));   // a colour the sensor clipped in any of the four pixels around stays marked
   let bits = ((word(n, 1u) | word(n + vec2i(1, 0), 1u) | word(n + vec2i(0, 1), 1u) | word(n + vec2i(1, 1), 1u)) >> 16u) & 7u;
@@ -187,12 +150,11 @@ export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16;   // the pass's setti
 export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
 /** The pass's settings (struct G). @param {Geo} g @param {{ x: number, y: number, scale: number, w: number, h: number }} to
- * @param {{ x: number, y: number, scale: number, w: number, h: number }} from @param {boolean} fine @param {boolean} mend @param {boolean} aligned
- * @param {boolean} [sharp] a fine pass by Lanczos-3, not the cubic (process 3's warp, w2) */
-export function warpUniform(g, to, from, fine, mend, aligned, sharp = false) {
+ * @param {{ x: number, y: number, scale: number, w: number, h: number }} from @param {boolean} fine @param {boolean} mend @param {boolean} aligned */
+export function warpUniform(g, to, from, fine, mend, aligned) {
   const b = new ArrayBuffer(SIZE), f = new Float32Array(b), n = new Uint32Array(b), [uw, uh] = g.rot % 2 ? [g.H, g.W] : [g.W, g.H], m = g.h;
   f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
-  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned && !g.unfringe ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(aligned && g.unfringe ? g.unfringe : g.lens, 40);
+  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
   if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
   return b;
 }

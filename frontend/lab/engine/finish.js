@@ -70,22 +70,16 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
         let inG = smoothstep(60.0 + 120.0 * f.d.z - 8.0, 60.0 + 120.0 * f.d.z, deg) * (1.0 - smoothstep(60.0 + 120.0 * f.d.w, 60.0 + 120.0 * f.d.w + 8.0, deg));
         amt = select(f.e.x * inG, f.s.w * inP, min(o.r, o.b) > o.g);
       }
-      // how near a hard edge: over ±2 pixels (2026-12-02; ±1 before), since a lens's rim runs 2 to 4 pixels out from the edge
-      // that makes it on a 26–40 MP sensor and the outer half of it was left purple (darktable's and Lightroom's defringe look
-      // as far out)
-      var elo = lo; var ehi = hi;
-      if (fringe > 0.01) { for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { if (max(abs(x), abs(y)) == 2) { let v = lum(at + vec2i(x, y)); elo = min(elo, v); ehi = max(ehi, v); } } } }
-      let t = min(1.0, 1.5 * amt) * smoothstep(0.04, 0.18, ehi - elo) * smoothstep(0.01, 0.05, fringe);
+      let t = min(1.0, 1.5 * amt) * smoothstep(0.04, 0.18, hi - lo) * smoothstep(0.01, 0.05, fringe);
       if (t > 0.0) {
-        // Neighbor-guided chroma replacement: borrows true edge color from unfringed neighbors (±3, past a 2–4 pixel rim)
-        // instead of greying out.
+        // Neighbor-guided chroma replacement: borrows true edge color from unfringed neighbors instead of greying out.
         let ol = dot(o, W); var cSum = vec3f(0.0); var wSum = 0.0;
-        for (var dy = -3; dy <= 3; dy++) { for (var dx = -3; dx <= 3; dx++) {
+        for (var dy = -2; dy <= 2; dy++) { for (var dx = -2; dx <= 2; dx++) {
           if (dx == 0 && dy == 0) { continue; }
           let n = textureLoad(src, clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1), 0).rgb;
           let nf = max(min(n.r, n.b) - n.g, n.g - max(n.r, n.b));
           let nl = dot(n, W);
-          let wt = (1.0 - smoothstep(0.005, 0.03, nf)) * exp(-abs(nl - ol) * 8.0) * exp(-0.12 * f32(dx * dx + dy * dy));
+          let wt = (1.0 - smoothstep(0.005, 0.03, nf)) * exp(-abs(nl - ol) * 8.0);
           cSum += wt * (n - vec3f(nl)); wSum += wt;
         } }
         let rep = clamp(vec3f(ol) + select(vec3f(0.0), cSum / max(wSum, 1e-4), wSum > 0.05), vec3f(0.0), vec3f(1.0));
