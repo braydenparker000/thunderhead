@@ -1,8 +1,7 @@
 // The editor's view at its best (2026-11-16): zoomed out, the editing copy shows with Sharpening as an export has it
 // (engine/fit-sharp.js) and no full-size layer over it (app/zoom.js: the copy has the screen's pixels); on a screen that shows
 // Display P3 the photo is drawn in its colours, while what is kept or measured stays sRGB (app/session.js `wideScreen`);
-// a board's window that moves takes the photo there by a transform alone (app/flip.js); and a gesture's log says what ran
-// in its worst gap (app/moved.js). The photos are JPEGs drawn by the test, on a software GPU.
+// and a gesture's log says what ran in its worst gap (app/moved.js). The photos are JPEGs drawn by the test, on a software GPU.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -21,7 +20,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-/** A page of the editor with one made-up photo open on the Edit board; `wide` makes its screen a Display P3 one. */
+/** A page of the editor with one made-up photo open in the editor; `wide` makes its screen a Display P3 one. */
 const opened = async (wide = false) => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
