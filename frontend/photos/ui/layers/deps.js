@@ -229,14 +229,24 @@ void real().then((m) => { V = m; });
 const Vm = () => (V && (typeof V.elements !== 'function' || V.elements().layer) ? V : null);
 export const viewer = {
   /** @param {HTMLElement | null} el */ setWindow: (el) => mock.setWindow(el),
-  /** @param {string} name @param {HTMLElement} el @returns {() => void} */ overlay: (name, el) => (Vm() ? V.overlay(name, el) : mock.overlay(name, el)),
+  /** An overlay goes to WP10's viewer as soon as its module is here, mounted or not (it lays the overlays it holds when it
+   * mounts: a tab opened by the address mounts before the viewer's own async mount has made its layer); one asked before the
+   * module has loaded moves to it when it does. (Until 2026-12-02 an overlay asked in that gap went to the stand-in, whose
+   * window nothing sets any more, and was never seen: the Layers tab's handles and brush were dead on a cold open.)
+   * @param {string} name @param {HTMLElement} el @returns {() => void} */
+  overlay: (name, el) => {
+    if (V) return V.overlay(name, el);
+    let off = mock.overlay(name, el), gone = false;
+    void real().then((m) => { if (gone || !m) return; off(); off = m.overlay(name, el); });
+    return () => { gone = true; off(); };
+  },
   /** @returns {Transform} */ transform: () => (Vm() ? { scale: 1, ...V.transform() } : mock.transform()),
   /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (Vm() ? V.toPicture(x, y) : mock.toPicture(x, y)),
   reclaim: () => (Vm() && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
   release: () => (Vm() && typeof V.release === 'function' ? V.release() : mock.release()),
   /** @param {string} css */ filter: (css) => (Vm() && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
-  on: (fn) => { if (Vm() && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
+  on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
 };
 
 // ---- WP6: settings (the editor's own store), else this phone's localStorage ----

@@ -152,6 +152,7 @@ export async function mount(el) {
   layer = h('div', { class: 'vw-layers' });
   const chrome = h('div', { class: 'vw-chrome' });
   root.append(slot, layer, chrome);
+  for (const o of layers.values()) layer.append(o);   // overlays a tab laid before this mount (or the one before) made its layer
   el.append(root);
   document.documentElement.dataset.viewer = 'on';
   deps.Z.host(root);
