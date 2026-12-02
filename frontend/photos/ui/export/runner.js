@@ -94,11 +94,29 @@ export function cancel() { if (run.status === 'paused') { for (const r of run.ro
 /** Back to the recipes (a finished export's figures go). */
 export function reset() { if (run.status === 'running') return; Object.assign(run, { status: 'idle', rows: [], part: 0, eta: null, note: '' }); tell(); }
 
-/** Saves one file where the owner chose; says where. @param {import('./deps.js').Made} m */
+/** Saves one file where the owner chose, and its XMP sidecar beside it where its recipe asks for one; says where.
+ * @param {import('./deps.js').Made} m */
 async function deliver(m) {
-  if (run.dest.kind === 'folder') { await deps.toFolder(run.dest.handle, m.job.folder, m.job.file, m.blob); return `${run.dest.name}${m.job.folder ? `/${m.job.folder}` : ''}`; }
+  const side = await sidecar(m);
+  if (run.dest.kind === 'folder') {
+    await deps.toFolder(run.dest.handle, m.job.folder, m.job.file, m.blob);
+    if (side) await deps.toFolder(run.dest.handle, m.job.folder, side.name, side.blob);
+    return `${run.dest.name}${m.job.folder ? `/${m.job.folder}` : ''}`;
+  }
   deps.download(m.blob, m.job.file);
+  if (side) deps.download(side.blob, side.name);
   return 'Downloads';
+}
+/** The photo's edit as an XMP sidecar named after the file (`DSCF0001.jpg` → `DSCF0001.xmp`), when the file's recipe
+ * has "XMP sidecar" on (Settings › Export recipes); null otherwise or when the edit cannot be read.
+ * @param {import('./deps.js').Made} m @returns {Promise<{ name: string, blob: Blob } | null>} */
+export async function sidecar(m) {
+  const r = /** @type {any[]} */ (deps.setting('export.recipes') || []).find((x) => x.id === m.job.recipe);
+  if (!r?.sidecar) return null;
+  try {
+    const [{ editOf }, { editToXmp }] = await Promise.all([import('../../app/doc/match.js'), import('../../app/doc/xmp-map.js')]);
+    return { name: `${m.job.file.replace(/\.[^.]+$/, '')}.xmp`, blob: new Blob([editToXmp(await editOf(m.job.photo))], { type: 'application/rdf+xml' }) };
+  } catch (err) { console.warn('xmp sidecar not made', err); return null; }
 }
 /** Saves every made file again (the done view's Save): to Downloads, or to a folder. @param {Dest} dest */
 export async function saveAgain(dest) {

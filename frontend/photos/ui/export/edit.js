@@ -4,7 +4,8 @@
 // around it the export screen adds what that page does not have: every size mode (original, long or short edge,
 // megapixels, percentage, fit within W × H) with never-upscale, the file-name template with its tokens and a live
 // preview of the name, a subfolder and a suffix, and what today's engine writes for the format chosen. The rows of
-// Settings' page these replace (its Size, File name, Bit depth and XMP sidecar) are left out of it (`omit`).
+// Settings' page these replace (its Size, File name and Bit depth) are left out of it (`omit`); its XMP sidecar row
+// stays (the runner writes the sidecar beside each file, runner.js `sidecar`).
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
 import { TOKENS, extraFor, withExtra, sizeOf, fileName, extOf, bytesOf, dims, mb } from './recipes.js';
@@ -21,7 +22,7 @@ export function openEditor(id, host, photo) {
   const sample = photo || { id: 'x', name: 'DSCF0412.RAF', w: 7725, h: 5151, rating: 4, taken: '2026-11-09' };
   const bar = deps.topbar({ back: { label: 'Back to export', run: () => close() }, title: 'Recipe' });
   const preview = h('div', { class: 'xp-prev', 'aria-live': 'polite' }), sizeCard = h('div', { class: 'xp-card' }), nameCard = h('div', { class: 'xp-card' });
-  const page = deps.recipePage(id, { omit: ['size', 'file', 'bits', 'xmp'] }), scroll = h('div', { class: 'xp-edit-body' },
+  const page = deps.recipePage(id, { omit: ['size', 'file', 'bits'] }), scroll = h('div', { class: 'xp-edit-body' },
     preview, h('h3', { class: 'ed-set-sub' }, 'Size'), sizeCard, page, h('h3', { class: 'ed-set-sub' }, 'File name and place'), nameCard);
   const panel = h('div', { class: 'xp-edit', role: 'dialog', 'aria-label': 'Edit recipe' }, bar.el, scroll);
   host.append(panel);

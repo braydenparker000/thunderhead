@@ -1,13 +1,14 @@
 // @ts-check
 // The top bar's ⋯ menu (docs/design/EDITOR-ARCHITECTURE.md §4.4) and the sheets it opens: History (each change by name,
 // a tap goes to that state), Snapshots (named states: today's versions), Variants, Copy settings… (the group picker),
-// Paste, Paste selected…, Styles (the Looks tab's), Info, Reset all (the global adjustments; layers, retouch and the
+// Paste, Paste selected…, Styles (the Looks tab's), Match to…, Import XMP settings…, Save XMP sidecar (files.js), Info, Reset all (the global adjustments; layers, retouch and the
 // crop only when ticked), Keyboard shortcuts, Settings. Copy and paste work on the edit document's groups
 // (doc/groups.js through deps): a paste is one step, named for where it came from and what it laid.
 import { h } from '../controls/h.js';
 import * as deps from './deps.js';
 import { pop, row, pickGroups } from './pop.js';
 import { openInfo } from './info.js';
+import { openMatch, importXmp, saveXmp } from './files.js';
 
 /** What was copied: a part of an Edit, its groups and the photo's name. Kept for this visit (and this tab). */
 let clip = /** @type {null | { part: any, groups: string[], from: string }} */ (null);
@@ -115,6 +116,9 @@ export function openMenu(o) {
         row({ label: 'Paste', line: clip ? `${clip.from}: ${names(clip.groups)}` : 'Nothing copied yet', icon: 'clipboard-text', run: go(() => paste(false)) }),
         row({ label: 'Paste selected…', icon: 'clipboard-text', run: go(() => paste(true)) }),
         row({ label: 'Styles', line: 'In the Looks tab', icon: 'film-strip', run: go(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'looks' }))) }),
+        row({ label: 'Match to…', line: 'Another photo’s white balance and exposure', icon: 'arrows-left-right', run: go(openMatch) }),
+        row({ label: 'Import XMP settings…', line: 'From Lightroom, Camera Raw or this editor', icon: 'file-arrow-up', run: go(() => importXmp()) }),
+        row({ label: 'Save XMP sidecar', line: 'This edit for other editors', icon: 'file-arrow-down', run: go(saveXmp) }),
         row({ label: 'Info', line: 'Camera, lens, file, edit', icon: 'info', run: go(openInfo) }),
         row({ label: 'Reset all…', icon: 'arrow-counter-clockwise', danger: true, run: go(resetAll) }),
         row({ label: 'Keyboard shortcuts', icon: 'keyboard', run: go(openKeys) }),
