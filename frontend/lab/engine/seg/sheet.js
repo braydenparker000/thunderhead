@@ -73,7 +73,7 @@ export function tierCard(after = () => {}) {
         draw(); after();
       };
       return h('label', { style: 'display:flex;gap:10px;align-items:flex-start;min-height:44px;cursor:pointer' }, input,
-        h('span', {}, h('strong', {}, t === 'high' ? `High (${t === 'high' ? '+' : ''}${MB(extra)})` : `Standard (${MB(extra)})`), h('br'), h('small', { style: 'opacity:.75' }, ABOUT[t])));
+        h('span', {}, h('strong', {}, t === 'high' ? `High (+${MB(extra)})` : `Standard (${MB(extra)})`), h('br'), h('small', { style: 'opacity:.75' }, ABOUT[t])));
     }));
   };
   draw();
