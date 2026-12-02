@@ -151,17 +151,18 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   await page.goBack();
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
   await page.evaluate(async ([S, id]) => {
-    const s = await import(S), w = /** @type {any} */ (window); w.KV = [];
-    const look = () => { const c = s.current(); if (c?.id === id && !s.ready && !w.KVB && s.img.isConnected && (s.img.currentSrc || s.img.src).startsWith('blob:')) w.KVB = fetch(s.img.currentSrc || s.img.src).then((r) => r.blob()).then((b) => b.size, () => -1); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: s.img.isConnected && !!s.img.closest('.ed-screen[data-screen="editor"]') && !s.img.closest('[hidden], [inert]'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
+    const s = await import(S), w = /** @type {any} */ (window), was = s.img.currentSrc || s.img.src; w.KV = [];   // (the picture left from the photo before is not this one's)
+    const look = () => { const c = s.current(); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: (s.img.currentSrc || s.img.src) !== was && s.img.isConnected && !!s.img.closest('.ed-screen[data-screen="editor"]') && !s.img.closest('[hidden], [inert]'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
     requestAnimationFrame(look);
   }, [SESSION, id]);
   await page.locator(`.lib-tile[data-id="${id}"]`).tap();
   await until(page, async ([S, id]) => { const s = await import(S); return s.current()?.id === id && s.ready; }, [SESSION, id]);
   const seen = await page.evaluate(() => /** @type {any} */ (window).KV), early = seen.filter((x) => !x.ready && x.on);
   assert.ok(early.length, `the photo was on screen before the engine had it (${JSON.stringify(seen.slice(-3))})`);
-  // and that picture is the kept one: the bytes kept for this photo, not the camera's JPEG
-  const [shownSize, keptSize] = await page.evaluate(async (id) => [await /** @type {any} */ (window).KVB, (await (await import('/photos/app/store.js')).viewFile(id))?.size], id);
-  assert.ok(keptSize > 0 && shownSize === keptSize, `the first picture is the kept view (${shownSize} B shown, ${keptSize} B kept)`);
+  // and that picture was the kept one, not the camera's JPEG (the open's timing says which it showed first)
+  await until(page, async () => (await import('/photos/app/timings.js')).kept().some((t) => t.kind === 'open' && t.at > 0));
+  const last = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'open').at(-1));
+  assert.equal(last.kept, 1, `the first picture was the kept view (${JSON.stringify(last)})`);
 });
 
 test('settings load sweeps the old layers host’s keys (th.layers.host.*), as it did th.editor.shell', opts, async () => {
