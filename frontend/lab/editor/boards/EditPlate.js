@@ -121,8 +121,7 @@ export default class Component extends DCLogic {
 }
 
 // The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="EditPlate">): dc.js `register`.
-if (TOOLS2) register('EditPlate', '<div data-keep="tools" class="t2-host"></div>');
-else register('EditPlate', `
+register('EditPlate', `
 <div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
 
   <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">
@@ -184,3 +183,5 @@ else register('EditPlate', `
   </sc-if>
 </div>
 `);
+// ?tools=2: the board is only the new screen's slot (registered after its own template, so the switch decides which wins)
+if (TOOLS2) register('EditPlate', '<div data-keep="tools" class="t2-host"></div>');

@@ -150,3 +150,21 @@ test('with the switch off the old Edit board is as it was', opts, async () => {
   assert.ok(await page.locator('#tooldial').isVisible());
   await context.close();
 });
+
+test('a slider made on its own (as WP8 makes them, outside the sheet) works with no editor around it', opts, async () => {
+  const { context, page, errors } = await openEditor(browser, base, { query: '?readback' });
+  const got = await page.evaluate(async () => {
+    const { slider } = await import('/lab/editor/ui/controls/slider.js');
+    const seen = [];
+    const s = slider({ control: { id: 'layer.opacity', label: 'Opacity', min: 0, max: 100, step: 1, def: 100, unit: '%', format: (v) => `${Math.round(v)}%` }, value: 40, onInput: (v) => seen.push(['in', v]), onCommit: (v) => seen.push(['out', v]) });
+    document.body.append(s.el); s.el.style.cssText = 'position:fixed;left:0;top:0;width:390px';
+    s.track.focus(); s.track.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const ring = getComputedStyle(s.track).outlineStyle;
+    return { seen, text: s.el.querySelector('.t2-sl-value').textContent, aria: s.track.getAttribute('aria-valuetext'), ring };
+  });
+  assert.deepEqual(got.seen, [['out', 41]]);
+  assert.equal(got.text, '41%'); assert.equal(got.aria, '41%');
+  assert.equal(got.ring, 'none', 'one focus ring: the row’s, not the track’s outline too');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

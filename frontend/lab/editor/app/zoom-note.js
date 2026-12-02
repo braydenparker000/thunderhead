@@ -19,15 +19,20 @@ export function badgeLines(badge, shown) {
  * 'full' (the full-size detail) or 'starfish' (the network's), each shown only once the whole view is made at that stage; and how
  * far the next one has come (0..1; 1: nothing more is coming). `stageEvents` hears 'stage' whenever either changes. */
 export const stageEvents = new EventTarget();
-let now = /** @type {'preview' | 'full' | 'starfish'} */ ('preview'), part = 1;
+let now = /** @type {'preview' | 'full' | 'starfish'} */ ('preview'), part = 1, reason = '';
 /** What the zoomed view shows now. */
 export const stage = () => now;
 /** How far the next stage has come, 0..1. */
 export const progress = () => part;
-/** Says the stage and progress (zoom.js, zoom-fine.js). @param {'preview' | 'full' | 'starfish'} s @param {number} [p] */
-export function setStage(s, p = 1) {
+/** Why the view rests below the best stage, in the owner's words ('' when nothing is held back): "Starfish: not enough
+ * memory now", "Starfish off in Settings" (the viewer's badge says it, ui/viewer/badge.js). */
+export const why = () => reason;
+/** Says the stage and progress (zoom.js, zoom-fine.js), and why it stops there (kept until another reason is said or the
+ * next stage is reached). @param {'preview' | 'full' | 'starfish'} s @param {number} [p] @param {string} [w] */
+export function setStage(s, p = 1, w) {
   p = Math.max(0, Math.min(1, p));
-  if (s === now && Math.abs(p - part) < 0.005) return;
-  now = s; part = p;
-  stageEvents.dispatchEvent(new CustomEvent('stage', { detail: { stage: s, progress: p } }));
+  const r = w !== undefined ? w : s === 'starfish' || p < 1 ? '' : reason;
+  if (s === now && Math.abs(p - part) < 0.005 && r === reason) return;
+  now = s; part = p; reason = r;
+  stageEvents.dispatchEvent(new CustomEvent('stage', { detail: { stage: s, progress: p, why: r } }));
 }

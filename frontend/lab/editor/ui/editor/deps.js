@@ -115,7 +115,14 @@ function docOfOpen() {
     get: (p) => O.get(p), startOf,
     edited: (p) => { const a = O.get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
-    batch: (pairs, label) => O.batch(pairs, label), reset: (paths, label) => O.batch(paths.map((p) => [p, startOf(p)]), label),
+    batch: (pairs, label) => O.batch(pairs, label),
+    reset: (paths, label) => {
+      const pairs = /** @type {[string, any][]} */ (paths.map((p) => [p, startOf(p)]));
+      // Temp and Tint both back where the shot had them: the white is "As shot" again (as session.js `custom` decides)
+      const wb = /** @type {string[]} */ (paths.filter((p) => p === 'wb.temp' || p === 'wb.tint'));
+      if (wb.length && ['wb.temp', 'wb.tint'].every((p) => wb.includes(p) || O.get(p) === startOf(p))) pairs.push(['wb.mode', 'shot']);
+      return O.batch(pairs, label);
+    },
     replace: (e, label) => O.replace(e, label), edit: () => O.current()?.edit || null,
     undo: () => { const h = O.history(), it = h.items[h.at - 1]; return O.undo() ? it?.label || 'a change' : ''; },
     redo: () => { const h = O.history(), it = h.items[h.at]; return O.redo() ? it?.label || 'a change' : ''; },
@@ -254,3 +261,5 @@ export async function zoomToggle() { const v = await load('../viewer/viewer.js')
 export const canZoom = async () => !!(await load('../viewer/viewer.js').catch(() => null))?.toggleZoom;
 /** Asks for a name (app/name-sheet.js's sheet; the browser's prompt where it is missing). @param {string} title @param {string} def @returns {Promise<string | null>} */
 export async function askName(title, def) { const m = await load('../../app/name-sheet.js').catch(() => null); return m?.askName ? m.askName(title, def) : prompt(title, def); }
+/** WP8's tools (Crop, Layers, Retouch): each registers its tab with ui/editor/sheet.js as it loads. */
+export const loadOtherTools = () => Promise.all(['../tools/crop.js', '../tools/layers.js', '../tools/retouch.js'].map((p) => load(p).catch((e) => { console.warn('tool not loaded', p, e); return null; })));

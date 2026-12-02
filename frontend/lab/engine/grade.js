@@ -24,6 +24,9 @@ function towards(/** @type {number} */ deg) {
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, n = Math.hypot(A, B) || 1;
   return [A / n, B / n];
 }
+/** A one-wheel tint (a layer's grade, §2.2: hue in degrees, strength 0..100) as a step in Oklab's colour plane, as
+ * grading's wheels step. @param {number} deg @param {number} sat */
+export function tintOf(deg, sat) { const [a, b] = towards(deg || 0), s = ((sat || 0) / 100) * 0.08; return [a * s, b * s]; }
 /** Grading's rows: for shadows, midtones, highlights and the whole, the tint as a step in Oklab's colour plane
  * and the brightness in stops; then blending (0..1) and balance (−1..1). Null when nothing is set. @param {Record<string, number>} v */
 export function gradeRows(v) {
@@ -144,7 +147,8 @@ fn grain(o: vec3f, spot: vec2f) -> vec3f {
   let q1 = (spot * p.noise.zw + select(vec2f(0.0), vec2f(0.23, 0.41), p.f.w >= 1.0)) * select(2.0, 1.73, p.f.w >= 1.0) / p.chroma.w;
   // Octave 2 rotated 37 degrees at 1.85x frequency breaks axis alignment and produces organic silver-halide clumping.
   let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 + vec2f(17.3, 41.9);
-  let n = (0.72 * smoothNoise(q1) + 0.28 * smoothNoise(q2)) * 1.52;
+  var n = (0.72 * smoothNoise(q1) + 0.28 * smoothNoise(q2)) * 1.52;
+  if ((p.size.w & 1073741824u) != 0u) { let r = p.xa[31]; n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2 * r.z)) * 1.52; }   // Roughness (graph/wgsl/extras.js): more of the finer octave, finer
   let lum = dot(o, vec3f(0.2126, 0.7152, 0.0722));
   return o + n * p.sharp.w * 0.10 * sqrt(max(4.0 * lum * (1.0 - lum), 0.0)) * select(1.0, 0.58, p.f.w >= 1.0);
 }

@@ -4,9 +4,10 @@
 import { TOOLS } from './grade.js';
 import { LOCAL } from './local.js';
 import { SRGB_TO_P3 } from './icc.js';
+import { EXTRAS, XA } from './graph/wgsl/extras.js';
 
 /** The frame's settings in bytes (struct P below). */
-export const USIZE = 4144;
+export const USIZE = 10288;   // (4144 before WP3: graph/params.js LAYOUT says where each part sits)
 
 export const N = 65;
 /** Editing-copy pixels per cell of the tone mask, each way (mask.js). */
@@ -21,7 +22,8 @@ struct P { m0: vec4f, m1: vec4f, m2: vec4f, o0: vec4f, o1: vec4f, o2: vec4f, a0:
                  // two for the test page's stage timer: 8192 the table's nearest entry, 16384 no colour work,
                  // 32768 the mixer, 65536 grading, 131072 the point curve, 262144 a look's own table (cube.js),
                  // 524288 for a full-size view: its fourth value out is 1 + the masks' sharpness here,
-                 // 16777216 Capture One-style Luma curve in luma[])
+                 // 16777216 Capture One-style Luma curve in luma[], and WP3's (graph/wgsl/extras.js FLAG): 67108864 levels,
+                 // 134217728 colour ranges, 268435456 skin tone, 536870912 the vignette shaped, 1073741824 the grain's roughness)
   hsm: vec4u, look: vec4u, tab: vec4u,     // dims h, s, v, offset · same · tone offset, table n, table offset, unused
   g: vec4f,      // highlights, shadows, whites, blacks (−1..1)
   k: vec4f,      // saturation, vibrance (−1..1), then where this frame's first pixel sits in the tone mask's photo (x, y)
@@ -36,8 +38,11 @@ struct P { m0: vec4f, m1: vec4f, m2: vec4f, o0: vec4f, o1: vec4f, o2: vec4f, a0:
   mx: array<vec4f, 8>,     // the colour mixer: hue, saturation and brightness for each of its eight colours (grade.js)
   gr: array<vec4f, 5>,     // colour grading: a tint and stops for shadows, midtones, highlights and the whole; then blending, balance, and Color Chrome and Chrome Blue (0..1, grade.js)
   crv: array<vec4f, 128>,  // the point curve: all three channels', then red's, green's, blue's, at 128 steps
-  mh: array<vec4f, 3>, mi: vec4f, mk: array<vec4f, 56>,   // masks (local.js): the 3 × 3 from the picture to mask units · how many, the one shown, the stops range masks read at (then defringe, for finish.js) · seven rows a mask
-  luma: array<vec4f, 32> };   // Capture One-style Luma curve (128 floats packed in 32 vec4f, float offset 908)
+  mh: array<vec4f, 3>, mi: vec4f,   // layers (local.js): the 3 × 3 from the picture to mask units · how many, the one shown, the stops range masks read at (then defringe, for finish.js)
+  xa: array<vec4f, 56>,    // WP3's global controls (graph/wgsl/extras.js XA): mask view, vignette shape, colour ranges, skin, levels, grain, defringe hues
+  luma: array<vec4f, 32>,  // Capture One-style Luma curve (128 floats packed in 32 vec4f, float offset 908)
+  ly: array<vec4f, 128>,   // 16 layers, 8 rows each (local.js layerRows)
+  it: array<vec4f, 256> }; // 64 mask items, 4 rows each
 @group(0) @binding(0) var<storage, read> src: array<u32>;
 @group(0) @binding(1) var<uniform> p: P;
 const CELL = ${CELL}u;
@@ -210,12 +215,13 @@ fn strong(r: vec3f, l: f32, k: f32) -> vec3f {
   let n = vec3f(l) + (r - vec3f(l)) * k; let m = n * n * n;
   return vec3f(dot(m, vec3f(1.7387399, -0.9884013, 0.2496614)), dot(m, vec3f(-0.7070029, 1.9343162, -0.2273134)), dot(m, vec3f(-0.0840634, -0.3575177, 1.4415810)));
 }
-fn vivid(c: vec3f) -> vec3f {
+fn vivid(c: vec3f) -> vec3f { return vividBy(c, p.k.xy); }
+fn vividBy(c: vec3f, sv: vec2f) -> vec3f {
   let q = vec3f(dot(c, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let l = dot(r, vec3f(0.2104543, 0.7936178, -0.0040720));
   let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
   let t = min(near(c), 1.0); let skin = pow(max(dot(ab, SKIN_HUE) / max(length(ab), 1e-9), 0.0), 8.0);
-  var k = (1.0 + p.k.x) * (1.0 + p.k.y * select(1.0 - 0.5 * t, (1.0 - t) * (1.0 - SKIN * skin), p.k.y > 0.0));
+  var k = (1.0 + sv.x) * (1.0 + sv.y * select(1.0 - 0.5 * t, (1.0 - t) * (1.0 - SKIN * skin), sv.y > 0.0));
   if (k > 1.0) {
     let edge = max(KNEE, t); let x = near(strong(r, l, k));
     if (edge > 0.999) { k = 1.0; } else if (x > edge) {
@@ -261,6 +267,7 @@ fn fit(c: vec3f) -> vec3f {
   return strong(r, l, lo * (knee + (1.0 - knee) * tanh(min((x - knee) / max(1.0 - knee, 1e-6), 20.0))));
 }
 ${TOOLS}
+${EXTRAS}
 // A photo's colours up to the edge of the screen's range: linear ProPhoto in, linear ProPhoto out. This is the
 // part the colour table holds (bake), read between its points for each pixel.
 fn colour(c0: vec3f) -> vec3f {
@@ -269,6 +276,8 @@ fn colour(c0: vec3f) -> vec3f {
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
   if (p.k.x != 0.0 || p.k.y != 0.0) { c = vivid(c); }
   if ((fl & 32768u) != 0u) { c = mixer(c); }
+  if ((fl & 134217728u) != 0u) { c = ranges(c); }
+  if ((fl & 268435456u) != 0u) { c = skin(c); }
   if ((fl & 65536u) != 0u) { c = grade(c); }
   if ((fl & 2u) != 0u) { c = hsd(c, p.look, (fl & 32u) != 0u); }
   if ((fl & 128u) != 0u) { c = hsd(c, p.look2, (fl & 256u) != 0u); }
@@ -290,6 +299,7 @@ fn finish(c: vec3f) -> vec3f {
   }
   let o = clamp(s, vec3f(0.0), vec3f(1.0)); var e = select(1.055 * pow(o, vec3f(1.0 / 2.4)) - 0.055, 12.92 * o, o <= vec3f(0.0031308));
   if ((fl & 262144u) != 0u) { e = cube(e); }
+  if ((fl & 67108864u) != 0u) { e = levels(e); }
   if ((fl & 131072u) != 0u) { e = vec3f(point(point(e.r, 0u), 1u), point(point(e.g, 0u), 2u), point(point(e.b, 0u), 3u)); }
   if ((fl & 16777216u) != 0u) {
     let y0 = dot(e, vec3f(0.2126, 0.7152, 0.0722)); let y1 = lumaPoint(y0);
@@ -351,7 +361,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var c = pixel(id.x, id.y);
   let spot = ((vec2f(id.xy) + 0.5) * p.f.w + p.k.zw) / max(p.noise.zw, vec2f(1.0));   // 0..1 across the picture
   // what the masks add here to the photo's own exposure, highlights and shadows, and clarity, texture, dehaze
-  var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
+  var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
   if (p.mi.x > 0.0) { lo = locals(spot, c); ev += lo.a.x; hi += lo.a.z; sh += lo.a.w; fx = clamp(fx + lo.fx.xyz, vec3f(-1.0), vec3f(1.0)); wbScale = exp2(lo.wb); c = c * wbScale; }
   // Only compute the 3x3 luminance average when a local-tone tool is active (1.54x faster at full-res when idle).
   let needL = hi != 0.0 || sh != 0.0 || fx.x != 0.0 || fx.y != 0.0 || fx.z > 0.0 || (fl & 4096u) != 0u;
@@ -383,15 +393,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // the masks' own contrast, whites and blacks (the photo's curve, laid on here alone), then their saturation and hue
   if (lo.a.y != 0.0 || lo.b.x != 0.0 || lo.b.y != 0.0) { c = tones(c, exp2(lo.a.y), lo.b.x, lo.b.y); }
   if (lo.b.z != 0.0 || lo.b.w != 0.0) { c = tinted(c, lo.b.z, lo.b.w); }
+  if (lo.v.x != 0.0) { c = vividBy(c, vec2f(0.0, lo.v.x)); }
+  if (lo.v.y != 0.0 || lo.v.z != 0.0) { c = layerGrade(c, lo.v.yz); }
   // Vignette, after the crop: the picture's corners darker or lighter by up to 2 stops, easing in from near its middle
-  if (p.fx.w != 0.0) { let d = (spot - 0.5) * 2.0; c = c * exp2(p.fx.w * 2.0 * smoothstep(0.1, 1.1, 0.5 * dot(d, d))); }
+  if (p.fx.w != 0.0) { if ((fl & 536870912u) != 0u) { c = vignetteShaped(c, spot); } else { let d = (spot - 0.5) * 2.0; c = c * exp2(p.fx.w * 2.0 * smoothstep(0.1, 1.1, 0.5 * dot(d, d))); } }
+  let view = u32(p.xa[${XA.view}u].x);
   var o = c;
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)
     if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))); } else { o = moved(c, lookup(c)); }
     o = finish(o);
   }
-  o = mix(o, vec3f(0.91, 0.13, 0.16), 0.55 * lo.show);   // the mask being worked on, in red
+  if (view == 1u && p.mi.y > 0.0) { o = vec3f(lo.show); }   // the mask being worked on, as grey (Layers' view), or in red, or its edges in red
+  else if (view == 3u) { o = vec3f(rangeW(u32(p.xa[${XA.view}u].y), lab(c))); }   // a colour range's reach (the colour editor's view)
+  else { o = mix(o, vec3f(0.91, 0.13, 0.16), select(0.55, 1.0, view == 2u) * lo.show); }
   if (p.sharp.w > 0.0) { o = grain(o, spot); }
   let at = id.xy;
   if ((fl & 1024u) == 0u) { o = dither(o, at); }

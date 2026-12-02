@@ -25,11 +25,15 @@ export function pop(o) {
     h('header', { class: 't2-pop-head' }, h('h2', { class: 't2-pop-title' }, o.title), x), body);
   const dim = h('div', { class: 't2-pop-dim' });
   const layer = h('div', { class: 't2-pop-layer' }, dim, box);
-  (root || document.body).append(layer);
+  const host = root || document.body;
+  const quiet = [...host.children].filter((c) => !(/** @type {HTMLElement} */ (c)).inert && !c.classList.contains('t2-pop-layer'));
+  for (const c of quiet) /** @type {HTMLElement} */ (c).inert = true;   // (what is under a sheet is out of reach: aria-modal is true)
+  host.append(layer);
   let gone = false;
   const close = () => {
     if (gone) return; gone = true; open.delete(close);
     layer.remove(); document.removeEventListener('keydown', esc, true);
+    if (!open.size) for (const c of quiet) /** @type {HTMLElement} */ (c).inert = false;
     o.onClose?.();
     if (was?.isConnected) was.focus({ preventScroll: true });
   };

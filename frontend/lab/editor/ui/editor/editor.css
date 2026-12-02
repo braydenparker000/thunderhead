@@ -57,7 +57,7 @@
 .t2-tab-dot{position:absolute;right:-5px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--ed-red);display:none}
 .t2-tab.edited .t2-tab-dot{display:block}
 .t2-peek{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:6px 0 4px}
-.t2-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 24px;scrollbar-width:thin}
+.t2-sheet-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 24px;scrollbar-width:thin}
 .t2-ed[data-layout="docked"] .t2-sheet-body{padding-bottom:40px}
 .t2-pane[hidden]{display:none}
 .t2-empty{margin:18px 16px;color:var(--ed-ink-3);font-size:var(--ed-fs-small);line-height:var(--ed-lh-body)}

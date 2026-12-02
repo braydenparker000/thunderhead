@@ -8,13 +8,14 @@
 // the camera matrix and a filmic curve. Before all of it, colours the sensor clipped are rebuilt (wgsl.js), and
 // before that the photo is laid out as the picture: the lens's faults undone, cropped, upright (warp.js).
 import { N, USIZE, WGSL } from './wgsl.js';
-import { fromMask, localRows, through, toMask, toneOf, wbStops } from './local.js';
+import { fromMask, fromMasks, paints, through, toMask, toneOf, wbStops } from './local.js';
+import { frameBlock, lutKey } from './graph/params.js';
 import { brushes } from './brush.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
 import { airOf } from './haze.js';
 import { noiseAt } from './noise.js';
-import { PROPHOTO_TO_SRGB, PROPHOTO_TO_ADOBE, cameraToProPhoto, inv, neutralFor, whiteOf } from './dcp.js';
+import { cameraToProPhoto, neutralFor, whiteOf } from './dcp.js';
 import { spline } from './look.js';
 import { neutralAt } from './white.js';
 import { autoTone } from './auto.js';
@@ -24,8 +25,6 @@ import { count } from './gpu-memory.js';
 import { fitSharpener } from './fit-sharp.js';
 import { auxHelper, auxPipes } from './gpu-aux.js';
 
-const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
-const FIXED = [...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE))];   // the frame's fixed matrices, made once
 /** The profile's tables in one buffer, and what the shader needs to find them. @param {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} pick @param {number} w */
 function tables(pick, w) {
   const parts = /** @type {Float32Array[]} */ ([]); let off = 0;
@@ -210,42 +209,27 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     return toneOf([0, 3, 6].map((o) => Math.max(0, m[o] * s[0] + m[o + 1] * s[1] + m[o + 2] * s[2]) * k));
   };
   /** @param {number} ev @param {number} contrast
-   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number, views?: boolean }} [more] */
+   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number, views?: boolean,
+   *   layers?: import('./local.js').Layer[], maskView?: 'red' | 'grey' | 'edges' | 'range', rangeShown?: number, levels?: any, ranges?: any[], skin?: any, vignetteShape?: any, grainRough?: number, defringeHues?: any }} [more]
+   * `layers` (§2.2 layers as local.js `fromEdit` makes them) in place of `masks`; the rest: WP3's controls (graph/wgsl/extras.js) */
   const render = async (ev, contrast, more = {}) => {
     const mine = want;   // the profile as asked when the frame was (see `use`)
     await inFlight;
     if (gone) return 0;
-    if (painted.sync(more.masks)) bindAll();   // a first brush mask made the layers' texture: everything that binds it binds again
+    const layers = more.layers || fromMasks(more.masks);
+    if (painted.sync(paints(layers))) bindAll();   // a first painted mask made the layers' texture (or more layers of it): everything that binds it binds again
     use(mine);
-    const state = mine.state, t = performance.now(), u = us[lastU === us[0] ? 1 : 0], f = new Float32Array(u), n = new Uint32Array(u);
-    f.fill(0);
-    const g = [more.highlights || 0, more.shadows || 0, more.whites || 0, more.blacks || 0, more.saturation || 0, more.vibrance || 0, 0, 0];
-    // wide: Display P3 (4194304) stays wide-gamut for Point & Luma curves; only external sRGB .cube LUTs (262144) convert via sRGB (8388608).
-    const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
-    const thumbW = more.thumbW && more.thumbW > 0 && more.thumbW < ow ? Math.max(8, Math.round(more.thumbW)) : 0;
-    const thumbH = thumbW ? Math.max(8, Math.round((thumbW * oh) / ow)) : 0;
-    const draftLut = thumbW ? true : !!more.draft && !more.exact;   // a thumbnail reads its own table, always the 33-point one (`tLut`)
-    f.set(rows(state.m)); f.set(FIXED, 12); f.set([ev + state.u.offset, contrast, more.amount ?? 1, thumbW ? ow / thumbW : 1], 48);
-    n.set([thumbW || ow, thumbH || oh, state.u.cube, state.u.flags | (more.exact ? 64 : 0) | (more.rebuild === false ? 512 : 0) | (more.dither === false ? 1024 : 0) | (more.edge === false ? 1048576 : 0) | (img.meta.picture ? 2097152 : 0) | wide | (draftLut ? 33554432 : 0) | (more.mask === false ? 2048 : 0) | (more.showMask ? 4096 : 0) | (more.time === 'nearest' ? 8192 : more.time === 'bare' ? 16384 : 0), ...state.u.hsm, ...state.u.look, ...state.u.tab], 52);
-    f.set(g, 68); n.set(state.u.look2, 76); f.set([...state.wb, geo.head, ...state.chroma, more.grainSize || 1], 80);
-    const mList = more.masks || [];
-    const mTone = mList.some((m) => m.vals.Highlights || m.vals.Shadows || m.vals.Clarity);
-    const mFine = mList.some((m) => m.vals.Texture);
-    const mHaze = mList.some((m) => (m.vals.Dehaze || 0) > 0);
+    const state = mine.state, t = performance.now(), u = us[lastU === us[0] ? 1 : 0];
+    const mList = layers.map((l) => l.adjust), on = (/** @type {string} */ k) => mList.some((a) => a[k]);
     // while a control moves (a draft) the masks and the air stay as they were made for the white before: they follow it as it settles
     if (maskM !== state.m && (!more.draft || !maskM)) { if (maskM) masked = fined = hazed = ''; maskM = state.m; }
-    if ((more.dehaze || mHaze || mList.some((m) => m.vals.Dehaze)) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
-    f.set([more.clarity || 0, more.texture || 0, more.dehaze || 0, more.vignette || 0, ...air, more.cube ?? 1, more.sharpen || 0, more.radius || 1, more.detail ?? 0.25, more.grain || 0, 2.5 * (more.noise || 0), 4 * (more.colorNoise || 0), ow, oh], 88);
-    if (more.mixer) { f.set(more.mixer, 104); n[55] |= 32768; }
-    if (more.grade) { f.set(more.grade, 136); n[55] |= 65536; }
-    f[154] = more.chrome || 0; f[155] = more.chromeBlue || 0;
-    if (more.curve) { f.set(more.curve, 156); n[55] |= 131072; }
-    if (more.luma) { f.set(more.luma, 908); n[55] |= 16777216; }
-    const lo = localRows(more.masks, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, more.masks?.length ? maskStops() : undefined);
-    if (lo) f.set(lo, 668);
-    f[683] = more.defringe || 0;
-    // curve, luma, and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
-    const key = [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, draftLut].join(), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
+    if ((more.dehaze || on('dehaze')) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
+    // the frame's settings (graph/params.js: the same maths the graph's develop node and `developParams` use)
+    const { thumbW, thumbH, draftLut, g } = frameBlock(u, ev, contrast, { ...more, layers }, { state, geo, ow, oh, picture: !!img.meta.picture, air, stops: layers.length ? maskStops() : undefined });
+    const mTone = on('highlights') || on('shadows') || on('clarity'), mFine = on('texture'), mHaze = mList.some((a) => (a.dehaze || 0) > 0);
+    const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
+    // curve, luma, levels and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
+    const key = [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, draftLut, lutKey(u, draftLut)].join(), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
     device.queue.writeBuffer(uni, 0, u);
     const mOn = () => { new Uint8Array(mu).set(new Uint8Array(u)); new Uint32Array(mu).set([ow, oh], 52); device.queue.writeBuffer(mUni, 0, mu); };   // (before the encoder is submitted: queue writes go first)
     const enc = device.createCommandEncoder();

@@ -41,7 +41,7 @@ export function starfish(z) {
     // Never hang the "Loading Starfish" badge during a long GPU-reset cooldown (gentle.js)
     if (level('starfish')) {
       const ms = waitIn('starfish');
-      if (ms > 15_000) { if (!coolSaid) { coolSaid = true; tell('Starfish is resting after a GPU reset; showing standard detail'); } return; }
+      if (ms > 15_000) { setStage('full', 1, 'Starfish: resting after a GPU reset'); if (!coolSaid) { coolSaid = true; tell('Starfish is resting after a GPU reset; showing standard detail'); } return; }
       if (ms > 0) { await wait('starfish'); if (!mine() || photo.whole() !== big) return; }
     }
     const cw = Math.min(CAP, Math.max(8, Math.round(w))), ch = Math.min(CAP, Math.max(8, Math.round(h)));
@@ -52,7 +52,7 @@ export function starfish(z) {
       if (!fine || fineOf !== big || fineCap[0] < cw || fineCap[1] < ch) {
         letFine(); if (!room(viewMem(cw, ch, true))) z.drop();
         if (!room(viewMem(cw, ch, true))) {
-          note('fine', 0, { left: 1, memory: 1 });
+          note('fine', 0, { left: 1, memory: 1 }); setStage('full', 1, 'Starfish: not enough memory now');
           if (!memSaid) { memSaid = true; tell('Not enough GPU memory for Starfish at this zoom'); }
           return;
         }
@@ -64,7 +64,7 @@ export function starfish(z) {
         makingFine = p;
         try { await p; } finally { if (makingFine === p) makingFine = null; }
       }
-      if (!fine || !fine.net || !mine() || photo.whole() !== big) { if (fine?.lost && !lostSaid) { lostSaid = true; tell('Best quality cannot run on this phone just now: this is the standard view'); } return; }
+      if (!fine || !fine.net || !mine() || photo.whole() !== big) { if (fine && !fine.net && mine()) setStage('full', 1, 'Starfish can’t run on this phone now'); if (fine?.lost && !lostSaid) { lostSaid = true; tell('Best quality cannot run on this phone just now: this is the standard view'); } return; }
       const began = performance.now(), took = /** @type {number[]} */ ([]), aim = SLICE_MS * share('starfish');
       const [rw, rh] = fine.room(), rx0 = Math.max(0, Math.round(X)), ry0 = Math.max(0, Math.round(Y));
       const allW = Math.max(8, Math.min(big.width - rx0, Math.round(w))), allH = Math.max(8, Math.min(big.height - ry0, Math.round(h)));

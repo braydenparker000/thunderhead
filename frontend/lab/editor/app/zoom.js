@@ -14,6 +14,11 @@
 // The photo is not inside any board. It lives in one layer of its own (`home`) under the boards, and a board's
 // slot is only a window: the layer takes the window's place and glides to the next board's. So changing tool
 // neither redraws the photo nor loses where it was zoomed to.
+//
+// The new frame's viewer (ui/viewer/viewer.js, WP10) hosts the same layer in its own element instead of the old 412-wide
+// design frame (`host`): there it is the window itself, measured in CSS pixels, its badge and map are the viewer's own,
+// and it reaches 400 % with honest (nearest-neighbour) pixels above 100 % (`options`). Everything below works the same
+// way in both: one photo layer, one detail made for the place it rests at, shown whole.
 import { pref, prefOn } from '/th/pref.js';
 import * as photo from './session.js';
 import { tile } from './tiles.js';
@@ -39,7 +44,7 @@ const wrap = make('div', 'position: absolute; transform-origin: 0 0; will-change
 const over = /** @type {HTMLImageElement} */ (make('img', `${LAYER}; inset: 0; image-rendering: pixelated`));   // the clipping overlay
 const still = /** @type {HTMLCanvasElement} */ (make('canvas', LAYER, 'zl')), live = /** @type {HTMLCanvasElement} */ (make('canvas', LAYER, 'zl'));   // zl: fades in, crisp pixels from 200 % (editor.css)
 const closer = /** @type {HTMLCanvasElement} */ (make('canvas', LAYER, 'zl'));   // from 100 %: what shows, made by the network once the photo rests (`finer`)
-const badge = make('span', 'position: absolute; left: 12px; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; display: none', 'glass'), pctEl = badgeLines(badge, () => { badge.style.display = z > 1.02 || loading() ? 'block' : 'none'; });
+const badge = make('span', 'position: absolute; left: 12px; padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; display: none', 'glass'), pctEl = badgeLines(badge, () => { badge.style.display = !hostEl && (z > 1.02 || loading()) ? 'block' : 'none'; });
 const map = make('div', 'position: absolute; right: 12px; bottom: 14px; border-radius: 10px; overflow: hidden; padding: 0; display: none; background: rgba(16,18,20,0.88); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 10px 24px rgba(0,0,0,0.55)');
 const mapImg = /** @type {HTMLImageElement} */ (make('img', 'width: 100%; height: 100%; display: block; opacity: 0.85')), box = make('span', 'position: absolute; box-shadow: 0 0 0 1.5px #e8202a, 0 0 0 999px rgba(0,0,0,0.35)');
 map.append(mapImg, box);
@@ -49,14 +54,23 @@ let win = /** @type {HTMLElement | null} */ (null), shown = /** @type {unknown} 
 let f = { W: 0, H: 0, w: 1, h: 1, ox: 0, oy: 0, fw: 1, fh: 1 };   // the slot, and the photo fitted in it (design pixels); the photo's sensor size
 let z = 1, tx = 0, ty = 0, job = 0, timer = 0, madeFor = -1, fingers = /** @type {null | (() => void)} */ (null);   // the wrap's scale and shift from fitted; the detail being made; the edit its layers show (photo.stamp); a finger's hold on the GPU
 let view = /** @type {View | null} */ (null), from = /** @type {Big | null} */ (null), cap = 0, making = /** @type {Promise<View | null> | null} */ (null);
+let hostEl = /** @type {HTMLElement | null} */ (null), kScale = 0, lastZoom = 0;   // the viewer's element (new frame); screen pixels a layout pixel, measured at layout; where a fit-toggle double tap goes back to
+/** What the host asks (ui/viewer): `doubleTap` '100' (fit ⇄ 100 %), '200' (fit ⇄ 200 %) or 'fit-toggle' (fit ⇄ where it last was);
+ * `max` the most, in times 100 %; `detailFrom` the share of 100 % from which the sensor's pixels are made (compare: 0.999, so
+ * both sides rest on the same stage); `top` the best stage made ('full': no Starfish; `why` says so on the badge).
+ * @type {{ doubleTap: string, max: number, detailFrom: number, top: 'full' | 'starfish', why: string }} */
+const opts = { doubleTap: '', max: 3, detailFrom: 0.37, top: 'starfish', why: '' };
+/** Sets what the host asks (above); the zoom is held within the new limits. @param {Partial<typeof opts>} o */
+export function options(o) { Object.assign(opts, o); THIRD = opts.detailFrom; if (win) { z = Math.min(z, most()); hold(); apply(); rest(); } }
 
-const frame = () => /** @type {HTMLElement} */ (document.getElementById('frame') || document.getElementById('stage')?.parentElement);
-/** Screen pixels in one of the design's (the page's frame is the 412-wide design, scaled to the screen). */
-const scale = () => (frame().getBoundingClientRect().width / 412) * devicePixelRatio;
+const frame = () => /** @type {HTMLElement} */ (hostEl || document.getElementById('frame') || document.getElementById('stage')?.parentElement);
+/** Screen pixels in one of the layer's own (the old frame is the 412-wide design, scaled to the screen; the viewer's are CSS
+ * pixels, under whatever scale its ancestors have): measured at layout, never while a finger moves. */
+const scale = () => kScale || (frame().getBoundingClientRect().width / (hostEl ? hostEl.offsetWidth || 1 : 412)) * devicePixelRatio;
 const full = () => f.fw / (f.w * scale());   // the wrap's scale at 100 %: a sensor pixel to a screen pixel
-const most = () => Math.max(1, 3 * full());
-/** Where a double-tap goes: 100 %, or 200 % with the owner's setting (Settings › Photos › Editor). */
-const tapTo = () => Math.min(most(), full() * (pref('photos.double_tap') === '200' ? 2 : 1));
+const most = () => Math.max(1, opts.max * full());
+/** Where a double-tap goes: 100 %, or 200 % with the owner's setting (Settings › Photos › Editor), or back where it was. */
+const tapTo = () => { const t = opts.doubleTap || (pref('photos.double_tap') === '200' ? '200' : '100'); return Math.min(most(), t === 'fit-toggle' && lastZoom > 1.02 ? lastZoom : full() * (t === '200' ? 2 : 1)); };
 /** Whether the photo is zoomed, and to what per cent of the sensor's pixels. */
 export const info = () => ({ on: z > 1.02, pct: Math.round((z / full()) * 100), making: making2 > 0, rest: !timer && !loading() });   // making: a full-size view is being made; rest: nothing waits to be drawn, nothing is being made
 /** The fitted photo's box in its slot, in design pixels (a board lays its before/after over it). */
@@ -75,13 +89,24 @@ const lim = (/** @type {number} */ t, /** @type {number} */ size, /** @type {num
 /** The nearest shift to (x, y) at which the photo keeps covering the slot (or sits in its middle, where smaller). @param {number} x @param {number} y */
 const inside = (x, y) => [lim(x, f.w * z, f.W, f.ox), lim(y, f.h * z, f.H, f.oy)];
 function hold() { [tx, ty] = inside(tx, ty); }
+/** As `hold`, but a finger pulling past an edge moves the photo a third as far (a rubber band): it springs back on lift. */
+function soft() { const [ix, iy] = inside(tx, ty); tx = ix + (tx - ix) / 3; ty = iy + (ty - iy) / 3; }
+/** Who hears the photo move (the viewer's badge, map, overlays and compare's other side): told at once, in the same frame, with nothing measured. */
+const lookers = /** @type {Set<(ease: boolean) => void>} */ (new Set());
+/** `fn` hears every move of the photo (its argument: the move eases); returns what stops it. @param {(ease: boolean) => void} fn */
+export const onView = (fn) => { lookers.add(fn); return () => lookers.delete(fn); };
+/** Where the photo stands: its scale and shift from fitted (`z`, `tx`, `ty`), the window and the fitted photo in it (`f`,
+ * the layer's own pixels), the scale that is 100 % (`full`), and screen pixels a layer pixel (`k`). */
+export const state = () => ({ z, tx, ty, f: { ...f }, full: full(), k: scale(), most: most(), on: z > 1.02 });
 function apply(ease = false) {
   wrap.style.transition = ease ? EASE : 'none';
   wrap.style.transform = transform();
+  if (z > 1.02) lastZoom = z;
+  for (const fn of lookers) { try { fn(ease); } catch (e) { console.error('zoom looker', e); } }
   if (tool()) for (const el of /** @type {NodeListOf<HTMLElement>} */ (ear().querySelectorAll('[data-zoom-with]'))) { el.style.transition = wrap.style.transition; el.style.transform = wrap.style.transform; }
   const on = z > 1.02, pct = (/** @type {number} */ v) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`; if (madeFor >= 0 && z / full() < THIRD) hide();   // under a third the copy is the picture: no layer of the sensor's lingers
-  map.style.display = on ? 'block' : 'none'; badge.style.display = on || loading() ? 'block' : 'none'; photo.atFit(!on); wrap.toggleAttribute('data-px', on && z / full() >= 2);
-  if (!on) return;
+  map.style.display = on && !hostEl ? 'block' : 'none'; badge.style.display = !hostEl && (on || loading()) ? 'block' : 'none'; photo.atFit(!on); wrap.toggleAttribute('data-px', on && z / full() >= (hostEl ? 1.001 : 2));
+  if (!on || hostEl) return;
   pctEl.textContent = `${info().pct}%`;
   box.style.left = pct(-(f.ox + tx) / (f.w * z)); box.style.top = pct(-(f.oy + ty) / (f.h * z));
   box.style.width = pct(f.W / (f.w * z)); box.style.height = pct(f.H / (f.h * z));
@@ -92,11 +117,30 @@ function zoomAt(to, x, y, ease = false) {
   z = Math.max(1, Math.min(most(), to)); tx = x - f.ox - px * z; ty = y - f.oy - py * z;
   hold(); apply(ease);
 }
+/** A point of the page in the window's own pixels (measured at a gesture's start or at layout, never in a move). @param {number} cx @param {number} cy */
+const local = (cx, cy) => { if (!box0) { const r = slot.getBoundingClientRect(); box0 = { left: r.left, top: r.top, s: r.width / f.W || 1 }; } return { x: (cx - box0.left) / box0.s, y: (cy - box0.top) / box0.s }; };
+/** The viewer's zoom (ui/viewer): to `to` times fitted, about the page's point (cx, cy) or the window's middle; eased, the
+ * detail made once it rests. @param {number} to @param {number} [cx] @param {number} [cy] @param {boolean} [ease] */
+export function zoomTo(to, cx, cy, ease = true) {
+  if (!win) return;
+  const at = cx === undefined || cy === undefined ? { x: f.W / 2, y: f.H / 2 } : local(cx, cy);
+  zoomAt(to, at.x, at.y, ease); settle(ease ? 300 : 120);
+}
+/** Moves a zoomed photo by (dx, dy) of the page's pixels (a key, a wheel, the minimap). @param {number} dx @param {number} dy @param {boolean} [ease] */
+export function panBy(dx, dy, ease = false) { if (!win) return; const s = box0?.s || 1; tx += dx / s; ty += dy / s; hold(); apply(ease); settle(ease ? 300 : 160); }
+/** Puts the picture's point (u, v), shares of it, at the window's middle at scale `to` (synced views: compare, survey, Back's
+ * return to a kept place). @param {number} to @param {number} u @param {number} v @param {boolean} [ease] */
+export function centreOn(to, u, v, ease = false) {
+  if (!win) return;
+  z = Math.max(1, Math.min(most(), to)); tx = f.W / 2 - f.ox - u * f.w * z; ty = f.H / 2 - f.oy - v * f.h * z;
+  hold(); apply(ease); settle(ease ? 300 : 120);
+}
 function layout() {
   if (!win) return;
   halt();
   const r = slot.getBoundingClientRect(), s = r.width / (slot.offsetWidth || 1), [fw, fh] = photo.shape(), W = r.width / s, H = r.height / s, k = Math.min(W / fw, H / fh);
   if (!(W > 0 && H > 0)) return;
+  kScale = s * devicePixelRatio; box0 = { left: r.left, top: r.top, s };   // (what a move reads, measured here)
   const was = `${f.ox},${f.oy},${f.w},${f.h}`, o = f;
   f = { W, H, w: fw * k, h: fh * k, ox: (W - fw * k) / 2, oy: (H - fh * k) / 2, fw, fh };
   if (z > 1.02 && o.fw === fw && o.fh === fh && o.w > 1 && (o.w !== f.w || o.W !== W || o.H !== H)) {
@@ -118,7 +162,7 @@ let glide = 0; const GLIDE = 'left 320ms cubic-bezier(0.2, 0.85, 0.2, 1), top 32
 /** The layer takes its window's place (in the frame's own pixels); with no window on the page it is put away. */
 function follow() {
   if (!win?.isConnected) { home.style.display = 'none'; return; }
-  const fr = frame().getBoundingClientRect(), r = win.getBoundingClientRect(), k = fr.width / 412 || 1, to = { left: `${(r.left - fr.left) / k}px`, top: `${(r.top - fr.top) / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px` };
+  const fr = frame().getBoundingClientRect(), r = win.getBoundingClientRect(), k = fr.width / (hostEl ? hostEl.offsetWidth || 1 : 412) || 1, to = { left: `${(r.left - fr.left) / k}px`, top: `${(r.top - fr.top) / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px` };
   // shown, and its window moved or resized (another board's, or one whose panel settled after it showed): the photo glides there, never jumps
   const moves = home.style.display === 'block' && Object.entries(to).some(([p, v]) => home.style.getPropertyValue(p) !== v), before = wrap.getBoundingClientRect(); if (moves && z > 1.02 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { clearTimeout(glide); home.style.transition = GLIDE; glide = setTimeout(() => { home.style.transition = 'none'; }, 360); }   // zoomed: its window's edges glide
   Object.assign(home.style, { display: 'block', ...to });
@@ -131,9 +175,10 @@ addEventListener('resize', follow);
 
 /** The session hands over the photo's element for a zoomable slot (and again when the element changes). */
 photo.hooks.fill = (s, el) => {
-  if (!home.isConnected) {   // once: the layer goes under the boards, and the frame hears the gestures
-    const fr = frame(); fr.insertBefore(home, fr.firstChild); home.replaceChildren(wrap, badge, map); watch.observe(home);
-    for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => touch(/** @type {PointerEvent} */ (e)));
+  const fr = frame();
+  if (home.parentElement !== fr) {   // the layer goes under the boards (or into the viewer), and its frame hears the gestures
+    fr.insertBefore(home, fr.firstChild); if (!home.firstChild) { home.replaceChildren(wrap, badge, map); watch.observe(home); }
+    if (!heard.has(fr)) { heard.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
   }
   if (photo.current() !== shown) { shown = photo.current(); z = 1; tx = ty = 0; job++; hide(); forget(); }   // another photo: fitted again, its kept tiles let go
   if (s !== win) {   // another board's window: the layer glides to it, zoomed as it was
@@ -145,6 +190,14 @@ photo.hooks.fill = (s, el) => {
   if (el.parentElement !== wrap) wrap.replaceChildren(el, over, still, live, closer);
   follow(); layout();
 };
+const heard = /** @type {WeakSet<HTMLElement>} */ (new WeakSet());
+/** The viewer (ui/viewer/viewer.js) hosts the layer in `el` (its own element, the window inside it), or gives it back to the
+ * old frame (null). The photo is laid out again there at once. @param {HTMLElement | null} el */
+export function host(el) {
+  if (hostEl === el) return;
+  hostEl = el; kScale = 0; box0 = null; opts.max = el ? 4 : 3;
+  if (!el && home.parentElement && home.parentElement !== frame()) { home.remove(); win = null; }
+}
 /** The photo's element went into a board's own slot (Crop, Export): the layer is put away until a window asks again. */
 photo.hooks.away = () => { halt(); if (win) seen.unobserve(win); styled.disconnect(); wrap.style.filter = 'none'; win = null; pts.clear(); g = null; home.style.display = 'none'; };
 /** The clipping overlay to lay over the photo ('' for none): it zooms with it. @param {string} url */
@@ -173,10 +226,10 @@ function touch(/** @type {PointerEvent} */ e) {
     pts.set(e.pointerId, at);
     const m = mid();
     g.far = Math.max(g.far, Math.hypot(m.x - g.x, m.y - g.y));
-    if (g.pinch) { const px = (g.x - f.ox - g.tx) / g.z, py = (g.y - f.oy - g.ty) / g.z; z = Math.max(1, Math.min(most(), (g.z * m.d) / g.d)); tx = m.x - f.ox - px * z; ty = m.y - f.oy - py * z; }
+    if (g.pinch) { const px = (g.x - f.ox - g.tx) / g.z, py = (g.y - f.oy - g.ty) / g.z, raw = (g.z * m.d) / g.d; z = raw < 1 ? 1 - (1 - Math.max(0.2, raw)) * 0.4 : Math.min(raw, most() * (1 + 0.25 * Math.log(raw / most()) * (raw > most() ? 1 : 0))); tx = m.x - f.ox - px * z; ty = m.y - f.oy - py * z; }   // past fit or past the most: it gives, and springs back on lift
     else if (!tool() && z > 1.02 && g.far > 6) { if (!ear().hasPointerCapture(e.pointerId)) ear().setPointerCapture(e.pointerId); tx = g.tx + m.x - g.x; ty = g.ty + m.y - g.y; heard(e.timeStamp, m.x, m.y); }
     else return;
-    hold(); apply();
+    soft(); apply();
   } else if (pts.delete(e.pointerId)) {
     if (pts.size) { begin(); return; } fingers?.(); fingers = null;   // one finger of a pinch lifted: the other drags on
     const was = g, now = e.timeStamp; g = null;   // when the finger lifted, not when the page got round to it: a busy moment must not turn a double tap into two taps
@@ -187,9 +240,11 @@ function touch(/** @type {PointerEvent} */ e) {
       if (now - tap.t < 320 && Math.hypot(at.x - tap.x, at.y - tap.y) < 36) { tap.t = 0; zoomAt(z > 1.02 ? 1 : tapTo(), at.x, at.y, true); settle(300); } else tap = { t: now, x: at.x, y: at.y };
       return;
     }
-    if (was && !was.two && !tool() && z > 1.02 && launch(e.timeStamp)) return;   // let go while moving: it glides on
+    const [ix, iy] = inside(tx, ty), out = Math.abs(ix - tx) > 0.5 || Math.abs(iy - ty) > 0.5;
+    if (was && !was.two && !tool() && z > 1.02 && !out && launch(e.timeStamp)) return;   // let go while moving: it glides on
     const p = z / full();
     if (z < 1.04) zoomAt(1, f.W / 2, f.H / 2, true); else if (Math.abs(p - 1) < 0.07) zoomAt(full(), f.W / 2, f.H / 2, true);   // near fitted or near 100 %: exactly that
+    else if (z > most()) zoomAt(most(), f.W / 2, f.H / 2, true); else if (out) { hold(); apply(true); }   // pulled past an edge or past the most: back
     settle(z < 1.04 || Math.abs(p - 1) < 0.07 ? 300 : 60);
   }
 }
@@ -205,7 +260,7 @@ function launch(now) {
 export function toggle() { zoomAt(z > 1.02 ? 1 : full(), f.W / 2, f.H / 2, true); settle(300); }
 
 /* Detail: the sensor's pixels, drawn once the photo rests. */
-function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1); }
+function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1, ''); }
 const rest = () => settle(120);
 /** The photo has come to rest (or will, in `ms`): tell the boards, and draw what the zoom now needs. @param {number} ms */
 function settle(ms) {
@@ -234,7 +289,7 @@ const ensure = () => (making ||= (async () => {
 /** Lays a detail canvas over the sensor rectangle it holds, in the wrap's own space, and shows it. By a transform
  * from its own pixel size: a laid-out size is rounded to 1/64 pixel, which the wrap's scale would turn into a blur. */
 function place(/** @type {HTMLCanvasElement} */ c, /** @type {number} */ X, /** @type {number} */ Y, /** @type {number} */ w, /** @type {number} */ h) {
-  const q = f.w / f.fw;
+  const q = f.w / f.fw; laidAt.set(c, { X, Y, w, h });
   Object.assign(c.style, { left: '0', top: '0', width: `${c.width}px`, height: `${c.height}px`, transformOrigin: '0 0', transform: `translate(${X * q}px, ${Y * q}px) scale(${(w * q) / c.width}, ${(h * q) / c.height})`, display: 'block' });
 }
 let own = false;   // a frame the detail asked for itself
@@ -243,9 +298,18 @@ let making2 = 0; const pace = (/** @type {number} */ mine, /** @type {number[]} 
 const parts = (/** @type {number[]} */ took) => (took.length ? { parts: took.length, part: Math.round(Math.max(...took)) } : {});
 const again1 = (/** @type {number} */ mine) => { if (mine === job && !g && !gliding()) settle(400); };   // a view left for an edit's waiting frame (no finger, no newer job) is made again once the frames stop
 const sf = starfish({ closer, place, pace, parts, again: again1, drop: () => { view?.dispose(); view = null; cap = 0; }, busy: (n) => { making2 += n; } }), letFine = sf.letFine;   // Starfish's view (zoom-fine.js)
+const laidAt = /** @type {WeakMap<HTMLCanvasElement, { X: number, Y: number, w: number, h: number }>} */ (new WeakMap());
+/** The detail on screen now (the top of Starfish's, the full detail, the tiled one), with the sensor rectangle it holds; null
+ * when the copy shows (the viewer's verify reads it, ui/viewer/verify.js). */
+export function shownDetail() {
+  for (const c of [closer, live, still]) { const at = laidAt.get(c); if (c.style.display === 'block' && at && c.width) return { canvas: c, ...at, stage: c === closer ? 'starfish' : 'full' }; }
+  return null;
+}
+/** Lets Starfish's view go (compare holds both sides at the full detail and wants its memory). */
+export const dropFine = () => { letFine(); closer.style.display = 'none'; };
 /** Releases zoom GPU views and cached tiles before a full-size export so 4 GB phones keep maximum memory headroom. */
 export function releaseViews() { job++; hide(); view?.dispose(); view = null; cap = 0; letFine(); forget(); }
-const FINE = 0.999, THIRD = 0.37;   // from 100 % the network makes what shows (the owner, 2026-11-12, having compared them: the network is best); under a third of the sensor's size the copy has the screen's pixels already, and a little over it is stretched under a tenth, which does not show (no tiles made for that)
+const FINE = 0.999; let THIRD = 0.37;   // from 100 % the network makes what shows (the owner, 2026-11-12, having compared them: the network is best); under a third of the sensor's size the copy has the screen's pixels already, and a little over it is stretched under a tenth, which does not show (no tiles made for that)
 async function detail(/** @type {number} */ mine) {
   if (z > 1.02) performance.mark('th:map'); mapImg.src = z > 1.02 ? tile(`map:${photo.stamp()}`, null, 192, {}, true) || photo.jpeg() : '';
   const p = z / full(), k = scale(), q = f.fw / (f.w * z), stamp = photo.stamp();   // sensor pixels to a design pixel, as shown
@@ -257,7 +321,7 @@ async function detail(/** @type {number} */ mine) {
     const X = Math.max(0, Math.floor(-(f.ox + tx) * q)), Y = Math.max(0, Math.floor(-(f.oy + ty) * q));
     const X1 = Math.min(f.fw, Math.ceil((f.W - f.ox - tx) * q)), Y1 = Math.min(f.fh, Math.ceil((f.H - f.oy - ty) * q));
     const gentle = level('detail') > 0, fin = async () => {   // then Starfish's, from 100 %, the badge naming it (managed inside zoom-fine.js)
-      if (!(p >= FINE && prefOn('photos.neural', true))) { closer.style.display = 'none'; return; }
+      if (!(p >= FINE && prefOn('photos.neural', true) && opts.top === 'starfish')) { closer.style.display = 'none'; setStage('full', 1, !prefOn('photos.neural', true) ? 'Starfish off in Settings' : opts.top !== 'starfish' ? opts.why : ''); return; }
       try { await sf.finer(mine, () => mine === job, X - 1, Y - 1, X1 - X + 2, Y1 - Y + 2); } catch (e) { console.warn('zoom network', e); }
     };
     if (p >= 0.999 && !gentle) {   // one pass, then Starfish's, however long it takes (the owner: no cap), the full detail showing meanwhile
@@ -270,7 +334,7 @@ async function detail(/** @type {number} */ mine) {
       if (!ok) { if (mine !== job || g || gliding()) note('detail', 0, { left: 1 }); again1(mine); return; }
       if (mine !== job) return;
       still.style.display = 'none'; madeFor = stamp; went('detail'); done();
-      setStage('full', p >= FINE && prefOn('photos.neural', true) && !photo.current()?.plain ? 0 : 1);
+      setStage('full', p >= FINE && prefOn('photos.neural', true) && opts.top === 'starfish' && !photo.current()?.plain ? 0 : 1, photo.current()?.plain ? 'A JPEG has no sensor detail for Starfish' : undefined);
       await fin();
       if (mine === job && stage() === 'full') setStage('full', 1);   // (Starfish not wanted, or not to be had here)
       return;
@@ -287,7 +351,7 @@ async function detail(/** @type {number} */ mine) {
     } });
     if (!ok) { again1(mine); return; }
     if (mine !== job) return;
-    place(still, X, Y, X1 - X, Y1 - Y); madeFor = stamp; went('detail'); done(); setStage('full', p >= 0.999 && prefOn('photos.neural', true) && !photo.current()?.plain ? 0 : 1);
+    place(still, X, Y, X1 - X, Y1 - Y); madeFor = stamp; went('detail'); done(); setStage('full', p >= 0.999 && prefOn('photos.neural', true) && opts.top === 'starfish' && !photo.current()?.plain ? 0 : 1);
     if (p >= 0.999) await fin();
     if (mine === job && stage() === 'full') setStage('full', 1);
   } finally { done(); }

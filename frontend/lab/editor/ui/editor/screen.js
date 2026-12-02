@@ -24,6 +24,7 @@ const TAB_KEY = 't2.tab';
 /** The editor in `el`. Returns its handle (route, unmount). @param {HTMLElement} el @param {{ tool?: string }} [o] */
 export async function mountEditor(el, o = {}) {
   await deps.ready;
+  void deps.loadOtherTools();   // (their tabs fill in as they register: sheet.js redraws a shown tab)
   const root = h('div', { class: 't2-ed', dataset: { layout: 'portrait' } });
   const photo = h('div', { class: 't2-photo' });
   const hist = h('canvas', { class: 't2-hist', width: '256', height: '96', hidden: true, 'aria-label': 'Histogram' });
