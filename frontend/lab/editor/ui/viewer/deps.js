@@ -27,7 +27,7 @@ const opt = (/** @type {string} */ p) => load(p).catch(() => null);
 /** @type {any} */ export let S = null;      // app/session.js
 /** @type {any} */ export let Z = null;      // app/zoom.js
 /** @type {any} */ export let N = null;      // app/zoom-note.js
-/** @type {any} */ let store = null, settingsMod = null, routerMod = null, bus = null, O = null, legacy = null, clip = null, work = null, mem = null, fine = null, hostMod = null, pace = null;
+/** @type {any} */ let tiles = null, store = null, settingsMod = null, routerMod = null, bus = null, O = null, legacy = null, clip = null, work = null, mem = null, fine = null, hostMod = null, pace = null;
 
 /** Resolves once the photo, the zoom and the shell can be read; never rejects for a package not there yet. */
 export const ready = (async () => {
@@ -35,6 +35,7 @@ export const ready = (async () => {
   [settingsMod, routerMod, bus, O, legacy, clip, work, mem, fine, hostMod, pace] = await Promise.all([opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/bus.js'),
     opt('../../app/doc/open.js'), opt('../../app/doc/legacy.js'), opt('../../app/doc/clipboard.js'), opt('/lab/engine/work.js'), opt('/lab/engine/gpu-memory.js'), opt('../../app/zoom-fine.js'),
     opt('../shell/host.js'), opt('../../app/pace.js')]);
+  tiles = await opt('../../app/tiles.js');
   if (settingsMod?.ready) await settingsMod.ready.catch(() => {});
 })();
 
@@ -55,6 +56,8 @@ export const onRoute = (fn) => (routerMod?.on ? routerMod.on('route', fn) : () =
 /** @param {string} type @param {(d: any) => void} fn */ export const on = (type, fn) => (bus ? bus.on(type, fn) : () => {});
 /** The element a screen is drawn in (the shell's host), for a mode drawn over the whole editor (survey). @param {string} name */
 export const screenEl = (name) => hostMod?.screenEl?.(name) || null;
+/** A small picture of the photo as edited (app/tiles.js), '' until made. @param {string} key @param {number} w */
+export const tile = (key, w) => { try { return S?.current() && tiles ? tiles.tile(key, null, w, {}, true) || '' : ''; } catch { return ''; } };
 /** The fingers on the page now (app/pace.js counts them before anyone hears them). */
 export const fingers = () => pace?.fingers?.() || 0;
 /** Calls `fn` when the last finger lifts. @param {() => void} fn */

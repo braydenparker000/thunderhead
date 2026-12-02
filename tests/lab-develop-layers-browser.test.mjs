@@ -81,9 +81,9 @@ test('opacity, 16 layers, 8 brushes, a frozen raster, feather, display modes, vi
     const sixteen = await T.frame(Array.from({ length: 16 }, () => all({ exposure: 0.05 }))), plus08 = await T.frame([all({ exposure: 0.8 })]);
     const fifteen = await T.frame(Array.from({ length: 15 }, () => all({ exposure: 0.05 })));
     // 8 brush layers, each a dab in its own column: every column brighter than without
-    const dab = (/** @type {number} */ i) => ({ ...T.layer([{ id: 'I1', kind: 'brush', op: 'add', invert: false, amount: 100, strokes: [{ id: i + 1, r: 0.03, feather: 0.2, flow: 1, erase: false, pts: [(i + 0.5) / 8, 0.33] }] }]), adjust: { exposure: 2 } });
+    const dab = (/** @type {number} */ i) => ({ ...T.layer([{ id: 'I1', kind: 'brush', op: 'add', invert: false, amount: 100, strokes: [{ id: i + 1, r: 0.03, feather: 0.2, flow: 1, erase: false, pts: [(i + 0.5) / 8, 0.33] }] }]), adjust: { exposure: -2 } });
     const brushed = await T.frame(Array.from({ length: 8 }, (_, i) => dab(i)));
-    const [w, h] = T.eng.size(), lit = Array.from({ length: 8 }, (_, i) => { const x = Math.floor(((i + 0.5) / 8) * w), y = Math.floor(0.33 * w), at = (y * w + x) * 4; return brushed[at + 1] - none[at + 1]; });
+    const [w, h] = T.eng.size(), lit = Array.from({ length: 8 }, (_, i) => { const x = Math.floor(((i + 0.5) / 8) * w), y = Math.floor(0.33 * w), at = (y * w + x) * 4; return none[at] + none[at + 1] + none[at + 2] - brushed[at] - brushed[at + 1] - brushed[at + 2]; });
     // a frozen AI raster: its left half white
     const data = new Uint8Array(64 * 43); for (let y = 0; y < 43; y++) for (let x = 0; x < 32; x++) data[y * 64 + x] = 255;
     const rastered = await T.frame([{ ...T.layer([{ id: 'I1', kind: 'subject', op: 'add', invert: false, amount: 100, raster: { blob: 'b', model: 'm', w: 64, h: 43, data } }]), adjust: { exposure: 2 } }]);

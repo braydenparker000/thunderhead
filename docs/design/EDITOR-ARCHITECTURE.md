@@ -1361,12 +1361,13 @@ These override the sections they name.
 
 ### 9.1 Rulings after wave 1 (2026-12-01)
 
-- **The proven engine stays the default until the phone says otherwise.** The last release broke the 100 % view with
-  one line that no software-GPU test saw. So in this build the render graph (§1) lands complete and tested, with the
-  real stages on it, as a second pipeline chosen by `render.pipeline` = `classic` | `graph` (Settings › Rendering ›
-  Advanced; default `classic`), and the self-test page (`/lab/selftest/`) runs the invariants and the goldens on the
-  phone for both. The default flips, and the old paths are deleted (G8, G9), only after a phone has passed: a later
-  change, not this one. Nothing in the UI may depend on which pipeline is drawing.
+- **The graph is the default pipeline in this build (owner, 2026-12-01: "Flip the engine obviously").** Every picture
+  is made by the render graph (§1): `render.pipeline` = `graph` by default. The classic paths stay in the tree for this
+  one release as `render.pipeline` = `classic` (Settings › Rendering › Advanced), an escape hatch the owner can reach
+  on the phone the moment a Mali disagrees with the software GPU; they are deleted (G8, G9) in the change after the
+  phone's self-test (`/lab/selftest/`) has passed. Nothing in the UI may depend on which pipeline is drawing. Starfish
+  is the graph's best tier for the sensor stage, exactly as it is the classic path's best view: it is used at 100 %,
+  for the better copy and for export in both.
 - **New develop features are written once, in the shared shader and parameter code** (`wgsl.js` and its parts,
   `local.js`, `grade.js`, `finish.js`, `warp.js`, and `graph/params.js` `developParams(edit, ctx, req)`), which both
   today's frame pass (`gpu.js`, `full.js`) and the graph's develop nodes call: layers' opacity and combined mask
