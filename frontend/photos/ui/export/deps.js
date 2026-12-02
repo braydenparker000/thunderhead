@@ -11,7 +11,7 @@ import * as store from '../../app/store.js';
 import * as save from '../../app/save.js';
 import { jpegBand } from '../../app/decoder.js';
 import { estimate, countdown, about, left } from '../../app/eta.js';
-import { kept } from '../../app/timings.js';
+import { kept, note } from '../../app/timings.js';
 import { tick } from '../../app/haptic.js';
 import { outSize } from '../../app/shown.js';
 import { topbar } from '../shell/topbar.js';
@@ -68,11 +68,15 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
     const share = part.jobs.length / jobs.length, step = (/** @type {number} */ d) => how.onProgress?.(doneBefore + d * share), presets = part.jobs.map(toPreset);
     let files;
     if (g) {
-      const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step };
+      const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step }, clock = /** @type {Record<string, any>} */ ({}), began = performance.now();
       const held = await g.exportKey(photo, edit, gh).then(save.keepGraph).catch(() => null);
-      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand }); }
+      // as today's export (app/save.js `save`): JPEGs by the decoder thread's encoder, the timings kept (the Export board's estimate reads them)
+      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand, clock }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
+      const px = files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.width * f.height, 0), [pw, ph] = photo.size(edit, 0);
+      note('save', performance.now() - began, { files: files.length, px: part.best ? Math.max(px, pw * ph) : px, bytes: files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.blob.size, 0),
+        kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), graph: 1, ...save.spent(clock), ...(part.best ? { net: 1, tta: part.tta } : {}) });
     } else {
       files = await save.save(presets, step, { signal: how.signal, deliver: false, best: part.best, tta: part.tta, keepAwake: how.keepAwake, get keepOnAbort() { return !!how.keepOnAbort; } });
     }
