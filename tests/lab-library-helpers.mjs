@@ -1,5 +1,5 @@
 // The Library's browser tests share these (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9): the
-// new Library at `?library=2` on the editor's page, and a roll of invented photos written straight into the editor's
+// Library, the editor page's first screen, and a roll of invented photos written straight into the editor's
 // IndexedDB and private files, as an import would leave them, so thousands can be set up in seconds. Every name,
 // camera and date here is made up. Not a test itself (node --test runs tests/*.test.mjs).
 import { EDITOR_URL, launchOptions } from './helpers/editor.mjs';
@@ -8,7 +8,7 @@ export { launchOptions };
 /** The two phones the Library is checked at, touch on. */
 export const PHONES = { a15: { width: 412, height: 915 }, small: { width: 390, height: 844 } };
 
-/** The new Library, alone (no photos yet unless `init` puts some). Gives the context, the page and the page errors.
+/** The Library (no photos yet unless `init` puts some). Gives the context, the page and the page errors.
  * @param {import('playwright').Browser} browser @param {string} base
  * @param {{ viewport?: { width: number, height: number }, scale?: number, init?: () => void, query?: string }} [o] */
 export async function openLibrary(browser, base, o = {}) {
@@ -16,7 +16,8 @@ export async function openLibrary(browser, base, o = {}) {
   if (o.init) await context.addInitScript(o.init);
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?shell=1&library=2${o.query || ''}`, { waitUntil: 'load' });
+  const q = (o.query || '').replace(/^&/, '');
+  await page.goto(`${base}${EDITOR_URL}${q ? `?${q}` : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('.lib .lib-top');
   return { context, page, errors };
 }

@@ -1,4 +1,4 @@
-// The new Library's grid (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9) at `?library=2`, with
+// The new Library's grid (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9), with
 // invented photos written into the phone's storage: 5,000 of them keep the page small (only the tiles near the screen
 // are in it) and the scroll free of long tasks; the sorts, the tile size (remembered), Find and the filter chips; a
 // change to one photo repaints its tile alone; a missing original is shown and can be removed; and coming back (a reload,
@@ -170,10 +170,11 @@ test('coming back: a reload keeps the place and the selection; Back from the edi
   await page.waitForSelector(`.lib-tile[data-id="${drawn}"]`);
   const before = (await tileAt(page, drawn)).y;
   await page.click(`.lib-tile[data-id="${drawn}"]`);
-  await page.waitForFunction(() => !document.querySelector('.lib-host') && document.querySelector('#frame')?.dataset.board === 'Edit');
-  assert.equal(await page.evaluate(() => /** @type {any} */ (history.state)?.name), 'Edit');
+  await page.waitForFunction(() => /** @type {any} */ (history.state)?.ph?.route?.screen === 'editor');
+  assert.equal(await page.evaluate(() => /** @type {any} */ (history.state)?.ph?.route?.photo), drawn);
   await page.goBack();
-  await page.waitForSelector(`.lib-host .lib-tile[data-id="${drawn}"]`);
+  await page.waitForFunction(() => /** @type {any} */ (history.state)?.ph?.route?.screen === 'library');
+  await page.waitForSelector(`.lib-tile[data-id="${drawn}"]`);
   await settled(page);
   assert.ok(Math.abs((await tileAt(page, drawn)).y - before) < 4, 'its tile where it was');
   assert.deepEqual(errors, []);

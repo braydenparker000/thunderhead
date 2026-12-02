@@ -1,5 +1,5 @@
 // The new Library's select mode, batch keys and cull view (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6,
-// §4.8, WP9) at `?library=2` on invented photos: a hold then a drag paints a run, a section's Select takes it whole, a
+// §4.8, WP9) on invented photos: a hold then a drag paints a run, a section's Select takes it whole, a
 // shift-click takes a range; rate, flag and label with Undo; albums and smart collections; stack and unstack; compare
 // (`library:survey`); delete, asked plainly, and undone; and the cull view's keys with auto-advance.
 import { test, before, after } from 'node:test';

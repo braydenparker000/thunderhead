@@ -1,7 +1,7 @@
 // The new Library's import, records and storage (frontend/lab/editor/ui/library/, app/store.js, EDITOR-ARCHITECTURE.md
-// §2.5, §4.6, §9, WP9) at `?library=2`, with JPEGs drawn by the test: the screen before the copy marks the photos
+// §2.5, §4.6, §9, WP9), with JPEGs drawn by the test: the screen before the copy marks the photos
 // already here and leaves them out, puts the new ones in an album; an import with no room says so and leaves nothing
-// behind; a record from before the Library's fields keeps every field it had and still shows on the old Library; the
+// behind; a record from before the Library's fields keeps every field it had and still shows after a reload; the
 // film simulation, size and frame number are read from the Exif and maker notes, also for photos brought in before;
 // the info sheet keeps keywords and a caption; Storage frees the kept views; another tab holding the old database is
 // said plainly ("Photos is open in another tab: close it"); `importOriginal` brings a backup's original back.
@@ -149,9 +149,9 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   await until(page, async () => !(await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'legacy-1').view);
   assert.deepEqual(await files(page, 'view'), []);
   assert.equal((await files(page, 'raw')).length, 1, 'the original stays');
-  // the old Library reads the record as it always did
-  await page.goto(`${base}${EDITOR_URL}?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage [aria-label^="DSCF0042"]');
+  // the Library reads the record again after a reload
+  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
+  await page.waitForSelector('.lib-tile[data-id="legacy-1"]');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -159,11 +159,11 @@ test('records: a legacy record keeps every field and shows on the old Library; E
 test('another tab of the release before holding `th-editor` v1: the Library opens anyway, and the database stays at version 1', opts, async () => {
   const context = await browser.newContext({ viewport: PHONES.a15, hasTouch: true, serviceWorkers: 'block' });
   const old = await context.newPage();
-  await old.goto(`${base}${EDITOR_URL}assets/INTER-LICENSE.txt`);
+  await old.goto(`${base}${EDITOR_URL}app/where.js`);
   await old.evaluate(() => new Promise((res) => { const r = indexedDB.open('th-editor', 1); r.onupgradeneeded = () => { r.result.createObjectStore('photos', { keyPath: 'id' }); r.result.createObjectStore('edits'); }; r.onsuccess = () => { /** @type {any} */ (window).HELD = r.result; res(undefined); }; }));
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?shell=1&library=2`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}`, { waitUntil: 'load' });
   await settled(page);
   assert.match(await page.textContent('.lib-empty'), /No photos yet/);
   // the old release opens it again as it always did: no VersionError
