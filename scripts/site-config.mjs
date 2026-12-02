@@ -24,6 +24,8 @@ export const CONTENT_TYPES = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.otf': 'font/otf', '.wasm': 'application/wasm', '.gz': 'application/gzip',
   // a network's passes and weights (lab/engine/nets/): read by the engine with fetch
   '.wgsl': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream',
+  // (2026-12-02) the AI mask networks (lab/engine/seg/models/, scripts/seg-model.mjs): read by the worker with fetch
+  '.onnx': 'application/octet-stream', '.tflite': 'application/octet-stream',
 };
 
 /** The API's origin, checked: https only (plain http only for a local test host). */
