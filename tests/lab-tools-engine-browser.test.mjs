@@ -87,7 +87,13 @@ test('curves: channels and points move the picture; the editor keeps its points;
   const box = await sec.locator('.t2-cv-box').boundingBox();
   // a tap on the line adds a point; a drag moves it by its travel
   const px = box.x + box.width * (6 + 0.5 * 256) / 268, py = box.y + box.height * (6 + 0.5 * 256) / 268;
-  await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px, py - 30, { steps: 6 }); await page.mouse.up();
+  // (down, moves and up in one task: the editor's hold-for-fine timer, 350 ms, cannot fire between them however loaded the
+  // runner; with the mouse's own steps on a loaded CI machine it did, and the drag went at a quarter of its travel)
+  await page.evaluate(([px, py]) => {
+    const el = /** @type {HTMLElement} */ (document.querySelector('.t2-sec[data-section="curves"] .t2-cv-box'));
+    const fire = (/** @type {string} */ type, /** @type {number} */ y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, pointerType: 'mouse', clientX: px, clientY: y, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+    fire('pointerdown', py); for (let k = 1; k <= 6; k++) fire('pointermove', py - 5 * k); fire('pointerup', py - 30);
+  }, [px, py]);
   const after = await hash();
   assert.notEqual(after, base, 'the curve moved the picture');
   const pts = await page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
