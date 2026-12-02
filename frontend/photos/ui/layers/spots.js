@@ -53,7 +53,7 @@ export function dustFilter(level = 30) {
     svg.dataset.t = String(t);
     // (opaque throughout: the arithmetic composite works on premultiplied colour and adds its constant to alpha too, so
     // the blur is inverted instead, 4·l + 4·(1 − b) − 3.5 = ½ + 4·(l − b), alpha 4.5 clamped to 1)
-    svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 0 1" result="l"/>`
+    svg.innerHTML = `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 0 1" result="l"/>`
       + `<feGaussianBlur in="l" stdDeviation="2" edgeMode="duplicate"/><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 0 1" result="b"/>`
       + `<feComposite in="l" in2="b" operator="arithmetic" k1="0" k2="4" k3="4" k4="-3.5" result="d"/>`
       + `<feComponentTransfer in="d"><feFuncR type="discrete" tableValues="${table}"/><feFuncG type="discrete" tableValues="${table}"/><feFuncB type="discrete" tableValues="${table}"/></feComponentTransfer></filter>`;
