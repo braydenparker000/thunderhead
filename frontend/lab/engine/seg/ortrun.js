@@ -32,6 +32,9 @@ export function runtime() {
   })().catch((e) => { ortP = null; throw e; }));
 }
 
+let f16 = /** @type {Promise<boolean> | null} */ (null);
+/** Whether the GPU runs half-float shaders. */
+const halfFloats = () => (f16 ||= (async () => { try { const a = await /** @type {any} */ (navigator).gpu?.requestAdapter(); return !!a?.features.has('shader-f16'); } catch { return false; } })());
 const sessions = /** @type {Map<string, Promise<{ s: any, way: string }>>} */ (new Map());
 /** A session for one graph of a network (`file`: the graph; its external weights are the asset after it named
  * `<file>_data`), WebGPU first. @param {Best} net @param {string} [file] */
@@ -42,7 +45,8 @@ export function session(net, file = net.assets[0].file) {
     p = (async () => {
       const ort = await runtime(), model = await bytes(file), ext = net.assets.find((a) => a.file === `${file}_data`);
       const externalData = ext ? [{ path: ext.file.split('/').pop(), data: await bytes(ext.file) }] : undefined;
-      const tries = /** @type {any} */ (self).SEG_CPU || !('gpu' in navigator) ? ['wasm'] : ['webgpu', 'wasm'];
+      // a half-float graph needs the GPU's shader-f16 (most phones' have it; a software GPU has not): else the CPU
+      const tries = /** @type {any} */ (self).SEG_CPU || !('gpu' in navigator) || (/fp16/.test(file) && !(await halfFloats())) ? ['wasm'] : ['webgpu', 'wasm'];
       let last;
       for (const ep of tries) {
         try { return { s: await ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all', externalData }), way: ep === 'wasm' ? 'cpu' : 'webgpu' }; } catch (e) { last = e; }
