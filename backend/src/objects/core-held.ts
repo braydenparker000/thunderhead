@@ -106,12 +106,15 @@ export abstract class CoreHeld extends CorePodcasts {
       dropped +
       this.ctx.storage.transactionSync(() => {
         let total = expirePastKeep(this.db, now);
+        const dbg: string[] = ['past=' + total];
         let short = dropped < DROP_STEP && total < RETENTION_STEP;
         for (const t of Object.values(CORE_TABLES)) {
           const n = t.prune?.(this.db, now, PRUNE_STEP) ?? 0;
           total += n;
+          if (n) dbg.push(Object.keys(CORE_TABLES).find((k) => (CORE_TABLES as never)[k] === t) + '=' + n);
           if (n >= PRUNE_STEP) short = false;
         }
+        if (dbg[0] === 'past=3') throw new Error('DBGX ' + dbg.join(' ') + ' dropped=' + dropped);
         if (short) putSetting(this.db, 'prune.day', today, 'worker', now);
         return total;
       })
