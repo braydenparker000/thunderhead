@@ -287,12 +287,33 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       const pins = new Pins();
       try {
         run.ticket = { ...o.ticket, rank: k };
+        if (!run.draft) await warm(plan, part, run, false);   // cached tiles below first, each with nothing above it holding scratch
         const srcs = o.cells && plan.keep !== 'resident' ? [await cellOf(plan, part, run, pins)] : await sources(plan, part, run, pins);
         await into(part, srcs, plan);
       } finally { pins.release(); }
       run.done++; run.onProgress?.(run.done, run.of);
     }
     return { plan, rect };
+  }
+  /** Makes the cached tiles a read of `rect` lands on, deepest first, before the fused nodes above them run: a fused chain
+   * holds its gathers in scratch while it runs (finish ← develop ← warp at L0, about 4 MB a picture cell), and a tile made
+   * inside it would add its own (a detail tile's 336² gather, a scene block's) on top, past the phone's scratch (8 MB,
+   * budget.js). Made here, each tile has the scratch to itself; the chain then finds it in its pool. Only the order changes:
+   * what is made, and its pixels, are the same. `self`: whether `plan`'s own tiles are made too (not the request's node).
+   * @param {Plan} plan @param {Rect} rect @param {Run} run @param {boolean} self */
+  async function warm(plan, rect, run, self) {
+    if (plan.keep === 'resident') return;   // (a whole: made once, when it is first read)
+    const fb = foldedBounds(rect, plan.frame.w, plan.frame.h, plan.frame.r);
+    let at = fb, want = /** @type {import('./grid.js').Tile[]} */ ([]);
+    if (plan.keep === 'tiles') {
+      const g = /** @type {NonNullable<Plan['grid']>} */ (plan.grid), pool = eng.poolOf(plan.def.cache || 'picture', g.size, plan.words);
+      want = tilesOf(fb, g).filter((t) => !pool.has(tileKey(plan.key, t.i, t.j)) && !eng.inflight.has(tileKey(plan.key, t.i, t.j)));
+      if (self && !want.length) return;
+      if (self) at = bbox(want);
+    }
+    const need = needOf(plan.def, at, plan.ctx);
+    for (const q of plan.parents) { const n = need[q.id]; if (n && n !== 'all') await warm(q, n, run, true); }
+    if (self && want.length) { const pins = new Pins(); try { await tiles(plan, want, run, pins); } finally { pins.release(); } }
   }
   /** A cell made as one rectangle by the node itself (seamCheck's other cuts). @param {Plan} plan @param {Rect} part @param {Run} run @param {Pins} pins */
   async function cellOf(plan, part, run, pins) {

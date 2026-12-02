@@ -90,7 +90,7 @@ function docOfOpen() {
       return O.batch(pairs, label);
     },
     compare: (paths, on) => {
-      if (on) { held = true; const e = O.current()?.edit; if (!e) return; if (paths === '*') { S.hold(true); S.preview(O.editAtStep(0)); } else S.preview((/** @type {any} */ x) => paths.reduce((y, p) => (p === 'wb.temp' || p === 'wb.tint' ? { ...y, wb: { ...y.wb, mode: 'shot' } } : schema && O.startOf ? setPath(y, p, O.startOf(p)) : y), x)); void S.draw(); }
+      if (on) { held = true; const e = O.current()?.edit; if (!e) return; if (paths === '*') { S.hold(true); S.preview(O.editAtStep(0)); } else S.preview((/** @type {any} */ x) => paths.reduce((y, p) => (p === 'wb.temp' || p === 'wb.tint' ? { ...y, wb: { ...y.wb, mode: 'shot' } } : setPath(y, p, O.startOf(p))), x)); void S.draw(); }
       else if (held) { held = false; if (paths === '*') S.hold(false); S.preview(null); void S.draw(); }
     },
     comparing: () => held,
