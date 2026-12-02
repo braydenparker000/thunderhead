@@ -164,3 +164,29 @@ test('Face skin: the forehead and cheeks are in it, the hands held before the fa
   assert.ok(r.forehead > 180 && r.cheek > 150, `the face is in it: ${JSON.stringify(r)}`);
   assert.ok(r.fingers < 60 && r.ring < 60 && r.knuckles < 60, `the hands are not: ${JSON.stringify(r)}`);
 });
+
+// The iris and the white of the eye by MediaPipe's face landmarks (best.js IRIS): the eye (the face parser's) inside or
+// outside each iris's circle. On the same public photo: the irises' middles are iris and not white; a point between each
+// iris and the eye's outer corner is white and not iris; the forehead is neither. (Places from the landmarks, measured once.)
+test('Iris and sclera: the face landmarks\' iris circles split the eye', { ...opts, skip: opts.skip || (!cup && 'the public test photos are not here (th-truth/public-masks)') }, async () => {
+  const r = await ed.page.evaluate(async ([SEG, b64]) => {
+    const seg = await import(SEG), bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d'); x.drawImage(bmp, 0, 0);
+    const pic = { width: bmp.width, height: bmp.height, data: x.getImageData(0, 0, bmp.width, bmp.height).data };
+    for (const n of [seg.NETS.find((m) => /selfie/.test(m.id)), seg.BEST.find((m) => m.id === 'face-parsing')]) if (!(await seg.hasNet(n))) await seg.downloadNet(n);
+    const at = (m, u, v) => { const R = m.raster, cx = Math.round(u * R.width), cy = Math.round(v * R.height); let s = 0, k = 0; for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { s += R.data[y * R.width + x]; k++; } return Math.round(s / k); };
+    const out = {};
+    for (const part of ['iris', 'sclera']) {
+      const m = await seg.people(pic, { part });
+      out[part] = { model: m.label, irisL: at(m, 0.4391, 0.3088), irisR: at(m, 0.6403, 0.3059), whiteL: at(m, 0.4118, 0.3079), whiteR: at(m, 0.6683, 0.3035), forehead: at(m, 0.55, 0.13), w: m.raster.width, h: m.raster.height, data: Array.from(m.raster.data) };
+    }
+    return out;
+  }, [SEG, cup.toString('base64')]);
+  if (process.env.SEG_SHOTS) for (const k of ['iris', 'sclera']) await import('node:fs').then((fs) => fs.writeFileSync(`${process.env.SEG_SHOTS}/face-cup-${k}-${r[k].w}x${r[k].h}.u8`, Buffer.from(r[k].data)));
+  const show = (o) => JSON.stringify({ ...o, data: undefined });
+  console.log('iris:', show(r.iris), 'sclera:', show(r.sclera));
+  assert.ok(r.iris.irisL > 150 && r.iris.irisR > 150, `the irises: ${show(r.iris)}`);
+  assert.ok(r.iris.whiteL < 80 && r.iris.whiteR < 80 && r.iris.forehead < 30, `not the whites: ${show(r.iris)}`);
+  assert.ok(r.sclera.whiteL > 100 && r.sclera.whiteR > 100, `the whites: ${show(r.sclera)}`);
+  assert.ok(r.sclera.irisL < 60 && r.sclera.irisR < 60 && r.sclera.forehead < 30, `not the irises: ${show(r.sclera)}`);
+});
