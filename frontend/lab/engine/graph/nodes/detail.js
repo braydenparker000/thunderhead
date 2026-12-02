@@ -18,7 +18,7 @@ import { denoiser } from '../../denoise.js';
 import { coarseAt } from '../../denoise-coarse.js';
 import { WAVE_REACH } from '../../denoise-wave.js';
 import { sharpener } from '../../deconv.js';
-import { classicNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
+import { detailNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 /** How far a pixel's noise reduction reads, in sensor pixels (multiples of the pattern): the guided fit's cells reach four
@@ -59,7 +59,7 @@ export function reachOf(edit, ctx) {
 /** The key fields. @param {any} edit @param {Ctx} ctx */
 export function detailFields(edit, ctx) {
   const d = detailOf(edit, ctx), meta = ctx.photo.meta;
-  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: classicNoise(meta), ...(d.wave ? { wave: d.wave } : {}) } : null,
+  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: detailNoise(meta, ctx.process ?? 2), ...(d.wave ? { wave: d.wave } : {}) } : null,
     sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}) } : null };
 }
 
@@ -73,7 +73,7 @@ async function run(job) {
     if (d.noise) {
       dn = await denoiser(device, raw);
       const D = /** @type {NonNullable<typeof dn>} */ (dn);
-      await job.submit((enc) => D.run(enc, n.w, n.h, classicNoise(meta), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }, d.wave));
+      await job.submit((enc) => D.run(enc, n.w, n.h, detailNoise(meta, job.ctx.process ?? 2), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }, d.wave));
     }
     if (d.sharp) {
       crisp = await sharpener(device, raw, dn ? dn.spare : []);

@@ -82,6 +82,19 @@ export function sensorNoise(iso, dr = 100) {
   return { a, b: (read * a) ** 2 };
 }
 
+/** The noise process 3's classic noise reduction measures against (denoise n2; §9.2): the photo's own where its file says it
+ * (`meta.noise`), else the sensor's at the shot's ISO (`sensorNoise`, the figure Starfish is told when a photo is too busy
+ * to fit), the same for red, green and blue since the demosaic's colours are the camera's own, not white-balanced. Until
+ * process 3 the classic one read noise.js's table (darktable's X-E5 profile), whose numbers are in another scale: on X-H2
+ * and X-T4 files at ISO 3200–12800 it put the noise at a fifteenth of the variance the mosaic shows (its own fit,
+ * `fitNoise`, agrees with this within 15 %), so Luminance at its start barely moved anything there.
+ * @param {Record<string, any>} meta @returns {{ a: number[], b: number[] }} */
+export function photoNoise(meta) {
+  if (meta?.noise?.a?.length === 3) return meta.noise;
+  const n = sensorNoise(meta?.iso || 200, meta?.dr || 100);
+  return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
+}
+
 const KEEP = 0.75, QUIET = 8;   // chosen by eye on the owner's photos at 100 % (STATUS.md, 2026-11-13): a wall keeps its texture, dark brick stays clean
 /** What the Noise dial asks of the network (neural.js `run`), `start` being where the dial starts for the photo's ISO
  * (session.js `noiseStart`). The network is always told at least the photo's whole noise, so colour speckle and the

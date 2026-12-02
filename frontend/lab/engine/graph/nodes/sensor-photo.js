@@ -8,7 +8,8 @@
 import { phaseOf } from '../../demosaic.js';
 import { fringeOf } from '../../lens.js';
 import { noiseAt } from '../../noise.js';
-import { dialled, fitNoise, sensorNoise } from '../../noise-fit.js';
+import { dialled, fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
+import { variantOf } from '../process.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
@@ -87,6 +88,9 @@ export function toldOf(meta, mosaic) {
 }
 /** The classic denoise's noise (gpu.js: DR200/DR400 shoot at a lower ISO and lift it). @param {Record<string, any>} meta */
 export const classicNoise = (meta) => noiseAt(((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100));
+/** The noise the classic noise reduction is told under a process: from process 3 (denoise n2) the photo's own scale
+ * (noise-fit.js `photoNoise`), before it the table. @param {Record<string, any>} meta @param {number} process */
+export const detailNoise = (meta, process) => (variantOf('denoise', process) === 'n2' ? photoNoise(meta) : classicNoise(meta));
 /** The lens's colour fringing on this sensor, undone in the demosaic (lens.js `fringeOf`). @param {Record<string, any>} meta */
 export const fringe = (meta) => fringeOf(meta.lens, meta.fullWidth ?? meta.width, meta.fullHeight ?? meta.height);
 
