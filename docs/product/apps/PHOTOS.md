@@ -111,9 +111,16 @@ selected layer when you return to a photo.
 
 ### Not built yet
 
-A separate brightness control, HDR sliders, a black-and-white mix, HDR output, a swipe to the next photo while
-editing. Some controls are hidden because the engine cannot draw them yet: sharpening Masking, the noise Method and
-Starfish strength, the lens profile and chromatic aberration off states, a layer's Noise, and the brush's Auto.
+HDR sliders and a live HDR view in the editor (Ultra HDR files can be exported; the editor shows the SDR picture).
+Some controls are hidden because the engine cannot draw them yet: the noise Method, the lens profile and chromatic
+aberration off states, and a layer's Noise.
+
+### Added 2026-12-02
+
+Light › Brightness (a midtone lift that keeps black and white); Color › Black & white with a per-colour mix and Auto;
+wider Contrast, colour mixer and grading ranges; resolution-true grain; a new highlight roll-off that keeps bright skies
+graded; swipe left or right on the photo to move to the next one; Auto mask on the Layers brush; Settings › Rendering ›
+Starfish at every zoom; Settings › Export › Ultra HDR (a JPEG with a gain map that phones show brighter on HDR screens).
 
 ## 3. What was retired, and what was kept
 

@@ -1447,6 +1447,39 @@ the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.
 - **Sharpening Masking** (`deconv.js` finish pass, sharpen `rl2`): Lightroom's edge mask, from the local span over the
   brightness: 0 sharpens everywhere (as before), 100 only clear edges. Amount runs 0..300 (default 40).
 
+- **Contrast** (`graph/params.js` `frameArgs`): process 3's slope is 2^(0.6c + 0.4c³), c = Contrast/100: the same as
+  process 2's 2^(0.6c) near the middle, ×2 and ×½ at ±100 (process 2: 1.52 and 0.66).
+- **Colour mixer** (`grade.js` `wide`): hue turn a·(0.5 + 0.55a²) rad, ±60° at ±100 (process 2 ±29°), ±2.9° at ±10;
+  its brightness reaches a stop of Oklab lightness (process 2: 0.6).
+- **Colour grading reach** (`graph/params.js` `wider`): a wheel's tint s·(1 + 0.5s²) of its own, so saturation 100 is an
+  Oklab chroma step of 0.12 (process 2: 0.08), the same near 0.
+- **Grain** (`grade.js` `grain3`): resolution-referred (cells held to the picture, a coarser frame's grain weakened by
+  cell ÷ pixel), a density change on linear light, spread 4·Y·(1 − Y). **Vignette Highlights** reads brightness once exposed.
+
+**Colour-side features (2026-12-02, every process).**
+- **Black & white** (`color.bw`, `graph/wgsl/extras.js` `mono`, rows `XA.mono`): grey = Oklab L, each hue's share ×2^(w·min(1, C/0.1))
+  between the mixer's eight hues (±100 = a stop of L, about three of light), neutrals never move; grading tints it after.
+  Auto (`ui/tools/bw-auto.js`) sets the mix from the photo's own hue bands, ±60 at most.
+- **Brightness** (`light.brightness`, `extras.js` `brighten`): PV2010's midtone lift, up to 0.8 stop at middle grey on a
+  skewed bell t^3.24·(1 − t) over the tone curve's span, none at black or white, on max/min channel (hue holds).
+- **Swipe** (`ui/viewer/swipe.js`): a horizontal one-finger swipe at fit goes to the next or previous photo of the Library's
+  order (a quarter of the width, or a flick); never from the screen's side (Back), at zoom, with two fingers, on chrome,
+  overlays (`.vw-overlay`, `.ly-touch`), or on Crop, Layers or Retouch.
+- **Brush Auto mask** (`engine/brush-auto.js`, `brush.js` `lay`, `graph/nodes/masks.js` `guideFor`): a stroke's dabs are
+  gated by likeness to where it began on a 1024-px guide of the unedited copy (Oklab L, a/L, b/L): d = hypot(0.2·ln(L/Lr),
+  Δa', Δb'), gate = 1 − smoothstep(0.06, 0.14, d). Stored per stroke (`auto`), so an edit never moves it.
+- **Starfish at any zoom** (`render.starfishAt`: `100` | `always`; `graph/reach.js`, `present.js` ladder, `nodes/proxy.js`
+  `proxyProducer`): with `always` the fitted view's copy is built from the Starfish picture too.
+- **Content-adaptive TTA** (`neural.js` `runExport`, `net-tta.js` `views`): at 4-view TTA each window first runs the plain
+  and one flipped view and measures their disagreement on the GPU (a histogram of |v1 − v0| / (0.02 + max v0)); only where
+  more than `SPLIT` = 2 % of pixels differ by over 1.6 % do the other two views run. On the X-E5 sample at ISO 250 the two
+  detail windows measured 3.4 % and 4.9 % (both four views); flat windows settle on two.
+- **Ultra HDR export** (`export.hdr`, `photos/app/hdr.js`, `develop.js` `HDR_STOPS` = 2): the SDR JPEG as primary, a gain
+  map from the same render with `output.hdr` (roll-off off, scaled 2^−2 so two stops above white survive), log2 gain
+  of (Yhdr + 1/64)/(Ysdr + 1/64) held to 0..2 and eased in over Yhdr 0.6..0.8; hdrgm XMP, GContainer directory and an MPF
+  APP2 index (Ultra HDR v1). The editor's view stays SDR: its canvas is 8-bit and `finish()` ends in a clamp, so a live
+  HDR preview would need a float16 extended-range canvas path that is not built.
+
 Not process-versioned since 2026-12-02 (the owner: old looks are not kept sacred): the warp's settled passes resample
 by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lanczos`, mode + 4; graph only, the classic
 pipeline keeps the cubic); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
