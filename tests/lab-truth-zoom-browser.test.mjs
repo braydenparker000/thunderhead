@@ -1,7 +1,8 @@
 // The truth harness's CI check (docs/engineering/TRUTH.md): the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs; skipped
 // without it) opened in the real editor, with the area tools that read the tone mask moved (Highlights, Shadows, Clarity,
 // Texture), and zoomed to 100 % at a detailed place by a double tap, as the owner does. Classic ("Full detail") only: a
-// software GPU takes many minutes for Starfish at 100 %. Each check reads the zoomed view's own canvas, never a screenshot:
+// software GPU takes many minutes for Starfish at 100 %. And the same at 100 % through the render graph (the default pipeline,
+// docs/design/EDITOR-ARCHITECTURE.md §9.1), plus its colour against the classic pipeline's within the measured gate. Each check reads the zoomed view's own canvas, never a screenshot:
 //  (a) no seams beyond the last good release's at that place (tile-sized periods), after the zoom, after a pan away and
 //      back (which must give the same picture), and after a tone edit while zoomed;
 //  (b) what shows at 100 % is what exports: the export's path (a deep view) of the same rectangle equals it within dither;
@@ -17,6 +18,10 @@ import sharp from 'sharp';
 import { sampleRaf } from './fixtures/sample-raf.mjs';
 import { canvasPng, detailCanvas, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
 import { agreesWithFitted, blockiness, crop, diff, sharpness } from '../frontend/lab/selftest/metrics.js';
+import { labOf, de2000 } from '../frontend/lab/engine/graph/verify.js';
+
+/** The comparison's noise floor and the gate (scripts/truth/gate.json: numbers only, measured by scripts/truth/render.mjs). */
+const GATE = JSON.parse(readFileSync(new URL('../scripts/truth/gate.json', import.meta.url), 'utf8'));
 
 const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
@@ -43,7 +48,7 @@ const seamsOver = (/** @type {any} */ m, /** @type {string} */ when, gold = GOLD
 };
 
 test('at 100 % (classic): no seams, the same after a pan back, what shows is what exports, as sharp as the last good release and true to the fitted picture', opts, async () => {
-  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false });
+  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, pipeline: 'classic' });
   try {
     await setValues(page, GOLD.edit);
     await until(() => quiet(page), 600_000, 'the edit is drawn');
@@ -77,7 +82,7 @@ test('at 100 % (classic): no seams, the same after a pan back, what shows is wha
 // phone's path where 3e911de6 showed hard seams and blocks (each region read the tone mask from a different wrong place).
 test('at 100 % drawn in tiles, as after a GPU reset: no seams at their edges, as sharp as the release, true to the fitted picture', opts, async () => {
   const gold = GOLD.tiled;
-  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, gentle: gold.gentle });
+  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, gentle: gold.gentle, pipeline: 'classic' });
   try {
     await setValues(page, GOLD.edit);
     await until(() => quiet(page), 600_000, 'the edit is drawn');
@@ -96,3 +101,53 @@ test('at 100 % drawn in tiles, as after a GPU reset: no seams at their edges, as
   } finally { await context.close(); }
 });
 
+
+/** Mean and largest ΔE2000 of two images of the same size. @param {{ data: ArrayLike<number> }} a @param {{ data: ArrayLike<number> }} b */
+function deltaE(a, b) {
+  let s = 0, n = 0, most = 0;
+  for (let i = 0; i < a.data.length; i += 4) { const d = de2000(labOf(a.data[i], a.data[i + 1], a.data[i + 2]), labOf(b.data[i], b.data[i + 1], b.data[i + 2])); s += d; n++; most = Math.max(most, d); }
+  return { mean: s / n, max: most };
+}
+const unb64 = (/** @type {string} */ s, /** @type {number} */ w, /** @type {number} */ h) => ({ data: new Uint8ClampedArray(Buffer.from(s, 'base64')), width: w, height: h });
+
+// The render graph's 100 % view (ui/viewer/graph-draw.js: the viewport's complete layer), read from the viewport itself.
+test('at 100 % (graph): no seams, what shows is what exports, as sharp as the release, true to the fitted picture, and the classic pipeline\'s colour within the gate', opts, async () => {
+  const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, pipeline: 'graph' });
+  try {
+    await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.set('render.starfish', 'off'); });   // (Full: Starfish on a software GPU takes many minutes)
+    await setValues(page, GOLD.edit);
+    const g = await page.evaluate(async ([u, v, SIDE]) => {
+      const S = await import('/lab/editor/app/session.js'), Z = await import('/lab/editor/app/zoom.js'), D = await import('/lab/editor/ui/viewer/deps.js'), E = await import('/lab/editor/app/session/edit.js');
+      const b64 = (/** @type {Uint8ClampedArray} */ d) => { let t = ''; for (let i = 0; i < d.length; i += 32768) t += String.fromCharCode(...d.subarray(i, i + 32768)); return btoa(t); };
+      if (S.pipeline() !== 'graph') throw new Error(`not on the graph: ${S.pipelineNote()}`);
+      const ph = S.photo(), fit = await ph.render({ edit: E.edit(), region: 'all', level: 2, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+      Z.centreOn(Z.state().full, u, v);
+      const vp = /** @type {any} */ (D.drawer()).viewport(), t0 = performance.now();
+      for (;;) { const s = vp.stage(); if (vp.layer?.level === 0 && s.shown === 'full' && !s.making && Z.info().rest && vp.layer.edit === S.shownEdit()) break; if (performance.now() - t0 > 1_200_000) throw new Error(`100 % never reached Full: ${JSON.stringify(s)}`); await new Promise((r) => setTimeout(r, 100)); }
+      const l = vp.layer, im = await vp.readback(), x0 = (l.rect.w - SIDE) >> 1, y0 = (l.rect.h - SIDE) >> 1, X = l.rect.x + x0, Y = l.rect.y + y0;
+      const ex = await ph.render({ edit: l.edit, region: { x: X, y: Y, w: SIDE, h: SIDE }, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }), h = /** @type {Uint16Array} */ (ex.pixels);
+      const e8 = new Uint8ClampedArray(SIDE * SIDE * 4); for (let i = 0; i < SIDE * SIDE; i++) { for (let c = 0; c < 3; c++) e8[i * 4 + c] = Math.round(h[i * 4 + c] / 257); e8[i * 4 + 3] = 255; }
+      return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
+    }, /** @type {const} */ ([GOLD.point.u, GOLD.point.v, SIDE]));
+    const whole = unb64(g.whole, g.w, g.h), im = crop(whole, g.mx - g.X, g.my - g.Y, SIDE, SIDE), m = { im, X: g.mx, Y: g.my };
+    const report = { seams: seamsOver(m, 'graph, after the zoom'), sharp: sharpness(im).lapVar, agree: agreesWithFitted(whole, g.X, g.Y, unb64(g.fit, g.fw, g.fh), g.sensorW) };
+    console.log(`# graph zoomed: ${JSON.stringify(report)}; the release: ${JSON.stringify({ seams: GOLD.seams, sharp: GOLD.sharp, agree: GOLD.agree })}`);
+    const ratio = report.sharp / GOLD.sharp;
+    assert.ok(ratio >= SHARP[0] && ratio <= SHARP[1], `graph: sharpness ${report.sharp.toFixed(1)} is ×${ratio.toFixed(3)} the release's ${GOLD.sharp} (allowed ${SHARP})`);
+    assert.ok(report.agree.mean <= GOLD.agree.mean + 1.5 && report.agree.p99 <= GOLD.agree.p99 + 6, `graph, against the fitted picture: mean ${report.agree.mean}, p99 ${report.agree.p99}`);
+    const d = diff(im, unb64(g.ex, SIDE, SIDE));
+    assert.ok(d.mean <= DITHER.mean && d.max <= DITHER.max, `graph: the 100 % view is what exports, within dither (mean ${d.mean.toFixed(3)}, max ${d.max})`);
+    // the same rectangle by the classic pipeline (the escape hatch, the same build): within the gate above the noise floor
+    const c = await page.evaluate(async ([id, X, Y, SIDE, q]) => {
+      const s = await import('/lab/editor/app/settings.js'), S = await import('/lab/editor/app/session.js'); await s.set('render.pipeline', 'classic'); await S.open(id, false, true);
+      for (let i = 0; i < 6000 && !(S.ready && S.whole() && !S.busy() && S.pipeline() === 'classic'); i++) await new Promise((r) => setTimeout(r, 100));
+      const r = await S.render(null, { region: [Math.round(X * q), Math.round(Y * q), SIDE, SIDE] }); let t = ''; const dd = r.im.data; for (let i = 0; i < dd.length; i += 32768) t += String.fromCharCode(...dd.subarray(i, i + 32768));
+      return { im: btoa(t), w: r.w, h: r.h, X: r.X, Y: r.Y };
+    }, /** @type {const} */ ([g.id, g.mx, g.my, SIDE, g.q]));
+    assert.deepEqual([c.w, c.h], [SIDE, SIDE], 'the classic region came back whole');
+    const e = deltaE(im, unb64(c.im, SIDE, SIDE)), lim = { mean: GATE.floor.mean + GATE.flip.mean, max: GATE.floor.max + GATE.flip.max };
+    console.log(`# graph against classic at 100 %: ΔE mean ${e.mean.toFixed(3)} max ${e.max.toFixed(2)} (gate ${JSON.stringify(lim)})`);
+    assert.ok(e.mean <= lim.mean && e.max <= lim.max, `the graph's 100 % is the classic pipeline's within the gate above the floor (ΔE mean ${e.mean.toFixed(3)} ≤ ${lim.mean}, max ${e.max.toFixed(2)} ≤ ${lim.max})`);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
