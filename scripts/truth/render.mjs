@@ -43,7 +43,7 @@ async function main() {
   if (!existsSync(raf)) throw new Error(`no RAF at ${raf}`);
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
   const log = (/** @type {string} */ s) => console.log(`[${label} ${new Date().toISOString().slice(11, 19)}] ${s}`);
-  const { server, base } = await site(root), browser = await launch();
+  const { server, base } = await site(root), browser = pipe ? classicFrame(await launch()) : await launch();
   const manifest = /** @type {any} */ ({ label, root, gentle: Number(opt('gentle', '0')), raf: raf.startsWith('/home/user/th-truth') ? '(private)' : raf, dpr, neural, captures: [], t: {} });
   try {
     // classic everywhere first (fast); Starfish on its own page afterwards, for the first `sfPoints` places (a software GPU is slow at it)
@@ -103,6 +103,12 @@ async function main() {
   log(`done: ${join(dir, 'manifest.json')}`);
 }
 
+/** With --pipeline (a working tree, past the switch-over): every page opens in the editor's classic frame (`ui.layout`,
+ * mirrored where boot.js reads it first), the one page.mjs drives: the new shell has no '#stage header'.
+ * @param {import('playwright').Browser} browser */
+const classicFrame = (browser) => /** @type {import('playwright').Browser} */ (new Proxy(browser, { get: (t, k) => (k === 'newContext'
+  ? async (/** @type {any} */ o) => { const c = await t.newContext(o); await c.addInitScript(() => { try { localStorage.setItem('th.editor.shell', '1'); } catch {} }); return c; }
+  : typeof (/** @type {any} */ (t))[k] === 'function' ? (/** @type {any} */ (t))[k].bind(t) : (/** @type {any} */ (t))[k]) }));
 /** The page draws the classic way (`render.pipeline`, the editor's own setting): where the 100 % view is placed, and
  * the classic crops, are then the same as any build's. @param {import('playwright').Page} page */
 const classicPlaces = (page) => page.evaluate(async () => {
