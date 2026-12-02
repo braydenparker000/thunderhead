@@ -1423,6 +1423,28 @@ the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.
 - **Vignette Highlights** (`graph/wgsl/extras.js` `vignetteShaped`): the brightness it keeps is read once exposed, not
   twice.
 
+- **Luminance noise reduction** (denoise `n2`: `denoise.js`, `denoise-wave.js`, `graph/nodes/detail.js`, `full.js`):
+  measured against the photo's own noise (`noise-fit.js` `photoNoise`: the file's, else the X-Trans V sensor's at the
+  shot's ISO and DR), not noise.js's darktable table, which on X-H2/X-T4 files put it at a fifteenth of the mosaic's
+  variance (Luminance barely acted at ISO 3200+). The patch-weighted blur's strength is Luminance × (2 − Detail), and
+  after it five edge-avoiding à-trous levels (holes 1–16) shrink the coarse brightness detail by each level's threshold
+  (`BANDS` × Luminance × (1 − 0.85·Contrast)): the mottle of ISO 6400+. Detail and Contrast are Lightroom's
+  (`detail.noise.detail`, `contrast`). Reach: +62 sensor pixels (`WAVE_REACH`). On an X-H2 ISO 400 frame with the
+  sensor's own ISO 6400 noise added (exact truth), RMS error on texture 19.8 → 11.8, flat noise 20.1 → 5.7, mottle 3.1 →
+  2.2 (sqrt-luma ×1000). The frame block's sensor row (`params.js` `SENSOR`) carries Detail, Contrast, Masking and
+  Starfish strength to the classic pipeline.
+- **Starfish strength** (`detail.noise.starfish`): from process 3 the network's own dial (`sensorArgs` `dial`), apart
+  from Luminance; **Method** (`detail.noise.method`): Starfish (auto) or Classic, which keeps the network off the photo
+  (`sceneProducer`).
+- **Sharpening Masking** (`deconv.js` finish pass, sharpen `rl2`): Lightroom's edge mask, from the local span over the
+  brightness: 0 sharpens everywhere (as before), 100 only clear edges. Amount runs 0..300 (default 40).
+
+Not process-versioned since 2026-12-02 (the owner: old looks are not kept sacred): the warp's settled passes resample
+by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lanczos`, mode + 4; graph only, the classic
+pipeline keeps the cubic); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
+`trimLens`; with the fringe off on a scene the demosaic aligned, the warp reads red and blue from `unfringe`, k_g²/k_c);
+Defringe looks ±2 pixels for the edge and borrows colour from ±3 (`finish.js`).
+
 Not process-versioned (same picture in every process): Temp's slider runs 2,000..15,000 K on a log scale (5,477 K at
 mid-travel), the range the white is made from (`dcp.js` `neutralFor`), stored values outside it are held to it as they
 always rendered; a draft whose colour key is the settled frame's reads the settled 65-point table instead of baking a
