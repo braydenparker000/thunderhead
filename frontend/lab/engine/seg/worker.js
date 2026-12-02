@@ -123,6 +123,13 @@ async function parts(m, tick) {
       const mid = wsum > 0 ? s / wsum : 0.5;
       for (let i = 0; i < n; i++) prob[i] *= Math.min(1, Math.max(0, 0.5 + fp.light * (g[i] - mid) * 8));
     }
+    if (part === 'face') {   // face skin, not a hand held to it: only where the people network also sees face (widened a cell)
+      for (let i = 0; i < n; i++) {
+        const gx = Math.floor(((f.x + ((i % fc.w) + 0.5) * (f.width / fc.w)) - c.x) * (pw / c.width)), gy = Math.floor(((f.y + (Math.floor(i / fc.w) + 0.5) * (f.height / fc.h)) - c.y) * (ph / c.height));
+        let v = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = gx + dx, y = gy + dy; if (x >= 0 && y >= 0 && x < pw && y < ph) v = Math.max(v, face[y * pw + x]); }
+        prob[i] *= Math.min(1, v * 2);
+      }
+    }
     lay(prob, fc.w, fc.h, f); await tick();
   }
   return { width: W, height: H, data: bytes(guided(guide(P, W, H), W, H, acc, W, H, fp ? REFINE.face : REFINE[PEOPLE.id])) };
