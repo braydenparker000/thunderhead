@@ -25,11 +25,11 @@ export class Grid {
     this.live = /** @type {Map<string, HTMLElement>} */ (new Map()); this.heads = /** @type {Map<string, HTMLElement>} */ (new Map());
     this.pool = /** @type {HTMLElement[]} */ ([]); this.headPool = /** @type {HTMLElement[]} */ ([]);
     this.at = /** @type {Map<string, number>} */ (new Map());   // id → its index in the view
-    this.space = h('div.lib-space');
-    this.scroll = h('div.lib-scroll', { tabindex: '-1' }, this.space);
-    this.pin = h('div.lib-pin', { 'aria-hidden': 'true' }, h('span.lib-pin-title'), h('span.lib-pin-n'));
-    this.thumb = h('div.lib-scrub-thumb', { 'aria-hidden': 'true' }, h('span.lib-scrub-bubble'));
-    this.scrub = h('div.lib-scrub', { role: 'scrollbar', 'aria-label': 'Scrub through the photos', 'aria-orientation': 'vertical', 'aria-controls': 'lib-scroll', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, this.thumb);
+    /** @type {HTMLElement} */ this.space = h('div.lib-space');
+    /** @type {HTMLElement} */ this.scroll = h('div.lib-scroll', { tabindex: '-1' }, this.space);
+    /** @type {HTMLElement} */ this.pin = h('div.lib-pin', { 'aria-hidden': 'true' }, h('span.lib-pin-title'), h('span.lib-pin-n'));
+    /** @type {HTMLElement} */ this.thumb = h('div.lib-scrub-thumb', { 'aria-hidden': 'true' }, h('span.lib-scrub-bubble'));
+    /** @type {HTMLElement} */ this.scrub = h('div.lib-scrub', { role: 'scrollbar', 'aria-label': 'Scrub through the photos', 'aria-orientation': 'vertical', 'aria-controls': 'lib-scroll', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, this.thumb);
     this.el = h('div.lib-grid', null, this.scroll, this.pin, this.scrub);
     host.append(this.el);
     this.queued = 0;
@@ -54,6 +54,7 @@ export class Grid {
     this.total = y + 96;   // room under the last row for the plate's edge
     this.space.style.height = `${this.total}px`;
     this.px = Math.min(512, Math.ceil(this.size * this.dpr));
+    this.el.classList.toggle('tiny', this.size < 64);
   }
   /** Where the item at index `i` is drawn. @param {number} i */
   place(i) {
@@ -92,12 +93,13 @@ export class Grid {
     const r = this.view.rows[i], { x, y } = this.place(i);
     let el = this.live.get(r.id);
     const fresh = !el;
-    if (!el) { el = this.pool.pop() || this.makeTile(); this.live.set(r.id, el); el.dataset.id = r.id; this.space.append(el); }
+    if (!el) { el = /** @type {HTMLElement} */ (this.pool.pop() || this.makeTile()); this.live.set(r.id, el); el.dataset.id = r.id; this.space.append(el); }
     const t = `translate(${x}px,${y}px)`, sz = `${this.size}px`;
     if (el.style.transform !== t) el.style.transform = t;
     if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
     if (fresh || all) this.paintTile(el, r);
   }
+  /** @returns {HTMLElement} */
   makeTile() {
     const el = h('div.lib-tile', { role: 'gridcell', tabindex: '0' }, h('canvas.lib-pic'), h('span.lib-b-stars'), h('span.lib-b-flag'), h('span.lib-b-kind'), h('span.lib-b-count'), h('span.lib-b-dots', null, h('i.lib-b-label'), h('i.lib-b-edit'), h('i.lib-b-out')), h('span.lib-check', null, icon('check', 16)), h('span.lib-b-missing', null, icon('warn', 14), 'Missing'));
     return el;
@@ -132,7 +134,7 @@ export class Grid {
     const S = this.view.sections[s];
     let el = this.heads.get(S.key);
     if (!el) {
-      el = this.headPool.pop() || h('div.lib-head', null, h('span.lib-head-title'), h('span.lib-head-n'), h('button.lib-head-sel', { type: 'button', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); this.hooks.section(/** @type {HTMLElement} */ (e.currentTarget).dataset.key || ''); } }, 'Select'));
+      el = /** @type {HTMLElement} */ (this.headPool.pop() || h('div.lib-head', null, h('span.lib-head-title'), h('span.lib-head-n'), h('button.lib-head-sel', { type: 'button', onclick: (/** @type {Event} */ e) => { e.stopPropagation(); this.hooks.section(/** @type {HTMLElement} */ (e.currentTarget).dataset.key || ''); } }, 'Select')));
       this.heads.set(S.key, el); this.space.append(el);
     }
     const sig = `${S.key}|${S.title}|${S.count}|${this.secY[s]}`;
@@ -195,7 +197,7 @@ export class Grid {
     this.scrub.addEventListener('pointermove', (e) => { if (on) to(e); });
     const up = () => { on = false; this.scrub.classList.remove('held'); };
     this.scrub.addEventListener('pointerup', up); this.scrub.addEventListener('pointercancel', up);
-    this.scrub.addEventListener('keydown', (e) => { const k = { PageDown: 1, PageUp: -1, ArrowDown: 0.25, ArrowUp: -0.25 }[e.key]; if (k) { e.preventDefault(); this.scroll.scrollTop += k * this.hgt; } });
+    this.scrub.addEventListener('keydown', (e) => { const k = /** @type {Record<string, number>} */ ({ PageDown: 1, PageUp: -1, ArrowDown: 0.25, ArrowUp: -0.25 })[e.key]; if (k) { e.preventDefault(); this.scroll.scrollTop += k * this.hgt; } });
   }
 
   /** Taps, holds, paints, pinches. */
@@ -206,6 +208,7 @@ export class Grid {
     /** @type {null | { from: number, on: boolean, base: Set<string>, last: number, x: number, y: number }} */
     let paint = null;
     let pinch = /** @type {null | { d: number }} */ (null), auto = 0;
+    /** @type {any} */ this.sleepT = 0;
     const local = (/** @type {{ clientX: number, clientY: number }} */ e) => { const r = sc.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top + sc.scrollTop }; };
     const paintTo = (/** @type {number} */ i) => {
       if (!paint || i < 0 || i === paint.last) return;

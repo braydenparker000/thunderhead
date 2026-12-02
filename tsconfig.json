@@ -16,7 +16,7 @@
     // The site's own root-absolute imports (Study's modules import /th/… as the browser does).
     "paths": { "/th/*": ["./frontend/th/*"], "/lab/*": ["./frontend/lab/*"], "/config.js": ["./frontend/config.js"] }
   },
-  "include": ["frontend/th/**/*.js", "frontend/apps/study/**/*.js", "frontend/lab/editor/app/xmp-read.js", "frontend/lab/editor/app/db.js", "frontend/lab/editor/app/where.js", "frontend/lab/editor/app/bus.js", "frontend/lab/stream/*.js", "shared/**/*.ts"],
+  "include": ["frontend/th/**/*.js", "frontend/apps/study/**/*.js", "frontend/lab/editor/app/xmp-read.js", "frontend/lab/editor/app/db.js", "frontend/lab/editor/app/where.js", "frontend/lab/editor/app/bus.js", "frontend/lab/editor/app/router.js", "frontend/lab/editor/app/settings.js", "frontend/lab/editor/ui/motion/*.js", "frontend/lab/editor/ui/shell/host.js", "frontend/lab/editor/ui/settings/recipes.js", "frontend/lab/editor/app/doc/**/*.js", "frontend/lab/editor/ui/library/*.js", "frontend/lab/editor/ui/survey-pick.js", "frontend/lab/stream/*.js", "shared/**/*.ts"],
   // The music player's worker script runs in a classic service worker (worker globals, no DOM) and
   // is no API client; tests/music-bridge*.test.mjs check it. th/astra/ imports Astra's own untyped
   // modules; tests/astra-open*.test.mjs check it. Music's streaming path (th/music/stream/) is checked.

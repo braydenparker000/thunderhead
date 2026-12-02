@@ -116,7 +116,7 @@ export function contain(box, aspect) {
 /** The shared-element move (§3.5 Library ⇄ Editor): a copy of the picture flies from one rect to the other, by
  * transform only, over everything; it stays until `until` settles (the editor's own picture is there under it), then
  * fades. Reduced motion: no flight, the copy is not drawn.
- * @param {{ src: string, from: Box | Promise<Box>, to: Box | Promise<Box>,
+ * @param {{ src: string, from: Box | Promise<Box | null>, to: Box | Promise<Box | null>,
  *   aspect?: number, until?: Promise<any>, host?: HTMLElement }} o */
 export async function fly(o) {
   if (reduced() || !o.src) return;

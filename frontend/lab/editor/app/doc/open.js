@@ -40,7 +40,7 @@ export async function open(photo) {
   const store = await import('./store.js');
   const { doc, kind } = await store.loadDocAndKind(photo);
   const histories = Object.fromEntries(await Promise.all(doc.variants.map(async (v) => [v.id, await store.loadHistory(photo, v.id)])));
-  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(histories.filter(([, h]) => h))), { kind, sink: store });
+  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(histories.filter((/** @type {any[]} */ [, h]) => h))), { kind, sink: store });
 }
 /** Closes the open document, writing what is owed first. */
 export async function close() { if (!s) return; await flush(); s = null; tell(['*'], null, 'open'); }
@@ -86,8 +86,12 @@ export function set(path, value, o = {}) {
   if (!s) return false;
   const d = controlAt(path), v = d ? clampTo(d, value) : value;
   if (d?.options && !d.options.includes(v) && path !== 'geometry.aspect') throw new RangeError(`${path}: ${v} is not one of its choices`);
-  if (Object.is(getAt(variant().edit, path), v)) return false;
-  apply(setOp(variant().edit, path, v), { label: o.label || labelFor(path, v), gesture: o.gesture });
+  const e = variant().edit;
+  if (Object.is(getAt(e, path), v)) return false;
+  // Temp or Tint moved by hand is a white of the owner's own (session.js `custom`): the mode goes with it, in the same op.
+  // (always as the whole `wb`, so a drag that starts by leaving "As shot" stays one op)
+  const wb = path === 'wb.temp' || path === 'wb.tint';
+  apply(wb ? { k: 'set', p: 'wb', v: { ...e.wb, mode: 'custom', [path.slice(3)]: v }, was: e.wb } : setOp(e, path, v), { label: o.label || labelFor(path, v), gesture: o.gesture });
   return true;
 }
 /** The History list's words for a change: the control's label and value ('Exposure +0.80'). @param {string} path @param {any} v */

@@ -55,8 +55,8 @@ import { checkVariants } from './process.js';
  *   halo?: number,                      pixels at the node's level it reads beyond its core in every input of its level
  *   need?: (rect: Rect, ctx: Ctx) => Record<string, Rect | 'all'>,         what it reads of each input (other levels, a warp's reach, a block's window; 'all': the resident whole, not gathered)
  *   cost: 'A' | 'B' | 'C' | 'D',
- *   words: number,                      u32 words a pixel of output (packed 2, rgba8 1, rgba16f 2, rgba32f 4)
- *   precision?: string,                 'packed' | 'rgba8' | 'f16' | 'f32' | …: part of the key
+ *   words: number | ((ctx: Ctx) => number),   u32 words a pixel of output (packed 2, rgba8 1, rgba16 2, rgba32f 4); by ctx where the output's depth decides (O1)
+ *   precision?: string | ((ctx: Ctx) => string),   'packed' | 'rgba8' | 'rgba16' | 'f16' | 'f32' | …: part of the key, and how `render` hands the words out
  *   cache?: 'n1' | 'n2' | 'picture' | 'resident' | null,   where its output is kept (null: made for each reader, fused)
  *   group?: number,                     tiles a side it is made in at once (Starfish 4; classic 8 makes missing tiles as one rectangle)
  *   stage?: string,                     its column in the process manifest
@@ -79,7 +79,7 @@ export function registerNode(def) {
   if (!def || typeof def.id !== 'string' || !def.id) throw new TypeError('registerNode: a node needs an id');
   if (!['sensor', 'picture', 'whole', 'mask'].includes(def.domain)) throw new TypeError(`node ${def.id}: domain ${def.domain}?`);
   if (!['A', 'B', 'C', 'D'].includes(def.cost)) throw new TypeError(`node ${def.id}: cost ${def.cost}?`);
-  if (!(def.words >= 1 && def.words <= 4 && Number.isInteger(def.words))) throw new TypeError(`node ${def.id}: words a pixel 1–4`);
+  if (typeof def.words !== 'function' && !(def.words >= 1 && def.words <= 4 && Number.isInteger(def.words))) throw new TypeError(`node ${def.id}: words a pixel 1–4`);
   if (typeof def.keyFields !== 'function') throw new TypeError(`node ${def.id}: keyFields(edit, ctx) is what its key is made of`);
   if ((def.halo ?? 0) < 0 || !Number.isInteger(def.halo ?? 0)) throw new TypeError(`node ${def.id}: halo`);
   if (!def.run && !def.cpu && !def.variants && !def.open) throw new TypeError(`node ${def.id}: nothing to run`);

@@ -22,7 +22,9 @@ const doc = once(async () => {
   const [clipboard, groups, styles, store] = await Promise.all(['clipboard', 'groups', 'styles', 'store'].map((n) => maybe(`app/doc/${n}.js`)));
   return { clipboard, groups, styles, store };
 });
-const legacy = once(() => import('./legacy-edit.js'));
+const legacy = once(() => /** @type {Promise<typeof import('./legacy-edit.js')>} */ (import('./legacy-edit.js')));
+/** Today's editor's modules, for the fallbacks (by a computed path: the type check stays out of them, they are not this package's). @param {string} name */
+const today = async (name) => /** @type {Promise<any>} */ (import(at(`app/${name}.js`)));
 
 /** Registers the Library with WP6's router (`registerScreen(name, { mount, unmount, restore })`, §7.2) where it is. True when it was.
  * @param {string} name @param {{ mount: (el: HTMLElement, route: any) => void, unmount: () => void, restore: (state: any) => void }} def */
@@ -67,8 +69,8 @@ export async function openPhoto(id, from = null) {
   shared.el = from; shared.id = id;
   emit('library:open', { id });
   if (shellOn() && (await router())) { const m = await motion(); if (m && typeof m.route === 'function' && from) try { m.route('library', 'editor', from); } catch { /* the move is a nicety */ } return; }
-  const photo = await import('../../app/session.js');
-  photo.open(id).catch((e) => console.warn('photo not opened', e));
+  const photo = await today('session');
+  photo.open(id).catch((/** @type {unknown} */ e) => console.warn('photo not opened', e));
   document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
 }
 /** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false on today's editor (the Library shows its
@@ -82,20 +84,20 @@ export async function exportScreen(ids) {
 }
 /** On today's editor: the Export board's two files of each photo, to Downloads (app/save.js `saveMany`).
  * @param {string[]} ids @param {(k: number, n: number, part?: number) => void} step @param {AbortSignal} signal */
-export async function exportPhotos(ids, step, signal) { const save = await import('../../app/save.js'); return save.saveMany(ids, step, signal); }
+export async function exportPhotos(ids, step, signal) { const save = await today('save'); return save.saveMany(ids, step, signal); }
 /** The files each export makes today (the Export board's presets on), for the confirm line. */
-export async function exportKinds() { if (shellOn() && (await router())) return []; const save = await import('../../app/save.js'); return save.presets().filter((x) => x.on).map((x) => `${x.name} ${x.fmt}`); }
+export async function exportKinds() { if (shellOn() && (await router())) return []; const save = await today('save'); return save.presets().filter((/** @type {any} */ x) => x.on).map((/** @type {any} */ x) => `${x.name} ${x.fmt}`); }
 /** Whether an export was cancelled (as app/save.js says). @param {unknown} e */
 export const cancelled = (e) => /** @type {any} */ (e)?.name === 'AbortError';
 
 /** A photo open in the editor that is being deleted is shut first (as LibraryPlate's delete does). @param {string[]} ids */
 export async function shutIfOpen(ids) {
   if (shellOn()) return;   // (the shell's editor hears the store's event itself)
-  const photo = await import('../../app/session.js');
+  const photo = await today('session');
   if (ids.includes(photo.current()?.id || '')) photo.shut();
 }
 /** Frames of one scene merged into a new photo with less noise, or a bracket's range (app/stack.js, today's "Stack"). @param {string[]} ids @param {(k: number, n: number) => void} step */
-export async function mergeFrames(ids, step) { const m = await import('../../app/stack.js'); return m.stackOn(ids, step); }
+export async function mergeFrames(ids, step) { const m = await today('stack'); return m.stackOn(ids, step); }
 
 // ---- the edit: groups, copy/paste/sync, styles (WP5 doc/*, else legacy-edit.js on app/session.js) ----
 /** §2.7's groups: `{ id, name, on }` (on: in "Copy all"). */

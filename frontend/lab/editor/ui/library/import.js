@@ -74,7 +74,7 @@ export async function review(files) {
   const found = await scan(files);
   if (!found.length) { snack('No RAFs or JPEGs among those'); return; }
   let skip = true;
-  const styleId = deps.importStyle(), styleName = styleId ? (await deps.styles()).find((x) => x.id === styleId)?.name || '' : '';
+  const styleId = deps.importStyle(), styleName = styleId ? (await deps.styles()).find((/** @type {{ id: string, name: string }} */ x) => x.id === styleId)?.name || '' : '';
   let useStyle = !!styleName;
   const albums = cols.list().filter((c) => c.kind === 'manual');
   const dest = /** @type {HTMLSelectElement} */ (h('select.lib-input', { 'aria-label': 'Put them in' }, h('option', { value: '' }, 'No album'), ...albums.map((c) => h('option', { value: c.id }, c.name)), h('option', { value: '+' }, 'A new album…')));

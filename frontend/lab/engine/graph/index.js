@@ -41,8 +41,16 @@ export const STAGE = Object.freeze({ draft: 'Draft', preview: 'Preview', full: '
 /** An engine on a backend (tests make their own; the page's are made by `engineFor`).
  * @param {{ backend: 'cpu' | import('./backend.js').Backend, budget?: import('./budget.js').Budget, schedule?: Parameters<typeof scheduler>[1] }} o */
 export function createEngine(o) {
-  const backend = o.backend === 'cpu' ? cpuBackend() : o.backend, budget = o.budget || pageBudget();
-  return Object.assign(engineOn({ backend, budget, sched: scheduler(backend, o.schedule) }), { dead: false, gpu: /** @type {import('./device.js').Gpu | null} */ (null) });
+  const backend = o.backend === 'cpu' ? cpuBackend() : o.backend, budget = o.budget || pageBudget(), heard = /** @type {Set<() => void>} */ (new Set());
+  const eng = Object.assign(engineOn({ backend, budget, sched: scheduler(backend, o.schedule) }), {
+    dead: false, gpu: /** @type {import('./device.js').Gpu | null} */ (null),
+    /** Hears this engine's device being lost. @param {() => void} f */
+    onLost(f) { heard.add(f); return () => { heard.delete(f); }; },
+    /** The device is gone (or, in a test, as if it were): everything waiting rejects with DeviceLost, every cache
+     * and pipeline is dropped at once (their generations move on), and the photos on it are told. */
+    lose() { eng.sched.lost(); eng.clear(true); for (const f of [...heard]) { try { f(); } catch (e) { console.error(e); } } },
+  });
+  return eng;
 }
 /** @typedef {ReturnType<typeof createEngine>} Engine */
 
@@ -57,7 +65,7 @@ export function engineFor() {
       if (lost !== g) return;
       stop(); eng.dead = true; gpuEngine = null;
       for (const note of allMaking()) blame(jobOf(note));   // what was being made goes gentler on this phone (gentle.js)
-      eng.sched.lost(); eng.clear(true);
+      eng.lose();
     });
     return eng;
   })();
@@ -81,12 +89,13 @@ export async function openPhoto(source, o = {}) {
   /** The picture's L0 size under an edit's geometry (a geometry node's `size` service; the sensor's without one). @param {any} edit @param {number} [level] @returns {[number, number]} */
   const size = (edit, level = 0) => { const s = service('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
   let ev = evaluator(eng, { id: source.id, meta }, size, o.manifest);
-  /** The engine now (a new one after a loss). */
+  const tell = () => { for (const f of [...lostHeard]) f(); };
+  let unhear = eng.onLost(tell);
+  /** The engine now (a new one on a new device after a loss). */
   const current = async () => {
-    if (eng.dead && !o.engine) { eng = await engineFor(); ev = evaluator(eng, { id: source.id, meta }, size, o.manifest); }
+    if (eng.dead) { eng = await engineFor(); ev = evaluator(eng, { id: source.id, meta }, size, o.manifest); unhear(); unhear = eng.onLost(tell); }
     return { eng, ev };
   };
-  if (!o.engine) onLost(() => { for (const f of lostHeard) f(); });
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
     purpose: r.purpose, process: processOf(r.edit), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, signal: r.signal || null });
@@ -106,7 +115,7 @@ export async function openPhoto(source, o = {}) {
         } finally { pins.release(); }
       },
       (p, r) => { at = r; words = p.words; out = new Uint32Array(r.w * r.h * p.words); });
-    return { words: /** @type {Uint32Array} */ (out), rect, key: plan.key, precision: plan.def.precision || '', level: plan.level };
+    return { words: /** @type {Uint32Array} */ (out), rect, key: plan.key, precision: plan.precision, level: plan.level };
   }
 
   const photo = {
@@ -154,7 +163,7 @@ export async function openPhoto(source, o = {}) {
     graph: { current, ctxOf, ticketOf, once, get engine() { return eng; } },
     /** Cancels this photo's work of `owner` below a generation. @param {string} owner @param {number} below */
     cancel(owner, below) { eng.sched.cancel(owner, below); },
-    close() { lostHeard.clear(); eng.residents.drop(`${source.id}/`); },
+    close() { lostHeard.clear(); unhear(); eng.residents.drop(`${source.id}/`); },
   };
   return photo;
 }

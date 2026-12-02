@@ -9,6 +9,7 @@ import { open as openDb } from '../db.js';
 import { fromLegacy } from './migrate.js';
 import { emptyDoc, emptyEdit, validate } from './schema.js';
 import { sound } from './history.js';
+import { hashOf } from './paths.js';
 
 /** @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').History} History @typedef {'raf' | 'jpeg' | 'stack'} Kind */
 
@@ -32,7 +33,6 @@ export async function tx(names, mode, body) {
     let read = /** @type {() => T} */ (() => /** @type {any} */ (undefined)), failed = /** @type {unknown} */ (null);
     t.oncomplete = () => { try { res(read()); } catch (e) { rej(e); } };
     t.onabort = () => rej(failed || t.error || new DOMException('The write was not kept.', 'AbortError'));
-    t.onerror = (e) => { e.preventDefault?.(); };   // the abort that follows says it
     try { read = body(t); } catch (e) { failed = e; try { t.abort(); } catch { /* already finishing */ } }
   });
 }
@@ -49,7 +49,13 @@ export async function loadDocAndKind(photo) {
     return () => ({ doc: a.result, rec: b.result, legacy: c.result });
   });
   const kind = kindOf(got.rec);
-  if (got.doc) { const v = validate(got.doc, kind); if (v.ok && v.doc) return { doc: v.doc, kind, migrated: false, errors: v.errors }; }
+  if (got.doc) {
+    const v = validate(got.doc, kind), l = v.doc?.legacy;
+    // A document migrated and never changed since, whose legacy record the old editor has changed after (wave 1: the
+    // boards still write `edits`), is migrated again: the record is the newer truth. One changed since keeps its own.
+    const stale = !!(l && got.legacy && v.doc && v.doc.modified === l.at && hashOf(got.legacy) !== l.hash);
+    if (v.ok && v.doc && !stale) return { doc: v.doc, kind, migrated: false, errors: v.errors };
+  }
   const m = fromLegacy(got.legacy, kind, { photo });
   if (!m) return { doc: emptyDoc(photo, emptyEdit(kind)), kind, migrated: false, errors: got.doc ? ['document could not be read: made anew'] : [] };
   await writeAll(m.doc, m.histories);

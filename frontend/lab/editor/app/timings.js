@@ -8,6 +8,7 @@
 // own reads (the Export board's estimate: eta.js). Never a photo, its name or its settings: only times, sizes and fixed words.
 import { begin, log, start, allow } from '/th/report/journal.js';
 import { prefOn } from '/th/pref.js';
+import { setting } from './settings.js';
 import { allMaking, onMaking } from '/lab/engine/work.js';
 import { jobOf } from '/lab/engine/gentle.js';
 
@@ -21,7 +22,7 @@ export function note(kind, ms, more = {}) {
     all.push({ at: Date.now(), kind, ms: Math.round(ms), ...more });
     localStorage.setItem(KEY, JSON.stringify(all.slice(-MOST)));
   } catch {}
-  void log(kind, { ms, ...more });
+  if (setting('diag.timings') !== false) void log(kind, { ms, ...more });   // Settings › Diagnostics › Record timings (off: kept on the phone only)
 }
 /** The timings kept on this phone, oldest first (the Export board's estimate reads its exports: eta.js). @returns {Record<string, any>[]} */
 export function kept() { try { const all = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(all) ? all : []; } catch { return []; } }

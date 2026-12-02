@@ -76,7 +76,8 @@ let clock = 0;
  * @param {import('./budget.js').Budget} budget */
 export function pool(backend, name, tile, budget) {
   const raw = tile.size * tile.size * tile.words * 4, slotBytes = Math.ceil(raw / ALIGN) * ALIGN;
-  const perChunk = Math.max(1, Math.floor(CHUNK / slotBytes)), chunkBytes = perChunk * slotBytes;
+  // (a chunk is at most a quarter of the part's cap, so a pool gives memory back in useful steps and never needs more than its cap for one)
+  const perChunk = Math.max(1, Math.floor(Math.min(CHUNK, (budget.caps[name] ?? CHUNK * 4) / 4) / slotBytes)), chunkBytes = perChunk * slotBytes;
   const entries = /** @type {Map<string, Entry>} */ (new Map());   // LRU: oldest first
   const latest = /** @type {Map<string, string>} */ (new Map());   // base (node id, level, place) → the last key made there: drafts' stale reuse
   /** @type {Set<Chunk>} */ const chunks = new Set();

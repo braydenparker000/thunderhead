@@ -26,18 +26,18 @@ async function fill(body, close) {
   ]);
   const total = KINDS.reduce((n, k) => n + k[1], 0) || 1;
   const bar = h('div.lib-store-bar', { role: 'img', 'aria-label': KINDS.map(([n, b]) => `${n} ${bytes(b)}`).join(', ') }, ...KINDS.map(([, b], i) => h(`i.k${i}`, { style: { width: `${(b / total) * 100}%` } })));
-  body.replaceChildren(
+  body.replaceChildren(...[
     h('div.lib-store-head', null, h('p.lib-store-big', null, bytes(used)), h('p.lib-list-note', null, free != null ? `used · ${bytes(free)} free for Photos on this phone` : 'used on this phone')),
     bar,
-    h('dl.lib-kvs', null, ...KINDS.map(([name, b, note], i) => h('div.lib-kv', null, h('dt', null, h(`i.lib-store-dot.k${i}`), name, h('small', null, note)), h('dd', null, bytes(b))))),
+    h('dl.lib-kvs', null, ...KINDS.map(([name, b, note], i) => h('div.lib-kv', null, h('dt', null, h('b', null, h(`i.lib-store-dot.k${i}`), name), h('small', null, note)), h('dd', null, bytes(b))))),
     h('p.lib-list-note', null, store.kept() ? 'Chrome has promised to keep these photos when space runs low.' : 'Chrome has not promised to keep these photos: if this phone runs low on space it may clear them. Back them up from Settings.'),
     h('button.lib-btn.wide', { disabled: cache < 1, onclick: async () => {
       if (!(await confirm({ title: 'Free up space?', text: `Clears ${bytes(cache)} of kept views, copies and an unfinished export’s bands. They are made again when needed; photos may open a little slower the first time. Originals, tiles and edits stay.`, ok: 'Free up space', safe: 'Keep' }))) return;
       await store.clearCaches().catch(() => {}); snack(`${bytes(cache)} freed`); fill(body, close);
-    } }, `Free up ${bytes(cache)}`),
+    } }, cache < 1 ? 'Nothing to free up now' : `Free up ${bytes(cache)}`),
     h('h3.lib-fsec-title', null, 'DELETED LATELY'),
     gone.length ? h('p.lib-list-note', null, `${count(gone.length, 'photo')}, ${bytes(goneBytes)}. Each comes back with its edit for ${store.KEEP_DAYS} days after it was deleted, then goes for good.`) : h('p.lib-list-note', null, 'None.'),
     gone.length ? h('div.lib-row-end', null,
       h('button.lib-btn', { onclick: async () => { await store.restore().catch(() => {}); snack(`${count(gone.length, 'photo')} back`); fill(body, close); } }, 'Bring all back'),
-      h('button.lib-btn.danger', { onclick: async () => { if (!(await confirm({ title: `Delete ${count(gone.length, 'photo')} for good?`, text: `${bytes(goneBytes)} freed. Their originals are only on this phone: this cannot be undone.`, ok: 'Delete for good', danger: true }))) return; await store.empty().catch(() => {}); snack('Gone for good'); fill(body, close); } }, 'Delete for good')) : null);
+      h('button.lib-btn.danger', { onclick: async () => { if (!(await confirm({ title: `Delete ${count(gone.length, 'photo')} for good?`, text: `${bytes(goneBytes)} freed. Their originals are only on this phone: this cannot be undone.`, ok: 'Delete for good', danger: true }))) return; await store.empty().catch(() => {}); snack('Gone for good'); fill(body, close); } }, 'Delete for good')) : null].filter((x) => !!x));
 }

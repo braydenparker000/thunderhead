@@ -28,7 +28,8 @@ import { emit } from './bus.js';
 /** @typedef {{ mount: (el: HTMLElement, route: Route) => void | Promise<void>, unmount?: (el: HTMLElement) => void,
  *   restore?: (state: any, route: Route) => void, save?: () => any, route?: (route: Route, how: { dir: 'forward' | 'back' | 'replace' }) => void,
  *   keep?: boolean, kind?: import('../ui/motion/motion.js').RouteKind,
- *   shared?: (from: Route | null, to: Route, dir: string) => Parameters<typeof import('../ui/motion/motion.js').fly>[0] | null }} Screen */
+ *   shared?: (from: Route | null, to: Route, dir: string) => Parameters<typeof import('../ui/motion/motion.js').fly>[0] | null,
+ *   target?: (route: Route) => import('../ui/motion/motion.js').Box | Promise<import('../ui/motion/motion.js').Box | null> | null }} Screen */
 
 export const TABS = /** @type {TabId[]} */ (['light', 'color', 'detail', 'effects', 'optics', 'crop', 'layers', 'retouch', 'looks']);
 export const run = Math.random().toString(36).slice(2, 10);
@@ -83,7 +84,8 @@ export function routeOf(search = location.search) {
 
 // ---- screens: mounted once, kept alive or not, told their route; the shell (ui/shell/host.js) draws them ----
 const screens = /** @type {Map<string, Screen>} */ (new Map());
-let showFn = /** @type {null | ((route: Route, how: { dir: 'forward' | 'back' | 'replace', from: Route | null, overlay: Overlay | null }) => void)} */ (null);
+/** @typedef {(route: Route, how: { dir: 'forward' | 'back' | 'replace', from: Route | null, overlay: Overlay | null }) => void} ShowFn */
+let showFn = /** @type {null | ShowFn} */ (null);
 /** Registers a screen by name (`library`, `editor`, `export`, `settings`): mount(el, route) once, then restore(state)
  * on each return with what save() gave when it was left (also across a reload: sessionStorage `ph.ui.<name>`),
  * route(route) when its route changes while it shows, unmount(el) when it is left and not kept. Registering a name
@@ -98,7 +100,7 @@ export function registerScreen(name, screen) {
 export const screenOf = (name) => screens.get(name) || null;
 /** For the shell's host: how routes are drawn (ui/shell/host.js). @type {{ replaced?: (name: string, was: Screen | null) => void }} */
 export const hostHooks = {};
-/** The shell sets how a route is shown. @param {typeof showFn} fn */
+/** The shell sets how a route is shown. @param {ShowFn} fn */
 export function onShow(fn) { showFn = fn; }
 
 /** A screen's kept UI state (§3.4): sessionStorage, so a reload or a crash finds it. @param {string} key */

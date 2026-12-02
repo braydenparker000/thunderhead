@@ -14,9 +14,10 @@ export const TABLE = Object.freeze({
   small: Object.freeze({ resident: 177, starfish: 210, n1: 40, n2: 30, picture: 12, scratch: 8 }),
   large: Object.freeze({ resident: 177, starfish: 210, n1: 120, n2: 100, picture: 40, scratch: 20 }),
 });
-/** The least a pool or scratch can work with: one job's working set (a 3 × 3 gather of N1, a block's N2, a viewport
- * band of picture tiles, a 336² gather and its output). Below these a request does not fit even alone. */
-export const LEAST = Object.freeze({ n1: 10 * 460_800, n2: 2 * 460_800, picture: 6 * 262_144, scratch: 4 * MB, resident: 0 });
+/** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2
+ * N2 a picture tile reads stay pinned, a picture cell's output, a 336² gather and its output). Below these a request
+ * does not fit even alone. */
+export const LEAST = Object.freeze({ n1: 16 * 460_800, n2: 6 * 460_800, picture: 6 * 262_144, scratch: 4 * MB, resident: 0 });
 
 /** @typedef {'resident' | 'n1' | 'n2' | 'picture' | 'scratch' | 'work' | string} Part
  * @typedef {{ limit: number, starfish: number } & Record<string, number>} Plan */
@@ -28,10 +29,11 @@ export function plan(limit = memory.budget) {
   const row = limit >= 720 * MB ? TABLE.large : TABLE.small;
   const pools = /** @type {const} */ (['n1', 'n2', 'picture', 'scratch']);
   const resident = Math.min(row.resident * MB, Math.max(0, limit - pools.reduce((s, p) => s + LEAST[p], 0)));
-  const want = pools.reduce((s, p) => s + row[p] * MB, 0), room = Math.max(0, limit - resident);
-  const f = Math.min(1, room / want);
+  // each pool keeps its least and shares what is left above the least in the row's proportions
+  const least = pools.reduce((s, p) => s + LEAST[p], 0), want = pools.reduce((s, p) => s + row[p] * MB, 0), room = Math.max(0, limit - resident);
+  const f = Math.max(0, Math.min(1, (room - least) / Math.max(1, want - least)));
   const out = /** @type {Plan} */ ({ limit, resident, starfish: row.starfish * MB });
-  for (const p of pools) out[p] = Math.max(LEAST[p], Math.floor(row[p] * MB * f));
+  for (const p of pools) out[p] = Math.floor(LEAST[p] + (row[p] * MB - LEAST[p]) * f);
   return out;
 }
 

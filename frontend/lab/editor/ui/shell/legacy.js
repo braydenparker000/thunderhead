@@ -14,7 +14,7 @@ import { h, icon, toast } from './dom.js';
 import { topbar } from './topbar.js';
 import { openSheet } from './sheet.js';
 import { shareNext } from './host.js';
-import { registerScreen, go, back, home, replace, overlay, current, TABS } from '../../app/router.js';
+import { registerScreen, screenOf, go, back, home, replace, overlay, current, TABS } from '../../app/router.js';
 import { undo, redo } from '../../app/told.js';
 import { openId } from '../../app/shown.js';
 import { info as zoomInfo, toggle as zoomToggle } from '../../app/zoom.js';
@@ -23,7 +23,7 @@ import { urlNow } from '../../app/store.js';
 /** Each tab's board, and the Edit board's section for the five it shares (boards/Barrel.js labels). */
 const TAB = /** @type {Record<string, [string, string?]>} */ ({ light: ['Edit', 'LIGHT'], color: ['Edit', 'COLOR'], detail: ['Edit', 'DETAIL'], effects: ['Edit', 'EFFECTS'], optics: ['Edit', 'OPTICS'], crop: ['Crop'], layers: ['Masks'], retouch: ['Heal'], looks: ['Looks'] });
 const TAB_NAME = /** @type {Record<string, [string, string]>} */ ({ light: ['Light', 'sun'], color: ['Color', 'palette'], detail: ['Detail', 'triangle'], effects: ['Effects', 'sparkle'], optics: ['Optics', 'aperture'], crop: ['Crop', 'crop'], layers: ['Layers', 'stack'], retouch: ['Retouch', 'magic-wand'], looks: ['Looks', 'circle-half'] });
-const deferred = () => { /** @type {(v: any) => void} */ let res = () => {}; const p = new Promise((r) => { res = r; }); return { p, res }; };
+const deferred = () => { const d = { p: /** @type {Promise<any>} */ (Promise.resolve()), res: /** @type {(v: any) => void} */ (() => {}), done: false }; d.p = new Promise((r) => { d.res = (v) => { d.done = true; r(v); }; }); return d; };
 const until = (/** @type {() => any} */ test, ms = 1200) => new Promise((res) => { const t0 = performance.now(); const tick = () => { const v = test(); if (v || performance.now() - t0 > ms) res(v); else setTimeout(tick, 40); }; tick(); });
 
 /** @param {{ frame: HTMLElement, stage: HTMLElement, board: (name: string) => Promise<void>, now: () => string }} o */
@@ -150,7 +150,7 @@ export function legacyScreens(o) {
   const screen = (name, hh, makeBar, more) => {
     /** @type {HTMLElement | null} */
     let mine = null;
-    registerScreen(name, {
+    const spec = /** @type {import('../../app/router.js').Screen} */ ({
       keep: true,
       mount(el) {
         const bar = makeBar(el); bars[name] = bar;
@@ -162,8 +162,10 @@ export function legacyScreens(o) {
       ...more,
       route(r, how) { if (mine) take(mine, hh); more.route?.(r, how); drawBars(); },
     });
+    registerScreen(name, spec);
+    return spec;
   };
-  screen('library', 56, () => topbar({ back: { label: 'Home', text: 'Home', run: home }, title: 'Photos', actions: [
+  const libSpec = screen('library', 56, () => topbar({ back: { label: 'Home', text: 'Home', run: home }, title: 'Photos', actions: [
     { id: 'import', label: 'Import photos', text: 'Import', primary: true, run: () => key((b) => b.textContent?.trim() === 'Import')?.click() },
     { id: 'more', label: 'More', icon: 'dots-three', run: () => openSheet({ id: 'library-menu', title: 'Photos', height: 'auto', items: [
       { label: 'Settings', icon: 'gear-six', run: () => go({ screen: 'settings', from: 'library' }) },
@@ -184,15 +186,21 @@ export function legacyScreens(o) {
       if (r.screen !== 'editor') return;
       lastPhoto = r.photo;
       drawMode(r);
-      if (!versions) void showTool(r).then(() => landing.res(stage.querySelector('[data-keep]')));
+      if (landing.done) landing = deferred();
+      const l = landing;
+      if (!versions) void showTool(r).then(() => l.res(stage.querySelector('[data-keep]')));
     },
+    // where a photo flying in lands: the board's photo, once it is drawn
+    target() { return landing.p.then((k) => (k ? /** @type {Element} */ (k).getBoundingClientRect() : null)); },
     save() { return { tool: /** @type {any} */ (current()).tool }; },
     // Back to the Library: the photo flies back into its tile, once the Library has drawn it
     shared(f, t, dir) {
       const k = stage.querySelector('[data-keep]'), src = lastPhoto ? urlNow(lastPhoto) : '';
       if (dir !== 'back' || t.screen !== 'library' || !k || !src) return null;
+      const from = k.getBoundingClientRect(), lib = screenOf('library');
+      // the new Library says where its tile is (`target`); the old one is found on the stage once it is drawn
+      if (lib !== libSpec) { const to = lib?.target?.(t); return to ? { src, from, aspect: from.width / (from.height || 1), to: Promise.resolve(to).then((b) => b || from) } : null; }
       landing = deferred();
-      const from = k.getBoundingClientRect();
       return { src, from, aspect: from.width / (from.height || 1), to: landing.p.then(() => until(() => stage.querySelector(`img[src="${CSS.escape(src)}"]`))).then((im) => /** @type {Element | null} */ (im)?.getBoundingClientRect() || from) };
     },
   });

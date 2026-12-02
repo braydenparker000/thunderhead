@@ -18,7 +18,7 @@ export function cull(at) {
   let i = Math.max(0, ids.indexOf(at || '')), advance = deps.setting('cullAdvance', true), zoomed = false, closeViewer = /** @type {null | (() => void)} */ (null);
   const urls = /** @type {Map<string, string>} */ (new Map());   // the kept views read as object URLs: revoked as they leave the neighbourhood
   const img = /** @type {HTMLImageElement} */ (h('img.lib-cull-img', { alt: '', draggable: 'false', decoding: 'async' }));
-  const stage = h('div.lib-cull-stage', null, img), name = h('h2.lib-cull-name'), pos = h('span.lib-cull-pos'), shot = h('p.lib-cull-shot');
+  const stage = /** @type {HTMLElement} */ (h('div.lib-cull-stage', null, img)), name = h('h2.lib-cull-name'), pos = h('span.lib-cull-pos'), shot = h('p.lib-cull-shot');
   const stars = h('div.lib-cull-stars', { role: 'radiogroup', 'aria-label': 'Rating' }), flags = h('div.lib-cull-flags', { role: 'group', 'aria-label': 'Flag' }), labels = h('div.lib-cull-labels', { role: 'group', 'aria-label': 'Colour label' });
   const adv = h('button.key.lib-key', { 'aria-pressed': String(advance), onclick: () => { advance = !advance; deps.setSetting('cullAdvance', advance); adv.setAttribute('aria-pressed', String(advance)); } }, h('i.lib-led'), h('span', null, 'AUTO-ADVANCE'));
   const el = h('div.lib-cull', { role: 'dialog', 'aria-label': 'Cull', tabindex: '-1' },

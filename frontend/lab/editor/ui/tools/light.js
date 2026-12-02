@@ -1,0 +1,50 @@
+// @ts-check
+// The Light tab (docs/design/EDITOR-ARCHITECTURE.md §4.2 row 1; from boards/EditPlate.js's Light and Curve faces):
+// Exposure (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, and Auto), Presence (Texture, Clarity, Dehaze),
+// Curves (RGB, Luma, R, G, B), Levels (input black, midtone and white, output black and white, over the histogram).
+// Every slider is generated from the document's control table; a section with nothing the engine draws yet is left out.
+import { h } from '../controls/h.js';
+import { registerTool } from '../editor/sheet.js';
+import * as deps from '../editor/deps.js';
+import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
+import { curvesSection } from './curves.js';
+
+const EXPOSURE = ['light.exposure', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
+const PRESENCE = ['presence.texture', 'presence.clarity', 'presence.dehaze'];
+const LEVELS = ['levels.black', 'levels.gamma', 'levels.white', 'levels.outBlack', 'levels.outWhite'];
+
+/** The levels' histogram strip: the photo's luma with the input points marked (black, midtone, white). @param {HTMLElement} el */
+function levelsHistogram(el) {
+  const c = h('canvas', { class: 't2-lv-hist', width: '512', height: '96', 'aria-hidden': 'true' });
+  el.append(c);
+  const paint = async () => {
+    const hg = await deps.engine.histogram(), g = c.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, 512, 96);
+    if (hg) {
+      let top = 1; const lum = new Float64Array(256);
+      for (let i = 0; i < 256; i++) { lum[i] = (hg.r[i] + hg.g[i] + hg.b[i]) / 3; if (i > 2 && i < 253) top = Math.max(top, lum[i]); }
+      g.fillStyle = 'rgba(236,239,244,0.28)'; g.beginPath(); g.moveTo(0, 96);
+      for (let i = 0; i < 256; i++) g.lineTo(i * 2, 96 - Math.min(1, lum[i] / top) * 90);
+      g.lineTo(512, 96); g.fill();
+    }
+    const d = deps.doc(), b = Number(d.get('levels.black')), w = Number(d.get('levels.white')), gm = Number(d.get('levels.gamma'));
+    const mid = b + (w - b) * Math.pow(0.5, 1 / gm);
+    for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8a8e93'], [w, '#f2efe8']])) { g.fillStyle = col; g.strokeStyle = '#e8202a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
+  };
+  void paint();
+  onRefresh(() => { if (c.isConnected && !deps.drafting()) void paint(); });
+}
+
+registerTool('light', {
+  title: 'Light', icon: 'sun',
+  sections: [
+    controlSection({ id: 'exposure', title: 'Exposure', tab: 'light', paths: EXPOSURE, open: true,
+      before: (el) => el.append(h('div', { class: 't2-row t2-row-end' }, key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto' }))) }),
+    controlSection({ id: 'presence', title: 'Presence', tab: 'light', paths: PRESENCE, open: true }),
+    curvesSection(),
+    controlSection({ id: 'levels', title: 'Levels', tab: 'light', paths: LEVELS, open: false,
+      before: (el) => { const w = wip(LEVELS); if (w) el.append(w); levelsHistogram(el); } }),
+  ],
+  peek: peekFor('light', [...EXPOSURE, ...PRESENCE]),
+});

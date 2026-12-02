@@ -61,7 +61,7 @@ const decode = (/** @type {string} */ s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt
 const clean = (/** @type {string} */ s, /** @type {number} */ n) => s.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, n).trim();
 
 /** Every crs: value in `xml`: attributes, simple elements, and rdf lists (an Alt's first item). @param {string} xml */
-function fields(xml) {
+export function fields(xml) {
   /** @type {Map<string, string | string[]>} */
   const out = new Map();
   for (const m of xml.matchAll(/\bcrs:([A-Za-z0-9]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out.set(m[1], decode(m[2] ?? m[3] ?? ''));
@@ -74,7 +74,7 @@ function fields(xml) {
 }
 
 /** A curve's points, 2 to 16 of them (a longer one keeps 16 spread along it), inputs rising. @param {string[]} items */
-function curveOf(items) {
+export function curveOf(items) {
   const pts = items.map((s) => s.split(',').map((n) => Math.round(Number(n)))).filter((p) => p.length === 2 && p.every((n) => Number.isFinite(n) && n >= 0 && n <= 255));
   const rising = pts.filter((p, i) => i === 0 || p[0] > pts[i - 1][0]);
   if (rising.length < 2 || rising.length !== pts.length) return null;

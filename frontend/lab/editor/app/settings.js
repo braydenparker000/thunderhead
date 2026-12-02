@@ -36,10 +36,15 @@ export const STEPS = /** @type {((kept: Map<string, any>, shell: (k: string) => 
   (kept, shell) => { for (const b of BRIDGE) { const s = shell(b.shell); if (s !== null && !kept.has(b.key)) kept.set(b.key, b.in(s)); } },
 ]);
 
+/** A package's own remembered choice (the Library's columns, a tool's last brush): not in the catalogue, not on the
+ * Settings screen, any small JSON value, undefined until set. Named `<package area>.<name>`. */
+export const PRIVATE = /^(library|editor|viewer|tools|layers|export|survey)\.[\w.-]{1,48}$/;
+const isPrivate = (/** @type {string} */ key) => !defOf(key) && PRIVATE.test(key);
+
 /** The value a key holds when nothing is stored, a fresh copy. @param {string} key */
 export function defaultOf(key) {
   const d = defOf(key);
-  if (!d) throw new RangeError(`No setting ${key}`);
+  if (!d) { if (isPrivate(key)) return undefined; throw new RangeError(`No setting ${key}`); }
   return structuredClone(d.def);
 }
 
@@ -48,6 +53,12 @@ export function defaultOf(key) {
  * @param {string} key @param {any} v */
 export function validate(key, v) {
   const d = defOf(key);
+  if (!d && isPrivate(key)) {
+    let text = '';
+    try { text = JSON.stringify(v); } catch { /* a cycle, a function */ }
+    if (v === undefined || !text || text.length > 4096) throw new RangeError(`${key}: not a small JSON value`);
+    return JSON.parse(text);
+  }
   if (!d) throw new RangeError(`No setting ${key}`);
   const no = () => new RangeError(`${key}: ${JSON.stringify(v)} is not allowed`);
   const clamp = (/** @type {number} */ n) => {

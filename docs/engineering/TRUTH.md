@@ -139,9 +139,14 @@ fetched), moves the tone-mask controls, double-taps to 100 % at a detailed place
 3. its sharpness is 0.9–1.15 × the release's (`scripts/truth/golden-xe5-8509.json`, measured by render.mjs on 20290b67);
 4. averaged down, it agrees with the fitted picture as well as the release's did (catches a ghost).
 
+A second case opens the page as if the GPU had reset once (gentle.js level 1), so 100 % is drawn in tiles, the path a
+phone takes after a reset, and checks seams, sharpness, the fitted picture and the export the same way against the
+release's tiled numbers (`tiled` in the golden file). 3e911de6 failed both: in one pass at sharpness ×0.84 and a ghost
+(10.3 against 2.1 from the fitted picture); in tiles with a hard seam (96 px: 1.42 against 0.56).
+
 Classic only: Starfish at 100 % takes many minutes on a software GPU. To renew the golden numbers after a deliberate
 change of the picture: render the public sample on the new reference build with `--edit local`, then
-`node scripts/truth/golden.mjs --render <out>/<label> --write scripts/truth/golden-xe5-8509.json`.
+`node scripts/truth/golden.mjs --render <out>/<label> --tiled <gentle out>/<label> --write scripts/truth/golden-xe5-8509.json`.
 
 ## The phone as the instrument
 

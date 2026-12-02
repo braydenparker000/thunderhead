@@ -36,7 +36,9 @@ export function standalone() {
   const host = document.createElement('div');
   host.className = 'lib-host';
   document.body.append(host);
-  const leave = (/** @type {Event} */ e) => { if (/** @type {CustomEvent} */ (e).detail === 'Library') return; document.removeEventListener('editor:board', leave); screen.unmount(); host.remove(); };
+  const frame = document.getElementById('frame');
+  frame?.setAttribute('inert', ''); frame?.setAttribute('aria-hidden', 'true');   // the old board under it: not reached by a tap, a key or a screen reader
+  const leave = (/** @type {Event} */ e) => { if (/** @type {CustomEvent} */ (e).detail === 'Library') return; document.removeEventListener('editor:board', leave); screen.unmount(); host.remove(); frame?.removeAttribute('inert'); frame?.removeAttribute('aria-hidden'); };
   document.addEventListener('editor:board', leave);
   screen.mount(host).catch((e) => console.warn('library:', e));
 }

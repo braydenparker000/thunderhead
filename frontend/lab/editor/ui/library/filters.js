@@ -61,8 +61,8 @@ export function filterSheet() {
     facets.keywords.length ? toggles('KEYWORD', listOf(facets.keywords), () => f.keyword || [], (v) => set({ keyword: v })) : null,
     toggles('MORE', [{ v: 'burst', name: 'In a burst' }, { v: 'missing', name: 'Original missing' }], () => [...(f.burst ? ['burst'] : []), ...(f.missing ? ['missing'] : [])], (v) => set({ burst: v.includes('burst') || undefined, missing: v.includes('missing') || undefined })));
   show.addEventListener('click', () => { s.close(); setFilter(f); });
-  const save = h('button.lib-btn', { onclick: () => saveSmart(f, () => s.close()) }, 'Save as smart collection');
-  const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear'), save, show) });
+  body.append(h('button.lib-row', { onclick: () => saveSmart(f, () => s.close()) }, icon('plus', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Save as smart collection'), h('span.lib-row-note', null, 'Photos that match now and later'))));
+  const s = sheet({ title: 'Filter', body, foot: h('div.lib-row-end', null, h('button.lib-text-btn', { onclick: () => { s.close(); setFilter(f.collection ? { collection: f.collection } : {}); } }, 'Clear all'), show) });
   s.el.classList.add('tall');
   tally();
 }

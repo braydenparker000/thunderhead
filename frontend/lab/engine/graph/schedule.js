@@ -37,6 +37,7 @@ export function scheduler(backend, o = {}) {
   const waiting = /** @type {Waiter[]} */ ([]), inflight = /** @type {Promise<unknown>[]} */ ([]);
   const floor = /** @type {Map<string, number>} */ (new Map());
   let seq = 0, gen = 0, pumping = false, since = now(), longest = 0, yields = 0, granted = 0, held = 0;
+  let frontOk = false, asking = /** @type {Promise<void> | null} */ (null);   // background may go: the editor's front was clear when last asked
 
   /** Why a ticket may not run any more, or null. @param {Ticket} t @param {number} g */
   const dead = (t, g) => {
@@ -56,11 +57,18 @@ export function scheduler(backend, o = {}) {
         while (inflight.length > ahead) await inflight.shift();
         for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } }
         if (!waiting.length) break;
-        const fingers = isBusy();
-        const ok = waiting.filter((w) => !fingers || w.ticket.light).sort(better);
-        if (!ok.length) { held++; await pause(); yields++; since = now(); continue; }   // a finger is down: only light work, so wait for the lift
+        const fingers = isBusy(), back = (/** @type {Waiter} */ w) => (w.ticket.priority ?? 0) < 50;
+        const ok = waiting.filter((w) => (!fingers || w.ticket.light) && (frontOk || !back(w))).sort(better);
+        if (!frontOk && !asking && waiting.some((w) => back(w) && (!fingers || w.ticket.light))) {
+          // background waits for work.js's front (the editor's own frames) without holding the stream for the rest
+          asking = front().then(() => { frontOk = true; asking = null; void pump(); }, () => { asking = null; });
+        }
+        if (!ok.length) {
+          if (fingers) { held++; await pause(); yields++; since = now(); continue; }   // a finger is down: only light work, so wait for the lift
+          break;   // only background is left, and the front is asked: it pumps again when clear
+        }
         const w = ok[0];
-        if ((w.ticket.priority ?? 0) < 50) { const t = now(); await front(); if (now() !== t) since = now(); if (dead(w.ticket, w.gen) || !waiting.includes(w)) continue; }
+        if (back(w)) frontOk = false;   // asked again before the next
         waiting.splice(waiting.indexOf(w), 1);
         try {
           const s = backend.submit(w.build);

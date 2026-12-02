@@ -62,6 +62,6 @@ export function fromLegacy(record, kind = 'raf', o = {}) {
     doc.variants.push({ id, name: v.name, created: now, modified: now, origin: 'legacy-version', edit: e, snapshots: [] });
     histories[id] = { ops: [{ k: 'replace', edit: e, was: main, t: now, label: 'Made from version' }], at: 1, base: main, checkpoints: {} };
   });
-  doc.legacy = { from: r.v === 2 ? 'edits-v2' : 'edits-v1', hash: hashOf(r), ...(dropped.length ? { dropped: [...new Set(dropped)] } : {}) };
+  doc.legacy = { from: r.v === 2 ? 'edits-v2' : 'edits-v1', hash: hashOf(r), at: now, ...(dropped.length ? { dropped: [...new Set(dropped)] } : {}) };
   return { doc, histories };
 }

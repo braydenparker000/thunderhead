@@ -23,7 +23,7 @@ export function getAt(obj, path) {
   }
   return o;
 }
-/** `obj` with `value` at `path`. An object missing on the way (a null `levels`, a `skin` not picked yet) is made from
+/** `obj` with `value` at `path` (`undefined`: the key taken out). An object missing on the way (a null `levels`, a `skin` not picked yet) is made from
  * `shell(prefix)` when given, else `{}`; a missing array element is an error (an op names an element that exists).
  * @template T @param {T} obj @param {string} path @param {any} value @param {(prefix: string) => any} [shell] @returns {T} */
 export function setAt(obj, path, value, shell) {
@@ -39,6 +39,7 @@ export function setAt(obj, path, value, shell) {
       const copy = o.slice(); copy[i] = last ? value : put(o[i], k + 1); return copy;
     }
     if (typeof o !== 'object') throw new TypeError(`${segs.slice(0, k).join('.')} is not an object`);
+    if (last && value === undefined) { const { [s]: _gone, ...rest } = o; return rest; }   // (an op taken back that had added the key: gone again, not undefined)
     return { ...o, [s]: last ? value : put(o[s], k + 1) };
   };
   return put(obj, 0);
@@ -63,12 +64,13 @@ export function changed(a, b, depth = 3, prefix = '') {
 }
 /** A deep copy of JSON-like data (typed arrays kept as they are: nothing in an Edit holds one). @template T @param {T} v @returns {T} */
 export const clone = (v) => (v === undefined ? v : structuredClone(v));
-/** A short, stable mark of JSON-like data: canonical JSON (keys sorted, `undefined` dropped) through FNV-1a 64, as 16
- * hex characters (the graph's keys.js hashes the same way). @param {unknown} value */
+/** A short, stable mark of JSON-like data: canonical JSON (keys sorted, `undefined` dropped) through two FNV-1a 32
+ * passes with different starts, as 16 hex characters (fast on a phone: no BigInt; it marks, it does not secure). @param {unknown} value */
 export function hashOf(value) {
-  const canon = (/** @type {any} */ v) => (v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(canon) : Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, canon(v[k])])));
+  /** @type {(v: any) => any} */
+  const canon = (v) => (v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(canon) : Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, canon(v[k])])));
   const s = JSON.stringify(canon(value)) ?? 'undefined';
-  let h = 0xcbf29ce484222325n;
-  for (let i = 0; i < s.length; i++) h = BigInt.asUintN(64, (h ^ BigInt(s.charCodeAt(i))) * 0x100000001b3n);
-  return h.toString(16).padStart(16, '0');
+  let a = 0x811c9dc5, b = 0x050c5d1f;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x01000193) ^ (b >>> 13); }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
 }

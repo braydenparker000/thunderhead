@@ -20,7 +20,7 @@ import { jobOf, share, went } from '../gentle.js';
  * @typedef {import('./node.js').NodeDef} NodeDef @typedef {import('./node.js').Input} Input @typedef {import('./schedule.js').Ticket} Ticket
  * @typedef {{ def: NodeDef, id: string, level: number, ctx: Ctx, key: string, base: string, fields: any, producer: string, variant: string,
  *   parents: Plan[], frame: { w: number, h: number, r: [number, number] }, grid: { size: number, ox: number, oy: number } | null,
- *   keep: 'tiles' | 'resident' | 'none', words: number, light: boolean }} Plan
+ *   keep: 'tiles' | 'resident' | 'none', words: number, precision: string, light: boolean }} Plan
  * @typedef {{ ticket: Ticket, draft: boolean, fresh: boolean, done: number, of: number, onProgress?: (done: number, of: number) => void }} Run */
 
 /** A node's tier fell short of memory and it names a lower one (§1.6: Starfish → full). */
@@ -60,11 +60,13 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     const variant = variantOf(def.stage, c.process, manifest), producer = def.producer?.(c.tier, c) ?? '';
     const parents = inputsOf(def, c).map((p) => planOf(p.id, p.level, ctx, memo));
     const fields = def.keyFields(c.edit, c);
-    const key = nodeKey(id, variant, null, { photo: photo.id, level, producer, precision: def.precision ?? '', words: def.words, fields }, parents.map((p) => p.key));
+    const words = typeof def.words === 'function' ? def.words(c) : def.words, precision = (typeof def.precision === 'function' ? def.precision(c) : def.precision) ?? '';
+    if (!(words >= 1 && words <= 4)) throw new RangeError(`node ${id}: ${words} words a pixel`);
+    const key = nodeKey(id, variant, null, { photo: photo.id, level, producer, precision, words, fields }, parents.map((p) => p.key));
     const [w, h] = def.extent ? def.extent(c) : def.domain === 'picture' ? pictureSize(c.edit, level) : levelSize(meta.width, meta.height, level);
     const grid = def.cache && def.cache !== 'resident' ? gridOf(def.domain, level, phase) : null;
     const keep = grid ? 'tiles' : def.cache ? 'resident' : 'none';
-    const plan = /** @type {Plan} */ ({ def, id, level, ctx: c, key, base: `${photo.id}/${id}@${level}`, fields, producer, variant, parents, words: def.words,
+    const plan = /** @type {Plan} */ ({ def, id, level, ctx: c, key, base: `${photo.id}/${id}@${level}`, fields, producer, variant, parents, words, precision,
       frame: { w, h, r: residues(edgeOf(def.domain, level), phase) }, grid, keep, light: isLight(def) });
     memo.set(mk, plan);
     return plan;
@@ -151,12 +153,27 @@ export function evaluator(eng, photo, pictureSize, manifest) {
   async function sources(plan, rect, run, pins) {
     const fb = foldedBounds(rect, plan.frame.w, plan.frame.h, plan.frame.r);
     if (plan.keep === 'resident') return [await whole(plan, run, pins)];
-    if (plan.keep === 'none' || run.fresh) {
+    const loose = async () => {   // made for this reader only, exactly over what it reads
       const s = { store: eng.arena.get(fb.w * fb.h * plan.words * 4, pins), offset: 0, rect: fb, stride: fb.w, words: plan.words };
       await compute(plan, fb, s, run);
       return [s];
+    };
+    if (plan.keep === 'none' || run.fresh) return loose();
+    const want = tilesOf(fb, /** @type {NonNullable<Plan['grid']>} */ (plan.grid));
+    if (run.draft) return held(plan, want, pins) || loose();   // a draft: the tiles there are (fresh or last made), else made loose
+    return [...new Set(await tiles(plan, want, run, pins))];
+  }
+
+  /** A cached node's tiles if every one is there, fresh or (a B–D node in a draft) the last made at its place; else null. @param {Plan} plan @param {import('./grid.js').Tile[]} want @param {Pins} pins */
+  function held(plan, want, pins) {
+    const g = /** @type {NonNullable<Plan['grid']>} */ (plan.grid), pool = eng.poolOf(plan.def.cache || 'picture', g.size, plan.words), out = [];
+    for (const t of want) {
+      const e = pool.get(tileKey(plan.key, t.i, t.j)) || (!plan.light ? pool.latest(`${plan.base}:${t.i},${t.j}`) : null);
+      if (!e) return null;
+      out.push(e);
     }
-    return [...new Set(await tiles(plan, tilesOf(fb, /** @type {NonNullable<Plan['grid']>} */ (plan.grid)), run, pins))];
+    for (const e of out) pool.pin(e, pins);
+    return out.map((e) => e.surface);
   }
 
   /** A cached node's tiles, made where missing (a block at a time), pinned. @param {Plan} plan @param {import('./grid.js').Tile[]} want @param {Run} run @param {Pins} pins @returns {Promise<Surface[]>} */
@@ -167,9 +184,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       const missing = /** @type {number[]} */ ([]), waits = /** @type {Promise<void>[]} */ ([]);
       want.forEach((t, k) => {
         if (out[k]) return;
-        const key = tileKey(plan.key, t.i, t.j), e = pool.get(key) || (run.draft && !plan.light ? pool.latest(`${plan.base}:${t.i},${t.j}`) : null);
+        const key = tileKey(plan.key, t.i, t.j), e = pool.get(key);
         if (e) { pool.pin(e, pins); out[k] = e.surface; return; }
-        const w = run.draft || run.fresh ? null : eng.inflight.get(key);   // (a draft never waits on work a lifted finger would wait for)
+        const w = eng.inflight.get(key);
         if (w) waits.push(w.catch(() => {})); else missing.push(k);
       });
       // missing tiles grouped by block (anchored on the grid's multiples), each block's as one rectangle
@@ -177,10 +194,6 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       for (const k of missing) { const b = blockOf(want[k], n), id = `${b.bi},${b.bj}`; blocks.set(id, [...(blocks.get(id) || []), k]); }
       for (const ks of blocks.values()) {
         const ts = ks.map((k) => want[k]);
-        if (run.draft || run.fresh) {   // made for this reader only
-          for (const [k, s] of await makeLoose(plan, ts, run, pins)) out[ks[k]] = s;
-          continue;
-        }
         const made = await makeTiles(plan, pool, ts, run, pins);
         made.forEach((s, k) => { out[ks[k]] = s; });
       }
@@ -192,7 +205,20 @@ export function evaluator(eng, photo, pictureSize, manifest) {
 
   /** Makes tiles into the pool (one run over their bounding rectangle). @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
   async function makeTiles(plan, pool, ts, run, pins) {
-    const entries = ts.map((t) => pool.make(tileKey(plan.key, t.i, t.j), `${plan.base}:${t.i},${t.j}`, { x: t.x, y: t.y, w: t.w, h: t.h }, pins));
+    if (ts.length > 1) {
+      try { return await makeGroup(plan, pool, ts, run, pins); }
+      catch (e) { if (!(e instanceof NoRoom) || e instanceof Degrade) throw e; }   // a block too big for the memory there is now: tile by tile
+      const out = /** @type {Surface[]} */ ([]);
+      for (const t of ts) out.push(...await makeGroup(plan, pool, [t], run, pins));
+      return out;
+    }
+    return makeGroup(plan, pool, ts, run, pins);
+  }
+  /** @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
+  async function makeGroup(plan, pool, ts, run, pins) {
+    const entries = /** @type {import('./cache.js').Entry[]} */ ([]);
+    try { for (const t of ts) entries.push(pool.make(tileKey(plan.key, t.i, t.j), `${plan.base}:${t.i},${t.j}`, { x: t.x, y: t.y, w: t.w, h: t.h }, pins)); }
+    catch (e) { for (const x of entries) pool.abandon(x); throw e; }
     const p = (async () => {
       try {
         if (ts.length === 1) await compute(plan, ts[0], entries[0].surface, run);
@@ -211,13 +237,6 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     for (const e of entries) eng.inflight.set(e.key, p);
     await p;
     return entries.map((e) => e.surface);
-  }
-
-  /** Makes tiles for one reader only, into scratch. @param {Plan} plan @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins @returns {Promise<[number, Surface][]>} */
-  async function makeLoose(plan, ts, run, pins) {
-    const rect = bbox(ts), s = { store: eng.arena.get(rect.w * rect.h * plan.words * 4, pins), offset: 0, rect, stride: rect.w, words: plan.words };
-    await compute(plan, rect, s, run);
-    return ts.map((_, k) => [k, s]);
   }
 
   /** Evaluates `node` for a request, cell by cell: each cell's surfaces are handed to `into` (which gathers them where

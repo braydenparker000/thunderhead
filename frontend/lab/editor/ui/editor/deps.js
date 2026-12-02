@@ -1,0 +1,189 @@
+// @ts-check
+// The editor tools' one door to the other packages (WP7; docs/design/EDITOR-ARCHITECTURE.md §7.2): every import from
+// outside ui/editor, ui/controls, ui/tools and ui/looks is here, each with a fallback that works today, so the tools
+// can be built and used while the packages they stand on are built beside them.
+//
+//   the document   WP5's doc/open.js when the session draws from documents (wave 2); until then today's session
+//                  (app/session.js), read and written by the edit document's own paths through doc/legacy.js's
+//                  mapping (legacy-doc.js). Either way the tools DRIVE THE REAL ENGINE: one draft frame a display
+//                  frame while a finger is down (app/pace.js counts fingers; session.js draws), one op as it lifts.
+//   the viewer     WP10's ui/viewer/viewer.js when it is there; until then the photo slot today's boards use
+//                  (`data-keep="photo"` filled by session.js, zoomed by app/zoom.js).
+//   settings       WP6's app/settings.js (`ui.input`, `ui.sliderSensitivity`, `ui.sheetStart`, `ui.haptics`); until
+//                  it answers, defaults, kept for this browser.
+//   the shell      WP6's router (`registerScreen`, `back`); haptics (app/haptic.js); the undo line (app/told.js).
+// Modules are imported by a path held in a variable where they belong to another package, so the type check of this
+// package does not follow into theirs (tsconfig.json lists our files only).
+import { CONTROLS, COLOURS, WB_MODES, WB_NAMES, control, controlAt } from '../../app/doc/controls.js';
+import { GROUPS, DEFAULT_GROUPS, pick, lay, held } from '../../app/doc/groups.js';
+import { env } from '../controls/h.js';
+import { sessionDoc } from './legacy-doc.js';
+
+export { CONTROLS, COLOURS, WB_MODES, WB_NAMES, control, controlAt, GROUPS, DEFAULT_GROUPS };
+
+const at = (/** @type {string} */ p) => new URL(p, import.meta.url).href;
+/** @param {string} p */
+const load = (p) => import(/* @vite-ignore */ at(p));
+
+/** @typedef {import('./legacy-doc.js').DocLike} DocLike */
+/** @type {any} */ let S = null;            // app/session.js
+/** @type {any} */ let O = null;            // app/doc/open.js
+/** @type {any} */ let legacy = null;       // app/doc/legacy.js
+/** @type {any} */ let schema = null;       // app/doc/schema.js
+/** @type {any} */ let haptic = null, told = null, settingsMod = null, routerMod = null, tilesMod = null, looksMod = null, storeMod = null, scopeMod = null;
+/** @type {DocLike | null} */ let fallback = null;
+
+/** Loads what the tools need. Resolves once the session (or the document) can be read; never rejects for a package
+ * that is not there yet. */
+export const ready = (async () => {
+  [S, legacy, schema] = await Promise.all([load('../../app/session.js'), load('../../app/doc/legacy.js'), load('../../app/doc/schema.js')]);
+  const opt = (/** @type {string} */ p) => load(p).catch(() => null);
+  [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod] = await Promise.all([opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
+    opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js')]);
+  await opt('../../app/zoom.js');   // the photo's own layer and two-finger zoom, in the slot (until WP10's viewer)
+  fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
+  env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
+  env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
+  env.absolute = () => setting('ui.sliderAbsolute', false) === true;
+})();
+
+/** Whether the open photo is on documents: WP5's session draws from doc/open.js (wave 2) and the doc is this photo's.
+ * Until session.js says so (`session.onDocs()`, a hook asked of WP5), the session is the truth. */
+export const onDocs = () => !!(O && S && typeof S.onDocs === 'function' && S.onDocs() && O.current());
+/** The document the tools read and write. @returns {DocLike} */
+export function doc() {
+  if (onDocs()) return docOfOpen();
+  return /** @type {DocLike} */ (fallback);
+}
+
+/** doc/open.js seen through the same face as the session's fallback. @returns {DocLike} */
+function docOfOpen() {
+  const fb = /** @type {DocLike} */ (fallback);
+  return {
+    ...fb,
+    mode: 'doc',
+    get: (p) => O.get(p), startOf: (p) => O.startOf(p), edited: (p) => O.edited(p),
+    input: (p, v, g) => O.set(p, v, { gesture: g }), commit: (p, v, g, label) => O.set(p, v, { gesture: g, label }),
+    batch: (pairs, label) => O.batch(pairs, label), reset: (paths, label) => O.reset(paths, label),
+    replace: (e, label) => O.replace(e, label), edit: () => O.current()?.edit || null,
+    undo: () => O.undo(), redo: () => O.redo(), canUndo: () => O.canUndo(), canRedo: () => O.canRedo(),
+    history: () => { const x = O.history(); return { items: x.items.map((/** @type {any} */ i) => ({ label: i.label, t: i.t })), at: x.at, base: x.base }; }, goto: (i) => O.goto(i),
+    variants: () => O.variants(), newVariant: () => O.newVariant(), switchVariant: (id) => O.switchVariant(id), renameVariant: (id, n) => O.renameVariant(id, n), deleteVariant: (id) => O.deleteVariant(id),
+    snapshots: () => O.snapshots(), snapshot: (n) => O.snapshot(n), applySnapshot: (id) => O.applySnapshot(id),
+    onChange: (fn) => { const f = () => fn(); O.events.addEventListener('change', f); const off = fb.onChange(fn); return () => { O.events.removeEventListener('change', f); off(); }; },
+  };
+}
+
+// ---- the engine's extras (the fallback's: WP5/WP10 move these behind doc and viewer in wave 2) ------------------------
+export const engine = {
+  /** Auto for the Light controls (engine/auto.js), one op. */ auto: () => S?.auto(),
+  /** Auto white balance. */ autoWb: () => S?.autoWb(),
+  /** A white balance preset by mode ('daylight'…). @param {string} mode */ setWb: (mode) => S?.setWb(WB_NAMES[mode] || 'As shot'),
+  /** The kelvin a preset stands for (Auto: read from the photo). @param {string} mode */ wbKelvin: (mode) => { try { return S?.wbKelvin(WB_NAMES[mode]) || 0; } catch { return 0; } },
+  /** The eyedropper: the next tap on the photo makes what is under it neutral. @param {boolean} [on] */ pickWhite: (on) => S?.pickWhite(on),
+  armed: () => !!S?.armed?.(),
+  /** The camera profiles and film simulations for this photo. @returns {{ id: string, label: string, mono: boolean, asShot: boolean }[]} */ looks: () => (S?.current() ? S.looks() : []),
+  look: () => S?.look() || '', pickLook: (/** @type {string} */ id) => S?.pickLook(id),
+  cubeOn: () => S?.cubeOn() || '', pickCube: (/** @type {string} */ id) => S?.pickCube(id),
+  /** Kept looks: '.cube' tables and the owner's own (styles). @param {'cube' | 'mine'} kind */ kept: (kind) => looksMod?.list(kind) || [],
+  keptGet: (/** @type {string} */ id) => looksMod?.get(id) || null,
+  addMine: (/** @type {string} */ name, /** @type {any} */ st) => looksMod?.addMine(name, st),
+  removeKept: (/** @type {string} */ id) => looksMod?.remove(id),
+  keptReady: () => looksMod?.ready || Promise.resolve(),
+  /** The legacy whole state (for a style saved today: app/looks.js keeps States). */ state: () => S?.state(),
+  /** A small picture of the photo wearing a look (app/tiles.js): '' until made. @param {string} key @param {any} st @param {number} w @param {any} [more] */
+  tile: (key, st, w, more) => (tilesMod && S?.current() ? tilesMod.tile(key, st, w, more) : ''),
+  jpeg: () => S?.jpeg() || '',
+  /** The photo's histogram: 256 bins of R, G and B (null until made). */ histogram: async () => { try { return await S?.histogram(); } catch { return null; } },
+  /** The fitted photo's pixels (the colour picker and the range view read them). @returns {Promise<ImageData | null>} */ pixels: async () => { try { return await S?.pixels(); } catch { return null; } },
+  /** Whether a frame is being drawn (tests wait on it). */ busy: () => !!S?.busy(),
+  stamp: () => S?.stamp?.() || 0,
+};
+
+/** The open photo: id, file name, the shot line, kind; null when none is open. */
+export function photo() {
+  const c = S?.current();
+  if (!c) return null;
+  const rec = storeMod?.photos?.().find((/** @type {any} */ p) => p.id === c.id);
+  return { id: c.id, name: c.name || rec?.name || '', kind: c.plain ? 'jpeg' : 'raf', shot: rec?.shot || null, record: rec || null, line: (() => { try { return S.kindLine(); } catch { return ''; } })(), status: c.status || '' };
+}
+/** The session's own changes (a photo opened, a frame, a status line): `fn` hears each. @param {() => void} fn */
+export function onSession(fn) { const f = () => fn(); S?.events.addEventListener('change', f); return () => S?.events.removeEventListener('change', f); }
+
+// ---- the viewer (WP10) ------------------------------------------------------------------------------------------------
+/** Hosts the photo in `el`: WP10's viewer when it is there, else today's slot (session.js fills it, zoom.js zooms it).
+ * Returns what puts it away. @param {HTMLElement} el */
+export async function mountViewer(el) {
+  const v = await load('../viewer/viewer.js').catch(() => null);
+  if (v && typeof v.mount === 'function') { const r = await v.mount(el); return () => (typeof r === 'function' ? r() : v.unmount?.(el)); }
+  const slot = document.createElement('div');
+  slot.className = 't2-photo-slot'; slot.dataset.keep = 'photo'; slot.dataset.zoom = 'low';
+  el.append(slot);
+  document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // session.js puts the photo in it (as dc.js does for a board's slot)
+  return () => slot.remove();
+}
+
+// ---- settings (WP6) ---------------------------------------------------------------------------------------------------
+const LOCAL = 'th.tools2.';
+/** A setting: WP6's when it knows the key, else this browser's copy, else `def`. @param {string} key @param {any} def */
+export function setting(key, def) {
+  try { if (settingsMod?.setting) { const v = settingsMod.setting(key); if (v !== undefined && v !== null) return v; } } catch { /* not a key it knows */ }
+  try { const s = localStorage.getItem(LOCAL + key); if (s !== null) return JSON.parse(s); } catch { /* none kept */ }
+  return def;
+}
+/** @param {string} key @param {any} v */
+export function setSetting(key, v) {
+  try { if (settingsMod?.set) { settingsMod.set(key, v); } } catch { /* not a key it knows: kept here */ }
+  try { localStorage.setItem(LOCAL + key, JSON.stringify(v)); } catch { /* not kept */ }
+  settingEvents.dispatchEvent(new CustomEvent('change', { detail: { key } }));
+}
+export const settingEvents = new EventTarget();
+
+// ---- the shell (WP6) and small things -----------------------------------------------------------------------------------
+/** A line over the photo for a moment (the undo line, app/told.js). @param {string} text */
+export const say = (text) => { try { told?.tell(text); } catch { /* none */ } };
+/** A haptic tick. @param {'detent' | 'end' | 'done'} kind */
+export const tick = (kind) => env.tick(kind);
+/** Registers the editor screen with WP6's router, when there is one. @param {any} screen */
+export function registerScreen(screen) { try { routerMod?.registerScreen?.('editor', screen); return !!routerMod?.registerScreen; } catch { return false; } }
+/** Back one place: the router's, else the old app's (its boards' "Back to Photos"). */
+export function back() {
+  if (routerMod?.back && document.documentElement.dataset.shell === '2') { routerMod.back(); return; }
+  history.back();
+}
+/** Opens Export for the open photo: the router's, else the old app's board. */
+export function openExport() {
+  const id = S?.current()?.id;
+  if (routerMod?.go && document.documentElement.dataset.shell === '2') { routerMod.go({ screen: 'export', photos: 'open', from: 'editor' }); return; }
+  document.dispatchEvent(new CustomEvent('editor:open', { detail: id ? 'Export' : 'Library' }));
+}
+/** Opens the editor's settings (WP6), else says where they are today. */
+export function openSettings() {
+  if (routerMod?.go && document.documentElement.dataset.shell === '2') { routerMod.go({ screen: 'settings' }); return; }
+  say('Settings › Photos holds the editor settings');
+}
+/** The histogram as the curve board draws it (app/scope.js), for the curve editor's background. */
+export const scope = () => { try { return scopeMod?.scope(!S?.drafting?.()) || null; } catch { return null; } };
+/** Whether a finger works a control now (frames are drafts). */
+export const drafting = () => !!S?.drafting?.();
+/** The photos on this phone (the info sheet's file facts). */
+export const photos = () => storeMod?.photos?.() || [];
+/** The modules themselves, for the looks importer (app/looks.js, app/xmp.js, app/pack.js keep their own maths). */
+export const looksImport = () => Promise.all([looksMod ? Promise.resolve(looksMod) : load('../../app/looks.js'), load('../../app/xmp.js'), load('../../app/pack.js')]);
+/** The Fuji recipes (app/recipes.js). */
+export const recipes = () => load('../../app/recipes.js');
+/** The ids of controls in a tab, in the table's order. @param {string} tab */
+export const controlsOf = (tab) => CONTROLS.filter((d) => d.tab === tab);
+/** Whether moving a control changes the picture with the engine as it is now (no dead controls: §6 WP7). Paths the
+ * old engine does not draw wait for WP3's develop kernels; the graph will answer for itself (`renders(path)` from
+ * engine/graph/params.js, a hook asked of WP3) once the session draws from it. @param {string} path */
+export function renders(path) {
+  if (preview()) return true;
+  return /** @type {DocLike} */ (fallback).renders(path);
+}
+/** `?tools=2&wip=1`: every tool shown, also those the engine does not draw yet (marked), to look at the layout. */
+export const preview = () => /[?&]wip=1\b/.test(location.search);
+/** For tests: the session module (what the frame hash is read from). */
+export const sessionModule = () => S;
+export { COLOURS as MIX_COLOURS };
+export const zero = () => fallback?.zero?.() || {};

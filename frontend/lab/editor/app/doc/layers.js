@@ -10,7 +10,7 @@ import { LIMITS, emptyLayer } from './schema.js';
 import { getAt } from './paths.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').Layer} Layer @typedef {import('./types.js').MaskItem} MaskItem
- * @typedef {import('./types.js').OpBody} OpBody @typedef {import('/lab/engine/brush.js').Stroke} Stroke */
+ * @typedef {import('./types.js').OpBody} OpBody @typedef {import('./types.js').Stroke} Stroke */
 
 /** What the owner reads for each kind of mask item. */
 export const NAMES = /** @type {Record<MaskItem['kind'], string>} */ ({ all: 'Everything', brush: 'Brush', linear: 'Linear gradient', radial: 'Radial gradient', luma: 'Luminance', color: 'Color', subject: 'Subject', sky: 'Sky' });

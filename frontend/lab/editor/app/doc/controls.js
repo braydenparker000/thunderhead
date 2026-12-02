@@ -38,7 +38,7 @@ export const CONTROLS = [];
 let where = { group: '', tab: '', section: '' };
 /** Declares the controls that follow: their group, tab and section. */
 const under = (/** @type {string} */ group, /** @type {string} */ tab, /** @type {string} */ section) => { where = { group, tab, section }; };
-/** @param {string} path @param {string} label @param {number} min @param {number} max @param {number} def @param {Partial<ControlDef>} [o] */
+/** @param {string} path @param {string} label @param {number} min @param {number} max @param {any} def @param {Partial<ControlDef>} [o] */
 function num(path, label, min, max, def, o = {}) {
   const step = o.step ?? 1, d = /** @type {ControlDef} */ ({ id: path, path, label, ...where, type: 'range', min, max, step, def, fine: o.fine ?? step / 10, unit: '', local: false, ...o });
   d.format = formatter(d);
@@ -98,15 +98,17 @@ num('color.skin.uniformity.hue', 'Hue uniformity', 0, 100, 0);
 num('color.skin.uniformity.sat', 'Saturation uniformity', 0, 100, 0);
 num('color.skin.uniformity.lum', 'Lightness uniformity', 0, 100, 0);
 under('color', 'color', 'Color grading');
-const ZX = /** @type {Record<string, string>} */ ({ Shadows: 'Shadow', Midtones: 'Midtone', Highlights: 'Highlight', Global: 'Global' });
+// Lightroom's names: shadows' and highlights' hue and saturation kept their split-toning names (xmp-read.js NUMBERS).
+const ZX = /** @type {Record<string, string[]>} */ ({ Shadows: ['SplitToningShadowHue', 'SplitToningShadowSaturation', 'ColorGradeShadowLum'], Midtones: ['ColorGradeMidtoneHue', 'ColorGradeMidtoneSat', 'ColorGradeMidtoneLum'],
+  Highlights: ['SplitToningHighlightHue', 'SplitToningHighlightSaturation', 'ColorGradeHighlightLum'], Global: ['ColorGradeGlobalHue', 'ColorGradeGlobalSat', 'ColorGradeGlobalLum'] });
 for (const z of ZONES) {
   const p = `color.grading.${z.toLowerCase()}`;
-  num(`${p}.h`, `${z} hue`, 0, 360, 0, { unit: '°', legacy: `Grade ${z} Hue`, xmp: `ColorGrade${ZX[z]}Hue` });
-  num(`${p}.s`, `${z} saturation`, 0, 100, 0, { legacy: `Grade ${z} Sat`, xmp: `ColorGrade${ZX[z]}Sat` });
-  num(`${p}.l`, `${z} luminance`, -100, 100, 0, { legacy: `Grade ${z} Lum`, xmp: `ColorGrade${ZX[z]}Lum` });
+  num(`${p}.h`, `${z} hue`, 0, 360, 0, { unit: '°', legacy: `Grade ${z} Hue`, xmp: ZX[z][0] });
+  num(`${p}.s`, `${z} saturation`, 0, 100, 0, { legacy: `Grade ${z} Sat`, xmp: ZX[z][1] });
+  num(`${p}.l`, `${z} luminance`, -100, 100, 0, { legacy: `Grade ${z} Lum`, xmp: ZX[z][2] });
 }
 num('color.grading.blending', 'Blending', 0, 100, 50, { legacy: 'Blending', xmp: 'ColorGradeBlending' });
-num('color.grading.balance', 'Balance', -100, 100, 0, { legacy: 'Balance', xmp: 'ColorGradeBalance' });
+num('color.grading.balance', 'Balance', -100, 100, 0, { legacy: 'Balance', xmp: 'SplitToningBalance' });
 
 under('sharpen', 'detail', 'Sharpening');
 num('detail.sharpen.amount', 'Amount', 0, 150, 40, { legacy: 'Sharpening', xmp: 'Sharpness' });

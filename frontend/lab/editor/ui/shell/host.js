@@ -8,7 +8,7 @@
 import { h, icon } from './dom.js';
 import { topbar } from './topbar.js';
 import { registerScreen, screenOf, onShow, hostHooks, back, keepUiState, uiState, place } from '../../app/router.js';
-import { route as moveTo } from '../motion/motion.js';
+import { route as moveTo, fly } from '../motion/motion.js';
 import { edgeDrag } from '../motion/edge.js';
 
 /** @typedef {import('../../app/router.js').Route} Route */
@@ -22,6 +22,19 @@ let root = /** @type {HTMLElement | null} */ (null), shown = '', shownRoute = /*
 let sharedNext = /** @type {null | ((from: Route | null, to: Route, dir: string) => Shared | null)} */ (null);
 /** @param {typeof sharedNext} fn */
 export const shareNext = (fn) => { sharedNext = fn; };
+
+/** A photo named to fly into the screen being shown (ui/motion/route.js, by screen names): flown at once when that
+ * change of screen has just begun, else on the next one. Lands where the screen says its photo is (`target`).
+ * @param {string} from @param {string} to @param {Element} el */
+export function shareFrom(from, to, el) {
+  const img = /** @type {HTMLImageElement | null} */ (el instanceof HTMLImageElement ? el : el.querySelector('img'));
+  const src = img?.currentSrc || img?.src || '', rect = el.getBoundingClientRect(), aspect = img && img.naturalWidth ? img.naturalWidth / img.naturalHeight : rect.width / (rect.height || 1);
+  if (!src) return;
+  const spec = (/** @type {Route} */ r) => ({ src, from: rect, aspect, to: Promise.resolve(screenOf(r.screen)?.target?.(r) || rect) });
+  if (shown === to && shownRoute && performance.now() - changedAt < 400) { void fly(spec(shownRoute)); return; }
+  sharedNext = (f, t) => (t.screen === to && (!from || f?.screen === from) ? spec(t) : null);
+}
+let changedAt = -1e9;
 
 /** The key a screen's UI state is kept under (§3.4: the editor's per photo). @param {Route} r */
 export const stateKey = (r) => (r.screen === 'editor' ? `editor.${r.photo}` : r.screen);
@@ -39,7 +52,7 @@ export function frame(parent) {
     const el = els.get(name);
     try { was.unmount?.(/** @type {HTMLElement} */ (el)); } catch (e) { console.error(e); }
     mounted.delete(name);
-    if (el) { el.replaceChildren(); if (shown === name && shownRoute) { const s = screenOf(name); void mountIn(name, el, shownRoute).then(() => s?.restore?.(uiState(stateKey(shownRoute)), shownRoute)); } }
+    if (el) { el.replaceChildren(); if (shown === name && shownRoute) { const s = screenOf(name), r = shownRoute; void mountIn(name, el, r).then(() => { s?.restore?.(uiState(stateKey(r)), r); s?.route?.(r, { dir: 'forward' }); }); } }
   };
   return root;
 }
@@ -77,7 +90,7 @@ async function show(r, how) {
   if (from?.save && prevRoute) keepUiState(stateKey(prevRoute), from.save());
   const shared = sharedNext?.(prevRoute, r, how.dir) || from?.shared?.(prevRoute, r, how.dir) || screenOf(name)?.shared?.(prevRoute, r, how.dir) || null;
   sharedNext = null;
-  shown = name; shownRoute = r;
+  shown = name; shownRoute = r; changedAt = performance.now();
   const el = elOf(name), prevEl = prevName ? els.get(prevName) || null : null;
   el.hidden = false; el.inert = false;
   el.style.zIndex = how.dir === 'back' ? '0' : '1';

@@ -57,3 +57,14 @@ export function dab(i, q, brush, start) {
 export function remove(i) { if (!cur || !list()[i]) return; const name = `${named(i)} deleted`; cur.masks = list().filter((_, k) => k !== i); done('', name); }
 /** Which mask is laid over the picture in red while the Masks board is up (−1: none). @param {number} i */
 export function show(i) { if (view.mask === i) return; view.mask = i; draw(); }
+/** The whole list at once (the Layers tab, ui/layers/store.js: a layer added, moved, its opacity…), one step of the
+ * history; `key` keeps a gesture that goes on moving one step. @param {Mask[]} masks @param {string} key @param {string} name @param {string} [val] */
+export function put(masks, key, name, val = '') { if (!cur) return; cur.masks = masks; done(key, name, val); }
+let held = /** @type {Mask[] | null} */ (null);
+/** The photo drawn with these masks for a moment, nothing saved (a layer's before/after while a finger holds it); null
+ * puts the photo's own back. @param {Mask[] | null} masks */
+export function preview(masks) {
+  if (!cur) return;
+  if (masks) { if (!held) held = cur.masks; cur.masks = masks; } else if (held) { cur.masks = held; held = null; } else return;
+  draw();
+}

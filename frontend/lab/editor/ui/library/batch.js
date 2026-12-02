@@ -15,7 +15,7 @@ import { S, ui, selection, selectMode, selected } from './screen.js';
 /** The batch keys in the plate (made once; the count line kept current). @param {HTMLElement} el */
 export function batchKeys(el) {
   if (!el.firstChild) {
-    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 20), h('span', null, name));
+    const key = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {() => void} */ run) => h('button.lib-bkey', { 'aria-label': name[0] + name.slice(1).toLowerCase(), onclick: () => { if (S.sel.size) run(); else snack('Select photos first'); } }, icon(ic, 20), h('span', null, name));
     el.append(
       h('div.lib-batch-top', null, h('span.lib-batch-n', { 'aria-live': 'polite' }),
         h('button.lib-text-btn', { onclick: () => { for (const r of ui.view.rows) S.sel.add(r.id); selected(); } }, 'All'),
@@ -88,7 +88,7 @@ async function editSheet() {
     row('paste', 'Paste edit', held ? `${stem(held.name)}’s edit on ${count(ids.length, 'photo')}` : 'Copy an edit first', () => groupsSheet(`Paste on ${count(ids.length, 'photo')}`, 'Paste', (g) => work('Pasting', async (step) => { const r = await deps.pasteEdit(ids, g, step); return `Pasted on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), !!held),
     row('sync', 'Sync from the first', ids.length > 1 && first ? `${stem(first.name)}’s edit on the other ${ids.length - 1}` : 'Select two or more', () => groupsSheet(`Sync from ${stem(first?.name || '')}`, 'Sync', (g) => work('Syncing', async (step) => { const r = await deps.syncEdit(ids[0], ids, g, step); return `Synced ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), ids.length > 1),
     h('p.lib-list-head', null, 'APPLY A STYLE'),
-    ...(list.length ? list.map((st) => row('style', st.name, `On ${count(ids.length, 'photo')}`, () => work(`Applying ${st.name}`, async (step) => { const r = await deps.applyStyle(ids, st.id, step); return `${st.name} on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; }))) : [h('p.lib-list-note', null, 'Styles you save in Looks show here.')])) });
+    ...(list.length ? list.map((/** @type {{ id: string, name: string }} */ st) => row('style', st.name, `On ${count(ids.length, 'photo')}`, () => work(`Applying ${st.name}`, async (step) => { const r = await deps.applyStyle(ids, st.id, step); return `${st.name} on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; }))) : [h('p.lib-list-note', null, 'Styles you save in Looks show here.')])) });
 }
 async function exportSel() {
   const ids = selection(), kinds = await deps.exportKinds();

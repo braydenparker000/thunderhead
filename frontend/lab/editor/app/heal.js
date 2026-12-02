@@ -28,3 +28,6 @@ export function resize(i, size, text) { const s = list()[i]; if (!s || !eng) ret
 /** The last spot taken away. */
 export function undoSpot() { if (!cur || !list().length) return; cur.spots = list().slice(0, -1); done('', 'Spot removed'); }
 export function clear() { if (!cur || !list().length) return; cur.spots = []; done('', 'Spots cleared'); }
+/** The whole list at once (the Retouch tab: a spot moved, deleted from the list), one step of the history; `key` keeps a
+ * drag one step. @param {Spot[]} spots @param {string} key @param {string} name @param {string} [val] */
+export function put(spots, key, name, val = '') { if (!cur) return; cur.spots = spots.slice(0, MOST); done(key, name, val); }

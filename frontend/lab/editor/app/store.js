@@ -27,7 +27,8 @@ const open = () => openDb();   // th-editor v2 (app/db.js: the one place Indexed
  * succeeds: a write the phone will not keep (its storage full) aborts at the commit, after its request succeeded.
  * @param {'photos' | 'edits'} store @param {(s: IDBObjectStore) => IDBRequest} fn */
 const tx = async (store, fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => request(await open(), store, fn, mode);
-const dir = async (/** @type {string} */ name) => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+const dirs = /** @type {Map<string, Promise<FileSystemDirectoryHandle>>} */ (new Map());   // each folder's handle, found once (the Library reads a tile a frame while scrolling)
+const dir = (/** @type {string} */ name) => { let d = dirs.get(name); if (!d) { d = navigator.storage.getDirectory().then((r) => r.getDirectoryHandle(name, { create: true })); d.catch(() => dirs.delete(name)); dirs.set(name, d); } return d; };
 /** @param {string} folder @param {string} name @param {Blob | ArrayBuffer} data */
 async function write(folder, name, data) {
   const f = await (await dir(folder)).getFileHandle(name, { create: true }), w = await f.createWritable();

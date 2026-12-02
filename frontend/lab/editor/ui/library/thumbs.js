@@ -30,11 +30,10 @@ export function get(id, px, ver) {
   const p = (async () => {
     const blob = await store.tileBlob(id);
     if (!blob) return null;
-    const probe = await createImageBitmap(blob).catch(() => null);   // (its size first: a decode at a size needs the side to fix)
-    if (!probe) return null;
-    const short = Math.min(probe.width, probe.height), k = Math.min(1, px / short);
-    let bm = probe;
-    if (k < 0.95) { bm = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * k)), resizeHeight: Math.max(1, Math.round(probe.height * k)), resizeQuality: 'medium' }); probe.close(); }
+    // decoded and made small in one step, off the page's thread (a bitmap resized from a bitmap is the page's work): its
+    // width 1.5 × the tile, so a 3:2 picture's short side fills the square (a tile file is 480 on its long side)
+    const bm = await createImageBitmap(blob, { resizeWidth: Math.min(720, Math.round(px * 1.5)), resizeQuality: 'medium' }).catch(() => null);
+    if (!bm) return null;
     put(id, bm, px, ver);
     return bm;
   })().catch(() => null).finally(() => making.delete(key));

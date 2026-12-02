@@ -86,7 +86,7 @@ export function validateEdit(input, kind = 'raf') {
       return have;
     }
     if (typeof have !== typeof want) { errors.push(`${path}: not a ${typeof want}`); return want; }
-    if (d?.options && !d.options.includes(have) && path !== 'geometry.aspect') { errors.push(`${path}: '${have}' is not one of its choices`); return want; }
+    if (d?.options && !d.options.includes(have) && path !== 'geometry.aspect' && path !== 'wb.mode') { errors.push(`${path}: '${have}' is not one of its choices`); return want; }
     return have;
   };
   const e = /** @type {any} */ (fit(input, tpl, ''));

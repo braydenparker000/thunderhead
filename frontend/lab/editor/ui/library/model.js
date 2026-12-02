@@ -83,7 +83,7 @@ export function comparer(s) {
  * before, or the camera's frame number running on within three; `burst` is the first frame's id, set only where two or
  * more ran together. @param {Row[]} rows */
 export function bursts(rows) {
-  const by = [...rows].sort((a, b) => a.taken - b.taken);
+  const by = [...rows].sort((a, b) => (a.camera < b.camera ? -1 : a.camera > b.camera ? 1 : a.taken - b.taken));   // each camera's frames in time (two shooting at once interleave)
   for (const r of rows) r.burst = '';
   let run = /** @type {Row[]} */ ([]);
   const close = () => { if (run.length > 1) for (const r of run) r.burst = run[0].id; run = []; };

@@ -86,7 +86,7 @@ function top() {
       h('div.lib-heading', null, els.title, els.sub),
       h('button.lib-icon-btn', { 'aria-label': 'Find', 'aria-expanded': 'false', onclick: (/** @type {Event} */ e) => search(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('search')),
       els.selBtn,
-      h('button.lib-icon-btn', { 'aria-label': 'More', onclick: () => moreSheet() }, icon('more'))),
+      h('button.lib-icon-btn', { 'aria-label': 'Menu', onclick: () => moreSheet() }, icon('more'))),
     els.findRow, els.chips);
 }
 /** @param {HTMLElement} btn */
@@ -118,7 +118,8 @@ function colsNow() { const g = ui.grid; if (g) g.setCols(colsFor(g.scroll.client
 export function bars() {
   const v = ui.view, n = v.total, shown = v.rows.reduce((s, r) => s + Math.max(1, r.count), 0), c = S.filter.collection ? cols.get(S.filter.collection) : null;
   els.title.textContent = c ? c.name : 'Photos';
-  els.sub.textContent = !n ? 'Your RAFs and JPEGs, kept on this phone' : S.selecting ? `${count(S.sel.size, 'photo')} selected` : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
+  ui.root?.classList.toggle('none', !n);
+  els.sub.textContent = !n ? 'Kept on this phone' : S.selecting ? `${count(S.sel.size, 'photo')} selected` : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
   els.selBtn.setAttribute('aria-pressed', String(S.selecting));
   // chips: the filter sheet, sort, the collection, and each part of the filter with its ×
   const parts = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
@@ -166,7 +167,7 @@ export async function mount(el, route = {}) {
   el.append(root); ui.root = root;
   import('./import.js').then((m) => m.dropOn(root), () => {});   // photos dropped on it (a desktop)
   ui.grid = new Grid(main, {
-    open: (id, tile) => { S.left = { id, offset: tile.getBoundingClientRect().top - ui.grid.scroll.getBoundingClientRect().top }; persist(); deps.openPhoto(id, tile); },
+    open: (id, tile) => { S.left = { id, offset: tile.getBoundingClientRect().top - (ui.grid?.scroll.getBoundingClientRect().top || 0) }; persist(); deps.openPhoto(id, tile); },
     hold: (id) => { const was = S.selecting; if (!was) { S.selecting = true; root.classList.add('selecting'); } S.sel.add(id); S.last = id; navigator.vibrate?.(8); selected(); if (!was) bars(); },
     toggle: (id, range) => {
       if (range && S.last) { const at = ui.view.rows.findIndex((r) => r.id === S.last), to = ui.view.rows.findIndex((r) => r.id === id), [a, b] = at < to ? [at, to] : [to, at]; if (at >= 0 && to >= 0) for (const r of ui.view.rows.slice(a, b + 1)) S.sel.add(r.id); }
@@ -182,7 +183,10 @@ export async function mount(el, route = {}) {
   addEventListener('resize', colsNow, { signal: ui.stop.signal });
   addEventListener('keydown', keys, { signal: ui.stop.signal });
   // photos and collections changing elsewhere (the editor saving an edit's tile, the old boards, another part of this screen)
-  addEventListener('th-editor-photo', (e) => { const ids = /** @type {CustomEvent} */ (e).detail?.ids || []; index.touch(ids, photo); redraw(ids); }, { signal: ui.stop.signal });
+  addEventListener('th-editor-photo', (e) => {
+    const ids = /** @type {string[]} */ (/** @type {CustomEvent} */ (e).detail?.ids || []), by = ids.length > 8 ? new Map(store.photos().map((p) => [p.id, p])) : null;
+    index.touch(ids, by ? (id) => by.get(id) : photo); redraw(ids);
+  }, { signal: ui.stop.signal });
   addEventListener('th-editor-photos', () => { index.setAll(store.photos()); redraw(); }, { signal: ui.stop.signal });
   cols.events.addEventListener('change', () => { index.gen++; redraw(); }, { signal: ui.stop.signal });
   try {

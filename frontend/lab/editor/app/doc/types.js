@@ -6,9 +6,14 @@
 /** Named in §2.2 without a definition of their own.
  * @typedef {[number, number][]} Pts   // [x, y] in 0..1, monotone cubic
  * @typedef {{ h: number, s: number, l: number }} HSL   // h 0..360, s 0..100, l −100..100
- * @typedef {import('/lab/engine/crop.js').Crop} Crop   // engine/crop.js Crop, unchanged
- * @typedef {import('/lab/engine/heal.js').Spot} Spot   // engine/heal.js Spot, unchanged
- * @typedef {import('/lab/engine/brush.js').Stroke} Stroke   // engine/brush.js Stroke, unchanged
+ * @typedef {{ quarter: number, flipH: boolean, flipV: boolean, angle: number, vertical: number, horizontal: number, scale: number,
+ *   rect: { x: number, y: number, w: number, h: number } | null, aspect?: string, portrait?: boolean, keystoneAspect?: number }} Crop   // engine/crop.js Crop (+ keystoneAspect, WP3)
+ * @typedef {{ x: number, y: number, r: number, sx: number, sy: number, tool: 'Heal' | 'Clone' | 'Remove', feather: number, opacity: number }} Spot   // engine/heal.js Spot, unchanged
+ * @typedef {{ id: number, r: number, feather: number, flow: number, erase: boolean, pts: number[] }} Stroke   // engine/brush.js Stroke, unchanged
+ * @typedef {{ kind: 'Linear' | 'Radial' | 'Color' | 'Luminance' | 'Brush', n: number, vals: Record<string, number>, invert: boolean,
+ *   a?: number[] | null, pick?: number[] | null, strokes?: Stroke[] }} LegacyMask   // engine/local.js Mask: today's record's masks
+ * (Copied from the engine, not imported: an engine type import would pull the engine's GPU modules into the editor's
+ * type check; tests/lab-doc-schema.test.mjs checks the copies against the engine's values.)
  * @typedef {Record<string, any>} Filter   // stub: a Library filter (§4.6); WP9 fills */
 
 /** The stored document of one photo. IndexedDB 'th-editor' store 'docs', key = photo id. */
@@ -18,7 +23,7 @@
  *   current: string,                 // variant id
  *   variants: Variant[],             // 1..32
  *   modified: number,                // ms epoch
- *   legacy?: { from: 'edits-v2' | 'edits-v1', hash: string, dropped?: string[] },   // the legacy record it came from (kept, never deleted); dropped: its keys with no place here (added)
+ *   legacy?: { from: 'edits-v2' | 'edits-v1', hash: string, at?: number, dropped?: string[] },   // the legacy record it came from (kept, never deleted); at (added): when migrated; dropped (added): its keys with no place here
  * }} PhotoDoc */
 /** @typedef {{
  *   id: string,                      // 'v1', 'v2'… unique within the photo
