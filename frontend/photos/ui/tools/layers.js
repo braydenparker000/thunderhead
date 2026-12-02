@@ -27,7 +27,7 @@ const list = {
   /** The photo without any layer while held. */
   beforeAfter: (on) => deps.engine.previewMasks(on ? [] : null),
 };
-const mask = { ...maskSection(), hidden: () => !store.chosen() };
+const mask = maskSection();   // always there: with no layer chosen it says so (mask.js); the sheet adds a section only when its tab is drawn, so one hidden at first never came
 
 export const TOOL = {
   title: 'Layers', icon: 'stack', sections: [list, mask, ...adjustSections()],
