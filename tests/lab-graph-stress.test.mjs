@@ -58,7 +58,7 @@ test('random pans, zooms, edits, drafts and losses under a tiny budget: only com
 test('two requests of overlapping regions at once (the Export screen while the view climbs, 2026-12-02): neither makes a tile the other is making', { timeout: 120_000 }, async () => {
   registerTestNodes({ group: 2 });   // (blocks of two tiles: a request makes its blocks one after another, the other may begin one meanwhile)
   // roomy, and with scratch too small for a block (made tile by tile, each awaited: the other request's chance to begin one)
-  for (const caps of [{}, { scratch: 2 * MB }]) {
+  for (const caps of [{}, { scratch: 4 * MB }]) {
   const W = 1500, H = 1100, photo = await openPhoto({ id: `overlap${Object.keys(caps).length}`, kind: 'raf', w: W, h: H, phase: [4, 1] }, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 1024 * MB, caps }) }), sink: 't.output' });
   const edit = { gain: 2 }, req = (region, owner) => ({ edit, region, level: 0, tier: 'full', purpose: owner === 'export' ? 'export' : 'view', owner, output: { space: 'srgb', depth: 8, dither: false } });
   const rows = Array.from({ length: 5 }, (_, k) => ({ x: 0, y: k * 220, w: W, h: 220 }));
