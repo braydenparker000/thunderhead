@@ -1,0 +1,104 @@
+// AI masks in the editor (frontend/lab/engine/seg/), end to end in headless Chromium on a software WebGPU: the Layers
+// tab's add menu offers Subject and Sky because the package is on the site; the networks download (checked by hash) into
+// their own cache, which Settings › Storage can size and empty; the sky network runs in the worker on WebGPU and agrees
+// with the CPU; a mask is r8 at the picture's size; adding a Sky layer freezes a raster item (blob + model) into the
+// document with its PNG beside the photo, which the engine draws (brighter inside the mask, unchanged outside: through
+// rasters.js `attach`, the hook graph/params.js takes) and which is there again after a reload, byte for byte.
+// Skips when scripts/seg-model.mjs has not fetched the networks.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { start, opened, settled, until } from './helpers/layers.mjs';
+import { SESSION } from './helpers/editor.mjs';
+import { NETS } from '../frontend/lab/engine/seg/nets.js';
+import { present } from '../scripts/seg-model.mjs';
+
+const have = (await Promise.all(NETS.map(present))).every((s) => s === 'ok');
+const opts = { skip: (process.env.SITE_URL && 'local only (a software GPU)') || (!have && 'the networks are not fetched (node scripts/seg-model.mjs)'), timeout: 900_000 };
+const SEG = '/lab/engine/seg/index.js';
+let s, ed;
+before(async () => { if (opts.skip) return; s = await start(); ed = await opened(s.browser, s.base, { photo: { name: 'IMG_0301.jpg', w: 900, h: 600 } }); });
+after(async () => { await s?.browser.close(); s?.server.close(); });
+
+test('the add menu offers Subject and Sky; the networks download into their own cache, sized and removable', opts, async () => {
+  const { page } = ed;
+  await until(() => page.evaluate(async () => (await import('/lab/editor/ui/layers/store.js')).segmentation()), { message: 'the package was found' });
+  await page.click('.ly-add');
+  const words = await page.locator('.ly-pop-item').allTextContents();
+  assert.ok(words.some((w) => /Subject/.test(w)) && words.some((w) => /Sky/.test(w)), words.join(' | '));
+  await page.keyboard.press('Escape'); await page.mouse.click(5, 5);
+  const r = await page.evaluate(async (SEG) => {
+    const seg = await import(SEG), steps = [];
+    const before = await seg.ready();
+    await seg.ensure({ onProgress: (d, t) => steps.push([d, t]) });
+    const size = await seg.size(), ready = await seg.ready();
+    await seg.remove(); const gone = [await seg.ready(), await seg.size()];
+    await seg.ensure();
+    return { before, ready, size, gone, steps: steps.length, last: steps[steps.length - 1], total: seg.download.bytes };
+  }, SEG);
+  assert.equal(r.before, false); assert.equal(r.ready, true);
+  assert.equal(r.size, r.total); assert.deepEqual(r.gone, [false, 0]);
+  assert.ok(r.steps > 2); assert.deepEqual(r.last, [r.total, r.total]);
+});
+
+test('the sky network on WebGPU in the worker agrees with the CPU; the mask is r8 at the picture\'s size and finds the sky', opts, async () => {
+  const r = await ed.page.evaluate(async (SEG) => {
+    const seg = await import(SEG), W = 240, H = 160, data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const n = ((x * 7 + y * 13) % 11) * 3; data.set(y < H * 0.55 - 6 * Math.sin(x / 9) ? [90 + y / 2, 150 + y / 3, 235, 255] : [40 + n, 90 + n, 30 + n, 255], (y * W + x) * 4); }
+    const pic = { width: W, height: H, data }, gpu = await seg.sky(pic);
+    seg.configure({ cpu: true }); const cpu = await seg.sky(pic); seg.configure({ cpu: false });
+    let worst = 0, top = 0, bottom = 0; for (let i = 0; i < gpu.raster.data.length; i++) worst = Math.max(worst, Math.abs(gpu.raster.data[i] - cpu.raster.data[i]));
+    for (let x = 0; x < W; x++) { top += gpu.raster.data[10 * W + x]; bottom += gpu.raster.data[(H - 10) * W + x]; }
+    const ctl = new AbortController(), p = seg.sky(pic, { signal: ctl.signal }); ctl.abort();
+    const cancelled = await p.then(() => 'finished', (e) => e.name);
+    return { way: gpu.way, cpuWay: cpu.way, w: gpu.raster.width, h: gpu.raster.height, n: gpu.raster.data.length, type: gpu.raster.data.constructor.name, model: gpu.model, label: gpu.label, worst, top: top / W, bottom: bottom / W, ms: [gpu.ms, cpu.ms], cancelled };
+  }, SEG);
+  console.log('sky ms (webgpu, cpu):', r.ms);
+  assert.equal(r.way, 'webgpu'); assert.equal(r.cpuWay, 'cpu');
+  assert.deepEqual([r.w, r.h, r.n, r.type], [240, 160, 240 * 160, 'Uint8Array']);
+  assert.equal(r.model.id, 'deeplab-edgetpu-ade32'); assert.match(r.label, /^deeplab-edgetpu-ade32@[0-9a-f]{8}$/);
+  assert.ok(r.worst <= 3, `GPU and CPU differ by ${r.worst}/255`);
+  assert.ok(r.top > 200 && r.bottom < 30, `sky ${r.top}, ground ${r.bottom}`);
+  assert.equal(r.cancelled, 'AbortError');
+});
+
+test('a Sky layer added from the menu is a frozen raster item, kept beside the photo, drawn by the engine, there after a reload', opts, async () => {
+  const { page } = ed;
+  await page.click('.ly-add'); await page.click('.ly-pop-item:has-text("Sky")');
+  const item = await until(() => page.evaluate(async () => {
+    const it = (await import('/lab/editor/ui/layers/store.js')).layers().flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
+    return it ? JSON.parse(JSON.stringify(it)) : null;
+  }), { timeout: 300_000, message: 'the Sky layer was added' });
+  assert.match(item.raster.blob, /^ai-[0-9a-f]{20}$/); assert.match(item.raster.model, /^deeplab-edgetpu-ade32@/);
+  assert.ok(item.raster.w > 0 && item.raster.h > 0 && Math.max(item.raster.w, item.raster.h) <= 2048);
+  assert.equal(item.raster.data, undefined, 'the document holds no pixels');
+  // the engine draws a raster item: a known mask (left half on) on a layer with +1.5 EV, through `attach`
+  const drawn = await page.evaluate(async ([SEG, S]) => {
+    const seg = await import(SEG), photo = await import(S), open = await import('/lab/editor/app/doc/open.js');
+    const W = 64, H = 32, data = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) data[y * W + x] = 255;
+    const id = photo.current().id, blob = await seg.save(id, { width: W, height: H, data }), back = await seg.load(id, blob);
+    const e = open.current().edit, layer = { id: 'LT', name: 'T', on: true, opacity: 100, mask: { items: [{ id: 'I1', kind: 'subject', op: 'add', invert: false, amount: 100, raster: { blob, model: 'test@1', w: W, h: H } }], invert: false, feather: 0, density: 100 }, adjust: { exposure: 1.5 } };
+    seg.forget();
+    const at = async (layers) => { const im = await photo.render({ ...e, layers }, { fit: true }); const v = (u) => { const x = Math.round(u * (im.width - 1)), y = Math.round(0.5 * (im.height - 1)), i = (y * im.width + x) * 4; return im.data[i] + im.data[i + 1] + im.data[i + 2]; }; return [v(0.2), v(0.8)]; };
+    const none = await at([]), notYet = await at(seg.attach([layer], id));
+    for (let i = 0; i < 100 && seg.attach([layer], id)[0].mask.items[0].raster.data === undefined; i++) await new Promise((r) => setTimeout(r, 30));
+    const withIt = await at(seg.attach([layer], id));
+    return { same: Array.from(back.data).every((v, i) => v === data[i]) && back.width === W, none, notYet, withIt };
+  }, [SEG, SESSION]);
+  assert.ok(drawn.same, 'the PNG gives the mask back exactly');
+  assert.deepEqual(drawn.notYet, drawn.none, 'not loaded yet: drawn as no mask');
+  assert.ok(drawn.withIt[0] > drawn.none[0] + 30, `inside the mask: ${drawn.none[0]} → ${drawn.withIt[0]}`);
+  assert.ok(Math.abs(drawn.withIt[1] - drawn.none[1]) <= 3, `outside: ${drawn.none[1]} → ${drawn.withIt[1]}`);
+  // a reload: the item in the document and its pixels beside the photo
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#stage header');
+  const again = await page.evaluate(async ([SEG, S, blob]) => {
+    const photo = await import(S), seg = await import(SEG), id = (await import('/lab/editor/app/store.js')).photos()[0]?.id || '';
+    await photo.open(id);
+    for (let i = 0; i < 600 && !photo.ready; i++) await new Promise((r) => setTimeout(r, 50));
+    const e = (await import('/lab/editor/app/doc/open.js')).current()?.edit, it = e?.layers.flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
+    const r = await seg.load(id, blob);
+    return { blob: it?.raster?.blob, model: it?.raster?.model, w: r?.width, h: r?.height };
+  }, [SEG, SESSION, item.raster.blob]);
+  assert.deepEqual(again, { blob: item.raster.blob, model: item.raster.model, w: item.raster.w, h: item.raster.h });
+  await settled(page);
+});
