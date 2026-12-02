@@ -28,11 +28,20 @@ before(async () => {
 });
 after(async () => { await ed?.context.close(); await browser?.close(); server?.close(); });
 
-const until = (page, fn, arg, timeout = 60_000) => page.waitForFunction(fn, arg, { timeout });
+/** Waits until `fn` (run in the page, and awaited there: it may read the app's modules) is true. */
+async function until(page, fn, arg, timeout = 60_000) {
+  for (const t0 = Date.now(); !(await page.evaluate(fn, arg)); await new Promise((r) => setTimeout(r, 50))) if (Date.now() - t0 > timeout) throw new Error(`timed out waiting for ${String(fn).slice(0, 120)}`);
+}
 /** A photo's current edit (the open one's as it is now). */
 const editOf = (page, id) => page.evaluate(async (id) => (await import('/photos/app/doc/match.js')).editOf(id), id);
 const shown = (page, sel) => page.locator(`.ed-screen:not([hidden]) ${sel}`).first();
 const sheetAt = (page, h) => page.evaluate(async (h) => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight(h), h);
+/** The editor on a photo (each test can run alone: `--test-name-pattern`). */
+async function inEditor(page, id) {
+  const here = await page.evaluate(async ([S, id]) => { const r = await import('/photos/app/router.js'); return r.current().screen === 'editor' && (await import(S)).current()?.id === id; }, [SESSION, id]);
+  if (!here) await openPhoto(page, id);
+  await page.waitForSelector('.ed-screen[data-screen="editor"]:not([hidden]) .t2-sl');
+}
 const lastStep = (page) => page.evaluate(async () => { const x = (await import('/photos/app/doc/open.js')).history(); return { at: x.at, label: x.items[x.at - 1]?.label || '' }; });
 
 test('Match: the Library’s Edit › Match to the first, and the editor’s ⋯ › Match to…', opts, async () => {
@@ -64,6 +73,7 @@ test('Match: the Library’s Edit › Match to the first, and the editor’s ⋯
 
 test('White balance: Auto and the eyedropper in Color', opts, async () => {
   const { page } = ed;
+  await inEditor(page, ids[2]);
   await shown(page, '#t2-tab-color').tap();
   await sheetAt(page, 'half');
   const n0 = (await lastStep(page)).at;
@@ -80,6 +90,7 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
 
 test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XMP sidecar downloads the edit', opts, async () => {
   const { page } = ed;
+  await inEditor(page, ids[2]);
   const xml = await page.evaluate(async () => {
     const O = await import('/photos/app/doc/open.js'), X = await import('/photos/app/doc/xmp-map.js'), e = O.current().edit;
     return X.editToXmp({ ...e, light: { ...e.light, exposure: 1.25, contrast: 20 } }, { doc: false });   // (crs: values only, as Lightroom writes them)
@@ -103,19 +114,18 @@ test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XM
 
 test('a slider’s + held steps on (the old dial’s run-on) as one step of history; two taps on the label reset it', opts, async () => {
   const { page } = ed;
+  await inEditor(page, ids[2]);
   await shown(page, '#t2-tab-light').tap();
   await sheetAt(page, 'half');
   const row = shown(page, '.t2-sheet-body .t2-sl[data-path="light.contrast"]'), plus = row.locator('.t2-sl-step[data-by="1"]');
   await row.scrollIntoViewIfNeeded();
   const n0 = (await lastStep(page)).at, v0 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
   const b = await plus.boundingBox();
-  await page.evaluate(async () => { const O = await import('/photos/app/doc/open.js'); window.LOG = []; O.events.addEventListener('change', () => window.LOG.push(O.get('light.contrast'))); });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
   await until(page, async ([v0]) => (await import('/photos/app/doc/open.js')).get('light.contrast') >= v0 + 8, [v0], 20_000);
   await page.mouse.up();
   await until(page, async ([n0]) => (await import('/photos/app/doc/open.js')).history().at === n0 + 1, [n0]);
   const v1 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
-  console.log('DBG', JSON.stringify(await page.evaluate(() => window.LOG)));
   assert.ok(v1 >= v0 + 8 && v1 < 100, `held, it stepped on (${v0} → ${v1})`);
   assert.equal((await lastStep(page)).at, n0 + 1, 'the whole hold is one step');
   // the − key once: one step down
