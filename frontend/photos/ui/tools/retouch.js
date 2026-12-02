@@ -51,7 +51,7 @@ const tool = {
         h('div', { class: 'ly-checks' },
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.rings, onchange: () => setView({ retouch: { ...view.retouch, rings: !view.retouch.rings } }) }), h('span', {}, 'Show spots')),
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.dust, onchange: () => setView({ retouch: { ...view.retouch, dust: !view.retouch.dust } }) }), h('span', {}, 'Visualise spots'))),
-        R.dust ? level() : null);
+        ...(R.dust ? [level()] : []));
     };
     void draw();
     const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });

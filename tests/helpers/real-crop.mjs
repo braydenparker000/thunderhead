@@ -38,7 +38,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { serve } from '../../scripts/serve.mjs';
@@ -64,9 +64,9 @@ const ls = (/** @type {string} */ dir, /** @type {(f: string) => boolean} */ ok)
 /** The decoder's build: what turns RAF bytes into { meta, proxy, mosaic } (the thread, the Rust decoder's WebAssembly, the
  * lens, Exif and picture readers, the stack reader). A window cut from one decoder's answer is valid for exactly that. */
 export const decoderBuild = () => files(['frontend/lab/engine/decode-worker.js', 'frontend/lab/engine/lens.js', 'frontend/lab/engine/exif.js', 'frontend/lab/engine/stack.js', 'frontend/lab/engine/picture.js',
-  'frontend/lab/engine/pkg/th_raw.js', 'frontend/lab/engine/pkg/th_raw_bg.wasm', 'frontend/lab/engine/pkg-threads/th_raw.js', 'frontend/lab/engine/pkg-threads/th_raw_bg.wasm']).slice(0, 16);
+  'frontend/lab/engine/pkg/th_raw.js', 'frontend/lab/engine/pkg/th_raw_bg.wasm', 'frontend/lab/engine/pkg-threads/th_raw.js', 'frontend/lab/engine/pkg-threads/th_raw_bg.wasm']);
 /** The engine's build: every script of the engine and the photos app (what makes a kept copy, and how the editor keeps it). */
-export const engineBuild = () => files([...ls('frontend/lab/engine', (f) => f.endsWith('.js') || f.endsWith('.wasm')), ...ls('frontend/photos/app', (f) => f.endsWith('.js'))]).slice(0, 16);
+export const engineBuild = () => files([...ls('frontend/lab/engine', (f) => f.endsWith('.js') || f.endsWith('.wasm')), ...ls('frontend/photos/app', (f) => f.endsWith('.js'))]);
 
 /** A file's SHA-256, remembered by path, size and mtime. @param {string} file */
 export function hashOf(file) {
@@ -243,4 +243,3 @@ export async function saveKept(page, id, key) {
   writeFileSync(`${json}.${process.pid}`, head.said); renameSync(`${json}.${process.pid}`, json);
   return true;
 }
-export { relative as _relative };

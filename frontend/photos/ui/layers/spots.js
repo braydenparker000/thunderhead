@@ -51,9 +51,12 @@ export function dustFilter(level = 30) {
   if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = `${id}-svg`; svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;width:0;height:0'); document.body.append(svg); }
   if (svg.dataset.t !== String(t)) {
     svg.dataset.t = String(t);
+    // (opaque throughout: the arithmetic composite works on premultiplied colour and adds its constant to alpha too, so
+    // the blur is inverted instead, 4·l + 4·(1 − b) − 3.5 = ½ + 4·(l − b), alpha 4.5 clamped to 1)
     svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 0 1" result="l"/>`
-      + `<feGaussianBlur in="l" stdDeviation="3" result="b"/><feComposite in="l" in2="b" operator="arithmetic" k1="0" k2="4" k3="-4" k4="0.5" result="d"/>`
-      + `<feComponentTransfer in="d"><feFuncR type="discrete" tableValues="${table}"/><feFuncG type="discrete" tableValues="${table}"/><feFuncB type="discrete" tableValues="${table}"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter>`;
+      + `<feGaussianBlur in="l" stdDeviation="3" edgeMode="duplicate"/><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 0 1" result="b"/>`
+      + `<feComposite in="l" in2="b" operator="arithmetic" k1="0" k2="4" k3="4" k4="-3.5" result="d"/>`
+      + `<feComponentTransfer in="d"><feFuncR type="discrete" tableValues="${table}"/><feFuncG type="discrete" tableValues="${table}"/><feFuncB type="discrete" tableValues="${table}"/></feComponentTransfer></filter>`;
   }
   return `url(#${id})`;
 }
