@@ -24,9 +24,10 @@ import { classicNoise, copyRect, grow, sceneProducer, sensorArgs } from './senso
  * behind, 48 ahead), read by the second blur step 5 out (52 and 53); the coarse steps (half size, holes of 2, 4 and 8,
  * each reaching two, then between half-size pixels: 120 more). */
 export const DENOISE_REACH = 54, COARSE_REACH = 174;
-/** How far eight rounds of sharpening read where they still change a bit of the result (each round blurs twice each way
- * by at most 6; the Gaussians' tails fall under the last bit long before 96), by radius. @param {number} radius */
-export const sharpenReach = (radius) => (radius > 2 ? 54 : radius > 1 ? 48 : 42);
+/** How far eight rounds of sharpening read where they still change a bit of the result: each round blurs twice each way by
+ * at most 6, but the Gaussians' tails fall under the last bit fast. Measured on the X-E5 at Sharpening 150, radius 3, detail
+ * 100: bit-exact from 24 (tests/lab-graph-sensor-browser.test.mjs, "the halo"); 36 kept (STATUS: "36 is exact"). @param {number} _radius */
+export const sharpenReach = (_radius) => 36;
 /** The most this node reads round its core (its declared halo; `need` asks for what the settings need). */
 export const DETAIL_HALO = COARSE_REACH + sharpenReach(3);
 

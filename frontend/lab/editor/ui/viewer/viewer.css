@@ -205,3 +205,5 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 .vw-vf-row span{color:var(--ed-ink-2)}
 .vw-vf-row b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 .vw-vf-close{margin-top:12px;width:100%;height:44px;border-radius:12px;border:0;background:var(--ed-primary);color:#fff;font:600 15px var(--ed-font)}
+.vw-vf-mark{position:absolute;right:10px;top:50px;height:24px;padding:0 9px;border-radius:12px;font:700 11px/24px var(--ed-font);color:#fff}
+.vw-vf-mark.pass{background:rgba(63,174,90,0.85)}.vw-vf-mark.fail{background:rgba(232,32,42,0.9)}

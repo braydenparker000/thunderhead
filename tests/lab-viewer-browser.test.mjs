@@ -48,7 +48,7 @@ test('transform and toPicture are exact under zoom; stops; the badge climbs to F
       const d = await import(V + 'deps.js'); window.SEEN = [];
       // a detail canvas shown is a whole stage: the zoom says so in the same breath (its frame first, then the stage), never
       // a canvas left showing while its stage is still being made
-      const watch = () => { for (const c of document.querySelectorAll('.vw .zl')) if (c.style.display === 'block') setTimeout(() => { if (c.style.display === 'block' && d.stage().stage === 'preview') window.SEEN.push('partial'); }, 120); };
+      const watch = () => { for (const c of document.querySelectorAll('.vw .zl')) if (c.style.display === 'block') setTimeout(() => { if (c.style.display === 'block' && d.stage().stage === 'preview') window.SEEN.push(`partial ${[...c.parentElement.children].indexOf(c)} ${d.stage().progress} ${JSON.stringify(window.STAGES.slice(-4))}`); }, 120); };
       new MutationObserver(watch).observe(document.querySelector('.vw'), { subtree: true, attributes: true, attributeFilter: ['style'] });
       window.STAGES = []; d.stageEvents.addEventListener('stage', () => { const s = d.stage(); window.STAGES.push(`${s.stage}:${s.progress < 1 ? 'making' : 'done'}`); });
     }, V);

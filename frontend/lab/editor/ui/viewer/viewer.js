@@ -200,6 +200,24 @@ export async function mount(el) {
   // the stage, for the other packages (bus `viewer:stage`)
   const st = () => { const s = deps.stage(); deps.emit('viewer:stage', { shown: s.stage, making: s.progress < 1 ? deps.making() || 'next' : null, why: s.why }); };
   deps.stageEvents.addEventListener('stage', st); offs.push(() => deps.stageEvents.removeEventListener('stage', st));
+  // Settings › Diagnostics › Check 100 % against export (`diag.zoomVerify`): at rest at 100 %, verify.js runs and its mark
+  // sits under the badge (a tap opens the report)
+  let vfT = 0, vfFor = '';
+  const vf = () => {
+    clearTimeout(vfT);
+    const s = deps.stage(), v = view(), key = `${deps.S?.stamp?.()}|${Math.round(v.tx)}|${Math.round(v.ty)}`;
+    if (!deps.setting('diag.zoomVerify', false) || s.progress < 1 || s.stage === 'preview' || Math.abs(M.percent(v) - 1) > 0.001 || key === vfFor) return;
+    vfT = window.setTimeout(async () => {
+      vfFor = key;
+      const m = await import('./verify.js'), r = await m.verify();
+      chrome.querySelector('.vw-vf-mark')?.remove();
+      if (!r || !root) return;
+      const mark = h('button', { type: 'button', class: `vw-vf-mark ${r.pass ? 'pass' : 'fail'}`, 'aria-label': r.pass ? '100 % matches the export: details' : `Does not match the export: ${r.why}` }, r.pass ? '= export' : '≠ export');
+      mark.addEventListener('click', () => m.showReport(r));
+      chrome.append(mark);
+    }, 600);
+  };
+  deps.stageEvents.addEventListener('stage', vf); offs.push(() => { clearTimeout(vfT); deps.stageEvents.removeEventListener('stage', vf); });
   offs.push(() => { b.remove(); map.remove(); aids.remove(); });
   cmp.init({ root, slot, layer: /** @type {HTMLElement} */ (layer), chrome, view, measure: () => measure(true), options });
   // the session puts the photo in the window (and zoom.js its layer round it)
