@@ -228,7 +228,7 @@ and G1 (geometry is a pure function of picture coordinates). Nowhere else; D1 is
 | N1 | sensor tile | packed | 460 KB | §1.2 R3+R4 fields |
 | N2 | sensor tile | packed | 460 KB | N1 key + R5–R7 fields |
 | G1 at k ≥ 1 | whole level | packed | 35 MB at L1 | scene key + geometry key + spots |
-| A1 | maps | rg16f etc. | < 1 MB | G1@L1 + colour-matrix key |
+| A1 | maps | rgba32f, two a map (tone, haze: cells of 8; fine: 4) | ≈ 13 MB at L1 (X-E5) | G1@L1 + colour-matrix key |
 | LUT | table | rgba16f 3D | 2.2 MB (65) / 0.3 MB (33) | colour key (§2.3 colour group) |
 | M1 | layer raster | r8unorm array | 2.8 MB a brush layer (2048 long side) | strokes hash / AI blob id |
 | Picture tiles | P tile at Lk | rgba8 (screen) | 256 KB | develop key + D2 + output |
@@ -245,15 +245,19 @@ after an out-of-memory and remembered) into fixed and pooled parts:
 
 | Part | 4 GB phone | 8 GB phone |
 |---|---|---|
-| Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 1, M1 ≤ 23 | 177 MB | 177 MB |
+| Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 13, M1 ≤ 22 (unpinned wholes evicted to stay within it) | 177 MB | 177 MB |
 | Starfish working set (only while it runs) | 210 MB | 210 MB |
 | N1 pool | 40 MB (87 tiles) | 120 MB |
-| N2 pool | 30 MB (65 tiles) | 100 MB |
-| Picture tile pool (+ scratch) | 20 MB (80 tiles) | 60 MB |
+| N2 pool | 26 MB (59 tiles) | 100 MB |
+| Picture tile pool | 12 MB (48 tiles) | 40 MB |
+| Job scratch (gathers, a Starfish block's output) | 12 MB | 20 MB |
 | Headroom (browser compositor, canvas) | rest | rest |
 
 A 100 % viewport on the A15 (≈ 1080 × 1300 device px) needs ≈ 6 × 7 N2 tiles plus a ring of N1: it fits, with a
-pan's worth to spare. Pools are slot arrays in one storage buffer each (≤ 128 MB, Mali's binding limit).
+pan's worth to spare. Scratch was 8 MB on the 4 GB row until 2026-12-02, when a keystoned 100 % view was measured at
+7.5 MB of it; the owner's ruling moved 4 MB from N2 to scratch (12 MB). Every texture a node keeps beside its store (M1's
+brush layers, A1's maps: `job.keep(value, destroy, bytes)`) is counted under 'resident' with it, so the ledger's peak is
+what the graph really holds. Pools are slot arrays in one storage buffer each (≤ 128 MB, Mali's binding limit).
 
 **Eviction.** Each pool is LRU within three classes: **pinned** (tiles of a viewport being presented or an export
 band being made; never evicted), **warm** (recently presented; evicted last), **cold** (prefetch, other levels).
