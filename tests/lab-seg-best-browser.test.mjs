@@ -126,3 +126,26 @@ test('Object: tap to select in the Layers tab, a live preview, then a layer reco
   assert.equal(await page.locator('.ly-pick-bar').count(), 0);
   await page.context().close();
 });
+
+// Face skin is the face, not a hand held to it: the face parser calls a hand's skin face skin, so it is kept only where the
+// people network also sees face. A public CC0 photo (face-cup.jpg: a woman drinking from a cup, both hands before her
+// mouth; TH_TRUTH's public-masks folder, never in this repository), so this skips where that folder is not.
+const cup = await readFile(`${process.env.TH_TRUTH || '/home/user/th-truth'}/public-masks/face-cup.jpg`).catch(() => null);
+test('Face skin: the forehead and cheeks are in it, the hands held before the face are not', { ...opts, skip: opts.skip || (!cup && 'the public test photos are not here (th-truth/public-masks)') }, async () => {
+  const r = await ed.page.evaluate(async ([SEG, b64]) => {
+    const seg = await import(SEG), bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    const c = new OffscreenCanvas(bmp.width, bmp.height), x = c.getContext('2d'); x.drawImage(bmp, 0, 0);
+    const pic = { width: bmp.width, height: bmp.height, data: x.getImageData(0, 0, bmp.width, bmp.height).data };
+    for (const n of [seg.NETS.find((m) => /selfie/.test(m.id)), seg.BEST.find((m) => m.id === 'face-parsing')]) if (!(await seg.hasNet(n))) await seg.downloadNet(n);
+    const m = await seg.people(pic, { part: 'face' });
+    if (!m) return null;
+    // the mean of the mask in a small box round a place (fractions of the picture)
+    const at = (u, v) => { const R = m.raster, cx = Math.round(u * R.width), cy = Math.round(v * R.height), d = Math.max(2, Math.round(R.width / 80)); let s = 0, k = 0; for (let y = cy - d; y <= cy + d; y++) for (let x = cx - d; x <= cx + d; x++) { s += R.data[y * R.width + x]; k++; } return Math.round(s / k); };
+    return { model: m.label, forehead: at(0.55, 0.13), cheek: at(0.42, 0.40), fingers: at(0.64, 0.60), ring: at(0.32, 0.64), knuckles: at(0.72, 0.55) };
+  }, [SEG, cup.toString('base64')]);
+  assert.ok(r, 'a face skin mask');
+  console.log('face skin:', r);
+  assert.match(r.model, /^face-parsing@/);
+  assert.ok(r.forehead > 180 && r.cheek > 150, `the face is in it: ${JSON.stringify(r)}`);
+  assert.ok(r.fingers < 60 && r.ring < 60 && r.knuckles < 60, `the hands are not: ${JSON.stringify(r)}`);
+});
