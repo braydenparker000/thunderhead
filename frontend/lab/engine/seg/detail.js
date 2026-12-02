@@ -71,16 +71,16 @@ export function detail(pic, hole, coarse, w, h, scale, random = mulberry(1)) {
 /** A blur of radius r (three box passes each way: close to a Gaussian). @param {Float32Array} a @param {number} w @param {number} h @param {number} r */
 export function blur(a, w, h, r) {
   let x = Float32Array.from(a);
-  for (let pass = 0; pass < 3; pass++) x = box(box(x, w, h, r, 1, w), h, w, r, w, 1, true);
+  for (let pass = 0; pass < 3; pass++) x = box(box(x, w, h, r, true), w, h, r, false);
   return x;
 }
-/** One box pass along a line (rows: step 1, lines w apart; columns: step w, lines 1 apart). */
-function box(/** @type {Float32Array} */ a, /** @type {number} */ len, /** @type {number} */ lines, /** @type {number} */ r, /** @type {number} */ step, /** @type {number} */ gap, cols = false) {
-  const out = new Float32Array(a.length), L = cols ? len : len, N = cols ? lines : lines;
-  for (let l = 0; l < N; l++) {
-    const o = l * gap;
-    let s = 0; for (let i = -r; i <= r; i++) s += a[o + Math.min(L - 1, Math.max(0, i)) * step];
-    for (let i = 0; i < L; i++) { out[o + i * step] = s / (2 * r + 1); s += a[o + Math.min(L - 1, i + r + 1) * step] - a[o + Math.max(0, i - r) * step]; }
+/** One box pass, along the rows or down the columns. @param {Float32Array} a @param {number} w @param {number} h @param {number} r @param {boolean} rows */
+function box(a, w, h, r, rows) {
+  const out = new Float32Array(a.length), L = rows ? w : h, lines = rows ? h : w, step = rows ? 1 : w, gap = rows ? w : 1, k = 1 / (2 * r + 1);
+  for (let l = 0; l < lines; l++) {
+    const o = l * gap, at = (/** @type {number} */ i) => a[o + Math.min(L - 1, Math.max(0, i)) * step];
+    let s = 0; for (let i = -r; i <= r; i++) s += at(i);
+    for (let i = 0; i < L; i++) { out[o + i * step] = s * k; s += at(i + r + 1) - at(i - r); }
   }
   return out;
 }
