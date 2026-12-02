@@ -60,7 +60,7 @@ export function membrane(L, t, w) {
   if (mass < 1) return new Array(n).fill(0);
   // full weight round the ring (32): almost no pull to zero; a quarter of it: the bends mostly go, a tilt stays
   const thin = Math.max(0, 1 - mass / L.length), ridge = [0, 0.02, 0.02, 0.2, 0.2, 0.4, 0.4].map((v) => mass * (1e-4 + v * thin * thin * 4));
-  for (let i = 0; i < n; i++) A[i][i] += ridge[i] * (basis(0)[i] || 1) ** 2;
+  for (let i = 0; i < n; i++) A[i][i] += ridge[i] * OUT ** (2 * Math.ceil(i / 2));
   return solve(A, b).map((v, i) => Math.max(-LIMIT[i], Math.min(LIMIT[i], v)));
 }
 /** How a source's surroundings differ from the spot's own, fitted to the ring (`membrane`, per colour, twice: the second
@@ -142,17 +142,22 @@ export function spotRows(spots, g, img) {
   if (!spots?.length) return null;
   const live = layout(spots), out = new Float32Array(4 + FLOATS), cell = g.W / img.width, uw = g.rot % 2 ? g.H : g.W;
   out[0] = live.length;
-  // one offset a stroke, from its first disc, so its discs agree; a stroke's ring left out where it lies on the stroke
+  // one offset a stroke, from its first disc, so its discs agree; a stroke's ring left out where it lies on the stroke:
+  // each ring point taken back to mask units through the geometry's local linear map at the disc (2 × 2, quarter turns
+  // and flips included), which is exact enough over one spot
   const offs = new Map(live.map(({ s }) => [s, placed(s, g).o]));
-  // a disc's sensor ring point back to mask units for `onStroke`: by the disc's own centre and scale (the lens bends little over one spot)
   live.forEach(({ s, x, y }, k) => {
-    const p = placed({ ...s, x, y, sx: s.sx + x - s.x, sy: s.sy + y - s.y }, g), o = /** @type {number[]} */ (offs.get(s)), mu = s.r / p.r;
-    const off = s.path ? (/** @type {number} */ px, /** @type {number} */ py) => onStroke(s, x + (px - p.c[0]) * mu * (g.rot % 2 ? 1 : 1), y + (py - p.c[1]) * mu) : undefined;
+    const p = placed({ ...s, x, y, sx: s.sx + x - s.x, sy: s.sy + y - s.y }, g), o = /** @type {number[]} */ (offs.get(s));
+    let off;
+    if (s.path) {
+      const e = 1e-3, a = fromUpright(g, (x + e) * uw, y * uw), b = fromUpright(g, x * uw, (y + e) * uw);
+      const J = [(a[0] - p.c[0]) / e, (b[0] - p.c[0]) / e, (a[1] - p.c[1]) / e, (b[1] - p.c[1]) / e], det = J[0] * J[3] - J[1] * J[2] || 1e-12;
+      off = (/** @type {number} */ px, /** @type {number} */ py) => { const dx = px - p.c[0], dy = py - p.c[1]; return onStroke(s, x + (J[3] * dx - J[1] * dy) / det, y + (-J[2] * dx + J[0] * dy) / det); };
+    }
     const f = s.tool === 'Clone' ? Array.from({ length: 6 }, () => [0, 0, 0, 0]) : fit(img, cell, p.c, p.r, o, off).rows;
     out.set([p.c[0], p.c[1], p.r, 0.02 + 0.6 * Math.min(1, Math.max(0, s.feather)),   // the outer share of the radius that fades out: at most 0.62, so the middle is always fully replaced
       o[0], o[1], strokeOpacity(s), 0, ...f.flat()], 4 + k * ROWS * 4);
   });
-  void uw;
   return out;
 }
 /** A disc's opacity: a circle's own; along a stroke, where about three discs overlap and each mixes in turn, the share
@@ -185,6 +190,7 @@ export function findSource(s, g, img, wide = false, others = []) {
   for (const far of wide ? [2.3, 3.2, 4.5, 6] : [2.3, 3.2, 4.5]) for (let k = 0; k < 32; k++) {
     const a = (k / 32) * 2 * Math.PI, d = far * s.r + (ext ? ext + s.r : 0), sx = s.x + d * Math.cos(a), sy = s.y + d * Math.sin(a);
     if (sx < s.r || sy < s.r || sx > 1 - s.r || sy > tall - s.r) continue;
+    if (ext && /** @type {number[]} */ (s.path).some((v, i) => (i % 2 ? v + sy - s.y < s.r || v + sy - s.y > tall - s.r : v + sx - s.x < s.r || v + sx - s.x > 1 - s.r))) continue;   // the whole stroke's source in the picture
     const p = placed({ ...s, sx, sy }, g), f = fit(img, cell, p.c, p.r, p.o), src = [p.c[0] + p.o[0], p.c[1] + p.o[1]];
     const repeat = taken.reduce((m, [x, y, r]) => Math.max(m, Math.max(0, 1 - Math.hypot(sx - x, sy - y) / (s.r + r))), 0);
     const score = f.miss + 0.6 * busy(img, cell, src, p.r) + 0.02 * f.lift + 0.002 * far + 0.5 * repeat;
