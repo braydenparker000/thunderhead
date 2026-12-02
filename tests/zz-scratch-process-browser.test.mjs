@@ -62,8 +62,7 @@ test('process 2 at pushed settings renders as before process 3; process 3 keeps 
     return { pins, under: { dim: under(px.dim2, px.dim3), bright: under(px.bright2, px.bright3) }, moved: { bright: moved('bright'), graded: moved('graded'), pushed: moved('pushed') }, region3, draft: { draft, want, settledHash } };
   }, PUSHED);
   if (process.env.TH_PIN || !existsSync(PIN)) { writeFileSync(PIN, `${JSON.stringify(got.pins, null, 2)}\n`); console.log('pinned', got.pins); return; }
-  delete got.pins.region; const want = JSON.parse(readFileSync(PIN, "utf8")); delete want.region;
-  assert.deepEqual(got.pins, JSON.parse(readFileSync(PIN, 'utf8')), 'process 2 renders as it did before process 3');
+  { const w = JSON.parse(readFileSync(PIN, 'utf8')); delete w.region; delete got.pins.region; assert.deepEqual(got.pins, w); }
   console.log('process 3:', JSON.stringify({ under: got.under, moved: got.moved }));
   assert.ok(got.under.dim.n > 1000 && got.under.dim.most <= 1, `a dim frame: under the shoulder within 1/255 (${got.under.dim.most})`);
   assert.ok(got.under.bright.n > 1000 && got.under.bright.most <= 1, `a bright frame: under the shoulder within 1/255 (${got.under.bright.most})`);
