@@ -39,8 +39,8 @@ export function adopt(doc, histories = {}, o = {}) {
 export async function open(photo) {
   const store = await import('./store.js');
   const { doc, kind } = await store.loadDocAndKind(photo);
-  const histories = Object.fromEntries(await Promise.all(doc.variants.map(async (v) => [v.id, await store.loadHistory(photo, v.id)])));
-  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(histories.filter((/** @type {any[]} */ [, h]) => h))), { kind, sink: store });
+  const pairs = await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id)])));
+  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: store });
 }
 /** Closes the open document, writing what is owed first. */
 export async function close() { if (!s) return; await flush(); s = null; tell(['*'], null, 'open'); }
