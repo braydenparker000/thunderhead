@@ -184,3 +184,11 @@
 .ly-lasso-live{fill:rgba(255,80,80,.15);stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
 .ly-lasso{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
 .ly-lasso.on{stroke:var(--ed-red-ink)}
+/* Object, tap to select (pick.js): the bar over the photo's foot, the taps (add green, take away red) and the box */
+.ly-pick-bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-radius:12px;background:color-mix(in srgb,var(--bg,#111) 86%,transparent);pointer-events:auto;touch-action:manipulation}
+.ly-pick-say{flex:1 1 120px;font-size:13px;opacity:.85}
+.ly-pick-tap{stroke:#fff;stroke-width:2}
+.ly-pick-tap.add{fill:#2fbf71}
+.ly-pick-tap.sub{fill:#e5484d}
+.ly-pick-box{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:6 4}
+.ly-touch[data-tool="pick"]{cursor:crosshair}
