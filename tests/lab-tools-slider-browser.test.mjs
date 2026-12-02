@@ -104,7 +104,7 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
   await shellReady(page);
   await reopen();
   assert.equal(await value(page, 'Exposure'), v, 'kept after a reload');
-  assert.equal(await page.locator('.t2-sl[data-path="light.exposure"] .t2-sl-value').textContent(), `+${v.toFixed(2)}`);
+  assert.equal(await page.locator('.t2-sheet-body .t2-sl[data-path="light.exposure"] .t2-sl-value').textContent(), `+${v.toFixed(2)}`);
   assert.deepEqual(errors, []);
   await context.close();
 });
