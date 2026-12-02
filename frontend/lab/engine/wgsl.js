@@ -454,5 +454,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (p.sharp.w > 0.0) { o = grain(o, spot); }
   let at = id.xy;
   if ((fl & 1024u) == 0u) { o = dither(o, at); }
-  textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0), (fl & 524288u) != 0u)));   // a full-size view's last pass (finish.js) reads the masks' sharpness here
+  // a full-size view's last pass (finish.js) reads the masks' sharpness here (0..2) and, in steps of 5 %, their noise
+  // reduction (lo.v.w, 0..1) as three times a whole number on top: one value, held in a half float within 1/32
+  textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0)), (fl & 524288u) != 0u)));
 }`;

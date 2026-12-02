@@ -39,8 +39,10 @@ fn lum(q: vec2i) -> f32 { return dot(textureLoad(src, clamp(q, vec2i(0), vec2i(f
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= f.size.x || id.y >= f.size.y) { return; }
   let at = vec2i(id.xy); let px = textureLoad(src, at, 0); var o = px.rgb;
-  let amount = f.s.x + 2.0 * (px.a - 1.0);   // the photo's sharpening, and the masks' here (the frame pass leaves 1 + theirs)
-  if (amount != 0.0 || f.s.w > 0.0 || f.e.x > 0.0) {
+  // the frame pass leaves 1 + the masks' sharpness (0..2) and 3 × their noise reduction in twentieths on top (wgsl.js main)
+  let nq = floor((px.a + 0.05) / 3.0); let nz = nq / 20.0; let sa = px.a - 3.0 * nq;
+  let amount = f.s.x + 2.0 * (sa - 1.0);   // the photo's sharpening, and the masks' here
+  if (amount != 0.0 || f.s.w > 0.0 || f.e.x > 0.0 || nz > 0.0) {
     let l = dot(o, W); var lo = l; var hi = l;
     if (amount != 0.0) {
       let r = min(i32(ceil(f.s.y * 2.0)), 4); let k = -0.5 / (f.s.y * f.s.y);
@@ -58,6 +60,19 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
       } else { o -= d * min(1.0, -amount); }
     } else {
       for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let v = lum(at + vec2i(x, y)); lo = min(lo, v); hi = max(hi, v); } }
+    }
+    if (nz > 0.0) {
+      // a mask's Noise (Lightroom's local Noise): an edge-keeping blur over ±3 of the developed picture, brightness steps under
+      // the tolerance mixed and colour more freely, as much as the mask asks (the photo's own noise reduction ran on the sensor)
+      let c0 = px.rgb; let l0 = dot(c0, W); let tol = 0.015 + 0.05 * nz; let sp = -0.5 / (1.0 + 2.0 * nz * nz * 4.0);
+      var sum = vec3f(0.0); var ws = 0.0;
+      for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) {
+        let n = textureLoad(src, clamp(at + vec2i(x, y), vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; let e = (dot(n, W) - l0) / tol;
+        let w = exp(sp * f32(x * x + y * y) - 0.5 * e * e); sum += w * n; ws += w;
+      } }
+      let m = sum / ws; let ml = dot(m, W);
+      // brightness by the mask's amount, colour (what is left once brightness is taken off) a little sooner
+      o = o + nz * (ml - dot(o, W)) + min(1.0, 1.5 * nz) * ((m - vec3f(ml)) - (o - vec3f(dot(o, W))));
     }
     if (f.s.w > 0.0 || f.e.x > 0.0) {
       let fringe = max(min(o.r, o.b) - o.g, o.g - max(o.r, o.b));   // how purple, or how green
