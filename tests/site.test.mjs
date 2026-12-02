@@ -48,6 +48,9 @@ test('no outside hosts anywhere in the site', async () => {
     const text = await readFile(f, 'utf8');
     for (const [url] of text.matchAll(/https?:\/\/[^\s"'()<>]+/g)) {
       if (url.startsWith('http://www.w3.org/')) continue;
+      // Ultra HDR export (photos/app/hdr.js): the XMP namespaces the gain map's metadata names (Adobe's hdrgm and xap, Google's
+      // Container), identifiers written into the JPEG, never fetched.
+      if (relative(SITE, f) === 'photos/app/hdr.js' && /^http:\/\/ns\.(adobe|google)\.com\/[\w/.-]+\/$/.test(url.replace(/\\0$/, ''))) continue;
       // wasm-bindgen-rayon's worker script (the LightCraft test page's threads build,
       // engine/lightcraft-web/README.md; the engine test page's pkg-threads/, engine/raw/README.md): its licence notice and a bug link, comments, never fetched.
       if (/^(lab\/lightcraft\/threads|lab\/engine\/pkg-threads)\/snippets\/wasm-bindgen-rayon-[0-9a-f]+\/src\/workerHelpers\.no-bundler\.js$/.test(relative(SITE, f)) && ['http://www.apache.org/licenses/LICENSE-2.0', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1702191'].includes(url)) continue;
