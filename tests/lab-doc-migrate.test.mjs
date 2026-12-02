@@ -106,3 +106,35 @@ test('the document\'s legacy names are values.js ZERO, in its order; stateOf rea
   assert.deepEqual(ORDER, Object.keys(ZERO));
   assert.deepEqual(stateOf({ Exposure: 'x', Contrast: 5, wb: 0, geo: 'no' }, 'raf'), { ...state({ Contrast: 5 }), cube: '' });
 });
+
+test('an edit of an older process opens as the one process: every value kept, those process 3 rescaled at their nearest', async () => {
+  const { validateEdit, emptyEdit } = await import(`${DOC}schema.js`), PR = await import(`${DOC}process.js`), { setAt, getAt } = await import(`${DOC}paths.js`);
+  const set = (e, o) => Object.entries(o).reduce((x, [p, v]) => setAt(x, p, v, () => ({})), e);
+  const old = { 'light.contrast': 100, 'light.exposure': 0.5, 'detail.sharpen.radius': 2, 'color.mixer.red.h': 100, 'color.mixer.red.l': -25, 'color.mixer.red.s': 40, 'color.grading.global.s': 50,
+    'detail.noise.luma': 20, 'detail.noise.starfish': 35, 'detail.sharpen.masking': 40, 'light.highlights': -60 };
+  const e2 = set({ ...emptyEdit(), process: { v: 2, compat: { push: 'raf' } } }, old), r = validateEdit(e2);
+  assert.deepEqual(r.errors, [], 'moving up is not an error (an XMP th:Doc of process 2 still reads exactly)');
+  const want = { 'light.contrast': 74, 'detail.sharpen.radius': 2.6, 'color.mixer.red.h': 67, 'color.mixer.red.l': -15, 'color.grading.global.s': 45, 'detail.noise.starfish': 20, 'detail.sharpen.masking': 0 };
+  for (const [p, v] of Object.entries(old)) assert.equal(getAt(r.edit, p), p in want ? want[p] : v, p);
+  assert.deepEqual(r.edit.process, { v: 3, compat: { push: 'raf' } }, 'its quirks kept');
+  assert.deepEqual(validateEdit(r.edit).edit, r.edit, 'once moved it stays: a process-3 edit is read as it is');
+  assert.deepEqual(validateEdit(set(emptyEdit(), old)).edit, validateEdit(set(emptyEdit(), old)).edit);
+  assert.equal(getAt(validateEdit(set(emptyEdit(), old)).edit, 'light.contrast'), 100, 'a process-3 edit is never rescaled');
+  assert.ok(validateEdit({ ...emptyEdit(), process: { v: 9 } }).errors.some((x) => x.startsWith('process.v: 9')), 'a process no build made is an error, the latest used');
+  // the rescaling's ends and its middle (the engine's maths, graph/params.js and deconv.js, inverted)
+  assert.equal(PR.rescaled('light.contrast', -100), -74); assert.equal(PR.rescaled('light.contrast', 10), 10);
+  assert.equal(PR.rescaled('detail.sharpen.radius', 3), 3); assert.equal(PR.rescaled('detail.sharpen.radius', 0.7), 0.7);
+  assert.equal(PR.rescaled('color.grading.shadows.s', 100), 77); assert.equal(PR.rescaled('color.grading.shadows.h', 200), 200);
+  // a history: its base and ops while the edit was older moved; after an op that made it process 3, left as they are
+  const base = { ...emptyEdit(), process: { v: 2 } }, up = { ...validateEdit(set(base, { 'light.contrast': 100 })).edit };
+  const h = PR.historyToLatest({ base, at: 3, checkpoints: {}, ops: [
+    { k: 'set', p: 'light.contrast', v: 100, was: 0, t: 1, label: 'Contrast' },
+    { k: 'replace', edit: { ...set(base, { 'light.contrast': 100 }), process: { v: 3 } }, was: set(base, { 'light.contrast': 100 }), t: 2, label: 'Process: 2 Dec 2026' },
+    { k: 'set', p: 'light.contrast', v: 90, was: 100, t: 3, label: 'Contrast' }] });
+  assert.equal(h.base.process.v, 3); assert.deepEqual([h.ops[0].v, h.ops[0].was], [74, 0]);
+  assert.equal(h.ops[1].was.light.contrast, 74); assert.equal(h.ops[1].edit.light.contrast, 100, 'the owner\'s own move to 3 kept');
+  assert.deepEqual([h.ops[2].v, h.ops[2].was], [90, 100]);
+  assert.equal(up.light.contrast, 74);
+  const same = { base: emptyEdit(), at: 0, ops: [], checkpoints: {} };
+  assert.equal(PR.historyToLatest(same), same, 'a process-3 history is itself');
+});
