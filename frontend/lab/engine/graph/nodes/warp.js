@@ -21,23 +21,28 @@ const CODE = replace(WARP, [
 /** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). @param {Record<string, any>} meta @param {number} level */
 export const sceneOf = (meta, level) => meta.scene?.(level) ?? (level === 0 ? { id: 'detail.l0', level: 0 } : { id: 'proxy', level });
 
+/** The picture's rectangle `r` at `level` laid out from the resident scene `src` into `dst` (from word `off`, rows of
+ * `stride` pixels): the warp node's run, and the analysis node's whole-picture copy. @param {import('../node.js').Job} job
+ * @param {import('../node.js').Input} src @param {GPUBuffer} dst @param {number} off @param {number} stride @param {import('../grid.js').Rect} r @param {number} level */
+export async function warpInto(job, src, dst, off, stride, r, level) {
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, g = geoOf(meta, job.edit);
+  // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own)
+  const cell = meta.fullWidth / src.rect.w, scale = level === 0 ? 1 : (cell * SCALE[level]) / 3;
+  const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: 0, y: 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, false);
+  const u = new Uint32Array(b);
+  u[30] = src.offset / 4; u[31] = off; u[3] = stride;   // (sen.z, sen.w, out.w: spare slots, read as bits)
+  const uni = /** @type {GPUBuffer} */ (job.uniform(b));
+  const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }] });
+  await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(r.w / 8), Math.ceil(r.h / 8)); p.end(); });
+}
+
 registerNode({
   id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
   inputs: (ctx) => [sceneOf(ctx.photo.meta, ctx.level)],
   need: (_rect, ctx) => ({ [sceneOf(ctx.photo.meta, ctx.level).id]: 'all' }),
   keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
-  run: async (job) => {
-    const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, g = geoOf(meta, job.edit), src = job.inputs[sceneOf(meta, job.level).id];
-    // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own)
-    const cell = meta.fullWidth / src.rect.w, scale = job.level === 0 ? 1 : (cell * SCALE[job.level]) / 3, r = job.rect, o = job.out;
-    const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: 0, y: 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', job.level > 0, false);
-    const f = new Float32Array(b), u = new Uint32Array(b);
-    u[30] = src.offset / 4; u[31] = o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2; u[3] = o.stride; void f;
-    const uni = /** @type {GPUBuffer} */ (job.uniform(b));
-    const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
-    const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (o.store.buffer) } }] });
-    await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(r.w / 8), Math.ceil(r.h / 8)); p.end(); });
-  },
+  run: (job) => { const o = job.out, r = job.rect; return warpInto(job, job.inputs[sceneOf(job.meta, job.level).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level); },
   services: {
     /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */
     size: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta) => { const [w, h] = fitted(meta, geoOf(meta, edit)), cell = meta.fullWidth / copyWidth(meta); return [Math.round(w * cell), Math.round(h * cell)]; },

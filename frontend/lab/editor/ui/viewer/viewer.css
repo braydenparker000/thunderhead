@@ -17,7 +17,7 @@ html[data-viewer] .ed-mode{display:none}
 .zl{will-change:opacity}
 
 /* glass over the photo: one recipe (flat, no blur while a finger works) */
-.vw-badge,.vw-view-key,.vw-chip,.vw-map,.vw-cmp-bar,.vw-menu,.vw-scope,.vw-probe,.vw-explain,.vw-pane-tag{background:rgba(14,15,17,0.74);border:1px solid rgba(255,255,255,0.12);box-shadow:0 6px 18px rgba(0,0,0,0.45);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
+.vw-badge,.vw-view-key,.vw-chip,.vw-map,.vw-cmp-bar,.vw-menu,.vw-scope,.vw-probe,.vw-explain,.vw-pane-tag{background:rgba(12,13,15,0.82);border:1px solid rgba(255,255,255,0.12);box-shadow:0 6px 18px rgba(0,0,0,0.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:none}
 .vw button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .vw button:focus-visible,.vw-survey button:focus-visible{outline:var(--ed-focus);outline-offset:2px}
@@ -25,7 +25,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 /* the badge: stage then zoom readout, top right */
 .vw-badge{position:absolute;top:10px;right:10px;border-radius:12px;padding:2px;display:flex;flex-direction:column;align-items:flex-end;max-width:calc(100% - 140px)}
 .vw-badge-row{display:flex;align-items:center;gap:2px}
-.vw-pct{min-width:52px;height:30px;padding:0 10px;border-radius:10px;font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;letter-spacing:0.01em}
+.vw-pct{min-width:52px;height:30px;padding:0 10px;border-radius:10px;font-variant-numeric:tabular-nums;font-weight:800;font-size:13px;letter-spacing:0.01em}
 .vw-pct:hover,.vw-stage:hover{background:rgba(255,255,255,0.08)}
 .vw-stage{height:30px;padding:0 8px 0 9px;border-radius:10px;display:flex;align-items:center;gap:6px;position:relative;color:var(--ed-ink-2);font-size:12px;white-space:nowrap}
 .vw-stage[hidden]{display:none}
@@ -59,7 +59,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 
 /* View key and the chips of what is on, top left */
 .vw-aids-head{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:calc(100% - 200px)}
-.vw-view-key{height:32px;padding:0 11px 0 9px;border-radius:12px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+.vw-view-key{height:32px;padding:0 11px 0 9px;border-radius:12px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
 .vw-chips{display:contents}
 .vw-chip{height:26px;padding:0 6px 0 9px;border-radius:13px;display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#fff;box-shadow:inset 0 0 0 1px rgba(232,32,42,0.55),0 6px 18px rgba(0,0,0,0.45)}
 .vw-chip .ed-i{opacity:0.7}
@@ -150,7 +150,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 /* survey: over the whole editor screen */
 .vw-survey{position:absolute;inset:0;z-index:40;background:#050506;display:flex;flex-direction:column;font:500 13px/1.3 var(--ed-font);color:var(--ed-ink)}
 .vw-sv-bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px 0 16px;border-bottom:1px solid var(--ed-line)}
-.vw-sv-title{font-size:var(--ed-fs-title,17px);font-weight:600}
+.vw-sv-title{font-size:var(--ed-fs-title,17px);font-weight:800}
 .vw-sv-hint{flex:1;color:var(--ed-ink-3);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .vw-sv-done{height:34px;padding:0 14px;border-radius:10px;background:var(--ed-primary);color:#fff;font-weight:600}
 .vw-sv-grid{flex:1;min-height:0;display:grid;gap:2px;padding:2px;grid-template-columns:1fr;grid-auto-rows:1fr;touch-action:none}
@@ -193,7 +193,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 /* verify's sheet */
 .vw-vf-layer{position:fixed;inset:0;z-index:60;background:var(--ed-scrim,rgba(0,0,0,0.5));display:flex;align-items:flex-end;justify-content:center}
 .vw-vf-sheet{width:min(100%,720px);max-height:88vh;overflow:auto;background:var(--ed-surface-2,#17191b);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:var(--ed-ink);font:500 13px/1.35 var(--ed-font)}
-.vw-vf-sheet h2{margin:0 0 8px;font-size:17px;font-weight:600}
+.vw-vf-sheet h2{margin:0 0 8px;font-size:17px;font-weight:800}
 .vw-vf-verdict{margin:0 0 10px;padding:8px 10px;border-radius:9px;font-weight:600}
 .vw-vf-verdict.pass{background:rgba(63,174,90,0.16);color:#9fe0ae}
 .vw-vf-verdict.fail{background:rgba(232,32,42,0.16);color:var(--ed-red-ink,#ff5a5f)}
@@ -203,5 +203,5 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 .vw-vf-fig figcaption{font-size:11px;color:var(--ed-ink-3);padding-top:3px}
 .vw-vf-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--ed-line)}
 .vw-vf-row span{color:var(--ed-ink-2)}
-.vw-vf-row b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.vw-vf-row b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 .vw-vf-close{margin-top:12px;width:100%;height:44px;border-radius:12px;border:0;background:var(--ed-primary);color:#fff;font:600 15px var(--ed-font)}
