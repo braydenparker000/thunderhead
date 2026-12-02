@@ -1,59 +1,91 @@
-# The new photo engine: where it stands (2026-11-09)
+# The photo engine: where it stands (2026-12-02)
 
-> **Replaced on 2026-11-10.** The working note is now [engine/raw/STATUS.md](../../engine/raw/STATUS.md): what is
-> live, how each part works, the traps met, and what waits on the owner. It sits beside the engine so that a change
-> to the editor's test pages can update it without running every suite. What follows is the state on 2026-11-09,
-> kept for its account of the decode, the colour pipeline and the test page.
+A short, current account. The long working note, with how each classic stage works and the traps met, is
+[engine/raw/STATUS.md](../../engine/raw/STATUS.md). The design contract is
+[EDITOR-ARCHITECTURE.md](../design/EDITOR-ARCHITECTURE.md) (§1 the graph, §9 and §9.1 the rulings). How
+image quality is measured is [TRUTH.md](TRUTH.md). Before 2026-12-02 this page held the 2026-11-09 handoff; its
+account of the decode and colour stages is still true and lives on in STATUS.md.
 
-A handoff for whoever picks this up next. The research and the owner's decisions are in
-[ENGINE-RESEARCH.md](ENGINE-RESEARCH.md) (read its "Revised pipeline" section first), the design in
-[../design/EDITOR.md](../design/EDITOR.md). The owner shoots a Fujifilm X-E5 (40 MP X-Trans 5, lossless
-compressed RAF), edits on a Galaxy A15 now and an A35 next, and wants Lightroom quality or better.
+**Nothing below has been measured on a real phone GPU.** Every number comes from a software GPU (SwiftShader) in
+CI or in the agent's session. The phone's own check is `/lab/selftest/` (Settings › Diagnostics › Self-test). Until
+the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali behaviour as unknown.
 
-## Live
+## The render graph is the default
 
-- **`/lab/engine/`**: the engine test page. Open a RAF, load the owner's profile zip, pick a profile (Adobe
-  Color by default) and move every Light and Color control. It shows the timings, the shot's film simulation
-  and tones, and the colour check against the camera's own JPEG: brightness gap in EV, then ΔE2000. **Time the
-  stages** prints what each stage of a frame costs on the phone in hand; the switches turn single stages off
-  for comparing.
-- **`/lab/editor/`**: the designed editor (its look is the owner's and stays as built). Library → Import copies
-  RAFs onto the phone, a tile opens the photo, the dial drives Light and Color, and Looks lists the real
-  profiles with thumbnails. Edits save as you go.
+- Every picture is made by the render graph in `frontend/lab/engine/graph/` (owner, 2026-12-01). Nodes live in
+  `graph/nodes/` (raw, sensor, proxy, scene, detail, warp, masks, develop, finish, analysis, output). Develop
+  maths is written once in the shared shader and parameter code; `graph/params.js` `developParams(edit, ctx, req)`
+  makes the frame's settings from the edit document, and both pipelines call it.
+- **One rule holds by construction: the view equals the export.** The view and the export ask the same nodes for
+  the same rectangle. `graph/verify.js` has the invariants as runnable checks (tiles against one piece, view against
+  export, levels agree, a request made again is identical), and the editor can run the view/export check on the
+  open photo (Settings › Diagnostics).
+- **The classic pipeline stays for one release.** It is `render.pipeline` = `classic` (Settings › Rendering ›
+  Advanced) and an automatic per-photo fallback. If the graph fails for a photo (its open, a node's error, a lost
+  device, or no picture shown within 8 s for a photo opened before, 25 s for a first open), that photo goes to
+  classic, the reason is written to the flight recorder and shown in the stage badge. Three fallbacks in a row put the
+  rest of the session on classic (not saved). The classic code is removed in the change after the phone's
+  self-test has passed.
+- **What opens on classic always:** JPEG photos, stacks (the graph has no source for them yet), and quick opens (a
+  photo opened only to pass through, for example to copy settings). A photo with the graph chosen off in Settings
+  also draws classic.
+- Starfish (open-source neural X-Trans demosaic, v0.2.0) is unchanged. It is the graph's best tier for the sensor
+  stage, as it is classic's best view: used at 100 %, for the better copy and for export.
 
-## How it works
+## Gate numbers
 
-| Stage | Where | What |
+From `scripts/truth/gate.json`: ΔE2000 at 100 %, X-E5 sample 8509, three points, no edit, dpr 2, measured
+2026-12-02 against the last good release (20290b67).
+
+| | mean (p0, p1, p2) | max (p0, p1, p2) |
 |---|---|---|
-| Decode | `engine/raw/` (Rust, rawler 0.8) → `frontend/lab/engine/pkg*/` | RAF → sensor data → 3×3 X-Trans binned proxy (2575×1717 since 2026-11-30, its cells on the pattern's centre; 2576×1717 before), no demosaic. `pkg-threads/` is the rayon build, used when the page is cross-origin isolated (`isolate.js`; sw.js isolates `/lab/engine/` and `/lab/editor/`). On the owner's phone the decode is 1.4 s on 8 threads, of an 8.1 s open (engine/raw/ROADMAP.md; 2.5 s on 8 threads and 5.2 s on one on 2026-11-09). The builds are pinned and checked: `scripts/engine-raw-build.mjs`, `engine/raw/build.json` |
-| Metadata | `decode-worker.js` | Orientation and Fuji maker notes (film simulation, tones, colour, DR) from the camera JPEG's Exif. rawler reads no RAF orientation |
-| Colour | `dcp.js`, `gpu.js` | DNG-spec camera profile: Forward/ColorMatrix blended by CCT, HueSatMap, exposure, LookTable, tone curve (ACR3 fallback), Adobe RGB-table looks. Temp/Tint use the DNG SDK convention |
-| Highlights rebuilt | `wgsl.js` | A colour the sensor clipped is rebuilt from the channels that didn't clip (after darktable's "inpaint opposed"), before the camera profile |
-| Highlights, Shadows | `mask.js`, `wgsl.js` `shade()` | Stops added by how bright the pixel's **area** is, not the pixel: the tone mask is a guided filter on log2 luminance at one eighth size (the idea is darktable's tone equalizer). Made once a photo, before the table |
-| Contrast, Whites, Blacks | `wgsl.js` `tones()` | One curve over stops from middle grey. Contrast is its slope there; Whites and Blacks move the scene brightness that lands on white and on black. Hue-preserving. Our own tuning |
-| Saturation, Vibrance | `wgsl.js` `vivid()` | Colour strength about the colour's own lightness in Oklab. Vibrance moves muted colours most and spares skin's hues; a strengthened colour eases off towards the sRGB edge. Our own tuning |
-| GPU | `gpu.js` | WebGPU compute. Everything after Highlights and Shadows is baked into a 65³ rgba16f table (log2 shaper, tetrahedral lookup), with a 33³ draft table drawn while a finger moves a control and for thumbnails, each engine with its own; re-made when the profile, Contrast, Whites, Blacks, Saturation or Vibrance changes. On the A15 a whole frame is 21 ms, 32 ms with Highlights or Shadows on |
-| Profiles | `profiles.js` | The owner's private zip (Adobe Camera Matching DCPs + RGB-table looks, extracted from Camera Raw 18.4). Kept in IndexedDB on the phone. **Never commit them or serve them from the site: the repo is public** |
-| Editor | `frontend/lab/editor/app/{store,session}.js` | OPFS for RAFs and their JPEGs, IndexedDB for records and edits. `session.js` owns the open photo, the canvas, the values and the dial maps. Boards are dc.js templates, each node on the page matched to the template node it came from (so a part that comes or goes leaves the rest as it was: 2026-11-18); `data-keep` marks the photo's slot |
+| Floor: that release against itself, crops 2–3 px apart | 0.522, 0.532, 0.438 (0.532 worst) | 2.62, 2.36, 1.64 (2.62 worst) |
+| Graph, this tree | 0.424, 0.457, 0.410 | 3.71, 2.80, 2.35 |
+| Classic, this tree | 0.545, 0.521, 0.448 | 3.11, 3.38, 2.09 |
 
-Colour check, measured: ΔE 2.6–3.3 against the owner's camera JPEGs on the matching simulation, before
-their recipe settings (highlight/shadow tone, colour) are applied.
+The gate is the re-anchoring that is allowed against the release: a mean of 0.3 and a max of 2.0 above the floor
+(limits 0.832 and 4.62). The flip check, the graph against the classic pipeline of the same build, has the same
+allowance, and the two tests that assert it (`tests/lab-truth-zoom-browser.test.mjs`,
+`tests/lab-flip-browser.test.mjs`) read it from the file. No test asserts the gate against the release
+itself; it is a measured number. These are software-GPU numbers on one
+photo. The graph's means sit below the floor's. Its worst max (3.71 at p0) is above the floor's 2.62 and inside the
+limit of 4.62. None of this says how it looks or runs on a phone.
 
-## Next
+## Memory budget
 
-No longer kept here. What is live and what is left is in [engine/raw/STATUS.md](../../engine/raw/STATUS.md); the
-agreed road is [engine/raw/ROADMAP.md](../../engine/raw/ROADMAP.md).
+`gpu-memory.js` sets the phone's budget from its RAM: 480 MB on 4 GB, 720 MB on 8 GB, 240 MB below that. It is
+lowered and remembered after an out-of-memory. `graph/budget.js` divides it, and every byte the graph allocates is
+taken from a part first.
 
-## Working rules learnt here
+| Part | 4 GB row | 8 GB row |
+|---|---|---|
+| Resident (mosaic, scene at level 1, tables, maps, masks) | 177 MB | 177 MB |
+| Starfish working set, made by shrinking the pools only while it runs | 210 MB | 210 MB |
+| Sensor tile pools, N1 and N2 | 40 and 30 MB | 120 and 100 MB |
+| Picture tiles and scratch | 12 and 8 MB | 40 and 20 MB |
 
-- Lab-only branches (every change under `frontend/lab/<page>/` or `engine/`) run the fast lab checks
-  (`scripts/lab-scope.mjs`, about a minute). Merge PRs as merge commits: the deploy then skips re-testing.
-- Check the live site yourself (`/release.json`'s commit) before telling the owner something is live.
-- Test headless with `?readback` (SwiftShader can't present a WebGPU canvas). The public sample RAFs
-  (raw.pixls.us, CC0) are not in the repo; fetch them.
+Pools never fall below the least one job needs. If pinned tiles alone cannot make room for Starfish, the request
+drops to Full and the badge says why. After a lost device every cache is invalid at once and the visible requests are
+made again at preview first. Settings › Rendering has Graphics memory and Tile memory.
+
+## What is not done
+
+- **Hidden because the engine cannot draw them yet:** sharpening Masking (`detail.sharpen.masking`), the noise
+  Method and Starfish strength (`detail.noise.method`, `detail.noise.starfish`), the off states of the lens
+  profile and chromatic aberration (`optics.profile`, `optics.ca`), a layer's Noise (`adjust.noise`), the brush's
+  Auto.
+- **Not built:** a separate brightness control, HDR sliders, a black-and-white mix, HDR output, a swipe to the
+  next photo while editing.
+- **Not measured on a phone:** speed, memory, and whether the graph and classic agree on a Mali. The self-test page
+  exists to settle this.
+- Subject and Sky masks need the two networks fetched at build time (`scripts/seg-model.mjs`); without them those
+  two kinds say the networks are missing.
+- Starfish at 100 % is not tested in CI (minutes on a software GPU).
+
+## Working rules
+
+- Image-quality changes go through the truth harness ([TRUTH.md](TRUTH.md)). A change to the 100 % view is not
+  merged on software-GPU tests alone.
+- Headless browser tests that open the editor carry `readback` in the query: presenting a WebGPU canvas on the
+  software GPU destroys the device.
 - Every source file stays under 500 lines.
-- Headless timings say nothing about stage costs (SwiftShader, and the readback dominates): the phone is the
-  instrument. The first frame of a photo makes the table and is the pipelines' first run (about 200 ms on the
-  A15); it is not what an edit costs.
-- The colour table against the exact maths (the "exact" switch): mean ΔE2000 0.4 at rest, 0.8 at Saturation
-  +100.
