@@ -67,7 +67,8 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.ok(fit.look.profile && fit.look.lut?.id, 'a profile and a LUT on');
   assert.ok(fit.layer.vsL1.mean <= 2, `the fitted layer on screen is the L1 frame made smaller (${JSON.stringify(fit.layer)}; 2026-12-02: L2 and L3 read the scene at 2× and 4× its place)`);
   // the same photo and edit by the classic pipeline: its fitted canvas is the table's (the graph's preview), and the graph's Full the exact maths
-  await openAs(page, id, 'classic');
+  // (the window, real-crop.mjs, is not a RAF the classic decoder can read: there the classic frame is the kept copy's, its full size not made)
+  await openAs(page, id, 'classic', { whole: FULL });
   const cmp = await page.evaluate(async () => {
     const S = await import('/photos/app/session.js'), G = /** @type {any} */ (globalThis), c = await S.pixels();
     return { shotEv: S.current().shotEv, preview: G.apart(c, G.graphPreview), full: G.apart(c, G.graphFull), dE: G.dE(c, G.graphFull) };
@@ -122,8 +123,10 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   });
   report.compare = side; console.log(`# compare: ${JSON.stringify(report.compare)}`);
   assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
-  // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json)
+  // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json). The
+  // whole RAF only (TH_FULL): the window's file holds no sensor the classic decoder can read, so its 100 % is not there.
   await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle());
+  if (FULL) {
   await openAs(page, id, 'classic');
   const cl = await page.evaluate(async () => {
     const S = await import('/photos/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
@@ -133,6 +136,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   report.classic100 = cl; console.log(`# classic100: ${JSON.stringify(report.classic100)}`);
   assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
   assert.ok(cl.dE.mean <= GATE.floor.mean + GATE.flip.mean && cl.dE.most <= GATE.floor.max + GATE.flip.max, `100 % by the graph is the classic pipeline's within the measured bound above the floor (${JSON.stringify(cl.dE)} vs ${JSON.stringify({ floor: GATE.floor, flip: GATE.flip })})`);
+  } else console.log('# classic100: not run on the window (TH_FULL=1 runs it)');
   // 5. the safety net: a graph that fails to open → classic, the picture up, the badge's line, the recorder's note
   const fell = [];
   for (const how of ['open', 'stall', 'open']) {
@@ -141,13 +145,13 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
       const s = await import('/photos/app/settings.js'); await s.set('render.pipeline', 'graph');
       const S = await import('/photos/app/session.js'); await S.open(id, false, true);
     }, id);
-    const f = await until(() => page.evaluate(async () => {
+    const f = await until(() => page.evaluate(async (full) => {
       const S = await import('/photos/app/session.js'), s = await import('/photos/app/settings.js');
-      if (!(S.current() && S.ready && S.pipeline() === 'classic' && S.whole())) return null;
+      if (!(S.current() && S.ready && S.pipeline() === 'classic' && (!full || S.whole()))) return null;
       const note = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'pipeline').at(-1);
       /** @type {any} */ (globalThis).thFlip.stall = false;
       return { note, badge: document.querySelector('.vw-stage-why')?.textContent || '', picture: S.canvas.isConnected && !!S.canvas.closest('.vw') && S.canvas.width > 0 && S.canvas.getBoundingClientRect().width > 0, setting: s.setting('render.pipeline'), session: S.pipelineNote() };
-    }), { timeout: 900_000, message: `fell back (${how})` });
+    }, FULL), { timeout: 900_000, message: `fell back (${how})` });
     fell.push(f);
   }
   report.fell = fell; console.log(`# fell: ${JSON.stringify(report.fell)}`);
