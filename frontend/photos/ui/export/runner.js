@@ -8,6 +8,7 @@
 // leaving the screen does not stop it; the screen draws it on each `change`.
 import * as deps from './deps.js';
 import { allJobs, count } from './recipes.js';
+import * as left from '../../app/export-left.js';
 
 /** @typedef {import('./recipes.js').Job} Job */
 /** @typedef {import('./recipes.js').Recipe} Recipe */
@@ -16,7 +17,7 @@ import { allJobs, count } from './recipes.js';
 /** @typedef {{ kind: 'downloads' } | { kind: 'folder', handle: any, name: string }} Dest */
 /** @typedef {{ photos: string[], recipes: string[], best: boolean, tta: 1 | 4, done: string[], at: number, total: number }} Kept */
 
-const KEY = 'th.editor.export.run';
+const KEY = left.KEY;
 export const events = new EventTarget();
 /** @type {{ status: 'idle' | 'running' | 'paused' | 'done' | 'cancelled', rows: Row[], photos: string[], recipes: string[], best: boolean, tta: 1 | 4, dest: Dest, part: number, eta: number | null, began: number, ms: number, note: string, resumed: number }} */
 export const run = { status: 'idle', rows: [], photos: [], recipes: [], best: true, tta: 1, dest: { kind: 'downloads' }, part: 0, eta: null, began: 0, ms: 0, note: '', resumed: 0 };
@@ -24,11 +25,8 @@ let stop = /** @type {AbortController | null} */ (null), pausing = false, lock =
 const tell = () => events.dispatchEvent(new Event('change'));
 
 /** What an export that stopped left (the page closed, the tab taken back), if its photos are still here. @returns {Kept | null} */
-export function leftOff() {
-  if (run.status === 'running' || run.status === 'paused') return null;
-  try { const k = JSON.parse(localStorage.getItem(KEY) || 'null'); return k && Array.isArray(k.photos) && k.photos.length ? k : null; } catch { return null; }
-}
-export const forget = () => { try { localStorage.removeItem(KEY); } catch { /* private window */ } };
+export function leftOff() { return run.status === 'running' || run.status === 'paused' ? null : left.leftOff(); }
+export const forget = left.forget;
 const keepPlan = () => { try { localStorage.setItem(KEY, JSON.stringify({ photos: run.photos, recipes: run.recipes, best: run.best, tta: run.tta, done: run.rows.filter((r) => r.state === 'done').map((r) => r.job.key), at: Date.now(), total: run.rows.length })); } catch { /* full or private */ } };
 
 /** The files done and of how many, the fraction of the whole export, and the ms left. */

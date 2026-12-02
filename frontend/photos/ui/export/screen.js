@@ -119,13 +119,14 @@ function summaryCard(sum, ms, best, sensor) {
 const num = (/** @type {number} */ n, /** @type {string} */ w, big = false) => h('span', { class: `xp-num${big ? ' big' : ''}` }, h('b', {}, String(n)), h('span', {}, w));
 const stat = (/** @type {string} */ k, /** @type {string} */ v, dim = false) => h('div', { class: 'xp-stat' }, h('span', { class: 'xp-cap' }, k), h('b', { class: dim ? 'dim' : null }, v));
 
-/** @param {import('./runner.js').Kept} k */
-function resumeCard(k) {
-  const resume = async () => {
-    const l = recipes().filter((r) => k.recipes.includes(r.id)), photos = await deps.photoInfos(k.photos);
-    if (!l.length || !photos.length) { runner.forget(); draw(); return; }
-    void runner.start({ photos, recipes: l, dest: S.dest, best: k.best, tta: k.tta, guess: null, skip: k.done });
-  };
+/** Carries on from the plan an export left. */
+async function resumeKept(/** @type {import('./runner.js').Kept} */ k) {
+  const l = recipes().filter((r) => k.recipes.includes(r.id)), photos = await deps.photoInfos(k.photos);
+  if (!l.length || !photos.length) { runner.forget(); draw(); return; }
+  void runner.start({ photos, recipes: l, dest: S.dest, best: k.best, tta: k.tta, guess: null, skip: k.done });
+}
+function resumeCard(/** @type {import('./runner.js').Kept} */ k) {
+  const resume = () => resumeKept(k);
   return h('div', { class: 'xp-resume', role: 'status' }, icon('arrow-clockwise', 22),
     h('div', { class: 'xp-resume-t' }, h('b', {}, 'An export stopped part-way'), h('span', {}, `${k.done.length} of ${count(k.total, 'file')} made · ${count(k.photos.length, 'photo')}. What the engine made is kept.`)),
     h('div', { class: 'xp-resume-k' }, h('button', { type: 'button', class: 'xp-btn primary', onclick: resume }, 'Resume'), h('button', { type: 'button', class: 'xp-btn', onclick: () => { runner.forget(); draw(); } }, 'Discard')));
@@ -153,6 +154,8 @@ async function load(r) {
   const d = deps.detail(), best = d !== 'full' && S.star.can, wide = recipes().some((x) => x.on && x.space === 'display-p3');
   S.made = S.photos.length === 1 ? await deps.madeAlready({ wide, ultra: best && d === 'ultra' }) : 0;
   draw();
+  const k = r.resume ? runner.leftOff() : null;   // the Library's "Carry on" (library/screen.js `leftBanner`): it goes on at once
+  if (k && runner.run.status === 'idle') await resumeKept(k);
 }
 
 /** Registers the screen under `export` (§3.1). */
