@@ -47,7 +47,7 @@ function may(e, view) {
   if (e.clientX < EDGE || e.clientX > innerWidth - EDGE) return false;
   if (view().z > 1.02 || deps.fingers() > 1) return false;
   const t = /** @type {Element | null} */ (e.target instanceof Element ? e.target : null);
-  if (t?.closest('.vw-chrome, .vw-overlay, .vw-divider, button, input')) return false;
+  if (t?.closest('.vw-chrome, .vw-overlay, .vw-divider, .ly-touch, button, input')) return false;
   const r = deps.route();
   if (r?.screen === 'editor' && ((r.mode || 'edit') !== 'edit' || OWN.has(r.tool))) return false;
   if (deps.S?.armed?.() || document.querySelector('.t2-pick-layer')) return false;   // the eyedroppers (a control in the sheet never starts here)
