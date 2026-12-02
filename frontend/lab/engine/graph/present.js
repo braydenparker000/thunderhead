@@ -32,7 +32,7 @@ export function createViewport(photo, canvas, opts = {}) {
   let want = /** @type {{ edit: any, view: View, cap: Tier } | null} */ (null), sig = '';
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null);
-  let retries = 0;   // asked again after a shortage, since the owner last asked for something
+  let retries = 0, configured = /** @type {any} */ (null);   // asked again after a shortage, since the owner last asked for something
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
 
@@ -102,7 +102,7 @@ export function createViewport(photo, canvas, opts = {}) {
     }
     const ctx = canvas.getContext('webgpu'), device = eng.backend.device;
     if (canvas.width !== l.rect.w || canvas.height !== l.rect.h) { canvas.width = l.rect.w; canvas.height = l.rect.h; }
-    ctx.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    if (configured !== device) { ctx.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT }); configured = device; }
     await eng.sched.submit(ticket, (/** @type {GPUCommandEncoder} */ enc) => {
       enc.copyBufferToTexture({ buffer: /** @type {GPUBuffer} */ (l.back.store.buffer), offset: l.back.offset, bytesPerRow: l.back.stride * 4, rowsPerImage: l.rect.h }, { texture: ctx.getCurrentTexture() }, [l.rect.w, l.rect.h]);
     });

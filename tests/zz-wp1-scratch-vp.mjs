@@ -8,7 +8,7 @@ page.on('pageerror', (e) => console.log('page error:', e.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/lab/engine/graph/keys.js`);
 console.log(await page.evaluate(async () => {
   const g = await import('/lab/engine/graph/index.js'), n = await import('/lab/engine/graph/nodes/_test-nodes.js');
-  n.registerTestNodes(); (await import("/lab/engine/graph/device.js")).onLost((g, why) => console.log("LOST", JSON.stringify(why), new Error().stack));
+  n.registerTestNodes(); (await import("/lab/engine/graph/device.js")).onLost((g, why) => console.log("LOST", JSON.stringify(why)));
   const canvas = document.createElement('canvas'); document.body.append(canvas);
   const photo = await g.openPhoto({ id: 'vp', kind: 'raf', w: 700, h: 500, phase: [0, 0] }, { sink: 't.output' });
   const seen = [], vp = photo.viewport(canvas, { onStage: (s) => seen.push(JSON.stringify(s)) });
