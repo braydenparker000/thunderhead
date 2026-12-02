@@ -51,7 +51,8 @@ function facts(b) {
   return { format: 'unknown' };
 }
 
-test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % view), PNG and 16-bit P3 TIFF come out', opts, async () => {
+/** The editor at a phone's size with the made-up RAF in the Library, opened on the render graph as the Library opens it. */
+async function rafOnGraph() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [], downloads = [];
   page.on('pageerror', (e) => errors.push(String(e.stack).split('\n').slice(0, 4).join(' | ')));
@@ -74,7 +75,11 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
     return id;
   }, [raf.toString('base64'), N]);
   await until(() => page.evaluate(async (id) => { const S = await import('/photos/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === 'graph' && !!S.photo(); }, id), { timeout: 300_000, message: 'the RAF opens on the graph' });
+  return { context, page, errors, downloads, id };
+}
 
+test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % view), PNG and 16-bit P3 TIFF come out', opts, async () => {
+  const { context, page, errors, downloads } = await rafOnGraph();
   // the Export screen, the three recipes on, by the classic method (Starfish needs the network: none here)
   await page.evaluate(async (R) => {
     const settings = await import('/photos/app/settings.js'); await settings.set('export.recipes', R); await settings.set('export.extra', {}); await settings.set('export.method', 'classic');
