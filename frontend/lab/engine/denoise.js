@@ -188,7 +188,7 @@ export async function denoiser(device, raw) {
       const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(80);
       const wv = wave && luma > 0 ? wave : null, k = wv ? luma * (1.5 - Math.max(0, Math.min(1, wv.detail))) : luma;
       const share = coarse === true ? 1 : Number(coarse) || 0;
-      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, k, colour, sx, sy, ...(wv ? waveRow(luma, wv.contrast) : [0, 0, 0, 0])], 4);
+      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, k, colour, sx, sy, ...(wv ? waveRow(luma, wv.contrast, /** @type {any} */ (wv).bands) : [0, 0, 0, 0])], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));

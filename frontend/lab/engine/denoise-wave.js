@@ -20,8 +20,8 @@ export const EDGE = 2.2;
 
 /** The uniform's `w` row for the levels: their three thresholds and the edge weight's scale. Luminance `luma` as the
  * engine passes it (0..2.5), `contrast` 0..1 (Lightroom's Luminance Contrast: more keeps more of the coarse levels).
- * @param {number} luma @param {number} contrast */
-export const waveRow = (luma, contrast) => { const k = luma * (1 - 0.85 * Math.max(0, Math.min(1, contrast))); return [k * BANDS[0], k * BANDS[1], k * BANDS[2], EDGE]; };
+ * @param {number} luma @param {number} contrast @param {number[]} [bands] the levels' noise and the edge scale (tuning) */
+export const waveRow = (luma, contrast, bands = [...BANDS, EDGE]) => { const k = luma * (1 - 0.85 * Math.max(0, Math.min(1, contrast))); return [k * bands[0], k * bands[1], k * bands[2], bands[3] ?? EDGE]; };
 
 const level = (/** @type {number} */ hole, /** @type {number} */ spread) => /* wgsl */ `
   var s = 0.0; var ws = 0.0; let me = wIn[idx];
