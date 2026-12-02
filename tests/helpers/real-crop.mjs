@@ -209,6 +209,8 @@ export async function importCrop(page, fx, file) {
     const [j, b, h] = await Promise.all([fetch(`/__crop/${key}.json`).then((r) => r.json()), fetch(`/__crop/${key}.bin`).then((r) => r.arrayBuffer()), fetch('/__crop/head.raf').then((r) => r.arrayBuffer())]);
     const mosaic = new Uint16Array(b, 0, j.mosaicLength), proxy = new Uint16Array(b, j.mosaicLength * 2, j.proxyLength);
     await store.add([new File([h], 'DSCF0042.RAF', { lastModified: 1_700_000_000_000 })], () => {});
+    const looks = await import('/photos/app/looks.js'), G = /** @type {any} */ (globalThis);
+    await looks.ready; if (G.CUBE && !looks.list('cube').length) await looks.addCube(new File([G.CUBE], 'Warm.cube'));   // (the flip's made-up .cube, as importRaf lays it, where the page has one)
     const id = store.photos()[0].id, { copyKept: _k, ...meta } = j.meta;
     await K.saveCopy(id, proxy, JSON.stringify({ meta, width: j.proxyWidth, height: j.proxyHeight, preview: { dr: j.meta.dr, dr0: j.meta.dr, settings: '' } }));
     sp.remember(id, { decoded: { meta: j.meta, width: j.proxyWidth, height: j.proxyHeight, proxy, mosaic } });
