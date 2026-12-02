@@ -31,6 +31,21 @@ export function run(n, xs, ss) {
         }
       }
     }
+  } else if (n.op === 'deconv') {
+    // each input pixel spreads its weights over a kh × kw block at stride (sh, sw), no padding
+    const { I, kh, kw, sh, sw } = n, w = n.w, b = n.b;
+    for (let oc = 0; oc < C; oc++) { if (b) out.fill(b[oc], oc * H * W, (oc + 1) * H * W);
+      for (let ic = 0; ic < I; ic++) for (let ky = 0; ky < kh; ky++) for (let kx = 0; kx < kw; kx++) { const wv = w[((oc * I + ic) * kh + ky) * kw + kx];
+        for (let iy = 0; iy < xh; iy++) { const oy = iy * sh + ky; if (oy >= H) continue; for (let ix = 0; ix < xw; ix++) { const ox = ix * sw + kx; if (ox < W) out[(oc * H + oy) * W + ox] += wv * x[(ic * xh + iy) * xw + ix]; } } } }
+  } else if (n.op === 'psoftmax' || n.op === 'psum') {
+    const { bh, bw } = n, nY = xh / bh, nX = xw / bw;
+    for (let c = 0; c < xc; c++) for (let py = 0; py < bh; py++) for (let px = 0; px < bw; px++) {
+      const at = (/** @type {number} */ k) => (c * xh + Math.floor(k / nX) * bh + py) * xw + (k % nX) * bw + px;
+      if (n.op === 'psum') { let s = 0; for (let k = 0; k < nY * nX; k++) s += x[at(k)]; out[(c * bh + py) * bw + px] = s; continue; }
+      let m = -Infinity; for (let k = 0; k < nY * nX; k++) m = Math.max(m, x[at(k)]);
+      let s = 0; for (let k = 0; k < nY * nX; k++) s += Math.exp(x[at(k)] - m);
+      for (let k = 0; k < nY * nX; k++) out[at(k)] = Math.exp(x[at(k)] - m) / s;
+    }
   } else if (n.op === 'maxpool' || n.op === 'avgpool') {
     const { kh, kw, sh, sw, pt, pl } = n, max = n.op === 'maxpool';
     for (let c = 0; c < C; c++) for (let oy = 0; oy < H; oy++) for (let ox = 0; ox < W; ox++) {
@@ -39,6 +54,8 @@ export function run(n, xs, ss) {
         for (let kx = 0; kx < kw; kx++) { const ix = ox * sw - pl + kx; if (ix < 0 || ix >= xw) continue; const v = x[(c * xh + iy) * xw + ix]; acc = max ? Math.max(acc, v) : acc + v; cnt++; } }
       out[(c * H + oy) * W + ox] = max ? acc : acc / Math.max(1, cnt);
     }
+  } else if (n.op === 'resize' && n.nearest) {
+    for (let c = 0; c < C; c++) for (let oy = 0; oy < H; oy++) { const iy = nearest(oy, xh, H, n.mode); for (let ox = 0; ox < W; ox++) out[(c * H + oy) * W + ox] = x[(c * xh + iy) * xw + nearest(ox, xw, W, n.mode)]; }
   } else if (n.op === 'resize') {
     const ys = Array.from({ length: H }, (_, o) => source(o, xh, H, n.mode)), xs2 = Array.from({ length: W }, (_, o) => source(o, xw, W, n.mode));
     for (let c = 0; c < C; c++) for (let oy = 0; oy < H; oy++) {
@@ -50,8 +67,8 @@ export function run(n, xs, ss) {
     for (const t of xs) { out.set(t, at); at += t.length; }
   } else if (n.op === 'slice') out.set(x.subarray(n.c0 * xh * xw, (n.c0 + C) * xh * xw));
   else if (n.op === 'add' || n.op === 'sub' || n.op === 'mul') {
-    const y = xs[1], k = n.op;
-    for (let i = 0; i < out.length; i++) out[i] = k === 'add' ? x[i] + y[i] : k === 'sub' ? x[i] - y[i] : x[i] * y[i];
+    const y = xs[1], k = n.op, hw = H * W, at = second(n, ss[1], H, W);
+    for (let i = 0; i < out.length; i++) { const v = y[at(i, hw)]; out[i] = k === 'add' ? x[i] + v : k === 'sub' ? x[i] - v : x[i] * v; }
   } else if (n.op === 'sigmoid') for (let i = 0; i < out.length; i++) out[i] = 1 / (1 + Math.exp(-x[i]));
   else if (n.op === 'add0') out.set(x);
   else throw new Error(`no CPU kernel for ${n.op}`);
@@ -60,6 +77,17 @@ export function run(n, xs, ss) {
   return out;
 }
 
+/** Where an element-wise node reads its second tensor for output element i (ir.js `bc`). @param {Node} n @param {number[]} s its shape @param {number} H @param {number} W */
+export function second(n, s, H, W) {
+  if (n.bc === 'chan') return (/** @type {number} */ i, /** @type {number} */ hw) => i % hw;
+  if (n.bc === 'tile') { const [, bh, bw] = s; return (/** @type {number} */ i, /** @type {number} */ hw) => { const c = Math.floor(i / hw), r = i % hw; return (c * bh + (Math.floor(r / W) % bh)) * bw + ((r % W) % bw); }; }
+  return (/** @type {number} */ i) => i;
+}
+/** The nearest pixel's place along one axis (TensorFlow's RESIZE_NEAREST_NEIGHBOR). @param {number} o @param {number} n in @param {number} m out @param {string} mode */
+export function nearest(o, n, m, mode) {
+  const s = mode === 'align' ? Math.round(m > 1 ? (o * (n - 1)) / (m - 1) : 0) : Math.floor(mode === 'half' ? ((o + 0.5) * n) / m : (o * n) / m);
+  return Math.max(0, Math.min(n - 1, s));
+}
 /** The whole graph on the CPU. `tick` is awaited between nodes (a cancel is heard there). @param {import('./ir.js').Graph} g
  * @param {Float32Array} input @param {() => Promise<void> | void} [tick] */
 export async function runCpu(g, input, tick) {

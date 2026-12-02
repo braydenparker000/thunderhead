@@ -6,15 +6,20 @@
 //             copy kept on the phone (copy-kept.js) given at open, so a reopened photo draws at once (then it is `hq` at every
 //             tier). Once made, the source's `onCopy` is told (the editor keeps it). How far it is (tiles done of all, one turn
 //             a tile) is said on the photo's meta, `hqProgress` 0..1, to `meta.hqHeard` (the badge's "Making the better copy").
+//   L1 `starfish`  with Settings › Rendering's Starfish "always" (graph/reach.js), the best tier's copy: made as `hq` is,
+//             the network (neural.js) in place of the classic demosaic, told the photo's noise and its Starfish dial; never
+//             kept on the phone (the kept copy is `hq`'s), remade when the dial moves.
 //   L2–L4     each from the level below by two in linear light (Lanczos-2, held between the least and the most of the two
 //             by two it stands for, so no edge rings; the clip flags any of the four's).
 // A sensor that is not X-Trans has only `bin`. Position independence is by construction: each level is made whole.
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { demosaicer } from '../../demosaic.js';
+import { demosaicer as network } from '../../neural.js';
+import { reach } from '../reach.js';
 import { remake, SIDE, TILE } from '../../proxy-hq.js';
 import { share, went } from '../../gentle.js';
-import { decoded, mosaicOf, sideOf } from './sensor-photo.js';
+import { asked, decoded, fringe, mosaicOf, sceneProducer, sensorArgs, sideOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 /** The kept copy's way (copy-kept.js `V`): a copy kept another way is never taken. */
@@ -49,12 +54,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 export function proxyProducer(tier, ctx) {
   if (ctx.level !== 1) return '';
   const meta = ctx.photo.meta;
+  if (reach.starfish === 'always' && tier === 'best' && sceneProducer(tier, ctx) === 'starfish') return 'starfish';
   if (meta.copyKept || sideOf(ctx.photo.id).source.kept?.l1) return 'hq';
   return meta.xtrans && (tier === 'full' || tier === 'best') ? 'hq' : 'bin';
 }
 
 /** Whether L1 is made here from the mosaic (not uploaded). @param {Ctx} ctx */
-const madeHere = (ctx) => proxyProducer(ctx.tier, ctx) === 'hq' && !sideOf(ctx.photo.id).source.kept?.l1;
+const madeHere = (ctx) => { const by = proxyProducer(ctx.tier, ctx); return by === 'starfish' || (by === 'hq' && !sideOf(ctx.photo.id).source.kept?.l1); };
 
 /** A copy in the page's memory onto the GPU. @param {Job} job @param {Uint16Array} copy */
 async function upload(job, copy) {
@@ -74,15 +80,24 @@ async function level1(job) {
   let done = -1;
   const say = (/** @type {number} */ f) => { meta.hqProgress = f; for (const h of /** @type {Set<() => void> | undefined} */ (meta.hqHeard) || []) { try { h(); } catch (e) { console.error(e); } } };
   say(0);
-  const maker = await demosaicer(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma, fringe: null }, SIDE, SIDE);
+  const net = job.producer === 'starfish', maker = net ? await starfishMaker(job) : await demosaicer(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma, fringe: null }, SIDE, SIDE);
   try {
     const copy = await remake(device, /** @type {GPUBuffer} */ (job.out.store.buffer), job.frame.w, job.frame.h, maker, meta.width, meta.height, () => job.alive(),
       { mos, phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb }, tile,
-      { turn: () => { if (++done > 0) say(Math.min(0.99, done / tiles)); return job.submit(() => {}); }, budget: Infinity, read: !!side.source.onCopy });
+      { turn: () => { if (++done > 0) say(Math.min(0.99, done / tiles)); return job.submit(() => {}); }, budget: Infinity, read: !net && !!side.source.onCopy });
     if (!copy) await job.submit(() => {});   // (stopped: the turn says why)
     went('copy');
-    if (copy?.length) side.source.onCopy?.(copy);
+    if (copy?.length && !net) side.source.onCopy?.(copy);
   } finally { maker.destroy(); say(1); }
+}
+
+/** The network as the copy's maker (proxy-hq.js `remake` asks `run(enc, x, y, w, h)` of a rectangle): the photo's noise
+ * and the edit's Starfish dial, as the scene at L0 is told them (scene.js). @param {Job} job */
+async function starfishMaker(job) {
+  const meta = job.meta, [smooth, keep, quiet] = asked(sensorArgs(job.edit).dial, meta);
+  const n = await network(/** @type {GPUDevice} */ (job.device), mosaicOf(job), { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, iso: meta.iso || 100, noise: sideOf(job.ctx.photo.id).told, fringe: fringe(meta) }, SIDE, SIDE);
+  return { out: n.out, destroy: () => n.destroy(),
+    run: (/** @type {GPUCommandEncoder} */ enc, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => n.run(enc, x, y, w, h, null, smooth, keep, quiet, 1) };
 }
 
 /** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */
@@ -104,6 +119,7 @@ export const PROXY = registerNode({
   inputs: (ctx) => (ctx.level > 1 ? [{ id: 'proxy', level: ctx.level - 1 }] : madeHere(ctx) ? [{ id: 'raw', level: 0 }] : []),
   need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
   producer: proxyProducer, note: 'Building a sharper copy',
-  keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null }),
+  keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null,
+    ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta) } : {}) }),
   run: (job) => (job.level <= 1 ? level1(job) : coarser(job)),
 });

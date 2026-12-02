@@ -5,9 +5,15 @@
 // int8 tensor's range). `plan` says when each tensor is last read, so a runner lets it go (U²-Netp's tensors are
 // 26 MB at full size: kept all at once they would be half a gigabyte).
 
-/** @typedef {'conv' | 'maxpool' | 'avgpool' | 'resize' | 'concat' | 'slice' | 'add' | 'sub' | 'mul' | 'add0' | 'sigmoid'} Op
+/** @typedef {'conv' | 'deconv' | 'maxpool' | 'avgpool' | 'resize' | 'concat' | 'slice' | 'add' | 'sub' | 'mul' | 'add0' | 'sigmoid' | 'psoftmax' | 'psum'} Op
  * `add0`: the input, clamped (a ReLU on its own). `resize`: bilinear, `mode` 'half' (half-pixel centres, PyTorch's and
- * TensorFlow's half_pixel_centers), 'align' (corners) or 'asym' (TensorFlow's legacy: src = dst · in / out).
+ * TensorFlow's half_pixel_centers), 'align' (corners) or 'asym' (TensorFlow's legacy: src = dst · in / out); `nearest`
+ * true: the nearest pixel instead (TensorFlow's RESIZE_NEAREST_NEIGHBOR, by the same mode). `deconv`: a transposed
+ * convolution without padding (weights [O, I, kh, kw]). `add`/`sub`/`mul`: the second tensor the same shape, or
+ * broadcast (`bc`): 'chan' (one channel, laid over every channel) or 'tile' ([C, bh, bw], tiled over the picture).
+ * The patch attention of MobileViT-style networks (tflite.js): a picture cut in bh × bw patches is seen as P = bh·bw
+ * pixel places by N patches; `psoftmax` is the softmax over the N patches for each place (each channel alone, beta 1),
+ * `psum` the sum over them ([C, bh, bw]).
  * @typedef {{ op: Op, inputs: string[], output: string, shape: number[], lo: number, hi: number, [k: string]: any }} Node */
 
 /** @param {Op} op @param {string[]} inputs @param {string} output @param {number[]} shape @param {Record<string, any>} [more] @returns {Node} */
