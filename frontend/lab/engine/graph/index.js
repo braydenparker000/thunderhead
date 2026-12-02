@@ -15,6 +15,7 @@ import { allNodes } from './node.js';
 import { processOf } from './process.js';
 import { levelSize } from './grid.js';
 import { createViewport } from './present.js';
+import { colourFor } from './colour.js';
 import { jobOf, blame } from '../gentle.js';
 import { allMaking } from '../work.js';
 import { outOfMemory } from '../gpu-memory.js';
@@ -79,7 +80,8 @@ export function engineFor() {
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
- * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> } }} source
+ * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick }} source
+ *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix
  * @param {{ engine?: Engine, sink?: string, manifest?: Record<number, Record<string, string>> }} [o] `engine`: a test's (default the page's GPU engine); `sink`: the node pictures end in */
 export async function openPhoto(source, o = {}) {
   let eng = o.engine || await engineFor();
@@ -87,6 +89,11 @@ export async function openPhoto(source, o = {}) {
   const opened = (opener && !source.kept?.meta ? await opener.open?.(source, { id: source.id }) : null) || {};
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });
   if (!(meta.width > 0 && meta.height > 0)) throw new Error('openPhoto: the source said no size (meta.width, meta.height)');
+  // the photo's colour for an edit (develop nodes): graph/colour.js's, unless the source gave its own
+  if (typeof meta.colour !== 'function') {
+    const copy = meta.copy?.proxy ? meta.copy : source.kept?.l1 ? { proxy: source.kept.l1, width: meta.copyWidth, height: meta.copyHeight } : null;
+    meta.colour = colourFor({ proxy: copy?.proxy || null, width: copy?.width || 0, height: copy?.height || 0, meta }, source.pick);
+  }
   const sink = o.sink || 'output', lostHeard = /** @type {Set<() => void>} */ (new Set());
   /** The picture's L0 size under an edit's geometry (a geometry node's `size` service; the sensor's without one). @param {any} edit @param {number} [level] @returns {[number, number]} */
   const size = (edit, level = 0) => { const s = service('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
