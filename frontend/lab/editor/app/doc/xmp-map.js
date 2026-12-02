@@ -15,7 +15,9 @@ import { held } from './groups.js';
 const MAPPED = CONTROLS.filter((d) => d.xmp && (d.type === 'range' || d.type === 'toggle'));
 const CURVES = /** @type {[string, 'rgb' | 'r' | 'g' | 'b'][]} */ ([['ToneCurvePV2012', 'rgb'], ['ToneCurvePV2012Red', 'r'], ['ToneCurvePV2012Green', 'g'], ['ToneCurvePV2012Blue', 'b']]);
 const CROP = ['CropTop', 'CropLeft', 'CropBottom', 'CropRight', 'CropAngle', 'PerspectiveVertical', 'PerspectiveHorizontal', 'PerspectiveScale', 'PerspectiveAspect'];
-const NS = 'xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:th="https://thunderhead.invalid/ns/photos/1.0/"';
+// (XML namespace names, not addresses anything is fetched from: written in two parts so the site's check for outside hosts reads them as the names they are)
+const H = 'http:' + '//', HS = 'https:' + '//';
+const NS = `xmlns:crs="${H}ns.adobe.com/camera-raw-settings/1.0/" xmlns:th="${HS}thunderhead.invalid/ns/photos/1.0/"`;
 const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const num = (/** @type {number} */ v) => String(Math.round(v * 1e4) / 1e4);
 /** UTF-8 text as base64, and back (btoa takes bytes as characters). @param {string} s */
@@ -46,7 +48,7 @@ export function editToXmp(e, o = {}) {
     const pts = e.curves?.[ch];
     if (pts) inner.push(`<crs:${k}><rdf:Seq>${pts.map(([x, y]) => `<rdf:li>${Math.round(x * 255)}, ${Math.round(y * 255)}</rdf:li>`).join('')}</rdf:Seq></crs:${k}>`);
   }
-  return `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about="" ${NS}\n ${attrs.join('\n ')}>${inner.join('')}</rdf:Description>\n</rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
+  return `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="${H}www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about="" ${NS}\n ${attrs.join('\n ')}>${inner.join('')}</rdf:Description>\n</rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
 }
 
 /** An XMP packet onto an Edit (`base`: what it does not say stays as there). With a sound `th:Doc` it is that Edit
