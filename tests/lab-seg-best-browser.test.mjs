@@ -27,13 +27,12 @@ const pic = (() => { const W = 320, H = 240, data = new Uint8ClampedArray(W * H 
 test('SAM 2.1: one encoding, a tap selects the disc under it, and a minus tap on the other leaves it out', opts, async () => {
   const r = await ed.page.evaluate(async ([SEG, pic]) => {
     const seg = await import(SEG), p = { width: pic.W, height: pic.H, data: new Uint8ClampedArray(pic.data) };
-    seg.configure({ fetch: true });
+    const d0 = performance.now(); await seg.downloadNet(seg.BEST.find((n) => n.id === 'sam2.1-small')); const dl = performance.now() - d0;
     const t0 = performance.now(), emb = await seg.encode(p), enc = performance.now() - t0;
     const one = await seg.select(p, emb, [{ u: 100 / 320, v: 0.5, add: true }]);
     const two = await seg.select(p, emb, [{ u: 100 / 320, v: 0.5, add: true }, { u: 230 / 320, v: 0.5, add: false }]);
     const at = (m, x, y) => m.raster.data[Math.round((y / 240) * m.raster.height) * m.raster.width + Math.round((x / 320) * m.raster.width)];
-    seg.configure({ fetch: false });
-    return { enc, way: one.way, sizes: [emb.e0.length, emb.e1.length, emb.e2.length], one: [at(one, 100, 120), at(one, 230, 120), at(one, 300, 20)], two: [at(two, 100, 120), at(two, 230, 120)], ms: [one.ms, two.ms], label: one.label };
+    return { dl, enc, way: one.way, sizes: [emb.e0.length, emb.e1.length, emb.e2.length], one: [at(one, 100, 120), at(one, 230, 120), at(one, 300, 20)], two: [at(two, 100, 120), at(two, 230, 120)], ms: [one.ms, two.ms], label: one.label };
   }, [SEG, pic]);
   console.log('SAM: encode', Math.round(r.enc), 'ms; decode', r.ms, r.way);
   assert.deepEqual(r.sizes, [32 * 256 * 256, 64 * 128 * 128, 256 * 64 * 64]);
@@ -46,9 +45,8 @@ test('LaMa fills a hole in a striped wall with stripes', opts, async () => {
   const r = await ed.page.evaluate(async (SEG) => {
     const seg = await import(SEG), W = 256, H = 256, data = new Uint8ClampedArray(W * H * 4), hole = new Float32Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Math.floor(x / 16) % 2 ? 200 : 60; data.set([v, v, v, 255], (y * W + x) * 4); if (Math.hypot(x - 128, y - 128) < 40) { hole[y * W + x] = 1; data.set([255, 0, 255, 255], (y * W + x) * 4); } }
-    seg.configure({ fetch: true });
+    await seg.downloadNet(seg.BEST.find((n) => n.id === 'lama'));
     const f = await seg.fill({ width: W, height: H, data }, hole);
-    seg.configure({ fetch: false });
     // inside the hole: the stripes come back (light where the stripe is light), and no magenta
     let agree = 0, n = 0, magenta = 0;
     for (let y = 100; y < 156; y += 2) for (let x = 100; x < 156; x += 2) { const i = y * W + x; if (!hole[i]) continue; const g = f.rgb[W * H + i], want = Math.floor(x / 16) % 2 ? 200 : 60; if (Math.abs(g - want) < 50) agree++; if (f.rgb[i] - g > 80) magenta++; n++; }
