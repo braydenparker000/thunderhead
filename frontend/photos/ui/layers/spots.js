@@ -11,6 +11,7 @@ import * as deps from './deps.js';
 import { tell, listen } from './store.js';
 import { view } from './view.js';
 import { overlay, handle, line } from './overlay.js';
+import { heal } from './engine.js';
 
 /** @typedef {import('./engine.js').Spot} Spot */
 export const MOST = 32;
@@ -40,7 +41,7 @@ export function add(u, v, px, path = /** @type {number[] | null} */ (null)) {
 /** A spot's radius in mask units for `px` screen pixels across at shown (u, v). @param {number} u @param {number} v @param {number} px */
 function radius(u, v, px) { const t = deps.viewer.transform(), [x, y] = deps.engine.toMask(u, v), e = deps.engine.toMask(u + px / 2 / t.width, v); return Math.hypot(e[0] - x, e[1] - y); }
 /** How many of the passes' places the spots take (a stroke takes one a disc: engine/heal.js `placesOf`). */
-export const places = () => deps.engine.places(list());
+export const places = () => heal.placesOf(list());
 /** The SVG filter Visualise spots lays on the photo: luminance less its blur (a high-pass about mid-grey, four times
  * over), then white wherever that strays from grey by more than `level` (0..100: 0 shows the faintest detail). */
 export function dustFilter(level = 30) {

@@ -175,3 +175,8 @@
 .ly-tick{font-size:9px;color:var(--ed-ink-3);font-variant-numeric:tabular-nums;line-height:1;padding-top:28px;text-indent:-8px;white-space:nowrap}
 .ly-ruler-mark{position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ed-red);box-shadow:var(--ed-red-glow)}
 .ly-ruler.fine .ly-ruler-mark{width:3px}
+.ly-stroke,.ly-stroke-live{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ly-stroke.spot{stroke:rgba(255,255,255,.22)}
+.ly-stroke.source{stroke:rgba(255,255,255,.1)}
+.ly-stroke.on{stroke:rgba(255,80,80,.25)}
+.ly-stroke-live{stroke:rgba(255,255,255,.35)}

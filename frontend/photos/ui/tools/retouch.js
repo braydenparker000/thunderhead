@@ -1,7 +1,7 @@
 // @ts-check
 // The Retouch tab (EDITOR-ARCHITECTURE.md §4.2 row 8): heal, clone and remove spots (engine/heal.js through today's
 // session, or WP5's document over it). The tool section chooses the kind and the size, feather and opacity the next
-// spot takes (the chosen spot takes them too); Show spots and Dust view (a hard grey view where specks stand out); the
+// spot takes (the chosen spot takes them too); Show spots and Visualise spots (the photo's fine detail alone, white on black above a threshold, where specks stand out); the
 // Spots section lists them, each deleted alone, with Undo and Clear all. On the photo: ui/layers/spots.js.
 import * as deps from '../layers/deps.js';
 import * as store from '../layers/store.js';
@@ -41,14 +41,17 @@ const tool = {
         if (k === 'size') { const s = spots.list()[j], t = deps.viewer.transform(), [u, w] = deps.engine.toShown(s.x, s.y), e = deps.engine.toMask(u + v / 2 / t.width, w); spots.patch(j, { r: +Math.hypot(e[0] - s.x, e[1] - s.y).toFixed(5) }, 'Spot size', gg); }
         else spots.patch(j, { [k]: v / 100 }, `Spot ${k}`, gg);
       };
+      const level = () => { const s = make({ control: { id: 'retouch.level', label: 'Threshold', min: 0, max: 100, step: 1, def: 30, fine: 0.1, unit: '%', format: (/** @type {number} */ x) => `${Math.round(x)}` }, value: R.level ?? 30, start: 30,
+        onInput: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }), onCommit: (/** @type {number} */ x) => setView({ retouch: { ...view.retouch, level: Math.round(x) } }) }); return s.el || s; };
       el.replaceChildren(
         h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Retouch tool' }, ...TOOLS.map(([t, ic]) => h('button', { type: 'button', class: `ly-seg-key${R.tool === t ? ' on' : ''}`, 'aria-pressed': String(R.tool === t),
           onclick: () => { setView({ retouch: { ...view.retouch, tool: t } }); const j = spots.chosen(); if (j >= 0 && spots.list()[j].tool !== t) spots.patch(j, { tool: t }, `Spot · ${t}`); } }, icon(ic, 16), t))),
-        h('p', { class: 'ly-hint' }, icon('crosshair', 16), 'Tap a spot to retouch it · drag a circle to move it'),
+        h('p', { class: 'ly-hint' }, icon('crosshair', 16), 'Tap a spot to retouch it · drag across a scratch to paint one · drag a circle to move it'),
         slide('size', 'Size', 8, 300, 'px', 40), slide('feather', 'Feather'), slide('opacity', 'Opacity', 0, 100, '%', 100),
         h('div', { class: 'ly-checks' },
           h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.rings, onchange: () => setView({ retouch: { ...view.retouch, rings: !view.retouch.rings } }) }), h('span', {}, 'Show spots')),
-          h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.dust, onchange: () => setView({ retouch: { ...view.retouch, dust: !view.retouch.dust } }) }), h('span', {}, 'Dust view'))));
+          h('label', { class: 'ly-check' }, h('input', { type: 'checkbox', checked: R.dust, onchange: () => setView({ retouch: { ...view.retouch, dust: !view.retouch.dust } }) }), h('span', {}, 'Visualise spots'))),
+        R.dust ? level() : null);
     };
     void draw();
     const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
@@ -64,12 +67,12 @@ const list = {
     const draw = () => {
       const s = spots.list(), i = spots.chosen();
       el.replaceChildren(
-        h('div', { class: 'ly-list-head' }, h('span', { class: 'ly-count' }, `${s.length} of ${spots.MOST}`),
+        h('div', { class: 'ly-list-head' }, h('span', { class: 'ly-count' }, `${s.length} of ${spots.MOST}`, s.some((x) => x.path) ? ` · ${spots.places()} of ${spots.MOST} places` : ''),
           h('button', { type: 'button', class: 'ly-text-key', disabled: !s.length, onclick: () => { spots.remove(s.length - 1); } }, icon('arrow-counter-clockwise', 16), 'Undo spot'),
           h('button', { type: 'button', class: 'ly-text-key danger', disabled: !s.length, onclick: () => { const n = s.length; spots.clear(); toast(`${n} spots cleared`, { label: 'Undo', run: () => store.undo() }); } }, icon('trash', 16), 'Clear all')),
         s.length ? h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Spots' }, ...s.map((x, k) => h('div', { class: `ly-row spot${k === i ? ' chosen' : ''}`, role: 'option', 'aria-selected': String(k === i), tabindex: '0', onclick: () => spots.choose(k) },
           h('span', { class: `ly-kind k-${x.tool.toLowerCase()}`, 'aria-hidden': 'true' }, icon(TOOLS.find((t) => t[0] === x.tool)?.[1] || 'bandaids', 18)),
-          h('span', { class: 'ly-row-text' }, h('span', { class: 'ly-row-name' }, `${x.tool} ${k + 1}`), h('span', { class: 'ly-row-sub' }, `${Math.round(x.feather * 100)}% feather · ${Math.round(x.opacity * 100)}% opacity`)),
+          h('span', { class: 'ly-row-text' }, h('span', { class: 'ly-row-name' }, `${x.tool} ${x.path ? 'stroke ' : ''}${k + 1}`), h('span', { class: 'ly-row-sub' }, `${Math.round(x.feather * 100)}% feather · ${Math.round(x.opacity * 100)}% opacity`)),
           h('button', { type: 'button', class: 'ly-more', 'aria-label': `Delete ${x.tool} ${k + 1}`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); spots.remove(k); } }, icon('x', 18)))))
           : h('p', { class: 'ly-empty' }, 'No spots yet. Tap the photo where a speck is.'));
     };

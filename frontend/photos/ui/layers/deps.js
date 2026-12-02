@@ -50,7 +50,7 @@ export const engine = {
   toShown: (x, y) => (photo.eng ? /** @type {[number, number]} */ (photo.eng.shownPoint(x, y)) : here().toShown(x, y)),
   /** Lightness and colour under a place of the shown picture, as the range masks read them. @param {number} u @param {number} v */
   toneAt: (u, v) => (photo.eng && photo.current() ? photo.eng.toneAt(u, v, /** @type {any} */ (photo.current()).shotEv) : null),
-  /** Where a spot's source is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} wide */
+  /** Where a spot's source is best taken from. @param {{ x: number, y: number, r: number, path?: number[] }} s @param {boolean} wide */
   healSource: (s, wide) => (photo.eng ? photo.eng.healSource(s, wide) : [s.x + 2.4 * s.r, s.y]),
   /** How far the picture's lines lean (engine/level.js), degrees clockwise. */ level: () => photo.level(),
   undo: () => { D?.open.undo(); },
