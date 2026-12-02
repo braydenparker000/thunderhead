@@ -6,6 +6,7 @@
 import { shot } from '/lab/engine/exif.js';
 import { copyName, metaName } from './copy-kept.js';
 import { open as openDb, request } from './db.js';
+import { isVisit, visiting } from './visit.js';
 
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
  *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } } & Filed} Photo `taken`: when, by the camera's clock where its
@@ -231,11 +232,24 @@ export async function addMade(name, parts, from, more) {
   return p;
 }
 
+/** A file opened for a look only (the self-test's picked RAF, app/visit.js): its record in this page's memory, its
+ * camera JPEG shown from memory; nothing written, so it is never in the Library. Gives its id. @param {File} file */
+export async function visit(file) {
+  const id = `visit-${crypto.randomUUID()}`, kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
+  const jpg = kind ? file : await embeddedBlob(file);
+  if (jpg) urls.set(id, URL.createObjectURL(jpg));
+  const { at, ...made } = shot(new Uint8Array(await (jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));
+  visiting.set(id, file);
+  cache = [{ id, name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}) }, ...cache];
+  return id;
+}
+
 /** @param {string} id @param {Partial<Photo>} patch */
 export async function update(id, patch) {
   const p = cache.find((x) => x.id === id);
   if (!p) return;
   Object.assign(p, patch);
+  if (isVisit(id)) return;   // (open for a look: in memory only)
   await tx('photos', (s) => s.put(p), 'readwrite');
   tell([id]);
 }
@@ -243,7 +257,7 @@ export async function update(id, patch) {
  * records in memory go back to what they were). @param {[string, Partial<Photo>][]} patches */
 export async function updateMany(patches) {
   const was = /** @type {[Photo, Photo][]} */ ([]), by = new Map(cache.map((p) => [p.id, p]));
-  for (const [id, patch] of patches) { const p = by.get(id); if (p) { was.push([p, { ...p }]); Object.assign(p, patch); } }
+  for (const [id, patch] of patches) { const p = isVisit(id) ? null : by.get(id); if (p) { was.push([p, { ...p }]); Object.assign(p, patch); } }
   if (!was.length) return;
   try {
     await putAll(was.map(([p]) => p));
@@ -303,6 +317,7 @@ export const urlNow = (id) => tiles.get(id) || grid.get(id) || urls.get(id) || '
 export const bigNow = (id) => (tiles.has(id) ? '' : urls.get(id)) || urlNow(id);
 /** Keeps a small picture of the photo as edited, for its tile; null when it is back as imported. @param {string} id @param {Blob | null} blob */
 export async function saveTile(id, blob) {
+  if (isVisit(id)) return;   // (open for a look: no tile kept)
   const old = tiles.get(id);
   if (old) URL.revokeObjectURL(old);
   tiles.delete(id);
@@ -311,7 +326,7 @@ export async function saveTile(id, blob) {
 }
 /** Keeps the photo as edited, the screen's size, to show while it opens again (kept-view.js), with `mark`, the mark of
  * the edit it was made from. It counts in what the Library says is kept here; it is never backed up. @param {string} id @param {Blob} blob @param {string} mark */
-export async function saveView(id, blob, mark) { if (!cache.some((p) => p.id === id)) return; await write('view', `${id}.pic`, blob); await update(id, { view: mark }); }
+export async function saveView(id, blob, mark) { if (!cache.some((p) => p.id === id) || isVisit(id)) return; await write('view', `${id}.pic`, blob); await update(id, { view: mark }); }
 /** The kept picture, if there is one. @param {string} id @returns {Promise<Blob | null>} */
 export const viewFile = async (id) => { try { return await (await (await dir('view')).getFileHandle(`${id}.pic`)).getFile(); } catch { return null; } };
 const dropView = async (/** @type {string} */ id) => { const p = cache.find((x) => x.id === id) || bin.find((x) => x.id === id); if (p?.view) { delete p.view; await tx('photos', (s) => s.put(p), 'readwrite'); } await (await dir('view')).removeEntry(`${id}.pic`).catch(() => {}); };
@@ -365,6 +380,7 @@ export async function empty(ids) {
 export const usage = async () => (await navigator.storage?.estimate?.())?.usage ?? cache.reduce((s, p) => s + p.size, 0);
 /** The original as a file on disk, under its own name (nothing is read until something reads it). @param {string} id */
 export async function rawFile(id) {
+  const v = visiting.get(id); if (v) return v;
   const p = cache.find((x) => x.id === id), f = await (await (await dir('raw')).getFileHandle(orig(id, p?.kind))).getFile();
   return new File([f], p?.name || orig(id, p?.kind), { type: p?.kind === 'jpeg' ? 'image/jpeg' : '', lastModified: p?.taken || f.lastModified });
 }
@@ -378,7 +394,7 @@ export async function edits() {
   });
 }
 /** The original RAF. @param {string} id */
-export const raw = async (id) => (await (await (await dir('raw')).getFileHandle(`${id}.raf`)).getFile()).arrayBuffer();
+export const raw = async (id) => (visiting.get(id) || (await (await (await dir('raw')).getFileHandle(`${id}.raf`)).getFile())).arrayBuffer();
 
 /** The legacy saved edit, if any (read-only since the switch-over, 2026-12-02: edits live in the `docs` and `history`
  * stores, app/doc/store.js; this record is only read, to migrate it). @param {string} id @returns {Promise<Edit | undefined>} */

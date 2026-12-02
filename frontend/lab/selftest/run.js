@@ -4,7 +4,8 @@
 // at a few standard places of it a square of the sensor made three ways by the engine's real full-size paths
 // (engine/full.js): as the 100 % view makes it (a screen view, a part at a time, as app/zoom.js asks), as Starfish's view
 // makes it (as app/zoom-fine.js asks), and as an export makes it (a deep view, as engine/export.js asks, Starfish's too),
-// each read back as pixels and measured here (metrics.js). Nothing leaves the phone from here.
+// each read back as pixels and measured here (metrics.js). Nothing leaves the phone from here, and a RAF picked from
+// the phone is opened for the test only: nothing of it is kept.
 import * as photo from '/lab/editor/app/session.js';
 import * as store from '/lab/editor/app/store.js';
 import { BUILD } from '/lab/engine/build.js';
@@ -17,8 +18,9 @@ const pace = { stop: () => false, note: () => {} };
 /** The Library's photos, newest first: id, name. */
 let read = /** @type {Promise<unknown> | null} */ (null);
 export async function library() { await (read ||= store.init()); return store.photos().map((/** @type {any} */ p) => ({ id: p.id, name: p.name || p.id })); }
-/** A picked file put in the Library as the editor's own Import does; its id. @param {File} f */
-export async function add(f) { await (read ||= store.init()); await store.add([f], () => {}); return store.photos()[0].id; }
+/** A picked file opened for this test only (app/visit.js): held in this page's memory, never added to the Library and
+ * never written (no record, no copy, no document, so no migration either); its id. @param {File} f */
+export async function add(f) { await (read ||= store.init()); return store.visit(f); }
 
 /** Opens a photo and waits until its full-size pixels are on the GPU and nothing is being drawn. @param {string} id @param {(s: string) => void} say */
 export async function open(id, say) {

@@ -13,6 +13,7 @@ import { fromLegacy } from './migrate.js';
 import { SCHEMA, emptyDoc, emptyEdit, validate } from './schema.js';
 import { sound } from './history.js';
 import { hashOf } from './paths.js';
+import { isVisit } from '../visit.js';
 
 /** @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').History} History @typedef {'raf' | 'jpeg' | 'stack'} Kind */
 
@@ -98,6 +99,7 @@ export async function loadDocAndKind(photo) {
 export const loadDoc = async (photo) => (await loadDocAndKind(photo)).doc;
 /** A document and its histories in one transaction: all of it written or none. @param {PhotoDoc} doc @param {Record<string, History>} histories */
 export function writeAll(doc, histories) {
+  if (isVisit(doc.photo)) return Promise.resolve();   // (a photo open for a look only, app/visit.js: nothing written)
   return tx(['docs', 'history'], 'readwrite', (t) => {
     t.objectStore('docs').put(doc);
     for (const [v, h] of Object.entries(histories)) t.objectStore('history').put(h, historyKey(doc.photo, v));
@@ -105,16 +107,16 @@ export function writeAll(doc, histories) {
   });
 }
 /** @param {PhotoDoc} doc */
-export const saveDoc = (doc) => tx(['docs'], 'readwrite', (t) => { t.objectStore('docs').put(doc); return () => undefined; });
+export const saveDoc = (doc) => (isVisit(doc.photo) ? Promise.resolve() : tx(['docs'], 'readwrite', (t) => { t.objectStore('docs').put(doc); return () => undefined; }));
 /** A variant's history (read back into its shape), or null. @param {string} photo @param {string} variant @returns {Promise<History | null>} */
 export async function loadHistory(photo, variant) {
   const h = await tx(['history'], 'readonly', (t) => { const r = t.objectStore('history').get(historyKey(photo, variant)); return () => r.result; });
   return h ? sound(h, h.base) : null;
 }
 /** @param {string} photo @param {string} variant @param {History} h */
-export const saveHistory = (photo, variant, h) => tx(['history'], 'readwrite', (t) => { t.objectStore('history').put(h, historyKey(photo, variant)); return () => undefined; });
+export const saveHistory = (photo, variant, h) => (isVisit(photo) ? Promise.resolve() : tx(['history'], 'readwrite', (t) => { t.objectStore('history').put(h, historyKey(photo, variant)); return () => undefined; }));
 /** @param {string} photo @param {string} variant */
-export const dropHistory = (photo, variant) => tx(['history'], 'readwrite', (t) => { t.objectStore('history').delete(historyKey(photo, variant)); return () => undefined; });
+export const dropHistory = (photo, variant) => (isVisit(photo) ? Promise.resolve() : tx(['history'], 'readwrite', (t) => { t.objectStore('history').delete(historyKey(photo, variant)); return () => undefined; }));
 /** What open.js owes, written now (it is open.js's to know what that is). */
 export async function flush() { const o = await import('./open.js'); await o.flush(); }
 

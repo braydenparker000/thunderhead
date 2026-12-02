@@ -8,6 +8,7 @@
 // Beside it, what the decoder said of the photo (its metadata, the copy's size, and the camera's push and film
 // simulation from its JPEG): with both, a photo opened again is developed from the kept copy at once, before the RAF
 // is even read, and the decoder is only asked for the sensor's own pixels (session.js `open`).
+import { isVisit } from './visit.js';
 
 const FOLDER = 'copy', KEEP = 6, V = 2;   // 2: the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30): a copy made at the old origin is never taken
 const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true });
@@ -35,6 +36,7 @@ export async function loadKept(id) {
 }
 /** Keeps the photo's copy (and, given, what the decoder said of it), and lets the oldest go past KEEP. @param {string} id @param {Uint16Array} copy @param {string} [said] a Said, as JSON */
 export async function saveCopy(id, copy, said) {
+  if (isVisit(id)) return;   // (a photo open for a look only, app/visit.js: nothing kept)
   try {
     const d = await dir(), w = await (await d.getFileHandle(copyName(id), { create: true })).createWritable();
     await w.write(/** @type {any} */ (copy)); await w.close();
