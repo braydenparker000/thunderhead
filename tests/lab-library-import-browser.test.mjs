@@ -163,7 +163,7 @@ test('another tab holding the old database: said plainly, and the Library comes 
   await old.evaluate(() => new Promise((res) => { const r = indexedDB.open('th-editor', 1); r.onupgradeneeded = () => { r.result.createObjectStore('photos', { keyPath: 'id' }); r.result.createObjectStore('edits'); }; r.onsuccess = () => { /** @type {any} */ (window).HELD = r.result; res(undefined); }; }));
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?library=2`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?shell=1&library=2`, { waitUntil: 'load' });
   await page.waitForSelector('.lib-blocked:not([hidden])');
   assert.match(await page.textContent('.lib-blocked'), /Photos is open in another tab: close it/);
   await old.close();

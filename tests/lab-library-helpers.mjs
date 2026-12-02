@@ -16,7 +16,7 @@ export async function openLibrary(browser, base, o = {}) {
   if (o.init) await context.addInitScript(o.init);
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?library=2${o.query || ''}`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?shell=1&library=2${o.query || ''}`, { waitUntil: 'load' });
   await page.waitForSelector('.lib .lib-top');
   return { context, page, errors };
 }

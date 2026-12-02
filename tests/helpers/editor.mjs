@@ -27,7 +27,8 @@ export async function openEditor(browser, base, o = {}) {
   if (o.init) await context.addInitScript(o.init);
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}${o.query ?? '?readback'}`, { waitUntil: 'load' });
+  const q = o.query ?? '?readback';   // (the old layout these tests drive: ?shell=1 since the new one became the default)
+  await page.goto(`${base}${EDITOR_URL}${/[?&]shell=/.test(q) ? q : `?shell=1&${q.replace(/^\?/, '')}`}`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   return { context, page, errors };
 }

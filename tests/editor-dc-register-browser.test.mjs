@@ -90,7 +90,7 @@ test('the editor draws its Library and the tool dial from boards that registered
   const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   const p = await ctx.newPage(), errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(`${base}${EDITOR_URL}`, { waitUntil: 'load' });
+  await p.goto(`${base}${EDITOR_URL}?shell=1`, { waitUntil: 'load' });
   await p.waitForSelector('#stage header');
   const got = await p.evaluate(() => ({ templates: document.querySelectorAll('template').length, board: document.getElementById('frame').dataset.board, title: document.querySelector('#stage header')?.textContent.includes('Library'), dial: !!document.querySelector('#tooldial [role=group][aria-label=Tools]') }));
   assert.deepEqual(got, { templates: 0, board: 'Library', title: true, dial: true });
