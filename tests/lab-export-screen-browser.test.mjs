@@ -67,7 +67,7 @@ function facts(b) {
 test('two recipes on make two right files; progress is heard; the photo is marked exported; Cancel leaves none; Pause, reload, Resume', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [], downloads = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push(String(e.stack).split('\n').slice(0, 4).join(' | ')));
   page.on('download', (d) => downloads.push(d));
   await page.goto(`${base}${EDITOR_URL}?shell=2&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#ed-shell');
