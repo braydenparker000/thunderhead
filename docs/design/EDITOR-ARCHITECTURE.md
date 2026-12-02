@@ -1401,8 +1401,12 @@ the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.
 
 - **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`): the strongest display channel is eased from 0.8 of white
   to white at 1.6 and all three are scaled with it, so hue and saturation ratios hold (process 2 clipped each channel,
-  so bright oranges and skin went yellow); past white the colour is mixed towards white, more the further past.
-  Anything under 0.8 is untouched.
+  so bright oranges and skin went yellow); past white the colour is mixed towards white by process 2's own amount
+  (`(1 − e^(−0.8·(mx−1)))·0.65·smoothstep(1, 2.2, mx)`: an eighth of the way at 1.6, two fifths at 2.2), so from 1.6 up
+  process 3 is process 2 and the two differ only in the transition, where 3 holds hue. Anything under 0.8 is untouched.
+  (A first wash, `1 − e^(−0.55·(mx−1))`, was stronger than process 2's: a bright blue sky came out paler, L +2.6, chroma
+  20.6 → 16.4, ΔE 4.9 against process 2 on the gate's photo 1; with process 2's amount it is ΔE 0.02 there, while sunlit
+  stone, an orange roof and a light-blue shirt still keep their hue within about 1° where process 2 drifts 3–9°.)
 - **Coarse colour noise** (`denoise-coarse.js` `coarseAt`, `graph/nodes/detail.js` `coarseOf`, `full.js`): the coarse
   wavelet steps run by default, their threshold the Color noise dial's times a share by ISO (none to ISO 400, so
   base-ISO files are untouched; a third at 800; all from 3200).
