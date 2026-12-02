@@ -4,7 +4,7 @@
 import { exports } from 'cloudflare:workers';
 import type { SignedIn } from '../../../shared/contract/api';
 import { uuidv7 } from '../../src/lib/ids';
-import { api, PASSWORD, type core } from '../helpers';
+import { api, type core, PASSWORD } from '../helpers';
 
 type Cost = (
   name: string,

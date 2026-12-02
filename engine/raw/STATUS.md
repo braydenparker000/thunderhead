@@ -7,13 +7,57 @@ science say is best, and what would close the gaps.
 [ROADMAP.md](ROADMAP.md) is the road agreed from there to the end game: **work through it in order**.
 It lives in `engine/raw/`, not under `docs/`, so that updating it stays a lab-only change (the fast checks:
 `scripts/lab-scope.mjs` counts only `frontend/lab/<page>/` and `engine/<crate>/`).
-`docs/engineering/ENGINE-STATUS.md` is older (it stops before white balance presets); this note replaces it.
+`docs/engineering/ENGINE-STATUS.md` is the short current account (render graph, gate numbers, memory, what is open); this note keeps the detail and the history.
 
 The owner shoots a Fujifilm X-E5 (40 MP X-Trans, lossless RAF) and edits in Chrome on a Galaxy A15 (4 GB,
 Mali-G57), an A35 next. This is their main editor for months without a computer. They want Lightroom quality.
 The editor's look (the camera-plate material) is approved. Its layout was reworked on the owner's notes of
 2026-11-10: see "The interface" below. The owner has said the code is the agent's own to shape, that quality
 comes first, and that a heavy feature may take up to about ten seconds on the phone if the result earns it.
+
+## Now (2026-12-02): the render graph is the default
+
+Read this section first. Most of what follows was written for the classic pipeline and the old boards, and is
+still how the classic path works. Where a later section and this one disagree, this one wins.
+
+**Nothing here has been measured on a real phone GPU.** All numbers are from a software GPU. The phone's own check
+is `/lab/selftest/`; speed, memory and Mali behaviour are unknown until the owner runs it on the A15 and A35.
+
+- **The render graph** (`frontend/lab/engine/graph/`, design in `docs/design/EDITOR-ARCHITECTURE.md` §1, §9.1) makes
+  every picture by default (owner, 2026-12-01). One rule holds by construction: the view equals the export (the same
+  nodes make the same rectangle; `graph/verify.js` checks it, and Settings › Diagnostics can run it on the open
+  photo). Develop maths is written once (shared shader and parameter code, `graph/params.js` `developParams`); a
+  feature exists in both pipelines or in neither.
+- **Classic stays one release**, as `render.pipeline` = `classic` (Settings › Rendering › Advanced) and as an automatic
+  per-photo fallback (`app/session/graph.js`): a failed open, a node error, a lost device, or no picture within 8 s
+  (kept copy) or 25 s (first open) sends that photo to classic, noted in the flight recorder and the stage badge;
+  three in a row put the session on classic. **Always classic:** JPEGs, stacks (the graph has no source for them yet)
+  and quick opens (work that only passes through, `clip.js`). The classic code goes in the change after the self-test
+  has passed on the phone.
+- **Edits are documents** (`editor/app/doc/*`, IndexedDB, versioned by process number); photos and edits stay on the
+  phone. The layout is nine tabs under the photo (Light, Color, Detail, Effects, Optics, Crop, Layers, Retouch,
+  Looks) with a sheet, one router, compare as a mode of the editor, an export screen with recipes, and a settings
+  page (`editor/ui/*`). The old boards in `editor/boards/` and `ui.layout` = `classic` are kept for this release only.
+- **The 100 % tile cache** (`engine/tile-cache.js`, described in "2026-11-30" below) is deleted and `full.js` no longer
+  uses it, so classic's 100 % view keeps no tiles; the graph has its own cache (`graph/cache.js`, pools by
+  `graph/budget.js`).
+- **Gate** (`scripts/truth/gate.json`, ΔE2000 at 100 %, X-E5 8509, gfull-plain, measured 2026-12-02 against 20290b67):
+  floor (that release against itself) mean 0.532, max 2.62; graph means 0.424, 0.457, 0.410 and maxes 3.71, 2.80,
+  2.35; classic means 0.545, 0.521, 0.448 and maxes 3.11, 3.38, 2.09. Allowed above the floor: mean 0.3, max 2.0, and
+  the same for the flip (graph against classic). `tests/lab-truth-zoom-browser.test.mjs` and
+  `tests/lab-flip-browser.test.mjs` hold the flip; the numbers are for one photo on a software GPU.
+- **Memory budget** (`engine/gpu-memory.js`, `graph/budget.js`): 480 MB on a 4 GB phone, 720 MB on 8 GB, 240 MB
+  below, lowered and remembered after an out-of-memory. Resident 177 MB; Starfish's 210 MB is made by shrinking the
+  pools while it runs; sensor tiles 40 + 30 MB (4 GB row) or 120 + 100 MB (8 GB row); picture tiles and scratch
+  12 + 8 MB or 40 + 20 MB.
+- **Starfish** (open-source neural X-Trans demosaic, v0.2.0) is unchanged and is the graph's best tier for the sensor
+  stage. **AI masks** (Subject, Sky) use U²-Netp and DeepLabV3+, fetched at build time by `scripts/seg-model.mjs`
+  (not committed). **The editor font** is Satoshi, fetched by `scripts/fonts.mjs`.
+- **Open items.** Controls hidden because the engine cannot draw them yet: `detail.sharpen.masking`,
+  `detail.noise.method`, `detail.noise.starfish`, the off states of `optics.profile` and `optics.ca`, a layer's
+  `adjust.noise`, the brush's Auto. Not built: a separate brightness control, HDR sliders, a black-and-white mix,
+  HDR output, a swipe to the next photo. Still waiting on the owner as listed at the end of this note, and on the
+  phone self-test.
 
 ## Live
 
@@ -1243,7 +1287,7 @@ What this branch changed, by part. The quality pass on top of it is described se
   is still to be shown on a photo that has one. Starfish reads the sites without it.
 - **Coarser colour noise** (`denoise-coarse.js`): three chroma-only steps at half size. **Off** (`run(..., coarse =
   false)`): on made-up noise it gained nothing measurable; it wants a real high-ISO photo to tune against.
-- **100 % from tiles.** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
+- **100 % from tiles (removed since: see "Now" at the top).** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
   (`tile-cache.js`; 16/32/96 MB by the phone's memory, least recently used first): a pan makes only the tiles it has
   not met, and a tone or colour edit makes none and runs the frame pass alone. Bit-identical to a view with no cache;
   exports keep their own path. The first view makes about 13 % more pixels (whole tiles). No tiles are made ahead of a pan.
@@ -1258,8 +1302,8 @@ What this branch changed, by part. The quality pass on top of it is described se
 
 ## How to work here
 
-- The owner wants it lean: one PR per step (two only if half a step is usable alone), lab checks only, no
-  parallel helper agents, short reports. Each PR updates this note.
+- How work is done is in [AGENTS.md](../../AGENTS.md) (one PR per piece of work, few local tests, GitHub CI, the truth
+  harness for image quality). Each PR updates this note.
 - Lab-only changes (`frontend/lab/`, `engine/`) run the fast checks: `npx tsc && node scripts/contract.mjs
   --check && node scripts/stage.mjs "$(git rev-parse HEAD)"`, then `node --test tests/lab-scope.test.mjs
   tests/site.test.mjs tests/sw-browser.test.mjs`. `node scripts/lab-scope.mjs origin/main` must print `lab`.
