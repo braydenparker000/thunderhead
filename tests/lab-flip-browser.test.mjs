@@ -165,11 +165,18 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     const preview = await ph.render({ edit: e, region: 'all', level: 1, tier: 'preview', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     G.graphPreview = new ImageData(new Uint8ClampedArray(preview.words.buffer).slice(), preview.rect.w, preview.rect.h);
     G.graphFull = await S.pixels();
-    return { shotEv: S.current().shotEv, look: e.look, layer: { tier: vp.layer.tier, level: vp.layer.level }, open: JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'open').at(-1) };
+    // what is on screen (the viewport's layer, L2 or L3) against the L1 frame averaged onto its pixels: the same picture
+    const on = await vp.readback(), f = G.graphFull, k = f.width / on.width; let sum = 0, most = 0, n = 0;
+    for (let y = 0; y < on.height; y++) for (let x = 0; x < on.width; x++) {
+      const x0 = Math.floor(x * k), y0 = Math.floor(y * k), x1 = Math.min(f.width, Math.max(x0 + 1, Math.floor((x + 1) * k))), y1 = Math.min(f.height, Math.max(y0 + 1, Math.floor((y + 1) * k)));
+      for (let c = 0; c < 3; c++) { let t = 0; for (let v = y0; v < y1; v++) for (let u = x0; u < x1; u++) t += f.data[(v * f.width + u) * 4 + c]; const d = Math.abs(t / ((x1 - x0) * (y1 - y0)) - on.data[(y * on.width + x) * 4 + c]); sum += d; most = Math.max(most, d); n++; }
+    }
+    return { shotEv: S.current().shotEv, look: e.look, layer: { tier: vp.layer.tier, level: vp.layer.level, size: [on.width, on.height], vsL1: { mean: +(sum / n).toFixed(2), most: +most.toFixed(1) } }, open: JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'open').at(-1) };
   });
   report.fitted = fit; console.log(`# fitted: ${JSON.stringify(report.fitted)}`);
   assert.ok(fit.open?.graph === 1 && fit.open?.fromCopy === 1, `opened on the graph from the kept copy (${JSON.stringify(fit.open)})`);
   assert.ok(fit.look.profile && fit.look.lut?.id, 'a profile and a LUT on');
+  assert.ok(fit.layer.vsL1.mean <= 2, `the fitted layer on screen is the L1 frame made smaller (${JSON.stringify(fit.layer)}; 2026-12-02: L2 and L3 read the scene at 2× and 4× its place)`);
   // the same photo and edit by the classic pipeline: its fitted canvas is the table's (the graph's preview), and the graph's Full the exact maths
   await openAs(page, id, 'classic');
   const cmp = await page.evaluate(async () => {
