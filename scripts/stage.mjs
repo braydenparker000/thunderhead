@@ -281,7 +281,7 @@ const budgets = [
   // (2026-11-04, Photos) 30,000 → 30,722 measured: star, star-fill, flag and prohibit for rating and culling.
   // (2026-11-04, Photos' editor) +2,000 measured (32,722): sun, triangle, magic-wand and circle-half.
   // (2026-11-05, Photos: the shelf's stacks and culling, then Looks) 36,043 measured: heart, heart-fill, swatches.
-  ['icon sprite bytes', sum(/^ui\/icons\.svg$/), 36_043],
+  ['icon sprite bytes', sum(/^ui\/icons\.svg$/), 38_400],   // (2026-12-02) five icons the viewer's compare and menus use (eye, rows, swap, caret-down, x-circle)
   // (2026-11-08) The LightCraft test page's builds (engine/lightcraft-web/build.json): the whole editor with our
   // patches, loaded only by /lab/lightcraft/: the page's own and threads/, for the render workers of a page the
   // service worker isolates (a phone loads one of the two), 62,190,406 bytes together. A rebuild changes them.
