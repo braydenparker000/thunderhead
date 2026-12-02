@@ -316,11 +316,7 @@ fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
 fn finish(c: vec3f) -> vec3f {
   let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let mx = max(s.r, max(s.g, s.b));
   let s0 = select(SHOULDER, 1.0, (fl & 2097152u) != 0u);
-  if (v3()) { if (mx > s0 && (fl & 1048576u) == 0u) { s = shoulder(s, mx, s0); } }
-  else if (mx > 1.0 && (fl & 1048576u) == 0u) {   // process 2: each channel held at white, eased into the roll-off from 1.0 to 1.6 (hue drifts: orange to yellow)
-    let rolled = mix(s / mx, vec3f(1.0), (1.0 - exp(-0.8 * (mx - 1.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
-    s = mix(clamp(s, vec3f(0.0), vec3f(1.0)), rolled, smoothstep(1.0, 1.6, mx));
-  }
+  if (mx > s0 && (fl & 1048576u) == 0u) { s = shoulder(s, mx, s0); }
   let o = clamp(s, vec3f(0.0), vec3f(1.0)); var e = select(1.055 * pow(o, vec3f(1.0 / 2.4)) - 0.055, 12.92 * o, o <= vec3f(0.0031308));
   if ((fl & 262144u) != 0u) { e = cube(e); }
   if ((fl & 67108864u) != 0u) { e = levels(e); }
@@ -413,8 +409,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (hi != 0.0 || sh != 0.0 || fx.x != 0.0 || (fl & 4096u) != 0u) {
     var m = l + ev;
     if ((fl & 2048u) == 0u) { m = area(id.xy, l) + ev; }
-    var mr = m;   // the area Highlights and Shadows read (process 3: both scales)
-    if (v3() && (fl & 2048u) == 0u) { mr = areas2(m - ev, coarseArea(id.xy, l)) + ev; }
+    var mr = m;   // the area Highlights and Shadows read (§9.2: both scales)
+    if ((fl & 2048u) == 0u) { mr = areas2(m - ev, coarseArea(id.xy, l)) + ev; }
     var local = 0.0;
     if (fx.x != 0.0) {
       // 2-band multi-scale Natural Clarity: emphasizes mid-scale structure (fine - coarse) over raw pixel noise.

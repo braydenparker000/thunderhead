@@ -104,7 +104,7 @@ fn ranges(c: vec3f) -> vec3f {
   var a = vec3f(0.0);
   for (var i = 0u; i < ${RANGES}u; i++) { let w = rangeW(i, v); if (w > 0.0) { a += w * p.xa[${XA.ranges}u + i * 3u + 1u].xyz; } }
   if (all(a == vec3f(0.0))) { return c; }
-  let wd = wide(a.x); let turn = wd.x; let s = sin(turn); let co = cos(turn);   // (grade.js wide: process 3's wider hue and lightness)
+  let wd = wide(a.x); let turn = wd.x; let s = sin(turn); let co = cos(turn);   // (grade.js wide)
   v = vec3f(v.x * exp2(a.z * wd.y * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * max(1.0 + a.y, 0.0));
   return unlab(v);
 }
