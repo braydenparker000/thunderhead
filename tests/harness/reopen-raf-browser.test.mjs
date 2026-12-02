@@ -1,3 +1,6 @@
+// A harness check since 2026-12-02, not part of `npm test` or CI's slow suite: three opens and an export of the 40 MP X-E5 on
+// the classic pipeline take from three to fifteen minutes on a software GPU, too near a slow-suite part's twenty. Run by
+// hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests).
 // A RAF opened again in the editor at /photos/ is developed at once from the copy kept on the phone (frontend/lab/
 // editor/app/copy-kept.js `loadKept`, session.js `open`), on the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs
 // fetches it; skipped without it): imported, edited, left (the page reloaded), opened again. The first picture is
@@ -12,10 +15,10 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
-import { serve } from '../scripts/serve.mjs';
-import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
-import { until } from './fixtures/waits.mjs';
-import { shellReady } from './helpers/editor.mjs';
+import { serve } from '../../scripts/serve.mjs';
+import { RAF, sampleRaf } from '../fixtures/sample-raf.mjs';
+import { until } from '../fixtures/waits.mjs';
+import { shellReady } from '../helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 1_200_000 };
 const S = '/photos/app/session.js', ST = '/photos/app/store.js';

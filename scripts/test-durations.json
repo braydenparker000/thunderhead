@@ -144,7 +144,7 @@
     "tests/lab-editor-net-browser.test.mjs": 121900,
     "tests/lab-editor-offline-browser.test.mjs": 33000,
     "tests/lab-editor-recipes.test.mjs": 1000,
-    "tests/lab-editor-reopen-raf-browser.test.mjs": 142500,
+    
     "tests/lab-editor-safe-browser.test.mjs": 12800,
     "tests/lab-editor-small-fixes-browser.test.mjs": 28300,
     "tests/lab-editor-stack-browser.test.mjs": 104200,

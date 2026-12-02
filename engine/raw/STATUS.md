@@ -1276,7 +1276,7 @@ What this branch changed, by part. The quality pass on top of it is described se
 - **Reopened at once.** Beside the kept copy, what the decoder said of the photo is kept (`copy/<id>.m2`), so a photo
   opened again is developed from the copy before its RAF is read; the decoder is asked only for the sensor's pixels,
   which 100 % and export wait on (`copy-kept.js` `loadKept`, `session.js` `open`; the open's timing says `fromCopy: 1`;
-  tests/lab-editor-reopen-raf-browser.test.mjs on the real sample).
+  tests/harness/reopen-raf-browser.test.mjs on the real sample).
 - **Exports.** A deep (export) view is made in 32-bit floats and handed over as 16-bit codes, so a 16-bit TIFF or PNG
   holds 16 bits (`full.js` `halves`, `reduce.js`; a ramp keeps all 65,536 levels where it kept 1,025 above a half). An
   export follows the exact maths, not the 65-point table (flag 64; mean ΔE 0.30 against the exact frame, 1.34 through

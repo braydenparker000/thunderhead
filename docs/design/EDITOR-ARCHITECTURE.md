@@ -441,7 +441,7 @@ truth harness's goldens (from 20290b67) plus the invariant tests that exist by t
 | G4 | 100 % via sensor tiles (240/48) and picture tiles | `tile-cache.js`, `full.js` screen `view`, `zoom-tiles.js`, `zoom.js` live/still canvases | I2 bit-exact on every node; sharpness ≥ golden; no seam on the truth seam metric |
 | G5 | Starfish as the `best` producer on 4 × 4 blocks | `zoom-fine.js` | Starfish 100 % golden (f32 on CI), I2 for Starfish; phone: self-test proof |
 | G6 | Export via `graph/export.js` | `full.js` deep path, `export.js` `develop`'s own view | I1 on goldens; exported files' goldens (mean ΔE ≤ 0.3); resume-after-stop test (`lab-editor-export-board-browser`) |
-| G7 | L1 `hq` producer in the graph; OPFS copy keyed by producer | `proxy-hq.js` writing `e.gpu.src`, `gpu.js` `refresh` | fitted golden at tier full; reopen test (`lab-editor-reopen-raf-browser`) |
+| G7 | L1 `hq` producer in the graph; OPFS copy keyed by producer | `proxy-hq.js` writing `e.gpu.src`, `gpu.js` `refresh` | fitted golden at tier full; reopen test (`tests/harness/reopen-raf-browser`) |
 | G8 | Compare mode and survey on the graph | `editor/compare/**` page | compare at 100 % pans in sync (new test) |
 | G9 | `full.js` and the rest of `gpu.js` gone; `gpu.js` becomes `graph/device.js` (device + pipelines) | `full.js`, `gpu.js` | full suite; goldens |
 
