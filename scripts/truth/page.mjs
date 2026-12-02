@@ -57,7 +57,8 @@ export async function openRaf(browser, base, raf, o = {}) {
   const t0 = Date.now();
   await page.goto(`${base}${ed}/?readback${o.tiles ? `&tiles=${o.tiles}` : ''}`, { waitUntil: 'load', timeout: 300_000 });
   // the shell (the router and the Library, ui/shell/start.js)
-  await page.waitForSelector('#ed-shell', { timeout: 300_000 });
+  // (a release before it, 20290b67: its own shell, `data-shell="2"`, or its older frame)
+  await page.waitForFunction(() => !!document.querySelector('#ed-shell') || !!document.querySelector('#stage header') || (document.documentElement.dataset.shell === '2' && !!document.querySelector('body > *')), null, { timeout: 300_000 });
   if (o.pipeline) await page.evaluate(async (pipe) => { const s = await import(`${/** @type {any} */ (globalThis).__ed}/app/settings.js`).catch(() => null); if (s?.set) { await s.ready?.catch?.(() => {}); await s.set('render.pipeline', pipe).catch(() => {}); } }, o.pipeline);
   await page.evaluate(async (keep) => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer();
@@ -68,8 +69,10 @@ export async function openRaf(browser, base, raf, o = {}) {
       const K = await import(`${/** @type {any} */ (globalThis).__ed}/app/copy-kept.js`), D = await import(`${/** @type {any} */ (globalThis).__ed}/app/decoder.js`), d = await D.frame(b.slice(0)), { copyKept: _k, ...meta } = d.meta;
       await K.saveCopy(id, d.proxy, JSON.stringify({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings } }));
     }
-    const bus = await import(`${/** @type {any} */ (globalThis).__ed}/app/bus.js`); bus.emit('library:open', { id });   // as the Library opens one: the shell goes to the editor
-    for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50));
+    if (document.querySelector('#ed-shell') || document.documentElement.dataset.shell === '2') {   // as the Library opens one: the shell goes to the editor
+      const bus = await import(`${/** @type {any} */ (globalThis).__ed}/app/bus.js`); bus.emit('library:open', { id });
+      for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50));
+    } else { await photo.open(id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); }   // (an older build's own frame)
   }, o.pipeline === 'graph');
   await until(() => quiet(page), 900_000, 'the photo opens with its full-size pixels');
   o.log?.(`opened in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
