@@ -22,12 +22,12 @@ export function crop(p, r) {
   return { width: w, height: h, data, x: x0, y: y0 };
 }
 
-/** BiRefNet's subject: a probability map at 1024 × 1024. @param {Picture} pic */
-export async function subject(pic) {
-  const ss = await session(BIREFNET), x = imagenet(resample(planes(pic), 3, pic.width, pic.height, 1024, 1024));
-  const out = await run(ss, { [ss.s.inputNames[0]]: await tensor(x, [1, 3, 1024, 1024]) }), y = out[ss.s.outputNames[ss.s.outputNames.length - 1]];
-  await release(BIREFNET);   // 490 MB of weights: let them go once the answer is read
-  return { prob: sigmoid(y.data), pw: 1024, ph: 1024, way: ss.way };
+/** BiRefNet's subject: a probability map at its size (1024, or 512 for the phone's). @param {Picture} pic @param {import('./best.js').Best} [net] */
+export async function subject(pic, net = BIREFNET) {
+  const S = net.size, ss = await session(net), x = imagenet(resample(planes(pic), 3, pic.width, pic.height, S, S));
+  const out = await run(ss, { [ss.s.inputNames[0]]: await tensor(x, [1, 3, S, S]) }), y = out[ss.s.outputNames[ss.s.outputNames.length - 1]];
+  await release(net);   // 470–490 MB of weights: let them go once the answer is read
+  return { prob: sigmoid(y.data), pw: S, ph: S, way: ss.way };
 }
 
 /** SAM 2.1's encoding of a picture (stretched to 1024 × 1024, as its processor does): three feature maps, kept by the

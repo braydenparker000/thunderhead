@@ -36,6 +36,15 @@ export const BIREFNET = net({
   enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 2_600_000_000, minMemory: 8, gpuHalf: true,
   assets: [A('birefnet-fp16.onnx', 489_666_272, '3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09', `${HF}onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx`)],
 });
+/** Subject and Background on a phone: BiRefNet's general model trained at 512 × 512 by its author (ZhengPeng7/
+ * BiRefNet_512x512, MIT; onnx-community's half-float export). Measured as above: 463 MB of weights + 1.03 GB live with
+ * float32 activations (half that with half floats on a GPU: about 1 GB in all), against 4.8 GB for the 1024 one: it fits
+ * a 6 GB phone with room, and its edges are a little softer than the 1024 one's (hair, twigs), still finer than IS-Net's. */
+export const BIREFNET512 = net({
+  id: 'birefnet-512', size: 512, licence: 'MIT', notice: '/lab/engine/licenses/birefnet.txt', what: 'BiRefNet (general, 512), subject on a phone', short: 'BiRefNet 512',
+  enables: 'Subject and Background: fine edges (hair, fur, leaves) on a phone', gpuBytes: 1_500_000_000, minMemory: 6,
+  assets: [A('birefnet512-fp16.onnx', 473_498_113, '1b254749feb1edf83667a4c9da710cc1962a1980b8d0b2f4432100278c9ac0af', `${HF}onnx-community/BiRefNet_512x512-ONNX/resolve/b0b30aff33d009f6bcd7dacdc3cdcf2f8f42175b/onnx/model_fp16.onnx`)],
+});
 /** Tap to select: SAM 2.1 (Meta, 2024), Hiera-Small, half floats (onnx-community's export): the image encoder once a
  * photo (its answer kept beside the photo), the prompt decoder for each tap, point and box. */
 export const SAM = net({
@@ -84,4 +93,4 @@ export const LAMA = net({
 // the lite weights save little, the 1024 × 1024 decoder is what costs, and both exports fix the input at 1024 (a
 // smaller input needs a new export). So BiRefNet general is offered only on a phone of 8 GB or more whose GPU runs half
 // floats (`gpuHalf`): there about 2.6 GB, which an 8 GB phone has; never on the CPU path (4.8 GB in a 4 GB heap).
-export const BEST = [BIREFNET, SAM, FACE, DETECT, LAMA];
+export const BEST = [BIREFNET, BIREFNET512, SAM, FACE, DETECT, LAMA];

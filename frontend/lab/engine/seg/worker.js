@@ -66,7 +66,7 @@ self.onmessage = async (/** @type {MessageEvent} */ e) => {
     const net = [...NETS, ...BEST].find((x) => x.id === m.net);
     if (!net) throw new Error(`no such network: ${m.net}`);
     if ('ort' in net) {   // BiRefNet
-      const r = await best.subject(m.picture), mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE[net.id]);
+      const r = await best.subject(m.picture, /** @type {any} */ (net)), mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE[net.id] || REFINE.birefnet);
       if (m.point) keepAt(mask, m.point[0], m.point[1]);
       post({ type: 'done', id: m.id, mask, ms: ms(), way: r.way }, [mask.data.buffer]); return;
     }
