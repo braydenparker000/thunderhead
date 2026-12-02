@@ -107,3 +107,18 @@ test('deploy.sh waits for the store and never removes a file in it', async () =>
     for (const s of [lacking, whole]) rmSync(s.dir, { recursive: true, force: true });
   }
 });
+
+test('the prune script, by hand only, lists the store files no recent release names, and by default removes nothing', async () => {
+  const { stale } = await import('../scripts/prune-models.mjs');
+  const keep = new Set(all.map((e) => e.name)), extra = `${PREFIX}${'0'.repeat(64)}.onnx`;
+  assert.deepEqual(stale([...full.map((x) => x.n), extra, 'index.html'], keep), [extra], 'only an unnamed store file, never a page');
+  const dir = mkdtempSync(join(tmpdir(), 'prune-'));
+  try {
+    writeFileSync(join(dir, 'live.json'), JSON.stringify([...full, { n: extra, l: 5 }]));
+    const out = execFileSync(process.execPath, ['scripts/prune-models.mjs', '--releases', '1', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8', env: { ...process.env, AZURE_STORAGE_ACCOUNT: '' } });
+    assert.match(out, new RegExp(`would remove: ${extra}`));
+    assert.match(out, /1 files, 5 bytes \(a dry run/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const yml = readFileSync(join(REPO, '.github/workflows/deploy.yml'), 'utf8');
+  assert.doesNotMatch(yml, /prune-models/, 'never run by the deploy or a rollback');
+});
