@@ -50,7 +50,7 @@ above the sheet and is never covered by it. Tabs change by tap only.
 | Optics | Lens corrections, distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
 | Layers | Layers with masks and their own adjustments |
-| Retouch | Heal, Clone, Remove |
+| Retouch | Heal, Clone, Remove; tap a spot or drag across a scratch; Visualise spots with a threshold |
 | Looks | Camera profiles, styles, `.cube` looks, import |
 
 Sliders move relatively under the finger. A long press gives fine mode; a double-tap on the label resets; a tap on
@@ -69,8 +69,7 @@ Color range, Fill, Subject, Background, Sky, or (at High quality) People, Hair, 
 the phone by open networks fetched at build time by `scripts/seg-model.mjs` (not in the repository) and downloaded
 once, after asking, on first use. Settings › Storage picks the quality: Standard (U²-Netp and DeepLabV3+, 8.5 MB, a
 second or two) or High (adds IS-Net at 1024 px, which follows hair and fine edges, and MediaPipe's people network:
-107 MB more, 5–20 s for a Subject on a phone, 6 GB phones and up). A mask made by the smaller network than asked says
-so. A mask whose picture is lost is made again from what it recorded. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
+107 MB more, 5–20 s for a Subject on a phone, 6 GB phones and up). A mask made by a smaller network than asked says so. A mask whose picture is lost is made again from what it recorded. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
 
 ### Compare, versions and styles
 
