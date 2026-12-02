@@ -216,7 +216,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         const key = tileKey(plan.key, t.i, t.j), e = pool.get(key);
         if (e) { pool.pin(e, pins); out[k] = e.surface; return; }
         const w = eng.inflight.get(key);
-        if (w) waits.push(w.catch(() => {})); else if (!claimed.has(key)) { claimed.add(key); missing.push(k); }   // (one tile asked twice, as a fold at the frame's edge can: made once, found in the next pass)
+        if (w) waits.push(w.catch(() => {})); else missing.push(k);   // (one tile asked twice, as a fold at the frame's edge can: made once, found in the next pass)
       });
       // missing tiles grouped by block (anchored on the grid's multiples), each block's as one rectangle
       const n = plan.def.group || 1, blocks = /** @type {Map<string, number[]>} */ (new Map());
@@ -224,7 +224,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       for (const ks0 of blocks.values()) {
         // another request may have begun some of them while the blocks before were made (the Export screen's rows while the
         // view climbs, 2026-12-02: "being made twice"): those are waited for in the next pass, never made again here
-        const ks = ks0.filter((k) => { const key = tileKey(plan.key, want[k].i, want[k].j); return !pool.has(key) && !eng.inflight.has(key); });
+        const ks = ks0;
         if (!ks.length) continue;
         const ts = ks.map((k) => want[k]);
         const made = await makeTiles(plan, pool, ts, run, pins);
@@ -247,7 +247,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     if (ts.length === 1) return makeGroup(plan, pool, ts, run, pins);
     // tile by tile, each awaited: one another request has made or begun meanwhile is left (null) for `tiles` to find
     const out = /** @type {(Surface | null)[]} */ ([]);
-    for (const t of ts) { const key = tileKey(plan.key, t.i, t.j); out.push(pool.has(key) || eng.inflight.has(key) ? null : (await makeGroup(plan, pool, [t], run, pins))[0]); }
+    for (const t of ts) { const key = tileKey(plan.key, t.i, t.j); out.push((await makeGroup(plan, pool, [t], run, pins))[0]); }
     return out;
   }
   /** @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
