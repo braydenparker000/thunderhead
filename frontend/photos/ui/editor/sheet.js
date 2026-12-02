@@ -128,7 +128,7 @@ export function createSheet(host, o) {
       s.refresh?.();
     }
   }
-  /** Shows a tab: its pane, its peek, its remembered height. @param {string} id */
+  /** Shows a tab: its pane, its peek, the sheet's height kept. @param {string} id */
   function show(id) {
     if (id === tab) return;
     const was = tab ? toolOf(tab) : null;
@@ -142,7 +142,10 @@ export function createSheet(host, o) {
     peekEl.replaceChildren();
     unpeek = t?.peek ? t.peek(peekEl) : undefined;
     if (!t?.peek) peekEl.append(h('p', { class: 't2-empty' }, t ? 'Drag the sheet up for this tab’s tools.' : `${TAB_INFO[id]?.title || id} comes with ${TAB_INFO[id]?.owner}.`));
-    setHeight(kept(`h.${id}`, o.start || 'peek'), false);
+    // §4.2: a tab change keeps the sheet's height (the first tab shown opens at its remembered one); a tab with nothing
+    // to show at peek height (Crop, Layers, Retouch) opens at half rather than on a line asking for a drag
+    const to = was ? height : kept(`h.${id}`, o.start || 'peek');
+    setHeight(to === 'peek' && !t?.peek ? 'half' : to, false);
     if (t?.mount) try { t.mount(paneOf(id).el); } catch (e) { console.error(e); }
     body.scrollTop = 0;
     o.onTab?.(id);
