@@ -124,7 +124,7 @@ function flyer(tile) {
 }
 /** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false when that did not load (the Library
  * shows its own simple survey then). @param {string[]} ids */
-export async function survey(ids) { const m = (await router()) ? await maybe('ui/viewer/survey.js') : null; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded first: it hears the first emit)
+export async function survey(ids) { const m = (await router()) ? await maybe('ui/viewer/survey.js') : null; await m?.listening; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded and listening first: it hears the first emit, also before the editor was ever opened)
 /** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. `resume`: it carries on
  * from the plan an export left (app/export-left.js). @param {string[]} ids @param {boolean} [resume] */
 export async function exportScreen(ids, resume = false) {

@@ -108,7 +108,7 @@ test('compare and delete: library:survey with the chosen photos; delete asks pla
   await page.keyboard.press('4');   // the first pane chosen: rated 4
   await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p0').rating === 4);
   await page.keyboard.press('Escape');   // leaves the survey: Back to the Library, the three still selected
-  await page.waitForFunction(() => !document.querySelector('.vw-survey'));
+  await page.waitForFunction(() => !document.querySelector('.vw-survey') && document.querySelector('.ed-screen[data-screen="editor"]')?.hidden);   // (the editor's screen, under it, gone once the move back is over)
   // delete
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Delete/ }).click();
   const said = await page.textContent('.lib-sheet.confirm');

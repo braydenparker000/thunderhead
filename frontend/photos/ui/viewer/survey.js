@@ -16,7 +16,8 @@ const MAX = 8, LABELS = /** @type {const} */ (['red', 'yellow', 'green', 'blue',
 let el = /** @type {HTMLElement | null} */ (null), ids = /** @type {string[]} */ ([]), chosen = 0, z = 1, cu = 0.5, cv = 0.5, local = false;
 const panes = /** @type {Map<string, { el: HTMLElement, img: HTMLImageElement, wrap: HTMLElement, url: string }>} */ (new Map());
 
-void deps.ready.then(() => {
+/** Resolves once `library:survey` is heard: the Library waits for it before its first emit (ui/library/deps.js `survey`). */
+export const listening = deps.ready.then(() => {
   deps.on('library:survey', (/** @type {{ ids: string[] }} */ d) => open(d.ids));
   deps.onRoute((e) => { const r = e.route; if (r?.screen === 'editor' && r.mode === 'survey' && Array.isArray(r.survey)) show(r.survey); else if (el && !local) close(); });
   const r = deps.route(); if (r?.screen === 'editor' && r.mode === 'survey' && Array.isArray(r.survey)) show(r.survey);
