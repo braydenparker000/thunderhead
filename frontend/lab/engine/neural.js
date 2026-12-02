@@ -18,7 +18,7 @@ import { canSlice, paced } from './net-pace.js';
 import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
 import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
-import { compileTta, ttaRunner } from './net-tta.js';
+import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
 
 export { phaseOf };
 const DIR = new URL('./nets/starfish-xtrans/', import.meta.url);
@@ -341,7 +341,8 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   };
   /** Runs an export piece cleanly one TTA orientation per GPU submit so Ultra 4x never locks mobile GPUs or stalls Cancel.
    * @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
-   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void }} [o] */
+   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void, all?: boolean, onWindow?: (w: { x0: number, y0: number, loose: number, views: number }) => void }} [o]
+   * `all`: every window all four views (Ultra before 2 Dec 2026); else Ultra is content-adaptive, `onWindow` told each window's choice */
   const runExport = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, o = {}) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(tta);
@@ -353,6 +354,23 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       o.signal?.throwIfAborted();
       const base = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, 1);
       const pre = base.slice(0, base.pre), inner = base.slice(base.pre, -1), post = base[base.length - 1];
+      if (ttaRun && tta >= 4 && !o.all) {   // Ultra, content-adaptive (net-tta.js `views`): two views, the other two where they disagree
+        const v = ttaRun.views(slot(0).valid, base.vw, base.vh, inner);
+        const send = async (/** @type {any[]} */ list) => {
+          const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+          for (const [pipe, bind, a, b, c] of list) { pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(a, b, c); }
+          pass.end(); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
+          await new Promise((r) => setTimeout(r, 0));
+        };
+        o.signal?.throwIfAborted(); await send([...pre, ...v.views[0]]); o.onStep?.(++step / total);
+        o.signal?.throwIfAborted(); await send(v.views[1]); o.onStep?.(++step / total);
+        const { loose } = await v.agreement(), n = loose > SPLIT ? 4 : 2;
+        for (let k = 2; k < n; k++) { o.signal?.throwIfAborted(); await send(v.views[k]); }
+        step += 2; o.onStep?.(step / total);
+        v.settle(n); await send([...v.end, post]);
+        adapted.windows++; adapted.views += n; o.onWindow?.({ x0, y0, loose, views: n });
+        continue;
+      }
       const groups = ttaRun && tta > 1 ? ttaRun.wrapGroups(slot(0).valid, base.vw, base.vh, tta, inner) : [inner];
       for (let gi = 0; gi < groups.length; gi++) {
         o.signal?.throwIfAborted();
@@ -367,8 +385,10 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       }
     }
   };
+  /** Ultra's content-adaptive choice so far: windows made, views run. */
+  const adapted = { windows: 0, views: 0 };
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!wino, get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : [])].filter(Boolean);
-  return { out, spare, run, runExport, pace, parts, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.uni.destroy(); s.valid.destroy(); }); } };
 }

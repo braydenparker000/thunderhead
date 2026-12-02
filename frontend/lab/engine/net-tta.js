@@ -17,7 +17,7 @@
 /** @param {GPUDevice} device @param {import('./neural.js').Graph} g */
 /** Below this the relative step is read against FLOOR (the network's units: 1 is the white point). */
 const FLOOR = '0.02';
-/** A pixel the two views disagree on: relative difference at least 2^-LOOSE_BIN·… (bin index into the histogram, 2^(bin-9)). */
+/** A pixel the two views disagree on: a relative difference of at least 2^(LOOSE_BIN − 9) (the histogram's bin). */
 export const LOOSE_BIN = 3;   // 2^-6 = 1.6 %: well past the f16 output's rounding, below what reads as a different texture
 /** The share of a window's pixels past LOOSE that asks for all four views. */
 export const SPLIT = 0.01;

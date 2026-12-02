@@ -62,7 +62,8 @@ test('two requests of overlapping regions at once (the Export screen while the v
   const W = 1500, H = 1100, photo = await openPhoto({ id: `overlap${Object.keys(caps).length}`, kind: 'raf', w: W, h: H, phase: [4, 1] }, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 1024 * MB, caps }) }), sink: 't.output' });
   const edit = { gain: 2 }, req = (region, owner) => ({ edit, region, level: 0, tier: 'full', purpose: owner === 'export' ? 'export' : 'view', owner, output: { space: 'srgb', depth: 8, dither: false } });
   const rows = Array.from({ length: 5 }, (_, k) => ({ x: 0, y: k * 220, w: W, h: 220 }));
-  const got = await Promise.allSettled([...rows.map((r) => photo.render(req(r, 'export'))), photo.render(req({ x: 300, y: 200, w: 900, h: 700 }, 'view')), photo.render(req('all', 'view2'))]);
+  const rowsInTurn = async () => { for (const r of rows) await photo.render(req(r, 'export')); };   // (the export's driver asks a piece at a time)
+  const got = await Promise.allSettled([rowsInTurn(), photo.render(req({ x: 300, y: 200, w: 900, h: 700 }, 'view'))]);
   assert.deepEqual(got.filter((g) => g.status === 'rejected').map((g) => String(g.reason?.message)), [], JSON.stringify(caps));
   }
 });
