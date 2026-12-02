@@ -128,15 +128,17 @@ test('the GPU kernels the high quality added agree with the CPU: half weights, t
   assert.ok(r.big > 0.1 && r.worst < 1e-4 * (1 + r.big), `GPU and CPU differ by ${r.worst} (largest ${r.big})`);
 });
 
-const pic = `const W = 320, H = 240, data = new Uint8ClampedArray(W * H * 4);
+// a figure (a head over a body, warm, shaded) before a soft blue-grey wall, as plain numbers for the page
+const pic = (() => { const W = 320, H = 240, data = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const head = Math.hypot(x - 160, y - 70) < 32, body = Math.abs(x - 160) < 55 && y > 104, n = ((x * 7 + y * 13) % 5) * 2, s = 1 - Math.abs(x - 160) / 160;
     data.set(head ? [220 * s + 20, 170 * s + 15, 140 * s, 255] : body ? [180 * s, 40, 50, 255] : [120 + n + y / 8, 135 + n + y / 8, 150 + n, 255], (y * W + x) * 4);
-  }`;   // a figure (a head over a body, warm, shaded) before a soft blue-grey wall
+  }
+  return { W, H, data: [...data] }; })();
 
 test('the people network on WebGPU agrees with the CPU', opts, async () => {
   const r = await ed.page.evaluate(async ([SEG, pic]) => {
-    const seg = await import(SEG), { W, H, data } = new Function(`${pic}; return { W, H, data };`)(), p = { width: W, height: H, data };
+    const seg = await import(SEG), p = { width: pic.W, height: pic.H, data: new Uint8ClampedArray(pic.data) };
     await seg.ensure({ tier: 'high' }); await seg.setTier('high');
     const pg = await seg.people(p); seg.configure({ cpu: true }); const pc = await seg.people(p); seg.configure({ cpu: false });
     await seg.setTier('standard');
@@ -151,7 +153,7 @@ test('the people network on WebGPU agrees with the CPU', opts, async () => {
 // IS-Net is 160 billion multiply-adds: minutes on a software GPU, and over 15 on a loaded machine; SEG_HIGH=1 runs it
 test('IS-Net on WebGPU finds a subject on a plain ground', { ...opts, skip: opts.skip || (!process.env.SEG_HIGH && 'SEG_HIGH=1: IS-Net on a software GPU is slow'), timeout: 3_600_000 }, async () => {
   const r = await ed.page.evaluate(async ([SEG, pic]) => {
-    const seg = await import(SEG), { W, H, data } = new Function(`${pic}; return { W, H, data };`)();
+    const seg = await import(SEG), { W, H } = pic, data = new Uint8ClampedArray(pic.data);
     await seg.ensure({ tier: 'high' }); await seg.setTier('high');
     const sub = await seg.subject({ width: W, height: H, data }); await seg.setTier('standard');
     let inside = 0, outside = 0, ni = 0, no = 0;
