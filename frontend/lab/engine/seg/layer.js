@@ -46,7 +46,7 @@ export async function addAi(kind, ctx) {
     // a face's parts: the face parser and RF-DETR (each person found, then parsed alone); an object: SAM 2.1, offered here
     const own = FACE_KINDS.includes(kind) ? [FACE, DETECT] : kind === 'object' ? [SAM] : [];
     for (const n of own) if (!(await hasNet(n)) && (!(await prepare({ nets: [n], why: `${NAMES[kind]} needs ${n.short}` })) || !(await hasNet(n)))) { if (n !== DETECT) return ''; }
-    if (!(await prepare())) return '';
+    if (kind !== 'object' && !(await prepare())) return '';   // (an object needs SAM alone)
     ctx.say(WORDS(kind)[0]);
     const pic = await ctx.picture();
     if (!pic) { ctx.say('Open a photo first'); return ''; }
