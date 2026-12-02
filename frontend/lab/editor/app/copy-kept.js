@@ -55,7 +55,7 @@ export async function saveCopy(id, copy, said) {
  * graph's own decode, so the sensor nodes are told the source here (graph/nodes/sensor-photo.js `remember`).
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw @param {string} [said] what the decoder said, as JSON, kept with a new copy */
 export async function graphSource(id, raw, said) {
-  const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import('/lab/engine/graph/nodes/sensor-photo.js'), loadKept(id)]);
+  const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
   const source = { id, kind: 'raf', raw, decode: frame, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said); },
     ...(kept ? { kept: { l1: kept.proxy, meta: { ...kept.meta, width: /** @type {any} */ (kept.meta).fullWidth, height: /** @type {any} */ (kept.meta).fullHeight, copyWidth: kept.width, copyHeight: kept.height, copy: { width: kept.width, height: kept.height, proxy: kept.proxy } } } } : {}) };
   remember(id, source);

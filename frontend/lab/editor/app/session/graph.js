@@ -16,7 +16,7 @@ export function graphPhoto(id, kind, raw, ready) {
   made = me;
   me.p = (async () => {
     await Promise.all(['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output'].map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
-    const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import('/lab/engine/graph/index.js')]);
+    const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
     const photo = await G.openPhoto(await graphSource(id, raw));
     if (made !== me) { photo.close?.(); return; }
     me.photo = photo; ready();

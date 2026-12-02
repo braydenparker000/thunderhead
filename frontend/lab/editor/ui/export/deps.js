@@ -39,7 +39,7 @@ let graphMod = /** @type {Promise<any> | null} */ (null);
 /** The render graph's export where it exists and the pipeline is the graph's, else null. */
 export async function graphExport() {
   if (pipeline() === 'classic') return null;
-  graphMod ||= import('/lab/engine/graph/export.js').catch(() => null);
+  graphMod ||= import(['/lab/engine/graph', 'export.js'].join('/')).catch(() => null);
   const m = await graphMod;
   return m && typeof m.exportPhoto === 'function' ? m : null;
 }

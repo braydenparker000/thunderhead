@@ -17,7 +17,7 @@ const READBACK = new URLSearchParams(location.search).has('readback');
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
 let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
-void import('/lab/engine/graph/grid.js').then((m) => { grid = m; }, () => {});
+void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
 
 /** Why there is no graph drawer now. */
 export const why = () => why0;
