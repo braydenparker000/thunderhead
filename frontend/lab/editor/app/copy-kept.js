@@ -53,10 +53,24 @@ export async function saveCopy(id, copy, said) {
  * one decoder thread (decoder.js `frame`), its kept copy where there is one (the graph then draws from it at once, as
  * `hq`, before the RAF is read: G7), and a new better copy kept once the graph has made it. The kept copy's open skips the
  * graph's own decode, so the sensor nodes are told the source here (graph/nodes/sensor-photo.js `remember`).
- * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw @param {string} [said] what the decoder said, as JSON, kept with a new copy */
-export async function graphSource(id, raw, said) {
+ * `o.pick`: the camera profile, look table and .cube an edit names, as the editor has them loaded (graph/colour.js `Pick`);
+ * `o.heard`: told what the decoder said (its metadata and the camera JPEG's push and film, as `Said`) once it has, or at
+ * once from the kept copy's, before `openPhoto` resolves, so the session knows the shot's brightness (`meta.shotEv`) and
+ * film before the first picture; what it said is kept with a new copy, so the next open is from that copy.
+ * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
+ * @param {{ said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void }} [o] */
+export async function graphSource(id, raw, o = {}) {
   const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
-  const source = { id, kind: 'raf', raw, decode: frame, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said); },
+  let said = o.said || '';
+  /** The decoder's answer, its push and film heard, and what it said kept as JSON for the copy (none where it would not read back the same). @param {ArrayBuffer} buf */
+  const decode = async (buf) => {
+    const d = await frame(buf), { copyKept: _k, ...meta } = d.meta || {}, s = /** @type {Said} */ ({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: d.dr0, settings: d.settings } });
+    if (!said) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
+    if (!kept) o.heard?.(s, false);
+    return d;
+  };
+  if (kept) o.heard?.({ meta: kept.meta, width: kept.width, height: kept.height, preview: /** @type {any} */ (kept.preview) }, true);
+  const source = { id, kind: 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said || undefined); },
     ...(kept ? { kept: { l1: kept.proxy, meta: { ...kept.meta, width: /** @type {any} */ (kept.meta).fullWidth, height: /** @type {any} */ (kept.meta).fullHeight, copyWidth: kept.width, copyHeight: kept.height, copy: { width: kept.width, height: kept.height, proxy: kept.proxy } } } } : {}) };
   remember(id, source);
   return source;

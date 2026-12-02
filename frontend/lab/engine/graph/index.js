@@ -80,8 +80,9 @@ export function engineFor() {
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
- * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick }} source
- *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix
+ * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick, shotEv?: number | (() => number) }} source
+ *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix;
+ *   `shotEv`: the EV the shot opens at (the editor's baseline and push), or a function read once the source has decoded; none: 0
  * @param {{ engine?: Engine, sink?: string, manifest?: Record<number, Record<string, string>> }} [o] `engine`: a test's (default the page's GPU engine); `sink`: the node pictures end in */
 export async function openPhoto(source, o = {}) {
   let eng = o.engine || await engineFor();
@@ -89,6 +90,9 @@ export async function openPhoto(source, o = {}) {
   const opened = (opener && !source.kept?.meta ? await opener.open?.(source, { id: source.id }) : null) || {};
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });
   if (!(meta.width > 0 && meta.height > 0)) throw new Error('openPhoto: the source said no size (meta.width, meta.height)');
+  // the brightness the shot opens at (the editor's baseline and the camera's DR push: session.js `shotEv`), read once the decoder has said
+  const ev = typeof source.shotEv === 'function' ? source.shotEv() : source.shotEv;
+  if (meta.shotEv == null && typeof ev === 'number') meta.shotEv = ev;
   // the photo's colour for an edit (develop nodes): graph/colour.js's, unless the source gave its own
   if (typeof meta.colour !== 'function') {
     const copy = meta.copy?.proxy ? meta.copy : source.kept?.l1 ? { proxy: source.kept.l1, width: meta.copyWidth, height: meta.copyHeight } : null;

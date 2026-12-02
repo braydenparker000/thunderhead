@@ -103,13 +103,13 @@ export const jpegBand = (rgb, w, h, quality, fine) => new Promise((res, rej) => 
  * @param {ArrayBuffer} buf the RAF; it is given away
  * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, settings: string }>} */
 export const frame = (buf) => new Promise((res, rej) => {
-  let got = /** @type {any} */ (null), dr = 100, settings = '';
+  let got = /** @type {any} */ (null), dr = 100, dr0 = /** @type {number | undefined} */ (undefined), settings = '';
   ask({ buf, full: true }, [buf], (d) => {
     if (d.error) { rej(new Error(d.error)); return true; }
-    if (d.preview) { dr = d.dr || 100; settings = d.settings || ''; return false; }
-    if (d.mosaic) { res({ ...got, mosaic: d.mosaic, dr, settings }); return true; }
+    if (d.preview) { dr = d.dr || 100; dr0 = d.dr0; settings = d.settings || ''; return false; }
+    if (d.mosaic) { res({ ...got, mosaic: d.mosaic, dr, dr0, settings }); return true; }
     got = d;
-    if (d.meta.cfaWidth !== 6) { res({ ...got, mosaic: null, dr, settings }); return true; }
+    if (d.meta.cfaWidth !== 6) { res({ ...got, mosaic: null, dr, dr0, settings }); return true; }
     return false;
   });
 });
