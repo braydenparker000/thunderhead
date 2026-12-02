@@ -21,6 +21,7 @@
 .ly-seg-key.on{background:var(--ed-surface-3);color:var(--ed-ink-on);box-shadow:inset 0 -2px 0 var(--ed-red)}
 .ly-check{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;font-size:var(--ed-fs-small);color:var(--ed-ink)}
 .ly-check.small{min-height:32px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-check.ly-auto{display:flex;min-height:44px}.ly-check.ly-auto small{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
 .ly-check input{accent-color:var(--ed-red);width:18px;height:18px}
 .ly-checks{display:flex;flex-wrap:wrap}
 .ly-hint{display:flex;align-items:center;gap:8px;margin:4px 16px 2px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}

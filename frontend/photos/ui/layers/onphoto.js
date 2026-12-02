@@ -121,7 +121,7 @@ function dab(q, start, gg = g) {
   const at = q.map((v) => Math.round(v * 1e5) / 1e5);
   if (start) {
     const t = deps.viewer.transform(), r = Math.hypot(...[0, 1].map((k) => deps.engine.toMask(gg.p.u + view.brush.size / 2 / t.width, gg.p.v)[k] - gg.p.q[k]));
-    gg.stroke = { id: Date.now() * 100 + (dabs++ % 100), r: +r.toFixed(6), feather: 1 - view.brush.hardness / 100, flow: view.brush.flow / 100, erase: !!view.brush.erase, pts: at };
+    gg.stroke = { id: Date.now() * 100 + (dabs++ % 100), r: +r.toFixed(6), feather: 1 - view.brush.hardness / 100, flow: view.brush.flow / 100, erase: !!view.brush.erase, pts: at, ...(view.brush.auto && deps.caps().autoMask ? { auto: true } : {}) };
   } else {
     const s = gg.stroke, n = s.pts.length;
     if (Math.hypot(at[0] - s.pts[n - 2], at[1] - s.pts[n - 1]) < s.r / 6) return;

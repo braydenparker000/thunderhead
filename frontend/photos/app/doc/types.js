@@ -9,7 +9,7 @@
  * @typedef {{ quarter: number, flipH: boolean, flipV: boolean, angle: number, vertical: number, horizontal: number, scale: number,
  *   rect: { x: number, y: number, w: number, h: number } | null, aspect?: string, portrait?: boolean, keystoneAspect?: number }} Crop   // engine/crop.js Crop (+ keystoneAspect, WP3)
  * @typedef {{ x: number, y: number, r: number, sx: number, sy: number, tool: 'Heal' | 'Clone' | 'Remove', feather: number, opacity: number, path?: number[] }} Spot   // engine/heal.js Spot (path: a brush stroke's points, x y …)
- * @typedef {{ id: number, r: number, feather: number, flow: number, erase: boolean, pts: number[] }} Stroke   // engine/brush.js Stroke, unchanged
+ * @typedef {{ id: number, r: number, feather: number, flow: number, erase: boolean, pts: number[], opacity?: number, auto?: boolean }} Stroke   // engine/brush.js Stroke (auto: the Auto mask, 2026-12-02)
  * @typedef {{ kind: 'Linear' | 'Radial' | 'Color' | 'Luminance' | 'Brush', n: number, vals: Record<string, number>, invert: boolean,
  *   a?: number[] | null, pick?: number[] | null, strokes?: Stroke[] }} LegacyMask   // engine/local.js Mask: today's record's masks
  * (Copied from the engine, not imported: an engine type import would pull the engine's GPU modules into the editor's

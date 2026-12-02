@@ -39,7 +39,7 @@ export function maskSection() {
         const l = store.chosen(), m = store.chosenItem();
         el.classList.toggle('ly-none', !l);
         if (!l || !m) { el.replaceChildren(h('p', { class: 'ly-empty' }, 'Choose a layer to see its mask.')); made = ''; return; }
-        const key = `${l.id}|${m.id}|${m.kind}|${l.mask.items.length}|${view.display}|${view.whileAdjusting}|${view.brush.erase}|${!!m.pick}`;
+        const key = `${l.id}|${m.id}|${m.kind}|${l.mask.items.length}|${view.display}|${view.whileAdjusting}|${view.brush.erase}|${!!view.brush.auto}|${!!m.pick}`;
         if (key === made) { for (const [k, s] of Object.entries(sliders)) s?.set?.(k === 'size' || k === 'hardness' || k === 'flow' ? /** @type {any} */ (view.brush)[k] : /** @type {any} */ (m)[k]); refreshSwatch(m); return; }
         made = key; sliders = {};
         const make = await deps.sliderFn();
@@ -59,6 +59,9 @@ export function maskSection() {
           parts.push(slide('size', 'Size', view.brush.size, 60, (x) => setView({ brush: { ...view.brush, size: Math.round(x) } }), 4, 300, ' px'));
           parts.push(slide('hardness', 'Hardness', view.brush.hardness, 50, (x) => setView({ brush: { ...view.brush, hardness: Math.round(x) } })));
           parts.push(slide('flow', 'Flow', view.brush.flow, 60, (x) => setView({ brush: { ...view.brush, flow: Math.round(x) } }), 1));
+          // Auto mask (engine/brush-auto.js): a stroke keeps to the colour and tone where it began (each stroke its own)
+          if (deps.caps().autoMask) parts.push(h('label', { class: 'ly-check ly-auto' }, h('input', { type: 'checkbox', checked: !!view.brush.auto, onchange: () => setView({ brush: { ...view.brush, auto: !view.brush.auto } }) }),
+            h('span', {}, 'Auto mask', h('small', {}, ' · keeps to the colour where a stroke begins'))));
           if (m.strokes?.length) parts.push(h('button', { type: 'button', class: 'ly-text-key', onclick: () => it({ strokes: [] }, 'strokes cleared') }, icon('trash', 16), 'Clear the painting'));
         }
         if (m.kind === 'linear' || m.kind === 'radial') parts.push(slide('feather', 'Feather', m.feather ?? 50, 50, (x, gg) => it({ feather: Math.round(x) }, '· Feather', gg, String(Math.round(x)))));

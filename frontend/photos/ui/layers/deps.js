@@ -85,8 +85,8 @@ const here = () => { const [w, h] = engine.uncropped(); return space(photo.geo()
 let capsNow = { ...TODAY };
 // What the engine draws since the switch-over (2026-12-02: the session draws the document through graph/params.js
 // `frameArgs`): 16 layers, combined items in every mode, opacity, the layer's feather and density, a turned radial, a
-// Fill, every layer adjustment but noise. A brush's auto mask is not drawn yet (autoMask stays off).
-void import(at('app/doc/controls.js')).then((m) => { capsNow = { ...capsNow, layers: 16, brushes: 8, combine: true, modes: ['add', 'subtract', 'intersect'], radialAngle: true, layerFeather: true, brushOpacity: true,
+// Fill, every layer adjustment but noise, a brush's Auto mask (2026-12-02: engine/brush-auto.js).
+void import(at('app/doc/controls.js')).then((m) => { capsNow = { ...capsNow, layers: 16, brushes: 8, combine: true, modes: ['add', 'subtract', 'intersect'], radialAngle: true, layerFeather: true, brushOpacity: true, autoMask: true,
   kinds: [...new Set([...capsNow.kinds, 'all'])], adjust: m.LOCAL.map((/** @type {any} */ d) => d.path.slice('adjust.'.length)).filter((/** @type {string} */ k) => k !== 'noise') }; }, () => {});
 /** What the engine can draw now. */
 export const caps = () => capsNow;
