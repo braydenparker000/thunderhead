@@ -333,7 +333,7 @@ export async function full(e, img, mosaic) {
    * @param {number} x @param {number} y @param {number} w @param {number} h @returns {Promise<Uint16Array | null>} */
   const crop = async (x, y, w, h) => {
     if (gone) return null;
-    const T = 512, maker = await (sensor ? demosaicer(device, tex, { ...info, fringe: null }, T, T) : copier(device, tex, T, T));
+    const T = 512, maker = await (sensor ? demosaicer(device, tex, { phase, black: img.meta.black, white: img.meta.white, wb: img.meta.wb, chroma: img.meta.chroma, fringe: null }, T, T) : copier(device, tex, T, T));
     const back = device.createBuffer({ size: T * T * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), px = new Uint16Array(w * h * 4);
     try {
       for (let ty = 0; ty < h; ty += T) for (let tx = 0; tx < w; tx += T) {
