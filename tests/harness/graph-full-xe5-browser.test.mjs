@@ -51,7 +51,7 @@ test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s bud
     out.peak = budget.stats.peak; out.limit = budget.limit;
     return out;
   }, NODES);
-  console.log('X-E5', FULL ? 'full file' : 'window', JSON.stringify(r));
+  console.log('X-E5', FULL ? 'full file' : `window ${real.size.join('x')}`, JSON.stringify(r));
   assert.ok(r.peak <= r.limit, `the budget was never passed: ${r.peak} of ${r.limit}`);
   assert.equal(r.full.tier, 'full');
   assert.ok(r.I1.ok, JSON.stringify(r.I1));
