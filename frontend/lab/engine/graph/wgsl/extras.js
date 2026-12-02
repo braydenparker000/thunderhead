@@ -14,7 +14,9 @@
 /** Flags in the block's size.w word (wgsl.js lists the older ones). */
 export const FLAG = { levels: 67108864, ranges: 134217728, skin: 268435456, vignette: 536870912, grain: 1073741824 };
 /** Rows of `xa` (vec4 each). */
-export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32 };
+export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32, mono: 34, tone: 36 };
+/** The black & white mix's colours, in the mixer's order (grade.js COLOURS), as the document names them (color.bw.mix.*). */
+export const MONO = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
 /** How many ranges the colour editor holds (§2.2). */
 export const RANGES = 8;
 /** Mask display modes (the Layers tab's view): the shown layer laid red over the picture, as a greyscale mask, or its edges; a colour range's reach. */
@@ -66,6 +68,12 @@ export function extraRows(f, more) {
   }
   const g = more.grainRough;
   if (typeof g === 'number' && g !== 50) { const k = (g - 50) / 100; row(XA.grain, [0.72 - k * 0.6, 0.28 + k * 0.6, 1 + k, 0]); flags |= FLAG.grain; }
+  // Black & white (color.bw): the treatment on, and each hue's brightness in the grey (−1..1); and Brightness (light.brightness,
+  // −1..1). Both live in the colour table (colour(): params.js `lutKey` reads these rows when they are set); at their starts
+  // nothing is written, so a frame without them is the frame as before.
+  const bw = more.bw;
+  if (bw?.on) { const m = bw.mix || {}; row(XA.mono, MONO.slice(0, 4).map((c) => (m[c] || 0) / 100)); row(XA.mono + 1, MONO.slice(4).map((c) => (m[c] || 0) / 100)); }
+  if (bw?.on || more.brightness) row(XA.tone, [bw?.on ? 1 : 0, more.brightness || 0, 0, 0]);
   const d = more.defringeHues;
   // Defringe's hues and green amount (finish.js reads them): written only where they are not today's one-amount defringe
   // (both colours, its own hue tests: purple 30..70, green 40..60 and green as strong as purple, as doc/legacy.js migrates)
@@ -115,6 +123,36 @@ fn skin(c: vec3f) -> vec3f {
   let l1 = mix(v.x, k.w, w * u.z * 0.5) * exp2(w * m.z * 0.5);
   let ab = vec2f(v.y * co - v.z * s, v.y * s + v.z * co) / ch * ch1;
   return unlab(vec3f(l1, ab));
+}
+// Black & white (Lightroom's B&W mix, C1's Black & White): the grey is Oklab's lightness, each hue's own share of it made
+// brighter or darker by its slider, read between the eight colours round the circle exactly as the mixer reads them (grade.js
+// HUES), and by how colourful the colour is (none for a grey, in full from chroma 0.1), so neutrals never move. ±100 is a
+// stop of Oklab lightness (×2 or ×½: about three stops of light). Grading then tints the grey (toning), as it comes after.
+fn monoW(i: u32) -> f32 { return p.xa[${XA.mono}u + (i >> 2u)][i & 3u]; }
+fn mono(c: vec3f) -> vec3f {
+  let v = lab(c); let ch = length(v.yz); var L = max(v.x, 0.0);
+  if (ch > 1e-5) {
+    var h = atan2(v.z, v.y); if (h < HUES[0]) { h += 6.2831853; }
+    var i = 7u; for (var k = 0u; k < 7u; k++) { if (h < HUES[k + 1u]) { i = k; break; } }
+    let j = (i + 1u) % 8u; let span = select(HUES[j] - HUES[i], HUES[0] + 6.2831853 - HUES[7], i == 7u);
+    let w = mix(monoW(i), monoW(j), smoothstep(0.0, 1.0, (h - HUES[i]) / span));
+    L = L * exp2(w * min(1.0, ch / 0.1));
+  }
+  return vec3f(L * L * L);
+}
+// Brightness (Lightroom PV2010's, C1's): a lift of the midtones that keeps white and black where they are. Over the stops
+// the tone curve spans (BLACK under middle grey to WHITE over it: wgsl.js shade), the scene is moved by up to 0.8 stop at
+// middle grey, the move a skewed bell t^3.24·(1 − t) (largest at grey, none at black or white, none past either), so a
+// brighter area never comes out darker than a dimmer one. On the largest and smallest channel, the middle in proportion
+// (as Contrast is laid on), so hue holds.
+fn lift(v: f32, b: f32) -> f32 {
+  let s = log2(max(v, 1e-9) / 0.18); let t = clamp((s + BLACK) / (BLACK + WHITE), 0.0, 1.0);
+  return v * exp2(b * 0.8 * pow(t, 3.24) * (1.0 - t) / 0.0986);
+}
+fn brighten(c0: vec3f, b: f32) -> vec3f {
+  let c = max(c0, vec3f(0.0)); let mx = max(c.r, max(c.g, c.b)); let mn = min(c.r, min(c.g, c.b));
+  let tx = lift(mx, b); let tn = lift(mn, b); let k = select((tx - tn) / (mx - mn), 0.0, mx - mn <= 1e-7 * mx);
+  return vec3f(tn) + (c - vec3f(mn)) * k;
 }
 // Levels on the encoded values (C1's): input black and white points, a midtone gamma, the output range.
 fn levels(e: vec3f) -> vec3f {

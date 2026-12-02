@@ -274,8 +274,10 @@ fn colour(c0: vec3f) -> vec3f {
   var c = c0; let fl = p.size.w;
   if ((fl & 1u) != 0u && p.hsm.z <= 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
+  let tn = p.xa[${XA.tone}u];   // Brightness, and black & white (graph/wgsl/extras.js): zero unless set
+  if (tn.y != 0.0) { c = brighten(c, tn.y); }
   if (p.k.x != 0.0 || p.k.y != 0.0) { c = vivid(c); }
-  if ((fl & 32768u) != 0u) { c = mixer(c); }
+  if (tn.x != 0.0) { c = mono(c); } else if ((fl & 32768u) != 0u) { c = mixer(c); }   // (the B&W mix stands in for the colour mixer, as Lightroom's does)
   if ((fl & 65536u) != 0u) { c = grade(c); }
   if ((fl & 2u) != 0u) { c = hsd(c, p.look, (fl & 32u) != 0u); }
   if ((fl & 128u) != 0u) { c = hsd(c, p.look2, (fl & 256u) != 0u); }

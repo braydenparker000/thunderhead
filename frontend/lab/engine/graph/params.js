@@ -18,6 +18,9 @@ import { hashOf } from './keys.js';
 /** §9.2: where the block says the edit is process 3 or later (xa's first row, z: 1), which the shared shader reads as `v3()`;
  * 0 for processes 1 and 2, so their frame is the frame as before to the bit. */
 export const V3 = 684 + XA.view * 4 + 2;
+/** Where the black & white mix and Brightness sit (extras.js XA.mono, XA.tone): the colour table reads them, so its key does
+ * when they are set (and only then: a frame without them keeps the key it had). */
+const MONO_AT = 684 + XA.mono * 4, TONE = 684 + XA.tone * 4;
 const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
 const FIXED = [...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE))];   // the frame's fixed matrices, made once
 
@@ -93,6 +96,7 @@ export function frameArgs(e, o = {}) {
     layers: fromEdit(attach(e.layers)), baseEv: shotEv,
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before
     vignetteShape: { midpoint: V.midpoint, roundness: V.roundness, feather: V.feather, highlights: V.highlights }, grainRough: G.roughness,
+    bw: e.color.bw?.on ? e.color.bw : null, brightness: h(L.brightness || 0),
     levels: e.levels, ranges: e.color.ranges, skin: e.color.skin, defringeHues: { purple: e.optics.defringe.purpleHue, green: e.optics.defringe.greenHue, greenAmount: e.optics.defringe.greenAmount },
   };
   return {
@@ -116,7 +120,7 @@ export function developParams(edit, ctx, req = {}) {
  * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. @param {ArrayBuffer} buffer @param {boolean} draft */
 export function lutKey(buffer, draft) {
   const f = new Float32Array(buffer), n = new Uint32Array(buffer);
-  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(70, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, ...(f[V3] ? [f[V3]] : [])]);
+  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(1024 | 2048 | 4096 | 524288 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(70, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, ...(f[V3] ? [f[V3]] : []), ...(f[TONE] || f[TONE + 1] ? [Array.from(f.subarray(MONO_AT, TONE + 2))] : [])]);
 }
 /** What `lutKey` says of the settled frame's table (65 points) for a draft's block: a draft whose colour settings are the
  * settled frame's reads that table, not one of 33 made anew (item 7 of §9.2: only tone or place moved, so the picture
