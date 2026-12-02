@@ -155,13 +155,15 @@ test('the kept view: a photo opened again shows its last edit at once, before th
     const look = () => { const c = s.current(); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: (s.img.currentSrc || s.img.src) !== was && s.img.isConnected && !!s.img.closest('.ed-screen[data-screen="editor"]') && !s.img.closest('[hidden], [inert]'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
     requestAnimationFrame(look);
   }, [SESSION, id]);
+  const opens = () => page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'open'));
+  const n0 = (await opens()).length;
   await page.locator(`.lib-tile[data-id="${id}"]`).tap();
   await until(page, async ([S, id]) => { const s = await import(S); return s.current()?.id === id && s.ready; }, [SESSION, id]);
   const seen = await page.evaluate(() => /** @type {any} */ (window).KV), early = seen.filter((x) => !x.ready && x.on);
   assert.ok(early.length, `the photo was on screen before the engine had it (${JSON.stringify(seen.slice(-3))})`);
   // and that picture was the kept one, not the camera's JPEG (the open's timing says which it showed first)
-  await until(page, async () => (await import('/photos/app/timings.js')).kept().some((t) => t.kind === 'open' && t.at > 0));
-  const last = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'open').at(-1));
+  await until(page, async ([n0]) => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'open').length > n0, [n0]);
+  const last = (await opens()).at(-1);
   assert.equal(last.kept, 1, `the first picture was the kept view (${JSON.stringify(last)})`);
 });
 
