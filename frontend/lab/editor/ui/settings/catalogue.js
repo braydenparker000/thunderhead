@@ -85,8 +85,7 @@ export function recipeLine(r) {
   return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${r.depth}-bit`} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
 }
 
-/** Every key (§5.2), in the order each page shows them. `ui.layout` is the wave-1 switch for the new frame (not in
- * §5.2: it goes when the old boards do).
+/** Every key (§5.2), in the order each page shows them.
  * @type {Def[]} */
 export const CATALOGUE = [
   // Rendering
@@ -130,8 +129,6 @@ export const CATALOGUE = [
   { key: 'defaults.cameraStarts', group: 'defaults', kind: 'bool', def: true,
     label: 'Camera and lens starting points', help: 'Starts each photo from what suits its camera and lens.', reads: 'WP5 (starts.js)' },
   // Interface
-  { key: 'ui.layout', group: 'interface', kind: 'choice', def: 'new', options: [['new', 'New'], ['classic', 'Classic (this release only)']],
-    label: 'Layout', help: 'The new layout has tabs and sheets in place of swipes and the corner dial. Classic is kept for this one release. It applies the next time Photos opens.', reads: 'WP6 (boot.js)', wired: 'th.editor.shell (boot.js)' },
   { key: 'ui.input', group: 'interface', kind: 'choice', def: 'sliders', options: [['sliders', 'Sliders'], ['dial', 'The dial']],
     label: 'Adjust with', help: 'Sliders in the sheet, or the camera dial at its foot driving the slider you tapped last.', reads: 'WP7 (sheet input mode)' },
   { key: 'ui.hand', group: 'interface', kind: 'choice', def: 'right', options: [['right', 'Right'], ['left', 'Left']],

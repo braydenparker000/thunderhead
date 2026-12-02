@@ -15,7 +15,6 @@ import { CATALOGUE, defOf, normRecipe } from '../ui/settings/catalogue.js';
 /** The settings' own version: each step in `STEPS` takes the stored keys from one version to the next. */
 export const VERSION = 1;
 const META = '\u0000meta';   // { version, mirror } kept beside the keys (sorts first, never a key of the catalogue)
-const SHELL_SWITCH = 'th.editor.shell';   // ui.layout mirrored where boot.js reads it before anything is drawn
 
 /** Each shell twin: the editor key, the shell's key (`th.s.<shell>`), the shell's default, and the words each way. */
 export const BRIDGE = /** @type {{ key: string, shell: string, def: string, out: (v: any) => string, in: (s: string) => any }[]} */ ([
@@ -131,10 +130,9 @@ async function write(puts) {
   });
 }
 
-/** Mirrors a key with a shell twin to `th.s.*` (removed at the shell's default, as the shell's own page does), and
- * ui.layout to the switch boot.js reads. Returns the meta it changed. @param {string} key */
+/** Mirrors a key with a shell twin to `th.s.*` (removed at the shell's default, as the shell's own page does).
+ * Returns the meta it changed. @param {string} key */
 function mirror(key) {
-  if (key === 'ui.layout') { try { localStorage.setItem(SHELL_SWITCH, setting(key) === 'classic' ? '1' : '2'); } catch {} }   // (the new layout is the default since the switch-over: '1' keeps the classic one)
   const b = BRIDGE.find((x) => x.key === key);
   if (!b) return false;
   const s = b.out(setting(key));
@@ -166,7 +164,7 @@ async function load() {
     if (last !== undefined && s !== last) { const v = b.in(s); if (same(v, defaultOf(b.key))) values.delete(b.key); else values.set(b.key, v); }
   }
   for (const b of BRIDGE) mirror(b.key);
-  mirror('ui.layout');
+  try { localStorage.removeItem('th.editor.shell'); } catch { /* none kept */ }   // the old layout's switch (ui.layout, gone 2026-12-02)
   meta.version = VERSION;
   const puts = /** @type {Record<string, any>} */ ({ [META]: meta });
   if (from < VERSION) { for (const k of kept.keys()) if (!values.has(k) && !unknown.has(k)) puts[k] = undefined; for (const [k, v] of values) puts[k] = v; }

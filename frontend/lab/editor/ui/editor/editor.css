@@ -1,8 +1,6 @@
 /* WP7 the editor screen: top bar, tool tabs, the sheet, info and menu (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1).
    The plate, its keys and engraved labels, glass, Fuji red: the owner's look (EDITOR.md), laid out traditionally. */
 
-.t2-host{position:absolute;inset:0}
-
 .t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);overflow:hidden;
   -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 :where(.t2-ed) :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}

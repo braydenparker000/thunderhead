@@ -42,6 +42,7 @@ fn put(q: vec2u, v: vec4f) {
   ['  var c = pixel(id.x, id.y);\n', '  var c = pixel(id.x, id.y); let gxy = vec2u(vec2i(id.xy) + job.org);\n'],
   ['let spot = ((vec2f(id.xy) + 0.5) * p.f.w + p.k.zw)', 'let spot = ((vec2f(gxy) + 0.5) * p.f.w + p.k.zw)'],
   ['m = area(id.xy, l) + ev;', 'm = area(gxy, l) + ev;'],
+  ['coarseArea(id.xy, l)', 'coarseArea(gxy, l)'],
   ['areaOf(fine, 4.0, id.xy, l)', 'areaOf(fine, 4.0, gxy, l)', 2],
   ['areaOf(haze, f32(CELL), id.xy, l)', 'areaOf(haze, f32(CELL), gxy, l)'],
   ['  let at = id.xy;\n', '  let at = gxy;\n'],

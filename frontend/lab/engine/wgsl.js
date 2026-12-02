@@ -346,6 +346,21 @@ fn areaOf(m: texture_2d<f32>, cell: f32, at: vec2u, l: f32) -> f32 {
   return k.x * l + k.y;
 }
 fn area(at: vec2u, l: f32) -> f32 { return areaOf(mask, f32(CELL), at, l); }
+// Process 3 (§9.2): the tone mask also holds, in z and w, the same guided filter's slope and offset at four times its reach
+// (mask.js `merge`). Highlights and Shadows read both scales, each weighted by how near its area's brightness is to the
+// pixel's own (within a stop or so: alike, an even mix), so where one scale's area reaches across a skyline and the other's
+// does not, the one that does not is what the pixel gets: no glow, no dark rim.
+fn coarseArea(at: vec2u, l: f32) -> f32 {
+  let n = vec2i(textureDimensions(mask)); let u = ((vec2f(at) + 0.5) * p.f.w + p.k.zw) / f32(CELL) - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let i0 = clamp(i, vec2i(0), n - 1); let i1 = clamp(i + 1, vec2i(0), n - 1);
+  let k = mix(mix(textureLoad(mask, i0, 0).zw, textureLoad(mask, vec2i(i1.x, i0.y), 0).zw, f.x),
+    mix(textureLoad(mask, vec2i(i0.x, i1.y), 0).zw, textureLoad(mask, i1, 0).zw, f.x), f.y);
+  return k.x * l + k.y;
+}
+fn areas2(mf: f32, mc: f32, l: f32) -> f32 {
+  let df = mf - l; let dc = mc - l; let wf = exp(-0.5 * df * df) + 1e-3; let wc = exp(-0.5 * dc * dc);
+  return (wf * mf + wc * mc) / (wf + wc);
+}
 // The stops they add for an area x stops from middle grey. Highlights: above it, in full from 3.5 stops up.
 // Shadows: below it, in full from 4 stops down, easing back to half in the deepest blacks (lifting those shows
 // noise, not detail). Recovering (darker highlights, lighter shadows) reaches 2 stops, the other way 1. The
@@ -384,6 +399,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (hi != 0.0 || sh != 0.0 || fx.x != 0.0 || (fl & 4096u) != 0u) {
     var m = l + ev;
     if ((fl & 2048u) == 0u) { m = area(id.xy, l) + ev; }
+    var mr = m;   // the area Highlights and Shadows read (process 3: both scales)
+    if (v3() && (fl & 2048u) == 0u) { mr = areas2(m - ev, coarseArea(id.xy, l), l) + ev; }
     var local = 0.0;
     if (fx.x != 0.0) {
       // 2-band multi-scale Natural Clarity: emphasizes mid-scale structure (fine - coarse) over raw pixel noise.
@@ -392,7 +409,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let rawLocal = fx.x * select(0.6, 0.8, fx.x > 0.0) * detail * (1.0 - smoothstep(3.0, 6.0, abs(m - log2(0.18))));
       local = 0.65 * tanh(rawLocal / 0.65);
     }
-    if ((fl & 4096u) != 0u) { c = vec3f(exp2(m)); } else { c = c * exp2(relight(m - log2(0.18), hi, sh) + local); }
+    if ((fl & 4096u) != 0u) { c = vec3f(exp2(mr)); } else { c = c * exp2(relight(mr - log2(0.18), hi, sh) + local); }
   }
   // Shadow-guarded Texture: positive Texture tapers out below -3.5 EV so deep shadow noise is never amplified.
   if (fx.y != 0.0) {
