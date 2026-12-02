@@ -71,6 +71,14 @@ export function frameBlock(u, ev, contrast, more, ctx) {
   return { thumbW, thumbH, draftLut, g, layers };
 }
 
+/** Process 3's colour grading reaches half as far again at saturation 100 (an Oklab chroma step of 0.12, process 2's 0.08:
+ * Lightroom's and Capture One's strongest tints are about this), the same strength curve near 0 (s·(1 + 0.5·s²) of the
+ * wheel's own). @param {Float32Array | null} g @param {number} process */
+function wider(g, process) {
+  if (!g || process < 3) return g;
+  for (let z = 0; z < 4; z++) { const a = g[z * 4], b = g[z * 4 + 1], s = Math.hypot(a, b) / 0.08; if (s > 0) { const k = 1 + 0.5 * s * s; g[z * 4] = a * k; g[z * 4 + 1] = b * k; } }
+  return g;
+}
 /** The legacy record's names for the mixer and grading (app/values.js), from an edit: grade.js's row makers read those. @param {any} e */
 function named(e) {
   /** @type {Record<string, number>} */
@@ -95,7 +103,7 @@ export function frameArgs(e, o = {}) {
   const more = {
     amount: (e.look.amount ?? 100) / 100, highlights: h(L.highlights), shadows: h(L.shadows), whites: h(L.whites), blacks: h(L.blacks), saturation: h(P.saturation), vibrance: h(P.vibrance), texture: h(P.texture), clarity: h(P.clarity), dehaze: h(P.dehaze),
     process: processOf(e), sharpen: S.amount / 40, radius: radiusOf(S.radius, processOf(e)), detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), noiseDetail: h(N.detail ?? 50), noiseContrast: h(N.contrast || 0), masking: h(S.masking || 0), starfish: N.starfish ?? -1, vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
-    cube: (e.look.lut?.amount ?? 100) / 100, defringe: e.optics.defringe.amount / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: curveMemo.rows, luma: curveMemo.luma,
+    cube: (e.look.lut?.amount ?? 100) / 100, defringe: e.optics.defringe.amount / 100, mixer: mixerRows(v), grade: wider(gradeRows(v), processOf(e)), curve: curveMemo.rows, luma: curveMemo.luma,
     layers: fromEdit(attach(e.layers)), baseEv: shotEv,
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before
     vignetteShape: { midpoint: V.midpoint, roundness: V.roundness, feather: V.feather, highlights: V.highlights }, grainRough: G.roughness,
@@ -103,7 +111,9 @@ export function frameArgs(e, o = {}) {
     levels: e.levels, ranges: e.color.ranges, skin: e.color.skin, defringeHues: { purple: e.optics.defringe.purpleHue, green: e.optics.defringe.greenHue, greenAmount: e.optics.defringe.greenAmount },
   };
   return {
-    ev: L.exposure + shotEv, contrast: 2 ** (h(L.contrast) * 0.6), more,
+    // Contrast: the curve's slope at middle grey. Process 3 reaches ½..2 at ∓100 (process 2: 0.66..1.52), the same near the
+    // centre (0.6·c + 0.4·c³ stops): Capture One's and darktable's strongest contrast are about this.
+    ev: L.exposure + shotEv, contrast: 2 ** (processOf(e) >= 3 ? 0.6 * h(L.contrast) + 0.4 * h(L.contrast) ** 3 : h(L.contrast) * 0.6), more,
     white: e.wb.mode === 'shot' ? null : { kelvin: e.wb.temp, tint: e.wb.tint }, profile: e.look.profile, lut: e.look.lut?.id || '',
     geometry: { distortion: h(e.optics.distortion), vignetting: h(e.optics.vignetting), crop: e.geometry, spots: e.retouch },
   };

@@ -19,18 +19,27 @@ const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
  * upright picture; the picture's size; the perspective's 3 × 3; the lens table and its largest gain */
 
 /** A photo's geometry. @param {any} meta the decoder's (orientation, fullWidth, fullHeight, lens)
- * @param {{ distortion?: number, vignetting?: number, crop?: import('./crop.js').Crop | null }} [o] the lens corrections added by
+ * @param {{ distortion?: number, vignetting?: number, profile?: boolean, ca?: boolean, crop?: import('./crop.js').Crop | null }} [o] the lens corrections added by
  * hand, each −1..1; the crop (none: the whole upright picture) @returns {Geo} */
 export function geometry(meta, o = {}) {
   const W = meta.fullWidth, H = meta.fullHeight, rot = ROT[meta.orientation] || 0, [uw, uh] = rot % 2 ? [H, W] : [W, H];
-  const lens = lensTable(meta.lens || null, W, H, o.distortion || 0, o.vignetting || 0) || new Float32Array(N * 4).fill(1);
+  const profile = o.profile !== false, ca = o.ca !== false, one = () => new Float32Array(N * 4).fill(1);
+  const lens = lensTable(trimLens(meta.lens, profile, ca), W, H, o.distortion || 0, o.vignetting || 0) || one();
+  // Chromatic aberration off where the demosaic laid red and blue on green's places already (`aligned`, every L0 scene of a
+  // lens with a fringe table): the warp puts the fringe back, reading red at k_g²/k_r (where the demosaic took it from)
+  let unfringe = /** @type {Float32Array | null} */ (null);
+  if (!ca && meta.lens && (meta.lens.red.some(Boolean) || meta.lens.blue.some(Boolean))) {
+    const full = lensTable(trimLens(meta.lens, profile, true), W, H, o.distortion || 0, o.vignetting || 0) || one();
+    unfringe = lens.slice();
+    for (let j = 0; j < N * 4; j += 4) { const k = lens[j + 1]; unfringe[j] = (k * k) / full[j]; unfringe[j + 2] = (k * k) / full[j + 2]; }
+  }
   let head = 1;
   for (let j = 3; j < lens.length; j += 4) head = Math.max(head, lens[j]);
-  if (!o.crop || isNone(o.crop)) return { W, H, rot, flip: 0, cos: 1, sin: 0, cx: uw / 2, cy: uh / 2, ow: uw, oh: uh, h: IDENTITY, lens, head };
+  if (!o.crop || isNone(o.crop)) return { W, H, rot, flip: 0, cos: 1, sin: 0, cx: uw / 2, cy: uh / 2, ow: uw, oh: uh, h: IDENTITY, lens, head, unfringe };
   // the crop's frame in its box, enlarged (cos holds the enlargement: the crop's own turns and flips are in its 3 × 3);
   // the picture's size in whole editing-copy pixels
   const c = frame(o.crop, uw, uh), cell = W / meta.width || 3, whole = (/** @type {number} */ v) => Math.max(8 * cell, Math.round(v / cell) * cell);
-  return { W, H, rot, flip: 0, cos: c.mag, sin: 0, cx: c.rect.x + c.rect.w / 2, cy: c.rect.y + c.rect.h / 2, ow: whole(c.ow), oh: whole(c.oh), h: c.h, lens, head };
+  return { W, H, rot, flip: 0, cos: c.mag, sin: 0, cx: c.rect.x + c.rect.w / 2, cy: c.rect.y + c.rect.h / 2, ow: whole(c.ow), oh: whole(c.oh), h: c.h, lens, head, unfringe };
 }
 /** Where a point of the picture was recorded on the sensor (both in sensor pixels, a pixel's middle at .5).
  * @param {Geo} g @param {number} x @param {number} y @param {number} [colour] 0 red, 1 green, 2 blue */
@@ -183,7 +192,7 @@ export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComput
 export function warpUniform(g, to, from, fine, mend, aligned, sharp = false) {
   const b = new ArrayBuffer(SIZE), f = new Float32Array(b), n = new Uint32Array(b), [uw, uh] = g.rot % 2 ? [g.H, g.W] : [g.W, g.H], m = g.h;
   f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
-  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(g.lens, 40);
+  n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned && !g.unfringe ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(aligned && g.unfringe ? g.unfringe : g.lens, 40);
   if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
   return b;
 }

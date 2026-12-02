@@ -102,10 +102,13 @@ fn mixer(c: vec3f) -> vec3f {
   var i = 7u; for (var k = 0u; k < 7u; k++) { if (h < HUES[k + 1u]) { i = k; break; } }
   let j = (i + 1u) % 8u; let span = select(HUES[j] - HUES[i], HUES[0] + 6.2831853 - HUES[7], i == 7u);
   let a = mix(p.mx[i], p.mx[j], smoothstep(0.0, 1.0, (h - HUES[i]) / span)).xyz * smoothstep(0.0, 0.04, ch);
-  let turn = a.x * 0.5; let s = sin(turn); let co = cos(turn);
-  v = vec3f(v.x * exp2(a.z * 0.6 * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * (1.0 + a.y));
+  // process 3 widens the hue turn to ±60° and the brightness to ±1 stop of lightness at ±100, the same near the centre
+  // (process 2: ±29°, ±0.6): turn(a) = a·(0.5 + 0.55·a²), so ±10 is still ±2.9° (wide().x, .y)
+  let wd = wide(a.x); let turn = wd.x; let s = sin(turn); let co = cos(turn);
+  v = vec3f(v.x * exp2(a.z * wd.y * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * (1.0 + a.y));
   return unlab(v);
 }
+fn wide(h: f32) -> vec2f { if (v3()) { return vec2f(h * (0.5 + 0.55 * h * h), 1.0); } return vec2f(h * 0.5, 0.6); }
 // Color Chrome & Chrome Blue, as Fujifilm's cameras have it.
 const SKY = vec2f(-0.4008, -0.9162);
 fn chrome(c: vec3f) -> vec3f {
