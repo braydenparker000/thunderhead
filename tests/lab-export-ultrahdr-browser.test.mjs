@@ -26,7 +26,7 @@ after(async () => { await browser?.close(); server?.close(); });
 test('an export JPEG made Ultra HDR: the highlights lifted, the file two images', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
-  page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.text().startsWith('RATIOS')) console.log(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
   await context.addInitScript(() => { try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
   await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
   await page.waitForSelector('#ed-shell');
@@ -52,12 +52,13 @@ test('an export JPEG made Ultra HDR: the highlights lifted, the file two images'
     const photo = s.photo(), edit = E.edit();
     const im = async (/** @type {boolean} */ hdr) => { const q = await photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: false, ...(hdr ? { hdr: true } : {}) }, owner: 'test' }); return new ImageData(new Uint8ClampedArray(q.words.buffer, q.words.byteOffset, q.words.byteLength).slice(), q.rect.w, q.rect.h); };
     const sdr = await im(false), hdr = await im(true), g = H.gainMap(sdr, hdr);
-    // where the SDR is dark the HDR rendition is the same picture (a quarter of it, encoded); where it is near white, not
+    // below the roll-off (its brightest channel under 0.8) the HDR rendition is the same picture (a quarter of it, encoded); near white, not
     let agree = 0, dark = 0, lifted = 0, bright = 0;
     const dec = (/** @type {number} */ v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
     for (let i = 0; i < g.data.length; i++) {
       const y = dec(sdr.data[i * 4 + 1]), yh = 4 * dec(hdr.data[i * 4 + 1]);
-      if (y < 0.3 && y > 0.02) { dark++; if (Math.abs(yh / y - 1) < 0.12) agree++; }
+      const top = 4 * Math.max(dec(hdr.data[i * 4]), dec(hdr.data[i * 4 + 1]), dec(hdr.data[i * 4 + 2]));   // the roll-off reads the brightest channel
+      if (top < 0.75 && y > 0.05) { dark++; if (Math.abs(yh / y - 1) < 0.1) agree++; }
       if (sdr.data[i * 4 + 1] >= 250) { bright++; if (g.data[i] > 40) lifted++; }
     }
     // a JPEG of the SDR picture as the export's stand-in, made Ultra HDR
@@ -66,7 +67,6 @@ test('an export JPEG made Ultra HDR: the highlights lifted, the file two images'
     const [f] = await H.ultraFiles(photo, edit, [{ blob: jpeg }], [{ fmt: 'JPEG 90' }]);
     const bytes = new Uint8Array(await f.blob.arrayBuffer());
     let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    const ratios = []; for (let i = 0; i < g.data.length; i += Math.floor(g.data.length / 12)) ratios.push([sdr.data[i * 4 + 1], hdr.data[i * 4 + 1]]); console.log("RATIOS", JSON.stringify(ratios));
     return { w: sdr.width, h: sdr.height, agree: agree / Math.max(1, dark), dark, lifted: lifted / Math.max(1, bright), bright, max: g.max, b64: btoa(bin) };
   }, SESSION);
   assert.ok(r.dark > 300 && r.agree > 0.9, `below the roll-off the renditions agree (${(100 * r.agree).toFixed(1)} % of ${r.dark})`);
