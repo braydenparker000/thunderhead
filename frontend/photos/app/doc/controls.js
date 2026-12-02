@@ -72,6 +72,9 @@ num('wb.tint', 'Tint', -200, 200, 0, { legacy: 'Tint', xmp: 'Tint', local: true 
 under('light', 'light', 'Exposure');
 num('light.exposure', 'Exposure', -5, 5, 0, { unit: 'EV', step: 0.01, fine: 0.01, legacy: 'Exposure', xmp: 'Exposure2012', local: true });
 for (const [k, L, x] of [['contrast', 'Contrast', 'Contrast2012'], ['highlights', 'Highlights', 'Highlights2012'], ['shadows', 'Shadows', 'Shadows2012'], ['whites', 'Whites', 'Whites2012'], ['blacks', 'Blacks', 'Blacks2012']]) num(`light.${k}`, L, -100, 100, 0, { legacy: L, xmp: x, local: true });
+// Brightness (2026-12-02): the midtones lifted or lowered, white and black kept (engine graph/wgsl/extras.js `brighten`).
+// Lightroom's own Brightness left with its 2010 process, so there is no crs: name to give it.
+num('light.brightness', 'Brightness', -100, 100, 0);
 
 under('presence', 'light', 'Presence');
 for (const [k, L, x] of [['texture', 'Texture', 'Texture'], ['clarity', 'Clarity', 'Clarity2012'], ['dehaze', 'Dehaze', 'Dehaze']]) num(`presence.${k}`, L, -100, 100, 0, { legacy: L, xmp: x, local: true });
@@ -92,6 +95,9 @@ num('color.chrome', 'Color Chrome', 0, 100, 0, { legacy: 'Chrome' });
 num('color.chromeBlue', 'Chrome blue', 0, 100, 0, { legacy: 'Chrome Blue' });
 under('color', 'color', 'Color editor');
 for (const c of COLOURS) for (const [a, A, X] of [['h', 'Hue', 'Hue'], ['s', 'Sat', 'Saturation'], ['l', 'Lum', 'Luminance']]) num(`color.mixer.${c.toLowerCase()}.${a}`, `${c} ${X.toLowerCase()}`, -100, 100, 0, { legacy: `Mix ${c} ${A}`, xmp: `${X}Adjustment${c}` });
+under('color', 'color', 'Black & white');   // (2026-12-02) Lightroom's B&W treatment and gray mixer: each colour's brightness in the grey
+toggle('color.bw.on', 'Black & white', false, { xmp: 'ConvertToGrayscale' });
+for (const c of COLOURS) num(`color.bw.mix.${c.toLowerCase()}`, c, -100, 100, 0, { xmp: `GrayMixer${c}` });
 under('color', 'color', 'Skin tone');   // C1 Skin Tone: a picked skin colour moved and made even; `skin` is null until one is picked
 num('color.skin.hue', 'Skin hue', -100, 100, 0);
 num('color.skin.sat', 'Skin saturation', -100, 100, 0);

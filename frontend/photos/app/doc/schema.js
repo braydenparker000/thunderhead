@@ -30,6 +30,9 @@ const SHELL = /** @type {Record<string, () => any>} */ ({
 });
 /** The object a write into a missing subtree makes (`setAt`'s shell). @param {string} prefix */
 export const shell = (prefix) => SHELL[prefix]?.() ?? (/^(levels|color\.skin|look\.lut)\./.test(prefix) ? undefined : {});
+/** Controls added after documents were first written (2026-12-02: Brightness, black & white): absent, they are at their
+ * start, which renders as before, so a document without them is whole, not repaired. */
+const LATER = /^(light\.brightness|color\.bw(\..*)?)$/;
 const nullable = (/** @type {string} */ path) => Object.keys(SHELL).some((p) => path === p || path.startsWith(`${p}.`));
 
 /** A new photo's Edit: every control at its start, nothing laid on. `kind` 'jpeg' starts as values.js STILL says;
@@ -70,6 +73,7 @@ export function validateEdit(input, kind = 'raf') {
   /** @param {any} have @param {any} want @param {string} path @returns {any} */
   const fit = (have, want, path) => {
     if (want === null) return have;   // a nullable subtree: checked by its own rule below
+    if (have === undefined && LATER.test(path)) return want;   // a control added since the document was written: at its start, said nowhere
     if (Array.isArray(want)) { if (Array.isArray(have)) return have; errors.push(`${path}: not a list`); return want; }
     if (isObj(want)) {
       if (!isObj(have)) { errors.push(`${path}: missing`); return want; }

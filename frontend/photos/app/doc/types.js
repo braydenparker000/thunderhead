@@ -39,12 +39,13 @@
  *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean, noiseByIso?: boolean } },   // legacy quirks kept for this photo only; noiseByIso (added): Noise and its start were never saved, the session sets both from the ISO at the first open
  *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
  *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },
- *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number },
+ *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number, brightness: number },   // brightness: 2026-12-02, absent before (reads as 0)
  *   presence: { texture: number, clarity: number, dehaze: number, vibrance: number, saturation: number },
  *   curves: null | { rgb?: Pts, r?: Pts, g?: Pts, b?: Pts, luma?: Pts },        // Pts = [x, y][] in 0..1, monotone cubic
  *   levels: null | { black: number, white: number, gamma: number, outBlack: number, outWhite: number },   // per 'rgb' only
  *   color: {
  *     chrome: number, chromeBlue: number,
+ *     bw: { on: boolean, mix: Record<'red' | 'orange' | 'yellow' | 'green' | 'aqua' | 'blue' | 'purple' | 'magenta', number> },   // black & white (2026-12-02, absent before: off)
  *     mixer: Record<'red'|'orange'|'yellow'|'green'|'aqua'|'blue'|'purple'|'magenta', { h: number, s: number, l: number }>,
  *     ranges: ColorRange[],           // advanced colour editor, ≤ 8 (new)
  *     skin: null | { hue: number, sat: number, lum: number, uniformity: { hue: number, sat: number, lum: number }, pick: [number, number] },   // new
