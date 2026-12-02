@@ -58,7 +58,7 @@ test('black & white makes grey, its mix moves each colour; Brightness lifts midt
     const lifted = await shot(set({ 'color.bw.on': true, 'light.brightness': 100 }));
     const pairs = []; for (let i = 0; i < grey.length; i += 4) pairs.push([grey[i], lifted[i]]);
     pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-    const n1 = Math.floor(pairs.length / 100), lo = pairs.slice(0, n1), hi = pairs.filter((p) => p[0] >= 250), mid = pairs.filter((p) => p[0] >= 100 && p[0] <= 150);
+    const n1 = Math.floor(pairs.length / 100), lo = pairs.slice(0, n1), hi = pairs.filter((p) => p[0] >= 240), mid = pairs.filter((p) => p[0] >= 100 && p[0] <= 150);
     const mean = (/** @type {number[][]} */ a) => a.reduce((t, p) => t + p[1] - p[0], 0) / Math.max(1, a.length);
     let inverted = 0; for (let j = 1; j < pairs.length; j++) if (pairs[j][0] > pairs[j - 1][0] + 2 && pairs[j][1] < pairs[j - 1][1] - 2) inverted++;
     // in colour, Brightness keeps hue: a pixel's channels keep their order
@@ -78,7 +78,7 @@ test('black & white makes grey, its mix moves each colour; Brightness lifts midt
   assert.ok(r.apart[0] <= 8, `the table and the exact maths agree as the mixer's do (99.9th percentile, most: ${r.apart})`);
   assert.ok(r.tint > 4, `grading tints the grey (${r.tint})`);
   assert.ok(r.lo[0] > 50 && r.lo[1] < 0.3 * r.mid[1], `the darkest pixels move far less than the midtones (${r.lo} against ${r.mid})`);
-  assert.ok(r.hi[0] > 50 && Math.abs(r.hi[1]) < 2.5, `white stays white (${r.hi})`);
+  assert.ok(r.hi[0] > 50 && Math.abs(r.hi[1]) < 2.5, `white stays white (${r.hi}; from 240: process 3’s shoulder brings fewer pixels to 250)`);
   assert.ok(r.mid[0] > 500 && r.mid[1] > 12, `the midtones rise (${r.mid})`);
   assert.equal(r.inverted, 0, 'no brighter pixel comes out darker than a dimmer one');
   assert.equal(r.order, 0, 'in colour, Brightness keeps each pixel\'s channels in their order (hue holds)');
