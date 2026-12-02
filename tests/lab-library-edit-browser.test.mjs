@@ -23,6 +23,10 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** A photo's edit as the document store keeps it (app/doc/store.js: its current variant), in the controls' names
  * (doc/legacy.js `toState`), with the steps of its history up to where it stands. */
+const RECIPES = [
+  { id: 'full', name: 'Full JPEG', on: true, format: 'jpeg', quality: 90, depth: 8, space: 'srgb', size: { mode: 'full', value: 0 }, sharpen: { for: 'none', amount: 'standard' }, metadata: 'all', location: false, sidecar: false, file: '{name}' },
+  { id: 'small', name: 'Small JPEG', on: true, format: 'jpeg', quality: 85, depth: 8, space: 'srgb', size: { mode: 'long', value: 600 }, sharpen: { for: 'screen', amount: 'standard' }, metadata: 'all', location: false, sidecar: false, file: '{name}_small' },
+];
 const edit = (page, id) => page.evaluate(async (id) => {
   const S = await import('/photos/app/doc/store.js'), L = await import('/photos/app/doc/legacy.js');
   const d = await S.loadDoc(id), v = d.variants.find((x) => x.id === d.current) || d.variants[0], h = await S.loadHistory(id, v.id);
@@ -72,12 +76,13 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   assert.deepEqual([e.Exposure, e.Saturation], [1, 30]);
   assert.match(e.steps.at(-1).name, /^Pasted from A \(Presence\)$/);
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  // export B: the Export board's two files, then B marked exported
+  // export B: the Export screen takes the selection (§3.1), its two recipes make two files, then B is marked exported
+  await page.evaluate(async (recipes) => { const s = await import('/photos/app/settings.js'); await s.set('export.recipes', recipes); await s.set('export.extra', {}); }, RECIPES);
   await page.getByRole('button', { name: 'Export', exact: true }).click();
-  assert.match(await page.textContent('.lib-sheet.confirm'), /Full JPEG and Small JPEG of each, to Downloads/);
-  await page.getByRole('button', { name: 'Export', exact: true }).last().click();
-  assert.match(await finished(page), /^2 files from 1 photo in Downloads$/);
-  await page.waitForFunction(() => document.querySelector('.lib-tile.on')?.getAttribute('aria-label') && !document.querySelector('.lib-tile.on .lib-b-out')?.hidden);
+  await page.waitForSelector('.ed-screen[data-screen="export"]:not([hidden]) .xp-go');
+  assert.match(await page.locator('.ed-screen[data-screen="export"] .xp-go').innerText(), /^Export 2 files$/);
+  await page.tap('.ed-screen[data-screen="export"] .xp-go');
+  await page.waitForFunction(async () => (await import('/photos/ui/export/runner.js')).run.status === 'done', null, { timeout: 200_000 });
   assert.ok((await page.evaluate(async (b) => (await import('/photos/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
   await waitUntil(() => downloads.length >= 2, { message: 'two files downloaded' });
   assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);
