@@ -128,26 +128,37 @@ test('the GPU kernels the high quality added agree with the CPU: half weights, t
   assert.ok(r.big > 0.1 && r.worst < 1e-4 * (1 + r.big), `GPU and CPU differ by ${r.worst} (largest ${r.big})`);
 });
 
-test('the high quality on WebGPU: IS-Net finds a subject on a plain ground; the people network agrees with the CPU', opts, async () => {
-  const r = await ed.page.evaluate(async (SEG) => {
-    const seg = await import(SEG), W = 320, H = 240, data = new Uint8ClampedArray(W * H * 4);
-    // a figure (a head over a body, warm, shaded) before a soft blue-grey wall
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const head = Math.hypot(x - 160, y - 70) < 32, body = Math.abs(x - 160) < 55 - (y > 110 ? 0 : 99) && y > 104, n = ((x * 7 + y * 13) % 5) * 2, s = 1 - Math.abs(x - 160) / 160;
-      data.set(head ? [220 * s + 20, 170 * s + 15, 140 * s, 255] : body ? [180 * s, 40, 50, 255] : [120 + n + y / 8, 135 + n + y / 8, 150 + n, 255], (y * W + x) * 4);
-    }
+const pic = `const W = 320, H = 240, data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const head = Math.hypot(x - 160, y - 70) < 32, body = Math.abs(x - 160) < 55 && y > 104, n = ((x * 7 + y * 13) % 5) * 2, s = 1 - Math.abs(x - 160) / 160;
+    data.set(head ? [220 * s + 20, 170 * s + 15, 140 * s, 255] : body ? [180 * s, 40, 50, 255] : [120 + n + y / 8, 135 + n + y / 8, 150 + n, 255], (y * W + x) * 4);
+  }`;   // a figure (a head over a body, warm, shaded) before a soft blue-grey wall
+
+test('the people network on WebGPU agrees with the CPU', opts, async () => {
+  const r = await ed.page.evaluate(async ([SEG, pic]) => {
+    const seg = await import(SEG), { W, H, data } = new Function(`${pic}; return { W, H, data };`)(), p = { width: W, height: H, data };
     await seg.ensure({ tier: 'high' }); await seg.setTier('high');
-    const pic = { width: W, height: H, data }, sub = await seg.subject(pic);
-    const pg = await seg.people(pic); seg.configure({ cpu: true }); const pc = await seg.people(pic); seg.configure({ cpu: false });
+    const pg = await seg.people(p); seg.configure({ cpu: true }); const pc = await seg.people(p); seg.configure({ cpu: false });
     await seg.setTier('standard');
-    let inside = 0, outside = 0, ni = 0, no = 0, worst = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = sub.raster.data[y * W + x], fig = Math.hypot(x - 160, y - 70) < 28 || (Math.abs(x - 160) < 50 && y > 110), clear = Math.abs(x - 160) > 80; if (fig) { inside += v; ni++; } else if (clear) { outside += v; no++; } }
-    for (let i = 0; i < pg.raster.data.length; i++) worst = Math.max(worst, Math.abs(pg.raster.data[i] - pc.raster.data[i]));
-    return { net: sub.net.id, way: sub.way, fallback: sub.fallback, inside: inside / ni, outside: outside / no, ms: [sub.ms, pg.ms, pc.ms], people: [pg.net.id, pg.way, pc.way], worst };
-  }, SEG);
-  console.log('IS-Net, people (webgpu, cpu) ms:', r.ms);
+    let worst = 0; for (let i = 0; i < pg.raster.data.length; i++) worst = Math.max(worst, Math.abs(pg.raster.data[i] - pc.raster.data[i]));
+    return { ms: [pg.ms, pc.ms], ways: [pg.net.id, pg.way, pc.way], worst };
+  }, [SEG, pic]);
+  console.log('people ms (webgpu, cpu):', r.ms);
+  assert.deepEqual(r.ways, ['selfie-multiclass', 'webgpu', 'cpu']);
+  assert.ok(r.worst <= 3, `the people network's GPU and CPU masks differ by ${r.worst}/255`);
+});
+
+// IS-Net is 160 billion multiply-adds: minutes on a software GPU, and over 15 on a loaded machine; SEG_HIGH=1 runs it
+test('IS-Net on WebGPU finds a subject on a plain ground', { ...opts, skip: opts.skip || (!process.env.SEG_HIGH && 'SEG_HIGH=1: IS-Net on a software GPU is slow'), timeout: 3_600_000 }, async () => {
+  const r = await ed.page.evaluate(async ([SEG, pic]) => {
+    const seg = await import(SEG), { W, H, data } = new Function(`${pic}; return { W, H, data };`)();
+    await seg.ensure({ tier: 'high' }); await seg.setTier('high');
+    const sub = await seg.subject({ width: W, height: H, data }); await seg.setTier('standard');
+    let inside = 0, outside = 0, ni = 0, no = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = sub.raster.data[y * W + x]; if (Math.hypot(x - 160, y - 70) < 28 || (Math.abs(x - 160) < 50 && y > 110)) { inside += v; ni++; } else if (Math.abs(x - 160) > 80) { outside += v; no++; } }
+    return { net: sub.net.id, way: sub.way, fallback: sub.fallback, inside: inside / ni, outside: outside / no, ms: sub.ms };
+  }, [SEG, pic]);
+  console.log('IS-Net ms (webgpu):', r.ms);
   assert.deepEqual([r.net, r.way, r.fallback], ['isnet-general', 'webgpu', '']);
   assert.ok(r.inside > 180 && r.outside < 40, `the figure ${r.inside.toFixed(0)}, the wall ${r.outside.toFixed(0)}`);
-  assert.deepEqual(r.people, ['selfie-multiclass', 'webgpu', 'cpu']);
-  assert.ok(r.worst <= 3, `the people network's GPU and CPU masks differ by ${r.worst}/255`);
 });
