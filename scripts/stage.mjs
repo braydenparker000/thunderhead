@@ -9,7 +9,7 @@ import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FONTS, needed, present } from './fonts.mjs';
-import { present as segPresent, presentAsset } from './seg-model.mjs';
+import { entries as segEntries, present as segPresent, presentAsset } from './seg-model.mjs';
 import { NETS as SEG_NETS } from '../frontend/lab/engine/seg/nets.js';
 import { BEST as SEG_BEST, RUNTIME as SEG_RUNTIME } from '../frontend/lab/engine/seg/best.js';
 import { createHash } from 'node:crypto';
@@ -29,21 +29,20 @@ for (const f of FONTS) {
   if (state === 'wrong' || (state === 'missing' && process.env.TH_FONTS === 'required')) throw new Error(`${f.file} is ${state}: run node scripts/fonts.mjs`);
   if (state === 'missing') console.warn(`${f.file} is missing (node scripts/fonts.mjs); staging on the fallback face`);
 }
-// (2026-12-02) The AI mask networks (scripts/seg-model.mjs, pinned by SHA-256): a wrong file never ships; a missing one
-// only where required (TH_SEG=required), else the editor ships without AI masks working.
-for (const n of SEG_NETS) {
-  const state = await segPresent(n);
-  if (state === 'wrong' || (state === 'missing' && process.env.TH_SEG === 'required')) throw new Error(`${n.file} is ${state}: run node scripts/seg-model.mjs`);
-  if (state === 'missing') console.warn(`${n.file} is missing (node scripts/seg-model.mjs); staging without AI masks`);
-}
-// (2026-12-02) The best quality's networks and ONNX Runtime Web (seg/best.js), the same way: served from this site only.
-for (const a of [...SEG_RUNTIME, ...SEG_BEST.flatMap((n) => n.assets)]) {
-  const state = await presentAsset(a);
-  if (state === 'wrong' || (state === 'missing' && process.env.TH_SEG === 'required')) throw new Error(`${a.file} is ${state}: run node scripts/seg-model.mjs`);
-  if (state === 'missing') console.warn(`${a.file} is missing (node scripts/seg-model.mjs); staging without the best quality`);
-}
+// (2026-12-02) The AI mask networks, ONNX Runtime Web and the best quality's networks (scripts/seg-model.mjs, pinned by
+// SHA-256) are not part of a release's files: the site serves them from /seg-models/<sha256>.<ext>, a folder the deploy
+// only adds to (scripts/deploy-models.sh uploads the ones the live site lacks, before the release goes up; deploy.sh
+// never removes one). A local copy is checked all the same, so a wrong file is caught here, and the release's list of
+// what it needs (.deploy/seg-models.json) is written for deploy-models.sh and deploy.sh.
+for (const n of SEG_NETS) if ((await segPresent(n)) === 'wrong') throw new Error(`${n.file} is wrong: run node scripts/seg-model.mjs`);
+for (const a of [...SEG_RUNTIME, ...SEG_BEST.flatMap((n) => n.assets)]) if ((await presentAsset(a)) === 'wrong') throw new Error(`${a.file} is wrong: run node scripts/seg-model.mjs`);
+const segStore = segEntries().map(({ name, file, bytes, sha256 }) => ({ name, file, bytes, sha256 }));
 await rm(join(repo, '.deploy'), { recursive: true, force: true });
 await cp(join(repo, 'frontend'), out, { recursive: true });
+// (2026-12-02) The model files' local copies (gitignored) stay out of the release: they are served from the model store.
+await rm(join(out, 'lab/engine/seg/models'), { recursive: true, force: true });
+await rm(join(out, 'seg-models'), { recursive: true, force: true });
+await writeFile(join(repo, '.deploy/seg-models.json'), `${JSON.stringify(segStore, null, 1)}\n`);
 // The storage website has no SPA fallback, so each app route gets a real copy of the shell
 // (all asset paths are root-absolute, so the copy works from any folder).
 // Astra has its own page (frontend/astra/), so it is not stubbed; an existing page is never overwritten.
@@ -126,8 +125,8 @@ const budgets = [
   // (2026-11-10) Less Astra's software decoders too (assets/libmedia/, their own budget below): each is fetched
   // only when a film needs that decoder, never with the shell or offline.
   // (2026-11-20) Less Ink and Lamp's daily pictures (look/pictures/): fetched only with that look on, with their own limit (look picture bytes).
-  // (2026-12-02) Less the AI mask networks (lab/engine/seg/models/): fetched only when an AI mask is first asked for (seg model bytes).
-  ['total bytes', total - sum(/^lab\/lightcraft\//) - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//) - sum(/^lab\/engine\/seg\/models\//), 40_000_000],
+  // (2026-12-02) The AI mask networks are not in the release (the model store, /seg-models/: seg model bytes).
+  ['total bytes', total - sum(/^lab\/lightcraft\//) - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 40_000_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().
@@ -315,13 +314,15 @@ const budgets = [
   // SAM 2.1 Small 92,289,100, face parsing 340,316,611, RF-DETR 55,235,811, LaMa 208,044,816, measured: 1,214,424,547,
   // with the standard and high 115,493,216 and the high sky network (skyseg as half floats) 88,034,839: 1,417,952,602 in
   // all. Raised to it, honestly: none is precached; each is fetched only when its owner downloads it in Settings › Storage.
-  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 1_418_000_000],
+  // (2026-12-02, deploy safety) Counted from the release's list of model files (.deploy/seg-models.json), which the
+  // model store serves (/seg-models/), not from the release's own files: none of them is in it.
+  ['seg model bytes', segStore.reduce((a, e) => a + e.bytes, 0), 1_418_000_000],
+  ['seg model files in the release', sum(/^(lab\/engine\/seg\/models|seg-models)\//), 0],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
   // (2026-12-02, best quality) ONNX Runtime's sessions, the best networks' asking and answers, Remove: 150 KB measured.
   ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 165_000],
-  // (2026-12-02) ONNX Runtime's wasm (lab/engine/seg/models/ort/) is a seg model file, counted above, not here twice.
-  ['engine lab wasm bytes', sum(/^lab\/engine\/(?!seg\/models\/).*\.wasm$/), 8_450_000],
+  ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.
   // (2026-11-16) Three one-expression patches to the readers (H.264 in AVI, H.263 in 3GP, WMA in MKV) and their note in
