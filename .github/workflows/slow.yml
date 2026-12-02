@@ -23,16 +23,11 @@ concurrency:
   group: slow-tests
   cancel-in-progress: true
 jobs:
+  # The fan-out (fan.yml): the slow suite in parts small enough to finish. After a release, the heavy part alone; from
+  # Run workflow on a commit, the harness and the truth renders as well.
   slow:
-    if: ${{ github.event_name != 'workflow_dispatch' && github.event.workflow_run.conclusion == 'success' }}
-    uses: ./.github/workflows/checks.yml
-    with:
-      ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
-      files: slow
-  # Run workflow on a commit: the fan-out (fan.yml), the same tests in parts small enough to finish, with the harness and truth renders.
-  fan:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     uses: ./.github/workflows/fan.yml
     with:
-      ref: ${{ inputs.ref || github.sha }}
-      what: all
+      ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
+      what: ${{ github.event_name == 'workflow_dispatch' && 'all' || 'heavy' }}
