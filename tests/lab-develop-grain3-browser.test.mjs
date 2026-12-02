@@ -54,7 +54,9 @@ test('process 3 grain looks the same fitted and at full size, keeps colour, live
       const g3 = density(a3, b3);
       out[`p${v}`] = { fitted: spread(mids(fit)), full: spread(mids(g)), full3: spread(mids(g3)), n: [mids(fit).length, mids(g3).length] };
       if (v === 3) {
-        out.dark = spread(mids(fit, 0, 0.1)); out.bright = spread(mids(fit, 0.9, 1)); out.mid = out.p3.fitted;
+        // near black and near white: the same photo three stops down and three up
+        const at = async (/** @type {number} */ ev) => density(await fitted(set({ 'light.exposure': ev })), await fitted(set({ 'light.exposure': ev, 'effects.grain.amount': 80 })));
+        out.dark = spread(mids(await at(-3), 0, 0.1)); out.bright = spread(mids(await at(3), 0.9, 0.99)); out.mid = out.p3.fitted;
         // colour holds: each channel moved by the same factor (where none is near 0 or clipped)
         let hue = 0; for (let i = 0; i < A.w * A.h; i++) { const f = [0, 1, 2].map((c) => B.px[i * 3 + c] / A.px[i * 3 + c]); if ([0, 1, 2].some((c) => A.px[i * 3 + c] < 0.02 || B.px[i * 3 + c] > 0.98)) continue; hue = Math.max(hue, Math.abs(f[0] - f[1]), Math.abs(f[2] - f[1])); }
         out.hue = hue;
