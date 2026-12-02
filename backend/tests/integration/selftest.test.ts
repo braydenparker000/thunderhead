@@ -145,12 +145,25 @@ describe('a Photos self-test report', () => {
   });
 
   it('tells a body shorter than it said (422) from the bucket failing (503)', async () => {
-    const short = putExact(env.VAULT, 'selftest/x/short', stream([new Uint8Array(10)]), 20, { png: false, contentType: 'application/json' });
+    const short = putExact(env.VAULT, 'selftest/x/short', stream([new Uint8Array(10)]), 20, {
+      png: false,
+      contentType: 'application/json',
+    });
     await expect(short).rejects.toMatchObject({ code: 'validation' });
-    const long = putExact(env.VAULT, 'selftest/x/long', stream([new Uint8Array(30)]), 20, { png: false, contentType: 'application/json' });
+    const long = putExact(env.VAULT, 'selftest/x/long', stream([new Uint8Array(30)]), 20, {
+      png: false,
+      contentType: 'application/json',
+    });
     await expect(long).rejects.toMatchObject({ code: 'validation' });
-    const failing = { put: async () => { throw new Error('bucket down'); } } as unknown as R2Bucket;
-    const down = putExact(failing, 'selftest/x/down', stream([new Uint8Array(20)]), 20, { png: false, contentType: 'application/json' });
+    const failing = {
+      put: async () => {
+        throw new Error('bucket down');
+      },
+    } as unknown as R2Bucket;
+    const down = putExact(failing, 'selftest/x/down', stream([new Uint8Array(20)]), 20, {
+      png: false,
+      contentType: 'application/json',
+    });
     await expect(down).rejects.toBeInstanceOf(ApiError);
     await expect(down).rejects.toMatchObject({ code: 'unavailable' });
     expect((await env.VAULT.list({ prefix: 'selftest/x/' })).objects).toHaveLength(0);

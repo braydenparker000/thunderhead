@@ -59,12 +59,12 @@ export async function putExact(
   let ended = false;
   let notPng = false;
   const head: number[] = [];
-  const held: Uint8Array[] = [];   // a crop's first chunks, passed on once its first bytes are a PNG's
+  const held: Uint8Array[] = []; // a crop's first chunks, passed on once its first bytes are a PNG's
   const count = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, ctl) {
       seen += chunk.byteLength;
       if (!o.png) return ctl.enqueue(chunk);
-      if (notPng) return;   // (dropped: the bucket gets fewer bytes than said, so nothing of it is kept)
+      if (notPng) return; // (dropped: the bucket gets fewer bytes than said, so nothing of it is kept)
       if (head.length >= PNG.length) return ctl.enqueue(chunk);
       for (let i = 0; head.length < PNG.length && i < chunk.byteLength; i++) head.push(chunk[i] as number);
       held.push(chunk);
@@ -75,7 +75,7 @@ export async function putExact(
     },
     flush() {
       ended = true;
-      if (o.png && head.length < PNG.length) notPng = true;   // (held back: never passed on)
+      if (o.png && head.length < PNG.length) notPng = true; // (held back: never passed on)
     },
   });
   const { readable, writable } = new FixedLengthStream(size);
@@ -84,9 +84,11 @@ export async function putExact(
     await vault.put(key, readable, { httpMetadata: { contentType: o.contentType } });
     await piped;
   } catch {
-    await readable.cancel().catch(() => undefined);   // (a bucket that gave up without reading: the pipe settles)
+    await readable.cancel().catch(() => undefined); // (a bucket that gave up without reading: the pipe settles)
     await piped.catch(() => undefined);
-    throw new ApiError(...faultError(notPng ? 'not_png' : seen > size || (ended && seen !== size) ? 'length' : 'store'));
+    throw new ApiError(
+      ...faultError(notPng ? 'not_png' : seen > size || (ended && seen !== size) ? 'length' : 'store'),
+    );
   }
 }
 const faultError = (f: PutFault): ConstructorParameters<typeof ApiError> =>
@@ -208,10 +210,14 @@ export const selftestRoutes = new Hono<AppEnv>()
     if (!have.length) {
       const today = await idsOf(vault, day);
       if (!today.includes(dir) && today.length >= L.reports_per_day)
-        throw new ApiError('rate_limited', [{ path: 'id', issue: `${L.reports_per_day} reports a day at most; send again tomorrow` }], {
-          retry_after: Math.max(1, Math.ceil((Date.parse(`${day}T00:00:00Z`) + DAY - Date.now()) / 1000)),
-          scope: 'account',
-        });
+        throw new ApiError(
+          'rate_limited',
+          [{ path: 'id', issue: `${L.reports_per_day} reports a day at most; send again tomorrow` }],
+          {
+            retry_after: Math.max(1, Math.ceil((Date.parse(`${day}T00:00:00Z`) + DAY - Date.now()) / 1000)),
+            scope: 'account',
+          },
+        );
     }
     const crops = have.filter((o) => o.key.endsWith('.png') && o.key !== dir + name).length;
     if (name.endsWith('.png') && crops >= L.crops) throw bad('name', `at most ${L.crops} crops a report`);
