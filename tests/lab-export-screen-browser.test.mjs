@@ -100,7 +100,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   // Cancel as soon as the first progress is heard: nothing is saved
   await page.evaluate(async () => { const r = await import('/lab/editor/ui/export/runner.js'), bus = await import('/lab/editor/app/bus.js'); bus.on('export:progress', () => r.cancel(), { once: true }); });
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
-  await page.waitForSelector('.xp-big.done', { timeout: 300_000 });
+  await page.waitForFunction(async () => ['done', 'cancelled'].includes((await import('/lab/editor/ui/export/runner.js')).run.status), null, { timeout: 300_000 });
   assert.equal(await status(page), 'cancelled');
   await page.waitForTimeout(500);
   assert.equal(downloads.length, 2, 'a cancelled export leaves no file');
