@@ -2,7 +2,9 @@
 // A1, the analysis maps (docs/design/EDITOR-ARCHITECTURE.md §1.2): the tone mask (cells of 8), the finer one (cells of 4)
 // and the haze's (dark channel) that Highlights, Shadows, Clarity, Texture and Dehaze read, made by mask.js's own passes
 // over the whole picture at L1, once for a geometry and a colour matrix, and kept (resident) for every level's develop to
-// read at its own place (`areaOf` scales by level). A whole: never cut, so it has no seam to check.
+// read at its own place (`areaOf` scales by level). A whole: never cut, so it has no seam to check. Its resident is the
+// picture laid out at L1 (G1@L1, §1.6: 35 MB on the X-E5), counted under the budget's 'resident' part, and laid out in
+// bands of rows (one submission each, as a phone wants them short), never gathered whole into scratch.
 import { registerNode } from '../node.js';
 import { hashOf } from '../keys.js';
 import { USIZE } from '../../wgsl.js';
@@ -10,11 +12,14 @@ import { maskPipes, masks } from '../../mask.js';
 import { blockOf, fitted, geoOf } from './develop.js';
 import { sceneOf, warpInto } from './warp.js';
 
+/** Rows of the L1 picture laid out a submission. */
+const BAND = 256;
 const pipesOf = /** @type {WeakMap<GPUDevice, ReturnType<typeof maskPipes>>} */ (new WeakMap());
 registerNode({
-  id: 'analysis', domain: 'whole', cache: 'resident', cost: 'B', words: 1, precision: 'u32', stage: 'analysis', extent: () => [1, 1],
-  // the scene at L1 (resident), laid out as the picture here into the maps' own buffer, as the classic frame's `flat` is: a whole
-  // L1 picture gathered as scratch would not fit the phone's (8 MB, budget.js), and G1@L1 is this copy (§1.6: 35 MB on the X-E5)
+  id: 'analysis', domain: 'whole', cache: 'resident', cost: 'B', words: 2, precision: 'packed', stage: 'analysis',
+  extent: (ctx) => fitted(ctx.photo.meta, geoOf(ctx.photo.meta, ctx.edit)),
+  // the scene at L1 (resident), laid out as the picture here into this node's own resident (the classic frame's `flat`): a
+  // whole L1 picture gathered as scratch would not fit the phone's (8 MB, budget.js), and G1@L1 is this copy
   inputs: (ctx) => [sceneOf(ctx.photo.meta, 1)],
   need: (_r, ctx) => ({ [sceneOf(ctx.photo.meta, 1).id]: 'all' }),
   // what the maps are made of: the picture's geometry and what pixel() reads (matrix, white gains, highlight rebuild), the haze's colour
@@ -23,13 +28,13 @@ registerNode({
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), b = blockOf({ ...job.ctx, edit: job.edit, level: 1 }), [w, h] = fitted(job.meta, geoOf(job.meta, job.edit));
     const n = new Uint32Array(b.buffer); n[52] = w; n[53] = h;
-    const own = device.createBuffer({ size: w * h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-    await warpInto({ ...job, tier: 'full' }, job.inputs[sceneOf(job.meta, 1).id], own, 0, w, { x: 0, y: 0, w, h }, 1);
+    const own = /** @type {GPUBuffer} */ (job.out.store.buffer), at = job.out.offset / 4;
+    for (let y = 0; y < h; y += BAND) await warpInto({ ...job, tier: 'full' }, job.inputs[sceneOf(job.meta, 1).id], own, at + y * w * 2, w, { x: 0, y, w, h: Math.min(BAND, h - y) }, 1);
     const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uni, 0, b.buffer);
     let p = pipesOf.get(device); if (!p) { p = maskPipes(device); pipesOf.set(device, p); }
     const m = masks(device, await p, own, uni, w, h);
     await job.submit((enc) => { m.tone.run(enc); m.fine.run(enc); m.haze.run(enc); });
-    job.keep(m, () => { m.destroy(); own.destroy(); uni.destroy(); });
+    job.keep(m, () => { m.destroy(); uni.destroy(); });
   },
 });
