@@ -25,7 +25,7 @@ test('a photo keeps how it was shot, and a series is matched to the open photo b
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   // Four frames of one scene: the first as metered, one two stops under, one two stops over, one with no Exif at all.
   const files = await page.evaluate(async () => {

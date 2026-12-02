@@ -9,7 +9,7 @@ import * as deps from './deps.js';
 import * as runner from './runner.js';
 import { count, mb } from './recipes.js';
 
-/** @param {HTMLElement} body @param {HTMLElement} foot @param {ReturnType<typeof deps.topbar>} bar @param {{ again: () => void, done: () => void, folderOk: boolean }} o */
+/** @param {HTMLElement} body @param {HTMLElement} foot @param {ReturnType<typeof import('../shell/topbar.js').topbar>} bar @param {{ again: () => void, done: () => void, folderOk: boolean }} o */
 export function runView(body, foot, bar, o) {
   const R = runner.run, f = runner.figures(), live = R.status === 'running' || R.status === 'paused';
   const saved = R.rows.filter((r) => r.state === 'done'), bad = R.rows.filter((r) => r.state === 'error'), where = [...new Set(saved.map((r) => r.where).filter((w) => w && w !== 'before'))];

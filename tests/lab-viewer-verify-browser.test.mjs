@@ -27,7 +27,7 @@ async function at100(broken) {
   const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: raf, headers: { 'content-type': 'application/octet-stream' } }));
   if (broken) await page.route('**/lab/engine/full.js', async (r) => { const res = await r.fetch(), src = await res.text(); assert.ok(src.includes(BUG), 'the line is where it shipped'); await r.fulfill({ response: res, body: src.replace(BUG, '') }); });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load', timeout: 300_000 });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load', timeout: 300_000 });
   await page.waitForSelector('#stage header', { timeout: 300_000 });
   await page.evaluate(async () => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer(), store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');

@@ -24,7 +24,7 @@ test('an edit is copied, pasted on one photo as a step it can undo, and on many 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   // Brought in through the Library's own picker, so the Library knows them.
   const files = await page.evaluate(() => Promise.all([['A.jpg', '#356'], ['B.jpg', '#653'], ['C.jpg', '#365']].map(async ([name, ink]) => {
@@ -85,7 +85,7 @@ test("an edit's look is saved as a .cube table: nothing moved is no change, and 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const r = await page.evaluate(async () => {
     const { cubeOf, SIZE } = await import('/lab/editor/app/cube-out.js'), { parseCube } = await import('/lab/engine/cube.js');

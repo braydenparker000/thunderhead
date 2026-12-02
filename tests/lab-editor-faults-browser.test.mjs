@@ -28,7 +28,7 @@ async function launch() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   return { context, page, errors, cdp: await context.newCDPSession(page) };
 }

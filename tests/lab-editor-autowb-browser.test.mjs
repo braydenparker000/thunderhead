@@ -37,7 +37,7 @@ test('Auto white balance makes a grey under a warm light neutral, as a step Undo
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   // Made-up JPEGs, 600 × 400. Warm.jpg: a dark grey ground, a light grey patch and four colour patches, all under a
   // 4300 K light (a JPEG's camera is linear sRGB, white at D65). Leaves.jpg: greens only, in daylight.
@@ -108,7 +108,7 @@ test('Auto for the Light controls says what it moved, and a second tap that ther
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   // a dark photo: a near-black ground and a dim grey patch, so Auto has something to bring up
   const file = await page.evaluate(async () => {

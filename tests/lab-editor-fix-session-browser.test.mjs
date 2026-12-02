@@ -27,7 +27,7 @@ async function launch(names) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (...a) { if (window.SLOW) setTimeout(() => post.apply(this, a), window.SLOW); else post.apply(this, a); }; });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const ids = await page.evaluate(async (names) => {
     const s = await import('/lab/editor/app/store.js');

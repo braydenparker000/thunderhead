@@ -136,7 +136,7 @@ export function download(blob, name) {
 /** Whether this browser lets a page write into a folder the owner picks. */
 export const canPickFolder = () => typeof (/** @type {any} */ (window).showDirectoryPicker) === 'function';
 const DB = 'th-editor-export';
-const kv = (/** @type {'get' | 'put'} */ op, /** @type {any} */ v) => new Promise((res) => {
+const kv = (/** @type {'get' | 'put'} */ op, /** @type {any} */ v = null) => new Promise((res) => {
   try {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');

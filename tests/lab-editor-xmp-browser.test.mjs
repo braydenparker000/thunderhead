@@ -38,7 +38,7 @@ async function open() {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   return { context, page, errors };
 }

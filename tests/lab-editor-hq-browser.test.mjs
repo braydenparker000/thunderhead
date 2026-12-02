@@ -26,7 +26,7 @@ const opened = async (wide = false) => {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (wide) await (await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }] });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1200, 800), g = c.getContext('2d');
@@ -103,7 +103,7 @@ test('the photo goes to another board\'s window by its transform alone, and land
 
 test('a gesture\'s log says what ran in its worst gap', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const { moved } = await import('/lab/editor/app/moved.js'), { kept } = await import('/lab/editor/app/timings.js');
     let n = 0, held = false;

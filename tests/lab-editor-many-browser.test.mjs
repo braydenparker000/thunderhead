@@ -24,7 +24,7 @@ test('the photos shown are exported one after another, with the files the Export
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('download', (d) => saved.push(d));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const files = await page.evaluate(() => Promise.all([['A.jpg', '#356'], ['B.jpg', '#653'], ['C.jpg', '#365']].map(async ([name, ink]) => {
     const c = new OffscreenCanvas(600, 420), g = c.getContext('2d'); g.fillStyle = ink; g.fillRect(0, 0, 600, 420); g.fillStyle = '#ddd'; g.fillRect(120, 90, 240, 180);

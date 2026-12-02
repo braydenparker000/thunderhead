@@ -31,7 +31,7 @@ async function controlled(prefs = {}) {
 /** Opens the editor and waits for the worker's word on keeping it. */
 async function openEditor(page) {
   await page.addInitScript(() => { navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'editorKept') window.__kept = e.data; }); });
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
 }
 const labCaches = (page) => page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith('th-lab-')).sort());
@@ -81,7 +81,7 @@ test('a later release fetches only what changed, and with no signal the release 
   await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
   // With no signal before the editor was opened under release 2, release 1's editor opens.
   server.signal(false);   // no signal, for the page and the worker alike
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   assert.match(await page.textContent('#stage header'), /Library/);
   assert.deepEqual(await labCaches(page), ['th-lab-1'], "release 2's cannot be fetched, so release 1's is what opened");
@@ -114,7 +114,7 @@ test('just after a release the editor\'s unchanged files come from what is kept,
   await page.waitForLoadState('load');
   await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
   server.asked.length = 0;
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.waitForFunction(() => window.__kept, null, { timeout: 60000 }).catch(() => {});
   const lab = server.asked.filter((p) => /^lab\/(editor|engine)\//.test(p));
@@ -165,7 +165,7 @@ test('after a release the editor\'s pages take it when they are opened, say whic
   await home.waitForFunction(async () => (await caches.keys()).includes('th-2') && !(await caches.keys()).includes('th-1'), null, { timeout: 15000 });
   // release 3: the editor, opened, takes it at once (nothing is open yet that a reload would lose)
   server.release(3);
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForFunction(async () => document.querySelector('#stage header') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
   assert.match(await page.textContent('#stage header'), /Library/);
   await context.close();

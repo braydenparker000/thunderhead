@@ -29,7 +29,7 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');

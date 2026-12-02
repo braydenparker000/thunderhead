@@ -28,7 +28,7 @@ async function opened(W = 1800, H = 1200) {   // (fitted, under a third of its o
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });   // (the software GPU shows its frames by way of a 2D canvas)
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });   // (the software GPU shows its frames by way of a 2D canvas)
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');

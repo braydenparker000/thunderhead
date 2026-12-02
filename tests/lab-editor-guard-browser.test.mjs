@@ -26,7 +26,7 @@ const editor = async (more = '') => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback${more}`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback${more}`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async () => {
     const mk = async (name, hue) => { const c = new OffscreenCanvas(900, 600), g = c.getContext('2d'); for (let y = 0; y < 600; y += 6) for (let x = 0; x < 900; x += 6) { g.fillStyle = `hsl(${(hue + x / 5) % 360} 40% ${30 + ((x ^ y) & 12) * 3}%)`; g.fillRect(x, y, 6, 6); } return new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };
@@ -71,7 +71,7 @@ test('a reset blames what was being made and opens the photo again with nothing 
 
 test('a job blamed for a reset hands the GPU half the pieces, grows back after three made whole, and the while after a reset is kept', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback&calm=400`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback&calm=400`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const g = await import('/lab/engine/gentle.js'), out = { levels: [] };
     out.at0 = g.calmIn(); g.blame('starfish'); out.calm = g.calmIn() > 0; g.blame('starfish'); out.levels.push(g.level('starfish'), g.share('starfish'));
@@ -147,7 +147,7 @@ test('the copy made again goes in smaller tiles on a phone whose chip reset maki
 
 test('work that can wait waits for the frames and the fingers; the badge names the most pressing thing being made', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const w = await import('/lab/engine/work.js'), out = { order: [] };
     const a = w.hold(), b = w.hold(); let went = false; const t = w.turn().then(() => { went = true; });
@@ -182,7 +182,7 @@ test('the better copy made for a photo is kept and taken on its next open: nothi
 
 test('the zoom\'s tiles made at a scale for an edit are laid again from what is kept: a pan back makes none', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const { tiles, forget } = await import('/lab/editor/app/zoom-tiles.js'), ctx = new OffscreenCanvas(400, 300).getContext('2d');
     let made = 0; const make = async (x, y, w, h) => { made++; return { im: new ImageData(w, h), X: x, Y: y }; };

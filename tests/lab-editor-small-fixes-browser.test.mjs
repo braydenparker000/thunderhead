@@ -25,7 +25,7 @@ async function opened(board, motion = 'no-preference') {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: motion });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async (board) => {
     const c = new OffscreenCanvas(600, 400), g = c.getContext('2d');
@@ -79,7 +79,7 @@ test('with less motion asked for, the plate fades in; otherwise it rises, and it
 
 test('a decode that fails inside the decoder\'s thread sends the next request to a new thread, which works', opts, async () => {
   const context = await browser.newContext({ serviceWorkers: 'block' }), page = await context.newPage();
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   const out = await page.evaluate(async () => {
     const W = window.Worker; let made = 0;
     window.Worker = class extends W { constructor(...a) { super(...a); made++; } };
@@ -101,7 +101,7 @@ test('a decode that fails inside the decoder\'s thread sends the next request to
 test('a frame that starts while the next photo opens is waited for before the photo before is let go', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' }), page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const rounds = await page.evaluate(async () => {
     const mk = async (name, hue) => { const c = new OffscreenCanvas(600, 400), g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 50% 50%)`; g.fillRect(0, 0, 600, 400); return new File([await c.convertToBlob({ type: 'image/jpeg' })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };

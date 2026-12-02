@@ -31,7 +31,7 @@ async function opened(W, H) {
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('download', (d) => saved.push(d));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, W, H);
@@ -152,7 +152,7 @@ test('a cancelled export by the network leaves the network on', { ...opts, skip:
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('download', (d) => saved.push(d));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const r = await page.evaluate(async (b64) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);

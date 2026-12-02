@@ -20,7 +20,7 @@ async function open() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   await context.route('**/*.wasm', (route) => route.abort());
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   return { context, page };
 }

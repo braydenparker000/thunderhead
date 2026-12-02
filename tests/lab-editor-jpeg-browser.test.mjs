@@ -23,7 +23,7 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   const r = await page.evaluate(async () => {
     const W = 996, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d');

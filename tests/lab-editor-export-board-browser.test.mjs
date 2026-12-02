@@ -28,7 +28,7 @@ async function opened(W, H, timings = []) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript((t) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('th.editor.timings', JSON.stringify(t)); sessionStorage.setItem('seeded', '1'); } }, timings);
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, W, H);

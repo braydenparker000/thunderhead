@@ -30,7 +30,7 @@ async function opened(W = 1200, H = 800) {
   await context.addInitScript(() => { window.BUZZ = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (p) => { window.BUZZ.push(p); return true; } }); });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
