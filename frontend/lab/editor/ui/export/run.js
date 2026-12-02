@@ -26,7 +26,7 @@ export function runView(body, foot, bar, o) {
       h('div', { class: 'xp-big-n' }, h('b', {}, String(saved.length)), h('span', {}, ` ${saved.length === 1 ? 'file' : 'files'} saved`)),
       h('div', { class: 'xp-big-l' }, [where.length ? `to ${where.join(', ')}` : '', R.ms ? `in ${secs(R.ms)}` : '', R.status === 'cancelled' ? 'cancelled' : ''].filter(Boolean).join(' · ')));
   body.replaceChildren(head,
-    bad.length ? h('div', { class: 'xp-errs', role: 'alert' }, h('b', {}, `${count(bad.length, 'file')} not made`), ...bad.map((r) => h('p', {}, h('span', {}, r.job.file), ` — ${r.why}`))) : null,
+    bad.length ? h('div', { class: 'xp-errs', role: 'alert' }, h('b', {}, `${count(bad.length, 'file')} not made`), ...bad.map((r) => h('p', {}, h('span', {}, r.job.file), ` — ${r.why}`))) : '',
     h('ul', { class: 'xp-files', 'aria-label': 'Files' }, ...R.rows.map((r) => fileRow(r))));
   // the bar's width: a custom property set through the CSSOM (the page's CSP allows no style attribute)
   /** @type {HTMLElement | null} */ (body.querySelector('.xp-bar-in'))?.style.setProperty('--p', String(f.frac));

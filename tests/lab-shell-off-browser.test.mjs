@@ -33,7 +33,7 @@ async function pictures(then) {
   });
   const page = await context.newPage(), errors = [], shots = {};
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?shell=1&readback`, { waitUntil: "load" });   // (the old layout: ?shell=1 since the switch-over)
   await page.waitForSelector('#stage header');
   await page.waitForTimeout(800);
   shots.empty = await page.screenshot();

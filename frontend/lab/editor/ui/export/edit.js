@@ -61,10 +61,10 @@ export function openEditor(id, host, photo) {
     const up = deps.toggle(`xp-up-${id}`, !x.upscale, (v) => putX({ upscale: !v }), 'Never upscale');
     sizeCard.replaceChildren(
       h('div', { class: 'xp-modes', role: 'radiogroup', 'aria-label': 'Size' }, ...MODES.map(([m, t]) => h('button', { type: 'button', role: 'radio', class: 'xp-mode', 'aria-checked': String(m === mode), onclick: () => pick(m) }, t))),
-      fields.length ? h('div', { class: 'xp-fields' }, ...fields) : null,
+      fields.length ? h('div', { class: 'xp-fields' }, ...fields) : '',
       h('div', { class: 'xp-row' }, h('div', { class: 'xp-row-t' }, h('b', {}, 'Never upscale'), h('span', {}, s.scale > 1 ? `Makes ${Math.round(s.scale * 100)} % of ${sample.name.replace(/\.\w+$/, '')}` : 'A photo smaller than asked stays its own size.')), up),
       h('p', { class: 'xp-sub' }, `${sample.name.replace(/\.\w+$/, '')}: ${sample.w} × ${sample.h} → ${dims(s)}${mode === 'fit' ? ' (fits the box; nothing is cropped)' : ''}`),
-      r.format !== 'jpeg' ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, r.format === 'png' ? 'PNG is written 8-bit (16-bit PNG is not made yet).' : 'TIFF is written 16-bit, losslessly compressed with Deflate (8-bit and other compressions are not made yet).')) : null);
+      r.format !== 'jpeg' ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, r.format === 'png' ? 'PNG is written 8-bit (16-bit PNG is not made yet).' : 'TIFF is written 16-bit, losslessly compressed with Deflate (8-bit and other compressions are not made yet).')) : '');
   };
   /** @param {Recipe} r @param {import('./recipes.js').Extra} x */
   const drawName = (r, x) => {

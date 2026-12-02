@@ -150,7 +150,7 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   assert.deepEqual(await files(page, 'view'), []);
   assert.equal((await files(page, 'raw')).length, 1, 'the original stays');
   // the old Library reads the record as it always did
-  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?shell=1&readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage [aria-label^="DSCF0042"]');
   assert.deepEqual(errors, []);
   await context.close();

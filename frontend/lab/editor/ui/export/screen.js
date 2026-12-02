@@ -49,9 +49,9 @@ function planView() {
   const kept = runner.leftOff(), last = /** @type {string[]} */ (deps.mine('export.last', [])).filter((id) => list.some((r) => r.id === id));
   const top = body.scrollTop;
   body.replaceChildren(
-    kept ? resumeCard(kept) : null,
+    kept ? resumeCard(kept) : '',
     many && last.length ? h('button', { type: 'button', class: 'xp-quick', onclick: () => go(list.filter((r) => last.includes(r.id))) },
-      icon('sparkle', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : null,
+      icon('sparkle', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : '',
     section('Recipes', `${on.length} on`,
       h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeCard(r, xs[r.id], first))),
       h('button', { type: 'button', class: 'xp-new', disabled: list.length >= 24, onclick: newRecipe }, icon('plus', 18), h('span', {}, 'New recipe')),
