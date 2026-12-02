@@ -14,7 +14,8 @@ import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
 const ROT = /** @type {Record<string, number>} */ ({ Rotate90: 1, Rotate180: 2, Rotate270: 3 });
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, unfringe?: Float32Array | null, spots?: Float32Array | null }} Geo
+/** @typedef {{ W: number, H: number, rot: number, flip: number, cos: number, sin: number, cx: number, cy: number, ow: number, oh: number, h: number[], lens: Float32Array, head: number, unfringe?: Float32Array | null, spots?: Float32Array | null,
+ *   patches?: { rows: Float32Array, atlas: { key: string, w: number, h: number, data: Uint16Array } } | null }} Geo
  * the sensor's size; quarter turns; flips (1 across, 2 down); the straighten angle; the crop's centre in the
  * upright picture; the picture's size; the perspective's 3 × 3; the lens table and its largest gain */
 
@@ -81,10 +82,27 @@ struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); pict
            dims: vec4u,   // this pass's size; the source's size
            mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place, + 4: Lanczos-3 in place of the cubic; spots to retouch
            lens: array<vec4f, ${N}>,     // by distance from the centre: red, green and blue's shift, the gain
-           sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };   // retouching (heal.js), for the editing copy: the sensor's own pixels come already retouched
+           sp: array<vec4f, ${SPOTS * SPOT_ROWS}>,   // retouching (heal.js), for the editing copy: the sensor's own pixels come already retouched
+           pt: array<vec4f, ${PATCH_ROWS}> };     // Remove's patches (patch.js): counts and the atlas's size; then a patch's sensor rectangle, and its place in the atlas (x, opacity, w, h)
 @group(0) @binding(0) var<storage, read> src: array<u32>;
 @group(0) @binding(1) var<uniform> g: G;
 @group(0) @binding(2) var<storage, read_write> dst: array<u32>;
+@group(0) @binding(3) var patches: texture_2d<u32>;
+// Remove's fill at a place on the sensor: the patches over it laid on in turn, each by its own weight (bilinear between
+// its pixels, the editing copy's, so the same at every zoom and in the export)
+fn patched(at: vec2f, raw: vec3f) -> vec3f {
+  var v = raw; let pn = u32(g.pt[0].x);
+  for (var i = 0u; i < pn; i++) {
+    let r = g.pt[1u + i * 2u]; if (at.x < r.x || at.y < r.y || at.x >= r.z || at.y >= r.w) { continue; }
+    let a = g.pt[2u + i * 2u]; let t = (at - r.xy) / (r.zw - r.xy) * a.zw - 0.5; let f = t - floor(t); let b = vec2i(floor(t));
+    let hi = vec2i(a.zw) - 1; let o = vec2i(i32(a.x), 0);
+    let p00 = vec4f(textureLoad(patches, clamp(b, vec2i(0), hi) + o, 0)); let p10 = vec4f(textureLoad(patches, clamp(b + vec2i(1, 0), vec2i(0), hi) + o, 0));
+    let p01 = vec4f(textureLoad(patches, clamp(b + vec2i(0, 1), vec2i(0), hi) + o, 0)); let p11 = vec4f(textureLoad(patches, clamp(b + vec2i(1, 1), vec2i(0), hi) + o, 0));
+    let p = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
+    v = mix(v, p.rgb, p.a / 65535.0 * a.y);
+  }
+  return v;
+}
 fn word(q: vec2i, k: u32) -> u32 { let c = clamp(q, vec2i(0), vec2i(g.dims.zw) - 1); return src[(u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }
 fn own(q: vec2i, colour: u32) -> f32 { if (colour == 2u) { return f32(word(q, 1u) & 0xffffu); } return f32((word(q, 0u) >> (16u * colour)) & 0xffffu); }
 ${mendWGSL('g.sp', 'g.mode.w')}
@@ -177,13 +195,16 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   else if (g.mode.z == 5u) { raw = vec3f(lanczos(c + v * k.r, 0u), lanczos(at, 1u), lanczos(c + v * k.b, 2u)); }
   else if (g.mode.z == 6u) { raw = lanczos3(at); }
   else { raw = sample3(at); }
+  if (g.pt[0].x > 0.0) { raw = patched(at, raw); }
   let n = vec2i(floor((at - g.src.xy) / g.src.z - 0.5));   // a colour the sensor clipped in any of the four pixels around stays marked
   let bits = ((word(n, 1u) | word(n + vec2i(1, 0), 1u) | word(n + vec2i(0, 1), 1u) | word(n + vec2i(1, 1), 1u)) >> 16u) & 7u;
   let o = vec3u(clamp(raw * (k.a * g.src.w), vec3f(0.0), vec3f(65535.0)) + 0.5);
   let i = (id.y * g.dims.x + id.x) * 2u;
   dst[i] = o.r | (o.g << 16u); dst[i + 1u] = o.b | (bits << 16u);
 }`;
-export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16;   // the pass's settings in bytes (struct G)
+/** Remove's patches (patch.js) the pass lays in: how many, and the rows they take (one of counts, two a patch). */
+export const PATCHES = 8, PATCH_ROWS = 1 + PATCHES * 2;
+export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16 + PATCH_ROWS * 16;   // the pass's settings in bytes (struct G)
 export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
 /** The pass's settings (struct G). @param {Geo} g @param {{ x: number, y: number, scale: number, w: number, h: number }} to
@@ -194,13 +215,26 @@ export function warpUniform(g, to, from, fine, mend, aligned, sharp = false) {
   f.set([to.x, to.y, to.scale, 0, g.ow, g.oh, g.cos, g.sin, g.cx, g.cy, uw, uh, m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0, from.x, from.y, from.scale, 1 / g.head, g.W, g.H, 0, 0]);
   n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned && !g.unfringe ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(aligned && g.unfringe ? g.unfringe : g.lens, 40);
   if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
+  if (g.patches) f.set(g.patches.rows, 40 + N * 4 + SPOTS * SPOT_ROWS * 4);   // (laid in from either source: a patch is not a spot the demosaic mends)
   return b;
+}
+const patchTex = /** @type {WeakMap<GPUDevice, { key: string, tex: GPUTexture }>} */ (new WeakMap());
+/** The texture the pass reads Remove's patches from (patch.js `patchRows` atlas), made again only when the patches
+ * change; a pixel's worth when there are none. @param {GPUDevice} device @param {Geo} g */
+export function patchTexture(device, g) {
+  const a = g.patches?.atlas, key = a ? a.key : '', got = patchTex.get(device);
+  if (got && got.key === key) return got.tex;
+  got?.tex.destroy();
+  const w = a ? a.w : 1, h = a ? a.h : 1, tex = device.createTexture({ size: [w, h], format: 'rgba16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  if (a) device.queue.writeTexture({ texture: tex }, a.data, { bytesPerRow: w * 8 }, [w, h]);
+  patchTex.set(device, { key, tex });
+  return tex;
 }
 /** A pass from a source buffer (the editing copy, or a demosaiced rectangle) to a buffer laid out as the picture.
  * @param {GPUDevice} device @param {GPUComputePipeline} pipe @param {GPUBuffer} src @param {GPUBuffer} dst */
 export function warper(device, pipe, src, dst) {
   const uni = device.createBuffer({ size: SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }] });
+  let bind = /** @type {GPUBindGroup | null} */ (null), bound = /** @type {GPUTexture | null} */ (null);
   return {
     /** @param {GPUCommandEncoder} enc @param {Geo} g
      * @param {{ x: number, y: number, scale: number, w: number, h: number }} to this pass's part of the picture, and its size in its own pixels
@@ -209,6 +243,8 @@ export function warper(device, pipe, src, dst) {
      * @param {boolean} [aligned] the source's red and blue are on green's places already (the demosaic undid the lens's fringing) */
     run(enc, g, to, from, fine = true, mend = false, aligned = false) {
       device.queue.writeBuffer(uni, 0, warpUniform(g, to, from, fine, mend, aligned, true));   // (Lanczos-3 as the graph's warp node: one picture)
+      const tex = patchTexture(device, g);
+      if (!bind || tex !== bound) { bound = tex; bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }, { binding: 3, resource: tex.createView() }] }); }
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(to.w / 8), Math.ceil(to.h / 8)); pass.end();
     },

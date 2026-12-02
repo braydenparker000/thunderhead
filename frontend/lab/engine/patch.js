@@ -11,11 +11,10 @@
 // as the editing copy holds them, alpha the fill's weight), and the warp pass (warp.js) lays them in from one texture
 // (`atlas`), so the view and the export draw the same fill at every zoom. The photo is drawn again once a patch that was
 // not here has loaded (seg/rasters.js `onLoaded`).
-import { fromUpright } from './warp.js';
+import { fromUpright, PATCHES, PATCH_ROWS } from './warp.js';
 import { tell } from './seg/rasters.js';
 
-/** Patches the warp pass carries at once, and its rows (one for counts, two a patch). */
-export const PATCHES = 8, PATCH_ROWS = 1 + PATCHES * 2;
+export { PATCHES, PATCH_ROWS };
 /** @typedef {{ w: number, h: number, data: Uint16Array }} Pixels
  * @typedef {{ blob: string, model: string, rect: number[], w: number, h: number }} Patch
  * @typedef {{ x: number, y: number, r: number, path?: number[], lasso?: number[] }} Region mask units */
