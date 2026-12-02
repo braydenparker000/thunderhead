@@ -22,7 +22,7 @@ before(async () => {
   page = await browser.newPage({ serviceWorkers: 'block' });
   page.on('pageerror', (e) => console.log('page error:', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('console:', m.text()); });
-  await page.goto(`http://127.0.0.1:${server.address().port}/lab/engine/?readback`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${server.address().port}/lab/engine/graph/keys.js`, { waitUntil: 'load' });   // (a page with no CSP: the edits are built from their text)
   await page.evaluate(async () => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), G = await import('/lab/engine/graph/index.js');
     for (const n of ['warp', 'analysis', 'masks', 'develop', 'finish', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
