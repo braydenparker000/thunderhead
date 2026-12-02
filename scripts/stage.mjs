@@ -302,7 +302,9 @@ const budgets = [
   // limit falls from 11,500,000 to just above it.
   // (2026-12-02) The AI mask networks (lab/engine/seg/models/): U²-Netp 4,574,861 and DeepLabV3+ EdgeTPU 3,934,592, measured.
   // Outside the precache and the editor's kept list (site-config.mjs `segModel`): fetched once, when first asked for.
-  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 8_509_453],
+  // (2026-12-02, AI masks at reference level) The high quality's two added: IS-Net as half floats 90,611,926 and MediaPipe's
+  // multiclass selfie network 16,371,837, measured: 115,493,216 in all. A phone downloads only the quality its owner picks.
+  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 115_493_216],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 90_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
