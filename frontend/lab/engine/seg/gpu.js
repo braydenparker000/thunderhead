@@ -57,9 +57,9 @@ const CONV1 = /* wgsl */ `${HEAD}${W8}
   y[oc * p.H * p.W + px] = clamp(acc, p.lo, p.hi);
 }`;
 // the same two with half weights (f16.js): four output channels' weights as two words (vec2u), one as half a word
-const CONV4H = CONV4.replace('array<vec4f>', 'array<vec2u>').replace('fn main', 'fn wq(i: u32) -> vec4f { let v = w[i]; return vec4f(unpack2x16float(v.x), unpack2x16float(v.y)); }\n@compute @workgroup_size(64) fn main').replace('@compute @workgroup_size(64) fn wq', 'fn wq')
+const CONV4H = CONV4.replace('w: array<vec4f>;', 'w: array<vec2u>;\nfn wq(i: u32) -> vec4f { let v = w[i]; return vec4f(unpack2x16float(v.x), unpack2x16float(v.y)); }')
   .replace('var acc = w[p.bias / 4u + id.y];', 'var acc = wq(p.bias / 4u + id.y);').replace('* w[((id.y * p.I + ic) * p.kh + ky) * p.kw + kx]', '* wq(((id.y * p.I + ic) * p.kh + ky) * p.kw + kx)');
-const CONV1H = CONV1.replace('array<f32>;', 'array<u32>;\nfn wq(i: u32) -> f32 { return unpack2x16float(w[i / 2u])[i % 2u]; }').replace('w[p.bias + oc]', 'wq(p.bias + oc)').replace('* w[((oc * p.I + ic) * p.kh + ky) * p.kw + kx]', '* wq(((oc * p.I + ic) * p.kh + ky) * p.kw + kx)');
+const CONV1H = CONV1.replace('w: array<f32>;', 'w: array<u32>;\nfn wq(i: u32) -> f32 { return unpack2x16float(w[i / 2u])[i % 2u]; }').replace('w[p.bias + oc]', 'wq(p.bias + oc)').replace('* w[((oc * p.I + ic) * p.kh + ky) * p.kw + kx]', '* wq(((oc * p.I + ic) * p.kh + ky) * p.kw + kx)');
 // pools (k: 0 max, 1 mean of what lies inside), bilinear resizes (mode: 0 half-pixel, 1 corners, 2 legacy)
 const POOL = /* wgsl */ `${HEAD}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
