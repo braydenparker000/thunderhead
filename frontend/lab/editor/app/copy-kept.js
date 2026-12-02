@@ -48,3 +48,16 @@ export async function saveCopy(id, copy, said) {
     for (const [n] of all.slice(KEEP)) { await d.removeEntry(n).catch(() => {}); await d.removeEntry(n.replace(/\.v\d+$/, `.m${V}`)).catch(() => {}); }
   } catch { /* a full phone: it is made again next time */ }
 }
+
+/** A photo's source for the render graph (engine/graph/index.js `openPhoto`): its RAF read and decoded on the editor's
+ * one decoder thread (decoder.js `frame`), its kept copy where there is one (the graph then draws from it at once, as
+ * `hq`, before the RAF is read: G7), and a new better copy kept once the graph has made it. The kept copy's open skips the
+ * graph's own decode, so the sensor nodes are told the source here (graph/nodes/sensor-photo.js `remember`).
+ * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw @param {string} [said] what the decoder said, as JSON, kept with a new copy */
+export async function graphSource(id, raw, said) {
+  const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import('/lab/engine/graph/nodes/sensor-photo.js'), loadKept(id)]);
+  const source = { id, kind: 'raf', raw, decode: frame, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said); },
+    ...(kept ? { kept: { l1: kept.proxy, meta: { ...kept.meta, width: kept.meta.fullWidth, height: kept.meta.fullHeight, copyWidth: kept.width, copyHeight: kept.height, copy: { width: kept.width, height: kept.height, proxy: kept.proxy } } } } : {}) };
+  remember(id, source);
+  return source;
+}

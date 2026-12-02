@@ -199,7 +199,7 @@ test('survey of 4 and of 8: synced zoom, a star by key, one taken out; the graph
     const g = await call(page, async (V) => {
       const G = await import('/lab/engine/graph/index.js'), T = await import('/lab/engine/graph/nodes/_test-nodes.js'), d = await import(V + 'deps.js');
       T.registerTestNodes();
-      const eng = G.createEngine({ backend: 'cpu' }), photo = await G.openPhoto({ id: 'g1', kind: 'test', w: 1800, h: 1200 }, { engine: eng });
+      const eng = G.createEngine({ backend: 'cpu' }), photo = await G.openPhoto({ id: 'g1', kind: 'test', w: 1800, h: 1200 }, { engine: eng, sink: 't.output' });
       d.useGraph({ photo, edit: { gain: 3 } });
       for (let i = 0; i < 400 && d.stage().stage === 'preview' && d.stage().progress < 1 || i < 4; i++) await new Promise((r) => setTimeout(r, 50));
       for (let i = 0; i < 600 && !(document.querySelector('.vw-graph-canvas') && !document.querySelector('.vw-graph-canvas').hidden); i++) await new Promise((r) => setTimeout(r, 50));

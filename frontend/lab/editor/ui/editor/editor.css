@@ -120,3 +120,4 @@
 
 @media (prefers-reduced-motion:reduce){.t2-sheet,.t2-sec-toggle .t2-i{transition:none}.t2-pop{animation:t2-fade 150ms ease both}@keyframes t2-fade{from{opacity:0}to{opacity:1}}}
 .t2-ed [hidden]{display:none!important}
+.t2-ed[data-layout="docked"] .t2-tab-l,.t2-ed.narrow .t2-tab-l{font-size:8.5px;letter-spacing:0}   /* (nine labels in 360 px: none may touch the next) */
