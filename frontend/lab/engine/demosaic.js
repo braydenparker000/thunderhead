@@ -57,10 +57,9 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
-// red or blue following green's change by their ratio, the ratio taken over a floor of about twice the sensor's noise in
-// the dark (2026-12-02): with the floor at 1e-4, a green found near black at ISO 6400 and up (the noise takes many sites
-// under it) made a red or blue site beside it many times its neighbours, and the picture got single saturated blue and red
-// dots no noise reduction could take out (a colour difference there, a ratio above it, as RawTherapee's offsets do)
+// the second look's red or blue following the new green by their ratio to the first look's, over a floor of about twice
+// the sensor's noise in the dark (2026-12-02), so a green near black at ISO 6400 and up cannot make a dot (a colour
+// difference there, a ratio above it, as RawTherapee's offsets do); the first look's own ratio: \`fix\`
 fn follow(c: f32, g: f32, was: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(was, 0.0) + e) - e; }
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
 @group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
@@ -212,13 +211,13 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
   // the block holding q: gauss's block b starts at 3b − phase (its first sensor pixel), so it is (q + phase) / 3
   let b = clamp((max(q, vec2i(0)) + d.phase) / 3 - d.blocks.xy, vec2i(0), d.blocks.zw - 1); let c = cov[b.y * d.blocks.z + b.x];
   let ev = 3.0 * clamp(c.xy, vec2f(1.0), vec2f(10.0));
-  var sum = vec3f(0.0); var wsum = vec3f(0.0); var clip = 0u;
+  var sum = vec3f(0.0); var gsum = vec3f(0.0); var wsum = vec3f(0.0); var clip = 0u;
   for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
     let at = q + vec2i(i, j); let k = colour(at); let v = raw(at);
     if (max(abs(i), abs(j)) <= 1 && v >= CLIP) { clip |= 1u << k; }   // ours: which colours clipped beside this pixel
     if (k == 1u || d.cen.w != 0.0) { continue; }
     let wt = along(c, ev, i, j, 1e-3); let m = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), k == 2u);
-    sum += m * (follow(v, gc, greenAt(at)) * wt); wsum += m * wt;
+    sum += m * (v * wt); gsum += m * (greenAt(at) * wt); wsum += m * wt;
   } }
   if (d.cen.w != 0.0) {
     // with fringing: each colour's sites are looked for round where that colour of this pixel was recorded, and
@@ -228,11 +227,15 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
       for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
         let at = base + vec2i(i, j); if (colour(at) != k) { continue; }
         let o = off + vec2f(f32(i), f32(j)); let wt = alongF(c, ev, o, 1e-3);
-        sum[k] += follow(raw(at), gc, greenLin(vec2f(q) + o)) * wt; wsum[k] += wt;
+        sum[k] += raw(at) * wt; gsum[k] += greenLin(vec2f(q) + o) * wt; wsum[k] += wt;
       } }
     }
   }
-  var c3 = sum / max(vec3f(1e-8), wsum); c3.g = gc;
+  // red and blue follow green by the ratio of their weighed means to green's at the same sites (2026-12-02), not the
+  // mean of each site's own ratio: a site's ratio is each site's ratio weighed by its green too, so near black, where
+  // noise takes a site's green to nothing and its ratio to many times its neighbours' (the single red and blue dots of
+  // ISO 6400 and up), it hardly counts, and in the light it is the ratio as before. Truer everywhere on the known photo.
+  let w8 = max(vec3f(1e-8), wsum); var c3 = (sum / w8 + 1e-4) * (gc + 1e-4) / (max(gsum / w8, vec3f(0.0)) + 1e-4) - 1e-4; c3.g = gc;
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], raw(q), OWN * trust(q, me)); }   // a red or blue site mostly keeps its own reading (where it was recorded here)
   // 20 bits a colour, in steps of the result's own (1/65535: the second look's choices are as they were) but on up to 16,
   // room for what oppose.js rebuilt above white, so red and blue keep their ratio to a green that is over it; the
