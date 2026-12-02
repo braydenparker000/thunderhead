@@ -24,7 +24,7 @@ export async function prepare(o = {}) {
   if (await kept(nets)) return true;
   const missing = /** @type {typeof nets} */ ([]);
   for (const n of nets) if (!(await has(n))) missing.push(n);
-  const total = bytesOf(missing) - (o.nets && await kept([])) * 0, fallback = !o.nets && t === 'high' && (await kept(TIERS.standard));
+  const total = bytesOf(missing), fallback = !o.nets && t === 'high' && (await kept(TIERS.standard));
   return new Promise((done) => {
     const ctl = new AbortController();
     const bar = h('div', { style: 'height:4px;border-radius:2px;background:#ffffff22;overflow:hidden;margin:14px 0 4px;display:none' }, h('div', { style: 'height:100%;width:0;background:#fff;transition:width .2s' }));
