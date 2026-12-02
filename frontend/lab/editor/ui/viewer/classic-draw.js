@@ -4,9 +4,9 @@
 // detail by app/zoom.js and zoom-fine.js on engine/full.js's views, and another edit drawn through those same paths
 // (`withEdit`). ui/viewer/deps.js picks this or the graph's (graph-draw.js); nothing else in the viewer knows which.
 //
-// `withEdit`: the session has no call to draw another edit yet (its `unseen` is not exported and its `picture` gives a
-// JPEG), so the edit is laid on its `cur` and the frame's settings written by `settle`, all inside `alone`, and put back
-// before anything else draws. A different camera profile or .cube look cannot be laid this way (`applyProfile` is the
+// `altFit` draws another edit by the session's `render` (app/session.js). `withEdit` stays for `altRegion` alone: `render`'s
+// `region` gives the engine's rectangle (full.js `region`), not pixels, so the edit is laid on its `cur` and the frame's settings written by `settle`, all inside `alone`, and put
+// back before anything else draws. A different camera profile or .cube look cannot be laid this way (`applyProfile` is the
 // session's own): such a side is drawn with the photo's look and says so (deps.js `lookDiffers`).
 import * as D from './deps.js';
 
@@ -28,10 +28,7 @@ async function withEdit(st, job) {
 /** The photo as the edit `st` at the editing copy's size, exactly as the fitted photo is drawn (the screen's colours).
  * @param {any} st @returns {Promise<ImageData | null>} */
 async function altFit(st) {
-  const im = await withEdit(st, async () => { await D.S.settle({ fit: true, screen: false, wide: D.S.wideScreen }); return /** @type {ImageData} */ (await D.S.eng.snapshot()); });
-  // the engine's last fitted frame is now the other edit's, and the histogram reads that one: drawn again as the photo's own
-  await D.S.alone(async () => { if (D.S.eng && D.S.current()) await D.S.settle({ fit: true, screen: false, wide: D.S.wideScreen }); });
-  return im;
+  return D.S.render(st, { fit: true });
 }
 
 /** One extra full-size view for the screen (compare's other side, the loupe): one at most, made when asked, let go on
