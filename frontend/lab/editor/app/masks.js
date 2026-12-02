@@ -1,9 +1,11 @@
 // @ts-check
 // The open photo's masks (engine/local.js): adding one, laying it on the picture, its own adjustments, and what
-// a range mask picks up under a tap. They are part of the edit (session.js keeps, draws and saves them), so
-// every change here is a step of the history like any other.
+// a range mask picks up under a tap. They are the edit document's layers seen as today's masks (session/edit.js:
+// layers the old masks cannot hold are kept as they are), so every change here is one op of the document.
 import { LAYERS } from '/lab/engine/brush.js';
-import { changed, cur, draw, eng, save, view } from './session.js';
+import { cur, draw, eng, view } from './session.js';
+import { putMasks, preview as previewEdit } from './session/edit.js';
+import { fromState } from './doc/legacy.js';
 
 /** @typedef {import('/lab/engine/local.js').Mask} Mask */
 export const DRAW = ['Brush', 'Linear', 'Radial'], RANGE = ['Color', 'Luminance'];
@@ -13,7 +15,9 @@ export const list = () => /** @type {Mask[]} */ (cur?.masks || []);
 /** A mask's name as the board lists it. @param {Mask} m */
 export const label = (m) => (m.kind === 'Linear' || m.kind === 'Radial' ? `${m.kind} gradient` : m.kind) + (m.n > 1 ? ` ${m.n}` : '');
 const named = (/** @type {number} */ i) => `Mask · ${label(list()[i])}`;
-const done = (/** @type {string} */ key, /** @type {string} */ name, val = '') => { changed(); draw(); save(key, name, val); };
+/** The masks as they now stand in `next`, one op of the document. */
+let next = /** @type {Mask[] | null} */ (null);
+const done = (/** @type {string} */ key, /** @type {string} */ name, val = '') => { const m = next; next = null; if (m) putMasks(m, key, `${name}${val ? ` ${val}` : ''}`); };
 
 /** Adds a mask and returns its place in the list (−1 when there is no room: eight masks, of which four painted). A
  * gradient starts laid over the picture as it is shown: a linear one down from the top, a radial one in the middle.
@@ -22,12 +26,13 @@ export function add(kind) {
   if (!cur || !eng || list().length >= 8 || (kind === 'Brush' && list().filter((m) => m.kind === 'Brush').length >= LAYERS)) return -1;
   const P = eng.maskPoint, c = P(0.5, 0.5), r = Math.hypot(P(0.75, 0.5)[0] - c[0], P(0.75, 0.5)[1] - c[1]);
   const a = kind === 'Linear' ? [...P(0.5, 0.15), ...P(0.5, 0.55)] : kind === 'Radial' ? [...c, r, r * 0.8] : null;
-  cur.masks = [...list(), { kind, n: list().filter((m) => m.kind === kind).length + 1, vals: {}, invert: false, a, pick: null, ...(kind === 'Brush' ? { strokes: [] } : {}) }];
-  done('', `${named(list().length - 1)} added`);
-  return list().length - 1;
+  next = [...list(), { kind, n: list().filter((m) => m.kind === kind).length + 1, vals: {}, invert: false, a, pick: null, ...(kind === 'Brush' ? { strokes: [] } : {}) }];
+  const at = /** @type {Mask[]} */ (next).length - 1;
+  done('', `Mask · ${label(/** @type {Mask[]} */ (next)[at])} added`);
+  return at;
 }
 /** @param {number} i @param {Partial<Mask>} patch */
-const set = (i, patch) => { if (cur) cur.masks = list().map((m, k) => (k === i ? { ...m, ...patch } : m)); };
+const set = (i, patch) => { if (cur) next = list().map((m, k) => (k === i ? { ...m, ...patch } : m)); };
 /** One of a mask's own adjustments or settings. @param {number} i @param {string} name @param {number} v @param {string} text as the plate shows it */
 export function setVal(i, name, v, text) { const m = list()[i]; if (!m || m.vals[name] === v) return; set(i, { vals: { ...m.vals, [name]: v } }); done(`mask${i}:${name}`, `${named(i)} · ${name}`, text); }
 /** Where a gradient lies, in mask units (it follows a finger: one step of the history a drag). @param {number} i @param {number[]} a */
@@ -54,17 +59,16 @@ export function dab(i, q, brush, start) {
   done(`mask${i}:paint`, `${named(i)} ${brush.erase ? 'rubbed out' : 'painted'}`);
 }
 /** @param {number} i */
-export function remove(i) { if (!cur || !list()[i]) return; const name = `${named(i)} deleted`; cur.masks = list().filter((_, k) => k !== i); done('', name); }
+export function remove(i) { if (!cur || !list()[i]) return; const name = `${named(i)} deleted`; next = list().filter((_, k) => k !== i); done('', name); }
 /** Which mask is laid over the picture in red while the Masks board is up (−1: none). @param {number} i */
 export function show(i) { if (view.mask === i) return; view.mask = i; draw(); }
 /** The whole list at once (the Layers tab, ui/layers/store.js: a layer added, moved, its opacity…), one step of the
  * history; `key` keeps a gesture that goes on moving one step. @param {Mask[]} masks @param {string} key @param {string} name @param {string} [val] */
-export function put(masks, key, name, val = '') { if (!cur) return; cur.masks = masks; done(key, name, val); }
-let held = /** @type {Mask[] | null} */ (null);
+export function put(masks, key, name, val = '') { if (!cur) return; next = masks; done(key, name, val); }
 /** The photo drawn with these masks for a moment, nothing saved (a layer's before/after while a finger holds it); null
  * puts the photo's own back. @param {Mask[] | null} masks */
 export function preview(masks) {
   if (!cur) return;
-  if (masks) { if (!held) held = cur.masks; cur.masks = masks; } else if (held) { cur.masks = held; held = null; } else return;
+  previewEdit(masks ? (e) => ({ ...e, layers: fromState({ values: {}, wb: 'Custom', profile: '', masks }, e).layers }) : null);
   draw();
 }

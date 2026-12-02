@@ -5,52 +5,40 @@
 // picture: every adjustment (exposure and white balance too: a series shares them), the profile, the point curve
 // and a `.cube` look. What belongs to where the picture is stays the photo's own: its crop, its retouched spots
 // and its masks. The copied edit is kept on this phone until another is copied.
-import * as hist from './past.js';
 import * as photo from './session.js';
 import * as store from './store.js';
+import * as board from './doc/clipboard.js';
+import { ALL_GROUPS } from './doc/groups.js';
 
-const KEY = 'th.editor.clip';
-/** @typedef {{ name: string, st: Pick<hist.State, 'values' | 'wb' | 'profile' | 'curve' | 'cube'> }} Clip the photo it came from, and the edit */
+// (Since the switch-over the copied edit is doc/clipboard.js's, and Paste on many is its `sync`: pure data, each photo's
+// document changed and written without opening it or decoding anything; their tiles follow when each is next opened.)
+/** What goes across: the look of the picture, not where it is (crop, spots, masks). */
+const LOOK = ALL_GROUPS.filter((g) => !['crop', 'geometry', 'retouch', 'layers', 'masks', 'process', 'optics'].includes(g));
+/** @typedef {{ name: string, st: { values: Record<string, number>, wb: string, profile: string, curve: any, cube: string } }} Clip the photo it came from, and the edit (as today's names) */
 
 /** The copied edit, if there is one. @returns {Clip | null} */
 export function held() {
-  try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && typeof c.name === 'string' && c.st?.values && typeof c.st.wb === 'string' ? c : null; } catch { return null; }
+  const c = board.held();
+  return c ? { name: c.from.name, st: { values: {}, wb: '', profile: '', curve: null, cube: '' } } : null;
 }
 /** Copies the open photo's edit. */
 export function copy() {
-  const c = photo.current(), st = photo.state();
+  const c = photo.current();
   if (!c) return null;
-  const clip = /** @type {Clip} */ ({ name: c.name, st: { values: st.values, wb: st.wb, profile: st.profile, curve: st.curve || null, cube: st.cube || '' } });
-  try { localStorage.setItem(KEY, JSON.stringify(clip)); } catch { return null; }   // a private window keeps nothing
+  const clip = board.copy({ name: c.name, groups: LOOK });
   photo.changed();
-  return clip;
+  return clip ? held() : null;
 }
-/** The edit `now` with a copied one laid on it. @param {hist.State} now @param {Clip} clip @returns {hist.State} */
-export const laid = (now, clip) => ({ ...now, values: { ...now.values, ...clip.st.values }, wb: clip.st.wb, profile: clip.st.profile, curve: clip.st.curve || null, cube: clip.st.cube || '' });
-/** Pastes the copied edit on the open photo, a step of its history. False when there is nothing to paste, or it
- * would change nothing. */
-export function paste() {
-  const clip = held();
-  if (!clip || !photo.current() || !photo.ready) return false;
-  const now = photo.state(), next = laid(now, clip);
-  if (hist.same(now, next)) return false;
-  photo.lay(next, `Pasted · ${photo.stem(clip.name)}`);
-  return true;
-}
-/** Pastes the copied edit on many photos, one after another: each is opened as it would be from the Library (but
- * for its full-size pixels), given the edit as a step of its own history, and saved with its tile. `step(k, n)`
- * after each. The photo that was open is opened again at the end. Returns how many took it and how many could
- * not be opened. @param {string[]} ids @param {(k: number, n: number) => void} step */
+/** Pastes the copied edit on the open photo, one op. False when there is nothing to paste, or it would change nothing. */
+export function paste() { return !!photo.current() && photo.ready && board.paste(); }
+/** Pastes the copied edit on many photos as data (doc/clipboard.js `sync`): no photo opened, nothing decoded; each
+ * marked edited, its tile made again when it is next opened. `step(k, n)` after each. @param {string[]} ids @param {(k: number, n: number) => void} step */
 export async function pasteOn(ids, step) {
-  const was = photo.current()?.id;
-  let done = 0, bad = 0;
-  for (const [k, id] of ids.entries()) {
-    await photo.open(id, true);
-    if (photo.current()?.id === id && photo.ready) { paste(); await photo.saveNow(); done++; } else bad++;
-    step(k + 1, ids.length);
-  }
-  if (was && was !== photo.current()?.id) await photo.open(was);
-  return { done, bad };
+  const clip = board.held();
+  if (!clip) return { done: 0, bad: ids.length };
+  const r = await board.sync(ids, clip, { step });
+  await store.updateMany(ids.filter((id) => !r.bad.includes(id) && id !== photo.current()?.id).map((id) => ({ id, edited: true }))).catch(() => {});
+  return { done: r.done + r.same, bad: r.bad.length };
 }
 
 /** The light a shot gathered, as the camera set it (shutter time × ISO ÷ f-number squared); 0 when its Exif does not say. @param {store.Photo['shot']} s */
@@ -74,7 +62,7 @@ export async function matchOn(ids, step) {
       await photo.open(id, true);
       if (photo.current()?.id === id && photo.ready) {
         const now = photo.state(), next = { ...now, wb: 'Custom', values: { ...now.values, ...white, ...(light && mine ? { Exposure: Math.max(-5, Math.min(5, Math.round((ev + Math.log2(light / mine)) * 100) / 100)) } : {}) } };
-        if (!hist.same(now, next)) photo.lay(next, name);
+        if (JSON.stringify(now) !== JSON.stringify(next)) photo.lay(next, name);
         await photo.saveNow();
         if (light && mine) done++; else plain++;
       } else bad++;
