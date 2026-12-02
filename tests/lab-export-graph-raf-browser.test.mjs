@@ -19,7 +19,7 @@ import { until } from './fixtures/waits.mjs';
 
 const sharp = createRequire(import.meta.url)('sharp');
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 900_000 };
-const N = 480;   // the made-up sensor's side
+const N = 720;   // the made-up sensor's side (at 100 % larger than the photo's window both ways, so a double tap's spot is kept, never held to an edge)
 const RECIPES = [
   { id: 'web', name: 'Web', on: true, format: 'jpeg', quality: 95, depth: 8, space: 'srgb', size: { mode: 'full', value: 0 }, sharpen: { for: 'none', amount: 'standard' }, metadata: 'all', location: false, sidecar: false, file: '{name}_{recipe}' },
   { id: 'png', name: 'Png', on: true, format: 'png', quality: 100, depth: 8, space: 'srgb', size: { mode: 'long', value: 300 }, sharpen: { for: 'none', amount: 'standard' }, metadata: 'none', location: false, sidecar: false, file: '{name}_{recipe}' },
