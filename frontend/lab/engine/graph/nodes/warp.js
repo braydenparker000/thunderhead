@@ -65,6 +65,6 @@ registerNode({
     /** Picture pixels at L0 → mask units, and back (local.js: the masks' own 3 × 3). */
     toMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit); return through(toMask(g), x / g.ow, y / g.oh); },
     fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },
-    healSource: (/** @type {any} */ photo, /** @type {any} */ edit, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(photo.meta, edit), photo.meta.copy, wide),
+    healSource: (/** @type {any} */ photo, /** @type {any} */ edit, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(photo.meta, edit), photo.meta.copy, wide, edit?.retouch || []),   // (the photo's other spots: no source twice)
   },
 });
