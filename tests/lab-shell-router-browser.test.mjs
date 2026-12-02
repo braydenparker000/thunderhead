@@ -10,7 +10,7 @@ import { serve } from '../scripts/serve.mjs';
 import { EDITOR_URL, launchOptions, addDrawn } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 400_000 };
-const Q = '?readback';
+const Q = '?readback&cold';   // (another address than the one the photos were added on: a cold start's own entry)
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;
