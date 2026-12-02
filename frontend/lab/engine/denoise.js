@@ -165,12 +165,12 @@ export async function denoiser(device, raw) {
      * @param {boolean} [coarse] colour's coarse steps too (denoise-coarse.js). Off unless asked: on the made-up photo they moved
      *   colour by -0.01 to +0.07 dB (its noise is white, a site at a time; a real high-ISO RAF's blotches are what they are for,
      *   and none was to hand to tune them on)
-     * @param {{ x: number, y: number } | null} [at] where the rectangle starts on the sensor: the guided fit's cells of 8 (and the
+     * @param {{ x: number, y: number } | null} [origin] where the rectangle starts on the sensor: the guided fit's cells of 8 (and the
      *   coarse steps' half-size pixels) lie on the sensor's own grid, so a pixel comes out the same whatever rectangle it is made in
      *   (graph/nodes/detail.js cuts the sensor into tiles; docs/design/EDITOR-ARCHITECTURE.md §1.5 rule 1). Until 2026-12 they
      *   began at the rectangle's corner. */
-    run(enc, rw, rh, noise, luma, colour, coarse = false, at = null) {
-      const sx = (((at?.x || 0) % 8) + 8) % 8, sy = (((at?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(64);
+    run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null) {
+      const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(64);
       new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, sx, sy], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();

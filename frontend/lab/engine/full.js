@@ -196,7 +196,7 @@ export async function full(e, img, mosaic) {
         if (aside && !given) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } else held = '';
         stats.demosaic++;
       }],
-      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, e.gpu.noise, f[100], f[101], false, { x: r.rx, y: r.ry }); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `at`), as the graph's tiles have them
+      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, e.gpu.noise, f[100], f[101], false, { x: r.rx, y: r.ry }); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
       ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOpt(r))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
       ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.X, y: r.Y, scale: 1, w: r.cw, h: r.ch }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
     ];

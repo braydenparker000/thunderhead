@@ -21,7 +21,7 @@ const FRESH = ['/release.json'];
  * `/lab/engine/`) are cross-origin isolated so their RAW engines can run threads (PHOTOS.md; SECURITY.md;
  * engine/lightcraft-web/README.md): the page gets COOP and COEP, and the workers it starts (the engine's) COEP.
  * Nothing else does. */
-const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/editor/compare/';
+const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/editor/compare/' || url.pathname === '/lab/selftest/';
 const ENGINE_WORKERS = /^\/(lab\/lightcraft|lab\/engine)\//;
 
 // The editor's reports go from here (th/report/send.js): when a page asks, and on the browser's own retries (sync).

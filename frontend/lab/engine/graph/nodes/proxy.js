@@ -52,6 +52,9 @@ export function proxyProducer(tier, ctx) {
   return meta.xtrans && (tier === 'full' || tier === 'best') ? 'hq' : 'bin';
 }
 
+/** Whether L1 is made here from the mosaic (not uploaded). @param {Ctx} ctx */
+const madeHere = (ctx) => proxyProducer(ctx.tier, ctx) === 'hq' && !sideOf(ctx.photo.id).source.kept?.l1;
+
 /** A copy in the page's memory onto the GPU. @param {Job} job @param {Uint16Array} copy */
 async function upload(job, copy) {
   const [w, h] = [job.frame.w, job.frame.h];
@@ -91,8 +94,9 @@ async function coarser(job) {
 /** The proxy node, levels 1 to 4. */
 export const PROXY = registerNode({
   id: 'proxy', domain: 'sensor', cache: 'resident', cost: 'B', words: 2, precision: 'packed', stage: 'proxy', variants: { hq1: true },
-  inputs: (ctx) => (ctx.level <= 1 ? [{ id: 'raw', level: 0 }] : [{ id: 'proxy', level: ctx.level - 1 }]),
-  need: (_r, ctx) => (ctx.level <= 1 ? { raw: 'all' } : { proxy: 'all' }),
+  // (the mosaic only where the better copy is made from it: `bin` and a kept copy need nothing on the GPU first)
+  inputs: (ctx) => (ctx.level > 1 ? [{ id: 'proxy', level: ctx.level - 1 }] : madeHere(ctx) ? [{ id: 'raw', level: 0 }] : []),
+  need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
   producer: proxyProducer, note: 'Building a sharper copy',
   keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null }),
   run: (job) => (job.level <= 1 ? level1(job) : coarser(job)),

@@ -7,7 +7,7 @@
 // packed form (rgb unorm16 + clip flags), exactly what full.js lays out with warp.js.
 //
 // Position independence: the cells of 8 and the half-size pixels of the coarse steps lie on the sensor's own grid
-// (denoise.js `at`), the radial PSF reads the global place (deconv.js, signed since a tile's halo may start off the
+// (denoise.js `origin`), the radial PSF reads the global place (deconv.js, signed since a tile's halo may start off the
 // frame), and every read past the tile comes from the gathered scene, mirrored on the pattern at the frame's edges by the
 // graph's gather. What a pixel depends on reaches `reach(ctx)` pixels out, which this node reads round its core (need):
 // measured, not assumed (tests/lab-graph-sensor-seams-browser.test.mjs finds the least reach that is bit-exact at the

@@ -59,7 +59,7 @@ export const MOVED_PAGES = ['guitar/index.html', 'music/index.html', 'media/inde
 
 /** New apps with a page of their own (Study, P7): their CSP's connect-src names the API host too,
  * after 'self' (no live socket). */
-export const OWN_PAGES = ['study/index.html'];
+export const OWN_PAGES = ['study/index.html', 'lab/selftest/index.html'];   // the phone's self-test sends its report to the Worker (docs/engineering/TRUTH.md)
 
 /** Adds the API host to the CSP of the shell and sign-in pages, and of a moved ported page or a new
  * app's own page (by its path); other pages are left alone. */
