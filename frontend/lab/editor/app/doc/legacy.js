@@ -74,7 +74,8 @@ export function toState(e) {
   /** @type {Record<string, number>} */
   const values = {};
   for (const name of ORDER) values[name] = name === 'Cube' ? e.look.lut?.amount ?? 100 : getAt(e, pathsOf(name)[0]);
-  const geometry = { .../** @type {any} */ (e.geometry) }; delete geometry.keystoneAspect;
+  const geometry = { .../** @type {any} */ (e.geometry) };   // (keystoneAspect kept: the engine draws it, switch-over 2026-12-02)
+  if (!geometry.keystoneAspect) delete geometry.keystoneAspect;
   /** @type {Record<string, any> | null} */
   let curve = null;
   if (e.curves) { curve = {}; for (const [k, v] of Object.entries(e.curves)) if (CURVE_BACK[k]) curve[CURVE_BACK[k]] = clone(v); }
@@ -82,19 +83,18 @@ export function toState(e) {
   return { values, wb: WB_NAMES[e.wb.mode] || 'Custom', profile: e.look.profile, geo: same(geometry, NONE) ? null : clone(geometry), curve, cube: e.look.lut?.id || '',
     masks: layers.map((l) => maskOf(l, layers)), spots: clone(e.retouch) };
 }
-/** What of an Edit `toState` leaves out, in the owner's words (the old engine cannot show it yet). @param {Edit} e */
+/** What of an Edit the engine does not draw yet, in the owner's words (the session draws the document itself since the
+ * switch-over, graph/params.js `frameArgs`: layers with opacity, on/off and combined items, levels, colour ranges, skin
+ * tone, the vignette's and grain's shapes, the defringe hues and keystone aspect all draw). @param {Edit} e */
 export function unheld(e) {
   const out = /** @type {string[]} */ ([]), base = emptyEdit();
-  for (const l of e.layers) if (!holdable(l)) out.push(`Layer ${l.name}`);
-  if (e.levels) out.push('Levels');
-  if (e.color.ranges.length) out.push('Color ranges');
-  if (e.color.skin) out.push('Skin tone');
-  for (const p of ['detail.sharpen.masking', 'detail.noise.method', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights', 'effects.grain.roughness'])
-    if (getAt(e, p) !== getAt(base, p)) out.push(p);
+  for (const l of e.layers) {
+    if (/** @type {any} */ (l.adjust).noise) out.push(`Layer ${l.name}: noise`);
+    if (l.mask.items.some((m) => (m.strokes || []).some((/** @type {any} */ st) => st && st.auto))) out.push(`Layer ${l.name}: auto brush`);
+  }
+  for (const p of ['detail.sharpen.masking', 'detail.noise.method']) if (getAt(e, p) !== getAt(base, p)) out.push(p);
   if (e.detail.noise.starfish !== e.detail.noise.luma) out.push('detail.noise.starfish');
-  if (e.optics.defringe.greenAmount !== e.optics.defringe.amount) out.push('optics.defringe.greenAmount');
   if (!e.optics.profile || !e.optics.ca) out.push('optics');
-  if (/** @type {any} */ (e.geometry).keystoneAspect) out.push('geometry.keystoneAspect');
   return out;
 }
 

@@ -136,7 +136,8 @@ test('the legacy adapter as the old engine sees an Edit; what it cannot show yet
   O.set('levels.gamma', 1.2); O.set('detail.noise.starfish', 60);
   const st = toState(O.current().edit);
   assert.deepEqual(st.masks, [{ kind: 'Radial', n: 1, vals: { Exposure: 0.5, Feather: 70 }, invert: false, a: [0.5, 0.4, 0.2, 0.2], pick: null }]);
-  assert.deepEqual(unheld(O.current().edit), ['Layer Linear gradient', 'Levels', 'detail.noise.starfish']);
+  // (switch-over: the engine draws a half-opaque layer and levels from the document; only the starfish strength apart is left)
+  assert.deepEqual(unheld(O.current().edit), ['detail.noise.starfish']);
 });
 
 test('wave 1: the open document mirrored onto today\'s session (values as setValues keyed by path; the rest as lay)', () => {

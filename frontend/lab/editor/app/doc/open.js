@@ -13,7 +13,9 @@ import { label as processLabel, toProcess } from './process.js';
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').History} History
  * @typedef {import('./types.js').Op} Op @typedef {import('./types.js').OpBody} OpBody @typedef {import('./types.js').Change} Change */
 /** Where the open document is written: store.js's functions, or a test's. @typedef {{ saveDoc(doc: PhotoDoc): Promise<unknown>,
- *   saveHistory(photo: string, variant: string, h: History): Promise<unknown>, dropHistory?(photo: string, variant: string): Promise<unknown> }} Sink */
+ *   saveHistory(photo: string, variant: string, h: History): Promise<unknown>, dropHistory?(photo: string, variant: string): Promise<unknown>,
+ *   hold?(): boolean }} Sink `hold` true: nothing is written now (the photo is not opened whole, a finger is down); what is
+ *   owed stays owed for the next `flush` */
 
 /** 'change' { detail: Change }: after every change of the open document (and once when one opens or closes). */
 export const events = new EventTarget();
@@ -27,7 +29,7 @@ export const useClock = (fn) => { clock = fn; };
  * `sink` is where changes are written (none: kept in memory only). @param {PhotoDoc} doc @param {Record<string, History>} [histories]
  * @param {{ kind?: 'raf' | 'jpeg' | 'stack', sink?: Sink | null }} [o] */
 export function adopt(doc, histories = {}, o = {}) {
-  if (s) void flush();
+  if (s) void flush().catch(() => {});
   const d = { ...doc, variants: doc.variants.map((v) => ({ ...v, edit: freeze(v.edit), snapshots: v.snapshots.map((x) => ({ ...x, edit: freeze(x.edit) })) })) };
   /** @type {Record<string, History>} */
   const hs = {};
@@ -35,12 +37,27 @@ export function adopt(doc, histories = {}, o = {}) {
   s = { doc: d, histories: hs, kind: o.kind || 'raf', sink: o.sink ?? null, dirty: new Set(), docDirty: false };
   tell(['*'], null, 'open');
 }
-/** Opens a photo's document from this phone (store.js: migrating its legacy record on first open). @param {string} photo */
-export async function open(photo) {
+/** Opens a photo's document from this phone (store.js: migrating its legacy record on first open). `o.sink` writes it
+ * (store.js's own by default: app/session.js passes one that holds while the photo is not opened whole). Says whether
+ * the document is new (the photo never edited). @param {string} photo @param {{ sink?: Sink }} [o] */
+export async function open(photo, o = {}) {
   const store = await import('./store.js');
-  const { doc, kind } = await store.loadDocAndKind(photo);
+  const { doc, kind, fresh } = await store.loadDocAndKind(photo);
   const pairs = await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id)])));
-  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: store });
+  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: o.sink || store });
+  return { fresh: !!fresh };
+}
+/** A new photo's document given where it starts (the owner's defaults, its camera's start: app/session.js), before any
+ * change: its Edit and its history's base, no op, nothing written until its first change. False once it has ops. @param {Edit} e */
+export function rebase(e) {
+  if (!s) return false;
+  const v = variant(), h = s.histories[v.id];
+  if (h.ops.length) return false;
+  const f = freeze(e);
+  s.doc = { ...s.doc, variants: s.doc.variants.map((x) => (x === v ? { ...x, edit: f } : x)) };
+  s.histories[v.id] = newHistory(f);
+  tell(['*'], null, 'open');
+  return true;
 }
 /** Closes the open document, writing what is owed first. */
 export async function close() { if (!s) return; await flush(); s = null; tell(['*'], null, 'open'); }
@@ -102,22 +119,22 @@ export function labelFor(path, v) {
   return `${inLayer ? `${inLayer} · ` : ''}${d.label} ${d.format(v)}`;
 }
 /** Several changes as one op (one Undo): `change` is a list of [path, value] or a function of the Edit. A `replace`.
- * @param {[string, any][] | ((e: Edit) => Edit)} change @param {string} label @param {Change['source']} [source] */
-export function batch(change, label, source = 'ui') {
+ * @param {[string, any][] | ((e: Edit) => Edit)} change @param {string} label @param {Change['source']} [source] @param {{ gesture?: string }} [o] a drag's: its replaces are one op */
+export function batch(change, label, source = 'ui', o = {}) {
   if (!s) return false;
   const was = variant().edit;
   let e = was;
   if (typeof change === 'function') e = change(was);
   else for (const [p, v] of change) { const d = controlAt(p); e = setAt(e, p, d ? clampTo(d, v) : v, shell); }
-  return replace(e, label, source);
+  return replace(e, label, source, o);
 }
 /** The whole Edit replaced as one op (paste, style, reset all, a snapshot, a process update). False when the same. @param {Edit} e
- * @param {string} label @param {Change['source']} [source] */
-export function replace(e, label, source = 'ui') {
+ * @param {string} label @param {Change['source']} [source] @param {{ gesture?: string }} [o] */
+export function replace(e, label, source = 'ui', o = {}) {
   if (!s) return false;
   const was = variant().edit;
   if (!diff(was, e).length) return false;
-  apply({ k: 'replace', edit: freeze(e), was }, { label }, source);
+  apply({ k: 'replace', edit: freeze(e), was }, { label, gesture: o.gesture }, source);
   return true;
 }
 /** One op back / forward. False at either end. */
@@ -217,12 +234,14 @@ export function setProcess(v) { return !!s && replace(toProcess(variant().edit, 
 export const editAtStep = (i) => (s ? editAt(s.histories[variant().id], i) : null);
 
 let timer = /** @type {any} */ (0);
-const later = () => { if (!timer && s?.sink) timer = setTimeout(() => { timer = 0; void flush(); }, 400); };
+const later = () => { if (!timer && s?.sink) timer = setTimeout(() => { timer = 0; flush().catch((err) => events.dispatchEvent(new CustomEvent('unsaved', { detail: err }))); }, 400); };   // 'unsaved': the phone would not keep it (session.js says so on the photo)
+/** Whether a change of the open document is owed to the phone. */
+export const owed = () => !!s && (s.docDirty || s.dirty.size > 0);
 /** Writes what is owed now (the document, then each changed variant's history). Resolves once written. */
 export async function flush() {
   clearTimeout(timer); timer = 0;
   const st = s;
-  if (!st?.sink) return;
+  if (!st?.sink || st.sink.hold?.()) return;
   const ids = [...st.dirty]; st.dirty.clear();
   const wroteDoc = st.docDirty; st.docDirty = false;
   try {

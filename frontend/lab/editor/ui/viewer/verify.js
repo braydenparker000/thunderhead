@@ -72,7 +72,7 @@ export function showReport(r) {
     h('p', { class: `vw-vf-verdict ${r.pass ? 'pass' : 'fail'}` }, r.pass ? '100 % matches the export' : `Does not match: ${r.why}`),
     h('div', { class: 'vw-vf-figs' }, canvasOf(r.view, 'On screen'), canvasOf(r.exp, 'Export'), canvasOf(amplified(r.view, r.exp, 8), 'Difference ×8')),
     row('Mean difference', `${r.mean} (≤ ${LIMITS.mean})`), row('Largest difference', `${r.max} (≤ ${LIMITS.max})`), row('PSNR', `${r.psnr} dB`),
-    row('Seams over the export', `${r.seam} (≤ ${LIMITS.seam})`), row('Seams in the difference', `${r.diffSeam} (≤ ${LIMITS.diffSeam})`),
+    row('Seams over the export', `${Math.max(0, r.seam)} (≤ ${LIMITS.seam})`), row('Seams in the difference', `${r.diffSeam} (≤ ${LIMITS.diffSeam})`),
     ...(r.agree ? [row('Against the fitted picture', `mean ${r.agree.mean} (≤ ${LIMITS.agreeMean}), p99 ${r.agree.p99} (≤ ${LIMITS.agreeP99})`)] : []),
     row('Where', `${r.side} px square at ${r.X}, ${r.Y}; ${r.from}; ${r.pipeline}`));
   const close = h('button', { type: 'button', class: 'vw-vf-close', 'aria-label': 'Close' }, 'Done');

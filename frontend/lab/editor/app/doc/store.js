@@ -42,7 +42,7 @@ export const historyKey = (/** @type {string} */ photo, /** @type {string} */ va
 /** The photo's document and what kind of photo it is. With no document yet: its legacy record migrated (and the result
  * written, document and histories in one transaction), or, never edited, a new document (written with its first
  * change, not now). A stored document is read back into its shape (schema.js `validate`); one past repair is set aside
- * for its legacy record, as if it were not there. @param {string} photo @returns {Promise<{ doc: PhotoDoc, kind: Kind, migrated: boolean, errors: string[] }>} */
+ * for its legacy record, as if it were not there. @param {string} photo @returns {Promise<{ doc: PhotoDoc, kind: Kind, migrated: boolean, fresh: boolean, errors: string[] }>} */
 export async function loadDocAndKind(photo) {
   const got = await tx(['docs', 'photos', 'edits'], 'readonly', (t) => {
     const a = t.objectStore('docs').get(photo), b = t.objectStore('photos').get(photo), c = t.objectStore('edits').get(photo);
@@ -54,12 +54,12 @@ export async function loadDocAndKind(photo) {
     // A document migrated and never changed since, whose legacy record the old editor has changed after (wave 1: the
     // boards still write `edits`), is migrated again: the record is the newer truth. One changed since keeps its own.
     const stale = !!(l && got.legacy && v.doc && v.doc.modified === l.at && hashOf(got.legacy) !== l.hash);
-    if (v.ok && v.doc && !stale) return { doc: v.doc, kind, migrated: false, errors: v.errors };
+    if (v.ok && v.doc && !stale) return { doc: v.doc, kind, migrated: false, fresh: false, errors: v.errors };
   }
   const m = fromLegacy(got.legacy, kind, { photo });
-  if (!m) return { doc: emptyDoc(photo, emptyEdit(kind)), kind, migrated: false, errors: got.doc ? ['document could not be read: made anew'] : [] };
+  if (!m) return { doc: emptyDoc(photo, emptyEdit(kind)), kind, migrated: false, fresh: !got.doc, errors: got.doc ? ['document could not be read: made anew'] : [] };
   await writeAll(m.doc, m.histories);
-  return { doc: m.doc, kind, migrated: true, errors: [] };
+  return { doc: m.doc, kind, migrated: true, fresh: false, errors: [] };
 }
 /** The photo's document (§2.8). @param {string} photo */
 export const loadDoc = async (photo) => (await loadDocAndKind(photo)).doc;
