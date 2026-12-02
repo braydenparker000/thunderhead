@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { sampleRaf } from './fixtures/sample-raf.mjs';
 import { canvasPng, detailCanvas, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
-import { agreesWithFitted, blockiness, crop, diff, sharpness } from '../frontend/lab/selftest/metrics.js';
+import { agreesWithFitted, blockiness, crop, diff, seams, sharpness } from '../frontend/lab/selftest/metrics.js';
 import { labOf, de2000 } from '../frontend/lab/engine/graph/verify.js';
 
 /** The comparison's noise floor and the gate (scripts/truth/gate.json: numbers only, measured by scripts/truth/render.mjs). */
@@ -130,6 +130,8 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
       return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
     }, /** @type {const} */ ([GOLD.point.u, GOLD.point.v, SIDE]));
     const whole = unb64(g.whole, g.w, g.h), im = crop(whole, g.mx - g.X, g.my - g.Y, SIDE, SIDE), m = { im, X: g.mx, Y: g.my };
+    if (process.env.TRUTH_DUMP) await sharp(Buffer.from(whole.data.buffer), { raw: { width: whole.width, height: whole.height, channels: 4 } }).png().toFile(`${process.env.TRUTH_DUMP}/graph-100-${g.X}-${g.Y}.png`);   // (a look at what was measured)
+    { const sm = (/** @type {number} */ p, /** @type {number} */ ox, /** @type {number} */ oy) => { const r = seams(im, p, ox, oy); return { score: +r.score.toFixed(3), cols: r.cols.phase, rows: r.rows.phase }; }; console.log(`# graph seams: ${JSON.stringify({ at: [g.mx, g.my], 96: sm(96, g.mx, g.my), 240: sm(240, g.mx, g.my), 256: sm(256, g.mx, g.my) })}`); }
     const report = { seams: seamsOver(m, 'graph, after the zoom'), sharp: sharpness(im).lapVar, agree: agreesWithFitted(whole, g.X, g.Y, unb64(g.fit, g.fw, g.fh), g.sensorW) };
     console.log(`# graph zoomed: ${JSON.stringify(report)}; the release: ${JSON.stringify({ seams: GOLD.seams, sharp: GOLD.sharp, agree: GOLD.agree })}`);
     const ratio = report.sharp / GOLD.sharp;
