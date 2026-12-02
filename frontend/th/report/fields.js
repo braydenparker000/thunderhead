@@ -9,13 +9,13 @@
    * check, move, turn, lost, oom), and how a swipe of the panel and a turn of the tool dial went (`swipe`, `tools`); and the flight recorder's own: `begin`/`end` of a heavy job (an unended one is what
    * was running when the page or the chip died), `died` (a visit that never closed, found by the next), `phone` and
    * `gpu` (what this phone is), `mark` (the compare page's verdicts), `dropped` (a field not in this list, by name). */
-  const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped'];
+  const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped', 'pipeline'];
   const NUMBERS = new Set(['at', 'ms', 'heard', 'fromCopy', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
       ...['op', 'alt', 'wid', 'one', 'blk', 'nar'].flatMap((k) => Array.from({ length: 16 }, (_, i) => `${k}${i}`)),   // the network's passes timed apart: as the phone runs them (an export: net-tune.js `timed`), and on the engine test page each other way too (-1 none, -2 it did not compile)
       'laid', 'whole', 'chosen', 'floats', 'after', 'ways', 'apart', 'apartc', 'cpu1', 'cpun', 'fuse1', 'fusen', 'gpu1', 'tog', 'togn', 'togl',
       'shots', 'same', 'diff', 'offdb', 'offgrid', 'netdb', 'netndb',
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
-      'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;
@@ -26,6 +26,7 @@
     ran: new RegExp(`^(none|${MARKS}( ${MARKS}){0,6})$`),   // what ran in a gesture's worst gap (lab/editor/app/moved.js)
     model: /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/, android: /^[0-9.]{1,12}$/,   // the phone's model number (SM-A155F) and Android version, as Chrome gives them
     vendor: /^[a-z0-9][a-z0-9 ._-]{0,31}$/, arch: /^[a-z0-9][a-z0-9 ._-]{0,31}$/,   // the graphics chip's maker and kind (arm, valhall)
+    from: /^(graph|classic)$/, to: /^(graph|classic)$/, why: /^(noroom|lost|node|stall|open|test)$/,   // a photo put on the other drawing pipeline, and why (lab/editor/app/session/graph.js `fellBack`)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
   });
   /** One event made safe: its known fields only, and the names of any others (`dropped`). @param {any} e

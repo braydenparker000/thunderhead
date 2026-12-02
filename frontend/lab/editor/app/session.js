@@ -188,33 +188,25 @@ async function viaGraph(me, p, began, fresh, done) {
     const ph = await GP.openGraph(me.id, () => store.raw(me.id), { pick: pickOf, heard, shotEv: () => me.shotEv });
     const m = ph.meta, l = cur === me ? (await Promise.all([profilesFor(`${m.make} ${m.model}`), kept.ready]))[0] : [];
     if (cur !== me) { ph.close(); return true; }
-    G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy;
-    whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
-    look(/** @type {any} */ (E.edit()));
-    E.begin({ fresh, kind: p.kind || 'raf', iso: m.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
-    done('done'); ready = true; was.live.add(me); place(); say('');
-    if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
+    G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy; whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
+    look(/** @type {any} */ (E.edit())); E.begin({ fresh, kind: p.kind || 'raf', iso: m.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
+    done('done'); ready = true; was.live.add(me); place(); say(''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
     if (E.edited() && store.photos().find((x) => x.id === me.id)?.view !== markOf(E.markEdit())) tileSoon();
     took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: 'raf', quick: false, graph: 1, ...(fromCopy ? { fromCopy: 1 } : {}), px: whole0[0] * whole0[1] });
     if (fresh && prefOn('photos.new_auto', false)) auto();
     return true;
   } catch (err) {
     if (cur !== me || /** @type {any} */ (err)?.name === 'AbortError') return true;
-    console.warn('the graph did not open the photo: the classic way', err);
-    GP.fellBack(me.id, GP.codeOf(err)); G = null; eng = null; changed();
-    return false;
+    console.warn('the graph did not open the photo: the classic way', err); GP.fellBack(me.id, GP.codeOf(err)); G = null; eng = null; changed(); return false;
   }
 }
 /** The graph could not draw the open photo (ui/viewer/graph-draw.js: a node's error, the device lost for good, nothing shown
  * in time): the photo goes to the classic pipeline and opens again that way, its picture up meanwhile. @param {string} code */
 export function graphFailed(code) {
   const me = cur; if (!me || !G) return;
-  console.warn(`the graph could not draw the photo (${code}): the classic way`);
-  GP.fellBack(me.id, code); G = null; eng = null; ready = false; GP.close(); place(); changed();
-  void open(me.id, false, true);
+  console.warn(`the graph could not draw the photo (${code}): the classic way`); GP.fellBack(me.id, code); G = null; eng = null; ready = false; GP.close(); place(); changed(); void open(me.id, false, true);
 }
-/** A complete picture of the open photo came from the graph (the run of failures is over). */
-export const graphShown = () => GP.drewOk();
+export const graphShown = () => GP.drewOk();   // a complete picture of the open photo came from the graph (the run of failures is over)
 /** The pipeline drawing the open photo ('graph' | 'classic'): Settings', the session's, or this photo's after a fallback. */
 export const pipeline = () => (G ? 'graph' : cur && GP.fallbackWhy(cur.id) ? 'classic' : GP.asked());
 /** The stage badge's line when the open photo fell back ('' otherwise). */
@@ -223,7 +215,6 @@ export const pipelineNote = () => { const w = cur ? GP.fallbackWhy(cur.id) : '';
 export const watchMs = () => (GP.flags.stall ? 1500 : watchKept ? GP.WATCH.kept : GP.WATCH.first);
 /** The camera profile, look table and .cube an edit names, as loaded here (graph/colour.js `Pick`). @param {any} e */
 function pickOf(e) { const l = list.find((x) => x.id === e?.look?.profile) || asShot(); return { .../** @type {any} */ (l || {}), cube: kept.get(e?.look?.lut?.id || '')?.cube || null }; }
-let shownFor = /** @type {any[]} */ ([]);
 /** The edit as the photo shows now (the graph draws this): uncropped on the Crop board, its camera's look while "as shot" is held. @param {any} [e] */
 export function shownEdit(e = E.edit()) {
   if (!e || (!base && !holding)) return e;
@@ -231,6 +222,7 @@ export function shownEdit(e = E.edit()) {
   const s = { ...e, ...(base ? { geometry: null } : {}), ...(holding ? { look: { ...e.look, profile: asShot()?.id || '', lut: null } } : {}) };
   shownFor = [e, base, holding, s]; return s;
 }
+let shownFor = /** @type {any[]} */ ([]);
 
 /** Said when the photo's full-size pixels cannot be had (export and 100 % wait on them: save.js `lost`). */
 export const LOST = 'The full-size photo could not be made, so 100 % and export are not there. Open the photo again.';
@@ -391,23 +383,18 @@ function unseen(st, more) {
 export async function render(edit, o = {}) {
   const me = cur; let im = /** @type {ImageData | null} */ (null), reg = /** @type {{ im: ImageData, X: number, Y: number, w: number, h: number } | null} */ (null);
   if (G) {
-    const ph = G, e = edit ? E.asEdit(edit) || edit : shownEdit();
-    if (!o.region) { const f = await fittedOf(ph, e); return cur === me ? f : null; }
+    const ph = G, e = edit ? E.asEdit(edit) || edit : shownEdit(); if (!o.region) { const f = await fittedOf(ph, e); return cur === me ? f : null; }
     const [X, Y, w, h] = o.region, r = await ph.render({ edit: e, region: { x: X, y: Y, w, h }, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner: 'session' });
     return cur === me ? { im: imageOf(r), X: r.rect.x, Y: r.rect.y, w: r.rect.w, h: r.rect.h } : null;
   }
   await alone(async () => {
     if (cur !== me || !eng || !me) return;
-    if (o.region && big) {   // the edit's frame settings (its look too), then that rectangle by the full-size path: its pixels and where they lie
-      await unseen(edit, { fit: false, views: false }); const [X, Y, w, h] = o.region, v = await big.view(w, h, null, false);
-      try { const r = await v.region(X, Y, w, h); if (r) { reg = { im: await v.read(), X: r.X, Y: r.Y, w: r.cw, h: r.ch }; v.rest(); } } finally { v.dispose(); } await paint({ fit: false, views: false });
-    }
+    if (o.region && big) { await unseen(edit, { fit: false, views: false }); const [X, Y, w, h] = o.region, v = await big.view(w, h, null, false); try { const r = await v.region(X, Y, w, h); if (r) { reg = { im: await v.read(), X: r.X, Y: r.Y, w: r.cw, h: r.ch }; v.rest(); } } finally { v.dispose(); } await paint({ fit: false, views: false }); }   // the edit's frame settings (its look too), then that rectangle by the full-size path
     else { await unseen(edit, { fit: true }); im = await eng.snapshot(); }
   });
   return o.region ? reg : im;
 }
-/** The open photo on the render graph (the viewer's graph drawer draws through it); null until opened. With the classic
- * pipeline chosen, one made when asked (asking starts it) for renders off screen. */
+/** The open photo on the render graph (the viewer's graph drawer draws through it); null until opened. */
 export const photo = () => (G ? (ready ? G : null) : cur && ready ? GP.graphPhoto(cur.id, cur.plain ? 'jpeg' : store.photos().find((x) => x.id === cur?.id)?.kind || 'raf', () => store.raw(/** @type {any} */ (cur).id), () => changed(), { pick: pickOf, shotEv: () => cur?.shotEv ?? 0 }) : null);   // (classic: made when asked, never drawn on screen: the harness's and the self-test's)
 /** The fitted photo's pixels as it is now (for clipping overlay); null if the photo closes first. */
 export async function pixels() {
