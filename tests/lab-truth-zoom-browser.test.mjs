@@ -41,9 +41,9 @@ async function middle(c) {
   const im = await pixels(c), x = (im.width - SIDE) >> 1, y = (im.height - SIDE) >> 1;
   return { im: crop(im, x, y, SIDE, SIDE), X: c.at.X + x, Y: c.at.Y + y, whole: im, at: c.at };
 }
-const seamsOver = (/** @type {any} */ m, /** @type {string} */ when, gold = GOLD) => {
+const seamsOver = (/** @type {any} */ m, /** @type {string} */ when, gold = GOLD, periods = PERIODS) => {
   const s = blockiness(m.im, m.X, m.Y);
-  for (const p of PERIODS) assert.ok(s[p] <= gold.seams[p] + SEAM_ROOM, `${when}: seams at ${p} px ${s[p]} against the release's ${gold.seams[p]} (+${SEAM_ROOM})`);
+  for (const p of periods) assert.ok(s[p] <= gold.seams[p] + SEAM_ROOM, `${when}: seams at ${p} px ${s[p]} against the release's ${gold.seams[p]} (+${SEAM_ROOM})`);
   return s;
 };
 
@@ -117,7 +117,7 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
     await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.set('render.starfish', 'off'); });   // (Full: Starfish on a software GPU takes many minutes)
     await setValues(page, GOLD.edit);
     const g = await page.evaluate(async ([u, v, SIDE]) => {
-      const S = await import('/lab/editor/app/session.js'), Z = await import('/lab/editor/app/zoom.js'), D = await import('/lab/editor/ui/viewer/deps.js'), E = await import('/lab/editor/app/session/edit.js');
+      const S = await import('/lab/editor/app/session.js'), Z = await import('/lab/editor/app/zoom.js'), D = await import('/lab/editor/ui/viewer/deps.js'), E = await import('/lab/editor/app/session/edit.js'), G = await import('/lab/engine/graph/grid.js');
       const b64 = (/** @type {Uint8ClampedArray} */ d) => { let t = ''; for (let i = 0; i < d.length; i += 32768) t += String.fromCharCode(...d.subarray(i, i + 32768)); return btoa(t); };
       if (S.pipeline() !== 'graph') throw new Error(`not on the graph: ${S.pipelineNote()}`);
       const ph = S.photo(), fit = await ph.render({ edit: E.edit(), region: 'all', level: 2, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
@@ -127,12 +127,18 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
       const l = vp.layer, im = await vp.readback(), x0 = (l.rect.w - SIDE) >> 1, y0 = (l.rect.h - SIDE) >> 1, X = l.rect.x + x0, Y = l.rect.y + y0;
       const ex = await ph.render({ edit: l.edit, region: { x: X, y: Y, w: SIDE, h: SIDE }, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }), h = /** @type {Uint16Array} */ (ex.pixels);
       const e8 = new Uint8ClampedArray(SIDE * SIDE * 4); for (let i = 0; i < SIDE * SIDE; i++) { for (let c = 0; c < 3; c++) e8[i * 4 + c] = Math.round(h[i * 4 + c] / 257); e8[i * 4 + 3] = 255; }
-      return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
+      return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], so: G.sensorOrigin(ph.meta.phase), ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
     }, /** @type {const} */ ([GOLD.point.u, GOLD.point.v, SIDE]));
     const whole = unb64(g.whole, g.w, g.h), im = crop(whole, g.mx - g.X, g.my - g.Y, SIDE, SIDE), m = { im, X: g.mx, Y: g.my };
+    // seams on the graph's own grids (picture tiles of 256 from the origin, sensor tiles of 240 from the pattern's): a seam makes
+    // the grid's line the strongest step of its period on an axis. (The release's 96 px score is its own tiles' period: on this
+    // facade it follows where its window lines fall, 0.55 to 0.94 as the window moves on one seamless graph picture, 2026-12-02.)
+    for (const [p, o] of /** @type {[number, number[]][]} */ ([[256, [0, 0]], [240, g.so]])) {
+      const r = seams(whole, p, g.X - o[0], g.Y - o[1]), near = (/** @type {number} */ q) => Math.min(q, p - q) <= 1;
+      assert.ok(!near(r.cols.phase) && !near(r.rows.phase), `graph: a seam on its ${p} px grid (the strongest step of that period at phase ${r.cols.phase}, ${r.rows.phase})`);
+    }
     if (process.env.TRUTH_DUMP) await sharp(Buffer.from(whole.data.buffer), { raw: { width: whole.width, height: whole.height, channels: 4 } }).png().toFile(`${process.env.TRUTH_DUMP}/graph-100-${g.X}-${g.Y}.png`);   // (a look at what was measured)
-    { const sm = (/** @type {number} */ p, /** @type {number} */ ox, /** @type {number} */ oy) => { const r = seams(im, p, ox, oy); return { score: +r.score.toFixed(3), cols: r.cols.phase, rows: r.rows.phase }; }; console.log(`# graph seams: ${JSON.stringify({ at: [g.mx, g.my], 96: sm(96, g.mx, g.my), 240: sm(240, g.mx, g.my), 256: sm(256, g.mx, g.my) })}`); }
-    const report = { seams: seamsOver(m, 'graph, after the zoom'), sharp: sharpness(im).lapVar, agree: agreesWithFitted(whole, g.X, g.Y, unb64(g.fit, g.fw, g.fh), g.sensorW) };
+    const report = { seams: seamsOver(m, 'graph, after the zoom', GOLD, ['32', '16']), sharp: sharpness(im).lapVar, agree: agreesWithFitted(whole, g.X, g.Y, unb64(g.fit, g.fw, g.fh), g.sensorW) };
     console.log(`# graph zoomed: ${JSON.stringify(report)}; the release: ${JSON.stringify({ seams: GOLD.seams, sharp: GOLD.sharp, agree: GOLD.agree })}`);
     const ratio = report.sharp / GOLD.sharp;
     assert.ok(ratio >= SHARP[0] && ratio <= SHARP[1], `graph: sharpness ${report.sharp.toFixed(1)} is ×${ratio.toFixed(3)} the release's ${GOLD.sharp} (allowed ${SHARP})`);
