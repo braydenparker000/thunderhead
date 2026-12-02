@@ -1,12 +1,13 @@
 // @ts-check
 // Today's saved edits as documents (docs/design/EDITOR-ARCHITECTURE.md §2.6): the record app/session.js `record()` writes
-// to the `edits` store, in each shape it has had, becomes a PhotoDoc with its histories. It renames, never rescales: each
-// number lands unchanged at its path, so the photo renders as it did. What session.js decides only when the photo opens
+// to the `edits` store, in each shape it has had, becomes a PhotoDoc with its histories. Each number lands at its path,
+// then the edit is moved from process 2 (what every record was rendered with) to the one process there is
+// (process.js `toLatest`: a control process 3 rescaled gets the number that renders nearest what it did). What session.js decides only when the photo opens
 // (Tint kept relative to the shot's, Noise and its start never saved, the push the DR setting implies) is kept as the
 // photo's quirk in `process.compat`, for the session to resolve as it always has. Pure: the record is read, never
 // changed; running it twice gives the same document (`now` aside). The record itself stays in `edits`, never deleted.
 import { load } from '../past.js';
-import { LEGACY } from './process.js';
+import { toLatest } from './process.js';
 import { emptyDoc, emptyEdit } from './schema.js';
 import { ORDER, fromState, startToPaths, toState } from './legacy.js';
 import { hashOf } from './paths.js';
@@ -43,8 +44,8 @@ export function fromLegacy(record, kind = 'raf', o = {}) {
   if (r.wb === 'Custom' && r.v !== 2) compat.tintRelative = true;
   if (typeof r.Noise !== 'number' && typeof r.noise0 !== 'number') compat.noiseByIso = true;
   const start = { values: r.start0 && typeof r.start0 === 'object' ? startToPaths(r.start0) : {}, noise: typeof r.noise0 === 'number' ? r.noise0 : 0 };
-  const base = { ...emptyEdit(kind), process: { v: LEGACY, compat }, start };
-  const edit = (/** @type {State} */ st) => fromState(st, base, dropped);
+  const base = { ...emptyEdit(kind), process: { v: 2, compat }, start };   // (the records' own process, §2.3)
+  const edit = (/** @type {State} */ st) => toLatest(fromState(st, base, dropped));
   const now0 = stateOf(r, kind), main = edit(now0);
   // The history as past.js gives it to session.js (its steps, or "Imported" and "Earlier edits" made up when it has none).
   const first = { values: zero(kind), wb: 'As shot', profile: '' }, past = load(r, first, now0, kind === 'jpeg' ? 'JPEG' : 'RAF');

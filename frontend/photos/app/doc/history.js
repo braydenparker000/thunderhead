@@ -6,6 +6,7 @@
 // EVERY − 1 ops. Pure functions over plain data: open.js holds the live one, store.js writes it, tests drive it here.
 import { getAt, setAt } from './paths.js';
 import { shell } from './schema.js';
+import { historyToLatest } from './process.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').Op} Op @typedef {import('./types.js').OpBody} OpBody
  * @typedef {import('./types.js').History} History @typedef {import('./types.js').Layer} Layer */
@@ -133,7 +134,8 @@ export function goto(h, i) {
  * the UI shows it ("Opened"). @param {History} h */
 export const items = (h) => ({ items: h.ops.map((o) => ({ label: o.label, t: o.t })), at: h.at });
 /** A history whose ops all hold, read back from storage: ops of unknown kind or shape end the log there (what came
- * before them stays), `at` held inside it, checkpoints only where they are whole Edits. @param {any} h @param {Edit} fallback @returns {History} */
+ * before them stays), `at` held inside it, checkpoints only where they are whole Edits; an older process's edits and
+ * values moved to the latest (process.js `historyToLatest`). @param {any} h @param {Edit} fallback @returns {History} */
 export function sound(h, fallback) {
   if (!h || typeof h !== 'object' || !h.base || typeof h.base !== 'object') return newHistory(fallback);
   return historyToLatest(whole(h));
