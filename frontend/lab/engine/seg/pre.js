@@ -38,6 +38,9 @@ export function u2Input(rgb) {
   for (let c = 0; c < 3; c++) for (let i = 0; i < n; i++) out[c * n + i] = (rgb[c * n + i] * k - mean[c]) / sd[c];
   return out;
 }
+/** IS-Net's input: the picture over its brightest value, less a half (its authors' mean 0.5, deviation 1; rembg's
+ * `isnet-general-use`). @param {Float32Array} rgb three planes of 0..255 */
+export function isnetInput(rgb) { let max = 0; for (const v of rgb) max = Math.max(max, v); const k = max > 0 ? 1 / max : 0; return rgb.map((v) => v * k - 0.5); }
 /** The sky network's input: what its int8 input means for 0..255, (p − 127) / 127.5. @param {Float32Array} rgb */
 export const deeplabInput = (rgb) => rgb.map((v) => (v - 127) / 127.5);
 /** One class's probability from scores (classes × n, channels first). @param {Float32Array} s @param {number} classes @param {number} k */
