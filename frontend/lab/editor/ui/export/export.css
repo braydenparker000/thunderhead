@@ -25,7 +25,7 @@
 /* recipes */
 .xp-recipes{display:flex;flex-direction:column;gap:var(--ed-s-2)}
 .xp-rc{display:flex;align-items:center;gap:var(--ed-s-2);padding-right:var(--ed-s-4);border-radius:var(--ed-r-row);background:var(--ed-surface-2);box-shadow:var(--ed-e1),inset 0 0 0 1px transparent;transition:box-shadow var(--ed-d-fast) var(--ed-ease-out)}
-.xp-rc.on{box-shadow:var(--ed-e1),inset 0 0 0 1.5px rgba(232,32,42,0.55)}
+.xp-rc.on{box-shadow:var(--ed-e1),inset 0 0 0 1.5px rgba(232,32,42,0.4)}
 .xp-rc-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:var(--ed-s-3) 0 var(--ed-s-3) var(--ed-s-4);text-align:left;color:inherit;font-family:inherit}
 .xp-rc-name{display:flex;align-items:center;gap:var(--ed-s-2);max-width:100%;font-size:17px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xp-rc-ext{flex:none;padding:2px 6px;border-radius:6px;background:var(--ed-surface-3);font-size:10px;font-weight:700;letter-spacing:0.06em;color:var(--ed-ink-2)}
@@ -55,12 +55,12 @@
 .xp-det-line{font-size:var(--ed-fs-label);font-weight:500;line-height:1.4;color:var(--ed-ink-3)}
 
 /* summary */
-.xp-eq{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--ed-s-1);padding:var(--ed-s-1) 0 var(--ed-s-3);box-shadow:inset 0 -1px 0 var(--ed-line)}
+.xp-eq{display:flex;align-items:flex-end;justify-content:center;gap:var(--ed-s-5);padding:var(--ed-s-1) 0 var(--ed-s-3);box-shadow:inset 0 -1px 0 var(--ed-line)}
 .xp-num{display:flex;flex-direction:column;align-items:center;min-width:0}
 .xp-num b{font-size:30px;font-weight:800;line-height:1;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
 .xp-num span{margin-top:4px;font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-3)}
 .xp-num.big b{color:var(--ed-red-text);font-size:36px}
-.xp-op{padding-bottom:22px;font-size:20px;font-weight:500;color:var(--ed-ink-4)}
+.xp-op{padding-bottom:24px;font-size:20px;font-weight:500;color:var(--ed-ink-4)}
 .xp-per{display:flex;flex-direction:column;padding:var(--ed-s-2) 0}
 .xp-per-row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--ed-s-3);padding:6px 0}
 .xp-per-n{font-size:var(--ed-fs-small);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -69,6 +69,7 @@
 .xp-tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ed-s-2);padding-top:var(--ed-s-3);box-shadow:inset 0 1px 0 var(--ed-line)}
 .xp-stat{display:flex;flex-direction:column;gap:3px;min-width:0}
 .xp-stat b{font-size:var(--ed-fs-body);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xp-stat b.dim{font-size:var(--ed-fs-small);font-weight:500;color:var(--ed-ink-3)}
 .xp-resume{display:grid;grid-template-columns:auto 1fr;gap:var(--ed-s-2) var(--ed-s-3);margin-top:var(--ed-s-2);padding:var(--ed-s-3) var(--ed-s-4);border-radius:var(--ed-r-row);background:var(--ed-surface-3);box-shadow:inset 0 0 0 1px var(--ed-line-strong)}
 .xp-resume>.ed-i{color:var(--ed-red-text);margin-top:2px}
 .xp-resume-t{display:flex;flex-direction:column;gap:3px}
@@ -121,7 +122,10 @@
 .xp-edit.out{transform:translateX(100%)}
 .xp-edit>.ed-bar{flex:none;background:var(--ed-surface-1)}
 .xp-edit-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--ed-s-2) var(--ed-s-4) var(--ed-s-7);box-sizing:border-box}
-.xp-edit-body>.ed-set-group{padding:0}
+.xp-edit-body{display:flex;flex-direction:column}
+.xp-edit-body>*{flex:none}
+.xp-edit-body>.ed-set-group{display:contents}
+.xp-edit-body .ed-set-foot{order:1}   /* Settings' Delete goes last, under this screen's cards */
 .xp-prev{display:flex;flex-direction:column;gap:4px;margin-top:var(--ed-s-2);padding:var(--ed-s-4);border-radius:var(--ed-r-row);background:linear-gradient(135deg,rgba(232,32,42,0.16),rgba(232,32,42,0.04) 60%),var(--ed-surface-2);box-shadow:inset 0 0 0 1px rgba(232,32,42,0.35)}
 .xp-prev-name{font-size:18px;font-weight:800;letter-spacing:-0.01em;overflow-wrap:anywhere}
 .xp-prev-line{font-size:var(--ed-fs-label);font-weight:500;color:var(--ed-ink-2);font-variant-numeric:tabular-nums}

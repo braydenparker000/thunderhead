@@ -72,7 +72,7 @@ else {
       if (!b) return;
       const label = b.getAttribute('aria-label') || '', text = (b.textContent || '').trim();
       let to = '';
-      if (label === 'Undo') { undo(); return; }
+      if (label === 'Undo') { if (!b.closest('.ly-bar')) undo(); return; }   // (the Layers tabs' bar has its own Undo: one document, one step back)
       if (label === 'Back to Photos' || label === 'Back to Library') to = 'Library';
       else if (label === 'Show histogram') to = 'Versions';   // the View board holds the histogram and its clipping
       else if (label === 'Back to the editor') to = 'Edit';
