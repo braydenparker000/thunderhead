@@ -139,7 +139,7 @@ export async function save(presets, progress, how = {}) {
   const best = netOn() && how.best !== false, lock = how.keepAwake === false ? null : await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);   // the screen kept awake: a phone that sleeps takes the tab back
   try { localStorage.setItem(MARK, JSON.stringify({ id: p.id, name: p.name, net: best })); } catch { /* a private window */ }
   try { await photo.alone(async () => {   // the engine to itself: no frame of the dial's between the bands
-    releaseViews();   // reclaim 100 %/Starfish zoom GPU views + cached tiles (~120-170 MB) before full-size export
+    try { releaseViews(); } catch { /* never drawn here (a batch from the new Library): nothing to let go */ }   // reclaim 100 %/Starfish zoom GPU views + cached tiles (~120-170 MB) before full-size export
     const wide = presets.some((x) => x.space === 'Display P3'), ultra = best && !p.plain && (how.tta ? how.tta === 4 : presets.some((x) => x.ultra));   // Display P3 + optional 4x D4 TTA
     await photo.settle({ wide });
     // each file as plain data (engine/files.js `Spec`), so it can be written on the export's own thread
