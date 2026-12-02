@@ -3,7 +3,7 @@
 // a drag moves the value by the finger's travel (no jump to where it touched), one history step a drag and at most one
 // draft frame a display frame; fine mode; two taps on the label reset; a typed value; the ± keys; the keyboard; the
 // value's text and aria. Tabs change by a tap only (a sideways swipe on the sheet changes nothing); the sheet's three
-// heights, remembered per tab.
+// heights, remembered per tab. An edit made with a slider is kept: back to the Library and opened again, and after a reload.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
