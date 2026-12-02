@@ -14,10 +14,10 @@
 // Usage: node scripts/seg-model.mjs            fetch what is missing or wrong
 //        node scripts/seg-model.mjs --check    exit 1 if anything is missing or wrong (no network)
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NETS } from '../frontend/lab/engine/seg/nets.js';
+import { NETS, storeName } from '../frontend/lab/engine/seg/nets.js';
 import { patient } from './fonts.mjs';
 import { onnxToHalf } from '../frontend/lab/engine/seg/f16.js';
 import { BEST, RUNTIME, RUNTIME_TARBALL } from '../frontend/lab/engine/seg/best.js';
@@ -60,57 +60,58 @@ export async function presentAsset(a) {
   return b ? (b.length === a.bytes && sha(b) === a.sha256 ? 'ok' : 'wrong') : 'missing';
 }
 
+/** Every file the site serves for the AI masks, each once: the standard and high networks, ONNX Runtime Web and the best
+ * networks. `name` is its content-addressed name on the site (seg/nets.js `storeName`: its SHA-256 and extension, under
+ * /seg-models/, a folder the deploy only ever adds to); `get` fetches it from upstream and checks it.
+ * @param {{ standard?: boolean }} [o] @returns {{ file: string, name: string, bytes: number, sha256: string, get: () => Promise<Uint8Array> }[]} */
+export function entries(o = {}) {
+  let tar = /** @type {Promise<Uint8Array> | null} */ (null);
+  const tarball = () => (tar ||= (async () => {
+    const res = await patient(RUNTIME_TARBALL.url.replace(/^npm-tarball:/, 'https://registry.npmjs.org/'), 600_000); if (!res.ok) throw new Error(`the runtime's tarball: ${res.status}`);
+    const gz = new Uint8Array(await res.arrayBuffer());
+    if (sha(gz) !== RUNTIME_TARBALL.sha256) throw new Error(`the runtime's tarball changed (sha256 ${sha(gz)})`);
+    return new Uint8Array(gunzipSync(gz));
+  })());
+  const checked = (/** @type {{ file: string, bytes: number, sha256: string }} */ a, /** @type {Uint8Array} */ b) => {
+    if (b.length !== a.bytes || sha(b) !== a.sha256) throw new Error(`${a.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one in frontend/lab/engine/seg/`);
+    return b;
+  };
+  const nets = NETS.map((n) => ({ file: n.file, name: storeName(n), bytes: n.bytes, sha256: n.sha256, get: async () => {
+    const res = await patient(SOURCES[n.id], 600_000); if (!res.ok) throw new Error(`${n.file}: upstream answered ${res.status}`);
+    let b = new Uint8Array(await res.arrayBuffer());
+    const cv = CONVERT[n.id];
+    if (cv) { if (b.length !== cv.bytes || sha(b) !== cv.sha256) throw new Error(`${n.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)})`); b = cv.run(b); }
+    return checked(n, b);
+  } }));
+  if (o.standard) return nets;
+  const assets = [...RUNTIME, ...new Map(BEST.flatMap((n) => n.assets).map((a) => [a.file, a])).values()];
+  return [...nets, ...assets.map((a) => ({ file: a.file, name: storeName(a), bytes: a.bytes, sha256: a.sha256, get: async () => {
+    if (a.url.startsWith('npm:')) return checked(a, untar(await tarball(), `package/${a.url.split('/').slice(1).join('/')}`));
+    const res = await patient(a.url.replace(/^hf:/, 'https://huggingface.co/'), 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
+    return checked(a, new Uint8Array(await res.arrayBuffer()));
+  } }))];
+}
+/** The content-addressed copy the local server serves (frontend/seg-models/, gitignored): a hard link to the named file. @param {{ file: string, name: string }} e */
+async function linkStore(e) {
+  const to = join(repo, 'frontend/seg-models', e.name);
+  await mkdir(dirname(to), { recursive: true });
+  await rm(to, { force: true }); await link(join(repo, 'frontend/lab/engine/seg/models', e.file), to);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
   let bad = 0;
-  for (const n of NETS) {
-    const state = await present(n);
-    if (state === 'ok') { console.log(`${n.file}: ok`); continue; }
-    if (check) { console.error(`${n.file}: ${state} (run node scripts/seg-model.mjs)`); bad++; continue; }
-    const res = await patient(SOURCES[n.id], 600_000);
-    if (!res.ok) throw new Error(`${n.file}: upstream answered ${res.status}`);
-    let b = new Uint8Array(await res.arrayBuffer());
-    const cv = CONVERT[n.id];
-    if (cv) {
-      if (b.length !== cv.bytes || sha(b) !== cv.sha256) throw new Error(`${n.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one here and in nets.js`);
-      b = cv.run(b);
-    }
-    if (b.length !== n.bytes || sha(b) !== n.sha256) throw new Error(`${n.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one in frontend/lab/engine/seg/nets.js`);
-    await mkdir(dirname(fileOf(n)), { recursive: true });
-    await writeFile(fileOf(n), b);
-    console.log(`${n.file}: fetched, ${b.length} bytes, sha256 checked`);
+  for (const e of entries({ standard: process.argv.includes('--standard') })) {
+    const path = join(repo, 'frontend/lab/engine/seg/models', e.file), b0 = await readFile(path).catch(() => null);
+    if (b0 && b0.length === e.bytes && sha(b0) === e.sha256) { await linkStore(e); console.log(`${e.file}: ok`); continue; }
+    if (check) { console.error(`${e.file}: ${b0 ? 'wrong' : 'missing'} (run node scripts/seg-model.mjs)`); bad++; continue; }
+    const b = await e.get();
+    await mkdir(dirname(path), { recursive: true }); await writeFile(path, b); await linkStore(e);
+    console.log(`${e.file}: fetched, ${b.length} bytes, sha256 checked`);
   }
-  if (!process.argv.includes('--standard')) bad += await best(check);
   if (bad) process.exit(1);
 }
 
-/** Every file of the best quality, and the runtime. Resolves how many are missing or wrong (with --check). @param {boolean} check */
-async function best(check) {
-  let bad = 0, tar = /** @type {Uint8Array | null} */ (null);
-  const assets = [...RUNTIME, ...new Map(BEST.flatMap((n) => n.assets).map((a) => [a.file, a])).values()];
-  for (const a of assets) {
-    const path = join(repo, 'frontend/lab/engine/seg/models', a.file), b0 = await readFile(path).catch(() => null);
-    if (b0 && b0.length === a.bytes && sha(b0) === a.sha256) { console.log(`${a.file}: ok`); continue; }
-    if (check) { console.error(`${a.file}: ${b0 ? 'wrong' : 'missing'} (run node scripts/seg-model.mjs)`); bad++; continue; }
-    let b;
-    if (a.url.startsWith('npm:')) {
-      if (!tar) {
-        const res = await patient(RUNTIME_TARBALL.url.replace(/^npm-tarball:/, 'https://registry.npmjs.org/'), 600_000); if (!res.ok) throw new Error(`the runtime's tarball: ${res.status}`);
-        const gz = new Uint8Array(await res.arrayBuffer());
-        if (sha(gz) !== RUNTIME_TARBALL.sha256) throw new Error(`the runtime's tarball changed (sha256 ${sha(gz)})`);
-        tar = new Uint8Array(gunzipSync(gz));
-      }
-      b = untar(tar, `package/${a.url.split('/').slice(1).join('/')}`);
-    } else {
-      const res = await patient(a.url.replace(/^hf:/, 'https://huggingface.co/'), 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
-      b = new Uint8Array(await res.arrayBuffer());
-    }
-    if (b.length !== a.bytes || sha(b) !== a.sha256) throw new Error(`${a.file}: upstream's file changed (${b.length} bytes, sha256 ${sha(b)}); check it, then pin the new one in frontend/lab/engine/seg/best.js`);
-    await mkdir(dirname(path), { recursive: true }); await writeFile(path, b);
-    console.log(`${a.file}: fetched, ${b.length} bytes, sha256 checked`);
-  }
-  return bad;
-}
 /** One file out of a tar archive (ustar: 512-byte headers, the size in octal). @param {Uint8Array} tar @param {string} name */
 function untar(tar, name) {
   const text = (/** @type {number} */ o, /** @type {number} */ n) => new TextDecoder().decode(tar.subarray(o, o + n)).replace(/\0.*$/s, '');
