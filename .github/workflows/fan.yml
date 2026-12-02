@@ -1,6 +1,6 @@
 # Fan-out (docs/engineering/TRUTH.md "The fan-out"): the software-GPU work of the editor spread over as many parallel jobs as it
 # takes, run by hand on any commit (GitHub Actions minutes are free on this public repository). Run workflow, or
-#   gh api repos/OWNER/REPO/actions/workflows/fan.yml/dispatches -f ref=main -f 'inputs[ref]=<full commit SHA or branch>'
+#   gh api repos/braydenparker000/thunderhead/actions/workflows/fan.yml/dispatches -f ref=<the branch holding fan.yml> -f 'inputs[ref]=<full commit SHA or branch>'
 #   heavy    the slow suite (scripts/test-part.mjs --slow) in 12 parts, dealt by what CI measured (scripts/test-durations.json
 #            `ci`), each part's limit raised to 45 minutes, a progress line every minute and a stall limit of 25 minutes of
 #            silence instead of five (a single 100 % render is silent for minutes);
@@ -216,7 +216,6 @@ jobs:
         env:
           PHOTO: ${{ matrix.photo }}
           POINT: ${{ matrix.point }}
-          CHROMIUM_PATH: ''
         run: |
           raf="$(node scripts/truth/fetch.mjs "$PHOTO" | cut -f2)"
           [[ -f "$raf" ]] || { echo "::error::$PHOTO was not fetched"; exit 1; }
