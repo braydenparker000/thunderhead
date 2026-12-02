@@ -49,14 +49,14 @@ The Worker deploys from the same workflow (job `api`, before `site`; off until
   `release.json` names it, and marks the run failed.
 - **Manual rollback:** Actions → Deploy → Run workflow, with the commit to put live.
   Or revert the bad commit on `main`.
-- **AI mask models (the model store):** the networks and ONNX Runtime Web (about 1.42 GB) are not part of a
+- **AI mask models (the model store):** the networks and ONNX Runtime Web (about 1.9 GB) are not part of a
   release. They live at `/seg-models/<sha256>.<ext>`, a folder the deploy only ever adds to. Before Publish,
   `scripts/deploy-models.sh` lists that folder, fetches only the files this release names that it lacks
   (`scripts/seg-store.mjs`: the pinned upstream, size and SHA-256 checked) and uploads them; `deploy.sh`
   refuses to publish until every file is there, and its cleanup never removes one. A release that changes no
   model transfers nothing and does not need Hugging Face or npm. A rollback leaves the folder alone (an older
   `deploy.sh` runs with an `az` that will not delete under it); the older release's models are already there.
-  The first release fills it: about 1.42 GB down and up, a few minutes, about 1.4 GB of hot blob storage
+  The first release fills it: about 1.9 GB down and up, a few minutes, about 1.9 GB of hot blob storage
   (cents a month), growing by the size of each changed model. To prune, by hand only (no workflow runs it):
   `node scripts/prune-models.mjs --releases 10` lists the store files that none of the last 10 releases on
   `main` (nor this checkout) names; it is a dry run unless given `--delete` (soft delete keeps them 7 days). A

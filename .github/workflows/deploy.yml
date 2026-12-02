@@ -335,7 +335,7 @@ jobs:
       # The model store: only the model files this release names that the live site lacks are fetched (from the pinned
       # upstream, hash checked) and uploaded; a release that changes no model transfers nothing and needs no outside
       # host. It changes nothing a phone loads (no page names a new file until Publish), so a failure here needs no
-      # rollback. The first release fills the store: about 1.42 GB, a few minutes.
+      # rollback. The first release fills the store: about 1.9 GB, a few minutes.
       - name: Fill the model store
         id: models
         timeout-minutes: 25
