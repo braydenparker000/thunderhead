@@ -122,6 +122,9 @@ const graphPng = (page, at, tier) => page.evaluate(async ([a, t]) => {
   let ph = S.photo();
   for (let k = 0; !ph && k < 1200; k++) { await new Promise((r) => setTimeout(r, 500)); ph = S.photo(); }
   if (!ph) throw new Error('the session gave no graph photo');
+  // the brightness the shot opens at (session.js `shotEv`: the baseline and the DR push) is the session's, not yet in the
+  // graph source (copy-kept.js `graphSource`): told here as the editor's switch-over is to tell it
+  const ev = /** @type {any} */ (S).cur?.shotEv; if (ph.meta.shotEv == null && typeof ev === 'number') ph.meta.shotEv = ev;
   const r = await ph.render({ edit: E.edit(), region: { x: a.X, y: a.Y, w: a.w, h: a.h }, level: 0, tier: t, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false, owner: 'truth' });
   const px = new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength);
   const o = new OffscreenCanvas(r.rect.w, r.rect.h); /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d')).putImageData(new ImageData(px.slice(), r.rect.w, r.rect.h), 0, 0);
