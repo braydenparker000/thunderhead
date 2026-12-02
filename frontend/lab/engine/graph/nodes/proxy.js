@@ -80,7 +80,7 @@ async function level1(job) {
   let done = -1;
   const say = (/** @type {number} */ f) => { meta.hqProgress = f; for (const h of /** @type {Set<() => void> | undefined} */ (meta.hqHeard) || []) { try { h(); } catch (e) { console.error(e); } } };
   say(0);
-  const net = job.producer === 'starfish', maker = net ? await starfishMaker(job) : await demosaicer(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma, fringe: null }, SIDE, SIDE);
+  const net = job.producer === 'starfish', maker = net ? await starfishMaker(device, mos, meta, sensorArgs(job.edit).dial, side.told) : await demosaicer(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma, fringe: null }, SIDE, SIDE);
   try {
     const copy = await remake(device, /** @type {GPUBuffer} */ (job.out.store.buffer), job.frame.w, job.frame.h, maker, meta.width, meta.height, () => job.alive(),
       { mos, phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb }, tile,
@@ -92,10 +92,12 @@ async function level1(job) {
 }
 
 /** The network as the copy's maker (proxy-hq.js `remake` asks `run(enc, x, y, w, h)` of a rectangle): the photo's noise
- * and the edit's Starfish dial, as the scene at L0 is told them (scene.js). @param {Job} job */
-async function starfishMaker(job) {
-  const meta = job.meta, [smooth, keep, quiet] = asked(sensorArgs(job.edit).dial, meta);
-  const n = await network(/** @type {GPUDevice} */ (job.device), mosaicOf(job), { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, iso: meta.iso || 100, noise: sideOf(job.ctx.photo.id).told, fringe: fringe(meta) }, SIDE, SIDE);
+ * and the edit's Starfish dial, as the scene at L0 is told them (scene.js).
+ * @param {GPUDevice} device @param {import('../../demosaic.js').Mosaic} mos @param {Record<string, any>} meta @param {number} dial
+ * @param {{ a: number[], b: number[] } | null} told @param {number} [side] */
+export async function starfishMaker(device, mos, meta, dial, told, side = SIDE) {
+  const [smooth, keep, quiet] = asked(dial, meta);
+  const n = await network(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, iso: meta.iso || 100, noise: told, fringe: fringe(meta) }, side, side);
   return { out: n.out, destroy: () => n.destroy(),
     run: (/** @type {GPUCommandEncoder} */ enc, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => n.run(enc, x, y, w, h, null, smooth, keep, quiet, 1) };
 }
