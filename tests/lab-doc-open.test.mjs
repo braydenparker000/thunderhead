@@ -59,9 +59,9 @@ test('white balance: Temp moved by hand is the owner\'s white, one op with its m
 
 test('snapshots and variants: each variant its own history; switch, rename, delete; never the last one', async () => {
   const { wrote } = fresh();
-  O.set('light.exposure', 1);
+  O.set('light.exposure', 1, { gesture: 'd1' });
   const s1 = O.snapshot('Before grading');
-  O.set('light.exposure', 2);
+  O.set('light.exposure', 2, { gesture: 'd1' });   // (one drag: one gesture named, since the switch-over)
   assert.deepEqual(O.snapshots().map((x) => x.name), ['Before grading']);
   assert.ok(O.applySnapshot(s1)); assert.equal(O.get('light.exposure'), 1); assert.equal(O.history().items.at(-1).label, 'Snapshot · Before grading');
   O.undo(); assert.equal(O.get('light.exposure'), 2);

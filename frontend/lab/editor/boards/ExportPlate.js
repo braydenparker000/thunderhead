@@ -17,6 +17,10 @@ import { kept } from '../app/timings.js';
 import * as shown from '../app/shown.js';
 import { tick as buzz } from '../app/haptic.js';
 
+// The new frame (?shell=2) has its own Export screen (ui/export): loaded with this board, it takes the router's
+// `export` over the old board in the new chrome; ?real=0 keeps the old board, to compare. The old layout is untouched.
+if (document.documentElement.dataset.shell === '2' && new URLSearchParams(location.search).get('real') !== '0') import('../ui/export/index.js').catch((e) => console.warn('the export screen:', e));
+
 export default class Component extends DCLogic {
   constructor(props) {
     super(props);
