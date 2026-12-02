@@ -3,9 +3,10 @@
 // `onnxToHalf`, deterministic: the same upstream file gives the same bytes). They are not committed (8.5 MB standard,
 // 115 MB with the high quality's: binaries the site serves only to a phone that asks for them): this script fetches each
 // from its pinned upstream revision, checks the upstream file's hash where it converts it, checks the result is the file
-// pinned in nets.js (bytes and SHA-256), and writes it where the site serves it, frontend/lab/engine/seg/models/
-// (gitignored).
-// The deploy runs it before stage.mjs, which then refuses to publish without them (TH_SEG=required); without them the
+// pinned in nets.js (bytes and SHA-256), and writes it to frontend/lab/engine/seg/models/ (gitignored), with a hard
+// link at the address the site serves it from, frontend/seg-models/<sha256>.<ext> (nets.js `storeName`, gitignored), so
+// the local server serves what the live site does. A release never carries them: the live site's model store is filled
+// by scripts/deploy-models.sh (scripts/seg-store.mjs, from `entries` below), only with what it lacks. Without them the
 // editor still runs, and its AI masks say the networks are missing. Licences: frontend/lab/engine/licenses/u2netp.txt,
 // deeplab-edgetpu.txt, isnet.txt, mediapipe-selfie-multiclass.txt (all Apache-2.0).
 // The best quality (seg/best.js): larger networks run by ONNX Runtime Web, each file pinned there with its upstream

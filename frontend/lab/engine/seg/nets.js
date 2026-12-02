@@ -1,6 +1,6 @@
 // @ts-check
 // The networks behind AI masks (scripts/seg-model.mjs fetches and pins them; the site serves them from
-// lab/engine/seg/models/, never precached: a phone fetches them the first time an AI mask is asked for, after the owner
+// /seg-models/<sha256>.<ext> (`servedAt`; the deploy's model store, only ever added to), never precached: a phone fetches them the first time an AI mask is asked for, after the owner
 // agrees, and keeps them; Settings › Storage shows what is kept, lets it go, and picks the quality). A mask records the
 // network that made it (`id@version`, the version the served file's own hash) and what was asked (layer.js `source`).
 //

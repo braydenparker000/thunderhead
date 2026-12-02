@@ -3,7 +3,7 @@
 // downloaded alone, on request, and kept). Unlike the standard and high networks, which our own runner reads (ir.js),
 // these are transformers and larger CNNs run by ONNX Runtime Web (ortrun.js: its WebGPU execution provider, the
 // WebAssembly one where WebGPU is missing or fails), vendored like the networks: scripts/seg-model.mjs fetches each
-// file from its pinned upstream revision and checks its hash; the site serves them from lab/engine/seg/models/, never
+// file from its pinned upstream revision and checks its hash; the site serves them from /seg-models/<sha256>.<ext> (nets.js `servedAt`), never
 // precached. A network is several files (`assets`: a graph and its external weights); `bytes` and `sha256` are its
 // first file's. Every network here needs the runtime (RUNTIME), 28.9 MB more, downloaded with the first.
 //
