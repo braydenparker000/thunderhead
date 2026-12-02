@@ -94,7 +94,8 @@ export function validateEdit(input, kind = 'raf') {
     return have;
   };
   const e = /** @type {any} */ (fit(input, tpl, ''));
-  if (!known(e.process.v)) { errors.push(`process.v: ${e.process.v} is not a process this build renders, ${LATEST} used`); e.process = { ...e.process, v: LATEST }; }
+  if (older(e.process.v)) Object.assign(e, toLatest(e));   // (an older process's edit: moved up, process.js `toLatest`; not an error)
+  else if (!known(e.process.v)) { errors.push(`process.v: ${e.process.v} is not a process this build renders, ${LATEST} used`); e.process = { ...e.process, v: LATEST }; }
   if (!WB_MODES.includes(e.wb.mode)) { errors.push(`wb.mode: '${e.wb.mode}' unknown, custom used`); e.wb = { ...e.wb, mode: 'custom' }; }
   const shellOk = (/** @type {string} */ p, /** @type {(v: any) => boolean} */ ok) => { const v = getAt(e, p); if (v !== null && v !== undefined && !ok(v)) { errors.push(`${p}: not of its shape, cleared`); Object.assign(e, setAt(e, p, null)); } };
   shellOk('curves', (c) => isObj(c) && Object.values(c).every((p) => p === null || pts(p)));

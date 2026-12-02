@@ -136,6 +136,10 @@ export const items = (h) => ({ items: h.ops.map((o) => ({ label: o.label, t: o.t
  * before them stays), `at` held inside it, checkpoints only where they are whole Edits. @param {any} h @param {Edit} fallback @returns {History} */
 export function sound(h, fallback) {
   if (!h || typeof h !== 'object' || !h.base || typeof h.base !== 'object') return newHistory(fallback);
+  return historyToLatest(whole(h));
+}
+/** @param {any} h @returns {History} */
+function whole(h) {
   const KINDS = ['set', 'replace', 'layer.add', 'layer.remove', 'layer.move', 'item.add', 'item.remove', 'stroke', 'spot.add', 'spot.remove'];
   const ops = /** @type {Op[]} */ ([]);
   for (const o of Array.isArray(h.ops) ? h.ops : []) { if (!o || !KINDS.includes(o.k) || typeof o.label !== 'string' || (o.k === 'set' && typeof o.p !== 'string') || (o.k === 'replace' && (!o.edit || !o.was))) break; ops.push(o); }
