@@ -247,7 +247,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     if (ts.length === 1) return makeGroup(plan, pool, ts, run, pins);
     // tile by tile, each awaited: one another request has made or begun meanwhile is left (null) for `tiles` to find
     const out = /** @type {(Surface | null)[]} */ ([]);
-    for (const t of ts) { const key = tileKey(plan.key, t.i, t.j); out.push(pool.has(key) || eng.inflight.has(key) ? null : (await makeGroup(plan, pool, [t], run, pins))[0]); }
+    for (const t of ts) { const key = tileKey(plan.key, t.i, t.j); out.push((await makeGroup(plan, pool, [t], run, pins))[0]); }
     return out;
   }
   /** @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
