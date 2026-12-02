@@ -44,12 +44,14 @@ export const apps = Object.freeze(
 export const appFor = (id) => apps.find((a) => a.id === id) ?? null;
 
 /** Where the editor lives (docs/design/EDITOR.md): Photos, the one editor and its Library on the phone. */
-export const EDITOR_PATH = '/lab/editor/';
-/** Where opening a place really lands. The old Photos app's links (`/photos/…`: a chip, a tile or a
- * line written before it was retired on 2026-11-30) land on the editor's Library; every other place
- * lands where it says. @param {string} path */
+export const EDITOR_PATH = '/photos/';
+/** The editor's old home (until 2026-12-02): a link kept from then still names it. */
+const OLD_EDITOR = '/lab/editor/';
+/** Where opening a place really lands. The editor's old links (`/lab/editor/…`: a chip, a tile or a line written
+ * before it moved to `/photos/`) land in the same place under `/photos/`; every other place lands where it says.
+ * @param {string} path */
 export function landing(path) {
-  return path === '/photos' || path.startsWith('/photos/') ? EDITOR_PATH : path;
+  return path === OLD_EDITOR.slice(0, -1) || path.startsWith(OLD_EDITOR) ? EDITOR_PATH + path.slice(OLD_EDITOR.length) : path;
 }
 
 const PATH = /^\/[A-Za-z0-9._~!$&'()*+,;=:@/?#%-]*$/;
@@ -66,7 +68,7 @@ export function deepLink(id, path) {
   } catch {
     return null;
   }
-  // A chip or tile kept from before Photos became the editor (2026-11-30) names the old page: it opens the Library.
-  if (id === 'photos' && u.host === '' && u.pathname.startsWith('/photos/')) return a.path;
+  // A chip or tile kept from before the editor moved (2026-12-02) names its old folder: it opens the same place in /photos/.
+  if (id === 'photos' && u.host === '' && u.pathname.startsWith(OLD_EDITOR)) return `${EDITOR_PATH}${u.pathname.slice(OLD_EDITOR.length)}${u.search}${u.hash}`;
   return u.host === '' && u.pathname.startsWith(a.path) ? `${u.pathname}${u.search}${u.hash}` : null;
 }
