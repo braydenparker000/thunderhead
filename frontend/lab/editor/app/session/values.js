@@ -1,7 +1,7 @@
 // @ts-check
 // The editor's adjustments where they start, with no photo needed to know them: each one's zero, those the GPU applies
 // today, the white balance presets, where a JPEG starts that a RAF does not, and where Noise starts for an ISO. Kept
-// here, apart from the session that uses them (app/session.js), which re-exports them as the boards have always read them.
+// here (app/session/values.js), apart from the session that uses them (app/session.js), which re-exports them as the boards have always read them.
 import { START } from '/lab/engine/grade.js';
 
 /** Each adjustment's starting value (display units: EV, K, or −100..100). */

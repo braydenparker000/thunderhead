@@ -16,7 +16,7 @@ registerHooks({
 });
 
 export const DOC = '../frontend/lab/editor/app/doc/';
-const { ZERO, STILL, WB } = await import('../../frontend/lab/editor/app/values.js');
+const { ZERO, STILL, WB } = await import('../../frontend/lab/editor/app/session/values.js');
 const past = await import('../../frontend/lab/editor/app/past.js');
 export { ZERO, STILL, past };
 
