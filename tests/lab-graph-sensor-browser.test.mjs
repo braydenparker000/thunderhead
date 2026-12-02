@@ -160,7 +160,7 @@ test('Starfish falls back to full when its 210 MB cannot be had; a cancel mid-bl
     return { tier: res.tier, why: res.why, cancelled: why, tilesLeft: tiles, inflight: eng.inflight.size };
   }, MAX);
   console.log(JSON.stringify(r));
-  assert.equal(r.tier, 'full'); assert.match(r.why, /Starfish/);
+  assert.equal(r.tier, 'full'); assert.match(r.why, /not enough memory/);
   assert.equal(r.cancelled, 'AbortError'); assert.equal(r.tilesLeft, 0); assert.equal(r.inflight, 0);
 });
 

@@ -332,7 +332,7 @@ async function detail(/** @type {number} */ mine) {
       const [rw, rh] = v.room(), w = Math.min(X1 - X + 2, rw), h = Math.min(Y1 - Y + 2, rh);   // strongly straightened, the view holds less than a screenful: its middle
       v.place(X - 1 + (X1 - X + 2 - w) / 2, Y - 1 + (Y1 - Y + 2 - h) / 2, w, h);
       // its colours are made first, a part at a time, and left if a finger comes down; the frame that follows only lays them out
-      let ok = false; own = true; making2++; try { await photo.alone(async () => { if (mine !== job) return; await photo.settle(); ok = mine === job && !!(await v.region(X - 1 + (X1 - X + 2 - w) / 2, Y - 1 + (Y1 - Y + 2 - h) / 2, w, h, null, pace(mine, []))); }); if (ok) await photo.frame(); } finally { own = false; making2--; }
+      let ok = false; own = true; making2++; try { await photo.alone(async () => { if (mine !== job) return; await photo.settle(); ok = mine === job && !!(await v.region(X - 1 + (X1 - X + 2 - w) / 2, Y - 1 + (Y1 - Y + 2 - h) / 2, w, h, null, pace(mine, []))); }); if (ok) { setStage('full', p >= FINE && prefOn('photos.neural', true) && opts.top === 'starfish' && !photo.current()?.plain ? 0 : 1); await photo.frame(); } }   // (the stage is said as the region is whole: its frame shows it within the same rest) finally { own = false; making2--; }
       if (!ok) { if (mine !== job || g || gliding()) note('detail', 0, { left: 1 }); again1(mine); return; }
       if (mine !== job) return;
       still.style.display = 'none'; madeFor = stamp; went('detail'); done();
