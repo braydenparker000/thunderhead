@@ -6,7 +6,7 @@
 // The worker has no CSP of its own (the editor's meta CSP is the page's), which ONNX Runtime's WebGPU build needs: its
 // Emscripten glue makes JS method callers with `new Function`.
 import { BEST, RUNTIME } from './best.js';
-import { CACHE } from './files.js';
+import { CACHE, read } from './files.js';
 import { servedAt } from './nets.js';
 
 /** @typedef {import('./best.js').Best} Best */
@@ -18,8 +18,9 @@ const at = (/** @type {string} */ f) => {
 };
 /** A kept file's bytes (or, on a test page, the site's). @param {string} file */
 export async function bytes(file) {
-  const hit = await (await caches.open(CACHE)).match(at(file));
-  const res = hit || (/** @type {any} */ (self).SEG_FETCH ? await fetch(at(file)) : null);
+  const hit = await read(await caches.open(CACHE), at(file));
+  if (hit) return hit;
+  const res = /** @type {any} */ (self).SEG_FETCH ? await fetch(at(file)) : null;
   if (!res?.ok) throw Object.assign(new Error(`${file} is not on this phone yet`), { name: 'NotReady' });
   return new Uint8Array(await res.arrayBuffer());
 }
