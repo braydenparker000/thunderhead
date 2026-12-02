@@ -141,7 +141,7 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   const { page } = ed;
   const id = ids[2];
   await inEditor(page, id);
-  await page.evaluate(async (S) => (await import(S)).saveNow(), SESSION);
+  await page.evaluate(async (S) => { (await import('/photos/app/doc/open.js')).set('light.contrast', 15); await (await import(S)).saveNow(); }, SESSION);   // an edit to keep
   await page.goBack();
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
   await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { hashOf } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
