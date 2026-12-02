@@ -28,8 +28,9 @@ const gpu = () => (device ||= (async () => {
 })());
 /** The network's bytes: this phone's kept copy, else (a test page, `fetchModels`) the site. @param {import('./nets.js').Net} net */
 async function bytesOf(net) {
-  const url = servedAt(net), hit = await (await caches.open(CACHE)).match(url);
-  const res = hit || (/** @type {any} */ (self).SEG_FETCH ? await fetch(url) : null);
+  const url = servedAt(net), hit = await read(await caches.open(CACHE), url);
+  if (hit) return hit;
+  const res = /** @type {any} */ (self).SEG_FETCH ? await fetch(url) : null;
   if (!res?.ok) throw Object.assign(new Error(`${net.file} is not on this phone yet`), { name: 'NotReady' });
   return new Uint8Array(await res.arrayBuffer());
 }
