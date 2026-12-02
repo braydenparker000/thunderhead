@@ -1390,3 +1390,36 @@ These override the sections they name.
   routed by the viewer package (WP10) to the survey mode.
 - **Browser tests that open the editor on the software GPU** carry `readback` in the query: presenting a WebGPU canvas
   there destroys the device.
+
+### 9.2 Process 3 (2026-12-02)
+
+New edits, and photos opened with no edit, are process 3 (`doc/process.js` LATEST; `graph/process.js` row 3: develop
+`d3`, denoise `n2`, sharpen `rl2`). An edit of process 1 or 2 renders exactly as before (pinned:
+`tests/lab-develop-process-browser.test.mjs`); Info › Process offers the update to 3, an op in the photo's history like
+the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.js` `V3`, read in the shared shader as
+`v3()`), so both pipelines change together and process 2 runs its own maths unchanged. What changed:
+
+- **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`): the strongest display channel is eased from 0.8 of white
+  to white at 1.6 and all three are scaled with it, so hue and saturation ratios hold (process 2 clipped each channel,
+  so bright oranges and skin went yellow); past white the colour is mixed towards white, more the further past.
+  Anything under 0.8 is untouched.
+- **Coarse colour noise** (`denoise-coarse.js` `coarseAt`, `graph/nodes/detail.js` `coarseOf`, `full.js`): the coarse
+  wavelet steps run by default, their threshold the Color noise dial's times a share by ISO (none to ISO 400, so
+  base-ISO files are untouched; a third at 800; all from 3200).
+- **Sharpening Radius** (`deconv.js` `radiusOf`): 1..3 spread over σ 0.7..1.6 (process 2 did nothing above about 2.3);
+  1 and below as before.
+- **Colour grading** (`grade.js` `graded3`): the tint grows with lightness from none at black (full from Oklab L 0.2)
+  and is shortened where it would leave the working space.
+- **Highlights/Shadows** (`mask.js` COARSE and `merge`, `wgsl.js` `coarseArea`, `areas2`): the tone mask also holds the
+  same guided filter on cells of 32 (four times the reach) in its z, w; the two areas are mixed by how near each is to
+  the pixel's own brightness, which takes the skyline halo out at ±100. Its textures are on the analysis node's ledger
+  (`mask.js` `maskBytes`: +1/16 of the tone mask).
+- **Vignette Highlights** (`graph/wgsl/extras.js` `vignetteShaped`): the brightness it keeps is read once exposed, not
+  twice.
+
+Not process-versioned (same picture in every process): Temp's slider runs 2,000..15,000 K on a log scale (5,477 K at
+mid-travel), the range the white is made from (`dcp.js` `neutralFor`), stored values outside it are held to it as they
+always rendered; a draft whose colour key is the settled frame's reads the settled 65-point table instead of baking a
+33-point one (`graph/params.js` `settledKey`, `gpu.js`, `graph/nodes/develop.js`), and Highlights and Shadows left the
+table's key (they are per pixel), so dragging any tone or place control no longer shifts the picture as it settles.
+Drafts still skip the fitted sharpening pass (a whole pass: the draft frame stays as fast as before).
