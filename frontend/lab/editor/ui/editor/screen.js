@@ -1,9 +1,8 @@
 // @ts-check
 // The editor screen (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5): the top bar; the photo (hosted: WP10's viewer, or
 // today's slot); the tab row and the sheet under it in portrait, a 360 px panel docked right on wide or landscape
-// screens. Registered as the shell's `editor` screen (WP6, ?shell=2: ui/shell/start.js imports this module), and
-// reachable on its own with ?tools=2 (boards/EditPlate.js mounts it in the old app's Edit board). Its keys (§4.5) work
-// whenever it shows and no field or sheet has them.
+// screens. Registered as the shell's `editor` screen (WP6: ui/shell/start.js imports this module). Its keys (§4.5)
+// work whenever it shows and no field or sheet has them.
 import { h } from '../controls/h.js';
 import * as deps from './deps.js';
 import { createSheet, TABS, toolOf } from './sheet.js';
@@ -119,7 +118,6 @@ export async function mountEditor(el, o = {}) {
     if (e.key === '\\') { done(); bar.toggleCompare(); return; }
     if (k === 'h') { done(); setHist(!histOn); return; }
     if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
-    if (e.key === 'Escape' && document.documentElement.dataset.shell !== '2') { done(); deps.back(); }
   };
   document.addEventListener('keydown', keys);
   const onZoom = () => void deps.zoomToggle(), onTab = (/** @type {Event} */ e) => show(/** @type {CustomEvent} */ (e).detail);
@@ -137,7 +135,7 @@ export async function mountEditor(el, o = {}) {
   };
 }
 
-/** The shell's `editor` screen (WP6's router, ?shell=2). */
+/** The shell's `editor` screen (WP6's router). */
 let handle = /** @type {Awaited<ReturnType<typeof mountEditor>> | null} */ (null);
 export const screen = {
   keep: true, kind: 'rise',
@@ -151,6 +149,6 @@ export const screen = {
   restore(st) { if (st?.height) handle?.setHeight(st.height); },
 };
 void deps.ready.then(() => deps.registerScreen(screen));
-/** For tests and the ?tools=2 page: the editor mounted now. */
+/** For tests: the editor mounted now. */
 export const editorNow = () => handle;
 export const _setHandle = (/** @type {typeof handle} */ x) => { handle = x; };

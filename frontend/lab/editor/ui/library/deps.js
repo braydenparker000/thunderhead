@@ -1,10 +1,8 @@
 // @ts-check
 // The Library's one door to the packages built beside it (EDITOR-ARCHITECTURE.md §7.2): WP6's router, screens, motion
 // and settings, WP5's edit document (clipboard, groups, styles), WP10's viewer, WP4's export screen. Each is imported
-// here, dynamically, behind a small function with a working fallback to today's editor (the old open path through
-// app/session.js and `editor:open`, app/clip.js-style pastes, app/save.js `saveMany`, localStorage for settings), so the
-// Library runs now and moves onto the real modules when they land, with no edit anywhere else. Nothing outside this
-// file imports those modules for the Library.
+// here, dynamically, behind a small function (with a fallback where a module may fail to load: localStorage for
+// settings), so nothing outside this file imports those modules for the Library.
 import { emit } from '../../app/bus.js';
 import { at, SHELL } from '../../app/where.js';
 
@@ -13,10 +11,8 @@ const maybe = async (path) => { try { return await import(at(path)); } catch { r
 /** @template T @param {() => Promise<T>} f @returns {() => Promise<T>} */
 const once = (f) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= f()); };
 
-/** The new shell is on (the default since the switch-over; `?shell=1` the old layout for one release): the Library is then a screen of its router. */
-export const shellOn = () => document.documentElement.dataset.shell === '2' || new URLSearchParams(location.search).get('shell') === '2';
-const router = once(async () => (shellOn() ? maybe('app/router.js') : null));
-const motion = once(async () => (shellOn() ? maybe('ui/motion/route.js') : null));
+const router = once(async () => maybe('app/router.js'));
+const motion = once(async () => maybe('ui/motion/route.js'));
 const settingsMod = once(async () => maybe('app/settings.js').then((m) => (m && typeof m.setting === 'function' ? m : null)));
 /** The edit document's batch paths (doc/clipboard.js, doc/styles.js, doc/store.js): on since the switch-over (the
  * document is the photo's edit): paste, sync and styles on many photos are pure data (`clipboard.sync`, `store.updateDoc`),
@@ -110,19 +106,13 @@ export async function overlay(kind, id, onBack = () => {}) { const r = await rou
 export async function onRoute(fn) { const r = await router(); if (r && typeof r.on === 'function') return r.on('route', fn); return () => {}; }
 /** The tile the photo flies from (§3.5), for whoever asks (WP6's motion, through `index.js` `sharedElement`). */
 export const shared = { el: /** @type {HTMLElement | null} */ (null), id: '' };
-/** Opens a photo in the editor: `library:open` for the shell (it routes, and flies `from`, §3.5); on today's editor,
- * the old open path (as LibraryPlate's tile does). @param {string} id @param {HTMLElement | null} [from] */
+/** Opens a photo in the editor: `library:open` for the shell (it routes, ui/shell/start.js), the tile named to fly
+ * (§3.5). @param {string} id @param {HTMLElement | null} [from] */
 export async function openPhoto(id, from = null) {
   shared.el = from; shared.id = id;
   emit('library:open', { id });
-  if (shellOn() && (await router())) {   // the shell routes on library:open (ui/shell/start.js); the tile is named to fly (§3.5)
-    const m = await motion();
-    if (m && typeof m.route === 'function' && from) try { m.route('library', 'editor', flyer(from)); } catch { /* the move is a nicety */ }
-    return;
-  }
-  const photo = await today('session');
-  photo.open(id).catch((/** @type {unknown} */ e) => console.warn('photo not opened', e));
-  document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+  const m = await motion();
+  if (m && typeof m.route === 'function' && from) try { m.route('library', 'editor', flyer(from)); } catch { /* the move is a nicety */ }
 }
 /** The tile with a picture the shell's flight can read (it flies an <img>; a tile draws on a canvas): a copy of the
  * canvas as a still, laid over it unseen until the tile is drawn again. @param {HTMLElement} tile */
@@ -132,29 +122,18 @@ function flyer(tile) {
   try { const img = document.createElement('img'); img.className = 'lib-fly'; img.alt = ''; img.src = c.toDataURL('image/jpeg', 0.85); tile.append(img); setTimeout(() => img.remove(), 1500); } catch { /* a canvas that cannot be read: no flight */ }
   return tile;
 }
-/** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false on today's editor (the Library shows its
- * own simple survey then, as it does until WP10's survey (ui/viewer/survey.js) is there). @param {string[]} ids */
-export async function survey(ids) { const m = shellOn() && (await router()) ? await maybe('ui/viewer/survey.js') : null; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded first: it hears the first emit)
+/** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false when that did not load (the Library
+ * shows its own simple survey then). @param {string[]} ids */
+export async function survey(ids) { const m = (await router()) ? await maybe('ui/viewer/survey.js') : null; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded first: it hears the first emit)
 /** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. @param {string[]} ids */
 export async function exportScreen(ids) {
   const r = await router();
   if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids, from: 'library' }); return true; }
   return false;
 }
-/** On today's editor: the Export board's two files of each photo, to Downloads (app/save.js `saveMany`).
- * @param {string[]} ids @param {(k: number, n: number, part?: number) => void} step @param {AbortSignal} signal */
-export async function exportPhotos(ids, step, signal) { const save = await today('save'); return save.saveMany(ids, step, signal); }
-/** The files each export makes today (the Export board's presets on), for the confirm line. */
-export async function exportKinds() { if (shellOn() && (await router())) return []; const save = await today('save'); return save.presets().filter((/** @type {any} */ x) => x.on).map((/** @type {any} */ x) => `${x.name} ${x.fmt}`); }
 /** Whether an export was cancelled (as app/save.js says). @param {unknown} e */
 export const cancelled = (e) => /** @type {any} */ (e)?.name === 'AbortError';
 
-/** A photo open in the editor that is being deleted is shut first (as LibraryPlate's delete does). @param {string[]} ids */
-export async function shutIfOpen(ids) {
-  if (shellOn()) return;   // (the shell's editor hears the store's event itself)
-  const photo = await today('session');
-  if (ids.includes(photo.current()?.id || '')) photo.shut();
-}
 /** Frames of one scene merged into a new photo with less noise, or a bracket's range (app/stack.js, today's "Stack"). @param {string[]} ids @param {(k: number, n: number) => void} step */
 export async function mergeFrames(ids, step) { const m = await today('stack'); return m.stackOn(ids, step); }
 
@@ -214,7 +193,6 @@ export async function editSummary(id) {
  * `host` and gives a close function; null when it is not (the cull view then zooms the camera's JPEG itself).
  * @param {HTMLElement} host @param {string} id */
 export async function viewerAt100(host, id) {
-  if (!shellOn()) return null;
   const v = await maybe('ui/viewer/viewer.js');
   if (!v || typeof v.loupe !== 'function') return null;
   return v.loupe(host, id, { zoom: 1 });

@@ -121,7 +121,25 @@ fn grade(c: vec3f) -> vec3f {
   var v = lab(c); let l = pow(clamp(v.x, 0.0, 1.0), exp2(-p.gr[4].y)); let o = mix(0.12, 0.45, p.gr[4].x);
   let ws = 1.0 - smoothstep(0.33 - o, 0.33 + o, l); let wh = smoothstep(0.67 - o, 0.67 + o, l); let wm = max(1.0 - ws - wh, 0.0);
   let g = p.gr[0] * ws + p.gr[1] * wm + p.gr[2] * wh + p.gr[3];
+  if (v3()) { return graded3(v, g); }
   return unlab(vec3f(v.x * exp2(g.z * 0.5), v.yz + g.xy * (0.3 + 0.7 * clamp(v.x, 0.0, 1.0))));
+}
+// Process 3 (§9.2, as darktable's color balance rgb): the tint grows with lightness from none at black (full from Oklab
+// L 0.2, about 1 % grey), so the deepest shadows stay neutral; and it is held inside the working space: where the whole
+// tint would take a channel below nothing (a colour no space holds, cut to a hue it never had) it is shortened until it
+// does not, found in eight halvings. A tint the colour has room for is the same as process 2's above L 0.2.
+fn linOf(v: vec3f) -> vec3f {
+  let r = vec3f(v.x + 0.3963378 * v.y + 0.2158038 * v.z, v.x - 0.1055613 * v.y - 0.0638542 * v.z, v.x - 0.0894842 * v.y - 1.2914855 * v.z); let m = r * r * r;
+  return vec3f(dot(m, vec3f(1.7387399, -0.9884013, 0.2496614)), dot(m, vec3f(-0.7070029, 1.9343162, -0.2273134)), dot(m, vec3f(-0.0840634, -0.3575177, 1.4415810)));
+}
+fn graded3(v: vec3f, g: vec4f) -> vec3f {
+  let L = clamp(v.x, 0.0, 1.0); let l1 = v.x * exp2(g.z * 0.5);
+  let t = g.xy * (0.3 + 0.7 * L) * smoothstep(0.0, 0.2, L);
+  let room = linOf(vec3f(l1, v.yz));
+  if (all(linOf(vec3f(l1, v.yz + t)) >= vec3f(0.0)) || any(room < vec3f(0.0))) { return unlab(vec3f(l1, v.yz + t)); }
+  var lo = 0.0; var hi = 1.0;
+  for (var i = 0; i < 8; i++) { let mid = 0.5 * (lo + hi); if (all(linOf(vec3f(l1, v.yz + t * mid)) >= vec3f(0.0))) { lo = mid; } else { hi = mid; } }
+  return unlab(vec3f(l1, v.yz + t * lo));
 }
 // A look's own 3D table (cube.js): tetrahedral interpolation (4 reads instead of 8, 0.0000 neutral grey drift).
 fn cubeAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.w + ((i.z * n + i.y) * n + i.x) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }

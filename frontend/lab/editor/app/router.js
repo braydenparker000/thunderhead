@@ -55,7 +55,7 @@ export function place(r) {
   return r.screen;
 }
 
-// ---- the address (§3.2): the route mirrored in the URL; the page's own switches (?shell=2, ?readback) are kept ----
+// ---- the address (§3.2): the route mirrored in the URL; the page's own switches (?readback) are kept ----
 const ROUTE_KEYS = ['open', 'v', 'tool', 'mode', 'compare', 'a', 'b', 'layout', 'export', 'settings', 'survey'];
 /** The address of a route. @param {Route} r */
 export function urlOf(r) {

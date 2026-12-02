@@ -5,18 +5,19 @@
 // read at its own place (`areaOf` scales by level). A whole: never cut, so it has no seam to check. Its resident is the
 // picture laid out at L1 (G1@L1, §1.6: 35 MB on the X-E5), counted under the budget's 'resident' part, and laid out in
 // bands of rows (one submission each, as a phone wants them short), never gathered whole into scratch. The maps' own
-// textures (two rgba32f a map: tone and haze at cells of 8, fine at 4; ≈ 13 MB for the X-E5's L1) are on the ledger too.
+// textures (two rgba32f a map: tone and haze at cells of 8, fine at 4, the tone mask's coarse scale at 32; ≈ 13 MB for the X-E5's L1) are on the ledger too.
 import { registerNode } from '../node.js';
 import { hashOf } from '../keys.js';
 import { USIZE } from '../../wgsl.js';
-import { maskPipes, masks } from '../../mask.js';
+import { maskBytes, maskPipes, masks } from '../../mask.js';
 import { blockOf, fitted, geoOf } from './develop.js';
 import { sceneOf, warpInto } from './warp.js';
 
 /** Rows of the L1 picture laid out a submission. */
 const BAND = 256;
-/** The bytes of the maps' textures for an L1 picture `w` × `h` (mask.js `masks`: two rgba32f a map, cells of 8, 4, 8) and their settings. @param {number} w @param {number} h */
-export const mapBytes = (w, h) => [8, 4, 8].reduce((s, c) => s + 2 * Math.ceil(w / c) * Math.ceil(h / c) * 16, 0) + USIZE;
+/** The bytes of the maps' textures for an L1 picture `w` × `h` (mask.js `maskBytes`: two rgba32f a map, cells of 8, 4, 8, and
+ * the tone mask's coarse scale at 32, process 3's: +1/16 of the tone mask's) and their settings. @param {number} w @param {number} h */
+export const mapBytes = (w, h) => maskBytes(w, h) + USIZE;
 const pipesOf = /** @type {WeakMap<GPUDevice, ReturnType<typeof maskPipes>>} */ (new WeakMap());
 registerNode({
   id: 'analysis', domain: 'whole', cache: 'resident', cost: 'B', words: 2, precision: 'packed', stage: 'analysis',

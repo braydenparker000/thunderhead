@@ -91,15 +91,7 @@ async function editSheet() {
     ...(list.length ? list.map((/** @type {{ id: string, name: string }} */ st) => row('style', st.name, `On ${count(ids.length, 'photo')}`, () => work(`Applying ${st.name}`, async (step) => { const r = await deps.applyStyle(ids, st.id, step); return `${st.name} on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; }))) : [h('p.lib-list-note', null, 'Styles you save in Looks show here.')])) });
 }
 async function exportSel() {
-  const ids = selection(), kinds = await deps.exportKinds();
-  if (await deps.exportScreen(ids)) return;   // the export screen took the selection (§3.1)
-  if (!kinds.length) { snack('Both files are off on the Export board'); return; }
-  if (!(await confirm({ title: `Export ${count(ids.length, 'photo')}?`, text: `${kinds.join(' and ')} of each, to Downloads. The files are set on the Export board.`, ok: 'Export', safe: 'Cancel' }))) return;
-  work('Exporting', async (step, signal) => {
-    const r = await deps.exportPhotos(ids, step, signal);
-    if (r.done && !r.bad) await store.updateMany(ids.map((id) => [id, { exported: Date.now() }])).catch(() => {});   // (with some not opened, which is not said: none marked)
-    return `${count(r.files, 'file')} from ${count(r.done, 'photo')} in Downloads${r.bad ? ` · ${r.bad} could not be opened` : ''}`;
-  });
+  if (!(await deps.exportScreen(selection()))) snack('Export did not open: try again');   // the export screen takes the selection (§3.1)
 }
 
 function moreBatch() {
@@ -135,7 +127,6 @@ export async function del(ids) {
   const n = ids.length, one = n === 1 ? store.photos().find((p) => p.id === ids[0])?.name : '';
   const yes = await confirm({ title: `Delete ${one || count(n, 'photo')}?`, text: `${n === 1 ? 'Its original is' : 'Their originals are'} only on this phone. ${n === 1 ? 'It leaves' : 'They leave'} the Library now; you can bring ${n === 1 ? 'it' : 'them'} back for ${store.KEEP_DAYS} days from Storage, then ${n === 1 ? 'it is' : 'they are'} gone for good.`, ok: 'Delete', danger: true });
   if (!yes) return;
-  await deps.shutIfOpen(ids);
   try { await store.remove(ids); } catch { snack('Not deleted: try again'); return; }
   for (const id of ids) S.sel.delete(id);
   if (S.selecting && !S.sel.size) selectMode(false);

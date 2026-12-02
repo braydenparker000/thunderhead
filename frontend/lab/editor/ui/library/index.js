@@ -1,9 +1,8 @@
 // @ts-check
 // The Library package's face (EDITOR-ARCHITECTURE.md §7.2, WP9 → WP6/WP10): the screen registered with the router as
-// `library` (§3.1) when the new shell is on, `selection()` for the export screen and survey, `sharedElement(id)` for the
+// `library` (§3.1), `selection()` for the export screen and survey, `sharedElement(id)` for the
 // shared-element move into the editor (§3.5), and the events it emits on app/bus.js (`library:open { id }`,
-// `library:survey { ids }`). On today's editor the same screen is reachable at `?library=2`: boards/LibraryPlate.js
-// hands it the page (`standalone`), so it can be used and tested before the shell exists.
+// `library:survey { ids }`).
 import * as screen from './screen.js';
 import * as deps from './deps.js';
 
@@ -34,17 +33,3 @@ export const LIBRARY = {
 };
 deps.registerScreen('library', LIBRARY).catch(() => false);
 
-/** The Library on today's editor (`?library=2`): a layer of its own over the old frame (outside its scaling, at the
- * screen's own pixels), gone when another board shows and back with the Library board, as it was left. */
-export function standalone() {
-  if (screen.ui.root) screen.unmount();
-  document.querySelector('.lib-host')?.remove();
-  const host = document.createElement('div');
-  host.className = 'lib-host';
-  document.body.append(host);
-  const frame = document.getElementById('frame');
-  frame?.setAttribute('inert', ''); frame?.setAttribute('aria-hidden', 'true');   // the old board under it: not reached by a tap, a key or a screen reader
-  const leave = (/** @type {Event} */ e) => { if (/** @type {CustomEvent} */ (e).detail === 'Library') return; document.removeEventListener('editor:board', leave); screen.unmount(); host.remove(); frame?.removeAttribute('inert'); frame?.removeAttribute('aria-hidden'); };
-  document.addEventListener('editor:board', leave);
-  screen.mount(host).catch((e) => console.warn('library:', e));
-}

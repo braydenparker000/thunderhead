@@ -2,8 +2,8 @@
 // The editor's own sheets over the photo (the ⋯ menu's pages: history, copy with its group picker, styles, variants,
 // info): a panel rising from the foot of the editor (docked right in landscape), a dim behind it, a title and a close
 // key. Escape, the close key or a tap on the dim closes it; focus goes in and comes back. Flat glass, no blur over a
-// changing photo (DESIGN-SYSTEM rule 9). With the new shell (WP6) these become its `sheet:<id>` layers on the back
-// ladder; this is the same surface for ?tools=2 on its own.
+// changing photo (DESIGN-SYSTEM rule 9). With the shell (WP6) these are its `sheet:<id>` layers on the back
+// ladder.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 

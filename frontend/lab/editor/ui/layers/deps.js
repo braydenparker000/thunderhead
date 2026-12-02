@@ -122,7 +122,7 @@ export const controls = once(async () => {
 /** @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void }} Tool */
 const tools = /** @type {Map<string, Tool>} */ (new Map());
 const sheet = once(async () => { const m = await maybe(at('ui/editor/sheet.js')); return m && typeof m.registerTool === 'function' ? m : null; });
-/** Registers a tab's tool with WP7's sheet where it is, and with this package's own host always (`?layers=2`).
+/** Registers a tab's tool with WP7's sheet, and keeps it here (`tool`).
  * @param {string} tabId @param {Tool} def */
 export async function registerTool(tabId, def) {
   tools.set(tabId, def);
@@ -183,7 +183,7 @@ const mock = (() => {
 const real = once(async () => { const m = await maybe(at('ui/viewer/viewer.js')); return m && typeof m.overlay === 'function' && typeof m.toPicture === 'function' ? m : null; });
 let V = /** @type {any} */ (null);
 void real().then((m) => { V = m; });
-/** The viewer: WP10's while it is mounted (the editor screen hosts it), else the stand-in (the `?layers=2` host). */
+/** The viewer: WP10's while it is mounted (the editor screen hosts it), else the stand-in. */
 const Vm = () => (V && (typeof V.elements !== 'function' || V.elements().layer) ? V : null);
 export const viewer = {
   /** @param {HTMLElement | null} el */ setWindow: (el) => mock.setWindow(el),
@@ -210,10 +210,6 @@ export function setting(key, def) {
 export function setSetting(key, v) {
   try { if (settingsMod) void settingsMod.set(`layers.${key}`, v).catch(() => {}); else localStorage.setItem(`th.layers.${key}`, JSON.stringify(v)); } catch { /* a private window keeps nothing */ }
 }
-
-// ---- navigation back to the editor's main board (the old app's), for the stand-alone host ----
-/** Leaves the tabs for the Edit board. */
-export const leave = () => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
 
 // ---- WP5's edit document: since the switch-over (2026-12-02) the session opens the photo's document and draws from it,
 // so the tabs change it directly (app/doc/layers.js, open.js `set`; one op each, a drag one op by its gesture): its layers

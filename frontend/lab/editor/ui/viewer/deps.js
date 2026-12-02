@@ -49,9 +49,9 @@ export const ready = (async () => {
 })();
 
 // ---- the shell ------------------------------------------------------------------------------------------------------
-/** Whether the new frame's router runs this page (?shell=2). */
-export const shellOn = () => document.documentElement.dataset.shell === '2' && !!routerMod?.current;
-/** The route shown (the router's), or null without the new frame. */
+/** Whether the router runs this page (it is not there when it failed to load). */
+export const shellOn = () => !!routerMod?.current;
+/** The route shown (the router's), or null without it. */
 export const route = () => (shellOn() ? routerMod.current() : null);
 /** @param {any} r */ export const go = (r) => { if (shellOn()) routerMod.go(r); };
 /** @param {any} patch */ export const replace = (patch) => { if (shellOn()) routerMod.replace(patch); };
@@ -239,6 +239,5 @@ export const dropPicture = (url) => { if (own.delete(url)) URL.revokeObjectURL(u
 export const jpegOf = (id) => store.jpegUrl(id);
 /** Opens a photo in the editor (as the Library does: the shell opens it and goes to the editor). @param {string} id */
 export function openInEditor(id) {
-  if (shellOn()) { emit('library:open', { id }); return; }
-  void S.open(id).then(() => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })));
+  emit('library:open', { id });
 }

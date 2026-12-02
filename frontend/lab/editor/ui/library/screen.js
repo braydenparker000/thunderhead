@@ -152,7 +152,7 @@ function empty() {
 }
 
 // ---- mount ----
-/** Puts the Library into `el` (the router's screen, or the standalone page's host). @param {HTMLElement} el @param {any} [route] */
+/** Puts the Library into `el` (the router's screen). @param {HTMLElement} el @param {any} [route] */
 export async function mount(el, route = {}) {
   await deps.ready();
   if (!revived) { revive(); revived = true; }

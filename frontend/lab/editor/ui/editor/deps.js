@@ -187,22 +187,18 @@ export const say = (text) => { try { told?.tell(text); } catch { /* none */ } };
 export const tick = (kind) => env.tick(kind);
 /** Registers the editor screen with WP6's router, when there is one. @param {any} screen */
 export function registerScreen(screen) { try { routerMod?.registerScreen?.('editor', screen); return !!routerMod?.registerScreen; } catch { return false; } }
-/** Back one place: the router's, else the old app's (its boards' "Back to Photos"). */
+/** Back one place: the router's. */
 export function back() {
-  if (routerMod?.back && document.documentElement.dataset.shell === '2') { routerMod.back(); return; }
+  if (routerMod?.back) { routerMod.back(); return; }
   history.back();
 }
-/** The router's place patched (the tool in the address), with the new shell. @param {any} patch */
-export function setRoute(patch) { try { if (document.documentElement.dataset.shell === '2' && routerMod?.current?.().screen === 'editor') routerMod.replace(patch); } catch { /* not the router's place */ } }
-/** Opens Export for the open photo: the router's, else the old app's board. */
-export function openExport() {
-  const id = S?.current()?.id;
-  if (routerMod?.go && document.documentElement.dataset.shell === '2') { routerMod.go({ screen: 'export', photos: 'open', from: 'editor' }); return; }
-  document.dispatchEvent(new CustomEvent('editor:open', { detail: id ? 'Export' : 'Library' }));
-}
-/** Opens the editor's settings (WP6), else says where they are today. */
+/** The router's place patched (the tool in the address). @param {any} patch */
+export function setRoute(patch) { try { if (routerMod?.current?.().screen === 'editor') routerMod.replace(patch); } catch { /* not the router's place */ } }
+/** Opens Export for the open photo. */
+export function openExport() { routerMod?.go?.({ screen: 'export', photos: 'open', from: 'editor' }); }
+/** Opens the editor's settings (WP6). */
 export function openSettings() {
-  if (routerMod?.go && document.documentElement.dataset.shell === '2') { routerMod.go({ screen: 'settings' }); return; }
+  if (routerMod?.go) { routerMod.go({ screen: 'settings' }); return; }
   say('Settings › Photos holds the editor settings');
 }
 /** The histogram as the curve board draws it (app/scope.js), for the curve editor's background. */
