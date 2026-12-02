@@ -291,17 +291,19 @@ fn colour(c0: vec3f) -> vec3f {
 // of the screen's white to white at 1.6 (slope 1 where it starts, 0 where it ends), every channel scaled with it, so the
 // three keep their proportions (an orange stays orange, skin stays skin); then, past white, mixed towards white at the
 // same strength, more the further past (a fifth of the way at 1.4, half at about 2.2), as film's highlights wash out.
-// Anything whose strongest channel is under 0.8 is untouched.
+// Anything whose strongest channel is under 0.8 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
+// shows, finished by its camera: its shoulder starts at white, so it comes through unchanged until it is pushed past it.
 const SHOULDER = 0.8;
-fn shoulder(s: vec3f, mx: f32) -> vec3f {
-  let u = clamp((mx - SHOULDER) / (1.6 - SHOULDER), 0.0, 1.0); let q = 1.0 - u; let to = SHOULDER + (1.0 - SHOULDER) * (1.0 - q * q * q * q);
+fn shoulder(s: vec3f, mx: f32, from: f32) -> vec3f {
+  let u = clamp((mx - from) / (1.6 - from), 0.0, 1.0); let q = 1.0 - u; let to = from + (1.0 - from) * (1.0 - q * q * q * q);
   return mix(s * (to / mx), vec3f(to), 1.0 - exp(-0.55 * max(mx - 1.0, 0.0)));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
 // then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
 fn finish(c: vec3f) -> vec3f {
   let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let mx = max(s.r, max(s.g, s.b));
-  if (v3()) { if (mx > SHOULDER && (fl & 1048576u) == 0u) { s = shoulder(s, mx); } }
+  let from = select(SHOULDER, 1.0, (fl & 2097152u) != 0u);
+  if (v3()) { if (mx > from && (fl & 1048576u) == 0u) { s = shoulder(s, mx, from); } }
   else if (mx > 1.0 && (fl & 1048576u) == 0u) {   // process 2: each channel held at white, eased into the roll-off from 1.0 to 1.6 (hue drifts: orange to yellow)
     let rolled = mix(s / mx, vec3f(1.0), (1.0 - exp(-0.8 * (mx - 1.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
     s = mix(clamp(s, vec3f(0.0), vec3f(1.0)), rolled, smoothstep(1.0, 1.6, mx));
