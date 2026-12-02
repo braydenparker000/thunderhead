@@ -127,7 +127,7 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
       const l = vp.layer, im = await vp.readback(), x0 = (l.rect.w - SIDE) >> 1, y0 = (l.rect.h - SIDE) >> 1, X = l.rect.x + x0, Y = l.rect.y + y0;
       const ex = await ph.render({ edit: l.edit, region: { x: X, y: Y, w: SIDE, h: SIDE }, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }), h = /** @type {Uint16Array} */ (ex.pixels);
       const e8 = new Uint8ClampedArray(SIDE * SIDE * 4); for (let i = 0; i < SIDE * SIDE; i++) { for (let c = 0; c < 3; c++) e8[i * 4 + c] = Math.round(h[i * 4 + c] / 257); e8[i * 4 + 3] = 255; }
-      return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], so: G.sensorOrigin(ph.meta.phase), ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
+      return { whole: b64(im.data), w: l.rect.w, h: l.rect.h, X: l.rect.x, Y: l.rect.y, mx: X, my: Y, fit: b64(new Uint8ClampedArray(fit.words.buffer, fit.words.byteOffset, fit.words.byteLength)), fw: fit.rect.w, fh: fit.rect.h, sensorW: ph.size(l.edit, 0)[0], so: G.sensorOrigin(ph.meta.phase), ex: b64(e8), q: Z.state().f.fw / ph.size(l.edit, 0)[0], id: S.current()?.id };
     }, /** @type {const} */ ([GOLD.point.u, GOLD.point.v, SIDE]));
     const whole = unb64(g.whole, g.w, g.h), im = crop(whole, g.mx - g.X, g.my - g.Y, SIDE, SIDE), m = { im, X: g.mx, Y: g.my };
     // seams on the graph's own grids (picture tiles of 256 from the origin, sensor tiles of 240 from the pattern's): a seam makes
