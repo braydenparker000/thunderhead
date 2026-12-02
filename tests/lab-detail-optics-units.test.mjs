@@ -23,6 +23,10 @@ test('the photo\'s noise: its file\'s, else the sensor\'s at its ISO and DR, one
   const n = photoNoise({ iso: 6400 }), s = sensorNoise(6400);
   assert.deepEqual(n, { a: [s.a, s.a, s.a], b: [s.b, s.b, s.b] });
   assert.ok(Math.abs(photoNoise({ iso: 6400, dr: 200 }).a[0] - sensorNoise(3200).a) < 1e-12, 'DR200 is a stop less gain');
+  // a photo that says nothing usable (the made-up photo's zeros, a NaN, no ISO): the sensor's, never a variance of 0
+  for (const meta of [{ noise: { a: [0, 0, 0], b: [0, 0, 0] } }, { noise: { a: [NaN, 1, 1], b: [0, 0, 0] }, iso: 400 }, {}, { iso: 'x', dr: 0 }]) {
+    const m = photoNoise(meta); assert.ok(m.a.every((x) => x > 0 && Number.isFinite(x)) && m.b.every((x) => x > 0), JSON.stringify(meta));
+  }
 });
 
 const LENS = { knots: [0, 0.5, 1], dist: [0, -1, -3], red: [0, 0.0005, 0.001], blue: [0, -0.0004, -0.0008], vig: [100, 90, 70] };

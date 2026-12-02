@@ -90,8 +90,11 @@ export function sensorNoise(iso, dr = 100) {
  * `fitNoise`, agrees with this within 15 %), so Luminance at its start barely moved anything there.
  * @param {Record<string, any>} meta @returns {{ a: number[], b: number[] }} */
 export function photoNoise(meta) {
-  if (meta?.noise?.a?.length === 3) return meta.noise;
-  const n = sensorNoise(meta?.iso || 200, meta?.dr || 100);
+  // (only a model that says something: a made-up photo with no noise laid on it, or a camera whose metadata we do not
+  // know, can carry zeros or nothing, and a variance of 0 divides the noise reduction by nothing: the picture came out flat)
+  const own = meta?.noise, ok = (/** @type {any} */ v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x) && x >= 0);
+  if (own && ok(own.a) && ok(own.b) && [0, 1, 2].every((i) => own.a[i] > 0 || own.b[i] > 0)) return own;
+  const iso = Number(meta?.iso) > 0 ? Number(meta.iso) : 200, dr = Number(meta?.dr) > 0 ? Number(meta.dr) : 100, n = sensorNoise(iso, dr);
   return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
 }
 
