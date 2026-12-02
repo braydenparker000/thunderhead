@@ -9,16 +9,22 @@
 // within two (or below the darkest) than `k` × the noise there (noise-fit.js: variance a·x + b of the range) is held to
 // that brightest (darkest) — the neighbours' own extreme, so nothing is invented — unless the sites touching it are lifted
 // with it (a lens spreads a real point of light, a glint or a star, over its neighbours; an impulse stands alone).
-// `k` by mode and ISO (`impulseK`): Off none; Auto 3 spreads at base ISO easing to 1.5 from ISO 6400 (where the tails
-// show); Strong 1 throughout.
+// `k` by mode and ISO (`impulseK`): Off none; Auto none under ISO 1600, then 3 spreads easing to 1.5 from ISO 6400
+// (where the tails show); Strong 1 throughout. The classic pipeline (full.js, Settings › Rendering › Classic) does not run it.
 
-/** How many noise spreads past its own colour's extreme a site may read, by mode and ISO; 0: off. @param {string} mode @param {number} iso */
+/** How many noise spreads past its own colour's extreme a site may read, by mode and ISO; 0: off. Auto leaves photos under
+ * ISO 1600 alone (their tails are under a level's step, and a lone bright site there is more often real: a star, a glint
+ * on a wire) and goes from 3 spreads at 1600 to 1.5 from 6400; Strong is 1 at every ISO. @param {string} mode @param {number} iso */
 export function impulseK(mode, iso) {
-  if (mode === "off" || 1) return 0;
+  if (mode === 'off') return 0;
   if (mode === 'strong') return 1;
-  const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 400) / 4));   // 0 at ISO 400, 1 at 6400
+  if (!(iso >= 1600)) return 0;
+  const t = Math.max(0, Math.min(1, Math.log2(iso / 1600) / 2));   // 0 at ISO 1600, 1 at 6400
   return 3 - 1.5 * t;
 }
+/** A floor under k × the noise, as a share of the range (hot.rs's margin, a quarter of it): a site within it of its
+ * neighbours is never an impulse, whatever the noise model says (a photo whose model is near zero). */
+export const FLOOR = 0.004;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
@@ -28,7 +34,7 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
   const range = Math.max(1, white - black);
   // k × the noise's spread at each recorded value, in the mosaic's own units
   const kSig = new Float32Array(65536);
-  for (let v = 0; v < 65536; v++) { const x = Math.max(0, (v - black) / range); kSig[v] = k * Math.sqrt(Math.max(0, noise.a * x + noise.b)) * range; }
+  for (let v = 0; v < 65536; v++) { const x = Math.max(0, (v - black) / range); kSig[v] = Math.max(FLOOR * range, k * Math.sqrt(Math.max(0, noise.a * x + noise.b)) * range); }
   /** for each place in the pattern, the offsets of its colour within two */
   const same = Array.from({ length: 36 }, (_, p) => {
     const px = p % 6, py = Math.floor(p / 6), out = /** @type {number[]} */ ([]);
@@ -80,7 +86,7 @@ struct U { a: vec4u,      // width, height, s0, from
 @group(0) @binding(2) var<storage, read_write> raw: array<u32>;
 fn site(i: i32) -> f32 { let j = u32(i) - u.a.z; return f32((tmp[j >> 1u] >> ((j & 1u) * 16u)) & 0xffffu); }
 fn col(x: i32, y: i32) -> u32 { let q = u32(((y % 6) + 6) % 6 * 6 + ((x % 6) + 6) % 6); return u.cfa[q >> 2u][q & 3u]; }
-fn ks(v: f32) -> f32 { let x = max(0.0, (v - u.n.x) / u.n.y); return u.k.x * sqrt(max(0.0, u.n.z * x + u.n.w)) * u.n.y; }
+fn ks(v: f32) -> f32 { let x = max(0.0, (v - u.n.x) / u.n.y); return max(${FLOOR} * u.n.y, u.k.x * sqrt(max(0.0, u.n.z * x + u.n.w)) * u.n.y); }
 fn clean(i: i32) -> f32 {
   let W = i32(u.a.x); let x = i % W; let y = i / W; let v = site(i);
   if (x < 2 || y < 2 || x >= W - 2 || y >= i32(u.a.y) - 2) { return v; }
