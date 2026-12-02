@@ -125,10 +125,11 @@ function flyer(tile) {
 /** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false when that did not load (the Library
  * shows its own simple survey then). @param {string[]} ids */
 export async function survey(ids) { const m = (await router()) ? await maybe('ui/viewer/survey.js') : null; emit('library:survey', { ids }); return !!m; }   // (the survey module loaded first: it hears the first emit)
-/** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. @param {string[]} ids */
-export async function exportScreen(ids) {
+/** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. `resume`: it carries on
+ * from the plan an export left (app/export-left.js). @param {string[]} ids @param {boolean} [resume] */
+export async function exportScreen(ids, resume = false) {
   const r = await router();
-  if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids, from: 'library' }); return true; }
+  if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids, from: 'library', ...(resume ? { resume: true } : {}) }); return true; }
   return false;
 }
 /** Whether an export was cancelled (as app/save.js says). @param {unknown} e */

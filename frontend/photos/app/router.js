@@ -21,7 +21,7 @@ import { emit } from './bus.js';
 /** @typedef {{ screen: 'library', filter?: any, collection?: string }
  *   | { screen: 'editor', photo: string, variant?: string, tool: TabId, mode: 'edit' | 'compare' | 'survey',
  *       compare?: { a: Source, b: Source, layout: 'split-v' | 'split-h' | 'side' | 'flip' }, survey?: string[] }
- *   | { screen: 'export', photos: string[] | 'open', recipes?: string[], from?: 'editor' | 'library' }
+ *   | { screen: 'export', photos: string[] | 'open', recipes?: string[], from?: 'editor' | 'library', resume?: boolean }
  *   | { screen: 'settings', page?: string, from?: string }} Route */
 /** @typedef {{ kind: 'sheet' | 'sub' | 'zoom', id: string }} Overlay */
 /** @typedef {{ v: 1, run: string, depth: number, route: Route, overlay?: Overlay, root?: { from: 'home' | 'cold' } }} Entry */

@@ -15,6 +15,7 @@ import { Grid } from './grid.js';
 import { h, icon, layer, count, sheetOpen } from './dom.js';
 import { batchKeys } from './batch.js';
 import { filterSheet, sortSheet, collectionSheet, moreSheet } from './filters.js';
+import * as left from '../../app/export-left.js';
 
 /** Tile sizes, densest last: the target width of a tile (portrait 412: 2, 3, 4, 6, 8 across; landscape more). */
 const TARGET = [200, 136, 100, 68, 50];
@@ -161,8 +162,9 @@ export async function mount(el, route = {}) {
   ui.stop = new AbortController();
   const lay = h('div.lib-layer'); layer.el = lay;
   els.empty = h('div.lib-empty', { hidden: true }); els.blocked = h('div.lib-blocked', { hidden: true, role: 'alert' });
+  els.left = h('div.lib-left', { hidden: true, role: 'status' });
   const main = h('main.lib-main');
-  const root = h('div.lib', { 'data-screen': 'library' }, top(), main, els.empty, els.blocked, plate(), lay);
+  const root = h('div.lib', { 'data-screen': 'library' }, top(), els.left, main, els.empty, els.blocked, plate(), lay);
   root.classList.toggle('selecting', S.selecting);
   el.append(root); ui.root = root;
   import('./import.js').then((m) => m.dropOn(root), () => {});   // photos dropped on it (a desktop)
@@ -198,8 +200,23 @@ export async function mount(el, route = {}) {
   }
   index.setAll(store.photos());
   ui.view = view(); ui.grid.setView(ui.view); bars();
+  leftBanner();
   restore();
   later(ui.stop.signal);
+}
+/** An export the page did not live to finish (app/export-left.js), offered here once a visit: Carry on (the Export
+ * screen, going on at once from what was made) or Discard. */
+let offered = false;
+function leftBanner() {
+  const k = offered ? null : left.leftOff();
+  els.left.hidden = !k;
+  if (!k) return;
+  offered = true;
+  const n = k.photos.length, one = n === 1 ? photo(k.photos[0])?.name.replace(/\.\w+$/, '') : '';
+  els.left.replaceChildren(icon('export', 20),
+    h('p.lib-left-text', null, h('b', null, `The export of ${one || count(n, 'photo')} did not finish`), h('span', null, `${k.done.length} of ${count(k.total, 'file')} made · what was made is kept`)),
+    h('button.lib-btn.primary', { onclick: () => { els.left.hidden = true; void deps.exportScreen(k.photos, true); } }, 'Carry on'),
+    h('button.lib-btn', { onclick: () => { left.forget(); els.left.hidden = true; } }, 'Discard'));
 }
 /** What the Library learns after it shows: each photo's extra Exif (film, size, frame number), and which originals are missing. @param {AbortSignal} signal */
 function later(signal) {

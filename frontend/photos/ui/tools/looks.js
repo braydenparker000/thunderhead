@@ -65,6 +65,14 @@ const filterSection = /** @type {import('../editor/sheet.js').Section} */ ({
   edited: () => 0, reset: () => {}, beforeAfter: () => {},
 });
 
+/** What a recipe put on, said as the old Looks board said it: its name, the film simulation, and the parts of the
+ * recipe that are only near here, or not here at all (app/recipe-map.js's notes). @param {any} r @param {string[]} left */
+function wornLine(r, left) {
+  const film = deps.engine.looks().find((l) => l.id === deps.engine.look())?.label || '', names = (/** @type {string[]} */ l) => l.map((t) => t.split(':')[0]).join(', ');
+  const none = (left || []).filter((t) => /not applied|not replicated|no profile/.test(t)), near = (left || []).filter((t) => !none.includes(t));
+  return [r.name, film, near.length ? `near only: ${names(near)}` : '', none.length ? `not here: ${names(none)}` : ''].filter(Boolean).join(' · ');
+}
+
 registerTool('looks', {
   title: 'Looks', icon: 'film-strip',
   sections: [
@@ -109,7 +117,7 @@ registerTool('looks', {
         const gs = R.groups(); group ||= gs[0]?.sensor || '';
         groupsRow.replaceChildren(...gs.map((/** @type {any} */ g) => { const b = h('button', { type: 'button', class: `t2-chip${g.sensor === group ? ' on' : ''}` }, h('span', { class: 't2-chip-l' }, g.sensor), h('span', { class: 't2-chip-v' }, String(g.count))); b.addEventListener('click', () => { group = g.sensor; draw(); }); return b; }));
         s.set(R.list().filter((/** @type {any} */ r) => r.sensor === group && match(r.name, r.id)).map((/** @type {any} */ r) => ({ id: r.id, name: r.name, fav: favs().has(r.id), star: () => star(r.id),
-          src: () => deps.engine.tile(`fxw:${r.id}`, () => R.worn(r).st, 168) || deps.engine.jpeg(), pick: () => { R.wear(r); deps.say(r.name); } })));
+          src: () => deps.engine.tile(`fxw:${r.id}`, () => R.worn(r).st, 168) || deps.engine.jpeg(), pick: () => deps.say(wornLine(r, R.wear(r))) })));
       };
       deps.recipes().then((m) => m.load().then(() => { R = m; draw(); })).catch(() => s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')));
       return draw;

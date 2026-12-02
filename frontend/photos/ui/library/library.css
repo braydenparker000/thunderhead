@@ -71,6 +71,12 @@
 .lib-scrub-bubble{position:absolute;right:20px;top:14px;padding:6px 10px;border-radius:10px;background:rgba(20,21,23,0.95);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.14);font-size:12px;font-weight:600;letter-spacing:0.08em;white-space:nowrap;color:var(--ed-ink-on);display:none}
 .lib-scrub.held .lib-scrub-bubble{display:block}
 
+/* an export that did not finish (screen.js `leftBanner`) */
+.lib-left{flex:none;display:flex;align-items:center;gap:10px;margin:8px var(--lib-gutter) 6px;padding:10px 10px 10px 12px;border-radius:14px;background:#141517;box-shadow:inset 0 0 0 1px rgba(232,32,42,0.45);color:var(--ed-ink-on,#ff5a5f)}
+.lib-left-text{flex:1;min-width:0;margin:0;display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:17px;color:var(--ed-ink)}
+.lib-left-text span{font-size:11.5px;line-height:15px;color:var(--lib-ink-off)}
+.lib-left .lib-btn{flex:none;padding:0 12px}
+
 /* empty, blocked */
 .lib-empty,.lib-blocked{position:absolute;left:0;right:0;top:40%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 32px;text-align:center;z-index:2}
 .lib-blocked{color:var(--lib-red-text)}
