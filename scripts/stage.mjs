@@ -321,7 +321,9 @@ const budgets = [
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
   // (2026-12-02, best quality) ONNX Runtime's sessions, the best networks' asking and answers, Remove: 150 KB measured.
-  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 165_000],
+  // (2026-12-02, Remove at full size and a run's time limit) detail.js (the detail put back at full size), the store's
+  // addresses, one network resident at a time and the watchdog: 173,793 measured, 12 KB of room.
+  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 186_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.
