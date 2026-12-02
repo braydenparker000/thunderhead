@@ -60,7 +60,7 @@ export const SAM = net({
 /** Face parts: SegFormer-B5 fine-tuned on CelebAMask-HQ (jonathandinu/face-parsing), 512 × 512 face crops, 19 classes. */
 export const FACE = net({
   id: 'face-parsing', size: 512, licence: 'NVIDIA Source Code Licence (non-commercial) + CelebAMask-HQ (non-commercial research)', notice: '/lab/engine/licenses/face-parsing.txt',
-  what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera), lips, teeth, face skin, per person', gpuBytes: 980_000_000, minMemory: 6,
+  what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera, with MediaPipe face landmarks, Apache-2.0), lips, teeth, face skin, per person', gpuBytes: 980_000_000, minMemory: 6,
   assets: [
     A('face-parsing.onnx', 340_316_611, '6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3', `${HF}jonathandinu/face-parsing/resolve/a99b26503a09c8cc0de4aad7057d39ac9224979e/onnx/model.onnx`),
     // the iris: MediaPipe's face landmarks (478 points, ten of them the two irises' middles and edges), Apache-2.0, run

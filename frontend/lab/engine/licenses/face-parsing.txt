@@ -12,3 +12,6 @@ Licence       NOT a permissive licence. The model card gives no explicit licence
               its training data, CelebAMask-HQ, is for non-commercial research only. Used here in a personal,
               non-commercial editor; it is downloaded only when the user asks, never bundled.
 Attribution   SegFormer by NVIDIA; face-parsing fine-tune by Jonathan Dinu; CelebAMask-HQ by Lee et al.
+
+Downloaded with it: MediaPipe Face Landmarker (the irises, for the Iris and Sclera masks), Apache-2.0:
+mediapipe-face-landmarks.txt.
