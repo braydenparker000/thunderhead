@@ -64,7 +64,7 @@ export function scheduler(backend, o = {}) {
           asking = front().then(() => { frontOk = true; asking = null; void pump(); }, () => { asking = null; });
         }
         if (!ok.length) {
-          if (fingers) { held++; await pause(); yields++; since = now(); continue; }   // a finger is down: only light work, so wait for the lift
+          if (fingers) { held++; await (o.pause ? pause() : new Promise((r) => setTimeout(r, 16))); yields++; since = now(); continue; }   // a finger is down: only light work, so wait for the lift, a frame at a time (a yield's continuation runs before the page's own tasks: spun on, it froze the page)
           break;   // only background is left, and the front is asked: it pumps again when clear
         }
         const w = ok[0];
