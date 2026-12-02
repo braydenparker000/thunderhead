@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+import { launchOptions, openEditor, addDrawn, openPhoto, shellReady, SESSION } from './helpers/editor.mjs';
 import { until as waitUntil, outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
@@ -72,6 +72,39 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await label.click(); await label.click();
   await rest(page);
   assert.equal(await value(page, 'Exposure'), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('an edit made with a slider is kept: back to the Library, opened again, and after a reload', opts, async () => {
+  const { context, page, errors } = await tools();
+  const { row, box } = await exposureRow(page);
+  const y = box.y + box.height - 8, x0 = box.x + box.width * 0.5, track = await row.locator('.t2-sl-track').boundingBox();
+  await page.mouse.move(x0, y); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (track.width / 10) * (i / 10), y);
+  await page.mouse.up();
+  await rest(page);
+  const v = await value(page, 'Exposure');
+  assert.ok(v > 0.5, `moved (${v})`);
+  const id = await page.evaluate(async (S) => (await import(S)).current().id, SESSION);
+  const reopen = async () => {
+    await page.waitForSelector(`.lib-tile[data-id="${id}"]`);
+    await page.click(`.lib-tile[data-id="${id}"]`);
+    await page.waitForSelector('.t2-ed .t2-sl[data-path="light.exposure"]');
+    await rest(page);
+    await waitUntil(() => page.evaluate(async ([S, id]) => { const p = await import(S); return p.current()?.id === id && p.ready; }, [SESSION, id]), { message: 'the photo open again' });
+  };
+  // back to the Library with the bar's back key, and the photo opened again from its tile
+  await page.click('.t2-bar-back');
+  await reopen();
+  assert.equal(await value(page, 'Exposure'), v, 'kept on going back and opening it again');
+  // the page loaded anew (the session's write on leaving): the Library, the tile, the same value
+  await page.evaluate(async (S) => (await import(S)).saveNow(), SESSION);
+  await page.goto(page.url().replace(/[?].*$/, '?readback'), { waitUntil: 'load' });
+  await shellReady(page);
+  await reopen();
+  assert.equal(await value(page, 'Exposure'), v, 'kept after a reload');
+  assert.equal(await page.locator('.t2-sl[data-path="light.exposure"] .t2-sl-value').textContent(), `+${v.toFixed(2)}`);
   assert.deepEqual(errors, []);
   await context.close();
 });

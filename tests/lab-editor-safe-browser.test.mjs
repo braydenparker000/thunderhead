@@ -61,7 +61,7 @@ test('a deleted photo comes back with its edit for seven days, then goes; picked
     out.afterAgain = { shown: store.photos().length, deleted: store.deleted().length, files: (await files()).length };
     // emptied: gone for good, file, record and edit
     await store.remove([a]); await store.empty();
-    out.afterEmpty = { shown: store.photos().length, deleted: store.deleted().length, files: await files(), edit: (await store.loadEdit(a)) ?? null, doc: await doc() };
+    out.afterEmpty = { shown: store.photos().length, deleted: store.deleted().length, files: await files(), edit: (await store.loadEdit(a)) ?? null, doc: await D.tx(['docs'], 'readonly', (t) => { const q = t.objectStore('docs').get(a); return () => q.result ?? null; }) };
     // one deleted eight days ago goes at the next start; one deleted today stays
     const b = store.photos()[0].id;
     await store.remove([b]);
