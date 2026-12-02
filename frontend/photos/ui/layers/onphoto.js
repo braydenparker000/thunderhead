@@ -19,7 +19,7 @@ export function mount() {
   o = overlay('layers', { draw, down, move, up, hover, label: 'Photo: one finger works the chosen layer’s mask, two zoom' });
   off = store.listen(() => o?.redraw());
 }
-export function unmount() { off(); o?.remove(); o = null; deps.engine.showMask(-1); }
+export function unmount() { off(); o?.remove(); o = null; deps.engine.showMask(-1); void import('./pick.js').then((p) => p.stop()); }   // (an object being picked, too)
 
 const unit = (/** @type {number[]} */ v) => { const n = Math.hypot(v[0], v[1]) || 1; return [v[0] / n, v[1] / n]; };
 /** @param {O} o */
