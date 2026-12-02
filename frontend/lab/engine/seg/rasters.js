@@ -10,7 +10,10 @@
 const held = /** @type {Map<string, { blob: string, model: string, w: number, h: number, data: Uint8Array }>} */ (new Map());
 const loading = /** @type {Map<string, Promise<unknown>>} */ (new Map());
 const missing = /** @type {Set<string>} */ (new Set());
-let heard = /** @type {(() => void)[]} */ ([]);
+let heard = /** @type {(() => void)[]} */ ([]), lost = /** @type {((r: any, photo: string) => void)[]} */ ([]);
+/** Called with an item's raster ({ blob, model, w, h, source? }) whose pixels are not on this phone (a document restored
+ * or synced without its masks folder): layer.js `remake` makes them again from what the item recorded. @param {(r: any, photo: string) => void} fn */
+export const onMissing = (fn) => { lost.push(fn); return () => { lost = lost.filter((f) => f !== fn); }; };
 /** Called once a raster that `attach` lacked has loaded. @param {() => void} fn */
 export const onLoaded = (fn) => { heard.push(fn); return () => { heard = heard.filter((f) => f !== fn); }; };
 
@@ -37,9 +40,10 @@ export async function unpng(b) {
   for (let i = 0; i < out.length; i++) out[i] = d[i * 4];
   return { width: c.width, height: c.height, data: out };
 }
-/** Keeps a mask beside photo `photo`; its blob's name (the document's `raster.blob`). @param {string} photo @param {Raster} r */
-export async function save(photo, r) {
-  const id = await blobId(r), dir = await dirOf(photo, true), w = await (await dir.getFileHandle(`${id}.png`, { create: true })).createWritable();
+/** Keeps a mask beside photo `photo`; its blob's name (the document's `raster.blob`), or `name` (a mask made again
+ * under the name its item records). @param {string} photo @param {Raster} r @param {string} [name] */
+export async function save(photo, r, name) {
+  const id = name || (await blobId(r)), dir = await dirOf(photo, true), w = await (await dir.getFileHandle(`${id}.png`, { create: true })).createWritable();
   await w.write(await png(r)); await w.close();
   return id;
 }
@@ -55,9 +59,9 @@ async function find(blob) {
 }
 /** Removes a photo's kept masks (the photo deleted for good). @param {string} photo */
 export async function drop(photo) { try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle('masks')).removeEntry(photo, { recursive: true }); } catch { /* none */ } }
-/** Holds a mask just made, so the engine has it before it is read back (and it is never read for nothing).
- * @param {{ blob: string, model: string, w: number, h: number }} r @param {Uint8Array} data */
-export function hold(r, data) { const x = { ...r, data }; held.set(r.blob, x); return x; }
+/** Holds a mask just made, so the engine has it before it is read back (and it is never read for nothing); a mask
+ * made again for a blob that was missing is drawn from then on. @param {{ blob: string, model: string, w: number, h: number }} r @param {Uint8Array} data */
+export function hold(r, data) { const x = { ...r, data }; held.set(r.blob, x); if (missing.delete(r.blob)) for (const f of [...heard]) f(); return x; }
 
 /** The document's layers with each AI item's pixels laid on (`raster.data`), for the engine (graph/params.js `frameArgs`).
  * An item whose pixels are not here yet goes as it is (drawn as no mask) while they load. @param {any[]} layers @param {string} [photo] */
@@ -73,7 +77,8 @@ export function attach(layers, photo = '') {
       if (got) return { ...m, raster: got };
       if (!loading.has(b) && !missing.has(b)) loading.set(b, (async () => {
         const r = await load(photo || (await find(b)), b);
-        if (r) { held.set(b, { ...m.raster, w: r.width, h: r.height, data: r.data }); for (const f of [...heard]) f(); } else missing.add(b);
+        if (r) { held.set(b, { ...m.raster, w: r.width, h: r.height, data: r.data }); for (const f of [...heard]) f(); }
+        else { missing.add(b); for (const f of [...lost]) f(m.raster, photo); }
       })().catch(() => missing.add(b)).finally(() => loading.delete(b)));
       return m;
     }) } };

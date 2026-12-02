@@ -32,8 +32,8 @@ export async function setTier(t) {
   if (t === 'standard') { stop(); for (const n of TIERS.high) if (!TIERS.standard.includes(n)) await files.drop(n); }
 }
 /** Whether this phone can hold a network while the editor holds its own pictures: the larger ones (≈ 380 MB on the GPU
- * at once) want a phone of 6 GB or more (Chrome's `deviceMemory`, which says 8 at most and nothing in some browsers:
- * then the WebGPU adapter's largest buffer is asked as well). @param {Net} n */
+ * at once) want a phone of 6 GB or more (Chrome's `deviceMemory`, which says 8 at most; a browser that does not say is
+ * given the benefit of the doubt, and a run that fails for memory falls back in layer.js). @param {Net} n */
 export function fits(n) {
   if (n.gpuBytes < 100e6) return true;
   const mem = /** @type {any} */ (navigator).deviceMemory;
