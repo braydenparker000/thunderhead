@@ -67,8 +67,9 @@ export function sheet(o) {
     h('div.lib-sheet-body', null, o.body), o.foot ? h('div.lib-sheet-foot', null, o.foot) : null);
   const wrap = h('div.lib-sheet-wrap', null, h('div.lib-scrim', { onclick: close }), panel);
   host.append(wrap); open.push(me);
-  deps.overlay('sheet', `library-${o.title}`).then((c) => { if (typeof c === 'function') { if (closed) c(); else closeRoute = c; } }, () => {});
-  requestAnimationFrame(() => (/** @type {HTMLElement | null} */ (panel.querySelector('[autofocus], .lib-sheet-body button, .lib-sheet-body input')) || panel.querySelector('button'))?.focus({ preventScroll: true }));
+  deps.overlay('sheet', `library-${o.title}`, () => { closeRoute = null; close(); }).then((c) => { if (typeof c === 'function') { if (closed) c(); else closeRoute = c; } }, () => {});
+  const first = () => (/** @type {HTMLElement | null} */ (panel.querySelector('[autofocus]') || panel.querySelector('.lib-sheet-body button, .lib-sheet-body input') || panel.querySelector('button')))?.focus({ preventScroll: true });
+  first(); requestAnimationFrame(first);   // (at once, and again once drawn: a tap's own focus lands between)
   return { el: panel, body: /** @type {HTMLElement} */ (panel.querySelector('.lib-sheet-body')), close };
 }
 

@@ -51,7 +51,7 @@ export function slider(o) {
   const c = o.control, label = o.label || c.label, scale = o.scale || (c.unit === 'K' ? 'log' : 'linear'), m = mapping(c, scale);
   const fmt = c.format || ((/** @type {number} */ v) => v.toFixed(places(c.step)));
   const bipolar = c.min < 0 && c.max > 0;
-  let value = Number(o.value), start = o.start ?? c.def, shown = NaN;
+  let value = Number(o.value), start = o.start ?? c.def, shown = NaN, editing = false;
 
   const dot = h('span', { class: 't2-sl-dot', 'aria-hidden': 'true' });
   const name = h('button', { type: 'button', class: 't2-sl-label', tabindex: '-1', 'aria-label': `${label}: two taps to reset, hold to compare` }, label);
@@ -110,7 +110,7 @@ export function slider(o) {
   /** @type {null | { id: number, x: number, y: number, cy: number, t: number, w: number, left: number, p: number, mode: 'wait' | 'drag' | 'fine' | 'compare' | 'repeat',
    *   on: Element, lx: number, factor: number, g: string, timer: number, moved: boolean, pending: number | null }} */
   let d = null;
-  let raf = 0, lastTap = { on: /** @type {Element | null} */ (null), t: -1e9 }, editing = false, rep = 0;
+  let raf = 0, lastTap = { on: /** @type {Element | null} */ (null), t: -1e9 }, rep = 0;
   const showFine = (/** @type {number} */ f) => { fine.hidden = f >= 1; fine.textContent = f < 1 ? `Fine ×${f}` : ''; el.classList.toggle('fine', f < 1); };
   function frame() {
     raf = 0;

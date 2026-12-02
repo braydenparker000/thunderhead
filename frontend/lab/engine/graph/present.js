@@ -50,8 +50,8 @@ export function createViewport(photo, canvas, opts = {}) {
   };
 
   /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
-  async function layer(tier, g) {
-    const w = /** @type {NonNullable<typeof want>} */ (want), { region, level } = visible(w.edit, w.view);
+  async function layer(tier, g, up = 0) {
+    const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
     const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
@@ -59,9 +59,9 @@ export function createViewport(photo, canvas, opts = {}) {
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     try {
-      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', onProgress: (d, n) => { if (g === gen) { progress = d / n; say(); } } },
-        async (cell, srcs) => { await eng.sched.submit(ticket, (enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null)); },
-        (p, r) => {
+      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+        async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => { await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null)); },
+        (/** @type {any} */ p, /** @type {Rect} */ r) => {
           if (p.words !== 1) throw new Error(`present: ${p.id} gives ${p.words} words a pixel; a view shows rgba8`);
           plan = p; at = r;
           const stride = Math.ceil(r.w / 64) * 64;   // rows of 256 bytes: a canvas copy's rule
@@ -82,6 +82,7 @@ export function createViewport(photo, canvas, opts = {}) {
       const name = /** @type {Error} */ (e).name;
       if (name === 'AbortError' || g !== gen) return false;
       if (name === 'DeviceLost') return false;   // the photo says lost; the view starts again
+      if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
       if (name !== 'NoRoom' && name !== 'Degrade') console.error(e);
       return false;
@@ -93,14 +94,14 @@ export function createViewport(photo, canvas, opts = {}) {
     if (sink) return sink.draw(l);
     if (l.words) {   // the CPU backend: a 2D canvas
       const c2 = canvas.getContext('2d'); canvas.width = l.rect.w; canvas.height = l.rect.h;
-      c2.putImageData(new ImageData(new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength), l.rect.w, l.rect.h), 0, 0);
+      c2.putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
       return;
     }
     const ctx = canvas.getContext('webgpu'), device = eng.backend.device;
     if (canvas.width !== l.rect.w || canvas.height !== l.rect.h) { canvas.width = l.rect.w; canvas.height = l.rect.h; }
     ctx.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     await eng.sched.submit(ticket, (/** @type {GPUCommandEncoder} */ enc) => {
-      enc.copyBufferToTexture({ buffer: l.back.store.buffer, offset: l.back.offset, bytesPerRow: l.back.stride * 4, rowsPerImage: l.rect.h }, { texture: ctx.getCurrentTexture() }, [l.rect.w, l.rect.h]);
+      enc.copyBufferToTexture({ buffer: /** @type {GPUBuffer} */ (l.back.store.buffer), offset: l.back.offset, bytesPerRow: l.back.stride * 4, rowsPerImage: l.rect.h }, { texture: ctx.getCurrentTexture() }, [l.rect.w, l.rect.h]);
     });
   }
 
@@ -148,7 +149,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (!shown) throw new Error('nothing is shown yet');
       const { eng } = await photo.graph.current(), words = shown.words || await eng.backend.read(/** @type {any} */ (shown.back));
       const bytes = new Uint8ClampedArray(words.buffer, words.byteOffset, words.byteLength);
-      return typeof ImageData === 'function' ? new ImageData(bytes, shown.rect.w, shown.rect.h) : { data: bytes, width: shown.rect.w, height: shown.rect.h };
+      return typeof ImageData === 'function' ? new ImageData(/** @type {any} */ (bytes), shown.rect.w, shown.rect.h) : { data: bytes, width: shown.rect.w, height: shown.rect.h };
     },
     /** The layer on screen now (tests, overlays). */ get layer() { return shown; },
     dispose() { disposed = true; gen++; photo.cancel(owner, gen); unLost(); shown?.pins?.release(); shown = null; },

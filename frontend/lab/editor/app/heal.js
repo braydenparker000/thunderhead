@@ -31,3 +31,10 @@ export function clear() { if (!cur || !list().length) return; cur.spots = []; do
 /** The whole list at once (the Retouch tab: a spot moved, deleted from the list), one step of the history; `key` keeps a
  * drag one step. @param {Spot[]} spots @param {string} key @param {string} name @param {string} [val] */
 export function put(spots, key, name, val = '') { if (!cur) return; cur.spots = spots.slice(0, MOST); done(key, name, val); }
+let held = /** @type {Spot[] | null} */ (null);
+/** The photo drawn with these spots for a moment, nothing saved (before/after while held); null puts its own back. @param {Spot[] | null} spots */
+export function preview(spots) {
+  if (!cur) return;
+  if (spots) { if (!held) held = cur.spots; cur.spots = spots; } else if (held) { cur.spots = held; held = null; } else return;
+  draw();
+}

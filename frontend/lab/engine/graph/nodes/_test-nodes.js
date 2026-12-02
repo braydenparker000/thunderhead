@@ -3,7 +3,7 @@
 // (t.raw, like R1), a node anchored on the CFA's global phase (t.cfa, like R4: made a union of missing tiles at once),
 // a neighbourhood of known radius (t.blur, like R5/R6: halo), a block-wise node on globally anchored 960-pixel cells
 // made 4 × 4 tiles at a time with a reservation and a fallback tier (t.block, like Starfish), coarser levels (t.proxy,
-// like L2–4), the geometry hand-over (t.warp), a pointwise develop whose table depends on the tier (t.develop), a
+// resident like L1–L4, each from the one below), the geometry hand-over (t.warp), a pointwise develop whose table depends on the tier (t.develop), a
 // picture neighbourhood (t.finish, like D2) and an encoder with a dither hashed on global coordinates (t.output, like
 // O1). `wrong` registers deliberate mistakes that seamCheck and the invariants must catch.
 import { registerNode } from '../node.js';
@@ -71,12 +71,14 @@ export function registerTestNodes(o = {}) {
           if (m === undefined) { let s = 0; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) s += read('t.blur', cx + 16 + 120 * i, cy + 16 + 120 * j); memo.set(`${cx},${cy}`, (m = Math.floor(s / 64) & 255)); }
           return read('t.blur', x, y) + m;
         } }) });
-  registerNode({ id: 't.proxy', domain: 'sensor', cache: null, cost: 'A', words: 1, precision: 'u32', inputs: () => [{ id: 't.blur', level: 0 }],
-    need: (rect, ctx) => { const s = SCALE[ctx.level]; return { 't.blur': { x: rect.x * s, y: rect.y * s, w: rect.w * s, h: rect.h * s } }; },
+  // coarser levels resident, each from the one below (§1.2 L1, L2–4): L1 from L0 by 3, then by 2
+  const below = (/** @type {number} */ k) => (k === 1 ? { id: 't.blur', level: 0 } : { id: 't.proxy', level: k - 1 }), by = (/** @type {number} */ k) => SCALE[k] / SCALE[k - 1];
+  registerNode({ id: 't.proxy', domain: 'sensor', cache: 'resident', cost: 'B', words: 1, precision: 'u32', inputs: (ctx) => [below(ctx.level)],
+    need: (rect, ctx) => { const f = by(ctx.level); return { [below(ctx.level).id]: { x: rect.x * f, y: rect.y * f, w: rect.w * f, h: rect.h * f } }; },
     keyFields: () => ({}),
-    ...impl('proxy', (job) => ({ inputs: ['t.blur'], params: () => [SCALE[job.level], 0, 0, 0],
+    ...impl('proxy', (job) => { const src = below(job.level).id; return { inputs: [src], params: () => [by(job.level), 0, 0, 0],
       wgsl: `fn px(q: vec2i) -> vec4u { let s = u.p.x; var t = 0u; for (var y = 0; y < s; y++) { for (var x = 0; x < s; x++) { t += rd0(q * s + vec2i(x, y)); } } return vec4u(t / u32(s * s), 0u, 0u, 0u); }`,
-      js: ({ x, y, read, p }) => { const s = p[0]; let t = 0; for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) t += read('t.blur', x * s + a, y * s + b); return Math.floor(t / (s * s)); } })) });
+      js: ({ x, y, read, p }) => { const s = p[0]; let t = 0; for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) t += read(src, x * s + a, y * s + b); return Math.floor(t / (s * s)); } }; }) });
   registerNode({ id: 't.warp', domain: 'picture', cache: null, cost: 'B', words: 1, precision: 'u32',
     inputs: (ctx) => [ctx.level === 0 ? 't.block' : 't.proxy'], keyFields: () => ({ geometry: 'identity' }),
     ...impl('warp', (job) => { const src = job.level === 0 ? 't.block' : 't.proxy'; return { inputs: [src], wgsl: `fn px(q: vec2i) -> vec4u { return vec4u(rd0(q), 0u, 0u, 0u); }`, js: ({ x, y, read }) => read(src, x, y) }; }) });

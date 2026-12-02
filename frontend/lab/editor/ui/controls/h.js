@@ -30,6 +30,8 @@ export const env = {
   tick: () => {},
   sensitivity: () => 1,
   absolute: () => false,
+  /** The dial runs on after the finger: frames stay drafts meanwhile (session.js setDraft). @type {(on: boolean) => void} */
+  draft: () => {},
   reduced: () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
 };
 

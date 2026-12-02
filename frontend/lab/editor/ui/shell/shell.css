@@ -56,7 +56,7 @@
 /* compare and survey, not built yet (WP10): a band over the photo says so */
 .ed-mode{position:absolute;left:var(--ed-s-3);right:var(--ed-s-3);top:calc(var(--ed-bar-h) + var(--ed-s-3));z-index:3}
 .ed-mode[hidden]{display:none}
-.ed-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--ed-s-3);padding:var(--ed-s-3) var(--ed-s-3) var(--ed-s-3) var(--ed-s-4);border-radius:var(--ed-r-row);background:var(--ed-glass-drafting);box-shadow:var(--ed-e2),inset 0 0 0 1px var(--ed-line-strong)}
+.ed-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--ed-s-3);padding:var(--ed-s-3) var(--ed-s-3) var(--ed-s-3) var(--ed-s-4);border-radius:var(--ed-r-row);background:var(--ed-surface-2);box-shadow:var(--ed-e2),inset 0 0 0 1px var(--ed-line-strong)}
 .ed-mode-title{font-size:var(--ed-fs-body);font-weight:600}
 .ed-mode-line{font-size:var(--ed-fs-label);color:var(--ed-ink-3);margin-top:2px}
 
@@ -64,7 +64,7 @@
 @media (min-width:840px),(orientation:landscape) and (min-height:360px){
   .has-tabs>.ed-bar{right:calc(var(--ed-panel-w) + env(safe-area-inset-right))}
   .has-tabs>.ed-legacy{right:calc(var(--ed-panel-w) + env(safe-area-inset-right));bottom:env(safe-area-inset-bottom)}
-  .has-tabs>.ed-tabs{left:auto;top:0;bottom:0;width:var(--ed-panel-w);height:auto;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:var(--ed-tabs-h);align-content:start;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-shadow:inset 1px 0 0 var(--ed-line)}
+  .has-tabs>.ed-tabs{left:auto;top:0;bottom:0;width:var(--ed-panel-w);height:auto;grid-template-columns:repeat(5,minmax(0,1fr));grid-auto-rows:var(--ed-tabs-h);align-content:start;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:var(--ed-plate);box-shadow:inset 1px 0 0 var(--ed-line)}
   .has-tabs>.ed-tabs::after{content:'The tool panels dock here with the new tools.';grid-column:1/-1;padding:var(--ed-s-6) var(--ed-s-5);color:var(--ed-ink-4);font-size:var(--ed-fs-small);line-height:var(--ed-lh-body)}
 }
 

@@ -14,7 +14,7 @@ export const view = {
   /** brush: size in screen pixels, hardness, flow 0..100, erasing */ brush: deps.setting('brush', { size: 60, hardness: 50, flow: 60, erase: false }),
   /** retouch: tool, size in screen pixels, feather and opacity 0..100, rings shown, dust visualised */
   retouch: deps.setting('retouch', { tool: 'Heal', size: 40, feather: 50, opacity: 100, rings: true, dust: false }),
-  /** crop: the frame's overlay */ cropGrid: deps.setting('cropGrid', 'thirds'),
+  /** crop: the frame's overlay, and whether its shape is held */ cropGrid: deps.setting('cropGrid', 'thirds'), cropLocked: deps.setting('cropLocked', true),
 };
 /** Sets part of the view and keeps it. @param {Partial<typeof view>} p */
 export function setView(p) {

@@ -25,9 +25,14 @@ export const ALIGN = 256;
 
 /** A scope of pins (one job's working set): every entry pinned through it is let go together. */
 export class Pins {
-  constructor() { /** @type {Set<{ unpin(e: Entry): void, e: Entry }>} */ this.held = new Set(); /** @type {(() => void)[]} */ this.after = []; }
-  /** @param {{ unpin(e: Entry): void }} pool @param {Entry} e */
-  add(pool, e) { e.pins++; this.held.add({ unpin: (x) => pool.unpin(x), e }); }
+  constructor() {
+    /** @type {Set<{ unpin(e: any): void, e: { pins: number } }>} */
+    this.held = new Set();
+    /** @type {(() => void)[]} */
+    this.after = [];
+  }
+  /** @param {{ unpin(e: any): void }} pool @param {{ pins: number }} e */
+  add(pool, e) { e.pins++; this.held.add({ unpin: (/** @type {any} */ x) => pool.unpin(x), e }); }
   /** Something else let go with the pins (a scratch surface back to its arena). @param {() => void} f */
   on(f) { this.after.push(f); }
   get size() { return this.held.size; }
@@ -40,7 +45,7 @@ export class Pins {
 export function arena(backend, budget) {
   const free = /** @type {Map<number, Store[]>} */ (new Map());
   let idle = 0, gen = 0, out = 0;
-  const classOf = (/** @type {number} */ bytes) => (bytes <= 4 * MB ? Math.max(64 * 1024, 2 ** Math.ceil(Math.log2(bytes))) : Math.ceil(bytes / MB) * MB);
+  const classOf = (/** @type {number} */ bytes) => (bytes <= MB ? Math.max(64 * 1024, 2 ** Math.ceil(Math.log2(bytes))) : Math.ceil(bytes / (256 * 1024)) * 256 * 1024);   // (powers of two to 1 MB, then 256 KB steps: little waste where the part is small)
   const trim = (/** @type {number} */ want) => {
     let freed = 0;
     for (const [size, list] of free) while (list.length && freed < want) { /** @type {Store} */ (list.pop()).destroy(); budget.give('scratch', size); idle -= size; freed += size; }
@@ -54,12 +59,13 @@ export function arena(backend, budget) {
       let s = list?.pop();
       if (s) idle -= size;
       else {
-        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${Math.round(size / MB)} MB do not fit`); }
+        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) { if (globalThis.DBG && size < MB) { console.log('OUTSTANDING', out); for (const v of globalThis.OUT.values()) console.log('  ', v.join(' ')); } throw new NoRoom(`scratch: ${Math.round(size / MB)} MB do not fit`); } }
         s = backend.alloc(size);
       }
       const store = s, g = gen;
       out += size;
-      pins.on(() => { if (g !== gen) return; out -= size; let l = free.get(size); if (!l) free.set(size, (l = [])); l.push(store); idle += size; });
+      const tag = globalThis.DBG ? new Error().stack.split('\n').slice(2, 6).map((x) => x.trim().replace(/\(file.*graph\//, '(')).join(' < ') : ''; if (tag) (globalThis.OUT ||= new Map()).set(store, [size, tag]);
+      pins.on(() => { if (tag) globalThis.OUT.delete(store); if (g !== gen) { store.destroy(); return; } out -= size; let l = free.get(size); if (!l) free.set(size, (l = [])); l.push(store); idle += size; });
       return store;
     },
     /** Everything idle goes (and what is in use is forgotten when let go). @param {boolean} [lost] */

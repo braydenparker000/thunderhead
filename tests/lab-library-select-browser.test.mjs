@@ -1,0 +1,157 @@
+// The new Library's select mode, batch keys and cull view (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6,
+// §4.8, WP9) at `?library=2` on invented photos: a hold then a drag paints a run, a section's Select takes it whole, a
+// shift-click takes a range; rate, flag and label with Undo; albums and smart collections; stack and unstack; compare
+// (`library:survey`); delete, asked plainly, and undone; and the cull view's keys with auto-advance.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { PHONES, holdAndDrag, launchOptions, openLibrary, seed, tileAt } from './lab-library-helpers.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 240_000 };
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+const rec = (page, id) => page.evaluate(async (id) => { const s = await import('/lab/editor/app/store.js'); return JSON.parse(JSON.stringify(s.photos().find((p) => p.id === id) || null)); }, id);
+const sel = (page) => page.evaluate(async () => (await import('/lab/editor/ui/library/index.js')).selection());
+/** Polls the page until `fn()` is true (an async check, which waitForFunction would take as true at once). */
+const until = async (page, fn, ms = 20_000) => { const end = Date.now() + ms; while (!(await page.evaluate(fn))) { if (Date.now() > end) throw new Error(`not so after ${ms} ms: ${fn}`); await page.waitForTimeout(100); } };
+const key = (page, name) => page.getByRole('button', { name, exact: true });
+
+test('select: paint a run, a section, a range; rate, flag, label with Undo; albums, smart collections, stacks', opts, async () => {
+  const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.a15 });
+  await seed(page, 120);
+  // a hold on p1, dragged to p6: p1 … p6 in the grid's order
+  await holdAndDrag(page, await tileAt(page, 'p1'), await tileAt(page, 'p6'));
+  assert.deepEqual(await sel(page), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+  assert.match(await page.textContent('.lib-batch-n'), /^6 photos selected$/);
+  // a tap takes one out; shift-click takes the range from the last
+  await page.click('.lib-tile[data-id="p3"]');
+  assert.deepEqual(await sel(page), ['p1', 'p2', 'p4', 'p5', 'p6']);
+  await page.click('.lib-tile[data-id="p9"]', { modifiers: ['Shift'] });
+  assert.deepEqual(await sel(page), ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9'], 'p3 … p9 from p3, the last tapped');
+  // rate them all 3, then Undo puts each back as it was
+  await key(page, 'Rate').click();
+  await page.getByRole('button', { name: '3 stars' }).click();
+  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p5').rating === 3);
+  assert.match(await page.getAttribute('.lib-tile[data-id="p8"]', 'aria-label'), /3 stars/);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p5').rating === 5);
+  assert.equal((await rec(page, 'p8')).rating, 2);
+  // flag, label
+  await key(page, 'Flag').click(); await page.getByRole('button', { name: 'Reject' }).click();
+  await key(page, 'Label').click(); await page.getByRole('button', { name: 'green' }).click();
+  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p9').label === 'green');
+  assert.equal((await rec(page, 'p2')).flag, 'reject');
+  // an album made from the selection
+  await key(page, 'Add to').click();
+  await page.getByRole('textbox', { name: 'New collection’s name' }).fill('Harbour walk');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await until(page, async () => (await import('/lab/editor/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
+  // the section's Select: all of the day; again: none of it
+  await key(page, 'None').click();
+  await page.getByRole('button', { name: /^Select all of tue, oct 20/ }).first().click();
+  assert.equal((await sel(page)).length, 40);
+  await page.getByRole('button', { name: /^Select all of tue, oct 20/ }).first().click();
+  assert.equal((await sel(page)).length, 0);
+  // stack p10 … p12 (one tile, a count of 3), then unstack
+  for (const id of ['p10', 'p11', 'p12']) await page.click(`.lib-tile[data-id="${id}"]`);
+  await key(page, 'More').click(); await page.getByRole('button', { name: /^Stack One tile/ }).click();
+  await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p11"]') && document.querySelector('.lib-tile[data-id="p10"] .lib-b-count')?.textContent === '3');
+  await key(page, 'None').click(); await page.click('.lib-tile[data-id="p10"]');   // the stack's top alone
+  await until(page, async () => (await import('/lab/editor/ui/library/index.js')).selection().length === 1);
+  await key(page, 'More').click(); await page.getByRole('button', { name: /^Unstack/ }).click();
+  await page.waitForSelector('.lib-tile[data-id="p11"]');
+  await key(page, 'Done selecting').click();
+  // the album as the view; a filter saved as a smart collection
+  await page.locator('.lib-chips .lib-chip').filter({ hasText: 'All photos' }).click();
+  await page.getByRole('button', { name: /^Harbour walk/ }).click();
+  assert.match(await page.textContent('.lib-sub'), /^9 of 120 photos$/);
+  assert.equal(await page.textContent('.lib-title'), 'Harbour walk');
+  await page.locator('.lib-chips .lib-chip').filter({ hasText: 'Harbour walk' }).click();
+  await page.getByRole('button', { name: /^All photos/ }).click();
+  await page.getByRole('button', { name: /^PICKS/ }).click();
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: /^Save as smart collection/ }).click();
+  await page.getByRole('textbox', { name: 'Smart collection’s name' }).fill('Keepers');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('.lib-title')?.textContent === 'Keepers');
+  assert.match(await page.textContent('.lib-sub'), /^\d+ of 120 photos$/);
+  const keepers = await page.evaluate(async () => (await import('/lab/editor/ui/library/collections.js')).list().find((c) => c.name === 'Keepers'));
+  assert.deepEqual([keepers.kind, keepers.rule], ['smart', { flag: ['pick'] }]);
+  // a new pick joins it by itself
+  await page.evaluate(async () => (await import('/lab/editor/app/store.js')).update('p0', { flag: 'pick' }));
+  await page.waitForSelector('.lib-tile[data-id="p0"]');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('compare and delete: library:survey with the chosen photos; delete asks plainly and Undo brings them back', opts, async () => {
+  const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.small });
+  await seed(page, 60);
+  await page.evaluate(async () => { const bus = await import('/lab/editor/app/bus.js'); bus.on('library:survey', (d) => { /** @type {any} */ (window).SURVEY = d.ids; }); });
+  await key(page, 'Select').click();
+  for (const id of ['p0', 'p1', 'p2']) await page.click(`.lib-tile[data-id="${id}"]`);
+  await key(page, 'More').click(); await page.getByRole('button', { name: /^Compare/ }).click();
+  await page.waitForSelector('.lib-survey .lib-pane');
+  assert.deepEqual(await page.evaluate(() => /** @type {any} */ (window).SURVEY), ['p0', 'p1', 'p2']);
+  assert.equal(await page.locator('.lib-pane').count(), 3, 'on today’s editor, the Library’s own survey');
+  await page.keyboard.press('4');   // the first pane chosen: rated 4
+  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p0').rating === 4);
+  await page.keyboard.press('Escape');
+  // delete
+  await key(page, 'More').click(); await page.getByRole('button', { name: /^Delete/ }).click();
+  const said = await page.textContent('.lib-sheet.confirm');
+  assert.match(said, /Delete 3 photos\?/);
+  assert.match(said, /Their originals are only on this phone/);
+  assert.match(said, /bring them back for 7 days/);
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Keep');   // the safe answer is focused
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p1"]'));
+  assert.match(await page.textContent('.lib-snack'), /Deleted 3 photos/);
+  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).deleted().length), 3);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.waitForSelector('.lib-tile[data-id="p1"]');
+  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).deleted().length), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('cull: keys rate, flag and label, auto-advance steps on, arrows go back, Escape returns to the grid', opts, async () => {
+  const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.a15 });
+  await seed(page, 30);
+  await key(page, 'CULL').click();
+  await page.waitForSelector('.lib-cull');
+  assert.equal(await page.textContent('.lib-cull-pos'), '1 / 30');
+  await page.keyboard.press('3');
+  await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '2 / 30');
+  assert.equal((await rec(page, 'p0')).rating, 3);
+  await page.keyboard.press('p'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '3 / 30');
+  await page.keyboard.press('x'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '4 / 30');
+  await page.keyboard.press('7'); await page.waitForFunction(() => document.querySelector('.lib-cull-pos')?.textContent === '5 / 30');
+  assert.deepEqual([(await rec(page, 'p1')).flag, (await rec(page, 'p2')).flag, (await rec(page, 'p3')).label], ['pick', 'reject', 'yellow']);
+  // auto-advance off: a mark stays on the photo
+  await page.getByRole('button', { name: /AUTO-ADVANCE/ }).click();
+  await page.keyboard.press('u');
+  await page.waitForTimeout(300);
+  assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.textContent('.lib-cull-pos'), '3 / 30');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.textContent('.lib-cull-pos'), '4 / 30');
+  // a swipe left steps on
+  const st = await page.locator('.lib-cull-stage').boundingBox();
+  await page.mouse.move(st.x + st.width * 0.8, st.y + st.height / 2); await page.mouse.down(); await page.mouse.move(st.x + st.width * 0.2, st.y + st.height / 2, { steps: 5 }); await page.mouse.up();
+  assert.equal(await page.textContent('.lib-cull-pos'), '5 / 30');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.lib-cull'));
+  assert.match(await page.getAttribute('.lib-tile[data-id="p0"]', 'aria-label'), /3 stars/, 'the grid shows the marks');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

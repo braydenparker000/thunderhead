@@ -39,7 +39,7 @@ test('every board registers its own template, and every board a template imports
 
 test('editor.css is the packages\' @import list in the fixed order, each file there', () => {
   const css = read('editor.css').replace(/\/\*[\s\S]*?\*\//g, '').trim().split('\n');
-  const order = ['ui/tokens.css', 'ui/shell/shell.css', 'ui/editor/editor.css', 'ui/tools/tools.css', 'ui/layers/layers.css', 'ui/library/library.css', 'ui/viewer/viewer.css', 'ui/export/export.css', 'ui/settings/settings.css', 'legacy.css'];
+  const order = ['ui/tokens.css', 'legacy.css', 'ui/shell/shell.css', 'ui/editor/editor.css', 'ui/tools/tools.css', 'ui/layers/layers.css', 'ui/library/library.css', 'ui/viewer/viewer.css', 'ui/export/export.css', 'ui/settings/settings.css'];   // (§9 amendment: legacy.css second, so a package's rule beats a legacy one)
   assert.deepEqual(css, order.map((f) => `@import url(/lab/editor/${f});`));
   for (const f of order) assert.ok(existsSync(join(ED, f)), f);
   assert.match(read('ui/tokens.css'), /--ed-font:Inter,system-ui,sans-serif;/, 'the type is one token');

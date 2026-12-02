@@ -32,7 +32,8 @@ export class Grid {
     /** @type {HTMLElement} */ this.scrub = h('div.lib-scrub', { role: 'scrollbar', 'aria-label': 'Scrub through the photos', 'aria-orientation': 'vertical', 'aria-controls': 'lib-scroll', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, this.thumb);
     this.el = h('div.lib-grid', null, this.scroll, this.pin, this.scrub);
     host.append(this.el);
-    this.queued = 0;
+    this.queued = 0; this.away = false;
+    /** @type {{ id: string, offset: number } | null} */ this.kept = null;
     this.scroll.addEventListener('scroll', () => { this.later(); this.hooks.scrolled(); this.showScrub(); }, { passive: true });
     new ResizeObserver(() => this.measure()).observe(this.scroll);
     this.gestures();
@@ -45,7 +46,14 @@ export class Grid {
   setView(view) { this.view = view; this.at = new Map(view.rows.map((r, i) => [r.id, i])); this.layout(); this.draw(true); }
   /** @param {number} cols */
   setCols(cols) { if (cols === this.cols) return; const a = this.anchor(); this.cols = cols; this.layout(); if (a) this.scrollTo(a.id, a.offset); this.draw(true); }
-  measure() { const w = this.scroll.clientWidth, hh = this.scroll.clientHeight; if (w === this.w && hh === this.hgt) return; const a = this.anchor(); this.w = w; this.hgt = hh; this.layout(); if (a) this.scrollTo(a.id, a.offset); this.draw(true); }
+  /** The size changed (a turn of the phone, the screen shown again): laid out again, the same photo at the top. A screen
+   * hidden (kept alive by the shell) has no size and loses its scroll: the place kept before is used when it shows. */
+  measure() {
+    const w = this.scroll.clientWidth, hh = this.scroll.clientHeight;
+    if (!w || !hh) { this.away = true; return; }
+    if (w === this.w && hh === this.hgt && !this.away) return;
+    const a = this.away ? this.kept : this.anchor(); this.away = false; this.w = w; this.hgt = hh; this.layout(); if (a) this.scrollTo(a.id, a.offset); this.draw(true);
+  }
   layout() {
     const w = this.w || this.scroll.clientWidth || 360;
     this.size = (w - GAP * (this.cols - 1)) / this.cols;
@@ -87,6 +95,7 @@ export class Grid {
     for (const [id, el] of this.live) if (!want.has(id)) { this.live.delete(id); el.remove(); el.dataset.id = ''; if (this.pool.length < 64) this.pool.push(el); }
     for (const [k, el] of this.heads) if (!heads.has(k)) { this.heads.delete(k); el.remove(); this.headPool.push(el); }
     this.pinAt(top);
+    if (this.w && !this.away) this.kept = this.anchor();
   }
   /** @param {number} i @param {boolean} all */
   tileAt(i, all) {

@@ -14,9 +14,10 @@
 //
 // The lens's own distortion (lens.js) lies between upright and sensor and is the engine's alone: masks and spots are
 // laid on the upright picture, so it never enters here (engine/heal.js applies it when it places a spot).
-import { frame, isNone } from '/lab/engine/crop.js';
+import { crop as C } from './engine.js';
+const { frame, isNone } = C;
 
-/** @typedef {import('/lab/engine/crop.js').Crop} Crop */
+/** @typedef {import('./engine.js').Crop} Crop */
 /** @typedef {{ left: number, top: number, width: number, height: number }} Rect */
 
 export const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -58,8 +59,8 @@ export function space(crop, uw, uh, cell = 3) {
     /** box → mask units */ boxToMask: (/** @type {number} */ bx, /** @type {number} */ by) => { const p = through(boxToPic, bx, by); return /** @type {[number, number]} */ ([p[0] / uw, p[1] / uw]); },
     /** a length on the shown picture (a share of its width) at (u, v) as mask units, measured across */
     lengthToMask: (/** @type {number} */ u, /** @type {number} */ v, /** @type {number} */ du) => { const a = through(toM, u, v), b = through(toM, u + du, v); return Math.hypot(b[0] - a[0], b[1] - a[1]); },
-    /** a length in mask units at (x, y) as a share of the shown picture's width */
-    lengthToShown: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) => { const a = through(fromM, x, y), b = through(fromM, x + r, y); return Math.hypot(b[0] - a[0], b[1] - a[1]); },
+    /** a length in mask units at (x, y) as a share of the shown picture's width (measured on the picture: down counts in its height) */
+    lengthToShown: (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r) => { const a = through(fromM, x, y), b = through(fromM, x + r, y); return Math.hypot(b[0] - a[0], ((b[1] - a[1]) * L.oh) / L.ow); },
   };
 }
 

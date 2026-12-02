@@ -20,7 +20,7 @@ export function batchKeys(el) {
       h('div.lib-batch-top', null, h('span.lib-batch-n', { 'aria-live': 'polite' }),
         h('button.lib-text-btn', { onclick: () => { for (const r of ui.view.rows) S.sel.add(r.id); selected(); } }, 'All'),
         h('button.lib-text-btn', { onclick: () => { S.sel.clear(); selected(); } }, 'None'),
-        h('button.lib-text-btn.done', { onclick: () => selectMode(false) }, 'Done')),
+        h('button.lib-text-btn.done', { 'aria-label': 'Done selecting', onclick: () => selectMode(false) }, 'Done')),
       h('div.lib-batch-keys', null, key('star', 'RATE', rateSheet), key('flag', 'FLAG', flagSheet), key('tag', 'LABEL', labelSheet), key('album', 'ADD TO', addSheet),
         key('edit', 'EDIT', editSheet), key('export', 'EXPORT', exportSel), key('more', 'MORE', moreBatch)));
   }

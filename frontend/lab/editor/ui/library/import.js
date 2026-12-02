@@ -63,7 +63,8 @@ export async function scan(files) {
   for (const file of files.filter((f) => OURS.test(f.name))) {
     const key = `${file.name}|${file.size}`, same = here.get(key);
     let dupe = false, at = 0;
-    if (same) { at = await takenOf(file); dupe = same.some((p) => (p.stamp ?? p.taken) === file.lastModified || (at && p.taken === at)); }
+    // the same file's time, or the same capture time; with no capture time to say (no Exif), the name and size alone
+    if (same) { at = await takenOf(file); dupe = same.some((p) => (p.stamp ?? p.taken) === file.lastModified || (at ? p.taken === at : !p.shot?.camera)); }
     out.push({ file, key, at, dupe, on: !dupe });
   }
   return out;
@@ -109,7 +110,7 @@ export async function review(files) {
     let album = dest.value;
     if (album === '+') { if (!newName.value.trim()) { newName.focus(); return; } album = (await cols.create(newName.value)).id; }
     s.close();
-    copy(chosen, { again: !skip, album, style: useStyle ? styleId : '' });
+    copy(chosen, { again: !skip, album, style: useStyle ? styleId : '', left: found.filter((f) => f.dupe && !f.on).length });
   });
 }
 /** Each candidate's thumbnail as it comes into view (the camera's JPEG inside a RAF, a JPEG itself), decoded off the page's thread. @param {HTMLElement[]} tiles @param {HTMLElement} grid */
@@ -131,7 +132,7 @@ function thumbsFor(tiles, grid) {
   for (const t of tiles) io.observe(t);
 }
 
-/** The copy, with its progress and what came of it. @param {File[]} files @param {{ again: boolean, album: string, style: string }} o */
+/** The copy, with its progress and what came of it. @param {File[]} files @param {{ again: boolean, album: string, style: string, left?: number }} o */
 export function copy(files, o) {
   const batch = `i${Date.now().toString(36)}`;
   return work('Copying to this phone', async (step, signal) => {
@@ -139,7 +140,7 @@ export function copy(files, o) {
     if (o.album && r.ids.length) await cols.add(o.album, r.ids).catch(() => {});
     let styled = '';
     if (o.style && r.ids.length) { const sr = await deps.applyStyle(r.ids, o.style, () => {}).catch(() => null); styled = sr ? ` · style on ${sr.done}` : ''; }
-    return summary(r) + styled;
+    return summary({ ...r, had: r.had + (o.left || 0) }) + styled;   // (those left out on the screen as already here count with those found here in the copy)
   });
 }
 /** What came of an import, in plain words. @param {Awaited<ReturnType<typeof store.add>>} r */

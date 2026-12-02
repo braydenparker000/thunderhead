@@ -3,10 +3,11 @@
 // the ratio locked or free, moving it, the output size, a drawn horizon line as a straighten angle, and the guided
 // keystone (two lines that should be upright). Pure: the box is the upright picture turned by the quarter turns, in its
 // own pixels; the rect a share of it as engine/crop.js keeps it. Node tests check each against crop.js `frame`.
-import { frame, isNone, NONE } from '/lab/engine/crop.js';
+import { crop as C } from './engine.js';
 import { inverse, through } from './coords.js';
+const { frame, isNone, NONE } = C;
 
-/** @typedef {import('/lab/engine/crop.js').Crop} Crop @typedef {{ x: number, y: number, w: number, h: number }} R */
+/** @typedef {import('./engine.js').Crop} Crop @typedef {{ x: number, y: number, w: number, h: number }} R */
 
 /** The presets in the order the tab offers them (§4.2; 9:16 and 5:4 as their swaps are offered too). */
 export const PRESETS = ['Original', 'Free', '1:1', '4:5', '5:4', '3:2', '2:3', '16:9', '9:16'];

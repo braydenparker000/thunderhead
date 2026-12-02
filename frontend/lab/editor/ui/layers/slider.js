@@ -20,8 +20,8 @@ export function slider(o) {
   const val = h('button', { type: 'button', class: 'ly-sl-value', 'aria-label': `${d.label} value, tap to type` });
   const fill = h('span', { class: 'ly-sl-fill' }), thumb = h('span', { class: 'ly-sl-thumb' });
   const track = h('span', { class: `ly-sl-track${centred ? ' centred' : ''}`, 'aria-hidden': 'true' }, fill, thumb);
-  const row = /** @type {HTMLElement & { set: (v: number) => void }} */ (h('div', { class: 'ly-slider', role: 'slider', tabindex: '0', 'aria-label': d.label,
-    'aria-valuemin': d.min, 'aria-valuemax': d.max, dataset: { control: d.id } }, h('span', { class: 'ly-sl-head' }, label, val), track));
+  const row = /** @type {HTMLElement & { set: (v: number) => void }} */ (/** @type {unknown} */ (h('div', { class: 'ly-slider', role: 'slider', tabindex: '0', 'aria-label': d.label,
+    'aria-valuemin': d.min, 'aria-valuemax': d.max, dataset: { control: d.id } }, h('span', { class: 'ly-sl-head' }, label, val), track)));
   const snap = (/** @type {number} */ x, /** @type {number} */ step) => { const s = Math.max(1e-6, step); return Math.max(d.min, Math.min(d.max, Math.round((x - d.min) / s) * s + d.min)); };
   const clean = (/** @type {number} */ x) => +x.toFixed(4);
   const draw = () => {

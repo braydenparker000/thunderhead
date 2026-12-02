@@ -5,7 +5,8 @@
 // gradients from their numbers, a brush from its strokes laid as engine/brush.js lays them, a range from the tone the
 // engine reads at each grid point (`toneAt`). A preview, so at a fraction of the screen's resolution, smoothed up.
 import * as deps from './deps.js';
-import { lay } from '/lab/engine/brush.js';
+import { brush } from './engine.js';
+const { lay } = brush;
 
 /** @typedef {import('./model.js').MaskItem} MaskItem */
 const smooth = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

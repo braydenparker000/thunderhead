@@ -190,7 +190,7 @@ export async function mount(el, route = {}) {
   addEventListener('th-editor-photos', () => { index.setAll(store.photos()); redraw(); }, { signal: ui.stop.signal });
   cols.events.addEventListener('change', () => { index.gen++; redraw(); }, { signal: ui.stop.signal });
   try {
-    await store.loaded();
+    await Promise.race([store.loaded(), new Promise((res, rej) => setTimeout(() => rej(Object.assign(new Error('still blocked'), { name: 'BlockedError' })), route?.wait ?? 60_000))]);
     await cols.load().catch(() => []);
   } catch (e) {
     if (/** @type {any} */ (e)?.name === 'BlockedError') { blocked(); return; }
@@ -213,7 +213,7 @@ function later(signal) {
 function blocked() {
   els.blocked.hidden = false; els.empty.hidden = true;
   els.blocked.replaceChildren(icon('warn', 28), h('p.lib-empty-title', null, 'Photos is open in another tab: close it'), h('p.lib-empty-note', null, 'Your photos are safe. This tab can open them once the other one is closed.'),
-    h('button.lib-btn.primary', { onclick: () => { els.blocked.hidden = true; const host = /** @type {HTMLElement} */ (ui.root?.parentElement); unmount(); if (host) mount(host); } }, 'Try again'));
+    h('button.lib-btn.primary', { onclick: () => { const host = /** @type {HTMLElement} */ (ui.root?.parentElement); store.init().catch(() => {}); unmount(); if (host) mount(host, { wait: 3000 }); } }, 'Try again'));   // (still held after 3 s: said again)
 }
 /** Back on the screen (§3.4): the scroll anchored on the photo just left (or where it was), the selection as it was. */
 function restore() {

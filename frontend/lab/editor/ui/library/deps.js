@@ -18,7 +18,12 @@ export const shellOn = () => new URLSearchParams(location.search).get('shell') =
 const router = once(async () => (shellOn() ? maybe('app/router.js') : null));
 const motion = once(async () => (shellOn() ? maybe('ui/motion/route.js') : null));
 const settingsMod = once(async () => maybe('app/settings.js').then((m) => (m && typeof m.setting === 'function' ? m : null)));
+/** The edit document's batch paths (doc/clipboard.js, doc/styles.js, doc/store.js). Off until wave 2 (orchestrator,
+ * wave 1): the legacy edit record is the one truth till then, so nothing here may write the `docs` or `history`
+ * stores; batch paste, sync and styles go through today's editor. Wave 2 flips this one line. */
+export const DOCS = false;
 const doc = once(async () => {
+  if (!DOCS) return { clipboard: null, groups: null, styles: null, store: null };
   const [clipboard, groups, styles, store] = await Promise.all(['clipboard', 'groups', 'styles', 'store'].map((n) => maybe(`app/doc/${n}.js`)));
   return { clipboard, groups, styles, store };
 });
@@ -37,7 +42,7 @@ export async function registerScreen(name, def) {
 const local = (/** @type {string} */ k) => `th.library.${k}`;
 let S = /** @type {any} */ (null);
 /** Loads what settings need before the first draw. */
-export async function ready() { S = await settingsMod(); }
+export async function ready() { S = await settingsMod(); if (S?.ready) await S.ready.catch(() => {}); }
 /** @template T @param {string} key @param {T} def @returns {T} */
 export function setting(key, def) {
   try { const v = S ? S.setting(`library.${key}`) : JSON.parse(localStorage.getItem(local(key)) ?? 'null'); return v ?? def; } catch { return def; }
@@ -57,8 +62,9 @@ export async function home() {
   if (r && typeof r.back === 'function') { r.back(); return; }
   location.assign(SHELL);
 }
-/** An overlay as a rung of the back ladder (§3.2: `router.overlay(kind, id) → close()`), or null without the router. @param {'sheet' | 'sub'} kind @param {string} id */
-export async function overlay(kind, id) { const r = await router(); return r && typeof r.overlay === 'function' ? r.overlay(kind, id) : null; }
+/** An overlay as a rung of the back ladder (§3.2: `router.overlay(kind, id) → close()`), or null without the router;
+ * `onBack` closes it when the router took it away (Back, or a change of place). @param {'sheet' | 'sub'} kind @param {string} id @param {() => void} [onBack] */
+export async function overlay(kind, id, onBack = () => {}) { const r = await router(); return r && typeof r.overlay === 'function' ? r.overlay(kind, id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(); } }) : null; }
 /** Hears the router's Back for an overlay this file opened (its entry popped): `fn` closes it. @param {(route: any) => void} fn */
 export async function onRoute(fn) { const r = await router(); if (r && typeof r.on === 'function') return r.on('route', fn); return () => {}; }
 /** The tile the photo flies from (§3.5), for whoever asks (WP6's motion, through `index.js` `sharedElement`). */
@@ -68,18 +74,30 @@ export const shared = { el: /** @type {HTMLElement | null} */ (null), id: '' };
 export async function openPhoto(id, from = null) {
   shared.el = from; shared.id = id;
   emit('library:open', { id });
-  if (shellOn() && (await router())) { const m = await motion(); if (m && typeof m.route === 'function' && from) try { m.route('library', 'editor', from); } catch { /* the move is a nicety */ } return; }
+  if (shellOn() && (await router())) {   // the shell routes on library:open (ui/shell/start.js); the tile is named to fly (§3.5)
+    const m = await motion();
+    if (m && typeof m.route === 'function' && from) try { m.route('library', 'editor', flyer(from)); } catch { /* the move is a nicety */ }
+    return;
+  }
   const photo = await today('session');
   photo.open(id).catch((/** @type {unknown} */ e) => console.warn('photo not opened', e));
   document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
 }
+/** The tile with a picture the shell's flight can read (it flies an <img>; a tile draws on a canvas): a copy of the
+ * canvas as a still, laid over it unseen until the tile is drawn again. @param {HTMLElement} tile */
+function flyer(tile) {
+  const c = tile.querySelector('canvas');
+  if (!c || tile.querySelector('img.lib-fly')) return tile;
+  try { const img = document.createElement('img'); img.className = 'lib-fly'; img.alt = ''; img.src = c.toDataURL('image/jpeg', 0.85); tile.append(img); setTimeout(() => img.remove(), 1500); } catch { /* a canvas that cannot be read: no flight */ }
+  return tile;
+}
 /** Survey of 2–8 photos (§4.8): `library:survey` for WP10's survey mode; false on today's editor (the Library shows its
- * own simple survey then). @param {string[]} ids */
-export async function survey(ids) { emit('library:survey', { ids }); return shellOn() && !!(await router()); }
+ * own simple survey then, as it does until WP10's survey (ui/viewer/survey.js) is there). @param {string[]} ids */
+export async function survey(ids) { emit('library:survey', { ids }); return shellOn() && !!(await router()) && !!(await maybe('ui/viewer/survey.js')); }
 /** Export with recipes (§3.1): the export screen, handed the selection; true when it took it. @param {string[]} ids */
 export async function exportScreen(ids) {
   const r = await router();
-  if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids }); return true; }
+  if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids, from: 'library' }); return true; }
   return false;
 }
 /** On today's editor: the Export board's two files of each photo, to Downloads (app/save.js `saveMany`).

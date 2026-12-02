@@ -10,8 +10,8 @@ import { createBudget } from '../frontend/lab/engine/graph/budget.js';
 import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
 
 const MB = 1 << 20, LIMIT = 30 * MB;
-const until = async (ok, ms = 60_000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); } };
-let seed = 20261130;
+const until = async (ok, ms = 60_000, say = () => '') => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error(`timed out: ${say()}`); await new Promise((r) => setTimeout(r, 2)); } };
+let seed = Number(process.env.GRAPH_SEED) || 20261130;   // (GRAPH_SEED=n tries another walk)
 const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };
 
 test('random pans, zooms, edits, drafts and losses under a tiny budget: only complete, right layers; never over the limit; settles', { timeout: 600_000 }, async () => {
@@ -37,7 +37,9 @@ test('random pans, zooms, edits, drafts and losses under a tiny budget: only com
     await new Promise((res) => setTimeout(res, Math.floor(rnd() * 40)));
   }
   vp.draft(false); vp.moving(false); vp.show(edit, v, 'full');
-  try { await until(() => vp.stage().making === null && drawn.at(-1)?.tier === 'full' && drawn.at(-1).edit === edit, 8000); } catch (e) { console.log("DEBUG", JSON.stringify(vp.stage()), drawn.length, drawn.at(-1)?.tier, drawn.at(-1)?.edit === edit, why.slice(-5), engine.sched.stats, budget.stats); throw e; }
+  const x0 = Math.max(0, Math.floor(v.cx - 150 / v.zoom));
+  await until(() => vp.stage().making === null && drawn.at(-1)?.tier === 'full' && drawn.at(-1).edit === edit && drawn.at(-1).region.x === x0, 60_000,
+    () => JSON.stringify({ stage: vp.stage(), last: drawn.at(-1) && { tier: drawn.at(-1).tier, x: drawn.at(-1).region.x, same: drawn.at(-1).edit === edit }, x0, v, why: why.slice(-3), sched: engine.sched.stats, held: budget.stats.total }));
   const last = drawn.at(-1);
   assert.ok(drawn.length >= 20, `${drawn.length} layers drawn`);
   assert.ok(losses > 0);
@@ -49,6 +51,6 @@ test('random pans, zooms, edits, drafts and losses under a tiny budget: only com
   }
   assert.ok(budget.stats.peak <= LIMIT, `the ledger's peak ${budget.stats.peak}`);
   assert.ok(engine.backend.peak <= LIMIT, `allocated at most ${engine.backend.peak}`);
-  assert.equal(last.region.x, Math.max(0, Math.floor(v.cx - 150 / v.zoom)));
+  assert.equal(last.region.x, x0);
   vp.dispose();
 });

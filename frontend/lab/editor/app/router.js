@@ -276,6 +276,10 @@ function cameFrom() {
       // the first entry before ours that is not Photos' own (a reload deep in the ladder has ours under it)
       const list = nav.entries();
       for (let i = nav.currentEntry.index - 1; i >= 0; i--) {
+        // home hides its address (meta no-referrer: the API then gives the entry no url); of the pages that do,
+        // home is the one that opens Photos, so a hidden same-origin entry is taken as home (wrong, Back still
+        // goes to that page, never further)
+        if (list[i] && list[i].url === null) return 'home';
         const u = list[i]?.url ? new URL(list[i].url) : null;
         if (!u || u.origin !== location.origin) break;
         if (u.pathname.startsWith(HOME)) continue;

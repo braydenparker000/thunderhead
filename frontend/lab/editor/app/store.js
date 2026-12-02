@@ -84,8 +84,10 @@ async function fill() {
 }
 let last = /** @type {Promise<Photo[]> | null} */ (null);
 /** The photos as `init` read them: its promise, begun now if no one began it (a page that is only the Library). */
-export const loaded = () => last || init();
-export function init() { const p = (last = starting()); p.catch(() => { if (last === p) last = null; }); return p; }   // (blocked by another tab: the next ask tries again)
+export const loaded = () => last || (failed ? Promise.reject(failed) : init());
+let failed = /** @type {unknown} */ (null);
+/** Reads the photos (again: a page whose first try was blocked by another tab asks anew with this). */
+export function init() { const p = (last = starting()); failed = null; p.catch((e) => { if (last === p) { last = null; failed = e; } }); return p; }   // (blocked by another tab: said until it is asked again; a second open would only queue behind the first)
 async function starting() {
   safe = (await navigator.storage?.persist?.().catch(() => false)) || false;
   const all = /** @type {Photo[]} */ (await tx('photos', (s) => s.getAll())).sort((a, b) => b.taken - a.taken);
@@ -136,8 +138,8 @@ export const isFull = (e) => /** @type {any} */ (e)?.name === 'QuotaExceededErro
 /** Copies one original onto the phone and keeps its record. A file that is not what its name says throws, with
  * nothing kept: what was written of it goes again (an original left with no record would come back as "Recovered", `sweep`).
  * @param {File} file @param {Partial<Photo>} [more] */
-async function copyIn(file, more = {}) {
-  const id = crypto.randomUUID(), kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
+async function copyIn(file, more = {}, id = /** @type {string} */ (crypto.randomUUID())) {
+  const kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
   try { return await copying(id, kind, file, more); } catch (err) {
     for (const [folder, name] of [['raw', orig(id, kind)], ['jpg', `${id}.jpg`], ['grid', `${id}.jpg`]]) await (await dir(folder)).removeEntry(name).catch(() => {});
     for (const m of [urls, grid]) { const u = m.get(id); if (u) URL.revokeObjectURL(u); m.delete(id); }
@@ -194,7 +196,21 @@ export async function add(files, step, o = {}) {
     else try { const p = await copyIn(f, o.more); cache = [p, ...cache].sort((a, b) => b.taken - a.taken); ids.push(p.id); tell([p.id]); } catch (err) { if (isFull(err)) out++; else bad++; }
     step(++k, ours.length);
   }
-  return { added: ids.length, had, bad, ids, ...(out ? { full: out } : {}), ...(stopped ? { stopped: ours.length - k } : {}) };
+  const said = { added: ids.length, had, bad, ...(out ? { full: out } : {}), ...(stopped ? { stopped: ours.length - k } : {}) };
+  return /** @type {typeof said & { ids: string[] }} */ (Object.defineProperty(said, 'ids', { value: ids }));   // (not enumerable: the result reads as it always has)
+}
+/** One original brought back onto the phone (WP5's backup restore): copied as an import copies it (room checked first,
+ * a failed copy cleaned up), under `id` when given (a photo the backup knows, its marks kept when its record is still
+ * here) and `name`. Throws QuotaExceededError when there is no room. @param {File} file @param {{ id?: string, name?: string }} [o] */
+export async function importOriginal(file, o = {}) {
+  if (!(await room(file.size))) throw new DOMException('This phone is out of space.', 'QuotaExceededError');
+  const f = o.name && o.name !== file.name ? new File([file], o.name, { type: file.type, lastModified: file.lastModified }) : file;
+  const had = o.id ? [...cache, ...bin].find((x) => x.id === o.id) : null;
+  const keep = had ? (({ id, name, size, taken, stamp, shot, added, deleted, view, ...rest }) => rest)(had) : {};
+  const p = await copyIn(f, keep, o.id);
+  cache = [p, ...cache.filter((x) => x.id !== p.id)].sort((a, b) => b.taken - a.taken); bin = bin.filter((x) => x.id !== p.id);
+  tell([p.id]);
+  return p;
 }
 /** Whether the browser says there is room for `bytes` more (and a little over, for its camera JPEG and tile); yes when it cannot say. @param {number} bytes */
 async function room(bytes) {

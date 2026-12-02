@@ -1,0 +1,79 @@
+// The new Library's batch edits and export on today's editor (frontend/lab/editor/ui/library/batch.js through deps.js →
+// legacy-edit.js and app/save.js, EDITOR-ARCHITECTURE.md §2.7, §4.6, WP9; the edit document's path stays off in wave 1,
+// deps.js `DOCS`): sync from the first selected takes only the groups chosen, copy and paste likewise, each a step of the
+// photo's own history; export saves the Export board's files of each and marks the photos exported. JPEGs drawn by the
+// test, on a software GPU.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { addDrawn } from './helpers/editor.mjs';
+import { launchOptions, openLibrary, reload } from './lab-library-helpers.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+const edit = (page, id) => page.evaluate(async (id) => (await import('/lab/editor/app/store.js')).loadEdit(id), id);
+const finished = (page) => page.waitForFunction(() => /^(Synced|Pasted|\d+ files?)/.test(document.querySelector('.lib-work-line')?.textContent || ''), null, { timeout: 200_000 }).then(() => page.textContent('.lib-work-line'));
+
+test('sync and paste take the groups chosen; export saves each photo’s files and marks them', opts, async () => {
+  const { context, page, errors } = await openLibrary(browser, base, { query: '&readback' });   // (readback: the software GPU's way, as the editor's tests open it)
+  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('library.groups', ['light']); });   // the groups last chosen (the editor's settings, WP6)
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d.suggestedFilename()));
+  const [a, b] = await addDrawn(page, [{ name: 'A.jpg', lastModified: 1_700_000_100_000 }, { name: 'B.jpg', hue: 120, lastModified: 1_700_000_000_000 }]);
+  // A: brighter, more contrast (Light) and more saturated (Presence), saved as the editor saves
+  await page.evaluate(async (a) => {
+    const photo = await import('/lab/editor/app/session.js');
+    await photo.open(a);
+    for (let i = 0; i < 600 && !photo.ready; i++) await new Promise((r) => setTimeout(r, 50));
+    photo.setValues({ Exposure: 1, Contrast: 20, Saturation: 30 }, 'Exposure', 'Exposure'); await photo.draw(); await photo.saveNow();
+  }, a);
+  await reload(page);
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.click(`.lib-tile[data-id="${a}"]`); await page.click(`.lib-tile[data-id="${b}"]`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: /^Sync from the first/ }).click();
+  assert.equal(await page.isChecked('label:has-text("Light") input'), true);
+  assert.equal(await page.isChecked('label:has-text("Presence") input'), false, 'the groups last chosen');
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  assert.match(await finished(page), /^Synced 1 photo$/);
+  let e = await edit(page, b);
+  assert.deepEqual([e.Exposure, e.Contrast, e.Saturation ?? 0], [1, 20, 0], 'Light came across, Presence did not');
+  assert.match(e.steps.at(-1).name, /^Synced from A \(Light\)$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  // copy A's Presence alone, paste it on B
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: /^Copy edit/ }).click();
+  await page.click('label:has-text("Light") input'); await page.click('label:has-text("Presence") input');
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await page.waitForSelector('.lib-snack:has-text("Edit copied")');
+  await page.click(`.lib-tile[data-id="${a}"]`);   // B alone
+  await page.evaluate(async (b) => (await import('/lab/editor/app/store.js')).update(b, { flag: 'pick' }), b);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('button', { name: /^Paste edit/ }).click();
+  await page.getByRole('button', { name: 'Paste', exact: true }).click();
+  assert.match(await finished(page), /^Pasted on 1 photo$/);
+  e = await edit(page, b);
+  assert.deepEqual([e.Exposure, e.Saturation], [1, 30]);
+  assert.match(e.steps.at(-1).name, /^Pasted from A \(Presence\)$/);
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
+  // export B: the Export board's two files, then B marked exported
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  assert.match(await page.textContent('.lib-sheet.confirm'), /Full JPEG and Small JPEG of each, to Downloads/);
+  await page.getByRole('button', { name: 'Export', exact: true }).last().click();
+  assert.match(await finished(page), /^2 files from 1 photo in Downloads$/);
+  await page.waitForFunction(() => document.querySelector('.lib-tile.on')?.getAttribute('aria-label') && !document.querySelector('.lib-tile.on .lib-b-out')?.hidden);
+  assert.ok((await page.evaluate(async (b) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
+  for (let i = 0; i < 50 && downloads.length < 2; i++) await page.waitForTimeout(100);
+  assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

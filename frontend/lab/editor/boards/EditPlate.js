@@ -12,6 +12,21 @@ import '../app/zoom.js';   // the photo's own layer, zoomed with two fingers
 import { tile } from '../app/tiles.js';
 import * as shown from '../app/shown.js';
 
+// `?tools=2` (WP7, wave 1): the Edit board is the new editor screen (ui/editor/screen.js) instead: the photo on top, the
+// nine tabs and the tool sheet under it. Without the switch nothing here changes. The board is then a slot the app leaves
+// alone (dc.js: data-keep), the new screen mounts in it and goes when another board shows.
+const TOOLS2 = new URLSearchParams(location.search).get('tools') === '2' && document.body.dataset.board === 'App';
+if (TOOLS2) {
+  document.documentElement.dataset.tools = '2';
+  let handle = null;
+  document.addEventListener('dc:keep', (e) => {
+    const el = e.detail;
+    if (el.dataset.keep !== 'tools') return;
+    import('../ui/editor/screen.js').then(async (m) => { handle?.unmount(); handle = await m.mountEditor(el); m._setHandle(handle); });
+  });
+  document.addEventListener('editor:board', (e) => { if (e.detail !== 'Edit' && handle) { handle.unmount(); handle = null; } });
+}
+
 const FACES = ['Light', 'Curve', 'Color', 'Mixer', 'Grading', 'Effects', 'Detail', 'Optics', 'Profile'];
 const LISTS = {
   Light: [['Exposure', '+0.35', 'EV'], ['Contrast', '+12'], ['Highlights', '−48'], ['Shadows', '+31'], ['Whites', '0'], ['Blacks', '−9']],
@@ -34,6 +49,7 @@ export default class Component extends DCLogic {
     document.addEventListener('editor:dial', shut);
   }
   renderVals() {
+    if (TOOLS2) return {};
     const S = this.state, set = (o) => this.setState(o), seen = shown.face(), real = seen.real ? photo.current() : null, face = S.face, app = shown.app;
     const val = (n, sample) => (real ? photo.text(n) : app ? '' : sample);
     const moved = (names) => (real ? names.filter((n) => photo.edited(n)).length : 0);
@@ -105,7 +121,8 @@ export default class Component extends DCLogic {
 }
 
 // The board's markup, registered from here (until wave 0 it was index.html's <template data-dc="EditPlate">): dc.js `register`.
-register('EditPlate', `
+if (TOOLS2) register('EditPlate', '<div data-keep="tools" class="t2-host"></div>');
+else register('EditPlate', `
 <div style="width: 412px; height: 915px; box-sizing: border-box; position: relative; color: #eceff4; font-family: var(--ed-font); overflow: hidden">
 
   <header style="position: absolute; top: 0; left: 0; right: 0; height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 0 8px; z-index: 2">

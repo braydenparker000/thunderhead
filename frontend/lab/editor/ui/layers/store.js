@@ -1,7 +1,8 @@
 // @ts-check
-// The open photo's layers and which one is chosen: read from the engine's flat mask list (model.js `decode`), changed
-// as whole lists (model.js's functions), written back as one step of the photo's history each (model.js `encode`,
-// deps.js `engine.putMasks`). A drag passes a gesture key so it stays one step however long it lasts; every other
+// The open photo's layers and which one is chosen. Where WP5's document runs over the session (wave 1, deps.js `doc`)
+// they are the document's, changed through app/doc/layers.js and open.js `set` (one op each; a drag one op by its
+// gesture). Without it, they are read from the engine's flat mask list (model.js `decode`), changed as whole lists and
+// written back as one step of the photo's history each (model.js `encode`, deps.js `engine.putMasks`). A drag passes a gesture key so it stays one step however long it lasts; every other
 // change is its own step, so Undo takes back exactly one action. Which layer is chosen is the tabs' own state (the
 // Background row, 'bg', is the photo's own adjustments).
 import * as deps from './deps.js';
@@ -14,8 +15,10 @@ void deps.seg().then((v) => { segOn = v; });
 /** Whether AI subject/sky masks can be made here. */
 export const segmentation = () => segOn;
 
-/** The photo's layers, bottom first (the same list until the photo's masks change). */
+/** The photo's layers, bottom first: the wave-1 document's (deps.js `doc`), else read from the engine's masks. */
 export function layers() {
+  const d = deps.doc();
+  if (d) return /** @type {Layer[]} */ (d.open.current().edit.layers);
   const masks = deps.engine.masks();
   if (masks !== cache.masks) cache = { masks, layers: M.decode(masks) };
   return cache.layers;
@@ -58,50 +61,96 @@ export function chooseItem(id) { item = id; tell(); }
 // ---- the changes the tabs make, each a step ----
 /** The step's name for a layer: "Layer · Radial gradient …". @param {Layer | null | undefined} l @param {string} what */
 export const named = (l, what) => `Layer · ${l?.name || ''} ${what}`.replace(/\s+/g, ' ').trim();
-/** Adds a layer of `kind` above the chosen one (on top with the Background chosen), chosen. Returns it, or null at the
- * engine's limit. @param {string} kind @param {Partial<MaskItem>} [o] */
+const find = (/** @type {string} */ id) => layers().find((x) => x.id === id) || null;
+/** Says why something could not be added (the document's limits, or the engine's). @param {string} why */
+let refused = (/** @type {string} */ why) => { void why; };
+/** Where a refusal is said (the tab's toast). @param {(why: string) => void} fn */
+export const onRefusal = (fn) => { refused = fn; };
+/** Adds a layer of `kind`, chosen (on top). Returns its id, or '' at a limit (said). @param {string} kind @param {Partial<MaskItem>} [o] */
 export function addLayer(kind, o = {}) {
-  const ls = layers(), c = deps.caps();
-  if (ls.length >= c.layers || (kind === 'brush' && ls.filter((l) => l.mask.items[0]?.kind === 'brush').length >= c.brushes)) return null;
-  const l = M.newLayer(ls, kind, o), at = chosen() ? ls.indexOf(/** @type {Layer} */ (chosen())) + 1 : ls.length;
-  commit(M.add(ls, l, at), named(l, 'added'));
+  const ls = layers(), c = deps.caps(), d = deps.doc();
+  if (ls.length >= c.layers) { refused(`${c.layers} layers is the most for now`); return ''; }
+  if (kind === 'brush' && ls.filter((l) => l.mask.items[0]?.kind === 'brush').length >= c.brushes) { refused(`${c.brushes} brush layers is the most for now`); return ''; }
+  if (d) { const r = d.layers.add(kind, o); if (!r.id) { refused(r.why); return ''; } choose(r.id); return r.id; }
+  const l = M.newLayer(ls, kind, o);
+  commit(M.add(ls, l), named(l, 'added'));
   choose(l.id);
-  return l;
+  return l.id;
 }
 /** A layer from the clipboard, as copied from this or another photo. @param {Layer} l */
-export function addCopied(l) { const ls = layers(); if (ls.length >= deps.caps().layers) return null; commit(M.add(ls, l), named(l, 'pasted')); choose(l.id); return l; }
+export function addCopied(l) {
+  const ls = layers(), d = deps.doc();
+  if (ls.length >= deps.caps().layers) { refused(`${deps.caps().layers} layers is the most for now`); return ''; }
+  if (d) d.open.apply({ k: 'layer.add', layer: l, at: ls.length }, { label: `${l.name} pasted` }); else commit(M.add(ls, l), named(l, 'pasted'));
+  choose(l.id); return l.id;
+}
 /** @param {string} id */
-export function removeLayer(id) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; commit(M.remove(ls, id), named(l, 'deleted')); if (sel === id) choose('bg'); }
+export function removeLayer(id) { const l = find(id), d = deps.doc(); if (!l) return; if (d) d.layers.remove(id); else commit(M.remove(layers(), id), named(l, 'deleted')); if (sel === id) choose('bg'); }
 /** @param {string} id */
-export function duplicate(id) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l || ls.length >= deps.caps().layers) return; const next = M.duplicate(ls, id); commit(next, named(l, 'duplicated')); choose(next[ls.indexOf(l) + 1].id); }
+export function duplicate(id) {
+  const ls = layers(), l = find(id), d = deps.doc(); if (!l || ls.length >= deps.caps().layers) return;
+  if (d) { const op = d.layers.duplicate(id); if (op?.layer) choose(op.layer.id); return; }
+  const next = M.duplicate(ls, id); commit(next, named(l, 'duplicated')); choose(next[ls.indexOf(l) + 1].id);
+}
 /** Moves a layer to place `to` (0 the bottom). @param {string} id @param {number} to */
-export function moveLayer(id, to) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l || ls.indexOf(l) === to) return; commit(M.move(ls, id, to), named(l, 'moved')); }
+export function moveLayer(id, to) { const ls = layers(), l = find(id), d = deps.doc(); if (!l || ls.indexOf(l) === to) return; if (d) d.layers.move(id, to); else commit(M.move(ls, id, to), named(l, 'moved')); }
+/** A layer's own setting through the document, or the whole list without it. @param {string} id @param {string} key @param {any} v @param {Partial<Layer>} patch @param {string} label @param {string} g @param {string} [text] */
+function setLayer(id, key, v, patch, label, g, text = '') {
+  const d = deps.doc();
+  if (d) d.layers.setLayer(id, key, v, g ? { gesture: g } : {});
+  else commit(M.patch(layers(), id, patch), label, g, text);
+}
 /** @param {string} id @param {string} name */
-export function rename(id, name) { const ls = layers(), l = ls.find((x) => x.id === id), n = name.trim().slice(0, 40); if (!l || !n || n === l.name) return; commit(M.patch(ls, id, { name: n }), `Layer renamed ${n}`); }
+export function rename(id, name) { const l = find(id), n = name.trim().slice(0, 40); if (!l || !n || n === l.name) return; setLayer(id, 'name', n, { name: n }, `Layer renamed ${n}`, ''); }
 /** @param {string} id */
-export function toggle(id) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; commit(M.patch(ls, id, { on: !l.on }), named(l, l.on ? 'hidden' : 'shown')); }
+export function toggle(id) { const l = find(id); if (!l) return; setLayer(id, 'on', !l.on, { on: !l.on }, named(l, l.on ? 'hidden' : 'shown'), ''); }
 /** @param {string} id @param {number} v 0..100 @param {string} [g] a drag's gesture */
-export function opacity(id, v, g = '') { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; const o = Math.round(Math.max(0, Math.min(100, v))); if (o === l.opacity) return; commit(M.patch(ls, id, { opacity: o }), named(l, 'opacity'), g, `${o}%`); }
+export function opacity(id, v, g = '') { const l = find(id), o = Math.round(Math.max(0, Math.min(100, v))); if (!l || o === l.opacity) return; setLayer(id, 'opacity', o, { opacity: o }, named(l, 'opacity'), g, `${o}%`); }
 /** A layer's adjustment. @param {string} id @param {string} key @param {number} v @param {string} [g] @param {string} [text] */
-export function adjust(id, key, v, g = '', text = '') { const ls = layers(), l = ls.find((x) => x.id === id); if (!l || (/** @type {any} */ (l.adjust)[key] ?? 0) === v) return; commit(M.setAdjust(ls, id, key, v), named(l, `· ${key[0].toUpperCase()}${key.slice(1)}`), g, text); }
+export function adjust(id, key, v, g = '', text = '') {
+  const l = find(id), d = deps.doc(); if (!l || (/** @type {any} */ (l.adjust)[key] ?? 0) === v) return;
+  if (d) d.layers.setLayer(id, `adjust.${key}`, v, g ? { gesture: g } : {});
+  else commit(M.setAdjust(layers(), id, key, v), named(l, `· ${key[0].toUpperCase()}${key.slice(1)}`), g, text);
+}
 /** Its adjustments back to none. @param {string} id @param {string[]} [keys] only these */
 export function resetAdjust(id, keys) {
-  const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return;
-  const a = /** @type {Record<string, number>} */ ({ ...l.adjust }); for (const k of keys || Object.keys(a)) delete a[k];
-  if (Object.keys(a).length === Object.keys(l.adjust).length) return;
-  commit(M.patch(ls, id, { adjust: a }), named(l, 'reset'));
+  const l = find(id), d = deps.doc(); if (!l) return;
+  const ks = (keys || Object.keys(l.adjust)).filter((k) => (/** @type {any} */ (l.adjust)[k] ?? 0) !== 0);
+  if (!ks.length) return;
+  if (d) { d.open.batch(ks.map((k) => [`layers.${id}.adjust.${k}`, 0]), named(l, 'reset')); return; }
+  const a = /** @type {Record<string, number>} */ ({ ...l.adjust }); for (const k of ks) delete a[k];
+  commit(M.patch(layers(), id, { adjust: a }), named(l, 'reset'));
 }
-/** One of an item's settings (where it lies, its feather, range, pick, invert…). @param {string} id @param {string} iid @param {Partial<MaskItem>} p @param {string} what @param {string} [g] @param {string} [text] */
-export function setItem(id, iid, p, what, g = '', text = '') { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; commit(M.patchItem(ls, id, iid, p), named(l, what), g, text); }
-/** A brush stroke laid or grown (one step a stroke: its id is the gesture). @param {string} id @param {string} iid @param {any} s */
-export function stroke(id, iid, s) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; commit(M.stroke(ls, id, iid, s), named(l, s.erase ? 'erased' : 'painted'), `stroke:${s.id}`); }
-/** Another item added to the chosen layer's mask (shown only where the engine combines items). @param {string} id @param {MaskItem} m */
-export function addItem(id, m) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l) return; const next = M.addItem(ls, id, m); commit(next, named(l, `+ ${M.NAMES[m.kind]}`)); const n = next.find((x) => x.id === id); if (n) chooseItem(n.mask.items[n.mask.items.length - 1].id); }
+/** An item's settings (where it lies, its feather, range, pick, invert, strokes…). @param {string} id @param {string} iid @param {Partial<MaskItem>} p @param {string} what @param {string} [g] @param {string} [text] */
+export function setItem(id, iid, p, what, g = '', text = '') {
+  const l = find(id), d = deps.doc(); if (!l) return;
+  if (!d) { commit(M.patchItem(layers(), id, iid, p), named(l, what), g, text); return; }
+  const m = l.mask.items.find((x) => x.id === iid) || {}, keys = Object.keys(p).filter((k) => JSON.stringify(/** @type {any} */ (m)[k]) !== JSON.stringify(/** @type {any} */ (p)[k]));
+  if (keys.length === 1 || (g && keys.length)) for (const k of keys) d.layers.setItem(id, iid, k, /** @type {any} */ (p)[k], g ? { gesture: g } : {});
+  else if (keys.length) d.open.batch(keys.map((k) => [`layers.${id}.mask.items.${iid}.${k}`, /** @type {any} */ (p)[k]]), named(l, what));
+}
+/** A brush stroke laid or grown: one step a stroke (its id is the gesture), drawn as it grows. @param {string} id @param {string} iid @param {any} s */
+export function stroke(id, iid, s) {
+  const l = find(id), d = deps.doc(); if (!l) return;
+  if (!d) { commit(M.stroke(layers(), id, iid, s), named(l, s.erase ? 'erased' : 'painted'), `stroke:${s.id}`); return; }
+  const m = l.mask.items.find((x) => x.id === iid), list = m?.strokes || [], last = list[list.length - 1];
+  d.layers.setItem(id, iid, 'strokes', last && last.id === s.id ? [...list.slice(0, -1), s] : [...list, s], { gesture: `stroke:${s.id}` });
+}
+/** Another item added to the chosen layer's mask (offered only where the engine combines items). @param {string} id @param {MaskItem} m */
+export function addItem(id, m) {
+  const l = find(id), d = deps.doc(); if (!l) return;
+  if (d) { const { id: _i, kind, ...o } = m; const r = d.layers.addItem(id, kind, o); if (r.id) chooseItem(r.id); else refused(r.why); return; }
+  const next = M.addItem(layers(), id, m); commit(next, named(l, `+ ${M.NAMES[m.kind]}`)); const n = next.find((x) => x.id === id); if (n) chooseItem(n.mask.items[n.mask.items.length - 1].id);
+}
 /** @param {string} id @param {string} iid */
-export function removeItem(id, iid) { const ls = layers(), l = ls.find((x) => x.id === id); if (!l || l.mask.items.length < 2) return; commit(M.removeItem(ls, id, iid), named(l, 'mask item removed')); chooseItem(''); }
+export function removeItem(id, iid) { const l = find(id), d = deps.doc(); if (!l || l.mask.items.length < 2) return; if (d) d.layers.removeItem(id, iid); else commit(M.removeItem(layers(), id, iid), named(l, 'mask item removed')); chooseItem(''); }
 /** The layer drawn without its adjustments while a finger holds its before/after; false: as it is. @param {string} id @param {boolean} on */
 export function beforeAfter(id, on) {
   if (!on) { deps.engine.previewMasks(null); return; }
-  const ls = layers();
-  deps.engine.previewMasks(M.encode(M.patch(ls, id, { on: false }), deps.caps(), undefined, segOn));
+  deps.engine.previewMasks(M.encode(M.patch(layers(), id, { on: false }), deps.caps(), undefined, segOn));
 }
+/** Undo and redo: the document's while it has steps, else the photo's own history. */
+export function undo() { const d = deps.doc(); if (d?.open.canUndo()) d.open.undo(); else deps.engine.undo(); }
+export function redo() { const d = deps.doc(); if (d?.open.canRedo()) d.open.redo(); else deps.engine.redo(); }
+export const canUndo = () => !!deps.doc()?.open.canUndo() || deps.engine.canUndo();
+export const canRedo = () => !!deps.doc()?.open.canRedo() || deps.engine.canRedo();

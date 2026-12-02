@@ -39,7 +39,8 @@ export function legacyScreens(o) {
     if (!slot || !slot.clientWidth) return;
     const W = slot.clientWidth, H = slot.clientHeight, bar = 52;
     let s = W / 412, lift = bar - headerH * s, cut = 915 - (H - lift) / s;
-    if (cut > 260) { cut = 260; s = (H + headerH * s - bar) / (915 - cut); s = Math.min(s, W / 412); lift = bar - headerH * s; }
+    // too short: the board at its shortest (cut 260), scaled so it and its tucked header fill the height (s·655 + 52 − hh·s = H)
+    if (cut > 260) { cut = 260; s = Math.min(W / 412, (H - bar) / (915 - cut - headerH)); lift = bar - headerH * s; }
     cut = Math.max(0, cut);
     const x = Math.max(0, (W - 412 * s) / 2);
     frame.style.setProperty('--cut', `${cut}px`);

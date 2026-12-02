@@ -5,12 +5,13 @@
 // the chosen spot's size, feather and opacity (and the next one's), and shows the chosen spot's own. In the app with no
 // photo open it shows none (app/shown.js); a screen of the design on its own plays a sample.
 import { DCLogic, register } from '../dc.js';
+import { ON as LAYERS2, HostBoard, html as hostHtml } from '../ui/layers/board.js';   // ?layers=2: the new tab in this board's place
 import * as photo from '../app/session.js';
 import * as heal from '../app/heal.js';
 import * as zoom from '../app/zoom.js';   // two fingers zoom and move the photo; one retouches
 import * as shown from '../app/shown.js';
 
-export default class Component extends DCLogic {
+class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { tool: 'Heal', ctl: 'Size', vals: { Size: 30, Feather: 50, Opacity: 100 }, spots: [{ x: 300, y: 52, sx: 262, sy: 40, s: 26, tool: 'Heal' }], sel: 0, viz: false };
@@ -138,3 +139,7 @@ register('HealPlate', `
   </div>
 </div>
 `);
+
+// With ?layers=2 the new Retouch tab (ui/layers/host.js) shows in this board's place; off, the board above.
+if (LAYERS2) register('HealPlate', hostHtml('retouch'));
+export default LAYERS2 ? HostBoard : Component;

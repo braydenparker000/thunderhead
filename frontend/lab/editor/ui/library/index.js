@@ -14,17 +14,23 @@ export const sharedElement = (id) => screen.ui.grid?.tile(id) || (deps.shared.id
 /** What to put back on return (§3.4), for the router to keep in its entry. */
 export const state = () => ({ filter: screen.S.filter, sort: screen.S.sort, selecting: screen.S.selecting, sel: [...screen.S.sel], anchor: screen.ui.grid?.anchor() || screen.S.anchor });
 
-/** The screen for WP6's router: `mount(el, route)`, `unmount()`, `restore(state)`. */
+/** The screen for WP6's router (app/router.js `Screen`): mounted once and kept alive while the editor shows (its
+ * scroll and decoded tiles stay), `save()` / `restore(state)` round a reload, `target()` the tile a photo flies back to. */
 export const LIBRARY = {
+  keep: true, kind: /** @type {const} */ ('fade'),
   /** @param {HTMLElement} el @param {any} route */
-  mount: (el, route) => { screen.mount(el, route).catch((e) => console.warn('library:', e)); },
+  mount: (el, route) => screen.mount(el, route).catch((e) => console.warn('library:', e)),
   unmount: () => screen.unmount(),
+  save: () => state(),
   /** @param {any} st */
   restore: (st) => {
-    if (!st) return;
-    Object.assign(screen.S, { filter: st.filter || screen.S.filter, sort: st.sort || screen.S.sort, selecting: !!st.selecting, sel: new Set(st.sel || []), anchor: st.anchor || null });
-    if (screen.ui.grid) { screen.redraw(); if (screen.S.anchor) screen.ui.grid.scrollTo(screen.S.anchor.id, screen.S.anchor.offset); screen.selected(); }
+    if (st && !screen.ui.grid) Object.assign(screen.S, { filter: st.filter || screen.S.filter, sort: st.sort || screen.S.sort, selecting: !!st.selecting, sel: new Set(st.sel || []), anchor: st.anchor || null });
+    const g = screen.ui.grid, left = screen.S.left;
+    if (g && left) requestAnimationFrame(() => requestAnimationFrame(() => { if (g.scrollTo(left.id, left.offset)) screen.S.left = null; }));   // back from the editor: its tile where it was
   },
+  /** @param {any} route */
+  route: (route) => { if (route?.filter || route?.collection) screen.setFilter({ ...(route.filter || {}), ...(route.collection ? { collection: route.collection } : {}) }); },
+  target: () => { const t = deps.shared.id ? screen.ui.grid?.tile(deps.shared.id) : null; return t ? t.getBoundingClientRect() : null; },
 };
 deps.registerScreen('library', LIBRARY).catch(() => false);
 

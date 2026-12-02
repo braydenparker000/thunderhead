@@ -40,36 +40,82 @@ export const ready = (async () => {
   const opt = (/** @type {string} */ p) => load(p).catch(() => null);
   [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod] = await Promise.all([opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
     opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js')]);
+  B = O ? await opt('../../app/doc/bridge.js') : null;
   await opt('../../app/zoom.js');   // the photo's own layer and two-finger zoom, in the slot (until WP10's viewer)
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
   env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
+  env.draft = (on) => { try { S?.setDraft?.(on); } catch { /* none */ } };
   env.absolute = () => setting('ui.sliderAbsolute', false) === true;
+  S.events.addEventListener('change', () => { void follow(); });
+  void follow();
 })();
 
-/** Whether the open photo is on documents: WP5's session draws from doc/open.js (wave 2) and the doc is this photo's.
- * Until session.js says so (`session.onDocs()`, a hook asked of WP5), the session is the truth. */
-export const onDocs = () => !!(O && S && typeof S.onDocs === 'function' && S.onDocs() && O.current());
+/** @type {any} */ let B = null;           // app/doc/bridge.js
+/** The photo whose document is open in memory (wave 1: made from its legacy record, never written: bridge.js). */
+let adopted = '', stopMirror = /** @type {null | (() => void)} */ (null), syncing = false;
+
+/** Whether the tools read and write the edit document (doc/open.js): it is there, and the open photo's document was
+ * made from its legacy record (orchestrator's ruling for wave 1: the record session.js writes stays the truth; the
+ * document lives in memory and each change is put on the session by bridge.js `mirror`). Until then, the session. */
+export const onDocs = () => !!(O && B && S?.current() && adopted === S.current().id && O.current()?.photo === adopted);
 /** The document the tools read and write. @returns {DocLike} */
 export function doc() {
   if (onDocs()) return docOfOpen();
   return /** @type {DocLike} */ (fallback);
 }
+/** Follows the session: a photo opened makes its document (adoptLegacy from its record, in memory); a change the
+ * session made itself (Auto, the white eyedropper, a preset, its own Undo, a version) is laid on the document as one op
+ * marked 'open', which the mirror does not send back. */
+async function follow() {
+  const c = S?.current();
+  if (!O || !B || !c) return;
+  if (adopted !== c.id) {
+    const id = c.id;
+    adopted = '';
+    let record = null;
+    try { record = await storeMod?.loadEdit?.(id); } catch { record = null; }
+    if (S.current()?.id !== id) return;
+    B.adoptLegacy(id, record || null, c.plain ? 'jpeg' : 'raf');
+    stopMirror ||= B.mirror({ state: () => S.state(), lay: (/** @type {any} */ st, /** @type {string} */ n) => S.lay(st, n), setValues: (/** @type {any} */ p, /** @type {string} */ k, /** @type {string} */ n, /** @type {string} */ v) => { S.setValues(p, k, n, v); if ('Temp' in p || 'Tint' in p) S.white(); } });
+    adopted = id;
+  }
+  syncBack('Opened');
+}
+/** The session's state laid on the document when the two differ (a change the session made itself). @param {string} [label] */
+function syncBack(label) {
+  if (!onDocs() || syncing || S.drafting?.() || fallback?.comparing?.()) return;
+  const e = O.current().edit, mine = legacy.toState(e), theirs = S.state();
+  const norm = (/** @type {any} */ st) => JSON.stringify({ ...st, cube: st.cube || '', curve: st.curve || null, geo: st.geo || null, masks: st.masks || [], spots: st.spots || [] });
+  if (norm(mine) === norm(theirs)) return;
+  syncing = true;
+  try { const h = S.history(), step = h.steps[h.at]; O.replace(legacy.fromState(theirs, e), label || (step ? `${step.name}${step.val ? ` ${step.val}` : ''}` : 'Edit'), 'open'); } finally { syncing = false; }
+}
 
-/** doc/open.js seen through the same face as the session's fallback. @returns {DocLike} */
+/** doc/open.js seen through the same face as the session's fallback. White balance by hand makes the mode Custom (the
+ * session draws Temp and Tint only then); where a value starts is the session's (it knows the shot's white, the ISO's
+ * noise, the camera start). @returns {DocLike} */
 function docOfOpen() {
   const fb = /** @type {DocLike} */ (fallback);
+  /** @param {string} p @param {any} v @param {string} g @param {string} [label] */
+  const put = (p, v, g, label) => {
+    if ((p === 'wb.temp' || p === 'wb.tint') && O.get('wb.mode') !== 'custom') { O.batch([['wb.mode', 'custom'], [p, v]], label || O.labelFor(p, v)); return; }
+    O.set(p, v, { gesture: g || undefined, label });
+  };
+  const startOf = (/** @type {string} */ p) => (fb.renders(p) ? fb.startOf(p) : O.startOf(p));
   return {
     ...fb,
     mode: 'doc',
-    get: (p) => O.get(p), startOf: (p) => O.startOf(p), edited: (p) => O.edited(p),
-    input: (p, v, g) => O.set(p, v, { gesture: g }), commit: (p, v, g, label) => O.set(p, v, { gesture: g, label }),
-    batch: (pairs, label) => O.batch(pairs, label), reset: (paths, label) => O.reset(paths, label),
+    get: (p) => O.get(p), startOf,
+    edited: (p) => { const a = O.get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
+    input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
+    batch: (pairs, label) => O.batch(pairs, label), reset: (paths, label) => O.batch(paths.map((p) => [p, startOf(p)]), label),
     replace: (e, label) => O.replace(e, label), edit: () => O.current()?.edit || null,
-    undo: () => O.undo(), redo: () => O.redo(), canUndo: () => O.canUndo(), canRedo: () => O.canRedo(),
+    undo: () => { const h = O.history(), it = h.items[h.at - 1]; return O.undo() ? it?.label || 'a change' : ''; },
+    redo: () => { const h = O.history(), it = h.items[h.at]; return O.redo() ? it?.label || 'a change' : ''; },
+    canUndo: () => O.canUndo(), canRedo: () => O.canRedo(),
     history: () => { const x = O.history(); return { items: x.items.map((/** @type {any} */ i) => ({ label: i.label, t: i.t })), at: x.at, base: x.base }; }, goto: (i) => O.goto(i),
-    variants: () => O.variants(), newVariant: () => O.newVariant(), switchVariant: (id) => O.switchVariant(id), renameVariant: (id, n) => O.renameVariant(id, n), deleteVariant: (id) => O.deleteVariant(id),
-    snapshots: () => O.snapshots(), snapshot: (n) => O.snapshot(n), applySnapshot: (id) => O.applySnapshot(id),
+    // variants and snapshots stay the session's versions in wave 1: the document is not written, they would be lost
     onChange: (fn) => { const f = () => fn(); O.events.addEventListener('change', f); const off = fb.onChange(fn); return () => { O.events.removeEventListener('change', f); off(); }; },
   };
 }
@@ -151,6 +197,8 @@ export function back() {
   if (routerMod?.back && document.documentElement.dataset.shell === '2') { routerMod.back(); return; }
   history.back();
 }
+/** The router's place patched (the tool in the address), with the new shell. @param {any} patch */
+export function setRoute(patch) { try { if (document.documentElement.dataset.shell === '2' && routerMod?.current?.().screen === 'editor') routerMod.replace(patch); } catch { /* not the router's place */ } }
 /** Opens Export for the open photo: the router's, else the old app's board. */
 export function openExport() {
   const id = S?.current()?.id;
@@ -179,7 +227,7 @@ export const controlsOf = (tab) => CONTROLS.filter((d) => d.tab === tab);
  * engine/graph/params.js, a hook asked of WP3) once the session draws from it. @param {string} path */
 export function renders(path) {
   if (preview()) return true;
-  return /** @type {DocLike} */ (fallback).renders(path);
+  return !!fallback?.renders(path);
 }
 /** `?tools=2&wip=1`: every tool shown, also those the engine does not draw yet (marked), to look at the layout. */
 export const preview = () => /[?&]wip=1\b/.test(location.search);

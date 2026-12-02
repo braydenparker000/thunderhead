@@ -85,7 +85,9 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   await chip(page, /^Rating/).click();
   await page.getByRole('button', { name: 'Import time' }).click();
   assert.match(await page.textContent('.lib-head'), /^IMPORTED/);
-  await page.getByRole('button', { name: 'Capture time' }).click();
+  await chip(page, /^Import time/).click();
+  await page.getByRole('button', { name: 'Capture time', exact: true }).click();
+  await chip(page, /^Capture time/).click();
   await page.getByRole('button', { name: 'Newest first' }).click();
   await page.keyboard.press('Escape');
   // tile size: the SIZE key, remembered over a reload
@@ -162,7 +164,7 @@ test('coming back: a reload keeps the place and the selection; Back from the edi
   assert.equal(await firstTile(page), was, 'the same photo at the top');
   assert.match(await page.textContent('.lib-sub'), /^3 photos selected$/);
   assert.equal(await page.evaluate(async () => (await import('/lab/editor/ui/library/index.js')).selection().join()), 'p0,p1,p4');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Done selecting' }).click();
   // the drawn photo at the bottom: open it, then Back
   await page.evaluate(() => { const sc = document.querySelector('.lib-scroll'); sc.scrollTop = sc.scrollHeight; });
   await page.waitForSelector(`.lib-tile[data-id="${drawn}"]`);

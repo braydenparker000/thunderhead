@@ -1,0 +1,208 @@
+// The new frame's one router (docs/design/EDITOR-ARCHITECTURE.md §3, WP6) under real taps at a phone's size: every
+// rung of the back ladder (§3.3) walked with the browser's Back and with the on-screen back; a cold start on a deep
+// link reaches the Library, then Thunderhead home; Photos opened from home goes back to it; a reload keeps the place
+// and its tab; no document ever loads again inside the app; reduced motion moves by cross-fade only; landscape docks
+// the panel right. The old boards play the screens not built yet (?real=0); photos are JPEGs drawn by the test.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { EDITOR_URL, launchOptions, addDrawn } from './helpers/editor.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 400_000 };
+const Q = '?shell=2&real=0&readback';
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/** A phone with the new frame, `n` drawn photos, every document load counted (sessionStorage `loads`). */
+async function phone(o = {}) {
+  const context = await browser.newContext({ viewport: o.viewport || { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: o.reduced ? 'reduce' : 'no-preference' });
+  await context.addInitScript(() => { if (location.pathname.startsWith('/lab/editor/')) { import('/lab/editor/app/router.js').then((m) => { window.R = m; }); import('/lab/editor/app/zoom.js').then((m) => { window.Z = m; }); } });
+  await context.addInitScript(() => { sessionStorage.setItem('loads', String(Number(sessionStorage.getItem('loads') || 0) + 1)); });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
+  const ids = await addDrawn(page, (o.photos || ['IMG_0011.jpg', 'IMG_0012.jpg']).map((name, i) => ({ name, hue: i * 120 })));
+  const at = o.at ? o.at(ids) : Q;
+  await page.goto(`${base}${EDITOR_URL}${at}`, { waitUntil: 'load' });
+  await page.evaluate(() => sessionStorage.setItem('loads', '0'));   // from here on, inside the app
+  await page.waitForSelector('.ed-screen:not([hidden]) .ed-bar');
+  return { context, page, errors, ids };
+}
+const where = (page) => page.evaluate(async () => { const r = await import('/lab/editor/app/router.js'); return { ...r.current(), layers: r.layers().map((l) => `${l.kind}:${l.id}`) }; });
+const loads = (page) => page.evaluate(() => Number(sessionStorage.getItem('loads')));
+const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 30_000 });
+const atScreen = (page, name) => until(page, (n) => ((r) => !!r && r.current().screen === n && document.querySelectorAll('.ed-screen:not([hidden])').length === 1 && !document.querySelector(`.ed-screen[data-screen=${n}]`).hidden)(window.R), name);
+const shown = (page, sel) => page.locator(`.ed-screen:not([hidden]) ${sel}`).first();
+/** The editor on the first tile, as a finger opens it. */
+async function openFirst(page) {
+  await page.locator('#stage button:has(img)').first().tap();
+  await atScreen(page, 'editor');
+  await page.waitForSelector('#stage [data-keep]');
+}
+
+test('the back ladder (§3.3), every rung with the browser\'s Back; no document loads', opts, async () => {
+  const { context, page, errors } = await phone();
+  await openFirst(page);
+  // sheet: the ⋯ menu
+  await shown(page, '[aria-label=More]').tap();
+  await page.waitForSelector('.ed-layer[data-layer="sheet:menu"]');
+  assert.deepEqual((await where(page)).layers, ['sheet:menu']);
+  await page.goBack();
+  await until(page, () => !document.querySelector('.ed-layer'));
+  assert.equal((await where(page)).screen, 'editor');
+  // sub: a tool's sub-panel over its sheet, then a confirm over that: Back closes the top one only
+  await shown(page, '.ed-bar-title').tap();
+  await page.evaluate(async () => { const m = await import('/lab/editor/ui/shell/sheet.js'); m.openSheet({ id: 'curves', kind: 'sub', title: 'Curves', height: 'half', items: [{ label: 'RGB', run: () => {} }] }); });
+  await page.waitForSelector('.ed-layer[data-layer="sub:curves"]');
+  await page.locator('.ed-layer .ed-sheet-title').tap();
+  const said = page.evaluate(async () => (await import('/lab/editor/ui/shell/sheet.js')).confirmSheet({ id: 'reset', title: 'Reset the curve?', yes: 'Reset' }));
+  await page.waitForSelector('.ed-layer[data-layer="sheet:reset"]');
+  assert.deepEqual((await where(page)).layers, ['sub:curves', 'sheet:reset']);
+  await page.goBack();
+  assert.equal(await said, false, 'Back on a confirm is its Cancel');
+  await until(page, () => !document.querySelector('[data-layer="sheet:reset"]'));
+  assert.deepEqual((await where(page)).layers, ['sub:curves'], 'the sub-panel is still there');
+  await page.goBack();
+  await until(page, () => !document.querySelector('.ed-layer'));
+  // zoom: past fit is a rung; Back brings it to fit
+  await shown(page, '.ed-bar-title').tap();
+  await page.evaluate(async () => { (await import('/lab/editor/app/zoom.js')).toggle(); });
+  await page.locator('#stage [data-keep]').dispatchEvent('pointerup');
+  await until(page, () => ((r) => r.layers().some((l) => l.kind === 'zoom'))(window.R));
+  await page.goBack();
+  await until(page, () => !window.Z.info().on);
+  assert.deepEqual((await where(page)).layers, []);
+  // compare mode (Y), then Back: edit mode on the same photo
+  await page.keyboard.press('y');
+  await until(page, () => ((r) => r.current().mode === 'compare')(window.R));
+  assert.ok(await page.isVisible('.ed-mode'));
+  await page.goBack();
+  await until(page, () => ((r) => r.current().mode === 'edit')(window.R));
+  // a tab is not a rung
+  await page.locator('[data-tab=crop]').tap();
+  await until(page, () => ((r) => r.current().tool === 'crop')(window.R));
+  // export from the editor: Back is the editor, on its tab
+  await shown(page, '.ed-key[data-id=export]').tap();
+  await atScreen(page, 'export');
+  await page.goBack();
+  await atScreen(page, 'editor');
+  assert.equal((await where(page)).tool, 'crop');
+  // settings from the editor's menu, a page inside it: Back walks the pages, then is the editor
+  await shown(page, '[aria-label=More]').tap();
+  await page.locator('.ed-layer .ed-row', { hasText: 'Settings' }).tap();
+  await atScreen(page, 'settings');
+  await page.locator('.ed-set-nav[data-page=storage]').tap();
+  await until(page, () => document.querySelector('.ed-set-page[data-page=storage]') && document.querySelectorAll('.ed-set-page').length === 1);
+  await page.goBack();
+  await until(page, () => document.querySelector('.ed-set-page[data-page=home]') && document.querySelectorAll('.ed-set-page').length === 1);
+  await page.goBack();
+  await atScreen(page, 'editor');
+  // the editor: Back is the Library
+  await page.goBack();
+  await atScreen(page, 'library');
+  // the Library is the root: Back is Thunderhead home (a cold start: the guard sends it there)
+  assert.equal(await loads(page), 0, 'no document loaded inside the app');
+  assert.deepEqual(errors, []);
+  await page.goBack();
+  await page.waitForURL((u) => u.pathname === '/');
+  await context.close();
+});
+
+test('the same ladder with the on-screen back; the Home arrow; Escape', opts, async () => {
+  const { context, page, errors } = await phone();
+  await openFirst(page);
+  await shown(page, '[aria-label=More]').tap();
+  await page.waitForSelector('.ed-layer');
+  await page.locator('.ed-layer [aria-label=Close]').tap();
+  await until(page, () => !document.querySelector('.ed-layer'));
+  await page.keyboard.press('y');
+  await until(page, () => ((r) => r.current().mode === 'compare')(window.R));
+  await page.locator('.ed-mode .ed-btn').tap();   // Done
+  await until(page, () => ((r) => r.current().mode === 'edit')(window.R));
+  await shown(page, '.ed-key[data-id=export]').tap();
+  await atScreen(page, 'export');
+  await shown(page, '.ed-bar-back').tap();
+  await atScreen(page, 'editor');
+  await page.keyboard.press('Escape');   // Escape walks the ladder too
+  await atScreen(page, 'library');
+  const depth = await page.evaluate(async () => (await import('/lab/editor/app/router.js')).entry().depth);
+  assert.equal(depth, 0, 'the stack never drifted: back at the root entry');
+  assert.equal(await loads(page), 0);
+  assert.deepEqual(errors, []);
+  await shown(page, '.ed-bar-back').tap();   // "Home"
+  await page.waitForURL((u) => u.pathname === '/');
+  await context.close();
+});
+
+test('a cold start on a deep link: Back is the Library, then home; a reload keeps the place and its tab', opts, async () => {
+  const { context, page, errors } = await phone({ at: (ids) => `${Q}&open=${ids[1]}&tool=detail` });
+  await atScreen(page, 'editor');
+  const r = await where(page);
+  assert.equal(r.tool, 'detail');
+  assert.equal(await page.getAttribute('[data-tab=detail]', 'aria-selected'), 'true');
+  await shown(page, '.ed-bar-title').tap();   // the first tap: the Library and the guard go in under the editor
+  await page.locator('[data-tab=looks]').tap();
+  await page.reload({ waitUntil: 'load' });
+  await atScreen(page, 'editor');
+  assert.equal((await where(page)).tool, 'looks', 'the reload kept the tab (the address and the entry)');
+  await page.goBack();
+  await atScreen(page, 'library');
+  await page.goBack();
+  await page.waitForURL((u) => u.pathname === '/');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a photo that is not on the phone lands on the Library; Photos opened from home goes back to home', opts, async () => {
+  const { context, page } = await phone({ at: () => `${Q}&open=not-here` });
+  await atScreen(page, 'library');
+  await until(page, () => /not on this phone/.test(document.getElementById('ed-toasts')?.textContent || ''));
+  // from home: the shell's page, then Photos from it (as the ring does)
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await page.evaluate((u) => location.assign(u), `${EDITOR_URL}${Q}`);
+  await page.waitForSelector('.ed-screen:not([hidden]) .ed-bar');
+  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/router.js')).opener()), 'home');
+  await shown(page, '.ed-bar-back').tap();
+  await page.waitForURL((u) => u.pathname === '/');
+  await context.close();
+});
+
+test('reduced motion: screen changes are a cross-fade of 150 ms at most, nothing slides', opts, async () => {
+  const { context, page, errors } = await phone({ reduced: true });
+  // every move the page starts, as it starts it
+  await page.evaluate(() => { window.MOVES = []; const a = Element.prototype.animate; Element.prototype.animate = function (k, o) { const r = a.call(this, k, o); window.MOVES.push({ ms: r.effect.getTiming().duration, frames: r.effect.getKeyframes().map((f) => f.transform || '') }); return r; }; });
+  await shown(page, '[aria-label=More]').tap();
+  await page.locator('.ed-layer .ed-row', { hasText: 'Settings' }).tap();
+  await atScreen(page, 'settings');
+  await page.locator('.ed-set-nav[data-page=storage]').tap();
+  await page.waitForTimeout(400);
+  const moves = await page.evaluate(() => window.MOVES);
+  assert.ok(moves.length, 'the change ran through the motion system');
+  for (const m of moves) { assert.ok(m.ms <= 150, `${m.ms} ms`); assert.equal(new Set(m.frames).size, 1, 'no transform moves'); }
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('landscape docks the panel right (360 px, the tabs along its top); 390 wide clips nothing', opts, async () => {
+  const wide = await phone({ viewport: { width: 915, height: 412 } });
+  await openFirst(wide.page);
+  const box = await wide.page.locator('.ed-tabs').boundingBox();
+  assert.deepEqual([Math.round(box.x + box.width), Math.round(box.width), Math.round(box.y)], [915, 360, 0]);
+  const bar = await shown(wide.page, '.ed-bar').boundingBox();
+  assert.ok(bar.x + bar.width <= 915 - 360 + 1, 'the bar spans the photo only');
+  await wide.context.close();
+  const small = await phone({ viewport: { width: 390, height: 844 } });
+  await openFirst(small.page);
+  const out = await small.page.evaluate(() => [...document.querySelectorAll('.ed-screen:not([hidden]) .ed-bar *, .ed-tabs *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -0.5 || r.right > innerWidth + 0.5); }).map((e) => e.outerHTML.slice(0, 60)));
+  assert.deepEqual(out, []);
+  const keys = await small.page.evaluate(() => [...document.querySelectorAll('.ed-screen:not([hidden]) .ed-bar button')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }));
+  assert.ok(keys.every((s) => s >= 36), `the bar's keys are finger-sized (${keys})`);
+  await small.context.close();
+});

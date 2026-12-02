@@ -21,7 +21,7 @@ import { jobOf, share, went } from '../gentle.js';
  * @typedef {{ def: NodeDef, id: string, level: number, ctx: Ctx, key: string, base: string, fields: any, producer: string, variant: string,
  *   parents: Plan[], frame: { w: number, h: number, r: [number, number] }, grid: { size: number, ox: number, oy: number } | null,
  *   keep: 'tiles' | 'resident' | 'none', words: number, precision: string, light: boolean }} Plan
- * @typedef {{ ticket: Ticket, draft: boolean, fresh: boolean, done: number, of: number, onProgress?: (done: number, of: number) => void }} Run */
+ * @typedef {{ ticket: Ticket, draft: boolean, fresh: boolean, light?: boolean, done: number, of: number, onProgress?: (done: number, of: number) => void }} Run */
 
 /** A node's tier fell short of memory and it names a lower one (§1.6: Starfish → full). */
 export class Degrade extends NoRoom { constructor(/** @type {string} */ m, /** @type {import('./node.js').Tier} */ tier) { super(m); this.name = 'Degrade'; this.tier = tier; } }
@@ -72,8 +72,21 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     return plan;
   }
 
+  /** A gathered input's rectangle in bands whose tiles fit a third of the input's pool (one band where it is not tiled or fits).
+   * @param {Plan} p @param {Rect} n @returns {Rect[]} */
+  function bandsOf(p, n) {
+    if (p.keep !== 'tiles') return [n];
+    const g = /** @type {NonNullable<Plan['grid']>} */ (p.grid), fb = foldedBounds(n, p.frame.w, p.frame.h, p.frame.r);
+    const cols = Math.ceil((fb.x + fb.w - g.ox) / g.size) - Math.floor((fb.x - g.ox) / g.size), rows = Math.ceil(n.h / g.size) + 1;
+    const pool = eng.poolOf(p.def.cache || 'picture', g.size, p.words), fit = Math.max(1, Math.floor((eng.budget.caps[p.def.cache || 'picture'] ?? Infinity) / pool.slotBytes / 3));
+    if (cols * rows <= fit) return [n];
+    const step = Math.max(1, Math.floor(fit / Math.max(1, cols)) - 1) * g.size || g.size, out = [];
+    for (let y = n.y; y < n.y + n.h; y += step) out.push({ x: n.x, y, w: n.w, h: Math.min(step, n.y + n.h - y) });
+    return out;
+  }
+
   /** The job's ticket: the run's, light where the node is (a finger down lets it run). @param {Run} run @param {Plan} plan @returns {Ticket} */
-  const ticketOf = (run, plan) => ({ ...run.ticket, light: run.draft || plan.light });
+  const ticketOf = (run, plan) => ({ ...run.ticket, light: run.draft || !!run.light || plan.light });
 
   /** Runs a node over `rect` into `out`. @param {Plan} plan @param {Rect} rect @param {Surface} out @param {Run} run @param {(v: unknown, d?: () => void) => void} [keep] */
   async function compute(plan, rect, out, run, keep) {
@@ -84,9 +97,14 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         const n = need[p.id];
         if (n === 'all') { inputs[p.id] = await whole(p, run, jp); continue; }
         if (p.level !== plan.level && !def.need?.(rect, plan.ctx)?.[p.id]) throw new Error(`node ${def.id}: input ${p.id} is at level ${p.level}; say what is needed of it (need)`);
-        const srcs = await sources(p, n, run, jp);
         const s = { store: eng.arena.get(n.w * n.h * p.words * 4, jp), offset: 0, rect: n, stride: n.w, words: p.words };
-        await sched.submit(ticket, (enc) => backend.gather(/** @type {any} */ (enc), s, n, srcs, p.frame));
+        for (const band of bandsOf(p, n)) {   // (in bands of tile rows where the input's tiles would not all fit its pool at once)
+          const bp = new Pins();
+          try {
+            const srcs = await sources(p, band, run, bp);
+            await sched.submit(ticket, (enc) => backend.gather(/** @type {any} */ (enc), s, band, srcs, p.frame));
+          } finally { bp.release(); }
+        }
         inputs[p.id] = s;
       }
       let release = /** @type {(() => void) | null} */ (null);
@@ -130,6 +148,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       if (e) { res.pin(e, pins); return as(e); }
       const wait = run.draft || run.fresh ? null : eng.inflight.get(plan.key);
       if (wait) { await wait.catch(() => {}); continue; }
+      // a draft that finds no whole at all (the first view at a level) makes it properly, once, and keeps it: a whole
+      // made loose for every draft would cost its size in scratch each frame (its work still runs while a finger is down)
+      if (run.draft && plan.keep === 'resident') run = { ...run, draft: false, light: true };
       if (run.draft || plan.keep !== 'resident' || run.fresh) {   // made for this reader only
         const s = { store: eng.arena.get(rect.w * rect.h * plan.words * 4, pins), offset: 0, rect, stride: rect.w, words: plan.words };
         /** @type {{ value: unknown } | null} */ let k = null;
@@ -138,6 +159,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       }
       const made = res.make(plan.key, plan.base, rect, plan.words, pins);
       const p = (async () => {
+        await null;   // (registered as in flight before any of it runs: a throw before the first await must still clear it)
         try { await compute(plan, rect, made.surface, run, (value, destroy) => { made.keep = { value, destroy }; }); res.ready(made); }
         catch (err) { res.abandon(made); throw err; }
         finally { eng.inflight.delete(plan.key); }
@@ -205,21 +227,25 @@ export function evaluator(eng, photo, pictureSize, manifest) {
 
   /** Makes tiles into the pool (one run over their bounding rectangle). @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
   async function makeTiles(plan, pool, ts, run, pins) {
-    if (ts.length > 1) {
+    // a block is made as one rectangle only where it and its inputs leave room in scratch for what it reads (a sixth of the part each)
+    const r = bbox(ts), roomy = r.w * r.h * plan.words * 4 <= (eng.budget.caps.scratch ?? Infinity) / 6;
+    if (ts.length > 1 && roomy) {
       try { return await makeGroup(plan, pool, ts, run, pins); }
       catch (e) { if (!(e instanceof NoRoom) || e instanceof Degrade) throw e; }   // a block too big for the memory there is now: tile by tile
-      const out = /** @type {Surface[]} */ ([]);
-      for (const t of ts) out.push(...await makeGroup(plan, pool, [t], run, pins));
-      return out;
     }
-    return makeGroup(plan, pool, ts, run, pins);
+    if (ts.length === 1) return makeGroup(plan, pool, ts, run, pins);
+    const out = /** @type {Surface[]} */ ([]);
+    for (const t of ts) out.push(...await makeGroup(plan, pool, [t], run, pins));
+    return out;
   }
   /** @param {Plan} plan @param {import('./cache.js').Pool} pool @param {import('./grid.js').Tile[]} ts @param {Run} run @param {Pins} pins */
   async function makeGroup(plan, pool, ts, run, pins) {
     const entries = /** @type {import('./cache.js').Entry[]} */ ([]);
     try { for (const t of ts) entries.push(pool.make(tileKey(plan.key, t.i, t.j), `${plan.base}:${t.i},${t.j}`, { x: t.x, y: t.y, w: t.w, h: t.h }, pins)); }
     catch (e) { for (const x of entries) pool.abandon(x); throw e; }
-    const p = (async () => {
+    const box = { p: /** @type {Promise<void> | null} */ (null) };
+    const p = box.p = (async () => {
+      await null;   // (registered as in flight before any of it runs: a throw before the first await must still clear it)
       try {
         if (ts.length === 1) await compute(plan, ts[0], entries[0].surface, run);
         else {
@@ -232,7 +258,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         }
         for (const e of entries) pool.ready(e);
       } catch (err) { for (const e of entries) pool.abandon(e); throw err; }
-      finally { for (const e of entries) if (eng.inflight.get(e.key) === p) eng.inflight.delete(e.key); }
+      finally { for (const e of entries) if (eng.inflight.get(e.key) === box.p) eng.inflight.delete(e.key); }
     })();
     for (const e of entries) eng.inflight.set(e.key, p);
     await p;

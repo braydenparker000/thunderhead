@@ -5,11 +5,14 @@
 // today's editor: the photo, its masks, spots and crop through app/session.js, app/masks.js, app/heal.js, and the photo's
 // place on screen through app/zoom.js. So the tabs drive the real engine now and move onto the new modules when they
 // land, with no edit anywhere else. Nothing else in ui/layers or ui/tools/{layers,retouch,crop}.js imports another package.
-import * as photo from '../../app/session.js';
-import * as mk from '../../app/masks.js';
-import * as heal from '../../app/heal.js';
-import * as zoom from '../../app/zoom.js';
 import { at } from '../../app/where.js';
+// today's photo, masks, spots and zoom: loaded by a path the type checker does not follow (session.js and zoom.js are
+// another package's, checked with their own), as `any`
+const load = (/** @type {string} */ p) => import(p);
+/** @type {any} */ const photo = await load(at('app/session.js'));
+/** @type {any} */ const mk = await load(at('app/masks.js'));
+/** @type {any} */ const heal = await load(at('app/heal.js'));
+/** @type {any} */ const zoom = await load(at('app/zoom.js'));
 import { TODAY } from './model.js';
 import { space } from './coords.js';
 
@@ -19,7 +22,7 @@ const maybe = async (path) => { try { return await import(path); } catch { retur
 const once = (f) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= f()); };
 
 // ---- the photo and its edit, today: app/session.js (WP5's session on the document replaces this in wave 2) ----
-/** @typedef {import('./model.js').Mask} Mask @typedef {import('/lab/engine/heal.js').Spot} Spot @typedef {import('/lab/engine/crop.js').Crop} Crop */
+/** @typedef {import('./model.js').Mask} Mask @typedef {import('./engine.js').Spot} Spot @typedef {import('./engine.js').Crop} Crop */
 let held = /** @type {Record<string, number> | null} */ (null);
 export const engine = {
   /** A photo is open and developed. */
@@ -36,6 +39,8 @@ export const engine = {
   /** @returns {Spot[]} */ spots: () => heal.list(),
   /** @param {Spot[]} s @param {string} key @param {string} name @param {string} [val] */
   putSpots: (s, key, name, val = '') => heal.put(s, key, name, val),
+  /** Draws these spots for a moment, saving nothing; null puts the photo's own back. @param {Spot[] | null} s */
+  previewSpots: (s) => heal.preview(s),
   /** @returns {Crop | null} */ geo: () => photo.geo(),
   /** @param {Crop} g @param {string} val */ setGeo: (g, val) => photo.setGeo(g, val),
   /** The upright, uncropped picture's size in sensor pixels. */ uncropped: () => /** @type {[number, number]} */ (photo.uncropped()),
@@ -92,8 +97,8 @@ export const controls = once(async () => {
 });
 
 // ---- WP7: the sheet and the slider ----
-/** @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void }} Section */
-/** @typedef {{ title: string, sections: Section[], mount: () => void, unmount: () => void }} Tool */
+/** @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void, hidden?: () => boolean, open?: boolean }} Section */
+/** @typedef {{ title: string, icon?: string, sections: Section[], mount?: (el: HTMLElement) => void, unmount?: () => void }} Tool */
 const tools = /** @type {Map<string, Tool>} */ (new Map());
 const sheet = once(async () => { const m = await maybe(at('ui/editor/sheet.js')); return m && typeof m.registerTool === 'function' ? m : null; });
 /** Registers a tab's tool with WP7's sheet where it is, and with this package's own host always (`?layers=2`).
@@ -110,8 +115,10 @@ export const sliderFn = once(async () => {
   const m = await maybe(at('ui/controls/slider.js'));
   // WP7's, once its styles are on the page too (a slider with no styles would be worse than this package's own)
   const styled = () => { try { return [...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /t2-sl/.test(r.cssText) || (r instanceof CSSImportRule && !!r.styleSheet && [...r.styleSheet.cssRules].some((q) => /t2-sl/.test(q.cssText)))); } catch { return false; } }); } catch { return false; } };
-  if (m && typeof m.slider === 'function' && styled()) return /** @type {(o: any) => any} */ ((/** @type {any} */ o) => m.slider({ ...o, onCompare: o.onCompare || o.onHold }));
-  return (await import('./slider.js')).slider;
+  const own = (await import('./slider.js')).slider;
+  // (WP7's is being built beside this: one that fails to make itself gives way to this package's, row by row)
+  if (m && typeof m.slider === 'function' && styled()) return /** @type {(o: any) => any} */ ((/** @type {any} */ o) => { try { return m.slider({ ...o, onCompare: o.onCompare || o.onHold }); } catch (e) { console.warn('slider', e); return own(o); } });
+  return own;
 });
 
 // ---- WP10: the viewer, or a stand-in that hosts today's photo ----
@@ -143,6 +150,10 @@ const mock = (() => {
     toPicture(x, y) { const t = transform(); return { u: (x - t.left) / t.width, v: (y - t.top) / t.height }; },
     /** @param {() => void} fn */
     on(fn) { fns.add(fn); return () => fns.delete(fn); },
+    /** The photo back in the window after a tab laid its own slot (Crop's uncropped picture). */
+    reclaim() { if (win?.dataset.keep === 'photo') document.dispatchEvent(new CustomEvent('dc:keep', { detail: win })); },
+    /** A CSS filter on the photo (Retouch's dust view): zoom.js lays its window's filter on the photo. @param {string} css */
+    filter(css) { if (win) win.style.filter = css; },
   };
 })();
 const real = once(async () => { const m = await maybe(at('ui/viewer/viewer.js')); return m && typeof m.overlay === 'function' && typeof m.toPicture === 'function' ? m : null; });
@@ -154,6 +165,8 @@ export const viewer = {
   /** @param {string} name @param {HTMLElement} el @returns {() => void} */ overlay: (name, el) => (V ? V.overlay(name, el) : mock.overlay(name, el)),
   /** @returns {Transform} */ transform: () => (V ? { scale: 1, ...V.transform() } : mock.transform()),
   /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (V ? V.toPicture(x, y) : mock.toPicture(x, y)),
+  reclaim: () => (V && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
+  /** @param {string} css */ filter: (css) => (V && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
   on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
 };
@@ -175,3 +188,85 @@ export function setSetting(key, v) {
 // ---- navigation back to the editor's main board (the old app's), for the stand-alone host ----
 /** Leaves the tabs for the Edit board. */
 export const leave = () => document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+
+// ---- WP5's edit document, wave 1 (orchestrator, 2026-11-30): the legacy record session.js writes stays the one truth.
+// The open photo's document is made from it in memory (bridge.js `adoptLegacy`, nothing written to the `docs` or
+// `history` stores); the tabs change the document (app/doc/layers.js, open.js `set`), and each change is put back on
+// the session (bridge.js `mirror`, with session's functions passed from here). The session's `lay` is wrapped so that
+// the masks it is given are this package's encoding of every layer (model.js `encode`: opacity and on/off through
+// Amount, names and ids kept on the mask), and a drag stays one step there too (the op's gesture is its key). A change
+// made outside the document (an old board, its Undo) is seen on the session and the document is made from it again.
+import * as M0 from './model.js';
+/** @typedef {{ open: any, layers: any, bridge: any, legacy: any }} DocMods */
+let D = /** @type {DocMods | null} */ (null), mirrored = '', lastOp = /** @type {any} */ (null), sig = '', adopting = false;
+const docMods = once(async () => {
+  const [open, layers, bridge, legacy] = await Promise.all(['app/doc/open.js', 'app/doc/layers.js', 'app/doc/bridge.js', 'app/doc/legacy.js'].map((p) => maybe(at(p))));
+  return open && layers && bridge && legacy && typeof bridge.adoptLegacy === 'function' ? { open, layers, bridge, legacy } : null;
+});
+/** The session's step count and place: moves when anything is noted on the photo's history. */
+const stepSig = () => { const h = photo.history(); return `${engine.id()}|${h.steps.length}|${h.at}|${h.steps[h.at]?.name || ''}`; };
+/** The masks the session should hold for the document's layers (keeping a mask the document did not change). */
+const masksFor = (/** @type {any[]} */ layers) => M0.encode(layers, capsNow, { masks: /** @type {any} */ (mk.list()), layers: M0.decode(/** @type {any} */ (mk.list())) });
+/** The session's edit, made again from the document: masks in this package's encoding; the rest as bridge.js gives it. */
+const session = {
+  state: () => photo.state(),
+  /** @param {any} st @param {string} name */
+  lay(st, name) {
+    const c = D?.open.current(); if (!c) return;
+    const now = photo.state(), masks = masksFor(c.edit.layers), key = lastOp?.g ? `doc:${lastOp.g}` : lastOp?.k === 'set' ? `doc:${lastOp.p}` : '';
+    const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const others = same({ ...st, masks: 0, spots: 0, geo: 0 }, { ...now, masks: 0, spots: 0, geo: 0, cube: now.cube || '', curve: now.curve || null });
+    if (others && same(st.spots, now.spots) && same(st.geo, now.geo)) { if (!same(masks, now.masks)) mk.put(/** @type {any} */ (masks), key, name); }
+    else if (others && same(masks, now.masks) && same(st.geo, now.geo)) heal.put(st.spots || [], key, name);
+    else if (others && same(masks, now.masks) && same(st.spots, now.spots)) photo.setGeo(st.geo || /** @type {any} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null }), name);
+    else photo.lay({ ...st, masks }, name);
+    sig = stepSig();
+  },
+  /** @param {Record<string, number>} patch @param {string} key @param {string} name @param {string} [val] */
+  setValues: (patch, key, name, val) => { photo.setValues(patch, key, name, val); sig = stepSig(); },
+};
+/** Makes the open photo's document from the session's edit as it stands (names and hidden layers from the masks). */
+function adoptNow() {
+  if (!D || !engine.open()) return;
+  adopting = true;
+  try {
+    const st = photo.state(), c = /** @type {any} */ (photo.current());
+    D.bridge.adoptLegacy(c.id, { ...st.values, wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, v: 2, push: c.push, noise0: c.noise0 || 0 }, c.plain ? 'jpeg' : 'raf');
+    // the layers as this package reads the masks (ids, names, on/off, opacity where they carry them), so the document's
+    // layers encode back to the very masks the session holds
+    const doc = D.open.doc(), layers = M0.decode(/** @type {any} */ (st.masks || []));
+    if (doc) D.open.adopt({ ...doc, variants: doc.variants.map((/** @type {any} */ v) => (v.id === doc.current ? { ...v, edit: { ...v.edit, layers } } : v)) }, {}, { kind: D.open.kind(), sink: null });
+  } finally { adopting = false; }
+  sig = stepSig(); mirrored = engine.id();
+}
+/** Whether the session's edit is no longer what the document makes (an old board or its Undo changed it). */
+function differs() {
+  const c = D?.open.current(); if (!c) return true;
+  const want = D?.legacy.toState(c.edit), now = photo.state(), j = (/** @type {any} */ x) => JSON.stringify(x ?? null);
+  if (j(masksFor(c.edit.layers)) !== j(now.masks) || j(want.spots) !== j(now.spots) || j(want.geo) !== j(now.geo) || want.wb !== now.wb || want.profile !== now.profile) return true;
+  return Object.entries(want.values).some(([k, v]) => typeof now.values[k] === 'number' && k !== 'Temp' && k !== 'Tint' && Math.abs(now.values[k] - /** @type {number} */ (v)) > 1e-9);
+}
+let stopMirror = () => {};
+/** Starts the wave-1 document over the session where WP5's modules are here; resolves true when it is on. */
+export const docReady = once(async () => {
+  D = await docMods();
+  if (!D) return false;
+  D.open.events.addEventListener('change', (/** @type {any} */ e) => { lastOp = e.detail?.op || null; });   // (heard before the mirror: the op's gesture is the session's key)
+  stopMirror = D.bridge.mirror(session);
+  // the document's layer changes that the mirror passes over (a rename: the old engine's State is the same) still reach the record
+  D.open.events.addEventListener('change', (/** @type {any} */ e) => {
+    if (adopting || e.detail?.source === 'open' || !engine.open()) return;
+    const c = D?.open.current(); if (!c) return;
+    const m = masksFor(c.edit.layers);
+    if (JSON.stringify(m) !== JSON.stringify(mk.list())) { mk.put(/** @type {any} */ (m), lastOp?.g ? `doc:${lastOp.g}` : '', lastOp?.label || 'Layers'); sig = stepSig(); }
+  });
+  // another photo, or a change made outside the document: the document is made again from the session
+  let due = 0;
+  engine.onChange(() => { if (!due) due = requestAnimationFrame(() => { due = 0; if (engine.open() && (mirrored !== engine.id() || D?.open.current()?.photo !== engine.id() || (stepSig() !== sig && differs()))) adoptNow(); sig = stepSig(); }); });
+  adoptNow();
+  return true;
+});
+/** The wave-1 document, when it is on: open.js and layers.js. */
+export const doc = () => (D && D.open.current() && D.open.current().photo === engine.id() ? D : null);
+/** Stops the mirror (tests). */
+export const stopDoc = () => stopMirror();

@@ -116,4 +116,7 @@ export function gpuBackend(device, o = {}) {
   };
   return be;
 }
-/** @typedef {ReturnType<typeof gpuBackend> | ReturnType<typeof import('./cpu.js').cpuBackend>} Backend */
+/** What every backend offers (gpuBackend here, cpuBackend in cpu.js): `enc` is a GPUCommandEncoder on the GPU, null on the CPU.
+ * @typedef {{ kind: 'gpu' | 'cpu', device: GPUDevice | null, alloc(bytes: number): Store,
+ *   gather(enc: any, dst: Surface, rect: Rect, sources: Surface[], frame: Frame | null): void,
+ *   read(s: Surface): Promise<Uint32Array>, submit(build: (enc: any) => void): { done: Promise<unknown> }, destroy(): void }} Backend */

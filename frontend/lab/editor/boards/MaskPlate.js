@@ -7,13 +7,14 @@
 // shows none in the app (app/shown.js) and plays a sample on a screen of the design on its own. Not built yet, so
 // not offered with a photo: detection (Subject, Sky …), and Noise for a mask.
 import { DCLogic, register } from '../dc.js';
+import { ON as LAYERS2, HostBoard, html as hostHtml } from '../ui/layers/board.js';   // ?layers=2: the new tab in this board's place
 import * as photo from '../app/session.js';
 import * as mk from '../app/masks.js';
 import * as zoom from '../app/zoom.js';   // two fingers zoom and move the photo; one is the mask's
 import * as shown from '../app/shown.js';
 import { moved } from '../app/moved.js';
 
-export default class Component extends DCLogic {
+class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = {
@@ -262,3 +263,7 @@ register('MaskPlate', `
   </div>
 </div>
 `);
+
+// With ?layers=2 the new Layers tab (ui/layers/host.js) shows in this board's place; off, the board above.
+if (LAYERS2) register('MaskPlate', hostHtml('layers'));
+export default LAYERS2 ? HostBoard : Component;

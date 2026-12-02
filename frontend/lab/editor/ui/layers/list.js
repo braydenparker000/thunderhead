@@ -26,7 +26,7 @@ export function renderList(el) {
     if (drag) return;   // a row is being moved: the list stays as it is until it lands
     const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), full = ls.length >= c.layers;
     const add = h('button', { type: 'button', class: 'ly-add', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => openAdd(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus', 18), 'Add');
-    head.replaceChildren(h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add);
+    head.replaceChildren(...[h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add].filter((x) => !!x).map((x) => /** @type {Node} */ (x)));
     rows.replaceChildren(...[...ls].reverse().map((l, k) => row(l, ls.length - 1 - k, l.id === sel)), bgRow(sel === 'bg'));
     // the chosen layer's opacity, under the list
     const l = store.chosen();

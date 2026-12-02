@@ -49,7 +49,7 @@ export function maskSection() {
           sliders[k] = s; return s.el || s;
         };
         const it = (/** @type {Partial<M.MaskItem>} */ p, /** @type {string} */ what, /** @type {string} */ gg = '', text = '') => store.setItem(l.id, m.id, p, what, gg, text);
-        const parts = [displayRow()];
+        const parts = /** @type {HTMLElement[]} */ ([displayRow()]);
         if (deps.caps().combine) parts.push(itemsRow(l, m));
         parts.push(h('p', { class: 'ly-hint' }, icon(kindIcon(m.kind), 16), HINT[m.kind] || ''));
         if (m.kind === 'brush') {

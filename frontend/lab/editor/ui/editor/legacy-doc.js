@@ -20,7 +20,7 @@
  *   variants: () => { id: string, name: string, current: boolean }[], newVariant: () => string, switchVariant: (id: string) => void,
  *   renameVariant: (id: string, name: string) => void, deleteVariant: (id: string) => void,
  *   snapshots: () => { id: string, name: string }[], snapshot: (name: string) => string, applySnapshot: (id: string) => void,
- *   onChange: (fn: () => void) => () => void, zero?: () => Record<string, number> }} DocLike */
+ *   onChange: (fn: () => void) => () => void, zero?: () => Record<string, number>, comparing?: () => boolean }} DocLike */
 
 const CURVE = /** @type {Record<string, string>} */ ({ rgb: 'RGB', luma: 'Luma', r: 'R', g: 'G', b: 'B' });
 /** Paths the old engine holds only as the mirror of another (one value served both: doc/legacy.js PATHS). */
@@ -154,6 +154,7 @@ export function sessionDoc(S, legacy, schema, doc) {
       if (Object.keys(patch).length) S.setValues(patch, '', name);
     },
     compare,
+    comparing: () => !!held,
     edit,
     replace: (e, name) => { if (cur() && e) S.lay(legacy.toState(e), name); },
     undo: () => { const h = S.history(), st = h.steps[h.at]; if (!st || h.at <= 0) return ''; S.undo(); return `${st.name}${st.val ? ` ${st.val}` : ''}`; },

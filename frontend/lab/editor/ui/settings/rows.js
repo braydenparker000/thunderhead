@@ -50,7 +50,7 @@ export function row(d, o = {}) {
     const head = h('div', { class: 'ed-set-text' },
       h('label', { class: 'ed-set-label', for: id }, changed(d.key) ? h('span', { class: 'ed-dot', 'aria-hidden': 'true' }) : null, d.label),
       h('p', { class: 'ed-set-help', id: `${id}-help` }, d.help));
-    el.className = `ed-set-row kind-${d.kind}`;
+    el.className = `ed-set-row ed-kind-${d.kind}`;
     if (d.kind === 'bool') { el.replaceChildren(head, toggle(id, v === true, (x) => put(d.key, x), d.label)); el.querySelector('.ed-switch')?.setAttribute('aria-describedby', `${id}-help`); return; }
     if (d.kind === 'choice') {
       const short = opts.length <= 3 && opts.every(([, t]) => t.length <= 12);
@@ -102,7 +102,7 @@ export function action(a) {
     ? h('a', { class: 'ed-btn', href: a.href, target: '_blank', rel: 'noopener' }, a.key)
     : h('button', { type: 'button', class: `ed-btn${a.danger ? ' ed-danger-text' : ''}` }, a.key);
   if (!a.href) k.addEventListener('click', () => a.run(/** @type {HTMLButtonElement} */ (k)));
-  return h('div', { class: 'ed-set-row kind-action' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, a.label), a.help ? h('p', { class: 'ed-set-help' }, a.help) : null), k);
+  return h('div', { class: 'ed-set-row ed-kind-action' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, a.label), a.help ? h('p', { class: 'ed-set-help' }, a.help) : null), k);
 }
 /** A read-only line: a name and its value. @param {string} name @param {string | Node} value */
-export const readout = (name, value) => h('div', { class: 'ed-set-row kind-readout' }, h('div', { class: 'ed-set-label' }, name), h('div', { class: 'ed-set-read' }, value));
+export const readout = (name, value) => h('div', { class: 'ed-set-row ed-kind-readout' }, h('div', { class: 'ed-set-label' }, name), h('div', { class: 'ed-set-read' }, value));

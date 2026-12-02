@@ -8,6 +8,7 @@
 // elsewhere (Undo, History, a version) is taken up at once; each change is a step of the history that says what it
 // did (rotated, flipped, straightened 1.5°, or the size it leaves), and the size shown is the export's (app/shown.js).
 import { DCLogic, register } from '../dc.js';
+import { ON as LAYERS2, HostBoard, html as hostHtml } from '../ui/layers/board.js';   // ?layers=2: the new tab in this board's place
 import * as photo from '../app/session.js';
 import { frame, isNone } from '/lab/engine/crop.js';
 import * as shown from '../app/shown.js';
@@ -24,7 +25,7 @@ function what(a, b, size) {
   return size ? `${size[0]} × ${size[1]}` : 'resized';
 }
 
-export default class Component extends DCLogic {
+class Component extends DCLogic {
   constructor(props) {
     super(props);
     this.state = { group: 'Straighten', ctl: 'Angle', aspect: 'Original', portrait: false, quarter: 0, flipH: false, flipV: false,
@@ -200,3 +201,7 @@ register('CropPlate', `
   </div>
 </div>
 `);
+
+// With ?layers=2 the new Crop tab (ui/layers/host.js) shows in this board's place; off, the board above.
+if (LAYERS2) register('CropPlate', hostHtml('crop'));
+export default LAYERS2 ? HostBoard : Component;

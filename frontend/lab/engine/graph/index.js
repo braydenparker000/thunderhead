@@ -48,7 +48,8 @@ export function createEngine(o) {
     onLost(f) { heard.add(f); return () => { heard.delete(f); }; },
     /** The device is gone (or, in a test, as if it were): everything waiting rejects with DeviceLost, every cache
      * and pipeline is dropped at once (their generations move on), and the photos on it are told. */
-    lose() { eng.sched.lost(); eng.clear(true); for (const f of [...heard]) { try { f(); } catch (e) { console.error(e); } } },
+    lose() { eng.sched.lost(); eng.clear(backend.kind !== 'cpu');   // (a GPU's memory went with its device; the CPU's is let go here)
+      for (const f of [...heard]) { try { f(); } catch (e) { console.error(e); } } },
   });
   return eng;
 }
@@ -74,7 +75,7 @@ export function engineFor() {
 }
 
 /** The first registered node offering a service. @param {string} name */
-const service = (name) => allNodes().find((d) => d.services?.[/** @type {keyof NonNullable<typeof d.services>} */ (name)])?.services?.[/** @type {keyof NonNullable<typeof d.services>} */ (name)];
+const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
  * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> } }} source
@@ -172,7 +173,7 @@ export async function openPhoto(source, o = {}) {
 export function pixelsOf(words, rect, precision) {
   if (precision === 'rgba8') {
     const bytes = new Uint8ClampedArray(words.buffer, words.byteOffset, words.byteLength);
-    return typeof ImageData === 'function' && rect.w > 0 && rect.h > 0 ? new ImageData(bytes, rect.w, rect.h) : bytes;
+    return typeof ImageData === 'function' && rect.w > 0 && rect.h > 0 ? new ImageData(/** @type {any} */ (bytes), rect.w, rect.h) : bytes;
   }
   if (precision === 'rgba16' || precision === 'f16') return new Uint16Array(words.buffer, words.byteOffset, words.length * 2);
   if (precision === 'f32') return new Float32Array(words.buffer, words.byteOffset, words.length);

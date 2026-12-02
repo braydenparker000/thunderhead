@@ -63,7 +63,7 @@ registerTool('optics', {
     controlSection({ id: 'lens', title: 'Lens corrections', tab: 'optics', paths: LENS, also: ['optics.profile', 'optics.ca'], open: true,
       before: (el) => { switchRow(el, 'optics.profile', 'Lens profile', 'From the RAF'); switchRow(el, 'optics.ca', 'Chromatic aberration', 'Automatic'); } }),
     controlSection({ id: 'defringe', title: 'Defringe', tab: 'optics', paths: DEFRINGE, open: true,
-      labels: { 'optics.defringe.amount': deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount' },
+      labels: { get 'optics.defringe.amount'() { return deps.renders('optics.defringe.greenAmount') ? 'Purple amount' : 'Amount'; } },
       before: (el) => { const w = wip(DEFRINGE.slice(1)); if (w && deps.renders(DEFRINGE[1])) el.append(w); } }),
   ],
   peek: peekFor('optics', [...LENS, 'optics.defringe.amount']),

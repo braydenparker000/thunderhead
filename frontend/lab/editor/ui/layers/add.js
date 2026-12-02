@@ -16,10 +16,8 @@ export function startOf(kind) {
   if (kind === 'radial') return { a: [c[0], c[1], r, r * 0.8] };
   return {};
 }
-/** Adds a layer of `kind`, chosen; says why not at the limit. @param {string} kind */
-export function addKind(kind) {
-  if (!store.addLayer(kind, startOf(kind))) toast(kind === 'brush' ? `${deps.caps().brushes} brush layers is the most for now` : `${deps.caps().layers} layers is the most for now`);
-}
+/** Adds a layer of `kind`, chosen (store.js says why not at a limit). @param {string} kind */
+export function addKind(kind) { store.addLayer(kind, startOf(kind)); }
 /** The text of a layer copied for pasting, from the clipboard or this phone's own note of it. */
 async function copied() {
   let text = '';
@@ -31,7 +29,7 @@ async function copied() {
 export async function paste() {
   const l = M.fromClip(await copied(), store.layers());
   if (!l) { toast('No layer copied yet'); return; }
-  if (!store.addCopied(l)) toast(`${deps.caps().layers} layers is the most for now`);
+  store.addCopied(l);
 }
 /** Opens the menu under `from`. @param {HTMLElement} from */
 export function openAdd(from) {

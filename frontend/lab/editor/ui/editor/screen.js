@@ -1,0 +1,154 @@
+// @ts-check
+// The editor screen (docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5): the top bar; the photo (hosted: WP10's viewer, or
+// today's slot); the tab row and the sheet under it in portrait, a 360 px panel docked right on wide or landscape
+// screens. Registered as the shell's `editor` screen (WP6, ?shell=2: ui/shell/start.js imports this module), and
+// reachable on its own with ?tools=2 (boards/EditPlate.js mounts it in the old app's Edit board). Its keys (§4.5) work
+// whenever it shows and no field or sheet has them.
+import { h } from '../controls/h.js';
+import * as deps from './deps.js';
+import { createSheet, TABS, toolOf } from './sheet.js';
+import { tabRow } from './tabs.js';
+import { topbar } from './topbar.js';
+import { openMenu, openHistory, copy, paste } from './menu.js';
+import { popRoot, popOpen, closeAll } from './pop.js';
+import { drawHistogram } from './info.js';
+import { photoArea, stopPicking } from './pick.js';
+import { dial } from '../controls/dial.js';
+import { scheduleRefresh, active, activeEvents, refreshAll } from '../tools/kit.js';
+import '../tools/light.js';
+import '../tools/color.js';
+import '../tools/detail.js';
+import '../tools/looks.js';
+
+const TAB_KEY = 't2.tab';
+/** The editor in `el`. Returns its handle (route, unmount). @param {HTMLElement} el @param {{ tool?: string }} [o] */
+export async function mountEditor(el, o = {}) {
+  await deps.ready;
+  const root = h('div', { class: 't2-ed', dataset: { layout: 'portrait' } });
+  const photo = h('div', { class: 't2-photo' });
+  const hist = h('canvas', { class: 't2-hist', width: '256', height: '96', hidden: true, 'aria-label': 'Histogram' });
+  const status = h('div', { class: 't2-status', role: 'status', hidden: true });
+  photo.append(hist, status);
+  const sheetEl = h('div', { class: 't2-sheet' });
+  const dialSlot = h('div', { class: 't2-dial-slot', hidden: true });
+  let histOn = false;
+  const undo = () => { const t = deps.doc().undo(); deps.say(t ? `Undid ${t}` : 'Nothing to undo'); if (t) deps.tick('end'); };
+  const redo = () => { const t = deps.doc().redo(); deps.say(t ? `Redid ${t}` : 'Nothing to redo'); if (t) deps.tick('end'); };
+  const bar = topbar({
+    back: () => deps.back(),
+    undo: () => undo(), redo: () => redo(),
+    history: openHistory,
+    compare: (on) => { deps.doc().compare('*', on); root.classList.toggle('comparing', on); },
+    histogram: (on) => setHist(on),
+    menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 400 }),
+    exportIt: () => deps.openExport(),
+  });
+  const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle() });
+  const docked = () => root.dataset.layout === 'docked';
+  const sheet = createSheet(sheetEl, {
+    tabsEl: tabs.el, docked, start: deps.setting('ui.sheetStart', 'peek'),
+    onTab: (id) => { tabs.select(id); try { sessionStorage.setItem(TAB_KEY, id); } catch { /* not kept */ } },
+  });
+  sheetEl.append(dialSlot);
+  root.append(bar.el, photo, sheetEl);
+  el.append(root);
+  popRoot(root); photoArea(photo);
+  const offViewer = await deps.mountViewer(photo);
+  photo.append(hist, status);   // (over the photo)
+
+  /** @param {string} id */
+  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); sheet.show(id); deps.setRoute?.({ tool: id }); syncDial(); }
+  const setHist = (/** @type {boolean} */ on) => { histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist(); };
+  const paintHist = async () => { if (histOn && !deps.drafting()) drawHistogram(hist, await deps.engine.histogram()); };
+
+  // the dial input mode (Settings › Interface › Adjust with): the dial at the sheet's foot drives the active control
+  const d = dial({ onInput: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().input(p, v, g); }, onCommit: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().commit(p, v, g); } });
+  dialSlot.append(d.el);
+  const syncDial = () => {
+    const on = deps.setting('ui.input', 'sliders') === 'dial';
+    dialSlot.hidden = !on; root.classList.toggle('dial-mode', on);
+    const p = active(sheet.tab()), c = p ? deps.controlAt(p) : null;
+    if (on) d.drive(c ? /** @type {any} */ (c) : null, Number(deps.doc().get(p)), Number(deps.doc().startOf(p)));
+  };
+  activeEvents.addEventListener('active', syncDial);
+  deps.settingEvents.addEventListener('change', syncDial);
+
+  // layout: docked right at ≥ 840 px wide, or landscape at ≥ 360 px tall (§4.5)
+  const layout = () => {
+    const w = root.clientWidth || innerWidth, hh = root.clientHeight || innerHeight, wide = w >= 840 || (w > hh && hh >= 360);
+    const was = root.dataset.layout;
+    root.dataset.layout = wide ? 'docked' : 'portrait';
+    root.classList.toggle('narrow', w < 400);
+    if (was !== root.dataset.layout) sheet.relayout();
+  };
+  const ro = new ResizeObserver(layout); ro.observe(root); layout();
+
+  // the document changed (a drag, Undo, a paste, a photo opened): sliders, dots, title, undo keys, histogram
+  let lastPhoto = '';
+  const changed = () => {
+    scheduleRefresh();
+    const p = deps.photo(), dd = deps.doc();
+    bar.title(p?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'No photo open', p?.line || '');
+    bar.can(dd.canUndo(), dd.canRedo());
+    status.hidden = !p?.status; status.textContent = p?.status || '';
+    if ((p?.id || '') !== lastPhoto) { lastPhoto = p?.id || ''; sheet.redraw(); refreshAll(); }
+    sheet.refresh();
+    tabs.marks((id) => !!toolOf(id)?.sections.some((s) => { try { return !s.hidden?.() && s.edited() > 0; } catch { return false; } }));
+    if (!deps.drafting()) void paintHist();
+    syncDial();
+  };
+  const offs = [deps.onSession(changed), deps.doc().onChange(changed)];
+  let docOff = /** @type {null | (() => void)} */ (null), wasDocs = deps.onDocs();
+  offs.push(deps.onSession(() => { if (deps.onDocs() !== wasDocs) { wasDocs = deps.onDocs(); docOff?.(); docOff = deps.doc().onChange(changed); } }));
+
+  // keys (§4.5); a field, a sheet over it, or a key held by the shell keeps its own
+  const keys = (/** @type {KeyboardEvent} */ e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (e.defaultPrevented || !root.isConnected || root.closest('[hidden]') || t.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (popOpen()) return;
+    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), done = () => { e.preventDefault(); e.stopPropagation(); };
+    if (mod && k === 'z') { done(); if (e.shiftKey) redo(); else undo(); return; }
+    if (mod && k === 'c' && !String(getSelection?.() || '')) { done(); void copy(false); return; }
+    if (mod && k === 'v') { done(); void paste(e.shiftKey); return; }
+    if (mod && e.shiftKey && k === 'e') { done(); deps.openExport(); return; }
+    if (mod || e.altKey) return;
+    if (/^[1-9]$/.test(e.key)) { done(); show(TABS[Number(e.key) - 1]); return; }
+    if (k === 'r' || k === 'm' || k === 'q') { done(); show(k === 'r' ? 'crop' : k === 'm' ? 'layers' : 'retouch'); return; }
+    if (e.key === '\\') { done(); bar.toggleCompare(); return; }
+    if (k === 'h') { done(); setHist(!histOn); return; }
+    if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
+    if (e.key === 'Escape' && document.documentElement.dataset.shell !== '2') { done(); deps.back(); }
+  };
+  document.addEventListener('keydown', keys);
+  const onZoom = () => void deps.zoomToggle(), onTab = (/** @type {Event} */ e) => show(/** @type {CustomEvent} */ (e).detail);
+  document.addEventListener('tools:zoom', onZoom); document.addEventListener('tools:tab', onTab);
+
+  let first = o.tool || ''; try { first ||= sessionStorage.getItem(TAB_KEY) || ''; } catch { /* none kept */ }
+  show(TABS.includes(/** @type {any} */ (first)) ? first : 'light');
+  changed();
+  return {
+    root,
+    /** The router's place changed (the tool in the address). @param {{ tool?: string }} r */
+    route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
+    tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight,
+    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
+  };
+}
+
+/** The shell's `editor` screen (WP6's router, ?shell=2). */
+let handle = /** @type {Awaited<ReturnType<typeof mountEditor>> | null} */ (null);
+export const screen = {
+  keep: true, kind: 'rise',
+  /** @param {HTMLElement} el @param {any} r */
+  async mount(el, r) { handle = await mountEditor(el, { tool: r?.tool }); },
+  unmount() { handle?.unmount(); handle = null; },
+  /** @param {any} r */
+  route(r) { handle?.route(r || {}); },
+  save: () => (handle ? { tab: handle.tab(), height: handle.height() } : null),
+  /** @param {any} st */
+  restore(st) { if (st?.height) handle?.setHeight(st.height); },
+};
+void deps.ready.then(() => deps.registerScreen(screen));
+/** For tests and the ?tools=2 page: the editor mounted now. */
+export const editorNow = () => handle;
+export const _setHandle = (/** @type {typeof handle} */ x) => { handle = x; };
