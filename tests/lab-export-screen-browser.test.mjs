@@ -85,7 +85,8 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   for (let i = 0; i < 50 && downloads.length < 2; i++) await page.waitForTimeout(100);
   const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), ...facts(await readFile(await d.path())) })));
   files.sort((a, b) => a.name.localeCompare(b.name));
-  assert.deepEqual(files.map((f) => f.name), ['IMG_0042.tif', 'IMG_0042_Web.jpg']);
+  const why = await page.evaluate(async () => (await import('/lab/editor/ui/export/runner.js')).run.rows.map((x) => `${x.job.file}: ${x.state} ${x.why || ''}`));
+  assert.deepEqual(files.map((f) => f.name), ['IMG_0042.tif', 'IMG_0042_Web.jpg'], why.join('; '));
   assert.deepEqual(files[1], { name: 'IMG_0042_Web.jpg', format: 'jpeg', bits: 8, w: 600, h: 400, icc: true, p3: false, srgb: true });
   assert.deepEqual(files[0], { name: 'IMG_0042.tif', format: 'tiff', bits: 16, w: 900, h: 600, icc: true, p3: true, srgb: false });
   const prog = await page.evaluate(() => window.PROG);
