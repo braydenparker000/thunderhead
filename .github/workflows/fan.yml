@@ -8,7 +8,7 @@
 #            with `full`;
 #   truth    scripts/truth/render.mjs on the public CC0 corpus, one job per photo x place: the classic 100 % view and the render
 #            graph's crop of the same rectangle, side by side with ΔE2000 numbers (scripts/truth/pair.mjs);
-#   gather   one summary of all of it (scripts/truth/gather.mjs), red if a picture has moved past scripts/truth/gate.json.
+#   gather   one summary of all of it (scripts/truth/gather.mjs), red if a picture has moved past scripts/truth/gate.json (floor + flip).
 # Only the public corpus and the made-up photo are used: no private photo ever enters the repository or CI (TRUTH.md).
 # The jobs hand their numbers and side-by-side PNGs to `gather` through actions/cache (a key per job and run): this
 # repository's workflow rules allow no upload-artifact (SECURITY.md §12.2), so the PNGs are in the cache and the numbers in the

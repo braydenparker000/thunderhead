@@ -18,7 +18,7 @@ const lines = ['## Truth fan-out', '', `${pairs.length} photo × place renders, 
 if (pairs.length) {
   lines.push('| photo | place | graph tier | ΔE2000 mean | p99 | max | SSIM | sharpness classic → graph | open s | gate |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const p of pairs) lines.push(`| ${p.photo} | p${p.point}${p.step === 'in' ? '' : ` ${p.step}`} | ${p.tier}${p.why ? ` (${p.why})` : ''} | ${p.deltaE.mean} | ${p.deltaE.p99} | ${p.deltaE.max} | ${p.ssim} | ${p.sharp.classic} → ${p.sharp.graph} | ${p.took?.open ?? ''} | ${p.pass ? 'pass' : '**FAIL**'} |`);
-  lines.push('', `Gate (scripts/truth/gate.json): mean ≤ ${pairs[0].gate.mean}, max ≤ ${pairs[0].gate.max} ΔE2000 between the classic view and the graph's crop of the same rectangle.`, '');
+  lines.push('', `Gate (scripts/truth/gate.json, floor + flip): mean ≤ ${pairs[0].gate.mean}, max ≤ ${pairs[0].gate.max} ΔE2000 between the classic view and the graph's crop of the same rectangle.`, '');
 }
 for (const h of harness) lines.push(`### ${h.name} (${h.mode}${h.window ? `, ${h.window.w}x${h.window.h}` : ''})`, '', '```json', JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k]) => !['file', 'name', 'mode', 'window', 'gpu'].includes(k))), null, 1).slice(0, 6000), '```', '');
 const md = lines.join('\n');

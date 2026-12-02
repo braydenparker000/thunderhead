@@ -227,8 +227,8 @@ gh api repos/braydenparker000/thunderhead/actions/workflows/fan.yml/dispatches \
 - **harness**: each `tests/harness/*-browser.test.mjs` on the window (or the whole file with `full`).
 - **truth**: `render.mjs --pipeline graph --n 3 --only <i>` and `pair.mjs` for each public photo × place (8 × 3 jobs): the
   classic 100 % view and the graph's crop of the same rectangle, side by side with the difference × 8, and the ΔE2000 numbers
-  against `gate.json`.
-- **gather**: `gather.mjs` puts every job's numbers in one table in the run's summary and is red if a pair is past the gate.
+  against `gate.json` (floor + flip, as the harness tests have it).
+- **gather**: `gather.mjs` puts every job's numbers in one table in the run's summary and is red if a pair is past the gate (floor + flip).
 
 Jobs hand their results to `gather` through `actions/cache` (one key a job and run), not artifacts: SECURITY.md §12.2 forbids
 `actions/upload-artifact`. The side-by-side PNGs are therefore in the cache (`gh cache list`), the numbers in the summary. To
