@@ -45,7 +45,7 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
     await photo.open(p.id);
     for (let i = 0; i < 400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));
     const big = photo.whole(), out = { added, kind: p.kind, tile: store.urlNow(p.id).startsWith('blob:'), status: photo.current().status, line: photo.kindLine(), stem: photo.stem(p.name), looks: photo.looks().length,
-      starts: [photo.value('Sharpening'), photo.value('Noise'), photo.value('Color noise'), photo.edited('Sharpening')], size: [big?.width, big?.height], shape: photo.shape(), history: photo.history().steps.map((s) => `${s.name} ${s.val}`) };
+      starts: [photo.value('Sharpening'), photo.value('Noise'), photo.value('Color noise'), photo.edited('Sharpening')], size: [big?.width, big?.height], shape: photo.shape(), history: photo.history().steps.map((s) => [s.name, s.val].filter(Boolean).join(' ')) };
     // the fitted photo: the picture a third of its size by Lanczos-3 in linear light, each pixel held between the least and
     // the most of the 3 x 3 it stands for, as the editing copy is made again once the picture is on the GPU (engine/proxy-hq.js)
     const fit = await photo.pixels(), lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, enc = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
@@ -92,7 +92,9 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   assert.equal(r.status, '');
   assert.deepEqual([r.line, r.stem, r.looks], ['JPEG', 'IMG_0042', 0], 'named as a JPEG, with no camera profiles offered');
   assert.deepEqual(r.starts, [0, 0, 0, false], 'no sharpening or noise reduction to start with: the camera did both');
-  assert.deepEqual(r.history, ['Imported JPEG']);
+  // one step, nothing done yet: the document's first row, 'Opened' for a photo of any kind (app/doc/open.js `history`;
+  // 'Imported JPEG' was the history before the edit was a document, kept now only by a photo migrated from then)
+  assert.deepEqual(r.history, ['Opened']);
   assert.deepEqual([r.size, r.shape], [[996, 660], [996, 660]]);
   assert.deepEqual([r.fit.w, r.fit.h], [332, 220]);
   assert.ok(r.fit.mean < 0.5 && r.fit.most < 2, `the fitted photo is the picture a third of its size (off by ${r.fit.mean} levels on average, ${r.fit.most} at most)`);
