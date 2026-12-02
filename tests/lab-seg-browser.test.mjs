@@ -8,7 +8,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, opened, settled, until } from './helpers/layers.mjs';
-import { SESSION } from './helpers/editor.mjs';
+import { SESSION, shellReady } from './helpers/editor.mjs';
 import { NETS } from '../frontend/lab/engine/seg/nets.js';
 import { present } from '../scripts/seg-model.mjs';
 
@@ -90,7 +90,7 @@ test('a Sky layer added from the menu is a frozen raster item, kept beside the p
   assert.ok(Math.abs(drawn.withIt[1] - drawn.none[1]) <= 3, `outside: ${drawn.none[1]} → ${drawn.withIt[1]}`);
   // a reload: the item in the document and its pixels beside the photo
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await shellReady(page);
   const again = await page.evaluate(async ([SEG, S, blob]) => {
     const photo = await import(S), seg = await import(SEG), id = (await import('/lab/editor/app/store.js')).photos()[0]?.id || '';
     await photo.open(id);

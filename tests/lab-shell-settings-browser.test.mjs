@@ -1,7 +1,7 @@
 // The editor's settings (docs/design/EDITOR-ARCHITECTURE.md §5, WP6) in a real browser: the store keeps a value across
 // page loads (IndexedDB `th-editor` `settings`), refuses a wrong one, clamps a number to its range and step, takes the
 // shell's Settings › Photos choices in once on the first start (the migration) and mirrors its twins back to them,
-// resets; the Settings screen (with ?shell=2) draws every key of the catalogue, its Advanced fold, search, recipes.
+// resets; the Settings screen draws every key of the catalogue, its Advanced fold, search, recipes.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -75,7 +75,7 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
 
 test('the Settings screen draws every key of the catalogue; search; Reset this page; recipes add, duplicate, move, delete', opts, async () => {
   const { context, page, errors } = await phone({}, { width: 390, height: 844 });
-  await page.goto(`${base}${EDITOR_URL}?shell=2&real=0&readback&settings`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?readback&settings`, { waitUntil: 'load' });
   await page.waitForSelector('.ed-set-nav');
   const catalogue = await page.evaluate(async () => (await import('/lab/editor/ui/settings/catalogue.js')).CATALOGUE.map((d) => ({ key: d.key, group: d.group, kind: d.kind, label: d.label })));
   const seen = new Set();

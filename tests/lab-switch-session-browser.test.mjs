@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { EDITOR_URL, SESSION, launchOptions, addDrawn } from './helpers/editor.mjs';
+import { EDITOR_URL, SESSION, launchOptions, addDrawn, shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -35,7 +35,8 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}${EDITOR_URL}?shell=1&readback`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   const [id] = await addDrawn(page, [{ name: 'MASKS.jpg' }]);
   // the record as the old session wrote it, straight into the legacy store
   await page.evaluate(async ([id, rec]) => { const d = await (await import('/lab/editor/app/db.js')).open(); await new Promise((res, rej) => { const t = d.transaction('edits', 'readwrite'); t.objectStore('edits').put(rec, id); t.oncomplete = res; t.onabort = rej; }); }, [id, RECORD]);
@@ -57,7 +58,7 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
     return { now, old, layers: O.current().edit.layers.map((l) => l.mask.items[0].kind), masks: p.current().masks.length };
   }, SESSION);
   assert.deepEqual(r.layers, ['linear', 'radial', 'brush', 'luma', 'color'], 'one layer a mask');
-  assert.equal(r.masks, 5, 'the old boards still see five masks');
+  assert.equal(r.masks, 5, 'the session still sees five masks');
   assert.equal(r.now, r.old, 'the frame from the document is the frame of the record');
   // an edit now: an op of the document, written to `docs` and `history`; the legacy record untouched
   const wrote = await page.evaluate(async ([S, id]) => {

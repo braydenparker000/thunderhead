@@ -70,7 +70,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   const page = await context.newPage(), errors = [], downloads = [];
   page.on('pageerror', (e) => errors.push(String(e.stack).split('\n').slice(0, 4).join(' | ')));
   page.on('download', (d) => downloads.push(d));
-  await page.goto(`${base}${EDITOR_URL}?shell=2&readback`, { waitUntil: 'load' });
+  await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
   await page.waitForSelector('#ed-shell');
   const [id] = await addDrawn(page, [{ name: 'IMG_0042.jpg', w: 900, h: 600 }]);
   await exportScreen(page, id);

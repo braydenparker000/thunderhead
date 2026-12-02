@@ -87,7 +87,7 @@ async function editor(o = {}) {
     await P.saveSet(await G.zip([['Camera Flip Test.dcp', await G.dcp()]]));
   });
   await page.reload({ waitUntil: 'load' });
-  await until(() => page.evaluate(() => document.documentElement.dataset.shell === '2'), { timeout: 60_000, message: 'the new shell' });
+  await page.waitForSelector('#ed-shell', { timeout: 60_000 });
   return { context, page, errors };
 }
 /** Imports the RAF once into the Library, and keeps the decoder's copy as the session keeps one (copy-kept.js; on a phone
