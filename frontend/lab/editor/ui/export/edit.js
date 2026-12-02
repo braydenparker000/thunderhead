@@ -7,12 +7,12 @@
 // Settings' page these replace (its Size, File name, Bit depth and XMP sidecar) are hidden here by export.css.
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
-import { TOKENS, extra, sizeOf, fileName, extOf, bytesOf, dims, mb } from './recipes.js';
+import { TOKENS, extraFor, withExtra, sizeOf, fileName, extOf, bytesOf, dims, mb } from './recipes.js';
 
 /** @typedef {import('./recipes.js').Recipe} Recipe */
 /** @typedef {import('./recipes.js').PhotoInfo} PhotoInfo */
 const MODES = /** @type {[string, string][]} */ ([['full', 'Original'], ['long', 'Long edge'], ['short', 'Short edge'], ['mp', 'Megapixels'], ['pct', 'Percent'], ['fit', 'Fit in box']]);
-const FILE_OK = /^[\w{}\- ]{1,60}$/;   // what the catalogue keeps of a template (catalogue.js `normRecipe`)
+const FILE_OK = /^.{1,60}$/;   // what the catalogue keeps of a template (catalogue.js `normRecipe`: any text, and its {tokens})
 const list = () => /** @type {Recipe[]} */ (deps.setting('export.recipes'));
 
 /** Opens recipe `id` over `host`; `photo` names the preview. @param {string} id @param {HTMLElement | null} host @param {PhotoInfo | undefined} photo */
@@ -28,11 +28,12 @@ export function openEditor(id, host, photo) {
   let gone = false;
   const close = deps.overlay('sub', `recipe:${id}`, { onClose: () => { gone = true; stop(); stopX(); panel.classList.add('out'); setTimeout(() => panel.remove(), 260); } });
 
+  const put = (/** @type {any} */ p) => deps.set('export.recipes', list().map((y) => (y.id === id ? withExtra(y, p, deps.extras()[id]) : y)));   // on the recipe itself
   const draw = () => {
     if (gone) return;
     const r = list().find((x) => x.id === id);
     if (!r) { close(); return; }
-    const x = extra(deps.extras()[id]), s = sizeOf(r, x, sample.w, sample.h), mode = x.size ? x.size.mode : r.size.mode;
+    const x = extraFor(r, deps.extras()[id]), s = sizeOf(r, x, sample.w, sample.h), mode = x.size ? x.size.mode : r.size.mode;
     bar.set({ title: r.name, sub: 'Recipe' });
     const name = fileName(r.file, { name: sample.name, date: sample.taken, seq: 1, recipe: r.name, rating: sample.rating, w: s.w, h: s.h }, x.suffix, extOf(r.format));
     preview.replaceChildren(h('span', { class: 'xp-cap' }, 'Makes'), h('b', { class: 'xp-prev-name' }, `${x.folder ? `${x.folder}/` : ''}${name}`),
@@ -42,12 +43,9 @@ export function openEditor(id, host, photo) {
   };
   /** @param {Recipe} r @param {import('./recipes.js').Extra} x @param {string} mode @param {{ w: number, h: number, scale: number }} s */
   const drawSize = (r, x, mode, s) => {
-    const putR = (/** @type {any} */ size) => deps.set('export.recipes', list().map((y) => (y.id === id ? { ...y, size } : y)));
-    const putX = (/** @type {any} */ p) => deps.setExtra(id, { ...x, ...p });
-    const pick = async (/** @type {string} */ m) => {
-      if (m === 'pct' || m === 'fit') { await putX({ size: m === 'pct' ? { mode: 'pct', value: 50 } : { mode: 'fit', w: 2048, h: 2048 } }); await putR({ mode: 'full', value: 0 }); return; }
-      await putX({ size: undefined }); await putR({ mode: m, value: m === 'mp' ? 12 : m === 'full' ? 0 : 2048 });
-    };
+    const putR = (/** @type {any} */ size) => put({ size });
+    const putX = (/** @type {any} */ p) => put(p);
+    const pick = (/** @type {string} */ m) => putR(m === 'pct' ? { mode: 'pct', value: 50 } : m === 'fit' ? { mode: 'fit', value: 0, w: 2048, h: 2048 } : { mode: m, value: m === 'mp' ? 12 : m === 'full' ? 0 : 2048 });
     const field = (/** @type {string} */ label, /** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi, /** @type {string} */ unit, /** @type {(n: number) => void} */ put) => {
       const inp = h('input', { type: 'number', inputmode: 'numeric', class: 'ed-num xp-num-in', value: v, min: lo, max: hi, 'aria-label': label });
       inp.addEventListener('change', () => { const n = Math.round(Number(inp.value)); if (Number.isFinite(n)) put(Math.min(hi, Math.max(lo, n))); inp.blur(); });
@@ -56,8 +54,8 @@ export function openEditor(id, host, photo) {
     const fs = x.size;
     const fields = mode === 'long' || mode === 'short' ? [field(mode === 'long' ? 'Long edge' : 'Short edge', r.size.value, 64, 7725, 'px', (n) => putR({ mode, value: n }))]
       : mode === 'mp' ? [field('Megapixels', r.size.value, 1, 40, 'MP', (n) => putR({ mode, value: n }))]
-        : fs?.mode === 'pct' ? [field('Percent', fs.value, 1, 400, '%', (n) => putX({ size: { mode: 'pct', value: n } }))]
-          : fs?.mode === 'fit' ? [field('Width', fs.w, 16, 20000, 'px', (n) => putX({ size: { ...fs, w: n } })), h('span', { class: 'xp-times' }, '×'), field('Height', fs.h, 16, 20000, 'px', (n) => putX({ size: { ...fs, h: n } }))] : [];
+        : fs?.mode === 'pct' ? [field('Percent', fs.value, 1, 400, '%', (n) => putR({ mode: 'pct', value: n }))]
+          : fs?.mode === 'fit' ? [field('Width', fs.w, 16, 20000, 'px', (n) => putR({ mode: 'fit', value: 0, w: n, h: fs.h })), h('span', { class: 'xp-times' }, '×'), field('Height', fs.h, 16, 20000, 'px', (n) => putR({ mode: 'fit', value: 0, w: fs.w, h: n }))] : [];
     const up = deps.toggle(`xp-up-${id}`, !x.upscale, (v) => putX({ upscale: !v }), 'Never upscale');
     sizeCard.replaceChildren(
       h('div', { class: 'xp-modes', role: 'radiogroup', 'aria-label': 'Size' }, ...MODES.map(([m, t]) => h('button', { type: 'button', role: 'radio', class: 'xp-mode', 'aria-checked': String(m === mode), onclick: () => pick(m) }, t))),
@@ -73,7 +71,7 @@ export function openEditor(id, host, photo) {
     const show = () => {
       const ok = FILE_OK.test(tpl.value), s = sizeOf(r, x, sample.w, sample.h);
       live.textContent = fileName(ok ? tpl.value : r.file, { name: sample.name, date: sample.taken, seq: 1, recipe: r.name, rating: sample.rating, w: s.w, h: s.h }, x.suffix, extOf(r.format));
-      err.textContent = ok ? '' : 'Letters, numbers, spaces, - _ and {tokens} only.';
+      err.textContent = ok ? '' : 'Up to 60 characters of text and {tokens}.';
     };
     tpl.addEventListener('input', show);
     tpl.addEventListener('change', () => { if (FILE_OK.test(tpl.value)) deps.set('export.recipes', list().map((y) => (y.id === id ? { ...y, file: tpl.value } : y))); });
@@ -87,7 +85,7 @@ export function openEditor(id, host, photo) {
     nameCard.replaceChildren(
       h('label', { class: 'xp-field wide' }, h('span', { class: 'xp-cap' }, 'Template'), tpl), live, err,
       h('div', { class: 'xp-tokens', role: 'group', 'aria-label': 'Tokens' }, ...chips),
-      h('div', { class: 'xp-fields' }, text('Suffix', x.suffix, 'none', (v) => deps.setExtra(id, { ...x, suffix: v })), text('Subfolder', x.folder, 'none', (v) => deps.setExtra(id, { ...x, folder: v }))),
+      h('div', { class: 'xp-fields' }, text('Suffix', x.suffix, 'none', (v) => put({ suffix: v })), text('Subfolder', x.folder, 'none', (v) => put({ folder: v }))),
       h('p', { class: 'xp-sub' }, deps.canPickFolder() ? 'The subfolder is made when you save to a folder; Downloads takes the files as they are.' : 'This browser saves to Downloads, which has no subfolders.'));
     show();
   };

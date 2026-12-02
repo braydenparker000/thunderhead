@@ -1,8 +1,9 @@
 // @ts-check
 // Recipes into files (docs/design/EDITOR-ARCHITECTURE.md §5.2 Recipe, §7.2 `recipesToJobs(recipes, photo)`): plain
 // arithmetic, nothing of the page, so node tests it whole. A Recipe is the catalogue's (ui/settings/catalogue.js); what
-// it cannot hold yet (size by percentage or to fit a box, the never-upscale switch, a subfolder and a name suffix) is the
-// export screen's own `Extra`, kept beside it by recipe id under `export.extra`. Each job is one file: its pixel size
+// it holds the size by percentage or to fit a box, the never-upscale switch, a subfolder and a name suffix itself; recipes
+// saved before that have them in the export screen's `Extra`, by recipe id under `export.extra` (`extraFor` reads it
+// where the recipe has none; nothing writes it any more). Each job is one file: its pixel size
 // (the long edge the engine is asked for, and the width and height that gives, rounded as the engine rounds), its
 // format and what today's engine writes of it, its colour space, sharpening, metadata and its file name from the
 // recipe's template.
@@ -45,6 +46,24 @@ export function extra(x = {}) {
   if (s?.mode === 'pct') out.size = { mode: 'pct', value: int(s.value, 1, 400, 50) };
   else if (s?.mode === 'fit') out.size = { mode: 'fit', w: int(s.w, 16, 20000, 2048), h: int(s.h, 16, 20000, 2048) };
   return out;
+}
+
+/** The extra a recipe has: its own fields, field by field, else the old `export.extra` entry `legacy` (read only; a recipe
+ * with all three of upscale, folder and suffix is whole, and its size is its own). @param {Recipe} r @param {any} [legacy] @returns {Extra} */
+export function extraFor(r, legacy) {
+  const l = extra(legacy), own = typeof r.upscale === 'boolean' && typeof r.folder === 'string' && typeof r.suffix === 'string', m = r.size.mode;
+  /** @type {any} */
+  const x = { upscale: typeof r.upscale === 'boolean' ? r.upscale : l.upscale, folder: typeof r.folder === 'string' ? r.folder : l.folder, suffix: typeof r.suffix === 'string' ? r.suffix : l.suffix };
+  if (m === 'pct' || m === 'fit') x.size = r.size;
+  else if (!own && l.size) x.size = l.size;
+  return extra(x);
+}
+/** A recipe with `p` changed (`size` a recipe's own, `upscale`, `folder`, `suffix`), the old extra `legacy` moved onto it
+ * whole first. @param {Recipe} r @param {{ size?: Recipe['size'], upscale?: boolean, folder?: string, suffix?: string }} p @param {any} [legacy] @returns {Recipe} */
+export function withExtra(r, p, legacy) {
+  const x = extraFor(r, legacy), out = { ...r, upscale: x.upscale, folder: x.folder, suffix: x.suffix };
+  if (x.size) out.size = x.size.mode === 'pct' ? { mode: 'pct', value: x.size.value } : { mode: 'fit', value: 0, w: x.size.w, h: x.size.h };
+  return { ...out, ...p };
 }
 
 /** The size mode a recipe has, with its extra over it: 'full' | 'long' | 'short' | 'mp' | 'pct' | 'fit'. @param {Recipe} r @param {Extra} [x] */
@@ -91,7 +110,7 @@ export function fileName(template, c, suffix = '', ext = 'jpg') {
 export function recipesToJobs(recipes, photo, o = {}) {
   const taken = o.taken || new Set();
   return recipes.map((r) => {
-    const x = extra(o.extras?.[r.id]), { w, h, long } = sizeOf(r, x, photo.w, photo.h), ext = extOf(r.format);
+    const x = extraFor(r, o.extras?.[r.id]), { w, h, long } = sizeOf(r, x, photo.w, photo.h), ext = extOf(r.format);
     let file = fileName(r.file, { name: photo.name, date: photo.taken, seq: o.seq ?? 1, recipe: r.name, rating: photo.rating, w, h }, x.suffix, ext);
     const path = (/** @type {string} */ f) => `${x.folder}/${f}`.toLowerCase();
     for (let n = 2; taken.has(path(file)); n++) file = file.replace(/(-\d+)?\.(\w+)$/, `-${n}.$2`);

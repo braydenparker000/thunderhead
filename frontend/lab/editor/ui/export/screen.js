@@ -8,7 +8,7 @@
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
 import * as runner from './runner.js';
-import { STARTERS, extra, allJobs, summary, sizeOf, extOf, bytesOf, count, dims, mb } from './recipes.js';
+import { STARTERS, extraFor, withExtra, allJobs, summary, sizeOf, extOf, bytesOf, count, dims, mb } from './recipes.js';
 import { openEditor } from './edit.js';
 import { runView } from './run.js';
 
@@ -53,7 +53,7 @@ function planView() {
     many && last.length ? h('button', { type: 'button', class: 'xp-quick', onclick: () => go(list.filter((r) => last.includes(r.id))) },
       icon('sparkle', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : '',
     section('Recipes', `${on.length} on`,
-      h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeCard(r, xs[r.id], first))),
+      h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeCard(r, extraFor(r, xs[r.id]), first))),
       h('button', { type: 'button', class: 'xp-new', disabled: list.length >= 24, onclick: newRecipe }, icon('plus', 18), h('span', {}, 'New recipe')),
       h('div', { class: 'xp-starters', role: 'group', 'aria-label': 'Starters' }, h('span', { class: 'xp-cap' }, 'Starters'),
         ...STARTERS().map((s) => { const have = list.find((r) => r.id === s.recipe.id); return h('button', { type: 'button', class: 'xp-chip', 'aria-pressed': String(!!have?.on), onclick: () => starter(s) }, have?.on ? icon('check', 14) : icon('plus', 14), s.recipe.name); }))),
@@ -74,7 +74,7 @@ const section = (title, aside, ...kids) => h('section', { class: 'xp-sec' }, h('
 
 /** @param {Recipe} r @param {any} x @param {PhotoInfo | undefined} first */
 function recipeCard(r, x, first) {
-  const e = extra(x), s = first ? sizeOf(r, e, first.w, first.h) : null;
+  const e = x, s = first ? sizeOf(r, e, first.w, first.h) : null;
   const what = `${r.format === 'jpeg' ? `JPEG ${r.quality}` : r.format === 'png' ? 'PNG 8-bit' : 'TIFF 16-bit'} · ${r.space === 'srgb' ? 'sRGB' : 'P3'}${r.sharpen.for === 'none' ? '' : ` · ${r.sharpen.for === 'screen' ? 'screen' : 'print'} sharpening`}`;
   const size = s ? `${dims(s)} · ≈ ${mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality })))}` : '';
   const main = h('button', { type: 'button', class: 'xp-rc-main', 'aria-label': `Edit ${r.name}`, onclick: () => openEditor(r.id, S.el, first) },
@@ -92,8 +92,7 @@ async function starter(s) {
   const l = recipes(), have = l.find((r) => r.id === s.recipe.id);
   if (have) { await deps.set('export.recipes', l.map((r) => (r.id === have.id ? { ...r, on: !r.on } : r))); return; }
   if (l.length >= 24) return;
-  await deps.set('export.recipes', [...l, { ...s.recipe, on: true }]);
-  await deps.setExtra(s.recipe.id, s.extra);
+  await deps.set('export.recipes', [...l, { ...withExtra(s.recipe, {}, s.extra), on: true }]);
 }
 
 function destRow() {

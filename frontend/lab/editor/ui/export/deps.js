@@ -30,10 +30,8 @@ const session = () => import('../../app/session.js');   // (the open photo; anot
 
 /** A private value of the screen's (`export.*`), or `d`. @param {string} key @param {any} d */
 export const mine = (key, d) => { try { return setting(key) ?? d; } catch { return d; } };
-/** Each recipe's extra (recipes.js `Extra`), by id. @returns {Record<string, any>} */
+/** The old extras (recipes.js `Extra`), by recipe id: read only, for recipes saved before they were kept on the recipe. @returns {Record<string, any>} */
 export const extras = () => mine('export.extra', {});
-/** @param {string} id @param {any} x */
-export const setExtra = (id, x) => { const all = { ...extras() }; if (x) all[id] = x; else delete all[id]; for (const k of Object.keys(all)) if (!setting('export.recipes').some((/** @type {any} */ r) => r.id === k)) delete all[k]; return set('export.extra', all); };
 
 /** Which pipeline draws (§9.1: the graph unless the owner chose the classic paths). */
 export const pipeline = () => { try { return setting('render.pipeline') === 'classic' ? 'classic' : 'graph'; } catch { return 'graph'; } };
