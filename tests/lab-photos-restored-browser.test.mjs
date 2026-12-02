@@ -109,11 +109,13 @@ test('a slider’s + held steps on (the old dial’s run-on) as one step of hist
   await row.scrollIntoViewIfNeeded();
   const n0 = (await lastStep(page)).at, v0 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
   const b = await plus.boundingBox();
+  await page.evaluate(async () => { const O = await import('/photos/app/doc/open.js'); window.LOG = []; O.events.addEventListener('change', () => window.LOG.push(O.get('light.contrast'))); });
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
   await until(page, async ([v0]) => (await import('/photos/app/doc/open.js')).get('light.contrast') >= v0 + 8, [v0], 20_000);
   await page.mouse.up();
   await until(page, async ([n0]) => (await import('/photos/app/doc/open.js')).history().at === n0 + 1, [n0]);
   const v1 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
+  console.log('DBG', JSON.stringify(await page.evaluate(() => window.LOG)));
   assert.ok(v1 >= v0 + 8 && v1 < 100, `held, it stepped on (${v0} → ${v1})`);
   assert.equal((await lastStep(page)).at, n0 + 1, 'the whole hold is one step');
   // the − key once: one step down
