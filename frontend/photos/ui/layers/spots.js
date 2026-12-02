@@ -47,7 +47,7 @@ export const places = () => heal.placesOf(list());
 export function dustFilter(level = 30) {
   const id = 'ly-dust', t = 0.02 + (Math.max(0, Math.min(100, level)) / 100) * 0.3, n = 64;
   const table = Array.from({ length: n + 1 }, (_, k) => (Math.abs(k / n - 0.5) > t ? 1 : 0)).join(' ');
-  let svg = document.getElementById(`${id}-svg`);
+  let svg = /** @type {SVGSVGElement | null} */ (/** @type {unknown} */ (document.getElementById(`${id}-svg`)));
   if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = `${id}-svg`; svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;width:0;height:0'); document.body.append(svg); }
   if (svg.dataset.t !== String(t)) {
     svg.dataset.t = String(t);
@@ -76,13 +76,13 @@ export function unmount() { off(); o?.remove(); o = null; deps.viewer.filter('')
 function draw(o) {
   o.clear();
   look();
-  if (g?.path) { const pts = []; for (let k = 0; k < g.path.length; k += 2) pts.push(o.at(g.path[k], g.path[k + 1]).map((v) => v.toFixed(1)).join(',')); o.add('polyline', { points: pts.join(' '), class: 'ly-stroke-live', 'stroke-width': g.w }); }
+  if (g?.path) { const pts = []; for (let k = 0; k < g.path.length; k += 2) pts.push(o.at(g.path[k], g.path[k + 1]).map((/** @type {number} */ v) => v.toFixed(1)).join(',')); o.add('polyline', { points: pts.join(' '), class: 'ly-stroke-live', 'stroke-width': g.w }); }
   if (!view.retouch.rings) return;
   list().forEach((s, i) => {
     const c = o.at(s.x, s.y), e = o.at(s.x + s.r, s.y), q = o.at(s.sx, s.sy), r = Math.max(4, Math.hypot(e[0] - c[0], e[1] - c[1])), on = i === chosen();
     const d = Math.hypot(q[0] - c[0], q[1] - c[1]);
     if (s.path && s.path.length >= 4) for (const [dx, dy, cls] of /** @type {[number, number, string][]} */ ([[0, 0, 'spot'], [s.sx - s.x, s.sy - s.y, 'source']])) {
-      const pts = []; for (let k = 0; k < s.path.length; k += 2) pts.push(o.at(s.path[k] + dx, s.path[k + 1] + dy).map((v) => v.toFixed(1)).join(','));
+      const pts = []; for (let k = 0; k < s.path.length; k += 2) pts.push(o.at(s.path[k] + dx, s.path[k + 1] + dy).map((/** @type {number} */ v) => v.toFixed(1)).join(','));
       o.add('polyline', { points: pts.join(' '), class: `ly-stroke ${cls}${on ? ' on' : ''}`, 'stroke-width': 2 * r });
     }
     if (d > 2 * r) { const k = r / d; line(o, [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k], [q[0] - (q[0] - c[0]) * k, q[1] - (q[1] - c[1]) * k], `join${on ? ' on' : ''}`); }
