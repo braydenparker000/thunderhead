@@ -112,7 +112,7 @@ test('the high quality\'s networks read: IS-Net to one 1024 × 1024 map with hal
   assert.deepEqual(i.shapes.get(i.output), [1, 1024, 1024]); assert.ok(i.macs() > 1.2e11 && i.macs() < 2e11, `IS-Net: ${i.macs()}`);
   assert.ok(i.nodes.filter((n) => n.op === 'conv').every((n) => n.w16 && !n.w), 'IS-Net\'s weights stay half');
   assert.equal(p.shapes.get(p.output)[0], 6, 'background, hair, body skin, face skin, clothes, others');
-  for (const [n, g] of [[ISNET, i], [PEOPLE, p], [SUBJECT, graphOf(SUBJECT, new Uint8Array(await readFile(fileOf(SUBJECT))))]]) {
+  for (const [n, g] of [[ISNET, i], [PEOPLE, p], [SKYHIGH, graphOf(SKYHIGH, new Uint8Array(await readFile(fileOf(SKYHIGH))))], [SUBJECT, graphOf(SUBJECT, new Uint8Array(await readFile(fileOf(SUBJECT))))]]) {
     const m = peak(g);
     assert.ok(m.total <= n.gpuBytes, `${n.id}: ${(m.w / 1e6).toFixed(0)} MB weights + ${(m.most / 1e6).toFixed(0)} MB live = ${(m.total / 1e6).toFixed(0)} MB, over its ${n.gpuBytes / 1e6} MB`);
   }

@@ -56,7 +56,7 @@ export const PEOPLE = /** @type {Net} */ ({
 export const SKYHIGH = /** @type {Net} */ ({
   id: 'skyseg', version: 'f1061223', file: 'skyseg-f16.onnx', bytes: 88_034_839,
   sha256: 'f10612233ce528e375b619ff6d4a11697b4568386f0b4604c4fadbdc9801e995', size: 320,
-  licence: 'MIT', notice: '/lab/engine/licenses/skyseg.txt', what: 'U²-Net sky segmentation (skyseg), sky at 320 px', short: 'Sky U²-Net', tier: 'high', gpuBytes: 380e6,
+  licence: 'MIT', notice: '/lab/engine/licenses/skyseg.txt', what: 'U²-Net sky segmentation (skyseg), sky at 320 px', short: 'Sky U²-Net', tier: 'high', gpuBytes: 210e6,
 });
 export const NETS = [SUBJECT, SKY, ISNET, PEOPLE, SKYHIGH];
 /** Every network, the best quality's (best.js, ONNX Runtime) too. */
