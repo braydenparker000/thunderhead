@@ -26,7 +26,7 @@ after(async () => { await browser?.close(); server?.close(); });
 test('an export JPEG made Ultra HDR: the highlights lifted, the file two images', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.text().startsWith('RATIOS')) console.log(m.text()); });
   await context.addInitScript(() => { try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
   await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
   await page.waitForSelector('#ed-shell');
@@ -66,6 +66,7 @@ test('an export JPEG made Ultra HDR: the highlights lifted, the file two images'
     const [f] = await H.ultraFiles(photo, edit, [{ blob: jpeg }], [{ fmt: 'JPEG 90' }]);
     const bytes = new Uint8Array(await f.blob.arrayBuffer());
     let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    const ratios = []; for (let i = 0; i < g.data.length; i += Math.floor(g.data.length / 12)) ratios.push([sdr.data[i * 4 + 1], hdr.data[i * 4 + 1]]); console.log("RATIOS", JSON.stringify(ratios));
     return { w: sdr.width, h: sdr.height, agree: agree / Math.max(1, dark), dark, lifted: lifted / Math.max(1, bright), bright, max: g.max, b64: btoa(bin) };
   }, SESSION);
   assert.ok(r.dark > 300 && r.agree > 0.9, `below the roll-off the renditions agree (${(100 * r.agree).toFixed(1)} % of ${r.dark})`);
