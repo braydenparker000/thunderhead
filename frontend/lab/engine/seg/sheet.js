@@ -20,11 +20,11 @@ export const ABOUT = {
  * the owner says not now; for the high quality, Not now still resolves true when the standard networks are here (the
  * mask is then made by them, and says so). @param {{ parent?: HTMLElement, tier?: 'standard' | 'high' }} [o] */
 export async function prepare(o = {}) {
-  const t = o.tier || chosen(), nets = TIERS[t];
+  const t = o.tier || chosen(), nets = /** @type {import('./files.js').Net[]} */ (o.nets || TIERS[t]);
   if (await kept(nets)) return true;
   const missing = /** @type {typeof nets} */ ([]);
   for (const n of nets) if (!(await has(n))) missing.push(n);
-  const total = bytesOf(missing), fallback = t === 'high' && (await kept(TIERS.standard));
+  const total = bytesOf(missing) - (o.nets && await kept([])) * 0, fallback = !o.nets && t === 'high' && (await kept(TIERS.standard));
   return new Promise((done) => {
     const ctl = new AbortController();
     const bar = h('div', { style: 'height:4px;border-radius:2px;background:#ffffff22;overflow:hidden;margin:14px 0 4px;display:none' }, h('div', { style: 'height:100%;width:0;background:#fff;transition:width .2s' }));
@@ -35,8 +35,9 @@ export async function prepare(o = {}) {
       ...missing.map((n) => h('li', {}, `${n.what}: ${MB(n.bytes)}, `, h('a', { href: n.notice, target: '_blank', rel: 'noopener', style: 'color:inherit' }, n.licence))));
     const box = h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Download AI masks', 'data-seg-sheet': '', style: 'position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:#0008' },
       h('div', { style: 'width:min(100%,480px);box-sizing:border-box;padding:20px 16px calc(16px + env(safe-area-inset-bottom));background:#1c1c1e;color:#fff;border-radius:16px 16px 0 0;font:15px/1.4 system-ui,sans-serif' },
-        h('h2', { style: 'margin:0;font-size:17px' }, t === 'high' ? 'Download high-quality AI masks?' : 'Download AI masks?'),
-        h('p', { style: 'margin:8px 0 0;opacity:.85' }, `AI masks are found on this phone by open networks, ${MB(total)} to download once and kept for use with no signal. ${ABOUT[t]} You can change the quality or remove them in Settings › Storage.`),
+        h('h2', { style: 'margin:0;font-size:17px' }, o.nets ? `Download ${o.nets.map((n) => n.short).join(' and ')}?` : t === 'high' ? 'Download high-quality AI masks?' : 'Download AI masks?'),
+        h('p', { style: 'margin:8px 0 0;opacity:.85' }, o.nets ? `${o.why || o.nets.map((n) => /** @type {any} */ (n).enables || n.what).join('; ')}. Found on this phone by an open network, ${MB(total)} to download once and kept for use with no signal. You can remove it in Settings › Storage.`
+          : `AI masks are found on this phone by open networks, ${MB(total)} to download once and kept for use with no signal. ${ABOUT[t]} You can change the quality or remove them in Settings › Storage.`),
         list, bar, said,
         h('div', { style: 'display:flex;gap:10px;justify-content:flex-end;margin-top:12px' }, no, go)));
     const close = (/** @type {boolean} */ v) => { box.remove(); done(v); };
