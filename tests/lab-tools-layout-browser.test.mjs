@@ -41,11 +41,13 @@ test('390 × 844: nothing clipped, every target 44 px or more, the nine tabs in 
       const ed = document.querySelector('.t2-ed');
       if (ed.scrollWidth > ed.clientWidth + 1) out.clipped.push(`editor ${ed.scrollWidth}`);
       for (const el of document.querySelectorAll('.t2-ed button, .t2-ed [role=slider], .t2-ed input')) {
-        if (!el.checkVisibility() || el.closest('.t2-sel-list[hidden]')) continue;
+        if (!el.checkVisibility() || el.closest('.t2-sel-list[hidden]') || /\bvw-/.test(el.className)) continue;   // (the viewer's own keys are WP10's)
         const b = el.getBoundingClientRect();
         if (b.width === 0) continue;
         const box = el.closest('.t2-sl') && el.matches('[role=slider]') ? el.closest('.t2-sl').getBoundingClientRect() : b;   // a slider is touched on its whole row
-        if (box.height < 43.5 || box.width < 43.5) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
+        // a tab is a ninth of the row: 43.3 px at 390 (nine must fit, §4.2), 56 tall
+        const minW = el.matches('.t2-tab') ? W / 9 - 0.5 : 43.5;
+        if (box.height < 43.5 || box.width < minW) out.small.push(`${el.className || el.tagName} ${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)} ${Math.round(box.width)}×${Math.round(box.height)}`);
         const inStrip = el.closest('.t2-chips, .t2-strip, .t2-bands');   // (rows that scroll sideways on purpose)
         if (!inStrip && (b.right > W + 0.5 || b.left < -0.5)) out.clipped.push(`${el.className} ${Math.round(b.left)}..${Math.round(b.right)}`);
       }

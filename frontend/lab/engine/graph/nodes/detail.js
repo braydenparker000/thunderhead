@@ -1,0 +1,82 @@
+// @ts-check
+// R5 + R6, detail at L0 (docs/design/EDITOR-ARCHITECTURE.md §1.2, §1.4): noise reduction (denoise.js: the guided colour fit
+// over cells of 8, the patch-weighted brightness blur, and the coarse colour steps when asked) and capture sharpening
+// (deconv.js: eight Richardson–Lucy rounds with the radial PSF, diffraction and halo clamp), on the scene's tiles, cached
+// as N2 tiles of 240. Noise reduction is skipped for Starfish (the network took the noise out, §1.4); sharpening runs
+// for every producer. The scene-linear result goes to the geometry node (WP3's warp) at this node's boundary, in the
+// packed form (rgb unorm16 + clip flags), exactly what full.js lays out with warp.js.
+//
+// Position independence: the cells of 8 and the half-size pixels of the coarse steps lie on the sensor's own grid
+// (denoise.js `at`), the radial PSF reads the global place (deconv.js, signed since a tile's halo may start off the
+// frame), and every read past the tile comes from the gathered scene, mirrored on the pattern at the frame's edges by the
+// graph's gather. What a pixel depends on reaches `reach(ctx)` pixels out, which this node reads round its core (need):
+// measured, not assumed (tests/lab-graph-sensor-seams-browser.test.mjs finds the least reach that is bit-exact at the
+// strongest settings and checks these hold it). With both off the node is the scene's tile, copied.
+import { registerNode } from '../node.js';
+import { variantOf } from '../process.js';
+import { denoiser } from '../../denoise.js';
+import { sharpener } from '../../deconv.js';
+import { classicNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
+
+/** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
+/** How far a pixel's noise reduction reads, in sensor pixels (multiples of the pattern): the guided fit's cells reach four
+ * cells each way through its four box means and one more between cell middles (a whole cell must be in hand: up to 47
+ * behind, 48 ahead), read by the second blur step 5 out (52 and 53); the coarse steps (half size, holes of 2, 4 and 8,
+ * each reaching two, then between half-size pixels: 120 more). */
+export const DENOISE_REACH = 54, COARSE_REACH = 174;
+/** How far eight rounds of sharpening read where they still change a bit of the result (each round blurs twice each way
+ * by at most 6; the Gaussians' tails fall under the last bit long before 96), by radius. @param {number} radius */
+export const sharpenReach = (radius) => (radius > 2 ? 54 : radius > 1 ? 48 : 42);
+/** The most this node reads round its core (its declared halo; `need` asks for what the settings need). */
+export const DETAIL_HALO = COARSE_REACH + sharpenReach(3);
+
+/** What the node does for an edit. @param {any} edit @param {Ctx} ctx */
+export function detailOf(edit, ctx) {
+  const a = sensorArgs(edit), net = sceneProducer(ctx.tier, ctx) === 'starfish';
+  const noise = !net && (a.luma > 0 || a.color > 0), coarse = noise && a.color > 0 && !!edit?.detail?.noise?.coarse, sharp = a.amount > 0;
+  return { noise, coarse, sharp, a };
+}
+/** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
+export function reachOf(edit, ctx) {
+  const d = detailOf(edit, ctx);
+  return (d.noise ? (d.coarse ? COARSE_REACH : DENOISE_REACH) : 0) + (d.sharp ? sharpenReach(d.a.radius) : 0);
+}
+
+/** The key fields. @param {any} edit @param {Ctx} ctx */
+export function detailFields(edit, ctx) {
+  const d = detailOf(edit, ctx), meta = ctx.photo.meta;
+  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.coarse, model: classicNoise(meta) } : null,
+    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process) } : null };
+}
+
+/** @param {Job} job */
+async function run(job) {
+  const device = /** @type {GPUDevice} */ (job.device), s = job.inputs.scene, n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
+  if (s.offset !== 0 || s.stride !== n.w) throw new Error('detail: the gathered scene is not dense');
+  const raw = /** @type {GPUBuffer} */ (s.store.buffer);   // (worked in place: the gather is this job's own)
+  let dn = /** @type {Awaited<ReturnType<typeof denoiser>> | null} */ (null), crisp = /** @type {Awaited<ReturnType<typeof sharpener>> | null} */ (null);
+  try {
+    if (d.noise) {
+      dn = await denoiser(device, raw);
+      const D = /** @type {NonNullable<typeof dn>} */ (dn);
+      await job.submit((enc) => D.run(enc, n.w, n.h, classicNoise(meta), d.a.luma, d.a.color, d.coarse, { x: n.x, y: n.y }));
+    }
+    if (d.sharp) {
+      crisp = await sharpener(device, raw, dn ? dn.spare : []);
+      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0 };
+      for (let k = 0; k < C.parts; k++) await job.submit((enc) => C.run(enc, n.w, n.h, meta.wb, d.a.amount, d.a.radius, d.a.detail, k, opt));   // (a round a turn, as full.js paces a view)
+    }
+    await job.submit((enc) => copyRect(enc, raw, n, job.out, job.rect));
+  } finally { dn?.destroy(); crisp?.destroy(); }
+}
+
+/** The detail node. */
+export const DETAIL = registerNode({
+  id: 'detail', domain: 'sensor', cache: 'n2', cost: 'C', words: 2, precision: 'packed', stage: 'denoise', variants: { n1: true },
+  inputs: () => ['scene'], halo: DETAIL_HALO,
+  need: (rect, ctx) => ({ scene: grow(rect, reachOf(ctx.edit, ctx)) }),
+  keyFields: detailFields,
+  // its working set beside the gathered scene: denoise's four planes (sharpening works in them), or sharpening's own four
+  reserve: (rect, ctx) => { const r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return reachOf(ctx.edit, ctx) ? px * 16 + 64 * 1024 : 0; },
+  run,
+});

@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+import { serve } from '/home/user/thunderhead/scripts/serve.mjs';
+import { launchOptions } from '/home/user/thunderhead/tests/helpers/editor.mjs';
+const server = await serve(0), base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch(launchOptions());
+const page = await browser.newPage();
+page.on('pageerror', (e) => console.log('ERR', e.message));
+page.on('console', (m) => console.log('[c]', m.type(), m.text().slice(0, 200)));
+page.on('response', (r) => { if (r.status() >= 400) console.log(r.status(), r.url()); });
+await page.goto(`${base}/lab/editor/?tools=2&readback`); await page.waitForTimeout(8000);
+console.log(await page.evaluate(() => document.body.innerHTML.slice(0, 300)));
+await browser.close(); server.close();

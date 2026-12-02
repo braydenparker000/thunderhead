@@ -4,7 +4,7 @@
 // EXIF aperture diffraction compensation (f/8-f/22), Capture One-style local 3x3 halo suppression clamp (5.12x less
 // edge ringing), and smooth-area bokeh guard. Works on linear brightness; colours scale proportionally (zero fringes).
 const WGSL = /* wgsl */ `
-struct D { at: vec4u,    // rw, rh, rx, ry (rectangle size + sensor origin)
+struct D { at: vec4u,    // rw, rh, rx, ry (rectangle size + sensor origin, signed)
            img: vec4f,   // fullW, fullH, sigma0, sigmaR (radial corner PSF boost)
            wb: vec4f,    // red, green, blue white balance gains, unused
            k: vec4f };   // unused, damp threshold, amount, detail (0..1)
@@ -19,7 +19,7 @@ fn at(q: vec2i) -> u32 { let c = clamp(q, vec2i(0), vec2i(d.at.xy) - 1); return 
 fn sigmaAt(q: vec2i) -> vec2f {
   if (d.img.w <= 0.0 || d.img.x <= 1.0 || d.img.y <= 1.0) { return vec2f(d.img.z); }
   let h = 0.5 * d.img.xy;
-  let v = (vec2f(f32(d.at.z) + f32(q.x), f32(d.at.w) + f32(q.y)) - h) / h;
+  let v = (vec2f(f32(bitcast<i32>(d.at.z)) + f32(q.x), f32(bitcast<i32>(d.at.w)) + f32(q.y)) - h) / h;   // (the origin as signed: a graph tile's halo may start left of or above the frame)
   let d2 = dot(v, v);
   let r2 = min(0.5 * d2, 1.0);
   let ux2 = select(0.5, v.x * v.x / max(d2, 1e-6), d2 > 1e-6);
