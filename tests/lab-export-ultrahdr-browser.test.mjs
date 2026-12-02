@@ -1,8 +1,8 @@
 // Ultra HDR from the render graph (photos/app/hdr.js `ultraFiles`, graph/nodes/develop.js `output.hdr`;
 // docs/design/EDITOR-ARCHITECTURE.md §9.2) on a made-up RAF (tests/fixtures/make-raf.mjs, engine/known.js: a scene of
 // known colours) pushed two stops so its light half goes past white: the HDR rendition is the SDR picture below the roll-off and brighter above it, the gain map holds a lift there,
-// and the file written is one a reader takes for two images (Pillow reads it as an MPO of two frames, the second the
-// gain map at the primary's shape) with the hdrgm metadata.
+// and the file written is one a reader takes for two images (Pillow reads its MP header: two images, the second a
+// JPEG where it says, the gain map at the primary's shape) with the hdrgm metadata.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -74,11 +74,13 @@ test('an export JPEG made Ultra HDR: the highlights lifted, the file two images'
   assert.ok(r.max > 0.5 && r.max <= 2, `GainMapMax ${r.max.toFixed(2)} stops`);
   const dir = mkdtempSync(join(tmpdir(), 'uhdr-')), file = join(dir, 'u.jpg');
   writeFileSync(file, Buffer.from(r.b64, 'base64'));
-  const py = `import sys\nfrom PIL import Image\nim = Image.open(sys.argv[1])\nprint(im.format, getattr(im, 'n_frames', 1), im.size)\nim.seek(1)\nprint(im.size)`;
+  // Pillow reads the MP header (and, seeing hdrgm, keeps the file as one JPEG: its own Ultra HDR check); the second image
+  // decoded from where the header says it is
+  const py = `import sys, io\nfrom PIL import Image\nim = Image.open(sys.argv[1])\nmp = im._getmp()\nprint(mp[45057], mp[45058][0]['Attribute']['MPType'])\ne = mp[45058][1]\nd = open(sys.argv[1], 'rb').read()\ng = Image.open(io.BytesIO(d[im.info['mpoffset'] + e['DataOffset']:][:e['Size']]))\nprint(g.size)`;
   let out = '';
   try { out = execFileSync('python3', ['-c', py, file], { encoding: 'utf8' }); } catch (e) { if (/No module named/.test(String(/** @type {any} */ (e).stderr))) return; throw e; }
   const [first, second] = out.trim().split('\n');
-  assert.match(first, /^MPO 2 /, `read as two images: ${first}`);
+  assert.equal(first, '2 Baseline MP Primary Image', `two images, the first the primary: ${first}`);
   assert.equal(second, `(${r.w}, ${r.h})`, 'the gain map at the primary\'s shape');
   assert.match(Buffer.from(r.b64, 'base64').toString('latin1'), /hdrgm:GainMapMax/);
   assert.deepEqual(errors, []);
