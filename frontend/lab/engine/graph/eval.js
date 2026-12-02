@@ -307,11 +307,11 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     if (plan.keep === 'resident') return;   // (a whole: made once, when it is first read)
     const fb = foldedBounds(rect, plan.frame.w, plan.frame.h, plan.frame.r);
     let at = fb, want = /** @type {import('./grid.js').Tile[]} */ ([]);
-    if (plan.keep === 'tiles') {
+    if (plan.keep === 'tiles') {   // (a cached node is made a whole tile at a time, whatever part of it is read: its tiles' inputs are warmed)
       const g = /** @type {NonNullable<Plan['grid']>} */ (plan.grid), pool = eng.poolOf(plan.def.cache || 'picture', g.size, plan.words);
       want = tilesOf(fb, g).filter((t) => !pool.has(tileKey(plan.key, t.i, t.j)) && !eng.inflight.has(tileKey(plan.key, t.i, t.j)));
-      if (self && !want.length) return;
-      if (self) at = bbox(want);
+      if (!want.length) return;
+      at = bbox(want);
     }
     const need = needOf(plan.def, at, plan.ctx);
     for (const q of plan.parents) { const n = need[q.id]; if (n && n !== 'all') await warm(q, n, run, true); }

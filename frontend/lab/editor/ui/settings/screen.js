@@ -16,7 +16,7 @@ import { CATALOGUE, GROUPS } from './catalogue.js';
 import { row } from './rows.js';
 import { recipeList, recipePage } from './recipes.js';
 import { storagePart } from './storage.js';
-import { diagPart, benchRow } from './diag.js';
+import { diagPart, benchRow, verifyRow } from './diag.js';
 
 /** @typedef {import('./catalogue.js').Def} Def */
 /** The styles there are (WP5's `styles` store), for "Style on import". @type {[string, string][]} */
@@ -75,7 +75,7 @@ export function registerSettings() {
     if (id === 'diagnostics') parts.push(diagPart());
     if (basic.length) parts.push(h('div', { class: 'ed-set-card' }, ...basic.map(rowOf)));
     if (adv.length || id === 'diagnostics') {
-      const body = h('div', { class: 'ed-set-card', hidden: true, id: `adv-${id}` }, ...adv.map(rowOf), id === 'diagnostics' ? benchRow() : null);
+      const body = h('div', { class: 'ed-set-card', hidden: true, id: `adv-${id}` }, ...adv.map(rowOf), ...(id === 'diagnostics' ? [verifyRow(), benchRow()] : []));
       const fold = h('button', { type: 'button', class: 'ed-fold', 'aria-expanded': 'false', 'aria-controls': `adv-${id}` }, h('span', {}, 'Advanced'), icon('caret-right', 18));
       fold.addEventListener('click', () => { const on = fold.getAttribute('aria-expanded') !== 'true'; fold.setAttribute('aria-expanded', String(on)); body.hidden = !on; });
       parts.push(fold, body);

@@ -134,7 +134,7 @@ async function write(puts) {
 /** Mirrors a key with a shell twin to `th.s.*` (removed at the shell's default, as the shell's own page does), and
  * ui.layout to the switch boot.js reads. Returns the meta it changed. @param {string} key */
 function mirror(key) {
-  if (key === 'ui.layout') { try { if (setting(key) === 'new') localStorage.setItem(SHELL_SWITCH, '2'); else localStorage.removeItem(SHELL_SWITCH); } catch {} }
+  if (key === 'ui.layout') { try { localStorage.setItem(SHELL_SWITCH, setting(key) === 'classic' ? '1' : '2'); } catch {} }   // (the new layout is the default since the switch-over: '1' keeps the classic one)
   const b = BRIDGE.find((x) => x.key === key);
   if (!b) return false;
   const s = b.out(setting(key));

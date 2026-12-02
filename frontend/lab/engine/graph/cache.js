@@ -45,7 +45,7 @@ export class Pins {
 export function arena(backend, budget) {
   const free = /** @type {Map<number, Store[]>} */ (new Map());
   let idle = 0, gen = 0, out = 0;
-  const classOf = (/** @type {number} */ bytes) => (bytes <= MB ? Math.max(64 * 1024, 2 ** Math.ceil(Math.log2(bytes))) : Math.ceil(bytes / (256 * 1024)) * 256 * 1024);   // (powers of two to 1 MB, then 256 KB steps: little waste where the part is small)
+  const classOf = (/** @type {number} */ bytes) => (bytes <= MB ? Math.ceil(bytes / (64 * 1024)) * 64 * 1024 : Math.ceil(bytes / (256 * 1024)) * 256 * 1024);   // (64 KB steps to 1 MB, then 256 KB: little waste where the part is small; a fused chain at L0 holds six gathers of about half a megabyte to one)
   const trim = (/** @type {number} */ want) => {
     let freed = 0;
     for (const [size, list] of free) while (list.length && freed < want) { /** @type {Store} */ (list.pop()).destroy(); budget.give('scratch', size); idle -= size; freed += size; }

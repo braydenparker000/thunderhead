@@ -27,5 +27,9 @@ export function diagPart() {
       readout('Memory', nav.deviceMemory ? `${nav.deviceMemory} GB or more` : '–'),
       readout('Threads for RAW files', globalThis.crossOriginIsolated ? 'Yes' : 'No')));
 }
+/** Checks the view against an export of the same place now (ui/viewer/verify.js), under Advanced. */
+export const verifyRow = () => action({ label: 'Check the view now', help: 'Compares the photo on screen with an export of the same place, and says how far apart they are.', key: 'Check', run: async () => {
+  const m = /** @type {any} */ (await import('../viewer/verify.js').catch(() => null));
+  if (m?.verifyAndShow) await m.verifyAndShow(); } });
 /** The engine's page, under Advanced. */
 export const benchRow = () => action({ label: 'Engine test page', help: 'The engine’s own benchmarks and checks.', key: 'Open', href: '/lab/engine/', run: () => {} });

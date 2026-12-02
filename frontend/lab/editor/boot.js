@@ -17,11 +17,11 @@ import { isolate } from '/lab/engine/isolate.js';
 import { fresh } from '/lab/engine/fresh.js';
 import { HOME } from './app/where.js';
 
-// The new frame (docs/design/EDITOR-ARCHITECTURE.md §3, §4.1; WP6 wave 1) is behind one switch: ?shell=2 for this visit
-// (?shell=1 the old layout), or Settings › Interface › Layout kept on this phone (app/settings.js mirrors it to
-// localStorage so it is known before anything is drawn). Off, everything below runs exactly as it did.
+// The new frame (docs/design/EDITOR-ARCHITECTURE.md §3, §4.1) is the app since the switch-over (2026-12-02). The old
+// layout stays for one release: ?shell=1 for this visit, or Settings › Interface › Layout › Classic kept on this phone
+// (app/settings.js mirrors it to localStorage as '1', so it is known before anything is drawn).
 const asked0 = new URLSearchParams(location.search);
-const shell2 = document.body.dataset.board === 'App' && (asked0.get('shell') === '2' || (asked0.get('shell') !== '1' && (() => { try { return localStorage.getItem('th.editor.shell') === '2'; } catch { return false; } })()));
+const shell2 = document.body.dataset.board === 'App' && (asked0.get('shell') === '2' || (asked0.get('shell') !== '1' && (() => { try { return localStorage.getItem('th.editor.shell') !== '1'; } catch { return true; } })()));
 if (shell2) document.documentElement.dataset.shell = '2';
 const frame = /** @type {HTMLElement} */ (document.getElementById('frame') || document.getElementById('stage'));
 const stage = /** @type {HTMLElement} */ (document.getElementById('stage'));
@@ -102,6 +102,8 @@ else {
   addEventListener('pagehide', keepNow);
   init().catch((e) => console.warn('photos:', e)).then((all) => {
     if (all?.length) warm();   // the decoder starts while the Library is looked at (decoder.js)
+    // the legacy edit records this phone still has, made documents in the background, 20 at a time, when the page is idle (doc/store.js)
+    if (all?.length) setTimeout(() => { void Promise.all([import('./app/doc/store.js'), import('./app/pace.js')]).then(([d, p]) => d.migrateAll({ pause: () => new Promise((r) => { p.idle(() => r(undefined)); }) })).catch((e) => console.warn('edits not migrated', e)); }, 4000);
     if (nav) { void nav.then((n) => n.ready(all || [])); return; }   // the router shows what the address asks (a deep link included)
     if (wanted && all?.some((p) => p.id === wanted)) { openPhoto(wanted); show('Edit'); } else show('Library');
   });
