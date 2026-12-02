@@ -19,9 +19,9 @@ import { note } from '../timings.js';
 export const WATCH = { kept: 8000, first: 25000 };
 /** Opening (the decode included) may take this long before it counts as a failure. */
 const OPEN_MS = 120_000;
-/** Tests' handle (tests/lab-flip-browser.test.mjs): `failOpen` opens to fail, `stall` viewports that never show, `forget()`
+/** Tests' handle (tests/lab-flip-browser.test.mjs): `failOpen` opens to fail, `stall` viewports that never show, `watch` another watchdog bound (ms), `forget()`
  * the photos that fell back (the run of failures and the session's switch are kept). */
-export const flags = /** @type {{ failOpen: number, stall: boolean, forget: () => void }} */ (/** @type {any} */ (globalThis).thFlip ||= { failOpen: 0, stall: false });
+export const flags = /** @type {{ failOpen: number, stall: boolean, watch?: number, forget: () => void }} */ (/** @type {any} */ (globalThis).thFlip ||= { failOpen: 0, stall: false });
 const NODES = ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output'];
 const fell = /** @type {Map<string, string>} */ (new Map());
 flags.forget = () => fell.clear();
