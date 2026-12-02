@@ -119,6 +119,21 @@ test('process 3 (denoise n2): the wavelet levels, alone and after the coarse col
   assert.ok(r.peaks[3] <= 480, JSON.stringify(r.peaks));
 });
 
+test('Method and Starfish strength do what they say: Classic keeps the network off at best; Starfish strength moves the network', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const p = await k.open(), [ox, oy] = (await import('/lab/engine/graph/grid.js')).sensorOrigin(k.meta.phase);
+    const inner = { x: ox + 960 * 3 + 400, y: oy + 960 + 400, w: 96, h: 96 };
+    const at = async (e, tier) => (await k.v.collect(p, { node: 'scene.l0', edit: e, region: inner, level: 0, tier, purpose: 'view', owner: 't' })).words;
+    const rough = (w) => { let s = 0; for (let y = 0; y < 96; y++) for (let x = 0; x < 95; x++) { const i = (y * 96 + x) * 2; s += Math.abs(((w[i] >>> 16) & 65535) - ((w[i + 2] >>> 16) & 65535)); } return s; };   // green's steps along rows
+    const e3 = (n) => ({ ...edit, process: { v: 3 }, detail: { ...edit.detail, noise: { ...edit.detail.noise, starfish: n } } });
+    const classicBest = await at({ ...e3(40), detail: { ...e3(40).detail, noise: { ...e3(40).detail.noise, method: 'classic' } } }, 'best'), classicFull = await at(e3(40), 'full');
+    const s0 = await at(e3(0), 'best'), s100 = await at(e3(100), 'best');
+    return { classic: k.diff(classicBest, classicFull), strength: k.diff(s0, s100), rough: [rough(s0), rough(s100)] };
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.equal(r.classic.differ, 0, 'Method Classic at best is the classic scene'); assert.ok(r.strength.differ > 0 && r.rough[1] < r.rough[0], JSON.stringify(r));
+});
+
 test('the halo: the reach detail reads is the least that is bit-exact at the strongest settings', opts, async () => {
   const r = await inPage(async (k, edit) => {
     const p = await k.open(), d = await import('/lab/engine/graph/nodes/detail.js'), ctx = p.graph.ctxOf({ edit, tier: 'full', purpose: 'view', level: 0 });
