@@ -327,5 +327,27 @@ export async function full(e, img, mosaic) {
     hook.bind(e.gpu.tab()); views.push(hook); open.add(dispose);
     return self;
   };
-  return { get width() { return pic()[0]; }, get height() { return pic()[1]; }, raw: !!sensor, view, dispose: () => { gone = true; for (const d of [...open]) d(); tex.destroy(); } };
+  /** A rectangle of the sensor at full resolution in the editing copy's form (RGBA, 16 bits a channel, the camera's
+   * values as the copy holds them, before the lens and every edit): what Remove fills at full size (patch.js `cropFull`).
+   * Made a tile at a time by the copy's own maker (demosaic.js, as proxy-hq.js makes the copy), and read back.
+   * @param {number} x @param {number} y @param {number} w @param {number} h @returns {Promise<Uint16Array | null>} */
+  const crop = async (x, y, w, h) => {
+    if (gone) return null;
+    const T = 512, maker = await (sensor ? demosaicer(device, tex, { ...info, fringe: null }, T, T) : copier(device, tex, T, T));
+    const back = device.createBuffer({ size: T * T * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), px = new Uint16Array(w * h * 4);
+    try {
+      for (let ty = 0; ty < h; ty += T) for (let tx = 0; tx < w; tx += T) {
+        await turn(); if (gone) return null;
+        const tw = Math.min(T, w - tx), th = Math.min(T, h - ty), enc = device.createCommandEncoder();
+        maker.run(enc, x + tx, y + ty, tw, th, null);
+        enc.copyBufferToBuffer(maker.out, 0, back, 0, tw * th * 8); device.queue.submit([enc.finish()]);
+        await back.mapAsync(GPUMapMode.READ, 0, tw * th * 8);
+        const got = new Uint16Array(back.getMappedRange(0, tw * th * 8));
+        for (let r = 0; r < th; r++) px.set(got.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * w + tx) * 4);
+        back.unmap();
+      }
+      return px;
+    } finally { back.destroy(); maker.destroy(); }
+  };
+  return { get width() { return pic()[0]; }, get height() { return pic()[1]; }, raw: !!sensor, view, crop, dispose: () => { gone = true; for (const d of [...open]) d(); tex.destroy(); } };
 }
