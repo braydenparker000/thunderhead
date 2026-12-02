@@ -1,0 +1,152 @@
+// The new editor's frame and its slider (frontend/lab/editor/ui/editor, ui/controls/slider.js; docs/design/
+// EDITOR-ARCHITECTURE.md §4.1–§4.5) at ?tools=2 on the real engine, a JPEG drawn by the test, at 412 × 915 with touch:
+// a drag moves the value by the finger's travel (no jump to where it touched), one history step a drag and at most one
+// draft frame a display frame; fine mode; two taps on the label reset; a typed value; the ± keys; the keyboard; the
+// value's text and aria. Tabs change by a tap only (a sideways swipe on the sheet changes nothing); the sheet's three
+// heights, remembered per tab. With the switch off the old editor is as it was.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/** The new editor with a drawn JPEG open. @param {{ viewport?: { width: number, height: number }, query?: string, context?: object }} [o] */
+export async function tools(o = {}) {
+  const ed = await openEditor(browser, base, { query: `?tools=2&readback${o.query || ''}`, viewport: o.viewport, context: o.context });
+  const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
+  await openPhoto(ed.page, id);
+  await ed.page.waitForSelector('.t2-ed .t2-sl');
+  await rest(ed.page);
+  return ed;
+}
+const rest = (page) => page.evaluate(async (S) => { const s = await import(S); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 120)); }, SESSION);
+const value = (page, name) => page.evaluate(async ([S, n]) => (await import(S)).value(n), [SESSION, name]);
+const steps = (page) => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
+/** The Light tab at half height, its Exposure slider's row box. */
+async function exposureRow(page) {
+  await page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().setHeight('half'));
+  await page.waitForTimeout(500);
+  const row = page.locator('.t2-sheet-body .t2-sl[data-path="light.exposure"]');
+  await row.scrollIntoViewIfNeeded();
+  return { row, box: /** @type {{ x: number, y: number, width: number, height: number }} */ (await row.boundingBox()) };
+}
+
+test('a drag moves Exposure by its travel, as one step, at most a draft frame a display frame', opts, async () => {
+  const { context, page, errors } = await tools();
+  const { row, box } = await exposureRow(page);
+  const before = await steps(page);
+  // touching the track far right of the thumb does not jump the value
+  const y = box.y + box.height - 8, x0 = box.x + box.width * 0.85;
+  await page.evaluate(() => { window.__raf = 0; const f = () => { window.__raf++; window.__rid = requestAnimationFrame(f); }; f(); });
+  await page.evaluate(async () => { const p = await import('/lab/editor/app/pace.js'); p.fresh(); });
+  await page.mouse.move(x0, y); await page.mouse.down();
+  await page.waitForTimeout(60);
+  assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
+  // a quarter of the track to the right: a quarter of the range (10 EV) = +2.5 EV, as the finger travelled
+  const track = await row.locator('.t2-sl-track').boundingBox();
+  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + (track.width / 4) * (i / 20), y); }
+  await page.mouse.up();
+  await rest(page);
+  const v = await value(page, 'Exposure');
+  assert.ok(Math.abs(v - 2.5) < 0.15, `moved by its travel (${v})`);
+  const counts = await page.evaluate(async () => { cancelAnimationFrame(window.__rid); const p = await import('/lab/editor/app/pace.js'); return { drawn: p.count.drawn, asked: p.count.asked, raf: window.__raf }; });
+  assert.ok(counts.drawn <= counts.raf, `drafts ${counts.drawn} ≤ display frames ${counts.raf}`);
+  assert.ok(counts.asked <= counts.raf + 2, `one draw asked a display frame at most (${counts.asked} for ${counts.raf})`);
+  assert.equal(await steps(page), before + 1, 'one history step for the drag');
+  assert.equal(await row.locator('.t2-sl-value').textContent(), `+${v.toFixed(2)}`);
+  assert.equal(await row.locator('[role=slider]').getAttribute('aria-valuetext'), `+${v.toFixed(2)} EV`);
+  assert.ok(await row.evaluate((el) => el.classList.contains('edited')), 'the edited dot');
+  // two taps on the label: back to where it starts
+  const label = row.locator('.t2-sl-label');
+  await label.click(); await label.click();
+  await rest(page);
+  assert.equal(await value(page, 'Exposure'), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('fine mode, typing, the ± keys and the keyboard', opts, async () => {
+  const { context, page } = await tools();
+  const { row, box } = await exposureRow(page);
+  const track = await row.locator('.t2-sl-track').boundingBox(), y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
+  // held still, then dragged: a tenth of the speed, "Fine" on the row
+  await page.mouse.move(x0, y); await page.mouse.down(); await page.waitForTimeout(450);
+  assert.match(await row.locator('.t2-sl-fine').textContent(), /Fine ×0\.1/);
+  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (track.width / 4) * (i / 10), y);
+  await page.mouse.up(); await rest(page);
+  const fine = await value(page, 'Exposure');
+  assert.ok(Math.abs(fine - 0.25) < 0.04, `a quarter of the track in fine mode is a tenth as far (${fine})`);
+  // typed: clamped into the range
+  await row.locator('.t2-sl-value').click();
+  const input = row.locator('input');
+  await input.fill('9'); await input.press('Enter'); await rest(page);
+  assert.equal(await value(page, 'Exposure'), 5, 'out of range clamps');
+  await row.locator('.t2-sl-value').click();
+  await row.locator('input').fill('−1.2'); await row.locator('input').press('Enter'); await rest(page);
+  assert.equal(await value(page, 'Exposure'), -1.2);
+  // the ± keys: one step each
+  await row.locator('.t2-sl-step[data-by="1"]').click(); await rest(page);
+  assert.equal(await value(page, 'Exposure'), -1.19);
+  // the keyboard on the focused slider
+  const s = row.locator('[role=slider]');
+  await s.focus(); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowRight'); await rest(page);
+  assert.equal(await value(page, 'Exposure'), -1.08);
+  await page.keyboard.press('End'); await rest(page); assert.equal(await value(page, 'Exposure'), 5);
+  await page.keyboard.press('Delete'); await rest(page); assert.equal(await value(page, 'Exposure'), 0);
+  assert.equal(await s.getAttribute('aria-valuenow'), '0');
+  await context.close();
+});
+
+test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, async () => {
+  const { context, page } = await tools();
+  const tab = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().tab());
+  const height = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().height());
+  await page.click('#t2-tab-light'); await page.click('#t2-tab-light');   // (a tap on the active tab: peek ↔ half)
+  await page.locator('#t2-tab-light').click();
+  const h0 = await height();
+  // a sideways swipe over the sheet's body and over the tab row changes no tab
+  const sheet = await page.locator('.t2-sheet').boundingBox();
+  for (const yy of [sheet.y + 40, sheet.y + sheet.height - 30]) { await page.mouse.move(sheet.x + sheet.width - 20, yy); await page.mouse.down(); await page.mouse.move(sheet.x + 20, yy, { steps: 8 }); await page.mouse.up(); }
+  assert.equal(await tab(), 'light', 'a swipe changes no tab');
+  await page.click('#t2-tab-color');
+  assert.equal(await tab(), 'color');
+  assert.equal(await page.locator('#t2-tab-color').getAttribute('aria-selected'), 'true');
+  // the grabber: tapped it steps up; Color at full, Light kept its own
+  await page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().setHeight('full'));
+  await page.click('#t2-tab-light'); assert.equal(await height(), h0, 'Light kept its height');
+  await page.click('#t2-tab-color'); assert.equal(await height(), 'full', 'Color kept its height');
+  await page.waitForTimeout(600);
+  const full = (await page.locator('.t2-sheet').boundingBox()).height;
+  assert.ok(full > 915 * 0.8, `full is 88 % (${full})`);
+  await page.locator('.t2-grab').click(); await page.waitForTimeout(500);
+  assert.equal(await height(), 'peek');
+  const peek = (await page.locator('.t2-sheet').boundingBox()).height;
+  assert.ok(peek >= 220 && peek <= 250, `peek (${peek})`);
+  const photo = await page.locator('.t2-photo').boundingBox();
+  assert.ok(photo.y + photo.height <= (await page.locator('.t2-sheet').boundingBox()).y + 1, 'the photo stands above the sheet, never under it');
+  // the keyboard's digits
+  await page.locator('.t2-bar-name').click();
+  await page.keyboard.press('3'); assert.equal(await tab(), 'detail');
+  await context.close();
+});
+
+test('with the switch off the old Edit board is as it was', opts, async () => {
+  const { context, page } = await openEditor(browser, base);
+  const [id] = await addDrawn(page, [{ name: 'IMG_0011.jpg' }]);
+  await openPhoto(page, id);
+  await page.waitForSelector('#stage [role=slider]');
+  assert.equal(await page.locator('.t2-ed').count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.tools), undefined);
+  assert.ok(await page.locator('#tooldial').isVisible());
+  await context.close();
+});

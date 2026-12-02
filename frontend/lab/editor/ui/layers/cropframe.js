@@ -34,6 +34,7 @@ export function mount() {
   const box = h('div', { class: 'ly-crop-box' }, slot), frameEl = h('div', { class: 'ly-crop-frame' }), svg = s('svg', { class: 'ly-crop-svg', 'aria-hidden': 'true' });
   root = h('div', { class: 'ly-crop', role: 'application', 'aria-label': 'Crop: drag the frame’s corners or sides, or move it with a finger inside' }, box, frameEl, svg);
   remove = deps.viewer.overlay('crop', root);
+  deps.viewer.release();
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // the photo comes here, uncropped (session.js `fill`)
   const r = root;
   r.addEventListener('pointerdown', down); r.addEventListener('pointermove', mv); r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
@@ -42,7 +43,7 @@ export function mount() {
   off = () => { ro.disconnect(); stop(); };
   requestAnimationFrame(draw);
 }
-export function unmount() { off(); remove(); root = null; tools.line = ''; tools.lines = []; deps.viewer.reclaim?.(); }
+export function unmount() { off(); remove(); root = null; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
 
 /** Lays the picture and the frame out in the overlay. */
 export function draw() {

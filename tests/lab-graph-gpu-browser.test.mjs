@@ -1,7 +1,10 @@
 // The render graph on a real WebGPU device (a software GPU, SwiftShader): the device's limits and features read once;
 // the GPU gather and the synthetic nodes' kernels agree with the CPU backend bit for bit; seamCheck passes on the GPU
-// and catches the wrong nodes there too; a viewport draws whole layers on a real canvas (read back equal to a render);
-// a lost device makes a new one (a generation more), the caches start again, and the pictures are the same.
+// and catches the wrong nodes there too; a viewport on the GPU engine shows whole layers up the ladder (read back equal
+// to a render); a lost device makes a new one (a generation more), the caches start again, and the pictures are the same.
+// (Not here: the copy onto a WebGPU canvas. On this software GPU, headless, presenting any WebGPU canvas destroys the
+// device, a bare copyBufferToTexture to getCurrentTexture() included; the editor's own browser tests run `?readback`
+// for the same reason. The canvas path is the phone self-test's.)
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -75,11 +78,10 @@ test('seamCheck on the GPU: the right nodes pass, the wrong ones are caught', op
   assert.equal(r.halo['t.blur'], false); assert.equal(r.halo.deep, false);
 });
 
-test('a viewport on a real canvas: whole layers up the ladder, read back equal to a render; a lost device starts again on a new one', opts, async () => {
+test('a viewport on the GPU: whole layers up the ladder, read back equal to a render; a lost device starts again on a new one', opts, async () => {
   const r = await inPage(async ({ g, d, n }) => {
     n.registerTestNodes();
-    const canvas = document.createElement('canvas'), box = document.createElement('div');
-    Object.assign(box.style, { position: 'relative', width: '300px', height: '200px', overflow: 'hidden' }); box.append(canvas); document.body.append(box);
+    const drawn = [], canvas = { draw: (l) => { drawn.push([l.rect.w, l.rect.h]); } };
     const photo = await g.openPhoto({ id: 'vp', kind: 'raf', w: 700, h: 500, phase: [0, 0] }, { sink: 't.output' });   // the page's engine on the graph's device
     const seen = [], vp = photo.viewport(canvas, { onStage: (s) => seen.push(s.shown) });
     const view = { zoom: 1, cx: 350, cy: 250, w: 300, h: 200 }, edit = { gain: 1 };
@@ -94,9 +96,9 @@ test('a viewport on a real canvas: whole layers up the ladder, read back equal t
     await wait(() => d.deviceGeneration() > gen && vp.stage().shown === 'best');
     const after = await photo.render({ edit, region: layer.region, level: 0, tier: 'best', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     vp.dispose();
-    return { same, size: [canvas.width, canvas.height], order: seen.filter((s, i, a) => s !== a[i - 1]), gen: d.deviceGeneration() - gen, sameAfter: after.words.every((w, i) => w === ref.words[i]), shown: vp.stage() };
+    return { same, size: drawn.at(-1), order: seen.filter((s, i, a) => s !== a[i - 1]), gen: d.deviceGeneration() - gen, sameAfter: after.words.every((w, i) => w === ref.words[i]), shown: vp.stage() };
   });
-  assert.equal(r.same, true); assert.deepEqual(r.size, [301, 201], 'the canvas holds the layer\'s own pixels');
+  assert.equal(r.same, true); assert.deepEqual(r.size, [301, 201], 'the layer\'s own pixels');
   assert.deepEqual(r.order.slice(0, 4), [null, 'preview', 'full', 'best']);
   assert.ok(r.order.lastIndexOf('preview') > 1, 'climbed again from preview after the loss');
   assert.equal(r.gen, 1, 'a new device'); assert.equal(r.sameAfter, true);

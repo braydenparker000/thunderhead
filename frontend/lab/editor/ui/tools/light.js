@@ -40,7 +40,7 @@ registerTool('light', {
   title: 'Light', icon: 'sun',
   sections: [
     controlSection({ id: 'exposure', title: 'Exposure', tab: 'light', paths: EXPOSURE, open: true,
-      before: (el) => el.append(h('div', { class: 't2-row t2-row-end' }, key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto' }))) }),
+      keys: () => [key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })] }),
     controlSection({ id: 'presence', title: 'Presence', tab: 'light', paths: PRESENCE, open: true }),
     curvesSection(),
     controlSection({ id: 'levels', title: 'Levels', tab: 'light', paths: LEVELS, open: false,

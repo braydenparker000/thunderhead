@@ -27,7 +27,7 @@ function section(id, title, body, more = {}) {
     render(el) {
       // drawn again on every change, but never under a finger (the ruler keeps its drag) nor while a field is typed in
       let busy = false;
-      const draw = () => { if (!busy && (!el.contains(document.activeElement) || document.activeElement === document.body)) el.replaceChildren(.../** @type {Node[]} */ (body().filter(Boolean))); };
+      const draw = () => { if (!busy && !(document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement))) el.replaceChildren(.../** @type {Node[]} */ (body().filter(Boolean))); };
       el.addEventListener('pointerdown', () => { busy = true; });
       for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { busy = false; requestAnimationFrame(draw); });
       draw(); const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
@@ -49,7 +49,7 @@ const aspect = section('aspect', 'Crop', () => {
       h('span', { class: 'ly-ratio-colon', 'aria-hidden': 'true' }, ':'),
       hIn = h('input', { class: 'ly-num', type: 'text', inputmode: 'decimal', 'aria-label': 'Ratio height', value: pc ? String(pc[1]) : '', placeholder: 'H', onkeydown: (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Enter') apply(); } }),
       h('button', { type: 'button', class: 'ly-text-key', onclick: apply }, 'Set'),
-      key('', view.cropLocked, () => { const on = !view.cropLocked; setView({ cropLocked: on }); if (!on) setGeo({ ...geo(), aspect: 'Free' }, 'Free'); else { const g = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(g, uw, uh), r = rectOf(g, bw, bh); setGeo({ ...g, aspect: `${+(r.w / r.h).toFixed(3)}:1`, portrait: false }, 'locked'); } }, view.cropLocked ? 'lock-simple' : 'lock-simple-open', view.cropLocked ? 'Shape locked' : 'Shape free'),
+      key('', view.cropLocked && c.aspect !== 'Free', () => { const on = !(view.cropLocked && geo().aspect !== 'Free'); setView({ cropLocked: on }); if (!on) setGeo({ ...geo(), aspect: 'Free' }, 'Free'); else { const g = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(g, uw, uh), r = rectOf(g, bw, bh); setGeo({ ...g, aspect: `${+(r.w / r.h).toFixed(3)}:1`, portrait: false }, 'locked'); } }, view.cropLocked && c.aspect !== 'Free' ? 'lock-simple' : 'lock-simple-open', view.cropLocked && c.aspect !== 'Free' ? 'Shape locked' : 'Shape free'),
       key('', !!c.portrait, () => setGeo(shaped(geo(), geo().aspect || 'Original', !geo().portrait), 'swapped'), 'swap', 'Swap orientation')),
     h('div', { class: 'ly-chips small', role: 'group', 'aria-label': 'Overlay' }, h('span', { class: 'ly-chips-label' }, 'Overlay'),
       ...[['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['grid', 'Grid'], ['none', 'None']].map(([k, w]) => key(w, view.cropGrid === k, () => { setView({ cropGrid: k }); redraw(); }))),

@@ -30,7 +30,15 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 /** @type {any} */ let O = null;            // app/doc/open.js
 /** @type {any} */ let legacy = null;       // app/doc/legacy.js
 /** @type {any} */ let schema = null;       // app/doc/schema.js
-/** @type {any} */ let haptic = null, told = null, settingsMod = null, routerMod = null, tilesMod = null, looksMod = null, storeMod = null, scopeMod = null;
+/** @type {any} */ let haptic = null;
+/** @type {any} */ let told = null;
+/** @type {any} */ let settingsMod = null;
+/** @type {any} */ let routerMod = null;
+/** @type {any} */ let tilesMod = null;
+/** @type {any} */ let looksMod = null;
+/** @type {any} */ let storeMod = null;
+/** @type {any} */ let scopeMod = null;
+/** @type {any} */ let B = null;           // app/doc/bridge.js
 /** @type {DocLike | null} */ let fallback = null;
 
 /** Loads what the tools need. Resolves once the session (or the document) can be read; never rejects for a package
@@ -41,7 +49,6 @@ export const ready = (async () => {
   [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod] = await Promise.all([opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
     opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js')]);
   B = O ? await opt('../../app/doc/bridge.js') : null;
-  await opt('../../app/zoom.js');   // the photo's own layer and two-finger zoom, in the slot (until WP10's viewer)
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
   env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
@@ -51,7 +58,6 @@ export const ready = (async () => {
   void follow();
 })();
 
-/** @type {any} */ let B = null;           // app/doc/bridge.js
 /** The photo whose document is open in memory (wave 1: made from its legacy record, never written: bridge.js). */
 let adopted = '', stopMirror = /** @type {null | (() => void)} */ (null), syncing = false;
 
@@ -128,10 +134,11 @@ export const engine = {
   /** The kelvin a preset stands for (Auto: read from the photo). @param {string} mode */ wbKelvin: (mode) => { try { return S?.wbKelvin(WB_NAMES[mode]) || 0; } catch { return 0; } },
   /** The eyedropper: the next tap on the photo makes what is under it neutral. @param {boolean} [on] */ pickWhite: (on) => S?.pickWhite(on),
   armed: () => !!S?.armed?.(),
+  /** The white eyedropper's tap, as shares of the shown picture. @param {number} u @param {number} v */ whiteAt: (u, v) => S?.pickAt(u, v),
   /** The camera profiles and film simulations for this photo. @returns {{ id: string, label: string, mono: boolean, asShot: boolean }[]} */ looks: () => (S?.current() ? S.looks() : []),
   look: () => S?.look() || '', pickLook: (/** @type {string} */ id) => S?.pickLook(id),
   cubeOn: () => S?.cubeOn() || '', pickCube: (/** @type {string} */ id) => S?.pickCube(id),
-  /** Kept looks: '.cube' tables and the owner's own (styles). @param {'cube' | 'mine'} kind */ kept: (kind) => looksMod?.list(kind) || [],
+  /** Kept looks: '.cube' tables and the owner's own (styles). @param {'cube' | 'mine'} kind @returns {any[]} */ kept: (kind) => looksMod?.list(kind) || [],
   keptGet: (/** @type {string} */ id) => looksMod?.get(id) || null,
   addMine: (/** @type {string} */ name, /** @type {any} */ st) => looksMod?.addMine(name, st),
   removeKept: (/** @type {string} */ id) => looksMod?.remove(id),
@@ -163,7 +170,9 @@ export async function mountViewer(el) {
   const v = await load('../viewer/viewer.js').catch(() => null);
   if (v && typeof v.mount === 'function') { const r = await v.mount(el); return () => (typeof r === 'function' ? r() : v.unmount?.(el)); }
   const slot = document.createElement('div');
-  slot.className = 't2-photo-slot'; slot.dataset.keep = 'photo'; slot.dataset.zoom = 'low';
+  slot.className = 't2-photo-slot'; slot.dataset.keep = 'photo';
+  // (no data-zoom: app/zoom.js lays its layer in the old 412-wide design frame, which this screen does not use; the
+  // photo is shown fitted until WP10's viewer brings zoom and 100 % here: a hook asked of WP10)
   el.append(slot);
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // session.js puts the photo in it (as dc.js does for a board's slot)
   return () => slot.remove();
@@ -240,6 +249,8 @@ export const editOfState = (st) => (legacy && schema ? legacy.fromState(st, doc(
 /** The groups a style or paste offers, and laying a part of an Edit over the current one (doc/groups.js). */
 export const groups = { pick, lay, held };
 /** Zooms the photo to 100 % and back (the viewer's; app/zoom.js until WP10). */
-export async function zoomToggle() { const z = await load('../../app/zoom.js').catch(() => null); z?.toggle?.(); }
+export async function zoomToggle() { const v = await load('../viewer/viewer.js').catch(() => null); if (v?.toggleZoom) v.toggleZoom(); else say('100 % comes with the new viewer'); }
+/** Whether the viewer can zoom here (WP10's viewer is there). */
+export const canZoom = async () => !!(await load('../viewer/viewer.js').catch(() => null))?.toggleZoom;
 /** Asks for a name (app/name-sheet.js's sheet; the browser's prompt where it is missing). @param {string} title @param {string} def @returns {Promise<string | null>} */
 export async function askName(title, def) { const m = await load('../../app/name-sheet.js').catch(() => null); return m?.askName ? m.askName(title, def) : prompt(title, def); }

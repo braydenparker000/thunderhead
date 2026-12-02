@@ -151,7 +151,10 @@ const mock = (() => {
     /** @param {() => void} fn */
     on(fn) { fns.add(fn); return () => fns.delete(fn); },
     /** The photo back in the window after a tab laid its own slot (Crop's uncropped picture). */
-    reclaim() { if (win?.dataset.keep === 'photo') document.dispatchEvent(new CustomEvent('dc:keep', { detail: win })); },
+    reclaim() { if (!win) return; win.dataset.keep = 'photo'; document.dispatchEvent(new CustomEvent('dc:keep', { detail: win })); },
+    /** The window lets the photo go to a tab's own slot: session.js puts the photo in the first [data-keep="photo"] it finds
+     * when it lays it out again, and the window comes before anything laid inside it. */
+    release() { if (win) win.dataset.keep = 'photo-away'; },
     /** A CSS filter on the photo (Retouch's dust view): zoom.js lays its window's filter on the photo. @param {string} css */
     filter(css) { if (win) win.style.filter = css; },
   };
@@ -166,6 +169,7 @@ export const viewer = {
   /** @returns {Transform} */ transform: () => (V ? { scale: 1, ...V.transform() } : mock.transform()),
   /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (V ? V.toPicture(x, y) : mock.toPicture(x, y)),
   reclaim: () => (V && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
+  release: () => (V && typeof V.release === 'function' ? V.release() : mock.release()),
   /** @param {string} css */ filter: (css) => (V && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
   on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },
@@ -218,7 +222,7 @@ const session = {
     const others = same({ ...st, masks: 0, spots: 0, geo: 0 }, { ...now, masks: 0, spots: 0, geo: 0, cube: now.cube || '', curve: now.curve || null });
     if (others && same(st.spots, now.spots) && same(st.geo, now.geo)) { if (!same(masks, now.masks)) mk.put(/** @type {any} */ (masks), key, name); }
     else if (others && same(masks, now.masks) && same(st.geo, now.geo)) heal.put(st.spots || [], key, name);
-    else if (others && same(masks, now.masks) && same(st.spots, now.spots)) photo.setGeo(st.geo || /** @type {any} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null }), name);
+    else if (others && same(masks, now.masks) && same(st.spots, now.spots)) photo.setGeo(st.geo || /** @type {any} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null }), name.replace(/^Crop · /, ''));   // (the session names the step Crop itself)
     else photo.lay({ ...st, masks }, name);
     sig = stepSig();
   },

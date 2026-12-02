@@ -40,7 +40,7 @@ export async function mountEditor(el, o = {}) {
     history: openHistory,
     compare: (on) => { deps.doc().compare('*', on); root.classList.toggle('comparing', on); },
     histogram: (on) => setHist(on),
-    menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 400 }),
+    menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
   });
   const tabs = tabRow({ onPick: (id) => show(id), onAgain: () => sheet.toggle() });
@@ -78,7 +78,7 @@ export async function mountEditor(el, o = {}) {
     const w = root.clientWidth || innerWidth, hh = root.clientHeight || innerHeight, wide = w >= 840 || (w > hh && hh >= 360);
     const was = root.dataset.layout;
     root.dataset.layout = wide ? 'docked' : 'portrait';
-    root.classList.toggle('narrow', w < 400);
+    root.classList.toggle('narrow', w < 420);   // (§4.1 says 400; the title needs the room at 412 too)
     if (was !== root.dataset.layout) sheet.relayout();
   };
   const ro = new ResizeObserver(layout); ro.observe(root); layout();

@@ -46,7 +46,10 @@ export function renderList(el) {
   const row = (l, at, on) => {
     const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
     const name = h('span', { class: 'ly-row-name' }, l.name);
-    const sub = h('span', { class: 'ly-row-sub' }, why.length ? 'Shows after the engine update' : `${M.NAMES[kind]}${l.mask.items.length > 1 ? ` + ${l.mask.items.length - 1}` : ''}${l.opacity < 100 ? ` · ${l.opacity}%` : ''}`);
+    // what it does, at a glance: its strongest adjustments (Capture One lists a layer's changes the same way)
+    const done = Object.entries(l.adjust).filter(([, v]) => typeof v === 'number' && v !== 0).sort((a, b) => Math.abs(Number(b[1])) / (b[0] === 'exposure' ? 1 : 100) - Math.abs(Number(a[1])) / (a[0] === 'exposure' ? 1 : 100))
+      .slice(0, 2).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${Number(v) > 0 ? '+' : '−'}${k === 'exposure' ? Math.abs(Number(v)).toFixed(2) : Math.abs(Math.round(Number(v)))}`);
+    const sub = h('span', { class: 'ly-row-sub' }, why.length ? 'Shows after the engine update' : [`${M.NAMES[kind]}${l.mask.items.length > 1 ? ` + ${l.mask.items.length - 1}` : ''}`, ...(done.length ? done : ['no adjustments yet']), ...(l.opacity < 100 ? [`${l.opacity}%`] : [])].join(' · '));
     const grip = h('span', { class: 'ly-grip', role: 'button', 'aria-label': `Move ${l.name}: hold and drag`, tabindex: '-1' }, icon('dots-six-vertical', 18));
     const eye = h('button', { type: 'button', class: `ly-eye${l.on ? '' : ' off'}`, 'aria-pressed': String(l.on), 'aria-label': `${l.name} ${l.on ? 'shown' : 'hidden'}`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); store.toggle(l.id); } }, icon(l.on ? 'eye' : 'eye-slash', 20));
     const more = h('button', { type: 'button', class: 'ly-more', 'aria-label': `${l.name} actions`, 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => { e.stopPropagation(); menu(l, /** @type {HTMLElement} */ (e.currentTarget)); } }, icon('dots-three', 20));

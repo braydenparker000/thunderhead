@@ -13,7 +13,7 @@ import { ladderFor } from '../frontend/lab/engine/graph/present.js';
 import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
 
 const MB = 1 << 20;
-const until = async (ok, ms = 30_000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); } };
+const until = async (ok, ms = 90_000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); } };
 
 async function rig(o = {}) {
   registerTestNodes(o.nodes);

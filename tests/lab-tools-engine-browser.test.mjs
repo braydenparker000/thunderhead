@@ -1,0 +1,126 @@
+// Every control of the new editor's tools drives the real engine (frontend/lab/editor/ui/tools; docs/design/
+// EDITOR-ARCHITECTURE.md §6 "no dead controls"): at ?tools=2, on a JPEG drawn by the test, each slider the sheet shows in
+// each tab is moved through the editor's own path (the tools' document, ui/editor/deps.js) and the developed picture's
+// pixels change; reset, they are what they were. The curve editor's channels and points do too; the colour wheels;
+// copy and paste with the group picker; the History list goes back. A control the engine cannot draw is not on the sheet.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
+let server, browser, base;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+async function tools() {
+  const ed = await openEditor(browser, base, { query: '?tools=2&readback' });
+  const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
+  await openPhoto(ed.page, id);
+  await ed.page.waitForSelector('.t2-ed .t2-sl');
+  return ed;
+}
+/** In the page: the picture's hash once the engine rests. */
+const HASH = `async () => { const s = await import('${SESSION}'); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); const im = await s.pixels(); let h = 0x811c9dc5; for (let i = 0; i < im.data.length; i += 7) h = Math.imul(h ^ im.data[i], 0x01000193); return (h >>> 0).toString(36); }`;
+
+test('every slider on every tab moves the picture, and its reset puts it back', opts, async () => {
+  const { context, page, errors } = await tools();
+  const result = await page.evaluate(async (HASH) => {
+    const hash = (0, eval)(HASH), deps = await import('/lab/editor/ui/editor/deps.js'), screen = await import('/lab/editor/ui/editor/screen.js');
+    const ed = screen.editorNow(), out = { moved: [], still: [], back: [], notBack: [], tabs: {} };
+    for (const tab of ['light', 'color', 'detail', 'effects', 'optics', 'looks']) {
+      ed.route({ tool: tab }); ed.setHeight('full');
+      for (const t of document.querySelectorAll('.t2-pane:not([hidden]) .t2-sec-toggle[aria-expanded="false"]')) t.click();   // every section open
+      await new Promise((r) => setTimeout(r, 200));
+      const paths = [...new Set([...document.querySelectorAll('.t2-pane:not([hidden]) .t2-sl[data-path]')].map((e) => e.dataset.path))];
+      out.tabs[tab] = paths;
+      for (const p of paths) {
+        const d = deps.doc(), c = deps.controlAt(p), start = Number(d.startOf(p));
+        const base = await hash();
+        const to = start + (c.max - start > start - c.min ? 1 : -1) * Math.max(c.step, (c.max - c.min) * 0.6);
+        d.commit(p, Math.max(c.min, Math.min(c.max, to)), 'test');
+        const moved = await hash();
+        (moved !== base ? out.moved : out.still).push(p);
+        d.reset([p], 'test reset');
+        (await hash()) === base ? out.back.push(p) : out.notBack.push(p);
+      }
+    }
+    return out;
+  }, HASH);
+  console.log(JSON.stringify(result.tabs));
+  assert.ok(result.moved.length >= 40, `many controls drive the engine (${result.moved.length})`);
+  assert.deepEqual(result.still, [], 'no dead control on the sheet');
+  assert.deepEqual(result.notBack, [], 'each reset puts the picture back');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('curves: channels and points move the picture; the editor keeps its points; reset straightens', opts, async () => {
+  const { context, page } = await tools();
+  const hash = () => page.evaluate(`(${HASH})()`);
+  await page.evaluate(async () => { const s = (await import('/lab/editor/ui/editor/screen.js')).editorNow(); s.route({ tool: 'light' }); s.setHeight('full'); });
+  const sec = page.locator('.t2-sec[data-section="curves"]');
+  if (!(await sec.evaluate((e) => e.classList.contains('open')))) await sec.locator('.t2-sec-toggle').click();
+  await sec.scrollIntoViewIfNeeded();
+  const base = await hash();
+  const box = await sec.locator('.t2-cv-box').boundingBox();
+  // a tap on the line adds a point; a drag moves it by its travel
+  const px = box.x + box.width * (6 + 0.5 * 256) / 268, py = box.y + box.height * (6 + 0.5 * 256) / 268;
+  await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px, py - 30, { steps: 6 }); await page.mouse.up();
+  const after = await hash();
+  assert.notEqual(after, base, 'the curve moved the picture');
+  const pts = await page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  assert.equal(pts.length, 3); assert.ok(pts[1][1] > 0.55, `the point went up (${pts[1][1]})`);
+  // the selected point's output, typed
+  const out = sec.locator('input[aria-label="Output"]');
+  await out.fill('200'); await out.press('Enter');
+  await page.waitForTimeout(200);
+  const typed = await page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  assert.ok(Math.abs(typed[1][1] * 255 - 200) < 0.6);
+  // the red channel is its own; a preset; reset per channel
+  await sec.getByRole('radio', { name: 'Red' }).click();
+  await sec.getByRole('button', { name: 'Reset channel' }).click();
+  await sec.getByRole('radio', { name: 'RGB' }).click();
+  await sec.getByRole('button', { name: 'Reset channel' }).click();
+  assert.equal(await hash(), base, 'straight again, the picture as it was');
+  await context.close();
+});
+
+test('a grading wheel, copy with the group picker, paste, and the History list', opts, async () => {
+  const { context, page } = await tools();
+  const hash = () => page.evaluate(`(${HASH})()`);
+  const deps = (expr) => page.evaluate(`(async () => { const deps = await import('/lab/editor/ui/editor/deps.js'); return ${expr}; })()`);
+  await page.evaluate(async () => { const s = (await import('/lab/editor/ui/editor/screen.js')).editorNow(); s.route({ tool: 'color' }); s.setHeight('full'); });
+  const sec = page.locator('.t2-sec[data-section="grading"]');
+  await sec.locator('.t2-sec-toggle').click(); await sec.scrollIntoViewIfNeeded();
+  const base = await hash();
+  const disc = await sec.locator('.t2-wh-disc').boundingBox(), cx = disc.x + disc.width / 2, cy = disc.y + disc.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 50, cy, { steps: 6 }); await page.mouse.up();
+  assert.notEqual(await hash(), base, 'the wheel tinted the shadows');
+  const sat = await deps(`deps.doc().get('color.grading.shadows.s')`);
+  assert.ok(sat > 40 && sat < 70, `moved by its travel (${sat})`);
+  // copy (Color only) → reset → paste
+  await page.locator('.t2-bar-k[aria-label="More"]').click();
+  await page.getByRole('button', { name: 'Copy settings…' }).click();
+  await page.getByRole('button', { name: 'None' }).click();
+  await page.locator('.t2-checkrow', { hasText: /^Color$/ }).locator('input').check();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await deps(`deps.doc().reset(['color.grading.shadows.h', 'color.grading.shadows.s'], 'x')`);
+  assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(300);
+  assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), sat, 'pasted');
+  // the History list: back to as opened
+  await page.locator('.t2-bar-k[aria-label="More"]').click();
+  await page.getByRole('button', { name: 'History' }).click();
+  await page.locator('.t2-prow').first().click();
+  assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
+  assert.equal(await hash(), base);
+  await context.close();
+});

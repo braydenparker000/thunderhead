@@ -25,6 +25,7 @@
 .t2-sl.art .t2-sl-rail{top:5px;height:6px;border-radius:3px;opacity:0.85}
 .t2-sl-fill{position:absolute;left:0;width:100%;top:6px;height:4px;border-radius:2px;background:var(--ed-red);transform-origin:0 50%;will-change:transform}
 .t2-sl.art .t2-sl-fill{display:none}
+.t2-sl:not(.edited) .t2-sl-fill{background:rgba(236,239,244,0.28)}
 .t2-sl-ticks{position:absolute;inset:0;pointer-events:none}
 .t2-sl-tick{position:absolute;top:2px;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,0.25)}
 .t2-sl-tick.shot{background:rgba(255,255,255,0.55);height:14px;top:1px}
@@ -54,6 +55,8 @@
 .t2-key{height:44px;min-width:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--ed-key-radius);background:var(--ed-key-fill)!important;box-shadow:var(--ed-key-shadow);color:var(--ed-ink-key)!important;font-size:var(--ed-fs-small)!important;font-weight:500}
 .t2-key:disabled{opacity:0.4}
 .t2-key[aria-pressed="true"]{color:var(--ed-red-ink)!important;box-shadow:var(--ed-key-shadow),inset 0 0 0 1.5px var(--ed-red)}
+.t2-key-head{background:none!important;box-shadow:none!important;padding:0 8px;color:var(--ed-ink-key)!important}
+.t2-key-head[aria-pressed="true"]{color:var(--ed-red-ink)!important}
 .t2-key-auto span{font-weight:600;letter-spacing:0.1em;text-transform:uppercase;font-size:11px}
 .t2-primary{background:var(--ed-red)!important;color:#fff!important;box-shadow:none}
 .t2-sub{margin:10px 16px 2px;font-size:10px;font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-off)}

@@ -19,7 +19,7 @@ const LENS = ['optics.distortion', 'optics.vignetting'];
 const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];
 
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
-const loupe = () => key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %' });
+const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
 /** A choice row bound to a document path (the noise method). @param {HTMLElement} el @param {string} path @param {string} label @param {[string, string][]} options */
 function choiceRow(el, path, label, options) {
@@ -40,7 +40,7 @@ registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN, open: true,
-      before: (el) => { const w = wip(['detail.sharpen.masking']); el.append(h('div', { class: 't2-row t2-row-end' }, loupe())); if (w && deps.renders('detail.sharpen.masking')) el.append(w); } }),
+      keys: () => [loupe()], before: (el) => { const w = wip(['detail.sharpen.masking']); if (w && deps.renders('detail.sharpen.masking')) el.append(w); } }),
     controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE, also: ['detail.noise.method'], open: true,
       labels: { 'detail.noise.luma': 'Luminance' },
       after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Auto'], ['classic', 'Classic'], ['starfish', 'Starfish']]); const w = wip(['detail.noise.method', 'detail.noise.starfish']); if (w && deps.renders('detail.noise.method')) el.append(w); } }),

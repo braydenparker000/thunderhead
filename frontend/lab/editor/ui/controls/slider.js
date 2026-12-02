@@ -142,7 +142,7 @@ export function slider(o) {
       if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
       clearTimeout(d.timer);
       if (Math.abs(dy) > Math.abs(dx)) { release(); return; }   // a vertical start is the sheet's scroll (touch-action: pan-y)
-      d.mode = 'drag'; el.classList.add('dragging'); d.lx = e.clientX;
+      d.mode = 'drag'; el.classList.add('dragging'); d.lx = d.x;   // (the travel counts from where it touched: the slop is not lost)
     }
     if (d.mode !== 'drag' && d.mode !== 'fine') return;
     d.moved = true;

@@ -14,9 +14,9 @@ import { icon } from '../controls/icons.js';
 /** A part of a tab. `render(el)` fills its body once, the first time it is opened; `edited()` counts the changed controls
  * in it (0: no dot); `reset()` puts them back; `beforeAfter(on)` shows the photo without them while held. Optional:
  * `hidden()` true leaves it out (nothing in it the engine draws yet), `open` (expanded the first time), `peek` (the
- * controls this section offers the peek row: [id, label, text()] and `activate(id)`), `refresh()` (the document changed).
+ * controls this section offers the peek row: [id, label, text()] and `activate(id)`), `refresh()` (the document changed), `keys()` (small keys for its header: Auto, an eyedropper).
  * @typedef {{ id: string, title: string, render: (el: HTMLElement) => void, edited: () => number, reset: () => void, beforeAfter: (on: boolean) => void,
- *   hidden?: () => boolean, open?: boolean, refresh?: () => void }} Section */
+ *   hidden?: () => boolean, open?: boolean, refresh?: () => void, keys?: () => HTMLElement[] }} Section */
 /** A tab's tool. `mount(el)` runs each time the tab is shown (el: the tab's own element in the sheet), `unmount()` as
  * it is left: for what a tool puts over the photo (a crop frame, mask handles). `peek(el)`, when given, draws the
  * tab's peek height (else the first open section's first rows show). `icon`: a Phosphor name.
@@ -100,7 +100,7 @@ export function createSheet(host, o) {
       icon('caret-down', 16), h('span', { class: 't2-sec-title' }, s.title), h('span', { class: 't2-sec-dot', 'aria-hidden': 'true' }), h('span', { class: 't2-sec-count' }));
     const eye = h('button', { type: 'button', class: 't2-sec-key t2-sec-eye', 'aria-label': `Hold to see the photo without ${s.title}` }, icon('eye', 18));
     const reset = h('button', { type: 'button', class: 't2-sec-key', 'aria-label': `Reset ${s.title}` }, icon('arrow-counter-clockwise', 18));
-    const head = h('div', { class: 't2-sec-head' }, toggle, eye, reset);
+    const head = h('div', { class: 't2-sec-head' }, toggle, ...(s.keys?.() || []), eye, reset);
     const sec = h('section', { class: `t2-sec${open ? ' open' : ''}`, dataset: { section: s.id } }, head, bodyEl);
     toggle.addEventListener('click', () => {
       const now = bodyEl.hidden;
