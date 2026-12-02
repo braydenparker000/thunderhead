@@ -366,7 +366,7 @@ jobs:
           cd "$wt"
           [[ -f package-lock.json ]] && npm ci --ignore-scripts --no-audit --no-fund
           node scripts/fonts.mjs
-          node scripts/seg-model.mjs
+          [[ -f scripts/seg-model.mjs ]] && node scripts/seg-model.mjs   # (a release from before the AI masks has none)
           node scripts/stage.mjs "$PREV"
           scripts/deploy.sh "$PREV"
           # Then the live release.json must name the previous commit (what the owner's phone now loads).
