@@ -48,9 +48,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Fetch the face
         run: node scripts/fonts.mjs
+      - name: Fetch the mask networks
+        run: node scripts/seg-model.mjs
       - name: Stage
         env:
           TH_FONTS: required
+          TH_SEG: required
           TH_PREVIEW: ${{ inputs.ref }}
         run: node scripts/stage.mjs "$(git rev-parse HEAD)"
       - name: Publish to the preview address

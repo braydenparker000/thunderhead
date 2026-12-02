@@ -49,10 +49,21 @@ export function storagePart() {
     try { await store.empty(ids); toast('Bin emptied'); } catch { toast('Not emptied'); }
     void measure();
   } });
+  const masks = h('div', { class: 'ed-set-card' });
+  const seg = () => import(['/lab/engine/seg', 'index.js'].join('/')).catch(() => null);
+  const showMasks = async () => {
+    const m = await seg(), n = m?.size ? await m.size().catch(() => 0) : 0;
+    masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `The Subject and Sky networks take ${bytes(n)} on this phone. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
+      try { await m.remove(); toast('AI masks removed'); } catch { toast('Not removed'); }
+      void showMasks(); void measure();
+    } })] : [readout('AI masks', 'Not downloaded')]));
+  };
+  void showMasks();
   return h('div', {},
     h('div', { class: 'ed-set-card ed-meter-card' }, meter, used),
     h('h3', { class: 'ed-set-sub' }, 'On this phone'), folders,
     h('div', { class: 'ed-set-card' }, readout('Kept by Chrome', keep), persist, clear, bin),
+    masks,
     h('h3', { class: 'ed-set-sub' }, 'Backup'),
     h('div', { class: 'ed-set-card' }, backupRows()));
 }

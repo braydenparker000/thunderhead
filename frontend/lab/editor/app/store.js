@@ -357,6 +357,7 @@ export async function empty(ids) {
     await tx('photos', (s) => s.delete(id), 'readwrite'); await tx('edits', (s) => s.delete(id), 'readwrite');
     await import('./doc/store.js').then((d) => d.tx(['docs', 'history'], 'readwrite', (t) => { t.objectStore('docs').delete(id); t.objectStore('history').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)); return () => undefined; })).catch(() => {});   // its edit document and histories
     for (const m of [urls, tiles, grid]) { const u = m.get(id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); m.delete(id); }
+    await import(['/lab/engine/seg', 'index.js'].join('/')).then((m) => m.drop?.(id)).catch(() => {});   // its saved AI masks
     bin = bin.filter((p) => p.id !== id);
   }
 }

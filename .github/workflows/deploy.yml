@@ -314,9 +314,13 @@ jobs:
       # public repository; scripts/fonts.mjs); stage refuses to publish without it.
       - name: Fetch the face
         run: node scripts/fonts.mjs
+      # The AI masks' networks, fetched and checked the same way (scripts/seg-model.mjs); stage refuses to publish without them.
+      - name: Fetch the mask networks
+        run: node scripts/seg-model.mjs
       - name: Stage
         env:
           TH_FONTS: required
+          TH_SEG: required
         run: node scripts/stage.mjs "$(git rev-parse HEAD)"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         id: login
@@ -362,6 +366,7 @@ jobs:
           cd "$wt"
           [[ -f package-lock.json ]] && npm ci --ignore-scripts --no-audit --no-fund
           node scripts/fonts.mjs
+          node scripts/seg-model.mjs
           node scripts/stage.mjs "$PREV"
           scripts/deploy.sh "$PREV"
           # Then the live release.json must name the previous commit (what the owner's phone now loads).

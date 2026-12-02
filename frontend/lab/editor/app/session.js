@@ -113,7 +113,7 @@ export async function open(id, quick = false, again = false) {
   for (;;) { while (drawing) await sleep(8); if (turn !== asked || here()) { if (turn === asked) { opening.id = ''; changed(); } return; } if (!(await tileDue())) break; }
   const fresh0 = !!r0?.fresh;
   took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.failed = was.lost = false;
-  E.opened(unread ? null : doc.current()?.edit || null); closeGraph(); made = lit = ''; holding = false;
+  E.opened(unread ? null : doc.current()?.edit || null); closeGraph(); void rasters().then((m) => m?.forget?.()); made = lit = ''; holding = false;
   cur = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
   const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
@@ -400,7 +400,9 @@ async function keepTile(/** @type {typeof cur} */ me) {
   if (cur === me) { await store.saveTile(me.id, blob); changed(); }
 }
 /** Closes the open photo (it was deleted). */
-export function shut() { big?.dispose(); big = null; eng?.dispose(); eng = null; closeGraph(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
+const rasters = () => import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);   // (AI masks: the pixels of a mask loaded draw the photo again; the photo's own let go when it closes)
+void rasters().then((m) => m?.onLoaded?.(() => void draw()));
+export function shut() { void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; closeGraph(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history and versions: the document's own (session/edit.js). */

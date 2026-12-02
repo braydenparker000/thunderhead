@@ -76,6 +76,7 @@ jobs:
       # In every part: tests/site.test.mjs checks the pages' files with no browser, and a scoped run
       # (a Worker or docs change) can deal it to a part that has none.
       - run: node scripts/fonts.mjs
+      - run: node scripts/seg-model.mjs
       # Local checks only: the live checks run after a deploy, against what went live.
       - name: Test
         env:
