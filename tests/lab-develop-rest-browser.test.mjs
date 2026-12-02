@@ -6,6 +6,11 @@
 // (tests/fixtures/lab-develop-rest.json); `TH_PIN=1` writes them again, only ever on purpose. Re-pinned 2026-12-02 for
 // region, band, crop and cropRegion only (the settled warp's Lanczos-3, §9.2), after the new and old renders were looked at
 // side by side: no seam, no softer edge (mean neighbour step 15.77 → 15.77 at 100 %, 16.3 → 17.3 on the cropped frame).
+// Re-pinned 2026-12-02 again, every frame: process 3 (§9.2) became the only rendering (the owner's ruling), so the
+// classic engine draws its frames, not process 2's. Before that, this tree's frames were checked bit-identical to the
+// tree before the removal rendering process 3 (5afd6bbf); against process 2 they were looked at side by side: highlights
+// roll off softer (clipped pixels 1.5 % → 0.1 % on the edited frame), no seam, no softer edge (neighbour step 18.2 →
+// 18.4 edited, 36.0 → 36.0 at 100 %), greens and the rest of the tones as they were.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
