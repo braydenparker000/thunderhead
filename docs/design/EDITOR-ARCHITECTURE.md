@@ -1485,6 +1485,23 @@ by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lancz
 pipeline's settled `warper.run` uses it too, `sharp`); Lens profile and Chromatic aberration switches (`optics.profile`, `optics.ca`: `lens.js`
 `trimLens`; with the fringe off on a scene the demosaic aligned, the warp reads red and blue from `unfringe`, k_g²/k_c);
 Defringe looks ±2 pixels for the edge and borrows colour from ±3 (`finish.js`).
+- **Hot pixels** (`detail.noise.hot`: Off / Auto / Strong; `impulse.js`, run by `graph/nodes/raw.js` as each band of the
+  mosaic is uploaded, a GPU pass into a scratch band held on the ledger by `reserve`; the CPU backend runs the same rule in
+  JS): a site further than k × the noise (green's `photoNoise` model, floor 0.004 of the range) past the brightest or
+  darkest of its own colour within two is held to that extreme, unless the ring touching it rises with it (a real point of
+  light). Auto: off under ISO 1600, k 3 → 1.5 from ISO 1600 to 6400; Strong: k 1. Part of the raw node's key. The classic
+  pipeline does not run it.
+- **Demosaic ratio floor** (`demosaic.js`, `demosaic-again.js` `follow`): red and blue follow green by
+  (c + e)(g + e)/(was + e) − e with e = 2·√b of the sensor's noise at the photo's ISO (at least 1e-4); the old tiny floor
+  blew up near black at high ISO into the single red and blue dots. On the X-H2 ISO 400 + synthetic ISO 6400 crop, with
+  wavelets and Auto hot pixels: flat noise 20.1 → 5.4, mottle 3.2 → 2.2, texture error 19.8 → 11.6, chroma 12.5 → 6.7.
+- **`photoNoise` guard** (`noise-fit.js`): the meta's noise is used only when every value is finite and ≥ 0 with a or b
+  above zero per channel; otherwise `sensorNoise(iso, dr)` (a file whose meta carried zeros rendered flat).
+- **Layer noise reduction** (`adjust.noise`): the develop shader packs it in the layer alpha (1 + sharpen) + 3·round(20·noise);
+  `finish.js` decodes it and blurs bilaterally over ±3 (tolerance 0.015 + 0.05·n), luma by n, chroma by min(1, 1.5·n).
+  Tiles stay seamless (lab-graph-develop-browser).
+- Measured (lab-graph-sensor-browser): process 3 has no tile seams on the 240 grid and view = export; peak GPU use at
+  process 2 and 3 on the 480 MB budget, 112 and 115 MB (the wavelets reuse the denoise planes: no new buffers).
 
 Not process-versioned (same picture in every process): Temp's slider runs 2,000..15,000 K on a log scale (5,477 K at
 mid-travel), the range the white is made from (`dcp.js` `neutralFor`), stored values outside it are held to it as they
