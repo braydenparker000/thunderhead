@@ -29,7 +29,8 @@ import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
 const WGSL = /* wgsl */ `
 struct D { at: vec4u,    // the rectangle's width and height, its cells across and down
            a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue
-           k: vec4f };   // how many times the noise a brightness difference may be and still be blurred; the same for colour; unused
+           k: vec4f };   // how many times the noise a brightness difference may be and still be blurred; the same for colour;
+                         // where the rectangle starts in its first cell (its sensor x and y, modulo 8): cells lie on the sensor's own grid
 @group(0) @binding(0) var<storage, read> inp: array<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> outp: array<u32>;
@@ -57,7 +58,7 @@ fn cAt(q: vec2i) -> vec2f { let c = clamp(q, vec2i(0), vec2i(d.at.xy) - 1); retu
 @compute @workgroup_size(8, 8)
 fn stat(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.z || id.y >= d.at.w) { return; }
-  let lo = id.xy * 8u; let hi = min(lo + 8u, d.at.xy); var s = vec4f(0.0); var t = vec2f(0.0);
+  let o = vec2i(id.xy) * 8 - vec2i(d.k.zw); let lo = vec2u(max(o, vec2i(0))); let hi = vec2u(min(o + 8, vec2i(d.at.xy))); var s = vec4f(0.0); var t = vec2f(0.0);
   for (var y = lo.y; y < hi.y; y++) { for (var x = lo.x; x < hi.x; x++) {
     let idx = y * d.at.x + x; let y0 = yIn[idx]; let cbcr = unpack2x16float(cIn[idx]);
     s += vec4f(y0, cbcr, y0 * y0); t += y0 * cbcr;
@@ -120,7 +121,7 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
   var v = blur(vec2i(id.xy), 1, 0.75);
   if (d.k.y > 0.0) {
-    let u = (vec2f(id.xy) + 0.5) / 8.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+    let u = (vec2f(id.xy) + d.k.zw + 0.5) / 8.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
     let ab = mix(mix(cell(i), cell(i + vec2i(1, 0)), f.x), mix(cell(i + vec2i(0, 1)), cell(i + vec2i(1, 1)), f.x), f.y);
     let want = ab.xz * v.x + ab.yw; let far = (v.yz - want) / (d.k.y * 1.414);
     v = vec3f(v.x, want + (v.yz - want) * (1.0 - exp(-dot(far, far))));   // within the noise: the neighbourhood's colour; far outside it: its own
@@ -163,17 +164,21 @@ export async function denoiser(device, raw) {
      * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off)
      * @param {boolean} [coarse] colour's coarse steps too (denoise-coarse.js). Off unless asked: on the made-up photo they moved
      *   colour by -0.01 to +0.07 dB (its noise is white, a site at a time; a real high-ISO RAF's blotches are what they are for,
-     *   and none was to hand to tune them on) */
-    run(enc, rw, rh, noise, luma, colour, coarse = false) {
-      const cw = Math.ceil(rw / 8), ch = Math.ceil(rh / 8), u = new ArrayBuffer(64);
-      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, 0, 0], 4);
+     *   and none was to hand to tune them on)
+     * @param {{ x: number, y: number } | null} [at] where the rectangle starts on the sensor: the guided fit's cells of 8 (and the
+     *   coarse steps' half-size pixels) lie on the sensor's own grid, so a pixel comes out the same whatever rectangle it is made in
+     *   (graph/nodes/detail.js cuts the sensor into tiles; docs/design/EDITOR-ARCHITECTURE.md §1.5 rule 1). Until 2026-12 they
+     *   began at the rectangle's corner. */
+    run(enc, rw, rh, noise, luma, colour, coarse = false, at = null) {
+      const sx = (((at?.x || 0) % 8) + 8) % 8, sy = (((at?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(64);
+      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, sx, sy], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
       if (colour > 0) for (const g of small) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(cw / 8), Math.ceil(ch / 8)); }
       const at = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ g, /** @type {number} */ w, /** @type {number} */ h) => { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); };
       at(big[0], rw, rh);
-      if (colour > 0 && coarse) { for (const g of halfs) at(g, Math.ceil(rw / 2), Math.ceil(rh / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
+      if (colour > 0 && coarse) { for (const g of halfs) at(g, Math.ceil((rw + (sx & 1)) / 2), Math.ceil((rh + (sy & 1)) / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
       pass.end();
     },
     /** Buffers free once `run` has been added to a frame: sharpening (deconv.js), which comes next, works in them. */

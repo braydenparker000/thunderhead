@@ -179,7 +179,7 @@ photo.hooks.fill = (s, el) => {
   const fr = frame();
   if (home.parentElement !== fr) {   // the layer goes under the boards (or into the viewer), and its frame hears the gestures
     fr.insertBefore(home, fr.firstChild); if (!home.firstChild) { home.replaceChildren(wrap, badge, map); watch.observe(home); }
-    if (!heard.has(fr)) { heard.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
+    if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
   }
   if (photo.current() !== shown) { shown = photo.current(); z = 1; tx = ty = 0; job++; hide(); forget(); }   // another photo: fitted again, its kept tiles let go
   if (s !== win) {   // another board's window: the layer glides to it, zoomed as it was
@@ -191,7 +191,7 @@ photo.hooks.fill = (s, el) => {
   if (el.parentElement !== wrap) wrap.replaceChildren(el, over, still, live, closer);
   follow(); layout();
 };
-const heard = /** @type {WeakSet<HTMLElement>} */ (new WeakSet());
+const listened = /** @type {WeakSet<HTMLElement>} */ (new WeakSet());
 /** The viewer (ui/viewer/viewer.js) hosts the layer in `el` (its own element, the window inside it), or gives it back to the
  * old frame (null). The photo is laid out again there at once. @param {HTMLElement | null} el */
 export function host(el) {

@@ -37,7 +37,7 @@ export function aids(o) {
   const glue = h('div', { class: 'vw-aid-glue' }, proofC, marks); glue.append(svg);
   o.layer.prepend(glue);
   const probeTip = h('div', { class: 'vw-probe', role: 'status', hidden: true });
-  const viewKey = h('button', { type: 'button', class: 'vw-view-key', 'aria-haspopup': 'menu', 'aria-label': 'View: aids over the photo' }, icon('eye', 18), h('span', {}, 'View'));
+  const viewKey = h('button', { type: 'button', class: 'vw-view-key', 'aria-haspopup': 'menu', 'aria-label': 'View: aids over the photo' }, icon('waveform', 18), h('span', {}, 'View'));
   const chips = h('div', { class: 'vw-chips', role: 'list', 'aria-label': 'Aids on' });
   const head = h('div', { class: 'vw-aids-head' }, viewKey, chips);
   o.chrome.append(head, probeTip);

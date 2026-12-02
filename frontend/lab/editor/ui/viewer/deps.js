@@ -24,7 +24,19 @@ const opt = (/** @type {string} */ p) => load(p).catch(() => null);
 /** @type {any} */ export let S = null;      // app/session.js
 /** @type {any} */ export let Z = null;      // app/zoom.js
 /** @type {any} */ export let N = null;      // app/zoom-note.js
-/** @type {any} */ let tiles = null, store = null, settingsMod = null, routerMod = null, bus = null, O = null, legacy = null, clip = null, work = null, mem = null, fine = null, hostMod = null, pace = null;
+/** @type {any} */ let tiles = null;
+/** @type {any} */ let store = null;
+/** @type {any} */ let settingsMod = null;
+/** @type {any} */ let routerMod = null;
+/** @type {any} */ let bus = null;
+/** @type {any} */ let O = null;
+/** @type {any} */ let legacy = null;
+/** @type {any} */ let clip = null;
+/** @type {any} */ let work = null;
+/** @type {any} */ let mem = null;
+/** @type {any} */ let fine = null;
+/** @type {any} */ let hostMod = null;
+/** @type {any} */ let pace = null;
 
 /** Resolves once the photo, the zoom and the shell can be read; never rejects for a package not there yet. */
 export const ready = (async () => {

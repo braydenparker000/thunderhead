@@ -82,7 +82,7 @@ function marks() {
     const p = panes.get(id), rec = deps.record(id); if (!p) return;
     p.el.setAttribute('aria-selected', String(i === chosen)); p.el.classList.toggle('reject', rec?.flag === 'reject');
     const name = /** @type {HTMLElement} */ (p.el.querySelector('.vw-sv-name'));
-    name.replaceChildren(h('span', {}, rec?.name || id), h('span', { class: 'vw-sv-stars' }, '★'.repeat(rec?.rating || 0)), rec?.flag === 'pick' ? icon('flag', 12) : null, rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null);
+    name.replaceChildren(.../** @type {Node[]} */ ([h('span', {}, rec?.name || id), h('span', { class: 'vw-sv-stars' }, '★'.repeat(rec?.rating || 0)), rec?.flag === 'pick' ? /** @type {Node} */ (icon('flag', 12)) : null, rec?.label && rec.label !== 'none' ? h('i', { class: 'vw-sv-dot', style: `background:${INK[/** @type {keyof typeof INK} */ (rec.label)]}` }) : null].filter(Boolean)));
   });
   const id = ids[chosen], rec = deps.record(id), foot = /** @type {HTMLElement} */ (el.querySelector('.vw-sv-foot'));
   const set = (/** @type {any} */ patch) => { void deps.mark(id, patch).then(marks); };
@@ -91,7 +91,7 @@ function marks() {
   const labels = h('div', { class: 'vw-sv-labels', role: 'group', 'aria-label': 'Colour label' }, ...LABELS.map((l) => { const b = h('button', { type: 'button', 'aria-label': `${l} label`, 'aria-pressed': String(rec?.label === l) }, h('i', { style: `background:${INK[l]}` })); b.addEventListener('click', () => set({ label: rec?.label === l ? 'none' : l })); return b; }));
   const edit = h('button', { type: 'button', class: 'vw-sv-edit' }, 'Edit');
   edit.addEventListener('click', () => { const pick = id; leave(); setTimeout(() => deps.openInEditor(pick), 0); });
-  foot.replaceChildren(stars, flag('pick', 'Pick', 'flag'), flag('reject', 'Reject', 'x-circle'), labels, edit);
+  foot.replaceChildren(stars, flag('pick', 'Pick', 'flag'), flag('reject', 'Reject', 'prohibit'), labels, edit);
 }
 /** Every pane at the shared zoom and spot (each in shares of its own picture), by transform alone. */
 const sizes = /** @type {WeakMap<HTMLElement, [number, number]>} */ (new WeakMap());

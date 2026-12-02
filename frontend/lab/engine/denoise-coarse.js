@@ -33,12 +33,14 @@ fn coarse${k}(@builtin(global_invocation_id) id: vec3u) {
 }`;
 
 export const COARSE = /* wgsl */ `
-fn halfSize() -> vec2u { return (d.at.xy + 1u) / 2u; }
+// half-size pixels pair the sensor's own even and odd columns and rows (par: whether the rectangle starts on an odd one)
+fn par() -> vec2u { return vec2u(d.k.zw) & vec2u(1u); }
+fn halfSize() -> vec2u { return (d.at.xy + par() + 1u) / 2u; }
 fn halfY(q: vec2i) -> f32 { let n = halfSize(); return bitcast<f32>(ha[n.x * n.y * 2u + u32(q.y) * n.x + u32(q.x)]); }
 // the four full-size pixels' mean (the colour as the guided fit left it), from yIn and cIn
 fn quad(q: vec2i) -> vec3f {
   var s = vec3f(0.0);
-  for (var j = 0; j < 2; j++) { for (var i = 0; i < 2; i++) { let a = q * 2 + vec2i(i, j); s += vec3f(yAt(a), cAt(a)); } }
+  for (var j = 0; j < 2; j++) { for (var i = 0; i < 2; i++) { let a = q * 2 + vec2i(i, j) - vec2i(par()); s += vec3f(yAt(a), cAt(a)); } }
   return s * 0.25;
 }
 @compute @workgroup_size(8, 8)
@@ -59,7 +61,7 @@ fn change(q: vec2i) -> vec2f {
 @compute @workgroup_size(8, 8)
 fn widen(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
-  let u = (vec2f(id.xy) + 0.5) / 2.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let u = (vec2f(id.xy) + vec2f(par()) + 0.5) / 2.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
   let dc = mix(mix(change(i), change(i + vec2i(1, 0)), f.x), mix(change(i + vec2i(0, 1)), change(i + vec2i(1, 1)), f.x), f.y);
   cOut[id.y * d.at.x + id.x] = pack2x16float(cAt(vec2i(id.xy)) + dc);
 }`;

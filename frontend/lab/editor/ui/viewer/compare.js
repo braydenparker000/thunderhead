@@ -22,13 +22,14 @@ export { pane };
 /** @typedef {'split-v' | 'split-h' | 'side' | 'flip'} Layout */
 /** @typedef {{ a: Source, b: Source, layout: Layout }} Spec */
 
-let ctx = /** @type {null | { root: HTMLElement, slot: HTMLElement, layer: HTMLElement, chrome: HTMLElement, view: () => M.View, measure: () => any, options: () => void }} */ (null);
+/** @typedef {{ root: HTMLElement, slot: HTMLElement, layer: HTMLElement, chrome: HTMLElement, view: () => M.View, measure: () => any, options: () => void }} Ctx */
+let ctx = /** @type {Ctx | null} */ (null);
 let spec = /** @type {Spec | null} */ (null), A = /** @type {ReturnType<typeof pane> | null} */ (null), B = /** @type {ReturnType<typeof pane> | null} */ (null);
 let bar = /** @type {HTMLElement | null} */ (null), divider = /** @type {HTMLElement | null} */ (null), local = false, at = 0.5, flipped = false, blind = false, diff = false, hists = false;
 let offs = /** @type {(() => void)[]} */ ([]);
-const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'columns'], ['split-h', 'Split across', 'rows'], ['side', 'Side by side', 'square-split-horizontal'], ['flip', 'Hold to flip', 'swap']]);
+const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'columns'], ['split-h', 'Split across', 'stack'], ['side', 'Side by side', 'copy'], ['flip', 'Hold to flip', 'circle-half']]);
 
-/** The viewer hands over its parts once mounted. @param {NonNullable<typeof ctx>} c */
+/** The viewer hands over its parts once mounted. @param {Ctx} c */
 export function init(c) { ctx = c; }
 /** Whether compare is on. */
 export const active = () => !!spec;
@@ -138,11 +139,11 @@ function buildBar() {
 function drawBar() {
   if (!bar || !spec) return;
   const side = (/** @type {'a' | 'b'} */ k) => {
-    const s = /** @type {Spec} */ (spec)[k], b = h('button', { type: 'button', class: `vw-cmp-src vw-cmp-${k}`, 'aria-haspopup': 'menu', 'aria-label': `${k.toUpperCase()}: ${s.name}. Choose` }, h('b', {}, k.toUpperCase()), h('span', {}, blind ? '?' : s.name), icon('caret-down', 14));
+    const s = /** @type {Spec} */ (spec)[k], b = h('button', { type: 'button', class: `vw-cmp-src vw-cmp-${k}`, 'aria-haspopup': 'menu', 'aria-label': `${k.toUpperCase()}: ${s.name}. Choose` }, h('b', {}, k.toUpperCase()), h('span', {}, blind ? '?' : s.name));
     b.addEventListener('click', () => pick(k, b));
     return b;
   };
-  const key = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {() => void} */ run, pressed = /** @type {boolean | undefined} */ (undefined)) => {
+  const key = (/** @type {string} */ label, /** @type {string} */ ic, /** @type {(e?: Event) => void} */ run, pressed = /** @type {boolean | undefined} */ (undefined)) => {
     const b = h('button', { type: 'button', class: 'vw-cmp-key', 'aria-label': label, title: label, ...(pressed !== undefined ? { 'aria-pressed': String(pressed) } : {}) }, icon(ic, 20));
     b.addEventListener('click', run); return b;
   };
@@ -153,11 +154,11 @@ function drawBar() {
   if (flipKey) { flipKey.addEventListener('pointerdown', (e) => { e.stopPropagation(); try { flipKey.setPointerCapture(e.pointerId); } catch { /* fine */ } hold(true); }); for (const t of ['pointerup', 'pointercancel']) flipKey.addEventListener(t, () => hold(false)); flipKey.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hold(!flipped); } }); }
   bar.replaceChildren(
     side('a'),
-    key('Swap A and B', 'arrows-left-right', () => change({ a: /** @type {Spec} */ (spec).b, b: /** @type {Spec} */ (spec).a })),
+    key('Swap A and B', 'flip-horizontal', () => change({ a: /** @type {Spec} */ (spec).b, b: /** @type {Spec} */ (spec).a })),
     side('b'),
     h('span', { class: 'vw-cmp-gap' }),
     ...(flipKey ? [flipKey] : []),
-    key(`Layout: ${now[1]}`, now[2], (e) => layoutMenu(/** @type {HTMLElement} */ (/** @type {any} */ (e)?.currentTarget || bar))),
+    key(`Layout: ${now[1]}`, now[2], (/** @type {Event | undefined} */ e) => layoutMenu(/** @type {HTMLElement} */ (/** @type {any} */ (e)?.currentTarget || bar))),
     key('More', 'dots-three', () => moreMenu()),
     done);
 }

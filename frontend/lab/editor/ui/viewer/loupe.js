@@ -31,7 +31,7 @@ export function loupe(host, id, o = {}) {
     x = (W - (iw * zoom) / k()) / 2; y = (H - (ih * zoom) / k()) / 2; measure(); rest();
   })();
   /** At rest, the full-size detail of the place shown, when this photo is the one open. */
-  const rest = () => {
+  function rest() {
     clearTimeout(timer);
     timer = window.setTimeout(async () => {
       const p = deps.photo();
@@ -45,7 +45,7 @@ export function loupe(host, id, o = {}) {
       Object.assign(fine.style, { left: `${(got.X * zoom) / k()}px`, top: `${(got.Y * zoom) / k()}px`, width: `${(got.w * zoom) / k()}px`, height: `${(got.h * zoom) / k()}px` });
       fine.hidden = false; tag.textContent = 'Full';
     }, 200);
-  };
+  }
   let g = /** @type {null | { id: number, x: number, y: number, x0: number, y0: number }} */ (null);
   el.addEventListener('pointerdown', (e) => { e.stopPropagation(); g = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: x, y0: y }; try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } });
   el.addEventListener('pointermove', (e) => { if (!g || e.pointerId !== g.id) return; e.stopPropagation(); x = g.x0 + e.clientX - g.x; y = g.y0 + e.clientY - g.y; place(); });

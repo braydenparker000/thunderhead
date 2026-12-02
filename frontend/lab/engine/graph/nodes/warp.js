@@ -10,7 +10,7 @@ import { WARP, SIZE, warpUniform } from '../../warp.js';
 import { through, toMask, fromMask } from '../../local.js';
 import { findSource } from '../../heal.js';
 import { edit as replace } from '../wgsl/frame.js';
-import { geoOf, fitted } from './develop.js';
+import { copyWidth, geoOf, fitted } from './develop.js';
 
 /** The warp pass reading its source from a word offset and writing rows of a stride (both in the uniform's spare slots). */
 const CODE = replace(WARP, [
@@ -40,7 +40,7 @@ registerNode({
   },
   services: {
     /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */
-    size: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta) => { const [w, h] = fitted(meta, geoOf(meta, edit)), cell = meta.fullWidth / meta.width; return [Math.round(w * cell), Math.round(h * cell)]; },
+    size: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta) => { const [w, h] = fitted(meta, geoOf(meta, edit)), cell = meta.fullWidth / copyWidth(meta); return [Math.round(w * cell), Math.round(h * cell)]; },
     /** Picture pixels at L0 → mask units, and back (local.js: the masks' own 3 × 3). */
     toMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit); return through(toMask(g), x / g.ow, y / g.oh); },
     fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },

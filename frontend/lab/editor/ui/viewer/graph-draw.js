@@ -28,7 +28,7 @@ export const release = () => {};
 export function graphDrawer(injected) {
   const S = /** @type {any} */ (D.S), photo = injected?.photo || (typeof S?.photo === 'function' ? S.photo() : null);
   if (!photo || typeof photo.viewport !== 'function') { why0 = typeof S?.photo === 'function' ? 'The render graph has not opened this photo' : 'The render graph has no stages yet: drawn the classic way'; return null; }
-  if (made?.photo === photo) return made.d;
+  if (made && made.photo === photo) return made.d;
   made = { photo, d: make(photo, () => { const e = injected?.edit; return typeof e === 'function' ? e() : e || D.editOf(null); }) };
   return made.d;
 }
@@ -49,7 +49,7 @@ function make(P, editNow) {
     draw(l) {
       if (!cvs || !view) return;
       cvs.width = l.rect.w; cvs.height = l.rect.h;
-      /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')).putImageData(new ImageData(new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength), l.rect.w, l.rect.h), 0, 0);
+      /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
       const v = view(), [pw] = P.size(editNow(), 0), q = v.f.fw / pw;   // (the zoom's sensor pixels against the graph's picture pixels)
       cvs.style.transform = M.placed(v.f, l.rect.w, l.rect.h, l.region.x * q, l.region.y * q, l.region.w * q, l.region.h * q);
       cvs.hidden = false;

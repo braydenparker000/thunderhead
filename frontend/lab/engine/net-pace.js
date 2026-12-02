@@ -43,9 +43,10 @@ const canTell = () => typeof /** @type {any} */ (globalThis.navigator)?.scheduli
 /** Runs the passes in order, in submissions of about `aim` ms each. `stop` is asked after each: when it says yes,
  * the rest is left undone and false is given (what was written so far is of no use).
  * @param {GPUDevice} device @param {Paced[]} passes @param {GPUBuffer} valid the window's settings (z0 is its third word)
- * @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, busy?: () => boolean }} [o] `note`: told how long each submission took; `aim`: ms a submission
+ * @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, busy?: () => boolean, turn?: () => Promise<unknown> }} [o] `note`: told how long each submission took; `aim`: ms a submission
  *   should take (SLICE_MS; less on a phone whose chip reset making it: gentle.js); `busy`: says when the page is animating, so a frame is let through after every submission
- *   (busy.js's, what the page says there, when not given)
+ *   (busy.js's, what the page says there, when not given); `turn`: waited for before each submission (the render graph's scheduler: a
+ *   Starfish block's slices take their turns among the other jobs, and a cancelled request stops there, its rejection thrown)
  * @returns {Promise<boolean>} whether all of it was made */
 export async function paced(device, passes, valid, o = {}) {
   const aim = o.aim || SLICE_MS, guess = aim / 3, isBusy = o.busy || busy;
@@ -108,6 +109,7 @@ export async function paced(device, passes, valid, o = {}) {
     while (i < passes.length) {
       // (a pass not yet timed is put in only once what is running has said how long things take)
       if (running && perWg(passes[i]) === undefined) { await settle(running); running = null; if (o.stop?.()) return false; }
+      if (o.turn) await o.turn();   // (the graph's turn: rejects when the request was cancelled or the device lost)
       const now = next();   // queued behind the one the GPU is on
       if (running) { await settle(running); if (o.stop?.()) return false; }
       running = now;

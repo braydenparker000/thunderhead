@@ -10,7 +10,7 @@
 // over plain resampling, 0 bytes extra VRAM). Below-black readings are preserved unclamped (+7.65 dB in lifted high-ISO
 // shadows), clean low-ISO sites are anchored to their measured sensel (+0.64 dB clean / +1.09 dB green), and optional
 // 2x/4x exact D4 symmetry TTA (net-tta.js) adds up to +1.19 dB on exports.
-import { phaseOf } from './demosaic.js';
+import { phaseOf, mosaicCode, mosaicEntry, mosaicKind, inBuffer } from './demosaic.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 import { noiseAt } from './noise.js';
 import { choose, chosen, ways } from './net-tune.js';
@@ -31,7 +31,8 @@ const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has c
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
  * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
- *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'] }} Net */
+ *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'],
+ *   oursFor: (m: import('./demosaic.js').Mosaic) => Promise<GPUComputePipeline[]> }} Net   `oursFor`: cut and place for the graph's mosaic buffer */
 /** What net-tune.js measures a network by: the device, the network, its buffers, the passes that make a window (cut, its own, place);
  * `wino`: its own passes are the Winograd path's (net-wino.js: what the editor runs), not `pipes`.
  * @typedef {{ device: GPUDevice, g: Graph, exported: Graph['ops'], pipes: GPUComputePipeline[], bufs: GPUBuffer[], valid: GPUBuffer, unhalf: (h: number) => number, wino: boolean,
@@ -232,7 +233,14 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (off < 0) { way = way.map(() => 0); if (kept === true) choose(g.kind, way); g.ops = exported; pipes = await passes(); off = await proof(device, g, pipes, null, held); }
         else pipes = /** @type {GPUComputePipeline[]} */ (compiled);
       }
-      return { g, pipes, wino, caFix, ttaPipes, cut, place, held, off, way, exported };
+      // our two passes again for the render graph's mosaic (a buffer: demosaic.js `mosaicCode`), once for each sensor size asked
+      const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
+      const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
+        const k = mosaicKind(m); let q = ourKinds.get(k);
+        if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(g), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
+        return q;
+      };
+      return { g, pipes, wino, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again
@@ -242,11 +250,12 @@ export function compile(device, kind = kindOf(device), kept = true) {
 }
 
 /** Makes rectangles of the photo by the network, each up to maxW × maxH sensor pixels.
- * @param {GPUDevice} device @param {GPUTexture} mosaic
+ * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
  * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
-  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, cut, place, held, exported } = net;
+  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, held, exported } = net;
+  const [cut, place] = inBuffer(mosaic) ? await net.oursFor(mosaic) : [net.cut, net.place];
   const [px, py] = info.phase, WIN = g.win, HALO = g.halo, CORE = WIN - 2 * HALO - 6;
   const at = (/** @type {number} */ x, /** @type {number} */ y) => +LAYOUT[((((y + py) % 6) + 6) % 6) * 6 + ((((x + px) % 6) + 6) % 6)];
   let lead = /** @type {number[] | null} */ (null);
@@ -262,7 +271,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   let ttaRun = /** @type {ReturnType<typeof ttaRunner> | null} */ (null);
   const ttaReady = async (/** @type {number | undefined} */ tta) => { if ((tta || 1) > 1 && !ttaRun) ttaRun = ttaRunner(device, g, await ttaPipes(), bufs); };
   const ttaOf = (/** @type {number} */ tta) => { if (tta > 1 && !ttaRun) { console.warn('Starfish: the symmetric views were not ready; this window is made once'); void ttaReady(tta); } return ttaRun ? tta : 1; };
-  const FR = 32 + SPOTS * SPOT_ROWS * 4, SIZE = (FR + FRINGE_FLOATS) * 4, view = mosaic.createView();
+  const FR = 32 + SPOTS * SPOT_ROWS * 4, SIZE = (FR + FRINGE_FLOATS) * 4, view = mosaicEntry(mosaic);
   /** @type {{ uni: GPUBuffer, valid: GPUBuffer, cut: GPUBindGroup, place: GPUBindGroup, ops: GPUBindGroup[] }[]} */
   const slots = [];
   const slot = (/** @type {number} */ k) => (slots[k] ||= (() => {

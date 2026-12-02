@@ -8,13 +8,13 @@
 // encodes. Every place-dependent step reads the pixel's global place, so a tile equals the whole (seamCheck).
 //
 // What a photo must say for these nodes (its source node's meta): the decoder's geometry fields (`fullWidth`, `fullHeight`,
-// `orientation`, `lens`, `width` = the editing copy's width), `colour(edit)` → the profile's state and tables for an edit
-// (gpu.js `colour()` gives the classic engine's), and optionally `shotEv` (session.js), `copy` (the editing copy on the
-// CPU, for retouch fits) and `scene(level)` → the scene node's { id, level } (WP2's; default detail.l0 / proxy).
+// `orientation`, `lens`; `copy` = the editing copy on the CPU { proxy, width, height } when there is one), `colour(edit)` → the profile's state and tables for an edit
+// (gpu.js `colour()` gives the classic engine's), and optionally `shotEv` (session.js) and `scene(level)` → the scene node's { id, level } (WP2's; default detail.l0 / proxy).
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { hashOf } from '../keys.js';
 import { developParams } from '../params.js';
+import { processOf } from '../process.js';
 import { geometry } from '../../warp.js';
 import { spotRows } from '../../heal.js';
 import { WGSL, N } from '../../wgsl.js';
@@ -23,27 +23,29 @@ import { DEVELOP } from '../wgsl/frame.js';
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 export const HALO = 2;
 
+/** The editing copy's width (L1 scene): the CPU copy's, else a third of the sensor's (the X-Trans proxy's). @param {Record<string, any>} meta */
+export const copyWidth = (meta) => meta.copy?.width ?? Math.round(meta.fullWidth / 3);
 const geos = /** @type {Map<string, any>} */ (new Map());
 /** The edit's geometry for the photo (warp.js), kept for the last few. @param {Record<string, any>} meta @param {any} edit */
 export function geoOf(meta, edit) {
   const o = { distortion: (edit?.optics?.distortion || 0) / 100, vignetting: (edit?.optics?.vignetting || 0) / 100, crop: edit?.geometry || null };
-  const key = JSON.stringify([meta.fullWidth, meta.fullHeight, meta.orientation, meta.width, o, edit?.retouch || []]);
+  const key = JSON.stringify([meta.fullWidth, meta.fullHeight, meta.orientation, copyWidth(meta), o, edit?.retouch || []]);
   let g = geos.get(key);
   if (!g) {
-    g = geometry(meta, o);
+    g = geometry({ ...meta, width: copyWidth(meta) }, o);
     g.spots = meta.copy && edit?.retouch?.length ? spotRows(edit.retouch, g, meta.copy) : null;
     geos.set(key, g); if (geos.size > 8) geos.delete(/** @type {string} */ (geos.keys().next().value));
   }
   return g;
 }
 /** The picture's size at L1 in editing-copy pixels, as the classic frame has it (gpu.js `lay`). @param {Record<string, any>} meta @param {any} g */
-export const fitted = (meta, g) => { const cell = meta.fullWidth / meta.width; return [Math.round(g.ow / cell), Math.round(g.oh / cell)]; };
+export const fitted = (meta, g) => { const cell = meta.fullWidth / copyWidth(meta); return [Math.round(g.ow / cell), Math.round(g.oh / cell)]; };
 /** The develop settings for an edit at a ctx: the classic block (params.js), and what the colour state gave. @param {Ctx} ctx @param {Record<string, any>} [over] */
 export function blockOf(ctx, over = {}) {
   const meta = ctx.photo.meta, edit = ctx.edit, c = meta.colour(edit), g = geoOf(meta, edit), [ow, oh] = fitted(meta, g), aids = /** @type {any} */ (ctx.aids || {});
   const req = { exact: ctx.tier === 'full' || ctx.tier === 'best', draft: ctx.tier === 'draft', wide: ctx.output?.space === 'display-p3', dither: false,
     showMaskNo: aids.mask?.layer ?? -1, maskView: aids.mask?.view, rangeShown: aids.range, ...over };
-  const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: c.stops, shotEv: meta.shotEv ?? 0 }, req);
+  const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: processOf(edit) === 1 ? undefined : c.stops, shotEv: meta.shotEv ?? 0 }, req);
   return { ...r, colour: c, geo: g, ow, oh };
 }
 
