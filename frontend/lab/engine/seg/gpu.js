@@ -79,8 +79,15 @@ fn src(o: u32, n: u32, m: u32) -> f32 {
   else if (m > 1u) { s = (f32(o) + 0.5) * f32(n) / f32(m) - 0.5; }
   return clamp(s, 0.0, f32(n - 1u));
 }
+fn near(o: u32, n: u32, m: u32) -> u32 {   // TensorFlow's nearest neighbour by the same modes (cpu.js nearest)
+  var s = 0.0;
+  if (p.mode == 1u) { if (m > 1u) { s = round(f32(o) * f32(n - 1u) / f32(m - 1u)); } }
+  else if (p.mode == 2u) { s = floor(f32(o) * f32(n) / f32(m)); } else { s = floor((f32(o) + 0.5) * f32(n) / f32(m)); }
+  return u32(clamp(s, 0.0, f32(n - 1u)));
+}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let px = id.x; if (px >= p.H * p.W) { return; } let c = id.y; let oy = px / p.W; let ox = px % p.W;
+  if (p.k == 1u) { y[c * p.H * p.W + px] = clamp(x[(c * p.xh + near(oy, p.xh, p.H)) * p.xw + near(ox, p.xw, p.W)], p.lo, p.hi); return; }
   let sy = src(oy, p.xh, p.H); let sx = src(ox, p.xw, p.W);
   let y0 = u32(floor(sy)); let x0 = u32(floor(sx)); let y1 = min(y0 + 1u, p.xh - 1u); let x1 = min(x0 + 1u, p.xw - 1u);
   let ty = sy - f32(y0); let tx = sx - f32(x0); let b = c * p.xh * p.xw;
@@ -92,8 +99,33 @@ const ELEM = /* wgsl */ `${HEAD}${W8}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x + id.y * 4194240u; if (i >= p.n) { return; }
   let a = x[p.bias + i]; var v = a;
-  if (p.k == 1u) { v = a + w[i]; } else if (p.k == 2u) { v = a - w[i]; } else if (p.k == 3u) { v = a * w[i]; } else if (p.k == 4u) { v = 1.0 / (1.0 + exp(-a)); }
+  var j = i; let hw = p.H * p.W;   // the second tensor: the same shape, one channel over all (mode 1), or [C, bh, bw] tiled (mode 2: bh, bw in kh, kw)
+  if (p.mode == 1u) { j = i % hw; } else if (p.mode == 2u) { let r = i % hw; j = ((i / hw) * p.kh + (r / p.W) % p.kh) * p.kw + (r % p.W) % p.kw; }
+  if (p.k == 1u) { v = a + w[j]; } else if (p.k == 2u) { v = a - w[j]; } else if (p.k == 3u) { v = a * w[j]; } else if (p.k == 4u) { v = 1.0 / (1.0 + exp(-a)); }
   y[p.off + i] = clamp(v, p.lo, p.hi);
+}`;
+// the patch attention's two (ir.js): k 0, softmax over the patches for each place of each channel, one invocation a
+// pixel; k 1, their sum, one invocation an element of [C, bh, bw]. bh, bw in kh, kw
+const PATCH = /* wgsl */ `${HEAD}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let nY = p.xh / p.kh; let nX = p.xw / p.kw; var c = 0u; var py = 0u; var px = 0u;
+  if (p.k == 1u) { let e = id.x; if (e >= p.xc * p.kh * p.kw) { return; } c = e / (p.kh * p.kw); py = (e / p.kw) % p.kh; px = e % p.kw; }
+  else { let q = id.x; if (q >= p.xh * p.xw) { return; } c = id.y; py = (q / p.xw) % p.kh; px = (q % p.xw) % p.kw; }
+  var m = -3.0e38; var s = 0.0;
+  for (var k = 0u; k < nY * nX; k++) { let v = x[(c * p.xh + (k / nX) * p.kh + py) * p.xw + (k % nX) * p.kw + px]; if (p.k == 1u) { s += v; } else { m = max(m, v); } }
+  if (p.k == 1u) { y[(c * p.kh + py) * p.kw + px] = clamp(s, p.lo, p.hi); return; }
+  for (var k = 0u; k < nY * nX; k++) { s += exp(x[(c * p.xh + (k / nX) * p.kh + py) * p.xw + (k % nX) * p.kw + px] - m); }
+  y[c * p.xh * p.xw + id.x] = clamp(exp(x[c * p.xh * p.xw + id.x] - m) / s, p.lo, p.hi);
+}`;
+// a transposed convolution without padding: each output pixel gathers the input pixels whose block covers it
+const DECONV = /* wgsl */ `${HEAD}${W8}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let px = id.x; if (px >= p.H * p.W) { return; } let oc = id.y; let oy = px / p.W; let ox = px % p.W;
+  var acc = select(0.0, w[p.bias + oc], p.k == 1u);
+  for (var ky = 0u; ky < p.kh; ky++) { if (oy < ky || (oy - ky) % p.sh != 0u) { continue; } let iy = (oy - ky) / p.sh; if (iy >= p.xh) { continue; }
+    for (var kx = 0u; kx < p.kw; kx++) { if (ox < kx || (ox - kx) % p.sw != 0u) { continue; } let ix = (ox - kx) / p.sw; if (ix >= p.xw) { continue; }
+      for (var ic = 0u; ic < p.I; ic++) { acc += x[(ic * p.xh + iy) * p.xw + ix] * w[((oc * p.I + ic) * p.kh + ky) * p.kw + kx]; } } }
+  y[oc * p.H * p.W + px] = clamp(acc, p.lo, p.hi);
 }`;
 
 /** A runner for graph `g` on `device`: `run(input) → output`. @param {GPUDevice} device @param {Graph} g */
@@ -107,8 +139,8 @@ export function gpuRunner(device, g) {
   // each convolution's weights (and bias, after them) uploaded once: four output channels interleaved for the vec4 kernel
   const weights = new Map();
   // (half weights, `w16`: the same layout in 16-bit codes, uploaded as they are, half the memory)
-  for (const n of nodes) if (n.op === 'conv') {
-    const four = n.O % 4 === 0 && (n.O / n.groups) % 4 === 0, K = n.I * n.kh * n.kw, wl = n.O * K, half = !n.w && !!n.w16, W = half ? n.w16 : n.w, B = half ? n.b16 : n.b;
+  for (const n of nodes) if (n.op === 'conv' || n.op === 'deconv') {
+    const four = n.op === 'conv' && n.O % 4 === 0 && (n.O / n.groups) % 4 === 0, K = n.I * n.kh * n.kw, wl = n.O * K, half = !n.w && !!n.w16, W = half ? n.w16 : n.w, B = half ? n.b16 : n.b;
     const data = half ? new Uint16Array(wl + n.O + 8) : new Float32Array(wl + n.O + 4);
     if (four) { for (let q = 0; q < n.O / 4; q++) for (let k = 0; k < K; k++) for (let l = 0; l < 4; l++) data[(q * K + k) * 4 + l] = W[(q * 4 + l) * K + k]; }
     else data.set(W);
@@ -124,7 +156,7 @@ export function gpuRunner(device, g) {
     dv.setFloat32(80, Math.max(-BIG, lohi[0]), true); dv.setFloat32(84, Math.min(BIG, lohi[1]), true); dv.setUint32(88, lohi[2] || 0, true);
     device.queue.writeBuffer(ub, 0, a); spent.push(ub);
     const p = pipe(code), entries = [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: xb } }, { binding: 2, resource: { buffer: yb } }];
-    if (code === CONV4 || code === CONV1 || code === CONV4H || code === CONV1H || code === ELEM) entries.push({ binding: 3, resource: { buffer: wb || dummy } });
+    if (code === CONV4 || code === CONV1 || code === CONV4H || code === CONV1H || code === ELEM || code === DECONV) entries.push({ binding: 3, resource: { buffer: wb || dummy } });
     const cp = enc.beginComputePass(); cp.setPipeline(p); cp.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries })); cp.dispatchWorkgroups(groups[0], groups[1] || 1); cp.end();
   }
   /** @param {Float32Array} input @param {() => Promise<void> | void} [tick] */
@@ -141,11 +173,18 @@ export function gpuRunner(device, g) {
         pass(enc, wt.four ? (wt.half ? CONV4H : CONV4) : wt.half ? CONV1H : CONV1, [...base, ...q], lh, xb, out, wt.buf, [px, wt.four ? C / 4 : C], spent);
         work += C * H * W * n.I * n.kh * n.kw;
       } else if (n.op === 'maxpool' || n.op === 'avgpool') pass(enc, POOL, [...base, 0, n.kh, n.kw, n.sh, n.sw, 0, 0, n.pt, n.pl, 0, 0, n.op === 'maxpool' ? 0 : 1], lh, xb, out, null, [px, C], spent);
-      else if (n.op === 'resize') pass(enc, RESIZE, [...base], [n.lo, n.hi, n.mode === 'align' ? 1 : n.mode === 'asym' ? 2 : 0], xb, out, null, [px, C], spent);
+      else if (n.op === 'resize') pass(enc, RESIZE, [...base, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n.nearest ? 1 : 0], [n.lo, n.hi, n.mode === 'align' ? 1 : n.mode === 'asym' ? 2 : 0], xb, out, null, [px, C], spent);
+      else if (n.op === 'deconv') { const wt = weights.get(n); pass(enc, DECONV, [...base, n.I, n.kh, n.kw, n.sh, n.sw, 0, 0, 0, 0, 0, wt.bias, n.b ? 1 : 0], lh, xb, out, wt.buf, [px, C], spent); work += C * H * W * n.I * n.kh * n.kw; }
+      else if (n.op === 'psoftmax' || n.op === 'psum') {
+        const sum = n.op === 'psum';
+        pass(enc, PATCH, [...base, 0, n.bh, n.bw, 0, 0, 0, 0, 0, 0, 0, 0, sum ? 1 : 0], lh, xb, out, null, sum ? [Math.ceil(count(n.shape) / 64), 1] : [Math.ceil((xs[1] * xs[2]) / 64), xs[0]], spent);
+        work += count(xs) * 4;
+      }
       else {
         // element-wise: a copy (concat, slice), or a sum with a second tensor
+        const bs = n.inputs[1] ? /** @type {number[]} */ (g.shapes.get(n.inputs[1])) : [1, 1, 1], bc = n.bc === 'chan' ? 1 : n.bc === 'tile' ? 2 : 0;
         const elem = (/** @type {GPUBuffer} */ src, /** @type {number} */ n0, /** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ kind, /** @type {GPUBuffer | null} */ wb) =>
-          pass(enc, ELEM, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, from, kind, n0, to], lh, src, out, wb, [Math.min(65535, Math.ceil(n0 / 64)), Math.ceil(n0 / 4194240)], spent);
+          pass(enc, ELEM, [0, H, W, 0, 0, 0, 0, bs[1], bs[2], 0, 0, 0, 0, 0, 0, 0, from, kind, n0, to], [lh[0], lh[1], bc], src, out, wb, [Math.min(65535, Math.ceil(n0 / 64)), Math.ceil(n0 / 4194240)], spent);
         if (n.op === 'concat') { let at = 0; for (const i of n.inputs) { const s = count(/** @type {number[]} */ (g.shapes.get(i))); elem(/** @type {GPUBuffer} */ (live.get(i)), s, 0, at, 0, null); at += s; } }
         else if (n.op === 'slice') elem(xb, C * H * W, n.c0 * xs[1] * xs[2], 0, 0, null);
         else elem(xb, C * H * W, 0, 0, { add0: 0, add: 1, sub: 2, mul: 3, sigmoid: 4 }[/** @type {'add'} */ (n.op)], n.inputs[1] ? /** @type {GPUBuffer} */ (live.get(n.inputs[1])) : null);
