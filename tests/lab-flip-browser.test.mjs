@@ -32,6 +32,7 @@ after(async () => { await browser?.close(); server?.close(); });
 /** A camera profile (a DCP: its own matrix, a HueSatMap, a tone curve) in a stored zip, and a warm .cube, as text in the page. */
 const MAKE = String(() => {
   const G = /** @type {any} */ (globalThis);
+  G.thFlip = { failOpen: 0, stall: false, watch: 600_000 };   // (the watchdog's own bound, 8 s from a kept copy, is a phone's: a software GPU's first layer takes longer; `stall` tries it)
   G.dcp = () => {
     const tags = /** @type {[number, number, number, Uint8Array][]} */ ([]), le = (n, f) => { const b = new DataView(new ArrayBuffer(n)); f(b); return new Uint8Array(b.buffer); };
     const flt = (a) => [11, a.length, le(a.length * 4, (b) => a.forEach((v, i) => b.setFloat32(i * 4, v, true)))];
