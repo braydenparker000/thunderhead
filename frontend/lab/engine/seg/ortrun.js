@@ -52,6 +52,10 @@ export function session(net, file = net.assets[0].file) {
   let p = sessions.get(key);
   if (!p) {
     p = (async () => {
+      // One network's sessions at a time: the WebAssembly runtime's memory is one heap that never shrinks (4 GB at most),
+      // and SAM's encoder (1.6 GB at its peak) left beside LaMa (1 GB) was more than it could take: the second run never
+      // answered (2026-12-02, a SAM test then LaMa's in one page). Another network's sessions are let go first.
+      for (const k of [...sessions.keys()]) if (!k.startsWith(`${net.id}/`)) { const q = sessions.get(k); sessions.delete(k); try { await (await q)?.s.release(); } catch { /* gone */ } }
       const ort = await runtime(), model = await bytes(file), ext = net.assets.find((a) => a.file === `${file}_data`);
       const externalData = ext ? [{ path: ext.file.split('/').pop(), data: await bytes(ext.file) }] : undefined;
       // a half-float graph needs the GPU's shader-f16 (most phones' have it; a software GPU has not): else the CPU

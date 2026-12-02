@@ -92,16 +92,26 @@ function theWorker() {
  * @param {{ cpu?: boolean, fetch?: boolean }} c */
 export function configure(c) { config = { ...config, ...c }; worker?.postMessage({ type: 'config', ...config }); }
 
-/** @param {Net} net @param {Picture} pic @param {{ point?: number[], signal?: AbortSignal, long?: number, part?: string }} o @param {string} [fallback] @returns {Promise<Result>} */
+/** How long a run may take before it is stopped (a large network on a phone's CPU takes a minute or two). */
+export const TIMEOUT = 10 * 60_000;
+/** @param {Net} net @param {Picture} pic @param {{ point?: number[], signal?: AbortSignal, long?: number, part?: string, timeout?: number }} o @param {string} [fallback] @returns {Promise<Result>} */
 function job(net, pic, o, fallback = '', extra = /** @type {Record<string, any>} */ ({ type: 'run' })) {
   if (o.signal?.aborted) return Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
   const id = ++seq, w = theWorker(), data = new Uint8ClampedArray(pic.data);
   return new Promise((ok, no) => {
-    const abort = () => { w.postMessage({ type: 'cancel', id }); jobs.delete(id); no(Object.assign(new Error('cancelled'), { name: 'AbortError' })); };
+    const abort = () => { clearTimeout(watch); w.postMessage({ type: 'cancel', id }); jobs.delete(id); no(Object.assign(new Error('cancelled'), { name: 'AbortError' })); };
     o.signal?.addEventListener('abort', abort, { once: true });
+    // A run never waits for ever: one that has not answered in its time (a network that ran out of memory in the worker
+    // can stop without a word) stops the worker, whose next job starts it again, and fails with a TimeoutError.
+    const limit = o.timeout ?? TIMEOUT, watch = setTimeout(() => {
+      if (!jobs.has(id)) return;
+      jobs.delete(id); o.signal?.removeEventListener('abort', abort);
+      if (worker === w) stop();
+      no(Object.assign(new Error(`${net.what || net.id} did not answer in ${Math.round(limit / 60_000)} minutes and was stopped`), { name: 'TimeoutError' }));
+    }, limit);
     jobs.set(id, {
-      ok: (m) => { o.signal?.removeEventListener('abort', abort); ok({ ...m, raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
-      no: (e) => { o.signal?.removeEventListener('abort', abort); no(e); },
+      ok: (m) => { clearTimeout(watch); o.signal?.removeEventListener('abort', abort); ok({ ...m, raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
+      no: (e) => { clearTimeout(watch); o.signal?.removeEventListener('abort', abort); no(e); },
     });
     w.postMessage({ type: 'run', ...extra, id, net: net.id, picture: { width: pic.width, height: pic.height, data }, long: o.long || 2048, point: o.point || null, part: o.part || null }, [data.buffer]);
   });
