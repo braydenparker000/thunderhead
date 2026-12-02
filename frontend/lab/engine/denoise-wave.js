@@ -14,9 +14,9 @@
 /** Each coarse level's noise, in the noise's scale, as left by the blur's two steps at the Luminance dial's 40 (measured on
  * flat parts of X-H2 and X-T4 RAFs at ISO 3200, 6400 and 12800: their robust spread, which held within ±15 % across the
  * six). The threshold of a level is Luminance (the engine's 0..2.5) × this. */
-export const BANDS = [0.11, 0.075, 0.05];
+export const BANDS = [0.6, 0.45, 0.3];
 /** How far apart two places' brightness at a level may be (× the level's own spread) and still be mixed: the edge-avoiding weight. */
-export const EDGE = 2.2;
+export const EDGE = 1;
 
 /** The uniform's `w` row for the levels: their three thresholds and the edge weight's scale. Luminance `luma` as the
  * engine passes it (0..2.5), `contrast` 0..1 (Lightroom's Luminance Contrast: more keeps more of the coarse levels).

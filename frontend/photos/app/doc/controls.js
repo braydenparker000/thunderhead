@@ -119,7 +119,9 @@ num('color.grading.blending', 'Blending', 0, 100, 50, { legacy: 'Blending', xmp:
 num('color.grading.balance', 'Balance', -100, 100, 0, { legacy: 'Balance', xmp: 'SplitToningBalance' });
 
 under('sharpen', 'detail', 'Sharpening');
-num('detail.sharpen.amount', 'Amount', 0, 150, 40, { legacy: 'Sharpening', xmp: 'Sharpness' });
+// Amount to 300 (2026-12-02, the owner: full useful ranges; Lightroom stops at 150, Capture One goes to 1000): past 150 the
+// deconvolution's step grows on as it does from 40 to 150 (deconv.js `run`), its halo clamp unchanged
+num('detail.sharpen.amount', 'Amount', 0, 300, 40, { legacy: 'Sharpening', xmp: 'Sharpness' });
 num('detail.sharpen.radius', 'Radius', 0.5, 3, 1, { step: 0.1, fine: 0.1, unit: 'px', legacy: 'Radius', xmp: 'SharpenRadius' });
 num('detail.sharpen.detail', 'Detail', 0, 100, 25, { legacy: 'Detail', xmp: 'SharpenDetail' });
 num('detail.sharpen.masking', 'Masking', 0, 100, 0, { xmp: 'SharpenEdgeMasking' });

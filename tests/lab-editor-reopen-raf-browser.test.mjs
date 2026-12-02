@@ -102,6 +102,7 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   await page.evaluate(async (S) => { const p = await import(S); p.setValues({ Exposure: 0.6, Saturation: -40 }, 'Exposure', 'Exposure'); await p.draw(); await p.saveNow(); }, S);
   await whole(page);
   const before = await shown(page);
+  console.log('# DBG first', JSON.stringify(await page.evaluate(async (S) => { const p = await import(S); return { shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S)));
   // Left: the page goes, and comes back.
   await load(page);
   const again = await openNow(page, id);
@@ -113,6 +114,7 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   console.log(`# opened again in ${again.open.ms} ms (first time ${first.open.ms} ms); against the picture before leaving: mean ${d.mean.toFixed(2)}, most ${d.most}`);
   assert.ok(d.mean < 2.5 && d.most < 24, `the first picture is the one shown before leaving (mean ${d.mean.toFixed(2)}, most ${d.most} levels apart)`);
   assert.deepEqual(await page.evaluate(async (S) => { const p = await import(S); return [p.value('Exposure'), p.value('Saturation')]; }, S), [0.6, -40], 'with its edit');
+  console.log('# DBG again', JSON.stringify(await page.evaluate(async (S) => { const p = await import(S); return { shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S)));
   // The sensor's own pixels still follow: the full size (100 % and export) is made from the mosaic.
   await whole(page);
   const full = (await timings(page, 'full')).at(-1);
@@ -150,7 +152,7 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   assert.ok(old.drawn && old.open.decode > 0, 'the photo is decoded and opens');
   await whole(page);
   const g2 = await shown(page), lum = (g) => (g.reduce((a, v, i) => a + (i % 4 === 3 ? 0 : v), 0) / (g.length * 0.75)).toFixed(1); console.log(`# DBG before ${lum(before)} now ${lum(g2)} first ${lum(first.grid)} old ${lum(old.grid)} ${JSON.stringify(old.open)}`);
-  const again2 = apart(g2, before), how = await page.evaluate(async (S) => { const p = await import(S); return { pipeline: p.pipeline?.(), values: [p.value('Exposure'), p.value('Saturation')] }; }, S);
+  const again2 = apart(g2, before), how = await page.evaluate(async (S) => { const p = await import(S); return { pipeline: p.pipeline?.(), values: [p.value('Exposure'), p.value('Saturation')], shotEv: p.cur?.shotEv, push: p.cur?.push, shot: p.cur?.shot }; }, S);
   assert.ok(again2.mean < 2.5, `the same picture, made again (mean ${again2.mean.toFixed(2)}, most ${again2.most}; ${JSON.stringify(how)})`);
   await keep(page, id);
   assert.deepEqual(await kept(page), [`${id}.m2`, `${id}.v2`], 'once a new copy is kept, the old one\'s room is given back');
