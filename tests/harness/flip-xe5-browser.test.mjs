@@ -1,17 +1,19 @@
 // The flip on the public CC0 X-E5 sample (docs/design/EDITOR-ARCHITECTURE.md §9.1; the made-up photo's case is
 // tests/lab-flip-browser.test.mjs, whose header says the whole of it). A harness check, not part of `npm test` or CI's
-// slow suite: each case takes 30 minutes and more on a software GPU (the slow suite's parts have 20, and its watchdog
-// ends a run silent for five). Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests).
+// slow suite. By default each case runs on a 1920 × 1278 sensor window of the RAF (tests/helpers/real-crop.mjs: real sensor
+// values, the real X-Trans pattern and levels, no lens correction; imported into the editor as a stack-format photo, its kept
+// copy laid as importRaf lays one), a few minutes a case; TH_FULL=1 (or `--full`) runs the whole 40 MP file, where each case
+// takes 30 minutes and more on a software GPU. Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests;
+// TH_RAF=<any local RAF> for another file).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
 import { serve } from '../../scripts/serve.mjs';
-import { sampleRaf } from '../fixtures/sample-raf.mjs';
 import { until } from '../fixtures/waits.mjs';
 import * as flip from '../helpers/flip.mjs';
+import { FULL, cropOf, importCrop, install, launch, prepare, rafPath, report, report as realReport } from '../helpers/real-crop.mjs';
 
-const raf = sampleRaf();
+const raf = rafPath();
 const local = process.env.SITE_URL ? 'local only (a software GPU)' : false;
 const GATE = JSON.parse(readFileSync(new URL('../../scripts/truth/gate.json', import.meta.url), 'utf8'));
 let server, browser, base;
@@ -19,12 +21,20 @@ before(async () => {
   if (local) return;
   server = await serve(0);
   base = `http://127.0.0.1:${server.address().port}`;
-  const exe = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
-  browser = await chromium.launch({ ...exe, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] });
+  browser = await launch();
 });
 after(async () => { await browser?.close(); server?.close(); });
 const editor = (o) => flip.editor({ browser, base }, o);
-const { importRaf, openAs } = flip;
+const { openAs } = flip;
+/** The photo in the Library with its kept copy: the whole RAF (TH_FULL), or the window as a stack-format photo (cut once, cached). */
+let fixture = /** @type {Promise<any> | null} */ (null);
+const importRaf = async (/** @type {import('playwright').Page} */ page) => {
+  if (FULL) return flip.importRaf(page);
+  fixture ??= cropOf({ file: /** @type {string} */ (raf.file), log: (m) => console.log(`fixture: ${m}`) });
+  const fx = await fixture;
+  await install(page, fx);
+  return importCrop(page, fx);
+};
 
 const opts = { skip: local || raf.why || false, timeout: 1_800_000 };
 
@@ -148,6 +158,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   const after3 = await page.evaluate(async () => { const S = await import('/photos/app/session.js'), s = await import('/photos/app/settings.js'); /** @type {any} */ (globalThis).thFlip.forget(); return { pipeline: S.pipeline(), setting: s.setting('render.pipeline') }; });
   assert.deepEqual(after3, { pipeline: 'classic', setting: 'graph' }, 'three in a row: classic for the session, not saved');
   console.log(`# flip: ${JSON.stringify(report)}`);
+  realReport('harness-flip', report);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -206,11 +217,12 @@ test('the X-E5 on the graph: the Layers tab\'s red mask is drawn fitted and at 1
 
 test('100 % with a strong straighten and the keystone at its most fits the 4 GB phone\'s budget, scratch included', { ...opts, timeout: 3_000_000 }, async () => {
   const { context, page } = await editor();
+  await prepare(page, { file: /** @type {string} */ (raf.file), log: (m) => console.log(`fixture: ${m}`) });   // `__real.decoded`: the window, or the whole file
   const r = await page.evaluate(async () => {
     for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
     const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js');
-    const S = await import('/photos/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
-    const d = await decode({ raw: async () => (await fetch('/__flip/photo.raf')).arrayBuffer() });
+    const S = await import('/photos/app/doc/schema.js');
+    const d = /** @type {any} */ (globalThis).__real.decoded;
     const out = /** @type {any} */ ({});
     for (const [name, geometry] of /** @type {[string, any][]} */ ([['none', null], ['straighten 10°', { ...S.NONE, angle: 10 }], ['keystone max', { ...S.NONE, vertical: 100, horizontal: 100 }]])) {
       const budget = B.createBudget({ limit: 480 << 20 }), device = (await dv.acquire()).device;
@@ -227,6 +239,7 @@ test('100 % with a strong straighten and the keystone at its most fits the 4 GB 
     return out;
   });
   console.log(`# room: ${JSON.stringify(r)}`);
+  report('harness-flip-room', { room: r });
   for (const [name, x] of Object.entries(r)) { assert.equal(x.err, '', `${name}: made`); assert.ok(x.peakMb <= x.limitMb, `${name}: inside the budget`); assert.ok(x.scratchMb <= x.scratchCapMb, `${name}: scratch inside its part`); }
   await context.close();
 });
