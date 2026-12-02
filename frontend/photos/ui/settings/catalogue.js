@@ -162,6 +162,8 @@ export const CATALOGUE = [
     label: 'How exports are made', help: 'Best uses Starfish where this phone can; Classic is quicker and never uses it.', reads: 'WP4' },
   { key: 'export.tta', group: 'export', kind: 'choice', def: 1, options: [[1, 'Off'], [4, 'Ultra 4×']], adv: true,
     label: 'Starfish Ultra', help: 'Looks four times and keeps what agrees: cleaner, about four times as long.', reads: 'WP4' },
+  { key: 'export.hdr', group: 'export', kind: 'bool', def: false,
+    label: 'HDR (Ultra HDR JPEG)', help: 'JPEGs carry a gain map: on an HDR screen the bright parts glow up to 2 stops past white, as the photo holds them; everywhere else the file looks as it does now.', reads: 'app/hdr.js (the gain map), graph/nodes/develop.js output.hdr', wired: 'ui/export/deps.js exportPhoto' },
   { key: 'export.keepScreenOn', group: 'export', kind: 'bool', def: true, adv: true,
     label: 'Keep the screen on while exporting', help: 'An export that runs with the screen off can be stopped by the phone.', reads: 'WP4 (wake lock)' },
   // Storage

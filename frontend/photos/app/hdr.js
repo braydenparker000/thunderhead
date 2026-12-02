@@ -116,3 +116,20 @@ export async function makeUltraHdr(jpeg, render, space = 'srgb') {
   const [sdr, hdr] = [await render(false), await render(true)], g = gainMap(sdr, hdr, space);
   return new Blob([ultraHdr(new Uint8Array(await jpeg.arrayBuffer()), await encode(g), g.max)], { type: 'image/jpeg' });
 }
+
+/** Makes the JPEGs of an export by the graph Ultra HDR (Settings › Export › HDR): each JPEG file gets the gain map of the
+ * photo's edit. `photo`: the graph's PhotoGraph. @param {any} photo @param {any} edit @param {{ blob: Blob }[]} files
+ * @param {{ fmt: string }[]} presets @param {string} [space] */
+export async function ultraFiles(photo, edit, files, presets, space = 'srgb') {
+  const sp = space === 'display-p3' ? 'display-p3' : 'srgb';
+  /** @type {Map<boolean, Promise<ImageData>>} */
+  const made = new Map();
+  const render = (/** @type {boolean} */ hdr) => {
+    if (!made.has(hdr)) made.set(hdr, photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: sp, depth: 8, dither: false, ...(hdr ? { hdr: true } : {}) }, owner: 'export-hdr' })
+      .then((/** @type {any} */ r) => new ImageData(new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength).slice(), r.rect.w, r.rect.h)));
+    return /** @type {Promise<ImageData>} */ (made.get(hdr));
+  };
+  const out = [];
+  for (const [k, f] of files.entries()) out.push(/^JPEG/.test(presets[k]?.fmt || '') ? { ...f, blob: await makeUltraHdr(f.blob, render, sp) } : f);
+  return out;
+}

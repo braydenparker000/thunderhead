@@ -74,6 +74,8 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand, clock }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
+      // Settings › Export › HDR: each JPEG an Ultra HDR file, its gain map from the edit's HDR rendition (app/hdr.js)
+      if (setting('export.hdr') === true) files = await (await import('../../app/hdr.js')).ultraFiles(photo, edit, files, presets, part.space);
       const px = files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.width * f.height, 0), [pw, ph] = photo.size(edit, 0);
       note('save', performance.now() - began, { files: files.length, px: part.best ? Math.max(px, pw * ph) : px, bytes: files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.blob.size, 0),
         kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), graph: 1, ...save.spent(clock), ...(part.best ? { net: 1, tta: part.tta } : {}) });
