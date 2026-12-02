@@ -4,7 +4,9 @@
 // values, the real X-Trans pattern and levels, no lens correction; imported into the editor as a RAF-kind photo that holds only the
 // RAF's header and camera JPEG, its kept copy and decoded window laid where the session looks), a few minutes a case; TH_FULL=1 (or `--full`) runs the whole 40 MP file, where each case
 // takes 30 minutes and more on a software GPU. Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests;
-// TH_RAF=<any local RAF> for another file).
+// TH_RAF=<any local RAF> for another file). On the window the classic pipeline has only its fitted frame (the window's file is
+// the RAF's header and camera JPEG: the classic decoder finds no sensor in it, and before 2026-12-02 the case waited 15 minutes
+// for a full size that could not come); the classic 100 % comparison runs with TH_FULL.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -127,15 +129,15 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   // whole RAF only (TH_FULL): the window's file holds no sensor the classic decoder can read, so its 100 % is not there.
   await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle());
   if (FULL) {
-  await openAs(page, id, 'classic');
-  const cl = await page.evaluate(async () => {
-    const S = await import('/photos/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
-    const r = await S.render(null, { region: [c.x, c.y, c.w, c.h] });
-    return { at: r && [r.X, r.Y, r.w, r.h], dE: r && r.w === c.w ? /** @type {any} */ (globalThis).dE(r.im, crop) : null };
-  });
-  report.classic100 = cl; console.log(`# classic100: ${JSON.stringify(report.classic100)}`);
-  assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
-  assert.ok(cl.dE.mean <= GATE.floor.mean + GATE.flip.mean && cl.dE.most <= GATE.floor.max + GATE.flip.max, `100 % by the graph is the classic pipeline's within the measured bound above the floor (${JSON.stringify(cl.dE)} vs ${JSON.stringify({ floor: GATE.floor, flip: GATE.flip })})`);
+    await openAs(page, id, 'classic');
+    const cl = await page.evaluate(async () => {
+      const S = await import('/photos/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
+      const r = await S.render(null, { region: [c.x, c.y, c.w, c.h] });
+      return { at: r && [r.X, r.Y, r.w, r.h], dE: r && r.w === c.w ? /** @type {any} */ (globalThis).dE(r.im, crop) : null };
+    });
+    report.classic100 = cl; console.log(`# classic100: ${JSON.stringify(report.classic100)}`);
+    assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
+    assert.ok(cl.dE.mean <= GATE.floor.mean + GATE.flip.mean && cl.dE.most <= GATE.floor.max + GATE.flip.max, `100 % by the graph is the classic pipeline's within the measured bound above the floor (${JSON.stringify(cl.dE)} vs ${JSON.stringify({ floor: GATE.floor, flip: GATE.flip })})`);
   } else console.log('# classic100: not run on the window (TH_FULL=1 runs it)');
   // 5. the safety net: a graph that fails to open → classic, the picture up, the badge's line, the recorder's note
   const fell = [];
