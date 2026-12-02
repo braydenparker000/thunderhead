@@ -140,7 +140,7 @@ export function pool(backend, name, tile, budget) {
      * budget allows no more. @param {string} key @param {string} base @param {Rect} rect @param {Pins} pins @returns {Entry} */
     make(key, base, rect, pins) {
       const old = entries.get(key);
-      if (old) { if (old.pins) throw new Error(`cache ${name}: ${key} is being made twice`); forget(old); }
+      if (old) { if (old.pins) throw new Error(`cache ${name}: ${key} is being made twice [${old.state} g${old.gen}/${gen} p${old.pins}]`); forget(old); }
       const got = slot();
       if (!got) throw new NoRoom(`cache ${name}: all ${chunks.size * perChunk} slots are pinned`);
       const e = /** @type {Entry} */ ({ key, base, chunk: got.c, slot: got.s, state: 'making', pins: 0, warm: false, gen,
