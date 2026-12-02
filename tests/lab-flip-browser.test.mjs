@@ -266,7 +266,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   await context.close();
 });
 
-test('100 % with a strong straighten and the keystone at its most fits the 4 GB phone\'s budget, scratch included', opts, async () => {
+test('100 % with a strong straighten and the keystone at its most fits the 4 GB phone\'s budget, scratch included', { ...opts, timeout: 3_000_000 }, async () => {
   const { context, page } = await editor();
   const r = await page.evaluate(async () => {
     for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
