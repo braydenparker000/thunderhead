@@ -1,7 +1,7 @@
 // @ts-check
 // D2, the picture neighbourhood (docs/design/EDITOR-ARCHITECTURE.md §1.2): at L0, finish.js's own pass (a layer's
 // Sharpness as an unsharp mask on brightness, Defringe with its purple and green hues), reading the develop output with a
-// halo of 4 (the widest kernel it has, radius 4; defringe's 2 + 1), undithered. At coarser levels the classic fitted
+// halo of 4 (the widest kernel it has, radius 4; defringe's 3), undithered. At coarser levels the classic fitted
 // frame has no picture neighbourhood but its fitted sharpening (fit-sharp.js), which is not on the graph yet: the node
 // passes the develop output through there (said in WP3's report).
 import { registerNode } from '../node.js';
