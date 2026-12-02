@@ -95,8 +95,9 @@ test('process 3 (§9.2): one flag in the block, Radius spread over its travel; p
     const a = new Float32Array(P.developParams(e, ctx).buffer), b = new Float32Array(P.developParams({ ...e, process: { v: 3 } }, ctx).buffer);
     assert.equal(a[V], 0, `${name}: process 2 leaves it 0`); assert.equal(b[V], 1, `${name}: process 3 sets it`);
     const diff = [...b.keys()].filter((i) => a[i] !== b[i] && !Object.is(a[i], b[i]));
-    // (49: Contrast's slope, wider under process 3 from 2026-12-02: 0.6·c + 0.4·c³ stops, 0.5..2 at ±100)
-    assert.deepEqual(diff.filter((i) => i !== V && i !== 97 && i !== 49 && !(i >= P.SENSOR && i < P.SENSOR + 4)), [], `${name}: nothing else moves (but the sensor row: noise Detail, Contrast, Masking, Starfish strength; Contrast's slope)`);
+    // (49: Contrast's slope, wider under process 3 from 2026-12-02: 0.6·c + 0.4·c³ stops, 0.5..2 at ±100; 136..151: the
+    // grading's tints, up to 1.5× stronger at the end of their travel)
+    assert.deepEqual(diff.filter((i) => i !== V && i !== 97 && i !== 49 && !(i >= 136 && i < 152) && !(i >= P.SENSOR && i < P.SENSOR + 4)), [], `${name}: nothing else moves (but the sensor row: noise Detail, Contrast, Masking, Starfish strength; Contrast's slope)`);
   }
   const k = (v, c) => new Float32Array(P.developParams(set(emptyEdit(), { process: { v }, 'light.contrast': c }), ctx).buffer)[49];
   assert.ok(Math.abs(k(3, 100) - 2) < 1e-6 && Math.abs(k(3, -100) - 0.5) < 1e-6, 'process 3: Contrast ±100 is slope 2 and 0.5');
