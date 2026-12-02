@@ -24,8 +24,8 @@ const doc = once(async () => {
   if (!C || !St || !store) return { clipboard: null, groups, styles: null, store: null };
   const edited = async (/** @type {string[]} */ ids, /** @type {string[]} */ bad = []) => { const s = await today('store'); await s.updateMany(ids.filter((id) => !bad.includes(id)).map((id) => [id, { edited: true }])).catch(() => {}); };
   const name = async (/** @type {string} */ id) => (await today('store')).photos().find((/** @type {any} */ p) => p.id === id)?.name || id;
-  const many = async (/** @type {string[]} */ ids, /** @type {any} */ clip, /** @type {string[] | null} */ groups, /** @type {(k: number, n: number) => void} */ step) => {
-    const r = await C.sync(ids, clip, { groups: groups || undefined, step }); await edited(ids, r.bad); return { done: r.done + r.same, bad: r.bad.length };
+  const many = async (/** @type {string[]} */ ids, /** @type {any} */ clip, /** @type {string[] | null} */ groups, /** @type {(k: number, n: number) => void} */ step, verb = 'Pasted') => {
+    const r = await C.sync(ids, clip, { groups: groups || undefined, step, verb }); await edited(ids, r.bad); return { done: r.done + r.same, bad: r.bad.length };
   };
   const clipboard = {
     held: () => { const h = C.held(); return h ? { name: h.from.name, groups: h.groups } : null; },
@@ -34,7 +34,7 @@ const doc = once(async () => {
     /** @param {string[]} ids @param {{ groups: string[] | null }} o @param {(k: number, n: number) => void} step */
     pasteOn: async (ids, o, step) => { const clip = C.held(); return clip ? many(ids, clip, o.groups, step) : { done: 0, bad: ids.length }; },
     /** @param {string} from @param {string[]} ids @param {{ groups: string[] }} o @param {(k: number, n: number) => void} step */
-    sync: async (from, ids, o, step) => { const d = await store.loadDoc(from), v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0]; return many(ids.filter((x) => x !== from), C.clipOf(v.edit, { photo: from, name: await name(from) }, o.groups), o.groups, step); },
+    sync: async (from, ids, o, step) => { const d = await store.loadDoc(from), v = d.variants.find((/** @type {any} */ x) => x.id === d.current) || d.variants[0]; return many(ids.filter((x) => x !== from), C.clipOf(v.edit, { photo: from, name: await name(from) }, o.groups), o.groups, step, 'Synced'); },
   };
   const styles = {
     list: async () => { const [own, looks] = await Promise.all([St.listStyles(), today('looks')]); await looks.ready; return [...own, ...looks.list('mine').filter((/** @type {any} */ l) => l.st).map((/** @type {any} */ l) => St.fromMine(l))]; },

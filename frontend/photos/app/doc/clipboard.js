@@ -46,37 +46,38 @@ export function pasted(edit, clip, groups) {
   const chosen = known([...(groups ?? clip.groups)].filter((g) => clip.groups.includes(g)));
   return lay(edit, clip.edit, chosen, { whole: true });
 }
-/** "Pasted from DSCF0412 (Light, Color)": the clip's photo name without its ending, the groups laid. @param {Clip} clip @param {Iterable<string>} [groups] */
-export function labelOf(clip, groups) {
+/** "Pasted from DSCF0412 (Light, Color)" ("Synced from …" for the Library's Sync): the clip's photo name without its
+ * ending, the groups laid. @param {Clip} clip @param {Iterable<string>} [groups] @param {string} [verb] */
+export function labelOf(clip, groups, verb = 'Pasted') {
   const chosen = known([...(groups ?? clip.groups)].filter((g) => clip.groups.includes(g)));
-  return `Pasted from ${clip.from.name.replace(/\.(RAF|JPE?G)$/i, '')} (${chosen.map((g) => group(g)?.label || g).join(', ')})`;
+  return `${verb} from ${clip.from.name.replace(/\.(RAF|JPE?G)$/i, '')} (${chosen.map((g) => group(g)?.label || g).join(', ')})`;
 }
-/** Pastes on the open photo: one op. False when nothing is held or it changes nothing. @param {Iterable<string>} [groups] @param {Clip | null} [clip] */
-export function paste(groups, clip = held()) {
+/** Pastes on the open photo: one op. False when nothing is held or it changes nothing. @param {Iterable<string>} [groups] @param {Clip | null} [clip] @param {string} [verb] */
+export function paste(groups, clip = held(), verb = 'Pasted') {
   const c = doc.current();
-  return !!c && !!clip && doc.replace(pasted(c.edit, clip, groups), labelOf(clip, groups), 'paste');
+  return !!c && !!clip && doc.replace(pasted(c.edit, clip, groups), labelOf(clip, groups, verb), 'paste');
 }
 /** One photo's document with the clip pasted on its current variant, its history with the op; null when it changes
  * nothing. Pure (sync's step, tested alone). @param {import('./types.js').PhotoDoc} d @param {History | null} h
- * @param {Clip} clip @param {Iterable<string> | undefined} groups @param {number} now */
-export function pasteInto(d, h, clip, groups, now) {
+ * @param {Clip} clip @param {Iterable<string> | undefined} groups @param {number} now @param {string} [verb] */
+export function pasteInto(d, h, clip, groups, now, verb = 'Pasted') {
   const v = d.variants.find((x) => x.id === d.current) || d.variants[0], after = freeze(pasted(v.edit, clip, groups));
   if (!changed(v.edit, after).length) return null;
-  const r = record(h || newHistory(v.edit), { k: 'replace', edit: after, was: v.edit, t: now, label: labelOf(clip, groups) }, after);
+  const r = record(h || newHistory(v.edit), { k: 'replace', edit: after, was: v.edit, t: now, label: labelOf(clip, groups, verb) }, after);
   return { doc: { ...d, modified: now, variants: d.variants.map((x) => (x === v ? { ...x, edit: after, modified: now } : x)) }, history: r.history };
 }
 /** Pastes on many photos without opening them (the Library's selection): `step(k, n)` after each. The open photo, if
  * among them, is pasted through open.js so its screen follows. Returns how many took it, how many it would not change,
  * and the ids that failed (their reason in `why`). @param {string[]} ids @param {Clip} clip
- * @param {{ groups?: Iterable<string>, step?: (k: number, n: number) => void, now?: () => number }} [o] */
+ * @param {{ groups?: Iterable<string>, step?: (k: number, n: number) => void, now?: () => number, verb?: string }} [o] */
 export async function sync(ids, clip, o = {}) {
   const { updateDoc } = await import('./store.js'), now = o.now || Date.now, open = doc.current()?.photo;
   let done = 0, same = 0;
   const bad = /** @type {string[]} */ ([]), why = /** @type {Record<string, string>} */ ({});
   for (const [k, id] of ids.entries()) {
     try {
-      if (id === open) { if (paste(o.groups, clip)) done++; else same++; }
-      else if (await updateDoc(id, (d, h) => pasteInto(d, h, clip, o.groups, now()))) done++; else same++;
+      if (id === open) { if (paste(o.groups, clip, o.verb)) done++; else same++; }
+      else if (await updateDoc(id, (d, h) => pasteInto(d, h, clip, o.groups, now(), o.verb))) done++; else same++;
     } catch (err) { bad.push(id); why[id] = String(/** @type {any} */ (err)?.message || err); }
     o.step?.(k + 1, ids.length);
   }
