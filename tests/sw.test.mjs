@@ -58,6 +58,13 @@ test('stage writes the build into sw.js and a precache list whose sizes match th
     && !['sw.js', 'sw-kill.js', 'precache.json'].includes(path) && !path.endsWith('.txt');
   const paths = readdirSync(out, { recursive: true }).filter(path => statSync(join(out, path)).isFile());
   assert.deepEqual(files.map(f => f.path).sort(), paths.filter(path => before(path) && !path.startsWith('lab/') && !path.startsWith('photos/') && !path.startsWith('look/')).sort(), 'all other precache members stay');
+  // (2026-12-02) The AI mask models are never in a release (the model store, /seg-models/<sha256>.<ext>: deploy-models.sh),
+  // even where this checkout has them; the release lists what it needs, each name its own SHA-256.
+  assert.ok(!paths.some((p) => p.startsWith('seg-models') || p.startsWith(join('lab', 'engine', 'seg', 'models'))), 'no model file in the release');
+  const store = JSON.parse(readFileSync(join(REPO, '.deploy/seg-models.json'), 'utf8'));
+  assert.ok(store.length >= 10);
+  for (const e of store) assert.match(e.name, new RegExp(`^${e.sha256}\\.[a-z_]+$`), e.file);
+  assert.equal(new Set(store.map((e) => e.name)).size, store.length, 'each file once');
 });
 
 test('an update applies only when nothing plays, nothing is typed and nothing is open', () => {
