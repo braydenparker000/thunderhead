@@ -57,9 +57,10 @@ let view = /** @type {View | null} */ (null), from = /** @type {Big | null} */ (
 let hostEl = /** @type {HTMLElement | null} */ (null), kScale = 0, lastZoom = 0;   // the viewer's element (new frame); screen pixels a layout pixel, measured at layout; where a fit-toggle double tap goes back to
 /** What the host asks (ui/viewer): `doubleTap` '100' (fit ⇄ 100 %), '200' (fit ⇄ 200 %) or 'fit-toggle' (fit ⇄ where it last was);
  * `max` the most, in times 100 %; `detailFrom` the share of 100 % from which the sensor's pixels are made (compare: 0.999, so
- * both sides rest on the same stage); `top` the best stage made ('full': no Starfish; `why` says so on the badge).
- * @type {{ doubleTap: string, max: number, detailFrom: number, top: 'full' | 'starfish', why: string }} */
-const opts = { doubleTap: '', max: 3, detailFrom: 0.37, top: 'starfish', why: '' };
+ * both sides rest on the same stage); `top` the best stage made ('full': no Starfish; `why` says so on the badge); `external`:
+ * the detail is drawn by someone else (the render graph's viewport, ui/viewer/graph-draw.js): this layer moves the photo only.
+ * @type {{ doubleTap: string, max: number, detailFrom: number, top: 'full' | 'starfish', why: string, external: boolean }} */
+const opts = { doubleTap: '', max: 3, detailFrom: 0.37, top: 'starfish', why: '', external: false };
 /** Sets what the host asks (above); the zoom is held within the new limits. @param {Partial<typeof opts>} o */
 export function options(o) { Object.assign(opts, o); THIRD = opts.detailFrom; if (win) { z = Math.min(z, most()); hold(); apply(); rest(); } }
 
@@ -312,6 +313,7 @@ export function releaseViews() { job++; hide(); view?.dispose(); view = null; ca
 const FINE = 0.999; let THIRD = 0.37;   // from 100 % the network makes what shows (the owner, 2026-11-12, having compared them: the network is best); under a third of the sensor's size the copy has the screen's pixels already, and a little over it is stretched under a tenth, which does not show (no tiles made for that)
 async function detail(/** @type {number} */ mine) {
   if (z > 1.02) performance.mark('th:map'); mapImg.src = z > 1.02 ? tile(`map:${photo.stamp()}`, null, 192, {}, true) || photo.jpeg() : '';
+  if (opts.external) { if (madeFor >= 0) hide(); return; }   // (the graph draws the detail: ui/viewer/graph-draw.js)
   const p = z / full(), k = scale(), q = f.fw / (f.w * z), stamp = photo.stamp();   // sensor pixels to a design pixel, as shown
   if (!win?.isConnected || p < THIRD || !photo.whole()) { hide(); return; }   // to a third of the sensor's size the copy has the screen's pixels already
   const done = doing('Loading full detail');

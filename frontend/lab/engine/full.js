@@ -18,7 +18,7 @@ import { share, wait, waitIn, went } from './gentle.js';
 import { room } from './gpu-memory.js';
 import { doing, mark, turn } from './work.js';
 import { dialled, fitNoise, sensorNoise } from './noise-fit.js';
-import { finishPipe } from './finish.js';
+import { finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { compile as compileSharp, sharpener } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
@@ -150,7 +150,7 @@ export async function full(e, img, mosaic) {
     const layKey = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => (deep ? '-' : `${r.X},${r.Y},${r.cw},${r.ch},${r.rx},${r.ry},${r.rw},${r.rh}|${keptOf(f)}|${tkey(f)}`);
     const still = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => { if (deep || given || laid !== layKey(r, f)) return false; stats.laid++; return true; };
     const flat = device.createBuffer({ size: maxW * maxH * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
-    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // the frame pass writes `mid`; the last pass sharpens that into `out`
     const mid = device.createTexture({ size: [maxW, maxH], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     const out = device.createTexture({ size: [maxW, maxH], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -242,8 +242,7 @@ export async function full(e, img, mosaic) {
         // and a third of its pixel a pixel (f[51], f[74], f[75]; lost into a comment in 3e911de6: tests/lab-zoom-*.test.mjs)
         n[52] = at.cw; n[53] = at.ch; n[55] |= 1024 | 524288 | (deep ? 64 : 0); f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;
         device.queue.writeBuffer(uni, 0, c);
-        const fu = new ArrayBuffer(32); new Uint32Array(fu).set([at.cw, at.ch, deep ? 0 : 1, 0]); new Float32Array(fu).set([0, f[97], f[98], f[683]], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
-        device.queue.writeBuffer(funi, 0, fu);
+        device.queue.writeBuffer(funi, 0, finishBlock(f, at.cw, at.ch, !deep));   // (finish.js: sharpening of masks, defringe and its hues, dither)
         const pass = enc.beginComputePass();
         if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); }
         pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8));

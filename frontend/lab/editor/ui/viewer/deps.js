@@ -1,20 +1,17 @@
 // @ts-check
 // The viewer's one door to the other packages (WP10; docs/design/EDITOR-ARCHITECTURE.md §7.2). Everything the viewer,
 // compare, survey, the scopes and verify need from outside ui/viewer comes through here, each with a fallback that
-// works today, so the package runs on the classic engine (the default pipeline, §9.1) and nothing in it depends on
-// which pipeline draws:
+// works today. Above all the DRAWING, one adapter with two implementations behind `render.pipeline` (§9.1): the render
+// graph's (graph-draw.js: `openPhoto(source)` → `viewport(canvas)` → `show(edit, view, tierCap)`, and `render(req)` for
+// another edit), the default, and the classic one (classic-draw.js: app/session.js, app/zoom.js's detail, engine/full.js
+// `region`), the escape hatch and the only one with real stages today. The badge, compare, survey, the scopes, the aids
+// and verify ask `drawer()` and never know which draws.
 //
-//   the photo      app/session.js (WP5's): the fitted canvas, the full-size pixels (`whole()`), `alone`/`settle`;
-//   the zoom       app/zoom.js and its stage (zoom-note.js), ours, hosted in the viewer's element;
-//   an alternate   `withEdit(st, job)`: the open photo drawn with another edit (compare's other side, before/after,
-//   edit           the loupe) through the very paths the screen uses, then put back before anything else draws. The
-//                  session has no call for this yet (its `unseen` is not exported and its `picture` gives a JPEG), so
-//                  the edit is laid on its `cur` and the frame's settings written by `settle`, all inside `alone`. A
-//                  different camera profile or .cube look cannot be laid this way (`applyProfile` is the session's
-//                  own): such a side is drawn with the photo's look and says so (`lookDiffers`). The hook asked of
-//                  WP5/WP1: `session.render(st, { region | fit })`, or the graph's request with its own edit (§1.3);
-//   the document   app/doc/open.js (variants, snapshots, history steps) and doc/legacy.js `toState` (an Edit as the
-//                  State the session draws), doc/clipboard.js for "copy settings";
+//   the photo      app/session.js (WP5's): the photo open, its fitted canvas, `alone`/`settle`;
+//   the zoom       app/zoom.js and its stage (zoom-note.js), ours, hosted in the viewer's element: it moves the photo
+//                  for both drawers, and makes the detail itself only for the classic one;
+//   the document   app/doc/open.js (variants, snapshots, history steps) and doc/legacy.js (`toState`: an Edit as the
+//                  State the classic session draws; `fromState` the other way, for the graph), clipboard for "copy";
 //   the Library    app/store.js (records, ratings, flags, labels, the kept pictures);
 //   the shell      the router (overlays, modes, Back), settings, the bus.
 // Modules of other packages are imported by a path held in a variable, so this package's type check stays its own.
@@ -96,85 +93,53 @@ export const viewMem = (w, h) => (fine?.viewMem ? fine.viewMem(w, h) : w * h * 5
 /** Whether a State's look (camera profile, .cube) differs from the photo's own now: `withEdit` cannot lay it. @param {any} st */
 export const lookDiffers = (st) => { const c = S?.current(); return !!c && ((st.profile || '') !== (c.profile || '') || (st.cube || '') !== (c.cube || '')); };
 
-/** Runs `job` with the open photo drawn as the edit `st` (see the top), the engine to itself; then the photo's own edit
- * is put back and its frame's settings written again before anything else draws. Resolves with what `job` gave, or
- * null when the photo closed. @template T @param {any} st @param {() => Promise<T>} job @returns {Promise<T | null>} */
-export async function withEdit(st, job) {
-  let out = /** @type {T | null} */ (null);
-  await S.alone(async () => {
-    const c = S.current();
-    if (!c || !S.eng) return;
-    const keep = { values: c.values, wb: c.wb, geo: c.geo, curve: c.curve, masks: c.masks, spots: c.spots };
-    Object.assign(c, { values: { ...S.ZERO, ...st.values }, wb: st.wb, geo: st.geo || null, curve: st.curve || null, masks: st.masks || [], spots: st.spots || [] });
-    S.white();
-    try { out = await job(); } finally { Object.assign(c, keep); S.white(); await S.settle(); }
-  });
-  return out;
+// ---- the drawing: one adapter, two implementations (§9.1: the render graph by default, classic the escape hatch) -------
+/** @typedef {{ stage: string, progress: number, why: string }} Stage   stage: 'draft' | 'preview' | 'full' | 'starfish'
+ * @typedef {{ im: ImageData, X: number, Y: number, w: number, h: number }} Region
+ * @typedef {{ kind: 'classic' | 'graph', why: string, stage: () => Stage, onStage: (fn: () => void) => () => void,
+ *   attach: (o: { root: HTMLElement, view: () => any }) => () => void, moved: (resting: boolean) => void, cap: (tier: 'full' | 'best') => void,
+ *   altFit: (st: any) => Promise<ImageData | null>, altRegion: (st: any, X: number, Y: number, w: number, h: number, stop?: () => boolean) => Promise<Region | null>,
+ *   exportRegion: (X: number, Y: number, w: number, h: number) => Promise<ImageData | null>, shown: () => Promise<(Region & { stage: string }) | null>,
+ *   pixels: () => Promise<ImageData | null>, release: () => void }} Drawer */
+let graphMod = /** @type {any} */ (null), classicMod = /** @type {any} */ (null), injected = /** @type {any} */ (null), graphWhy = '';
+const drawers = /** @type {Promise<void>} */ (ready.then(async () => { [classicMod, graphMod] = await Promise.all([load('./classic-draw.js'), opt('./graph-draw.js')]); }));
+/** Resolves once both drawers are loaded. */ export const drawReady = drawers;
+/** The pipeline asked for (Settings › Rendering › Advanced, `render.pipeline`; the graph by default, §9.1). */
+export const pipeline = () => (injected ? 'graph' : String(setting('render.pipeline', 'graph')) === 'classic' ? 'classic' : 'graph');
+/** The drawer in use: the graph's where it is asked for and has a photo to draw (WP5's session hands one over as
+ * `photo()`, or a test stands one up: `useGraph`); else classic, and `graphWhy` says why. @returns {Drawer} */
+export function drawer() {
+  if (pipeline() === 'graph' && graphMod) {
+    const g = graphMod.graphDrawer(injected);
+    if (g) { graphWhy = ''; return g; }
+    graphWhy = graphMod.why() || 'The render graph has no photo to draw yet';
+  }
+  return classicMod.classic;
 }
-/** The photo as the edit `st` at the editing copy's size, exactly as the fitted photo is drawn (the screen's colours).
- * @param {any} st @returns {Promise<ImageData | null>} */
-export async function altFit(st) {
-  const im = await withEdit(st, async () => { await S.settle({ fit: true, screen: false, wide: S.wideScreen }); return /** @type {ImageData} */ (await S.eng.snapshot()); });
-  // the engine's last fitted frame is now the other edit's, and the histogram reads that one: drawn again as the photo's own
-  await S.alone(async () => { if (S.eng && S.current()) await S.settle({ fit: true, screen: false, wide: S.wideScreen }); });
-  return im;
+/** Why the graph is not drawing though it is asked for ('' when it is, or classic is asked for). */
+export const whyNotGraph = () => (pipeline() === 'graph' && drawer().kind === 'classic' ? graphWhy : '');
+/** A test, or WP5's session before it hands one over itself: the graph photo to draw (a PhotoGraph) and the edit it shows
+ * (a document Edit, or a function giving it). null goes back to the session's. @param {{ photo: any, edit: any } | null} g */
+export function useGraph(g) { injected = g; drawerEvents.dispatchEvent(new Event('change')); }
+export const drawerEvents = new EventTarget();
+/** @param {any} st */ export const altFit = (st) => drawer().altFit(st);
+/** @param {any} st @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop] */
+export const altRegion = (st, X, Y, w, h, stop) => drawer().altRegion(st, X, Y, w, h, stop);
+/** @param {number} X @param {number} Y @param {number} w @param {number} h */ export const exportRegion = (X, Y, w, h) => drawer().exportRegion(X, Y, w, h);
+/** What the main view shows at full size now, readable. */ export const shownRegion = () => drawer().shown();
+/** The stage of the main view, whoever draws it. */ export const stage = () => drawer().stage();
+/** The fitted picture's pixels as drawn. */ export const pixels = () => drawer().pixels();
+/** Lets the extra views go. */ export const releaseExtra = () => { classicMod?.classic.release(); graphMod?.release?.(); };
+/** A document Edit for a State (the graph draws Edits): the one it came from, else made over the open document's. @param {any} st */
+export function editOf(st) {
+  if (!st) return O?.current?.()?.edit || null;
+  if (st.__edit) return st.__edit;
+  try { if (legacy?.fromState && O?.current?.()) return legacy.fromState(st, O.current().edit); } catch { /* not convertible */ }
+  return st;
 }
+/** A State that remembers the document Edit it was made from (not part of its JSON). @param {any} st @param {any} edit */
+const withEditOf = (st, edit) => (st ? Object.defineProperty(st, '__edit', { value: edit, enumerable: false }) : st);
 
-/** One extra full-size view for the screen (compare's other side, the loupe): one at most, made when asked, let go on
- * leave. @type {{ v: any, w: number, h: number, of: any } | null} */
-let extra = null;
-/** The extra view, at least w × h. Null where the photo has no full-size pixels or the memory is not there.
- * @param {number} w @param {number} h */
-export async function extraView(w, h) {
-  const big = S.whole();
-  if (!big) return null;
-  if (extra && extra.of === big && extra.w >= w && extra.h >= h) return extra.v;
-  releaseExtra();
-  if (!room(viewMem(w, h))) { Z.dropFine?.(); if (!room(viewMem(w, h))) return null; }
-  const v = await big.view(w, h, null, false);
-  if (S.whole() !== big) { v.dispose(); return null; }
-  extra = { v, w, h, of: big };
-  return v;
-}
-/** Lets the extra view go (compare left, the loupe closed). */
-export function releaseExtra() { if (extra) { try { if (extra.of === S?.whole()) extra.v.dispose(); } catch { /* gone with its photo */ } extra = null; } }
-
-/** The sensor rectangle (X, Y, w × h) of the photo as the edit `st` (null: as it is), through the screen's full-size
- * path (engine/full.js `region`, as the 100 % view makes it): pixels and where they lie. @param {any} st
- * @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop]
- * @returns {Promise<{ im: ImageData, X: number, Y: number, w: number, h: number } | null>} */
-export async function altRegion(st, X, Y, w, h, stop = () => false) {
-  const v = await extraView(Math.ceil(w), Math.ceil(h));
-  if (!v) return null;
-  const job = async () => {
-    await S.settle();
-    const r = await v.region(X, Y, w, h, null, { stop, note: () => {} });
-    if (!r) return null;
-    const im = await v.read(); v.rest();
-    return { im, X: r.X, Y: r.Y, w: r.cw, h: r.ch };
-  };
-  return st ? withEdit(st, job) : (async () => { let o = null; await S.alone(async () => { if (S.current()) o = await job(); }); return o; })();
-}
-/** The sensor rectangle as an export makes it (a deep view, 32-bit, the exact colour maths; engine/export.js's path),
- * as 8-bit sRGB numbers, as the self-test reads it (frontend/lab/selftest/run.js). @param {number} X @param {number} Y @param {number} w @param {number} h */
-export async function exportRegion(X, Y, w, h) {
-  const big = S.whole(), m = 12;
-  if (!big) return null;
-  let out = /** @type {ImageData | null} */ (null);
-  await S.alone(async () => {
-    await S.settle();
-    const v = await big.view(w + 2 * m, h + 2 * m, null, false, true, false);
-    try {
-      const r = await v.region(X - m, Y - m, w + 2 * m, h + 2 * m, {});
-      if (!r) return;
-      const half = await v.halves(), d = new Uint8ClampedArray(w * h * 4);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((Y - r.Y + y) * r.cw + X - r.X + x) * 4, k = (y * w + x) * 4; for (let j = 0; j < 3; j++) d[k + j] = Math.round(half[i + j] / 257); d[k + 3] = 255; }
-      out = new ImageData(d, w, h);
-    } finally { v.dispose(); }
-  });
-  await S.settle().catch(() => {});
-  return out;
-}
 /** The fitted photo's pixels as on screen (the session's own canvas). @returns {ImageData | null} */
 export function fittedPixels() {
   const c = /** @type {HTMLCanvasElement} */ (S.canvas);
@@ -217,9 +182,9 @@ export function stateOf(s) {
   if (s.kind === 'photo') return { photo: s.photo || s.id };
   if (docOn()) {
     const d = O.doc();
-    if (s.kind === 'variant') { const v = d?.variants.find((/** @type {any} */ x) => x.id === s.id); return v ? legacy.toState(v.edit) : null; }
-    if (s.kind === 'snapshot') { const v = d?.variants.find((/** @type {any} */ x) => x.id === d.current), x = v?.snapshots.find((/** @type {any} */ y) => y.id === s.id); return x ? legacy.toState(x.edit) : null; }
-    if (s.kind === 'step') { const e = O.editAtStep(Number(s.id)); return e ? legacy.toState(e) : null; }
+    if (s.kind === 'variant') { const v = d?.variants.find((/** @type {any} */ x) => x.id === s.id); return v ? withEditOf(legacy.toState(v.edit), v.edit) : null; }
+    if (s.kind === 'snapshot') { const v = d?.variants.find((/** @type {any} */ x) => x.id === d.current), x = v?.snapshots.find((/** @type {any} */ y) => y.id === s.id); return x ? withEditOf(legacy.toState(x.edit), x.edit) : null; }
+    if (s.kind === 'step') { const e = O.editAtStep(Number(s.id)); return e ? withEditOf(legacy.toState(e), e) : null; }
   }
   if (s.kind === 'step') return null;   // (the session's own steps are not exported one by one: the document's are, above)
   return null;
