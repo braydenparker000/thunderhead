@@ -264,7 +264,7 @@ function launch(now) {
 export function toggle() { zoomAt(z > 1.02 ? 1 : full(), f.W / 2, f.H / 2, true); settle(300); }
 
 /* Detail: the sensor's pixels, drawn once the photo rests. */
-function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1, ''); }
+function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); if (photo.current()?.plain) setStage('full', 1, ''); else setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1, ''); }   // a plain picture has no sensor data to make full detail from: its stage is simply Full
 const rest = () => settle(120);
 /** The photo has come to rest (or will, in `ms`): tell the boards, and draw what the zoom now needs. @param {number} ms */
 function settle(ms) {
@@ -366,7 +366,7 @@ async function detail(/** @type {number} */ mine) {
 // off again (once the edit's frame has begun: an edit is told before it is drawn); news the zoom gives the boards itself is no edit (the stamp is the same).
 const REST = 150; let edited = -1, held = false, heldAt = 0;
 const dialing = () => held && performance.now() - heldAt < 3000;   // (a dial held still 3 s, or one taken away while it ran on, holds nothing up)
-photo.events.addEventListener('change', () => queueMicrotask(() => { const s = photo.stamp(); if (s === edited) return; edited = s; heldAt = performance.now(); if (madeFor !== s && (madeFor >= 0 || z / full() >= THIRD)) { hide(); settle(REST); } }));
+photo.events.addEventListener('change', () => queueMicrotask(() => { if (!frame()) return; const s = photo.stamp(); if (s === edited) return; edited = s; heldAt = performance.now(); if (madeFor !== s && (madeFor >= 0 || z / full() >= THIRD)) { hide(); settle(REST); } }));
 /** The dial is held or runs on, or the panel slides (true), or it has come to rest (false): boards/DialPlate.js, boards/Barrel.js. @param {boolean} on */
 export function dial(on) { held = on; heldAt = performance.now(); if (!on && timer) settle(REST); }
 
