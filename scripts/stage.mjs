@@ -201,7 +201,7 @@ const budgets = [
   // (2026-11-24) +4,145 measured (121,179 → 125,324): a reply's code block (th/chat/code.js: its box, Copy
   // and the fallbacks) and the fence parser's CommonMark cases.
   // (2026-11-25) +2,485 measured (125,324 → 127,809): a pick in a reply, its Play button (th/chat/pick.js).
-  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 127_809], // (2026-11-22) the mind's voice-page card: its button into Settings
+  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 128_038], // (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
   // A reply's actions and Find in today, loaded on the first tap or pull.
   ['reply tools JS bytes', sum(/^th\/reply\/.*\.js$/), 12_000],
   // The phone's own commands (th/commands, loaded once the chat starts) and dictation (th/dictate:
