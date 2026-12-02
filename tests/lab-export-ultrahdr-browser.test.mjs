@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { launchOptions, editorWithRaf, rafSkip, SESSION } from './helpers/editor.mjs';
+import { launchOptions, openEditor, addSampleRaf, openPhoto, rafSkip, SESSION } from './helpers/editor.mjs';
 
 const opts = { skip: (Boolean(process.env.SITE_URL) && 'local only (a software GPU)') || rafSkip() || false, timeout: 900_000 };
 let server, browser, base;
@@ -19,10 +19,12 @@ before(async () => { if (opts.skip) return; server = await serve(0); base = `htt
 after(async () => { await browser?.close(); server?.close(); });
 
 test('an export JPEG made Ultra HDR: the highlights lifted, the file two images', opts, async () => {
-  const { page, errors } = await editorWithRaf(browser, base);
+  const { page, errors } = await openEditor(browser, base);
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.pipeline', 'graph'); });
+  await openPhoto(page, await addSampleRaf(page));
   const r = await page.evaluate(async (S) => {
     const s = await import(S), E = await import('/photos/app/session/edit.js'), H = await import('/photos/app/hdr.js');
-    for (let i = 0; i < 1200 && !(s.photo?.() && E.edit()); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 3000 && !(s.ready && s.pipeline() === 'graph' && s.photo?.() && E.edit()); i++) await new Promise((r) => setTimeout(r, 100));
     const o = await import('/photos/app/doc/open.js'); o.set('light.exposure', 1.5, { label: 'Exposure' });
     for (let i = 0; i < 50 && E.edit()?.light?.exposure !== 1.5; i++) await new Promise((r) => setTimeout(r, 100));
     const photo = s.photo(), edit = E.edit();
