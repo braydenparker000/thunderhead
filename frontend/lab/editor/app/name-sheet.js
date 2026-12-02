@@ -7,12 +7,12 @@
 /** Asks for a name: resolves with it (trimmed, at most `max` characters), or '' when cancelled.
  * @param {string} title @param {string} start the name offered @param {number} [max] */
 export function askName(title, start, max = 40) {
-  // over the boards, not among them: a board drawn again (on any change of the photo's) lays out its own children only
-  const host = /** @type {HTMLElement} */ (document.getElementById('frame') || document.body);
+  // in the shell's layer over every screen, not in a screen: a screen drawn again (on any change of the photo's) lays out its own children only
+  const host = /** @type {HTMLElement} */ (document.getElementById('ed-layers') || document.body);
   return new Promise((done) => {
     const veil = document.createElement('div'), sheet = document.createElement('form'), head = document.createElement('div'), field = document.createElement('input');
     const keys = document.createElement('div'), no = document.createElement('button'), yes = document.createElement('button');
-    veil.style.cssText = 'position: absolute; inset: 0; z-index: 30; background: rgba(0,0,0,0.35); display: flex; align-items: flex-start; justify-content: center';
+    veil.style.cssText = 'position: absolute; inset: 0; pointer-events: auto; z-index: 30; background: rgba(0,0,0,0.35); display: flex; align-items: flex-start; justify-content: center';
     sheet.className = 'glass'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', title);
     sheet.style.cssText = 'margin-top: 120px; width: 352px; padding: 16px; box-sizing: border-box; border-radius: 20px; animation: enter 220ms cubic-bezier(0.2,0.85,0.2,1) both; font: 13px var(--ed-font); color: #eceff4';
     head.textContent = title; head.style.cssText = 'font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #a6b0bc; margin-bottom: 10px';

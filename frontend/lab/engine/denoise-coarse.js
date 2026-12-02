@@ -12,6 +12,10 @@
  * gained 0.06 to 0.07 dB of colour over the guided fit alone, twice as much 0.0 to 0.03, four times as much lost colour
  * detail (-0.1 dB at 12800). */
 export const STEPS = [0.63 * 0.8, 0.14 * 1.5, 0.061 * 2.5];
+/** Process 3 (§9.2): how much of the coarse steps a shot gets, by its ISO (as lifted by DR, noise-fit.js): none to ISO 800,
+ * where a 40 MP sensor's colour noise has no blotches to speak of (so a base-ISO file is untouched to the bit: the steps do
+ * not run), all of them from ISO 3200. It scales the steps' threshold, which the Color noise dial sets. @param {number} iso */
+export const coarseAt = (iso) => Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 800) / 2));
 /** How far half-size brightness (noise's scale: its own noise there about 0.3) may differ and the pixel still be mixed in. */
 const GUIDE = 1.2;
 
@@ -27,7 +31,7 @@ fn coarse${k}(@builtin(global_invocation_id) id: vec3u) {
     s += w * unpack2x16float(${from}[(u32(q.y) * n.x + u32(q.x)) * 2u]); ws += w;
   } }
   s /= ws;
-  let t = max(d.k.y, 1e-6) * ${STEPS[k].toFixed(4)} * 1.414; let detail = own - s; let f = detail / t;
+  let t = max(d.k.y * d.a.w, 1e-6) * ${STEPS[k].toFixed(4)} * 1.414; let detail = own - s; let f = detail / t;
   let kept = unpack2x16float(${from}[(id.y * n.x + id.x) * 2u + 1u]) + detail * (vec2f(1.0) - exp(-f * f));   // within the noise: out; well over it: kept
   ${to}[(id.y * n.x + id.x) * 2u] = pack2x16float(s); ${to}[(id.y * n.x + id.x) * 2u + 1u] = pack2x16float(kept);
 }`;

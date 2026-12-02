@@ -23,12 +23,13 @@
 //             brightness is alike (the guide, so a colour edge that is also a brightness edge stays where it is). Only
 //             the change is laid back on the full-size colour (read between the half-size pixels), so finer colour is
 //             as the guided fit left it. Its threshold follows the Color noise dial; its buffers are the passes' own spare ones.
-//             Not yet used by default (`run`'s `coarse`): measured on the made-up photo it is a wash; it waits on a real high-ISO RAF.
+//             On by default from process 3 above ISO 800, its share growing to ISO 3200 (denoise-coarse.js `coarseAt`); before,
+//             only when asked (`run`'s `coarse`): measured on the made-up photo it is a wash (white noise has no blotches).
 import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
 
 const WGSL = /* wgsl */ `
 struct D { at: vec4u,    // the rectangle's width and height, its cells across and down
-           a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue
+           a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue (a.w: the coarse steps' share)
            k: vec4f };   // how many times the noise a brightness difference may be and still be blurred; the same for colour;
                          // where the rectangle starts in its first cell (its sensor x and y, modulo 8): cells lie on the sensor's own grid
 @group(0) @binding(0) var<storage, read> inp: array<u32>;
@@ -162,7 +163,8 @@ export async function denoiser(device, raw) {
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh the rectangle's size
      * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off)
-     * @param {boolean} [coarse] colour's coarse steps too (denoise-coarse.js). Off unless asked: on the made-up photo they moved
+     * @param {boolean | number} [coarse] colour's coarse steps too (denoise-coarse.js), a number their share (process 3:
+     *   `coarseAt` the ISO; true is all of them). Off unless asked: on the made-up photo they moved
      *   colour by -0.01 to +0.07 dB (its noise is white, a site at a time; a real high-ISO RAF's blotches are what they are for,
      *   and none was to hand to tune them on)
      * @param {{ x: number, y: number } | null} [origin] where the rectangle starts on the sensor: the guided fit's cells of 8 (and the
@@ -171,14 +173,15 @@ export async function denoiser(device, raw) {
      *   began at the rectangle's corner. */
     run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null) {
       const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(64);
-      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, 0, ...noise.b, 0, luma, colour, sx, sy], 4);
+      const share = coarse === true ? 1 : Number(coarse) || 0;
+      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, luma, colour, sx, sy], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
       if (colour > 0) for (const g of small) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(cw / 8), Math.ceil(ch / 8)); }
       const at = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ g, /** @type {number} */ w, /** @type {number} */ h) => { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); };
       at(big[0], rw, rh);
-      if (colour > 0 && coarse) { for (const g of halfs) at(g, Math.ceil((rw + (sx & 1)) / 2), Math.ceil((rh + (sy & 1)) / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
+      if (colour > 0 && share > 0) { for (const g of halfs) at(g, Math.ceil((rw + (sx & 1)) / 2), Math.ceil((rh + (sy & 1)) / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
       pass.end();
     },
     /** Buffers free once `run` has been added to a frame: sharpening (deconv.js), which comes next, works in them. */

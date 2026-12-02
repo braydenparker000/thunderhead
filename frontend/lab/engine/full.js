@@ -20,6 +20,8 @@ import { doing, mark, turn } from './work.js';
 import { dialled, fitNoise, sensorNoise } from './noise-fit.js';
 import { finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
+import { coarseAt } from './denoise-coarse.js';
+import { V3 } from './graph/params.js';
 import { compile as compileSharp, sharpener } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
 import { framePlane, needsLight, planePipe } from './light-plane.js';
@@ -126,7 +128,8 @@ export async function full(e, img, mosaic) {
     let fit = room(), cleaned = '';
     // What the Noise dial asks of the network (noise-fit.js `dialled`): how much noise it is told of, and how much grain is put back.
     const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep, d.quiet]); };
-    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]}`;   // the settings a rectangle's colours are made with
+    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${f[V3]}`;   // the settings a rectangle's colours are made with
+    const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // process 3: the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
     const dn = net ? null : await denoiser(device, dm.out);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
     const crisp = await sharpener(device, dm.out, spare);
@@ -196,7 +199,7 @@ export async function full(e, img, mosaic) {
         if (aside && !given) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } else held = '';
         stats.demosaic++;
       }],
-      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, e.gpu.noise, f[100], f[101], false, { x: r.rx, y: r.ry }); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
+      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, e.gpu.noise, f[100], f[101], f[V3] ? coarse : 0, { x: r.rx, y: r.ry }); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
       ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOpt(r))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
       ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.X, y: r.Y, scale: 1, w: r.cw, h: r.ch }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
     ];

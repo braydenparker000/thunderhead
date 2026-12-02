@@ -1,0 +1,25 @@
+/* The page's base (EDITOR-ARCHITECTURE.md §4.13): what every screen stands on, and the few classes the app's own modules
+   draw with (app/told.js and app/name-sheet.js: glass and a key; app/zoom.js: the photo's layers; app/zoom-note.js: busy).
+   Kept from the old layout's legacy.css when it went (2026-12-02); new rules go in a package's own file. */
+html,body{margin:0;height:100%;background:var(--ed-bg);overflow:hidden}
+/* an app, not a page: nothing scrolls past its end or pulls to refresh, a tap leaves no grey flash, a long press selects no text and lifts no picture */
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html{touch-action:pan-x pan-y}
+img{-webkit-user-drag:none}
+a{color:#6aa2ff}a:hover{color:#9cc0ff}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;transition:transform 90ms ease,filter 90ms ease,opacity 90ms ease}
+.key{background:linear-gradient(180deg,#2c2e2f,#1b1c1d);box-shadow:inset 0 1px 0 rgba(255,255,255,0.12),inset 0 -1px 0 rgba(0,0,0,0.5),0 0 0 1px #0b0c0c,0 2px 4px rgba(0,0,0,0.7)}
+.key:active{transform:translateY(1px);filter:brightness(0.82)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.06));-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);border:1px solid rgba(255,255,255,0.22);box-shadow:inset 0 1px 0 rgba(255,255,255,0.38),inset 0 -1px 1px rgba(255,255,255,0.06),0 14px 34px rgba(0,0,0,0.55)}
+.glass:active{filter:brightness(1.25)}
+@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.busy::after{content:'';display:inline-block;width:5px;height:5px;margin:0 0 1px 7px;border-radius:50%;background:#e8202a;animation:beat 900ms ease-in-out infinite}@keyframes beat{0%,100%{opacity:0.25}50%{opacity:1}}
+.fillphoto>canvas,.fillphoto>img{width:100%;height:100%}
+/* zoom.js's sharper layers fade in over the softer picture rather than popping; from 200 % a sensor pixel shows as a crisp square, below it smoothly (as GIMP and Gwenview do) */
+.zl{transition:opacity 180ms ease-out}@starting-style{.zl{opacity:0}}[data-px] .zl{image-rendering:pixelated}
+/* less motion (EDITOR.md): dialogs appear in place, nothing glides */
+@media (prefers-reduced-motion:reduce){[role=dialog]{animation:none!important}button,.zl{transition:none!important}}
+/* while a finger is down or the dial runs on (app/pace.js puts data-drafting on the root), nothing over the photo blurs the picture changing behind it: a backdrop blur reads
+   the canvas again every frame, which costs a Mali phone frames. A still fill a little darker stands in, with no fade, and the blur is back as the finger lifts */
+[data-drafting] .glass,[data-drafting] [style*="backdrop-filter"]{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+[data-drafting] .glass{background:rgba(34,36,38,0.92)!important}[data-drafting] [style*="backdrop-filter"]:not(.glass){background:rgba(8,9,10,0.8)!important}
