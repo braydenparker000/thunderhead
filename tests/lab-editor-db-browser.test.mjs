@@ -174,3 +174,24 @@ test('store.js and looks.js work through db.js: a legacy edit read, a look kept'
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('a file opened for a look only (the self-test\'s picked RAF) is never written: no record, no file, no document; its bytes read from memory', opts, async () => {
+  const { context, page, errors } = await blank();
+  const got = await page.evaluate(async (E) => {
+    await window.v1();
+    const store = await import(`${E}app/store.js`), ds = await import(`${E}app/doc/store.js`), { emptyDoc, emptyEdit } = await import(`${E}app/doc/schema.js`);
+    await store.init();
+    const id = await store.visit(new File([new Uint8Array([1, 2, 3, 4])], 'DSCF9999.RAF', { lastModified: 1 }));
+    await store.update(id, { rating: 5 }); await store.saveTile(id, new Blob(['x'])); await store.saveView(id, new Blob(['x']), 'm');
+    await ds.saveDoc(emptyDoc(id, emptyEdit())); await ds.writeAll(emptyDoc(id, emptyEdit()), {}); await ds.saveHistory(id, 'v1', { ops: [], at: 0, base: emptyEdit(), checkpoints: {} });
+    const listed = store.photos().some((p) => p.id === id), bytes = [...new Uint8Array(await store.raw(id))];
+    const ed = await window.raw(), x = await window.dump(ed); ed.close();
+    const docs = await ds.tx(['docs', 'history'], 'readonly', (t) => { const a = t.objectStore('docs').count(), b = t.objectStore('history').count(); return () => [a.result, b.result]; });
+    const files = [];
+    for await (const [dir, h] of (await navigator.storage.getDirectory()).entries()) if (h.kind === 'directory') for await (const [n] of h.entries()) if (n.includes(id)) files.push(`${dir}/${n}`);
+    return { listed, bytes, photos: x.rows.photos.some(([k]) => k === id), docs, files };
+  }, EDITOR_URL);
+  assert.deepEqual(got, { listed: true, bytes: [1, 2, 3, 4], photos: false, docs: [0, 0], files: [] });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
