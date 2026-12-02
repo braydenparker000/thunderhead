@@ -44,6 +44,7 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   }, readFileSync(RAF).toString('base64'));
   // the sample was shot with D-Range Priority: its RAF says the camera pushed it a stop more than usual, and so it opens (engine/exif.js `pushOf`)
   assert.equal(ev, 1.25);
+  console.log('# net: the photo is open on the classic pipeline');   // (progress, so the slow suite's watchdog hears the long waits are alive)
   const fines = () => page.evaluate(() => JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'fine'));
   const layers = () => page.evaluate(async () => {
     const zoom = await import('/photos/app/zoom.js'), [, , , live, closer] = document.querySelector('.fillphoto').children;
@@ -71,6 +72,7 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   }
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('th.editor.timings') || '[]').some((t) => t.kind === 'fine'), null, { timeout: 420_000 });
   const first = await layers();
+  console.log('# net: the first picture is made');
   assert.equal(first.pct, 200);
   assert.equal(first.shown, true, 'the network\'s picture is laid over the live view');
   assert.ok(first.size[0] > 100 && first.size[1] > 100 && first.size[0] <= first.live[0] && first.size[1] <= first.live[1], `it holds what shows and no more (${first.size} of ${first.live})`);
@@ -82,6 +84,7 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   await page.waitForFunction(() => document.querySelector('.fillphoto').children[4].style.display === 'none', null, { timeout: 60_000, polling: 50 });   // the edit's first frame takes it away
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'fine').length > 1, null, { timeout: 420_000 });
   const second = await layers();
+  console.log('# net: the picture after the edit is made');
   assert.equal(second.shown, true);
   assert.ok(second.light > first.light + 5, 'and it comes back brighter by the edit');
   // It was made a part at a time (engine/net-pace.js, full.js `region`), so the page is drawn while it is made; after
