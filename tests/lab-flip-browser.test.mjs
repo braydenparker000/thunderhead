@@ -166,7 +166,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     G.graphFull = await S.pixels();
     return { shotEv: S.current().shotEv, look: e.look, layer: { tier: vp.layer.tier, level: vp.layer.level }, open: JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'open').at(-1) };
   });
-  report.fitted = fit;
+  report.fitted = fit; console.log(`# fitted: ${JSON.stringify(report.fitted)}`);
   assert.ok(fit.open?.graph === 1 && fit.open?.fromCopy === 1, `opened on the graph from the kept copy (${JSON.stringify(fit.open)})`);
   assert.ok(fit.look.profile && fit.look.lut?.id, 'a profile and a LUT on');
   // the same photo and edit by the classic pipeline: its fitted canvas is the table's (the graph's preview), and the graph's Full the exact maths
@@ -175,7 +175,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     const S = await import('/lab/editor/app/session.js'), G = /** @type {any} */ (globalThis), c = await S.pixels();
     return { shotEv: S.current().shotEv, preview: G.apart(c, G.graphPreview), full: G.apart(c, G.graphFull), dE: G.dE(c, G.graphFull) };
   });
-  report.classicFitted = cmp;
+  report.classicFitted = cmp; console.log(`# classicFitted: ${JSON.stringify(report.classicFitted)}`);
   assert.equal(cmp.shotEv, fit.shotEv, 'the same brightness the shot opens at');
   assert.equal(cmp.preview.n, 0, `the graph's preview is the classic fitted frame, bit for bit (${JSON.stringify(cmp)})`);
   // 2. back on the graph: a slider drag draws drafts, and settles to what a fresh render makes
@@ -191,7 +191,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     const l = vp.layer, shown = await vp.readback(), r = await S.photo().render({ edit: l.edit, region: l.region, level: l.level, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     return { tiers: [...seen], settled: G.apart(shown, new ImageData(new Uint8ClampedArray(r.words.buffer).slice(), r.rect.w, r.rect.h)), exposure: l.edit.light.exposure };
   });
-  report.drag = drag;
+  report.drag = drag; console.log(`# drag: ${JSON.stringify(report.drag)}`);
   assert.ok(drag.tiers.includes('draft'), `drafts drawn while the finger is down (${drag.tiers})`);
   assert.equal(drag.settled.n, 0, 'settled on what a fresh render makes');
   assert.ok(Math.abs(drag.exposure - 0.6) < 1e-6, 'the last value');
@@ -211,7 +211,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     /** @type {any} */ (globalThis).zoomCrop = { crop, c };
     return { took, tiers: layers.map((x) => `${x.tier}@${x.level}`), complete, region: l.region, I1, shownVsExport: most, c };
   });
-  report.zoom = { ...z, I1: { ok: z.I1.ok, develop: z.I1.develop.max, encoded: z.I1.encoded.max } };
+  report.zoom = { ...z, I1: { ok: z.I1.ok, develop: z.I1.develop.max, encoded: z.I1.encoded.max } }; console.log(`# zoom: ${JSON.stringify(report.zoom)}`);
   assert.ok(z.complete, 'every layer shown whole');
   assert.ok(z.I1.ok, `I1: the view is the export (${JSON.stringify(z.I1)})`);
   assert.ok(z.shownVsExport <= 1, `the layer on screen is the export of its region within one level (${z.shownVsExport})`);
@@ -223,7 +223,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     const r = await S.photo().render({ edit: E.asEdit(st), region: c, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     return { size: [got?.im?.width, got?.im?.height], same: /** @type {any} */ (globalThis).apart(got?.im, new ImageData(new Uint8ClampedArray(r.words.buffer).slice(), r.rect.w, r.rect.h)), kind: D.drawer().kind };
   });
-  report.compare = side;
+  report.compare = side; console.log(`# compare: ${JSON.stringify(report.compare)}`);
   assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
   // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json)
   await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle());
@@ -233,14 +233,17 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     const r = await S.render(null, { region: [c.x, c.y, c.w, c.h] });
     return { at: r && [r.X, r.Y, r.w, r.h], dE: r && r.w === c.w ? /** @type {any} */ (globalThis).dE(r.im, crop) : null };
   });
-  report.classic100 = cl;
+  report.classic100 = cl; console.log(`# classic100: ${JSON.stringify(report.classic100)}`);
   assert.ok(cl.dE, `the classic region came back as pixels where asked (${JSON.stringify(cl.at)})`);
   assert.ok(cl.dE.mean <= GATE.flip.mean, `100 % by the graph is the classic pipeline's within the measured bound (${JSON.stringify(cl.dE)} vs ${JSON.stringify(GATE.flip)})`);
   // 5. the safety net: a graph that fails to open → classic, the picture up, the badge's line, the recorder's note
   const fell = [];
   for (const how of ['open', 'stall', 'open']) {
     await page.evaluate(async (how) => { const F = /** @type {any} */ (globalThis).thFlip; F.forget(); if (how === 'open') F.failOpen = 1; else F.stall = true; }, how);
-    await openAs(page, id, 'graph').catch(() => {});   // (asked for the graph; it falls back)
+    await page.evaluate(async (id) => {   // asked for the graph; it falls back
+      const s = await import('/lab/editor/app/settings.js'); await s.set('render.pipeline', 'graph');
+      const S = await import('/lab/editor/app/session.js'); await S.open(id, false, true);
+    }, id);
     const f = await until(() => page.evaluate(async () => {
       const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'), slot = document.querySelector('.vw-slot');
       if (!(S.current() && S.ready && S.pipeline() === 'classic' && S.whole())) return null;
@@ -250,7 +253,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
     }), { timeout: 900_000, message: `fell back (${how})` });
     fell.push(f);
   }
-  report.fell = fell;
+  report.fell = fell; console.log(`# fell: ${JSON.stringify(report.fell)}`);
   assert.deepEqual(fell.map((f) => f.note?.why), ['test', 'stall', 'test'], 'each failure noted, with why');
   assert.ok(fell.every((f) => f.note.from === 'graph' && f.note.to === 'classic' && f.picture), 'from the graph to classic, the picture up');
   assert.match(fell[0].badge, /^Standard pipeline: a test asked for it$/); assert.match(fell[1].badge, /^Standard pipeline: the picture took too long$/);

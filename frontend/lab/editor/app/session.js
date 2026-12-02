@@ -208,7 +208,7 @@ export function graphFailed(code) {
 }
 export const graphShown = () => GP.drewOk();   // a complete picture of the open photo came from the graph (the run of failures is over)
 /** The pipeline drawing the open photo ('graph' | 'classic'): Settings', the session's, or this photo's after a fallback. */
-export const pipeline = () => (G ? 'graph' : cur && GP.fallbackWhy(cur.id) ? 'classic' : GP.asked());
+export const pipeline = () => (G ? 'graph' : cur ? GP.pipelineFor(cur.id, cur.plain ? 'jpeg' : store.photos().find((x) => x.id === cur?.id)?.kind || 'raf') : GP.asked());   // (a JPEG or a stack: classic)
 /** The stage badge's line when the open photo fell back ('' otherwise). */
 export const pipelineNote = () => { const w = cur ? GP.fallbackWhy(cur.id) : ''; return w ? `Standard pipeline: ${w}` : ''; };
 /** How long the graph viewport may show nothing before it counts as a failure (session/graph.js `WATCH`). */
