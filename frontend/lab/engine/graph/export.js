@@ -13,7 +13,7 @@ import { NoRoom } from './budget.js';
 import { hashOf } from './keys.js';
 
 /** @typedef {import('./index.js').PhotoGraph} PhotoGraph @typedef {import('../export.js').Keep} Keep
- * @typedef {{ tier?: 'full' | 'best', tta?: 1 | 4, space?: 'srgb' | 'display-p3', signal?: AbortSignal, keep?: Keep | ((key: string) => Keep | null) | null,
+ * @typedef {{ tier?: 'full' | 'best', tta?: 1 | 4, space?: 'srgb' | 'display-p3', signal?: AbortSignal, keep?: Keep | ((key: string) => Keep | null | Promise<Keep | null>) | null,
  *   progress?: (f: number) => void, clock?: Record<string, any> | null, encode?: import('../files.js').Band, worker?: boolean, owner?: string }} How
  *   `keep`: the kept bands, or a function given the export's graph key (`exportKey`) that returns the store for it, so a
  *   band kept for one edit, tier or space is never taken for another's */
@@ -36,7 +36,7 @@ export async function exportKey(photo, edit, how = {}) {
  * @param {PhotoGraph} photo @param {any} edit @param {import('../export.js').Job[]} jobs @param {How} [how] */
 export async function exportPhoto(photo, edit, jobs, how = {}) {
   const best = how.tier === 'best', [sw, sh] = photo.size(edit, 0);
-  const keep = typeof how.keep === 'function' ? how.keep(await exportKey(photo, edit, how)) : how.keep || null;
+  const keep = typeof how.keep === 'function' ? await how.keep(await exportKey(photo, edit, how)) : how.keep || null;
   const stats = { pieces: 0, ms: 0 };
   const big = {
     width: sw, height: sh, raw: true,

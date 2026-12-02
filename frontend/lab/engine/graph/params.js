@@ -10,6 +10,7 @@ import { PROPHOTO_TO_SRGB, PROPHOTO_TO_ADOBE, inv } from '../dcp.js';
 import { curveRows, gradeRows, lumaRow, mixerRows } from '../grade.js';
 import { layerRows, fromEdit, fromMasks } from '../local.js';
 import { extraRows } from './wgsl/extras.js';
+import { attach } from '../seg/rasters.js';
 import { hashOf } from './keys.js';
 
 const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
@@ -83,7 +84,7 @@ export function frameArgs(e, o = {}) {
     amount: (e.look.amount ?? 100) / 100, highlights: h(L.highlights), shadows: h(L.shadows), whites: h(L.whites), blacks: h(L.blacks), saturation: h(P.saturation), vibrance: h(P.vibrance), texture: h(P.texture), clarity: h(P.clarity), dehaze: h(P.dehaze),
     sharpen: S.amount / 40, radius: S.radius, detail: h(S.detail), noise: h(N.luma), colorNoise: h(N.color), vignette: h(V.amount), grain: h(G.amount), grainSize: 2 ** (((G.size ?? 25) - 25) / 30), chrome: (e.color.chrome || 0) / 100, chromeBlue: (e.color.chromeBlue || 0) / 100,
     cube: (e.look.lut?.amount ?? 100) / 100, defringe: e.optics.defringe.amount / 100, mixer: mixerRows(v), grade: gradeRows(v), curve: curveMemo.rows, luma: curveMemo.luma,
-    layers: fromEdit(e.layers), baseEv: shotEv,
+    layers: fromEdit(attach(e.layers)), baseEv: shotEv,
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before
     vignetteShape: { midpoint: V.midpoint, roundness: V.roundness, feather: V.feather, highlights: V.highlights }, grainRough: G.roughness,
     levels: e.levels, ranges: e.color.ranges, skin: e.color.skin, defringeHues: { purple: e.optics.defringe.purpleHue, green: e.optics.defringe.greenHue, greenAmount: e.optics.defringe.greenAmount },
