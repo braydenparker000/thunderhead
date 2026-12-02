@@ -56,7 +56,8 @@ export function storagePart() {
     masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `The AI mask networks take ${bytes(n)} on this phone. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
       try { await m.remove(); toast('AI masks removed'); } catch { toast('Not removed'); }
       void showMasks(); void measure();
-    } })] : [readout('AI masks', 'Not downloaded')]), ...(m?.tierCard ? [h('div', { class: 'ed-set-sub' }, 'AI mask quality'), m.tierCard(() => { void showMasks(); void measure(); })] : []));   // (engine/seg/sheet.js: Standard or High, with what each costs)
+    } })] : [readout('AI masks', 'Not downloaded')]), ...(m?.tierCard ? [h('div', { class: 'ed-set-sub' }, 'AI mask quality'), m.tierCard(() => { void showMasks(); void measure(); })] : []),
+      ...(m?.modelsCard ? [h('div', { class: 'ed-set-sub' }, 'AI models'), m.modelsCard(() => void measure())] : []));   // (each network: size, licence, what it enables, Download or Delete)   // (engine/seg/sheet.js: Standard or High, with what each costs)
   };
   void showMasks();
   return h('div', {},

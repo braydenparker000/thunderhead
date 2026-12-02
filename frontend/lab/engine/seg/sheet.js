@@ -3,7 +3,7 @@
 // costs a phone; Download or Not now; then the download's progress, and what went wrong if it did. Shown once a phone
 // and quality (the networks are kept after). Also the quality's card for Settings › Storage (`tierCard`). Styled in place
 // (the page's CSP allows style attributes), in the editor's dark surface.
-import { kept, download as fetchAll, bytesOf, chosen, choose, has, drop, filesOf } from './files.js';
+import { kept, download as fetchAll, bytesOf, chosen, choose, has, drop } from './files.js';
 import { TIERS, ALL } from './nets.js';
 import { RUNTIME } from './best.js';
 
@@ -91,7 +91,7 @@ export function modelsCard(after = () => {}) {
   const box = h('div', { 'data-seg-models': '', style: 'display:grid;gap:10px;padding:8px 0' });
   const mem = /** @type {any} */ (navigator).deviceMemory;
   const row = async (/** @type {any} */ n) => {
-    const here = await has(n), size = bytesOf([{ ...n, ...(n.assets ? { assets: n.assets } : {}) }].map((x) => x)) - (n.assets ? RUNTIME.reduce((t, f) => t + f.bytes, 0) : 0);
+    const here = await has(n), size = n.assets ? n.assets.reduce((/** @type {number} */ t, /** @type {any} */ f) => t + f.bytes, 0) : n.bytes;
     const need = n.minMemory || (n.gpuBytes >= 200e6 ? 6 : 0), fits = typeof mem !== 'number' || mem >= need;
     const bar = /** @type {HTMLProgressElement} */ (h('progress', { max: '1', value: '0', style: 'width:100%;display:none' }));
     const key = h('button', { type: 'button', style: `${BTN}min-height:36px;padding:0 14px;${here ? 'background:#3a1d1f;color:#ff9a9e' : 'background:#e8e8e8;color:#111'}`, 'data-model': n.id }, here ? 'Delete' : 'Download');

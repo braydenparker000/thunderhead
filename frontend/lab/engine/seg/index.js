@@ -11,7 +11,7 @@ import { SUBJECT, SKY, NETS, TIERS, MAKERS, PARTS, FACE_KINDS, ALL, label } from
 import { BEST, FACE, DETECT, SAM, LAMA } from './best.js';
 import * as files from './files.js';
 export { save, load, attach, onLoaded, onMissing, drop, hold, forget } from './rasters.js';
-export { prepare, tierCard } from './sheet.js';
+export { prepare, tierCard, modelsCard } from './sheet.js';
 export { NETS, TIERS, PARTS, FACE_KINDS, BEST, ALL, label };
 /** One network: kept here, bytes still to fetch, fetch it, let it go (Settings › Storage's list). */
 export const hasNet = files.has, missingOf = files.missing, dropNet = files.drop, bytesOf = files.bytesOf;
