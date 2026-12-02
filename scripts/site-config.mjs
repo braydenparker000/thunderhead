@@ -24,7 +24,7 @@ export const CONTENT_TYPES = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.otf': 'font/otf', '.wasm': 'application/wasm', '.gz': 'application/gzip',
   // a network's passes and weights (lab/engine/nets/): read by the engine with fetch
   '.wgsl': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream',
-  // (2026-12-02) the AI mask networks (lab/engine/seg/models/, scripts/seg-model.mjs): read by the worker with fetch
+  // (2026-12-02) the AI mask networks (the model store, /seg-models/: scripts/deploy-models.sh uploads them with these): read by the worker with fetch
   '.onnx': 'application/octet-stream', '.tflite': 'application/octet-stream',
   // (2026-12-02) a best-quality network's external weights (seg/best.js: SAM 2.1's `<graph>.onnx_data`)
   '.onnx_data': 'application/octet-stream',
@@ -118,9 +118,10 @@ export function precached(path) {
  * at every release would be dear), kept instead once the editor has been opened, for use with no signal
  * (sw.js `keepEditor`). */
 export const keptLab = (path) => path.startsWith('photos/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
-// (2026-12-02) Less the AI mask networks (lab/engine/seg/models/, 8.5 MB): fetched only when a Subject or Sky mask is first
-// asked for, after the owner agrees, and kept in their own cache (engine/seg/files.js), so never in a release's list.
-export const segModel = (path) => path.startsWith('lab/engine/seg/models/');
+// (2026-12-02) Less the AI mask networks: fetched only when a mask needs one, after the owner agrees, and kept in their own
+// cache (engine/seg/files.js), so never in a release's list. They are served from the model store (/seg-models/,
+// scripts/deploy-models.sh) and stage.mjs leaves their local copies out of the release; this keeps them out regardless.
+export const segModel = (path) => path.startsWith('lab/engine/seg/models/') || path.startsWith('seg-models/');
 /** /lab/offline.json: those files with their sizes and hashes, so a later release fetches only what changed.
  * @param {number} build @param {{ path: string, size: number, hash: string }[]} list */
 export function labJson(build, list) {
