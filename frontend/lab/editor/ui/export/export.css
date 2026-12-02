@@ -116,7 +116,7 @@
 .xp-said{margin:0 0 var(--ed-s-2);font-size:var(--ed-fs-small);font-weight:700;color:#7fe8ad}
 
 /* a recipe being edited: over the screen, from the right */
-.xp-edit{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--ed-surface-1);transform:translateX(100%);transition:transform var(--ed-d-page,260ms) var(--ed-ease-out)}
+.xp-edit{position:absolute;inset:0;z-index:calc(var(--ed-z-bar) + 1);display:flex;flex-direction:column;background:var(--ed-surface-1);transform:translateX(100%);transition:transform var(--ed-d-page,260ms) var(--ed-ease-out)}
 .xp-edit.in{transform:none}
 .xp-edit.out{transform:translateX(100%)}
 .xp-edit>.ed-bar{flex:none;background:var(--ed-surface-1)}

@@ -42,7 +42,7 @@ const soon = () => { if (!S.raf) S.raf = requestAnimationFrame(draw); };
 /** The page before it runs. */
 function planView() {
   const body = /** @type {HTMLElement} */ (S.body), foot = /** @type {HTMLElement} */ (S.foot), list = recipes(), on = list.filter((r) => r.on), xs = deps.extras();
-  const first = S.photos[0], many = S.photos.length > 1, d = deps.detail(), best = d !== 'full' && S.star.can, tta = d === 'ultra' && best ? 4 : 1;
+  const first = S.photos[0], many = S.photos.length > 1, d = S.star.can ? deps.detail() : 'full', best = d !== 'full' && S.star.can, tta = d === 'ultra' && best ? 4 : 1;
   /** @type {ReturnType<typeof deps.topbar>} */ (S.bar).set({ title: 'Export', sub: !first ? 'No photo open' : many ? `${count(S.photos.length, 'photo')} from the Library` : `${first.name.replace(/\.\w+$/, '')} · ${first.w} × ${first.h}` });
   const jobs = allJobs(on, S.photos, xs), sum = summary(jobs), sensor = S.photos.reduce((n, p) => n + p.w * p.h, 0);
   const ms = deps.etaMs(sum.px, best, /** @type {1 | 4} */ (tta), sensor);
