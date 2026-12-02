@@ -81,6 +81,10 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
   await load(page);
+  // On the classic pipeline on purpose: what is tried is the classic session's open from the kept copy (session.js `open`,
+  // its `whole()`, its canvas, app/save.js `save`), all of which the render graph does its own way (its kept copy:
+  // tests/lab-flip-browser.test.mjs). On the graph `whole()` never comes, and this test sat silent until CI ended the part.
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.pipeline', 'classic'); });
   // Brought in and opened the first time: decoded, its better copy made from the full resolution and kept.
   const id = await page.evaluate(async ([ST, b64]) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
