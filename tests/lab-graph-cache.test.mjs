@@ -148,3 +148,18 @@ test('scratch: reused by size class once let go, counted, trimmed under pressure
   assert.equal(budget.shrink(10 * MB, 'test'), 3 * MB, 'idle scratch is given back');
   assert.equal(budget.usedBy('scratch'), 0); assert.ok(c);
 });
+
+test('two pools in one part: one at the part\'s cap takes room from the other\'s unpinned tiles, never its pinned ones (the view\'s tiles and a check\'s, 2026-12-02)', () => {
+  const be = cpuBackend(), budget = createBudget({ limit: 1024 * MB, caps: { n1: 4 * SLOT, resident: 10 * MB, scratch: 4 * MB } });
+  const a = pool(be, 'n1', TILE, budget), b = pool(be, 'n1', { size: 240, words: 1 }, budget);
+  for (const k of ['a', 'b', 'c', 'd']) fill(a, k).pins.release();
+  assert.equal(budget.usedBy('n1'), 4 * SLOT, 'the first pool holds the whole part');
+  const got = fill(b, 'x');
+  assert.ok(b.has('x'), 'the second pool made its tile'); assert.ok(budget.usedBy('n1') <= 4 * SLOT, 'inside the part\'s cap');
+  got.pins.release();
+  const held = new Pins();
+  const c2 = createBudget({ limit: 1024 * MB, caps: { n1: 4 * SLOT } }), p1 = pool(be, 'n1', TILE, c2), p2 = pool(be, 'n1', { size: 240, words: 1 }, c2);
+  for (const k of ['a', 'b', 'c', 'd']) fill(p1, k, held);
+  assert.throws(() => fill(p2, 'x'), NoRoom, 'pinned tiles are never taken');
+  held.release();
+});
