@@ -1,0 +1,157 @@
+// What the old boards did and the new frame had lost, put back (docs/design/EDITOR-ARCHITECTURE.md §2.7, §4.2–4.6),
+// each under real taps at a phone's size: Match (the Library's Edit › Match to the first, and the editor's ⋯ › Match
+// to…), Auto white balance and the white-balance eyedropper in Color, XMP in and out (⋯ › Import XMP settings…, Save
+// XMP sidecar), a slider's − / + held stepping on as the old dial did, the kept view shown at once when a photo opens
+// again, and the old layers host's stale keys swept on load. Photos are JPEGs drawn by the test; views are fitted.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { launchOptions, openEditor, addDrawn, openPhoto, SESSION } from './helpers/editor.mjs';
+
+const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
+let server, browser, base, ed, ids;
+before(async () => {
+  if (opts.skip) return;
+  server = await serve(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch(launchOptions());
+  ed = await openEditor(browser, base, { context: { acceptDownloads: true } });
+  // four photos, the first the newest (first in the grid): the reference, one shot a stop brighter, one a stop darker, one with no shooting data
+  ids = await addDrawn(ed.page, ['DSCF0001.JPG', 'DSCF0002.JPG', 'DSCF0003.JPG', 'DSCF0004.JPG'].map((name, i) => ({ name, hue: i * 70, lastModified: 1_700_000_400_000 - i * 60_000 })));
+  await ed.page.evaluate(async ([ids]) => {
+    const store = await import('/photos/app/store.js'), S = await import('/photos/app/doc/store.js'), H = await import('/photos/app/doc/history.js');
+    const shot = (iso) => ({ camera: 'Test camera', lens: '', iso, time: 1 / 100, f: 4, mm: 23 });
+    await store.update(ids[0], { shot: shot(200) }); await store.update(ids[1], { shot: shot(400) }); await store.update(ids[2], { shot: shot(100) }); await store.update(ids[3], { shot: {} });
+    await S.updateDoc(ids[0], (d, h) => { const v = d.variants[0], e = { ...v.edit, wb: { ...v.edit.wb, mode: 'custom', temp: 4200, tint: 12 }, light: { ...v.edit.light, exposure: 0.5 } }; return { doc: { ...d, variants: [{ ...v, edit: e }] }, history: h || H.newHistory(v.edit) }; });
+  }, [ids]);
+});
+after(async () => { await ed?.context.close(); await browser?.close(); server?.close(); });
+
+const until = (page, fn, arg, timeout = 60_000) => page.waitForFunction(fn, arg, { timeout });
+/** A photo's current edit (the open one's as it is now). */
+const editOf = (page, id) => page.evaluate(async (id) => (await import('/photos/app/doc/match.js')).editOf(id), id);
+const shown = (page, sel) => page.locator(`.ed-screen:not([hidden]) ${sel}`).first();
+const sheetAt = (page, h) => page.evaluate(async (h) => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight(h), h);
+const lastStep = (page) => page.evaluate(async () => { const x = (await import('/photos/app/doc/open.js')).history(); return { at: x.at, label: x.items[x.at - 1]?.label || '' }; });
+
+test('Match: the Library’s Edit › Match to the first, and the editor’s ⋯ › Match to…', opts, async () => {
+  const { page } = ed;
+  await page.waitForSelector('.lib-tile');
+  await shown(page, '.lib-icon-btn[aria-label="Select"]').tap();
+  for (const id of [ids[0], ids[1], ids[3]]) await page.locator(`.lib-tile[data-id="${id}"]`).tap();
+  await until(page, () => /3 photos selected/.test(document.querySelector('.lib-batch-n')?.textContent || ''));
+  await shown(page, '.lib-bkey[aria-label="Edit"]').tap();
+  await page.locator('.lib-row', { hasText: 'Match to the first' }).tap();
+  await until(page, () => /^Matched/.test(document.querySelector('.lib-work-line')?.textContent || ''));
+  assert.match(await page.locator('.lib-work-line').textContent(), /Matched 2 photos · 1 white balance only/);
+  const one = await editOf(page, ids[1]), none = await editOf(page, ids[3]);
+  assert.deepEqual([one.wb.mode, one.wb.temp, one.wb.tint, one.light.exposure], ['custom', 4200, 12, -0.5], 'a stop more light: a stop less exposure, the reference’s white');
+  assert.deepEqual([none.wb.temp, none.wb.tint, none.light.exposure], [4200, 12, 0], 'no shooting data: the white balance alone');
+  assert.ok(await page.evaluate(async (id) => (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.edited, ids[1]), 'marked edited');
+  await page.locator('.lib-sheet .lib-btn.primary', { hasText: 'Done' }).tap().catch(() => page.keyboard.press('Escape'));
+  await page.evaluate(async () => (await import('/photos/ui/library/screen.js')).selectMode(false));
+  // the editor: this photo (shot a stop darker) matched to the reference from ⋯
+  await openPhoto(page, ids[2]);
+  await shown(page, '.t2-bar [aria-label="More"]').tap();
+  await page.locator('.t2-prow', { hasText: 'Match to…' }).tap();
+  await page.locator('.t2-prow', { hasText: 'DSCF0001.JPG' }).tap();
+  await until(page, async () => (await import('/photos/app/doc/open.js')).current()?.edit.light.exposure === 1.5);
+  const e = await editOf(page, ids[2]);
+  assert.deepEqual([e.wb.mode, e.wb.temp, e.wb.tint], ['custom', 4200, 12]);
+  assert.equal((await lastStep(page)).label, 'Matched · DSCF0001', 'one step, named for the reference');
+});
+
+test('White balance: Auto and the eyedropper in Color', opts, async () => {
+  const { page } = ed;
+  await shown(page, '#t2-tab-color').tap();
+  await sheetAt(page, 'half');
+  const n0 = (await lastStep(page)).at;
+  await shown(page, '.t2-key-auto').tap();
+  await until(page, async ([n0]) => { const x = (await import('/photos/app/doc/open.js')).history(); return x.at > n0 && /^White balance · Auto/.test(x.items[x.at - 1].label); }, [n0]);
+  // the eyedropper: armed, a tap on the photo picks the white there
+  await shown(page, '[aria-label^="Pick white balance from the photo"]').tap();
+  await page.waitForSelector('.t2-pick-layer');
+  const box = await page.locator('.ed-screen:not([hidden]) .vw-slot').boundingBox();
+  await page.locator('.t2-pick-layer').tap({ position: { x: box.width * 0.3, y: Math.min(box.height * 0.5, 200) } });
+  await until(page, async () => { const x = (await import('/photos/app/doc/open.js')).history(); return x.items[x.at - 1]?.label === 'White balance Picked'; });
+  assert.equal(await page.locator('.t2-pick-layer').count(), 0, 'the picker is put away after its tap');
+});
+
+test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XMP sidecar downloads the edit', opts, async () => {
+  const { page } = ed;
+  const xml = await page.evaluate(async () => {
+    const O = await import('/photos/app/doc/open.js'), X = await import('/photos/app/doc/xmp-map.js'), e = O.current().edit;
+    return X.editToXmp({ ...e, light: { ...e.light, exposure: 1.25, contrast: 20 } }, { doc: false });   // (crs: values only, as Lightroom writes them)
+  });
+  await shown(page, '.t2-bar [aria-label="More"]').tap();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.t2-prow', { hasText: 'Import XMP settings…' }).tap();
+  await (await chooser).setFiles({ name: 'DSCF0003.xmp', mimeType: 'application/rdf+xml', buffer: Buffer.from(xml) });
+  await until(page, async () => (await import('/photos/app/doc/open.js')).current()?.edit.light.exposure === 1.25);
+  assert.equal((await page.evaluate(async () => (await import('/photos/app/doc/open.js')).current().edit.light.contrast)), 20);
+  assert.equal((await lastStep(page)).label, 'XMP · DSCF0003');
+  // and out again: the edit as a file other editors read, with our exact copy inside
+  await shown(page, '.t2-bar [aria-label="More"]').tap();
+  const dl = page.waitForEvent('download');
+  await page.locator('.t2-prow', { hasText: 'Save XMP sidecar' }).tap();
+  const file = await dl, text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
+  assert.equal(file.suggestedFilename(), 'DSCF0003.xmp');
+  assert.match(text, /crs:Exposure2012="1\.25"/);
+  assert.match(text, /th:Doc="/);
+});
+
+test('a slider’s + held steps on (the old dial’s run-on) as one step of history; two taps on the label reset it', opts, async () => {
+  const { page } = ed;
+  await shown(page, '#t2-tab-light').tap();
+  await sheetAt(page, 'half');
+  const row = shown(page, '.t2-sheet-body .t2-sl[data-path="light.contrast"]'), plus = row.locator('.t2-sl-step[data-by="1"]');
+  await row.scrollIntoViewIfNeeded();
+  const n0 = (await lastStep(page)).at, v0 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
+  const b = await plus.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+  await until(page, async ([v0]) => (await import('/photos/app/doc/open.js')).get('light.contrast') >= v0 + 8, [v0], 20_000);
+  await page.mouse.up();
+  await until(page, async ([n0]) => (await import('/photos/app/doc/open.js')).history().at === n0 + 1, [n0]);
+  const v1 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
+  assert.ok(v1 >= v0 + 8 && v1 < 100, `held, it stepped on (${v0} → ${v1})`);
+  assert.equal((await lastStep(page)).at, n0 + 1, 'the whole hold is one step');
+  // the − key once: one step down
+  await row.locator('.t2-sl-step[data-by="-1"]').tap();
+  await until(page, async ([v1]) => (await import('/photos/app/doc/open.js')).get('light.contrast') === v1 - 1, [v1]);
+  // two taps on the label: back to its start
+  const label = row.locator('.t2-sl-label');
+  await label.dblclick();
+  await until(page, async () => (await import('/photos/app/doc/open.js')).get('light.contrast') === 0);
+});
+
+test('the kept view: a photo opened again shows its last edit at once, before the engine has it', opts, async () => {
+  const { page } = ed;
+  const id = ids[2];
+  await page.evaluate(async (S) => (await import(S)).saveNow(), SESSION);
+  await page.goBack();
+  await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
+  await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { hashOf } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
+    return (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.view === markOf(hashOf(await editOf(id))); }, [id]);
+  // open another photo between, so the one we come back to is opened anew
+  await openPhoto(page, ids[0]);
+  await page.goBack();
+  await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
+  await page.evaluate(async ([S, id]) => {
+    const s = await import(S), w = /** @type {any} */ (window); w.KV = [];
+    const look = () => { const c = s.current(); if (c?.id === id) w.KV.push({ src: s.img.currentSrc || s.img.src, on: s.img.isConnected && !!s.img.closest('.vw-slot'), ready: s.ready }); if (!(c?.id === id && s.ready)) requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  }, [SESSION, id]);
+  await page.locator(`.lib-tile[data-id="${id}"]`).tap();
+  await until(page, async ([S, id]) => { const s = await import(S); return s.current()?.id === id && s.ready; }, [SESSION, id]);
+  const seen = await page.evaluate(() => /** @type {any} */ (window).KV);
+  assert.ok(seen.some((x) => !x.ready && x.on && x.src.startsWith('blob:')), `the kept picture was on screen while it opened (${JSON.stringify(seen.slice(0, 3))})`);
+});
+
+test('settings load sweeps the old layers host’s keys (th.layers.host.*), as it did th.editor.shell', opts, async () => {
+  const fresh = await openEditor(browser, base, { init: () => { localStorage.setItem('th.layers.host.h.crop', '"half"'); localStorage.setItem('th.layers.host.open.light.basic', 'true'); localStorage.setItem('th.editor.shell', 'old'); } });
+  await fresh.page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; });
+  const left = await fresh.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('th.layers.host') || k === 'th.editor.shell'));
+  assert.deepEqual(left, []);
+  await fresh.context.close();
+});
