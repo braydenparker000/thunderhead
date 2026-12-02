@@ -63,7 +63,8 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   const wrote = await page.evaluate(async ([S, id]) => {
     const p = await import(S), D = await import('/lab/editor/app/doc/store.js');
     p.turn('Exposure', 1.2); await p.saveNow();
-    const [doc, hist, rec] = await D.tx(['docs', 'history', 'edits'], 'readonly', (t) => { const a = t.objectStore('docs').get(id), b = t.objectStore('history').get(`${id}/v1`), c = t.objectStore('edits').get(id); return () => [a.result, b.result, c.result]; });
+    const [doc, hist] = await D.tx(['docs', 'history'], 'readonly', (t) => { const a = t.objectStore('docs').get(id), b = t.objectStore('history').get(`${id}/v1`); return () => [a.result, b.result]; });
+    const rec = await D.tx(['edits'], 'readonly', (t) => { const c = t.objectStore('edits').get(id); return () => c.result; });   // (th-editor's, a database of its own)
     return { exposure: doc?.variants[0].edit.light.exposure, ops: hist?.ops.map((/** @type {any} */ o) => o.label), recExposure: rec?.Exposure, recSteps: rec?.steps };
   }, [SESSION, id]);
   assert.equal(wrote.exposure, 1.2);

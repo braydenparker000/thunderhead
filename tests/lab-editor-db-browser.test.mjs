@@ -1,8 +1,9 @@
 // The editor's IndexedDB, opened only by frontend/lab/editor/app/db.js (docs/design/EDITOR-ARCHITECTURE.md §2.5): a
-// phone's version-1 `th-editor` (today's photos and edits, invented here as the app writes them) upgraded to version 2
-// keeps every record exactly as it was and gains the new stores; opening again changes nothing; an upgrade another
-// tab blocks, or one that aborts, rejects cleanly with the database left at version 1 and whole; a write settles with
-// its transaction; store.js and looks.js work through it. On a blank page of the site's origin; no photo, no GPU.
+// phone's version-1 `th-editor` (today's photos and edits, invented here as the app writes them) stays at version 1,
+// every record and store exactly as it was, through every open of the new app (a photo's document loaded and written
+// too), so the release before opens it again with `open('th-editor', 1)`; the new stores live in `th-editor-doc`; a
+// `th-editor` an earlier build took past 1 still opens; a documents' upgrade that aborts rejects cleanly; a write
+// settles with its transaction; store.js and looks.js work through it. On a blank page of the site's origin; no photo, no GPU.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -72,61 +73,57 @@ async function blank() {
   return { context, page, errors };
 }
 
-test('a version-1 database upgrades to version 2: every legacy record as it was, the new stores added, again idempotent', opts, async () => {
+test('the new app leaves `th-editor` at version 1, every record as it was; its own stores are `th-editor-doc`; the release before opens it again', opts, async () => {
   const { context, page, errors } = await blank();
-  const got = await page.evaluate(async (DB) => {
+  const got = await page.evaluate(async ([DB, E]) => {
     await window.v1();
-    const before = await window.dump(await window.raw().then((d) => { const p = window.dump(d); p.finally(() => d.close()); return d; }));
+    const before = await window.raw().then(async (d) => { const x = await window.dump(d); d.close(); return x; });
     const db = await import(DB);
-    const d = await db.open(), again = await db.open();
-    const after = await window.dump(d);
-    // a second page load's open: the database is at version 2, nothing to upgrade
+    const d = await db.open(), again = await db.open(), doc = await db.openDoc();
+    const s = await import(`${E}app/doc/store.js`);
+    const loaded = await s.loadDocAndKind('p-lx2k91');   // migrated: its document and histories written
+    const st = await import(`${E}app/settings.js`); await st.ready?.catch?.(() => {});
+    const after = await window.dump(d), docs = await window.dump(doc);
+    d.close(); doc.close();
+    // the release before, as it opens it (app/store.js then): version 1, no upgrade, no VersionError
     let upgraded = false;
-    const d2 = await new Promise((res, rej) => { const r = indexedDB.open('th-editor', 2); r.onupgradeneeded = () => { upgraded = true; }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-    const twice = await window.dump(d2); d2.close();
-    const named = await db.open({ name: 'th-editor' }), viaName = await window.dump(named); named.close();
-    return { before, after, twice, viaName, same: d === again, upgraded };
-  }, DB);
+    const old = await new Promise((res, rej) => { const r = indexedDB.open('th-editor', 1); r.onupgradeneeded = () => { upgraded = true; }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const oldSees = await window.dump(old); old.close();
+    const all = Object.fromEntries((await indexedDB.databases()).map((x) => [x.name, x.version]));
+    return { before, after, docs, oldSees, upgraded, same: d === again, migrated: loaded.migrated, all };
+  }, [DB, EDITOR_URL]);
   assert.equal(got.before.version, 1);
-  assert.deepEqual(Object.keys(got.before.rows), ['edits', 'photos']);
-  assert.equal(got.before.rows.photos.length, 3); assert.equal(got.before.rows.edits.length, 2);
-  assert.equal(got.after.version, 2);
-  assert.deepEqual(got.after.stores, { collections: 'id', docs: 'photo', edits: null, history: null, photos: 'id', settings: null, styles: 'id' });
-  for (const s of ['photos', 'edits']) assert.deepEqual(got.after.rows[s], got.before.rows[s], `every ${s} record exactly as it was`);
-  for (const s of ['docs', 'history', 'collections', 'styles', 'settings']) assert.deepEqual(got.after.rows[s], [], `${s} added, empty`);
+  assert.deepEqual(got.after, got.before, 'th-editor: version 1, its two stores, every record exactly as it was');
+  assert.deepEqual(got.oldSees, got.before); assert.equal(got.upgraded, false);
+  assert.equal(got.all['th-editor'], 1); assert.equal(got.all['th-editor-doc'], 1);
+  assert.deepEqual(got.docs.stores, { collections: 'id', docs: 'photo', history: null, settings: null, styles: 'id', unreadable: null });
+  assert.equal(got.migrated, true); assert.deepEqual(got.docs.rows.docs.map(([k]) => k), ['p-lx2k91']);
   assert.equal(got.same, true, 'one connection for the page');
-  assert.equal(got.upgraded, false, 'opened again: no upgrade');
-  assert.deepEqual(got.twice, got.after); assert.deepEqual(got.viaName, got.after);
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test('a phone with no database yet gets version 2 at once', opts, async () => {
+test('a phone with no database yet: `th-editor` at version 1 as the release before made it, `th-editor-doc` beside it', opts, async () => {
   const { context, page } = await blank();
-  const got = await page.evaluate(async (DB) => window.dump(await (await import(DB)).open()), DB);
-  assert.equal(got.version, 2);
-  assert.deepEqual(Object.keys(got.stores), ['collections', 'docs', 'edits', 'history', 'photos', 'settings', 'styles']);
+  const got = await page.evaluate(async (DB) => { const db = await import(DB); return [await window.dump(await db.open()), await window.dump(await db.openDoc())]; }, DB);
+  assert.equal(got[0].version, 1); assert.deepEqual(got[0].stores, { edits: null, photos: 'id' });
+  assert.equal(got[1].version, 1); assert.deepEqual(Object.keys(got[1].stores), ['collections', 'docs', 'history', 'settings', 'styles', 'unreadable']);
   await context.close();
 });
 
-test('an upgrade another tab blocks rejects cleanly, leaves version 1 whole, and the next open goes through', opts, async () => {
-  const { context, page, errors } = await blank();
+test('a `th-editor` an earlier build took to version 2 still opens, at the version it has, every record kept', opts, async () => {
+  const { context, page } = await blank();
   const got = await page.evaluate(async (DB) => {
     await window.v1();
-    const held = await window.raw();   // an older release's tab: holds version 1 and does not step aside
-    const db = await import(DB);
-    const blocked = await db.open().then(() => 'opened', (e) => `${e.name}`);
-    held.close();
-    for (let i = 0; i < 40 && (await indexedDB.databases()).find((x) => x.name === 'th-editor')?.version !== 2; i++) await new Promise((r) => setTimeout(r, 25));
-    const d = await db.open(), after = await window.dump(d);
-    return { blocked, version: after.version, photos: after.rows.photos.length, edits: after.rows.edits.length };
+    await new Promise((res, rej) => { const r = indexedDB.open('th-editor', 2); r.onupgradeneeded = () => r.result.createObjectStore('docs', { keyPath: 'photo' }); r.onsuccess = () => { r.result.close(); res(); }; r.onerror = () => rej(r.error); });
+    const d = await (await import(DB)).open(), x = await window.dump(d);
+    return { version: x.version, photos: x.rows.photos.length, edits: x.rows.edits.length };
   }, DB);
-  assert.deepEqual(got, { blocked: 'BlockedError', version: 2, photos: 3, edits: 2 });
-  assert.deepEqual(errors, []);
+  assert.deepEqual(got, { version: 2, photos: 3, edits: 2 });
   await context.close();
 });
 
-test('an upgrade that aborts rejects, and the database stays at version 1 with every record', opts, async () => {
+test('a documents\' upgrade that aborts rejects, makes nothing, and leaves `th-editor` whole', opts, async () => {
   const { context, page, errors } = await blank();
   const got = await page.evaluate(async (DB) => {
     await window.v1('th-editor-abort');
@@ -134,14 +131,15 @@ test('an upgrade that aborts rejects, and the database stays at version 1 with e
     const make = IDBDatabase.prototype.createObjectStore;
     IDBDatabase.prototype.createObjectStore = function (name, o) { if (name === 'styles') throw new DOMException('refused', 'QuotaExceededError'); return make.call(this, name, o); };
     const db = await import(DB);
-    const failed = await db.open({ name: 'th-editor-abort' }).then(() => 'opened', (e) => e.name);
+    const failed = await db.openDoc({ name: 'th-editor-abort' }).then(() => 'opened', (e) => e.name);
     IDBDatabase.prototype.createObjectStore = make;
-    const after = await window.raw('th-editor-abort').then(async (d) => { const x = await window.dump(d); d.close(); return x; });
-    return { failed, before, after };
+    const legacy = await db.open({ name: 'th-editor-abort' }), after = await window.dump(legacy); legacy.close();
+    const docDb = (await indexedDB.databases()).find((x) => x.name === 'th-editor-abort-doc')?.version ?? 0;
+    return { failed, before, after, docDb };
   }, DB);
   assert.equal(got.failed, 'QuotaExceededError', 'rejected with why');
   assert.deepEqual(got.after, got.before, 'version 1, its two stores, every record');
-  assert.equal(got.after.version, 1);
+  assert.equal(got.docDb, 0, 'no documents\' database left half made');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -149,7 +147,7 @@ test('an upgrade that aborts rejects, and the database stays at version 1 with e
 test('a request settles with its transaction: resolved on complete, rejected on abort', opts, async () => {
   const { context, page } = await blank();
   const got = await page.evaluate(async (DB) => {
-    const db = await import(DB), d = await db.open();
+    const db = await import(DB), d = await db.openDoc();
     const put = await db.request(d, 'settings', (s) => s.put(1.5, 'ui.sliderSensitivity'), 'readwrite');
     const aborted = await db.request(d, 'settings', (s) => { const r = s.put(2, 'ui.sliderSensitivity'); s.transaction.abort(); return r; }, 'readwrite').then(() => 'resolved', (e) => e.name);
     const kept = await db.request(d, 'settings', (s) => s.get('ui.sliderSensitivity'));
@@ -159,21 +157,20 @@ test('a request settles with its transaction: resolved on complete, rejected on 
   await context.close();
 });
 
-test('store.js and looks.js work through db.js: a legacy edit read and written, a look kept', opts, async () => {
+test('store.js and looks.js work through db.js: a legacy edit read, a look kept', opts, async () => {
   const { context, page, errors } = await blank();
   const got = await page.evaluate(async (E) => {
     await window.v1();
     const store = await import(`${E}app/store.js`), looks = await import(`${E}app/looks.js`);
     const was = await store.loadEdit('p-m0a7c3');
-    await store.saveEdit('p-new', { Exposure: 1 });
     const all = await store.edits();
     await looks.ready;
     const l = await looks.addMine('Warm evening', { values: { Temp: 6200 } });
     const d = await window.raw('th-looks'), lk = await window.dump(d); d.close();
     const ed = await window.raw(), v = ed.version; ed.close();
-    return { was, n: all.size, fresh: all.get('p-new'), look: lk.rows.looks.length, id: l.id.startsWith('m-'), looksV: lk.version, v };
+    return { was, n: all.size, look: lk.rows.looks.length, id: l.id.startsWith('m-'), looksV: lk.version, v };
   }, EDITOR_URL);
-  assert.deepEqual(got, { was: { Exposure: -0.2, wb: 'As shot', profile: '', 'Color noise': 25, Noise: -0 }, n: 3, fresh: { Exposure: 1 }, look: 1, id: true, looksV: 1, v: 2 });
+  assert.deepEqual(got, { was: { Exposure: -0.2, wb: 'As shot', profile: '', 'Color noise': 25, Noise: -0 }, n: 2, look: 1, id: true, looksV: 1, v: 1 });
   assert.deepEqual(errors, []);
   await context.close();
 });
