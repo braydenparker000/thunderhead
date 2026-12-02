@@ -1,5 +1,5 @@
 // The Photos self-test's calls of the cost suite (cost.test.ts checks every budget; areas/selftest/routes.ts): a
-// report and a crop go up, the list and a file are read back. The files live in the private bucket and no table
+// report and a crop go up, the list and a file are read back, the report deleted. The files live in the private bucket and no table
 // holds them, so what is measured is the sign-in check beside them (the token's cache, rows of Auth).
 import { exports } from 'cloudflare:workers';
 import type { SignedIn } from '../../../shared/contract/api';
