@@ -1,4 +1,6 @@
-// The truth harness's CI check (docs/engineering/TRUTH.md): the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs; skipped
+// The truth harness's check (docs/engineering/TRUTH.md), a harness check, not part of `npm test` or CI's slow suite since
+// 2026-12-02: its three cases take six minutes and more each on a software GPU, past a slow-suite part's twenty (CI's part 4
+// was cancelled in it). Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests). It checks the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs; skipped
 // without it) opened in the real editor, with the area tools that read the tone mask moved (Highlights, Shadows, Clarity,
 // Texture), and zoomed to 100 % at a detailed place by a double tap, as the owner does. Classic ("Full detail") only: a
 // software GPU takes many minutes for Starfish at 100 %. And the same at 100 % through the render graph (the default pipeline,
@@ -15,21 +17,21 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
-import { sampleRaf } from './fixtures/sample-raf.mjs';
-import { canvasPng, detailCanvas, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
-import { agreesWithFitted, blockiness, crop, diff, seams, sharpness } from '../frontend/lab/selftest/metrics.js';
-import { labOf, de2000 } from '../frontend/lab/engine/graph/verify.js';
+import { sampleRaf } from '../fixtures/sample-raf.mjs';
+import { canvasPng, detailCanvas, drag, exportRegion, launch, openRaf, quiet, setValues, settled, site, until, zoomTo } from '../../scripts/truth/page.mjs';
+import { agreesWithFitted, blockiness, crop, diff, seams, sharpness } from '../../frontend/lab/selftest/metrics.js';
+import { labOf, de2000 } from '../../frontend/lab/engine/graph/verify.js';
 
 /** The comparison's noise floor and the gate (scripts/truth/gate.json: numbers only, measured by scripts/truth/render.mjs). */
-const GATE = JSON.parse(readFileSync(new URL('../scripts/truth/gate.json', import.meta.url), 'utf8'));
+const GATE = JSON.parse(readFileSync(new URL('../../scripts/truth/gate.json', import.meta.url), 'utf8'));
 
-const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
+const GOLD = JSON.parse(readFileSync(new URL('../../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
 const PERIODS = ['96', '32', '16'], SEAM_ROOM = 0.1, SHARP = [0.9, 1.15], DITHER = { mean: 1.0, max: 12 }, SIDE = 512;
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;
-  ({ server, base } = await site(process.env.TRUTH_ROOT || new URL('..', import.meta.url).pathname));   // TRUTH_ROOT: another checkout's site, to see the check fail on a known-bad build
+  ({ server, base } = await site(process.env.TRUTH_ROOT || new URL('../..', import.meta.url).pathname));   // TRUTH_ROOT: another checkout's site, to see the check fail on a known-bad build
   browser = await launch();
 });
 after(async () => { await browser?.close(); server?.close(); });
