@@ -61,7 +61,7 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
 // the dark (2026-12-02): with the floor at 1e-4, a green found near black at ISO 6400 and up (the noise takes many sites
 // under it) made a red or blue site beside it many times its neighbours, and the picture got single saturated blue and red
 // dots no noise reduction could take out (a colour difference there, a ratio above it, as RawTherapee's offsets do)
-fn follow(c: f32, g: f32, from: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(from, 0.0) + e) - e; }
+fn follow(c: f32, g: f32, was: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(was, 0.0) + e) - e; }
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
 @group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
 @group(0) @binding(4) var<storage, read_write> rgb: array<u32>;     // the result, two a pixel
