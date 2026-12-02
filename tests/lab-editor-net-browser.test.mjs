@@ -1,7 +1,10 @@
 // The network in the new editor at /photos/ (frontend/lab/engine/neural.js; engine/raw/ROADMAP.md milestone 3):
 // zoomed to 100 % or closer (tried here at 200 %), what shows is made again by the network once the photo rests and laid over the live
 // view; while a control moves the live view shows, and the network's picture comes back for the new edit. Needs
-// the CC0 X-E5 sample (tests/fixtures/sample-raf.mjs fetches it into the temp folder); skipped without it.
+// the CC0 X-E5 sample (tests/fixtures/sample-raf.mjs fetches it into the temp folder); skipped without it. On the classic
+// pipeline (Settings › Rendering › Advanced), whose 100 % app/zoom.js draws with zoom-fine.js: the render graph, the
+// default since 2 Dec 2026, draws its own detail (ui/viewer/graph-draw.js, Starfish its `best` tier) and never comes here,
+// so on it this test waited out its 420 s for a picture the graph does not make this way (a silent stall on CI).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -30,11 +33,13 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   await shellReady(page);
   const ev = await page.evaluate(async (b64) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    const settings = await import('/photos/app/settings.js'); await settings.ready; await settings.set('render.pipeline', 'classic');
     const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     await store.add([new File([a], 'DSCF8509.RAF')], () => {});
     await photo.open(store.photos()[0].id);
     (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
     for (let i = 0; i < 3000 && !photo.whole(); i++) await new Promise((r) => setTimeout(r, 100));
+    if (photo.pipeline() !== 'classic') throw new Error(`opened on ${photo.pipeline()}, not classic`);
     return photo.current().shotEv;
   }, readFileSync(RAF).toString('base64'));
   // the sample was shot with D-Range Priority: its RAF says the camera pushed it a stop more than usual, and so it opens (engine/exif.js `pushOf`)
