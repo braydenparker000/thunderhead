@@ -41,11 +41,14 @@ async function launch(names) {
   return { context, page, errors, ids };
 }
 const opened = (page, id) => until(() => page.evaluate(async (id) => { const p = await import('/lab/editor/app/session.js'); return p.ready && !p.busy() && p.current()?.id === id; }, id), { timeout: 120_000, message: 'the photo opens' });
-/** What the phone holds of a photo: its record's edited mark, whether its tile's file is there, its saved edit. */
+/** What the phone holds of a photo: its record's edited mark, whether its tile's file is there, its saved edit (its
+ * edit document's current Exposure, since the switch-over: the legacy `edits` store is never written). */
 const held = (page, id) => page.evaluate(async (id) => {
-  const s = await import('/lab/editor/app/store.js'), d = await (await navigator.storage.getDirectory()).getDirectoryHandle('thumb', { create: true });
+  const s = await import('/lab/editor/app/store.js'), D = await import('/lab/editor/app/doc/store.js'), d = await (await navigator.storage.getDirectory()).getDirectoryHandle('thumb', { create: true });
   const tile = await d.getFileHandle(`${id}.jpg`).then(() => true, () => false);
-  return { edited: !!s.photos().find((p) => p.id === id)?.edited, tile, edit: (await s.loadEdit(id)) ?? null };
+  const doc = await D.tx(['docs'], 'readonly', (t) => { const r = t.objectStore('docs').get(id); return () => r.result; });
+  const v = doc && (doc.variants.find((x) => x.id === doc.current) || doc.variants[0]);
+  return { edited: !!s.photos().find((p) => p.id === id)?.edited, tile, edit: v ? { Exposure: v.edit.light.exposure } : null };
 }, id);
 /** The page hidden, as a phone hides it (the edit is written then: boot.js), and shown again. */
 const hide = (page) => page.evaluate(async () => {
@@ -123,11 +126,11 @@ test('a write the browser aborts at its commit is not saved: the edit says so, a
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...a) { const r = put.apply(this, a); if (window.ABORT?.includes(this.name)) r.addEventListener('success', () => { try { this.transaction.abort(); } catch { /* done already */ } }); return r; };
-    window.ABORT = ['edits', 'looks'];
+    window.ABORT = ['docs', 'looks'];
   });
   const got = await page.evaluate(async (id) => {
-    const s = await import('/lab/editor/app/store.js'), looks = await import('/lab/editor/app/looks.js'), p = await import('/lab/editor/app/session.js');
-    const edit = await s.saveEdit(id, { Exposure: 1 }).then(() => 'saved', (e) => `not saved: ${e.name}`);
+    const D = await import('/lab/editor/app/doc/store.js'), O = await import('/lab/editor/app/doc/open.js'), looks = await import('/lab/editor/app/looks.js'), p = await import('/lab/editor/app/session.js');
+    const edit = await D.saveDoc(O.doc()).then(() => 'saved', (e) => `not saved: ${e.name}`);
     const look = await looks.addMine('Kept?', p.state()).then(() => 'saved', (e) => `not saved: ${e.name}`);
     return { edit, look, listed: looks.list('mine').some((l) => l.name === 'Kept?') };
   }, id);

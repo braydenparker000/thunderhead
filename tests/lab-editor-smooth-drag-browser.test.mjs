@@ -106,7 +106,7 @@ test('a long drag on the dial: one draft frame a display frame, nothing made, sa
     assert.deepEqual(M.puts.filter((x) => x.down), [], `${name}: nothing written while the finger is down`);
     const perFrame = new Map(); for (const b of M.boards.filter((x) => x.down)) perFrame.set(b.f, (perFrame.get(b.f) || 0) + 1);
     assert.ok(Math.max(0, ...perFrame.values()) <= 2, `${name}: the boards drawn at most once a display frame each (${JSON.stringify([...perFrame])})`);
-    assert.ok(M.puts.some((x) => x.store === 'edits'), `${name}: the edit was saved once the finger lifted`);
+    assert.ok(M.puts.some((x) => x.store === 'docs'), `${name}: the edit was saved once the finger lifted`);   // (its edit document, since the switch-over)
   }
   // one step of the history a drag, noted as it lifted
   const steps1 = await page.evaluate(async () => (await import('/lab/editor/app/session.js')).history().steps.length);

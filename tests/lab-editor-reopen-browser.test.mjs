@@ -83,7 +83,7 @@ const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 /** Edits the open photo strongly (brighter, no colour), optionally crops it, and waits until its kept picture is made from that edit. */
 async function editAndKeep(page, id, geo = null) {
   await page.evaluate(async ([S, geo]) => { const p = await import(S); p.setValues({ Exposure: 1.5, Saturation: -100 }, '', 'Exposure and Saturation'); if (geo) p.setGeo(geo); await p.draw(); }, [S, geo]);
-  await until(() => page.evaluate(async ([ST, KV, id]) => { const store = await import(ST), kv = await import(KV), v = store.photos().find((p) => p.id === id)?.view; return !!v && v === kv.stampOf(await store.loadEdit(id)) && !!(await store.viewFile(id)); }, [ST, KV, id]), { timeout: 30_000, message: 'the kept picture is made from the edit' });
+  await until(() => page.evaluate(async ([ST, KV, id]) => { const store = await import(ST), kv = await import(KV), v = store.photos().find((p) => p.id === id)?.view; const D = await import('/lab/editor/app/doc/store.js'), P = await import('/lab/editor/app/doc/paths.js'), d = await D.loadDoc(id), e = (d.variants.find((x) => x.id === d.current) || d.variants[0]).edit; return !!v && v === kv.markOf(P.hashOf(e)) && !!(await store.viewFile(id)); }, [ST, KV, id]), { timeout: 30_000, message: 'the kept picture is made from the edit' });
 }
 const lastOpen = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'open').at(-1));
 /** What the frames say of an open: the first picture under the name, whether a frame showed nothing after it, the box at the swap. */
@@ -157,7 +157,7 @@ test('a cropped photo, an edit changed in another way, and a deleted photo', opt
   await tapOn(page, '#stage [aria-label="Back to Photos"]');
   await tapOn(page, '#stage .vscroll button[aria-label="IMG_0004"]');
   await ready(page, 'IMG_0004.jpg');
-  await page.evaluate(async ([ST, id]) => { const store = await import(ST), e = await store.loadEdit(id); await store.saveEdit(id, { ...e, Exposure: -1, Saturation: 0, geo: null }); }, [ST, id]);
+  await page.evaluate(async (id) => { const D = await import('/lab/editor/app/doc/store.js'), S = await import('/lab/editor/app/doc/schema.js'), d = await D.loadDoc(id); await D.saveDoc({ ...d, variants: d.variants.map((v) => (v.id === d.current ? { ...v, edit: { ...v.edit, light: { ...v.edit.light, exposure: -1 }, presence: { ...v.edit.presence, saturation: 0 }, geometry: { ...S.NONE } } } : v)) }); }, id);   // (its edit document, since the switch-over)
   await tapOn(page, '#stage [aria-label="Back to Photos"]');
   const cameraUrl = await page.evaluate(async ([ST, id]) => (await import(ST)).jpegUrl(id), [ST, id]);
   r = read(await openRecorded(page, 'IMG_0003'), 'IMG_0003.jpg');
