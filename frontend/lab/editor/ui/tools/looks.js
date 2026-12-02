@@ -72,6 +72,7 @@ registerTool('looks', {
     tileSection('profiles', 'Profiles', (el, s) => {
       const amount = h('div', {}); el.append(amount); sliders(amount, ['look.amount'], { tab: 'looks' });
       return () => {
+        amount.hidden = !deps.engine.looks().length;   // (a JPEG has no profile table for Amount to scale)
         const on = deps.engine.look(), st = deps.engine.state();
         const all = deps.engine.looks().filter((l) => (kind === 'film' ? !/^Adobe/.test(l.label) : kind === 'bw' ? l.mono : true) && match(l.label, l.id));
         s.set(all.map((l) => ({ id: l.id, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
@@ -97,7 +98,7 @@ registerTool('looks', {
     }),
     tileSection('luts', 'LUTs', (el, s) => {
       const amount = h('div', {}); el.append(amount); sliders(amount, ['look.lut.amount'], { tab: 'looks', labels: { 'look.lut.amount': 'Amount' } });
-      return () => { const on = deps.engine.cubeOn(); s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+      return () => { const on = deps.engine.cubeOn(); amount.hidden = !on; s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
         src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); lists.forEach((x) => x()); } }))); };
     }, { paths: ['look.lut.id', 'look.lut.amount'] }),
     tileSection('recipes', 'Fuji recipes', (el, s) => {
