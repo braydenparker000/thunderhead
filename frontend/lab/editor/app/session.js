@@ -168,7 +168,7 @@ export async function open(id, quick = false, again = false) {
     E.begin({ fresh, kind: p.kind || 'raf', iso: r.meta.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
     r.meta.quick = pref('photos.demosaic') === 'faster'; r.meta.net = prefOn('photos.neural', true);   // Full-size detail: Faster (engine/demosaic.js)
     r.meta.onCopy = (/** @type {Uint16Array} */ copy) => { saveCopy(id, copy, said); if (cur === me) draw(); };   // the copy made again later, a while after a reset (engine/full.js)
-    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err)); if (E.edited() && store.photos().find((x) => x.id === id)?.view !== markOf(E.markEdit())) tileSoon(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), ...(keptR ? { fromCopy: 1 } : {}), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
+    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(doc.readOnly() ? doc.READ_ONLY_NOTE : ''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err)); if (E.edited() && store.photos().find((x) => x.id === id)?.view !== markOf(E.markEdit())) tileSoon(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), ...(keptR ? { fromCopy: 1 } : {}), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
     if (cur === me && fresh && prefOn('photos.new_auto', false)) auto();   // (above: a change made while it opened is written now it is whole; a tile not of this edit made again: a paste on many)
     mosaic.then(async (m) => {
       const fulled = job('full'), b = cur === me ? await full(e, r, m).finally(() => fulled(cur === me ? 'done' : 'left')) : (fulled('left'), null);
@@ -193,7 +193,7 @@ async function viaGraph(me, p, began, fresh, done) {
     if (cur !== me) { ph.close(); return true; }
     G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy; whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
     look(/** @type {any} */ (E.edit())); E.begin({ fresh, kind: p.kind || 'raf', iso: m.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
-    done('done'); ready = true; was.live.add(me); place(); say(''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
+    done('done'); ready = true; was.live.add(me); place(); say(doc.readOnly() ? doc.READ_ONLY_NOTE : ''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
     if (E.edited() && store.photos().find((x) => x.id === me.id)?.view !== markOf(E.markEdit())) tileSoon();
     took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: 'raf', quick: false, graph: 1, ...(fromCopy ? { fromCopy: 1 } : {}), px: whole0[0] * whole0[1] });
     if (fresh && prefOn('photos.new_auto', false)) auto();
