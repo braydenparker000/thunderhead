@@ -128,6 +128,7 @@ function make(P, editNow, own) {
     pixels: () => d.altFit(null),
     release: () => {},
   };
+  /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)
   /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
   const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };
   return d;
