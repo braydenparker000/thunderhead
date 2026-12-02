@@ -8,12 +8,12 @@ import { fill } from './index.js';
 import { toPicture, patchOf, save, hold } from '../patch.js';
 
 /** @typedef {import('../patch.js').Region} Region
- * @typedef {{ photo: string, crop: (reg: Region) => ReturnType<typeof import('../patch.js').cropFor> | null, signal?: AbortSignal }} Ctx */
+ * @typedef {{ photo: string, crop: (reg: Region) => any, signal?: AbortSignal }} Ctx the crop: patch.js `cropFor` or `cropFull`'s, or a promise of one */
 
 /** The patch for a region: { blob, model, rect, w, h } (patch.js Patch), its pixels kept and held; null where the
  * engine cannot crop (no editing copy). @param {Region} reg @param {Ctx} ctx @param {string} [name] the blob name to keep it under */
 export async function removeRegion(reg, ctx, name) {
-  const c = ctx.crop(reg);
+  const c = await ctx.crop(reg);
   if (!c) return null;
   const { picture, white } = toPicture(c), r = await fill(picture, c.hole, { signal: ctx.signal }), p = patchOf(c, r.rgb, white);
   const blob = await save(ctx.photo, { w: p.w, h: p.h, data: p.data }, name);

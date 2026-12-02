@@ -11,7 +11,7 @@ import { N, USIZE, WGSL } from './wgsl.js';
 import { fromMask, fromMasks, paints, through, toMask, toneOf, wbStops } from './local.js';
 import { DRAFT_LUT, frameBlock, lutKey, settledKey } from './graph/params.js';
 import { brushes } from './brush.js';
-import { patchRows, patchKey, cropFor } from './patch.js';
+import { patchRows, patchKey, cropFor, cropFull } from './patch.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
 import { airOf } from './haze.js';
@@ -306,7 +306,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt((img.meta.iso || 200) * 100 / Math.max(25, img.meta.dr || 100)) };   // DR200/DR400 shoot at a lower ISO and lift it: noise as of the lifted one (noise-fit.js)
   /** Retouching (heal.js): where a spot's replacement is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} [wide] */
   const healSource = (s, wide) => findSource(s, geo, img, wide);
-  /** Remove's region on the editing copy, with what surrounds it (patch.js `cropFor`). @param {any} reg */
-  const removeCrop = (reg) => cropFor(reg, geo, img);
+  /** Remove's region with what surrounds it: at full resolution where `read` (full.js `crop`) is given and it fits
+   * (patch.js `cropFull`), else on the editing copy (`cropFor`). @param {any} reg @param {any} [read] */
+  const removeCrop = async (reg, read) => (await cropFull(reg, geo, read).catch(() => null)) || cropFor(reg, geo, img);
   return { removeCrop, render, colour, idle, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };
 }
