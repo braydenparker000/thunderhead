@@ -57,7 +57,7 @@ test('the document\'s copies of the engine\'s and the editor\'s numbers are thei
   for (const k of ORDER) if (k !== 'Temp') assert.equal(v[k], ZERO[k], k);
   const j = toState(S.emptyEdit('jpeg')).values;
   for (const [k, x] of Object.entries(LEGACY_STILL)) assert.equal(j[k], x, `a JPEG's ${k}`);
-  assert.equal(PR.LATEST, 3); assert.equal(PR.LEGACY, 2); assert.equal(PR.label(1), 'Before 30 Nov 2026'); assert.equal(PR.label(3), '2 Dec 2026');
+  assert.equal(PR.LATEST, 3); assert.equal(PR.label(3), '2 Dec 2026'); assert.ok(PR.known(3) && !PR.known(2) && PR.older(2) && PR.older(1) && !PR.older(3));
 });
 
 test('the empty edit is valid as it is; a document of it too', () => {
@@ -122,8 +122,8 @@ test('paths: by id inside lists, copy on write, nulls made from their shell; fre
 test('groups: every path of the Edit but the photo\'s own is in one; pick and lay', () => {
   const e = S.emptyEdit();
   for (const k of Object.keys(e)) if (!['process', 'start', 'styles'].includes(k)) for (const p of k === 'detail' ? ['detail.sharpen', 'detail.noise'] : [k]) assert.ok(G.groupOf(p), p);
-  assert.equal(G.groupOf('process.compat'), null); assert.equal(G.groupOf('process.v'), 'process');
-  assert.deepEqual(G.DEFAULT_GROUPS, ['wb', 'light', 'presence', 'color', 'sharpen', 'noise', 'optics', 'effects', 'look', 'process']);
+  assert.equal(G.groupOf('process.compat'), null); assert.equal(G.groupOf('process.v'), null);
+  assert.deepEqual(G.DEFAULT_GROUPS, ['wb', 'light', 'presence', 'color', 'sharpen', 'noise', 'optics', 'effects', 'look']);
   const src = P.setAt(P.setAt(e, 'light.exposure', 1), 'curves', { rgb: [[0, 0.1], [1, 1]] });
   const part = G.pick(src, ['light']);
   assert.deepEqual(Object.keys(part), ['light', 'curves', 'levels']);
@@ -133,11 +133,11 @@ test('groups: every path of the Edit but the photo\'s own is in one; pick and la
   assert.deepEqual(G.held({ detail: { noise: { luma: 1 } }, look: { amount: 3 } }), ['noise', 'look']);
 });
 
-test('process: what the Info panel offers', () => {
-  const e = S.emptyEdit();
-  assert.deepEqual(PR.offered(e), [3]);
-  assert.deepEqual(PR.offered({ ...e, layers: [{ ...S.emptyLayer('L1'), adjust: { temp: 10 } }] }), [1, 3]);
-  assert.deepEqual(PR.offered(PR.toProcess(e, 2)), [2, 3], 'a process-2 photo is offered the update to 3');
-  assert.equal(PR.toProcess(PR.toProcess(e, 2), 3).process.v, 3);
-  assert.equal(PR.toProcess(e, 1).process.v, 1); assert.throws(() => PR.toProcess(e, 9));
+test('process: one, the engine\'s and the document\'s the same', async () => {
+  const EP = await import('../frontend/lab/engine/graph/process.js');
+  assert.deepEqual(Object.keys(EP.PROCESSES).map(Number), Object.keys(PR.PROCESSES).map(Number), 'the same processes');
+  assert.equal(EP.LATEST, PR.LATEST); assert.equal(EP.PROCESSES[3].label, PR.label(3));
+  assert.equal(EP.processOf({ process: { v: 2 } }), 3, 'whatever an edit names, it renders as the one process');
+  assert.throws(() => EP.variantOf('denoise', 2), /not known/, 'an older process has no variants left');
+  assert.equal(S.emptyEdit().process.v, 3);
 });

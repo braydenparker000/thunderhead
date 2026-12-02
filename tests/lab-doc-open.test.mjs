@@ -77,7 +77,7 @@ test('snapshots and variants: each variant its own history; switch, rename, dele
   await O.flush(); assert.ok(wrote.histories.includes('-p-1/v1'));
 });
 
-test('reset to the photo\'s start (its camera/lens start, its ISO noise, a JPEG\'s own); edited; process update', () => {
+test('reset to the photo\'s start (its camera/lens start, its ISO noise, a JPEG\'s own); edited', () => {
   const e = { ...S.emptyEdit('jpeg'), start: { values: { 'optics.distortion': 40 }, noise: 12 } };
   fresh('jpeg', e);
   O.set('optics.distortion', 0); O.set('detail.noise.luma', 30); O.set('detail.sharpen.amount', 50);
@@ -85,7 +85,6 @@ test('reset to the photo\'s start (its camera/lens start, its ISO noise, a JPEG\
   O.reset(['optics.distortion', 'detail.noise.luma', 'detail.sharpen.amount'], 'Reset Detail');
   assert.equal(O.get('optics.distortion'), 40); assert.equal(O.get('detail.noise.luma'), 12); assert.equal(O.get('detail.sharpen.amount'), 0);
   assert.equal(O.edited('light.exposure'), false);
-  assert.ok(O.setProcess(1)); assert.equal(O.current().edit.process.v, 1); assert.equal(O.history().items.at(-1).label, 'Process: Before 30 Nov 2026');
 });
 
 test('layers: add, items of every kind combined, limits, settings and adjustments by path, paint, move, duplicate, remove', () => {
