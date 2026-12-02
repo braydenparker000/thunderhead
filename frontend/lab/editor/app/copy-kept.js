@@ -60,7 +60,7 @@ export async function saveCopy(id, copy, said) {
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
  * @param {{ said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] `copied`: the better copy is made */
 export async function graphSource(id, raw, o = {}) {
-  const [{ frame }, { remember }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
+  const [{ frame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
   let said = o.said || '';
   /** The decoder's answer, its push and film heard, and what it said kept as JSON for the copy (none where it would not read back the same). @param {ArrayBuffer} buf */
   const decode = async (buf) => {
@@ -71,7 +71,7 @@ export async function graphSource(id, raw, o = {}) {
   };
   if (kept) o.heard?.({ meta: kept.meta, width: kept.width, height: kept.height, preview: /** @type {any} */ (kept.preview) }, true);
   const source = { id, kind: 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said || undefined); o.copied?.(); },
-    ...(kept ? { kept: { l1: kept.proxy, meta: { ...kept.meta, width: /** @type {any} */ (kept.meta).fullWidth, height: /** @type {any} */ (kept.meta).fullHeight, copyWidth: kept.width, copyHeight: kept.height, copy: { width: kept.width, height: kept.height, proxy: kept.proxy } } } } : {}) };
+    ...(kept ? { kept: { l1: kept.proxy, meta: metaOf(/** @type {any} */ (kept)) } } : {}) };   // (metaOf: the pattern's phase, X-Trans or not, the fringe, as a decode gives them)
   remember(id, source);
   return source;
 }
