@@ -52,8 +52,17 @@ export const SAM = net({
 export const FACE = net({
   id: 'face-parsing', size: 512, licence: 'NVIDIA Source Code Licence (non-commercial) + CelebAMask-HQ (non-commercial research)', notice: '/lab/engine/licenses/face-parsing.txt',
   what: 'SegFormer-B5 face parsing (CelebAMask-HQ)', short: 'Face parsing', enables: 'Eyebrows, eyes (iris and sclera), lips, teeth, face skin, per person', gpuBytes: 980_000_000, minMemory: 6,
-  assets: [A('face-parsing.onnx', 340_316_611, '6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3', `${HF}jonathandinu/face-parsing/resolve/a99b26503a09c8cc0de4aad7057d39ac9224979e/onnx/model.onnx`)],
+  assets: [
+    A('face-parsing.onnx', 340_316_611, '6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3', `${HF}jonathandinu/face-parsing/resolve/a99b26503a09c8cc0de4aad7057d39ac9224979e/onnx/model.onnx`),
+    // the iris: MediaPipe's face landmarks (478 points, ten of them the two irises' middles and edges), Apache-2.0, run
+    // by this site's own runner (tflite.js) on the face's crop: read out of MediaPipe's face_landmarker.task (`IRIS_TASK`)
+    A('face_landmarks_detector.tflite', 2_553_590, 'c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5', 'mediapipe:face_landmarker/face_landmarker/float16/1/face_landmarker.task#face_landmarks_detector.tflite'),
+  ],
 });
+/** The MediaPipe task bundle the iris network is read out of (a zip), pinned (scripts/seg-model.mjs checks it). */
+export const IRIS_TASK = { bytes: 3_758_596, sha256: '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff' };
+/** The face landmarks network's file (the second of FACE's). */
+export const IRIS = FACE.assets[1];
 /** Finding people, however small (their boxes, so each is parsed at its own size): RF-DETR base (Roboflow, 2025), COCO. */
 export const DETECT = net({
   id: 'rfdetr-base', size: 560, licence: 'Apache-2.0', notice: '/lab/engine/licenses/rfdetr.txt', what: 'RF-DETR (base), finds people', short: 'RF-DETR',

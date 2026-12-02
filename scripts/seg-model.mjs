@@ -21,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { NETS, storeName } from '../frontend/lab/engine/seg/nets.js';
 import { patient } from './fonts.mjs';
 import { onnxToHalf } from '../frontend/lab/engine/seg/f16.js';
-import { BEST, RUNTIME, RUNTIME_TARBALL } from '../frontend/lab/engine/seg/best.js';
+import { BEST, IRIS_TASK, RUNTIME, RUNTIME_TARBALL } from '../frontend/lab/engine/seg/best.js';
+import { inflateRawSync } from 'node:zlib';
 import { gunzipSync } from 'node:zlib';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
@@ -88,6 +89,13 @@ export function entries(o = {}) {
   const assets = [...RUNTIME, ...new Map(BEST.flatMap((n) => n.assets).map((a) => [a.file, a])).values()];
   return [...nets, ...assets.map((a) => ({ file: a.file, name: storeName(a), bytes: a.bytes, sha256: a.sha256, get: async () => {
     if (a.url.startsWith('npm:')) return checked(a, untar(await tarball(), `package/${a.url.split('/').slice(1).join('/')}`));
+    if (a.url.startsWith('mediapipe:')) {   // a file out of a MediaPipe task bundle (a zip), the bundle pinned by hash
+      const [path, member] = a.url.slice('mediapipe:'.length).split('#'), res = await patient(`https://storage.googleapis.com/mediapipe-models/${path}`, 600_000);
+      if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
+      const zip = new Uint8Array(await res.arrayBuffer());
+      if (zip.length !== IRIS_TASK.bytes || sha(zip) !== IRIS_TASK.sha256) throw new Error(`${a.file}: the task bundle changed (${zip.length} bytes, sha256 ${sha(zip)})`);
+      return checked(a, unzip(zip, member));
+    }
     const res = await patient(a.url.replace(/^hf:/, 'https://huggingface.co/'), 1_800_000); if (!res.ok) throw new Error(`${a.file}: upstream answered ${res.status}`);
     return checked(a, new Uint8Array(await res.arrayBuffer()));
   } }))];
@@ -123,4 +131,16 @@ function untar(tar, name) {
     o += 512 + Math.ceil(size / 512) * 512;
   }
   throw new Error(`${name} is not in the runtime's tarball`);
+}
+/** One file out of a zip (stored or deflated), by name. @param {Uint8Array} z @param {string} name */
+export function unzip(z, name) {
+  const dv = new DataView(z.buffer, z.byteOffset, z.byteLength);
+  for (let p = 0; p + 30 <= z.length && dv.getUint32(p, true) === 0x04034b50;) {
+    const method = dv.getUint16(p + 8, true), size = dv.getUint32(p + 18, true), n = dv.getUint16(p + 26, true), extra = dv.getUint16(p + 28, true);
+    const file = new TextDecoder().decode(z.subarray(p + 30, p + 30 + n)), at = p + 30 + n + extra;
+    if (dv.getUint16(p + 6, true) & 8) throw new Error('a zip with data descriptors');
+    if (file === name) return method === 0 ? z.slice(at, at + size) : new Uint8Array(inflateRawSync(z.subarray(at, at + size)));
+    p = at + size;
+  }
+  throw new Error(`${name} is not in the zip`);
 }
