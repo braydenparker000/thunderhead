@@ -126,7 +126,7 @@ async function starfish(job) {
 
 /** The scene node. */
 export const SCENE = registerNode({
-  id: 'scene', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
+  id: 'scene.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
   inputs: () => [{ id: 'raw', level: 0 }], need: () => ({ raw: 'all' }),
   producer: sceneProducer, keyFields: sceneFields, fallback: 'full', note: 'Loading full detail',
   reserve: (rect, ctx) => {

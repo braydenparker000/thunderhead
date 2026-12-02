@@ -2,7 +2,7 @@
 // D1, the develop node (docs/design/EDITOR-ARCHITECTURE.md §1.2): the classic frame pass's own `main` (graph/wgsl/frame.js
 // DEVELOP, made from wgsl.js by exact replacements), its settings made by graph/params.js `developParams` from the edit,
 // so a develop feature exists in both pipelines or in neither (§9.1). Pointwise apart from the highlight rebuild's
-// neighbours (2 pixels) and, at L0, the area tools' 3 × 3 brightness (1 pixel): halo 2. Reads the warp's packed picture,
+// neighbours (2 pixels) and, at L0, the area tools' 3 × 3 brightness of rebuilt pixels (1 more): halo 3. Reads the warp's packed picture,
 // the analysis maps (A1, at L1) and the painted/frozen masks (M1), the colour table baked from the same settings (tiers
 // draft/preview: 33/65 points) or the exact maths (full/best: §0.3 5). Writes f32 rgba, undithered: the output node
 // encodes. Every place-dependent step reads the pixel's global place, so a tile equals the whole (seamCheck).
@@ -21,7 +21,7 @@ import { WGSL, N } from '../../wgsl.js';
 import { DEVELOP } from '../wgsl/frame.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
-export const HALO = 2;
+export const HALO = 3;   // the highlight rebuild's 2, and at L0 one more: the area tools' 3 × 3 brightness reads pixels whose rebuild reads 2 further
 
 /** The editing copy's width (L1 scene): the CPU copy's, else a third of the sensor's (the X-Trans proxy's). @param {Record<string, any>} meta */
 export const copyWidth = (meta) => meta.copy?.width ?? Math.round(meta.fullWidth / 3);

@@ -51,7 +51,7 @@ export function detailFields(edit, ctx) {
 
 /** @param {Job} job */
 async function run(job) {
-  const device = /** @type {GPUDevice} */ (job.device), s = job.inputs.scene, n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
+  const device = /** @type {GPUDevice} */ (job.device), s = job.inputs['scene.l0'], n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
   if (s.offset !== 0 || s.stride !== n.w) throw new Error('detail: the gathered scene is not dense');
   const raw = /** @type {GPUBuffer} */ (s.store.buffer);   // (worked in place: the gather is this job's own)
   let dn = /** @type {Awaited<ReturnType<typeof denoiser>> | null} */ (null), crisp = /** @type {Awaited<ReturnType<typeof sharpener>> | null} */ (null);
@@ -72,9 +72,9 @@ async function run(job) {
 
 /** The detail node. */
 export const DETAIL = registerNode({
-  id: 'detail', domain: 'sensor', cache: 'n2', cost: 'C', words: 2, precision: 'packed', stage: 'denoise', variants: { n1: true },
-  inputs: () => ['scene'], halo: DETAIL_HALO,
-  need: (rect, ctx) => ({ scene: grow(rect, reachOf(ctx.edit, ctx)) }),
+  id: 'detail.l0', domain: 'sensor', cache: 'n2', cost: 'C', words: 2, precision: 'packed', stage: 'denoise', variants: { n1: true },
+  inputs: () => ['scene.l0'], halo: DETAIL_HALO,
+  need: (rect, ctx) => ({ 'scene.l0': grow(rect, reachOf(ctx.edit, ctx)) }),
   keyFields: detailFields,
   // its working set beside the gathered scene: denoise's four planes (sharpening works in them), or sharpening's own four
   reserve: (rect, ctx) => { const r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return reachOf(ctx.edit, ctx) ? px * 16 + 64 * 1024 : 0; },
