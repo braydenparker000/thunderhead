@@ -45,32 +45,48 @@ export async function graphExport() {
   const m = await graphMod;
   return m && typeof m.exportPhoto === 'function' ? m : null;
 }
-/** Which way an export runs now, for the screen's fine print: 'graph' or 'today'. */
-export const way = async () => ((await graphExport()) ? 'graph' : 'today');
+/** The open photo on the graph and its edit document, waited for a little (the graph makes it when first asked), or
+ * null where there is none (a JPEG or a stack has none yet; the session not yet on documents). */
+async function graphTarget() {
+  const s = /** @type {any} */ (await session()), E = /** @type {any} */ (await import('../../app/session/edit.js').catch(() => null));
+  if (typeof s.photo !== 'function' || typeof E?.edit !== 'function' || s.current()?.plain) return null;
+  for (let i = 0; i < 300; i++) { const p = s.photo(), e = E.edit(); if (p && e) return { photo: p, edit: e }; await new Promise((r) => setTimeout(r, 100)); }
+  return null;
+}
+/** Which way the next export of the open photo runs, for the fine print: 'graph' or 'today'. */
+export const way = async () => ((await graphExport()) && (await graphTarget()) ? 'graph' : 'today');
 
-/** Exports one photo (§7.2): every job's file, given back (not yet saved anywhere). `photo` and `edit` are the open
- * photo's (the graph's PhotoGraph and its edit document; today's path develops the open photo, as on screen).
+/** Exports one photo (§7.2): every job's file, given back (not yet saved anywhere). `photo` and `edit` are the graph's
+ * PhotoGraph and edit document; with either missing (or the classic pipeline, or no graph export in this build) today's
+ * path develops the open photo, as on screen. Jobs one development cannot make together (another colour space, method
+ * or Ultra) are made in turn. Starfish where it cannot run rejects with NoBest: nothing is made another way.
  * @param {any} photo @param {any} edit @param {Job[]} jobs @param {How} [how] @returns {Promise<Made[]>} */
 export async function exportPhoto(photo, edit, jobs, how = {}) {
-  const g = await graphExport();
-  if (g) return g.exportPhoto(photo, edit, jobs, how);
-  const parts = groups(jobs, { best: how.best !== false, tta: how.tta || 1 }), out = /** @type {Made[]} */ ([]);
+  const g = photo && edit ? await graphExport() : null, parts = groups(jobs, { best: how.best !== false, tta: how.tta || 1 }), out = /** @type {Made[]} */ ([]);
+  const head = g ? await save.headNow() : null;
   let doneBefore = 0;
   for (const part of parts) {
-    const share = part.jobs.length / jobs.length;
-    const files = await save.save(part.jobs.map(toPreset), (d) => how.onProgress?.(doneBefore + d * share),
-      { signal: how.signal, deliver: false, best: part.best, tta: part.tta, keepAwake: how.keepAwake, get keepOnAbort() { return !!how.keepOnAbort; } });
-    files.forEach((f, i) => out.push({ job: part.jobs[i], blob: f.blob, width: f.width, height: f.height }));
+    const share = part.jobs.length / jobs.length, step = (/** @type {number} */ d) => how.onProgress?.(doneBefore + d * share), presets = part.jobs.map(toPreset);
+    let files;
+    if (g) {
+      const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step };
+      const held = await g.exportKey(photo, edit, gh).then(save.keepGraph).catch(() => null);
+      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held }); }
+      catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
+      await held?.clear();
+    } else {
+      files = await save.save(presets, step, { signal: how.signal, deliver: false, best: part.best, tta: part.tta, keepAwake: how.keepAwake, get keepOnAbort() { return !!how.keepOnAbort; } });
+    }
+    files.forEach((/** @type {any} */ f, /** @type {number} */ i) => out.push({ job: part.jobs[i], blob: f.blob, width: f.width, height: f.height }));
     doneBefore += share;
   }
   return out;
 }
-/** Opens the photo `id` (when it is not the open one) and exports its jobs. @param {string} id @param {Job[]} jobs @param {How} how */
+/** Opens the photo `id` (when it is not the open one) and exports its jobs, by the graph where it can. @param {string} id @param {Job[]} jobs @param {How} how */
 export async function exportOne(id, jobs, how) {
   await save.openFor(id, how.signal);
-  const s = /** @type {any} */ (await session());
-  const photo = typeof s.photo === 'function' ? s.photo() : s.current(), edit = typeof s.edit === 'function' ? s.edit() : s.state();
-  return exportPhoto(photo, edit, jobs, how);
+  const t = (await graphExport()) ? await graphTarget() : null;
+  return exportPhoto(t?.photo || null, t?.edit || null, jobs, how);
 }
 /** Opens a photo again (the one that was open before a batch). @param {string} id */
 export const reopen = (id) => save.openFor(id).then(() => {}, () => {});

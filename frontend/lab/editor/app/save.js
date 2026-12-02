@@ -107,6 +107,19 @@ export function cutOff() {
   } catch { return null; }
 }
 
+/** The engine's jobs for presets (engine/export.js `Job`): each file's long edge, output sharpening, and what its writer
+ * is to be (files.js `Spec`: format, quality, colour space, the metadata carried from the camera's JPEG `head`, and
+ * where it carries metadata, the line on how it was made by `way`). Today's export and the render graph's take the same.
+ * @param {Preset[]} presets @param {boolean} wide @param {any} head @param {() => 'network' | 'classic' | 'faster'} way */
+export function engineJobs(presets, wide, head, way) {
+  return presets.map((x) => ({ long: x.long, sharpen: OUTPUT[x.sharpen || '']?.[x.amt || 'Standard'] || 0,
+    file: (/** @type {number} */ w, /** @type {number} */ h) => ({ fmt: x.fmt, q: x.q, wide, kept: carry(head, x.meta, x.gps, w, h, wide), ...(x.meta === 'None' ? {} : { note: made(way(), x.q) }) }) }));
+}
+/** The open photo's camera JPEG head (its Exif, carried into the files), for `engineJobs`. */
+export const headNow = async () => { const p = photo.current(); return p ? store.jpegHead(p.id) : null; };
+/** The render graph's kept bands for an export it names by `key` (export-kept.js; every other export's cleared). @param {string} key */
+export const keepGraph = (/** @type {string} */ key) => keep(`${BANDS}g${String(key).replace(/\W/g, '').slice(0, 24)}`);
+
 /** An export given up by the owner (Cancel), told apart from one that failed. @param {any} err */
 export const cancelled = (err) => err?.name === 'AbortError';
 
@@ -132,8 +145,7 @@ export async function save(presets, progress, how = {}) {
     // each file as plain data (engine/files.js `Spec`), so it can be written on the export's own thread
     // and, where it carries metadata, the line on how it was made (the way known once the GPU's view is: `clock.net`)
     const way = () => (clock.net ? 'network' : !photo.current()?.plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
-    const jobsOf = () => presets.map((x) => ({ long: x.long, sharpen: OUTPUT[x.sharpen || '']?.[x.amt || 'Standard'] || 0,
-      file: (/** @type {number} */ w, /** @type {number} */ h) => ({ fmt: x.fmt, q: x.q, wide, kept: carry(head, x.meta, x.gps, w, h, wide), ...(x.meta === 'None' ? {} : { note: made(way(), x.q) }) }) }));
+    const jobsOf = () => engineJobs(presets, wide, head, way);
     const run = { signal: how.signal, worker: how.worker, encode: photo.jpegBand, tta: ultra ? 4 : 1, ops: best && Date.now() - (Number(localStorage.getItem(OPS)) || 0) > 7 * 86_400_000 };   // the network's passes are timed apart once a week
     const step = (/** @type {number} */ d) => { if (photo.whole() !== big) throw new Error('The photo was closed.'); progress(d); };
     // By the network where it is on (Settings > Photos > Editor), and then by nothing else: where it cannot run the
