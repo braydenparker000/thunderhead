@@ -28,6 +28,7 @@
 //   TH_CACHE_DIR=<dir>  where intermediates are kept (default: <os.tmpdir()>/th-test-cache; CI caches that folder)
 //   TH_GPU=lavapipe   opt-in: Mesa lavapipe through Dawn's Vulkan backend instead of SwiftShader (see gpuArgs; falls back to
 //                     SwiftShader, saying so, where the ICD is not installed)
+//   TH_RESULT_DIR=<dir> `report()` also writes each result as <dir>/<name>.json (the fan-out workflow gathers them)
 //   CHROMIUM_PATH     the browser, as for the browser tests
 //
 // CACHES (all in CACHE_DIR; nothing in the repository):
@@ -98,6 +99,14 @@ export function gpuArgs(want = process.env.TH_GPU || '') {
   const icd = ['/usr/share/vulkan/icd.d/lvp_icd.json', '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json', '/etc/vulkan/icd.d/lvp_icd.json'].find(existsSync);
   if (!icd) { console.log('TH_GPU=lavapipe: no lvp_icd.json (apt install mesa-vulkan-drivers): using SwiftShader'); return swift; }
   return { name: 'lavapipe', env: { VK_ICD_FILENAMES: icd }, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=native', '--use-angle=vulkan', '--use-webgpu-adapter=vulkan', '--ignore-gpu-blocklist', '--disable-gpu-sandbox', '--no-sandbox'] };
+}
+/** Prints a result line and, with TH_RESULT_DIR, writes it as <dir>/<name>.json for scripts/truth/gather.mjs: numbers only (never pixels).
+ * @param {string} name @param {Record<string, any>} data */
+export function report(name, data) {
+  const body = { name, mode: FULL ? 'full' : 'window', window: FULL ? null : windowOf(), gpu: gpuArgs().name, ...data };
+  console.log(`# ${name} ${JSON.stringify(body)}`);
+  const dir = process.env.TH_RESULT_DIR;
+  if (dir) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, `${name}.json`), JSON.stringify(body, null, 1)); }
 }
 /** Launches Chromium on the chosen software GPU. */
 export const launch = () => { const g = gpuArgs(), exe = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}; return chromium.launch({ ...exe, args: g.args, env: { ...process.env, ...g.env } }); };

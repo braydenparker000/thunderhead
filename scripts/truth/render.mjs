@@ -8,7 +8,10 @@
 //
 //   node scripts/truth/render.mjs --root <checkout> --raf <file> --out <folder> [--label new] [--points <points.json>]
 //        [--neural] [--starfish-points 2] [--dpr 2] [--interact] [--export] [--edit local] [--gentle 1] [--n 6] [--fitted-only]
-//        [--pipeline classic|graph] [--tier full]
+//        [--pipeline classic|graph] [--tier full] [--only <i>]
+//
+// --only <i>: capture place i alone (the places are still chosen from this run's fitted view, or --points): .github/workflows/fan.yml
+// renders one photo × place per job.
 //
 // --pipeline (docs/design/EDITOR-ARCHITECTURE.md §9.1): `classic` sets Settings › Rendering › Advanced `render.pipeline` to
 // the classic path before anything is drawn (the working tree's escape hatch); `graph` keeps the page placing the 100 %
@@ -54,6 +57,7 @@ const b64png = async (/** @type {{ png: string }} */ c, /** @type {string} */ fi
 async function main() {
   const root = resolve(opt('root', '.')), raf = resolve(opt('raf')), out = resolve(opt('out')), label = opt('label', 'new');
   const pipe = opt('pipeline', ''), tier = opt('tier', 'full');
+  const only = opt('only') === '' ? null : Number(opt('only'));
   const neural = flag('neural'), dpr = Number(opt('dpr', '2')), n = Number(opt('n', '6')), sfPoints = Number(opt('starfish-points', '2'));
   if (!existsSync(raf)) throw new Error(`no RAF at ${raf}`);
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
@@ -95,6 +99,7 @@ async function main() {
     };
     const timed = async (/** @type {() => Promise<unknown>} */ f) => { const t = Date.now(); await f(); return (Date.now() - t) / 1000; };
     for (let i = 0; i < (flag('fitted-only') ? 0 : points.length); i++) {
+      if (only !== null && i !== only) continue;
       const took = await timed(async () => { await zoomTo(a.page, points[i].u, points[i].v); await settled(a.page, false); });
       await grab(a.page, i, 'in', false, took);
       if (i === 0 && flag('interact')) await interact(a.page, (step, t) => grab(a.page, 0, step, false, t), timed, false);
@@ -105,6 +110,7 @@ async function main() {
       if (pipe) await classicPlaces(b.page);
       manifest.t.openNeural = b.opened; await edit(b.page, manifest.edit);
       for (let i = 0; i < Math.min(sfPoints, points.length); i++) {
+        if (only !== null && i !== only) continue;
         const took = await timed(async () => { await zoomTo(b.page, points[i].u, points[i].v); await settled(b.page, true); });
         await grab(b.page, i, 'in', true, took);
         if (i === 0 && flag('interact')) await interact(b.page, (step, t) => grab(b.page, 0, step, true, t), timed, true);

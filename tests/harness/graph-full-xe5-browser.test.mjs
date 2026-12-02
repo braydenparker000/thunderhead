@@ -9,7 +9,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { serve } from '../../scripts/serve.mjs';
-import { FULL, launch, prepare, rafPath } from '../helpers/real-crop.mjs';
+import { FULL, launch, prepare, rafPath, report } from '../helpers/real-crop.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 1_800_000 };
 let server, browser;
@@ -52,6 +52,7 @@ test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s bud
     return out;
   }, NODES);
   console.log('X-E5', FULL ? 'full file' : `window ${real.size.join('x')}`, JSON.stringify(r));
+  report('harness-graph-full', { size: real.size, ...r });
   assert.ok(r.peak <= r.limit, `the budget was never passed: ${r.peak} of ${r.limit}`);
   assert.equal(r.full.tier, 'full');
   assert.ok(r.I1.ok, JSON.stringify(r.I1));

@@ -8,7 +8,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { serve } from '../../scripts/serve.mjs';
-import { FULL, launch, prepare, rafPath } from '../helpers/real-crop.mjs';
+import { FULL, launch, prepare, rafPath, report } from '../helpers/real-crop.mjs';
 
 const opts = { skip: (Boolean(process.env.SITE_URL) && 'local only (a software GPU)') || rafPath().why || false, timeout: 1_800_000 };
 let server, browser;
@@ -63,6 +63,7 @@ test('on the public X-E5 RAF: the graph\'s fitted picture against the classic fr
     return out;
   }, EDITS);
   console.log('X-E5', FULL ? 'full file' : `window ${real.size.join('x')}`, JSON.stringify(r));
+  report('harness-graph-develop', { size: real.size, cases: r });
   for (const [k, v] of Object.entries(r)) { assert.deepEqual(v.size, v.classic, k); assert.equal(v.most, 0, `${k}: ${JSON.stringify(v)}`); }
   await p2.close();
 });
