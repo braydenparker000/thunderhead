@@ -25,6 +25,7 @@ import { Degrade } from '../eval.js';
 import { demosaicer } from '../../demosaic.js';
 import { demosaicer as network } from '../../neural.js';
 import { SLICE_MS } from '../../net-pace.js';
+import { clipBlend } from '../../net-clip.js';
 import { doing } from '../../work.js';
 import { share, went } from '../../gentle.js';
 import { asked, copyRect, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
@@ -50,7 +51,7 @@ export function fringeMargin(meta) {
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx) } : {}) };
+    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1 } : {}) };   // (clip: the standard demosaic where the sensor clipped, net-clip.js)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id */
@@ -104,13 +105,32 @@ async function makeBlock(job, b, key) {
       if (!ok) await job.submit(() => {});   // (stopped: the turn says why, Cancelled or DeviceLost)
     }
     const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    await job.submit((enc) => enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8));
+    try {
+      await job.submit((enc) => enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8));
+      n.destroy(); net = null;   // (the network's buffers go before the standard demosaic's come: both inside the one reservation)
+      await clipped(job, b, buffer, spots);
+    } catch (e) { buffer.destroy(); throw e; }
     for (const [k, m] of memo) if (m.device !== device) { m.buffer.destroy(); memo.delete(k); }
     while (memo.size >= MEMO) { const [k, m] = /** @type {[string, any]} */ (memo.entries().next().value); m.buffer.destroy(); memo.delete(k); }   // (the oldest first)
     memo.set(key, { buffer, rect: b, device });
     went('starfish');
     return memo.get(key);
   } finally { net?.destroy(); said(); }
+}
+
+/** Where a clipped or nearly clipped site is near (net-clip.js), the standard demosaic (classic2, the full tier's) mixed into
+ * the network's block by a smooth weight; a block with none is left as the network made it and no demosaic is run.
+ * @param {Job} job @param {Rect} b @param {GPUBuffer} buffer the network's block @param {Float32Array | null} spots */
+async function clipped(job, b, buffer, spots) {
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, cb = await clipBlend(device, mosaicOf(job), meta, b, buffer, job.submit);
+  try {
+    if (!(await cb.wanted())) return;
+    const r = grow(b, fringeMargin(meta)), dm = await demosaicer(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), r.w, r.h);
+    try {
+      for (let k = 0; k < dm.parts; k++) await job.submit((enc) => dm.run(enc, r.x, r.y, r.w, r.h, spots, k));
+      await job.submit((enc) => cb.mix(enc, dm.out, r));
+    } finally { dm.destroy(); }
+  } finally { cb.destroy(); }
 }
 
 /** The blocks the job's rectangle touches, each made once (or found held), and its part of each copied out. @param {Job} job */

@@ -305,9 +305,13 @@ fn colour(c0: vec3f) -> vec3f {
 // channel mx, in stops. From 0.7 of the screen's white (slope 1 there) a cubic Hermite in log2 carries mx to white at
 // TOP = 2.0 (a stop past white: about where a Fuji's sensor clips at the default exposure), ending with slope 0.3, so the
 // band between white and the clip keeps its gradation instead of sitting flat at 255 (the old curve was flat past 1.6);
-// every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how many stops were
-// compressed (c), mixed towards the neutral of the same strength (at most 0.3, 1 − 2^(−c/1.2), eased in over c 0..0.6):
-// the brightest things pale a little as film and the eye do, but a bright sky keeps its blue. Past TOP: white.
+// every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how far up the shoulder
+// it is (u, 0 at its start, 1 at TOP), mixed towards the neutral of the same strength by (0.8 + 0.2·(1 − min/max))·u^1.25:
+// the path to white of film and of darktable's filmic, which keeps the strongest channel where the shoulder put it (so
+// brightness, order and the guarantees above hold) while chroma goes as the light nears white, the most saturated (the
+// colours nearest the gamut's edge) first. Measured on three X-E5 RAFs against the camera's JPEG, RawTherapee and darktable:
+// a bright sky's chroma 20–22 (theirs 3–18) comes to 6–15, sunlit walls brighter, and no more sky at 254+ than before.
+// Past TOP: white, or nearly (a strong colour, 0.8 of the way).
 // Anything whose strongest channel is under 0.7 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
 // shows, finished by its camera: its shoulder starts at white (the earlier ease to 1.6), so it comes through unchanged
 // until it is pushed past it.
@@ -320,8 +324,8 @@ fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
   }
   let a = log2(s0); let b = log2(TOP); let k = (b - a) / -a; let x = log2(mx); let u = clamp((x - a) / (b - a), 0.0, 1.0);
   let h = k * (u - 2.0 * u * u + u * u * u) + 3.0 * u * u - 2.0 * u * u * u + 0.3 * (u * u * u - u * u);
-  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y); let c = max(x - y, 0.0);
-  return mix(s * (to / mx), vec3f(to), 0.3 * (1.0 - exp2(-c / 1.2)) * smoothstep(0.0, 0.6, c));
+  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y); let sat = 1.0 - min(s.r, min(s.g, s.b)) / mx;
+  return mix(s * (to / mx), vec3f(to), min((0.8 + 0.2 * sat) * u * sqrt(sqrt(u)), 1.0));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
 // then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
