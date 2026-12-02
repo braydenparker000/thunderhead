@@ -163,7 +163,7 @@ fn tone(c0: vec3f) -> vec3f {
   let tx = curveExt(mx); let tn = curveExt(mn); let k = select((tx - tn) / (mx - mn), 0.0, mx - mn <= 1e-6);
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
-// The base look of a sensor's data with no profile (graph/colour.js `fallbackOf`: the camera matrix): colour a little
+// The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
 // stronger (Oklab, hue and lightness held, easing off at the screen's edge: vividBy), then one curve on luminance, every
 // channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
 // 1.6·y/(1+0.6y) had 1.6 there: lifted, milky blacks), rising like a power of 1.4 through the shadows (a toe), middle grey
