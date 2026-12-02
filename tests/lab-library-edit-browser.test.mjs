@@ -21,7 +21,13 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-const edit = (page, id) => page.evaluate(async (id) => (await import('/photos/app/store.js')).loadEdit(id), id);
+/** A photo's edit as the document store keeps it (app/doc/store.js: its current variant), in the controls' names
+ * (doc/legacy.js `toState`), with the steps of its history up to where it stands. */
+const edit = (page, id) => page.evaluate(async (id) => {
+  const S = await import('/photos/app/doc/store.js'), L = await import('/photos/app/doc/legacy.js');
+  const d = await S.loadDoc(id), v = d.variants.find((x) => x.id === d.current) || d.variants[0], h = await S.loadHistory(id, v.id);
+  return { ...L.toState(v.edit).values, steps: (h?.ops || []).slice(0, h?.at ?? 0).map((x) => ({ name: x.label })) };
+}, id);
 const finished = (page) => page.waitForFunction(() => /^(Synced|Pasted|\d+ files?)/.test(document.querySelector('.lib-work-line')?.textContent || ''), null, { timeout: 200_000 }).then(() => page.textContent('.lib-work-line'));
 
 test('sync and paste take the groups chosen; export saves each photo’s files and marks them', opts, async () => {
