@@ -246,11 +246,11 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
       const S = await import('/lab/editor/app/session.js'); await S.open(id, false, true);
     }, id);
     const f = await until(() => page.evaluate(async () => {
-      const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'), slot = document.querySelector('.vw-slot');
+      const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js');
       if (!(S.current() && S.ready && S.pipeline() === 'classic' && S.whole())) return null;
       const note = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'pipeline').at(-1);
       /** @type {any} */ (globalThis).thFlip.stall = false;
-      return { note, badge: document.querySelector('.vw-stage-why')?.textContent || '', picture: !!slot?.querySelector('canvas, img'), setting: s.setting('render.pipeline'), session: S.pipelineNote() };
+      return { note, badge: document.querySelector('.vw-stage-why')?.textContent || '', picture: S.canvas.isConnected && !!S.canvas.closest('.vw') && S.canvas.width > 0 && S.canvas.getBoundingClientRect().width > 0, setting: s.setting('render.pipeline'), session: S.pipelineNote() };
     }), { timeout: 900_000, message: `fell back (${how})` });
     fell.push(f);
   }
