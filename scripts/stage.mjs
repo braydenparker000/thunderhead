@@ -306,7 +306,8 @@ const budgets = [
   // multiclass selfie network 16,371,837, measured: 115,493,216 in all. A phone downloads only the quality its owner picks.
   ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 115_493_216],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
-  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 90_000],
+  // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
+  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 135_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.
