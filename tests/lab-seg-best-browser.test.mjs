@@ -55,3 +55,31 @@ test('LaMa fills a hole in a striped wall with stripes', opts, async () => {
   console.log('LaMa', r.ms, 'ms', r.way);
   assert.ok(r.agree > 0.8 && r.magenta === 0, `stripes ${r.agree}, magenta ${r.magenta}`);
 });
+
+test('Remove: a brushed stroke is filled by LaMa, kept as the spot\'s patch, drawn by the warp, and the same after a reload', opts, async () => {
+  const { openPhoto } = await import('./helpers/editor.mjs');
+  const { sample, photoRect, swipe, saved, until, settled, shot } = await import('./helpers/layers.mjs');
+  const e = await opened(s.browser, s.base, { tab: 'retouch', photo: { name: 'IMG_0302.jpg', w: 900, h: 600 } }), page = e.page;
+  await page.evaluate(async (SEG) => { const seg = await import(SEG); await seg.downloadNet(seg.BEST.find((n) => n.id === 'lama')); }, SEG);
+  await page.click('.ly-seg-key:has-text("Remove")');
+  await page.waitForSelector('.ly-seg[aria-label="Remove region"] .ly-seg-key.on:has-text("Brush")');
+  const r = await photoRect(page), A = [0.3, 0.5], B = [0.5, 0.5], M = [0.4, 0.5], px = (p) => [r.left + r.width * p[0], r.top + r.height * p[1]];
+  const [m0] = await sample(page, [M]);
+  const a = px(A), b = px(B);
+  await swipe(e.cdp, Array.from({ length: 16 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 15, a[1]]));
+  await until(async () => (await saved(page)).spots[0]?.patch?.blob, { timeout: 1_800_000, interval: 2000, message: 'the stroke was filled' });
+  const sp = (await saved(page)).spots[0];
+  assert.equal(sp.tool, 'Remove');
+  assert.match(sp.patch.model, /^lama@[0-9a-f]{8}$/);
+  assert.ok(sp.patch.rect[2] > sp.patch.rect[0] && sp.patch.rect[3] > sp.patch.rect[1], `a sensor rectangle: ${sp.patch.rect}`);
+  await settled(page);
+  const [m1] = await sample(page, [M]);
+  assert.ok(m1.every((v) => v > 5 && v < 250), `a fill, not a hole: ${m1}`);
+  await shot(page, 'remove-stroke');
+  // the page made again from what is kept: the patch read back from this phone, the photo the same
+  await page.reload(); await openPhoto(page, e.id, 'retouch'); await settled(page);
+  await until(async () => { const [m2] = await sample(page, [M]); return m2.every((v, k) => Math.abs(v - m1[k]) < 3); }, { timeout: 60_000, message: 'the kept patch is drawn after a reload' });
+  console.log('Remove: before', m0.map(Math.round), 'after', m1.map(Math.round));
+  assert.deepEqual(e.errors.filter((x) => !/WebGPU|powerPreference/.test(x)), []);
+  await page.context().close();
+});
