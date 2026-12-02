@@ -3,10 +3,11 @@
 // outside ui/editor, ui/controls, ui/tools and ui/looks is here, each with a fallback that works today, so the tools
 // can be built and used while the packages they stand on are built beside them.
 //
-//   the document   WP5's doc/open.js when the session draws from documents (wave 2); until then today's session
-//                  (app/session.js), read and written by the edit document's own paths through doc/legacy.js's
-//                  mapping (legacy-doc.js). Either way the tools DRIVE THE REAL ENGINE: one draft frame a display
-//                  frame while a finger is down (app/pace.js counts fingers; session.js draws), one op as it lifts.
+//   the document   WP5's doc/open.js: since the switch-over (2026-12-02) the session opens every photo's document and
+//                  draws from it, so the tools read and write it directly (set/batch/replace, its own Undo, History,
+//                  variants and snapshots). legacy-doc.js remains only as what answers while no photo is open.
+//                  The tools DRIVE THE REAL ENGINE: one draft frame a display frame while a finger is down (app/pace.js
+//                  counts fingers; session.js draws), one op a gesture.
 //   the viewer     WP10's ui/viewer/viewer.js when it is there; until then the photo slot today's boards use
 //                  (`data-keep="photo"` filled by session.js, zoomed by app/zoom.js).
 //   settings       WP6's app/settings.js (`ui.input`, `ui.sliderSensitivity`, `ui.sheetStart`, `ui.haptics`); until
@@ -38,7 +39,6 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 /** @type {any} */ let looksMod = null;
 /** @type {any} */ let storeMod = null;
 /** @type {any} */ let scopeMod = null;
-/** @type {any} */ let B = null;           // app/doc/bridge.js
 /** @type {DocLike | null} */ let fallback = null;
 
 /** Loads what the tools need. Resolves once the session (or the document) can be read; never rejects for a package
@@ -48,90 +48,65 @@ export const ready = (async () => {
   const opt = (/** @type {string} */ p) => load(p).catch(() => null);
   [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod] = await Promise.all([opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
     opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js')]);
-  B = O ? await opt('../../app/doc/bridge.js') : null;
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
   env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
   env.draft = (on) => { try { S?.setDraft?.(on); } catch { /* none */ } };
   env.absolute = () => setting('ui.sliderAbsolute', false) === true;
-  S.events.addEventListener('change', () => { void follow(); });
-  void follow();
 })();
 
-/** The photo whose document is open in memory (wave 1: made from its legacy record, never written: bridge.js). */
-let adopted = '', stopMirror = /** @type {null | (() => void)} */ (null), syncing = false;
-
-/** Whether the tools read and write the edit document (doc/open.js): it is there, and the open photo's document was
- * made from its legacy record (orchestrator's ruling for wave 1: the record session.js writes stays the truth; the
- * document lives in memory and each change is put on the session by bridge.js `mirror`). Until then, the session. */
-export const onDocs = () => !!(O && B && S?.current() && adopted === S.current().id && O.current()?.photo === adopted);
+/** Whether the tools read and write the edit document: the open photo's document is open (the session opens it). */
+export const onDocs = () => !!(O && S?.current() && O.current()?.photo === S.current().id);
 /** The document the tools read and write. @returns {DocLike} */
 export function doc() {
   if (onDocs()) return docOfOpen();
   return /** @type {DocLike} */ (fallback);
 }
-/** Follows the session: a photo opened makes its document (adoptLegacy from its record, in memory); a change the
- * session made itself (Auto, the white eyedropper, a preset, its own Undo, a version) is laid on the document as one op
- * marked 'open', which the mirror does not send back. */
-async function follow() {
-  const c = S?.current();
-  if (!O || !B || !c) return;
-  if (adopted !== c.id) {
-    const id = c.id;
-    adopted = '';
-    let record = null;
-    try { record = await storeMod?.loadEdit?.(id); } catch { record = null; }
-    if (S.current()?.id !== id) return;
-    B.adoptLegacy(id, record || null, c.plain ? 'jpeg' : 'raf');
-    stopMirror ||= B.mirror({ state: () => S.state(), lay: (/** @type {any} */ st, /** @type {string} */ n) => S.lay(st, n), setValues: (/** @type {any} */ p, /** @type {string} */ k, /** @type {string} */ n, /** @type {string} */ v) => { S.setValues(p, k, n, v); if ('Temp' in p || 'Tint' in p) S.white(); } });
-    adopted = id;
-  }
-  syncBack('Opened');
-}
-/** The session's state laid on the document when the two differ (a change the session made itself). @param {string} [label] */
-function syncBack(label) {
-  if (!onDocs() || syncing || S.drafting?.() || fallback?.comparing?.()) return;
-  const e = O.current().edit, mine = legacy.toState(e), theirs = S.state();
-  const norm = (/** @type {any} */ st) => JSON.stringify({ ...st, cube: st.cube || '', curve: st.curve || null, geo: st.geo || null, masks: st.masks || [], spots: st.spots || [] });
-  if (norm(mine) === norm(theirs)) return;
-  syncing = true;
-  try { const h = S.history(), step = h.steps[h.at]; O.replace(legacy.fromState(theirs, e), label || (step ? `${step.name}${step.val ? ` ${step.val}` : ''}` : 'Edit'), 'open'); } finally { syncing = false; }
-}
+/** Paths the engine does not draw yet (EDITOR-ARCHITECTURE §9.1; graph/params.js `frameArgs` draws the rest). */
+const UNDRAWN = new Set(['detail.sharpen.masking', 'detail.noise.method', 'detail.noise.starfish', 'optics.profile', 'optics.ca']);
 
-/** doc/open.js seen through the same face as the session's fallback. White balance by hand makes the mode Custom (the
- * session draws Temp and Tint only then); where a value starts is the session's (it knows the shot's white, the ISO's
- * noise, the camera start). @returns {DocLike} */
+/** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
+ * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
+ * draws an edit for a moment through the session (`preview`), nothing saved. @returns {DocLike} */
 function docOfOpen() {
   const fb = /** @type {DocLike} */ (fallback);
+  const shot = (/** @type {string} */ p) => (p === 'wb.temp' ? S.shotWb()[0] : p === 'wb.tint' ? S.shotWb()[1] : undefined);
+  const get = (/** @type {string} */ p) => (O.get('wb.mode') === 'shot' && shot(p) !== undefined ? shot(p) : O.get(p));
   /** @param {string} p @param {any} v @param {string} g @param {string} [label] */
-  const put = (p, v, g, label) => {
-    if ((p === 'wb.temp' || p === 'wb.tint') && O.get('wb.mode') !== 'custom') { O.batch([['wb.mode', 'custom'], [p, v]], label || O.labelFor(p, v)); return; }
-    O.set(p, v, { gesture: g || undefined, label });
-  };
-  const startOf = (/** @type {string} */ p) => (fb.renders(p) ? fb.startOf(p) : O.startOf(p));
+  const put = (p, v, g, label) => { O.set(p, v, { gesture: g || undefined, label }); };
+  const startOf = (/** @type {string} */ p) => shot(p) ?? O.startOf(p);
+  let held = false;
   return {
     ...fb,
-    mode: 'doc',
-    get: (p) => O.get(p), startOf,
-    edited: (p) => { const a = O.get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
+    mode: 'doc', ready: () => true,
+    get, startOf, shotOf: shot,
+    renders: (p) => !UNDRAWN.has(p) && !/^layers\.[^.]+\.adjust\.noise$/.test(p),
+    edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
     batch: (pairs, label) => O.batch(pairs, label),
     reset: (paths, label) => {
-      const pairs = /** @type {[string, any][]} */ (paths.map((p) => [p, startOf(p)]));
-      // Temp and Tint both back where the shot had them: the white is "As shot" again (as session.js `custom` decides)
-      const wb = /** @type {string[]} */ (paths.filter((p) => p === 'wb.temp' || p === 'wb.tint'));
-      if (wb.length && ['wb.temp', 'wb.tint'].every((p) => wb.includes(p) || O.get(p) === startOf(p))) pairs.push(['wb.mode', 'shot']);
+      const pairs = /** @type {[string, any][]} */ (paths.filter((p) => p !== 'wb.temp' && p !== 'wb.tint').map((p) => [p, O.startOf(p)]));
+      if (paths.some((p) => p === 'wb.temp' || p === 'wb.tint')) pairs.push(['wb', { ...O.get('wb'), mode: 'shot', temp: S.shotWb()[0], tint: S.shotWb()[1] }]);
       return O.batch(pairs, label);
     },
+    compare: (paths, on) => {
+      if (on) { held = true; const e = O.current()?.edit; if (!e) return; if (paths === '*') { S.hold(true); S.preview(O.editAtStep(0)); } else S.preview((/** @type {any} */ x) => paths.reduce((y, p) => (p === 'wb.temp' || p === 'wb.tint' ? { ...y, wb: { ...y.wb, mode: 'shot' } } : schema && O.startOf ? setPath(y, p, O.startOf(p)) : y), x)); void S.draw(); }
+      else if (held) { held = false; if (paths === '*') S.hold(false); S.preview(null); void S.draw(); }
+    },
+    comparing: () => held,
     replace: (e, label) => O.replace(e, label), edit: () => O.current()?.edit || null,
     undo: () => { const h = O.history(), it = h.items[h.at - 1]; return O.undo() ? it?.label || 'a change' : ''; },
     redo: () => { const h = O.history(), it = h.items[h.at]; return O.redo() ? it?.label || 'a change' : ''; },
     canUndo: () => O.canUndo(), canRedo: () => O.canRedo(),
     history: () => { const x = O.history(); return { items: x.items.map((/** @type {any} */ i) => ({ label: i.label, t: i.t })), at: x.at, base: x.base }; }, goto: (i) => O.goto(i),
-    // variants and snapshots stay the session's versions in wave 1: the document is not written, they would be lost
+    // variants and snapshots: the document's own (written with it)
+    variants: () => O.variants(), newVariant: () => O.newVariant(), switchVariant: (id) => { O.switchVariant(id); }, renameVariant: (id, name) => O.renameVariant(id, name), deleteVariant: (id) => { O.deleteVariant(id); },
+    snapshots: () => O.snapshots(), snapshot: (name) => O.snapshot(name), applySnapshot: (id) => { O.applySnapshot(id); },
     onChange: (fn) => { const f = () => fn(); O.events.addEventListener('change', f); const off = fb.onChange(fn); return () => { O.events.removeEventListener('change', f); off(); }; },
   };
 }
+/** @param {any} e @param {string} p @param {any} v */
+const setPath = (e, p, v) => { const k = p.split('.'), out = { ...e }; let at = out; for (let i = 0; i < k.length - 1; i++) { at[k[i]] = { ...(at[k[i]] || {}) }; at = at[k[i]]; } at[k[k.length - 1]] = v; return out; };
 
 // ---- the engine's extras (the fallback's: WP5/WP10 move these behind doc and viewer in wave 2) ------------------------
 export const engine = {
@@ -238,12 +213,11 @@ export const looksImport = () => Promise.all([looksMod ? Promise.resolve(looksMo
 export const recipes = () => load('../../app/recipes.js');
 /** The ids of controls in a tab, in the table's order. @param {string} tab */
 export const controlsOf = (tab) => CONTROLS.filter((d) => d.tab === tab);
-/** Whether moving a control changes the picture with the engine as it is now (no dead controls: §6 WP7). Paths the
- * old engine does not draw wait for WP3's develop kernels; the graph will answer for itself (`renders(path)` from
- * engine/graph/params.js, a hook asked of WP3) once the session draws from it. @param {string} path */
+/** Whether moving a control changes the picture with the engine as it is now (no dead controls: §6 WP7): since the
+ * switch-over the session draws the document (graph/params.js `frameArgs`), so all but `UNDRAWN` do. @param {string} path */
 export function renders(path) {
   if (preview()) return true;
-  return !!fallback?.renders(path);
+  return onDocs() ? doc().renders(path) : !!fallback?.renders(path);
 }
 /** `?tools=2&wip=1`: every tool shown, also those the engine does not draw yet (marked), to look at the layout. */
 export const preview = () => /[?&]wip=1\b/.test(location.search);
