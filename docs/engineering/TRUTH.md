@@ -36,7 +36,7 @@ tests. `CHROMIUM_PATH=/opt/pw-browsers/chromium` in agent sessions.
 | `scripts/truth/golden.mjs` | writes the CI check's reference numbers from a render of the public sample |
 | `scripts/truth/selftest-fetch.mjs` | lists and fetches the phone's self-test reports (outside the repository) |
 | `frontend/lab/selftest/metrics.js` | the measures, shared by the Node scripts and the phone page |
-| `tests/lab-truth-zoom-browser.test.mjs` | the CI check (below) |
+| `tests/harness/truth-zoom-browser.test.mjs` | the check (below; a harness check since 2026-12-02: too long for a CI part) |
 
 ### A build to compare against
 
@@ -130,7 +130,7 @@ uses what it has, and the report says which.
 
 ## The CI check
 
-`tests/lab-truth-zoom-browser.test.mjs` opens the public X-E5 sample in the real editor (skipped when the sample cannot be
+`tests/harness/truth-zoom-browser.test.mjs` opens the public X-E5 sample in the real editor (skipped when the sample cannot be
 fetched), moves the tone-mask controls, double-taps to 100 % at a detailed place and asserts, reading the canvas:
 
 1. no seams beyond the release's at that place (+0.1) at 96, 32 and 16 px, after the zoom, after a pan away and back

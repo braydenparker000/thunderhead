@@ -1,22 +1,22 @@
 // The render graph on the public CC0 X-E5 RAF through the real sensor nodes (docs/design/EDITOR-ARCHITECTURE.md §1.3–§1.5,
 // §9.1; the known photo's cases are tests/lab-graph-full-browser.test.mjs): with the 4 GB phone's budget (budget.js
 // TABLE.small, 480 MB) a 100 % region at L0 made preview → full without the whole detail layer, never above the budget,
-// and the 100 % view equals the export of that region (I1). A harness check, not part of `npm test` or CI's slow suite:
-// it takes 30 minutes and more on a software GPU (the slow suite's parts have 20). Run by hand: `npm run test:harness`.
+// and the 100 % view equals the export of that region (I1). A harness check, not part of `npm test` or CI's slow suite.
+// By default it runs on a 1920 × 1278 sensor window of the RAF (tests/helpers/real-crop.mjs: real sensor values, the real
+// X-Trans pattern and levels, no lens correction; about 1/16 of the pixels, seconds to open, the window cached between
+// runs); TH_FULL=1 (or `--full`) runs the whole 40 MP file, which takes 30 minutes and more on a software GPU.
+// Run by hand: `npm run test:harness` (TH_RAF=<any local RAF> to use another file).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
 import { serve } from '../../scripts/serve.mjs';
-import { sampleRaf } from '../fixtures/sample-raf.mjs';
+import { FULL, launch, prepare, rafPath } from '../helpers/real-crop.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 1_800_000 };
 let server, browser;
 before(async () => {
   if (opts.skip) return;
   server = await serve(0);
-  const exe = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
-  browser = await chromium.launch({ ...exe, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] });
+  browser = await launch();
 });
 after(async () => { await browser?.close(); server?.close(); });
 const pageOn = async (path) => {
@@ -28,15 +28,13 @@ const pageOn = async (path) => {
 };
 const NODES = ['warp', 'analysis', 'masks', 'develop', 'finish', 'output'];
 
-test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s budget; the view equals the export (I1)', { ...opts, skip: opts.skip || sampleRaf().why || false }, async () => {
+test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s budget; the view equals the export (I1)', { ...opts, skip: opts.skip || rafPath().why || false }, async () => {
   const page = await pageOn('/lab/engine/graph/keys.js?readback');
-  const bytes = readFileSync(/** @type {string} */ (sampleRaf().file));
-  await page.route('**/sample.raf', (q) => q.fulfill({ body: bytes, contentType: 'application/octet-stream' }));
+  const real = await prepare(page, { log: (m) => console.log(`fixture: ${m}`) });   // the window (default) or the whole file (TH_FULL=1): `__real.decoded`
   const r = await page.evaluate(async (NODES) => {
     await import('/lab/engine/graph/nodes/sensor-all.js'); for (const n of NODES) await import(`/lab/engine/graph/nodes/${n}.js`);
     const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js'), V = await import('/lab/engine/graph/verify.js');
-    const S = await import('/photos/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
-    const d = await decode({ raw: async () => (await fetch('/sample.raf')).arrayBuffer() });
+    const S = await import('/photos/app/doc/schema.js'), d = /** @type {any} */ (globalThis).__real.decoded;
     const budget = B.createBudget({ limit: 480 << 20 }), device = (await dv.acquire()).device;
     const eng = G.createEngine({ backend: be.gpuBackend(device), budget });
     const photo = await G.openPhoto({ id: 'xe5-full', kind: 'raf', decoded: d }, { engine: eng });
@@ -53,7 +51,7 @@ test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s bud
     out.peak = budget.stats.peak; out.limit = budget.limit;
     return out;
   }, NODES);
-  console.log('X-E5', JSON.stringify(r));
+  console.log('X-E5', FULL ? 'full file' : 'window', JSON.stringify(r));
   assert.ok(r.peak <= r.limit, `the budget was never passed: ${r.peak} of ${r.limit}`);
   assert.equal(r.full.tier, 'full');
   assert.ok(r.I1.ok, JSON.stringify(r.I1));

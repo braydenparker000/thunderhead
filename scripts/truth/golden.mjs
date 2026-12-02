@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The CI check's reference numbers (tests/lab-truth-zoom-browser.test.mjs, docs/engineering/TRUTH.md): measured on a render
+// The CI check's reference numbers (tests/harness/truth-zoom-browser.test.mjs, docs/engineering/TRUTH.md): measured on a render
 // of the public X-E5 sample by the reference build (render.mjs --edit local, the last good release), the first place's
 // 100 % classic view: the seams, sharpness and agreement with the fitted picture of its middle 512 × 512, as the test
 // measures its own. Numbers only, never pixels (the file is committed).
@@ -23,7 +23,7 @@ async function measure(dir) {
 }
 const one = await measure(resolve(opt('render'))), { m, c } = one;
 const out = /** @type {any} */ ({
-  about: 'Reference numbers for tests/lab-truth-zoom-browser.test.mjs, measured by scripts/truth/golden.mjs on a render of the public CC0 X-E5 sample (scripts/truth/public.json xe5-8509) by the build named here. Numbers only.',
+  about: 'Reference numbers for tests/harness/truth-zoom-browser.test.mjs, measured by scripts/truth/golden.mjs on a render of the public CC0 X-E5 sample (scripts/truth/public.json xe5-8509) by the build named here. Numbers only.',
   build: m.label === 'rel' ? '20290b67' : m.label, dpr: m.dpr, edit: m.edit || {}, point: { u: c.u, v: c.v }, shape0: m.facts.shape[0],
   seams: one.seams, sharp: one.sharp, agree: one.agree,
 });

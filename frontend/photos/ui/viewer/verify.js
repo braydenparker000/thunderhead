@@ -16,7 +16,7 @@ import { agreesWithFitted, amplified, blockiness, crop, diff } from '../../../la
 import { h } from '../shell/dom.js';
 
 /** The limits a pass is judged by (selftest/run.js PASS; `agree` from scripts/truth/golden-xe5-8509.json's release numbers
- * mean 2.13, p99 14.67, with the room tests/lab-truth-zoom-browser.test.mjs gives: +1.5, +6). */
+ * mean 2.13, p99 14.67, with the room tests/harness/truth-zoom-browser.test.mjs gives: +1.5, +6). */
 export const LIMITS = { mean: 1.0, max: 12, seam: 0.15, diffSeam: 0.5, periods: ['96', '32', '16'], agreeMean: 3.63, agreeP99: 20.67 };
 
 /** @typedef {import('../../../lab/selftest/metrics.js').Img} Img */

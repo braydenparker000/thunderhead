@@ -44,7 +44,7 @@ is `/lab/selftest/`; speed, memory and Mali behaviour are unknown until the owne
 - **Gate** (`scripts/truth/gate.json`, ΔE2000 at 100 %, X-E5 8509, gfull-plain, measured 2026-12-02 against 20290b67):
   floor (that release against itself) mean 0.532, max 2.62; graph means 0.424, 0.457, 0.410 and maxes 3.71, 2.80,
   2.35; classic means 0.545, 0.521, 0.448 and maxes 3.11, 3.38, 2.09. Allowed above the floor: mean 0.3, max 2.0, and
-  the same for the flip (graph against classic). `tests/lab-truth-zoom-browser.test.mjs` and
+  the same for the flip (graph against classic). `tests/harness/truth-zoom-browser.test.mjs` and
   `tests/lab-flip-browser.test.mjs` hold the flip; the numbers are for one photo on a software GPU.
 - **Memory budget** (`engine/gpu-memory.js`, `graph/budget.js`): 480 MB on a 4 GB phone, 720 MB on 8 GB, 240 MB
   below, lowered and remembered after an out-of-memory. Resident 177 MB; Starfish's 210 MB is made by shrinking the

@@ -45,7 +45,7 @@ From `scripts/truth/gate.json`: ΔE2000 at 100 %, X-E5 sample 8509, three points
 
 The gate is the re-anchoring that is allowed against the release: a mean of 0.3 and a max of 2.0 above the floor
 (limits 0.832 and 4.62). The flip check, the graph against the classic pipeline of the same build, has the same
-allowance, and the two tests that assert it (`tests/lab-truth-zoom-browser.test.mjs`,
+allowance, and the two tests that assert it (`tests/harness/truth-zoom-browser.test.mjs`,
 `tests/lab-flip-browser.test.mjs`) read it from the file. No test asserts the gate against the release
 itself; it is a measured number. These are software-GPU numbers on one
 photo. The graph's means sit below the floor's. Its worst max (3.71 at p0) is above the floor's 2.62 and inside the
