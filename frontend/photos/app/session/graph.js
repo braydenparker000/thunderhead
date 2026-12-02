@@ -5,7 +5,7 @@
 // the edit names, the shot's brightness), a JPEG or a stack the classic way (the graph has no source for them yet).
 //
 // The safety net: whatever fails on the graph for a photo (its open, a node's error, a device lost for good, no picture
-// shown within `watchMs` of the viewport being asked) puts THAT photo on the classic pipeline (`fellBack`), noted in the
+// shown and nothing getting on for `watchMs` after the viewport is asked) puts THAT photo on the classic pipeline (`fellBack`), noted in the
 // flight recorder (timings.js 'pipeline': from, to, why) and said in the stage badge ("Standard pipeline: …"); three in a
 // row put the whole session on classic (not saved: Settings still say what the owner chose). The camera JPEG or the kept
 // view stays up until a complete layer covers it (session.js `fill`), so a failure never leaves the photo area blank.
@@ -15,7 +15,9 @@
 import { setting } from '../settings.js';
 import { note } from '../timings.js';
 
-/** How long a viewport may show nothing after it is asked: a kept copy's reopen, and a first open (the decoder's copy). */
+/** How long a viewport may show nothing while nothing gets on (no pipeline made, no GPU work going or done, no stage
+ * change: ui/viewer/graph-draw.js `watch`), after it is asked: a kept copy's reopen, and a first open (the decoder's copy).
+ * A slow first compile or a slow pass keeps it alive; a photo that fell back opens the next photo on the graph again. */
 export const WATCH = { kept: 8000, first: 25000 };
 /** Opening (the decode included) may take this long before it counts as a failure. */
 const OPEN_MS = 120_000;
