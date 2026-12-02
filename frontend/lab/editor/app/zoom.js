@@ -264,7 +264,7 @@ function launch(now) {
 export function toggle() { zoomAt(z > 1.02 ? 1 : full(), f.W / 2, f.H / 2, true); settle(300); }
 
 /* Detail: the sensor's pixels, drawn once the photo rests. */
-function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); if (photo.current()?.plain) setStage('full', 1, ''); else setStage('preview', z / full() >= THIRD && !!photo.whole() ? 0 : 1, ''); }   // a plain picture has no sensor data to make full detail from: its stage is simply Full
+function hide() { if (madeFor >= 0) hides++; still.style.display = live.style.display = closer.style.display = 'none'; madeFor = -1; view?.rest(); setStage('preview', z / full() >= THIRD && !!photo.whole() && !photo.current()?.plain ? 0 : 1, ''); }   // a plain picture has no sensor data to make full detail from: nothing is 'being made' (no note); its detail, once drawn, is Full
 const rest = () => settle(120);
 /** The photo has come to rest (or will, in `ms`): tell the boards, and draw what the zoom now needs. @param {number} ms */
 function settle(ms) {
