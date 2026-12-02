@@ -17,7 +17,10 @@ export function startOf(kind) {
   return {};
 }
 /** Adds a layer of `kind`, chosen (store.js says why not at a limit). @param {string} kind */
-export function addKind(kind) { store.addLayer(kind, startOf(kind)); }
+export function addKind(kind) {
+  if (kind === 'subject' || kind === 'sky') { void deps.addAi(kind, (o) => store.addLayer(kind, o), toast); return; }   // WP11: made by the networks, then frozen
+  store.addLayer(kind, startOf(kind));
+}
 /** The text of a layer copied for pasting, from the clipboard or this phone's own note of it. */
 async function copied() {
   let text = '';
