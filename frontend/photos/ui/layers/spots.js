@@ -46,7 +46,7 @@ export const places = () => heal.placesOf(list());
  * over), then white wherever that strays from grey by more than `level` (0..100: 0 shows the faintest detail). */
 export function dustFilter(level = 30) {
   const id = 'ly-dust', t = 0.02 + (Math.max(0, Math.min(100, level)) / 100) * 0.3, n = 64;
-  const table = Array.from({ length: n + 1 }, (_, k) => (Math.abs(k / n - 0.5) > t ? 1 : 0)).join(' ');
+  const table = Array.from({ length: n + 1 }, (_, k) => (k / n < 0.5 - t ? 1 : 0)).join(' ');
   let svg = /** @type {SVGSVGElement | null} */ (/** @type {unknown} */ (document.getElementById(`${id}-svg`)));
   if (!svg) { svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.id = `${id}-svg`; svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;width:0;height:0'); document.body.append(svg); }
   if (svg.dataset.t !== String(t)) {
@@ -54,7 +54,7 @@ export function dustFilter(level = 30) {
     // (opaque throughout: the arithmetic composite works on premultiplied colour and adds its constant to alpha too, so
     // the blur is inverted instead, 4·l + 4·(1 − b) − 3.5 = ½ + 4·(l − b), alpha 4.5 clamped to 1)
     svg.innerHTML = `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0.3 0.59 0.11 0 0 0 0 0 0 1" result="l"/>`
-      + `<feGaussianBlur in="l" stdDeviation="3" edgeMode="duplicate"/><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 0 1" result="b"/>`
+      + `<feGaussianBlur in="l" stdDeviation="2" edgeMode="duplicate"/><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 0 1" result="b"/>`
       + `<feComposite in="l" in2="b" operator="arithmetic" k1="0" k2="4" k3="4" k4="-3.5" result="d"/>`
       + `<feComponentTransfer in="d"><feFuncR type="discrete" tableValues="${table}"/><feFuncG type="discrete" tableValues="${table}"/><feFuncB type="discrete" tableValues="${table}"/></feComponentTransfer></filter>`;
   }
