@@ -76,9 +76,8 @@ export const screenEl = (name) => els.get(name) || null;
 let gen = 0;
 /** Draws a route (the router's onShow). @param {Route} r @param {{ dir: 'forward' | 'back' | 'replace', from: Route | null }} how */
 async function show(r, how) {
-  const name = r.screen, my = ++gen;
-  const prevName = shown, prevRoute = shownRoute;
-  if (prevName === name && prevRoute) {
+  const name = r.screen, prevName = shown, prevRoute = shownRoute;
+  if (prevName === name && prevRoute) {   // (the same screen, another place on it: the change of screen under way, if any, is not superseded)
     shownRoute = r;
     const s = screenOf(name);
     if (place(r) !== place(prevRoute) && s?.save) keepUiState(stateKey(prevRoute), s.save());
@@ -86,7 +85,7 @@ async function show(r, how) {
     s?.route?.(r, { dir: how.dir });
     return;
   }
-  const from = prevName ? screenOf(prevName) : null;
+  const my = ++gen, from = prevName ? screenOf(prevName) : null;
   if (from?.save && prevRoute) keepUiState(stateKey(prevRoute), from.save());
   const shared = sharedNext?.(prevRoute, r, how.dir) || from?.shared?.(prevRoute, r, how.dir) || screenOf(name)?.shared?.(prevRoute, r, how.dir) || null;
   sharedNext = null;
@@ -106,12 +105,16 @@ async function show(r, how) {
     dir: how.dir === 'back' ? 'back' : 'forward', kind: prevEl ? kind : 'none', shared,
     left: (gone) => { if (gone !== els.get(shown)) hide(prevName, gone); },
   });
+  // the move is over (or was taken over): every screen but the top one is hidden and inert, so nothing under the
+  // editor is drawn, read out or reached by a tap or Tab (a move interrupted part-way could leave one up)
+  if (my === gen) for (const [n, e] of els) if (n !== shown && (!e.hidden || !e.inert)) { e.inert = true; hide(n, e); }
 }
 /** Draws the first route of this page load (no move: nothing was there before it). @param {Route} r */
 export const showFirst = (r) => show(r, { dir: 'replace', from: null });
 /** A screen left: hidden and kept, or unmounted. @param {string} name @param {HTMLElement} el */
 function hide(name, el) {
   const s = screenOf(name);
+  el.inert = true;
   if (s?.keep) { el.hidden = true; return; }
   try { s?.unmount?.(el); } catch (e) { console.error(e); }
   mounted.delete(name);
