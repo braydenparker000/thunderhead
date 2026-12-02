@@ -90,7 +90,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
   /** The job's ticket: the run's, light where the node is (a finger down lets it run). @param {Run} run @param {Plan} plan @returns {Ticket} */
   const ticketOf = (run, plan) => ({ ...run.ticket, light: run.draft || !!run.light || plan.light });
 
-  /** Runs a node over `rect` into `out`. @param {Plan} plan @param {Rect} rect @param {Surface} out @param {Run} run @param {(v: unknown, d?: () => void) => void} [keep] */
+  /** Runs a node over `rect` into `out`. @param {Plan} plan @param {Rect} rect @param {Surface} out @param {Run} run @param {(v: unknown, d?: () => void, bytes?: number) => void} [keep] */
   async function compute(plan, rect, out, run, keep) {
     const def = plan.def, need = needOf(def, rect, plan.ctx), jp = new Pins(), inputs = /** @type {Record<string, Input>} */ ({});
     const ticket = ticketOf(run, plan);
@@ -133,7 +133,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
             backend.device.queue.writeBuffer(b, 0, /** @type {any} */ (data)); scratchPins.on(() => b.destroy()); return b;
           },
           pipeline: (name, make) => { const k = `${name}`; let p = eng.pipes.get(k); if (!p) { p = Promise.resolve(make(/** @type {GPUDevice} */ (backend.device))); eng.pipes.set(k, p); p.catch(() => eng.pipes.delete(k)); } return p; },
-          keep: (value, destroy) => keep?.(value, destroy),
+          keep: (value, destroy, bytes) => keep?.(value, destroy, bytes),
           share: def.note ? share(jobOf(def.note)) : 1,
           wanted: () => sched.wanted(ticket.priority ?? 0),
           signal: run.ticket.signal || ac.signal, alive: () => sched.alive(ticket),
@@ -158,13 +158,16 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       if (run.draft || plan.keep !== 'resident' || run.fresh) {   // made for this reader only
         const s = { store: eng.arena.get(rect.w * rect.h * plan.words * 4, pins), offset: 0, rect, stride: rect.w, words: plan.words };
         /** @type {{ value: unknown } | null} */ let k = null;
-        await compute(plan, rect, s, run, (value, d) => { k = { value }; if (d) pins.on(d); });
+        await compute(plan, rect, s, run, (value, d, bytes) => {
+          k = { value }; if (d) pins.on(d);
+          if (bytes) { if (!eng.budget.take('resident', bytes, { evict: true })) throw new NoRoom(`${plan.def.id}: ${(bytes / 1048576).toFixed(1)} MB of its own do not fit`); pins.on(() => eng.budget.give('resident', bytes)); }   // (its textures, on the ledger while read)
+        });
         return { ...s, value: /** @type {any} */ (k)?.value };
       }
       const made = res.make(plan.key, plan.base, rect, plan.words, pins);
       const p = (async () => {
         await null;   // (registered as in flight before any of it runs: a throw before the first await must still clear it)
-        try { await compute(plan, rect, made.surface, run, (value, destroy) => { made.keep = { value, destroy }; }); res.ready(made); }
+        try { await compute(plan, rect, made.surface, run, (value, destroy, bytes) => { made.keep = { value, destroy }; if (bytes) res.extra(made, bytes); }); res.ready(made); }
         catch (err) { res.abandon(made); throw err; }
         finally { eng.inflight.delete(plan.key); }
       })();

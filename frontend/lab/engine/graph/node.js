@@ -42,7 +42,8 @@ import { checkVariants } from './process.js';
  *   scratch(bytes: number): import('./cache.js').Store,               // a store for this job only (counted; given back when the job ends)
  *   uniform(data: ArrayBufferView | ArrayBuffer): GPUBuffer | null,   // a small uniform buffer for this job only
  *   pipeline(name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline): Promise<GPUComputePipeline>,   // compiled once per device
- *   keep(value: unknown, destroy?: () => void): void,                 // a resident node's own object (a texture) handed to its readers as `inputs[id].value`
+ *   keep(value: unknown, destroy?: () => void, bytes?: number): void,  // a resident node's own object (a texture) handed to its readers as `inputs[id].value`;
+ *                                                                     // `bytes`: the GPU memory it holds, put on the budget's ledger ('resident') while it is kept
  *   share: number,                      // the share of its usual piece the node should hand the GPU now (gentle.js: ½ after a reset it was making)
  *   wanted(): boolean,                  // whether more pressing work waits (a long node slices finer: net-pace.js `busy`)
  *   signal: AbortSignal, alive(): boolean,

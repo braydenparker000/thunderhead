@@ -19,7 +19,7 @@ import { label as processLabel, toProcess } from './process.js';
 
 /** 'change' { detail: Change }: after every change of the open document (and once when one opens or closes). */
 export const events = new EventTarget();
-/** @type {null | { doc: PhotoDoc, histories: Record<string, History>, kind: 'raf' | 'jpeg' | 'stack', sink: Sink | null, dirty: Set<string>, docDirty: boolean }} */
+/** @type {null | { doc: PhotoDoc, histories: Record<string, History>, kind: 'raf' | 'jpeg' | 'stack', sink: Sink | null, dirty: Set<string>, docDirty: boolean, readOnly?: boolean }} */
 let s = null;
 let clock = () => Date.now();
 /** Tests give the time. @param {() => number} fn */
@@ -39,14 +39,21 @@ export function adopt(doc, histories = {}, o = {}) {
 }
 /** Opens a photo's document from this phone (store.js: migrating its legacy record on first open). `o.sink` writes it
  * (store.js's own by default: app/session.js passes one that holds while the photo is not opened whole). Says whether
- * the document is new (the photo never edited). @param {string} photo @param {{ sink?: Sink }} [o] */
+ * the document is new (the photo never edited), and whether it is read-only: its stored document was made by a newer
+ * version (store.js `loadDocAndKind`), so it opens for viewing and no change is written (no sink); the UI says "This
+ * photo was edited by a newer version; changes here are not saved" (`readOnly()`). @param {string} photo @param {{ sink?: Sink }} [o] */
 export async function open(photo, o = {}) {
   const store = await import('./store.js');
-  const { doc, kind, fresh } = await store.loadDocAndKind(photo);
-  const pairs = await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id)])));
-  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: o.sink || store });
-  return { fresh: !!fresh };
+  const { doc, kind, fresh, readOnly: ro } = await store.loadDocAndKind(photo);
+  const pairs = ro ? [] : await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id)])));
+  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: ro ? null : o.sink || store });
+  if (s) s.readOnly = !!ro;
+  return { fresh: !!fresh, readOnly: !!ro };
 }
+/** Whether the open photo's changes are kept in memory only (its stored document is a newer version's: `open`). */
+export const readOnly = () => !!s?.readOnly;
+/** What the UI says of a read-only photo. */
+export const READ_ONLY_NOTE = 'This photo was edited by a newer version; changes here are not saved.';
 /** A new photo's document given where it starts (the owner's defaults, its camera's start: app/session.js), before any
  * change: its Edit and its history's base, no op, nothing written until its first change. False once it has ops. @param {Edit} e */
 export function rebase(e) {

@@ -121,19 +121,23 @@ export async function flush() { const o = await import('./open.js'); await o.flu
 /** Changes a photo's document without opening it (sync, paste on many: §2.7), in one transaction: its document read
  * (or its legacy record migrated, or a new one made), `fn` given it and its current variant's history and returning
  * the new ones (or null: nothing to write), both written. `fn` runs inside the transaction and must not wait on
- * anything. Resolves true when it wrote. @param {string} photo
+ * anything. Resolves true when it wrote. A stored document that cannot be read is copied to `unreadable` in the same
+ * transaction first; one made by a newer version is left alone and this rejects (the caller counts the photo as not
+ * done). @param {string} photo
  * @param {(doc: PhotoDoc, history: History | null, kind: Kind) => null | { doc: PhotoDoc, history: History }} fn */
-export function updateDoc(photo, fn) {
-  return tx(['docs', 'history', 'photos', 'edits'], 'readwrite', (t) => {
-    let wrote = false;
-    const docs = t.objectStore('docs'), hs = t.objectStore('history');
-    const r = docs.get(photo), p = t.objectStore('photos').get(photo), e = t.objectStore('edits').get(photo);
-    e.onsuccess = () => {
-      const kind = kindOf(p.result), v = r.result ? validate(r.result, kind) : null;
+export async function updateDoc(photo, fn) {
+  const { rec, legacy } = /** @type {{ rec: any, legacy: any }} */ ((await legacyOf([photo])).get(photo)), kind = kindOf(rec);
+  return tx(['docs', 'history', 'unreadable'], 'readwrite', (t) => {
+    let wrote = false, refused = false;
+    const docs = t.objectStore('docs'), hs = t.objectStore('history'), r = docs.get(photo);
+    r.onsuccess = () => {
+      const v = r.result ? validate(r.result, kind) : null;
+      if (newer(r.result)) { refused = true; return; }
+      if (v && !v.ok) setAside(t, photo, r.result, v.errors, Date.now());
       /** @type {{ doc: PhotoDoc, histories: Record<string, History> }} */
       let base;
       if (v?.ok && v.doc) base = { doc: v.doc, histories: {} };
-      else base = fromLegacy(e.result, kind, { photo }) || { doc: emptyDoc(photo, emptyEdit(kind)), histories: {} };
+      else base = fromLegacy(legacy, kind, { photo }) || { doc: emptyDoc(photo, emptyEdit(kind)), histories: {} };
       const key = historyKey(photo, base.doc.current), hr = hs.get(key);
       hr.onsuccess = () => {
         const h0 = hr.result ? sound(hr.result, hr.result.base) : base.histories[base.doc.current] || null, out = fn(base.doc, h0, kind);
@@ -142,39 +146,42 @@ export function updateDoc(photo, fn) {
         for (const [id, h] of Object.entries(base.histories)) if (id !== base.doc.current) hs.put(h, historyKey(photo, id));   // (a migration's other variants)
       };
     };
-    return () => wrote;
+    return () => { if (refused) throw new Error('This photo was edited by a newer version; it was not changed here.'); return wrote; };
   });
 }
 
-/** Every stored document, and every history (`history` too when asked): for the backup file. @param {{ history?: boolean }} [o] */
-export function everything(o = {}) {
-  return tx(['docs', 'history', 'photos', 'styles', 'collections', 'settings'], 'readonly', (t) => {
+/** Every stored document, and every history (`history` too when asked): for the backup file. The photos' records are
+ * read from `th-editor`, the rest from `th-editor-doc`. @param {{ history?: boolean }} [o] */
+export async function everything(o = {}) {
+  const photos = await tx(['photos'], 'readonly', (t) => { const q = t.objectStore('photos').getAll(); return () => q.result; });
+  const rest = await tx(['docs', 'history', 'styles', 'collections', 'settings'], 'readonly', (t) => {
     const all = (/** @type {string} */ n) => t.objectStore(n).getAll();
-    const docs = all('docs'), photos = all('photos'), styles = all('styles'), collections = all('collections'), settingVals = all('settings'), settingKeys = t.objectStore('settings').getAllKeys();
+    const docs = all('docs'), styles = all('styles'), collections = all('collections'), settingVals = all('settings'), settingKeys = t.objectStore('settings').getAllKeys();
     const hv = o.history ? all('history') : null, hk = o.history ? t.objectStore('history').getAllKeys() : null;
-    return () => ({ docs: /** @type {PhotoDoc[]} */ (docs.result), photos: photos.result, styles: styles.result, collections: collections.result,
+    return () => ({ docs: /** @type {PhotoDoc[]} */ (docs.result), styles: styles.result, collections: collections.result,
       settings: Object.fromEntries(settingKeys.result.map((k, i) => [String(k), settingVals.result[i]])),
       histories: hk && hv ? Object.fromEntries(hk.result.map((k, i) => [String(k), hv.result[i]])) : {} });
   });
+  return { ...rest, photos };
 }
 /** Migrates, in the background, every legacy record that has no document yet: `batch` a transaction, waiting on
- * `pause()` between (the Library passes an idle wait). Resolves with how many were migrated.
- * @param {{ batch?: number, pause?: () => Promise<void> }} [o] */
+ * `pause()` between (the Library passes an idle wait). A stored document is never written over here. Resolves with
+ * how many were migrated. @param {{ batch?: number, pause?: () => Promise<void> }} [o] */
 export async function migrateAll(o = {}) {
   const n = o.batch || 20, pause = o.pause || (() => new Promise((r) => setTimeout(r, 0)));
-  const ids = await tx(['docs', 'edits'], 'readonly', (t) => {
-    const a = t.objectStore('edits').getAllKeys(), b = t.objectStore('docs').getAllKeys();
-    return () => { const have = new Set(b.result.map(String)); return a.result.map(String).filter((k) => !have.has(k)); };
-  });
+  const keys = await tx(['edits'], 'readonly', (t) => { const a = t.objectStore('edits').getAllKeys(); return () => a.result.map(String); });
+  const have = await tx(['docs'], 'readonly', (t) => { const b = t.objectStore('docs').getAllKeys(); return () => new Set(b.result.map(String)); });
+  const ids = keys.filter((k) => !have.has(k));
   let done = 0;
   for (let i = 0; i < ids.length; i += n) {
-    done += await tx(['docs', 'history', 'photos', 'edits'], 'readwrite', (t) => {
+    const part = ids.slice(i, i + n), old = await legacyOf(part);
+    done += await tx(['docs', 'history'], 'readwrite', (t) => {
       let k = 0;
-      for (const id of ids.slice(i, i + n)) {
-        const d = t.objectStore('docs').get(id), p = t.objectStore('photos').get(id), e = t.objectStore('edits').get(id);
-        e.onsuccess = () => {
-          if (d.result) return;   // (made meanwhile, by an open)
-          const m = fromLegacy(e.result, kindOf(p.result), { photo: id });
+      for (const id of part) {
+        const d = t.objectStore('docs').getKey(id);
+        d.onsuccess = () => {
+          if (d.result !== undefined) return;   // (made meanwhile, by an open)
+          const { rec, legacy } = /** @type {{ rec: any, legacy: any }} */ (old.get(id)), m = fromLegacy(legacy, kindOf(rec), { photo: id });
           if (!m) return;
           t.objectStore('docs').put(m.doc);
           for (const [v, h] of Object.entries(m.histories)) t.objectStore('history').put(h, historyKey(id, v));

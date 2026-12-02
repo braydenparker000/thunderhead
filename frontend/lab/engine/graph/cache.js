@@ -205,6 +205,12 @@ export function residents(backend, budget) {
       pins.add(r, /** @type {any} */ (e));
       return e;
     },
+    /** What a whole's own object holds beside its store (a node's textures: `job.keep`'s bytes), on the ledger with it and
+     * given back with it. @param {Whole} e @param {number} bytes */
+    extra(e, bytes) {
+      if (!budget.take('resident', bytes)) { shrink(bytes); if (!budget.take('resident', bytes, { evict: true })) throw new NoRoom(`resident: ${(bytes / MB).toFixed(1)} MB of textures do not fit`); }
+      e.bytes += bytes;
+    },
     /** @param {Whole} e */ ready(e) { if (e.gen === gen) { e.state = 'ready'; latest.set(e.base, e.key); } },
     /** @param {Whole} e */ abandon(e) { if (entries.get(e.key) === e && e.state === 'making') forget(e); },
     /** @param {Whole} e @param {Pins} pins */ pin(e, pins) { pins.add(r, /** @type {any} */ (e)); },
