@@ -85,10 +85,13 @@ export function toggleZoom() { zoomTo(view().z > 1.02 ? 'fit' : '100'); }
 export const zoomed = () => { const v = view(); return { on: v.z > 1.02, pct: Math.round(M.percent(v) * 100), label: M.label(v) }; };
 
 /** The zoom is a rung of the back ladder (§3.3): once a gesture leaves the photo past fit, Back brings it to fit. Pushed
- * inside the gesture's own activation (its end), as the router asks. */
+ * inside the gesture's own activation (its end), as the router asks. While editing only: in compare and survey Back (and
+ * Done) leave the mode, the zoom kept. */
 function rung() {
   setTimeout(() => {
     if (!root?.isConnected || !deps.shellOn()) return;
+    const r = deps.route();
+    if (r?.screen === 'editor' && (r.mode || 'edit') !== 'edit') return;
     const on = view().z > 1.02;
     if (on && !zoomRung) zoomRung = deps.overlay('zoom', 'photo', (why) => { zoomRung = null; if (why === 'navigate') { setTimeout(navigated, 0); return; } if (why !== 'fit' && view().z > 1.02) zoomTo('fit'); });
     else if (!on && zoomRung) { const c = zoomRung; zoomRung = null; c(); }
