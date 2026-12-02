@@ -54,3 +54,12 @@ test('random pans, zooms, edits, drafts and losses under a tiny budget: only com
   assert.equal(last.region.x, x0);
   vp.dispose();
 });
+
+test('two requests of overlapping regions at once (the Export screen while the view climbs, 2026-12-02): neither makes a tile the other is making', { timeout: 120_000 }, async () => {
+  registerTestNodes({ group: 2 });   // (blocks of two tiles: a request makes its blocks one after another, the other may begin one meanwhile)
+  const W = 1500, H = 1100, photo = await openPhoto({ id: 'overlap', kind: 'raf', w: W, h: H, phase: [4, 1] }, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 1024 * MB }) }), sink: 't.output' });
+  const edit = { gain: 2 }, req = (region, owner) => ({ edit, region, level: 0, tier: 'full', purpose: owner === 'export' ? 'export' : 'view', owner, output: { space: 'srgb', depth: 8, dither: false } });
+  const rows = Array.from({ length: 5 }, (_, k) => ({ x: 0, y: k * 220, w: W, h: 220 }));
+  const got = await Promise.allSettled([...rows.map((r) => photo.render(req(r, 'export'))), photo.render(req({ x: 300, y: 200, w: 900, h: 700 }, 'view')), photo.render(req('all', 'view2'))]);
+  assert.deepEqual(got.filter((g) => g.status === 'rejected').map((g) => String(g.reason?.message)), []);
+});

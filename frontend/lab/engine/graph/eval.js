@@ -221,7 +221,11 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       // missing tiles grouped by block (anchored on the grid's multiples), each block's as one rectangle
       const n = plan.def.group || 1, blocks = /** @type {Map<string, number[]>} */ (new Map());
       for (const k of missing) { const b = blockOf(want[k], n), id = `${b.bi},${b.bj}`; blocks.set(id, [...(blocks.get(id) || []), k]); }
-      for (const ks of blocks.values()) {
+      for (const ks0 of blocks.values()) {
+        // another request may have begun some of them while the blocks before were made (the Export screen's rows while the
+        // view climbs, 2026-12-02: "being made twice"): those are waited for in the next pass, never made again here
+        const ks = ks0.filter((k) => { const key = tileKey(plan.key, want[k].i, want[k].j); return !pool.has(key) && !eng.inflight.has(key); });
+        if (!ks.length) continue;
         const ts = ks.map((k) => want[k]);
         const made = await makeTiles(plan, pool, ts, run, pins);
         made.forEach((s, k) => { out[ks[k]] = s; });
