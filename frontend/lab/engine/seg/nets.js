@@ -11,6 +11,8 @@
 // A mask asked for at high quality on a phone that has not downloaded it, or cannot hold it (index.js `fits`), is made
 // by the standard network, and says so (its label and the layer's note).
 
+import { BEST, BIREFNET, SAM } from './best.js';
+
 /** @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string,
  *   what: string, short: string, tier: 'standard' | 'high', gpuBytes: number }} Net
  * `size`: the square input; `gpuBytes`: what running it holds on the GPU at most (weights and the live tensors, measured
@@ -48,20 +50,24 @@ export const PEOPLE = /** @type {Net} */ ({
   licence: 'Apache-2.0', notice: '/lab/engine/licenses/mediapipe-selfie-multiclass.txt', what: 'MediaPipe multiclass selfie, people and their parts', short: 'MediaPipe people', tier: 'high', gpuBytes: 70e6,
 });
 export const NETS = [SUBJECT, SKY, ISNET, PEOPLE];
+/** Every network, the best quality's (best.js, ONNX Runtime) too. */
+export const ALL = /** @type {(Net | import('./best.js').Best)[]} */ ([...NETS, ...BEST]);
 /** The networks each quality downloads. */
 export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET, PEOPLE] });
 /** The people network's classes each kind of mask is made of (the softmax of its six, summed). */
 export const PARTS = /** @type {Record<string, number[]>} */ ({ people: [1, 2, 3, 4, 5], hair: [1], skin: [2, 3], face: [3], body: [2], clothes: [4] });
 /** Which network makes a kind of mask, best first (people and their parts by the people network alone: no fallback). @type {Record<string, Net[]>} */
-export const MAKERS = { subject: [ISNET, SUBJECT], background: [ISNET, SUBJECT], sky: [SKY], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) };
+export const MAKERS = /** @type {Record<string, (Net | import('./best.js').Best)[]>} */ ({ subject: [BIREFNET, ISNET, SUBJECT], background: [BIREFNET, ISNET, SUBJECT], sky: [SKY], object: [SAM], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) });
+/** The face's parts (the face parser, best.js FACE, on each person's face; worker.js FACE_PARTS says which classes). */
+export const FACE_KINDS = ['brows', 'eyes', 'iris', 'sclera', 'lips', 'teeth'];
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */
 export const SKY_CLASS = 3, CLASSES = 32;
-/** Where the site serves a network. @param {Net} n */
+/** Where the site serves a network. @param {{ file: string }} n */
 export const servedAt = (n) => `/lab/engine/seg/models/${n.file}`;
-/** What a mask records of the network that made it (doc/layers.js `newItem`). @param {Net} n */
-export const label = (n) => `${n.id}@${n.version}`;
+/** What a mask records of the network that made it (doc/layers.js `newItem`). */
+export const label = (/** @type {{ id: string, version: string }} */ n) => `${n.id}@${n.version}`;
 /** The network a label names. @param {string} l */
-export const netOf = (l) => NETS.find((n) => label(n) === l || n.id === String(l).split('@')[0]) || null;
+export const netOf = (l) => ALL.find((n) => label(n) === l || n.id === String(l).split('@')[0]) || null;
 /** How each network's coarse answer is taken to the photo's edges (pre.js `guided`): a subject's map is already near its
  * edges, so one narrow round that follows fine colour edges (hair); IS-Net's is drawn at 1024 and already follows them,
  * so a narrower one at its own size; the sky's is coarse (32 × 32 scores), so a wide round pulls it to the skyline
