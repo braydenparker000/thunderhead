@@ -56,6 +56,21 @@ test('LaMa fills a hole in a striped wall with stripes', opts, async () => {
   assert.ok(r.agree > 0.8 && r.magenta === 0, `stripes ${r.agree}, magenta ${r.magenta}`);
 });
 
+// A run never waits for ever (2026-12-02: LaMa right after SAM in one page never answered): one past its time stops the
+// worker and fails with a TimeoutError, and the next run starts the worker again and answers.
+test('a run past its time fails with a TimeoutError; the next one, after it, answers', opts, async () => {
+  const r = await ed.page.evaluate(async (SEG) => {
+    const seg = await import(SEG), W = 128, H = 128, data = new Uint8ClampedArray(W * H * 4).fill(128), hole = new Float32Array(W * H);
+    for (let i = 0; i < W * 20; i++) hole[W * 50 + i] = 1;
+    await seg.downloadNet(seg.BEST.find((n) => n.id === 'lama'));
+    const late = await seg.fill({ width: W, height: H, data: data.slice() }, hole, { timeout: 30 }).then(() => 'answered', (e) => `${e.name}: ${e.message}`);
+    const next = await seg.fill({ width: W, height: H, data }, hole);
+    return { late, next: next.rgb.length };
+  }, SEG);
+  assert.match(r.late, /^TimeoutError: LaMa did not answer in \d+ (minutes|seconds) and was stopped$/);
+  assert.equal(r.next, 3 * 128 * 128);
+});
+
 test('Remove: a brushed stroke is filled by LaMa, kept as the spot\'s patch, drawn by the warp, and the same after a reload', opts, async () => {
   const { openPhoto } = await import('./helpers/editor.mjs');
   const { sample, photoRect, swipe, saved, until, settled, shot } = await import('./helpers/layers.mjs');

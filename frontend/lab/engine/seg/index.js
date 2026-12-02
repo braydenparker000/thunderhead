@@ -114,7 +114,7 @@ function job(net, pic, o, fallback = '', extra = /** @type {Record<string, any>}
       if (!jobs.has(id)) return;
       jobs.delete(id); o.signal?.removeEventListener('abort', abort);
       if (worker === w) stop();
-      no(Object.assign(new Error(`${net.what || net.id} did not answer in ${Math.round(limit / 60_000)} minutes and was stopped`), { name: 'TimeoutError' }));
+      no(Object.assign(new Error(`${net.short || net.id} did not answer in ${limit >= 60_000 ? `${Math.round(limit / 60_000)} minutes` : `${Math.ceil(limit / 1000)} seconds`} and was stopped`), { name: 'TimeoutError' }));
     }, limit);
     jobs.set(id, {
       ok: (m) => { clearTimeout(watch); o.signal?.removeEventListener('abort', abort); ok({ ...m, raster: m.mask, model: { id: net.id, version: net.version }, label: label(net), ms: m.ms, way: m.way, net, fallback }); },
@@ -153,7 +153,7 @@ export function select(photo, emb, taps, box = null, o = {}) {
   return job(SAM, photo, o, '', { type: 'sam-decode', emb: copy, taps, box });
 }
 /** LaMa's fill of a picture where `hole` (0..1, the picture's size) is set: RGB planes 0..255 at the picture's size.
- * @param {Picture} pic @param {Float32Array} hole @param {{ signal?: AbortSignal }} [o] @returns {Promise<{ rgb: Float32Array, ms: number, way: string, label: string }>} */
+ * @param {Picture} pic @param {Float32Array} hole @param {{ signal?: AbortSignal, timeout?: number }} [o] @returns {Promise<{ rgb: Float32Array, ms: number, way: string, label: string }>} */
 export async function fill(pic, hole, o = {}) {
   if (!(await files.has(LAMA))) throw Object.assign(new Error('Remove needs LaMa (Settings › Storage)'), { name: 'NotReady' });
   return /** @type {any} */ (await job(LAMA, pic, o, '', { type: 'fill', hole: hole.slice() }));

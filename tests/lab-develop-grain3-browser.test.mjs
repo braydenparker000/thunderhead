@@ -23,7 +23,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-test('process 3 grain looks the same fitted and at full size, keeps colour, lives in the midtones', opts, async () => {
+test('the grain looks the same fitted and at full size, keeps colour, lives in the midtones', opts, async () => {
   const r = await page.evaluate(async () => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { full } = await import('/lab/engine/full.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
     const { emptyEdit } = await import('/photos/app/doc/schema.js'), { setAt } = await import('/photos/app/doc/paths.js');
