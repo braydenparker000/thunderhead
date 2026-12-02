@@ -18,12 +18,13 @@ export async function start() {
   live?.stop();
   const ob = await deps.objectStart();
   if (!ob) { toast('Object needs SAM 2.1 and an open photo'); return; }
-  const { pic } = ob, aspect = pic.width / pic.height;
+  const O = ob, { pic } = ob, aspect = pic.width / pic.height;
   let mode = /** @type {'add' | 'sub' | 'box'} */ ('add'), taps = /** @type {Tap[]} */ ([]), box = /** @type {number[] | null} */ (null);
   let mask = /** @type {{ width: number, height: number, data: Uint8Array } | null} */ (null), ctl = /** @type {AbortController | null} */ (null), drag = /** @type {number[] | null} */ (null), busy = false;
   const bar = h('div', { class: 'ly-pick-bar', role: 'toolbar', 'aria-label': 'Select an object' });
   const o = overlay('pick', { draw, down, move, up, label: 'Photo: tap the object to select it' });
   o.el.dataset.tool = 'pick'; o.el.append(bar);
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) bar.addEventListener(t, (e) => e.stopPropagation());   // the bar's own, not a tap
   const say = h('span', { class: 'ly-pick-say', 'aria-live': 'polite' }, 'Reading the photo…');
   const key = (/** @type {typeof mode} */ m, /** @type {string} */ ic, /** @type {string} */ label) => h('button', { type: 'button', class: `ly-seg-key${mode === m ? ' on' : ''}`, 'aria-pressed': String(mode === m), 'data-mode': m, onclick: () => { mode = m; bars(); } }, icon(ic, 16), label);
   function bars() {
@@ -34,7 +35,7 @@ export async function start() {
       h('button', { type: 'button', class: 'ly-text-key primary', disabled: !mask || busy, onclick: () => void done() }, icon('check', 16), 'Done'));
   }
   bars();
-  void ob.warm().then((e) => { say.textContent = e ? 'Tap the object' : 'SAM 2.1 could not read the photo'; }, () => { say.textContent = 'SAM 2.1 could not read the photo'; });
+  void ob.warm().then((/** @type {any} */ e) => { say.textContent = e ? 'Tap the object' : 'SAM 2.1 could not read the photo'; }, () => { say.textContent = 'SAM 2.1 could not read the photo'; });
 
   /** Mask units → the picture's (u, v). @param {number[]} q */
   const uv = (q) => [Math.min(1, Math.max(0, q[0])), Math.min(1, Math.max(0, q[1] * aspect))];
@@ -42,7 +43,7 @@ export async function start() {
     ctl?.abort(); const c = (ctl = new AbortController());
     busy = true; bars();
     try {
-      const r = await ob.preview(taps, box, c.signal);
+      const r = await O.preview(taps, box, c.signal);
       if (c.signal.aborted) return;
       mask = r ? r.raster : null; say.textContent = r ? `Selected${r.score != null ? ` · ${Math.round(r.score * 100)}% sure` : ''}` : 'SAM 2.1 is not on this phone';
     } catch (e) { if (/** @type {any} */ (e)?.name !== 'AbortError') { console.warn('pick', e); say.textContent = 'Could not select that'; } }
