@@ -551,29 +551,34 @@ buffer (§1.9), so the 3632-byte uniform block's mask rows (`wgsl.js:9`, 8 × 7 
 
 ```js
 export const PROCESSES = {
-  1: { label: 'Before 30 Nov 2026', localWb: 'stops-v1', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' },
-  2: { label: '30 Nov 2026',        localWb: 'camera-v2', develop: 'd2', demosaic: 'm2', denoise: 'n1', sharpen: 'rl1', proxy: 'hq1', grain: 'g1' },
+  3: { label: '2 Dec 2026', localWb: 'camera-v2', develop: 'd3', demosaic: 'm2', denoise: 'n2', sharpen: 'rl2', proxy: 'hq1', grain: 'g1' },
 };
-export const LATEST = 2;
+export const LATEST = 3;
 ```
+
+**One process (2026-12-02).** The owner ruled that older edits need not keep their looks: process 3 (§9.2) is the
+only rendering, and processes 1 and 2 (localWb stops-v1, develop d2, denoise n1, sharpen rl1) are gone from the
+engine, with the shader's `v3()` branches and the block's flag. An edit stored under an older number is moved up
+when it is read (`app/doc/process.js` `toLatest`, from `schema.js` `validateEdit`, `history.js` `sound` and
+`migrate.js` `fromLegacy`): every value kept, and each control process 3 rescaled set to the number that renders
+nearest what it did (Contrast, Sharpening Radius, the mixer's Hue and Luminance, grading's Saturation; Starfish's
+own strength set to Luminance, Masking to none, as process 2 rendered them). A history's `set` ops made while its
+edit was older are rescaled the same way. Process 1's masks' Temp/Tint (stops-v1) have no equivalent and render the
+camera-v2 way. The Info panel's process row, its update offer, the copy group and Settings › Defaults › Process
+are gone.
+
+The mechanism stays for a later process:
 
 - **What is versioned:** any stage whose output an edit's appearance depends on: demosaic, Starfish weights,
   denoise, deconvolution, highlight rebuild, develop maths (tone, colour, local adjustments, grading, Chrome),
   grain, vignette, lens model, L1 producer. Not versioned: presentation, drafts, scheduling, UI.
-- **How old behaviour is kept without unbounded branching:** a variant is a *frozen file* (JS + WGSL snippet)
-  named by id, e.g. `graph/wgsl/localwb-stops-v1.js`; a process is a row of variant ids. New behaviour adds a
-  variant and a process row; it never edits a shipped variant. The develop kernel is assembled from the
-  variants a process names, so a pipeline per process is compiled on first use (cached by `variant ids`).
+- **How a variant is kept:** a variant is an implementation a node carries under its id (`NodeDef.variants`); a
+  process is a row of variant ids, and the id is part of the node's key. A node missing a variant its stage names
+  is refused at registration (`checkVariants`).
 - **When a change is a new process:** if it moves any golden by more than mean ΔE2000 0.3 or max 2.0 (truth
   harness). Smaller is a conformance fix in place (e.g. anchoring denoise cells globally, §1.5).
-- **Retiring a variant:** only by a migration that rewrites affected docs' parameters so they render within the
-  same thresholds under a newer process, proved on goldens; otherwise variants stay. Expected: ≤ 3 live per stage.
-- **The owner's control:** Info panel › "Process: 30 Nov 2026 · Update to latest" (an op in history, so Undo
-  returns). Batch "Update process" in the Library's select mode.
-- **Legacy records:** all migrate to process 2 (they have been rendered the process-2 way since 30 Nov; the
-  mask Temp/Tint change, STATUS "2026-11-30: one editor", cannot be detected per record). Process 1 exists so the
-  owner can choose "Before 30 Nov" for a photo whose masks used Temp/Tint; the Info panel offers it only when a
-  layer has temp or tint ≠ 0.
+- **Retiring a variant:** by a migration that rewrites affected docs' parameters to their nearest under the newer
+  process (as 2026-12-02 did).
 
 ### 2.4 History, snapshots, variants
 
