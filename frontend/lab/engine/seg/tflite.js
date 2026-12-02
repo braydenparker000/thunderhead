@@ -32,7 +32,7 @@ function reader(u8) {
 }
 
 // schema.fbs BuiltinOperator codes this reader knows
-const OPS = /** @type {Record<number, string>} */ ({ 0: 'ADD', 1: 'AVERAGE_POOL_2D', 2: 'CONCATENATION', 3: 'CONV_2D', 4: 'DEPTHWISE_CONV_2D', 6: 'DEQUANTIZE', 14: 'LOGISTIC', 17: 'MAX_POOL_2D', 18: 'MUL', 19: 'RELU', 21: 'RELU6', 22: 'RESHAPE', 23: 'RESIZE_BILINEAR', 25: 'SOFTMAX', 39: 'TRANSPOSE', 41: 'SUB', 49: 'SPLIT', 67: 'TRANSPOSE_CONV', 74: 'SUM', 97: 'RESIZE_NEAREST_NEIGHBOR', 114: 'QUANTIZE' });
+const OPS = /** @type {Record<number, string>} */ ({ 34: 'PAD', 54: 'PRELU', 0: 'ADD', 1: 'AVERAGE_POOL_2D', 2: 'CONCATENATION', 3: 'CONV_2D', 4: 'DEPTHWISE_CONV_2D', 6: 'DEQUANTIZE', 14: 'LOGISTIC', 17: 'MAX_POOL_2D', 18: 'MUL', 19: 'RELU', 21: 'RELU6', 22: 'RESHAPE', 23: 'RESIZE_BILINEAR', 25: 'SOFTMAX', 39: 'TRANSPOSE', 41: 'SUB', 49: 'SPLIT', 67: 'TRANSPOSE_CONV', 74: 'SUM', 97: 'RESIZE_NEAREST_NEIGHBOR', 114: 'QUANTIZE' });
 
 /** The file's first subgraph as plain records. @param {Uint8Array} u8 */
 export function parseTflite(u8) {
@@ -57,10 +57,15 @@ export function values(t) {
   const per = t.scale.length > 1, inner = per ? t.shape.slice(t.qdim + 1).reduce((a, b) => a * b, 1) : 1, chans = per ? t.shape[t.qdim] : 1;
   for (let i = 0; i < n; i++) {
     const c = per ? Math.floor(i / inner) % chans : 0, s = t.scale.length ? t.scale[c] : 1, z = t.zero.length ? t.zero[per ? c : 0] : 0;
-    const q = t.type === 9 ? dv.getInt8(i) : t.type === 3 ? dv.getUint8(i) : t.type === 2 ? dv.getInt32(i * 4, true) : t.type === 0 ? dv.getFloat32(i * 4, true) : NaN;
-    out[i] = t.type === 0 ? q : (q - z) * s;
+    const q = t.type === 9 ? dv.getInt8(i) : t.type === 3 ? dv.getUint8(i) : t.type === 2 ? dv.getInt32(i * 4, true) : t.type === 0 ? dv.getFloat32(i * 4, true) : t.type === 1 ? half(dv.getUint16(i * 2, true)) : NaN;
+    out[i] = t.type === 0 || t.type === 1 ? q : (q - z) * s;
   }
   return out;
+}
+/** A half float's value. @param {number} h */
+function half(h) {
+  const e = (h >> 10) & 31, f = h & 1023, sg = h & 32768 ? -1 : 1;
+  return e === 0 ? sg * f * 2 ** -24 : e === 31 ? (f ? NaN : sg * Infinity) : sg * (1 + f / 1024) * 2 ** (e - 15);
 }
 /** The range an int8 (or uint8) tensor can hold, as floats; ±∞ for a float one. @param {ReturnType<typeof parseTflite>['tensors'][number]} t */
 const range = (t) => (t.type === 9 || t.type === 3) && t.scale.length ? [((t.type === 9 ? -128 : 0) - t.zero[0]) * t.scale[0], ((t.type === 9 ? 127 : 255) - t.zero[0]) * t.scale[0]] : [-Infinity, Infinity];
@@ -98,8 +103,11 @@ export function tfliteGraph(u8, stopAt) {
   let made = 0;
   /** A constant's floats, or null for a tensor the network makes. @param {number} i */
   const constant = (i) => (T[i].data ? values(T[i]) : null);
+  // a constant kept as half floats (MediaPipe's face landmarks: weights DEQUANTIZE'd from float16 as it loads) is that constant
+  for (const o of f.ops) if (o.op === 'DEQUANTIZE' && T[o.inputs[0]].data && T[o.inputs[0]].type === 1) T[o.outputs[0]] = { ...T[o.outputs[0]], data: T[o.inputs[0]].data, type: 1 };
   for (const o of f.ops) {
     const out = o.outputs[0], [lo, hi] = range(T[out]), x = o.inputs[0];
+    if (o.op === 'DEQUANTIZE' && T[out].data) continue;   // (a constant: read where it is used)
     if (stopAt && T[out].name && stopAt(T[out].name)) { g.output = at(x); break; }
     const xs = g.shapes.get(at(x)), v = views.get(x);
     made = out;
@@ -174,6 +182,19 @@ export function tfliteGraph(u8, stopAt) {
       g.add(node('resize', [at(x)], name(out), [xs[0], oh, ow], { mode: align ? 'align' : half ? 'half' : 'asym', lo, hi }));
     } else if (o.op === 'RELU' || o.op === 'RELU6' || o.op === 'LOGISTIC') {
       g.add(node(o.op === 'LOGISTIC' ? 'sigmoid' : 'add0', [at(x)], name(out), xs, { lo: Math.max(lo, 0), hi: o.op === 'RELU6' ? Math.min(6, hi) : hi }));
+    } else if (o.op === 'PRELU') {
+      // max(x, 0) + a · min(x, 0), from the runner's own steps: relu(x) − a · relu(−x)
+      const a = values(T[o.inputs[1]]), C = xs[0], per = (/** @type {number} */ c) => a[a.length === 1 ? 0 : c], one = { O: C, I: 1, kh: 1, kw: 1, sh: 1, sw: 1, dh: 1, dw: 1, pt: 0, pl: 0, groups: C, b: null };
+      g.add(node('add0', [at(x)], `${name(out)}p`, xs, { lo: 0, hi: Infinity }));
+      g.add(node('conv', [at(x)], `${name(out)}n`, xs, { ...one, w: new Float32Array(C).fill(-1), lo: 0, hi: Infinity }));
+      g.add(node('conv', [`${name(out)}n`], `${name(out)}m`, xs, { ...one, w: Float32Array.from({ length: C }, (_, c) => -per(c)), lo: -Infinity, hi: Infinity }));
+      g.add(node('add', [`${name(out)}p`, `${name(out)}m`], name(out), xs, { lo, hi }));
+    } else if (o.op === 'PAD') {
+      // zeros after the channels (a residual's widening): the picture and a zero convolution's answer, side by side
+      const p = Array.from(values(T[o.inputs[1]])), more = p[7];
+      if (p.slice(0, 7).some((v) => v !== 0)) throw new Error(`a padding the runner does not know: ${p}`);
+      g.add(node('conv', [at(x)], `${name(out)}z`, [more, xs[1], xs[2]], { w: new Float32Array(more * xs[0]), b: null, O: more, I: xs[0], kh: 1, kw: 1, sh: 1, sw: 1, dh: 1, dw: 1, pt: 0, pl: 0, groups: 1, lo: -Infinity, hi: Infinity }));
+      g.add(node('concat', [at(x), `${name(out)}z`], name(out), [xs[0] + more, xs[1], xs[2]], { lo, hi }));
     } else if (o.op === 'RESHAPE') { alias.set(name(out), at(x)); }
     else throw new Error(`the network has an operation this runner does not know: ${o.op}`);
   }
