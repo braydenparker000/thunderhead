@@ -18,7 +18,7 @@ export const launchOptions = () => ({ ...(process.env.CHROMIUM_PATH ? { executab
  * @typedef {{ name: string, w?: number, h?: number, hue?: number, quality?: number, lastModified?: number }} Drawn */
 
 /** The editor at a phone's size (412 × 915 unless `viewport` says), touch on, no service worker, vibration recorded in
- * `window.BUZZ`, at its Library. Gives the context, the page and the page errors seen.
+ * `window.BUZZ`, at its Library with the photos on this phone read. Gives the context, the page and the page errors seen.
  * @param {import('playwright').Browser} browser @param {string} base the server's origin, e.g. http://127.0.0.1:1234
  * @param {{ viewport?: { width: number, height: number }, query?: string, init?: () => void, context?: object }} [o] */
 export async function openEditor(browser, base, o = {}) {
@@ -27,10 +27,15 @@ export async function openEditor(browser, base, o = {}) {
   if (o.init) await context.addInitScript(o.init);
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
-  const q = o.query ?? '?readback';   // (the old layout these tests drive: ?shell=1 since the new one became the default)
-  await page.goto(`${base}${EDITOR_URL}${/[?&]shell=/.test(q) ? q : `?shell=1&${q.replace(/^\?/, '')}`}`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}${EDITOR_URL}${o.query ?? '?readback'}`, { waitUntil: 'load' });
+  await shellReady(page);
   return { context, page, errors };
+}
+
+/** The shell is up (ui/shell/start.js) and the photos on this phone are read (app/store.js `loaded`). @param {import('playwright').Page} page */
+export async function shellReady(page) {
+  await page.waitForSelector('#ed-shell');
+  await page.evaluate(async (STORE) => { await (await import(STORE)).loaded(); }, STORE);
 }
 
 /** Brings made-up JPEGs into the Library (as an import does) and gives their ids, in the order given.
@@ -46,15 +51,20 @@ export const addDrawn = (page, photos) => page.evaluate(async ([STORE, photos]) 
   return photos.map((p) => store.photos().find((/** @type {{ name: string }} */ x) => x.name === p.name)?.id);
 }, /** @type {const} */ ([STORE, photos]));
 
-/** Opens a photo as the Library does, shows the Edit board (or `board`), and waits until it is developed and at rest.
- * @param {import('playwright').Page} page @param {string} id @param {string} [board] */
-export async function openPhoto(page, id, board = 'Edit') {
-  await page.evaluate(async ([SESSION, id, board]) => {
-    const photo = await import(SESSION);
-    await photo.open(id);
-    document.dispatchEvent(new CustomEvent('editor:open', { detail: board }));
+/** The editor's tab, or Export, each old board name stood for (tests written before the shell name them so). */
+const TOOL = /** @type {Record<string, string>} */ ({ Edit: 'light', Crop: 'crop', Masks: 'layers', Heal: 'retouch', Looks: 'looks' });
+/** Opens a photo as the Library does (`library:open`: the shell opens it and goes to the editor), on the tab `tool`
+ * (or Export), and waits until it is developed and at rest.
+ * @param {import('playwright').Page} page @param {string} id @param {string} [tool] a tab id (light … looks), 'export', or an old board's name */
+export async function openPhoto(page, id, tool = 'light') {
+  await page.evaluate(async ([SESSION, HOME, id, tool]) => {
+    const photo = await import(SESSION), bus = await import(`${HOME}app/bus.js`), router = await import(`${HOME}app/router.js`);
+    bus.emit('library:open', { id });
+    for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50));
+    if (tool === 'export' || tool === 'Export') router.go({ screen: 'export', photos: 'open', from: 'editor' });
+    else if (tool !== 'light') router.replace({ tool });
     for (let i = 0; i < 2400 && !(photo.ready && photo.whole() && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
-  }, [SESSION, id, board]);
+  }, [SESSION, EDITOR_URL, id, TOOL[tool] || tool]);
 }
 
 /** The editor with one made-up JPEG open on Edit (the common start of the editor's tests).
@@ -63,7 +73,7 @@ export async function editorWithPhoto(browser, base, o = {}) {
   const ed = await openEditor(browser, base, o);
   const [id] = await addDrawn(ed.page, [o.photo || { name: 'IMG_0011.jpg' }]);
   await openPhoto(ed.page, /** @type {string} */ (id));
-  await ed.page.waitForSelector('#stage [role=slider]');
+  await ed.page.waitForSelector('.t2-ed .t2-sl');
   return { ...ed, id: /** @type {string} */ (id) };
 }
 

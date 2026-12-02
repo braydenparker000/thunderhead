@@ -11,8 +11,10 @@ import { createBudget } from '../frontend/lab/engine/graph/budget.js';
 import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
 import { cpuRun } from '../frontend/lab/engine/graph/nodes/_test-kit.js';
 
-test('the manifest of §2.3: processes 1 and 2 differ only in the masks\' white balance; 2 is the latest', () => {
-  assert.equal(LATEST, 2);
+test('the manifest of §2.3: processes 1 and 2 differ only in the masks\' white balance; 3 (§9.2) is the latest', () => {
+  assert.equal(LATEST, 3);
+  assert.deepEqual(['develop', 'denoise', 'sharpen'].map((s) => variantOf(s, 3)), ['d3', 'n2', 'rl2']);
+  for (const stage of ['localWb', 'demosaic', 'proxy', 'grain']) assert.equal(variantOf(stage, 3), variantOf(stage, 2));
   assert.equal(variantOf('localWb', 1), 'stops-v1'); assert.equal(variantOf('localWb', 2), 'camera-v2');
   for (const stage of ['develop', 'demosaic', 'denoise', 'sharpen', 'proxy', 'grain']) assert.equal(variantOf(stage, 1), variantOf(stage, 2));
   assert.equal(variantOf(undefined, 2), 'v0', 'an unversioned node'); assert.equal(variantOf('label', 2), 'v0');

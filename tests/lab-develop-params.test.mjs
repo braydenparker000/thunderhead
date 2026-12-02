@@ -36,15 +36,17 @@ function session(e, ctx, req = {}) {
   return new Uint8Array(u);
 }
 const set = (e, o) => Object.entries(o).reduce((x, [p, v]) => setAt(x, p, v, () => ({})), e);
+// today's session path renders as process 2 (a legacy record migrates to it): the fixtures compared with it say so
+const p2 = (e) => ({ ...e, process: { ...e.process, v: 2 } });
 const layer = (id, item, adjust) => ({ id, name: 'Layer', on: true, opacity: 100, mask: { items: [{ id: 'I1', op: 'add', invert: false, amount: 100, feather: 50, range: 30, ...item }], invert: false, feather: 0, density: 100 }, adjust });
 const FIXTURES = {
-  rest: emptyEdit(),
-  jpeg: emptyEdit('jpeg'),
-  light: set(emptyEdit(), { 'light.exposure': 0.7, 'light.contrast': 35, 'light.highlights': -60, 'light.shadows': 45, 'light.whites': 12, 'light.blacks': -20, 'presence.texture': 20, 'presence.clarity': -15, 'presence.dehaze': 30, 'presence.vibrance': 25, 'presence.saturation': -10 }),
-  colour: set(emptyEdit(), { 'color.mixer.red.h': 30, 'color.mixer.blue.s': -45, 'color.mixer.aqua.l': 20, 'color.grading.shadows.h': 210, 'color.grading.shadows.s': 30, 'color.grading.global.l': -10, 'color.grading.blending': 70, 'color.grading.balance': -25, 'color.chrome': 50, 'color.chromeBlue': 25 }),
-  curves: set(emptyEdit(), { curves: { rgb: [[0, 0], [0.4, 0.3], [1, 1]], r: [[0, 0], [0.5, 0.6], [1, 1]], luma: [[0, 0], [0.5, 0.45], [1, 1]] } }),
-  detail: set(emptyEdit(), { 'detail.sharpen.amount': 90, 'detail.sharpen.radius': 1.6, 'detail.sharpen.detail': 60, 'detail.noise.luma': 35, 'detail.noise.starfish': 35, 'detail.noise.color': 50, 'effects.vignette.amount': -40, 'effects.grain.amount': 30, 'effects.grain.size': 60, 'optics.defringe.amount': 40, 'optics.defringe.greenAmount': 40, 'look.amount': 120, 'look.lut': { id: 'x', amount: 70 } }),
-  layers: set(emptyEdit(), { layers: [
+  rest: p2(emptyEdit()),
+  jpeg: p2(emptyEdit('jpeg')),
+  light: set(p2(emptyEdit()), { 'light.exposure': 0.7, 'light.contrast': 35, 'light.highlights': -60, 'light.shadows': 45, 'light.whites': 12, 'light.blacks': -20, 'presence.texture': 20, 'presence.clarity': -15, 'presence.dehaze': 30, 'presence.vibrance': 25, 'presence.saturation': -10 }),
+  colour: set(p2(emptyEdit()), { 'color.mixer.red.h': 30, 'color.mixer.blue.s': -45, 'color.mixer.aqua.l': 20, 'color.grading.shadows.h': 210, 'color.grading.shadows.s': 30, 'color.grading.global.l': -10, 'color.grading.blending': 70, 'color.grading.balance': -25, 'color.chrome': 50, 'color.chromeBlue': 25 }),
+  curves: set(p2(emptyEdit()), { curves: { rgb: [[0, 0], [0.4, 0.3], [1, 1]], r: [[0, 0], [0.5, 0.6], [1, 1]], luma: [[0, 0], [0.5, 0.45], [1, 1]] } }),
+  detail: set(p2(emptyEdit()), { 'detail.sharpen.amount': 90, 'detail.sharpen.radius': 1.6, 'detail.sharpen.detail': 60, 'detail.noise.luma': 35, 'detail.noise.starfish': 35, 'detail.noise.color': 50, 'effects.vignette.amount': -40, 'effects.grain.amount': 30, 'effects.grain.size': 60, 'optics.defringe.amount': 40, 'optics.defringe.greenAmount': 40, 'look.amount': 120, 'look.lut': { id: 'x', amount: 70 } }),
+  layers: set(p2(emptyEdit()), { layers: [
     layer('L1', { kind: 'radial', a: [0.5, 0.4, 0.2, 0.15] }, { exposure: 0.5, temp: 30, tint: -10, hue: 15 }),
     layer('L2', { kind: 'linear', a: [0, 0, 0.6, 0.6], invert: true, amount: 60, feather: 80 }, { highlights: -40, clarity: 30 }),
     layer('L3', { kind: 'luma', pick: [0.7], range: 45 }, { whites: 20, texture: 10 }),
@@ -83,4 +85,18 @@ test('the block layout: every part where LAYOUT says, the new controls silent at
   assert.ok(f.subarray(P.LAYOUT.ly, P.LAYOUT.end).every((x) => x === 0), 'no layer rows at rest');
   const shaped = P.developParams(set(emptyEdit(), { 'effects.vignette.midpoint': 30, levels: { black: 10, white: 240, gamma: 1.1, outBlack: 5, outWhite: 250 } }), ctxOf(null));
   assert.ok(shaped.flags & 536870912 && shaped.flags & 67108864, 'vignette shape and levels flagged');
+});
+
+test('process 3 (§9.2): one flag in the block, Radius spread over its travel; process 2 as before', () => {
+  const ctx = ctxOf(null), V = P.V3;
+  for (const [name, e] of Object.entries(FIXTURES)) {
+    const a = new Float32Array(P.developParams(e, ctx).buffer), b = new Float32Array(P.developParams({ ...e, process: { v: 3 } }, ctx).buffer);
+    assert.equal(a[V], 0, `${name}: process 2 leaves it 0`); assert.equal(b[V], 1, `${name}: process 3 sets it`);
+    const diff = [...b.keys()].filter((i) => a[i] !== b[i] && !Object.is(a[i], b[i]));
+    assert.deepEqual(diff.filter((i) => i !== V && i !== 97), [], `${name}: nothing else moves`);
+  }
+  const r = (v, x) => new Float32Array(P.developParams(set(emptyEdit(), { process: { v }, 'detail.sharpen.radius': x }), ctx).buffer)[97];
+  assert.equal(r(3, 1), 1, 'the start renders as before'); assert.equal(r(3, 0.5), 0.5);
+  assert.ok(Math.abs(r(3, 3) * 0.7 - 1.6) < 1e-5, 'Radius 3 reaches the sharpener\'s widest σ (1.6)'); assert.equal(r(2, 3), 3);
+  assert.notEqual(P.colourKey(set(emptyEdit(), { process: { v: 3 } }), ctx), P.colourKey(FIXTURES.rest, ctx), 'grading changes in 3: the table is its own');
 });

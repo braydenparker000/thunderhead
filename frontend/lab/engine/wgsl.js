@@ -347,7 +347,7 @@ fn areaOf(m: texture_2d<f32>, cell: f32, at: vec2u, l: f32) -> f32 {
 }
 fn area(at: vec2u, l: f32) -> f32 { return areaOf(mask, f32(CELL), at, l); }
 // Process 3 (§9.2): the tone mask also holds, in z and w, the same guided filter's slope and offset at four times its reach
-// (mask.js `merge`). Highlights and Shadows read both scales, each weighted by how near its area's brightness is to the
+// (mask.js, merge). Highlights and Shadows read both scales, each weighted by how near its area's brightness is to the
 // pixel's own (within a stop or so: alike, an even mix), so where one scale's area reaches across a skyline and the other's
 // does not, the one that does not is what the pixel gets: no glow, no dark rim.
 fn coarseArea(at: vec2u, l: f32) -> f32 {
