@@ -86,6 +86,9 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   await shellReady(page);
   await page.evaluate(async ([S, b64]) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    // on the classic pipeline on purpose: what is measured is the classic zoom's 100 % view (`whole().view`, zoom-note.js's
+    // stage), which the render graph does not make (its own: tests/lab-flip-browser.test.mjs); on the graph `whole()` never comes
+    const settings = await import('/photos/app/settings.js'); await settings.ready; await settings.set('render.pipeline', 'classic');
     const store = await import('/photos/app/store.js'); await store.add([new File([a], 'DSCF8509.RAF')], () => {});
     const p = await import(S); await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   }, [S, readFileSync(RAF).toString('base64')]);
