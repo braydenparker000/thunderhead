@@ -75,7 +75,8 @@ async function staleBands() {
   } catch { /* no file system here, or nothing kept */ }
 }
 /** How much of the open photo's export is made already and kept (0 to 1): one that stopped carries on from there. */
-export async function madeAlready() { try { await staleBands(); const big = photo.whole(); return big && netOn() && !photo.current()?.plain ? Math.min(1, (await rowsKept(await keyNow(true))) / big.height) : 0; } catch { return 0; } }
+/** (`o.wide`, `o.ultra`: of the export asked, as the Export screen sets it; else as the Export board's files are.) @param {{ wide?: boolean, ultra?: boolean }} [o] */
+export async function madeAlready(o = {}) { try { await staleBands(); const big = photo.whole(); return big && netOn() && !photo.current()?.plain ? Math.min(1, (await rowsKept(await keyNow(true, o.wide, o.ultra))) / big.height) : 0; } catch { return 0; } }
 /** What an export of the open photo says of how it was made, written into each file that carries metadata
  * (export-note.js): the way, the controls moved, the white balance, the look, the crop, masks, spots, the quality.
  * @param {'network' | 'classic' | 'faster'} way @param {number} q the board's quality */
@@ -112,16 +113,21 @@ export const cancelled = (err) => err?.name === 'AbortError';
 /** Saves the open photo for each preset: developed once, each file taking its own size from it. `progress` hears how
  * far along it is (0 to 1). `how.signal` gives it up: nothing is saved, and it rejects with an AbortError
  * (`cancelled`); `how.worker: false` does all its work on the page (engine/export.js `develop`).
- * @param {Preset[]} presets @param {(done: number) => void} progress @param {{ signal?: AbortSignal, worker?: boolean }} [how] */
+ * The Export screen (ui/export) also says: `deliver: false` (the files are given back, not put in Downloads), `best:
+ * false` (never by the network: Settings › Export › Classic), `tta` (1 or 4, in place of the presets' `ultra`),
+ * `keepAwake: false` (no wake lock: `export.keepScreenOn` off) and `keepOnAbort` (a Pause: what was made is kept, so
+ * the next export of it carries on from there).
+ * @param {Preset[]} presets @param {(done: number) => void} progress
+ * @param {{ signal?: AbortSignal, worker?: boolean, deliver?: boolean, best?: boolean, tta?: 1 | 4, keepAwake?: boolean, keepOnAbort?: boolean }} [how] */
 export async function save(presets, progress, how = {}) {
   const p = photo.current(), big = photo.whole();
   if (!p || !big) throw new Error(photo.lost() ? photo.LOST : 'The full-size photo is still loading. Try again in a moment.');   // (lost: it will not come, so waiting is no use)
   const began = performance.now(), exporting = begin('export'), clock = /** @type {Record<string, any>} */ ({}), head = await store.jpegHead(p.id), saved = /** @type {{ file: string, width: number, height: number, bytes: number, blob: Blob }[]} */ ([]);
-  const best = netOn(), lock = await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);   // the screen kept awake: a phone that sleeps takes the tab back
+  const best = netOn() && how.best !== false, lock = how.keepAwake === false ? null : await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);   // the screen kept awake: a phone that sleeps takes the tab back
   try { localStorage.setItem(MARK, JSON.stringify({ id: p.id, name: p.name, net: best })); } catch { /* a private window */ }
   try { await photo.alone(async () => {   // the engine to itself: no frame of the dial's between the bands
     releaseViews();   // reclaim 100 %/Starfish zoom GPU views + cached tiles (~120-170 MB) before full-size export
-    const wide = presets.some((x) => x.space === 'Display P3'), ultra = best && !p.plain && presets.some((x) => x.ultra);   // Display P3 + optional 4x D4 TTA
+    const wide = presets.some((x) => x.space === 'Display P3'), ultra = best && !p.plain && (how.tta ? how.tta === 4 : presets.some((x) => x.ultra));   // Display P3 + optional 4x D4 TTA
     await photo.settle({ wide });
     // each file as plain data (engine/files.js `Spec`), so it can be written on the export's own thread
     // and, where it carries metadata, the line on how it was made (the way known once the GPU's view is: `clock.net`)
@@ -138,7 +144,7 @@ export async function save(presets, progress, how = {}) {
     try { for (let tries = 0; ; tries++) {
       try { files = await develop(big, jobsOf(), step, clock, best, { ...run, keep: held }); break; }
       catch (err) {
-        if (cancelled(err)) { await held?.clear(); throw err; }   // given up by the owner: nothing of it is kept
+        if (cancelled(err)) { if (!how.keepOnAbort) await held?.clear(); throw err; }   // given up by the owner: nothing of it is kept (paused: all of it)
         if (!held || /** @type {any} */ (err)?.name === 'NoBest' || photo.whole() !== big) throw err;
         if (tries >= 1) throw new Error(`The export stopped (${/** @type {any} */ (err)?.message || err}). What was made is kept: Save carries on from there.`);
         for (const k of Object.keys(clock)) delete clock[k];
@@ -146,13 +152,25 @@ export async function save(presets, progress, how = {}) {
       }
     } } finally { await photo.settle().catch(() => {}); }   // the screen's own colours again (a wide one's too, after an sRGB file), whatever became of the export
     await held?.clear();
-    for (const [k, r] of files.entries()) { download(r.blob, presets[k].file); saved.push({ file: presets[k].file, width: r.width, height: r.height, bytes: r.blob.size, blob: r.blob }); }
+    for (const [k, r] of files.entries()) { if (how.deliver !== false) download(r.blob, presets[k].file); saved.push({ file: presets[k].file, width: r.width, height: r.height, bytes: r.blob.size, blob: r.blob }); }
   }); } finally { lock?.release?.().catch(() => {}); try { localStorage.removeItem(MARK); } catch { /* nothing was kept */ } }   // it ended, well or not, with the page alive
   if (clock.ops) try { localStorage.setItem(OPS, String(Date.now())); } catch { /* a private window */ }
   Object.assign(helped, { cpu: clock.cpu || 0, parts: clock.parts || 0 });
-  const tta = best && !p.plain && presets.some((x) => x.ultra) ? 4 : 1, savedPx = saved.reduce((n, f) => n + f.width * f.height, 0);
+  const tta = best && !p.plain && (how.tta ? how.tta === 4 : presets.some((x) => x.ultra)) ? 4 : 1, savedPx = saved.reduce((n, f) => n + f.width * f.height, 0);
   exporting(saved.length ? 'done' : 'left'); note('save', performance.now() - began, { files: saved.length, px: clock.net ? Math.max(savedPx, big.width * big.height) : savedPx, bytes: saved.reduce((n, f) => n + f.bytes, 0), kinds: presets.map((x) => x.fmt).join(' '), ...(clock.net ? { tta, wino: 2 } : {}), ...spent(clock), ...(clock.laid ? { laid: Math.round((100 * clock.laid) / (big.width * big.height)) } : {}) });   // laid: what the network was given, of the photo (100: no more than the photo)
   return saved;
+}
+
+/** Opens a photo to export it, as from the Library, and waits for its own pixels (up to two minutes). Rejects with an
+ * AbortError when `signal` gives it up, and with 'not opened' when it did not open. @param {string} id @param {AbortSignal} [signal] */
+export async function openFor(id, signal) {
+  signal?.throwIfAborted();
+  if (photo.current()?.id !== id || !photo.whole()) await photo.open(id);
+  for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
+  signal?.throwIfAborted();
+  const p = photo.current();
+  if (p?.id !== id || !photo.whole()) throw new Error(photo.lost() ? photo.LOST : 'not opened');
+  return p;
 }
 
 /** Exports many photos, one after another, each as it is edited, with the files the Export board has on: each is
@@ -170,12 +188,7 @@ export async function saveMany(ids, step, signal) {
     for (const [k, id] of ids.entries()) {
       step(k, ids.length, 0);
       try {
-        signal?.throwIfAborted();
-        await photo.open(id);
-        for (let i = 0; i < 1200 && photo.current()?.id === id && photo.ready && !photo.whole() && !photo.lost() && !signal?.aborted; i++) await new Promise((r) => setTimeout(r, 100));   // its own pixels follow the photo on screen
-        signal?.throwIfAborted();
-        const p = photo.current();
-        if (p?.id !== id || !photo.whole()) throw new Error('not opened');
+        const p = await openFor(id, signal);
         // at the size the Export board says (shown.js)
         files += (await save(jobs(list, p.name, outSize() || photo.shape(), await day()), (d) => step(k, ids.length, d), { signal })).length; done++;
       } catch (err) { if (cancelled(err)) { stopped = err; break; } bad++; }
