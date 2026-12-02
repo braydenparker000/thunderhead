@@ -1,0 +1,42 @@
+import { chromium } from 'playwright';
+import { serve } from '../scripts/serve.mjs';
+import { launchOptions, addDrawn } from './helpers/editor.mjs';
+const OUT = '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/export';
+const server = await serve(0), base = `http://127.0.0.1:${server.address().port}`, browser = await chromium.launch(launchOptions());
+for (const [w, h, batch] of [[412, 915, false], [390, 844, true]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(`${base}/lab/editor/?shell=2&readback`, { waitUntil: 'load' }); await page.waitForTimeout(2500); await page.waitForSelector('#ed-shell');
+  const ids = await addDrawn(page, [{ name: 'DSCF0412.jpg', w: 2400, h: 1600 }, { name: 'DSCF0413.jpg', w: 1600, h: 2400, hue: 90 }, { name: 'DSCF0414.jpg', w: 2400, h: 1600, hue: 200 }]);
+  await page.evaluate(async ([ids, batch]) => {
+    const st = await import('/lab/editor/app/settings.js'); await st.ready;
+    const { STARTERS } = await import('/lab/editor/ui/export/recipes.js'), S = STARTERS();
+    await st.set('export.recipes', S.slice(0, 4).map((s, i) => ({ ...s.recipe, on: i !== 3 })));
+    await st.set('export.extra', Object.fromEntries(S.map((s) => [s.recipe.id, s.extra])));
+    await st.set('export.method', 'best'); await st.set('export.tta', 1);
+    if (batch) await st.set('export.last', ['full-jpeg', 'web-2048']);
+    await (await import('/lab/editor/app/save.js')).openFor(ids[0]);
+    await import('/lab/editor/ui/export/index.js'); window.XR = await import('/lab/editor/ui/export/runner.js');
+    (await import('/lab/editor/app/router.js')).go({ screen: 'export', photos: batch ? ids : 'open', from: batch ? 'library' : 'editor' });
+  }, [ids, batch]);
+  await page.waitForSelector('[data-screen=export] .xp-sum'); await page.waitForTimeout(600);
+  const tag = `${w}x${h}`;
+  await page.screenshot({ path: `${OUT}/${tag}-1-recipes.png` });
+  await page.evaluate(() => { const b = document.querySelector('.xp-body'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/${tag}-3-summary.png` });
+  await page.evaluate(() => { document.querySelector('.xp-body').scrollTop = 0; });
+  await page.tap('.xp-rc[data-id="web-2048"] .xp-rc-main'); await page.waitForSelector('.xp-edit.in'); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/${tag}-2-recipe-edit.png` });
+  await page.evaluate(() => { const b = document.querySelector('.xp-edit-body'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/${tag}-2b-recipe-edit-bottom.png` });
+  await page.tap('.xp-edit .ed-bar-back'); await page.waitForTimeout(500);
+  await page.evaluate(async () => { const bus = await import('/lab/editor/app/bus.js'); window.GOT = 0; bus.on('export:progress', () => { window.GOT++; }); });
+  await page.tap('.xp-foot .xp-go');
+  await page.waitForFunction(() => window.GOT >= 3 && window.XR.run.status === 'running', null, { timeout: 120000 }); await page.waitForTimeout(700);
+  await page.screenshot({ path: `${OUT}/${tag}-4-running.png` });
+  await page.waitForFunction(() => window.XR.run.status === 'done', null, { timeout: 400000 }); await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/${tag}-5-done.png` });
+  console.log(tag, 'errors (non-zoom):', errs.filter((e) => !/getBoundingClientRect/.test(e)));
+  await ctx.close();
+}
+await browser.close(); server.close();
