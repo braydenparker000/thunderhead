@@ -1,4 +1,4 @@
-// The Layers tab on the real engine (frontend/lab/editor/ui/tools/layers.js, ui/layers/*; `?layers=2`), at 412 × 915 with
+// The Layers tab on the real engine (frontend/lab/editor/ui/tools/layers.js, ui/layers/*), at 412 × 915 with
 // touch, on a photo drawn by the test: each mask kind made from the Add menu and worked by gesture changes the picture
 // inside its mask and not outside (pixels sampled in and out); a layer hidden draws nothing and shown again draws the
 // same; opacity halves the change; layers reorder by their handle; a brush stroke is one Undo step and two fingers
@@ -7,7 +7,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { start, opened, sample, lum, photoRect, typeValue, swipe, tap, pinch, saved, shot, layersNow, undo, redo, addLayer, settled, until } from './helpers/layers.mjs';
-import { openEditor, addDrawn, openPhoto } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
 let env;
@@ -141,12 +140,3 @@ test('a luminance range picks the brightness under a tap; mask display modes dra
   await page.context().close();
 });
 
-test('with the switch off the old Masks board is as it was', opts, async () => {
-  const { page, errors } = await openEditor(env.browser, env.base, { query: '?readback&layers=1' });
-  const [id] = await addDrawn(page, [{ name: 'IMG_0103.jpg' }]);
-  await openPhoto(page, id, 'Masks');
-  await page.waitForSelector('#stage [aria-label="Add mask"]');
-  assert.equal(await page.locator('.ly-host').count(), 0);
-  assert.deepEqual(errors, []);
-  await page.context().close();
-});

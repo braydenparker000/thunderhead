@@ -51,20 +51,18 @@ export const addDrawn = (page, photos) => page.evaluate(async ([STORE, photos]) 
   return photos.map((p) => store.photos().find((/** @type {{ name: string }} */ x) => x.name === p.name)?.id);
 }, /** @type {const} */ ([STORE, photos]));
 
-/** The editor's tab, or Export, each old board name stood for (tests written before the shell name them so). */
-const TOOL = /** @type {Record<string, string>} */ ({ Edit: 'light', Crop: 'crop', Masks: 'layers', Heal: 'retouch', Looks: 'looks' });
 /** Opens a photo as the Library does (`library:open`: the shell opens it and goes to the editor), on the tab `tool`
  * (or Export), and waits until it is developed and at rest.
- * @param {import('playwright').Page} page @param {string} id @param {string} [tool] a tab id (light … looks), 'export', or an old board's name */
+ * @param {import('playwright').Page} page @param {string} id @param {string} [tool] a tab id (app/router.js `TABS`), or 'export' */
 export async function openPhoto(page, id, tool = 'light') {
   await page.evaluate(async ([SESSION, HOME, id, tool]) => {
     const photo = await import(SESSION), bus = await import(`${HOME}app/bus.js`), router = await import(`${HOME}app/router.js`);
     bus.emit('library:open', { id });
     for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50));
-    if (tool === 'export' || tool === 'Export') router.go({ screen: 'export', photos: 'open', from: 'editor' });
+    if (tool === 'export') router.go({ screen: 'export', photos: 'open', from: 'editor' });
     else if (tool !== 'light') router.replace({ tool });
     for (let i = 0; i < 2400 && !(photo.ready && photo.whole() && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
-  }, [SESSION, EDITOR_URL, id, TOOL[tool] || tool]);
+  }, [SESSION, EDITOR_URL, id, tool]);
 }
 
 /** The editor with one made-up JPEG open on Edit (the common start of the editor's tests).

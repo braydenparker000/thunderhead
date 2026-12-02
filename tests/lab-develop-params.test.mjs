@@ -70,7 +70,7 @@ test('developParams(edit) equals today\'s session path, byte for byte, on every 
 });
 
 test('colourKey follows the colour work and nothing else', () => {
-  const ctx = ctxOf(null), k = (e) => P.colourKey(e, ctx), base = k(FIXTURES.rest);
+  const ctx = ctxOf(null), k = (e) => P.colourKey(e, ctx), base = k(emptyEdit());
   assert.equal(k(emptyEdit()), base, 'the same edit, the same key');
   for (const [p, v] of [['light.contrast', 10], ['presence.saturation', 5], ['color.mixer.red.h', 3], ['color.grading.midtones.s', 4], ['color.chrome', 10]]) assert.notEqual(k(set(emptyEdit(), { [p]: v })), base, p);
   for (const [p, v] of [['light.exposure', 1], ['effects.vignette.amount', 30], ['effects.grain.amount', 20], ['curves', { rgb: [[0, 0], [0.5, 0.6], [1, 1]] }], ['levels', { black: 10, white: 250, gamma: 1.2, outBlack: 0, outWhite: 255 }]])

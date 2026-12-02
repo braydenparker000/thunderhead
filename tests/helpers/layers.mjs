@@ -1,5 +1,5 @@
-// The Layers, Retouch and Crop tabs' browser tests share these (frontend/lab/editor/ui/layers/, `?layers=2`): the
-// editor with a drawn photo open on one of the tabs, the photo's pixels as developed, the photo's place on screen, a
+// The Layers, Retouch and Crop tabs' browser tests share these (frontend/lab/editor/ui/layers/): the editor with a
+// drawn photo open on one of the tabs, the photo's pixels as developed, the photo's place on screen, a
 // value typed into a slider, real touches through CDP, and where a screenshot goes. Not a test itself.
 import { chromium } from 'playwright';
 import { serve } from '../../scripts/serve.mjs';
@@ -10,14 +10,13 @@ export { until };
 export const SHOTS = process.env.WP8_SHOTS || '';
 /** A server and a browser for one file. */
 export async function start() { const server = await serve(0); return { server, base: `http://127.0.0.1:${server.address().port}`, browser: await chromium.launch(launchOptions()) }; }
-const BOARD = { layers: 'Masks', crop: 'Crop', retouch: 'Heal' };
 /** The editor at `viewport` with a drawn photo open on `tab` (the new tabs on). @param {any} browser @param {string} base
  * @param {{ tab?: 'layers' | 'crop' | 'retouch', viewport?: { width: number, height: number }, photo?: any, query?: string }} [o] */
 export async function opened(browser, base, o = {}) {
-  const ed = await openEditor(browser, base, { query: o.query ?? '?readback&layers=2', viewport: o.viewport, context: { deviceScaleFactor: SHOTS ? 2 : 1 } });
+  const ed = await openEditor(browser, base, { query: o.query ?? '?readback', viewport: o.viewport, context: { deviceScaleFactor: SHOTS ? 2 : 1 } });
   const [id] = await addDrawn(ed.page, [o.photo || { name: 'IMG_0101.jpg', w: 1200, h: 800 }]);
-  await openPhoto(ed.page, id, BOARD[o.tab || 'layers']);
-  await ed.page.waitForSelector(`.ly-host[data-tab="${o.tab || 'layers'}"]`);
+  await openPhoto(ed.page, id, o.tab || 'layers');
+  await ed.page.waitForSelector(`.t2-ed .t2-pane[data-tab="${o.tab || 'layers'}"]`);
   await settled(ed.page);
   return { ...ed, id, cdp: await ed.context.newCDPSession(ed.page) };
 }
@@ -70,9 +69,9 @@ export const saved = (page) => page.evaluate(async (S) => { const p = await impo
 export async function shot(page, name) { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); }
 /** The layers as the tabs see them. @param {any} page */
 export const layersNow = (page) => page.evaluate(async () => JSON.parse(JSON.stringify((await import('/lab/editor/ui/layers/store.js')).layers())));
-/** Undo / redo as the host's keys do. @param {any} page */
-export const undo = (page) => page.click('.ly-bar [aria-label="Undo"]').then(() => settled(page));
-export const redo = (page) => page.click('.ly-bar [aria-label="Redo"]').then(() => settled(page));
+/** Undo / redo as the editor's top bar does. @param {any} page */
+export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() => settled(page));
+export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));
 /** Adds a layer from the Add menu. @param {any} page @param {string} words */
 export async function addLayer(page, words) {
   await page.click('.ly-add'); await page.click(`.ly-pop-item:has-text("${words}")`); await settled(page);
