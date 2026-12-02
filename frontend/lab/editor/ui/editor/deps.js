@@ -146,10 +146,14 @@ export function photo() {
 export function onSession(fn) { const f = () => fn(); S?.events.addEventListener('change', f); return () => S?.events.removeEventListener('change', f); }
 
 // ---- the viewer (WP10) ------------------------------------------------------------------------------------------------
+/** @type {any} */ let viewerMod = null;
+/** The viewer module once `mountViewer` has loaded it (its `holdBefore`, `compareKey`), else null. */
+export const viewer = () => viewerMod;
 /** Hosts the photo in `el`: WP10's viewer when it is there, else today's slot (session.js fills it, zoom.js zooms it).
  * Returns what puts it away. @param {HTMLElement} el */
 export async function mountViewer(el) {
   const v = await load('../viewer/viewer.js').catch(() => null);
+  viewerMod = v && typeof v.mount === 'function' ? v : null;
   if (v && typeof v.mount === 'function') { const r = await v.mount(el); return () => (typeof r === 'function' ? r() : v.unmount?.(el)); }
   const slot = document.createElement('div');
   slot.className = 't2-photo-slot'; slot.dataset.keep = 'photo';

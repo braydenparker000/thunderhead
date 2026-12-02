@@ -39,7 +39,7 @@ export async function mountEditor(el, o = {}) {
     back: () => deps.back(),
     undo: () => undo(), redo: () => redo(),
     history: openHistory,
-    compare: (on) => { deps.doc().compare('*', on); root.classList.toggle('comparing', on); },
+    compare: (on) => { const v = deps.viewer(); if (v?.holdBefore) v.holdBefore(on); else deps.doc().compare('*', on); root.classList.toggle('comparing', on); },   // (the viewer's before pane when it is there)
     histogram: (on) => setHist(on),
     menu: () => openMenu({ histogram: () => setHist(!histOn), narrow: root.clientWidth < 420 }),
     exportIt: () => deps.openExport(),
@@ -55,6 +55,7 @@ export async function mountEditor(el, o = {}) {
   el.append(root);
   popRoot(root); photoArea(photo);
   const offViewer = await deps.mountViewer(photo);
+  const vw = deps.viewer(); if (vw?.compareKey) bar.slots.end.append(vw.compareKey());   // the viewer's compare in the bar's slot
   photo.append(hist, status);   // (over the photo)
 
   /** @param {string} id */
