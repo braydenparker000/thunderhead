@@ -3,7 +3,9 @@
 // The known photo (engine/known.js) is drawn as the fitted frame (table, exact, draft), with today's masks of every
 // kind, through a crop with keystone, as a thumbnail, as a 100 % region and as an export band (32-bit floats), each
 // read back and hashed. The hashes were pinned on this software GPU from the tree before any WP3 change
-// (tests/fixtures/lab-develop-rest.json); `TH_PIN=1` writes them again, only ever on purpose.
+// (tests/fixtures/lab-develop-rest.json); `TH_PIN=1` writes them again, only ever on purpose. Re-pinned 2026-12-02 for
+// region, band, crop and cropRegion only (the settled warp's Lanczos-3, §9.2), after the new and old renders were looked at
+// side by side: no seam, no softer edge (mean neighbour step 15.77 → 15.77 at 100 %, 16.3 → 17.3 on the cropped frame).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
