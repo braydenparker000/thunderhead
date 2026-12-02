@@ -83,7 +83,7 @@ function docOfOpen() {
     ...fb,
     mode: 'doc', ready: () => true,
     get, startOf, shotOf: shot,
-    renders: (p) => !UNDRAWN.has(p) && !(FROM3.has(p) && !((O.get('process.v') ?? 0) >= 3)) && !/^layers\.[^.]+\.adjust\.noise$/.test(p),
+    renders: (p) => !UNDRAWN.has(p) && !(FROM3.has(p) && !((O.get('process.v') ?? 0) >= 3)),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
     batch: (pairs, label) => O.batch(pairs, label),
