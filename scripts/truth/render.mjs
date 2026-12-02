@@ -33,7 +33,22 @@ const args = process.argv.slice(2), opt = (/** @type {string} */ k, d = '') => {
 /** Edits made before any capture (--edit): none, or the area tools that read the tone mask (local: a full-size view
  * that reads the mask from the wrong place, as 3e911de6 did, shows a ghost of elsewhere in the photo only with these). */
 export const EDITS = /** @type {Record<string, Record<string, number>>} */ ({ none: {}, local: { Highlights: -40, Shadows: 40, Clarity: 30, Texture: 20 } });
-const edit = async (/** @type {import('playwright').Page} */ page, /** @type {Record<string, number>} */ v) => { if (Object.keys(v).length) { await setValues(page, v); await until(() => quiet(page), 600_000, 'the edit is drawn'); } };
+/** The legacy names' places in the edit document (app/doc), for a build whose page.mjs `setValues` no longer finds them. */
+const PATHS = /** @type {Record<string, string>} */ ({ Highlights: 'light.highlights', Shadows: 'light.shadows', Clarity: 'presence.clarity', Texture: 'presence.texture', Exposure: 'light.exposure', Sharpening: 'detail.sharpen.amount', Noise: 'detail.noise.luma' });
+const edit = async (/** @type {import('playwright').Page} */ page, /** @type {Record<string, number>} */ v) => {
+  if (!Object.keys(v).length) return;
+  await setValues(page, v).catch(async (err) => {   // (a working tree past the switch-over: the document is the edit)
+    const ok = await page.evaluate(async ([vals, paths]) => {
+      const O = await import('/lab/editor/app/doc/open.js').catch(() => null), cur = O?.current?.();
+      if (!cur) return false;
+      const e = structuredClone(cur.edit);
+      for (const [k, x] of Object.entries(vals)) { const at = paths[k].split('.'), last = /** @type {string} */ (at.pop()); let o = e; for (const p of at) o = o[p]; o[last] = x; }
+      O.replace(e, 'truth'); return true;
+    }, /** @type {const} */ ([v, PATHS]));
+    if (!ok) throw err;
+  });
+  await until(() => quiet(page), 600_000, 'the edit is drawn');
+};
 const b64png = async (/** @type {{ png: string }} */ c, /** @type {string} */ file) => { writeFileSync(file, Buffer.from(c.png, 'base64')); };
 
 async function main() {
