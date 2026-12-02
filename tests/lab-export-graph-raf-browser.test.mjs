@@ -133,14 +133,20 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   const fitted = () => until(async () => (await zoomed()).on === false, { timeout: 30_000, message: 'back to fit' });
   await page.waitForSelector('.vw .vw-graph');
   await until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'); return d.drawer().kind === 'graph' && ['preview', 'full'].includes(d.stage().stage); }), { timeout: 120_000, message: 'the graph draws the photo' });
+  /** The page at rest: the viewport making nothing and the zoom resting (the software GPU holds the page's thread while it
+   * draws, and Playwright sends a tap's second touch only once the first is heard: taps sent mid-draw arrive seconds apart). */
+  const idle = () => until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'), Z = await import('/photos/app/zoom.js'), s = d.stage(); return !s.label && s.progress === 1 && Z.info().rest; }), { timeout: 120_000, message: 'the view at rest' });
+  await idle();
   const [x, y] = await at(0.3, 0.4);
+  const top = () => page.evaluate(() => document.querySelector('.vw-slot')?.getBoundingClientRect().top);
+  console.log('DBG top', await top());
   // a double tap of the finger (Playwright's touchscreen: touch → pointer events), then again: 100 % with the spot kept under the finger, then fit
   await page.evaluate(() => { window.EV = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend']) addEventListener(t, (e) => window.EV.push(`${t} ${Math.round(e.timeStamp)} ${Math.round(performance.now())} ${e.target?.className || e.target?.tagName}`), { capture: true }); });
   const t0 = Date.now(); await page.touchscreen.tap(x, y); const t1 = Date.now(); await page.touchscreen.tap(x, y); console.log('DBG taps', t1 - t0, Date.now() - t1);
   try { await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double tap went to 100 %' }); } catch (e) { console.log('DBG', JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await zoomed()), JSON.stringify(await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'); return Z.state(); }))); throw e; }
   try {
     await until(async () => { const p = await under(x, y); return Math.abs(p.u - 0.3) < 0.005 && Math.abs(p.v - 0.4) < 0.005; }, { timeout: 10_000, message: 'the tapped spot stays under the finger' });
-  } catch (e) { console.log('DBG2', x, y, JSON.stringify(await under(x, y)), JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'); return Z.state(); }))); throw e; }
+  } catch (e) { console.log('DBG2', await top(), x, y, JSON.stringify(await under(x, y)), JSON.stringify(await page.evaluate(() => window.EV)), JSON.stringify(await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'); return Z.state(); }))); throw e; }
   // the 100 % view's times (app/timings.js `detail`, as the classic zoom keeps them), from where it came to rest
   await until(() => page.evaluate(async () => (await import('/photos/app/timings.js')).kept().some((t) => t.kind === 'detail' && t.graph === 1 && t.stage === 'full')), { timeout: 120_000, message: 'the 100 % view\'s full detail is timed' });
   const times = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((t) => t.kind === 'detail' && t.graph === 1));
