@@ -129,16 +129,18 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
     eng.setProfile(pick); eng.setWhite(null);
     const a = frameArgs(edit, { shotEv });
     eng.setGeometry({ distortion: a.geometry.distortion, vignetting: a.geometry.vignetting, crop: null, spots: edit.retouch, draft: false });
-    await eng.render(a.ev, a.contrast, { ...a.more, fitSharpen: true, wide: false, screen: false });
-    const classic = await eng.snapshot(); eng.dispose();
+    const classic = {};
+    for (const tier of ['preview', 'full']) { await eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true }); classic[tier] = await eng.snapshot(); }
+    eng.dispose();
     // the graph: the same copy kept (its `hq`), the same pick and shot
     const src = { id: `known-flip-${label}`, kind: 'raf', decoded: { ...k, mosaic: k.mosaic.slice() }, kept: { l1: k.proxy, meta: { ...k.meta, width: k.n, height: k.n, copyWidth: k.width, copyHeight: k.height, copy: { width: k.width, height: k.height, proxy: k.proxy } } }, pick: () => pick, shotEv };
     (await import('/lab/engine/graph/nodes/sensor-photo.js')).remember(src.id, src);   // (as copy-kept.js `graphSource` does: a kept copy's open skips the decode)
     const photo = await g.openPhoto(src);   // (one id a pick: its colour is made once a photo)
-    const res = await photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
-    const graph = new ImageData(new Uint8ClampedArray(res.words.buffer).slice(), res.rect.w, res.rect.h);
+    for (const tier of ['preview', 'full']) {   // the table (what the classic fitted canvas shows), and the exact maths (what the graph's fitted view settles on)
+      const res = await photo.render({ edit, region: 'all', level: 1, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+      out[`${label} ${tier}`] = { apart: G.apart(classic[tier], new ImageData(new Uint8ClampedArray(res.words.buffer).slice(), res.rect.w, res.rect.h)) };
+    }
     photo.close();
-    out[label] = { apart: G.apart(classic, graph), size: [graph.width, graph.height] };
     }
     return out;
   });
