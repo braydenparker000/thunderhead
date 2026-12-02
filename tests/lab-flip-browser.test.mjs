@@ -57,6 +57,7 @@ const MAKE = String(() => {
     const size = cen.reduce((s, b) => s + b.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
     return new Blob([...loc, ...cen, new Uint8Array(e.buffer)]).arrayBuffer();
   };
+  G.PICKS = (f) => ({ none: null, profile: { profile: f.profile, table: null, cube: null }, cube: { cube: f.cube }, both: f });
   G.CUBE = 'LUT_3D_SIZE 2\n0.02 0 0\n1 0.02 0\n0 0.98 0.02\n1 1 0\n0 0 0.94\n1 0 0.96\n0.03 1 1\n1 0.97 0.9\n';
   /** Differences of two ImageData: bytes that differ, the most, the mean. */
   G.apart = (a, b) => { if (!a || !b || a.width !== b.width || a.height !== b.height) return { size: [a?.width, a?.height, b?.width, b?.height] }; let n = 0, most = 0, sum = 0; for (let i = 0; i < a.data.length; i++) { if (i % 4 === 3) continue; const d = Math.abs(a.data[i] - b.data[i]); if (d) n++; most = Math.max(most, d); sum += d; } return { n, most, mean: sum / (a.data.length * 0.75) }; };
@@ -119,7 +120,8 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
     const { frameArgs } = await import('/lab/engine/graph/params.js'), { emptyEdit } = await import('/lab/editor/app/doc/schema.js');
     for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
     const g = await import('/lab/engine/graph/index.js'), legacy = await import('/lab/editor/app/doc/legacy.js');
-    const k = known(720), pick = { profile: parseDcp(await G.dcp()), table: null, cube: parseCube(G.CUBE) };
+    const k = known(720), full = { profile: parseDcp(await G.dcp()), table: null, cube: parseCube(G.CUBE) }, out = {};
+    for (const [label, pick] of /** @type {[string, any][]} */ (Object.entries(G.PICKS ? G.PICKS(full) : { both: full }))) {
     const edit = legacy.fromState({ values: { Exposure: 0.3, Contrast: 20, Shadows: 30, Saturation: 10 }, wb: 'As shot', profile: 'p', geo: null, curve: null, cube: 'c', masks: [], spots: [] }, emptyEdit('raf'));
     const shotEv = 0.25;
     // classic: the editor's engine on the same copy, given the same profile and .cube, drawn as session.js `paint` draws a settled fitted frame
@@ -130,12 +132,16 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
     await eng.render(a.ev, a.contrast, { ...a.more, fitSharpen: true, wide: false, screen: false });
     const classic = await eng.snapshot(); eng.dispose();
     // the graph: the same copy kept (its `hq`), the same pick and shot
-    const photo = await g.openPhoto({ id: 'known-flip', kind: 'raf', decoded: { ...k, mosaic: k.mosaic.slice() }, kept: { l1: k.proxy, meta: { ...k.meta, width: k.n, height: k.n, copyWidth: k.width, copyHeight: k.height, copy: { width: k.width, height: k.height, proxy: k.proxy } } }, pick: () => pick, shotEv });
+    const src = { id: `known-flip-${label}`, kind: 'raf', decoded: { ...k, mosaic: k.mosaic.slice() }, kept: { l1: k.proxy, meta: { ...k.meta, width: k.n, height: k.n, copyWidth: k.width, copyHeight: k.height, copy: { width: k.width, height: k.height, proxy: k.proxy } } }, pick: () => pick, shotEv };
+    (await import('/lab/engine/graph/nodes/sensor-photo.js')).remember(src.id, src);   // (as copy-kept.js `graphSource` does: a kept copy's open skips the decode)
+    const photo = await g.openPhoto(src);   // (one id a pick: its colour is made once a photo)
     const res = await photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     const graph = new ImageData(new Uint8ClampedArray(res.words.buffer).slice(), res.rect.w, res.rect.h);
     photo.close();
-    return { apart: G.apart(classic, graph), size: [graph.width, graph.height], cube: !!edit.look?.lut };
+    out[label] = { apart: G.apart(classic, graph), size: [graph.width, graph.height] };
+    }
+    return out;
   });
-  assert.equal(r.apart.n, 0, `bit for bit (${JSON.stringify(r)})`);
+  for (const [label, x] of Object.entries(r)) assert.equal(x.apart.n, 0, `bit for bit, ${label} (${JSON.stringify(r)})`);
   await context.close();
 });
