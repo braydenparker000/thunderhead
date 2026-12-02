@@ -82,7 +82,7 @@ test('XMP: out and back exactly through th:Doc; by Lightroom\'s names alone ever
   at('geometry', { ...e.geometry, angle: 2.5, vertical: 12, rect: { x: 0.1, y: 0.05, w: 0.8, h: 0.9 } });
   at('look.profile', 'classic-chrome');
   const xml = X.editToXmp(e, { name: 'Invented & warm' });
-  assert.match(xml, /crs:ProcessVersion="11.0"/); assert.match(xml, /th:Process="2"/); assert.match(xml, /crs:Exposure2012="/); assert.match(xml, /crs:AutoLateralCA="False"/);
+  assert.match(xml, /crs:ProcessVersion="11.0"/); assert.match(xml, /th:Process="3"/); assert.match(xml, /crs:Exposure2012="/); assert.match(xml, /crs:AutoLateralCA="False"/);
   const exact = X.xmpToEdit(xml, S.emptyEdit());
   assert.ok(exact.exact); assert.deepEqual(exact.edit, e); assert.equal(exact.name, 'Invented & warm');
   const plain = X.xmpToEdit(X.editToXmp(e, { doc: false }), S.emptyEdit(), { crop: true });

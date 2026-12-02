@@ -57,7 +57,7 @@ test('the document\'s copies of the engine\'s and the editor\'s numbers are thei
   for (const k of ORDER) if (k !== 'Temp') assert.equal(v[k], ZERO[k], k);
   const j = toState(S.emptyEdit('jpeg')).values;
   for (const [k, x] of Object.entries(LEGACY_STILL)) assert.equal(j[k], x, `a JPEG's ${k}`);
-  assert.equal(PR.LATEST, 2); assert.equal(PR.LEGACY, 2); assert.equal(PR.label(1), 'Before 30 Nov 2026');
+  assert.equal(PR.LATEST, 3); assert.equal(PR.LEGACY, 2); assert.equal(PR.label(1), 'Before 30 Nov 2026'); assert.equal(PR.label(3), '2 Dec 2026');
 });
 
 test('the empty edit is valid as it is; a document of it too', () => {
@@ -76,7 +76,7 @@ test('the validator repairs what it can, says why, and never changes what it was
   const given = structuredClone(bad), r = S.validateEdit(Object.freeze(bad));
   assert.deepEqual(bad, given, 'what it was given is untouched');
   assert.equal(r.edit.light.exposure, 5); assert.equal(r.edit.light.contrast, 0);
-  assert.equal(r.edit.wb.mode, 'custom'); assert.equal(r.edit.process.v, 2); assert.equal(r.edit.curves, null);
+  assert.equal(r.edit.wb.mode, 'custom'); assert.equal(r.edit.process.v, 3); assert.equal(r.edit.curves, null);
   assert.equal(r.edit.layers.length, 2);
   assert.deepEqual(r.edit.layers[0].mask.items.map((m) => [m.id, m.op, m.feather]), [['I1', 'add', 100]], 'an AI item without its raster is left out');
   assert.equal(r.edit.layers[0].adjust.exposure, 4);
@@ -135,7 +135,9 @@ test('groups: every path of the Edit but the photo\'s own is in one; pick and la
 
 test('process: what the Info panel offers', () => {
   const e = S.emptyEdit();
-  assert.deepEqual(PR.offered(e), [2]);
-  assert.deepEqual(PR.offered({ ...e, layers: [{ ...S.emptyLayer('L1'), adjust: { temp: 10 } }] }), [1, 2]);
+  assert.deepEqual(PR.offered(e), [3]);
+  assert.deepEqual(PR.offered({ ...e, layers: [{ ...S.emptyLayer('L1'), adjust: { temp: 10 } }] }), [1, 3]);
+  assert.deepEqual(PR.offered(PR.toProcess(e, 2)), [2, 3], 'a process-2 photo is offered the update to 3');
+  assert.equal(PR.toProcess(PR.toProcess(e, 2), 3).process.v, 3);
   assert.equal(PR.toProcess(e, 1).process.v, 1); assert.throws(() => PR.toProcess(e, 9));
 });
