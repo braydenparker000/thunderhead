@@ -289,16 +289,27 @@ fn colour(c0: vec3f) -> vec3f {
   if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { c = fit(c); }
   return c;
 }
-// Process 3's highlight shoulder (§9.2, as darktable's filmic and sigmoid keep hue): the strongest channel eased from 0.8
-// of the screen's white to white at 1.6 (slope 1 where it starts, 0 where it ends), every channel scaled with it, so the
-// three keep their proportions (an orange stays orange, skin stays skin); then, past white, mixed towards white by
-// process 2's own amount (an eighth of the way at 1.6, two fifths at 2.2), so a bright sky keeps the blue it had.
-// Anything whose strongest channel is under 0.8 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
-// shows, finished by its camera: its shoulder starts at white, so it comes through unchanged until it is pushed past it.
-const SHOULDER = 0.8;
+// Process 3's highlight shoulder (§9.2; darktable's filmic/sigmoid, ACR's default roll-off): hue-preserving on the strongest
+// channel mx, in stops. From 0.7 of the screen's white (slope 1 there) a cubic Hermite in log2 carries mx to white at
+// TOP = 2.0 (a stop past white: about where a Fuji's sensor clips at the default exposure), ending with slope 0.3, so the
+// band between white and the clip keeps its gradation instead of sitting flat at 255 (the old curve was flat past 1.6);
+// every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how many stops were
+// compressed (c), mixed towards the neutral of the same strength (at most 0.3, 1 − 2^(−c/1.2), eased in over c 0..0.6):
+// the brightest things pale a little as film and the eye do, but a bright sky keeps its blue. Past TOP: white.
+// Anything whose strongest channel is under 0.7 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
+// shows, finished by its camera: its shoulder starts at white (the earlier ease to 1.6), so it comes through unchanged
+// until it is pushed past it.
+const SHOULDER = 0.7;
+const TOP = 2.0;
 fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
-  let u = clamp((mx - s0) / (1.6 - s0), 0.0, 1.0); let q = 1.0 - u; let to = s0 + (1.0 - s0) * (1.0 - q * q * q * q);
-  return mix(s * (to / mx), vec3f(to), (1.0 - exp(-0.8 * max(mx - 1.0, 0.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
+  if (s0 >= 1.0) {
+    let u = clamp((mx - s0) / (1.6 - s0), 0.0, 1.0); let q = 1.0 - u; let to = s0 + (1.0 - s0) * (1.0 - q * q * q * q);
+    return mix(s * (to / mx), vec3f(to), (1.0 - exp(-0.8 * max(mx - 1.0, 0.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
+  }
+  let a = log2(s0); let b = log2(TOP); let k = (b - a) / -a; let x = log2(mx); let u = clamp((x - a) / (b - a), 0.0, 1.0);
+  let h = k * (u - 2.0 * u * u + u * u * u) + 3.0 * u * u - 2.0 * u * u * u + 0.3 * (u * u * u - u * u);
+  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y); let c = max(x - y, 0.0);
+  return mix(s * (to / mx), vec3f(to), 0.3 * (1.0 - exp2(-c / 1.2)) * smoothstep(0.0, 0.6, c));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
 // then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
