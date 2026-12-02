@@ -45,7 +45,8 @@ registerTool('detail', {
       labels: { 'detail.noise.luma': 'Luminance' },
       after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Auto'], ['classic', 'Classic'], ['starfish', 'Starfish']]); const w = wip(['detail.noise.method', 'detail.noise.starfish']); if (w && deps.renders('detail.noise.method')) el.append(w); } }),
   ],
-  peek: peekFor('detail', ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.noise.luma', 'detail.noise.color']),
+  peek: peekFor('detail', ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.noise.luma', 'detail.noise.color'],
+    { 'detail.sharpen.amount': 'Sharpening', 'detail.noise.luma': 'Luminance noise', 'detail.noise.color': 'Color noise' }),
 });
 
 registerTool('effects', {
@@ -54,7 +55,7 @@ registerTool('effects', {
     controlSection({ id: 'vignette', title: 'Vignette', tab: 'effects', paths: VIGNETTE, open: true, before: (el) => { const w = wip(VIGNETTE.slice(1)); if (w && deps.renders(VIGNETTE[1])) el.append(w); } }),
     controlSection({ id: 'grain', title: 'Grain', tab: 'effects', paths: GRAIN, open: true, before: (el) => { const w = wip(['effects.grain.roughness']); if (w && deps.renders('effects.grain.roughness')) el.append(w); } }),
   ],
-  peek: peekFor('effects', ['effects.vignette.amount', 'effects.grain.amount', 'effects.grain.size']),
+  peek: peekFor('effects', ['effects.vignette.amount', 'effects.grain.amount', 'effects.grain.size'], { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.grain.size': 'Grain size' }),
 });
 
 registerTool('optics', {

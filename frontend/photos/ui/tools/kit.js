@@ -116,9 +116,10 @@ export function controlSection(o) {
 }
 
 /** The peek height of a tab (§4.1): its most-used controls as chips (label and value; a dot when changed), the active
- * one's slider under them; a tap on a chip makes it the active one. @param {string} tab @param {string[]} paths
+ * one's slider under them; a tap on a chip makes it the active one. `labels`: a fuller name where the control's own is
+ * ambiguous out of its section (two Amounts). @param {string} tab @param {string[]} paths @param {Record<string, string>} [labels]
  * @returns {(el: HTMLElement) => () => void} */
-export function peekFor(tab, paths) {
+export function peekFor(tab, paths, labels = {}) {
   return (el) => {
     const list = paths.filter((p) => deps.renders(p) && deps.controlAt(p));
     if (!active(tab) || !list.includes(active(tab))) activeOf[tab] = list[0] || '';
@@ -129,7 +130,7 @@ export function peekFor(tab, paths) {
     const byPath = new Map();
     for (const p of list) {
       const c = /** @type {any} */ (deps.controlAt(p));
-      const v = h('span', { class: 't2-chip-v' }), b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, h('span', { class: 't2-chip-l' }, c.label), v);
+      const v = h('span', { class: 't2-chip-v' }), b = h('button', { type: 'button', role: 'tab', class: 't2-chip', 'aria-selected': 'false', dataset: { path: p } }, h('span', { class: 't2-chip-l' }, labels[p] || c.label), v);
       b.addEventListener('click', () => setActive(tab, p));
       chips.append(b); byPath.set(p, b);
     }
@@ -145,7 +146,7 @@ export function peekFor(tab, paths) {
     const showActive = () => {
       s?.destroy();
       const p = active(tab);
-      s = p ? bindSlider(p, { tab }) : null;
+      s = p ? bindSlider(p, { tab, label: labels[p] }) : null;
       if (s) slot.replaceChildren(s.el);
       fill();
       byPath.get(p)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
