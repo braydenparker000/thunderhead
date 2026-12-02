@@ -25,13 +25,18 @@
 //             as the guided fit left it. Its threshold follows the Color noise dial; its buffers are the passes' own spare ones.
 //             On by default from process 3 above ISO 800, its share growing to ISO 3200 (denoise-coarse.js `coarseAt`); before,
 //             only when asked (`run`'s `coarse`): measured on the made-up photo it is a wash (white noise has no blotches).
+//   mottle     process 3 (n2): the brightness the blur left, in five edge-avoiding wavelet levels whose three coarsest are
+//             shrunk by their own noise (denoise-wave.js), with Lightroom's Detail (how hard the blur's patch weight is)
+//             and Contrast (how much of the coarse levels is kept); `run`'s `wave`.
 import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
+import { WAVE, WAVE_PASSES, waveRow } from './denoise-wave.js';
 
 const WGSL = /* wgsl */ `
 struct D { at: vec4u,    // the rectangle's width and height, its cells across and down
            a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue (a.w: the coarse steps' share)
-           k: vec4f };   // how many times the noise a brightness difference may be and still be blurred; the same for colour;
+           k: vec4f,     // how many times the noise a brightness difference may be and still be blurred; the same for colour;
                          // where the rectangle starts in its first cell (its sensor x and y, modulo 8): cells lie on the sensor's own grid
+           w: vec4f };   // the mottle levels' (denoise-wave.js): three thresholds, the edge weight's scale
 @group(0) @binding(0) var<storage, read> inp: array<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> outp: array<u32>;
@@ -130,6 +135,7 @@ fn first(@builtin(global_invocation_id) id: vec3u) {
   let idx = id.y * d.at.x + id.x; yOut[idx] = v.x; cOut[idx] = pack2x16float(v.yz);
 }
 ${COARSE}
+${WAVE}
 @compute @workgroup_size(8, 8)
 fn second(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
@@ -141,7 +147,7 @@ const pipes = (/** @type {GPUDevice} */ device) => {
   const have = made.get(device);
   if (have) return have;
   const module = device.createShaderModule({ code: WGSL });
-  const all = Promise.all(['stat', 'across', 'fitted', 'down', 'lum', 'first', 'second', ...COARSE_PASSES].map(async (entryPoint) => [entryPoint, await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })])).then(Object.fromEntries);
+  const all = Promise.all(['stat', 'across', 'fitted', 'down', 'lum', 'first', 'second', ...COARSE_PASSES, ...WAVE_PASSES].map(async (entryPoint) => [entryPoint, await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })])).then(Object.fromEntries);
   made.set(device, all);
   return all;
 };
@@ -151,7 +157,7 @@ const pipes = (/** @type {GPUDevice} */ device) => {
 export const compile = pipes;   // starts compiling the passes, so the first 100 % does not wait for them
 export async function denoiser(device, raw) {
   const P = await pipes(device), buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), y = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), c = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE));
+  const uni = buf(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), y = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), c = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE));
   const cells = Math.ceil(raw.size / 8 / 64) + 4096, s = [0, 1].map(() => buf(cells * 32, GPUBufferUsage.STORAGE));   // a rectangle's cells, whatever its shape
   const group = (/** @type {string} */ name, /** @type {Record<number, GPUBuffer>} */ at) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: [[1, uni], ...Object.entries(at)].map(([binding, buffer]) => ({ binding: +binding, resource: { buffer: /** @type {GPUBuffer} */ (buffer) } })) }) });
   const init = group('lum', { 0: raw, 6: y[0], 8: c[0] });
@@ -160,6 +166,11 @@ export async function denoiser(device, raw) {
   // the coarse colour (denoise-coarse.js), between them: half size in y[0] and c[0] (free once the first step has read them), the new colour into y[0]
   const halfs = [group('halve', { 5: y[1], 7: c[1], 10: y[0] }), ...[0, 1, 2].map((k) => group(`coarse${k}`, { 10: y[0], 11: c[0] }))];
   const widen = group('widen', { 5: y[1], 7: c[1], 8: y[0], 11: c[0] }), last = group('second', { 2: raw, 5: y[1], 7: y[0] });
+  // the mottle levels (denoise-wave.js), in whichever two planes are free: luma in y[1], colour in c[1] (or y[0] after the coarse colour)
+  const levels = (/** @type {GPUBuffer} */ col, /** @type {GPUBuffer} */ f1, /** @type {GPUBuffer} */ f2, /** @type {GPUBuffer} */ p, /** @type {GPUBuffer} */ q) => [
+    group('keep2', { 5: y[1], 7: col, 6: f1, 8: f2 }), group('wl1', { 12: f1, 13: p }), group('wl2', { 12: p, 13: q }),
+    group('wl3', { 12: q, 13: p, 14: f1 }), group('wl4', { 12: p, 13: q, 14: f1 }), group('wl5', { 12: q, 14: f1, 7: f2, 2: raw })];
+  const waves = [levels(c[1], y[0], c[0], y[1], c[1]), levels(y[0], c[0], c[1], y[1], y[0])];
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh the rectangle's size
      * @param {{ a: number[], b: number[] }} noise the sensor's, at the shot's ISO @param {number} luma @param {number} colour how many times the noise counts as noise (0: off)
@@ -170,18 +181,24 @@ export async function denoiser(device, raw) {
      * @param {{ x: number, y: number } | null} [origin] where the rectangle starts on the sensor: the guided fit's cells of 8 (and the
      *   coarse steps' half-size pixels) lie on the sensor's own grid, so a pixel comes out the same whatever rectangle it is made in
      *   (graph/nodes/detail.js cuts the sensor into tiles; docs/design/EDITOR-ARCHITECTURE.md §1.5 rule 1). Until 2026-12 they
-     *   began at the rectangle's corner. */
-    run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null) {
-      const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(64);
+     *   began at the rectangle's corner.
+     * @param {{ detail: number, contrast: number } | null} [wave] process 3 (n2): the mottle levels (denoise-wave.js) and Lightroom's
+     *   Luminance Detail and Contrast, each 0..1 (0.5 and 0 their starts); the patch weight's strength × (1.5 − detail). */
+    run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null, wave = null) {
+      const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(80);
+      const wv = wave && luma > 0 ? wave : null, k = wv ? luma * (1.5 - Math.max(0, Math.min(1, wv.detail))) : luma;
       const share = coarse === true ? 1 : Number(coarse) || 0;
-      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, luma, colour, sx, sy], 4);
+      new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, k, colour, sx, sy, ...(wv ? waveRow(luma, wv.contrast) : [0, 0, 0, 0])], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
       if (colour > 0) for (const g of small) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(cw / 8), Math.ceil(ch / 8)); }
       const at = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ g, /** @type {number} */ w, /** @type {number} */ h) => { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); };
       at(big[0], rw, rh);
-      if (colour > 0 && share > 0) { for (const g of halfs) at(g, Math.ceil((rw + (sx & 1)) / 2), Math.ceil((rh + (sy & 1)) / 2)); at(widen, rw, rh); at(last, rw, rh); } else at(big[1], rw, rh);
+      const both = colour > 0 && share > 0;
+      if (both) { for (const g of halfs) at(g, Math.ceil((rw + (sx & 1)) / 2), Math.ceil((rh + (sy & 1)) / 2)); at(widen, rw, rh); }
+      if (wv) for (const g of waves[both ? 1 : 0]) at(g, rw, rh);
+      else at(both ? last : big[1], rw, rh);
       pass.end();
     },
     /** Buffers free once `run` has been added to a frame: sharpening (deconv.js), which comes next, works in them. */
