@@ -111,7 +111,7 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   const v = Buffer.from(view.b64, 'base64');
   let sum = 0, big = 0; const n = W * H;
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const d = Math.abs(got.data[i * 3 + c] - v[i * 4 + c]); sum += d; if (d > 24) big++; }
-  const mean = sum / (n * 3);
+  const mean = sum / (n * 3); console.log(`JPEG against the 100 % view: mean ${mean.toFixed(3)}, ${big} values off by more than 24`);
   assert.ok(mean < 2.5 && big / (n * 3) < 0.01, `the JPEG is the 100 % view within a JPEG's error: mean ${mean.toFixed(2)}, ${big} values off by more than 24`);
   // the export's timing is kept, as today's export keeps it (the Export board's estimate reads it: app/eta.js)
   const t = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((x) => x.kind === 'save'));
