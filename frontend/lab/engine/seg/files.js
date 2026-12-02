@@ -4,11 +4,17 @@
 // `th-seg`), which no release replaces and which works with no signal; Settings › Storage shows its size and can
 // remove it. Works in the page and in the worker.
 import { TIERS, servedAt } from './nets.js';
+import { RUNTIME } from './best.js';
 
 export const CACHE = 'th-seg';
-/** @typedef {import('./nets.js').Net} Net */
-/** Bytes a set of networks is. @param {Net[]} nets */
-export const bytesOf = (nets) => nets.reduce((s, n) => s + n.bytes, 0);
+/** @typedef {import('./nets.js').Net | import('./best.js').Best} Net
+ * @typedef {{ file: string, bytes: number, sha256: string }} File */
+/** The files a network is (a best-quality one: its graph and weights, and the runtime it needs). @param {Net} n @returns {File[]} */
+export const filesOf = (n) => ('assets' in n ? [...RUNTIME, ...n.assets] : [n]);
+/** The files of a set, each once. @param {Net[]} nets */
+const all = (nets) => [...new Map(nets.flatMap(filesOf).map((f) => [f.file, f])).values()];
+/** Bytes a set of networks is (the runtime once). @param {Net[]} nets */
+export const bytesOf = (nets) => all(nets).reduce((s, n) => s + n.bytes, 0);
 /** Bytes the standard download is (the two small networks). */
 export const TOTAL = bytesOf(TIERS.standard);
 const KEY = 'th.seg.tier';
@@ -20,12 +26,14 @@ export async function choose(t) {
   if (t === 'standard') for (const n of TIERS.high) if (!TIERS.standard.includes(n)) await drop(n);
 }
 /** Whether one network is kept here. @param {Net} n */
-export async function has(n) { try { return !!(await (await caches.open(CACHE)).match(servedAt(n))); } catch { return false; } }
+export async function has(n) { try { const c = await caches.open(CACHE); for (const f of filesOf(n)) if (!(await c.match(servedAt(f)))) return false; return true; } catch { return false; } }
+/** Bytes of a network not yet here (what its download would be). @param {Net} n */
+export async function missing(n) { try { const c = await caches.open(CACHE); let b = 0; for (const f of filesOf(n)) if (!(await c.match(servedAt(f)))) b += f.bytes; return b; } catch { return bytesOf([n]); } }
 const hex = (/** @type {ArrayBuffer} */ b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
 
 /** Whether every network of a set (the standard ones by default) is kept here. @param {Net[]} [nets] */
 export async function kept(nets = TIERS.standard) {
-  try { const c = await caches.open(CACHE); for (const n of nets) if (!(await c.match(servedAt(n)))) return false; return true; } catch { return false; }
+  try { const c = await caches.open(CACHE); for (const n of all(nets)) if (!(await c.match(servedAt(n)))) return false; return true; } catch { return false; }
 }
 /** Bytes kept here (Settings › Storage). */
 export async function size() {
@@ -40,11 +48,11 @@ export async function size() {
 export async function remove() { try { return await caches.delete(CACHE); } catch { return false; } }
 
 /** Lets one network go (the owner chose the standard quality again). @param {Net} n */
-export async function drop(n) { try { await (await caches.open(CACHE)).delete(servedAt(n)); } catch { /* not kept */ } }
+export async function drop(n) { try { const c = await caches.open(CACHE); for (const f of 'assets' in n ? n.assets : [n]) await c.delete(servedAt(f)); } catch { /* not kept */ } }
 /** Fetches what is missing of a set (the standard one by default), checking each file's hash, and keeps it.
  * `onProgress(done, total)` in bytes. @param {{ onProgress?: (done: number, total: number) => void, signal?: AbortSignal, nets?: Net[] }} [o] */
 export async function download(o = {}) {
-  const c = await caches.open(CACHE), nets = o.nets || TIERS.standard, TOTAL = bytesOf(nets);
+  const c = await caches.open(CACHE), nets = all(o.nets || TIERS.standard), TOTAL = bytesOf(nets);
   let done = 0;
   const tell = () => o.onProgress?.(done, TOTAL);
   for (const n of nets) {
