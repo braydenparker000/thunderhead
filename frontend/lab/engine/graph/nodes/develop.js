@@ -40,14 +40,15 @@ export function geoOf(meta, edit) {
 }
 /** The picture's size at L1 in editing-copy pixels, as the classic frame has it (gpu.js `lay`). @param {Record<string, any>} meta @param {any} g */
 export const fitted = (meta, g) => { const cell = meta.fullWidth / copyWidth(meta); return [Math.round(g.ow / cell), Math.round(g.oh / cell)]; };
-/** An HDR rendition's headroom, stops over white (`output.hdr`: the export's Ultra HDR gain map, photos/app/hdr.js). */
+/** An HDR rendition's headroom, stops over white (`output.hdr`: true, the export's Ultra HDR gain map, photos/app/hdr.js;
+ * a number: that many stops, for a look at the scene's highlights). */
 export const HDR_STOPS = 2;
 /** The develop settings for an edit at a ctx: the classic block (params.js), and what the colour state gave. @param {Ctx} ctx @param {Record<string, any>} [over] */
 export function blockOf(ctx, over = {}) {
   const meta = ctx.photo.meta, edit = ctx.edit, c = meta.colour(edit), g = geoOf(meta, edit), [ow, oh] = fitted(meta, g), aids = /** @type {any} */ (ctx.aids || {});
   const req = { exact: ctx.tier === 'full' || ctx.tier === 'best', draft: ctx.tier === 'draft', wide: ctx.output?.space === 'display-p3', dither: false,
     showMaskNo: aids.mask?.layer ?? -1, maskView: aids.mask?.view, rangeShown: aids.range,
-    ...(ctx.output?.hdr ? { edge: false, hdr: HDR_STOPS } : {}), ...over };
+    ...(ctx.output?.hdr ? { edge: false, hdr: typeof ctx.output.hdr === 'number' ? ctx.output.hdr : HDR_STOPS } : {}), ...over };
   const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: processOf(edit) === 1 ? undefined : c.stops, shotEv: meta.shotEv ?? 0 }, req);
   return { ...r, colour: c, geo: g, ow, oh };
 }

@@ -29,7 +29,7 @@ export { Degrade };
 
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./node.js').Purpose} Purpose @typedef {import('./node.js').Level} Level @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ photo?: PhotoGraph, edit: any, region: Rect | 'all', level: Level, tier: Tier, purpose: Purpose,
- *   output?: { space: 'srgb' | 'display-p3' | 'linear-prophoto', depth: 8 | 16 | 32, dither: boolean, hdr?: boolean },
+ *   output?: { space: 'srgb' | 'display-p3' | 'linear-prophoto', depth: 8 | 16 | 32, dither: boolean, hdr?: boolean | number },
  *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, signal?: AbortSignal,
  *   node?: string, owner?: string, generation?: number, degrade?: boolean, onProgress?: (done: number, of: number) => void }} Request
  *   §1.3's request; `node` (the node to make, default the photo's sink 'output'), `owner`/`generation` (a newer generation cancels an older), `degrade` (false: reject rather than drop a tier or level) are the graph's additions

@@ -25,7 +25,7 @@ import { checkVariants } from './process.js';
  *   edit: any,                                          // the frozen edit snapshot
  *   level: number, tier: Tier, purpose: Purpose,
  *   process: number,                                    // the edit's process (process.js)
- *   output: { space: string, depth: number, dither: boolean, hdr?: boolean } | null,
+ *   output: { space: string, depth: number, dither: boolean, hdr?: boolean | number } | null,
  *   produce: { scene?: string } | null,                 // Diagnostics' forced producer
  *   aids: Record<string, unknown> | null,
  * }} Ctx   what a node is planned with
