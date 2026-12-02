@@ -39,8 +39,9 @@ export async function cropFull(reg, g, read) {
   const rgba = await read(c.x, c.y, c.w, c.h);
   return rgba ? { ...c, rgba } : null;
 }
-/** The longest side of a full-size crop (sensor pixels; about 37 MB of pixels at most): a hole larger than this is filled on the editing copy. */
-export const MAX_FULL = 3072;
+/** The longest side of a full-size crop (sensor pixels: 4 MP, about 34 MB of pixels and 100 MB of the fill's planes at
+ * most): a hole whose crop is larger is filled on the editing copy. */
+export const MAX_FULL = 2048;
 /** The crop's place and hole at `cell` sensor pixels a pixel on a picture w × h; null when it is longer than `most`.
  * @param {Region} reg @param {any} g @param {number} cell @param {number} W @param {number} H @param {number} most */
 function placeOf(reg, g, cell, W, H, most) {

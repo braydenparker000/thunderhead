@@ -5,6 +5,7 @@
 // SegFormer's face parsing on the face), so small and distant figures are found as well as near ones; LaMa's fill of a
 // region. Each returns a probability map (or pixels, for the fill) the worker refines to the photo's edges.
 import { BIREFNET, SAM, FACE, DETECT, LAMA } from './best.js';
+import { detail } from './detail.js';
 import { session, tensor, run, release } from './ortrun.js';
 import { resample, planes } from './pre.js';
 
@@ -87,5 +88,7 @@ export async function fill(pic, hole) {
   const m = resample(hole, 1, pic.width, pic.height, S, S).map((v) => (v > 0.01 ? 1 : 0));
   const out = await run(ss, { image: await tensor(img, [1, 3, S, S]), mask: await tensor(m, [1, 1, S, S]) }), y = out[ss.s.outputNames[0]].data;
   const big = Math.max(...y.subarray(0, 4096)) > 2 ? 1 : 255;   // (Carve's export answers 0..255; another 0..1)
-  return { rgb: resample(y.map((v) => v * big), 3, S, S, pic.width, pic.height), way: ss.way };
+  const rgb = resample(y.map((v) => v * big), 3, S, S, pic.width, pic.height), scale = Math.max(pic.width, pic.height) / S;
+  // a crop larger than LaMa sees (a full-size one: patch.js `cropFull`): its fine detail put back from the photo round it (detail.js)
+  return { rgb: scale > 1.25 ? detail(planes(pic), hole, rgb, pic.width, pic.height, scale) : rgb, way: ss.way };
 }

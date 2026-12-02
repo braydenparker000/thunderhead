@@ -66,8 +66,8 @@ export function detail(pic, hole, coarse, w, h, scale, random = mulberry(1)) {
   }
   // the blend of two blocks that differ is weaker than either (their detail partly cancels): one gain over the hole gives
   // the detail the strength of what it was copied from (at most 1.6 times: where neighbours agree, the blend is not weaker)
-  let got2 = 0, ws = 0;
-  for (let i = 0; i < n; i++) if (wsum[i] > 1e-3) { ws += wsum[i]; for (let k = 0; k < 3; k++) got2 += (acc[k * n + i] / wsum[i]) ** 2 * wsum[i]; }
+  let got2 = 0;
+  for (let i = 0; i < n; i++) if (wsum[i] > 1e-3) { for (let k = 0; k < 3; k++) got2 += (acc[k * n + i] / wsum[i]) ** 2 * wsum[i]; }
   const gain = got2 > 0 ? Math.min(1.6, Math.max(1, Math.sqrt(want2 / got2))) : 1, out = base;
   for (let i = 0; i < n; i++) if (hole[i] > 0 && wsum[i] > 1e-3) for (let k = 0; k < 3; k++) out[k * n + i] = Math.min(255, Math.max(0, low[k * n + i] + (gain * acc[k * n + i]) / wsum[i]));
   return out;
