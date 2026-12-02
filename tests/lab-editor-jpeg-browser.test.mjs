@@ -7,6 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 240_000 };
 let server, browser, base;
@@ -23,8 +24,8 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   const r = await page.evaluate(async () => {
     const W = 996, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
     const sky = g.createLinearGradient(0, 0, W, H);

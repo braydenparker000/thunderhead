@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -26,8 +27,8 @@ async function opened() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.evaluate(async () => {
     // (large enough that fitted it is under the zoom's band of tiles, 37 % of its size: zoomed out the copy is the picture)
     const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');
@@ -35,7 +36,7 @@ async function opened() {
     const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'IMG_0011.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
-    document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
     for (let i = 0; i < 2400 && !(photo.ready && photo.whole() && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
     // what the badge says, as it says it
     const p = photo.canvas.parentElement?.parentElement?.querySelector('.glass'), said = (window.__said = []);

@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 420_000 };
 let server, browser, base, dir;
@@ -29,8 +30,8 @@ test('three frames are stacked into one photo that opens, and looks, like a RAF'
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.getByRole('button', { name: 'Import' }).click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos').click()]);
   await chooser.setFiles(['DSCF0001.RAF', 'DSCF0002.RAF', 'DSCF0003.RAF'].map((name) => join(dir, name)));

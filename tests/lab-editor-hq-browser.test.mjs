@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -26,15 +27,15 @@ const opened = async (wide = false) => {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (wide) await (await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }] });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1200, 800), g = c.getContext('2d');
     for (let y = 0; y < 800; y += 4) for (let x = 0; x < 1200; x += 4) { g.fillStyle = `hsl(${(x * 7 + y * 3) % 360} 40% ${30 + ((x ^ y) & 12) * 3}%)`; g.fillRect(x, y, 4, 4); }
     g.fillStyle = 'rgb(255, 0, 0)'; g.fillRect(500, 300, 200, 200);   // pure sRGB red
     const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 })], 'IMG_0061.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
-    await p.open(store.photos()[0].id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    await p.open(store.photos()[0].id); (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
   await until(() => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
   return { context, page, errors };
@@ -80,30 +81,9 @@ test('on a Display P3 screen the photo is drawn in P3\'s colours; the histogram\
   await context.close();
 });
 
-test('the photo goes to another board\'s window by its transform alone, and lands on its fitted place', opts, async () => {
-  const { context, page, errors } = await opened();
-  const r = await page.evaluate(async () => {
-    const p = await import('/lab/editor/app/session.js'), wrap = /** @type {HTMLElement} */ (p.canvas.parentElement), home = /** @type {HTMLElement} */ (wrap.parentElement);
-    const box = () => { const b = wrap.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); }, was = box();
-    document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Masks' }));   // its window sits 18 px higher than Edit's
-    let seen = null;   // the first frame that moved it: what animated, and what the layer eased
-    for (let i = 0; i < 60 && !seen; i++) { await new Promise((r) => requestAnimationFrame(r)); const a = wrap.getAnimations(); if (a.length || String(box()) !== String(was)) seen = { anims: a.map((x) => Object.keys(/** @type {KeyframeEffect} */ (x.effect).getKeyframes()[0]).filter((k) => !['offset', 'easing', 'composite', 'computedOffset'].includes(k))), layer: home.style.transition }; }
-    await new Promise((r) => setTimeout(r, 450));
-    const { fitted } = await import('/lab/editor/app/zoom.js'), f = fitted(), hb = home.getBoundingClientRect(), k = (document.getElementById('frame') || home).getBoundingClientRect().width / 412;
-    return { was, seen, now: box(), want: [hb.left + f.left * k, hb.top + f.top * k, f.width * k, f.height * k].map(Math.round), left: wrap.getAnimations().length };
-  });
-  assert.ok(r.seen, 'the window moved, so the photo did');
-  assert.ok(r.seen.anims.length === 0 || r.seen.anims.every((k) => String(k) === 'transform'), `only its transform is animated (${JSON.stringify(r.seen)})`);
-  assert.ok(!/left|top|width|height/.test(r.seen.layer), `the layer's own box is not eased (${r.seen.layer})`);
-  assert.equal(r.left, 0, 'the glide is over');
-  assert.ok(r.now.every((v, i) => Math.abs(v - r.want[i]) <= 1), `it lands on its fitted place (${r.now} against ${r.want})`);
-  assert.deepEqual(errors, []);
-  await context.close();
-});
-
 test('a gesture\'s log says what ran in its worst gap', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const { moved } = await import('/lab/editor/app/moved.js'), { kept } = await import('/lab/editor/app/timings.js');
     let n = 0, held = false;

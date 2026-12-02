@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 120_000 };
 let server, browser, base;
@@ -20,8 +21,8 @@ async function open() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   await context.route('**/*.wasm', (route) => route.abort());
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await shellReady(page);
   return { context, page };
 }
 const files = (page, folder) => page.evaluate(async (folder) => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true }), out = []; for await (const k of d.keys()) out.push(k); return out.sort(); }, folder);

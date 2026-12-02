@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 900_000 };
 let server, browser, base;
@@ -25,14 +26,14 @@ test('at 200 % the network makes what shows, once the photo rests, and again aft
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { try { localStorage.setItem('th.s.photos.double_tap', '200'); } catch {} });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   const ev = await page.evaluate(async (b64) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
     const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
     await store.add([new File([a], 'DSCF8509.RAF')], () => {});
     await photo.open(store.photos()[0].id);
-    document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
     for (let i = 0; i < 3000 && !photo.whole(); i++) await new Promise((r) => setTimeout(r, 100));
     return photo.current().shotEv;
   }, readFileSync(RAF).toString('base64'));

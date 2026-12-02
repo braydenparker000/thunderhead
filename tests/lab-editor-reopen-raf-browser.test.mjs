@@ -15,6 +15,7 @@ import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 1_200_000 };
 const S = '/lab/editor/app/session.js', ST = '/lab/editor/app/store.js';
@@ -30,8 +31,8 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** The editor at its Library (the network off: it is not what is tried here, and on a software GPU it takes minutes). */
 async function load(page) {
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
 }
 /** Opens the photo as the Library does, and says what showed the moment it was open: the photo on screen as a 32 × 21
  * grid of averages, whether the sensor's pixels were there yet, and the open's timing. */

@@ -20,6 +20,7 @@ import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 3_600_000 };
 const S = '/lab/editor/app/session.js', Z = '/lab/editor/app/zoom.js';
@@ -81,12 +82,12 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 4, configurable: true }); try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.evaluate(async ([S, b64]) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
     const store = await import('/lab/editor/app/store.js'); await store.add([new File([a], 'DSCF8509.RAF')], () => {});
-    const p = await import(S); await p.open(store.photos()[0].id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    const p = await import(S); await p.open(store.photos()[0].id); (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   }, [S, readFileSync(RAF).toString('base64')]);
   const quiet = () => until(() => page.evaluate(async (S) => { const p = await import(S); return !!p.whole() && p.ready && !p.busy(); }, S), { timeout: 900_000, message: 'the photo is open, its full size in' });
   await quiet();

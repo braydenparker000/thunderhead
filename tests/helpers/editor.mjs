@@ -32,9 +32,10 @@ export async function openEditor(browser, base, o = {}) {
   return { context, page, errors };
 }
 
-/** The shell is up (ui/shell/start.js) and the photos on this phone are read (app/store.js `loaded`). @param {import('playwright').Page} page */
-export async function shellReady(page) {
-  await page.waitForSelector('#ed-shell');
+/** The shell is up (ui/shell/start.js) and the photos on this phone are read (app/store.js `loaded`).
+ * @param {import('playwright').Page} page @param {number} [timeout] ms for the shell to show */
+export async function shellReady(page, timeout = 30_000) {
+  await page.waitForSelector('#ed-shell', { timeout });
   await page.evaluate(async (STORE) => { await (await import(STORE)).loaded(); }, STORE);
 }
 

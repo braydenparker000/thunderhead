@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sampleRaf } from './fixtures/sample-raf.mjs';
 import { launch, quiet, setValues, settled, site, until, zoomTo } from '../scripts/truth/page.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
@@ -27,13 +28,13 @@ async function at100(broken) {
   const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: raf, headers: { 'content-type': 'application/octet-stream' } }));
   if (broken) await page.route('**/lab/engine/full.js', async (r) => { const res = await r.fetch(), src = await res.text(); assert.ok(src.includes(BUG), 'the line is where it shipped'); await r.fulfill({ response: res, body: src.replace(BUG, '') }); });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load', timeout: 300_000 });
-  await page.waitForSelector('#stage header', { timeout: 300_000 });
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load', timeout: 300_000 });
+  await shellReady(page, 300_000);
   await page.evaluate(async () => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer(), store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
     await store.add([new File([b], 'DSCF0001.RAF', { lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
-    document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
   await until(() => quiet(page), 900_000, 'the photo opens with its full-size pixels');
   await setValues(page, GOLD.edit);

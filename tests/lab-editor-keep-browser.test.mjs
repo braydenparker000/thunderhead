@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { makeRaf } from './fixtures/make-raf.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const live = Boolean(process.env.SITE_URL);
 const opts = { skip: live && 'local only', timeout: 120_000 };
@@ -24,8 +25,8 @@ async function open() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   await context.route('**/*.wasm', (route) => route.abort());
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/?shell=1`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await shellReady(page);
   return { context, page };
 }
 /** An invented picture as JPEG bytes, drawn by the browser. */
@@ -83,7 +84,7 @@ test('an export the page did not live to finish is offered again in the Library,
   // A mark for a photo that is gone says nothing.
   await page.evaluate(() => localStorage.setItem('th.editor.export', JSON.stringify({ id: 'gone', name: 'X.RAF' })));
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await shellReady(page);
   await page.waitForFunction(() => /photos? ·/.test(document.querySelector('#stage')?.textContent ?? ''));
   assert.equal(await page.locator('#stage', { hasText: 'did not finish' }).count(), 0);
   await context.close();

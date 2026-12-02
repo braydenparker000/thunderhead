@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -27,8 +28,8 @@ async function launch(names) {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (...a) { if (window.SLOW) setTimeout(() => post.apply(this, a), window.SLOW); else post.apply(this, a); }; });
-  await page.goto(`${base}/lab/editor/?shell=1&readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   const ids = await page.evaluate(async (names) => {
     const s = await import('/lab/editor/app/store.js');
     const files = await Promise.all(names.map(async (name, i) => {
