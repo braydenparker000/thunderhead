@@ -26,6 +26,8 @@ export const CONTENT_TYPES = {
   '.wgsl': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream',
   // (2026-12-02) the AI mask networks (lab/engine/seg/models/, scripts/seg-model.mjs): read by the worker with fetch
   '.onnx': 'application/octet-stream', '.tflite': 'application/octet-stream',
+  // (2026-12-02) a best-quality network's external weights (seg/best.js: SAM 2.1's `<graph>.onnx_data`)
+  '.onnx_data': 'application/octet-stream',
 };
 
 /** The API's origin, checked: https only (plain http only for a local test host). */

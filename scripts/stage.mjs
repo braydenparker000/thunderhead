@@ -9,8 +9,9 @@ import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FONTS, needed, present } from './fonts.mjs';
-import { present as segPresent } from './seg-model.mjs';
+import { present as segPresent, presentAsset } from './seg-model.mjs';
 import { NETS as SEG_NETS } from '../frontend/lab/engine/seg/nets.js';
+import { BEST as SEG_BEST, RUNTIME as SEG_RUNTIME } from '../frontend/lab/engine/seg/best.js';
 import { createHash } from 'node:crypto';
 import { astraFiles } from './astra/files.mjs';
 import { APP_ROUTES, CONTENT_TYPES, configJs, keptLab, labBuildJs, labJson, lookBudgets, precacheJson, precached, stageLook, swJs, withApi } from './site-config.mjs';
@@ -34,6 +35,12 @@ for (const n of SEG_NETS) {
   const state = await segPresent(n);
   if (state === 'wrong' || (state === 'missing' && process.env.TH_SEG === 'required')) throw new Error(`${n.file} is ${state}: run node scripts/seg-model.mjs`);
   if (state === 'missing') console.warn(`${n.file} is missing (node scripts/seg-model.mjs); staging without AI masks`);
+}
+// (2026-12-02) The best quality's networks and ONNX Runtime Web (seg/best.js), the same way: served from this site only.
+for (const a of [...SEG_RUNTIME, ...SEG_BEST.flatMap((n) => n.assets)]) {
+  const state = await presentAsset(a);
+  if (state === 'wrong' || (state === 'missing' && process.env.TH_SEG === 'required')) throw new Error(`${a.file} is ${state}: run node scripts/seg-model.mjs`);
+  if (state === 'missing') console.warn(`${a.file} is missing (node scripts/seg-model.mjs); staging without the best quality`);
 }
 await rm(join(repo, '.deploy'), { recursive: true, force: true });
 await cp(join(repo, 'frontend'), out, { recursive: true });
@@ -304,10 +311,14 @@ const budgets = [
   // Outside the precache and the editor's kept list (site-config.mjs `segModel`): fetched once, when first asked for.
   // (2026-12-02, AI masks at reference level) The high quality's two added: IS-Net as half floats 90,611,926 and MediaPipe's
   // multiclass selfie network 16,371,837, measured: 115,493,216 in all. A phone downloads only the quality its owner picks.
-  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 115_493_216],
+  // (2026-12-02, best quality) ONNX Runtime Web 1.31.1 (28,871,937) and the best quality's networks: BiRefNet 489,666,272,
+  // SAM 2.1 Small 92,289,100, face parsing 340,316,611, RF-DETR 55,235,811, LaMa 208,044,816, measured: 1,214,424,547,
+  // with the standard and high 115,493,216 1,329,917,763 in all. Raised to it, honestly: none is precached; each is fetched only when its owner downloads it in Settings › Storage.
+  ['seg model bytes', sum(/^lab\/engine\/seg\/models\//), 1_330_000_000],
   // (2026-12-02) The AI masks' runner (lab/engine/seg/*.js: parsers, CPU and WebGPU kernels, worker, sheet), 80 KB measured, 10 KB of room.
   // (2026-12-02, later) Two qualities, half weights, the patch attention and people's parts, Background, masks made again: 120 KB measured.
-  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 135_000],
+  // (2026-12-02, best quality) ONNX Runtime's sessions, the best networks' asking and answers, Remove: 150 KB measured.
+  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 165_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.

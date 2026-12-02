@@ -51,6 +51,12 @@ export async function present(n) {
   return b ? (b.length === n.bytes && sha(b) === n.sha256 ? 'ok' : 'wrong') : 'missing';
 }
 
+/** A best-quality file's state (seg/best.js Asset): 'ok', 'wrong' or 'missing'. @param {{ file: string, bytes: number, sha256: string }} a */
+export async function presentAsset(a) {
+  const b = await readFile(join(repo, 'frontend/lab/engine/seg/models', a.file)).catch(() => null);
+  return b ? (b.length === a.bytes && sha(b) === a.sha256 ? 'ok' : 'wrong') : 'missing';
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes('--check');
   let bad = 0;
