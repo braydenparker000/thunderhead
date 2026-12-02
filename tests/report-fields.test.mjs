@@ -31,7 +31,7 @@ test('every field the editor and the engine record is on the list', async () => 
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(/\bnote\('(\w+)',[^,]+,\s*\{([^}]*)\}/g)) {
       if (!F.KINDS.includes(m[1])) missing.add(`${f}: kind ${m[1]}`);
-      for (const k of m[2].matchAll(/(?:^|[,{]\s*)(\w+)\s*:/g)) if (!F.known(k[1])) missing.add(`${f}: ${m[1]}.${k[1]}`);
+      for (const k of m[2].matchAll(/(?:^\s*|[,{]\s*)(\w+)\s*:/g)) if (!F.known(k[1])) missing.add(`${f}: ${m[1]}.${k[1]}`);
     }
   }
   assert.deepEqual([...missing], [], 'a field not on the list would be dropped (th/report/fields.js)');
