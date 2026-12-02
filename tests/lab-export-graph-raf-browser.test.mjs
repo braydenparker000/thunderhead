@@ -151,17 +151,22 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   assert.ok(times.every((t) => t.ms >= 0 && t.px > 0), JSON.stringify(times));
   // a one-finger drag at 100 % moves the photo; a double tap goes back to fit
   const cdp = await context.newCDPSession(page), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
+  await idle();
   const before = await under(206, 300);
   await touch('touchStart', [[206, 300]]); for (let k = 1; k <= 8; k++) await touch('touchMove', [[206 + k * 8, 300]]); await touch('touchEnd', []);
   await until(async () => (await under(206, 300)).u < before.u - 0.02, { timeout: 10_000, message: 'a drag moves the photo' });
+  await idle();
   await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
   await fitted();
   // the mouse: a double-click, then another
+  await idle();
   await page.mouse.dblclick(x, y);
   await until(async () => (await zoomed()).pct === 100, { timeout: 30_000, message: 'a double-click went to 100 %' });
+  await idle();
   await page.mouse.dblclick(x, y);
   await fitted();
   // two fingers spreading: past fit
+  await idle();
   const [cx, cy] = await at(0.5, 0.5);
   await touch('touchStart', [[cx - 30, cy]]); await touch('touchStart', [[cx - 30, cy], [cx + 30, cy]]);
   for (let d = 34; d <= 90; d += 4) await touch('touchMove', [[cx - d, cy], [cx + d, cy]]);
