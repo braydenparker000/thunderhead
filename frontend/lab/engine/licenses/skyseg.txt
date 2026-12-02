@@ -1,0 +1,15 @@
+Sky segmentation (U²-Net, "skyseg"): the network behind the editor's high-quality AI Sky masks
+==============================================================================================
+
+File          lab/engine/seg/models/skyseg-f16.onnx (88,034,839 bytes,
+              SHA-256 f10612233ce528e375b619ff6d4a11697b4568386f0b4604c4fadbdc9801e995), converted (see Changes)
+Work          U²-Net (Xuebin Qin et al., Pattern Recognition 2020) trained for sky segmentation by xiongzhu666,
+              https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing (MIT Licence)
+ONNX file     https://huggingface.co/JianyuanWang/skyseg, revision 3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f, skyseg.onnx
+              (175,997,079 bytes, SHA-256 ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39; the model
+              card's licence: MIT); scripts/seg-model.mjs fetches exactly that file and checks its hash
+Licence       MIT Licence
+Changes       the float32 weights rewritten as IEEE half floats (frontend/lab/engine/seg/f16.js `onnxToHalf`, at build);
+              nothing else changes. Run by the editor's own code (onnx.js, cpu.js, gpu.js), its map refined to the
+              photo's edges (pre.js).
+Attribution   Sky segmentation by xiongzhu666 (MIT), on U²-Net by Xuebin Qin et al. (Apache-2.0).

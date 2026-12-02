@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { resample, u2Input, deeplabInput, softmaxOf, guided, bytes, keepAt, maskSize, box } from '../frontend/lab/engine/seg/pre.js';
 import { run } from '../frontend/lab/engine/seg/cpu.js';
 import { node } from '../frontend/lab/engine/seg/ir.js';
-import { NETS, SKY, SUBJECT, ISNET, PEOPLE } from '../frontend/lab/engine/seg/nets.js';
+import { NETS, SKY, SUBJECT, ISNET, PEOPLE, SKYHIGH } from '../frontend/lab/engine/seg/nets.js';
 import { graphOf, mask } from '../frontend/lab/engine/seg/pipeline.js';
 import { runCpu } from '../frontend/lab/engine/seg/cpu.js';
 import { present, fileOf } from '../scripts/seg-model.mjs';
