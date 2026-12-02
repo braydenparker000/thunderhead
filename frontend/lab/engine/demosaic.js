@@ -23,6 +23,7 @@
 // own form (two u32 a pixel, the clipped colours flagged), so the frame pass (wgsl.js) develops it unchanged.
 
 import { AGAIN, REACH } from './demosaic-again.js';
+import { sensorNoise } from './noise-fit.js';
 import { OPPOSE, oppBytes } from './oppose.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
@@ -48,7 +49,7 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            blocks: vec4i,   // the first block of directions kept (x, y), and how many across and down
            phase: vec2i,    // added to a sensor position, it lands on the pattern as laid out above
            black: f32, scale: f32,
-           n: vec4u,        // spots to retouch (heal.js): how many
+           n: vec4u,        // spots to retouch (heal.js): how many; the ratios' floor (f32 bits: follow)
            wb: vec4f,       // what brings red, green and blue to one scale (the shot's white balance): guess compares them
            cen: vec4f,      // colour fringing: the lens's centre on the sensor (x, y), 15 over the furthest distance the table reaches, and 1 when there is any
            ca: array<vec4f, 16>,   // by distance from the centre: how much further out red (x) and blue (y) are drawn than green, as a share of that distance
@@ -56,6 +57,11 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
+// red or blue following green's change by their ratio, the ratio taken over a floor of about twice the sensor's noise in
+// the dark (2026-12-02): with the floor at 1e-4, a green found near black at ISO 6400 and up (the noise takes many sites
+// under it) made a red or blue site beside it many times its neighbours, and the picture got single saturated blue and red
+// dots no noise reduction could take out (a colour difference there, a ratio above it, as RawTherapee's offsets do)
+fn follow(c: f32, g: f32, was: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(was, 0.0) + e) - e; }
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
 @group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
 @group(0) @binding(4) var<storage, read_write> rgb: array<u32>;     // the result, two a pixel
@@ -212,7 +218,7 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
     if (max(abs(i), abs(j)) <= 1 && v >= CLIP) { clip |= 1u << k; }   // ours: which colours clipped beside this pixel
     if (k == 1u || d.cen.w != 0.0) { continue; }
     let wt = along(c, ev, i, j, 1e-3); let m = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), k == 2u);
-    sum += m * (v * (1e-4 + gc) / (1e-4 + greenAt(at)) * wt); wsum += m * wt;
+    sum += m * (follow(v, gc, greenAt(at)) * wt); wsum += m * wt;
   } }
   if (d.cen.w != 0.0) {
     // with fringing: each colour's sites are looked for round where that colour of this pixel was recorded, and
@@ -222,7 +228,7 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
       for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
         let at = base + vec2i(i, j); if (colour(at) != k) { continue; }
         let o = off + vec2f(f32(i), f32(j)); let wt = alongF(c, ev, o, 1e-3);
-        sum[k] += raw(at) * (1e-4 + gc) / (1e-4 + greenLin(vec2f(q) + o)) * wt; wsum[k] += wt;
+        sum[k] += follow(raw(at), gc, greenLin(vec2f(q) + o)) * wt; wsum[k] += wt;
       } }
     }
   }
@@ -333,6 +339,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH) {
     const bx = first(rx, px), by = first(ry, py), bw = count(rx, rw, W, px), bh = count(ry, rh, H, py);
     const u = new ArrayBuffer(SIZE), n = new Int32Array(u), f = new Float32Array(u);
     n.set([rx, ry, rw, rh, bx, by, bw, bh, px, py]); f[10] = info.black; f[11] = 1 / (info.white - info.black);
+    f[13] = 2 * Math.sqrt(sensorNoise(info.iso || 100).b);   // (n.y: the ratios' floor, `follow`)
     const g1 = info.wb?.[1] || 1; f.set([(info.wb?.[0] || g1) / g1, 1, (info.wb?.[2] || g1) / g1, info.quick ? 1 : 0], 16);   // a photo with no white balance of its own: the colours as they are
     if (info.fringe) { f.set([...info.fringe.centre, 15 / info.fringe.reach, 1], 20); f.set(info.fringe.table, 24); }
     f.set(hl, 88);
