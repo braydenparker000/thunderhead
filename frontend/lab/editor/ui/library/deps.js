@@ -167,7 +167,7 @@ export async function groups() {
 /** What is copied now (the photo's name and groups), or null. */
 export async function held() {
   const c = (await doc()).clipboard;
-  if (c && typeof c.held === 'function') { const h = await c.held(); return h ? { name: String(h.name || h.from || ''), groups: h.groups || [] } : null; }
+  if (c && typeof c.held === 'function') { const h = await c.held(); return h ? { name: String(h.name || ''), groups: h.groups || [] } : null; }
   const l = (await legacy()).held(); return l ? { name: l.name, groups: l.groups } : null;
 }
 /** Copies a photo's edit, those groups. @param {string} id @param {string[]} groups */

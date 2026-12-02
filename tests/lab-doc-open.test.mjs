@@ -1,4 +1,4 @@
-// The open photo's document (frontend/lab/editor/app/doc/open.js, layers.js, bridge.js; docs/design/EDITOR-ARCHITECTURE.md
+// The open photo's document (frontend/lab/editor/app/doc/open.js, layers.js; docs/design/EDITOR-ARCHITECTURE.md
 // §2.4, §2.8): what every tool calls. A control set is held to its range and is one op with a 'change' event; a drag
 // is one Undo; history, goto, snapshots, variants (each with its own history), reset to the photo's start, a process
 // update; layers with their items and limits, and the reference maths of how items make one mask; changes written
@@ -10,7 +10,6 @@ import { DOC, record, state } from './helpers/doc.mjs';
 const O = await import(`${DOC}open.js`);
 const S = await import(`${DOC}schema.js`);
 const L = await import(`${DOC}layers.js`);
-const B = await import(`${DOC}bridge.js`);
 const { toState, unheld } = await import(`${DOC}legacy.js`);
 
 let t = 1_000_000;
@@ -140,18 +139,3 @@ test('the legacy adapter as the old engine sees an Edit; what it cannot show yet
   assert.deepEqual(unheld(O.current().edit), ['detail.noise.starfish']);
 });
 
-test('wave 1: the open document mirrored onto today\'s session (values as setValues keyed by path; the rest as lay)', () => {
-  const r = record(state({ Exposure: 0.5, Noise: 10, Temp: 5200 }, { wb: 'Custom', profile: 'velvia' }), { noise0: 10 });
-  B.adoptLegacy('p-legacy', r, 'raf');
-  assert.equal(O.get('light.exposure'), 0.5); assert.equal(O.history().base, 'Imported RAF');
-  let now = toState(O.current().edit);
-  const calls = [];
-  const session = { state: () => now, setValues: (patch, key, name) => { calls.push(['values', patch, key, name]); now = { ...now, values: { ...now.values, ...patch } }; }, lay: (st, name) => { calls.push(['lay', st.wb, name]); now = st; } };
-  const stop = B.mirror(session);
-  O.set('light.exposure', 0.75);
-  O.set('look.profile', 'astia');
-  O.set('wb.temp', 6000);
-  stop(); O.set('light.exposure', 1);
-  assert.deepEqual(calls, [['values', { Exposure: 0.75 }, 'light.exposure', 'Exposure +0.75'], ['lay', 'Custom', 'Profile astia'], ['values', { Temp: 6000 }, 'wb', 'Temp 6,000']]);
-  B.adoptLegacy('p-new', undefined, 'jpeg'); assert.equal(O.get('detail.sharpen.amount'), 0);
-});
