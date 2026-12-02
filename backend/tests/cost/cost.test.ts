@@ -286,6 +286,8 @@ describe('rows per endpoint', () => {
       .then(() => import('./history-calls').then((m) => m.historyCalls(cost as never, grant)))
       .then(() => import('./recall-calls').then((m) => m.recallCalls(cost as never, grant)))
       .then(() => import('./handout-calls').then((m) => m.handoutCalls(cost, grant))));
+  it('measures the Photos self-test reports', () =>
+    import('./selftest-calls').then((m) => m.selftestCalls(cost, grant)));
   it('every endpoint has a budget and stays within it', () => {
     const lines = Object.entries(measured).map(([k, v]) => `| ${k} | ${v.read} | ${v.written} |`);
     console.log(['| Call | Rows read | Rows written |', '|---|---|---|', ...lines].join('\n'));
