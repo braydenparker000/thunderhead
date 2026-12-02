@@ -103,8 +103,8 @@ async function aiPicture() {
   void photo.draw();
   return im;
 }
-/** An AI Subject, Background or Sky layer (WP11, engine/seg/layer.js): its mask made from `aiPicture` and frozen into
- * the layer `add` makes. Its id, or ''. @param {'subject' | 'background' | 'sky'} kind @param {(o: any) => string} add
+/** An AI layer (WP11, engine/seg/layer.js: Subject, Background, Sky, People and their parts): its mask made from
+ * `aiPicture` and frozen into the layer `add` makes. Its id, or ''. @param {string} kind @param {(o: any) => string} add
  * @param {(words: string) => void} say @param {(id: string, name: string) => void} [rename] */
 export async function addAi(kind, add, say, rename) {
   const m = await maybe('/lab/engine/seg/layer.js');

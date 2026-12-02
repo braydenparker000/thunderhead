@@ -43,7 +43,8 @@ export async function paste() {
 /** Opens the menu under `from`. @param {HTMLElement} from */
 export function openAdd(from) {
   const c = deps.caps(), ls = store.layers(), full = ls.length >= c.layers, brushes = ls.filter((l) => l.mask.items[0]?.kind === 'brush').length;
-  const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI : [])];
+  let high = false; try { high = localStorage.getItem('th.seg.tier') === 'high'; } catch { /* none */ }   // (engine/seg/files.js `chosen`: the parts once the high quality is chosen)
+  const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI.filter((k) => high || !['hair', 'skin', 'clothes'].includes(k)) : [])];
   const name = (/** @type {string} */ k) => AI_NAMES[k] || M.NAMES[k], ic = (/** @type {string} */ k) => AI_ICONS[k] || kindIcon(k);
   popover(from, 'Add a layer', [
     ...kinds.map((k) => /** @type {[string, string, () => void, boolean]} */ ([ic(k), name(k), () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)])),
