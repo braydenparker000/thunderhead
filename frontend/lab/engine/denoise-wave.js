@@ -6,14 +6,14 @@
 // 8 and 16: Dammertz et al.'s edge-avoiding wavelets, Hanika et al.), keeps the two finest as they are (the blur saw to
 // them), and shrinks each coarser level's detail by that level's own noise (darktable's "denoise (profiled)" wavelets,
 // after Starck and Murtagh): a level's detail well over its noise passes, within it it is taken out, smoothly between
-// (d·(1 − e^(−(d/t)²)), the same shrink as the coarse colour's). `t` per level is Luminance × the level's noise (measured on
-// X-H2 and X-T4 files at ISO 3200–12800 after the blur's two steps, BANDS) × what the Contrast dial leaves of it. What it
+// (d·(1 − e^(−(d/t)²)), the same shrink as the coarse colour's). `t` per level is Luminance × the level's noise (BANDS)
+// × what the Contrast dial leaves of it. What it
 // reaches: 2 × (1 + 2 + 4 + 8 + 16) = 62 pixels more than the blur's (graph/nodes/detail.js WAVE_REACH).
 // Appended to denoise.js's shader; uses its names (d, yIn, yOut, cIn, cOut, outp, blur, put) and its uniform's `w` row.
 
-/** Each coarse level's noise, in the noise's scale, as left by the blur's two steps at the Luminance dial's 40 (measured on
- * flat parts of X-H2 and X-T4 RAFs at ISO 3200, 6400 and 12800: their robust spread, which held within ±15 % across the
- * six). The threshold of a level is Luminance (the engine's 0..2.5) × this. */
+/** Each coarse level's threshold per unit of Luminance, in the noise's scale (where the stabilised noise is 1), chosen on an
+ * X-H2 ISO 400 frame with the sensor's own ISO 6400 noise added (exact truth to score against): flat-area mottle 2.52 → 2.19
+ * with no rise in error on texture. The threshold of a level is Luminance (the engine's 0..2.5) × this. */
 export const BANDS = [0.6, 0.45, 0.3];
 /** How far apart two places' brightness at a level may be (× the level's own spread) and still be mixed: the edge-avoiding weight. */
 export const EDGE = 1;
