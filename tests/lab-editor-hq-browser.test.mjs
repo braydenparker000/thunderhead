@@ -26,22 +26,22 @@ const opened = async (wide = false) => {
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   if (wide) await (await context.newCDPSession(page)).send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }] });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1200, 800), g = c.getContext('2d');
     for (let y = 0; y < 800; y += 4) for (let x = 0; x < 1200; x += 4) { g.fillStyle = `hsl(${(x * 7 + y * 3) % 360} 40% ${30 + ((x ^ y) & 12) * 3}%)`; g.fillRect(x, y, 4, 4); }
     g.fillStyle = 'rgb(255, 0, 0)'; g.fillRect(500, 300, 200, 200);   // pure sRGB red
-    const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 })], 'IMG_0061.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
-    await p.open(store.photos()[0].id); (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
+    await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
-  await until(() => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
+  await until(() => page.evaluate(async () => { const p = await import('/photos/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
   return { context, page, errors };
 };
 /** The full-resolution layer over the fitted photo, once it shows: its size and how much fine detail it holds, and the fitted canvas's. */
 const layers = (page) => page.evaluate(async () => {
-  const p = await import('/lab/editor/app/session.js'), still = [...document.querySelectorAll('canvas.zl')].find((c) => c.style.display === 'block');
+  const p = await import('/photos/app/session.js'), still = [...document.querySelectorAll('canvas.zl')].find((c) => c.style.display === 'block');
   const detail = (/** @type {HTMLCanvasElement} */ c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width; let s = 0, n = 0; for (let i = 4 * (w + 1); i < d.length - 4 * (w + 1); i += 4) { s += Math.abs(2 * d[i + 1] - d[i - 3] - d[i + 5]); n++; } return s / n; };
   return still ? { w: still.width, h: still.height, shown: Math.round(still.getBoundingClientRect().width * devicePixelRatio), detail: detail(still), fitted: detail(p.canvas) } : null;
 });
@@ -49,7 +49,7 @@ const layers = (page) => page.evaluate(async () => {
 test('zoomed out, the copy shows with Sharpening as an export has it, and no full-size layer lies over it', opts, async () => {
   const { context, page, errors } = await opened();
   const detail = (sharpening) => page.evaluate(async (v) => {
-    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/session.js');
+    const p = await import('/photos/app/session.js'), a = await import('/photos/app/session.js');
     a.setValues({ Sharpening: v }, 'Sharpening', 'Sharpening', String(v)); while (p.busy()) await new Promise((r) => setTimeout(r, 5));
     const c = p.canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = c.width; let s = 0, n = 0;
     for (let i = 4 * (w + 1); i < d.length - 4 * (w + 1); i += 4) { s += Math.abs(2 * d[i + 1] - d[i - 3] - d[i + 5]); n++; }
@@ -66,7 +66,7 @@ test('zoomed out, the copy shows with Sharpening as an export has it, and no ful
 test('on a Display P3 screen the photo is drawn in P3\'s colours; the histogram\'s pixels stay sRGB', opts, async () => {
   const { context, page, errors } = await opened(true);
   const r = await page.evaluate(async () => {
-    const p = await import('/lab/editor/app/session.js'), c = p.canvas, g = c.getContext('2d', { colorSpace: 'display-p3' });
+    const p = await import('/photos/app/session.js'), c = p.canvas, g = c.getContext('2d', { colorSpace: 'display-p3' });
     const at = (/** @type {Uint8ClampedArray} */ d, /** @type {number} */ w, /** @type {number} */ x, /** @type {number} */ y) => [...d.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)];
     const sx = Math.round((600 / 1200) * c.width), sy = Math.round((400 / 800) * c.height), im = await p.pixels();
     return { wide: p.wideScreen, space: g.getContextAttributes().colorSpace, red: at(g.getImageData(0, 0, c.width, c.height, { colorSpace: 'display-p3' }).data, c.width, sx, sy), kept: at(im.data, im.width, Math.round(im.width / 2), Math.round(im.height / 2)) };
@@ -82,9 +82,9 @@ test('on a Display P3 screen the photo is drawn in P3\'s colours; the histogram\
 
 test('a gesture\'s log says what ran in its worst gap', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
-    const { moved } = await import('/lab/editor/app/moved.js'), { kept } = await import('/lab/editor/app/timings.js');
+    const { moved } = await import('/photos/app/moved.js'), { kept } = await import('/photos/app/timings.js');
     let n = 0, held = false;
     // a dozen frames, one held up 1.5 s by a tile of the still canvas (longer than any gap a busy machine makes on its own)
     moved(() => { n++; if (n === 6 && !held) { held = true; performance.mark('th:tile'); const t = performance.now(); while (performance.now() - t < 1500); } return n <= 12; }, false);

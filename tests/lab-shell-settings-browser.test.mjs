@@ -77,7 +77,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   const { context, page, errors } = await phone({}, { width: 390, height: 844 });
   await page.goto(`${base}${EDITOR_URL}?readback&settings`, { waitUntil: 'load' });
   await page.waitForSelector('.ed-set-nav');
-  const catalogue = await page.evaluate(async () => (await import('/lab/editor/ui/settings/catalogue.js')).CATALOGUE.map((d) => ({ key: d.key, group: d.group, kind: d.kind, label: d.label })));
+  const catalogue = await page.evaluate(async () => (await import('/photos/ui/settings/catalogue.js')).CATALOGUE.map((d) => ({ key: d.key, group: d.group, kind: d.kind, label: d.label })));
   const seen = new Set();
   for (const g of ['rendering', 'defaults', 'interface', 'export', 'storage', 'diagnostics']) {
     await page.tap(`.ed-set-nav[data-page=${g}]`);
@@ -100,12 +100,12 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.waitForSelector('.ed-set-row[data-key="ui.doubleTap"]');
   await page.fill('.ed-search', '');
   // Reset this page asks first, then puts the page's keys back
-  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.set('ui.grid', 'golden'); });
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.set('ui.grid', 'golden'); });
   await page.tap('.ed-set-nav[data-page=interface]');
   await page.waitForSelector('.ed-set-page[data-page=interface]');
   await page.locator('.ed-set-page .ed-btn', { hasText: 'Reset this page' }).tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Reset' }).tap();
-  await page.waitForFunction(async () => (await import('/lab/editor/app/settings.js')).setting('ui.grid') === 'none');
+  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('ui.grid') === 'none');
   await page.goBack();
   // recipes
   await page.waitForSelector('.ed-set-page[data-page=home]');
@@ -119,7 +119,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   assert.deepEqual(await names(), ['Small', 'Full', 'Small copy']);
   await page.locator('.ed-recipe[data-id=full] [role=switch]').tap();
   await page.locator('.ed-recipe[data-id=small] [role=switch]').tap();
-  await page.waitForFunction(async () => (await import('/lab/editor/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small');
+  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small');
   await page.locator('.ed-recipe').last().locator('[aria-label=Delete]').tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Delete' }).tap();
   await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 2);
@@ -129,7 +129,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.fill('.ed-set-page .ed-text', 'Print');
   await page.locator('.ed-set-page .ed-text').press('Enter');
   await page.locator('.ed-set-page .ed-text').blur();
-  await page.waitForFunction(async () => (await import('/lab/editor/app/settings.js')).setting('export.recipes').find((r) => r.id === 'full')?.name === 'Print');
+  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('export.recipes').find((r) => r.id === 'full')?.name === 'Print');
   assert.equal(await page.textContent('.ed-bar-name'), 'Full', 'the bar named the recipe as the page opened');
   assert.deepEqual(errors, []);
   await context.close();

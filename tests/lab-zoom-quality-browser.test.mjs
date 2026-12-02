@@ -23,7 +23,7 @@ import { until } from './fixtures/waits.mjs';
 import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 3_600_000 };
-const S = '/lab/editor/app/session.js', Z = '/lab/editor/app/zoom.js';
+const S = '/photos/app/session.js', Z = '/photos/app/zoom.js';
 // The good release's 100 % view of this sample with these edits, double-tapped at the same place on the same screen
 // (20290b67, SwiftShader): its Laplacian variance (sharpness) at rest, then after Sharpening 90.
 const OLD = { lap: 44.3, sharp: 63.5 };   // (3e911de6 gave 51.5 at rest: its ghost's edges, not detail; the fixed tree 44.3 and 63.4)
@@ -82,12 +82,12 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 4, configurable: true }); try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {} });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   await page.evaluate(async ([S, b64]) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    const store = await import('/lab/editor/app/store.js'); await store.add([new File([a], 'DSCF8509.RAF')], () => {});
-    const p = await import(S); await p.open(store.photos()[0].id); (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
+    const store = await import('/photos/app/store.js'); await store.add([new File([a], 'DSCF8509.RAF')], () => {});
+    const p = await import(S); await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   }, [S, readFileSync(RAF).toString('base64')]);
   const quiet = () => until(() => page.evaluate(async (S) => { const p = await import(S); return !!p.whole() && p.ready && !p.busy(); }, S), { timeout: 900_000, message: 'the photo is open, its full size in' });
   await quiet();

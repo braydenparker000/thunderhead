@@ -1,4 +1,4 @@
-// The edit document's catalogue, shape and validator (frontend/lab/editor/app/doc/controls.js, schema.js, paths.js,
+// The edit document's catalogue, shape and validator (frontend/photos/app/doc/controls.js, schema.js, paths.js,
 // process.js, groups.js; docs/design/EDITOR-ARCHITECTURE.md §2.2, §2.7, §2.8): every control declared once with a sane
 // range and start, the empty edit built from them, the engine's own numbers where the document copies them, the
 // validator repairing what it can (saying why) and refusing what it cannot, never touching what it was given, and the

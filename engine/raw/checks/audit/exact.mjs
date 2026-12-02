@@ -14,7 +14,7 @@ try {
     g.putImageData(im, 0, 0);`;
   const { page, errors } = await opened(browser, base, { W: 768, H: 576, draw });
   const out = await page.evaluate(async () => {
-    const save = await import('/lab/editor/app/save.js');
+    const save = await import('/photos/app/save.js');
     const [file] = await save.save([{ fmt: 'PNG', long: 99999, q: 0.9, meta: 'None', gps: false, file: 'x.png' }], () => {});
     const bm = await createImageBitmap(file.blob), c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0);
     const d = g.getImageData(0, 0, bm.width, bm.height).data, W = bm.width, H = bm.height;

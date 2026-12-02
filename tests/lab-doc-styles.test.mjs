@@ -1,4 +1,4 @@
-// Styles and copy/paste/sync (frontend/lab/editor/app/doc/styles.js, clipboard.js, xmp-map.js; docs/design/
+// Styles and copy/paste/sync (frontend/photos/app/doc/styles.js, clipboard.js, xmp-map.js; docs/design/
 // EDITOR-ARCHITECTURE.md §2.7): a style laid by its groups, all or some, leaf by leaf, at an amount, with its name kept as
 // provenance, one Undo; a "Mine" look of today as a style; copy by groups and paste whole, labelled with the photo and
 // the groups; sync's step on a document that is never opened; XMP out and back exactly (th:Doc) and by Lightroom's

@@ -29,7 +29,7 @@ export const FONTS = [
     css: 'https://api.fontshare.com/v2/css?f[]=satoshi@1&display=swap',
     // Satoshi-Variable.woff2 (weights 300–900), 42,588 bytes.
     sha256: 'e739aff9b4d02c264341d6d4872edcda28e79373aeda936f659566a1cd3eb47f',
-    usedBy: 'frontend/lab/editor/ui/shell/shell.css',
+    usedBy: 'frontend/photos/ui/shell/shell.css',
   },
 ];
 

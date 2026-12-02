@@ -268,7 +268,7 @@ export async function updateMany(patches) {
 /** An object URL for the photo's camera JPEG (kept for the session). @param {string} id */
 export async function jpegUrl(id) {
   if (!urls.has(id)) {
-    try { urls.set(id, URL.createObjectURL(await (await (await dir('jpg')).getFileHandle(`${id}.jpg`)).getFile())); } catch { urls.set(id, '/lab/editor/assets/sample.jpg'); }
+    try { urls.set(id, URL.createObjectURL(await (await (await dir('jpg')).getFileHandle(`${id}.jpg`)).getFile())); } catch { urls.set(id, '/photos/assets/sample.jpg'); }
   }
   return urls.get(id);
 }
@@ -312,7 +312,7 @@ export async function jpegHead(id) {
   try { return new Uint8Array(await (await (await (await dir(own ? 'raw' : 'jpg')).getFileHandle(`${id}.jpg`)).getFile()).slice(0, 1 << 17).arrayBuffer()); } catch { return new Uint8Array(0); }
 }
 /** The photo's Library tile: its edit where one was kept, else its own small tile, else the camera's JPEG. @param {string} id */
-export const urlNow = (id) => tiles.get(id) || grid.get(id) || urls.get(id) || '/lab/editor/assets/sample.jpg';
+export const urlNow = (id) => tiles.get(id) || grid.get(id) || urls.get(id) || '/photos/assets/sample.jpg';
 /** The photo big (the cull view): the camera's JPEG once read (`jpegUrl`), else its tile. @param {string} id */
 export const bigNow = (id) => (tiles.has(id) ? '' : urls.get(id)) || urlNow(id);
 /** Keeps a small picture of the photo as edited, for its tile; null when it is back as imported. @param {string} id @param {Blob | null} blob */

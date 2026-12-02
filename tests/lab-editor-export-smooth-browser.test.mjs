@@ -1,4 +1,4 @@
-// An export in the new editor at /lab/editor/ keeps the page free (frontend/lab/engine/export.js, export-thread.js,
+// An export in the new editor at /photos/ keeps the page free (frontend/lab/engine/export.js, export-thread.js,
 // export-worker.js): the page does the GPU's part and reads each band back; reducing, sharpening and writing the
 // files happen on the export's own thread. The files are the same to the byte as when all of it is done on the
 // page (the way kept for a phone where the thread cannot start). (Cancel on the Export screen:
@@ -32,7 +32,7 @@ async function opened(W, H) {
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('download', (d) => saved.push(d));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   await page.evaluate(async ([W, H]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, W, H);
@@ -41,7 +41,7 @@ async function opened(W, H) {
     g.strokeStyle = '#fff'; g.lineWidth = 1.5;
     for (let i = 0; i < 200; i++) { g.beginPath(); g.moveTo(i * W / 200, H / 2); g.lineTo(i * W / 200 + W / 10, H); g.stroke(); }
     const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     await store.add([new File([blob], 'IMG_0007.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
     for (let i = 0; i < 2400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));
@@ -53,7 +53,7 @@ async function opened(W, H) {
 test('the same export made on its own thread and on the page is the same to the byte', opts, async () => {
   const { context, page, errors } = await opened(1500, 1000);
   const r = await page.evaluate(async () => {
-    const save = await import('/lab/editor/app/save.js');
+    const save = await import('/photos/app/save.js');
     const base = { q: 90, meta: 'All', gps: false };
     const presets = [
       { ...base, fmt: 'JPEG', long: 1500, q: 95, file: 'a.jpg' }, { ...base, fmt: 'JPEG', long: 700, q: 85, sharpen: 'Screen', amt: 'Standard', file: 'a_small.jpg' },
@@ -81,7 +81,7 @@ test('the same export made on its own thread and on the page is the same to the 
 test('an export at quality 100 is the encoder\'s 100: every table all ones; at 95 it is smaller', opts, async () => {
   const { context, page, errors } = await opened(1500, 1000);
   const r = await page.evaluate(async () => {
-    const save = await import('/lab/editor/app/save.js'), photo = await import('/lab/editor/app/session.js'), { develop } = await import('/lab/engine/export.js');
+    const save = await import('/photos/app/save.js'), photo = await import('/photos/app/session.js'), { develop } = await import('/lab/engine/export.js');
     // every quantisation table's values in a JPEG (its DQT segments), 8-bit or 16-bit
     const tables = (b) => {
       const out = [];
@@ -119,7 +119,7 @@ const LONGEST = 250;
 test('while a large photo exports, the page keeps drawing', opts, async () => {
   const { context, page, errors } = await opened(7728, 1100);
   const r = await page.evaluate(async (onPage) => {
-    const save = await import('/lab/editor/app/save.js');
+    const save = await import('/photos/app/save.js');
     const presets = [{ fmt: 'JPEG', long: 7728, q: 95, meta: 'All', gps: false, sharpen: 'Print', amt: 'High', file: 'big.jpg' }, { fmt: 'JPEG', long: 2048, q: 85, meta: 'All', gps: false, sharpen: 'Screen', amt: 'Standard', file: 'big_small.jpg' }];
     // every frame the page draws while the export runs, and the gaps between them; and the browser's own long tasks
     const gaps = [], long = [], began = performance.now();
@@ -153,11 +153,11 @@ test('a cancelled export by the network leaves the network on', { ...opts, skip:
   const page = await context.newPage(), errors = [], saved = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('download', (d) => saved.push(d));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   const r = await page.evaluate(async (b64) => {
     const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js'), save = await import('/lab/editor/app/save.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), save = await import('/photos/app/save.js');
     await store.add([new File([a], 'DSCF8509.RAF')], () => {});
     await photo.open(store.photos()[0].id);
     for (let i = 0; i < 3000 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 100));

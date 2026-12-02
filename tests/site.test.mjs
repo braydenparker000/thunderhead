@@ -69,7 +69,7 @@ test('/photos/ only forwards to the editor: its CSP first, no script, no outside
   assert.equal(head[0], '<meta charset="utf-8">');
   assert.match(head[1], /^<meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*">$/);
   assert.doesNotMatch(head[1], /https?:|script-src|connect-src/);
-  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/lab\/editor\/">/);
+  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/photos\/">/);
   assert.doesNotMatch(html, /<script/);
 });
 

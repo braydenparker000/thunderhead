@@ -1,4 +1,4 @@
-// The open photo's document (frontend/lab/editor/app/doc/open.js, layers.js; docs/design/EDITOR-ARCHITECTURE.md
+// The open photo's document (frontend/photos/app/doc/open.js, layers.js; docs/design/EDITOR-ARCHITECTURE.md
 // §2.4, §2.8): what every tool calls. A control set is held to its range and is one op with a 'change' event; a drag
 // is one Undo; history, goto, snapshots, variants (each with its own history), reset to the photo's start, a process
 // update; layers with their items and limits, and the reference maths of how items make one mask; changes written

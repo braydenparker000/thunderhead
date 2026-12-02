@@ -1,7 +1,7 @@
 # Photos: the editor's architecture (rebuild, 2026-11-30)
 
 The design that about ten engineers build in parallel, in one working tree, to turn the phone editor
-(`frontend/lab/editor/`, engine `frontend/lab/engine/`) into a full professional RAW editor: one render graph
+(`frontend/photos/`, engine `frontend/lab/engine/`) into a full professional RAW editor: one render graph
 for every picture, a versioned edit document, one in-app router, a traditional one-handed layout, a settings
 panel, and a work plan with disjoint file ownership. It replaces nothing in [EDITOR.md](EDITOR.md) about the
 look (the plate, the glass, Fuji red, Switzer); it replaces EDITOR.md's layout sections ("Sections and tools",
@@ -58,7 +58,7 @@ Every decision below is made; where one was close, the reason is one sentence. "
    33/65-point table.
 6. **Presentation is whole-stage**: a viewport is swapped only when every tile of it is complete at one stage;
    it upgrades preview → full → Starfish with a stage badge. No mixed-stage mosaics, no half-drawn views.
-7. **The edit is a versioned document** (`frontend/lab/editor/app/doc/`): `process`, grouped adjustments,
+7. **The edit is a versioned document** (`frontend/photos/app/doc/`): `process`, grouped adjustments,
    Capture-One-style **layers**, retouch, geometry, looks, styles; **history is an operation log** with
    snapshots; **variants** replace "versions". Migration from today's records is renaming, never rescaling.
 8. **Process versions are kernel variants chosen by a manifest**; a variant file is frozen once shipped; a
@@ -712,7 +712,7 @@ are styles from their importers (`xmp.js`, `recipe-map.js`, unchanged maths).
 Export writes the same names (sidecar `.xmp` beside an exported file, recipe option), with `crs:ProcessVersion`
 "11.0" and our own `th:Process` and `th:Doc` (the Edit JSON, base64) so a round-trip into this editor is exact.
 
-### 2.8 The module API (`frontend/lab/editor/app/doc/`)
+### 2.8 The module API (`frontend/photos/app/doc/`)
 
 ```js
 // doc/types.js — JSDoc typedefs above, no code (wave 0 stub; WP5 owns)
@@ -1050,7 +1050,7 @@ attributes move to classes using editor tokens.
 
 A layout change, not a restyle: the plate (`assets/plate.webp`), keys, engraved markings, glass over the photo,
 Fuji red `#e8202a` / red text `#ff5a5f`, ink `#f2efe8` / `#9a9ea4`, motion tokens from `ui/tokens.css`. Wave 0
-writes EDITOR.md's `--ed-*` tokens into `frontend/lab/editor/ui/tokens.css` (editor-local, so they move with it)
+writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
 and switches the type to **Switzer** from the shell's fonts (`frontend/ui/fonts.css`), as DESIGN-SYSTEM rule 1
 and EDITOR.md's type proposal say; Inter's four files (`assets/inter-*.woff2`) are dropped from the budget.
 At most two live backdrop blurs on screen (DESIGN-SYSTEM rule 9): the sheet uses flat glass; menus over the

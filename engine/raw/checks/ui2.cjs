@@ -9,15 +9,15 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p), logs = []; p.on('console', (m) => { if (/error/i.test(m.type())) logs.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => logs.push('ERR ' + e.message));
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/'); await p.waitForTimeout(3000);
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/engine/'); await p.waitForTimeout(3000); await p.setInputFiles('#profiles', S + '/xe5-profiles.zip'); await p.waitForTimeout(2500);
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
   await p.waitForFunction(() => /Done/.test(document.body.textContent), null, { timeout: 90000 });
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click();
-  const calm = async () => { for (let c = 0, i = 0; c < 3 && i < 300; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
-  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/lab/editor/app/session.js'); return s[f](...a); }, [f, a]);
+  const calm = async () => { for (let c = 0, i = 0; c < 3 && i < 300; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
+  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/photos/app/session.js'); return s[f](...a); }, [f, a]);
   const drum = p.locator('[role=listbox][aria-label^="Sections"]'), face = async () => (await drum.getAttribute('aria-label')).replace('Sections: ', '');
   const chips = () => p.evaluate(() => [...document.querySelectorAll('[role=toolbar] button')].map((x) => x.getAttribute('aria-label')));
   const step = async (down = true) => { const r = await drum.boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + (down ? r.height - 6 : 6)); await p.waitForTimeout(500); };

@@ -74,7 +74,7 @@ test("The editor (Photos) and the LightCraft and engine test pages are cross-ori
   server.release(1);
   const { context, page, errors } = await controlled();
   const seen = {};
-  for (const path of ['/', '/signin/', '/lab/engine/', '/lab/editor/', '/lab/lightcraft/', '/lab/island/']) {
+  for (const path of ['/', '/signin/', '/lab/engine/', '/photos/', '/lab/lightcraft/', '/lab/island/']) {
     const res = await page.goto(`${base}${path}`, { waitUntil: 'load' });
     seen[path] = [await page.evaluate(() => crossOriginIsolated), res?.headers()['cross-origin-embedder-policy'] ?? null];
   }
@@ -83,7 +83,7 @@ test("The editor (Photos) and the LightCraft and engine test pages are cross-ori
     '/signin/': [false, null],
     '/lab/lightcraft/': [true, 'require-corp'],
     '/lab/engine/': [true, 'require-corp'],
-    '/lab/editor/': [true, 'require-corp'],
+    '/photos/': [true, 'require-corp'],
     '/lab/island/': [false, null],
   });
   // the editor's engine worker gets COEP too, so it loads under the isolated page and can share memory

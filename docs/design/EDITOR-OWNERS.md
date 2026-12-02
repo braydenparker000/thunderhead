@@ -1,7 +1,7 @@
 # Photos: who owns which file (the reviewer's checklist)
 
 The ownership table of [EDITOR-ARCHITECTURE.md](EDITOR-ARCHITECTURE.md) §7.1, one row per file or folder, for every
-file under `frontend/lab/editor/` and `frontend/lab/engine/` as of wave 0 (2026-11-30), generated from the tree so
+file under `frontend/photos/` and `frontend/lab/engine/` as of wave 0 (2026-11-30), generated from the tree so
 nothing is unowned. **A pull request changes only files its package owns**; a change another package needs is asked
 of the owner in the PR thread, never made by the asker (§7.1 shared-file rules). Keep this file current: a package
 that adds a file adds its row in the same PR; WP0 (then WP6) keeps the table.
@@ -21,7 +21,7 @@ the ordered `@import` list (each package edits only its own CSS file under `ui/`
 WP6's, only ever shrinking); no package imports anything new from `session.js` until it is WP5's; `wgsl.js` (WP3)
 and `neural.js` (WP2) are split by nobody else; `shared/contract/*` changes run `node scripts/contract.mjs` (WP6).
 
-## frontend/lab/editor and frontend/lab/engine
+## frontend/photos and frontend/lab/engine
 
 Paths are under `frontend/lab/`.
 

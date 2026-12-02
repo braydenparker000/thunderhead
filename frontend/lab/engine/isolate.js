@@ -1,6 +1,6 @@
 // @ts-check
 // Decoding a RAF on every core needs the page cross-origin isolated, which our service worker does for the
-// engine pages (sw.js: COOP and COEP on /lab/engine/ and /lab/editor/). A newer worker waits for the shell's
+// engine pages (sw.js: COOP and COEP on /lab/engine/ and /photos/). A newer worker waits for the shell's
 // safe moment, which these pages never give, and a phone that only ever opened them has none: at load
 // nothing is open yet, so register or apply it and reload once. The site also serves a page as /x and
 // /x/index.html, which the worker doesn't isolate, so go to the one address first.

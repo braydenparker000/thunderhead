@@ -6,24 +6,24 @@ import { ALWAYS, astraChange, astraTests, labPages, labTests, labVerdict } from 
 
 test('only lab pages and their engine builds count as a lab change', () => {
   assert.deepEqual([...(labPages(['frontend/lab/engine/engine.js', 'engine/raw/src/lib.rs']) ?? [])], ['engine', 'editor'], 'the editor is made of the engine, so its tests run too');
-  assert.deepEqual([...(labPages(['frontend/lab/editor/boot.js']) ?? [])], ['editor']);
-  assert.deepEqual([...(labPages(['engine/lightcraft-web/README.md', 'frontend/lab/editor/index.html']) ?? [])].sort(), ['editor', 'lightcraft']);
+  assert.deepEqual([...(labPages(['frontend/photos/boot.js']) ?? [])], ['editor']);
+  assert.deepEqual([...(labPages(['engine/lightcraft-web/README.md', 'frontend/photos/index.html']) ?? [])].sort(), ['editor', 'lightcraft']);
   assert.equal(labPages(['frontend/lab/engine/engine.js', 'frontend/sw.js']), null, 'the service worker serves every page');
   assert.equal(labPages(['frontend/lab/index.html']), null, 'the labs index is not one page');
   assert.equal(labPages(['engine/other/x.rs']), null, 'an engine folder no lab page loads');
   assert.equal(labPages(['scripts/stage.mjs']), null, 'the budgets alone are no lab change');
   // a page's own tests, the table CI deals by and the page budgets go with a lab change (owner, 2026-11-14)
   const sources = { 'tests/lab-engine-x.test.mjs': "goto(`${base}/lab/engine/?readback`)", 'tests/photos-browser.test.mjs': "open('/settings/photos/')" };
-  assert.deepEqual([...(labPages(['frontend/lab/editor/app/save.js', 'tests/lab-engine-x.test.mjs', 'scripts/test-durations.json'], sources) ?? [])].sort(), ['editor', 'engine']);
+  assert.deepEqual([...(labPages(['frontend/photos/app/save.js', 'tests/lab-engine-x.test.mjs', 'scripts/test-durations.json'], sources) ?? [])].sort(), ['editor', 'engine']);
   // the staging builds every page and the service worker's list: with it, every suite runs (audit 2026-11-20)
   for (const staging of ['scripts/stage.mjs', 'scripts/site-config.mjs']) {
-    assert.equal(labPages(['frontend/lab/editor/app/save.js', staging], sources), null, `${staging} is no lab change`);
+    assert.equal(labPages(['frontend/photos/app/save.js', staging], sources), null, `${staging} is no lab change`);
     assert.equal(astraChange(['frontend/astra/app.js', staging]), false, `${staging} is no Astra change`);
   }
   assert.deepEqual([...(labPages(['tests/lab-engine-x.test.mjs'], sources) ?? [])], ['engine', 'editor'], 'a lab test changed alone is still a lab change');
-  assert.equal(labPages(['frontend/lab/editor/app/save.js', 'tests/photos-browser.test.mjs'], sources), null, 'a test of another page is not');
-  assert.equal(labPages(['frontend/lab/editor/app/save.js', 'tests/fixtures/waits.mjs'], sources), null, 'what every test shares is not');
-  assert.equal(labPages(['frontend/lab/editor/app/save.js', 'frontend/th/report/send.js'], sources), null, "the shell's code is not");
+  assert.equal(labPages(['frontend/photos/app/save.js', 'tests/photos-browser.test.mjs'], sources), null, 'a test of another page is not');
+  assert.equal(labPages(['frontend/photos/app/save.js', 'tests/fixtures/waits.mjs'], sources), null, 'what every test shares is not');
+  assert.equal(labPages(['frontend/photos/app/save.js', 'frontend/th/report/send.js'], sources), null, "the shell's code is not");
   assert.equal(labPages([]), null, 'no change at all runs everything');
 });
 
@@ -41,10 +41,10 @@ test("an Astra change is the film app's own files, tests and tools; it runs Astr
   assert.equal(astraChange(['frontend/astra/src/engine/probe.js', 'shared/contract/astra.ts']), false, 'the contract too');
   assert.equal(astraChange(['frontend/astra/src/engine/software.js', 'frontend/assets/libmedia/97.avplayer.js']), false, 'and the vendored decoders');
   assert.equal(astraChange(['frontend/astra/src/main.js', 'frontend/th/ported/session.js']), false, "the shell's code is not Astra's");
-  assert.equal(astraChange(['frontend/astra/src/main.js', 'frontend/lab/editor/boot.js']), false, 'nor a lab page');
+  assert.equal(astraChange(['frontend/astra/src/main.js', 'frontend/photos/boot.js']), false, 'nor a lab page');
   assert.equal(astraChange(['tests/fixtures/waits.mjs']), false, 'what every test shares is not');
   assert.equal(astraChange([]), false, 'no change at all runs everything');
-  const sources = { 'tests/astra-plan.test.mjs': 'plan', 'tests/ported.test.mjs': "'/astra/index.html'", 'tests/sw.test.mjs': 'precache of /astra/', 'tests/photos-browser.test.mjs': "open('/settings/photos/')", 'tests/lab-editor-menu-browser.test.mjs': '/lab/editor/' };
+  const sources = { 'tests/astra-plan.test.mjs': 'plan', 'tests/ported.test.mjs': "'/astra/index.html'", 'tests/sw.test.mjs': 'precache of /astra/', 'tests/photos-browser.test.mjs': "open('/settings/photos/')", 'tests/lab-editor-menu-browser.test.mjs': '/photos/' };
   assert.deepEqual(astraTests(sources), [...ALWAYS, 'tests/astra-plan.test.mjs', 'tests/ported.test.mjs', 'tests/sw.test.mjs'].sort(), "the labs' and Photos' own tests are not run");
   assert.deepEqual(astraTests(sources, ['frontend/whats-new.json', 'scripts/test-durations.json']), [...ALWAYS, 'tests/astra-plan.test.mjs', 'tests/news-browser.test.mjs', 'tests/ported.test.mjs', 'tests/sw.test.mjs', 'tests/test-part.test.mjs'].sort(), 'a changed note or table runs the test that reads it');
 });

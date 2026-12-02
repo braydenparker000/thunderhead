@@ -1,4 +1,4 @@
-// The Retouch tab on the real engine (frontend/lab/editor/ui/tools/retouch.js, ui/layers/spots.js): a tap
+// The Retouch tab on the real engine (frontend/photos/ui/tools/retouch.js, ui/layers/spots.js): a tap
 // makes a clone spot whose pixels become its source's when the source is dragged onto another colour; the spot list
 // deletes one, Undo brings it back as one step; two fingers zoom and never place a spot; the spots saved are the ones
 // shown; and at 390 × 844 the tab fits.

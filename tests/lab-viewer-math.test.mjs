@@ -1,10 +1,10 @@
-// The viewer's geometry (frontend/lab/editor/ui/viewer/view-math.js; EDITOR-ARCHITECTURE.md §7.2): the transform other
+// The viewer's geometry (frontend/photos/ui/viewer/view-math.js; EDITOR-ARCHITECTURE.md §7.2): the transform other
 // packages lay their overlays by, and `toPicture`, both ways exact at any zoom and shift; the zoom stops; a zoom about a
 // point keeps that point still (anchor stability); synced panes (compare, survey) share centre and per cent; the
 // minimap's box; the sensor rectangle the window shows; the double-tap rule; the wheel.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as M from '../frontend/lab/editor/ui/viewer/view-math.js';
+import * as M from '../frontend/photos/ui/viewer/view-math.js';
 
 const near = (a, b, e = 1e-9, what = '') => assert.ok(Math.abs(a - b) <= e, `${what} ${a} ≈ ${b}`);
 /** A 40 MP picture fitted in a 412 × 600 window at dpr 2.625 (100 % = one sensor pixel a device pixel). */

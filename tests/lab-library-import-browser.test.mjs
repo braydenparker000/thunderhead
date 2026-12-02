@@ -1,4 +1,4 @@
-// The new Library's import, records and storage (frontend/lab/editor/ui/library/, app/store.js, EDITOR-ARCHITECTURE.md
+// The new Library's import, records and storage (frontend/photos/ui/library/, app/store.js, EDITOR-ARCHITECTURE.md
 // §2.5, §4.6, §9, WP9), with JPEGs drawn by the test: the screen before the copy marks the photos
 // already here and leaves them out, puts the new ones in an album; an import with no room says so and leaves nothing
 // behind; a record from before the Library's fields keeps every field it had and still shows after a reload; the
@@ -55,7 +55,7 @@ test('import: the ones already here marked and left out, the rest copied into a 
   assert.equal(await done(page), '2 photos copied · 2 already here');
   await page.getByRole('button', { name: 'Done' }).click();
   const got = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), cols = await import('/lab/editor/ui/library/collections.js');
+    const store = await import('/photos/app/store.js'), cols = await import('/photos/ui/library/collections.js');
     const c = cols.list().find((x) => x.name === 'Studio test'), by = (/** @type {string} */ n) => store.photos().find((p) => p.name === n);
     return { n: store.photos().length, album: c.ids.map((id) => store.photos().find((p) => p.id === id).name).sort(), batch: [by('C.jpg').batch, by('D.jpg').batch, by('A.jpg').batch] };
   });
@@ -90,7 +90,7 @@ test('import with no room: said plainly, and nothing of it left on the phone', o
   await page.getByRole('button', { name: 'Import 1 photo' }).click();
   assert.equal(await done(page), '0 photos copied · 1 not copied: this phone is out of space');
   for (const folder of ['raw', 'jpg', 'grid']) assert.deepEqual((await files(page, folder)).filter((n) => !n.endsWith('.crswap')), [], `nothing left in ${folder}`);
-  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).photos().length), 0);
+  assert.equal(await page.evaluate(async () => (await import('/photos/app/store.js')).photos().length), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -112,19 +112,19 @@ test('records: a legacy record keeps every field and shows on the old Library; E
     return [...new Uint8Array([0xff, 0xd8]), ...app1, ...body];
   });
   const bytes = await exifJpeg();
-  assert.deepEqual(await page.evaluate(async (b) => (await import('/lab/editor/ui/library/meta.js')).extras(new Uint8Array(b)), bytes), { v: 1, w: 480, h: 320, film: 'Classic Chrome', seq: 77 });
+  assert.deepEqual(await page.evaluate(async (b) => (await import('/photos/ui/library/meta.js')).extras(new Uint8Array(b)), bytes), { v: 1, w: 480, h: 320, film: 'Classic Chrome', seq: 77 });
   // a record as the editor wrote them before (no Library fields), its JPEG on the phone: the Library fills in `meta` lazily
   const legacy = { id: 'legacy-1', name: 'DSCF0042.JPG', size: bytes.length, taken: Date.UTC(2026, 2, 14, 10), stamp: Date.UTC(2026, 2, 14, 10), added: Date.UTC(2026, 2, 15), film: '', rating: 3, flag: 'pick', kind: 'jpeg', edited: false, shot: { camera: 'FUJIFILM X-E5', lens: '', iso: 400, time: 0.004, f: 5.6, mm: 23 } };
   await page.evaluate(async ([rec, b]) => {
-    const db = await (await import('/lab/editor/app/db.js')).open();
+    const db = await (await import('/photos/app/db.js')).open();
     await new Promise((res) => { const t = db.transaction('photos', 'readwrite'); t.objectStore('photos').put(rec); t.oncomplete = res; });
     const root = await navigator.storage.getDirectory();
     for (const f of ['raw', 'jpg']) { const w = await (await (await root.getDirectoryHandle(f, { create: true })).getFileHandle('legacy-1.jpg', { create: true })).createWritable(); await w.write(new Uint8Array(b)); await w.close(); }
   }, [legacy, bytes]);
   await reload(page);
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'legacy-1')?.meta?.film === 'Classic Chrome');
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'legacy-1')?.meta?.film === 'Classic Chrome');
   // keywords and a caption from the info sheet, a colour label from the batch keys
-  await page.evaluate(() => import('/lab/editor/ui/library/info.js').then((m) => m.infoSheet('legacy-1')));
+  await page.evaluate(() => import('/photos/ui/library/info.js').then((m) => m.infoSheet('legacy-1')));
   assert.match(await page.textContent('.lib-info'), /Classic Chrome[^]*480 × 320/);
   await page.getByRole('textbox', { name: 'Add a keyword' }).fill('Harbour');
   await page.keyboard.press('Enter');
@@ -133,8 +133,8 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   await page.getByRole('button', { name: 'Select', exact: true }).click();
   await page.click('.lib-tile[data-id="legacy-1"]');
   await page.getByRole('button', { name: 'Label', exact: true }).click(); await page.getByRole('button', { name: 'purple' }).click();
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'legacy-1')?.label === 'purple');
-  const stored = await page.evaluate(async () => { const db = await (await import('/lab/editor/app/db.js')).open(); return new Promise((res) => { const r = db.transaction('photos').objectStore('photos').get('legacy-1'); r.onsuccess = () => res(r.result); }); });
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'legacy-1')?.label === 'purple');
+  const stored = await page.evaluate(async () => { const db = await (await import('/photos/app/db.js')).open(); return new Promise((res) => { const r = db.transaction('photos').objectStore('photos').get('legacy-1'); r.onsuccess = () => res(r.result); }); });
   for (const [k, v] of Object.entries(legacy)) assert.deepEqual(stored[k], v, `legacy field ${k} as it was`);
   assert.deepEqual([stored.keywords, stored.caption, stored.label, stored.meta.seq], [['Harbour'], 'Fog lifting at nine', 'purple', 77]);
   // Find reads the keyword; storage frees a kept view
@@ -142,11 +142,11 @@ test('records: a legacy record keeps every field and shows on the old Library; E
   await page.getByRole('button', { name: 'Find', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Find photos' }).fill('harbour fog');
   assert.match(await page.textContent('.lib-sub'), /^1 of 1 photo$/);
-  await page.evaluate(async () => { const s = await import('/lab/editor/app/store.js'); await s.saveView('legacy-1', new Blob([new Uint8Array(40_000)]), 'm1'); });
-  await page.evaluate(() => import('/lab/editor/ui/library/storage.js').then((m) => m.storageSheet()));
+  await page.evaluate(async () => { const s = await import('/photos/app/store.js'); await s.saveView('legacy-1', new Blob([new Uint8Array(40_000)]), 'm1'); });
+  await page.evaluate(() => import('/photos/ui/library/storage.js').then((m) => m.storageSheet()));
   await page.getByRole('button', { name: /^Free up 40 KB/ }).click();
   await page.getByRole('button', { name: 'Free up space' }).click();
-  await until(page, async () => !(await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'legacy-1').view);
+  await until(page, async () => !(await import('/photos/app/store.js')).photos().find((p) => p.id === 'legacy-1').view);
   assert.deepEqual(await files(page, 'view'), []);
   assert.equal((await files(page, 'raw')).length, 1, 'the original stays');
   // the Library reads the record again after a reload
@@ -177,7 +177,7 @@ test('importOriginal (the backup’s restore): copied under its id and name, its
   const { context, page, errors } = await openLibrary(browser, base);
   const [id] = await addDrawn(page, [{ name: 'IMG_0007.jpg' }]);
   const got = await page.evaluate(async (id) => {
-    const s = await import('/lab/editor/app/store.js');
+    const s = await import('/photos/app/store.js');
     await s.update(id, { rating: 4, keywords: ['Kept'] });
     const file = new File([await (await s.rawFile(id)).arrayBuffer()], 'x.jpg', { type: 'image/jpeg', lastModified: 1 });
     const p = await s.importOriginal(file, { id, name: 'IMG_0007.jpg' }), q = await s.importOriginal(file, { name: 'IMG_0008.jpg' });

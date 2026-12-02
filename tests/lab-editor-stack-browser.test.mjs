@@ -1,4 +1,4 @@
-// Stacking for noise in the new editor at /lab/editor/ (frontend/lab/editor/app/stack.js, engine/stack.js;
+// Stacking for noise in the new editor at /photos/ (frontend/photos/app/stack.js, engine/stack.js;
 // engine/raw/ROADMAP.md stage 8), end to end on a real RAF: the Library's Merge frames stacks the frames picked
 // into a new photo, kept as sensor data, which opens like any RAF. The frames here are the public X-E5 sample
 // three times over (tests/fixtures/sample-raf.mjs fetches it; never committed), so the stack must come out as the
@@ -30,19 +30,19 @@ test('three frames are stacked into one photo that opens, and looks, like a RAF'
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   // the files as the Library's Import picks them (app/store.js `add`), then its More > Merge frames (ui/library/deps.js `mergeFrames`)
   await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pick'; document.body.append(i); });
   await page.setInputFiles('#pick', ['DSCF0001.RAF', 'DSCF0002.RAF', 'DSCF0003.RAF'].map((name) => join(dir, name)));
   const made = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), deps = await import('/lab/editor/ui/library/deps.js');
+    const store = await import('/photos/app/store.js'), deps = await import('/photos/ui/library/deps.js');
     await store.add([.../** @type {HTMLInputElement} */ (document.getElementById('pick')).files], () => {});
     return deps.mergeFrames(store.photos().map((p) => p.id), () => {});
   });
   assert.ok(made.id, 'a stack was made');
   const r = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     const stack = store.photos().find((p) => p.kind === 'stack'), frame = store.photos().find((p) => !p.kind), out = { count: store.photos().length, name: stack.name, mb: Math.round(stack.size / 1e6), tile: store.urlNow(stack.id).startsWith('blob:'), shot: stack.shot?.iso };
     const look = async (id) => { await photo.open(id, true); return { px: (await photo.pixels()).data, status: photo.current().status, noise: photo.value('Noise'), line: photo.kindLine(), size: photo.shape() }; };
     const a = await look(stack.id), b = await look(frame.id);

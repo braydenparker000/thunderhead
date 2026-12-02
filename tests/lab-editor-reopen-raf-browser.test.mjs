@@ -1,4 +1,4 @@
-// A RAF opened again in the editor at /lab/editor/ is developed at once from the copy kept on the phone (frontend/lab/
+// A RAF opened again in the editor at /photos/ is developed at once from the copy kept on the phone (frontend/lab/
 // editor/app/copy-kept.js `loadKept`, session.js `open`), on the real CC0 X-E5 sample (tests/fixtures/sample-raf.mjs
 // fetches it; skipped without it): imported, edited, left (the page reloaded), opened again. The first picture is
 // made from the kept copy before the decoder has answered (the open's timing says `fromCopy: 1`), it is the picture
@@ -18,7 +18,7 @@ import { until } from './fixtures/waits.mjs';
 import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 1_200_000 };
-const S = '/lab/editor/app/session.js', ST = '/lab/editor/app/store.js';
+const S = '/photos/app/session.js', ST = '/photos/app/store.js';
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;
@@ -31,7 +31,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** The editor at its Library (the network off: it is not what is tried here, and on a software GPU it takes minutes). */
 async function load(page) {
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
 }
 /** Opens the photo as the Library does, and says what showed the moment it was open: the photo on screen as a 32 × 21
@@ -64,7 +64,7 @@ function apart(a, b) {
  * the photo as session.js `open` writes it (its metadata, the copy's size, the camera's push and film from its JPEG).
  * Gives whether that could be written as JSON (the session keeps no metadata where it cannot). */
 const keep = (page, id) => page.evaluate(async ([ST, id]) => {
-  const store = await import(ST), { ask } = await import('/lab/editor/app/decoder.js'), { saveCopy } = await import('/lab/editor/app/copy-kept.js');
+  const store = await import(ST), { ask } = await import('/photos/app/decoder.js'), { saveCopy } = await import('/photos/app/copy-kept.js');
   const buf = await store.raw(id), preview = {};
   const d = await new Promise((res) => ask({ buf, full: false }, [buf], (a) => { if (a.preview) { Object.assign(preview, { dr: a.dr, dr0: a.dr0, settings: a.settings }); return false; } res(a); return true; }, 'open'));
   if (d.error) throw new Error(d.error);
@@ -119,7 +119,7 @@ test('a RAF opened again is drawn at once from its kept copy, as it was left, an
   // Export, after such an open: of a small crop (the whole 40 MP photo takes over half an hour on a software GPU; a
   // crop is developed from the same sensor pixels, the photo's full size in hand), then the crop let go again.
   const file = await page.evaluate(async (S) => {
-    const p = await import(S), save = await import('/lab/editor/app/save.js');
+    const p = await import(S), save = await import('/photos/app/save.js');
     p.setGeo({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: { x: 0.4, y: 0.4, w: 0.12, h: 0.12 }, aspect: 'Free', portrait: false }); await p.draw();
     const [f] = await save.save([{ fmt: 'JPEG', long: 600, q: 90, meta: 'None', gps: false, file: 'DSCF8509.jpg' }], () => {});
     const bm = await createImageBitmap(f.blob), head = [...new Uint8Array(await f.blob.slice(0, 2).arrayBuffer())];

@@ -21,7 +21,7 @@ after(async () => { await s?.browser.close(); s?.server.close(); });
 
 test('the add menu offers Subject and Sky; the networks download into their own cache, sized and removable', opts, async () => {
   const { page } = ed;
-  await until(() => page.evaluate(async () => (await import('/lab/editor/ui/layers/store.js')).segmentation()), { message: 'the package was found' });
+  await until(() => page.evaluate(async () => (await import('/photos/ui/layers/store.js')).segmentation()), { message: 'the package was found' });
   await page.click('.ly-add');
   const words = await page.locator('.ly-pop-item').allTextContents();
   assert.ok(words.some((w) => /Subject/.test(w)) && words.some((w) => /Sky/.test(w)), words.join(' | '));
@@ -65,7 +65,7 @@ test('a Sky layer added from the menu is a frozen raster item, kept beside the p
   const { page } = ed;
   await page.click('.ly-add'); await page.click('.ly-pop-item:has-text("Sky")');
   const item = await until(() => page.evaluate(async () => {
-    const it = (await import('/lab/editor/ui/layers/store.js')).layers().flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
+    const it = (await import('/photos/ui/layers/store.js')).layers().flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
     return it ? JSON.parse(JSON.stringify(it)) : null;
   }), { timeout: 300_000, message: 'the Sky layer was added' });
   assert.match(item.raster.blob, /^ai-[0-9a-f]{20}$/); assert.match(item.raster.model, /^deeplab-edgetpu-ade32@/);
@@ -73,7 +73,7 @@ test('a Sky layer added from the menu is a frozen raster item, kept beside the p
   assert.equal(item.raster.data, undefined, 'the document holds no pixels');
   // the engine draws a raster item: a known mask (left half on) on a layer with +1.5 EV, through `attach`
   const drawn = await page.evaluate(async ([SEG, S]) => {
-    const seg = await import(SEG), photo = await import(S), open = await import('/lab/editor/app/doc/open.js');
+    const seg = await import(SEG), photo = await import(S), open = await import('/photos/app/doc/open.js');
     const W = 64, H = 32, data = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W / 2; x++) data[y * W + x] = 255;
     const id = photo.current().id, blob = await seg.save(id, { width: W, height: H, data }), back = await seg.load(id, blob);
     const e = open.current().edit, layer = { id: 'LT', name: 'T', on: true, opacity: 100, mask: { items: [{ id: 'I1', kind: 'subject', op: 'add', invert: false, amount: 100, raster: { blob, model: 'test@1', w: W, h: H } }], invert: false, feather: 0, density: 100 }, adjust: { exposure: 1.5 } };
@@ -92,10 +92,10 @@ test('a Sky layer added from the menu is a frozen raster item, kept beside the p
   await page.reload({ waitUntil: 'load' });
   await shellReady(page);
   const again = await page.evaluate(async ([SEG, S, blob]) => {
-    const photo = await import(S), seg = await import(SEG), id = (await import('/lab/editor/app/store.js')).photos()[0]?.id || '';
+    const photo = await import(S), seg = await import(SEG), id = (await import('/photos/app/store.js')).photos()[0]?.id || '';
     await photo.open(id);
     for (let i = 0; i < 600 && !photo.ready; i++) await new Promise((r) => setTimeout(r, 50));
-    const e = (await import('/lab/editor/app/doc/open.js')).current()?.edit, it = e?.layers.flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
+    const e = (await import('/photos/app/doc/open.js')).current()?.edit, it = e?.layers.flatMap((l) => l.mask.items).find((m) => m.kind === 'sky');
     const r = await seg.load(id, blob);
     return { blob: it?.raster?.blob, model: it?.raster?.model, w: r?.width, h: r?.height };
   }, [SEG, SESSION, item.raster.blob]);

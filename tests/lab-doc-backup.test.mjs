@@ -1,4 +1,4 @@
-// The phone-only backup (frontend/lab/editor/app/doc/backup.js, zip.js; docs/design/EDITOR-ARCHITECTURE.md §5.3): every
+// The phone-only backup (frontend/photos/app/doc/backup.js, zip.js; docs/design/EDITOR-ARCHITECTURE.md §5.3): every
 // document, history, photo record, style, collection, setting, LUT, AI mask and (asked) original in one zip; read back
 // with every entry's CRC checked; restored onto a phone matching photos by hash, adding what it lacks, asking about a
 // document both have where the backup's is newer (keep the phone's, use the backup's, keep both as variants), never

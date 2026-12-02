@@ -1,4 +1,4 @@
-// Nothing lost in the editor at /lab/editor/ (engine/raw/ROADMAP.md stage 1; app/store.js, app/save.js): the browser is
+// Nothing lost in the editor at /photos/ (engine/raw/ROADMAP.md stage 1; app/store.js, app/save.js): the browser is
 // asked to keep the photos for good; a set picked again after an import was cut off copies only what is missing;
 // and a file a cut-off import left with no record is cleared. (An export that stopped is offered again on the Export
 // screen: tests/lab-export-screen-browser.test.mjs.) Synthetic RAFs (tests/fixtures/make-raf.mjs: an invented JPEG in a RAF
@@ -25,7 +25,7 @@ async function open() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   await context.route('**/*.wasm', (route) => route.abort());
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
   await shellReady(page);
   return { context, page };
 }
@@ -37,7 +37,7 @@ const drawJpeg = (page) => page.evaluate(async () => {
 });
 /** Adds RAFs by name through the editor's own store; returns what `add` said. */
 const add = (page, raf, names) => page.evaluate(async ({ raf, names }) => {
-  const store = await import('/lab/editor/app/store.js');
+  const store = await import('/photos/app/store.js');
   const files = names.map((n, i) => new File([new Uint8Array(raf)], n, { lastModified: 1_700_000_000_000 + i * 1000 }));
   return store.add(files, () => {});
 }, { raf, names });
@@ -52,7 +52,7 @@ test('a set picked again copies only what is missing, and leftovers of a cut-off
   assert.equal((await rawFiles(page)).length, 3);
   // A file with no record (the page closed between the copy and the record) goes; the photos stay.
   const state = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js');
+    const store = await import('/photos/app/store.js');
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('raw');
     const w = await (await d.getFileHandle('00000000-dead-4000-8000-000000000000.raf', { create: true })).createWritable();
     await w.write(new Uint8Array(64)); await w.close();

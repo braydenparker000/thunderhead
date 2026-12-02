@@ -24,7 +24,7 @@ after(async () => { await browser?.close(); server?.close(); });
 test('vignette shape, grain roughness and defringe hues move the picture; grain is anchored to the picture', opts, async () => {
   const r = await page.evaluate(async () => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { full } = await import('/lab/engine/full.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
-    const { emptyEdit } = await import('/lab/editor/app/doc/schema.js'), { setAt } = await import('/lab/editor/app/doc/paths.js');
+    const { emptyEdit } = await import('/photos/app/doc/schema.js'), { setAt } = await import('/photos/app/doc/paths.js');
     const k = known(480, 0, true), eng = await engine(document.createElement('canvas'), k, true);
     eng.setProfile(null);
     const { NONE } = await import('/lab/engine/crop.js');

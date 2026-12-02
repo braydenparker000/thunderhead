@@ -1,9 +1,9 @@
-// The Library's index (frontend/lab/editor/ui/library/model.js, EDITOR-ARCHITECTURE.md §4.6): every part of a filter,
+// The Library's index (frontend/photos/ui/library/model.js, EDITOR-ARCHITECTURE.md §4.6): every part of a filter,
 // alone and combined, each sort both ways, Find's words, the sections, bursts, closed stacks and the chips, on
 // invented records. Pure: no page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Index, chips, compile, comparer, derive, isEmpty, sectionsOf, bursts } from '../frontend/lab/editor/ui/library/model.js';
+import { Index, chips, compile, comparer, derive, isEmpty, sectionsOf, bursts } from '../frontend/photos/ui/library/model.js';
 
 const T0 = new Date(2026, 9, 20, 18, 0, 0).getTime(), DAY = 864e5;
 /** An invented photo record (store.js Photo), with the Library's fields where asked. @param {number} i @param {object} [more] */

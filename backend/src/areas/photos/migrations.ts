@@ -3,7 +3,7 @@
 // columns, step 42; its versions, step 43; stacks, the heart and the filters' indexes, step 44; the
 // looks, step 45; its info, step 46.
 //
-// RETIRED (owner, 2026-11-30): Photos is now the editor at /lab/editor/, whose Library lives on the
+// RETIRED (owner, 2026-11-30): Photos is now the editor at /photos/, whose Library lives on the
 // phone. Nothing reads or writes these tables any more and nothing prunes or purges them: the rows stay
 // exactly as they were, and so do the previews in the private bucket. The steps stay here, unchanged
 // and in number order, because schema steps only ever add (Core's runner applies 1…n); this file is all

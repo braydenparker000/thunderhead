@@ -1,11 +1,11 @@
-// The editor's XMP preset reader (frontend/lab/editor/app/xmp-read.js, moved from the old Photos app when it was
+// The editor's XMP preset reader (frontend/photos/app/xmp-read.js, moved from the old Photos app when it was
 // retired on 2026-11-30): only the values the recipe has, held in range, on small synthetic texts written here (never a
 // real preset), and its copies of the recipe's ranges and panels match shared/contract/photos-recipe.ts and photos-paste.ts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RECIPE_CURVES, RECIPE_NUMBERS, RECIPE_WB } from '../shared/contract/photos-recipe.ts';
 import { PANEL_KEYS as CONTRACT_PANELS, PASTE_PANELS } from '../shared/contract/photos-paste.ts';
-import { CURVES, NUMBERS, PANEL_KEYS, WB_REF, presetOfXmp } from '../frontend/lab/editor/app/xmp-read.js';
+import { CURVES, NUMBERS, PANEL_KEYS, WB_REF, presetOfXmp } from '../frontend/photos/app/xmp-read.js';
 
 const CRS = 'xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"';
 const packet = (attrs, inner = '') => `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">

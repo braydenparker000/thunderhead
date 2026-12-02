@@ -1,4 +1,4 @@
-// Every control of the new editor's tools drives the real engine (frontend/lab/editor/ui/tools; docs/design/
+// Every control of the new editor's tools drives the real engine (frontend/photos/ui/tools; docs/design/
 // EDITOR-ARCHITECTURE.md §6 "no dead controls"): on a JPEG drawn by the test, each slider the sheet shows in
 // each tab is moved through the editor's own path (the tools' document, ui/editor/deps.js) and the developed picture's
 // pixels change; reset, they are what they were. The curve editor's channels and points do too; the colour wheels;
@@ -43,7 +43,7 @@ const AT_FULL = ['detail.noise.luma', 'detail.noise.color', 'optics.defringe.amo
 test('every slider on every tab moves the picture, and its reset puts it back', opts, async () => {
   const { context, page, errors } = await tools();
   const result = await page.evaluate(async ([HASH, PRE, AT_FULL]) => {
-    const hash = (0, eval)(HASH), deps = await import('/lab/editor/ui/editor/deps.js'), screen = await import('/lab/editor/ui/editor/screen.js');
+    const hash = (0, eval)(HASH), deps = await import('/photos/ui/editor/deps.js'), screen = await import('/photos/ui/editor/screen.js');
     const ed = screen.editorNow(), out = { moved: [], still: [], back: [], notBack: [], tabs: {} };
     for (const tab of ['light', 'color', 'detail', 'effects', 'optics', 'looks']) {
       ed.route({ tool: tab }); ed.setHeight('full');
@@ -79,7 +79,7 @@ test('every slider on every tab moves the picture, and its reset puts it back', 
 test('curves: channels and points move the picture; the editor keeps its points; reset straightens', opts, async () => {
   const { context, page } = await tools();
   const hash = () => page.evaluate(`(${HASH})()`);
-  await page.evaluate(async () => { const s = (await import('/lab/editor/ui/editor/screen.js')).editorNow(); s.route({ tool: 'light' }); s.setHeight('full'); });
+  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'light' }); s.setHeight('full'); });
   const sec = page.locator('.t2-sec[data-section="curves"]');
   if (!(await sec.evaluate((e) => e.classList.contains('open')))) await sec.locator('.t2-sec-toggle').click();
   await sec.scrollIntoViewIfNeeded();
@@ -90,12 +90,12 @@ test('curves: channels and points move the picture; the editor keeps its points;
   await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px, py - 30, { steps: 6 }); await page.mouse.up();
   const after = await hash();
   assert.notEqual(after, base, 'the curve moved the picture');
-  const pts = await page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  const pts = await page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   assert.equal(pts.length, 3); assert.ok(pts[1][1] > 0.55, `the point went up (${pts[1][1]})`);
   // the selected point's output, typed
   const out = sec.locator('input[aria-label="Output"]');
   await out.fill('200'); await out.press('Enter');
-  const curveRgb = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/deps.js')).doc().get('curves.rgb'));
+  const curveRgb = () => page.evaluate(async () => (await import('/photos/ui/editor/deps.js')).doc().get('curves.rgb'));
   await waitUntil(async () => Math.abs((await curveRgb())[1][1] * 255 - 200) < 0.6, { message: 'the typed output reached the curve' });
   const typed = await curveRgb();
   assert.ok(Math.abs(typed[1][1] * 255 - 200) < 0.6);
@@ -111,8 +111,8 @@ test('curves: channels and points move the picture; the editor keeps its points;
 test('a grading wheel, copy with the group picker, paste, and the History list', opts, async () => {
   const { context, page } = await tools();
   const hash = () => page.evaluate(`(${HASH})()`);
-  const deps = (expr) => page.evaluate(`(async () => { const deps = await import('/lab/editor/ui/editor/deps.js'); return ${expr}; })()`);
-  await page.evaluate(async () => { const s = (await import('/lab/editor/ui/editor/screen.js')).editorNow(); s.route({ tool: 'color' }); s.setHeight('full'); });
+  const deps = (expr) => page.evaluate(`(async () => { const deps = await import('/photos/ui/editor/deps.js'); return ${expr}; })()`);
+  await page.evaluate(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); s.route({ tool: 'color' }); s.setHeight('full'); });
   const sec = page.locator('.t2-sec[data-section="grading"]');
   await sec.locator('.t2-sec-toggle').click(); await sec.scrollIntoViewIfNeeded();
   const base = await hash();

@@ -1,4 +1,4 @@
-// The Layers, Retouch and Crop tabs' browser tests share these (frontend/lab/editor/ui/layers/): the editor with a
+// The Layers, Retouch and Crop tabs' browser tests share these (frontend/photos/ui/layers/): the editor with a
 // drawn photo open on one of the tabs, the photo's pixels as developed, the photo's place on screen, a
 // value typed into a slider, real touches through CDP, and where a screenshot goes. Not a test itself.
 import { chromium } from 'playwright';
@@ -36,7 +36,7 @@ export async function sample(page, at) {
 /** Mean brightness of a sample. @param {number[]} c */
 export const lum = (c) => (c[0] + c[1] + c[2]) / 3;
 /** The photo's rectangle on screen (client pixels). @param {any} page */
-export const photoRect = (page) => page.evaluate(async () => (await import('/lab/editor/ui/layers/deps.js')).viewer.transform());
+export const photoRect = (page) => page.evaluate(async () => (await import('/photos/ui/layers/deps.js')).viewer.transform());
 /** Types a value into a slider by its control id (either package's slider: its value key opens a field). @param {any} page @param {string} id @param {number} v */
 export async function typeValue(page, id, v) {
   const row = page.locator(`[data-control="${id}"]`).first();
@@ -68,7 +68,7 @@ export const saved = (page) => page.evaluate(async (S) => { const p = await impo
 /** A screenshot under the scratch folder when WP8_SHOTS is set. @param {any} page @param {string} name */
 export async function shot(page, name) { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); }
 /** The layers as the tabs see them. @param {any} page */
-export const layersNow = (page) => page.evaluate(async () => JSON.parse(JSON.stringify((await import('/lab/editor/ui/layers/store.js')).layers())));
+export const layersNow = (page) => page.evaluate(async () => JSON.parse(JSON.stringify((await import('/photos/ui/layers/store.js')).layers())));
 /** Undo / redo as the editor's top bar does. @param {any} page */
 export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() => settled(page));
 export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));

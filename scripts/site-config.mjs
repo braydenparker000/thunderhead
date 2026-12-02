@@ -102,6 +102,7 @@ export function labBuildJs(source, build) {
  * vendor/ (its own cache), the route stubs (copies of index.html), the ported folders, the worker
  * scripts themselves, or text files no page loads. */
 export function precached(path) {
+  if (keptLab(path)) return false; // The editor (photos/) is kept after it has been opened, not precached.
   if (path.startsWith('lab/')) return false; // Tuning labs load only when requested, never for offline boot.
   const top = path.split('/')[0];
   // (2026-11-20) look/, Ink and Lamp: off unless chosen, and kept for good once loaded (sw.js), as vendor/ is.
@@ -111,10 +112,10 @@ export function precached(path) {
   return !path.endsWith('.txt');
 }
 
-/** The new editor's own files (lab/editor/ and the engine it loads, lab/engine/): left out of the precache (13 MB
+/** The new editor's own files (photos/ and the engine it loads, lab/engine/): left out of the precache (13 MB
  * at every release would be dear), kept instead once the editor has been opened, for use with no signal
  * (sw.js `keepEditor`). */
-export const keptLab = (path) => path.startsWith('lab/editor/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
+export const keptLab = (path) => path.startsWith('photos/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
 // (2026-12-02) Less the AI mask networks (lab/engine/seg/models/, 8.5 MB): fetched only when a Subject or Sky mask is first
 // asked for, after the owner agrees, and kept in their own cache (engine/seg/files.js), so never in a release's list.
 export const segModel = (path) => path.startsWith('lab/engine/seg/models/');

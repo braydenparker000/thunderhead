@@ -1,4 +1,4 @@
-// The Export screen (frontend/lab/editor/ui/export; EDITOR-ARCHITECTURE.md §3.1, §5.2, §7.2) on a software GPU, with
+// The Export screen (frontend/photos/ui/export; EDITOR-ARCHITECTURE.md §3.1, §5.2, §7.2) on a software GPU, with
 // a photo drawn by the test: two recipes on make two files with the right pixel size, format, bit depth and embedded
 // colour profile (read from the bytes); `export:progress` is heard; the Library's `exported` mark is set; Cancel leaves
 // no file; and an export paused, then the page reloaded, says Resume and finishes.
@@ -29,19 +29,19 @@ const RECIPES = [
 async function exportScreen(page, id, first = true) {
   await page.waitForSelector('#ed-shell');
   await page.evaluate(async ([id, recipes, first]) => {
-    const settings = await import('/lab/editor/app/settings.js'); await settings.ready;
+    const settings = await import('/photos/app/settings.js'); await settings.ready;
     if (first) { await settings.set('export.recipes', recipes); await settings.set('export.extra', {}); await settings.set('export.method', 'best'); }
-    if (id) { const s = await import('/lab/editor/app/save.js'); await s.openFor(id); }
-    await import('/lab/editor/ui/export/index.js');   // (as boards/ExportPlate.js loads it with the new frame)
-    window.XR = await import('/lab/editor/ui/export/runner.js');
+    if (id) { const s = await import('/photos/app/save.js'); await s.openFor(id); }
+    await import('/photos/ui/export/index.js');   // (as boards/ExportPlate.js loads it with the new frame)
+    window.XR = await import('/photos/ui/export/runner.js');
     window.PROG = [];
-    (await import('/lab/editor/app/bus.js')).on('export:progress', (d) => window.PROG.push(d));
-    (await import('/lab/editor/app/router.js')).go({ screen: 'export', photos: id ? 'open' : [], from: 'editor' });
+    (await import('/photos/app/bus.js')).on('export:progress', (d) => window.PROG.push(d));
+    (await import('/photos/app/router.js')).go({ screen: 'export', photos: id ? 'open' : [], from: 'editor' });
   }, [id, RECIPES, first]);
   await page.waitForSelector('[data-screen=export] .xp-body .xp-sec');
 }
-const status = (page) => page.evaluate(async () => (await import('/lab/editor/ui/export/runner.js')).run.status);
-const states = (page) => page.evaluate(async () => (await import('/lab/editor/ui/export/runner.js')).run.rows.map((x) => x.state));
+const status = (page) => page.evaluate(async () => (await import('/photos/ui/export/runner.js')).run.status);
+const states = (page) => page.evaluate(async () => (await import('/photos/ui/export/runner.js')).run.rows.map((x) => x.state));
 
 /** What a file says of itself, from its bytes. @param {Buffer} b */
 function facts(b) {
@@ -87,7 +87,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   for (let i = 0; i < 50 && downloads.length < 2; i++) await page.waitForTimeout(100);
   const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), ...facts(await readFile(await d.path())) })));
   files.sort((a, b) => a.format.localeCompare(b.format));
-  const why = await page.evaluate(async () => (await import('/lab/editor/ui/export/runner.js')).run.rows.map((x) => `${x.job.file}: ${x.state} ${x.why || ''}`));
+  const why = await page.evaluate(async () => (await import('/photos/ui/export/runner.js')).run.rows.map((x) => `${x.job.file}: ${x.state} ${x.why || ''}`));
   assert.deepEqual(files.map((f) => f.name), ['IMG_0042_Web.jpg', 'IMG_0042.tif'], why.join('; '));
   assert.deepEqual(files[0], { name: 'IMG_0042_Web.jpg', format: 'jpeg', bits: 8, w: 600, h: 400, icc: true, p3: false, srgb: true });
   assert.deepEqual(files[1], { name: 'IMG_0042.tif', format: 'tiff', bits: 16, w: 900, h: 600, icc: true, p3: true, srgb: false });
@@ -95,12 +95,12 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   assert.ok(prog.length >= 2, `progress events: ${prog.length}`);
   assert.ok(prog.every((p) => p.of === 2 && p.done >= 0 && p.done <= 2), JSON.stringify(prog.slice(0, 3)));
   assert.deepEqual(prog.at(-1), { done: 2, of: 2, eta: 0 });
-  const exported = await page.evaluate(async (id) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === id)?.exported || 0, id);
+  const exported = await page.evaluate(async (id) => (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.exported || 0, id);
   assert.ok(exported > Date.now() - 600_000, 'the Library’s exported mark');
   assert.match(await page.locator('.xp-big-l').innerText(), /Downloads/);
 
   // Cancel as soon as the first progress is heard: nothing is saved
-  await page.evaluate(async () => { const r = await import('/lab/editor/ui/export/runner.js'), bus = await import('/lab/editor/app/bus.js'); bus.on('export:progress', () => r.cancel(), { once: true }); });
+  await page.evaluate(async () => { const r = await import('/photos/ui/export/runner.js'), bus = await import('/photos/app/bus.js'); bus.on('export:progress', () => r.cancel(), { once: true }); });
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
   await page.waitForFunction(() => window.XR.run.status === 'cancelled', null, { timeout: 300_000 });
   assert.equal(await status(page), 'cancelled');
@@ -109,7 +109,7 @@ test('two recipes on make two right files; progress is heard; the photo is marke
   assert.deepEqual(await states(page), ['stopped', 'stopped']);
 
   // Pause, then the page is reloaded: the screen says Resume, and finishes
-  await page.evaluate(async () => { const r = await import('/lab/editor/ui/export/runner.js'), bus = await import('/lab/editor/app/bus.js'); bus.on('export:progress', () => r.pause(), { once: true }); });
+  await page.evaluate(async () => { const r = await import('/photos/ui/export/runner.js'), bus = await import('/photos/app/bus.js'); bus.on('export:progress', () => r.pause(), { once: true }); });
   await page.tap('.xp-foot .xp-btn:has-text("Export again")');
   await page.waitForFunction(() => window.XR.run.status === 'paused', null, { timeout: 300_000 });
   assert.ok(await page.evaluate(() => !!localStorage.getItem('th.editor.export.run')), 'the plan is kept');

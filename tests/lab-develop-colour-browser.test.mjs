@@ -33,7 +33,7 @@ export const CONTROLS = {
 test('ranges, skin tone, levels, the master wheel and channel curves: they move the picture, and table and exact agree', opts, async () => {
   const r = await page.evaluate(async (CONTROLS) => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
-    const { deltaE } = await import('/lab/engine/graph/verify.js'), { emptyEdit } = await import('/lab/editor/app/doc/schema.js'), { setAt } = await import('/lab/editor/app/doc/paths.js');
+    const { deltaE } = await import('/lab/engine/graph/verify.js'), { emptyEdit } = await import('/photos/app/doc/schema.js'), { setAt } = await import('/photos/app/doc/paths.js');
     const k = known(480), eng = await engine(document.createElement('canvas'), k, true);
     eng.setProfile(null);
     const shot = async (/** @type {any} */ edit, /** @type {any} */ req) => { const a = frameArgs(edit, { shotEv: 0.25 }); await eng.render(a.ev, a.contrast, { ...a.more, dither: false, ...req }); return (await eng.snapshot()).data; };

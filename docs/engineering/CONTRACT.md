@@ -355,7 +355,7 @@ Protocol 1. Frames (server → client): `hello`, `changed`, `typing`, `bye`. Clo
 | `astra` | `/astra/` | Astra | P1b |
 | `media` | `/media/` | My Media | P1b |
 | `study` | `/study/` | Study | P7 |
-| `photos` | `/lab/editor/` | Photos | P9 |
+| `photos` | `/photos/` | Photos | P9 |
 
 ## Senses
 

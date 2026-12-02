@@ -6,8 +6,8 @@
 // makes it (as app/zoom-fine.js asks), and as an export makes it (a deep view, as engine/export.js asks, Starfish's too),
 // each read back as pixels and measured here (metrics.js). Nothing leaves the phone from here, and a RAF picked from
 // the phone is opened for the test only: nothing of it is kept.
-import * as photo from '/lab/editor/app/session.js';
-import * as store from '/lab/editor/app/store.js';
+import * as photo from '/photos/app/session.js';
+import * as store from '/photos/app/store.js';
 import { BUILD } from '/lab/engine/build.js';
 import { amplified, blockiness, choosePoints, diff, falseColour, sharpness } from './metrics.js';
 
@@ -101,7 +101,7 @@ export async function run(n, neural, say) {
  * zoom.js says it), how gentle the engine is after a GPU reset (gentle.js levels) and the editor's last timings of its 100 % views. */
 export async function device() {
   const a = await navigator.gpu?.requestAdapter().catch(() => null), info = /** @type {any} */ (a)?.info || {};
-  let stage = null; try { const z = /** @type {any} */ (await import('/lab/editor/app/zoom.js')); stage = typeof z.stage === 'function' ? z.stage() : null; } catch {}
+  let stage = null; try { const z = /** @type {any} */ (await import('/photos/app/zoom.js')); stage = typeof z.stage === 'function' ? z.stage() : null; } catch {}
   let gentle = null; try { const g = /** @type {any} */ (await import('/lab/engine/gentle.js')); gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, { level: g.level(k), share: g.share?.(k) ?? null, waitMs: g.waitIn?.(k) ?? null }])); } catch {}   // after a GPU reset the 100 % view is drawn in smaller pieces (gentle.js)
   let timings = []; try { timings = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((/** @type {any} */ t) => t.kind === 'detail' || t.kind === 'fine').slice(-30); } catch {}
   return {

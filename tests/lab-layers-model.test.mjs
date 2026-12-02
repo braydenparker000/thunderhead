@@ -1,4 +1,4 @@
-// The Layers tab's model and coordinates (frontend/lab/editor/ui/layers/model.js, coords.js; EDITOR-ARCHITECTURE.md
+// The Layers tab's model and coordinates (frontend/photos/ui/layers/model.js, coords.js; EDITOR-ARCHITECTURE.md
 // §0.2, §2.2): every transform both ways and equal to the engine's own (warp.js `geometry` + local.js `toMask`) under a
 // crop with a quarter turn, a straighten, tilts and a flip, at the sensor's size and at the decoder's fitted copy's; the
 // codec between layers and today's flat mask list loses nothing; a mask saved by the old board decodes to the layer it
@@ -10,8 +10,8 @@ import { pathToFileURL } from 'node:url';
 
 const FRONTEND = new URL('../frontend/', import.meta.url);
 registerHooks({ resolve(spec, ctx, next) { return /^\/(lab|th)\//.test(spec) ? next(pathToFileURL(new URL(`.${spec}`, FRONTEND).pathname).href, ctx) : next(spec, ctx); } });
-const C = await import('../frontend/lab/editor/ui/layers/coords.js');
-const M = await import('../frontend/lab/editor/ui/layers/model.js');
+const C = await import('../frontend/photos/ui/layers/coords.js');
+const M = await import('../frontend/photos/ui/layers/model.js');
 const W = await import('../frontend/lab/engine/warp.js'), L = await import('../frontend/lab/engine/local.js');
 
 const near = (a, b, eps, what) => assert.ok(Math.abs(a - b) <= eps, `${what}: ${a} vs ${b}`);

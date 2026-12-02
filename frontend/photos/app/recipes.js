@@ -8,7 +8,7 @@
 import * as photo from './session.js';
 import { edit, profileFor, unpack } from './recipe-map.js';
 
-const FILE = '/lab/editor/assets/weekly-fuji-recipes.json';
+const FILE = '/photos/assets/weekly-fuji-recipes.json';
 /** @typedef {ReturnType<typeof unpack>[number]} Kept */
 let all = /** @type {Kept[]} */ ([]), asked = /** @type {Promise<Kept[]> | null} */ (null);
 /** Reads the list once; a failure may be asked again. */

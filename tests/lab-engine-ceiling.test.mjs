@@ -168,7 +168,7 @@ test('Mali zero-spill Winograd, high-SNR shadow anchor, Clarity fine mask, and U
   assert.match(neural, /smoothstep\(25\.0, 60\.0, snr\)/);
   const gpu = readFileSync(new URL('../frontend/lab/engine/gpu.js', import.meta.url), 'utf8');
   assert.match(gpu, /more\.texture \|\| more\.clarity \|\| mFine \|\| mTone/);
-  const { perMp } = await import('../frontend/lab/editor/app/eta.js');
+  const { perMp } = await import('../frontend/photos/app/eta.js');
   const oldSlow = { kind: 'save', ms: 600_000, px: 40e6, net: 1 };
   const newFast1x = { kind: 'save', ms: 100_000, px: 40e6, net: 1, tta: 1, wino: 2 };
   const newFast4x = { kind: 'save', ms: 400_000, px: 40e6, net: 1, tta: 4, wino: 2 };

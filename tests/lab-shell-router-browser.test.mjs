@@ -23,7 +23,7 @@ after(async () => { await browser?.close(); server?.close(); });
 /** A phone with the new frame, `n` drawn photos, every document load counted (sessionStorage `loads`). */
 async function phone(o = {}) {
   const context = await browser.newContext({ viewport: o.viewport || { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', reducedMotion: o.reduced ? 'reduce' : 'no-preference' });
-  await context.addInitScript(() => { if (location.pathname.startsWith('/lab/editor/')) { import('/lab/editor/app/router.js').then((m) => { window.R = m; }); import('/lab/editor/app/zoom.js').then((m) => { window.Z = m; }); } });
+  await context.addInitScript(() => { if (location.pathname.startsWith('/photos/')) { import('/photos/app/router.js').then((m) => { window.R = m; }); import('/photos/app/zoom.js').then((m) => { window.Z = m; }); } });
   await context.addInitScript(() => { sessionStorage.setItem('loads', String(Number(sessionStorage.getItem('loads') || 0) + 1)); });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -35,7 +35,7 @@ async function phone(o = {}) {
   await page.waitForSelector('.ed-screen:not([hidden]) :is(.lib-top, .t2-bar)');
   return { context, page, errors, ids };
 }
-const where = (page) => page.evaluate(async () => { const r = await import('/lab/editor/app/router.js'); return { ...r.current(), layers: r.layers().map((l) => `${l.kind}:${l.id}`) }; });
+const where = (page) => page.evaluate(async () => { const r = await import('/photos/app/router.js'); return { ...r.current(), layers: r.layers().map((l) => `${l.kind}:${l.id}`) }; });
 const loads = (page) => page.evaluate(() => Number(sessionStorage.getItem('loads')));
 const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 30_000 });
 // (the screen shown and not inert; the Library may stay drawn under the editor that rose over it: owner to check, 2026-12-02)
@@ -53,7 +53,7 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   await openFirst(page);
   // sheet: a shell sheet over the editor (the Library's menu is one; the editor's ⋯ pages are its own, ui/editor/pop.js)
   await shown(page, '.t2-bar-name').tap();
-  await page.evaluate(async () => { const m = await import('/lab/editor/ui/shell/sheet.js'); m.openSheet({ id: 'menu', title: 'More', items: [{ label: 'One', run: () => {} }] }); });
+  await page.evaluate(async () => { const m = await import('/photos/ui/shell/sheet.js'); m.openSheet({ id: 'menu', title: 'More', items: [{ label: 'One', run: () => {} }] }); });
   await page.waitForSelector('.ed-layer[data-layer="sheet:menu"]');
   assert.deepEqual((await where(page)).layers, ['sheet:menu']);
   await page.goBack();
@@ -61,10 +61,10 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   assert.equal((await where(page)).screen, 'editor');
   // sub: a tool's sub-panel over its sheet, then a confirm over that: Back closes the top one only
   await shown(page, '.t2-bar-name').tap();
-  await page.evaluate(async () => { const m = await import('/lab/editor/ui/shell/sheet.js'); m.openSheet({ id: 'curves', kind: 'sub', title: 'Curves', height: 'half', items: [{ label: 'RGB', run: () => {} }] }); });
+  await page.evaluate(async () => { const m = await import('/photos/ui/shell/sheet.js'); m.openSheet({ id: 'curves', kind: 'sub', title: 'Curves', height: 'half', items: [{ label: 'RGB', run: () => {} }] }); });
   await page.waitForSelector('.ed-layer[data-layer="sub:curves"]');
   await page.locator('.ed-layer .ed-sheet-title').tap();
-  const said = page.evaluate(async () => (await import('/lab/editor/ui/shell/sheet.js')).confirmSheet({ id: 'reset', title: 'Reset the curve?', yes: 'Reset' }));
+  const said = page.evaluate(async () => (await import('/photos/ui/shell/sheet.js')).confirmSheet({ id: 'reset', title: 'Reset the curve?', yes: 'Reset' }));
   await page.waitForSelector('.ed-layer[data-layer="sheet:reset"]');
   assert.deepEqual((await where(page)).layers, ['sub:curves', 'sheet:reset']);
   await page.goBack();
@@ -75,7 +75,7 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   await until(page, () => !document.querySelector('.ed-layer'));
   // zoom: past fit is a rung; Back brings it to fit
   await shown(page, '.t2-bar-name').tap();
-  await page.evaluate(async () => { (await import('/lab/editor/app/zoom.js')).toggle(); });
+  await page.evaluate(async () => { (await import('/photos/app/zoom.js')).toggle(); });
   await page.locator('.t2-ed .vw-slot').dispatchEvent('pointerup');
   await until(page, () => ((r) => r.layers().some((l) => l.kind === 'zoom'))(window.R));
   await page.goBack();
@@ -134,7 +134,7 @@ test('the same ladder with the on-screen back; the Home arrow; Escape', opts, as
   await atScreen(page, 'editor');
   await page.keyboard.press('Escape');   // Escape walks the ladder too
   await atScreen(page, 'library');
-  const depth = await page.evaluate(async () => (await import('/lab/editor/app/router.js')).entry().depth);
+  const depth = await page.evaluate(async () => (await import('/photos/app/router.js')).entry().depth);
   assert.equal(depth, 0, 'the stack never drifted: back at the root entry');
   assert.equal(await loads(page), 0);
   assert.deepEqual(errors, []);
@@ -171,7 +171,7 @@ test('a photo that is not on the phone lands on the Library; Photos opened from 
   await page.goto(`${base}/`, { waitUntil: 'load' });
   await page.evaluate((u) => location.assign(u), `${EDITOR_URL}${Q}`);
   await page.waitForSelector('.ed-screen:not([hidden]) .lib-top');
-  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/router.js')).opener()), 'home');
+  assert.equal(await page.evaluate(async () => (await import('/photos/app/router.js')).opener()), 'home');
   await shown(page, '.lib-home').tap();
   await page.waitForURL((u) => u.pathname === '/');
   await context.close();

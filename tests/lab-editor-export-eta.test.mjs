@@ -1,12 +1,12 @@
 // An export's numbers, without a browser: how long it should take from this phone's own past exports and how long
-// is left while it runs (frontend/lab/editor/app/eta.js); the Export board's quality asked of the encoder as it is
+// is left while it runs (frontend/photos/app/eta.js); the Export board's quality asked of the encoder as it is
 // (frontend/lab/engine/files.js `jpeg`); and the line a file carries on how it was made
 // (app/export-note.js), written by the PNG and TIFF writers and read back by scripts/export-note.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { about, countdown, estimate, left, perMp } from '../frontend/lab/editor/app/eta.js';
+import { about, countdown, estimate, left, perMp } from '../frontend/photos/app/eta.js';
 import { jpeg, png, tiff } from '../frontend/lab/engine/files.js';
-import { MOST, noteLine } from '../frontend/lab/editor/app/export-note.js';
+import { MOST, noteLine } from '../frontend/photos/app/export-note.js';
 import { noteIn } from '../scripts/export-note.mjs';
 
 const save = (ms, mp, net = 0, more = {}) => ({ at: 1, kind: 'save', ms, px: mp * 1e6, net, files: 2, ...more });

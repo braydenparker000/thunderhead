@@ -52,7 +52,7 @@ test('at 100 % (classic): no seams, the same after a pan back, what shows is wha
   try {
     await setValues(page, GOLD.edit);
     await until(() => quiet(page), 600_000, 'the edit is drawn');
-    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = (await page.evaluate(async () => (await import('/lab/editor/app/session.js')).shape()[0]));
+    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = (await page.evaluate(async () => (await import('/photos/app/session.js')).shape()[0]));
     await zoomTo(page, GOLD.point.u, GOLD.point.v); await settled(page, false);
     const first = await middle(await canvasPng(page, 'live'));
     const report = { seams: seamsOver(first, 'after the zoom'), sharp: sharpness(first.im).lapVar, agree: agreesWithFitted(first.whole, first.at.X, first.at.Y, fit, sensorW) };
@@ -86,7 +86,7 @@ test('at 100 % drawn in tiles, as after a GPU reset: no seams at their edges, as
   try {
     await setValues(page, GOLD.edit);
     await until(() => quiet(page), 600_000, 'the edit is drawn');
-    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = await page.evaluate(async () => (await import('/lab/editor/app/session.js')).shape()[0]);
+    const fit = await pixels(await canvasPng(page, 'fitted')), sensorW = await page.evaluate(async () => (await import('/photos/app/session.js')).shape()[0]);
     await zoomTo(page, GOLD.point.u, GOLD.point.v); await settled(page, false);
     assert.equal(await detailCanvas(page), 'still', 'drawn in tiles');
     const view = await middle(await canvasPng(page, 'still'));
@@ -114,10 +114,10 @@ const unb64 = (/** @type {string} */ s, /** @type {number} */ w, /** @type {numb
 test('at 100 % (graph): no seams, what shows is what exports, as sharp as the release, true to the fitted picture, and the classic pipeline\'s colour within the gate', opts, async () => {
   const { context, page, errors } = await openRaf(browser, base, sampleRaf().file, { dpr: GOLD.dpr, neural: false, pipeline: 'graph' });
   try {
-    await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.set('render.starfish', 'off'); });   // (Full: Starfish on a software GPU takes many minutes)
+    await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.set('render.starfish', 'off'); });   // (Full: Starfish on a software GPU takes many minutes)
     await setValues(page, GOLD.edit);
     const g = await page.evaluate(async ([u, v, SIDE]) => {
-      const S = await import('/lab/editor/app/session.js'), Z = await import('/lab/editor/app/zoom.js'), D = await import('/lab/editor/ui/viewer/deps.js'), E = await import('/lab/editor/app/session/edit.js'), G = await import('/lab/engine/graph/grid.js');
+      const S = await import('/photos/app/session.js'), Z = await import('/photos/app/zoom.js'), D = await import('/photos/ui/viewer/deps.js'), E = await import('/photos/app/session/edit.js'), G = await import('/lab/engine/graph/grid.js');
       const b64 = (/** @type {Uint8ClampedArray} */ d) => { let t = ''; for (let i = 0; i < d.length; i += 32768) t += String.fromCharCode(...d.subarray(i, i + 32768)); return btoa(t); };
       if (S.pipeline() !== 'graph') throw new Error(`not on the graph: ${S.pipelineNote()}`);
       const ph = S.photo(), fit = await ph.render({ edit: E.edit(), region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
@@ -148,7 +148,7 @@ test('at 100 % (graph): no seams, what shows is what exports, as sharp as the re
     assert.ok(d.mean <= DITHER.mean && d.max <= DITHER.max, `graph: the 100 % view is what exports, within dither (mean ${d.mean.toFixed(3)}, max ${d.max})`);
     // the same rectangle by the classic pipeline (the escape hatch, the same build): within the gate above the noise floor
     const c = await page.evaluate(async ([id, X, Y, SIDE, q]) => {
-      const s = await import('/lab/editor/app/settings.js'), S = await import('/lab/editor/app/session.js'); await s.set('render.pipeline', 'classic'); await S.open(id, false, true);
+      const s = await import('/photos/app/settings.js'), S = await import('/photos/app/session.js'); await s.set('render.pipeline', 'classic'); await S.open(id, false, true);
       for (let i = 0; i < 6000 && !(S.ready && S.whole() && !S.busy() && S.pipeline() === 'classic'); i++) await new Promise((r) => setTimeout(r, 100));
       const r = await S.render(null, { region: [Math.round(X * q), Math.round(Y * q), SIDE, SIDE] }); let t = ''; const dd = r.im.data; for (let i = 0; i < dd.length; i += 32768) t += String.fromCharCode(...dd.subarray(i, i + 32768));
       return { im: btoa(t), w: r.w, h: r.h, X: r.X, Y: r.Y };

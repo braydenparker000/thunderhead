@@ -1,4 +1,4 @@
-// The viewer in the new editor (frontend/lab/editor/ui/viewer; EDITOR-ARCHITECTURE.md §1.8, §4.7–4.10, §7.2), at
+// The viewer in the new editor (frontend/photos/ui/viewer; EDITOR-ARCHITECTURE.md §1.8, §4.7–4.10, §7.2), at
 // ?readback on photos drawn by the test, at 412 × 915 and 390 × 844 with touch, and on a desk (landscape):
 //  - `transform()` / `toPicture()` exact under real zoom; the zoom stops; a real two-finger pinch and pan (CDP touch);
 //  - the badge's stage climbs preview → full and the detail canvas only ever shows whole (never while its stage is not full);
@@ -15,7 +15,7 @@ import { launchOptions, openEditor, addDrawn, openPhoto } from './helpers/editor
 import { until as waitUntil, outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 600_000 };
-const V = '/lab/editor/ui/viewer/', SHOTS = process.env.VIEWER_SHOTS || '';
+const V = '/photos/ui/viewer/', SHOTS = process.env.VIEWER_SHOTS || '';
 let server, browser, base;
 before(async () => { if (opts.skip) return; server = await serve(0); base = `http://127.0.0.1:${server.address().port}`; browser = await chromium.launch(launchOptions()); });
 after(async () => { await browser?.close(); server?.close(); });
@@ -117,13 +117,13 @@ test('compare at 100 %: synced, one stage, variant and snapshot sources, divider
   const { context, page, errors } = await viewer();
   try {
     // an edit, a snapshot and a variant (the document is open in memory over the session: bridge.js)
-    await call(page, async () => { const s = await import('/lab/editor/app/session.js'); s.setValues({ Exposure: 0.6, Saturation: 30 }, 'x', 'Exposure'); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); });
+    await call(page, async () => { const s = await import('/photos/app/session.js'); s.setValues({ Exposure: 0.6, Saturation: 30 }, 'x', 'Exposure'); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); });
     await page.waitForTimeout(500);
-    await call(page, async () => { const o = await import('/lab/editor/app/doc/open.js'); if (o.current()) o.snapshot('Brighter'); });
+    await call(page, async () => { const o = await import('/photos/app/doc/open.js'); if (o.current()) o.snapshot('Brighter'); });
     // the single view at 100 %, with Starfish off as compare has it, read
     await call(page, async (V) => { const v = await import(V + 'viewer.js'); v.zoomTo('100'); }, V);
     await stageIs(page, 'full 1');
-    const single = await call(page, async () => { const z = await import('/lab/editor/app/zoom.js'), d = z.shownDetail(), c = d.canvas, im = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { X: d.X, Y: d.Y, w: c.width, h: c.height, data: Array.from(im.data) }; });
+    const single = await call(page, async () => { const z = await import('/photos/app/zoom.js'), d = z.shownDetail(), c = d.canvas, im = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { X: d.X, Y: d.Y, w: c.width, h: c.height, data: Array.from(im.data) }; });
     // compare: A = the current edit too
     await call(page, async (V) => { const c = await import(V + 'compare.js'); c.toggle(); }, V);
     await page.waitForSelector('.vw-cmp-bar');
@@ -194,8 +194,8 @@ test('survey of 4 and of 8: synced zoom, a star by key, one taken out; the graph
     const wraps = await page.locator('.vw-sv-wrap').evaluateAll((els) => els.map((e) => e.style.transform.match(/scale\(([\d.]+)\)/)?.[1]));
     assert.equal(new Set(wraps).size, 1, `every pane at one scale: ${wraps}`);
     await page.keyboard.press('4');
-    await waitUntil(async () => (await call(page, async ([id]) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen])) === 4, { message: 'the rating was stored' });
-    assert.equal(await call(page, async ([id]) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen]), 4);
+    await waitUntil(async () => (await call(page, async ([id]) => (await import('/photos/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen])) === 4, { message: 'the rating was stored' });
+    assert.equal(await call(page, async ([id]) => (await import('/photos/app/store.js')).photos().find((p) => p.id === id).rating, [z.chosen]), 4);
     await page.locator('.vw-sv-x').first().click();
     await page.waitForFunction(() => document.querySelectorAll('.vw-sv-pane').length === 3);
     assert.equal(await page.locator('.vw-sv-pane').count(), 3);

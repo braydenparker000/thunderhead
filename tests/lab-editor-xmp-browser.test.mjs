@@ -1,4 +1,4 @@
-// A Lightroom preset brought into the new editor at /lab/editor/ (frontend/lab/editor/app/xmp.js; engine/raw/ROADMAP.md
+// A Lightroom preset brought into the new editor at /photos/ (frontend/photos/app/xmp.js; engine/raw/ROADMAP.md
 // stage 4): an `.xmp`'s settings laid on this editor's controls by name, what it has no control for counted, a file
 // that is not a preset refused; and a pack of looks as one `.zip` (app/pack.js) read, its folders and hidden files left
 // out, a bad archive refused in words. (The old Looks board's IMPORT went with the old layout, 2026-12-02.) The presets here are invented.
@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '../scripts/serve.mjs';
-import { PACK_MAX_FILES, unpack } from '../frontend/lab/editor/app/pack.js';
+import { PACK_MAX_FILES, unpack } from '../frontend/photos/app/pack.js';
 import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 120_000 };
@@ -36,14 +36,14 @@ async function open() {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
   await shellReady(page);
   return { context, page, errors };
 }
 
 test("a preset's settings land on this editor's controls by name; the rest is counted", opts, async () => {
   const { context, page, errors } = await open();
-  const look = await page.evaluate(async (xml) => (await import('/lab/editor/app/xmp.js')).lookOfXmp(xml, 'soft.xmp'), XMP);
+  const look = await page.evaluate(async (xml) => (await import('/photos/app/xmp.js')).lookOfXmp(xml, 'soft.xmp'), XMP);
   assert.equal(look.name, 'Soft evening');
   assert.deepEqual(look.st.values, { Contrast: 12, Highlights: -40, Shadows: 25, Vibrance: 15, Clarity: 8, Grain: 18, Sharpening: 55,
     'Grade Shadows Hue': 220, 'Grade Shadows Sat': 12, 'Mix Orange Hue': -6, 'Mix Blue Sat': -20 });
@@ -52,7 +52,7 @@ test("a preset's settings land on this editor's controls by name; the rest is co
   assert.equal(look.st.profile, undefined, "no profile of its own: wearing it keeps the photo's");
   assert.deepEqual([look.used, look.left], [12, 2], 'Exposure is the photo\'s own and the parametric curve has no control here');
   // Not a preset, or one with nothing this editor knows: nothing.
-  const none = await page.evaluate(async () => { const { lookOfXmp } = await import('/lab/editor/app/xmp.js'); return [lookOfXmp('<x:xmpmeta/>', 'a.xmp'), lookOfXmp('hello', 'b.xmp')]; });
+  const none = await page.evaluate(async () => { const { lookOfXmp } = await import('/photos/app/xmp.js'); return [lookOfXmp('<x:xmpmeta/>', 'a.xmp'), lookOfXmp('hello', 'b.xmp')]; });
   assert.deepEqual(none, [null, null]);
   assert.deepEqual(errors, []);
   await context.close();

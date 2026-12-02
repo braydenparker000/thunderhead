@@ -371,7 +371,7 @@ to 100 % are first guesses for the owner's hand.
 
 Check script (not in the repo): import a RAF, pinch to 55 %, 100 %, 300 %, compare the detail canvas with the
 editing copy under it, move a slider at 100 %, Undo, then the View board's before/after, histogram, history
-and versions, and a reload. Sample pages `/lab/editor/viewing/` and `/lab/editor/export/` must still play.
+and versions, and a reload. Sample pages `/photos/viewing/` and `/photos/export/` must still play.
 
 ## The interface (reworked 2026-11-10 on the owner's notes)
 
@@ -564,7 +564,7 @@ across a reload, or TIFF export. The features found missing or half-made are lis
 
 ## The compare page (2026-11-12)
 
-`/lab/editor/compare/?open=<photo id>` (the Compare tile on the editor's Versions board opens the photo there):
+`/photos/compare/?open=<photo id>` (the Compare tile on the editor's Versions board opens the photo there):
 the photo as edited, made by each way the engine has (Classic: the demosaic looking twice; Faster: once; Network),
 beside the camera's own JPEG and any picture added on the page (Lightroom's export as a JPEG or PNG: a browser
 does not read TIFF). Each way is a layer of 512-pixel tiles, each tile made once (`full.js` `view(..., 'twice' |
@@ -609,7 +609,7 @@ for, X-Trans V first. A tap on one puts it on the open photo as one step of the 
 it takes the place of the photo's look and leaves what is the photo's own (Exposure, crop, lens corrections,
 masks, spots). The board then says what was only near and what is not here.
 
-The list is `frontend/lab/editor/assets/weekly-fuji-recipes.json` (77 KB, read only when the card is first
+The list is `frontend/photos/assets/weekly-fuji-recipes.json` (77 KB, read only when the card is first
 opened): each recipe's name, its camera settings and the path of its page. None of the site's words or
 pictures are in it, and the page holds no address of the site (the editor reaches nothing outside this site).
 It was read from the site's own recipe pages on 2026-11-12, one request at a time; it does not update itself.
@@ -690,7 +690,7 @@ signal but has no Cancel key yet.
 
 ## Under the finger (2026-11-12)
 
-Three things to make the editor feel more fluid on the phone. **Ticks** (`frontend/lab/editor/app/haptic.js`): a
+Three things to make the editor feel more fluid on the phone. **Ticks** (`frontend/photos/app/haptic.js`): a
 short buzz (`navigator.vibrate`) when the dial passes the value's start or reaches an end of its range
 (`boards/DialPlate.js`; the Edit board tells the dial where its value starts, `adjust.js` `startDial`), when the
 drum's face clicks into place (`boards/Drum.js`), on Undo and Redo (`app/told.js`) and when an export is done
@@ -1210,7 +1210,7 @@ phone has one choice that can be made; its other is shown and held shut ("Comes 
 
 Presets made by others are passed around as packs: one `.zip` holding hundreds of `.xmp` files, sometimes in
 folders. IMPORT read `.xmp` and `.cube` files already, but a pack had to be opened elsewhere and its files picked
-by hand. Now IMPORT takes the `.zip` itself (`frontend/lab/editor/app/pack.js`): the archive's own list is read,
+by hand. Now IMPORT takes the `.zip` itself (`frontend/photos/app/pack.js`): the archive's own list is read,
 each `.xmp` and `.cube` inside is opened with what the browser has (`DecompressionStream`; no library) and brought
 in as before, and what else the pack holds is counted and said. A file may not open to more than the pack says it
 holds, nor to more than 16 MB; a pack may hold 2000 files; a locked or split archive is refused in words.

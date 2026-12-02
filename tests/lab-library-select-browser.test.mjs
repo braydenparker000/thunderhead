@@ -1,4 +1,4 @@
-// The new Library's select mode, batch keys and cull view (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6,
+// The new Library's select mode, batch keys and cull view (frontend/photos/ui/library/, EDITOR-ARCHITECTURE.md §4.6,
 // §4.8, WP9) on invented photos: a hold then a drag paints a run, a section's Select takes it whole, a
 // shift-click takes a range; rate, flag and label with Undo; albums and smart collections; stack and unstack; compare
 // (`library:survey`); delete, asked plainly, and undone; and the cull view's keys with auto-advance.
@@ -19,8 +19,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-const rec = (page, id) => page.evaluate(async (id) => { const s = await import('/lab/editor/app/store.js'); return JSON.parse(JSON.stringify(s.photos().find((p) => p.id === id) || null)); }, id);
-const sel = (page) => page.evaluate(async () => (await import('/lab/editor/ui/library/index.js')).selection());
+const rec = (page, id) => page.evaluate(async (id) => { const s = await import('/photos/app/store.js'); return JSON.parse(JSON.stringify(s.photos().find((p) => p.id === id) || null)); }, id);
+const sel = (page) => page.evaluate(async () => (await import('/photos/ui/library/index.js')).selection());
 /** Polls the page until `fn()` is true (an async check, which waitForFunction would take as true at once). */
 const until = async (page, fn, ms = 20_000) => { const end = Date.now() + ms; while (!(await page.evaluate(fn))) { if (Date.now() > end) throw new Error(`not so after ${ms} ms: ${fn}`); await page.waitForTimeout(100); } };
 const key = (page, name) => page.getByRole('button', { name, exact: true });
@@ -40,21 +40,21 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   // rate them all 3, then Undo puts each back as it was
   await key(page, 'Rate').click();
   await page.getByRole('button', { name: '3 stars' }).click();
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p5').rating === 3);
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p5').rating === 3);
   assert.match(await page.getAttribute('.lib-tile[data-id="p8"]', 'aria-label'), /3 stars/);
   await page.getByRole('button', { name: 'Undo' }).click();
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p5').rating === 5);
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p5').rating === 5);
   assert.equal((await rec(page, 'p8')).rating, 2);
   // flag, label
   await key(page, 'Flag').click(); await page.getByRole('button', { name: 'Reject' }).click();
   await key(page, 'Label').click(); await page.getByRole('button', { name: 'green' }).click();
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p9').label === 'green');
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p9').label === 'green');
   assert.equal((await rec(page, 'p2')).flag, 'reject');
   // an album made from the selection
   await key(page, 'Add to').click();
   await page.getByRole('textbox', { name: 'New collection’s name' }).fill('Harbour walk');
   await page.getByRole('button', { name: 'Create' }).click();
-  await until(page, async () => (await import('/lab/editor/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
+  await until(page, async () => (await import('/photos/ui/library/collections.js')).list().some((c) => c.name === 'Harbour walk' && c.ids.length === 9));
   // the section's Select: all of the day; again: none of it
   await key(page, 'None').click();
   await page.getByRole('button', { name: /^Select all of tue, oct 20/ }).first().click();
@@ -66,7 +66,7 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Stack One tile/ }).click();
   await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p11"]') && document.querySelector('.lib-tile[data-id="p10"] .lib-b-count')?.textContent === '3');
   await key(page, 'None').click(); await page.click('.lib-tile[data-id="p10"]');   // the stack's top alone
-  await until(page, async () => (await import('/lab/editor/ui/library/index.js')).selection().length === 1);
+  await until(page, async () => (await import('/photos/ui/library/index.js')).selection().length === 1);
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Unstack/ }).click();
   await page.waitForSelector('.lib-tile[data-id="p11"]');
   await key(page, 'Done selecting').click();
@@ -84,10 +84,10 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.lib-title')?.textContent === 'Keepers');
   assert.match(await page.textContent('.lib-sub'), /^\d+ of 120 photos$/);
-  const keepers = await page.evaluate(async () => (await import('/lab/editor/ui/library/collections.js')).list().find((c) => c.name === 'Keepers'));
+  const keepers = await page.evaluate(async () => (await import('/photos/ui/library/collections.js')).list().find((c) => c.name === 'Keepers'));
   assert.deepEqual([keepers.kind, keepers.rule], ['smart', { flag: ['pick'] }]);
   // a new pick joins it by itself
-  await page.evaluate(async () => (await import('/lab/editor/app/store.js')).update('p0', { flag: 'pick' }));
+  await page.evaluate(async () => (await import('/photos/app/store.js')).update('p0', { flag: 'pick' }));
   await page.waitForSelector('.lib-tile[data-id="p0"]');
   assert.deepEqual(errors, []);
   await context.close();
@@ -96,7 +96,7 @@ test('select: paint a run, a section, a range; rate, flag, label with Undo; albu
 test('compare and delete: library:survey with the chosen photos; delete asks plainly and Undo brings them back', opts, async () => {
   const { context, page, errors } = await openLibrary(browser, base, { viewport: PHONES.small });
   await seed(page, 60);
-  await page.evaluate(async () => { const bus = await import('/lab/editor/app/bus.js'); bus.on('library:survey', (d) => { /** @type {any} */ (window).SURVEY = d.ids; }); });
+  await page.evaluate(async () => { const bus = await import('/photos/app/bus.js'); bus.on('library:survey', (d) => { /** @type {any} */ (window).SURVEY = d.ids; }); });
   await key(page, 'Select').click();
   for (const id of ['p0', 'p1', 'p2']) await page.click(`.lib-tile[data-id="${id}"]`);
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Compare/ }).click();
@@ -104,7 +104,7 @@ test('compare and delete: library:survey with the chosen photos; delete asks pla
   assert.deepEqual(await page.evaluate(() => /** @type {any} */ (window).SURVEY), ['p0', 'p1', 'p2']);
   assert.equal(await page.locator('.lib-pane').count(), 3, 'on today’s editor, the Library’s own survey');
   await page.keyboard.press('4');   // the first pane chosen: rated 4
-  await until(page, async () => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === 'p0').rating === 4);
+  await until(page, async () => (await import('/photos/app/store.js')).photos().find((p) => p.id === 'p0').rating === 4);
   await page.keyboard.press('Escape');
   // delete
   await key(page, 'More').click(); await page.getByRole('button', { name: /^Delete/ }).click();
@@ -116,10 +116,10 @@ test('compare and delete: library:survey with the chosen photos; delete asks pla
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p1"]'));
   assert.match(await page.textContent('.lib-snack'), /Deleted 3 photos/);
-  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).deleted().length), 3);
+  assert.equal(await page.evaluate(async () => (await import('/photos/app/store.js')).deleted().length), 3);
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.waitForSelector('.lib-tile[data-id="p1"]');
-  assert.equal(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).deleted().length), 0);
+  assert.equal(await page.evaluate(async () => (await import('/photos/app/store.js')).deleted().length), 0);
   assert.deepEqual(errors, []);
   await context.close();
 });

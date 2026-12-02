@@ -1,15 +1,15 @@
-// The editor tools' maths (frontend/lab/editor/ui/controls, ui/tools; docs/design/EDITOR-ARCHITECTURE.md §4.3, §6): the
+// The editor tools' maths (frontend/photos/ui/controls, ui/tools; docs/design/EDITOR-ARCHITECTURE.md §4.3, §6): the
 // colour editor's range membership (hue span, smoothness, greys belong to no range), the curve editor's cubic (the same
 // as the engine's, so the drawn curve is the rendered one) and its point edits, and the slider's numbers (log kelvin,
 // steps, typed values, the fine factor away from the row). Pure: no browser.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toOklab, hueOf, hueDistance, spanOf, rangeWeight, rangeFor, GREY } from '../frontend/lab/editor/ui/tools/color-math.js';
-import { tangents, through, addPoint, movePoint, removePoint, isLinear, PRESETS } from '../frontend/lab/editor/ui/controls/curve.js';
+import { toOklab, hueOf, hueDistance, spanOf, rangeWeight, rangeFor, GREY } from '../frontend/photos/ui/tools/color-math.js';
+import { tangents, through, addPoint, movePoint, removePoint, isLinear, PRESETS } from '../frontend/photos/ui/controls/curve.js';
 import { tangents as engineTangents, through as engineThrough } from '../frontend/lab/engine/grade.js';
-import { mapping, awayFactor } from '../frontend/lab/editor/ui/controls/slider.js';
-import { onStep, parseTyped, places } from '../frontend/lab/editor/ui/controls/h.js';
-import { tintAt, placeOf } from '../frontend/lab/editor/ui/controls/wheel.js';
+import { mapping, awayFactor } from '../frontend/photos/ui/controls/slider.js';
+import { onStep, parseTyped, places } from '../frontend/photos/ui/controls/h.js';
+import { tintAt, placeOf } from '../frontend/photos/ui/controls/wheel.js';
 
 test('hue distance wraps and a range opens with its width', () => {
   assert.equal(hueDistance(350, 10), 20);

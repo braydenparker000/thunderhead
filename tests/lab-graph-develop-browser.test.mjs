@@ -52,7 +52,7 @@ const EDITS = `(() => {
       layer([{ id: 'I1', kind: 'brush', op: 'add', invert: false, amount: 100, strokes: [{ id: 1, r: 0.08, feather: 0.5, flow: 1, erase: false, pts: [0.2, 0.2, 0.6, 0.5] }] }], { saturation: -50, clarity: 40, sharpness: 50 }, { feather: 30 })] }) };
 })()`;
 const inPage = (fn, arg) => page.evaluate(async ([src, edits, a]) => {
-  const S = await import('/lab/editor/app/doc/schema.js'), P = await import('/lab/editor/app/doc/paths.js'), V = await import('/lab/engine/graph/verify.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
+  const S = await import('/photos/app/doc/schema.js'), P = await import('/photos/app/doc/paths.js'), V = await import('/lab/engine/graph/verify.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
   // eslint-disable-next-line no-new-func
   const E = new Function('S', 'P', `return ${edits}`)(S, P);
   // eslint-disable-next-line no-new-func
@@ -104,7 +104,7 @@ test('on the public X-E5 RAF: the graph\'s fitted picture against the classic fr
     await new Promise((done, fail) => { w.onerror = (e) => fail(new Error(e.message)); w.onmessage = (e) => { if (e.data.error) fail(new Error(e.data.error)); if (e.data.proxy) { Object.assign(img, { proxy: e.data.proxy, width: e.data.width, height: e.data.height, meta: e.data.meta }); done(); } }; w.postMessage({ buf, full: false, tag: 1 }, [buf]); });
     w.terminate();
     const { engine } = await import('/lab/engine/gpu.js'), G = await import('/lab/engine/graph/index.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
-    const S = await import('/lab/editor/app/doc/schema.js'), P = await import('/lab/editor/app/doc/paths.js');
+    const S = await import('/photos/app/doc/schema.js'), P = await import('/photos/app/doc/paths.js');
     for (const n of ['warp', 'analysis', 'masks', 'develop', 'finish', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
     const eng = await engine(document.createElement('canvas'), img, true);
     eng.setProfile(null);

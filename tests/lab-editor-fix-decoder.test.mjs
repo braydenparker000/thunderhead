@@ -1,4 +1,4 @@
-// The editor's decoder thread, page side (frontend/lab/editor/app/decoder.js), with a made-up Worker: a thread that
+// The editor's decoder thread, page side (frontend/photos/app/decoder.js), with a made-up Worker: a thread that
 // stops answering is let go and its requests told (the watchdog); one thread's fall tells only its own requests;
 // flipping through photos decodes only the newest asked for; a thread that has worked goes once it rests; a thread
 // whose pool did not start is started again as one thread, its requests waiting for it.
@@ -17,7 +17,7 @@ class FakeWorker {
 globalThis.Worker = FakeWorker;
 let n = 0;
 /** A fresh copy of the module (its threads and requests are its own), with short limits. */
-const load = async () => { made.length = 0; const m = await import(`../frontend/lab/editor/app/decoder.js?fresh=${++n}`); Object.assign(m.limits, { watch: 60, idle: 40, away: 40 }); return m; };
+const load = async () => { made.length = 0; const m = await import(`../frontend/photos/app/decoder.js?fresh=${++n}`); Object.assign(m.limits, { watch: 60, idle: 40, away: 40 }); return m; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A request whose answers are kept; `last(d)` says when it has heard all. */
 const asker = (m, msg, kind, last = (d) => !!d.error || !!d.done) => { const heard = []; m.ask(msg, [], (d) => { heard.push(d); return last(d); }, kind); return heard; };

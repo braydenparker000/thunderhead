@@ -1,4 +1,4 @@
-// The Layers tab on the real engine (frontend/lab/editor/ui/tools/layers.js, ui/layers/*), at 412 × 915 with
+// The Layers tab on the real engine (frontend/photos/ui/tools/layers.js, ui/layers/*), at 412 × 915 with
 // touch, on a photo drawn by the test: each mask kind made from the Add menu and worked by gesture changes the picture
 // inside its mask and not outside (pixels sampled in and out); a layer hidden draws nothing and shown again draws the
 // same; opacity halves the change; layers reorder by their handle; a brush stroke is one Undo step and two fingers
@@ -83,7 +83,7 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   assert.ok((await layersNow(page)).some((l) => l.name === 'Sky'));
 
   // saved: the photo's edit document holds the layers whole (since the switch-over; no encoding onto today's masks)
-  const kept = await page.evaluate(async () => JSON.parse(JSON.stringify((await import('/lab/editor/app/doc/open.js')).current().edit.layers)));
+  const kept = await page.evaluate(async () => JSON.parse(JSON.stringify((await import('/photos/app/doc/open.js')).current().edit.layers)));
   assert.equal(kept.length, 2); assert.ok(kept.some((l) => l.name === 'Sky'));
   assert.deepEqual(errors, []);
   await page.context().close();

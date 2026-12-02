@@ -13,11 +13,11 @@ const FRONTEND = new URL('../frontend/', import.meta.url);
 registerHooks({ resolve(spec, ctx, next) { return /^\/(lab|th)\//.test(spec) ? next(pathToFileURL(new URL(`.${spec}`, FRONTEND).pathname).href, ctx) : next(spec, ctx); } });
 const P = await import('../frontend/lab/engine/graph/params.js'), G = await import('../frontend/lab/engine/grade.js'), W = await import('../frontend/lab/engine/warp.js');
 const { USIZE } = await import('../frontend/lab/engine/wgsl.js'), { wbStops } = await import('../frontend/lab/engine/local.js');
-const { emptyEdit } = await import('../frontend/lab/editor/app/doc/schema.js'), { toState, unheld } = await import('../frontend/lab/editor/app/doc/legacy.js');
-const { setAt } = await import('../frontend/lab/editor/app/doc/paths.js');
+const { emptyEdit } = await import('../frontend/photos/app/doc/schema.js'), { toState, unheld } = await import('../frontend/photos/app/doc/legacy.js');
+const { setAt } = await import('../frontend/photos/app/doc/paths.js');
 
 // adjust.js `dials`, as the editor has it (its module imports the session, so its function is taken from its text)
-const src = readFileSync(new URL('../frontend/lab/editor/app/session/adjust.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../frontend/photos/app/session/adjust.js', import.meta.url), 'utf8');
 const body = src.slice(src.indexOf('export function dials'), src.indexOf('/** The controls that don'));
 // eslint-disable-next-line no-new-func
 const dials = new Function('curveRows', 'gradeRows', 'lumaRow', 'mixerRows', `${body.replace('export function', 'function')}; return dials;`)(G.curveRows, G.gradeRows, G.lumaRow, G.mixerRows);

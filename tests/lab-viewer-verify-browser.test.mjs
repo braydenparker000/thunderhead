@@ -1,4 +1,4 @@
-// Verify (frontend/lab/editor/ui/viewer/verify.js; EDITOR-ARCHITECTURE.md §1.10 I1) on the real CC0 X-E5 sample (skipped
+// Verify (frontend/photos/ui/viewer/verify.js; EDITOR-ARCHITECTURE.md §1.10 I1) on the real CC0 X-E5 sample (skipped
 // without it), at 100 % with the area tools that read the tone mask moved (Highlights, Shadows, Clarity, Texture): on the
 // working tree it passes; on a build with the line that shipped broken (engine/full.js reading the tone mask at the copy's
 // scale from its corner: `f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;` taken out, served by a route intercept) it
@@ -28,19 +28,19 @@ async function at100(broken) {
   const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: raf, headers: { 'content-type': 'application/octet-stream' } }));
   if (broken) await page.route('**/lab/engine/full.js', async (r) => { const res = await r.fetch(), src = await res.text(); assert.ok(src.includes(BUG), 'the line is where it shipped'); await r.fulfill({ response: res, body: src.replace(BUG, '') }); });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load', timeout: 300_000 });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load', timeout: 300_000 });
   await shellReady(page, 300_000);
   await page.evaluate(async () => {
-    const b = await (await fetch('/__truth/photo.raf')).arrayBuffer(), store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const b = await (await fetch('/__truth/photo.raf')).arrayBuffer(), store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     await store.add([new File([b], 'DSCF0001.RAF', { lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
-    (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
+    (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
   await until(() => quiet(page), 900_000, 'the photo opens with its full-size pixels');
   await setValues(page, GOLD.edit);
   await until(() => quiet(page), 600_000, 'the edit is drawn');
   await zoomTo(page, GOLD.point.u, GOLD.point.v); await settled(page, false);
-  const r = await page.evaluate(async () => { const v = await import('/lab/editor/ui/viewer/verify.js'), x = await v.verify(); if (!x) return null; const { view, exp, ...rest } = x; return rest; });
+  const r = await page.evaluate(async () => { const v = await import('/photos/ui/viewer/verify.js'), x = await v.verify(); if (!x) return null; const { view, exp, ...rest } = x; return rest; });
   await context.close();
   return { r, errors };
 }

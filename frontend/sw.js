@@ -17,11 +17,11 @@ const SHELL = ['/', '/settings/', '/settings/password/', '/settings/agents/', '/
  * into the release's precache, so it comes from the release's cache like every other file and a start never
  * waits on the network for it (the update check is sw.js itself, `registration.update()`, th/update.js). */
 const FRESH = ['/release.json'];
-/** The editor (Photos, `/lab/editor/`) and the LightCraft and engine test pages (`/lab/lightcraft/`,
+/** The editor (Photos, `/photos/`) and the LightCraft and engine test pages (`/lab/lightcraft/`,
  * `/lab/engine/`) are cross-origin isolated so their RAW engines can run threads (PHOTOS.md; SECURITY.md;
  * engine/lightcraft-web/README.md): the page gets COOP and COEP, and the workers it starts (the engine's) COEP.
  * Nothing else does. */
-const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/lab/editor/' || url.pathname === '/lab/selftest/';
+const EDITOR = (/** @type {URL} */ url) => url.pathname === '/lab/lightcraft/' || url.pathname === '/lab/engine/' || url.pathname === '/photos/' || url.pathname === '/lab/selftest/';
 const ENGINE_WORKERS = /^\/(lab\/lightcraft|lab\/engine)\//;
 
 // The editor's reports go from here (th/report/send.js): when a page asks, and on the browser's own retries (sync).
@@ -86,12 +86,12 @@ self.addEventListener('message', (event) => {
   if (event.data?.type === 'keepEditor') event.waitUntil(keepEditor().then((r) => r, (e) => ({ kept: false, fetched: 0, why: String(e?.message || e) })).then((r) => event.source?.postMessage({ type: 'editorKept', build: BUILD, ...r })));
 });
 
-// The new editor with no signal. Its files (lab/editor/, lab/engine/: 13 MB, most of it the RAW decoder) are not
+// The new editor with no signal. Its files (photos/, lab/engine/: 13 MB, most of it the RAW decoder) are not
 // precached: every release would fetch them again on every phone. Once the editor has been opened with a
 // signal they are kept in th-lab-<BUILD> from /lab/offline.json, which lists each with its size and a hash, so
 // a later release fetches only the files that changed and takes the rest from the release before. With no
 // signal the editor opens from what is kept, even when that is an older release's (whole, so its files agree).
-const LAB = /^\/lab\/(editor|engine)\//, LAB_LIST = '/lab/offline.json', LAB_CACHE = /^th-lab-\d+$/;
+const LAB = /^\/(photos|lab\/engine)\//, LAB_LIST = '/lab/offline.json', LAB_CACHE = /^th-lab-\d+$/;
 /** The newest release whose editor is kept whole, as its cache's name, or ''. */
 async function keptLab() {
   const names = (await caches.keys()).filter((n) => LAB_CACHE.test(n)).sort((a, b) => Number(b.slice(7)) - Number(a.slice(7)));

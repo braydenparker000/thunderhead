@@ -1,4 +1,4 @@
-// A variant's history as an operation log (frontend/lab/editor/app/doc/history.js, docs/design/EDITOR-ARCHITECTURE.md
+// A variant's history as an operation log (frontend/photos/app/doc/history.js, docs/design/EDITOR-ARCHITECTURE.md
 // §2.4): every op kind applied and taken back exactly; a drag coalesced into one op (by gesture, or by the 1.5 s pause),
 // two gestures kept apart; an op after Undo drops the redo tail; checkpoints every 100 ops so going anywhere replays
 // fewer than 100; past 1000 ops the oldest fold into the base with nothing changed; a stored history read back whole or

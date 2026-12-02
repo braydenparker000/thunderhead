@@ -1,12 +1,12 @@
 // The editor's browser tests share these (docs/design/EDITOR-ARCHITECTURE.md §3.8 step 8): the editor's address in
-// one constant, so its move from /lab/editor/ to /photos/ changes one line here, and the ways the tests open it with
+// one constant, so its move from /photos/ to /photos/ changes one line here, and the ways the tests open it with
 // photos drawn by the test or with the real CC0 sample RAF. Not a test itself (node --test runs tests/*.test.mjs).
 // Existing tests keep their own copies until they are next touched; new ones use these.
 import { readFileSync } from 'node:fs';
 import { sampleRaf } from '../fixtures/sample-raf.mjs';
 
 /** The editor's page (and folder: its modules are under it). */
-export const EDITOR_URL = '/lab/editor/';
+export const EDITOR_URL = '/photos/';
 /** The editor's modules the tests drive directly. */
 export const SESSION = `${EDITOR_URL}app/session.js`, STORE = `${EDITOR_URL}app/store.js`;
 /** Chromium on a software GPU with WebGPU, as the editor's browser tests launch it. */

@@ -9,7 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { combine } from '../frontend/lab/editor/app/doc/layers.js';
+import { combine } from '../frontend/photos/app/doc/layers.js';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 900_000 };
 let server, browser, page;

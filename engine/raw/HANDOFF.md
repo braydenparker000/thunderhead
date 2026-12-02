@@ -292,7 +292,7 @@ in as the finger lifts (over 2° off). Check the Export board's dial too (AUDIT 
 | 8.4 Before/after on a crop | the "before" is the first step's edit **with the photo's present crop** (`ViewTools.js` `tile('before:' …)`, and the hold) | `checks/audit/raf8.mjs`: both halves show the same scene |
 | 8.5 False colour in the fitted photo | decide the switch to sensor pixels by editing-copy pixels a screen pixel, not by 40 % of the sensor; or make the editing copy from a quick demosaic. Measure both | speckle of a fitted crop against the sensor's own reduced (today 6.7 / 9.1 against 1.9 / 3.8) |
 | 1.3 Black never black | `wgsl.js` `moved()`: below 2⁻¹² treat the table's move as a plain offset so nothing moved gives the value back (AUDIT 1.3 weighs the choices) | `checks/audit/exact.mjs`: level 0 → 0; the pictures test's reference made again on purpose |
-| 8.10 The browser's prompt | a glass sheet of the editor's own for a look's name | no `prompt(` in `frontend/lab/editor` |
+| 8.10 The browser's prompt | a glass sheet of the editor's own for a look's name | no `prompt(` in `frontend/photos` |
 | 8.11 Less motion | `@media (prefers-reduced-motion: reduce)` in `editor.css` as EDITOR.md says: rows and tiles in place, the plate fades | a test with the media emulated |
 | 2.1 A decoder that failed | `decoder.js`: start a new thread after an error answer from a decode | a test that a bad file is followed by a good one opening |
 | 7.1 Backed-up mark | **Gone 2026-11-30**: the Drive backup was taken out with the old Photos app | — |

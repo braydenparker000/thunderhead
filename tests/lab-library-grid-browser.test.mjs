@@ -1,4 +1,4 @@
-// The new Library's grid (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9), with
+// The new Library's grid (frontend/photos/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9), with
 // invented photos written into the phone's storage: 5,000 of them keep the page small (only the tiles near the screen
 // are in it) and the scroll free of long tasks; the sorts, the tile size (remembered), Find and the filter chips; a
 // change to one photo repaints its tile alone; a missing original is shown and can be removed; and coming back (a reload,
@@ -123,7 +123,7 @@ test('a change to one photo repaints its tile alone; a missing original shows an
   await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p2"] .lib-b-missing')?.hidden);
   assert.match(await page.getAttribute('.lib-tile[data-id="p2"]', 'aria-label'), /original missing/);
   const touched = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), seen = new Set();
+    const store = await import('/photos/app/store.js'), seen = new Set();
     const mo = new MutationObserver((l) => { for (const m of l) { const t = /** @type {Element} */ (m.target.nodeType === 1 ? m.target : m.target.parentElement); seen.add(t.closest('.lib-tile')?.getAttribute('data-id') || t.className); } });
     mo.observe(document.querySelector('.lib-space'), { subtree: true, attributes: true, childList: true, characterData: true });
     await store.update('p5', { rating: 1, label: 'green' });
@@ -138,11 +138,11 @@ test('a change to one photo repaints its tile alone; a missing original shows an
   await page.getByRole('button', { name: 'Original missing' }).click();
   await page.getByRole('button', { name: /^Show 1$/ }).click();
   assert.deepEqual(await tiles(page), ['p2']);
-  await page.evaluate(() => import('/lab/editor/ui/library/info.js').then((m) => m.infoSheet('p2')));
+  await page.evaluate(() => import('/photos/ui/library/info.js').then((m) => m.infoSheet('p2')));
   await page.getByRole('button', { name: 'Remove from the Library' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   await page.waitForFunction(() => !document.querySelector('.lib-tile[data-id="p2"]'));
-  assert.ok(await page.evaluate(async () => (await import('/lab/editor/app/store.js')).deleted().some((p) => p.id === 'p2')), 'in the deleted photos, for a week');
+  assert.ok(await page.evaluate(async () => (await import('/photos/app/store.js')).deleted().some((p) => p.id === 'p2')), 'in the deleted photos, for a week');
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -163,7 +163,7 @@ test('coming back: a reload keeps the place and the selection; Back from the edi
   await page.waitForFunction((id) => document.querySelector(`.lib-tile[data-id="${id}"]`), was);
   assert.equal(await firstTile(page), was, 'the same photo at the top');
   assert.match(await page.textContent('.lib-sub'), /^3 photos selected$/);
-  assert.equal(await page.evaluate(async () => (await import('/lab/editor/ui/library/index.js')).selection().join()), 'p0,p1,p4');
+  assert.equal(await page.evaluate(async () => (await import('/photos/ui/library/index.js')).selection().join()), 'p0,p1,p4');
   await page.getByRole('button', { name: 'Done selecting' }).click();
   // the drawn photo at the bottom: open it, then Back
   await page.evaluate(() => { const sc = document.querySelector('.lib-scroll'); sc.scrollTop = sc.scrollHeight; });

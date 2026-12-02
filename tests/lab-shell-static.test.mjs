@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url)), ED = join(ROOT, 'frontend/lab/editor/');
+const ROOT = fileURLToPath(new URL('../', import.meta.url)), ED = join(ROOT, 'frontend/photos/');
 const read = (p) => readFileSync(join(ED, p), 'utf8');
 
 /** The keys §5.2 names (its table's first column), the settings' own contract. */
@@ -54,7 +54,7 @@ test('the router\'s address: each route to its URL and back (deep links, §3.2, 
   ];
   for (const route of routes) {
     const url = r.urlOf(route);
-    assert.match(url, /^\/lab\/editor\/\?readback/, 'the page\'s own switches stay');
+    assert.match(url, /^\/photos\/\?readback/, 'the page\'s own switches stay');
     assert.deepEqual(r.routeOf(url.slice(url.indexOf('?'))), route, url);
   }
   const c = r.routeOf('?compare=p1&a=original&b=v3');

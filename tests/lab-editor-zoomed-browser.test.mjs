@@ -26,16 +26,16 @@ async function opened() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   await page.evaluate(async () => {
     // (large enough that fitted it is under the zoom's band of tiles, 37 % of its size: zoomed out the copy is the picture)
     const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');
     for (let y = 0; y < 1000; y += 30) for (let x = 0; x < 1500; x += 30) { g.fillStyle = `hsl(${(x / 1500) * 360} 40% ${25 + (((x + y) / 30) % 2) * 20}%)`; g.fillRect(x, y, 30, 30); }
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'IMG_0011.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
-    (await import('/lab/editor/app/bus.js')).emit('library:open', { id: (await import('/lab/editor/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
+    (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
     for (let i = 0; i < 2400 && !(photo.ready && photo.whole() && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
     // what the badge says, as it says it
     const p = photo.canvas.parentElement?.parentElement?.querySelector('.glass'), said = (window.__said = []);
@@ -44,21 +44,21 @@ async function opened() {
   return { context, page, errors };
 }
 // the fitted photo's mean brightness, read from its own canvas; whether the full-size view shows (the zoom's layers: the photo's canvas, the clipping, still, live, the network's)
-const fittedOf = (page) => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'), c = p.canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
-const liveOf = (page) => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); return /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]).style.display === 'block'; });
-const quietOf = (page) => until(() => page.evaluate(async () => !(await import('/lab/editor/app/session.js')).busy()), { timeout: 120_000, message: 'the page is quiet' });
+const fittedOf = (page) => page.evaluate(async () => { const p = await import('/photos/app/session.js'), c = p.canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 4) / 3; });
+const liveOf = (page) => page.evaluate(async () => { const p = await import('/photos/app/session.js'); return /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]).style.display === 'block'; });
+const quietOf = (page) => until(() => page.evaluate(async () => !(await import('/photos/app/session.js')).busy()), { timeout: 120_000, message: 'the page is quiet' });
 
 test('at 100 % an edit shows the copy at once, and the full-size view comes back once edits rest, named under the badge\'s dot; zoomed out it is the same picture', opts, async () => {
   const { context, page, errors } = await opened();
   const fitted = () => fittedOf(page), live = () => liveOf(page), quiet = () => quietOf(page);
-  await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle());
-  await until(async () => (await live()) && (await page.evaluate(async () => { const z = await import('/lab/editor/app/zoom.js'), p = await import('/lab/editor/app/session.js'); return z.info().pct >= 100 && p.took.detail > 0 && !p.busy(); })), { timeout: 120_000, message: 'at 100 % with its full-size view' });
+  await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle());
+  await until(async () => (await live()) && (await page.evaluate(async () => { const z = await import('/photos/app/zoom.js'), p = await import('/photos/app/session.js'); return z.info().pct >= 100 && p.took.detail > 0 && !p.busy(); })), { timeout: 120_000, message: 'at 100 % with its full-size view' });
   const said = await page.evaluate(() => window.__said);
   assert.ok(said.includes('Loading full detail|true'), `the badge said what was loading, its dot beating (${said})`);
   const before = await fitted();
   // an edit at 100 %: the copy shows it at once, the full-size view of the photo as it was hidden
   const hidden = await page.evaluate(async () => {
-    const p = await import('/lab/editor/app/session.js'), a = await import('/lab/editor/app/session.js'), L = /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]);
+    const p = await import('/photos/app/session.js'), a = await import('/photos/app/session.js'), L = /** @type {HTMLElement} */ (p.canvas.parentElement?.children[3]);
     a.setValues({ Exposure: 1.5 }, 'Exposure', 'Exposure', '+1.5'); await Promise.resolve(); await Promise.resolve();
     const at = L.style.display !== 'block';   // as the edit's frame begins (it may be made again once the edit rests, on a slow machine before the frame is read)
     while (p.busy()) await new Promise((r) => setTimeout(r, 5));
@@ -70,10 +70,10 @@ test('at 100 % an edit shows the copy at once, and the full-size view comes back
   // once edits rest, the full-size view is made again
   await until(live, { timeout: 120_000, message: 'the full-size view comes back once edits rest' });
   // zoomed out it is the same picture
-  await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle()); await page.waitForTimeout(400); await quiet();
-  await until(() => page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).info().rest), { timeout: 120_000, message: 'the zoom rests' });   // (whatever it would make, made)
+  await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle()); await page.waitForTimeout(400); await quiet();
+  await until(() => page.evaluate(async () => (await import('/photos/app/zoom.js')).info().rest), { timeout: 120_000, message: 'the zoom rests' });   // (whatever it would make, made)
   assert.ok(Math.abs((await fitted()) - edited) < 0.5, 'zoomed out, the fitted photo is the edit');
-  assert.equal(await page.evaluate(async () => !!(await import('/lab/editor/app/session.js')).canvas.parentElement?.querySelector('canvas.zl[style*="display: block"]')), false, 'and no full-size layer lies over it');
+  assert.equal(await page.evaluate(async () => !!(await import('/photos/app/session.js')).canvas.parentElement?.querySelector('canvas.zl[style*="display: block"]')), false, 'and no full-size layer lies over it');
   assert.deepEqual(errors, []);
   await context.close();
 });

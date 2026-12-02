@@ -1,4 +1,4 @@
-// A JPEG in the new editor at /lab/editor/ (frontend/lab/engine/picture.js; engine/raw/ROADMAP.md stage 5). A JPEG
+// A JPEG in the new editor at /photos/ (frontend/lab/engine/picture.js; engine/raw/ROADMAP.md stage 5). A JPEG
 // is a finished picture, not sensor data: it must come through the whole engine unchanged until something is
 // moved, then edit, retouch and export as a RAF does. A JPEG can be made up where a RAF cannot, so this is also the
 // one test that takes a photo through the real editor end to end on a GPU: the Library's store, the session, the
@@ -24,7 +24,7 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   const r = await page.evaluate(async () => {
     const W = 996, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
@@ -39,7 +39,7 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
     const truth = t.getImageData(0, 0, W, H).data, at = (x, y) => [...truth.subarray((y * W + x) * 4, (y * W + x) * 4 + 3)];
     /** Mean and largest difference, in levels of 255, between a result and the truth's rectangle at (X, Y). */
     const off = (px, w, h, X, Y) => { let s = 0, m = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) { const d = Math.abs(px[(y * w + x) * 4 + k] - truth[((Y + y) * W + X + x) * 4 + k]); s += d; m = Math.max(m, d); } return { mean: s / (w * h * 3), most: m }; };
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js'), save = await import('/lab/editor/app/save.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), save = await import('/photos/app/save.js');
     const added = await store.add([new File([blob], 'IMG_0042.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 }), new File(['not a picture'], 'broken.jpg', { type: 'image/jpeg' })], () => {});
     const p = store.photos()[0];
     await photo.open(p.id);

@@ -1,4 +1,4 @@
-// The new editor's layout (frontend/lab/editor/ui/editor; docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5):
+// The new editor's layout (frontend/photos/ui/editor; docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5):
 // at 390 × 844 with touch nothing is clipped sideways and every key, tab, chip and slider row is at least 44 px; the nine
 // tabs are in order (WP8's three registered through `registerTool`); landscape docks the panel right; on a desktop the
 // keys of §4.5 work; with less motion asked for the sheet does not glide.
@@ -28,7 +28,7 @@ async function tools(o = {}) {
   await ed.page.waitForTimeout(300);
   return ed;
 }
-const screen = (page, fn) => page.evaluate(`(async () => { const s = (await import('/lab/editor/ui/editor/screen.js')).editorNow(); return (${fn})(s); })()`);
+const screen = (page, fn) => page.evaluate(`(async () => { const s = (await import('/photos/ui/editor/screen.js')).editorNow(); return (${fn})(s); })()`);
 
 test('390 × 844: nothing clipped, every target 44 px or more, the nine tabs in order', opts, async () => {
   const { context, page, errors } = await tools({ viewport: { width: 390, height: 844 } });

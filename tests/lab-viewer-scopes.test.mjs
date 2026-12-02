@@ -1,11 +1,11 @@
-// The viewing aids' numbers (frontend/lab/editor/ui/viewer/scope-math.js; EDITOR-ARCHITECTURE.md §4.10) on pictures made
+// The viewing aids' numbers (frontend/photos/ui/viewer/scope-math.js; EDITOR-ARCHITECTURE.md §4.10) on pictures made
 // here whose answers are known: histogram counts, waveform columns, the vectorscope's neutral, clipping pixels (with a
 // threshold and per channel), the gamut warning, the focus mask on a sharp picture and a blurred copy of it, the grids'
 // lines, L*a*b*; and verify's judgement (ui/viewer/verify.js `judge`) on a view equal to its export, one off by dither,
 // one with seams, and one that shows another part of the picture than the fitted picture has there (the shipped bug's look).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as S from '../frontend/lab/editor/ui/viewer/scope-math.js';
+import * as S from '../frontend/photos/ui/viewer/scope-math.js';
 
 /** A picture w × h from f(x, y) → [r, g, b]. */
 const make = (w, h, f) => { const data = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const [r, g, b] = f(x, y); data.set([r, g, b, 255], (y * w + x) * 4); } return { data, width: w, height: h }; };

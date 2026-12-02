@@ -8,7 +8,7 @@ export const readWith = (f) => { reader = f; };
 /** 'graph' or 'classic'. @returns {Promise<'graph' | 'classic'>} */
 export async function pipeline() {
   try {
-    if (!reader) { const s = await import(/* @vite-ignore */ '/lab/editor/app/settings.js'); reader = () => s.setting('render.pipeline'); }
+    if (!reader) { const s = await import(/* @vite-ignore */ '/photos/app/settings.js'); reader = () => s.setting('render.pipeline'); }
     return reader() === 'classic' ? 'classic' : 'graph';
   } catch { return 'graph'; }   // (no such setting yet, or no editor on this page)
 }

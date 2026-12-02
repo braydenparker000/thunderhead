@@ -66,7 +66,7 @@ when it helps, update it when you change what it describes, but it is not law.
   lists any still missing; two branches with new steps should still ship in number order.
 - **The phone** (`frontend/`): plain ES modules, no build. `music/` `guitar/` `podcasts/` `astra/`
   `media/` came from the old site and are our code now: change them like any other file.
-- **Photos** is the editor at `frontend/lab/editor/` (its engine `frontend/lab/engine/`); its photos and edits live
+- **Photos** is the editor at `frontend/photos/` (its engine `frontend/lab/engine/`); its photos and edits live
   on the phone only (no Drive, no Worker routes since 2026-11-30). Edits are documents in IndexedDB
   (`editor/app/doc/`). The render graph (`frontend/lab/engine/graph/`) is the default pipeline, with the classic one kept for one
   release as a per-photo fallback and a setting (`render.pipeline`); the view equals the export. Design:

@@ -1,4 +1,4 @@
-// The edit document's tests share these (frontend/lab/editor/app/doc/, docs/design/EDITOR-ARCHITECTURE.md §2): Node
+// The edit document's tests share these (frontend/photos/app/doc/, docs/design/EDITOR-ARCHITECTURE.md §2): Node
 // resolves the site's root-absolute imports (/lab/…, /th/…) to frontend/ as the browser does, so the editor's own
 // modules (app/values.js, app/past.js) can be imported here as they are; `legacyView` is what app/session.js `open`
 // makes of a saved record (its pure part, written from session.js lines 87–141 with the real past.js and values.js),
@@ -15,9 +15,9 @@ registerHooks({
   },
 });
 
-export const DOC = '../frontend/lab/editor/app/doc/';
-const { ZERO, STILL, WB } = await import('../../frontend/lab/editor/app/session/values.js');
-const past = await import('../../frontend/lab/editor/app/past.js');
+export const DOC = '../frontend/photos/app/doc/';
+const { ZERO, STILL, WB } = await import('../../frontend/photos/app/session/values.js');
+const past = await import('../../frontend/photos/app/past.js');
 export { ZERO, STILL, past };
 
 /** A mask's values as engine/local.js reads them: a missing one is its start, so a value at its start is no value. */

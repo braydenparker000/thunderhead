@@ -1,4 +1,4 @@
-// The Crop tab's maths (frontend/lab/editor/ui/layers/cropmath.js): aspect presets and typed ratios, the frame's handles
+// The Crop tab's maths (frontend/photos/ui/layers/cropmath.js): aspect presets and typed ratios, the frame's handles
 // with the ratio locked (it holds exactly and stays in the box), the output size as the export makes it (app/shown.js
 // `outSize`), a drawn horizon as a straighten angle, and the guided keystone finding the Vertical that set two lines
 // upright again.
@@ -9,9 +9,9 @@ import { pathToFileURL } from 'node:url';
 
 const FRONTEND = new URL('../frontend/', import.meta.url);
 registerHooks({ resolve(spec, ctx, next) { return /^\/(lab|th)\//.test(spec) ? next(pathToFileURL(new URL(`.${spec}`, FRONTEND).pathname).href, ctx) : next(spec, ctx); } });
-const K = await import('../frontend/lab/editor/ui/layers/cropmath.js');
+const K = await import('../frontend/photos/ui/layers/cropmath.js');
 const { frame, NONE } = await import('../frontend/lab/engine/crop.js');
-const { inverse, through } = await import('../frontend/lab/editor/ui/layers/coords.js');
+const { inverse, through } = await import('../frontend/photos/ui/layers/coords.js');
 
 test('ratios: presets, typed, swapped, Original as turned', () => {
   assert.deepEqual(K.parseRatio('7:5'), [7, 5]); assert.deepEqual(K.parseRatio(' 65 x 24 '), [65, 24]); assert.equal(K.parseRatio('0:3'), null); assert.equal(K.parseRatio('abc'), null);

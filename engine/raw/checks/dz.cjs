@@ -6,14 +6,14 @@ const S = __dirname, E = process.env, FILE = E.FILE || 'raf/DSCF0021.RAF', BASE 
   const ctx = await b.newContext({ viewport: { width: 384, height: 780 }, deviceScaleFactor: 2, hasTouch: true });
   const p = await ctx.newPage(), cdp = await ctx.newCDPSession(p), logs = []; p.on('console', (m) => { if (/error|warn/i.test(m.type())) logs.push(m.text().slice(0, 700)); }); p.on('pageerror', (e) => logs.push('ERR ' + e.message));
   await p.goto(BASE + '/'); await p.waitForTimeout(3000);
-  await p.goto(BASE + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto(BASE + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
   await p.waitForFunction(() => /Done/.test(document.body.textContent), null, { timeout: 90000 });
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click();
-  const calm = async () => { for (let c = 0, i = 0; c < 4 && i < 400; i++) { await p.waitForTimeout(400); c = (await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return s.busy() || !s.ready || !s.whole(); })) ? 0 : c + 1; } };
+  const calm = async () => { for (let c = 0, i = 0; c < 4 && i < 400; i++) { await p.waitForTimeout(400); c = (await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return s.busy() || !s.ready || !s.whole(); })) ? 0 : c + 1; } };
   await calm();
   const r = await p.evaluate(() => { const q = document.querySelector('#frame > div:first-child .fillphoto').getBoundingClientRect(); return [q.left, q.top, q.width, q.height]; });
   const x = r[0] + r[2] * +(E.CX || 0.62), y = r[1] + r[3] * +(E.CY || 0.55), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });

@@ -1,7 +1,7 @@
 # Photos
 
 The seventh app on the ring, and Settings › Photos. Since 2026-11-30 (the owner's decision) there is
-one photo editor and one shelf: the editor at `/lab/editor/` and its **Library**. Its design is
+one photo editor and one shelf: the editor at `/photos/` and its **Library**. Its design is
 [EDITOR.md](../../design/EDITOR.md); its engine is [engine/raw/README.md](../../../engine/raw/README.md); how the editor is built is [EDITOR-ARCHITECTURE.md](../../design/EDITOR-ARCHITECTURE.md) (the layout below is its §3 and §4).
 
 ## 1. What it is
@@ -14,7 +14,7 @@ self-test page at `/lab/selftest/` (also reachable from Settings › Diagnostics
   collections and settings are documents in IndexedDB (`th-editor`; Settings › Account and data › On this phone
   shows them as "Photo editor"). Nothing about a photo goes to the Worker.
 - **Every way in lands in the Library.** The ring, a chip, a Briefing tile and the mind's `app.open` open
-  `/lab/editor/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js` sends any old
+  `/photos/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js` sends any old
   `/photos/…` link there too). `/photos/` is a one-line page that forwards to the Library. `?open=<id>` opens a
   photo with the Library beneath it, so Back reaches the Library.
 - **The view is the export.** The picture on screen and the exported file are made by the same code. The app can
@@ -118,6 +118,6 @@ Worker's `/v1/photos/*` routes and its daily Drive pass) was removed on 2026-11-
   step 4) stay exactly as they were; nothing reads, writes, prunes or purges them any more. The
   previews in the private bucket stay too, and the originals stay in the owner's Google Drive.
 - **Kept for the editor:** its XMP preset import reads presets with the old app's preset reader, moved
-  into the editor as `frontend/lab/editor/app/xmp-read.js` with the recipe's ranges and panels it needs;
+  into the editor as `frontend/photos/app/xmp-read.js` with the recipe's ranges and panels it needs;
   `shared/contract/photos-recipe.ts` and `photos-paste.ts` keep only those tables, which
   `tests/lab-editor-xmp-read.test.mjs` checks the editor's copy against. Nothing is left in `frontend/apps/photos/`.

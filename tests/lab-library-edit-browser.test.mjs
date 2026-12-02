@@ -1,4 +1,4 @@
-// The new Library's batch edits and export on today's editor (frontend/lab/editor/ui/library/batch.js through deps.js →
+// The new Library's batch edits and export on today's editor (frontend/photos/ui/library/batch.js through deps.js →
 // legacy-edit.js and app/save.js, EDITOR-ARCHITECTURE.md §2.7, §4.6, WP9; the edit document's path stays off in wave 1,
 // deps.js `DOCS`): sync from the first selected takes only the groups chosen, copy and paste likewise, each a step of the
 // photo's own history; export saves the Export board's files of each and marks the photos exported. JPEGs drawn by the
@@ -21,18 +21,18 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-const edit = (page, id) => page.evaluate(async (id) => (await import('/lab/editor/app/store.js')).loadEdit(id), id);
+const edit = (page, id) => page.evaluate(async (id) => (await import('/photos/app/store.js')).loadEdit(id), id);
 const finished = (page) => page.waitForFunction(() => /^(Synced|Pasted|\d+ files?)/.test(document.querySelector('.lib-work-line')?.textContent || ''), null, { timeout: 200_000 }).then(() => page.textContent('.lib-work-line'));
 
 test('sync and paste take the groups chosen; export saves each photo’s files and marks them', opts, async () => {
   const { context, page, errors } = await openLibrary(browser, base, { query: '&readback' });   // (readback: the software GPU's way, as the editor's tests open it)
-  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('library.groups', ['light']); });   // the groups last chosen (the editor's settings, WP6)
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; await s.set('library.groups', ['light']); });   // the groups last chosen (the editor's settings, WP6)
   const downloads = [];
   page.on('download', (d) => downloads.push(d.suggestedFilename()));
   const [a, b] = await addDrawn(page, [{ name: 'A.jpg', lastModified: 1_700_000_100_000 }, { name: 'B.jpg', hue: 120, lastModified: 1_700_000_000_000 }]);
   // A: brighter, more contrast (Light) and more saturated (Presence), saved as the editor saves
   await page.evaluate(async (a) => {
-    const photo = await import('/lab/editor/app/session.js');
+    const photo = await import('/photos/app/session.js');
     await photo.open(a);
     for (let i = 0; i < 600 && !photo.ready; i++) await new Promise((r) => setTimeout(r, 50));
     photo.setValues({ Exposure: 1, Contrast: 20, Saturation: 30 }, 'Exposure', 'Exposure'); await photo.draw(); await photo.saveNow();
@@ -57,7 +57,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await page.waitForSelector('.lib-snack:has-text("Edit copied")');
   await page.click(`.lib-tile[data-id="${a}"]`);   // B alone
-  await page.evaluate(async (b) => (await import('/lab/editor/app/store.js')).update(b, { flag: 'pick' }), b);
+  await page.evaluate(async (b) => (await import('/photos/app/store.js')).update(b, { flag: 'pick' }), b);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('button', { name: /^Paste edit/ }).click();
   await page.getByRole('button', { name: 'Paste', exact: true }).click();
@@ -72,7 +72,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   await page.getByRole('button', { name: 'Export', exact: true }).last().click();
   assert.match(await finished(page), /^2 files from 1 photo in Downloads$/);
   await page.waitForFunction(() => document.querySelector('.lib-tile.on')?.getAttribute('aria-label') && !document.querySelector('.lib-tile.on .lib-b-out')?.hidden);
-  assert.ok((await page.evaluate(async (b) => (await import('/lab/editor/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
+  assert.ok((await page.evaluate(async (b) => (await import('/photos/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0);
   await waitUntil(() => downloads.length >= 2, { message: 'two files downloaded' });
   assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);
   assert.deepEqual(errors, []);

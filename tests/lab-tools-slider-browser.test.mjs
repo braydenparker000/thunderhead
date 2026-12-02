@@ -1,4 +1,4 @@
-// The new editor's frame and its slider (frontend/lab/editor/ui/editor, ui/controls/slider.js; docs/design/
+// The new editor's frame and its slider (frontend/photos/ui/editor, ui/controls/slider.js; docs/design/
 // EDITOR-ARCHITECTURE.md §4.1–§4.5) on the real engine, a JPEG drawn by the test, at 412 × 915 with touch:
 // a drag moves the value by the finger's travel (no jump to where it touched), one history step a drag and at most one
 // draft frame a display frame; fine mode; two taps on the label reset; a typed value; the ± keys; the keyboard; the
@@ -35,7 +35,7 @@ const value = (page, name) => page.evaluate(async ([S, n]) => (await import(S)).
 const steps = (page) => page.evaluate(async (S) => (await import(S)).history().steps.length, SESSION);
 /** The Light tab at half height, its Exposure slider's row box. */
 async function exposureRow(page) {
-  await page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().setHeight('half'));
+  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('half'));
   await page.waitForTimeout(500);
   const row = page.locator('.t2-sheet-body .t2-sl[data-path="light.exposure"]');
   await row.scrollIntoViewIfNeeded();
@@ -49,7 +49,7 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   // touching the track far right of the thumb does not jump the value
   const y = box.y + box.height - 8, x0 = box.x + box.width * 0.85;
   await page.evaluate(() => { window.__raf = 0; const f = () => { window.__raf++; window.__rid = requestAnimationFrame(f); }; f(); });
-  await page.evaluate(async () => { const p = await import('/lab/editor/app/pace.js'); p.fresh(); });
+  await page.evaluate(async () => { const p = await import('/photos/app/pace.js'); p.fresh(); });
   await page.mouse.move(x0, y); await page.mouse.down();
   await outlast(page, 60);
   assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
@@ -60,7 +60,7 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await rest(page);
   const v = await value(page, 'Exposure');
   assert.ok(Math.abs(v - 2.5) < 0.15, `moved by its travel (${v})`);
-  const counts = await page.evaluate(async () => { cancelAnimationFrame(window.__rid); const p = await import('/lab/editor/app/pace.js'); return { drawn: p.count.drawn, asked: p.count.asked, raf: window.__raf }; });
+  const counts = await page.evaluate(async () => { cancelAnimationFrame(window.__rid); const p = await import('/photos/app/pace.js'); return { drawn: p.count.drawn, asked: p.count.asked, raf: window.__raf }; });
   assert.ok(counts.drawn <= counts.raf, `drafts ${counts.drawn} ≤ display frames ${counts.raf}`);
   assert.ok(counts.asked <= counts.raf + 2, `one draw asked a display frame at most (${counts.asked} for ${counts.raf})`);
   assert.equal(await steps(page), before + 1, 'one history step for the drag');
@@ -144,8 +144,8 @@ test('fine mode, typing, the ± keys and the keyboard', opts, async () => {
 
 test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, async () => {
   const { context, page } = await tools();
-  const tab = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().tab());
-  const height = () => page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().height());
+  const tab = () => page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().tab());
+  const height = () => page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().height());
   await page.click('#t2-tab-light'); await page.click('#t2-tab-light');   // (a tap on the active tab: peek ↔ half)
   await page.locator('#t2-tab-light').click();
   const h0 = await height();
@@ -157,7 +157,7 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
   assert.equal(await tab(), 'color');
   assert.equal(await page.locator('#t2-tab-color').getAttribute('aria-selected'), 'true');
   // the grabber: tapped it steps up; Color at full, Light kept its own
-  await page.evaluate(async () => (await import('/lab/editor/ui/editor/screen.js')).editorNow().setHeight('full'));
+  await page.evaluate(async () => (await import('/photos/ui/editor/screen.js')).editorNow().setHeight('full'));
   await page.click('#t2-tab-light'); assert.equal(await height(), h0, 'Light kept its height');
   await page.click('#t2-tab-color'); assert.equal(await height(), 'full', 'Color kept its height');
   await waitUntil(async () => ((await page.locator('.t2-sheet').boundingBox())?.height ?? 0) > 915 * 0.8, { message: 'the sheet reached full height' });
@@ -179,7 +179,7 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
 test('a slider made on its own (as WP8 makes them, outside the sheet) works with no editor around it', opts, async () => {
   const { context, page, errors } = await openEditor(browser, base, { query: '?readback' });
   const got = await page.evaluate(async () => {
-    const { slider } = await import('/lab/editor/ui/controls/slider.js');
+    const { slider } = await import('/photos/ui/controls/slider.js');
     const seen = [];
     const s = slider({ control: { id: 'layer.opacity', label: 'Opacity', min: 0, max: 100, step: 1, def: 100, unit: '%', format: (v) => `${Math.round(v)}%` }, value: 40, onInput: (v) => seen.push(['in', v]), onCommit: (v) => seen.push(['out', v]) });
     document.body.append(s.el); s.el.style.cssText = 'position:fixed;left:0;top:0;width:390px';

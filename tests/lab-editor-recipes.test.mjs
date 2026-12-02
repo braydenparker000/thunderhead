@@ -1,10 +1,10 @@
-// A Fujifilm recipe laid on the editor's controls (frontend/lab/editor/app/recipe-map.js), without a browser: the
+// A Fujifilm recipe laid on the editor's controls (frontend/photos/app/recipe-map.js), without a browser: the
 // film simulation is the profile of that name; tone, colour, sharpness, noise reduction, clarity, grain and its
 // size, Color Chrome and black-and-white toning land on their dials; a white balance shift moves the shot's own
 // temperature and tint; and what is only near, or not here at all, is said.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edit, filmLabel, profileFor, toning, unpack } from '../frontend/lab/editor/app/recipe-map.js';
+import { edit, filmLabel, profileFor, toning, unpack } from '../frontend/photos/app/recipe-map.js';
 
 test('each film simulation is the profile of that name', () => {
   const pairs = { 'Reala Ace': 'REALA ACE', 'Classic Chrome': 'CLASSIC CHROME', 'Classic Negative': 'CLASSIC Neg', 'Classic Neg.': 'CLASSIC Neg', 'Nostalgic Neg.': 'NOSTALGIC Neg', 'PRO Neg. Hi': 'Pro Neg Hi',
@@ -99,7 +99,7 @@ test('black-and-white toning is one tint over the whole picture (grading\'s Glob
 
 test('the list the card reads: every recipe has a name, a group and settings that land inside the dials; no address in it', async () => {
   const { readFile } = await import('node:fs/promises');
-  const text = await readFile(new URL('../frontend/lab/editor/assets/weekly-fuji-recipes.json', import.meta.url), 'utf8'), doc = JSON.parse(text);
+  const text = await readFile(new URL('../frontend/photos/assets/weekly-fuji-recipes.json', import.meta.url), 'utf8'), doc = JSON.parse(text);
   assert.ok(!/https?:/.test(text), 'the pages are kept as paths on the source site, never as addresses (tests/site.test.mjs)');
   const recipes = unpack(doc);
   assert.ok(recipes.length >= 390 && /Ritchie Roesch/.test(doc.author) && doc.source === 'fujixweekly.com');

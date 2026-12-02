@@ -38,7 +38,7 @@ const ui = () => { const s = document.querySelector('#frame > div:first-child'),
   const detail = async () => { let c = await p.evaluate(compare); for (let i = 0; i < 40 && (c.none || c.out['0,0'] === null); i++) { await p.waitForTimeout(1500); c = await p.evaluate(compare); } return c; };
   const good = (c, lim = 4.5) => !c.none && c.out['0,0'] !== null && c.out['0,0'] < lim && Object.values(c.out).every((v) => v === null || v >= c.out['0,0'] - 0.25);
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/'); await p.waitForTimeout(3000);
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
@@ -46,10 +46,10 @@ const ui = () => { const s = document.querySelector('#frame > div:first-child'),
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click();
   await p.waitForFunction(() => document.querySelector('canvas[aria-label="The photo being edited"]')?.isConnected, null, { timeout: 120000 }); await p.waitForTimeout(9000);
-  if (E.FX) { await p.evaluate(async (names) => { const m = await import('/lab/editor/app/session.js'); for (const n of names.split(',')) m.turn(n, 3); }, E.FX); await p.waitForTimeout(6000); }
-  if (E.GEO) { await p.evaluate(async (g) => { const m = await import('/lab/editor/app/session.js'); m.setGeo(JSON.parse(g)); }, E.GEO); await p.waitForTimeout(7000); }
+  if (E.FX) { await p.evaluate(async (names) => { const m = await import('/photos/app/session.js'); for (const n of names.split(',')) m.turn(n, 3); }, E.FX); await p.waitForTimeout(6000); }
+  if (E.GEO) { await p.evaluate(async (g) => { const m = await import('/photos/app/session.js'); m.setGeo(JSON.parse(g)); }, E.GEO); await p.waitForTimeout(7000); }
   let u = await p.evaluate(ui); ok('Edit: photo fitted, no badge', u.scale === 1 && !u.badge, JSON.stringify(u));
-  const z100 = await p.evaluate(async () => { const z = await import('/lab/editor/app/zoom.js'); return z.info().pct; });   // fitted, as a per cent of the sensor
+  const z100 = await p.evaluate(async () => { const z = await import('/photos/app/zoom.js'); return z.info().pct; });   // fitted, as a per cent of the sensor
   await pinch(20, Math.round(20 * 55 / z100)); u = await p.evaluate(ui); let c = await detail();
   ok('Edit: pinch to about 55 %', Math.abs(parseInt(u.badge) - 55) < 8 && u.map && u.pageZoom === 1, JSON.stringify(u));
   ok('  detail in tiles, aligned', c.kind === 'still' && good(c) && c.covers, JSON.stringify(c)); await p.screenshot({ path: `${S}/shots/z1-${TAG}-55.png` });
@@ -57,7 +57,7 @@ const ui = () => { const s = document.querySelector('#frame > div:first-child'),
   ok('Edit: a pinch ending near 100 % snaps to it', u.badge === '100%', JSON.stringify(u));
   ok('  one live pass, aligned, on whole pixels', c.kind === 'live' && good(c) && c.covers && c.dev.every((v) => Math.abs(v - Math.round(v)) < 0.05), JSON.stringify(c));
   // Texture, Clarity and Shadows at 100 %: how far the sensor's pixels, averaged three by three, are from the editing copy under them
-  const set = async (ops) => { await p.evaluate(async (ops) => { const s = await import('/lab/editor/app/session.js'); for (const [n, d] of ops) s.turn(n, d); }, ops); for (let c = 0, i = 0; c < 4 && i < 300; i++) { await p.waitForTimeout(400); c = (await p.evaluate(async () => (await import('/lab/editor/app/session.js')).busy())) ? 0 : c + 1; } await p.waitForTimeout(1500); return (await detail()).out['0,0']; };
+  const set = async (ops) => { await p.evaluate(async (ops) => { const s = await import('/photos/app/session.js'); for (const [n, d] of ops) s.turn(n, d); }, ops); for (let c = 0, i = 0; c < 4 && i < 300; i++) { await p.waitForTimeout(400); c = (await p.evaluate(async () => (await import('/photos/app/session.js')).busy())) ? 0 : c + 1; } await p.waitForTimeout(1500); return (await detail()).out['0,0']; };
   console.log('plain', (await detail()).out['0,0']);
   console.log('Texture +100', await set([['Texture', 5]]));
   console.log('Texture -100', await set([['Texture', -5]]));

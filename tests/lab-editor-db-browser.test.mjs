@@ -1,4 +1,4 @@
-// The editor's IndexedDB, opened only by frontend/lab/editor/app/db.js (docs/design/EDITOR-ARCHITECTURE.md §2.5): a
+// The editor's IndexedDB, opened only by frontend/photos/app/db.js (docs/design/EDITOR-ARCHITECTURE.md §2.5): a
 // phone's version-1 `th-editor` (today's photos and edits, invented here as the app writes them) stays at version 1,
 // every record and store exactly as it was, through every open of the new app (a photo's document loaded and written
 // too), so the release before opens it again with `open('th-editor', 1)`; the new stores live in `th-editor-doc`; a

@@ -11,14 +11,14 @@ export async function opened(browser, base, { W = 1200, H = 800, vw = 412, vh = 
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.evaluate(async ([W, H, board, draw]) => {
     const c = new OffscreenCanvas(W, H), g = c.getContext('2d');
     if (draw) new Function('g', 'W', 'H', draw)(g, W, H);
     else for (let y = 0; y < H; y += 40) for (let x = 0; x < W; x += 40) { g.fillStyle = `hsl(${(x / W) * 360} 50% ${30 + (((x + y) / 40) % 2) * 25}%)`; g.fillRect(x, y, 40, 40); }
     const blob = await c.convertToBlob({ type: draw ? 'image/png' : 'image/jpeg', quality: 0.9 });
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     await store.add([new File([blob], 'IMG_0009.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
     document.dispatchEvent(new CustomEvent('editor:open', { detail: board }));

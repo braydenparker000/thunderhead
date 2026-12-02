@@ -35,7 +35,7 @@ test('known photo: colour without an engine, the fitted settled frame with its s
   const page = await pageOn('/lab/engine/graph/keys.js?readback');
   const r = await page.evaluate(async (NODES) => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { full } = await import('/lab/engine/full.js'), G = await import('/lab/engine/graph/index.js');
-    const { colourFor } = await import('/lab/engine/graph/colour.js'), { frameArgs } = await import('/lab/engine/graph/params.js'), S = await import('/lab/editor/app/doc/schema.js');
+    const { colourFor } = await import('/lab/engine/graph/colour.js'), { frameArgs } = await import('/lab/engine/graph/params.js'), S = await import('/photos/app/doc/schema.js');
     const { develop } = await import('/lab/engine/export.js'), { exportPhoto } = await import('/lab/engine/graph/export.js'), files = await import('/lab/engine/files.js');
     await import('/lab/engine/graph/nodes/sensor-all.js'); for (const n of NODES) await import(`/lab/engine/graph/nodes/${n}.js`);
     const k = known(480), meta0 = { ...k.meta }, eng = await engine(document.createElement('canvas'), k, true);
@@ -112,7 +112,7 @@ test('X-E5: a 100 % region at L0, preview → full, inside the 4 GB phone\'s bud
   const r = await page.evaluate(async (NODES) => {
     await import('/lab/engine/graph/nodes/sensor-all.js'); for (const n of NODES) await import(`/lab/engine/graph/nodes/${n}.js`);
     const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js'), V = await import('/lab/engine/graph/verify.js');
-    const S = await import('/lab/editor/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const S = await import('/photos/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
     const d = await decode({ raw: async () => (await fetch('/sample.raf')).arrayBuffer() });
     const budget = B.createBudget({ limit: 480 << 20 }), device = (await dv.acquire()).device;
     const eng = G.createEngine({ backend: be.gpuBackend(device), budget });

@@ -7,7 +7,7 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
   const p = await ctx.newPage(), logs = []; p.on('console', (m) => { if (/error/i.test(m.type())) logs.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => logs.push('ERR ' + e.message));
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/'); await p.waitForTimeout(3000);
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
@@ -15,8 +15,8 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   const open = async () => { await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click(); await p.waitForFunction(() => document.querySelector('canvas[aria-label="The photo being edited"]')?.isConnected, null, { timeout: 120000 }); await p.waitForTimeout(8000); };
   await open();
-  const go = async (name) => { await p.getByRole('button', { name: /Back to the tools/i }).click(); await p.waitForTimeout(400); await p.locator(`#dock button[data-go="${name}"]`).click(); await p.waitForTimeout(1500); for (let c = 0, i = 0; c < 4 && i < 300; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
-  const sess = () => p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'), c = document.querySelector('canvas[aria-label="The photo being edited"]'); return { geo: s.geo(), canvas: c ? [c.width, c.height] : null, shape: s.shape(), steps: s.history().steps.map((x) => x.name), at: s.history().at }; });
+  const go = async (name) => { await p.getByRole('button', { name: /Back to the tools/i }).click(); await p.waitForTimeout(400); await p.locator(`#dock button[data-go="${name}"]`).click(); await p.waitForTimeout(1500); for (let c = 0, i = 0; c < 4 && i < 300; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
+  const sess = () => p.evaluate(async () => { const s = await import('/photos/app/session.js'), c = document.querySelector('canvas[aria-label="The photo being edited"]'); return { geo: s.geo(), canvas: c ? [c.width, c.height] : null, shape: s.shape(), steps: s.history().steps.map((x) => x.name), at: s.history().at }; });
   const size0 = (await sess()).canvas;
   await go('Crop');
   let s = await sess(); ok('Crop board shows the picture uncropped', s.canvas.join() === size0.join() && !s.geo, JSON.stringify(s));
@@ -36,7 +36,7 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   ok('Crop is a step of the history', s.steps.at(-1) === 'Crop', JSON.stringify(s.steps));
   await p.getByRole('button', { name: 'Undo' }).first().click(); await p.waitForTimeout(5000); s = await sess();
   ok('Undo steps back through the crop\'s own steps', s.at === s.steps.length - 2, JSON.stringify(s.canvas));
-  await p.evaluate(async () => { const m = await import('/lab/editor/app/session.js'); m.goto(m.history().steps.length - 1); }); await p.waitForTimeout(5000);
+  await p.evaluate(async () => { const m = await import('/photos/app/session.js'); m.goto(m.history().steps.length - 1); }); await p.waitForTimeout(5000);
   s = await sess(); ok('and going forward puts it back', !!s.geo && s.canvas.join() !== size0.join(), JSON.stringify(s.canvas));
   await p.waitForTimeout(1000); await p.reload(); await p.waitForTimeout(5000); await open(); s = await sess();
   ok('the crop is still there after a reload', !!s.geo && s.geo.aspect === '1:1' && s.canvas.join() !== size0.join(), JSON.stringify(s.canvas));

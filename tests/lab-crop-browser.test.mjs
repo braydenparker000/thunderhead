@@ -1,4 +1,4 @@
-// The Crop tab on the real engine (frontend/lab/editor/ui/tools/crop.js, ui/layers/cropframe.js): an aspect
+// The Crop tab on the real engine (frontend/photos/ui/tools/crop.js, ui/layers/cropframe.js): an aspect
 // preset makes the output that shape (the size read out in pixels), a corner dragged with the shape locked keeps it, a
 // quarter turn stands the output up, a flip mirrors the developed picture, the straighten ruler and a drawn horizon
 // set the angle, each one step of Undo; the photo shows whole and dimmed outside the frame while the tab is up; and a
@@ -67,7 +67,7 @@ test('earlier masks, spots and a crop draw exactly as before once the new tabs o
   // the edit put on from outside the tabs (as the old boards would): the document is made from it again
   await page.evaluate(async ([S, old]) => { const p = await import(S); p.lay({ ...p.state(), ...old }, 'Earlier edit'); }, [SESSION, old]);
   await settled(page);
-  await until(async () => page.evaluate(async () => (await import('/lab/editor/ui/layers/store.js')).layers().length === 2), { message: 'the tabs read the earlier masks' });
+  await until(async () => page.evaluate(async () => (await import('/photos/ui/layers/store.js')).layers().length === 2), { message: 'the tabs read the earlier masks' });
   const pts = [[0.5, 0.33], [0.2, 0.2], [0.3, 0.3], [0.8, 0.8]];
   const px0 = await sample(page, pts), s0 = await saved(page);
   assert.deepEqual(s0.masks, old.masks, 'the masks are kept as they were, not rewritten');

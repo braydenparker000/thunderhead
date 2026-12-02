@@ -1,4 +1,4 @@
-// Today's saved edits → the edit document → today's saved edits (frontend/lab/editor/app/doc/migrate.js, legacy.js;
+// Today's saved edits → the edit document → today's saved edits (frontend/photos/app/doc/migrate.js, legacy.js;
 // docs/design/EDITOR-ARCHITECTURE.md §2.6, gate §7.3 row 5). Every record shape session.js has written (v absent, v 2,
 // push 0/1, start0, noise0 or none, masks of each kind, brush strokes, spots, versions, 60 steps, a JPEG's), invented
 // here as session.js `record()` writes them: migrated, it is a valid document (no repair needed); given back through the

@@ -1,9 +1,9 @@
-// Recipe → job maths of the Export screen (frontend/lab/editor/ui/export/recipes.js; EDITOR-ARCHITECTURE.md §5.2,
+// Recipe → job maths of the Export screen (frontend/photos/ui/export/recipes.js; EDITOR-ARCHITECTURE.md §5.2,
 // §7.2 `recipesToJobs`): each size mode's pixels (never-upscale, aspect kept, the engine's rounding), the file-name
 // tokens, names kept apart, counts and the summary, the starters, and a job as today's app/save.js takes it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sizeOf, fileName, recipesToJobs, allJobs, summary, toPreset, groups, extra, STARTERS, bitsOf } from '../frontend/lab/editor/ui/export/recipes.js';
+import { sizeOf, fileName, recipesToJobs, allJobs, summary, toPreset, groups, extra, STARTERS, bitsOf } from '../frontend/photos/ui/export/recipes.js';
 
 const R = (o = {}) => ({ id: 'r', name: 'Web 2048', on: true, format: 'jpeg', quality: 85, depth: 8, space: 'srgb', size: { mode: 'full', value: 0 }, sharpen: { for: 'none', amount: 'standard' }, metadata: 'all', location: true, sidecar: false, file: '{name}', ...o });
 const photo = { id: 'p1', name: 'DSCF0412.RAF', w: 6000, h: 4000, rating: 4, taken: '2026-11-09' };

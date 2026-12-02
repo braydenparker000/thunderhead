@@ -9,7 +9,7 @@
   --ed-font:Satoshi,system-ui,sans-serif;
   /* the plate */
   --ed-plate:#232525;
-  --ed-plate-image:url(/lab/editor/assets/plate.webp);
+  --ed-plate-image:url(/photos/assets/plate.webp);
   --ed-plate-shadow:0 -10px 24px rgba(0,0,0,0.7);
   --ed-bg:#000;
   /* inks */

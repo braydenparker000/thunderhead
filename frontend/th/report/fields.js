@@ -23,10 +23,10 @@
     file: /^(raf|jpeg|stack)$/, kinds: /^(JPEG|PNG|TIFF)( (JPEG|PNG|TIFF)){0,7}$/,
     job: /^(none|open|full|copy|copy-maker|copy-compile|copy-tile|copy-read|prep|starfish|detail|export)$/,   // a heavy job (and what a reset or a death blamed); the copy's own steps: its demosaic made, its passes compiled, its first tile, its reading back
     outcome: /^(done|left|failed|landed|returned|chose|shut)$/,   // a job's; a swipe's (on to another section, or back); a turn of the tool dial's (a tool chosen, or let go of)
-    ran: new RegExp(`^(none|${MARKS}( ${MARKS}){0,6})$`),   // what ran in a gesture's worst gap (lab/editor/app/moved.js)
+    ran: new RegExp(`^(none|${MARKS}( ${MARKS}){0,6})$`),   // what ran in a gesture's worst gap (photos/app/moved.js)
     model: /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,31}$/, android: /^[0-9.]{1,12}$/,   // the phone's model number (SM-A155F) and Android version, as Chrome gives them
     vendor: /^[a-z0-9][a-z0-9 ._-]{0,31}$/, arch: /^[a-z0-9][a-z0-9 ._-]{0,31}$/,   // the graphics chip's maker and kind (arm, valhall)
-    from: /^(graph|classic)$/, to: /^(graph|classic)$/, why: /^(noroom|lost|node|stall|open|test)$/,   // a photo put on the other drawing pipeline, and why (lab/editor/app/session/graph.js `fellBack`)
+    from: /^(graph|classic)$/, to: /^(graph|classic)$/, why: /^(noroom|lost|node|stall|open|test)$/,   // a photo put on the other drawing pipeline, and why (photos/app/session/graph.js `fellBack`)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
   });
   /** One event made safe: its known fields only, and the names of any others (`dropped`). @param {any} e

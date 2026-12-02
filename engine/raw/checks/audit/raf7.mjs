@@ -3,12 +3,12 @@ import { withRaf, out } from './rafkit.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 mkdirSync(`${out}files`, { recursive: true });
 await withRaf(async ({ page }) => {
-  const idle = () => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); for (let i = 0; i < 6000 && p.busy(); i++) await new Promise((r) => setTimeout(r, 25)); });
-  await page.evaluate(async () => { localStorage.setItem('th.s.photos.neural', 'false'); const p = await import('/lab/editor/app/session.js'); p.setGeo({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: { x: 0.62, y: 0.30, w: 0.2, h: 0.24 }, aspect: 'Free', portrait: false }, 'audit'); });
+  const idle = () => page.evaluate(async () => { const p = await import('/photos/app/session.js'); for (let i = 0; i < 6000 && p.busy(); i++) await new Promise((r) => setTimeout(r, 25)); });
+  await page.evaluate(async () => { localStorage.setItem('th.s.photos.neural', 'false'); const p = await import('/photos/app/session.js'); p.setGeo({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: { x: 0.62, y: 0.30, w: 0.2, h: 0.24 }, aspect: 'Free', portrait: false }, 'audit'); });
   await idle(); await page.waitForTimeout(500); await idle();
   const run = async (name, presets) => {
     const got = await page.evaluate(async (presets) => {
-      const save = await import('/lab/editor/app/save.js'), t = performance.now();
+      const save = await import('/photos/app/save.js'), t = performance.now();
       const files = await save.save(presets, () => {});
       const out = [];
       for (const f of files) { const b = new Uint8Array(await f.blob.arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); out.push({ file: f.file, width: f.width, height: f.height, bytes: f.bytes, b64: btoa(s) }); }

@@ -1,4 +1,4 @@
-// The Library's browser tests share these (frontend/lab/editor/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9): the
+// The Library's browser tests share these (frontend/photos/ui/library/, EDITOR-ARCHITECTURE.md §4.6, WP9): the
 // Library, the editor page's first screen, and a roll of invented photos written straight into the editor's
 // IndexedDB and private files, as an import would leave them, so thousands can be set up in seconds. Every name,
 // camera and date here is made up. Not a test itself (node --test runs tests/*.test.mjs).
@@ -33,7 +33,7 @@ export const settled = (page) => page.waitForFunction(() => document.querySelect
  * @param {import('playwright').Page} page @param {number} n @param {{ tiles?: boolean }} [o] */
 export async function seed(page, n, o = {}) {
   await page.evaluate(async ([n, tiles]) => {
-    const { open } = await import('/lab/editor/app/db.js');
+    const { open } = await import('/photos/app/db.js');
     const db = await open(), day = 864e5, t0 = new Date(2026, 9, 20, 18, 0, 0).getTime();
     const cams = ['FUJIFILM X-E5', 'FUJIFILM X-T50', 'FUJIFILM X100VI'], lenses = ['XF23mmF2 R WR', 'XF56mmF1.2 R WR', ''], films = ['Classic Chrome', 'Acros', 'Provia', 'Classic Neg', 'Velvia'];
     const recs = [];

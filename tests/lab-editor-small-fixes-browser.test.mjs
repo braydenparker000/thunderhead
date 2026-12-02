@@ -21,11 +21,11 @@ after(async () => { await browser?.close(); server?.close(); });
 
 test('a decode that fails inside the decoder\'s thread sends the next request to a new thread, which works', opts, async () => {
   const context = await browser.newContext({ serviceWorkers: 'block' }), page = await context.newPage();
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   const out = await page.evaluate(async () => {
     const W = window.Worker; let made = 0;
     window.Worker = class extends W { constructor(...a) { super(...a); made++; } };
-    const d = await import('/lab/editor/app/decoder.js');
+    const d = await import('/photos/app/decoder.js');
     const before = made;
     // a file that says it is a Fujifilm RAF and is not: the thread answers with an error
     const bad = new Uint8Array(4096); bad.set(new TextEncoder().encode('FUJIFILMCCD-RAW 0201FF383501'));
@@ -43,11 +43,11 @@ test('a decode that fails inside the decoder\'s thread sends the next request to
 test('a frame that starts while the next photo opens is waited for before the photo before is let go', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' }), page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await shellReady(page);
   const rounds = await page.evaluate(async () => {
     const mk = async (name, hue) => { const c = new OffscreenCanvas(600, 400), g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 50% 50%)`; g.fillRect(0, 0, 600, 400); return new File([await c.convertToBlob({ type: 'image/jpeg' })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };
-    const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
     await store.add([await mk('IMG_0021.jpg', 10), await mk('IMG_0022.jpg', 200)], () => {});
     const ids = store.photos().map((x) => x.id), calm = async () => { for (let i = 0; i < 2400 && !(p.ready && p.whole() && !p.busy()); i++) await new Promise((r) => setTimeout(r, 50)); };
     await p.open(ids[0]); await calm();

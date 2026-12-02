@@ -39,11 +39,11 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   await shellReady(page);
   const [id] = await addDrawn(page, [{ name: 'MASKS.jpg' }]);
   // the record as the old session wrote it, straight into the legacy store
-  await page.evaluate(async ([id, rec]) => { const d = await (await import('/lab/editor/app/db.js')).open(); await new Promise((res, rej) => { const t = d.transaction('edits', 'readwrite'); t.objectStore('edits').put(rec, id); t.oncomplete = res; t.onabort = rej; }); }, [id, RECORD]);
+  await page.evaluate(async ([id, rec]) => { const d = await (await import('/photos/app/db.js')).open(); await new Promise((res, rej) => { const t = d.transaction('edits', 'readwrite'); t.objectStore('edits').put(rec, id); t.oncomplete = res; t.onabort = rej; }); }, [id, RECORD]);
   await page.evaluate(async ([S, id]) => (await import(S)).open(id), [SESSION, id]);
   assert.ok(await rest(page), 'it opens');
   const r = await page.evaluate(async (S) => {
-    const p = await import(S), L = await import('/lab/editor/app/doc/legacy.js'), O = await import('/lab/editor/app/doc/open.js');
+    const p = await import(S), L = await import('/photos/app/doc/legacy.js'), O = await import('/photos/app/doc/open.js');
     const hash = (/** @type {ImageData} */ im) => { let h = 0x811c9dc5; for (let i = 0; i < im.data.length; i++) h = Math.imul(h ^ im.data[i], 0x01000193); return `${im.width}x${im.height}:${(h >>> 0).toString(36)}`; };
     let now = '', old = '';
     await p.alone(async () => {
@@ -62,7 +62,7 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   assert.equal(r.now, r.old, 'the frame from the document is the frame of the record');
   // an edit now: an op of the document, written to `docs` and `history`; the legacy record untouched
   const wrote = await page.evaluate(async ([S, id]) => {
-    const p = await import(S), D = await import('/lab/editor/app/doc/store.js');
+    const p = await import(S), D = await import('/photos/app/doc/store.js');
     p.turn('Exposure', 1.2); await p.saveNow();
     const [doc, hist] = await D.tx(['docs', 'history'], 'readonly', (t) => { const a = t.objectStore('docs').get(id), b = t.objectStore('history').get(`${id}/v1`); return () => [a.result, b.result]; });
     const rec = await D.tx(['edits'], 'readonly', (t) => { const c = t.objectStore('edits').get(id); return () => c.result; });   // (th-editor's, a database of its own)
@@ -74,7 +74,7 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   assert.equal(wrote.recSteps, undefined);
   // a reload: the photo opens with the edit made, its history with it
   await page.reload({ waitUntil: 'load' });
-  await page.evaluate(async ([S, id]) => { const st = await import('/lab/editor/app/store.js'); await st.loaded(); await (await import(S)).open(id); }, [SESSION, id]);
+  await page.evaluate(async ([S, id]) => { const st = await import('/photos/app/store.js'); await st.loaded(); await (await import(S)).open(id); }, [SESSION, id]);
   assert.ok(await rest(page));
   const back = await page.evaluate(async (S) => { const p = await import(S); return { e: p.value('Exposure'), last: p.history().steps.at(-1)?.name, masks: p.current().masks.length }; }, SESSION);
   assert.deepEqual(back, { e: 1.2, last: 'Exposure +1.20', masks: 5 });

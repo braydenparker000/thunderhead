@@ -1,4 +1,4 @@
-// The edit documents in a real IndexedDB (frontend/lab/editor/app/doc/store.js, open.js, clipboard.js, styles.js,
+// The edit documents in a real IndexedDB (frontend/photos/app/doc/store.js, open.js, clipboard.js, styles.js,
 // backup.js over app/db.js; docs/design/EDITOR-ARCHITECTURE.md §2.5, §2.6, §5.3): a phone's legacy records (invented,
 // as session.js writes them) migrated as each photo opens, document and histories in one transaction, the legacy record
 // left exactly as it was; a document the old editor's later change makes stale migrated again, one changed since kept;

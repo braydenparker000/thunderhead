@@ -60,7 +60,7 @@ const MAKE = String(() => {
   };
   G.PICKS = (f) => ({ none: null, profile: { profile: f.profile, table: null, cube: null }, cube: { cube: f.cube }, both: f });
   /** The viewer's graph drawer and its viewport (graph-draw.js). */
-  G.view = async () => { const D = await import('/lab/editor/ui/viewer/deps.js'); const d = /** @type {any} */ (D.drawer()); return { D, d, vp: d.viewport?.() }; };
+  G.view = async () => { const D = await import('/photos/ui/viewer/deps.js'); const d = /** @type {any} */ (D.drawer()); return { D, d, vp: d.viewport?.() }; };
   G.CUBE = 'LUT_3D_SIZE 2\n0.02 0 0\n1 0.02 0\n0 0.98 0.02\n1 1 0\n0 0 0.94\n1 0 0.96\n0.03 1 1\n1 0.97 0.9\n';
   /** Differences of two ImageData: bytes that differ, the most, the mean. */
   G.apart = (a, b) => { if (!a || !b || a.width !== b.width || a.height !== b.height) return { size: [a?.width, a?.height, b?.width, b?.height] }; let n = 0, most = 0, sum = 0; for (let i = 0; i < a.data.length; i++) { if (i % 4 === 3) continue; const d = Math.abs(a.data[i] - b.data[i]); if (d) n++; most = Math.max(most, d); sum += d; } return { n, most, mean: sum / (a.data.length * 0.75) }; };
@@ -81,7 +81,7 @@ async function editor(o = {}) {
   await context.addInitScript(`(${MAKE})(); try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {}`);
   const bytes = readFileSync(raf.file);
   await page.route('**/__flip/photo.raf', (r) => r.fulfill({ status: 200, body: bytes, headers: { 'content-type': 'application/octet-stream' } }));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await page.evaluate(async () => {   // the profile set (read by the session at its load: kept, then the page loaded again)
     const P = await import('/lab/engine/profiles.js'), G = /** @type {any} */ (globalThis);
     await P.saveSet(await G.zip([['Camera Flip Test.dcp', await G.dcp()]]));
@@ -93,7 +93,7 @@ async function editor(o = {}) {
 /** Imports the RAF once into the Library, and keeps the decoder's copy as the session keeps one (copy-kept.js; on a phone
  * the better copy: here a software GPU would take many minutes over it). The photo's id. */
 const importRaf = (page) => page.evaluate(async () => {
-  const store = await import('/lab/editor/app/store.js'), looks = await import('/lab/editor/app/looks.js'), K = await import('/lab/editor/app/copy-kept.js'), D = await import('/lab/editor/app/decoder.js');
+  const store = await import('/photos/app/store.js'), looks = await import('/photos/app/looks.js'), K = await import('/photos/app/copy-kept.js'), D = await import('/photos/app/decoder.js');
   const b = await (await fetch('/__flip/photo.raf')).arrayBuffer();
   await store.add([new File([b], 'DSCF0042.RAF', { lastModified: 1_700_000_000_000 })], () => {});
   await looks.ready; if (!looks.list('cube').length) await looks.addCube(new File([/** @type {any} */ (globalThis).CUBE], 'Warm.cube'));
@@ -104,11 +104,11 @@ const importRaf = (page) => page.evaluate(async () => {
 /** Opens the photo as the Library does, with the pipeline asked (Settings › Rendering › Advanced), and waits until it is up. */
 async function openAs(page, id, pipeline) {
   await page.evaluate(async ([id, pipeline]) => {
-    const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('render.pipeline', pipeline);
-    const S = await import('/lab/editor/app/session.js'), bus = await import('/lab/editor/app/bus.js');
+    const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.pipeline', pipeline);
+    const S = await import('/photos/app/session.js'), bus = await import('/photos/app/bus.js');
     if (S.current()?.id === id) await S.open(id, false, true); else bus.emit('library:open', { id });
   }, [id, pipeline]);
-  await until(() => page.evaluate(async ([id, pipeline]) => { const S = await import('/lab/editor/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === pipeline && (pipeline === 'classic' ? !!S.whole() && !S.busy() : !!S.photo()); }, [id, pipeline]), { timeout: 900_000, message: `the photo opens (${pipeline})` });
+  await until(() => page.evaluate(async ([id, pipeline]) => { const S = await import('/photos/app/session.js'); return S.current()?.id === id && S.ready && S.pipeline() === pipeline && (pipeline === 'classic' ? !!S.whole() && !S.busy() : !!S.photo()); }, [id, pipeline]), { timeout: 900_000, message: `the photo opens (${pipeline})` });
 }
 
 const opts = { skip: local || raf.why || false, timeout: 1_800_000 };
@@ -118,9 +118,9 @@ test('on the made-up photo the graph\'s fitted frame is the classic engine\'s, b
   const r = await page.evaluate(async () => {
     const G = /** @type {any} */ (globalThis);
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { parseDcp } = await import('/lab/engine/dcp.js'), { parseCube } = await import('/lab/engine/cube.js');
-    const { frameArgs } = await import('/lab/engine/graph/params.js'), { emptyEdit } = await import('/lab/editor/app/doc/schema.js');
+    const { frameArgs } = await import('/lab/engine/graph/params.js'), { emptyEdit } = await import('/photos/app/doc/schema.js');
     for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
-    const g = await import('/lab/engine/graph/index.js'), legacy = await import('/lab/editor/app/doc/legacy.js');
+    const g = await import('/lab/engine/graph/index.js'), legacy = await import('/photos/app/doc/legacy.js');
     const k = known(720), full = { profile: parseDcp(await G.dcp()), table: null, cube: parseCube(G.CUBE) }, out = {};
     for (const [label, pick] of /** @type {[string, any][]} */ (Object.entries(G.PICKS ? G.PICKS(full) : { both: full }))) {
     const edit = legacy.fromState({ values: { Exposure: 0.3, Contrast: 20, Shadows: 30, Saturation: 10 }, wb: 'As shot', profile: 'p', geo: null, curve: null, cube: 'c', masks: [], spots: [] }, emptyEdit('raf'));
@@ -170,15 +170,15 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   const { context, page, errors } = await editor();
   const id = await importRaf(page);
   const report = /** @type {Record<string, any>} */ ({});
-  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });   // (Starfish on a software GPU: many minutes; it is the best tier, not what is tried here)
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });   // (Starfish on a software GPU: many minutes; it is the best tier, not what is tried here)
   // 1. opened on the graph from the kept copy, the profile and the .cube on, the fitted view settles on Full
   await openAs(page, id, 'graph');
   const fit = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), looks = await import('/lab/editor/app/looks.js'), G = /** @type {any} */ (globalThis);
+    const S = await import('/photos/app/session.js'), looks = await import('/photos/app/looks.js'), G = /** @type {any} */ (globalThis);
     const prof = S.looks().find((l) => /Flip Test/.test(l.label)); S.pickLook(prof.id); S.pickCube(looks.list('cube')[0].id);
     const { vp } = await /** @type {any} */ (globalThis).view();
     const t0 = performance.now(); while (!(vp.stage().shown === 'full' && !vp.stage().making && vp.layer?.edit?.look?.lut)) { if (performance.now() - t0 > 600_000) throw new Error(`fitted never settled: ${JSON.stringify(vp.stage())}`); await new Promise((r) => setTimeout(r, 100)); }
-    const ph = S.photo(), E = await import('/lab/editor/app/session/edit.js'), e = E.edit();
+    const ph = S.photo(), E = await import('/photos/app/session/edit.js'), e = E.edit();
     const preview = await ph.render({ edit: e, region: 'all', level: 1, tier: 'preview', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
     G.graphPreview = new ImageData(new Uint8ClampedArray(preview.words.buffer).slice(), preview.rect.w, preview.rect.h);
     G.graphFull = await S.pixels();
@@ -197,7 +197,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   // the same photo and edit by the classic pipeline: its fitted canvas is the table's (the graph's preview), and the graph's Full the exact maths
   await openAs(page, id, 'classic');
   const cmp = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), G = /** @type {any} */ (globalThis), c = await S.pixels();
+    const S = await import('/photos/app/session.js'), G = /** @type {any} */ (globalThis), c = await S.pixels();
     return { shotEv: S.current().shotEv, preview: G.apart(c, G.graphPreview), full: G.apart(c, G.graphFull), dE: G.dE(c, G.graphFull) };
   });
   report.classicFitted = cmp; console.log(`# classicFitted: ${JSON.stringify(report.classicFitted)}`);
@@ -206,7 +206,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   // 2. back on the graph: a slider drag draws drafts, and settles to what a fresh render makes
   await openAs(page, id, 'graph');
   const drag = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), A = S, G = /** @type {any} */ (globalThis);
+    const S = await import('/photos/app/session.js'), A = S, G = /** @type {any} */ (globalThis);
     const { vp } = await /** @type {any} */ (globalThis).view(); const seen = new Set();
     S.setDraft(true);
     for (let i = 1; i <= 12; i++) { A.setValues({ Exposure: i * 0.05 }, 'Exposure', 'Exposure', String(i * 0.05)); await new Promise((r) => requestAnimationFrame(() => r(0))); if (vp.layer) seen.add(vp.layer.tier); await new Promise((r) => setTimeout(r, 60)); }
@@ -222,7 +222,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.ok(Math.abs(drag.exposure - 0.6) < 1e-6, 'the last value');
   // 3. 100 %: Full, complete layers only, the export's (I1), and the classic pipeline's within the measured bound
   const z = await page.evaluate(async () => {
-    const Z = await import('/lab/editor/app/zoom.js'), S = await import('/lab/editor/app/session.js'), V = await import('/lab/engine/graph/verify.js');
+    const Z = await import('/photos/app/zoom.js'), S = await import('/photos/app/session.js'), V = await import('/lab/engine/graph/verify.js');
     const { vp } = await /** @type {any} */ (globalThis).view(); const layers = [];
     const t0 = performance.now(); Z.toggle();
     for (;;) { const l = vp.layer; if (l && !layers.includes(l)) layers.push(l); const s = vp.stage(); if (l?.level === 0 && s.shown === 'full' && !s.making && Z.info().rest) break; if (performance.now() - t0 > 900_000) throw new Error(`100 % never reached Full: ${JSON.stringify(s)}`); await new Promise((r) => setTimeout(r, 50)); }
@@ -242,7 +242,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.ok(z.shownVsExport <= 1, `the layer on screen is the export of its region within one level (${z.shownVsExport})`);
   // 4. compare's other side at 100 %: another edit through `render(edit, { region })`, pixels and where they lie
   const side = await page.evaluate(async () => {
-    const D = await import('/lab/editor/ui/viewer/deps.js'), S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), { c } = /** @type {any} */ (globalThis).zoomCrop;
+    const D = await import('/photos/ui/viewer/deps.js'), S = await import('/photos/app/session.js'), E = await import('/photos/app/session/edit.js'), { c } = /** @type {any} */ (globalThis).zoomCrop;
     const st = S.versions()[0].st, q = D.Z.state().f.fw / S.photo().size(E.edit(), 0)[0];
     const got = await D.altRegion(st, c.x * q, c.y * q, c.w * q, c.h * q);
     const r = await S.photo().render({ edit: E.asEdit(st), region: c, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
@@ -251,10 +251,10 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   report.compare = side; console.log(`# compare: ${JSON.stringify(report.compare)}`);
   assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
   // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json)
-  await page.evaluate(async () => (await import('/lab/editor/app/zoom.js')).toggle());
+  await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle());
   await openAs(page, id, 'classic');
   const cl = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
+    const S = await import('/photos/app/session.js'), { crop, c } = /** @type {any} */ (globalThis).zoomCrop;
     const r = await S.render(null, { region: [c.x, c.y, c.w, c.h] });
     return { at: r && [r.X, r.Y, r.w, r.h], dE: r && r.w === c.w ? /** @type {any} */ (globalThis).dE(r.im, crop) : null };
   });
@@ -266,11 +266,11 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   for (const how of ['open', 'stall', 'open']) {
     await page.evaluate(async (how) => { const F = /** @type {any} */ (globalThis).thFlip; F.forget(); if (how === 'open') F.failOpen = 1; else F.stall = true; }, how);
     await page.evaluate(async (id) => {   // asked for the graph; it falls back
-      const s = await import('/lab/editor/app/settings.js'); await s.set('render.pipeline', 'graph');
-      const S = await import('/lab/editor/app/session.js'); await S.open(id, false, true);
+      const s = await import('/photos/app/settings.js'); await s.set('render.pipeline', 'graph');
+      const S = await import('/photos/app/session.js'); await S.open(id, false, true);
     }, id);
     const f = await until(() => page.evaluate(async () => {
-      const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js');
+      const S = await import('/photos/app/session.js'), s = await import('/photos/app/settings.js');
       if (!(S.current() && S.ready && S.pipeline() === 'classic' && S.whole())) return null;
       const note = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((t) => t.kind === 'pipeline').at(-1);
       /** @type {any} */ (globalThis).thFlip.stall = false;
@@ -283,7 +283,7 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.ok(fell.every((f) => f.note.from === 'graph' && f.note.to === 'classic' && f.picture), 'from the graph to classic, the picture up');
   assert.match(fell[0].badge, /^Standard pipeline: a test asked for it$/); assert.match(fell[1].badge, /^Standard pipeline: the picture took too long$/);
   // three in a row: the session is on classic (Settings unchanged)
-  const after3 = await page.evaluate(async () => { const S = await import('/lab/editor/app/session.js'), s = await import('/lab/editor/app/settings.js'); /** @type {any} */ (globalThis).thFlip.forget(); return { pipeline: S.pipeline(), setting: s.setting('render.pipeline') }; });
+  const after3 = await page.evaluate(async () => { const S = await import('/photos/app/session.js'), s = await import('/photos/app/settings.js'); /** @type {any} */ (globalThis).thFlip.forget(); return { pipeline: S.pipeline(), setting: s.setting('render.pipeline') }; });
   assert.deepEqual(after3, { pipeline: 'classic', setting: 'graph' }, 'three in a row: classic for the session, not saved');
   console.log(`# flip: ${JSON.stringify(report)}`);
   assert.deepEqual(errors, []);
@@ -295,17 +295,17 @@ const SHOTS = process.env.GAPS_SHOTS || '';
 test('the X-E5 on the graph: the Layers tab\'s red mask is drawn fitted and at 100 % (the viewport\'s aids), and a finger held still settles to Full with it down', opts, async () => {
   const { context, page, errors } = await editor();
   const id = await importRaf(page);
-  await page.evaluate(async () => { const s = await import('/lab/editor/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });
+  await page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; await s.set('render.starfish', 'off'); });
   await openAs(page, id, 'graph');
   const MASK = String(async (zoom) => {   // a brush layer, the Masks board's slot up (session.js `fill`: data-masks), its mask shown in red
-    const S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), mk = await import('/lab/editor/app/masks.js'), G = /** @type {any} */ (globalThis);
+    const S = await import('/photos/app/session.js'), E = await import('/photos/app/session/edit.js'), mk = await import('/photos/app/masks.js'), G = /** @type {any} */ (globalThis);
     const { vp } = await G.view();
     if (!zoom) {
       E.put((e) => ({ ...e, layers: [{ id: 'L1', name: 'Brush', on: true, opacity: 100, mask: { items: [{ id: 'i1', op: 'add', invert: false, amount: 100, kind: 'brush', strokes: [{ id: 1, r: 0.06, feather: 0.5, flow: 1, erase: false, pts: [0.3, 0.3, 0.5, 0.33, 0.7, 0.36] }] }], invert: false, feather: 0, density: 100 }, adjust: {} }] }), 'Brush');
       const win = document.createElement('div'); win.dataset.keep = 'photo'; win.dataset.zoom = 'tool'; win.dataset.masks = ''; win.style.cssText = 'position: fixed; inset: 0';
       document.body.append(win); document.dispatchEvent(new CustomEvent('dc:keep', { detail: win }));
       mk.show(0);
-    } else (await import('/lab/editor/app/zoom.js')).toggle();
+    } else (await import('/photos/app/zoom.js')).toggle();
     const t0 = performance.now();
     for (;;) { const l = vp.layer, st = vp.stage(); if (S.maskShown() === 0 && l && st.shown === 'full' && !st.making && l.edit === E.edit() && (!zoom || l.level === 0)) break; if (performance.now() - t0 > 900_000) throw new Error(`never settled with the mask: ${JSON.stringify(st)}`); await new Promise((r) => setTimeout(r, 100)); }
     const l = vp.layer, on = await vp.readback(), out = { space: 'srgb', depth: 8, dither: true }, ph = S.photo();
@@ -327,7 +327,7 @@ test('the X-E5 on the graph: the Layers tab\'s red mask is drawn fitted and at 1
   assert.equal(hundred.level, 0); assert.equal(hundred.asAids.n, 0, `100 %: the layer is the render with the mask's aids (${JSON.stringify(hundred.asAids)})`);
   // a finger held still on a control (the dial held: `setDraft(true)`): its draft shown, then Full, the finger still down
   const held = await page.evaluate(async () => {
-    const S = await import('/lab/editor/app/session.js'), E = await import('/lab/editor/app/session/edit.js'), Z = await import('/lab/editor/app/zoom.js'), mk = await import('/lab/editor/app/masks.js');
+    const S = await import('/photos/app/session.js'), E = await import('/photos/app/session/edit.js'), Z = await import('/photos/app/zoom.js'), mk = await import('/photos/app/masks.js');
     Z.toggle(); mk.show(-1);
     const { vp } = await /** @type {any} */ (globalThis).view(), tiers = [];
     S.setDraft(true); S.setValues({ Exposure: 0.4 }, 'Exposure', 'Exposure', '0.4');
@@ -347,7 +347,7 @@ test('100 % with a strong straighten and the keystone at its most fits the 4 GB 
   const r = await page.evaluate(async () => {
     for (const n of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
     const G = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js');
-    const S = await import('/lab/editor/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const S = await import('/photos/app/doc/schema.js'), { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
     const d = await decode({ raw: async () => (await fetch('/__flip/photo.raf')).arrayBuffer() });
     const out = /** @type {any} */ ({});
     for (const [name, geometry] of /** @type {[string, any][]} */ ([['none', null], ['straighten 10°', { ...S.NONE, angle: 10 }], ['keystone max', { ...S.NONE, vertical: 100, horizontal: 100 }]])) {
