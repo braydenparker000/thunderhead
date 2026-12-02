@@ -1477,9 +1477,30 @@ MobileViT attention is read as views (`tflite.js`: reshape/transpose chains alia
 Background is the Subject raster with the item's `invert`; People and parts are Subject items. An AI item freezes
 `raster.source` ({ kind, point? }) beside its model; a missing PNG is made again from them by the named network under
 its own blob name (`seg/layer.js` `remake`, `rasters.js` `onMissing`). The export reads the same raster as the view
-(`rasters.js` `attach`, through `graph/params.js`). Not built: a Best tier (BiRefNet, SAM-class tap-to-select) needs a
-transformer runner (layer norm, GELU, general matmul attention); eyes/lips/teeth (no permissive face parser of
-usable size).
+(`rasters.js` `attach`, through `graph/params.js`). 
+
+**Best quality (ONNX Runtime Web, `seg/best.js`, `ortrun.js`, `bestrun.js`).** Transformers are not hand-run: the
+best networks run in ONNX Runtime Web 1.31.1 (MIT), WebGPU execution provider, WebAssembly (threads where isolated)
+where WebGPU is missing, fails, or a half-float graph meets a GPU without `shader-f16`. The runtime is read out of the
+pinned npm tarball by `scripts/seg-model.mjs` (version, tarball and each file pinned by SHA-256) and served by this
+site only; the worker loads it from the `th-seg` cache as blob URLs (the worker has no CSP; the editor's is unchanged).
+Each network is downloaded only from Settings › Storage › AI models (size, licence, what it enables, Download/Delete
+with progress) or in place the first time a mask needs it (`sheet.js` `prepare({ nets })`), and offered only where
+`deviceMemory` reaches its `minMemory`:
+
+| Network | Does | Download | Licence | Phone |
+|---|---|---|---|---|
+| BiRefNet general, fp16, 1024 | Subject/Background | 490 MB | MIT | ≥ 8 GB |
+| SAM 2.1 Hiera-Small, fp16 | Object (tap to select) | 92 MB | Apache-2.0 | ≥ 4 GB |
+| SegFormer-B5 face parsing, 512 | eyebrows, eyes, iris, sclera, lips, teeth, face skin | 340 MB | NVIDIA NC + CelebAMask-HQ (research only) | ≥ 6 GB |
+| RF-DETR base, fp16, 560 | finds each person (parts parsed per person crop) | 55 MB | Apache-2.0 | ≥ 4 GB |
+| LaMa (big-lama), 512 | Remove | 208 MB | Apache-2.0 | ≥ 4 GB |
+
+Object: the encoder runs once a photo and its answer is kept as half floats beside the photo (OPFS
+`masks/<photo>/sam.emb`, 33.6 MB); each tap, minus tap or box is one decoding, shown live over the photo
+(`ui/layers/pick.js`); the item records `source: { kind: 'object', taps, box }` for `remake`. People's parts: RF-DETR
+boxes → MediaPipe's people network per padded crop → for face kinds, the face box from its face class (× 1.7) → the face
+parser; iris and sclera split the eye class by lightness; laid by max and guided to the photo's edges.
 
 Retouching (`engine/heal.js`): Heal fits a membrane, a multiplicative harmonic field to the third order, by weighted
 least squares on 32 ring samples at 1.2 r, with outliers (over 3× the median miss) refitted out and a ridge as
@@ -1489,5 +1510,10 @@ structure in the source (`busy`) and overlap with other spots and sources (`repe
 all spots together hold at most 32 shader places (`placesOf`). Visualise spots is a high-pass (luminance less a σ 2
 blur, ×4) thresholded to white for detail darker than its surroundings (`ui/layers/spots.js` `dustFilter`, an SVG
 filter on the view only). The heal is evaluated per pixel from uniforms in the sensor-stage passes, so view and export
-agree at every zoom. Not built: content-aware Remove by PatchMatch or a learned inpainter (MI-GAN, MIT, 28 MB): both
-need a texture binding and a full-resolution region solve in those passes, which are other packages' files.
+agree at every zoom. Remove (content-aware): the brushed or lassoed region (Retouch › Remove, Brush or Lasso) is cropped from the
+editing copy with a context margin (max(24 px, 0.75 × its size); `engine/patch.js` `cropFor`), filled by LaMa at 512
+in the segmentation worker, taken back to camera values and kept as an RGBA16 patch beside the photo (OPFS
+`masks/<photo>/<blob>.patch`); the spot records `patch: { blob, model, rect, w, h, lasso? }`. The warp pass lays
+patches in from an atlas texture (binding 3, up to `PATCHES` = 8) at their sensor rectangles, after the raw sample, so
+view and export are the same pass; a lost patch is made again from the spot (`seg/remove.js` `remake`). MI-GAN (MIT,
+28 MB) was compared and left out: it smears and invents figures where LaMa continues lines and texture.
