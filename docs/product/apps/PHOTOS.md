@@ -26,7 +26,7 @@ self-test page at `/lab/selftest/` (also reachable from Settings › Diagnostics
 
 ### Library
 
-A grid grouped by day, in three sizes. Tiles show the edit. Badges: rating, flag, colour label, edited, variants,
+A grid grouped by day; pinch to change the tile size. Tiles show the edit. Badges: rating, flag, colour label, edited, variants,
 and JPEG or stack. Find by name or shot data (camera, lens, ISO, shutter, aperture, focal length, date). Filter by
 rating, flag, label, edited, camera and more; a filter can be saved as a smart collection, and albums are filled by
 hand. Long-press a tile to select; then rate, flag, label, add to an album, copy and paste settings, apply a style,
@@ -82,8 +82,8 @@ Looks › Import (a `.zip` pack too).
 
 Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, PNG or 16-bit TIFF, colour
 space, sharpening, metadata, file name). Turn on several to make several files at once. Export works for the open
-photo or the Library's selection, keeps the screen awake while it runs (a setting), and carries on where it stopped
-if it was cut off. Starfish, the neural X-Trans demosaic (v0.2.0, open source, unchanged), is used where this
+photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off.
+Starfish, the neural X-Trans demosaic (v0.2.0, open source, unchanged), is used where this
 phone can run it.
 
 ### Settings
