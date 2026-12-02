@@ -40,6 +40,12 @@ export function fits(n) {
   return typeof mem === 'number' ? mem >= need : true;
 }
 
+let halfP = /** @type {Promise<boolean> | null} */ (null);
+/** Whether this phone's GPU runs half-float shaders (WebGPU's shader-f16, not a software GPU): where BiRefNet's 2.6 GB
+ * fits (best.js). A test may say so for its software GPU (`configure({ gpuHalf: true })`). */
+export const gpuHalf = () => (config.gpuHalf ? Promise.resolve(true) : (halfP ||= (async () => {
+  try { const a = await /** @type {any} */ (navigator).gpu?.requestAdapter(); const i = a?.info || {}; return !!a && !a.isFallbackAdapter && !/swiftshader/i.test(`${i.architecture} ${i.vendor} ${i.description}`) && a.features.has('shader-f16'); } catch { return false; }
+})()));
 /** The networks of the chosen quality are on this phone. */
 export const ready = () => files.kept(TIERS[tier()]);
 /** What a quality's first use downloads, in bytes, and under what licences. @param {'standard' | 'high'} [t] */
@@ -67,12 +73,13 @@ export async function pick(kind, o = {}) {
     if (n.tier === 'high' && t !== 'high' && !(await files.has(n))) continue;   // (a best-quality network is used wherever it is kept)
     if (!(await files.has(n))) { why ||= `${n.short} is not downloaded`; continue; }
     if (!fits(n)) { why ||= `${n.short} needs more memory than this phone has`; continue; }
+    if ('gpuHalf' in n && n.gpuHalf && !(await gpuHalf())) { why ||= `${n.short} needs a GPU that runs half floats`; continue; }
     return { net: n, fallback: why ? `${why}: made by ${n.short}` : '' };
   }
   return { net: makers[makers.length - 1], fallback: why };
 }
 
-let worker = /** @type {Worker | null} */ (null), seq = 0, config = { cpu: false, fetch: false };
+let worker = /** @type {Worker | null} */ (null), seq = 0, config = /** @type {{ cpu: boolean, fetch: boolean, gpuHalf?: boolean }} */ ({ cpu: false, fetch: false });
 const jobs = /** @type {Map<number, { ok: (r: any) => void, no: (e: any) => void }>} */ (new Map());
 const stop = () => { worker?.terminate(); worker = null; for (const j of jobs.values()) j.no(Object.assign(new Error('stopped'), { name: 'AbortError' })); jobs.clear(); };
 function theWorker() {
@@ -89,7 +96,7 @@ function theWorker() {
   return w;
 }
 /** For tests: run on the CPU even with WebGPU, and read the networks from the site when the phone has not kept them.
- * @param {{ cpu?: boolean, fetch?: boolean }} c */
+ * @param {{ cpu?: boolean, fetch?: boolean, gpuHalf?: boolean }} c */
 export function configure(c) { config = { ...config, ...c }; worker?.postMessage({ type: 'config', ...config }); }
 
 /** How long a run may take before it is stopped (a large network on a phone's CPU takes a minute or two). */

@@ -12,7 +12,7 @@
 
 /** @typedef {{ file: string, bytes: number, sha256: string, url: string }} Asset
  * @typedef {{ id: string, version: string, file: string, bytes: number, sha256: string, size: number, licence: string, notice: string, what: string,
- *   short: string, tier: 'best', gpuBytes: number, minMemory: number, ort: true, assets: Asset[], enables: string }} Best */
+ *   short: string, tier: 'best', gpuBytes: number, minMemory: number, ort: true, assets: Asset[], enables: string, gpuHalf?: boolean }} Best */
 
 const HF = 'hf:';   // (Hugging Face: scripts/seg-model.mjs fetches from there at build; the site names no outside host)
 /** An asset. @param {string} file @param {number} bytes @param {string} sha256 @param {string} url */
@@ -33,7 +33,7 @@ export const RUNTIME_TARBALL = { url: 'npm-tarball:onnxruntime-web/-/onnxruntime
  * Segmentation"), general weights, Swin-L backbone, 1024 × 1024, half floats (onnx-community's export). */
 export const BIREFNET = net({
   id: 'birefnet', size: 1024, licence: 'MIT', notice: '/lab/engine/licenses/birefnet.txt', what: 'BiRefNet (general), subject at 1024 px', short: 'BiRefNet',
-  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 7_900_000_000, minMemory: 8,
+  enables: 'Subject and Background: the finest edges (hair, fur, wires, leaves)', gpuBytes: 2_600_000_000, minMemory: 8, gpuHalf: true,
   assets: [A('birefnet-fp16.onnx', 489_666_272, '3654c741eb80bd926ada8fed1713b506ccf8d30eb1f6487e87eb9f234f33df09', `${HF}onnx-community/BiRefNet-ONNX/resolve/534d3c82d3bb8b2f0867db6dfbc3a525b8e42f67/onnx/model_fp16.onnx`)],
 });
 /** Tap to select: SAM 2.1 (Meta, 2024), Hiera-Small, half floats (onnx-community's export): the image encoder once a
@@ -66,8 +66,13 @@ export const LAMA = net({
   enables: 'Remove: content-aware fill of a brushed or lassoed region', gpuBytes: 980_000_000, minMemory: 4,
   assets: [A('lama.onnx', 208_044_816, '1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6', `${HF}Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx`)],
 });
-// gpuBytes: the peak memory of one run, measured (2026-12-02) with ONNX Runtime 1.29 on the CPU, arena off: BiRefNet
-// general at 1024 as float32 7.9 GB (the lite export 6.7 GB, and it misses fine twigs the general one keeps: so the
-// general one, on 8 GB phones only, and even those may fail it), SAM 2.1's encoder 1.6 GB, the face parser 975 MB, LaMa 981 MB, RF-DETR 362 MB. A WebGPU run keeps half
-// weights and frees as it goes, so these are upper bounds; minMemory is set from them for Chrome's deviceMemory.
+// gpuBytes: the peak memory of one run. First measured (2026-12-02) as the CPU process's peak (ONNX Runtime 1.29, arena
+// off): BiRefNet general at 1024 7.9 GB, SAM 2.1's encoder 1.6 GB, the face parser 975 MB, LaMa 981 MB, RF-DETR 362 MB.
+// Then, for BiRefNet, what a run must hold at once: the weights plus every tensor alive between the node that makes it
+// and the last that reads it, in ONNX Runtime's own order of execution (its profile's output sizes; what WebGPU's buffer
+// manager holds before its caching): general 463 MB + 4.34 GB, lite 89 MB + 4.24 GB, with the activations as float32
+// (the CPU's). With half-float activations on a GPU with shader-f16 that is about 2.6 GB (general) and 2.2 GB (lite):
+// the lite weights save little, the 1024 × 1024 decoder is what costs, and both exports fix the input at 1024 (a
+// smaller input needs a new export). So BiRefNet general is offered only on a phone of 8 GB or more whose GPU runs half
+// floats (`gpuHalf`): there about 2.6 GB, which an 8 GB phone has; never on the CPU path (4.8 GB in a 4 GB heap).
 export const BEST = [BIREFNET, SAM, FACE, DETECT, LAMA];
