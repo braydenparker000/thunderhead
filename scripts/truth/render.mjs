@@ -58,11 +58,11 @@ async function main() {
   if (!existsSync(raf)) throw new Error(`no RAF at ${raf}`);
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
   const log = (/** @type {string} */ s) => console.log(`[${label} ${new Date().toISOString().slice(11, 19)}] ${s}`);
-  const { server, base } = await site(root), browser = pipe ? classicFrame(await launch()) : await launch();
+  const { server, base } = await site(root), browser = await launch();
   const manifest = /** @type {any} */ ({ label, root, gentle: Number(opt('gentle', '0')), raf: raf.startsWith('/home/user/th-truth') ? '(private)' : raf, dpr, neural, captures: [], t: {} });
   try {
     // classic everywhere first (fast); Starfish on its own page afterwards, for the first `sfPoints` places (a software GPU is slow at it)
-    const gentle = Number(opt('gentle', '0')), a = await openRaf(browser, base, raf, { dpr, neural: false, gentle, log });
+    const gentle = Number(opt('gentle', '0')), a = await openRaf(browser, base, raf, { dpr, neural: false, gentle, log, ...(pipe ? { pipeline: /** @type {'classic'} */ ('classic') } : {}) });
     if (pipe) { manifest.pipeline = pipe; manifest.tier = pipe === 'graph' ? tier : undefined; await classicPlaces(a.page); }
     manifest.t.open = a.opened; manifest.facts = await facts(a.page); manifest.edit = EDITS[opt('edit', 'none')] || {};
     await edit(a.page, manifest.edit);
@@ -101,7 +101,7 @@ async function main() {
     }
     manifest.errors = a.errors; await a.context.close();
     if (neural && !flag('fitted-only')) {
-      const b = await openRaf(browser, base, raf, { dpr, neural: true, gentle, log });
+      const b = await openRaf(browser, base, raf, { dpr, neural: true, gentle, log, ...(pipe ? { pipeline: /** @type {'classic'} */ ('classic') } : {}) });
       if (pipe) await classicPlaces(b.page);
       manifest.t.openNeural = b.opened; await edit(b.page, manifest.edit);
       for (let i = 0; i < Math.min(sfPoints, points.length); i++) {
@@ -118,12 +118,6 @@ async function main() {
   log(`done: ${join(dir, 'manifest.json')}`);
 }
 
-/** With --pipeline (a working tree, past the switch-over): every page opens in the editor's classic frame (`ui.layout`,
- * mirrored where boot.js reads it first), the one page.mjs drives: the new shell has no '#stage header'.
- * @param {import('playwright').Browser} browser */
-const classicFrame = (browser) => /** @type {import('playwright').Browser} */ (new Proxy(browser, { get: (t, k) => (k === 'newContext'
-  ? async (/** @type {any} */ o) => { const c = await t.newContext(o); await c.addInitScript(() => { try { localStorage.setItem('th.editor.shell', '1'); } catch {} }); return c; }
-  : typeof (/** @type {any} */ (t))[k] === 'function' ? (/** @type {any} */ (t))[k].bind(t) : (/** @type {any} */ (t))[k]) }));
 /** The page draws the classic way (`render.pipeline`, the editor's own setting): where the 100 % view is placed, and
  * the classic crops, are then the same as any build's. @param {import('playwright').Page} page */
 const classicPlaces = (page) => page.evaluate(async () => {
@@ -137,9 +131,7 @@ const graphPng = (page, at, tier) => page.evaluate(async ([a, t]) => {
   let ph = S.photo();
   for (let k = 0; !ph && k < 1200; k++) { await new Promise((r) => setTimeout(r, 500)); ph = S.photo(); }
   if (!ph) throw new Error('the session gave no graph photo');
-  // the brightness the shot opens at (session.js `shotEv`: the baseline and the DR push) is the session's, not yet in the
-  // graph source (copy-kept.js `graphSource`): told here as the editor's switch-over is to tell it
-  const ev = /** @type {any} */ (S).cur?.shotEv; if (ph.meta.shotEv == null && typeof ev === 'number') ph.meta.shotEv = ev;
+  const ev = /** @type {any} */ (S).cur?.shotEv; if (ph.meta.shotEv == null && typeof ev === 'number') ph.meta.shotEv = ev;   // (an older tree's source did not carry it)
   const r = await ph.render({ edit: E.edit(), region: { x: a.X, y: a.Y, w: a.w, h: a.h }, level: 0, tier: t, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, degrade: false, owner: 'truth' });
   const px = new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength);
   const o = new OffscreenCanvas(r.rect.w, r.rect.h); /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d')).putImageData(new ImageData(px.slice(), r.rect.w, r.rect.h), 0, 0);
