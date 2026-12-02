@@ -167,6 +167,40 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   assert.equal(last.kept, 1, `the first picture was the kept view (${JSON.stringify(last)})`);
 });
 
+/** The squares' edges along the middle row of the photo as the screen shows it (a screenshot of the photo area, read
+ * back in the page): one x per edge, a run of changed pixels counted once. */
+async function edgesAcross(page) {
+  const png = await page.locator('.ed-screen:not([hidden]) .t2-photo').screenshot();
+  return page.evaluate(async (b64) => {
+    const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+    const c = new OffscreenCanvas(bm.width, bm.height), g = c.getContext('2d'); g.drawImage(bm, 0, 0);
+    const y = Math.round(bm.height / 2), d = g.getImageData(0, y, bm.width, 1).data, L = (x) => (d[x * 4] + d[x * 4 + 1] + d[x * 4 + 2]) / 3;
+    const out = []; let run = -1;
+    for (let x = 1; x < bm.width; x++) { if (Math.abs(L(x) - L(x - 1)) > 12) { if (run < 0) run = x; } else if (run >= 0) { out.push((run + x - 1) / 2); run = -1; } }
+    return out;
+  }, png.toString('base64'));
+}
+/** Every square of the drawn chequer (40 px of 900, fitted) as wide as the next, across the whole width: no seam. */
+function evenSquares(xs, what) {
+  const gaps = xs.slice(2, -2).map((x, i, a) => (i ? x - a[i - 1] : null)).filter((g) => g !== null), mid = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
+  assert.ok(gaps.length >= 12, `${what}: the squares were found (${JSON.stringify(xs)})`);
+  const odd = gaps.filter((g) => Math.abs(g - mid) > 2.5);
+  assert.deepEqual(odd, [], `${what}: every square ${mid} px wide (edges at ${JSON.stringify(xs)})`);
+}
+
+test('the fitted photo has no seam: a regular chequer stays regular across the view, on Light and on Crop', opts, async () => {
+  const { page } = ed;
+  await inEditor(page, ids[3]);
+  await until(page, async (S) => { const s = await import(S); return s.ready && !s.busy(); }, SESSION);
+  evenSquares(await edgesAcross(page), 'Light');
+  await shown(page, '#t2-tab-crop').tap();
+  await sheetAt(page, 'half');
+  await shown(page, '.t2-sheet-body button:text-is("Thirds")').tap();   // (the thirds guides are lines of their own)
+  await until(page, async (S) => { const s = await import(S); return s.ready && !s.busy(); }, SESSION);
+  evenSquares(await edgesAcross(page), 'Crop');
+  await shown(page, '.t2-sheet-body button:text-is("Thirds")').tap();
+});
+
 test('settings load sweeps the old layers host’s keys (th.layers.host.*), as it did th.editor.shell', opts, async () => {
   const fresh = await openEditor(browser, base, { init: () => { localStorage.setItem('th.layers.host.h.crop', '"half"'); localStorage.setItem('th.layers.host.open.light.basic', 'true'); localStorage.setItem('th.editor.shell', 'old'); } });
   await fresh.page.evaluate(async () => { const s = await import('/photos/app/settings.js'); await s.ready; });
