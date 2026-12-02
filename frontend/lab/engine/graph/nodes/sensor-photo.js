@@ -71,7 +71,8 @@ export async function decoded(id) {
  * `copyWidth`/`copyHeight` (what warp.js `geometry` calls `width`), the pattern's phase. @param {Decoded} d */
 export function metaOf(d) {
   const m = d.meta, phase = phaseOf(m);
-  return { ...m, width: m.fullWidth, height: m.fullHeight, copyWidth: d.width, copyHeight: d.height, copy: d.proxy ? { width: d.width, height: d.height, proxy: d.proxy } : null, phase: phase || [0, 0], xtrans: !!phase };   // (`copy`: what WP3's warp node fits heal spots on)
+  return { ...m, width: m.fullWidth, height: m.fullHeight, copyWidth: d.width, copyHeight: d.height, copy: d.proxy ? { width: d.width, height: d.height, proxy: d.proxy } : null, phase: phase || [0, 0], xtrans: !!phase,
+    fringeAligned: !!fringeOf(m.lens, m.fullWidth, m.fullHeight) };   // (red and blue laid on green's places by the demosaic and the network: the L0 warp then leaves them, full.js `bend.run(…, !!info.fringe)`)   // (`copy`: what WP3's warp node fits heal spots on)
 }
 /** The sensor's noise at this shot, for the network (as full.js has it): the photo's own flat places read once, held within
  * what the sensor can be, else the sensor's own figure. A whole-photo analysis, made once and kept (§1.5 rule 1). @param {Record<string, any>} meta @param {Uint16Array} mosaic */
