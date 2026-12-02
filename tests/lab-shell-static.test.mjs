@@ -74,7 +74,7 @@ test('the shell\'s styles touch nothing of the old layout', () => {
   // the font only switches with the switch on, and Inter stays the default (wave-0 test)
   const tokens = read('ui/tokens.css');
   assert.match(tokens, /:root\{[^}]*--ed-font:Inter,system-ui,sans-serif;/);
-  assert.match(tokens, /:root\[data-shell="2"\]\{--ed-font:Switzer/);
+  assert.match(tokens, /:root\[data-shell="2"\]\{--ed-font:Satoshi/);
 });
 
 test('every file of the package stays under the line cap', () => {
