@@ -30,7 +30,7 @@ export async function launch() {
 
 /** The editor with `raf` open on the Edit board, the photo's full-size pixels on the GPU and the page quiet.
  * @param {import('playwright').Browser} browser @param {string} base @param {string} raf
- * @param {{ dpr?: number, neural?: boolean, tiles?: number, gentle?: number, pipeline?: 'classic' | 'graph', log?: (s: string) => void }} [o] `pipeline`: Settings › Rendering › Advanced set before the photo opens; `gentle`: as after that many GPU resets
+ * @param {{ dpr?: number, neural?: boolean, tiles?: number, gentle?: number, pipeline?: 'classic' | 'graph', log?: (s: string) => void }} [o] `pipeline`: Settings › Rendering › Advanced set before the photo opens (graph: the decoder's copy kept first); `gentle`: as after that many GPU resets
  *   blamed on making the full detail and Starfish (engine/gentle.js), so the 100 % view is drawn in smaller pieces, as on a phone that reset */
 export async function openRaf(browser, base, raf, o = {}) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: o.dpr || 2, hasTouch: true, serviceWorkers: 'block' });
@@ -38,12 +38,13 @@ export async function openRaf(browser, base, raf, o = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') o.log?.(`[page ${m.type()}] ${m.text().slice(0, 300)}`); });
   const neural = o.neural !== false;
-  await page.addInitScript(([n, g]) => {
+  await page.addInitScript(([n, g, graph]) => {
     try {
       if (!n) localStorage.setItem('th.s.photos.neural', 'false'); else localStorage.removeItem('th.s.photos.neural');
       if (g) localStorage.setItem('th.editor.gentle.3', JSON.stringify({ last: 0, jobs: { detail: { level: g, ok: 0 }, starfish: { level: g, ok: 0 } } }));
     } catch {}
-  }, [neural, o.gentle || 0]);
+    if (graph) /** @type {any} */ (globalThis).thFlip = { failOpen: 0, stall: false, watch: 600_000 };   // (the graph's watchdog bound is a phone's: a software GPU's first layer takes longer)
+  }, [neural, o.gentle || 0, o.pipeline === 'graph']);
   const bytes = readFileSync(raf);
   await page.route('**/__truth/photo.raf', (r) => r.fulfill({ status: 200, body: bytes, headers: { 'content-type': 'application/octet-stream' } }));
   const t0 = Date.now();
@@ -51,14 +52,18 @@ export async function openRaf(browser, base, raf, o = {}) {
   // the new shell (the default since wave 1: the router and the Library, ui/shell/start.js), or an older build's own frame
   await page.waitForFunction(() => !!document.querySelector('#stage header') || (document.documentElement.dataset.shell === '2' && !!document.querySelector('body > *')), null, { timeout: 300_000 });
   if (o.pipeline) await page.evaluate(async (pipe) => { const s = await import('/lab/editor/app/settings.js').catch(() => null); if (s?.set) { await s.ready?.catch?.(() => {}); await s.set('render.pipeline', pipe).catch(() => {}); } }, o.pipeline);
-  await page.evaluate(async () => {
+  await page.evaluate(async (keep) => {
     const b = await (await fetch('/__truth/photo.raf')).arrayBuffer();
     const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
     await store.add([new File([b], 'DSCF0001.RAF', { lastModified: 1_700_000_000_000 })], () => {});
     const id = store.photos()[0].id;
+    if (keep) {   // the decoder's copy kept as the session keeps a better one (copy-kept.js): the graph's fitted Full then needs no 40 MP copy made on a software GPU (many minutes)
+      const K = await import('/lab/editor/app/copy-kept.js'), D = await import('/lab/editor/app/decoder.js'), d = await D.frame(b.slice(0)), { copyKept: _k, ...meta } = d.meta;
+      await K.saveCopy(id, d.proxy, JSON.stringify({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings } }));
+    }
     if (document.documentElement.dataset.shell === '2') { const bus = await import('/lab/editor/app/bus.js'); bus.emit('library:open', { id }); for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50)); }   // as the Library opens one: the shell goes to the editor
     else { await photo.open(id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' })); }
-  });
+  }, o.pipeline === 'graph');
   await until(() => quiet(page), 900_000, 'the photo opens with its full-size pixels');
   o.log?.(`opened in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   return { context, page, errors, opened: (Date.now() - t0) / 1000 };
