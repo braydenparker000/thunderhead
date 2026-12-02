@@ -64,10 +64,10 @@ const opts = { doubleTap: '', max: 3, detailFrom: 0.37, top: 'starfish', why: ''
 /** Sets what the host asks (above); the zoom is held within the new limits. @param {Partial<typeof opts>} o */
 export function options(o) { Object.assign(opts, o); THIRD = opts.detailFrom; if (win) { z = Math.min(z, most()); hold(); apply(); rest(); } }
 
-const frame = () => /** @type {HTMLElement} */ (hostEl || document.getElementById('frame') || document.getElementById('stage')?.parentElement);
+const frame = () => /** @type {HTMLElement | null} */ (hostEl || document.getElementById('frame') || document.getElementById('stage')?.parentElement || null);
 /** Screen pixels in one of the layer's own (the old frame is the 412-wide design, scaled to the screen; the viewer's are CSS
  * pixels, under whatever scale its ancestors have): measured at layout, never while a finger moves. */
-const scale = () => kScale || (frame().getBoundingClientRect().width / (hostEl ? hostEl.offsetWidth || 1 : 412)) * devicePixelRatio;
+const scale = () => kScale || ((frame()?.getBoundingClientRect().width ?? 412) / (hostEl ? hostEl.offsetWidth || 1 : 412)) * devicePixelRatio;
 const full = () => f.fw / (f.w * scale());   // the wrap's scale at 100 %: a sensor pixel to a screen pixel
 const most = () => Math.max(1, opts.max * full());
 /** Where a double-tap goes: 100 %, or 200 % with the owner's setting (Settings › Photos › Editor), or back where it was. */
@@ -78,7 +78,7 @@ export const info = () => ({ on: z > 1.02, pct: Math.round((z / full()) * 100), 
 export const fitted = () => ({ left: f.ox, top: f.oy, width: f.w, height: f.h });
 const tool = () => win?.dataset.zoom === 'tool';
 /** Where gestures are heard, and what holds the fingers of a pinch: the page's frame, over photo and boards alike. */
-const ear = frame;
+const ear = () => /** @type {HTMLElement} */ (frame());   // only called with a frame up (a gesture heard on it; a tool board mounted)
 /** Whether two fingers are on the photo: a tool board's one-finger tool stands down. */
 export const pinching = () => pts.size > 1 || !!g?.two;
 /** The photo's shift and scale from fitted, as CSS: for what a tool board lays over it (zoom.js keeps it up to date while fingers move). */
@@ -104,7 +104,7 @@ function apply(ease = false) {
   wrap.style.transform = transform();
   if (z > 1.02) lastZoom = z;
   for (const fn of lookers) { try { fn(ease); } catch (e) { console.error('zoom looker', e); } }
-  if (tool()) for (const el of /** @type {NodeListOf<HTMLElement>} */ (ear().querySelectorAll('[data-zoom-with]'))) { el.style.transition = wrap.style.transition; el.style.transform = wrap.style.transform; }
+  if (tool() && frame()) for (const el of /** @type {NodeListOf<HTMLElement>} */ (ear().querySelectorAll('[data-zoom-with]'))) { el.style.transition = wrap.style.transition; el.style.transform = wrap.style.transform; }
   const on = z > 1.02, pct = (/** @type {number} */ v) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(1)}%`; if (madeFor >= 0 && z / full() < THIRD) hide();   // under a third the copy is the picture: no layer of the sensor's lingers
   map.style.display = on && !hostEl ? 'block' : 'none'; badge.style.display = !hostEl && (on || loading()) ? 'block' : 'none'; photo.atFit(!on); wrap.toggleAttribute('data-px', on && z / full() >= (hostEl ? 1.001 : 2));
   if (!on || hostEl) return;
@@ -163,7 +163,9 @@ let glide = 0; const GLIDE = 'left 320ms cubic-bezier(0.2, 0.85, 0.2, 1), top 32
 /** The layer takes its window's place (in the frame's own pixels); with no window on the page it is put away. */
 function follow() {
   if (!win?.isConnected) { home.style.display = 'none'; return; }
-  const fr = frame().getBoundingClientRect(), r = win.getBoundingClientRect(), k = fr.width / (hostEl ? hostEl.offsetWidth || 1 : 412) || 1, to = { left: `${(r.left - fr.left) / k}px`, top: `${(r.top - fr.top) / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px` };
+  const frEl = frame();
+  if (!frEl) { home.style.display = 'none'; return; }
+  const fr = frEl.getBoundingClientRect(), r = win.getBoundingClientRect(), k = fr.width / (hostEl ? hostEl.offsetWidth || 1 : 412) || 1, to = { left: `${(r.left - fr.left) / k}px`, top: `${(r.top - fr.top) / k}px`, width: `${r.width / k}px`, height: `${r.height / k}px` };
   // shown, and its window moved or resized (another board's, or one whose panel settled after it showed): the photo glides there, never jumps
   const moves = home.style.display === 'block' && Object.entries(to).some(([p, v]) => home.style.getPropertyValue(p) !== v), before = wrap.getBoundingClientRect(); if (moves && z > 1.02 && !matchMedia('(prefers-reduced-motion: reduce)').matches) { clearTimeout(glide); home.style.transition = GLIDE; glide = setTimeout(() => { home.style.transition = 'none'; }, 360); }   // zoomed: its window's edges glide
   Object.assign(home.style, { display: 'block', ...to });
@@ -177,6 +179,7 @@ addEventListener('resize', follow);
 /** The session hands over the photo's element for a zoomable slot (and again when the element changes). */
 photo.hooks.fill = (s, el) => {
   const fr = frame();
+  if (!fr) return;
   if (home.parentElement !== fr) {   // the layer goes under the boards (or into the viewer), and its frame hears the gestures
     fr.insertBefore(home, fr.firstChild); if (!home.firstChild) { home.replaceChildren(wrap, badge, map); watch.observe(home); }
     if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }

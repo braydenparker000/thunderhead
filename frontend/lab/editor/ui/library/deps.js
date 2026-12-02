@@ -74,7 +74,8 @@ const today = async (name) => /** @type {Promise<any>} */ (import(at(`app/${name
 /** Registers the Library with WP6's router (`registerScreen(name, { mount, unmount, restore })`, §7.2) where it is. True when it was.
  * @param {string} name @param {{ mount: (el: HTMLElement, route: any) => void, unmount: () => void, restore: (state: any) => void }} def */
 export async function registerScreen(name, def) {
-  for (const m of [await router(), shellOn() ? await maybe('ui/shell/screens.js') : null]) if (m && typeof m.registerScreen === 'function') { m.registerScreen(name, def); return true; }
+  const m = await router();   // app/router.js exports `registerScreen`
+  if (m && typeof m.registerScreen === 'function') { m.registerScreen(name, def); return true; }
   return false;
 }
 
