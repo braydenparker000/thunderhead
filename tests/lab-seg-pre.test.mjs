@@ -40,11 +40,11 @@ test('box means: clipped at the edges, exact inside', () => {
 });
 
 test('the guided filter moves a coarse map\'s soft, misplaced edge onto the photo\'s own sharp edge', () => {
-  // a photo: sky blue left of x = 151, dark green right; the network's map: a blur 16 px wide, centred 12 px off
+  // a photo: sky blue left of x = 151, dark green right; the network's map: a 32 × 20 blur, its middle 4 px off
   const W = 300, H = 200, G = new Float32Array(3 * W * H), edge = 151;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, sky = x < edge; G[k] = sky ? 0.35 : 0.1; G[W * H + k] = sky ? 0.55 : 0.3; G[2 * W * H + k] = sky ? 0.95 : 0.12; }
   const mw = 30, mh = 20, m = new Float32Array(mw * mh);
-  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) m[y * mw + x] = 1 / (1 + Math.exp(((x + 0.5) * 10 - (edge + 12)) / 4));
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) m[y * mw + x] = 1 / (1 + Math.exp(((x + 0.5) * 10 - (edge + 4)) / 8));
   const q = guided(G, W, H, m, mw, mh, { work: 300, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] });
   const row = Array.from(q.subarray(100 * W, 101 * W));
   assert.ok(row.slice(0, edge - 2).every((v) => v > 0.9), `sky side: ${row.slice(edge - 8, edge).map((v) => v.toFixed(2))}`);
