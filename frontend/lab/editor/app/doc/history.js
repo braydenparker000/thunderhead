@@ -85,8 +85,10 @@ export function editAt(h, i) {
  * @returns {{ history: History, merged: boolean }} */
 export function record(h, op, after) {
   const last = h.at > 0 && h.at === h.ops.length ? h.ops[h.at - 1] : null;
-  const together = (/** @type {Op} */ a) => (op.g && a.g ? op.g === a.g : op.t - a.t < PAUSE);   // two gestures named are two ops, however close
-  if (op.k === 'set' && last?.k === 'set' && last.p === op.p && together(last)) {
+  // (switch-over, 2026-12-02) only a gesture named joins ops: two one-off changes of a path are two ops, however close;
+  // a drag's `replace`s (a grading wheel's two values, a mask moved) join by their gesture too
+  const together = (/** @type {Op} */ a) => !!op.g && op.g === a.g;
+  if (((op.k === 'set' && last?.k === 'set' && last.p === op.p) || (op.k === 'replace' && last?.k === 'replace')) && last && together(last)) {
     const ops = h.ops.slice(); ops[h.at - 1] = { ...op, was: last.was, t: op.t };
     const checkpoints = h.checkpoints[h.at] ? { ...h.checkpoints, [h.at]: after } : h.checkpoints;
     return { history: { ...h, ops, checkpoints }, merged: true };

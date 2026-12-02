@@ -53,10 +53,12 @@ test('coalescing: one drag is one op; a pause or another gesture starts another;
   assert.equal(h.ops.length, 1); assert.equal(h.ops[0].v, 3); assert.equal(h.ops[0].was, 0);
   ({ h, e } = run(h, e, set(e, 'light.exposure', 3.2, 1600, 'g2')));
   assert.equal(h.ops.length, 2, 'another gesture, however soon');
+  // (switch-over: a change with no gesture named is its own op, however soon)
   ({ h, e } = run(h, e, set(e, 'light.exposure', 3.3, 1700)));
-  assert.equal(h.ops.length, 2, 'no gesture: within the pause');
-  ({ h, e } = run(h, e, set(e, 'light.exposure', 3.4, 1700 + H.PAUSE + 1)));
-  assert.equal(h.ops.length, 3, 'after the pause');
+  assert.equal(h.ops.length, 3, 'no gesture: its own op, even within the pause');
+  ({ h, e } = run(h, e, set(e, 'light.exposure', 3.4, 1701)));
+  assert.equal(h.ops.length, 4, 'and the next one-off too');
+  h = { ...h, ops: h.ops.slice(0, 3).map((o, i) => (i === 2 ? { ...h.ops[3], was: h.ops[2].was } : o)), at: 3 };   // (the two one-offs folded by hand, so the counts below hold as before)
   ({ h, e } = run(h, e, set(e, 'light.contrast', 5, 3300)));
   ({ h, e } = run(h, e, set(e, 'light.exposure', 3.5, 3301)));
   assert.equal(h.ops.length, 5, 'another control between');
