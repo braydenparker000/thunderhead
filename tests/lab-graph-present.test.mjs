@@ -17,7 +17,7 @@ const until = async (ok, ms = 90_000) => { const end = Date.now() + ms; while (!
 
 async function rig(o = {}) {
   registerTestNodes(o.nodes);
-  const engine = createEngine({ backend: 'cpu', budget: createBudget({ limit: o.limit ?? 480 * MB }) });
+  const engine = createEngine({ backend: 'cpu', budget: createBudget({ limit: o.limit ?? 480 * MB }), ...(o.busy ? { schedule: { busy: o.busy } } : {}) });
   const photo = await openPhoto({ id: 'pp', kind: 'raf', w: o.w ?? 900, h: o.h ?? 700, phase: [2, 3] }, { engine, sink: 't.output' });
   const refEngine = createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) });
   const ref = await openPhoto({ id: 'pp', kind: 'raf', w: o.w ?? 900, h: o.h ?? 700, phase: [2, 3] }, { engine: refEngine, sink: 't.output' });
@@ -133,4 +133,21 @@ test('Starfish short of memory: the view stays at full and the badge says why', 
   assert.equal(drawn.at(-1).tier, 'full');
   assert.match(vp.stage().why, /Starfish: not enough memory now/);
   vp.dispose();
+});
+
+test('a finger held still (the scheduler holding all but light work): `still()` climbs the ladder with it down; the next change drafts again', async () => {
+  let down = false;
+  const { vp, drawn, expect } = await rig({ busy: () => down });
+  vp.show({ gain: 0 }, view(450, 350), 'full');
+  await until(() => drawn.at(-1)?.tier === 'full');
+  down = true; vp.draft(true); vp.show({ gain: 2 }, view(450, 350), 'full');
+  await until(() => drawn.at(-1).tier === 'draft');
+  vp.still();   // graph-draw.js: 350 ms after the draft was shown, nothing changed
+  await until(() => drawn.at(-1).tier === 'full' && drawn.at(-1).edit.gain === 2);
+  assert.ok(down, 'Full while the finger is down');
+  assert.ok(same(drawn.at(-1).words, await expect(drawn.at(-1))));
+  const n = drawn.length; vp.draft(true); vp.show({ gain: 3 }, view(450, 350), 'full');
+  await until(() => drawn.length > n && drawn.at(-1).edit.gain === 3);
+  assert.equal(drawn.at(-1).tier, 'draft', 'a change drafts again');
+  down = false; vp.dispose();
 });
