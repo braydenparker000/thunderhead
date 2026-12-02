@@ -114,7 +114,7 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   assert.ok(mean < 2.5 && big / (n * 3) < 0.01, `the JPEG is the 100 % view within a JPEG's error: mean ${mean.toFixed(2)}, ${big} values off by more than 24`);
   // the export's timing is kept, as today's export keeps it (the Export board's estimate reads it: app/eta.js)
   const t = await page.evaluate(async () => (await import('/photos/app/timings.js')).kept().filter((x) => x.kind === 'save'));
-  assert.ok(t.some((x) => x.graph === 1 && x.files === 3 && x.ms > 0), JSON.stringify(t));
+  assert.ok(t.length === 2 && t.every((x) => x.graph === 1 && x.ms > 0 && x.px > 0) && t.reduce((n, x) => n + x.files, 0) === 3, JSON.stringify(t));   // (one development a colour space: sRGB's two files, P3's one)
   assert.deepEqual(errors.filter((e) => !/at scale \(.*app\/zoom\.js/.test(e)), []);
   await context.close();
 });
