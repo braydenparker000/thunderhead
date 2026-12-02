@@ -32,7 +32,7 @@ function reader(u8) {
 }
 
 // schema.fbs BuiltinOperator codes this reader knows
-const OPS = /** @type {Record<number, string>} */ ({ 0: 'ADD', 1: 'AVERAGE_POOL_2D', 2: 'CONCATENATION', 3: 'CONV_2D', 4: 'DEPTHWISE_CONV_2D', 6: 'DEQUANTIZE', 14: 'LOGISTIC', 17: 'MAX_POOL_2D', 18: 'MUL', 19: 'RELU', 21: 'RELU6', 22: 'RESHAPE', 23: 'RESIZE_BILINEAR', 41: 'SUB', 49: 'SPLIT', 114: 'QUANTIZE' });
+const OPS = /** @type {Record<number, string>} */ ({ 0: 'ADD', 1: 'AVERAGE_POOL_2D', 2: 'CONCATENATION', 3: 'CONV_2D', 4: 'DEPTHWISE_CONV_2D', 6: 'DEQUANTIZE', 14: 'LOGISTIC', 17: 'MAX_POOL_2D', 18: 'MUL', 19: 'RELU', 21: 'RELU6', 22: 'RESHAPE', 23: 'RESIZE_BILINEAR', 25: 'SOFTMAX', 39: 'TRANSPOSE', 41: 'SUB', 49: 'SPLIT', 67: 'TRANSPOSE_CONV', 74: 'SUM', 97: 'RESIZE_NEAREST_NEIGHBOR', 114: 'QUANTIZE' });
 
 /** The file's first subgraph as plain records. @param {Uint8Array} u8 */
 export function parseTflite(u8) {
@@ -75,7 +75,15 @@ function pad(n, k, s, d, same) {
 }
 
 /** The network as the runner's graph: its input (channels first, floats as the int8 input means them: (p − 127) / 127.5
- * for p in 0..255) up to the tensor `stopAt` names (the class scores). @param {Uint8Array} u8 @param {(name: string) => boolean} stopAt */
+ * for p in 0..255, or as a float input is fed) up to the tensor `stopAt` names (the class scores), or to its output.
+ *
+ * MobileViT-style patch attention (MediaPipe's multiclass selfie network, nets.js `PEOPLE`) is read without moving a
+ * pixel: TensorFlow cuts an H × W × C picture into bh × bw patches by RESHAPE [H/bh, bh, W/bw, bw·C], TRANSPOSE
+ * [0, 2, 1, 3], RESHAPE [1, N, P, C], TRANSPOSE [0, 2, 1, 3] (P = bh·bw places, N patches), works on it with 1 × 1
+ * convolutions, a softmax over the N patches and a sum over them, then puts it back by the same steps reversed. Here each
+ * step only marks how the tensor is seen (`views`): the convolutions are the same 1 × 1s on the picture, the softmax and
+ * the sum are ir.js `psoftmax` and `psum`, and the products broadcast (ir.js `bc`).
+ * @param {Uint8Array} u8 @param {((name: string) => boolean) | null} stopAt */
 export function tfliteGraph(u8, stopAt) {
   const f = parseTflite(u8), T = f.tensors, g = new Graph(), name = (/** @type {number} */ i) => `t${i}`;
   const chw = (/** @type {number} */ i) => { const s = T[i].shape; return s.length === 4 ? [s[3], s[1], s[2]] : s.length === 3 ? [s[2], s[0], s[1]] : s; };
@@ -83,11 +91,54 @@ export function tfliteGraph(u8, stopAt) {
   g.input = name(inp); g.shapes.set(g.input, chw(inp));
   const alias = new Map();   // QUANTIZE / DEQUANTIZE / RESHAPE that change nothing for floats: the same tensor
   const at = (/** @type {number} */ i) => alias.get(name(i)) || name(i);
+  /** How a tensor is seen by the patch attention: 'u1', 'u2', 'u3' the steps of the cut, 'unf' cut ([1, P, N, C]),
+   * 'score' a one-channel 'unf' laid as [1, P, 1, N] for its softmax, 'ctx' a sum over the patches ([C, bh, bw]). */
+  const views = /** @type {Map<number, { k: string, bh: number, bw: number }>} */ (new Map());
+  const NEXT = /** @type {Record<string, string>} */ ({ none: 'u1', u1: 'u2', u2: 'u3', u3: 'unf', unf: 'u3', score: 'unf' });
+  let made = 0;
+  /** A constant's floats, or null for a tensor the network makes. @param {number} i */
+  const constant = (i) => (T[i].data ? values(T[i]) : null);
   for (const o of f.ops) {
     const out = o.outputs[0], [lo, hi] = range(T[out]), x = o.inputs[0];
-    if (T[out].name && stopAt(T[out].name)) { g.output = at(x); break; }
-    const xs = g.shapes.get(at(x));
+    if (stopAt && T[out].name && stopAt(T[out].name)) { g.output = at(x); break; }
+    const xs = g.shapes.get(at(x)), v = views.get(x);
+    made = out;
     if (o.op === 'QUANTIZE' || o.op === 'DEQUANTIZE') { alias.set(name(out), at(x)); continue; }
+    if (o.op === 'RESHAPE' || o.op === 'TRANSPOSE') {
+      alias.set(name(out), at(x));
+      const os = T[out].shape, from = v?.k || 'none';
+      if (o.op === 'TRANSPOSE') { const perm = Array.from(values(T[o.inputs[1]])); if (perm.join() !== '0,2,1,3') throw new Error(`a transpose ${perm}`); views.set(out, { ...(/** @type {any} */ (v)), k: from === 'u1' ? 'u2' : from === 'u2' ? 'u1' : from === 'u3' ? 'unf' : 'u3' }); continue; }
+      if (from === 'none' && os.length === 4 && os[0] !== 1) { const C = T[x].shape[3]; views.set(out, { k: 'u1', bh: os[1], bw: os[3] / C }); continue; }
+      if (from === 'none' || from === 'u1') { views.delete(out); continue; }   // back to a picture (or a reshape that moves nothing)
+      if (from === 'unf' && os[2] === 1 && T[x].shape[3] === 1) { views.set(out, { ...(/** @type {any} */ (v)), k: 'score' }); continue; }
+      views.set(out, { ...(/** @type {any} */ (v)), k: from === 'u3' ? 'u2' : from === 'u2' ? 'u3' : NEXT[from] });
+      continue;
+    }
+    if (o.op === 'SOFTMAX') {
+      if (v?.k !== 'score') throw new Error('a softmax outside the patch attention');
+      g.add(node('psoftmax', [at(x)], name(out), xs, { bh: v.bh, bw: v.bw })); views.set(out, v); continue;
+    }
+    if (o.op === 'SUM') {
+      const axis = Array.from(values(T[o.inputs[1]]));
+      if (v?.k !== 'unf' || axis.join() !== '2') throw new Error(`a sum over ${axis}`);
+      g.add(node('psum', [at(x)], name(out), [xs[0], v.bh, v.bw], { bh: v.bh, bw: v.bw })); views.set(out, { ...v, k: 'ctx' }); continue;
+    }
+    if (o.op === 'TRANSPOSE_CONV') {
+      const wt = T[o.inputs[1]], [O, kh, kw, I] = wt.shape, wv = values(wt), w = new Float32Array(O * I * kh * kw), sw = o.s(1, 1), sh = o.s(2, 1), src = o.inputs[2];
+      for (let oc = 0; oc < O; oc++) for (let ic = 0; ic < I; ic++) for (let y = 0; y < kh; y++) for (let xx = 0; xx < kw; xx++) w[((oc * I + ic) * kh + y) * kw + xx] = wv[((oc * kh + y) * kw + xx) * I + ic];
+      const ss = /** @type {number[]} */ (g.shapes.get(at(src))), bias = o.inputs.length > 3 && o.inputs[3] >= 0 && T[o.inputs[3]].data ? values(T[o.inputs[3]]) : null;
+      if (o.s(0, 0, 'i8') === 0 && (kh !== sh || kw !== sw)) throw new Error('a padded transposed convolution');
+      g.add(node('deconv', [at(src)], name(out), [O, (ss[1] - 1) * sh + kh, (ss[2] - 1) * sw + kw], { w, b: bias, O, I, kh, kw, sh, sw, lo, hi })); continue;
+    }
+    if ((o.op === 'ADD' || o.op === 'MUL') && constant(o.inputs[1])) {
+      // a per-channel scale or shift: a 1 × 1 depthwise convolution
+      const k = /** @type {Float32Array} */ (constant(o.inputs[1])), C = xs[0], [l2, h2] = fused([lo, hi], o.s(0, 0, 'i8'));
+      if (k.length !== C && k.length !== 1) throw new Error(`a constant of ${k.length} for ${C} channels`);
+      const per = (/** @type {number} */ c) => k[k.length === 1 ? 0 : c], mul = o.op === 'MUL';
+      g.add(node('conv', [at(x)], name(out), xs, { w: Float32Array.from({ length: C }, (_, c) => (mul ? per(c) : 1)), b: mul ? null : Float32Array.from({ length: C }, (_, c) => per(c)), O: C, I: 1, kh: 1, kw: 1, sh: 1, sw: 1, dh: 1, dw: 1, pt: 0, pl: 0, groups: C, lo: l2, hi: h2 }));
+      if (v) views.set(out, v);
+      continue;
+    }
     if (o.op === 'CONV_2D' || o.op === 'DEPTHWISE_CONV_2D') {
       const dw = o.op === 'DEPTHWISE_CONV_2D', wt = T[o.inputs[1]], [a, kh, kw, b] = wt.shape, same = o.s(0, 0, 'i8') === 0;
       const sw = o.s(1, 1), sh = o.s(2, 1), act = o.s(dw ? 4 : 3, 0, 'i8'), dwf = o.s(dw ? 5 : 4, 1), dhf = o.s(dw ? 6 : 5, 1);
@@ -98,13 +149,16 @@ export function tfliteGraph(u8, stopAt) {
       const bias = o.inputs[2] >= 0 && T[o.inputs[2]].data ? values(T[o.inputs[2]]) : null;
       const [pt, oh] = pad(xs[1], kh, sh, dhf, same), [pl, ow] = pad(xs[2], kw, sw, dwf, same), [l2, h2] = fused([lo, hi], act);
       g.add(node('conv', [at(x)], name(out), [O, oh, ow], { w, b: bias, O, I: perG, kh, kw, sh, sw, dh: dhf, dw: dwf, pt, pl, groups, lo: l2, hi: h2 }));
+      if (v) { if (kh !== 1 || kw !== 1) throw new Error('a wide convolution inside the patch attention'); views.set(out, v); }
     } else if (o.op === 'AVERAGE_POOL_2D' || o.op === 'MAX_POOL_2D') {
       const same = o.s(0, 0, 'i8') === 0, sw = o.s(1, 1), sh = o.s(2, 1), kw = o.s(3, 1), kh = o.s(4, 1), [l2, h2] = fused([lo, hi], o.s(5, 0, 'i8'));
       const [pt, oh] = pad(xs[1], kh, sh, 1, same), [pl, ow] = pad(xs[2], kw, sw, 1, same);
       g.add(node(o.op === 'AVERAGE_POOL_2D' ? 'avgpool' : 'maxpool', [at(x)], name(out), [xs[0], oh, ow], { kh, kw, sh, sw, pt, pl, lo: l2, hi: h2 }));
     } else if (o.op === 'ADD' || o.op === 'MUL' || o.op === 'SUB') {
-      const [l2, h2] = fused([lo, hi], o.s(0, 0, 'i8'));
-      g.add(node(o.op.toLowerCase(), [at(o.inputs[0]), at(o.inputs[1])], name(out), xs, { lo: l2, hi: h2 }));
+      const [l2, h2] = fused([lo, hi], o.s(0, 0, 'i8')), v1 = views.get(o.inputs[1]), s1 = /** @type {number[]} */ (g.shapes.get(at(o.inputs[1])));
+      const bc = v1?.k === 'ctx' ? 'tile' : s1[0] === 1 && xs[0] > 1 ? 'chan' : undefined;
+      g.add(node(o.op.toLowerCase(), [at(o.inputs[0]), at(o.inputs[1])], name(out), xs, { lo: l2, hi: h2, ...(bc ? { bc } : {}) }));
+      if (v) views.set(out, v);
     } else if (o.op === 'CONCATENATION') {
       const axis = o.s(0, 0), rank = T[out].shape.length;
       if ((axis + rank) % rank !== rank - 1) throw new Error('a concatenation not along channels');
@@ -112,14 +166,18 @@ export function tfliteGraph(u8, stopAt) {
     } else if (o.op === 'SPLIT') {
       const src = at(o.inputs[1]), s = g.shapes.get(src), n = o.outputs.length, c = s[0] / n;
       o.outputs.forEach((y, k) => g.add(node('slice', [src], name(y), [c, s[1], s[2]], { c0: k * c })));
+    } else if (o.op === 'RESIZE_NEAREST_NEIGHBOR') {
+      const [oh, ow] = Array.from(values(T[o.inputs[1]])), align = !!o.s(0, 0, 'u8'), half = !!o.s(1, 0, 'u8');
+      g.add(node('resize', [at(x)], name(out), [xs[0], oh, ow], { mode: align ? 'align' : half ? 'half' : 'asym', nearest: true, lo, hi }));
     } else if (o.op === 'RESIZE_BILINEAR') {
       const [oh, ow] = Array.from(values(T[o.inputs[1]])), align = !!o.s(2, 0, 'u8'), half = !!o.s(3, 0, 'u8');
       g.add(node('resize', [at(x)], name(out), [xs[0], oh, ow], { mode: align ? 'align' : half ? 'half' : 'asym', lo, hi }));
     } else if (o.op === 'RELU' || o.op === 'RELU6' || o.op === 'LOGISTIC') {
       g.add(node(o.op === 'LOGISTIC' ? 'sigmoid' : 'add0', [at(x)], name(out), xs, { lo: Math.max(lo, 0), hi: o.op === 'RELU6' ? Math.min(6, hi) : hi }));
     } else if (o.op === 'RESHAPE') { alias.set(name(out), at(x)); }
-    else throw new Error(`the sky network has an operation this runner does not know: ${o.op}`);
+    else throw new Error(`the network has an operation this runner does not know: ${o.op}`);
   }
+  if (!stopAt) g.output = at(f.outputs[0] ?? made);
   if (!g.output) throw new Error('the class scores were not found');
   return g;
 }
