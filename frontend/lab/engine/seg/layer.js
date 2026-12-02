@@ -82,7 +82,7 @@ export async function remake(r, ctx) {
   try {
     const pic = await ctx.picture();
     if (!pic) return false;
-    const kind = r.source?.kind || (netOf(r.model)?.id.startsWith('deeplab') ? 'sky' : 'subject'), m = await make(kind, pic, { point: r.source?.point, model: r.model, photo: ctx.photo, taps: r.source?.taps, box: r.source?.box });   // (people and parts: one network, so the one it names)
+    const kind = r.source?.kind || (/^(deeplab|skyseg)/.test(netOf(r.model)?.id || '') ? 'sky' : 'subject'), m = await make(kind, pic, { point: r.source?.point, model: r.model, photo: ctx.photo, taps: r.source?.taps, box: r.source?.box });   // (people and parts: one network, so the one it names)
     if (m.label !== r.model) return false;   // the network it names is not here: not made by another
     await save(ctx.photo, m.raster, r.blob);
     hold({ blob: r.blob, model: r.model, w: m.raster.width, h: m.raster.height }, m.raster.data);
