@@ -71,7 +71,7 @@ export const MAKERS = /** @type {Record<string, (Net | import('./best.js').Best)
 export const FACE_KINDS = ['brows', 'eyes', 'iris', 'sclera', 'lips', 'teeth'];
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */
 export const SKY_CLASS = 3, CLASSES = 32;
-/** Where the site serves a network. @param {{ file: string }} n */
+/** Where the site serves a network or file (/seg-models/<sha256>.<ext>). @param {{ file: string, sha256: string }} n */
 export const servedAt = (n) => `/seg-models/${storeName(n)}`;
 /** A model file's name on the site: its SHA-256 and its extension, content-addressed, so a release adds a model file once
  * and never replaces or deletes one (scripts/deploy-models.sh). @param {{ file: string, sha256: string }} n */

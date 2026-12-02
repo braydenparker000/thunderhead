@@ -5,11 +5,17 @@
 // WebAssembly one (threads where the page is cross-origin isolated) where not, or where WebGPU fails on a network.
 // The worker has no CSP of its own (the editor's meta CSP is the page's), which ONNX Runtime's WebGPU build needs: its
 // Emscripten glue makes JS method callers with `new Function`.
-import { RUNTIME } from './best.js';
+import { BEST, RUNTIME } from './best.js';
 import { CACHE } from './files.js';
+import { servedAt } from './nets.js';
 
 /** @typedef {import('./best.js').Best} Best */
-const at = (/** @type {string} */ f) => `/lab/engine/seg/models/${f}`;
+/** A runtime or best file's address on the site (content-addressed: nets.js `storeName`). */
+const at = (/** @type {string} */ f) => {
+  const a = [...RUNTIME, ...BEST.flatMap((n) => n.assets)].find((x) => x.file === f);
+  if (!a) throw new Error(`${f} is not a known file`);
+  return servedAt(a);
+};
 /** A kept file's bytes (or, on a test page, the site's). @param {string} file */
 export async function bytes(file) {
   const hit = await (await caches.open(CACHE)).match(at(file));
