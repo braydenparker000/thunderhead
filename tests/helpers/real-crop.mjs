@@ -191,20 +191,30 @@ export async function install(page, fx) {
   await page.route(`**/__crop/${fx.key}.bin`, (r) => r.fulfill({ status: 200, body: readFileSync(fx.bin), contentType: 'application/octet-stream' }));
 }
 
-/** The window as the editor's own kind of photo: a "stack" file (engine/stack.js `pack`: the sensor data and what the engine is
- * told of it), put in the Library by app/store.js `addMade`, so the editor opens it as a RAW photo of 1/16 of the pixels (its
- * "hq" copy takes seconds, not twelve minutes). Like importRaf (tests/helpers/flip.mjs) it keeps the decoder's copy as the session
- * keeps one (copy-kept.js), so `open.fromCopy` holds on the next open. Needs `install(page, fx)` first; the page's origin must
- * serve /photos (the editor). Gives the photo's id. @param {import('playwright').Page} page @param {Fixture} fx */
-export const importCrop = (page, fx) => page.evaluate(async (key) => {
-  const store = await import('/photos/app/store.js'), K = await import('/photos/app/copy-kept.js'), { pack } = await import('/lab/engine/stack.js');
-  const [j, b] = await Promise.all([fetch(`/__crop/${key}.json`).then((r) => r.json()), fetch(`/__crop/${key}.bin`).then((r) => r.arrayBuffer())]);
-  const mosaic = new Uint16Array(b, 0, j.mosaicLength), proxy = new Uint16Array(b, j.mosaicLength * 2, j.proxyLength);
-  const p = await store.addMade('DSCF0042.stk', pack(mosaic, j.meta), 'none', {});
-  const { copyKept: _k, ...meta } = j.meta;
-  await K.saveCopy(p.id, proxy, JSON.stringify({ meta, width: j.proxyWidth, height: j.proxyHeight, preview: { dr: j.meta.dr, dr0: j.meta.dr, settings: '' } }));
-  return p.id;
-}, fx.key);
+/** The window as a photo in the editor's Library, as `importRaf` (tests/helpers/flip.mjs) puts the whole RAF there: a RAF-kind
+ * photo whose file is only the RAF's header and its camera JPEG (the first `jpeg offset + length` bytes: enough for the tile and
+ * the shot's Exif, and the only part of the real file the page ever sees), its kept copy laid as the session keeps one
+ * (copy-kept.js: the window's decoder copy and what the decoder said), and the window's decoded answer handed to the graph's
+ * sensor side (graph/nodes/sensor-photo.js `remember`), so the open never asks the decoder for a RAF that is not all there. The
+ * editor then opens it on the graph from its kept copy and `session.photo()` is the window's. (Stack-format photos, engine/
+ * stack.js, open on the classic pipeline only, so they cannot stand in.) Needs `install(page, fx)` first; the page's origin must
+ * serve /photos. The page must not be reloaded between this and the open (the sensor side is in memory). Gives the photo's id.
+ * @param {import('playwright').Page} page @param {Fixture} fx @param {string} file the RAF the window was cut from */
+export async function importCrop(page, fx, file) {
+  const raf = readFileSync(file), at = raf.length > 92 && raf.toString('latin1', 0, 8) === 'FUJIFILM' ? raf.readUInt32BE(84) + raf.readUInt32BE(88) : 0;
+  const head = raf.subarray(0, at > 0 && at <= raf.length ? at : Math.min(raf.length, 1 << 20));
+  await page.route('**/__crop/head.raf', (r) => r.fulfill({ status: 200, body: head, contentType: 'application/octet-stream' }));
+  return page.evaluate(async (key) => {
+    const store = await import('/photos/app/store.js'), K = await import('/photos/app/copy-kept.js'), sp = await import('/lab/engine/graph/nodes/sensor-photo.js');
+    const [j, b, h] = await Promise.all([fetch(`/__crop/${key}.json`).then((r) => r.json()), fetch(`/__crop/${key}.bin`).then((r) => r.arrayBuffer()), fetch('/__crop/head.raf').then((r) => r.arrayBuffer())]);
+    const mosaic = new Uint16Array(b, 0, j.mosaicLength), proxy = new Uint16Array(b, j.mosaicLength * 2, j.proxyLength);
+    await store.add([new File([h], 'DSCF0042.RAF', { lastModified: 1_700_000_000_000 })], () => {});
+    const id = store.photos()[0].id, { copyKept: _k, ...meta } = j.meta;
+    await K.saveCopy(id, proxy, JSON.stringify({ meta, width: j.proxyWidth, height: j.proxyHeight, preview: { dr: j.meta.dr, dr0: j.meta.dr, settings: '' } }));
+    sp.remember(id, { decoded: { meta: j.meta, width: j.proxyWidth, height: j.proxyHeight, proxy, mosaic } });
+    return id;
+  }, fx.key);
+}
 
 // --- the editor's kept copy (OPFS `copy/<id>.v<V>`, `.m<V>`), carried between runs -------------------------------------
 const keptFiles = (/** @type {string} */ key) => [join(CACHE_DIR, `kept-${key}.json`), join(CACHE_DIR, `kept-${key}.bin`)];

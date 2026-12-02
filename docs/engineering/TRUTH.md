@@ -178,8 +178,10 @@ pattern and levels. `tests/helpers/real-crop.mjs` gives them that on about 1/16 
   1920 × 1278 sensor window around the centre is cut on the 6 × 6 pattern's grid (origin a multiple of 6, so `meta.cfa` and the
   phase are unchanged; the decoder's 3 × 3 editing copy is cut from its own). It keeps black, white, white balance, colour
   matrices, ISO, DR and orientation; `meta.crop` says where it was cut. It is the test's `decoded` source for
-  `graph/index.js openPhoto` (`__real.decoded` in the page, via `prepare(page)`), or, for editor-level tests, a stack-format
-  photo (`engine/stack.js pack`, put in the Library by `store.addMade`: `importCrop`) that the editor opens as a RAW photo.
+  `graph/index.js openPhoto` (`__real.decoded` in the page, via `prepare(page)`), or, for editor-level tests, a RAF-kind
+  photo in the Library whose file is only the RAF's header and camera JPEG, with the window laid as its kept copy and handed to
+  the graph's sensor side (`importCrop`: the editor opens it on the graph from the kept copy; stack-format photos, `engine/stack.js`,
+  open on the classic pipeline only, so they cannot stand in).
 - **Lens correction is off in a window** (`meta.lens = null`). The RAF's lens tables are splines of the distance from the
   frame's centre, normalised to the frame's diagonal; the engine has no notion of a window's offset in the frame, so applying
   them to a window would bend and darken it about the wrong centre. A window therefore renders with no distortion, vignetting

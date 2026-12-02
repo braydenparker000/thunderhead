@@ -1,8 +1,8 @@
 // The flip on the public CC0 X-E5 sample (docs/design/EDITOR-ARCHITECTURE.md §9.1; the made-up photo's case is
 // tests/lab-flip-browser.test.mjs, whose header says the whole of it). A harness check, not part of `npm test` or CI's
 // slow suite. By default each case runs on a 1920 × 1278 sensor window of the RAF (tests/helpers/real-crop.mjs: real sensor
-// values, the real X-Trans pattern and levels, no lens correction; imported into the editor as a stack-format photo, its kept
-// copy laid as importRaf lays one), a few minutes a case; TH_FULL=1 (or `--full`) runs the whole 40 MP file, where each case
+// values, the real X-Trans pattern and levels, no lens correction; imported into the editor as a RAF-kind photo that holds only the
+// RAF's header and camera JPEG, its kept copy and decoded window laid where the session looks), a few minutes a case; TH_FULL=1 (or `--full`) runs the whole 40 MP file, where each case
 // takes 30 minutes and more on a software GPU. Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests;
 // TH_RAF=<any local RAF> for another file).
 import { test, before, after } from 'node:test';
@@ -33,7 +33,7 @@ const importRaf = async (/** @type {import('playwright').Page} */ page) => {
   fixture ??= cropOf({ file: /** @type {string} */ (raf.file), log: (m) => console.log(`fixture: ${m}`) });
   const fx = await fixture;
   await install(page, fx);
-  return importCrop(page, fx);
+  return importCrop(page, fx, /** @type {string} */ (raf.file));
 };
 
 const opts = { skip: local || raf.why || false, timeout: 1_800_000 };
