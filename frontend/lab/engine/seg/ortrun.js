@@ -1,0 +1,68 @@
+// @ts-check
+// ONNX Runtime Web in the segmentation worker, for the best quality's networks (best.js). Loaded from this phone's
+// kept copies (Cache Storage `th-seg`, files.js put them there, checked by hash), as blob URLs, so it works with no
+// signal and nothing is fetched from another host; the WebGPU execution provider where the phone has it, the
+// WebAssembly one (threads where the page is cross-origin isolated) where not, or where WebGPU fails on a network.
+// The worker has no CSP of its own (the editor's meta CSP is the page's), which ONNX Runtime's WebGPU build needs: its
+// Emscripten glue makes JS method callers with `new Function`.
+import { RUNTIME } from './best.js';
+import { CACHE } from './files.js';
+
+/** @typedef {import('./best.js').Best} Best */
+const at = (/** @type {string} */ f) => `/lab/engine/seg/models/${f}`;
+/** A kept file's bytes (or, on a test page, the site's). @param {string} file */
+export async function bytes(file) {
+  const hit = await (await caches.open(CACHE)).match(at(file));
+  const res = hit || (/** @type {any} */ (self).SEG_FETCH ? await fetch(at(file)) : null);
+  if (!res?.ok) throw Object.assign(new Error(`${file} is not on this phone yet`), { name: 'NotReady' });
+  return new Uint8Array(await res.arrayBuffer());
+}
+const url = async (/** @type {string} */ file, /** @type {string} */ type) => URL.createObjectURL(new Blob([/** @type {BlobPart} */ (await bytes(file))], { type }));
+
+let ortP = /** @type {Promise<any> | null} */ (null);
+/** The runtime, once. */
+export function runtime() {
+  return (ortP ||= (async () => {
+    const [mod, glue, wasm] = await Promise.all([url(RUNTIME[0].file, 'text/javascript'), url(RUNTIME[1].file, 'text/javascript'), url(RUNTIME[2].file, 'application/wasm')]);
+    const ort = await import(/* @vite-ignore */ mod);
+    ort.env.wasm.wasmPaths = { mjs: glue, wasm };
+    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+    ort.env.logLevel = 'error';
+    return ort;
+  })().catch((e) => { ortP = null; throw e; }));
+}
+
+const sessions = /** @type {Map<string, Promise<{ s: any, way: string }>>} */ (new Map());
+/** A session for one graph of a network (`file`: the graph; its external weights are the asset after it named
+ * `<file>_data`), WebGPU first. @param {Best} net @param {string} [file] */
+export function session(net, file = net.assets[0].file) {
+  const key = `${net.id}/${file}`;
+  let p = sessions.get(key);
+  if (!p) {
+    p = (async () => {
+      const ort = await runtime(), model = await bytes(file), ext = net.assets.find((a) => a.file === `${file}_data`);
+      const externalData = ext ? [{ path: ext.file.split('/').pop(), data: await bytes(ext.file) }] : undefined;
+      const tries = /** @type {any} */ (self).SEG_CPU || !('gpu' in navigator) ? ['wasm'] : ['webgpu', 'wasm'];
+      let last;
+      for (const ep of tries) {
+        try { return { s: await ort.InferenceSession.create(model, { executionProviders: [ep], graphOptimizationLevel: 'all', externalData }), way: ep === 'wasm' ? 'cpu' : 'webgpu' }; } catch (e) { last = e; }
+      }
+      throw last;
+    })();
+    p.catch(() => sessions.delete(key));
+    sessions.set(key, p);
+  }
+  return p;
+}
+/** Lets a network's sessions go (a large one, after its answer: the editor needs the room). @param {Best} net */
+export async function release(net) {
+  for (const [k, p] of [...sessions]) if (k.startsWith(`${net.id}/`)) { sessions.delete(k); try { await (await p).s.release(); } catch { /* gone */ } }
+}
+/** A float32 tensor. @param {Float32Array} data @param {number[]} dims */
+export async function tensor(data, dims) { const ort = await runtime(); return new ort.Tensor('float32', data, dims); }
+/** Runs a session: its outputs' data and dims by name. @param {{ s: any }} ss @param {Record<string, any>} feeds */
+export async function run(ss, feeds) {
+  const out = await ss.s.run(feeds), r = /** @type {Record<string, { data: Float32Array, dims: number[] }>} */ ({});
+  for (const [k, v] of Object.entries(out)) { r[k] = { data: /** @type {any} */ (v).data, dims: /** @type {any} */ (v).dims }; }
+  return r;
+}
