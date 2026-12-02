@@ -37,6 +37,7 @@ const opt = (/** @type {string} */ p) => load(p).catch(() => null);
 /** @type {any} */ let fine = null;
 /** @type {any} */ let hostMod = null;
 /** @type {any} */ let pace = null;
+/** @type {any} */ let timings = null;
 
 /** Resolves once the photo, the zoom and the shell can be read; never rejects for a package not there yet. */
 export const ready = (async () => {
@@ -44,7 +45,7 @@ export const ready = (async () => {
   [settingsMod, routerMod, bus, O, legacy, clip, work, mem, fine, hostMod, pace] = await Promise.all([opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/bus.js'),
     opt('../../app/doc/open.js'), opt('../../app/doc/legacy.js'), opt('../../app/doc/clipboard.js'), opt('/lab/engine/work.js'), opt('/lab/engine/gpu-memory.js'), opt('../../app/zoom-fine.js'),
     opt('../shell/host.js'), opt('../../app/pace.js')]);
-  tiles = await opt('../../app/tiles.js');
+  [tiles, timings] = await Promise.all([opt('../../app/tiles.js'), opt('../../app/timings.js')]);
   if (settingsMod?.ready) await settingsMod.ready.catch(() => {});
 })();
 
@@ -95,6 +96,8 @@ export function photo() { const c = S?.current(); return c ? { id: c.id, name: c
 /** The edit as it stands (the session's State). */
 export const stateNow = () => S.state();
 /** The engine's making line (engine/work.js `making`: "Loading full detail", "Loading Starfish"…). */
+/** Keeps one timing (app/timings.js `note`: the phone's reports). @param {string} kind @param {number} ms @param {Record<string, number | string>} more */
+export const timing = (kind, ms, more) => { try { timings?.note?.(kind, ms, more); } catch (e) { console.error(e); } };
 export const making = () => work?.making?.() || '';
 /** @param {() => void} fn */ export const onMaking = (fn) => work?.onMaking?.(fn);
 /** Whether `bytes` of GPU memory may be asked now (engine/gpu-memory.js). @param {number} bytes */
