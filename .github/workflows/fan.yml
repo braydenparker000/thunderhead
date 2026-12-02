@@ -1,0 +1,365 @@
+# Fan-out (docs/engineering/TRUTH.md "The fan-out"): the software-GPU work of the editor spread over as many parallel jobs as it
+# takes, run by hand on any commit (GitHub Actions minutes are free on this public repository). Run workflow, or
+#   gh api repos/OWNER/REPO/actions/workflows/fan.yml/dispatches -f ref=main -f 'inputs[ref]=<full commit SHA or branch>'
+#   heavy    the slow suite (scripts/test-part.mjs --slow) in 12 parts, dealt by what CI measured (scripts/test-durations.json
+#            `ci`), each part's limit raised to 45 minutes, a progress line every minute and a stall limit of 25 minutes of
+#            silence instead of five (a single 100 %% render is silent for minutes);
+#   harness  tests/harness/*: each on a sensor window of the public X-E5 RAF (tests/helpers/real-crop.mjs), or on the whole file
+#            with `full`;
+#   truth    scripts/truth/render.mjs on the public CC0 corpus, one job per photo x place: the classic 100 %% view and the render
+#            graph's crop of the same rectangle, side by side with ΔE2000 numbers (scripts/truth/pair.mjs);
+#   gather   one summary of all of it (scripts/truth/gather.mjs), red if a picture has moved past scripts/truth/gate.json.
+# Only the public corpus and the made-up photo are used: no private photo ever enters the repository or CI (TRUTH.md).
+# The jobs hand their numbers and side-by-side PNGs to `gather` through actions/cache (a key per job and run): this
+# repository's workflow rules allow no upload-artifact (SECURITY.md §12.2), so the PNGs are in the cache and the numbers in the
+# run's summary.
+name: Fan-out
+run-name: Fan-out ${{ inputs.ref }} (${{ inputs.what }}${{ inputs.full && ', full files' || '' }})
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to test (a full commit SHA, or a branch)
+        type: string
+        required: true
+      what:
+        description: What to run
+        type: choice
+        options: [all, heavy, harness, truth]
+        default: all
+      full:
+        description: Harness on the whole 40 MP files, not the 1920 x 1278 windows (30 minutes and more a case)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: fan-${{ inputs.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  heavy:
+    if: ${{ inputs.what == 'all' || inputs.what == 'heavy' }}
+    name: heavy ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    # 45: the slowest part's files take about 15 minutes by the table, and CI's machine has been twice as slow as it
+    # (checks.yml's 20 ran out on 2026-12-02); a stalled test is still ended after 25 minutes of silence.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - id: browser
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+      - id: browser-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.browser.outputs.version }}-chromium-headless-shell
+      - if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps --only-shell chromium
+      # The cache holds the browser, not the system's libraries it needs: those are still installed.
+      - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
+      # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
+      - run: node scripts/fonts.mjs
+      - run: node scripts/seg-model.mjs
+      # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
+      # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            /tmp/th-photos-engine-sample
+            /tmp/th-truth-public
+          key: fan-corpus-${{ runner.os }}-${{ hashFiles('scripts/truth/public.json', 'tests/fixtures/sample-raf.mjs') }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/th-test-cache
+          key: fan-cache-${{ runner.os }}-${{ hashFiles('frontend/lab/engine/*.js', 'frontend/lab/engine/pkg/*', 'frontend/lab/engine/pkg-threads/*', 'frontend/photos/app/*.js') }}
+          restore-keys: |
+            fan-cache-${{ runner.os }}-
+      - name: Test
+        env:
+          PART: ${{ matrix.part }}
+          SITE_URL: ''
+          WORKER_URL: ''
+          DRIVE_CONFIG_JSON: ''
+          TH_CACHE_DIR: ${{ runner.temp }}/th-test-cache
+          TH_QUIET_S: '1500'
+          TH_HEARTBEAT_S: '60'
+        run: node scripts/test-part.mjs "${PART%/*}" "${PART#*/}" --slow
+  harness:
+    if: ${{ inputs.what == 'all' || inputs.what == 'harness' }}
+    name: harness ${{ matrix.test }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.full && 150 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [graph-full-xe5, graph-develop-xe5, flip-xe5, truth-zoom]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - id: browser
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+      - id: browser-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.browser.outputs.version }}-chromium-headless-shell
+      - if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps --only-shell chromium
+      # The cache holds the browser, not the system's libraries it needs: those are still installed.
+      - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
+      # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
+      - run: node scripts/fonts.mjs
+      - run: node scripts/seg-model.mjs
+      # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
+      # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            /tmp/th-photos-engine-sample
+            /tmp/th-truth-public
+          key: fan-corpus-${{ runner.os }}-${{ hashFiles('scripts/truth/public.json', 'tests/fixtures/sample-raf.mjs') }}
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/th-test-cache
+          key: fan-cache-${{ runner.os }}-${{ hashFiles('frontend/lab/engine/*.js', 'frontend/lab/engine/pkg/*', 'frontend/lab/engine/pkg-threads/*', 'frontend/photos/app/*.js') }}
+          restore-keys: |
+            fan-cache-${{ runner.os }}-
+      - name: Test
+        env:
+          TEST: ${{ matrix.test }}
+          SITE_URL: ''
+          TH_FULL: ${{ inputs.full && '1' || '' }}
+          TH_CACHE_DIR: ${{ runner.temp }}/th-test-cache
+          TH_RESULT_DIR: ${{ runner.temp }}/results/harness-${{ matrix.test }}
+        run: |
+          file="tests/harness/${TEST}-browser.test.mjs"
+          if [[ ! -f "$file" ]]; then echo "::warning::$file is not in this commit"; exit 0; fi
+          node --test --test-force-exit --test-concurrency=1 "$file"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/harness-${{ matrix.test }}
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-harness-${{ matrix.test }}
+  truth:
+    if: ${{ inputs.what == 'all' || inputs.what == 'truth' }}
+    name: truth ${{ matrix.photo }} p${{ matrix.point }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        photo: [xe5-8509, xe5-8508, xh2-6001, xt5-6122, xt5-6123, xt5-7271, x100vi-7302, xt50-7807]
+        point: [0, 1, 2]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - id: browser
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+      - id: browser-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.browser.outputs.version }}-chromium-headless-shell
+      - if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps --only-shell chromium
+      # The cache holds the browser, not the system's libraries it needs: those are still installed.
+      - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
+      # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
+      - run: node scripts/fonts.mjs
+      - run: node scripts/seg-model.mjs
+      # The public CC0 RAFs (scripts/truth/public.json; the CI sample is among them) are fetched once and kept; the decoded
+      # windows and kept copies (tests/helpers/real-crop.mjs) are keyed by file hash + engine build inside their folder.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            /tmp/th-photos-engine-sample
+            /tmp/th-truth-public
+          key: fan-corpus-${{ runner.os }}-${{ hashFiles('scripts/truth/public.json', 'tests/fixtures/sample-raf.mjs') }}
+      - name: Render the place, classic and graph
+        env:
+          PHOTO: ${{ matrix.photo }}
+          POINT: ${{ matrix.point }}
+          CHROMIUM_PATH: ''
+        run: |
+          raf="$(node scripts/truth/fetch.mjs "$PHOTO" | cut -f2)"
+          [[ -f "$raf" ]] || { echo "::error::$PHOTO was not fetched"; exit 1; }
+          node scripts/truth/render.mjs --root . --raf "$raf" --out "$RUNNER_TEMP/truth/$PHOTO" --label new --pipeline graph --n 3 --only "$POINT" --dpr 2
+          node scripts/truth/pair.mjs --render "$RUNNER_TEMP/truth/$PHOTO/new" --out "$RUNNER_TEMP/results/truth-$PHOTO-$POINT" --name "$PHOTO"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-${{ matrix.photo }}-${{ matrix.point }}
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-${{ matrix.photo }}-${{ matrix.point }}
+  gather:
+    if: ${{ always() && !cancelled() && inputs.what != 'heavy' }}
+    needs: [heavy, harness, truth]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Each job kept its results under a key of its own; a job that failed before it kept them is a miss, and the summary says so.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/harness-graph-full-xe5
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-harness-graph-full-xe5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/harness-graph-develop-xe5
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-harness-graph-develop-xe5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/harness-flip-xe5
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-harness-flip-xe5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/harness-truth-zoom
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-harness-truth-zoom
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8509-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8509-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8509-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8509-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8509-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8509-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8508-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8508-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8508-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8508-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xe5-8508-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xe5-8508-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xh2-6001-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xh2-6001-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xh2-6001-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xh2-6001-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xh2-6001-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xh2-6001-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6122-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6122-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6122-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6122-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6122-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6122-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6123-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6123-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6123-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6123-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-6123-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-6123-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-7271-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-7271-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-7271-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-7271-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt5-7271-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt5-7271-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-x100vi-7302-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-x100vi-7302-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-x100vi-7302-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-x100vi-7302-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-x100vi-7302-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-x100vi-7302-2
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt50-7807-0
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt50-7807-0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt50-7807-1
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt50-7807-1
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/results/truth-xt50-7807-2
+          key: fan-result-${{ github.run_id }}-${{ github.run_attempt }}-truth-xt50-7807-2
+      - name: Gather
+        env:
+          HEAVY: ${{ needs.heavy.result }}
+          HARNESS: ${{ needs.harness.result }}
+          TRUTH: ${{ needs.truth.result }}
+        run: |
+          {
+            echo "Jobs: heavy $HEAVY, harness $HARNESS, truth $TRUTH."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          node scripts/truth/gather.mjs "$RUNNER_TEMP/results" --out "$RUNNER_TEMP/summary.md" --json "$RUNNER_TEMP/summary.json" > /dev/null || status=$?
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
