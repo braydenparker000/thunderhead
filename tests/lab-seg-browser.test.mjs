@@ -102,3 +102,28 @@ test('a Sky layer added from the menu is a frozen raster item, kept beside the p
   assert.deepEqual(again, { blob: item.raster.blob, model: item.raster.model, w: item.raster.w, h: item.raster.h });
   await settled(page);
 });
+
+test('the GPU kernels the high quality added agree with the CPU: half weights, transposed convolution, nearest resize, broadcasts, patch softmax and sum', opts, async () => {
+  const r = await ed.page.evaluate(async () => {
+    const { Graph, node } = await import('/lab/engine/seg/ir.js'), { half } = await import('/lab/engine/seg/f16.js'), { runCpu } = await import('/lab/engine/seg/cpu.js'), { gpuRunner } = await import('/lab/engine/seg/gpu.js');
+    const rnd = (n, s = 1) => Float32Array.from({ length: n }, (_, i) => Math.sin(i * 12.9898 + s) * 0.5);
+    const g = new Graph(); g.input = 'x'; g.shapes.set('x', [4, 8, 8]);
+    g.add(node('conv', ['x'], 'c', [8, 8, 8], { w: null, w16: Uint16Array.from(rnd(8 * 4 * 9, 1), half), b: null, b16: Uint16Array.from(rnd(8, 2), half), O: 8, I: 4, kh: 3, kw: 3, sh: 1, sw: 1, dh: 1, dw: 1, pt: 1, pl: 1, groups: 1, lo: 0 }));
+    g.add(node('deconv', ['c'], 'd', [4, 16, 16], { I: 8, kh: 2, kw: 2, sh: 2, sw: 2, w: rnd(4 * 8 * 4, 3), b: rnd(4, 4) }));
+    g.add(node('resize', ['d'], 'n', [4, 24, 24], { nearest: true, mode: 'half' }));
+    g.add(node('resize', ['n'], 'm', [4, 16, 16], { nearest: true, mode: 'asym' }));
+    g.add(node('slice', ['m'], 's', [1, 16, 16], { c0: 2 }));
+    g.add(node('add', ['m', 's'], 'a', [4, 16, 16], { bc: 'chan' }));
+    g.add(node('psoftmax', ['a'], 'p', [4, 16, 16], { bh: 4, bw: 4 }));
+    g.add(node('psum', ['a'], 'q', [4, 4, 4], { bh: 4, bw: 4 }));
+    g.add(node('mul', ['p', 'q'], 'o', [4, 16, 16], { bc: 'tile' }));
+    g.output = 'o';
+    const x = rnd(4 * 64, 5), cpu = await runCpu(g, x);
+    const a = await navigator.gpu.requestAdapter(), dev = await a.requestDevice(), run = gpuRunner(dev, g), gpu = await run.run(x);
+    let worst = 0, big = 0; for (let i = 0; i < cpu.length; i++) { worst = Math.max(worst, Math.abs(cpu[i] - gpu[i])); big = Math.max(big, Math.abs(cpu[i])); }
+    run.dispose(); dev.destroy();
+    return { worst, big, n: gpu.length };
+  });
+  assert.equal(r.n, 4 * 16 * 16);
+  assert.ok(r.big > 0.1 && r.worst < 1e-4 * (1 + r.big), `GPU and CPU differ by ${r.worst} (largest ${r.big})`);
+});

@@ -1,22 +1,21 @@
 // The graph's fitted picture against the classic frame on the public CC0 X-E5 sample (the made-up photo's case, and the
 // whole of what is checked, is tests/lab-graph-develop-browser.test.mjs). A harness check, not part of `npm test` or CI's
-// slow suite: it takes some nine minutes on a software GPU, silent all the while (the slow suite's watchdog ends a run
-// silent for five: CI's part 1 stalled on it, 2026-12-02). Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the
-// browser tests).
+// slow suite. By default it runs on a 1920 × 1278 sensor window of the RAF (tests/helpers/real-crop.mjs: real sensor values,
+// the real X-Trans pattern and levels, no lens correction), which takes a few minutes on a software GPU; TH_FULL=1 (or
+// `--full`) runs the whole 40 MP file: some nine minutes, silent all the while (the slow suite's watchdog ends a run silent
+// for five: CI's part 1 stalled on it, 2026-12-02; scripts/test-part.mjs now takes TH_QUIET_S and prints a heartbeat).
+// Run by hand: `npm run test:harness` (CHROMIUM_PATH as for the browser tests; TH_RAF=<any local RAF> for another file).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { chromium } from 'playwright';
 import { serve } from '../../scripts/serve.mjs';
-import { sampleRaf } from '../fixtures/sample-raf.mjs';
+import { FULL, launch, prepare, rafPath } from '../helpers/real-crop.mjs';
 
-const opts = { skip: (Boolean(process.env.SITE_URL) && 'local only (a software GPU)') || sampleRaf().why || false, timeout: 1_800_000 };
+const opts = { skip: (Boolean(process.env.SITE_URL) && 'local only (a software GPU)') || rafPath().why || false, timeout: 1_800_000 };
 let server, browser;
 before(async () => {
   if (opts.skip) return;
   server = await serve(0);
-  const exe = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
-  browser = await chromium.launch({ ...exe, args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader', '--use-webgpu-adapter=swiftshader'] });
+  browser = await launch();
 });
 after(async () => { await browser?.close(); server?.close(); });
 
@@ -34,13 +33,11 @@ const EDITS = `(() => {
 test('on the public X-E5 RAF: the graph\'s fitted picture against the classic frame', opts, async () => {
   const p2 = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   p2.on('pageerror', (e) => console.log('page error:', e.message));
-  const raf = readFileSync(/** @type {string} */ (sampleRaf().file));
-  await p2.route('**/sample.raf', (r) => r.fulfill({ body: raf, contentType: 'application/octet-stream' }));
   await p2.goto(`http://127.0.0.1:${server.address().port}/lab/engine/NOTICES.txt`, { waitUntil: 'load' });
+  const real = await prepare(p2, { log: (m) => console.log(`fixture: ${m}`) });   // `__real.decoded`: the window (default) or the whole file
   const r = await p2.evaluate(async (EDITS) => {
-    const buf = await (await fetch('/sample.raf')).arrayBuffer(), w = new Worker('/lab/engine/decode-worker.js', { type: 'module' }), img = /** @type {any} */ ({});
-    await new Promise((done, fail) => { w.onerror = (e) => fail(new Error(e.message)); w.onmessage = (e) => { if (e.data.error) fail(new Error(e.data.error)); if (e.data.proxy) { Object.assign(img, { proxy: e.data.proxy, width: e.data.width, height: e.data.height, meta: e.data.meta }); done(); } }; w.postMessage({ buf, full: false, tag: 1 }, [buf]); });
-    w.terminate();
+    // the editing copy as the classic engine takes it ({ proxy, width, height, meta }): the window's, or the decoder's of the whole file
+    const D = /** @type {any} */ (globalThis).__real.decoded, img = { proxy: D.proxy, width: D.width, height: D.height, meta: D.meta };
     const { engine } = await import('/lab/engine/gpu.js'), G = await import('/lab/engine/graph/index.js'), { frameArgs } = await import('/lab/engine/graph/params.js');
     const S = await import('/photos/app/doc/schema.js'), P = await import('/photos/app/doc/paths.js');
     for (const n of ['warp', 'analysis', 'masks', 'develop', 'finish', 'output']) await import(`/lab/engine/graph/nodes/${n}.js`);
@@ -65,7 +62,7 @@ test('on the public X-E5 RAF: the graph\'s fitted picture against the classic fr
     eng.dispose();
     return out;
   }, EDITS);
-  console.log('X-E5', JSON.stringify(r));
+  console.log('X-E5', FULL ? 'full file' : `window ${real.size.join('x')}`, JSON.stringify(r));
   for (const [k, v] of Object.entries(r)) { assert.deepEqual(v.size, v.classic, k); assert.equal(v.most, 0, `${k}: ${JSON.stringify(v)}`); }
   await p2.close();
 });
