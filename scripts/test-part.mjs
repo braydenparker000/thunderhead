@@ -11,6 +11,9 @@
 //        node scripts/test-part.mjs --measure (runs every file once and rewrites the table)
 //        node scripts/test-part.mjs --paste < log (writes into the table the `test-durations {…}` lines a part printed:
 //        each CI part prints its files' times so, as CI measured them; paste every part's log of one run)
+// The software-GPU files are dealt by the table's `ci` times (`ciWeights`: what CI's slow runs measured, 2026-12-02, and for the
+// files that run never finished, an estimate), the others by `ms`. Environment: TH_QUIET_S (the no-output limit, default 300),
+// TH_HEARTBEAT_S (a progress line this often while the run is quiet, default 60; 0 = none): .github/workflows/fan.yml sets them.
 // As a test reporter (--measure passes it to node --test), it writes each file's time to its destination.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -51,6 +54,24 @@ export function median(ms) {
 export function weights(files, ms = durations()) {
   const guess = median(ms);
   return files.map((file) => ({ file, weight: file in ms ? ms[file] : guess }));
+}
+
+/** What CI measured for the software-GPU files (scripts/test-durations.json `ci`, milliseconds: the slow runs of 2026-12-02,
+ * and for a file those runs never finished, a lower-bound estimate marked in `ciNote`). Kept apart from `ms`, which `--paste`
+ * and `--measure` write from a part's own line. @param {string} [table] @returns {Record<string, number>} */
+export function ciDurations(table = TABLE) {
+  return JSON.parse(readFileSync(table, 'utf8')).ci ?? {};
+}
+
+/**
+ * The weights the CLI deals by: a software-GPU file weighs its `ci` time, else its `ms`, else the median of the software-GPU
+ * files the table knows (not the median of every file: that is a second or two, and every heavy file the table lacked went to
+ * the same part: the 5-part slow run of 2026-12-02 stalled and ran out of time on it); any other file as `weights` has it.
+ * @param {string[]} files @param {Record<string, number>} [ms] @param {Record<string, number>} [ci] @returns {{ file: string, weight: number }[]}
+ */
+export function ciWeights(files, ms = durations(), ci = ciDurations()) {
+  const known = Object.entries({ ...ms, ...ci }).filter(([f]) => heavy(f)).map(([, v]) => v), guessHeavy = known.length ? median(Object.fromEntries(known.map((v, i) => [i, v]))) : 60_000;
+  return weights(files, ms).map(({ file, weight }) => ({ file, weight: file in ci ? ci[file] : heavy(file) && !(file in ms) ? guessHeavy : weight }));
 }
 
 /**
@@ -118,22 +139,29 @@ export const QUIET = 5 * 60_000;
  * stalled one is the next after it in its file. (Node's own --test-timeout was tried first: on Node 22 it limits a whole
  * file, so a long file of quick tests failed, and what it does differs between versions.)
  * @param {string[]} files @param {string[]} [more] @param {number} [quiet] @param {(text: string) => void} [say] where its words go (a test collects them) @returns {Promise<number>} */
-export function run(files, more = [], quiet = QUIET, say = (text) => { process.stdout.write(text); }) {
+export function run(files, more = [], quiet = QUIET, say = (text) => { process.stdout.write(text); }, beat = 0) {
   if (!files.length) return Promise.resolve(0);
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--test', '--test-force-exit', ...more, ...files], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
     let last = '', stalled = false;
     const end = () => { stalled = true; say(`\n✖ nothing was reported for ${Math.round(quiet / 1000)} s: a test has stalled, and the run is ended. The last test it reported was:\n  ${last || '(none yet)'}\n`); try { process.kill(-(child.pid ?? 0), 'SIGKILL'); } catch { child.kill('SIGKILL'); } };
-    let timer = setTimeout(end, quiet);
+    let timer = setTimeout(end, quiet), lastWord = Date.now();
+    // A long test says nothing for minutes (a 100 % render on the software GPU): every `beat` ms of quiet a line says the run is
+    // alive and which test it last reported. It does not reset the watchdog (only the run's own words do): a stalled one is still ended.
+    const pulse = beat > 0 ? setInterval(() => { if (Date.now() - lastWord >= beat) say(`… still running, quiet for ${Math.round((Date.now() - lastWord) / 1000)} s of ${Math.round(quiet / 1000)} s; the last test reported: ${last || '(none yet)'}\n`); }, beat) : null;
+    pulse?.unref();
     child.stdout.on('data', (d) => {
+      lastWord = Date.now();
       say(String(d));
       last = String(d).split('\n').filter((l) => /^\s*(✔|✖|ok \d+ - |not ok \d+ - )/.test(l)).at(-1)?.trim() || last;   // the last test it named, in either of the runner's forms
       clearTimeout(timer); timer = setTimeout(end, quiet);
     });
-    child.on('exit', (code) => { clearTimeout(timer); resolve(stalled ? 1 : code ?? 1); });
+    child.on('exit', (code) => { clearTimeout(timer); if (pulse) clearInterval(pulse); resolve(stalled ? 1 : code ?? 1); });
   });
 }
 
+/** The table's other keys (`ci`, `ciNote`), kept when `--measure` or `--paste` rewrites `note` and `ms`. */
+const keep = () => { const { note: _n, ms: _m, ...rest } = JSON.parse(readFileSync(TABLE, 'utf8')); return rest; };
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain && process.argv[2] === '--measure') {
   // One full run, as `npm test` runs the site and mind suites, with this module as a second reporter.
@@ -145,12 +173,12 @@ if (isMain && process.argv[2] === '--measure') {
   // Each file also costs its process and its hooks (a browser's launch): one second, by the table's rule.
   const ms = Object.fromEntries(files.filter((f) => f in measured).map((f) => [f, kept(measured[f])]));
   const note = 'Milliseconds per test file from one full local run (node scripts/test-part.mjs --measure): each file\'s top-level tests plus one second for its process and hooks. scripts/test-part.mjs deals CI\'s parts by these.';
-  writeFileSync(TABLE, `${JSON.stringify({ note, ms }, null, 2)}\n`);
+  writeFileSync(TABLE, `${JSON.stringify({ ...keep(), note, ms }, null, 2)}\n`);
   console.log(`measured ${Object.keys(ms).length} of ${files.length} test files into scripts/test-durations.json`);
   process.exit(run.status ?? 1);
 } else if (isMain && process.argv[2] === '--paste') {
   const before = durations(), ms = paste(readFileSync(0, 'utf8'), before);
-  writeFileSync(TABLE, `${JSON.stringify({ note: JSON.parse(readFileSync(TABLE, 'utf8')).note, ms }, null, 2)}\n`);
+  writeFileSync(TABLE, `${JSON.stringify({ ...keep(), note: JSON.parse(readFileSync(TABLE, 'utf8')).note, ms }, null, 2)}\n`);
   console.log(`${Object.keys(ms).length} of ${testFiles().length} test files in scripts/test-durations.json (${Object.keys(ms).length - Object.keys(before).length} new)`);
 } else if (isMain) {
   // `--only <files>`: a lab change's tests (scripts/lab-scope.mjs), dealt over the parts like the whole suite
@@ -162,13 +190,17 @@ if (isMain && process.argv[2] === '--measure') {
     process.exit(2);
   }
   const all = only(testFiles().filter((f) => !named || named.has(f)), kind);
-  const mine = deal(weights(all), n)[k - 1], light = mine.filter((f) => !heavy(f)), slow = mine.filter(heavy);
-  console.log(`part ${k} of ${n}${kind === 'all' ? '' : ` (${kind})`}: ${mine.length} of ${all.length} test files (${slow.length} of them on the software GPU, run after the rest, one at a time)`);
+  const mine = deal(ciWeights(all), n)[k - 1], light = mine.filter((f) => !heavy(f)), slow = mine.filter(heavy);
+  const weighed = new Map(ciWeights(all).map((w) => [w.file, w.weight]));
+  console.log(`part ${k} of ${n}${kind === 'all' ? '' : ` (${kind})`}: ${mine.length} of ${all.length} test files (${slow.length} of them on the software GPU, run after the rest, one at a time; about ${Math.round(slow.reduce((t, f) => t + (weighed.get(f) ?? 0), 0) / 1000)} s of them by the table)`);
+  for (const f of slow) console.log(`  ${f} (${Math.round((weighed.get(f) ?? 0) / 1000)} s)`);
   // --test-force-exit: a browser a failed test left open ends with the run, not at CI's timeout. This module also
   // reports each file's time, printed at the end as a line `--paste` reads back into the table.
   const out = (/** @type {number} */ i) => join(tmpdir(), `th-test-part-${process.pid}-${i}.json`);
   const timed = (/** @type {number} */ i) => ['--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${fileURLToPath(import.meta.url)}`, `--test-reporter-destination=${out(i)}`];
-  const first = await run(light, timed(1)), second = await run(slow, ['--test-concurrency=1', ...timed(2)]);
+  const quiet = Number(process.env.TH_QUIET_S) > 0 ? Number(process.env.TH_QUIET_S) * 1000 : QUIET, beat = (process.env.TH_HEARTBEAT_S === undefined ? 60 : Number(process.env.TH_HEARTBEAT_S)) * 1000;
+  const say = (/** @type {string} */ text) => { process.stdout.write(text); };
+  const first = await run(light, timed(1), quiet, say, beat), second = await run(slow, ['--test-concurrency=1', ...timed(2)], quiet, say, beat);
   const measured = Object.assign({}, ...[1, 2].map((i) => { try { return existsSync(out(i)) ? JSON.parse(readFileSync(out(i), 'utf8') || '{}') : {}; } catch { return {}; } }));
   console.log(`\n${timesLine(measured)}`);
   process.exit(first || second);
