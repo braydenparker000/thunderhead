@@ -154,8 +154,13 @@ export function patchRows(spots) {
     }
   }
   if (!have.length) return null;
+  // side by side in one texture of at most ATLAS pixels each way: the largest patches drawn from a half-size copy until they fit
+  for (let i = 0; i < 24 && (have.reduce((s, x) => s + x.px.w, 0) > ATLAS || Math.max(...have.map((x) => x.px.h)) > ATLAS); i++) {
+    const big = have.reduce((a, x) => (x.px.w * x.px.h > a.px.w * a.px.h ? x : a));
+    big.px = half(big.px);
+  }
   const W = have.reduce((s, x) => s + x.px.w, 0), H = Math.max(...have.map((x) => x.px.h));
-  const key = have.map((x) => x.p.blob).join(',');
+  const key = have.map((x) => `${x.p.blob}:${x.px.w}`).join(',');
   if (key !== atlasKey) {
     const data = new Uint16Array(W * H * 4); let at = 0;
     for (const x of have) { for (let y = 0; y < x.px.h; y++) data.set(x.px.data.subarray(y * x.px.w * 4, (y + 1) * x.px.w * 4), (y * W + at) * 4); at += x.px.w; }
@@ -170,3 +175,15 @@ export function patchRows(spots) {
 }
 /** What the warp node's cache key takes of the patches: which are drawn now. @param {any[] | null | undefined} spots */
 export const patchKey = (spots) => (spots || []).filter((s) => s?.tool === 'Remove' && s.patch?.blob).map((s) => `${s.patch.blob}:${held.has(s.patch.blob) ? 1 : 0}:${s.opacity ?? 1}`).join(',');
+
+/** The atlas's largest side (WebGPU's least maxTextureDimension2D: every phone has it). */
+const ATLAS = 8192;
+/** A patch at half size (each pixel the mean of four), for an atlas it would not fit. @param {Pixels} p @returns {Pixels} */
+function half(p) {
+  const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), data = new Uint16Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) {
+    const at = (/** @type {number} */ X, /** @type {number} */ Y) => p.data[(Math.min(p.h - 1, Y) * p.w + Math.min(p.w - 1, X)) * 4 + k];
+    data[(y * w + x) * 4 + k] = (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1) + 2) >> 2;
+  }
+  return { w, h, data };
+}
