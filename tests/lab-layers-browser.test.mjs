@@ -83,9 +83,9 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   await page.fill('.ly-rename', 'Sky'); await page.press('.ly-rename', 'Enter'); await settled(page);
   assert.ok((await layersNow(page)).some((l) => l.name === 'Sky'));
 
-  // saved: what the session holds carries the layers; opened again, they are the same
-  const kept = await saved(page);
-  assert.equal(kept.masks.length, 2); assert.ok(kept.masks.some((m) => m.ly?.name === 'Sky'));
+  // saved: the photo's edit document holds the layers whole (since the switch-over; no encoding onto today's masks)
+  const kept = await page.evaluate(async () => JSON.parse(JSON.stringify((await import('/lab/editor/app/doc/open.js')).current().edit.layers)));
+  assert.equal(kept.length, 2); assert.ok(kept.some((l) => l.name === 'Sky'));
   assert.deepEqual(errors, []);
   await page.context().close();
 });
