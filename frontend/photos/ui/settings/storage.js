@@ -53,10 +53,10 @@ export function storagePart() {
   const seg = () => import(['/lab/engine/seg', 'index.js'].join('/')).catch(() => null);
   const showMasks = async () => {
     const m = await seg(), n = m?.size ? await m.size().catch(() => 0) : 0;
-    masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `The Subject and Sky networks take ${bytes(n)} on this phone. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
+    masks.replaceChildren(...(n ? [action({ label: 'AI masks', help: `The AI mask networks take ${bytes(n)} on this phone. Masks already made stay with their photos.`, key: 'Remove', danger: true, run: async () => {
       try { await m.remove(); toast('AI masks removed'); } catch { toast('Not removed'); }
       void showMasks(); void measure();
-    } })] : [readout('AI masks', 'Not downloaded')]));
+    } })] : [readout('AI masks', 'Not downloaded')]), ...(m?.tierCard ? [h('div', { class: 'ed-set-sub' }, 'AI mask quality'), m.tierCard(() => { void showMasks(); void measure(); })] : []));   // (engine/seg/sheet.js: Standard or High, with what each costs)
   };
   void showMasks();
   return h('div', {},
