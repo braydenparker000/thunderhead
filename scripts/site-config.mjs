@@ -106,6 +106,7 @@ export function labBuildJs(source, build) {
 export function precached(path) {
   if (keptLab(path)) return false; // The editor (photos/) is kept after it has been opened, not precached.
   if (path.startsWith('lab/')) return false; // Tuning labs load only when requested, never for offline boot.
+  if (segModel(path)) return false; // (2026-12-02) the AI networks (1.4 GB, the model store's local copy too): fetched only when asked for
   const top = path.split('/')[0];
   // (2026-11-20) look/, Ink and Lamp: off unless chosen, and kept for good once loaded (sw.js), as vendor/ is.
   if (top === 'vendor' || top === 'look' || PORTED.includes(top)) return false;
