@@ -49,15 +49,24 @@ export const PEOPLE = /** @type {Net} */ ({
   sha256: 'c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0', size: 256,
   licence: 'Apache-2.0', notice: '/lab/engine/licenses/mediapipe-selfie-multiclass.txt', what: 'MediaPipe multiclass selfie, people and their parts', short: 'MediaPipe people', tier: 'high', gpuBytes: 70e6,
 });
-export const NETS = [SUBJECT, SKY, ISNET, PEOPLE];
+/** Sky, high: a U²-Net (the full 44-million-weight form) trained for sky alone at 320 × 320 (xiongzhu666's
+ * Sky-Segmentation-and-Post-processing, MIT; the ONNX file VGGT uses, JianyuanWang/skyseg on Hugging Face, MIT), its
+ * weights rewritten as half floats at build like IS-Net's. Chosen over DeepLab EdgeTPU and SegFormer-B5 (ADE20K) by
+ * eye on trees against the sky: it keeps the sky between twigs and leaves where the others fill it or halo it. */
+export const SKYHIGH = /** @type {Net} */ ({
+  id: 'skyseg', version: 'PENDING', file: 'skyseg-f16.onnx', bytes: 0,
+  sha256: 'PENDING', size: 320,
+  licence: 'MIT', notice: '/lab/engine/licenses/skyseg.txt', what: 'U²-Net sky segmentation (skyseg), sky at 320 px', short: 'Sky U²-Net', tier: 'high', gpuBytes: 380e6,
+});
+export const NETS = [SUBJECT, SKY, ISNET, PEOPLE, SKYHIGH];
 /** Every network, the best quality's (best.js, ONNX Runtime) too. */
 export const ALL = /** @type {(Net | import('./best.js').Best)[]} */ ([...NETS, ...BEST]);
 /** The networks each quality downloads. */
-export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET, PEOPLE] });
+export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET, PEOPLE, SKYHIGH] });
 /** The people network's classes each kind of mask is made of (the softmax of its six, summed). */
 export const PARTS = /** @type {Record<string, number[]>} */ ({ people: [1, 2, 3, 4, 5], hair: [1], skin: [2, 3], face: [3], body: [2], clothes: [4] });
 /** Which network makes a kind of mask, best first (people and their parts by the people network alone: no fallback). @type {Record<string, Net[]>} */
-export const MAKERS = /** @type {Record<string, (Net | import('./best.js').Best)[]>} */ ({ subject: [BIREFNET, ISNET, SUBJECT], background: [BIREFNET, ISNET, SUBJECT], sky: [SKY], object: [SAM], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) });
+export const MAKERS = /** @type {Record<string, (Net | import('./best.js').Best)[]>} */ ({ subject: [BIREFNET, ISNET, SUBJECT], background: [BIREFNET, ISNET, SUBJECT], sky: [SKYHIGH, SKY], object: [SAM], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) });
 /** The face's parts (the face parser, best.js FACE, on each person's face; worker.js FACE_PARTS says which classes). */
 export const FACE_KINDS = ['brows', 'eyes', 'iris', 'sclera', 'lips', 'teeth'];
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */
@@ -76,6 +85,7 @@ export const REFINE = {
   [SUBJECT.id]: { work: 768, steps: [[4, 2e-4, 0, 1]], final: [0.05, 0.95] },
   [ISNET.id]: { work: 1024, steps: [[2, 1e-4, 0, 1]], final: [0.03, 0.97] },
   [SKY.id]: { work: 768, steps: [[24, 4e-3, 0, 1], [6, 5e-4, 0.25, 0.75]], final: [0.1, 0.9] },
+  [SKYHIGH.id]: { work: 1024, steps: [[6, 1e-3, 0, 1], [2, 2e-4, 0.1, 0.9]], final: [0.05, 0.95] },
   [PEOPLE.id]: { work: 768, steps: [[8, 1e-3, 0, 1], [3, 2e-4, 0.1, 0.9]], final: [0.05, 0.95] },
   // the best quality's (best.js): BiRefNet's map is drawn at 1024 and follows hair already; SAM's is 256 × 256, so a
   // wider round first; a face's parts are small, so a fine round at a larger working size

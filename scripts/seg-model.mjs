@@ -27,6 +27,8 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 
 /** Where each network comes from: its upstream file at a pinned revision (Hugging Face mirrors of the authors' releases). */
 export const SOURCES = /** @type {Record<string, string>} */ ({
+  // the high sky network (xiongzhu666/Sky-Segmentation-and-Post-processing, MIT), the ONNX file at this revision (MIT); converted to half floats (CONVERT)
+  skyseg: 'https://huggingface.co/JianyuanWang/skyseg/resolve/3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f/skyseg.onnx',
   // U²-Netp (github.com/xuebinqin/U-2-Net, Apache-2.0), rembg's ONNX export, as mirrored with its licence at this revision
   u2netp: 'https://huggingface.co/BritishWerewolf/U-2-Netp/resolve/7112208dbac3a3642496c8d54e2f0f9bb3dc1dc8/onnx/model.onnx',
   // DeepLabV3+ MobileNetEdgeTPUV2-XS, ADE20K 32 classes, fused argmax, int8 (TensorFlow Model Garden, Apache-2.0), NXP's unmodified copy
@@ -39,6 +41,7 @@ export const SOURCES = /** @type {Record<string, string>} */ ({
 });
 /** Networks served converted: the upstream file's size and hash, and the conversion. */
 export const CONVERT = /** @type {Record<string, { bytes: number, sha256: string, run: (b: Uint8Array) => Uint8Array }>} */ ({
+  skyseg: { bytes: 175_997_079, sha256: 'ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39', run: onnxToHalf },
   'isnet-general': { bytes: 178_648_008, sha256: '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a', run: onnxToHalf },
 });
 /** Where the site serves a network from. @param {(typeof NETS)[number]} n */

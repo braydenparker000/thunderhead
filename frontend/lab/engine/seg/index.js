@@ -111,7 +111,7 @@ function job(net, pic, o, fallback = '', extra = /** @type {Record<string, any>}
  * @param {Picture} photo the picture as shown, upright and uncropped @param {{ point?: number[], signal?: AbortSignal, long?: number, model?: string, tier?: 'standard' | 'high' }} [o] */
 export async function subject(photo, o = {}) { const p = await pick('subject', o); return job(p.net, photo, o, p.fallback); }
 /** The sky's mask. @param {Picture} photo @param {{ signal?: AbortSignal, long?: number }} [o] */
-export const sky = (photo, o = {}) => job(SKY, photo, o);
+export async function sky(photo, o = {}) { const p = await pick('sky', o); return job(p.net, photo, o, p.fallback); }
 /** People, or a part of them (nets.js PARTS: people, hair, skin, face, body, clothes), by the people network; null when
  * it is not on this phone at the chosen quality (`pick` says why in `fallback`). @param {Picture} photo
  * @param {{ part?: string, signal?: AbortSignal, long?: number, point?: number[] }} [o] @returns {Promise<Result | null>} */
