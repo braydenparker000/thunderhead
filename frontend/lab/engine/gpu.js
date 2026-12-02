@@ -11,6 +11,7 @@ import { N, USIZE, WGSL } from './wgsl.js';
 import { fromMask, fromMasks, paints, through, toMask, toneOf, wbStops } from './local.js';
 import { DRAFT_LUT, frameBlock, lutKey, settledKey } from './graph/params.js';
 import { brushes } from './brush.js';
+import { patchRows } from './patch.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
 import { airOf } from './haze.js';
@@ -287,7 +288,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
    * and the crop (crop.js). A crop that changes the picture's size makes its surfaces anew. `draft` lays it out
    * the quick way (two taps, no fringing pass), for while a control moves.
    * @param {{ distortion?: number, vignetting?: number, crop?: import('./crop.js').Crop | null, draft?: boolean, spots?: import('./heal.js').Spot[] | null }} o */
-  const setGeometry = (o) => { geo = geometry(img.meta, o); geo.spots = spotRows(o.spots, geo, img); fine = !o.draft; bent = false; if (lay()) bindAll(); for (const v of views) v.bent(); };
+  const setGeometry = (o) => { geo = geometry(img.meta, o); geo.spots = spotRows(o.spots, geo, img); geo.patches = patchRows(o.spots); fine = !o.draft; bent = false; if (lay()) bindAll(); for (const v of views) v.bent(); };
   /** Auto's values for the Light controls (auto.js). @param {number} ev the exposure the photo shows at with Exposure at 0 */
   const auto = (ev) => autoTone(img, want.state.m, ev + want.state.u.offset);
   /** Auto white balance (autowhite.js): the light read from the editing copy's colours, as Temp and Tint under the profile. */

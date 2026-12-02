@@ -125,6 +125,7 @@ export function onStroke(s, x, y) {
 export function layout(spots) {
   const out = /** @type {{ s: Spot, x: number, y: number }[]} */ ([]);
   for (const s of spots) {
+    if (/** @type {any} */ (s).patch) continue;   // Remove's fill (patch.js): laid in by the warp, not healed
     if (out.length >= MOST) break;
     let d = discs(s);
     if (out.length + d.length > MOST && s.path) d = discs(s, 1.0);
