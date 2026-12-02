@@ -8,7 +8,6 @@
 .vw-layers>.vw-overlay{position:absolute;inset:0;pointer-events:auto}
 .vw-chrome{position:absolute;inset:0;pointer-events:none;z-index:6;font:500 var(--ed-fs-label,12px)/1.2 var(--ed-font);color:var(--ed-ink)}
 .vw-chrome>*{pointer-events:auto}
-html[data-viewer] .ed-mode{display:none}
 .vw-graph{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 .vw-graph-wrap{position:absolute;transform-origin:0 0;will-change:transform}
 .vw-graph-canvas{position:absolute;left:0;top:0;transform-origin:0 0}

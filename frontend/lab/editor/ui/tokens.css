@@ -1,13 +1,12 @@
-/* The editor's tokens (docs/design/EDITOR.md "Tokens"; EDITOR-ARCHITECTURE.md §4.13): today's values, as the boards and
-   legacy.css draw them, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
+/* The editor's tokens (docs/design/EDITOR.md "Tokens"; EDITOR-ARCHITECTURE.md §4.13): the values the old boards drew
+   with, named once so new UI (ui/**) uses names, not numbers. Editor-local, so they move with the editor.
    Owned by WP6 from wave 1. Defining a token changes nothing on screen; using one is each package's change.
    EDITOR.md's proposed accessible inks (ink-off #9a9ea4, ink-value #8a8e93, red text #ff5a5f) are noted beside the
    values in use: switching to them is a visible change for the package that makes it. */
 :root{
-  /* type: the boards' Inter (assets/inter-*.woff2, legacy.css). Every board, the name sheet and the undo line read
-     var(--ed-font), so the move to the shell's Switzer (§4.13) is this one line (Switzer,system-ui,sans-serif) plus
-     @import url(/ui/fonts.css) at the top of editor.css; then legacy.css's Inter @font-face lines and assets/inter-* go. */
-  --ed-font:Inter,system-ui,sans-serif;
+  /* type: Satoshi, Photos' own face (§4.13; declared in ui/shell/shell.css). Every screen, the name sheet and the undo line
+     read var(--ed-font). */
+  --ed-font:Satoshi,system-ui,sans-serif;
   /* the plate */
   --ed-plate:#232525;
   --ed-plate-image:url(/lab/editor/assets/plate.webp);
@@ -30,7 +29,7 @@
   --ed-primary:#2468d8;
   --ed-link:#6aa2ff;
   --ed-link-hover:#9cc0ff;
-  /* materials (as legacy.css .glass, .key, .eng, the value window) */
+  /* materials (as ui/base.css .glass and .key, the value window) */
   --ed-glass-fill:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.06));
   --ed-glass-blur:blur(18px) saturate(1.8);
   --ed-glass-rim:1px solid rgba(255,255,255,0.22);
@@ -123,7 +122,4 @@
   --ed-z-sheet:40;
   --ed-z-ghost:60;
 }
-/* the new frame's face (§4.13, amendment "The font"): Switzer from the shell, only with ?shell=2 for now, so the
-   default layout stays as it is to the pixel */
-:root[data-shell="2"]{--ed-font:Satoshi,system-ui,sans-serif}
 @media (prefers-reduced-motion:reduce){:root{--ed-d-fast:0ms;--ed-d-quick:0ms;--ed-d-sheet:150ms;--ed-d-page:150ms;--ed-settle:linear;--ed-pop:linear}}

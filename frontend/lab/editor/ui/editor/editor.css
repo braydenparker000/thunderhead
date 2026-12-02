@@ -1,11 +1,6 @@
 /* WP7 the editor screen: top bar, tool tabs, the sheet, info and menu (EDITOR-ARCHITECTURE.md §4.1–4.5, §7.1).
    The plate, its keys and engraved labels, glass, Fuji red: the owner's look (EDITOR.md), laid out traditionally. */
 
-/* ?tools=2 on the old app: the Edit board's slot fills the real screen (not the 412 × 915 design scaled) */
-:root[data-tools="2"] #frame[data-board="Edit"]{transform:none!important;width:100vw!important;height:100dvh!important;left:0;top:0}
-:root[data-tools="2"] #frame[data-board="Edit"] #stage>div{height:100%!important}
-:root[data-tools="2"] #frame[data-board="Edit"] ~ #tooldial,:root[data-tools="2"] #frame[data-board="Edit"] #tooldial{display:none}
-:root[data-tools="2"] #frame[data-board="Edit"] #told{top:calc(var(--ed-bar-h) + 10px)}
 .t2-host{position:absolute;inset:0}
 
 .t2-ed{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);color:var(--ed-ink);font-family:var(--ed-font);overflow:hidden;

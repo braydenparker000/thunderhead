@@ -1,34 +1,6 @@
-/* WP8 layers, retouch and crop UI (EDITOR-ARCHITECTURE.md §4.2 tabs 6–8, §7.1): the host (?layers=2), the sections, the
+/* WP8 layers, retouch and crop UI (EDITOR-ARCHITECTURE.md §4.2 tabs 6–8, §7.1): the sections, the
    layer list, the slider used until WP7's lands, and what is laid over the photo. Editor tokens only (ui/tokens.css);
    one accent, Fuji red, for what is chosen, active or edited. */
-
-/* ---- the host, in the screen's own pixels over the old design frame (host.js `fit`) ---- */
-.ly-board{position:relative}
-.ly-board-host{position:absolute;inset:0}
-.ly-host{position:absolute;left:0;top:0;transform-origin:0 0;display:grid;grid-template-rows:var(--ed-bar-h) minmax(0,1fr) auto;background:transparent;color:var(--ed-ink);font-family:var(--ed-font);font-size:var(--ed-fs-body);z-index:5;overflow:hidden;--ly-sheet-h:46vh}
-.ly-host[data-height="peek"]{--ly-sheet-h:calc(var(--ed-peek) + var(--ed-tabs-h))}
-.ly-host[data-height="half"]{--ly-sheet-h:calc(46vh + var(--ed-tabs-h))}
-.ly-host[data-height="full"]{--ly-sheet-h:88vh}
-.ly-bar{background:var(--ed-surface-0);display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;align-items:center;gap:2px;padding:0 6px;border-bottom:1px solid var(--ed-line)}
-.ly-title{display:flex;flex-direction:column;min-width:0;padding-left:4px}
-.ly-title-name{font-size:var(--ed-fs-body);font-weight:var(--ed-w-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ly-title-sub{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.ly-window{position:relative;overflow:hidden;touch-action:none;min-height:120px}
-.ly-sheet{position:relative;display:flex;flex-direction:column;height:min(var(--ly-sheet-h),calc(100vh - 200px));background:var(--ed-surface-1);border-top:1px solid var(--ed-line-strong);border-radius:var(--ed-r-l) var(--ed-r-l) 0 0;box-shadow:var(--ed-e3);transition:height var(--ed-d-sheet) var(--ed-ease-out)}
-.ly-host .ly-sheet{grid-row:3}
-.ly-grab{height:18px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:ns-resize;flex:none}
-.ly-grab-bar{width:40px;height:4px;border-radius:2px;background:var(--ed-line-strong)}
-.ly-tabs{display:flex;justify-content:center;gap:4px;height:var(--ed-tabs-h);flex:none;border-bottom:1px solid var(--ed-line);padding:0 8px}
-.ly-tab{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ed-ink-3);font-size:var(--ed-fs-micro);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;border-radius:var(--ed-r-m);position:relative}
-.ly-tab.on{color:var(--ed-ink-on)}
-.ly-tab.on::after{content:'';position:absolute;bottom:4px;width:18px;height:2px;border-radius:1px;background:var(--ed-red)}
-.ly-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 0 calc(24px + env(safe-area-inset-bottom))}
-/* landscape and wide: the panel docks right, the photo fills the left (§4.5) */
-.ly-host.docked{grid-template-columns:minmax(0,1fr) var(--ed-panel-w);grid-template-rows:var(--ed-bar-h) minmax(0,1fr)}
-.ly-host.docked .ly-bar{grid-column:1}
-.ly-host.docked .ly-window{grid-column:1;grid-row:2}
-.ly-host.docked .ly-sheet{grid-column:2;grid-row:1 / span 2;height:auto;max-height:none;border-radius:0;border-top:0;border-left:1px solid var(--ed-line-strong);transition:none}
-.ly-host.docked .ly-grab{display:none}
 
 /* ---- keys ---- */
 .ly-iconkey{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ed-r-m);color:var(--ed-ink);flex:none}
