@@ -1,4 +1,4 @@
-// The Retouch tab on the real engine (frontend/lab/editor/ui/tools/retouch.js, ui/layers/spots.js; `?layers=2`): a tap
+// The Retouch tab on the real engine (frontend/lab/editor/ui/tools/retouch.js, ui/layers/spots.js): a tap
 // makes a clone spot whose pixels become its source's when the source is dragged onto another colour; the spot list
 // deletes one, Undo brings it back as one step; two fingers zoom and never place a spot; the spots saved are the ones
 // shown; and at 390 × 844 the tab fits.
@@ -46,12 +46,12 @@ test('clone moves pixels from its source to its spot; delete and undo; pinch pla
 
 test('the Retouch tab fits a 390 × 844 phone, and the dust view lays its filter on the photo', opts, async () => {
   const { page, errors } = await opened(env.browser, env.base, { tab: 'retouch', viewport: { width: 390, height: 844 } });
-  const box = await page.locator('.ly-host').boundingBox();
-  assert.ok(Math.abs(box.width - 390) < 1 && Math.abs(box.height - 844) < 1, `the host fills the screen: ${box.width} × ${box.height}`);
-  const overflow = await page.evaluate(() => [...document.querySelectorAll('.ly-host .ly-sheet *')].filter((e) => !String(e.className?.baseVal ?? e.className).startsWith('t2-') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}`));
+  const box = await page.locator('.t2-ed').boundingBox();
+  assert.ok(Math.abs(box.width - 390) < 1 && Math.abs(box.height - 844) < 1, `the editor fills the screen: ${box.width} × ${box.height}`);
+  const overflow = await page.evaluate(() => [...document.querySelectorAll('.t2-ed .t2-sheet *')].filter((e) => !String(e.className?.baseVal ?? e.className).startsWith('t2-') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}`));
   assert.deepEqual(overflow, [], 'nothing runs off the right edge');
   await page.click('.ly-check:has-text("Dust view") input'); await settled(page);
-  assert.match(await page.evaluate(() => document.querySelector('.ly-window').style.filter), /contrast/);
+  assert.match(await page.evaluate(() => document.querySelector('.vw-slot').style.filter), /contrast/);
   await shot(page, 'retouch-390-dust');
   await page.click('.ly-check:has-text("Dust view") input');
   assert.deepEqual(errors, []);

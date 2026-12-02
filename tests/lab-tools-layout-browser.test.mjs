@@ -1,4 +1,4 @@
-// The new editor's layout (frontend/lab/editor/ui/editor; docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5) at ?tools=2:
+// The new editor's layout (frontend/lab/editor/ui/editor; docs/design/EDITOR-ARCHITECTURE.md §4.1, §4.5):
 // at 390 × 844 with touch nothing is clipped sideways and every key, tab, chip and slider row is at least 44 px; the nine
 // tabs are in order (WP8's three registered through `registerTool`); landscape docks the panel right; on a desktop the
 // keys of §4.5 work; with less motion asked for the sheet does not glide.
@@ -21,7 +21,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** @param {{ viewport?: { width: number, height: number }, context?: object }} [o] */
 async function tools(o = {}) {
-  const ed = await openEditor(browser, base, { query: '?tools=2&readback', viewport: o.viewport, context: o.context });
+  const ed = await openEditor(browser, base, { query: '?readback', viewport: o.viewport, context: o.context });
   const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id);
   await ed.page.waitForSelector('.t2-ed .t2-sheet-body .t2-sl', { state: 'attached' });

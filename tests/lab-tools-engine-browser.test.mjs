@@ -1,5 +1,5 @@
 // Every control of the new editor's tools drives the real engine (frontend/lab/editor/ui/tools; docs/design/
-// EDITOR-ARCHITECTURE.md §6 "no dead controls"): at ?tools=2, on a JPEG drawn by the test, each slider the sheet shows in
+// EDITOR-ARCHITECTURE.md §6 "no dead controls"): on a JPEG drawn by the test, each slider the sheet shows in
 // each tab is moved through the editor's own path (the tools' document, ui/editor/deps.js) and the developed picture's
 // pixels change; reset, they are what they were. The curve editor's channels and points do too; the colour wheels;
 // copy and paste with the group picker; the History list goes back. A control the engine cannot draw is not on the sheet.
@@ -21,7 +21,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 async function tools() {
-  const ed = await openEditor(browser, base, { query: '?tools=2&readback' });
+  const ed = await openEditor(browser, base, { query: '?readback' });
   const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id);
   await ed.page.waitForSelector('.t2-ed .t2-sl');

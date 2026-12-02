@@ -12,10 +12,10 @@
  * gained 0.06 to 0.07 dB of colour over the guided fit alone, twice as much 0.0 to 0.03, four times as much lost colour
  * detail (-0.1 dB at 12800). */
 export const STEPS = [0.63 * 0.8, 0.14 * 1.5, 0.061 * 2.5];
-/** Process 3 (§9.2): how much of the coarse steps a shot gets, by its ISO (as lifted by DR, noise-fit.js): none to ISO 800,
+/** Process 3 (§9.2): how much of the coarse steps a shot gets, by its ISO (as lifted by DR, noise-fit.js): none to ISO 400,
  * where a 40 MP sensor's colour noise has no blotches to speak of (so a base-ISO file is untouched to the bit: the steps do
- * not run), all of them from ISO 3200. It scales the steps' threshold, which the Color noise dial sets. @param {number} iso */
-export const coarseAt = (iso) => Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 800) / 2));
+ * not run), a third at 800, all of them from ISO 3200. It scales the steps' threshold, which the Color noise dial sets. @param {number} iso */
+export const coarseAt = (iso) => Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 400) / 3));
 /** How far half-size brightness (noise's scale: its own noise there about 0.3) may differ and the pixel still be mixed in. */
 const GUIDE = 1.2;
 

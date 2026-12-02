@@ -1,4 +1,4 @@
-// The Crop tab on the real engine (frontend/lab/editor/ui/tools/crop.js, ui/layers/cropframe.js; `?layers=2`): an aspect
+// The Crop tab on the real engine (frontend/lab/editor/ui/tools/crop.js, ui/layers/cropframe.js): an aspect
 // preset makes the output that shape (the size read out in pixels), a corner dragged with the shape locked keeps it, a
 // quarter turn stands the output up, a flip mirrors the developed picture, the straighten ruler and a drawn horizon
 // set the angle, each one step of Undo; the photo shows whole and dimmed outside the frame while the tab is up; and a
@@ -72,15 +72,15 @@ test('earlier masks, spots and a crop draw exactly as before once the new tabs o
   const px0 = await sample(page, pts), s0 = await saved(page);
   assert.deepEqual(s0.masks, old.masks, 'the masks are kept as they were, not rewritten');
   // the tabs worked through: the Crop tab shows it whole, then back on Layers; nothing changed
-  await page.click('.ly-tab[data-tab="crop"]'); await settled(page);
+  await page.click('#t2-tab-crop'); await settled(page);
   await shot(page, 'landscape-crop');
-  await page.click('.ly-tab[data-tab="layers"]'); await settled(page);
+  await page.click('#t2-tab-layers'); await settled(page);
   await page.locator('.ly-row:not(.bg)').first().click(); await settled(page);
   await shot(page, 'landscape-layers');
   const px1 = await sample(page, pts), s1 = await saved(page);
   assert.deepEqual(s1, s0, 'saved as before');
   px1.forEach((c, i) => c.forEach((v, k) => assert.ok(Math.abs(v - px0[i][k]) < 1, `pixel ${i} unchanged`)));
-  const docked = await page.evaluate(() => document.querySelector('.ly-host').classList.contains('docked'));
+  const docked = await page.evaluate(() => document.querySelector('.t2-ed').dataset.layout === 'docked');
   assert.ok(docked, 'landscape docks the panel right');
   assert.deepEqual(errors, []);
   await page.context().close();

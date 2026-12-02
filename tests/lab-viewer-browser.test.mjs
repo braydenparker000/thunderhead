@@ -1,5 +1,5 @@
 // The viewer in the new editor (frontend/lab/editor/ui/viewer; EDITOR-ARCHITECTURE.md §1.8, §4.7–4.10, §7.2), at
-// ?tools=2&readback on photos drawn by the test, at 412 × 915 and 390 × 844 with touch, and on a desk (landscape):
+// ?readback on photos drawn by the test, at 412 × 915 and 390 × 844 with touch, and on a desk (landscape):
 //  - `transform()` / `toPicture()` exact under real zoom; the zoom stops; a real two-finger pinch and pan (CDP touch);
 //  - the badge's stage climbs preview → full and the detail canvas only ever shows whole (never while its stage is not full);
 //  - compare: A and B synced at 100 %, both sides at one stage, a variant and a snapshot as sources, the divider dragged,
@@ -22,7 +22,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** The editor with drawn photos, the first open, the viewer mounted. @param {{ viewport?: any, n?: number, dpr?: number }} [o] */
 async function viewer(o = {}) {
-  const ed = await openEditor(browser, base, { query: '?tools=2&readback', viewport: o.viewport, context: { deviceScaleFactor: o.dpr || 2 } });
+  const ed = await openEditor(browser, base, { query: '?readback', viewport: o.viewport, context: { deviceScaleFactor: o.dpr || 2 } });
   const ids = await addDrawn(ed.page, Array.from({ length: o.n || 1 }, (_, i) => ({ name: `DSCF04${10 + i}.jpg`, w: i % 3 === 2 ? 1200 : 1800, h: i % 3 === 2 ? 1800 : 1200, hue: i * 45 })));
   await openPhoto(ed.page, ids[0]);
   await ed.page.waitForSelector('.vw');

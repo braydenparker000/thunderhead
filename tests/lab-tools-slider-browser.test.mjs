@@ -1,9 +1,9 @@
 // The new editor's frame and its slider (frontend/lab/editor/ui/editor, ui/controls/slider.js; docs/design/
-// EDITOR-ARCHITECTURE.md §4.1–§4.5) at ?tools=2 on the real engine, a JPEG drawn by the test, at 412 × 915 with touch:
+// EDITOR-ARCHITECTURE.md §4.1–§4.5) on the real engine, a JPEG drawn by the test, at 412 × 915 with touch:
 // a drag moves the value by the finger's travel (no jump to where it touched), one history step a drag and at most one
 // draft frame a display frame; fine mode; two taps on the label reset; a typed value; the ± keys; the keyboard; the
 // value's text and aria. Tabs change by a tap only (a sideways swipe on the sheet changes nothing); the sheet's three
-// heights, remembered per tab. With the switch off the old editor is as it was.
+// heights, remembered per tab.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -23,7 +23,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** The new editor with a drawn JPEG open. @param {{ viewport?: { width: number, height: number }, query?: string, context?: object }} [o] */
 export async function tools(o = {}) {
-  const ed = await openEditor(browser, base, { query: `?tools=2&readback${o.query || ''}`, viewport: o.viewport, context: o.context });
+  const ed = await openEditor(browser, base, { query: `?readback${o.query || ''}`, viewport: o.viewport, context: o.context });
   const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id);
   await ed.page.waitForSelector('.t2-ed .t2-sl');
@@ -140,17 +140,6 @@ test('tabs change by a tap only; the sheet’s heights are kept per tab', opts, 
   // the keyboard's digits
   await page.locator('.t2-bar-name').click();
   await page.keyboard.press('3'); assert.equal(await tab(), 'detail');
-  await context.close();
-});
-
-test('with the switch off the old Edit board is as it was', opts, async () => {
-  const { context, page } = await openEditor(browser, base);
-  const [id] = await addDrawn(page, [{ name: 'IMG_0011.jpg' }]);
-  await openPhoto(page, id);
-  await page.waitForSelector('#stage [role=slider]');
-  assert.equal(await page.locator('.t2-ed').count(), 0);
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.tools), undefined);
-  assert.ok(await page.locator('#tooldial').isVisible());
   await context.close();
 });
 
