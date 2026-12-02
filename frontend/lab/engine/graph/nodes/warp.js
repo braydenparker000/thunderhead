@@ -32,7 +32,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
   // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own, and
   // the source is the sensor rectangle the picture's rectangle reads, `need`, placed by its own origin)
   const cell = level === 0 ? 1 : meta.fullWidth / src.rect.w, scale = level === 0 ? 1 : (cell * SCALE[level]) / 3;
-  const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: level === 0 ? src.rect.x : 0, y: level === 0 ? src.rect.y : 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, false);
+  const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: level === 0 ? src.rect.x : 0, y: level === 0 ? src.rect.y : 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, level === 0 && !!meta.fringeAligned);   // (at L0 the demosaic laid red and blue on green's places already where the lens has a fringe table: sensor-photo.js `fringeAligned`, as full.js `bend.run(…, !!info.fringe)`)
   const u = new Uint32Array(b);
   u[30] = src.offset / 4; u[31] = off; u[3] = stride;   // (sen.z, sen.w, out.w: spare slots, read as bits)
   const uni = /** @type {GPUBuffer} */ (job.uniform(b));
