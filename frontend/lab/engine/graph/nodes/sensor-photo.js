@@ -93,7 +93,9 @@ export const fringe = (meta) => fringeOf(meta.lens, meta.fullWidth ?? meta.width
 /** The edit's sensor settings, as the frame block holds them (graph/params.js frameArgs → frameBlock f[96..101]). @param {any} e */
 export function sensorArgs(e) {
   const S = e?.detail?.sharpen || {}, N = e?.detail?.noise || {};
-  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1, processOf(e)), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100), dial: N.luma || 0 };
+  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1, processOf(e)), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100), dial: N.luma || 0,
+    // process 3's own (read only under it: denoise n2, sharpen rl2): Luminance Detail and Contrast, Sharpening's Masking, each 0..1
+    noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100 };
 }
 /** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */
 export function asked(dial, meta) {

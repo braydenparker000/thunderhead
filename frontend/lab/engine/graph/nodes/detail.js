@@ -16,6 +16,7 @@ import { registerNode } from '../node.js';
 import { variantOf } from '../process.js';
 import { denoiser } from '../../denoise.js';
 import { coarseAt } from '../../denoise-coarse.js';
+import { WAVE_REACH } from '../../denoise-wave.js';
 import { sharpener } from '../../deconv.js';
 import { classicNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
 
@@ -43,19 +44,23 @@ export function coarseOf(edit, ctx) {
 export function detailOf(edit, ctx) {
   const a = sensorArgs(edit), net = sceneProducer(ctx.tier, ctx) === 'starfish';
   const noise = !net && (a.luma > 0 || a.color > 0), share = noise && a.color > 0 ? coarseOf(edit, ctx) : 0, coarse = share > 0, sharp = a.amount > 0;
-  return { noise, coarse, share, sharp, a };
+  const v3 = variantOf('denoise', ctx.process ?? 2) === 'n2';
+  // process 3: the mottle levels (denoise-wave.js) with Luminance on, and Sharpening's Masking (deconv.js)
+  const wave = noise && v3 && a.luma > 0 ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null;
+  const masking = sharp && variantOf('sharpen', ctx.process ?? 2) === 'rl2' ? a.masking : 0;
+  return { noise, coarse, share, sharp, a, wave, masking };
 }
 /** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
 export function reachOf(edit, ctx) {
   const d = detailOf(edit, ctx);
-  return (d.noise ? (d.coarse ? COARSE_REACH : DENOISE_REACH) : 0) + (d.sharp ? sharpenReach(d.a.radius) : 0);
+  return (d.noise ? (d.coarse ? COARSE_REACH : DENOISE_REACH + (d.wave ? WAVE_REACH : 0)) : 0) + (d.sharp ? sharpenReach(d.a.radius) : 0);
 }
 
 /** The key fields. @param {any} edit @param {Ctx} ctx */
 export function detailFields(edit, ctx) {
   const d = detailOf(edit, ctx), meta = ctx.photo.meta;
-  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: classicNoise(meta) } : null,
-    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process) } : null };
+  return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: classicNoise(meta), ...(d.wave ? { wave: d.wave } : {}) } : null,
+    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}) } : null };
 }
 
 /** @param {Job} job */
@@ -68,11 +73,11 @@ async function run(job) {
     if (d.noise) {
       dn = await denoiser(device, raw);
       const D = /** @type {NonNullable<typeof dn>} */ (dn);
-      await job.submit((enc) => D.run(enc, n.w, n.h, classicNoise(meta), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }));
+      await job.submit((enc) => D.run(enc, n.w, n.h, classicNoise(meta), d.a.luma, d.a.color, d.share, { x: n.x, y: n.y }, d.wave));
     }
     if (d.sharp) {
       crisp = await sharpener(device, raw, dn ? dn.spare : []);
-      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0 };
+      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: d.masking };
       for (let k = 0; k < C.parts; k++) await job.submit((enc) => C.run(enc, n.w, n.h, meta.wb, d.a.amount, d.a.radius, d.a.detail, k, opt));   // (a round a turn, as full.js paces a view)
     }
     await job.submit((enc) => copyRect(enc, raw, n, job.out, job.rect));

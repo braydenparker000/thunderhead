@@ -125,7 +125,14 @@ num('detail.sharpen.detail', 'Detail', 0, 100, 25, { legacy: 'Detail', xmp: 'Sha
 num('detail.sharpen.masking', 'Masking', 0, 100, 0, { xmp: 'SharpenEdgeMasking' });
 under('noise', 'detail', 'Noise');
 num('detail.noise.luma', 'Luminance', 0, 100, 0, { legacy: 'Noise', xmp: 'LuminanceSmoothing' });
+// Lightroom's Luminance Detail and Contrast (process 3: engine/denoise-wave.js): how hard the fine blur is, how much of the
+// coarse levels' detail is kept
+num('detail.noise.detail', 'Detail', 0, 100, 50, { xmp: 'LuminanceNoiseReductionDetail' });
+num('detail.noise.contrast', 'Contrast', 0, 100, 0, { xmp: 'LuminanceNoiseReductionContrast' });
 num('detail.noise.color', 'Color', 0, 100, 25, { legacy: 'Color noise', xmp: 'ColorNoiseReduction' });
+// Kept so stored values read, never shown (2026-12-02): the producer (classic or Starfish) is the device's and the zoom's
+// (Settings › Rendering), and Starfish's strength is the Luminance dial (graph/nodes/sensor-photo.js `sensorArgs` `dial`),
+// so a photo has one noise dial whatever draws it, as Lightroom and Capture One have.
 choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto');
 num('detail.noise.starfish', 'Starfish strength', 0, 100, 0);
 
