@@ -41,7 +41,8 @@ const st = {
   entry: /** @type {Entry | null} */ (null),
   live: /** @type {Route} */ ({ screen: 'library' }),
   owed: /** @type {any[]} */ ([]),   // states to put under the current entry at the next activation, bottom first
-  layers: /** @type {{ depth: number, overlay: Overlay, entry: boolean, close: (why: string) => void }[]} */ ([]),
+  layers: /** @type {{ depth: number, overlay: Overlay, entry: boolean, late?: boolean, close: (why: string) => void }[]} */ ([]),
+  backs: 0,   // a layer's close went Back (history.back()) and its popstate has not come yet
 };
 
 /** Whether the page is inside a user activation now (a tap or key within the last few seconds). */
@@ -198,15 +199,18 @@ export function home() {
 export function overlay(kind, id, o = {}) {
   settle();
   const depth = (st.entry?.depth ?? 0) + 1, ov = { kind, id }, entry = active();
-  const layer = { depth: entry ? depth : depth - 0.5, overlay: ov, entry, close: (/** @type {string} */ why) => o.onClose?.(why) };
-  if (entry) write(entryOf(st.live, depth, ov), true);
+  // opened while a layer's Back is still on its way (a sheet's row that opens another sheet: Delete from More): its
+  // entry waits for that popstate, which would otherwise close it (`popped`, `promote`)
+  const late = st.backs > 0;
+  const layer = { depth: entry ? depth : depth - 0.5, overlay: ov, entry, late, close: (/** @type {string} */ why) => o.onClose?.(why) };
+  if (entry && !late) write(entryOf(st.live, depth, ov), true);
   st.layers.push(layer);
   tell(st.live, 'forward', st.live);
   let done = false;
   return () => {
     if (done || !st.layers.includes(layer)) return;
     done = true;
-    if (layer.entry && st.entry?.depth === layer.depth && st.entry.overlay?.id === id) { layer.close = (why) => o.onClose?.(why === 'back' ? 'closed' : why); history.back(); return; }
+    if (layer.entry && !layer.late && st.entry?.depth === layer.depth && st.entry.overlay?.id === id) { layer.close = (why) => o.onClose?.(why === 'back' ? 'closed' : why); st.backs++; history.back(); return; }
     st.layers.splice(st.layers.indexOf(layer), 1);
     o.onClose?.('closed');
     tell(st.live, 'back', st.live);
@@ -214,11 +218,24 @@ export function overlay(kind, id, o = {}) {
 }
 /** The layers open, bottom first. */
 export const layers = () => st.layers.map((l) => ({ ...l.overlay }));
-/** Closes every layer above `depth`, top first. @param {number} depth @param {string} why */
+/** Closes every layer above `depth`, top first; a Back leaves a layer opened after it began (`late`).
+ * @param {number} depth @param {string} why */
 function closeLayers(depth, why) {
-  while (st.layers.length && st.layers[st.layers.length - 1].depth > depth) {
-    const l = /** @type {typeof st.layers[number]} */ (st.layers.pop());
+  for (let i = st.layers.length - 1; i >= 0; i--) {
+    const l = st.layers[i];
+    if (l.depth <= depth || (l.late && why === 'back')) continue;
+    st.layers.splice(i, 1);
     try { l.close(why); } catch (e) { console.error('a layer did not close', e); }
+  }
+}
+/** The layers opened while a Back was on its way get their entries, over the one it landed on. */
+function promote() {
+  let depth = st.entry?.depth ?? 0;
+  for (const l of st.layers) {
+    if (!l.late) { depth = Math.max(depth, Math.ceil(l.depth)); continue; }
+    l.late = false; depth += 1;
+    if (l.entry && active()) { l.depth = depth; write(entryOf(st.live, depth, l.overlay), true); }
+    else { l.entry = false; l.depth = depth - 0.5; depth -= 1; }
   }
 }
 
@@ -234,6 +251,13 @@ export function on(type, fn) { if (type !== 'route') throw new RangeError(type);
 let rootFrom = /** @type {'home' | 'cold'} */ ('cold');
 /** @param {PopStateEvent} e */
 function popped(e) {
+  const ours = st.backs > 0;
+  if (ours) st.backs--;
+  landBack(e);
+  if (ours && !st.backs && st.layers.some((l) => l.late)) promote();
+}
+/** @param {PopStateEvent} e */
+function landBack(e) {
   const s = e.state;
   if (s?.ph?.guard) { location.replace(SHELL); return; }   // below the Library on a cold start: home (§3.7)
   const ph = /** @type {Entry | undefined} */ (s?.ph);
