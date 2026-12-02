@@ -43,11 +43,11 @@ registerTool('detail', {
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN, open: true,
       keys: () => [loupe()] }),
-    controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE, also: ['detail.noise.method'], open: true,
+    controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE, also: ['detail.noise.method', 'detail.noise.hot'], open: true,
       labels: { 'detail.noise.luma': 'Luminance' },
       // Method: Starfish (the network, where the device and Settings › Rendering run it; a stored 'starfish' reads as it) or
       // Classic (the patch-weighted blur and the wavelet levels, never the network): graph/nodes/sensor-photo.js `sceneProducer`
-      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Starfish'], ['classic', 'Classic']]); } }),
+      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Starfish'], ['classic', 'Classic']]); choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
   ],
   peek: peekFor('detail', ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.noise.luma', 'detail.noise.color'],
     { 'detail.sharpen.amount': 'Sharpening', 'detail.noise.luma': 'Luminance noise', 'detail.noise.color': 'Color noise' }),

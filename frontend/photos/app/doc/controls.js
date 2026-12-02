@@ -136,6 +136,9 @@ num('detail.noise.color', 'Color', 0, 100, 25, { legacy: 'Color noise', xmp: 'Co
 // this photo (graph/nodes/sensor-photo.js `sceneProducer`); a stored 'starfish' reads as 'auto'. Starfish strength (process
 // 3): what the network is told, apart from Luminance, which from process 3 drives the classic blur and wavelets only.
 choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto');
+// Hot pixels (2026-12-02): single sites far past their own colour's neighbours, held to them on the mosaic before either
+// demosaic (engine/impulse.js, graph/nodes/raw.js); Auto by ISO, Strong at one noise spread
+choice('detail.noise.hot', 'Hot pixels', ['off', 'auto', 'strong'], 'auto');
 num('detail.noise.starfish', 'Starfish strength', 0, 100, 0);
 
 under('optics', 'optics', 'Lens profile');
