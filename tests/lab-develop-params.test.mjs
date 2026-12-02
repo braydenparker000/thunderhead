@@ -29,24 +29,27 @@ const ctxOf = (crop) => {
   return { geo, ow: 2575, oh: 1717, picture: false, air: [0.9, 0.95, 1.02], shotEv: 0.25, stops: wbStops(/** @type {any} */ (PROFILE), 5036, 2),
     state: { m: [0.9, 0.08, 0.02, 0.05, 0.9, 0.05, 0.01, 0.1, 0.89], u: { flags: 1 | 4, cube: 0, hsm: [90, 30, 1, 0], look: [0, 0, 0, 0], look2: [0, 0, 0, 0], tab: [2700, 0, 0, 0], offset: 0.35 }, wb: [2.1, 1, 1.6], chroma: [0.01, 0, -0.02] } };
 };
-/** Today's path: the session's `paint` with the edit's legacy State. */
+/** The session's `paint` with the edit's legacy State, and what the one process (3, §9.2) does over the legacy dials,
+ * written out here, not taken from params.js: Contrast's slope 0.6·c + 0.4·c³ stops, Radius above 1 spread to σ 1.6 at 3,
+ * grading's tints s·(1 + 0.5·s²) of 0.08, and the sensor row (noise Detail, Contrast, Masking, Starfish's own strength). */
 function session(e, ctx, req = {}) {
-  const st = toState(e), v = st.values, h = (k) => v[k] / 100, u = new ArrayBuffer(USIZE);
-  P.frameBlock(u, v.Exposure + ctx.shotEv, 2 ** (h('Contrast') * 0.6), { ...dials(v, st.curve), masks: st.masks, baseEv: ctx.shotEv, showMaskNo: -1, ...req }, ctx);
+  const st = toState(e), v = st.values, c = v.Contrast / 100, u = new ArrayBuffer(USIZE), d = dials(v, st.curve), N = e.detail.noise, S = e.detail.sharpen;
+  const radius = d.radius > 1 ? 1 + ((d.radius - 1) * (1.6 / 0.7 - 1)) / 2 : d.radius;
+  const grade = d.grade && d.grade.map((x, i) => { if (i >= 16 || i % 4 > 1) return x; const z = i - (i % 4), s = Math.hypot(d.grade[z], d.grade[z + 1]) / 0.08; return x * (1 + 0.5 * s * s); });
+  P.frameBlock(u, v.Exposure + ctx.shotEv, 2 ** (0.6 * c + 0.4 * c ** 3), { ...d, radius, grade, noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100, starfish: N.starfish ?? -1,
+    masks: st.masks, baseEv: ctx.shotEv, showMaskNo: -1, ...req }, ctx);
   return new Uint8Array(u);
 }
 const set = (e, o) => Object.entries(o).reduce((x, [p, v]) => setAt(x, p, v, () => ({})), e);
-// today's session path renders as process 2 (a legacy record migrates to it): the fixtures compared with it say so
-const p2 = (e) => ({ ...e, process: { ...e.process, v: 2 } });
 const layer = (id, item, adjust) => ({ id, name: 'Layer', on: true, opacity: 100, mask: { items: [{ id: 'I1', op: 'add', invert: false, amount: 100, feather: 50, range: 30, ...item }], invert: false, feather: 0, density: 100 }, adjust });
 const FIXTURES = {
-  rest: p2(emptyEdit()),
-  jpeg: p2(emptyEdit('jpeg')),
-  light: set(p2(emptyEdit()), { 'light.exposure': 0.7, 'light.contrast': 35, 'light.highlights': -60, 'light.shadows': 45, 'light.whites': 12, 'light.blacks': -20, 'presence.texture': 20, 'presence.clarity': -15, 'presence.dehaze': 30, 'presence.vibrance': 25, 'presence.saturation': -10 }),
-  colour: set(p2(emptyEdit()), { 'color.mixer.red.h': 30, 'color.mixer.blue.s': -45, 'color.mixer.aqua.l': 20, 'color.grading.shadows.h': 210, 'color.grading.shadows.s': 30, 'color.grading.global.l': -10, 'color.grading.blending': 70, 'color.grading.balance': -25, 'color.chrome': 50, 'color.chromeBlue': 25 }),
-  curves: set(p2(emptyEdit()), { curves: { rgb: [[0, 0], [0.4, 0.3], [1, 1]], r: [[0, 0], [0.5, 0.6], [1, 1]], luma: [[0, 0], [0.5, 0.45], [1, 1]] } }),
-  detail: set(p2(emptyEdit()), { 'detail.sharpen.amount': 90, 'detail.sharpen.radius': 1.6, 'detail.sharpen.detail': 60, 'detail.noise.luma': 35, 'detail.noise.starfish': 35, 'detail.noise.color': 50, 'effects.vignette.amount': -40, 'effects.grain.amount': 30, 'effects.grain.size': 60, 'optics.defringe.amount': 40, 'optics.defringe.greenAmount': 40, 'look.amount': 120, 'look.lut': { id: 'x', amount: 70 } }),
-  layers: set(p2(emptyEdit()), { layers: [
+  rest: emptyEdit(),
+  jpeg: emptyEdit('jpeg'),
+  light: set(emptyEdit(), { 'light.exposure': 0.7, 'light.contrast': 35, 'light.highlights': -60, 'light.shadows': 45, 'light.whites': 12, 'light.blacks': -20, 'presence.texture': 20, 'presence.clarity': -15, 'presence.dehaze': 30, 'presence.vibrance': 25, 'presence.saturation': -10 }),
+  colour: set(emptyEdit(), { 'color.mixer.red.h': 30, 'color.mixer.blue.s': -45, 'color.mixer.aqua.l': 20, 'color.grading.shadows.h': 210, 'color.grading.shadows.s': 30, 'color.grading.global.l': -10, 'color.grading.blending': 70, 'color.grading.balance': -25, 'color.chrome': 50, 'color.chromeBlue': 25 }),
+  curves: set(emptyEdit(), { curves: { rgb: [[0, 0], [0.4, 0.3], [1, 1]], r: [[0, 0], [0.5, 0.6], [1, 1]], luma: [[0, 0], [0.5, 0.45], [1, 1]] } }),
+  detail: set(emptyEdit(), { 'detail.sharpen.amount': 90, 'detail.sharpen.radius': 1.6, 'detail.sharpen.detail': 60, 'detail.noise.luma': 35, 'detail.noise.starfish': 35, 'detail.noise.color': 50, 'effects.vignette.amount': -40, 'effects.grain.amount': 30, 'effects.grain.size': 60, 'optics.defringe.amount': 40, 'optics.defringe.greenAmount': 40, 'look.amount': 120, 'look.lut': { id: 'x', amount: 70 } }),
+  layers: set(emptyEdit(), { layers: [
     layer('L1', { kind: 'radial', a: [0.5, 0.4, 0.2, 0.15] }, { exposure: 0.5, temp: 30, tint: -10, hue: 15 }),
     layer('L2', { kind: 'linear', a: [0, 0, 0.6, 0.6], invert: true, amount: 60, feather: 80 }, { highlights: -40, clarity: 30 }),
     layer('L3', { kind: 'luma', pick: [0.7], range: 45 }, { whites: 20, texture: 10 }),
