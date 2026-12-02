@@ -8,8 +8,8 @@
 // Moved here from the old Photos app (frontend/apps/photos/, retired 2026-11-30) with the recipe's ranges, curves and
 // panels it reads by; they match shared/contract/photos-recipe.ts and photos-paste.ts (tests/lab-editor-xmp-read.test.mjs).
 
-/** @typedef {import('../../../../shared/contract/photos-recipe.ts').PhotoRecipe} Recipe */
-/** @typedef {import('../../../../shared/contract/photos-paste.ts').PastePanel} Panel */
+/** @typedef {import('../../../shared/contract/photos-recipe.ts').PhotoRecipe} Recipe */
+/** @typedef {import('../../../shared/contract/photos-paste.ts').PastePanel} Panel */
 /** @typedef {{ name: string, tag: string | null, recipe: Recipe, panels: Panel[], used: number, skipped: number }} Preset */
 
 const pm = (/** @type {number} */ n) => [-n, n, 0];

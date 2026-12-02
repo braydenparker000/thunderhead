@@ -2,7 +2,7 @@
 // Zoom on the photo (docs/design/EDITOR.md), wherever a board marks its slot data-zoom: pinch freely from the
 // fitted photo to 300 %, drag to look around, double-tap for 100 % and back. While fingers move nothing is
 // drawn: the picture on screen is moved and scaled. When they stop, the sensor's pixels are drawn over the
-// editing copy (../../engine/full.js): from a third of the sensor's size, where the copy would be stretched, a tile at a
+// editing copy (../../lab/engine/full.js): from a third of the sensor's size, where the copy would be stretched, a tile at a
 // time onto a still canvas, and from 100 % in one pass, then Starfish's (the owner, 2026-11-16). A control moved, or the
 // photo moved, shows the copy until it rests: a layer only shows for the edit and the place it was made for.
 //
@@ -31,9 +31,9 @@ import { flip, flying } from './flip.js';
 import { badgeLines, setStage, stage } from './zoom-note.js';
 export { stage, progress, stageEvents } from './zoom-note.js';   // what the zoomed view rests on, for a badge
 import { forget, tiles } from './zoom-tiles.js';
-import { doing, hold as claim, making as loading } from '../../engine/work.js';
-import { room } from '../../engine/gpu-memory.js';
-import { level, share, went } from '../../engine/gentle.js';
+import { doing, hold as claim, making as loading } from '../../lab/engine/work.js';
+import { room } from '../../lab/engine/gpu-memory.js';
+import { level, share, went } from '../../lab/engine/gentle.js';
 import { starfish, viewMem } from './zoom-fine.js';
 /** @typedef {NonNullable<ReturnType<typeof photo.whole>>} Big */
 /** @typedef {Awaited<ReturnType<Big['view']>>} View */

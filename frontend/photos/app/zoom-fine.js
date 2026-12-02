@@ -8,10 +8,10 @@
 import * as photo from './session.js';
 import { note } from './timings.js';
 import { tell } from './told.js';
-import { room } from '../../engine/gpu-memory.js';
-import { level, share, wait, waitIn, went } from '../../engine/gentle.js';
-import { doing } from '../../engine/work.js';
-import { SLICE_MS } from '../../engine/net-pace.js';
+import { room } from '../../lab/engine/gpu-memory.js';
+import { level, share, wait, waitIn, went } from '../../lab/engine/gentle.js';
+import { doing } from '../../lab/engine/work.js';
+import { SLICE_MS } from '../../lab/engine/net-pace.js';
 import { setStage } from './zoom-note.js';
 
 /** @typedef {NonNullable<ReturnType<typeof photo.whole>>} Big */

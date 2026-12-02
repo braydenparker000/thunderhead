@@ -6,10 +6,10 @@
 // the document: by the render graph (§9.1, the default: the viewer's graph viewport, `photo()`, session/graph.js and its
 // safety net), else the classic engine (`drawWith`, graph/params.js `frameArgs`). Boards read values through
 // `value`/`text`/`toDial` (the session's view of the document) and listen for `change`.
-import { engine, warm } from '../../engine/gpu.js';
-import { full } from '../../engine/full.js';
-import { isNone } from '../../engine/crop.js';
-import { catalogue, storedSet, unzip } from '../../engine/profiles.js';
+import { engine, warm } from '../../lab/engine/gpu.js';
+import { full } from '../../lab/engine/full.js';
+import { isNone } from '../../lab/engine/crop.js';
+import { catalogue, storedSet, unzip } from '../../lab/engine/profiles.js';
 import { pref, prefOn } from '/th/pref.js';
 import { auto, forget } from './session/adjust.js';
 import { opening } from './shown.js';
@@ -20,15 +20,15 @@ import * as E from './session/edit.js';
 import * as GP from './session/graph.js';
 import { graphEngine, fittedOf } from './session/graph-eng.js';
 import { small } from './session/offscreen.js';
-import { frameArgs } from '../../engine/graph/params.js';
+import { frameArgs } from '../../lab/engine/graph/params.js';
 import * as store from './store.js';
 import { profileFor } from './recipe-map.js';
 import { ask } from './decoder.js';
 import { firstPicture, keepView, markOf, note, onScreen, tap } from './kept-view.js';
 import { begin as job } from './timings.js';
 import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
-import { hold as claim } from '../../engine/work.js';
-import { inMB } from '../../engine/gpu-memory.js';
+import { hold as claim } from '../../lab/engine/work.js';
+import { inMB } from '../../lab/engine/gpu-memory.js';
 import { reset } from './reset.js';
 import { count, fingers, onLift, runningOn } from './pace.js';
 
@@ -56,7 +56,7 @@ const fill = (/** @type {HTMLElement} */ s) => {
 document.addEventListener('dc:keep', (e) => { const s = /** @type {HTMLElement} */ (/** @type {CustomEvent} */ (e).detail); if (s.dataset.keep === 'photo') fill(s); });
 
 export let eng = /** @type {null | Awaited<ReturnType<typeof engine>>} */ (null), ready = false;
-/** @type {{ id: string, name: string, values: Record<string, number>, wb: string, profile: string, geo: import('../../engine/crop.js').Crop | null, curve: import('../../engine/grade.js').Curves | null, cube: string, masks: import('../../engine/local.js').Mask[], spots: import('../../engine/heal.js').Spot[], plain: boolean, start?: Record<string, number>, noise0?: number, push: number, shotEv: number, shotK: number, shotTint: number, oldTint: boolean, status: string, shot: string, count: string } | null} */
+/** @type {{ id: string, name: string, values: Record<string, number>, wb: string, profile: string, geo: import('../../lab/engine/crop.js').Crop | null, curve: import('../../lab/engine/grade.js').Curves | null, cube: string, masks: import('../../lab/engine/local.js').Mask[], spots: import('../../lab/engine/heal.js').Spot[], plain: boolean, start?: Record<string, number>, noise0?: number, push: number, shotEv: number, shotK: number, shotTint: number, oldTint: boolean, status: string, shot: string, count: string } | null} */
 export let cur = null;
 /** How long the open photo's last waits were, in seconds (0: not yet): to open, for 100 % to turn sharp, to save. The boards say them, so the phone's own speed can be read off the screen. */
 export const took = { open: 0, detail: 0, save: 0 };

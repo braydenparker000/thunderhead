@@ -12,14 +12,14 @@
 // `verify()` runs it on the open photo and gives the report; `showReport(report)` lays it out as a sheet with both
 // crops and their difference ×8. Settings › Diagnostics and the self-test page call these (by import, as that page does).
 import * as deps from './deps.js';
-import { agreesWithFitted, amplified, blockiness, crop, diff } from '../../../selftest/metrics.js';
+import { agreesWithFitted, amplified, blockiness, crop, diff } from '../../../lab/selftest/metrics.js';
 import { h } from '../shell/dom.js';
 
 /** The limits a pass is judged by (selftest/run.js PASS; `agree` from scripts/truth/golden-xe5-8509.json's release numbers
  * mean 2.13, p99 14.67, with the room tests/lab-truth-zoom-browser.test.mjs gives: +1.5, +6). */
 export const LIMITS = { mean: 1.0, max: 12, seam: 0.15, diffSeam: 0.5, periods: ['96', '32', '16'], agreeMean: 3.63, agreeP99: 20.67 };
 
-/** @typedef {import('../../../selftest/metrics.js').Img} Img */
+/** @typedef {import('../../../lab/selftest/metrics.js').Img} Img */
 /** Judges a view against the export of the same sensor rectangle and the fitted picture (pure: Node runs it too).
  * @param {{ view: Img, exp: Img, fit: Img | null, X: number, Y: number, sensorW: number }} o */
 export function judge(o) {

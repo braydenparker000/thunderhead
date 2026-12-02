@@ -10,7 +10,7 @@
 // drawn of them, edits a frame took over (one drawn for several is the point, not a loss), and the longest the
 // GPU kept a frame waiting.
 
-import { sayBusy } from '../../engine/busy.js';
+import { sayBusy } from '../../lab/engine/busy.js';
 
 const down = /** @type {Set<number>} */ (new Set()), lifts = /** @type {Set<() => void>} */ (new Set());
 let runOn = false;

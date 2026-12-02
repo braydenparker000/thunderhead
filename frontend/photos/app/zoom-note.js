@@ -3,7 +3,7 @@
 // under it, small, what that is (the owner, 2026-11-16: "a small note of what's being loaded while the red dot's
 // flashing, underneath it"). What is being made is the engine's own word for it (engine/work.js `doing`): "Loading full
 // detail", "Loading Starfish", "Preparing Starfish", "Building a sharper copy". Fitted, the badge shows only while one is.
-import { making, onMaking } from '../../engine/work.js';
+import { making, onMaking } from '../../lab/engine/work.js';
 
 /** Fills `badge` with its two lines; `shown` is called when what is made changes, to show or hide the badge.
  * @param {HTMLElement} badge @param {() => void} shown @returns {HTMLElement} the per cent's own element */
