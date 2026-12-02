@@ -56,7 +56,7 @@ export async function editor(env, o = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('page:', m.text().slice(0, 300)); });
   await context.addInitScript(`(${MAKE})(); try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {}`);
-  const file = sampleRaf().file, bytes = file ? readFileSync(file) : null;   // (the made-up photo's case needs no sample)
+  const file = process.env.TH_RAF || sampleRaf().file, bytes = file ? readFileSync(file) : null;   // (the made-up photo's case needs no sample; TH_RAF: tests/helpers/real-crop.mjs, any local RAF)
   if (bytes) await page.route('**/__flip/photo.raf', (r) => r.fulfill({ status: 200, body: bytes, headers: { 'content-type': 'application/octet-stream' } }));
   await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await page.evaluate(async () => {   // the profile set (read by the session at its load: kept, then the page loaded again)
