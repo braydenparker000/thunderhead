@@ -117,6 +117,8 @@ test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % 
   });
   assert.deepEqual([view.w, view.h], [W, H]);
   const v = Buffer.from(view.b64, 'base64');
+  const greens = new Set(); for (let i = 1; i < v.length; i += 4) greens.add(v[i]);
+  assert.ok(greens.size > 100, `the made-up photo's picture, not a flat one (${greens.size} green levels)`);
   let sum = 0, big = 0; const n = W * H;
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const d = Math.abs(got.data[i * 3 + c] - v[i * 4 + c]); sum += d; if (d > 24) big++; }
   const mean = sum / (n * 3); console.log(`JPEG against the 100 % view: mean ${mean.toFixed(3)}, ${big} values off by more than 24`);
