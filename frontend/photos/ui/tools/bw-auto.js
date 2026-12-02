@@ -9,7 +9,7 @@
 // least 1 % of the photo takes part. Ranked by their L, the bands that take part are given targets spaced evenly over at
 // least 0.35 of Oklab lightness about the photo's mean lightness (their own spread when that is wider), and each moves
 // halfway from its own L to its target; its slider is the move in the engine's units (log2 of the lightness ratio, over
-// how colourful the band's pixels are), held to ±80. With fewer than two bands in the photo every slider is 0 (the plain
+// how colourful the band's pixels are, a muted band counted as at least 0.35 so a dull photo is not pushed hard), held to ±60. With fewer than two bands in the photo every slider is 0 (the plain
 // conversion). Pure: Node tests run it.
 
 export const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
@@ -27,7 +27,7 @@ export function between(h) {
   return { i, j, f: smooth((x - HUES[i]) / span) };
 }
 
-/** The Auto mix of a picture (display sRGB, RGBA bytes), as slider values by band (−80..80, whole numbers).
+/** The Auto mix of a picture (display sRGB, RGBA bytes), as slider values by band (−60..60, whole numbers).
  * @param {ArrayLike<number>} data @param {number} [most] pixels looked at, at most @returns {Record<string, number>} */
 export function autoMix(data, most = 40_000) {
   const n = Math.floor(data.length / 4), step = Math.max(1, Math.floor(n / most));
@@ -53,7 +53,7 @@ export function autoMix(data, most = 40_000) {
   const span = Math.max(0.35, live[live.length - 1].L - live[0].L);
   live.forEach((x, rank) => {
     const even = mean - span / 2 + (span * rank) / (live.length - 1), goal = Math.max(0.02, 0.5 * x.L + 0.5 * even);
-    out[BANDS[x.k]] = Math.max(-80, Math.min(80, Math.round((100 * Math.log2(goal / Math.max(x.L, 0.02))) / Math.max(0.1, x.ramp))));
+    out[BANDS[x.k]] = Math.max(-60, Math.min(60, Math.round((100 * Math.log2(goal / Math.max(x.L, 0.02))) / Math.max(0.35, x.ramp))));
   });
   return out;
 }

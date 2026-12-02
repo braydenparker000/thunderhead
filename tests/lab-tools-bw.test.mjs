@@ -24,7 +24,7 @@ test('Auto pulls apart colours of one lightness and leaves a one-colour photo al
   assert.ok(Math.abs(after(red, 'red') - after(green, 'green')) > 0.15, `apart by ${Math.abs(after(red, 'red') - after(green, 'green')).toFixed(3)}`);
   assert.deepEqual(Object.values(autoMix(picture([green, [90, 170, 80]]))).filter((v) => v !== 0).length <= 1, true, 'one colour band: nothing to separate');
   assert.ok(Object.values(autoMix(picture([[128, 128, 128], [40, 40, 40]]))).every((v) => v === 0), 'greys only: every slider 0');
-  assert.ok(Object.values(m).every((v) => Number.isInteger(v) && Math.abs(v) <= 80), 'whole numbers within ±80');
+  assert.ok(Object.values(m).every((v) => Number.isInteger(v) && Math.abs(v) <= 60), "whole numbers within ±60");
   const { i, j, f } = between(0.51); assert.deepEqual([i, j, f], [0, 1, 0], 'red\'s own hue is wholly red');
 });
 
