@@ -6,7 +6,7 @@
 // cut anywhere: no halo of its own. Also the photo's geometry services: the picture's size, picture ↔ mask units, heal sources.
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
-import { WARP, SIZE, warpUniform } from '../../warp.js';
+import { WARP, reach, warpUniform } from '../../warp.js';
 import { through, toMask, fromMask } from '../../local.js';
 import { findSource } from '../../heal.js';
 import { edit as replace } from '../wgsl/frame.js';
@@ -18,6 +18,9 @@ const CODE = replace(WARP, [
   ['let i = (u32(c.y) * g.dims.z + u32(c.x)) * 2u;', 'let i = bitcast<u32>(g.sen.z) + (u32(c.y) * g.dims.z + u32(c.x)) * 2u;'],
   ['let i = (id.y * g.dims.x + id.x) * 2u;', 'let i = bitcast<u32>(g.sen.w) + (id.y * bitcast<u32>(g.out.w) + id.x) * 2u;'],
 ]);
+/** Sensor pixels read round what `reach` finds: the cubic's 2 (and the clip bits' 1), the 16 places a side it looks at
+ * missing a bulge of the lens between them, and a margin. */
+export const REACH_PAD = 8;
 /** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). @param {Record<string, any>} meta @param {number} level */
 export const sceneOf = (meta, level) => meta.scene?.(level) ?? (level === 0 ? { id: 'detail.l0', level: 0 } : { id: 'proxy', level });
 
@@ -26,9 +29,10 @@ export const sceneOf = (meta, level) => meta.scene?.(level) ?? (level === 0 ? { 
  * @param {import('../node.js').Input} src @param {GPUBuffer} dst @param {number} off @param {number} stride @param {import('../grid.js').Rect} r @param {number} level */
 export async function warpInto(job, src, dst, off, stride, r, level) {
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, g = geoOf(meta, job.edit);
-  // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own)
-  const cell = meta.fullWidth / src.rect.w, scale = level === 0 ? 1 : (cell * SCALE[level]) / 3;
-  const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: 0, y: 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, false);
+  // the source's scale: sensor pixels to one of its; the picture's at this level the same way (L0: the sensor's own, and
+  // the source is the sensor rectangle the picture's rectangle reads, `need`, placed by its own origin)
+  const cell = level === 0 ? 1 : meta.fullWidth / src.rect.w, scale = level === 0 ? 1 : (cell * SCALE[level]) / 3;
+  const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: level === 0 ? src.rect.x : 0, y: level === 0 ? src.rect.y : 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, false);
   const u = new Uint32Array(b);
   u[30] = src.offset / 4; u[31] = off; u[3] = stride;   // (sen.z, sen.w, out.w: spare slots, read as bits)
   const uni = /** @type {GPUBuffer} */ (job.uniform(b));
@@ -40,7 +44,15 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
 registerNode({
   id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
   inputs: (ctx) => [sceneOf(ctx.photo.meta, ctx.level)],
-  need: (_rect, ctx) => ({ [sceneOf(ctx.photo.meta, ctx.level).id]: 'all' }),
+  // at L0 the sensor rectangle the picture's rectangle draws on (warp.js `reach`: every colour's place through the lens,
+  // the crop, straighten, keystone and quarter turns, with REACH_PAD round it for the cubic's four taps and the clip bits'
+  // two, and a margin), never the whole 40 MP layer; above it the resident scene of that level, whole
+  need: (rect, ctx) => {
+    const s = sceneOf(ctx.photo.meta, ctx.level);
+    if (ctx.level !== 0) return { [s.id]: 'all' };
+    const [x, y, w, h] = reach(geoOf(ctx.photo.meta, ctx.edit), rect.x, rect.y, rect.w, rect.h, REACH_PAD);
+    return { [s.id]: { x, y, w, h } };
+  },
   keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
   run: (job) => { const o = job.out, r = job.rect; return warpInto(job, job.inputs[sceneOf(job.meta, job.level).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level); },
   services: {
