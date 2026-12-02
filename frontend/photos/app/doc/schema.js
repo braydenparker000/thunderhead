@@ -36,15 +36,15 @@ const LATER = /^(light\.brightness|color\.bw(\..*)?)$/;
 const nullable = (/** @type {string} */ path) => Object.keys(SHELL).some((p) => path === p || path.startsWith(`${p}.`));
 
 /** A new photo's Edit: every control at its start, nothing laid on. `kind` 'jpeg' starts as values.js STILL says;
- * `o.process` is Settings › Defaults › Process, `o.at` overrides any control's start by path (the owner's defaults:
+ * `o.at` overrides any control's start by path (the owner's defaults:
  * a starting look, Starfish strength, lens profile off…). `wb.temp`/`wb.tint` under 'shot' are the shot's own, filled
- * when the photo opens. @param {'raf' | 'jpeg' | 'stack'} [kind] @param {{ process?: number, at?: Record<string, any> }} [o] @returns {Edit} */
+ * when the photo opens. @param {'raf' | 'jpeg' | 'stack'} [kind] @param {{ at?: Record<string, any> }} [o] @returns {Edit} */
 export function emptyEdit(kind = 'raf', o = {}) {
   /** @type {any} */
-  let e = { process: { v: o.process ?? LATEST }, wb: {}, light: {}, presence: {}, curves: null, levels: null,
+  let e = { process: { v: LATEST }, wb: {}, light: {}, presence: {}, curves: null, levels: null,
     color: { chrome: 0, chromeBlue: 0, mixer: {}, ranges: [], skin: null, grading: {} }, detail: { sharpen: {}, noise: {} },
     optics: { defringe: {} }, geometry: { ...NONE }, effects: { vignette: {}, grain: {} }, look: { lut: null }, layers: [], retouch: [], styles: [] };
-  for (const d of CONTROLS) if (!nullable(d.path) && !d.path.startsWith('geometry.') && d.path !== 'process.v') e = setAt(e, d.path, d.def, () => ({}));
+  for (const d of CONTROLS) if (!nullable(d.path) && !d.path.startsWith('geometry.')) e = setAt(e, d.path, d.def, () => ({}));
   e = setAt(e, 'optics.defringe.purpleHue', [30, 70]); e = setAt(e, 'optics.defringe.greenHue', [40, 60]);   // (the two controls of each pair write one array)
   if (kind === 'jpeg') for (const [p, v] of Object.entries(STILL)) e = setAt(e, p, v);
   for (const [p, v] of Object.entries(o.at || {})) e = setAt(e, p, v, shell);
