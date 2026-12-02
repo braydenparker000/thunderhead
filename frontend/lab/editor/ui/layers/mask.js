@@ -51,7 +51,7 @@ export function maskSection() {
         const it = (/** @type {Partial<M.MaskItem>} */ p, /** @type {string} */ what, /** @type {string} */ gg = '', text = '') => store.setItem(l.id, m.id, p, what, gg, text);
         const parts = /** @type {HTMLElement[]} */ ([displayRow()]);
         if (deps.caps().combine) parts.push(itemsRow(l, m));
-        parts.push(h('p', { class: 'ly-hint' }, icon(kindIcon(m.kind), 16), HINT[m.kind] || ''));
+        if (!((m.kind === 'luma' || m.kind === 'color') && m.pick)) parts.push(h('p', { class: 'ly-hint' }, icon(kindIcon(m.kind), 16), HINT[m.kind] || ''));   // (once picked, the swatch's line says it)
         if (m.kind === 'brush') {
           parts.push(h('div', { class: 'ly-seg', role: 'group', 'aria-label': 'Brush' },
             segKey('Paint', !view.brush.erase, () => setView({ brush: { ...view.brush, erase: false } }), 'paint-brush'),

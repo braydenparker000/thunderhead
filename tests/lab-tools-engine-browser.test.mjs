@@ -33,7 +33,7 @@ const HASH = `async () => { const s = await import('${SESSION}'); for (let i = 0
 const PRE = { 'color.grading.shadows.h': ['color.grading.shadows.s', 60], 'color.grading.blending': ['color.grading.shadows.s', 60], 'color.grading.balance': ['color.grading.shadows.s', 60],
   'detail.sharpen.radius': ['detail.sharpen.amount', 120], 'detail.sharpen.detail': ['detail.sharpen.amount', 120], 'effects.grain.size': ['effects.grain.amount', 60] };
 /** Drawn at 100 % and in export only (the fitted view is made smaller than the noise and the fringes): checked by the engine's own tests. */
-const AT_FULL = ['detail.noise.luma', 'detail.noise.color', 'optics.defringe.amount'];
+const AT_FULL = ['detail.noise.luma', 'detail.noise.color', 'optics.defringe.amount', 'detail.sharpen.radius'];
 
 test('every slider on every tab moves the picture, and its reset puts it back', opts, async () => {
   const { context, page, errors } = await tools();
@@ -128,7 +128,7 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), sat, 'pasted');
   // the History list: back to as opened
   await page.locator('.t2-bar-k[aria-label="More"]').click();
-  await page.getByRole('button', { name: 'History' }).click();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
   await page.locator('.t2-prow').first().click();
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
   assert.equal(await hash(), base);
