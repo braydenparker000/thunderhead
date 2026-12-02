@@ -108,10 +108,28 @@ async function aiPicture() {
 /** An AI layer (WP11, engine/seg/layer.js: Subject, Background, Sky, People and their parts): its mask made from
  * `aiPicture` and frozen into the layer `add` makes. Its id, or ''. @param {string} kind @param {(o: any) => string} add
  * @param {(words: string) => void} say @param {(id: string, name: string) => void} [rename] */
-export async function addAi(kind, add, say, rename) {
+export async function addAi(kind, add, say, rename, more = /** @type {{ taps?: any[], box?: number[] | null, picture?: any }} */ ({})) {
   const m = await maybe('/lab/engine/seg/layer.js');
   if (!m || !D) { say('AI masks need the edit document'); return ''; }
-  return m.addAi(kind, { photo: engine.id(), picture: aiPicture, add, say, rename });
+  const pic = more.picture;
+  return m.addAi(kind, { photo: engine.id(), picture: pic ? async () => pic : aiPicture, add, say, rename, taps: more.taps, box: more.box });
+}
+/** Tap to select (ui/layers/pick.js): SAM 2.1 here (offered for download in place when not), and the picture it reads
+ * (as `aiPicture`); null when it cannot be (no SAM, or no photo). */
+export async function objectStart() {
+  const [idx, ob] = await Promise.all([maybe('/lab/engine/seg/index.js'), maybe('/lab/engine/seg/object.js')]);
+  if (!idx || !ob || !engine.open()) return null;
+  const sam = idx.BEST.find((/** @type {any} */ n) => n.id === 'sam2.1-small');
+  if (!(await idx.hasNet(sam)) && (!(await idx.prepare({ nets: [sam], why: 'Object (tap to select) needs SAM 2.1' })) || !(await idx.hasNet(sam)))) return null;
+  const pic = await aiPicture();
+  if (!pic) return null;
+  const photo = engine.id();
+  return {
+    pic,
+    /** Warms the encoding (made once a photo, kept). */ warm: () => ob.embedding(photo, pic),
+    /** The object under taps and in a box, as a small preview mask. @param {any[]} taps @param {number[] | null} box @param {AbortSignal} [signal] */
+    preview: (taps, box, signal) => ob.objectMask(photo, pic, taps, box, { long: 640, signal }),
+  };
 }
 /** Remove's content-aware fill of a region (mask units: a circle, a brushed path, or a lasso): engine/seg/remove.js,
  * LaMa asked to download in place the first time. The patch for the spot, or null (not here, or declined). @param {any} reg */
