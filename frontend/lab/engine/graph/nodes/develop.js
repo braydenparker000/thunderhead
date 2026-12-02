@@ -16,6 +16,7 @@ import { hashOf } from '../keys.js';
 import { DRAFT_LUT, developParams, settledKey } from '../params.js';
 import { processOf } from '../process.js';
 import { geometry } from '../../warp.js';
+import { patchRows } from '../../patch.js';
 import { spotRows } from '../../heal.js';
 import { WGSL, N } from '../../wgsl.js';
 import { DEVELOP } from '../wgsl/frame.js';
@@ -34,6 +35,7 @@ export function geoOf(meta, edit) {
   if (!g) {
     g = geometry({ ...meta, width: copyWidth(meta) }, o);
     g.spots = meta.copy && edit?.retouch?.length ? spotRows(edit.retouch, g, meta.copy) : null;
+    g.patches = edit?.retouch?.length ? patchRows(edit.retouch) : null;   // Remove's fills (patch.js), laid in by the warp
     geos.set(key, g); if (geos.size > 8) geos.delete(/** @type {string} */ (geos.keys().next().value));
   }
   return g;

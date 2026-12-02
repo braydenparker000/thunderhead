@@ -98,6 +98,12 @@ export async function load(photo, blob) {
     return { w: u[1], h: u[2], data: new Uint16Array(b.buffer.slice(12)) };
   } catch { return null; }
 }
+/** Which photo's folder holds a patch (when the photo is not named). @param {string} blob */
+async function find(blob) {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('masks').catch(() => null);
+  if (root) for await (const [photo, h] of /** @type {any} */ (root).entries()) if (h.kind === 'directory') { try { await h.getFileHandle(`${blob}.patch`); return /** @type {string} */ (photo); } catch { /* not here */ } }
+  return '';
+}
 let photoNow = '';
 /** The photo whose patches are drawn (its folder is where they are read from). @param {string} photo */
 export const open = (photo) => { if (photo !== photoNow) { held.clear(); missing.clear(); photoNow = photo; } };
@@ -113,9 +119,9 @@ export function patchRows(spots) {
     const px = held.get(s.patch.blob);
     if (px) { have.push({ p: s.patch, px, o: s.opacity ?? 1 }); continue; }
     const b = s.patch.blob;
-    if (!loading.has(b) && !missing.has(b) && photoNow) {
+    if (!loading.has(b) && !missing.has(b)) {
       loading.add(b);
-      void load(photoNow, b).then((got) => { if (got) hold(b, got); else { missing.add(b); for (const f of [...lost]) f(s); } }).finally(() => loading.delete(b));
+      void (photoNow ? Promise.resolve(photoNow) : find(b)).then((ph) => load(ph, b)).then((got) => { if (got) hold(b, got); else { missing.add(b); for (const f of [...lost]) f(s); } }).finally(() => loading.delete(b));
     }
   }
   if (!have.length) return null;

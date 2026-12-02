@@ -6,7 +6,8 @@
 // cut anywhere: no halo of its own. Also the photo's geometry services: the picture's size, picture ↔ mask units, heal sources.
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
-import { WARP, reach, warpUniform } from '../../warp.js';
+import { WARP, reach, warpUniform, patchTexture } from '../../warp.js';
+import { patchKey } from '../../patch.js';
 import { through, toMask, fromMask } from '../../local.js';
 import { findSource } from '../../heal.js';
 import { edit as replace } from '../wgsl/frame.js';
@@ -41,7 +42,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
   u[30] = src.offset / 4; u[31] = off; u[3] = stride;   // (sen.z, sen.w, out.w: spare slots, read as bits)
   const uni = /** @type {GPUBuffer} */ (job.uniform(b));
   const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
-  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }] });
+  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }, { binding: 3, resource: patchTexture(device, g).createView() }] });
   await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(r.w / 8), Math.ceil(r.h / 8)); p.end(); });
 }
 
@@ -57,7 +58,7 @@ registerNode({
     const [x, y, w, h] = reach(geoOf(ctx.photo.meta, ctx.edit), rect.x, rect.y, rect.w, rect.h, REACH_PAD);
     return { [s.id]: { x, y, w, h } };
   },
-  keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false], geometry: edit?.geometry || null, retouch: edit?.retouch || [] }),
+  keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false], geometry: edit?.geometry || null, retouch: edit?.retouch || [], patches: patchKey(edit?.retouch) }),
   run: (job) => { const o = job.out, r = job.rect; return warpInto(job, job.inputs[sceneOf(job.meta, job.level).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level); },
   services: {
     /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */
