@@ -180,6 +180,14 @@ export async function applyStyle(ids, styleId, step) {
   if (s && typeof s.applyOn === 'function') return s.applyOn(ids, styleId, {}, step);
   return (await legacy()).applyStyle(ids, styleId, step);
 }
+/** Matches the photos to the first (doc/match.js): its white balance, and its exposure evened by how each was shot.
+ * @param {string} ref @param {string[]} ids @param {(k: number, n: number) => void} step */
+export async function matchTo(ref, ids, step) {
+  const [M, store] = await Promise.all([import(at('app/doc/match.js')), today('store')]), by = new Map(store.photos().map((/** @type {any} */ p) => [p.id, p]));
+  const r = await M.matchOn(by.get(ref), ids.filter((id) => id !== ref && by.has(id)).map((id) => by.get(id)), step);
+  await store.updateMany(ids.filter((id) => id !== ref).map((id) => [id, { edited: true }])).catch(() => {});
+  return r;
+}
 /** A photo's edit in a few words, for the info sheet: `{ lines, steps }`. @param {string} id */
 export async function editSummary(id) {
   const d = (await doc()).store;

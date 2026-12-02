@@ -34,7 +34,7 @@ const P = /** @type {Record<string, string>} */ ({
   sort: 'M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4', import: 'M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4', cull: 'M3 6h18v12H3zM8 18v3M16 18v3',
   disk: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', album: 'M5 4h14v16H5zM9 4v6l2-1.5L13 10V4',
   zoom: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
-  card: 'M7 3h8l4 4v14H7zM10 7v3M13 7v3M16 9v1', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', select: 'M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0zM9 12l2 2 4-4',
+  card: 'M7 3h8l4 4v14H7zM10 7v3M13 7v3M16 9v1', match: 'M3 6h8v12H3zM13 6h8v12h-8zM6 10.5h2M6 13.5h2M16 10.5h2M16 13.5h2', warn: 'M12 3l10 18H2zM12 10v5M12 18h.01', select: 'M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0zM9 12l2 2 4-4',
 });
 /** An icon, 24 × 24 drawn at `size`. @param {string} name @param {number} [size] */
 export function icon(name, size = 22) {

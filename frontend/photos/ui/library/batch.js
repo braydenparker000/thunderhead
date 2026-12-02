@@ -1,6 +1,6 @@
 // @ts-check
 // Select mode's batch keys (EDITOR-ARCHITECTURE.md §4.6): rate, flag, label, add to a collection, the edit (copy, paste
-// with the groups chosen, sync from the first selected, a style), export, and More (compare, stack, merge frames,
+// with the groups chosen, sync from the first selected, match to the first, a style), export, and More (compare, stack, merge frames,
 // info, delete). Marks are one transaction for the whole selection (store.js `updateMany`) with Undo in the snackbar;
 // edits go through deps.js (WP5's clipboard and styles when they land, today's editor until then) with a progress
 // sheet; delete asks first, plainly (the originals are only on this phone), and is undone from the snackbar or, for
@@ -87,6 +87,7 @@ async function editSheet() {
     row('copy', 'Copy edit', first ? `From ${stem(first.name)} · choose what` : '', () => groupsSheet(`Copy from ${stem(first?.name || '')}`, 'Copy', async (g) => { const c = await deps.copyEdit(ids[0], g); snack(c ? 'Edit copied' : 'Not copied: it did not open'); }), !!first),
     row('paste', 'Paste edit', held ? `${stem(held.name)}’s edit on ${count(ids.length, 'photo')}` : 'Copy an edit first', () => groupsSheet(`Paste on ${count(ids.length, 'photo')}`, 'Paste', (g) => work('Pasting', async (step) => { const r = await deps.pasteEdit(ids, g, step); return `Pasted on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), !!held),
     row('sync', 'Sync from the first', ids.length > 1 && first ? `${stem(first.name)}’s edit on the other ${ids.length - 1}` : 'Select two or more', () => groupsSheet(`Sync from ${stem(first?.name || '')}`, 'Sync', (g) => work('Syncing', async (step) => { const r = await deps.syncEdit(ids[0], ids, g, step); return `Synced ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; })), ids.length > 1),
+    row('match', 'Match to the first', ids.length > 1 && first ? `${stem(first.name)}’s white balance, and its exposure by how each was shot` : 'Select two or more', () => work(`Matching to ${stem(first?.name || '')}`, async (step) => { const r = await deps.matchTo(ids[0], ids, step); return `Matched ${count(r.done + r.plain, 'photo')}${r.plain ? ` · ${r.plain} white balance only (no shooting data)` : ''}${r.bad ? ` · ${r.bad} left as they were` : ''}`; }), ids.length > 1),
     h('p.lib-list-head', null, 'APPLY A STYLE'),
     ...(list.length ? list.map((/** @type {{ id: string, name: string }} */ st) => row('style', st.name, `On ${count(ids.length, 'photo')}`, () => work(`Applying ${st.name}`, async (step) => { const r = await deps.applyStyle(ids, st.id, step); return `${st.name} on ${count(r.done, 'photo')}${r.bad ? ` · ${r.bad} could not be opened` : ''}`; }))) : [h('p.lib-list-note', null, 'Styles you save in Looks show here.')])) });
 }
