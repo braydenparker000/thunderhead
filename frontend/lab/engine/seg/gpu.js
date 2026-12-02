@@ -141,7 +141,7 @@ export function gpuRunner(device, g) {
   // (half weights, `w16`: the same layout in 16-bit codes, uploaded as they are, half the memory)
   for (const n of nodes) if (n.op === 'conv' || n.op === 'deconv') {
     const four = n.op === 'conv' && n.O % 4 === 0 && (n.O / n.groups) % 4 === 0, K = n.I * n.kh * n.kw, wl = n.O * K, half = !n.w && !!n.w16, W = half ? n.w16 : n.w, B = half ? n.b16 : n.b;
-    const data = half ? new Uint16Array(wl + n.O + 8) : new Float32Array(wl + n.O + 4);
+    const data = half ? new Uint16Array(Math.ceil((wl + n.O + 8) / 2) * 2) : new Float32Array(wl + n.O + 4);   // (whole 32-bit words: what writeBuffer takes)
     if (four) { for (let q = 0; q < n.O / 4; q++) for (let k = 0; k < K; k++) for (let l = 0; l < 4; l++) data[(q * K + k) * 4 + l] = W[(q * 4 + l) * K + k]; }
     else data.set(W);
     if (B) data.set(B, wl);
