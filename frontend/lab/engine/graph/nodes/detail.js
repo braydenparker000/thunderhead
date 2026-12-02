@@ -53,7 +53,10 @@ export function detailOf(edit, ctx) {
 /** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
 export function reachOf(edit, ctx) {
   const d = detailOf(edit, ctx);
-  return (d.noise ? (d.coarse ? COARSE_REACH : DENOISE_REACH + (d.wave ? WAVE_REACH : 0)) : 0) + (d.sharp ? sharpenReach(d.a.radius) : 0);
+  // (the wavelet levels read the blur's brightness only, DENOISE_REACH + WAVE_REACH = 120; after the coarse steps they take
+  // each pixel's own colour from them, so the reach is the larger of the two: 174)
+  const dn = d.noise ? Math.max(d.coarse ? COARSE_REACH : DENOISE_REACH, d.wave ? DENOISE_REACH + WAVE_REACH : 0) : 0;
+  return dn + (d.sharp ? sharpenReach(d.a.radius) : 0);
 }
 
 /** The key fields. @param {any} edit @param {Ctx} ctx */

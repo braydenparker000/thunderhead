@@ -102,7 +102,7 @@ test('process 3 (denoise n2): the wavelet levels, alone and after the coarse col
       const s = await k.v.seamCheck(p, 'detail.l0', mid, { edit: e, tier: 'full', cuts: [{ size: 97, ox: 5, oy: 29 }, { size: 240, ox: 3, oy: 1 }] });
       const view = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'view', owner: 't' });
       const exp = await k.v.collect(p, { node: 'detail.l0', edit: e, region: mid, level: 0, tier: 'full', purpose: 'export', owner: 't' });
-      out.push({ coarse, wave: !!dd.wave, reach: d.reachOf(e, ctx), halo: d.DETAIL_HALO, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`), export: k.diff(view.words ?? view.out ?? view, exp.words ?? exp.out ?? exp) });
+      out.push({ coarse, wave: !!dd.wave, reach: d.reachOf(e, ctx), halo: d.DETAIL_HALO, ok: s.ok, cuts: s.cuts.map((c) => `${c.cut}: ${c.max}`), export: k.diff(view.words, exp.words) });
     }
     return out;
   }, MAX);

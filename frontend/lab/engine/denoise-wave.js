@@ -8,7 +8,7 @@
 // after Starck and Murtagh): a level's detail well over its noise passes, within it it is taken out, smoothly between
 // (d·(1 − e^(−(d/t)²)), the same shrink as the coarse colour's). `t` per level is Luminance × the level's noise (BANDS)
 // × what the Contrast dial leaves of it. What it
-// reaches: 2 × (1 + 2 + 4 + 8 + 16) = 62 pixels more than the blur's (graph/nodes/detail.js WAVE_REACH).
+// reaches: 2 × (1 + 2 + 4 + 8 + 16) = 62 pixels more than the blur's (graph/nodes/detail.js `reachOf`: 66, on the pattern).
 // Appended to denoise.js's shader; uses its names (d, yIn, yOut, cIn, cOut, outp, blur, put) and its uniform's `w` row.
 
 /** Each coarse level's threshold per unit of Luminance, in the noise's scale (where the stabilised noise is 1), chosen on an
@@ -61,5 +61,5 @@ ${head('wl5')}${level(16, SPREAD[4])}
 }`;
 /** The passes, by name, in order. */
 export const WAVE_PASSES = ['keep2', 'wl1', 'wl2', 'wl3', 'wl4', 'wl5'];
-/** What the levels add to a pixel's reach, in pixels. */
-export const WAVE_REACH = 62;
+/** What the levels add to a pixel's reach, in pixels: 2 × (1 + 2 + 4 + 8 + 16) = 62, kept on the pattern (a multiple of 6). */
+export const WAVE_REACH = 66;

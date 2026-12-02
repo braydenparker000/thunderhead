@@ -73,7 +73,10 @@ export function extraRows(f, more) {
   // nothing is written, so a frame without them is the frame as before.
   const bw = more.bw;
   if (bw?.on) { const m = bw.mix || {}; row(XA.mono, MONO.slice(0, 4).map((c) => (m[c] || 0) / 100)); row(XA.mono + 1, MONO.slice(4).map((c) => (m[c] || 0) / 100)); }
-  if (bw?.on || more.brightness) row(XA.tone, [bw?.on ? 1 : 0, more.brightness || 0, 0, 0]);
+  // tone.z: an HDR rendition's scale (graph/nodes/develop.js `output.hdr`; the export's Ultra HDR gain map, hdr.js): the
+  // picture after the colour table taken down by `hdr` stops ahead of `finish` (whose roll-off is off for it), so the
+  // highlights the roll-off would have pressed under white land below it, to be read back and lifted again
+  if (bw?.on || more.brightness || more.hdr) row(XA.tone, [bw?.on ? 1 : 0, more.brightness || 0, more.hdr ? 2 ** -more.hdr : 0, 0]);
   const d = more.defringeHues;
   // Defringe's hues and green amount (finish.js reads them): written only where they are not today's one-amount defringe
   // (both colours, its own hue tests: purple 30..70, green 40..60 and green as strong as purple, as doc/legacy.js migrates)
