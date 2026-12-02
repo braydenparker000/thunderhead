@@ -120,20 +120,19 @@ export function patchRows(spots) {
     }
   }
   if (!have.length) return null;
-  const W = Math.max(...have.map((x) => x.px.w)) > 0 ? have.reduce((s, x) => s + x.px.w, 0) : 1, H = Math.max(...have.map((x) => x.px.h));
+  const W = have.reduce((s, x) => s + x.px.w, 0), H = Math.max(...have.map((x) => x.px.h));
   const key = have.map((x) => x.p.blob).join(',');
   if (key !== atlasKey) {
     const data = new Uint16Array(W * H * 4); let at = 0;
     for (const x of have) { for (let y = 0; y < x.px.h; y++) data.set(x.px.data.subarray(y * x.px.w * 4, (y + 1) * x.px.w * 4), (y * W + at) * 4); at += x.px.w; }
     atlas = { key, w: W, h: H, data }; atlasKey = key;
   }
-  const rows = new Float32Array(PATCH_ROWS * 4); rows[0] = have.length;
+  // rows: [count, atlas width, atlas height, 0]; then each patch's sensor rectangle [x0, y0, x1, y1] and its place in
+  // the atlas [x, opacity, w, h] (the patches lie side by side from the atlas's top, so its y is always 0)
+  const rows = new Float32Array(PATCH_ROWS * 4); rows.set([have.length, W, H, 0]);
   let at = 0;
-  have.forEach((x, i) => { rows.set(x.p.rect, 4 + i * 8); rows.set([at, 0, x.px.w, x.px.h], 8 + i * 8); rows[3] = 0; at += x.px.w; rows[1 + 0] = rows[1]; });
-  // the opacity of each patch rides in the counts row's spare places would be too few: it is folded into the alpha's scale here
-  have.forEach((x, i) => { rows[8 + i * 8 + 1] = 0; void x; });
-  rows[1] = W; rows[2] = H;
-  return { rows, atlas: /** @type {NonNullable<typeof atlas>} */ (atlas), opacity: have.map((x) => x.o) };
+  have.forEach((x, i) => { rows.set(x.p.rect, 4 + i * 8); rows.set([at, x.o, x.px.w, x.px.h], 8 + i * 8); at += x.px.w; });
+  return { rows, atlas: /** @type {NonNullable<typeof atlas>} */ (atlas) };
 }
 /** What the warp node's cache key takes of the patches: which are drawn now. @param {any[] | null | undefined} spots */
 export const patchKey = (spots) => (spots || []).filter((s) => s?.tool === 'Remove' && s.patch?.blob).map((s) => `${s.patch.blob}:${held.has(s.patch.blob) ? 1 : 0}:${s.opacity ?? 1}`).join(',');

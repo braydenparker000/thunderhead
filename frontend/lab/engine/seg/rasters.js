@@ -17,6 +17,8 @@ export const onMissing = (fn) => { lost.push(fn); return () => { lost = lost.fil
 /** Called once a raster that `attach` lacked has loaded. @param {() => void} fn */
 export const onLoaded = (fn) => { heard.push(fn); return () => { heard = heard.filter((f) => f !== fn); }; };
 
+/** Says something the engine draws has loaded (patch.js: a Remove patch), so the photo is drawn again. */
+export const tell = () => { for (const f of [...heard]) f(); };
 const dirOf = async (/** @type {string} */ photo, create = false) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('masks', { create })).getDirectoryHandle(photo, { create });
 /** A blob's name for these pixels: the first 20 hex digits of their SHA-256 (with the size), so the same mask is one file. @param {Raster} r */
 export async function blobId(r) {
