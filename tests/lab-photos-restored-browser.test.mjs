@@ -140,6 +140,7 @@ test('a slider’s + held steps on (the old dial’s run-on) as one step of hist
 test('the kept view: a photo opened again shows its last edit at once, before the engine has it', opts, async () => {
   const { page } = ed;
   const id = ids[2];
+  await inEditor(page, id);
   await page.evaluate(async (S) => (await import(S)).saveNow(), SESSION);
   await page.goBack();
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
