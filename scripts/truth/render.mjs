@@ -39,7 +39,7 @@ const edit = async (/** @type {import('playwright').Page} */ page, /** @type {Re
   if (!Object.keys(v).length) return;
   await setValues(page, v).catch(async (err) => {   // (a working tree past the switch-over: the document is the edit)
     const ok = await page.evaluate(async ([vals, paths]) => {
-      const O = await import('/photos/app/doc/open.js').catch(() => null), cur = O?.current?.();
+      const O = await import(`${/** @type {any} */ (globalThis).__ed}/app/doc/open.js`).catch(() => null), cur = O?.current?.();
       if (!cur) return false;
       const e = structuredClone(cur.edit);
       for (const [k, x] of Object.entries(vals)) { const at = paths[k].split('.'), last = /** @type {string} */ (at.pop()); let o = e; for (const p of at) o = o[p]; o[last] = x; }
@@ -121,13 +121,13 @@ async function main() {
 /** The page draws the classic way (`render.pipeline`, the editor's own setting): where the 100 % view is placed, and
  * the classic crops, are then the same as any build's. @param {import('playwright').Page} page */
 const classicPlaces = (page) => page.evaluate(async () => {
-  const s = await import('/photos/app/settings.js').catch(() => null);
+  const s = await import(`${/** @type {any} */ (globalThis).__ed}/app/settings.js`).catch(() => null);
   if (s?.set) { await s.ready?.catch?.(() => {}); await s.set('render.pipeline', 'classic').catch(() => {}); }
 });
 /** A rectangle of the picture at 100 % through the render graph, as a PNG: the session's graph photo (made on asking, then
  * waited for), the document's edit, the screen's 8 bits dithered. @param {import('playwright').Page} page @param {{ X: number, Y: number, w: number, h: number }} at @param {string} tier */
 const graphPng = (page, at, tier) => page.evaluate(async ([a, t]) => {
-  const S = await import('/photos/app/session.js'), E = await import('/photos/app/session/edit.js');
+  const S = await import(`${/** @type {any} */ (globalThis).__ed}/app/session.js`), E = await import(`${/** @type {any} */ (globalThis).__ed}/app/session/edit.js`);
   let ph = S.photo();
   for (let k = 0; !ph && k < 1200; k++) { await new Promise((r) => setTimeout(r, 500)); ph = S.photo(); }
   if (!ph) throw new Error('the session gave no graph photo');
@@ -145,7 +145,7 @@ const graphPng = (page, at, tier) => page.evaluate(async ([a, t]) => {
  * @param {import('playwright').Page} page @param {(step: string, took: number) => Promise<void>} grab
  * @param {(f: () => Promise<unknown>) => Promise<number>} timed @param {boolean} sf */
 async function interact(page, grab, timed, sf) {
-  const was = await page.evaluate(async () => { const p = await import('/photos/app/session.js'); const v = /** @type {any} */ (p.cur)?.values || {}; return { Exposure: v.Exposure || 0, Sharpening: v.Sharpening ?? 0, Noise: v.Noise ?? 0, Shadows: v.Shadows || 0 }; });
+  const was = await page.evaluate(async () => { const p = await import(`${/** @type {any} */ (globalThis).__ed}/app/session.js`); const v = /** @type {any} */ (p.cur)?.values || {}; return { Exposure: v.Exposure || 0, Sharpening: v.Sharpening ?? 0, Noise: v.Noise ?? 0, Shadows: v.Shadows || 0 }; });
   await grab('pan', await timed(async () => { await drag(page, 300, 0); await settled(page, sf); await drag(page, -300, 0); await settled(page, sf); }));
   await grab('tone', await timed(async () => { await setValues(page, { Exposure: was.Exposure + 0.7, Shadows: 40 }); await settled(page, sf); }));
   await grab('toneback', await timed(async () => { await setValues(page, { Exposure: was.Exposure, Shadows: was.Shadows }); await settled(page, sf); }));
