@@ -11,7 +11,7 @@ import { run, runCpu } from '../frontend/lab/engine/seg/cpu.js';
 import { node } from '../frontend/lab/engine/seg/ir.js';
 
 test('half floats: exact where representable, nearest-even between, saturating to infinity, subnormals kept', () => {
-  for (const v of [0, 1, -2, 0.5, 65504, -65504, 2 ** -14, 2 ** -24, 1.5, 1024.5]) assert.equal(unhalf(half(v)), v, String(v));
+  for (const v of [0, 1, -2, 0.5, 65504, -65504, 2 ** -14, 2 ** -24, 1.5, 1023.5]) assert.equal(unhalf(half(v)), v, String(v));
   assert.equal(unhalf(half(1 + 2 ** -11)), 1, 'halfway rounds to even (down)');
   assert.equal(unhalf(half(1 + 3 * 2 ** -11)), 1 + 2 ** -9, 'halfway rounds to even (up)');
   assert.equal(unhalf(half(1e6)), Infinity); assert.ok(Number.isNaN(unhalf(half(NaN))));
