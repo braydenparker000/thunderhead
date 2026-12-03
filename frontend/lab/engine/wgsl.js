@@ -289,11 +289,11 @@ ${TOOLS}
 ${EXTRAS}
 // A photo's colours up to the edge of the screen's range: linear ProPhoto in, linear ProPhoto out. This is the
 // part the colour table holds (bake), read between its points for each pixel.
-fn colour(c0: vec3f) -> vec3f { return fitIn(graded(c0), c0); }
+fn colour(c0: vec3f) -> vec3f { return fitIn(tabled(c0), c0); }
 // colour() up to the gamut fit: what the table holds. The fit is done for each pixel after reading it (fitIn), as the
 // exact path does it: its knee bends faster than the table's points follow (a strong colour's weakest channel came out
 // 4–7 levels off over whole patches), and what is left in the table is smooth.
-fn graded(c0: vec3f) -> vec3f {
+fn tabled(c0: vec3f) -> vec3f {
   var c = c0; let fl = p.size.w;
   if ((fl & 1u) != 0u && p.hsm.z <= 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
@@ -376,7 +376,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let sz = lutN();
   if (any(id >= vec3u(sz))) { return; }
   let c = unshape(vec3f(id) / f32(sz - 1u));
-  textureStore(lutOut, id, vec4f(sqrt(max(graded(c), vec3f(0.0))) - sqrt(c), 1.0));
+  textureStore(lutOut, id, vec4f(sqrt(max(tabled(c), vec3f(0.0))) - sqrt(c), 1.0));
 }
 ${DITHER}
 // Highlights and Shadows work on how bright the pixel's area is, not the pixel: the tone mask (mask.js) holds
