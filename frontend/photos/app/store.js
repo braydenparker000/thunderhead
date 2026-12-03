@@ -335,7 +335,7 @@ const dropView = async (/** @type {string} */ id) => { const p = cache.find((x) 
 export const KEEP_DAYS = 7;
 /** How long a deleted photo can still be brought back, in days: Settings › Storage › Keep deleted photos for (`storage.binDays`). */
 export const keepDays = () => { try { return Number(setting('storage.binDays')) || KEEP_DAYS; } catch { return KEEP_DAYS; } };
-/** Deletes photos: they leave the Library at once and can be brought back for KEEP_DAYS (`restore`), after which
+/** Deletes photos: they leave the Library at once and can be brought back for `keepDays()` (`restore`), after which
  * they go from this phone for good (`init`, after `keepDays()`), or at once with `empty`. @param {string[]} ids */
 export async function remove(ids) {
   const out = new Set(ids), going = cache.filter((x) => out.has(x.id)), now = Date.now();
