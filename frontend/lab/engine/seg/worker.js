@@ -97,8 +97,11 @@ function edges(pic, prob, pw, ph, long = 2048, o = REFINE[PEOPLE.id]) {
 const FACE_PARTS = /** @type {Record<string, { k: number[], light?: number }>} */ ({ face: { k: [1, 2, 8, 9] }, brows: { k: [6, 7] }, eyes: { k: [4, 5] }, iris: { k: [4, 5], light: -1 }, sclera: { k: [4, 5], light: 1 }, lips: { k: [11, 12] }, teeth: { k: [10], light: 1 }, mouth: { k: [10] } });
 let irisG = /** @type {Promise<import('./ir.js').Graph> | null} */ (null);
 /** The two irises on a face's crop (best.js IRIS: MediaPipe's face landmarks, on this runner's CPU kernels, about a
- * second): each [x, y, r] in the crop's pixels, or null where the network is not kept. @param {{ width: number, height: number, data: Uint8ClampedArray }} f */
-async function irises(f) {
+ * second): each [x, y, r] in the crop's pixels, or null where the network is not kept. The network sees the face's whole
+ * square (`sq`: x, y, side in the picture's pixels), black past the picture's edge, as MediaPipe gives it: a crop the
+ * picture's edge cut short would be squashed into 256 × 256 and the points would miss.
+ * @param {{ width: number, height: number, data: Uint8ClampedArray }} P the picture @param {number[]} sq @param {{ x: number, y: number }} f the crop */
+async function irises(P, sq, f) {
   irisG ||= (async () => {
     const url = servedAt(IRIS), b = (await read(await caches.open(CACHE), url)) || (/** @type {any} */ (self).SEG_FETCH ? new Uint8Array(await (await fetch(url)).arrayBuffer()) : null);
     if (!b) throw Object.assign(new Error('the iris network is not on this phone'), { name: 'NotReady' });
@@ -106,12 +109,20 @@ async function irises(f) {
   })().catch((e) => { irisG = null; throw e; });
   const g = await irisG.catch(() => null);
   if (!g) return null;
-  const x = resample(planes(f), 3, f.width, f.height, 256, 256).map((v) => v / 255), y = await runCpu(g, x), k = f.width / 256;
+  const N = 256, x = new Float32Array(3 * N * N), k = sq[2] / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {   // the square, bilinear, from the picture itself
+    const u = sq[0] + (i + 0.5) * k - 0.5, v = sq[1] + (j + 0.5) * k - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), a = u - x0, b = v - y0;
+    for (let c = 0; c < 3; c++) {
+      const at = (/** @type {number} */ X, /** @type {number} */ Y) => (X < 0 || Y < 0 || X >= P.width || Y >= P.height ? 0 : P.data[(Y * P.width + X) * 4 + c]);
+      x[c * N * N + j * N + i] = ((1 - b) * ((1 - a) * at(x0, y0) + a * at(x0 + 1, y0)) + b * ((1 - a) * at(x0, y0 + 1) + a * at(x0 + 1, y0 + 1))) / 255;
+    }
+  }
+  const y = await runCpu(g, x);
   // points 468–472 and 473–477: each iris's middle, then four points on its edge
   return [468, 473].map((c) => {
     const cx = y[c * 3], cy = y[c * 3 + 1];
     let r = 0; for (let i = 1; i <= 4; i++) r += Math.hypot(y[(c + i) * 3] - cx, y[(c + i) * 3 + 1] - cy);
-    return [cx * k, cy * k, (r / 4) * k];
+    return [sq[0] + cx * k - f.x, sq[1] + cy * k - f.y, (r / 4) * k];
   });
 }
 /** People and their parts, each person on their own: found by RF-DETR where it is kept (else the whole picture is one
@@ -141,7 +152,7 @@ async function parts(m, tick) {
     // the iris and the white of the eye: the eye (the face parser's) inside or outside each iris's circle (the face
     // landmarks'), laid at 512 across the crop so a small iris is still many pixels; where the landmarks are not here
     // or miss the eye, the eye split by its lightness as before
-    const eyes = part === 'iris' || part === 'sclera' ? await irises(f).catch(() => null) : null;
+    const eyes = part === 'iris' || part === 'sclera' ? await irises(P, [fx - side / 2, fy - side / 2, side], f).catch(() => null) : null;
     const E = 512;
     const held = eyes && eyes.every(([cx, cy]) => { const gx = Math.floor((cx / f.width) * fc.w), gy = Math.floor((cy / f.height) * fc.h); return gx >= 0 && gy >= 0 && gx < fc.w && gy < fc.h && prob[gy * fc.w + gx] > 0.2; });
     if (eyes && held) {
