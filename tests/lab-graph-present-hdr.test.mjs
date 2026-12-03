@@ -66,7 +66,7 @@ test('where the HDR rendition is the SDR picture, and at a headroom of 1, the pr
   // the mapper the viewport is handed reads a layer's words the same way
   const words = (a) => new Uint32Array(Uint8Array.from(a).buffer);
   assert.deepEqual(mapper.map(words(sdr.data), words(hdr.data), sdr.width, sdr.height), extendedOf(sdr, hdr));
-  assert.equal(encode(1), 1);
+  assert.ok(Math.abs(encode(1) - 1) < 1e-12 && encode(4) > 1.8, "the sRGB curve, carried past 1");
 });
 
 test('half floats are IEEE halves', () => {
