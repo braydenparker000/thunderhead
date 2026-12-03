@@ -5,9 +5,12 @@
 //    pass it was 0.71 and 0.46 of it (2026-12-03). The public X-E5 window's same check is a harness one
 //    (tests/harness/draft-xe5-browser.test.mjs).
 // 2. its precision: a draft's develop and finish words are half floats (develop.js `halfOf`, graph/wgsl/frame.js
-//    DEVELOP16/FINISH16/OUTPUT16), and a smooth sky-like gradient pushed +2 EV and −2 EV with strong contrast shows no
-//    step in the draft more than 1 output level past the settled picture's own (the full tier's 16-bit export of it, rows
-//    averaged so the dither is not counted), nor more than the f32 draft's.
+//    DEVELOP16/FINISH16/OUTPUT16), and a smooth sky-like gradient, strong contrast set and settled, its Exposure pushed to
+//    +2 EV and to −2 EV (the drafts a finger makes), shows no step in the draft more than 1 output level past the settled
+//    picture's own (the full tier's 16-bit export of it, rows averaged so the dither is not counted), nor more than the
+//    f32 draft's. Exposure is not in the colour table's key, so those drafts read the settled frame's 65-point table
+//    (graph/params.js `settledKey`). A draft made while Contrast itself moves bakes a 33-point table: its trilinear
+//    steps are larger (1.1 levels at +2 EV here, the same in f32: the table's, not the words'), held under 1.5 as a guard.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -35,9 +38,10 @@ before(async () => {
       const meta = { width: w * 3, height: h * 3, fullWidth: w * 3, fullHeight: h * 3, orientation: 'Horizontal', lens: null, copy: { proxy, width: w, height: h }, colour: () => eng.colour(), shotEv: 0.25, scene: (/** @type {number} */ level) => ({ id: `draft.${id}`, level }) };
       return G.openPhoto({ id, kind: 'raf', kept: { meta } });
     };
-    // a sky: white-balanced blue-grey rising smoothly to the right, as the made-up camera records it (known.js: white fills 0.2 of the range)
+    // a sky: white-balanced blue-grey rising smoothly to the right over six and a half stops, as the made-up camera records
+    // it (known.js: white fills 0.2 of the range), so +2 EV and −2 EV both leave a long stretch of it in the mid-tones
     const W = 480, H = 24, sky = new Uint16Array(W * H * 4);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = 0.12 + 0.5 * (x / (W - 1)); [0.42, 0.6, 0.95].forEach((c, i) => { sky[(y * W + x) * 4 + i] = Math.round(((c * t * 0.2) / CAMERA.wb[i]) * 65535); }); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = 0.04 * 2 ** ((6.5 * x) / (W - 1)); [0.42, 0.6, 0.95].forEach((c, i) => { sky[(y * W + x) * 4 + i] = Math.round(((c * t * 0.2) / CAMERA.wb[i]) * 65535); }); }
     Object.assign(window, { T: { known: await open('known', k.proxy, 160, 160), sky: await open('sky', sky, W, H) } });
   });
 });
@@ -83,16 +87,19 @@ test('a draft is made in half floats, and a smooth gradient pushed ±2 EV with s
     /** The largest step of `a` past the reference's own step there, any channel, levels. */
     const worst = (/** @type {Float64Array[]} */ a, /** @type {Float64Array[]} */ ref) => { let m = 0; for (let c = 0; c < 3; c++) for (let x = 1; x < a[c].length; x++) m = Math.max(m, Math.abs((a[c][x] - a[c][x - 1]) - (ref[c][x] - ref[c][x - 1]))); return m; };
     const out = /** @type {any} */ ({ halfDraft: D.halfOf(/** @type {any} */ ({ tier: 'draft' })), halfPreview: D.halfOf(/** @type {any} */ ({ tier: 'preview' })) });
+    const strong = P.setAt(S.emptyEdit(), 'light.contrast', 100, () => ({})), O8 = { space: 'srgb', depth: 8, dither: true };
     for (const ev of [2, -2]) {
-      let edit = P.setAt(S.emptyEdit(), 'light.exposure', ev, () => ({}));
-      edit = P.setAt(edit, 'light.contrast', 100, () => ({}));
+      const edit = P.setAt(strong, 'light.exposure', ev, () => ({}));
+      const cold = cols(await photo.render({ edit: P.setAt(edit, 'light.contrast', 99, () => ({})), region: 'all', level: 1, tier: 'draft', purpose: 'view', output: O8 }));   // (Contrast moving: a 33-point table)
+      const coldRef = cols(await photo.render({ edit: P.setAt(edit, 'light.contrast', 99, () => ({})), region: 'all', level: 1, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }));
+      await photo.render({ edit: strong, region: 'all', level: 1, tier: 'preview', purpose: 'view', output: O8 });   // the strong contrast settled (its 65-point table baked)
       const ref = cols(await photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } }));
       const draft = cols(await photo.render({ edit, region: 'all', level: 1, tier: 'draft', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } }));
       D.HALF.on = false;
       const f32 = cols(await photo.render({ edit, region: 'all', level: 1, tier: 'draft', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } }));
       D.HALF.on = true;
       const span = [Math.min(...ref[1]), Math.max(...ref[1])];
-      out[ev] = { half: worst(draft, ref), f32: worst(f32, ref), span };
+      out[ev] = { half: worst(draft, ref), f32: worst(f32, ref), span, contrastMoving: worst(cold, coldRef) };
     }
     return out;
   });
@@ -103,5 +110,6 @@ test('a draft is made in half floats, and a smooth gradient pushed ±2 EV with s
     assert.ok(v.span[1] - v.span[0] > 60, `${ev} EV: the gradient spans ${v.span.map((x) => x.toFixed(0))} (a real test of smoothness)`);
     assert.ok(v.half <= 1, `${ev} EV: a banding step of ${v.half.toFixed(2)} levels in the half-float draft`);
     assert.ok(v.half <= v.f32 + 0.25, `${ev} EV: the half-float draft steps ${v.half.toFixed(2)}, the f32 draft ${v.f32.toFixed(2)}`);
+    assert.ok(v.contrastMoving <= 1.5, `${ev} EV: a draft while Contrast moves steps ${v.contrastMoving.toFixed(2)} levels`);
   }
 });

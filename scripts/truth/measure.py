@@ -319,8 +319,33 @@ def neural_crop(name, lr_crop, ours, N, outroot):
     return neural_array(name, enc(lin(lr_crop) * k), outroot)
 
 
+def pick(name, cfg, head, refdir, truth, dirn, B=64):
+    """Suggest the flat/patch rectangle of a case from a REFERENCE render (LibRaw, else camera JPEG), never from ours: the
+    B x B block of the crop with the least fine-band activity whose L* is in 8..90. Paste the result into cases.json."""
+    N = cfg['size']; ours = f32(np.asarray(cv2.imread(os.path.join(dirn, f'{name}.png'))[..., ::-1])); ours = np.ascontiguousarray(rot_up(ours, head['orientation']))
+    fw, fh = head['frame']; sx, sy = head['sensorXY']; sx += N / 2; sy += N / 2; o = head['orientation']
+    cx, cy = {'Rotate270': (sy, fw - 1 - sx), 'Rotate90': (fh - 1 - sy, sx), 'Rotate180': (fw - 1 - sx, fh - 1 - sy)}.get(o, (sx, sy))
+    dw, dh = (fh, fw) if o in ('Rotate270', 'Rotate90') else (fw, fh)
+    for kind in ('lr', 'cam'):
+        img = find_ref(kind, refdir, cfg['ref'], truth, cfg['raf'])
+        if img is None: continue
+        sc = max(img.shape[:2]) / max(dw, dh); out, V, q = register(ours, img, cx * sc, cy * sc, sc)
+        if out is None: continue
+        if kind == 'lr': out = enc(bt709lin(out))
+        lab = labof(out); L = lab[..., 0]; act = cv2.GaussianBlur(np.abs(L - cv2.GaussianBlur(L, (0, 0), 2)), (0, 0), 6); best = None
+        for y in range(16, N - B - 16, 8):
+            for x in range(16, N - B - 16, 8):
+                m = L[y:y + B, x:x + B].mean()
+                if 8 < m < 90 and V[y:y + B, x:x + B].all() and (best is None or act[y:y + B, x:x + B].mean() < best[0]): best = (act[y:y + B, x:x + B].mean(), x, y, m)
+        if best: return {'from': kind, 'rect': [best[1], best[2], best[1] + B, best[2] + B], 'L': round(float(best[3]), 1)}
+
 def main():
     a = sys.argv[1:]
+    if a and a[0] == 'pick':
+        CFG = json.load(open(a[a.index('--cases') + 1])); g = lambda k: a[a.index('--' + k) + 1]
+        for n in [x for i, x in enumerate(a) if i > 0 and not x.startswith('--') and a[i - 1] not in ('--cases', '--dir', '--truth', '--ref', '--out-root')]:
+            c = {**CFG['defaults'], **CFG['cases'][n]}; print(n, json.dumps(pick(n, c, json.load(open(os.path.join(g('dir'), n + '.json'))), g('ref'), g('truth'), g('dir'))))
+        return
     if not a or a[0] != 'score': print(__doc__); sys.exit(2)
     g = lambda k, d=None: a[a.index('--' + k) + 1] if '--' + k in a else d
     cfgfile, dirn, truth, refdir, outroot = g('cases'), g('dir'), g('truth'), g('ref'), g('out-root')
