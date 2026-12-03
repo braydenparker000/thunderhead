@@ -26,10 +26,12 @@
 //   clip(q)  = max over sites s within REACH each way of near(s) · fall(sx − qx) · fall(sy − qy)
 //   L(q)     = the mean of v over the sites round q, weighted by a tent T wide each way (two patterns: every colour in
 //              its share; a smooth function of q, so the weight has no edge of its own)
-//   low(q)   = 1 − smoothstep(LOW, HIGH, L / sqrt(a·L + b))
+//   low(q)   = 1 − smoothstep(LOW, HIGH, L / sqrt(a·L + b)), then averaged by a tent SOFT wide each way (a hard edge
+//              between dark and bright moves L fast at the tent's foot: softened, no step of the weight passes ~0.15)
 //   w(q)     = max(clip(q), low(q))
-// Both are separable: `rows` takes the max and the tent along each row, `weigh` down each column (and says whether
-// any weight is above 0), `blend` mixes. A block with no weight anywhere is left as the network made it, and the
+// All are separable: `across` takes the max and the tent along each row, `lows` the signal to noise down each column,
+// `soften` and `weigh` the soft tent along and down (and the clip's max down; and say whether any weight is above 0),
+// `blend` mixes. A block with no weight anywhere is left as the network made it, and the
 // standard demosaic is not run for it at all.
 import { mosaicCode, mosaicEntry, mosaicKind } from './demosaic.js';
 import { noiseAt } from './noise.js';
@@ -174,7 +176,7 @@ export async function clipBlend(device, mosaic, info, rect, net, submit, room = 
   const weights = (/** @type {GPUCommandEncoder} */ enc, /** @type {Box} */ r) => {
     run(enc, across, [m0, u1, r3], r.w + 2 * E, r.h + 2 * R + 2 * E);
     if (clipping.snr) { run(enc, lows, [u1, r3, l7], r.w + 2 * E, r.h + 2 * E); run(enc, soften, [u1, l7, s8], r.w, r.h + 2 * E); }
-    run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6, ...(clipping.snr ? [s8] : [])], r.w, r.h);
+    run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6, s8], r.w, r.h);
   };
   return {
     /** @param {Box} [r] */
