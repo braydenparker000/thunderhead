@@ -51,14 +51,14 @@ above the sheet and is never covered by it. Tabs change by tap only.
 
 | Tab | What is in it |
 |---|---|
-| Light | Exposure, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
-| Color | White balance, vibrance and saturation, the colour editor, colour grading |
-| Detail | Sharpening and noise reduction |
+| Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
+| Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
+| Detail | Sharpening (Amount, Radius, Detail, Masking) and noise reduction (Luminance, Detail, Contrast, Color, Starfish strength, Method, Hot pixels) |
 | Effects | Vignette and grain |
-| Optics | Lens corrections, distortion, lens vignetting, defringe |
+| Optics | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
 | Layers | Layers with masks and their own adjustments |
-| Retouch | Heal, Clone, Remove (content-aware, by LaMa: brush or lasso what to remove); tap a spot or drag across a scratch; Visualise spots with a threshold |
+| Retouch | Heal, Clone, Remove (content-aware fill by the LaMa network: brush or lasso what to remove); tap a spot or drag across a scratch; Visualise spots with a threshold |
 | Looks | Camera profiles, styles, `.cube` looks, import |
 
 Sliders move relatively under the finger. A long press gives fine mode; a double-tap on the label resets; a tap on
@@ -71,19 +71,29 @@ Info, Reset all and the keyboard shortcuts.
 
 ### Layers and masks
 
-A layer has a mask and its own Light, Color and Effects adjustments, an opacity, and can be switched off, renamed,
+A layer has a mask and its own Light, Color and Effects adjustments (Noise reduction included), an opacity, and can be switched off, renamed,
 duplicated, reordered and deleted. A mask starts as Brush, Linear gradient, Radial gradient, Luminance range,
 Color range, Fill, Object (tap to select: tap to add, Subtract to take away, or draw a box, with a live preview), Subject,
-Background, Sky, or (at High quality) People, Hair, Skin, Face skin, Body skin, Clothes, Eyebrows, Eyes, Irises, Eye
-whites, Lips and Teeth. These are found on
-the phone by open networks fetched at build time by `scripts/seg-model.mjs` (not in the repository) and downloaded
-once, after asking, on first use. Settings › Storage picks the quality: Standard (U²-Netp and DeepLabV3+, 8.5 MB, a
-second or two) or High (adds IS-Net at 1024 px, which follows hair and fine edges, and MediaPipe's people network:
-107 MB more, 5–20 s for a Subject on a phone, 6 GB phones and up). Settings › Storage › AI models lists every network with its size, licence and what it enables, to
-download or delete one by one: the best ones (BiRefNet for Subject, SAM 2.1 for Object, a face parser for the face's
-parts, RF-DETR to find each person, LaMa for Remove) run in ONNX Runtime Web on the GPU, are served by this site only,
-and are offered only on phones with the memory for them; a mask that needs one not yet downloaded offers it in place.
-A mask made by a smaller network than asked says so. A mask whose picture is lost is made again from what it recorded. A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing.
+Background, Sky, or People, Hair, Skin, Face skin, Body skin, Clothes, Eyebrows, Eyes, Irises, Eye whites, Lips and
+Teeth. A brush has an Auto switch: a stroke then keeps to the colour and tone where it began, so it stops at an edge.
+
+AI masks are found on the phone by open networks that the site serves itself (from its model store, never from
+another host) and that the phone downloads once, after asking, the first time a mask needs them. There are three
+tiers (`frontend/lab/engine/seg/nets.js`, `best.js`):
+
+- **Standard** (U²-Netp for Subject and Background, DeepLabV3+ for Sky; 8.5 MB, a second or two a mask).
+- **High** (adds IS-Net at 1024 px, which follows hair and fine edges, a sky network that keeps the sky between twigs, and
+  MediaPipe's people network for People, Hair, Skin, Face skin, Body skin and Clothes; 107 MB more, 5–20 s for a Subject
+  on a phone). Settings › Storage › AI mask quality chooses between Standard and High.
+- **Best**, one network at a time from Settings › Storage › AI models, each with its size, licence and what it enables:
+  BiRefNet for Subject and Background (two sizes; the larger needs 8 GB), SAM 2.1 for Object, a face parser with MediaPipe's
+  face landmarks for Eyebrows, Eyes, Irises, Eye whites, Lips and Teeth, RF-DETR to find each person, and LaMa for Remove.
+  They run in ONNX Runtime Web, and each is offered only on a phone with the memory for it; a mask that needs one not yet
+  downloaded offers it in place.
+
+A mask made by a smaller network than asked says so. A mask whose picture is lost is made again from what it recorded.
+A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing. Licences are in
+`frontend/lab/engine/licenses/`; the face parser's is non-commercial research only, which this personal app is.
 
 ### Compare, versions and styles
 
