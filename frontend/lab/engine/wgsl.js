@@ -164,7 +164,7 @@ fn tone(c0: vec3f) -> vec3f {
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
 // The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
-// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.15)²)), smooth, so the
+// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.13)⁴)), smooth, so the
 // colour table holds it and fewer colours meet the gamut fit after it; hue and lightness held, the same in any output
 // space), then one curve on luminance, every
 // channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
@@ -177,7 +177,7 @@ const FILM_SAT = 0.15;
 fn film(c0: vec3f) -> vec3f {
   let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
-  let c = strong(r, dot(r, vec3f(0.2104543, 0.7936178, -0.0040720)), 1.0 + FILM_SAT / (1.0 + dot(ab, ab) / 0.0225));
+  let c = strong(r, dot(r, vec3f(0.2104543, 0.7936178, -0.0040720)), 1.0 + FILM_SAT / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
   return c * filmK(max(dot(c, LUM), 0.0));
 }
 fn filmK(y: f32) -> f32 { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
@@ -316,12 +316,12 @@ fn colour(c0: vec3f) -> vec3f {
 // TOP = 2.0 (a stop past white: about where a Fuji's sensor clips at the default exposure), ending with slope 0.3, so the
 // band between white and the clip keeps its gradation instead of sitting flat at 255 (the old curve was flat past 1.6);
 // every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how far up the shoulder
-// it is (u, 0 at its start, 1 at TOP), mixed towards the neutral of the same strength by (0.8 + 0.2·(1 − min/max))·u^1.25:
+// it is (u, 0 at its start, 1 at TOP), mixed towards the neutral of the same strength by 0.9·u^1.25:
 // the path to white of film and of darktable's filmic, which keeps the strongest channel where the shoulder put it (so
-// brightness, order and the guarantees above hold) while chroma goes as the light nears white, the most saturated (the
-// colours nearest the gamut's edge) first. Measured on three X-E5 RAFs against the camera's JPEG, RawTherapee and darktable:
+// brightness, order and the guarantees above hold) while chroma goes as the light nears white (by u alone, not by the
+// colour's own saturation, which differs between sRGB and P3 and would make the two frames differ). Measured on three X-E5 RAFs against the camera's JPEG, RawTherapee and darktable:
 // a bright sky's chroma 20–22 (theirs 3–18) comes to 6–15, sunlit walls brighter, and no more sky at 254+ than before.
-// Past TOP: white, or nearly (a strong colour, 0.8 of the way).
+// Past TOP: 0.9 of the way to white.
 // Anything whose strongest channel is under 0.7 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
 // shows, finished by its camera: its shoulder starts at white (the earlier ease to 1.6), so it comes through unchanged
 // until it is pushed past it.
@@ -334,8 +334,8 @@ fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
   }
   let a = log2(s0); let b = log2(TOP); let k = (b - a) / -a; let x = log2(mx); let u = clamp((x - a) / (b - a), 0.0, 1.0);
   let h = k * (u - 2.0 * u * u + u * u * u) + 3.0 * u * u - 2.0 * u * u * u + 0.3 * (u * u * u - u * u);
-  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y); let sat = 1.0 - min(s.r, min(s.g, s.b)) / mx;
-  return mix(s * (to / mx), vec3f(to), min((0.8 + 0.2 * sat) * u * sqrt(sqrt(u)), 1.0));
+  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y);
+  return mix(s * (to / mx), vec3f(to), 0.9 * u * sqrt(sqrt(u)));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
 // then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).

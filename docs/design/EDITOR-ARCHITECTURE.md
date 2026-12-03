@@ -1069,8 +1069,8 @@ attributes move to classes using editor tokens.
 A layout change, not a restyle: the plate (`assets/plate.webp`), keys, engraved markings, glass over the photo,
 Fuji red `#e8202a` / red text `#ff5a5f`, ink `#f2efe8` / `#9a9ea4`, motion tokens from `ui/tokens.css`. Wave 0
 writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
-and switches the type to **Switzer** from the shell's fonts (`frontend/ui/fonts.css`), as DESIGN-SYSTEM rule 1
-and EDITOR.md's type proposal say; Inter's four files (`assets/inter-*.woff2`) are dropped from the budget.
+and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-01: "bold and modern"), fetched at build with
+`scripts/fonts.mjs` beside Switzer, which stays the shell's (`ui/shell/shell.css` declares it); the earlier Inter files are gone.
 At most two live backdrop blurs on screen (DESIGN-SYSTEM rule 9): the sheet uses flat glass; menus over the
 photo may blur.
 
