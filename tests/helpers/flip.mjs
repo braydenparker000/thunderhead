@@ -56,6 +56,10 @@ export async function editor(env, o = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('page:', m.text().slice(0, 300)); });
   await context.addInitScript(`(${MAKE})(); try { localStorage.setItem('th.s.photos.neural', 'false'); } catch {}`);
+  // who left the editor, when a test finds the page gone: the last few history moves with their callers, kept in the tab's
+  // sessionStorage (it outlives the navigation) and said once the page lands anywhere but /photos/
+  await context.addInitScript(`(() => { const note = (w) => { try { const k = '__nav', l = JSON.parse(sessionStorage.getItem(k) || '[]'); l.push(w + ' @' + Math.round(performance.now()) + ' ' + String(new Error().stack).split('\\n').slice(2, 7).join(' | ')); sessionStorage.setItem(k, JSON.stringify(l.slice(-6))); } catch {} }; for (const n of ['back', 'go']) { const f = history[n].bind(history); history[n] = (...a) => { note(n + '(' + a.join() + ')'); return f(...a); }; } })()`);
+  page.on('framenavigated', async (f) => { if (f !== page.mainFrame() || /\/photos\//.test(f.url())) return; console.log(`nav: left the editor for ${f.url()}: ${await page.evaluate(() => sessionStorage.getItem('__nav')).catch((e) => e.message)}`); });
   const file = process.env.TH_RAF || sampleRaf().file, bytes = file ? readFileSync(file) : null;   // (the made-up photo's case needs no sample; TH_RAF: tests/helpers/real-crop.mjs, any local RAF)
   if (bytes) await page.route('**/__flip/photo.raf', (r) => r.fulfill({ status: 200, body: bytes, headers: { 'content-type': 'application/octet-stream' } }));
   await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
