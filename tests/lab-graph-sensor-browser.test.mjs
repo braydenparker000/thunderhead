@@ -58,11 +58,13 @@ const inPage = (fn, arg) => page.evaluate(async ([src, a]) => {
       const m = producer === 'starfish' ? await net.demosaicer(device, tex, info, R.w, R.h) : await dem.demosaicer(device, tex, info, R.w, R.h);
       if (producer === 'starfish') m.run(enc, R.x, R.y, R.w, R.h, spots, ...sp.asked(a.dial, meta)); else m.run(enc, R.x, R.y, R.w, R.h, spots);
       const d = producer !== 'starfish' && (a.luma > 0 || a.color > 0) ? await dn.denoiser(device, m.out) : null;
-      // as full.js: the photo's own noise scale, the coarse colour steps by ISO, the mottle levels with Luminance on (§9.2)
+      // as full.js: the photo's own noise scale, the coarse colour steps by ISO, the wavelet chain with noise reduction on (§9.2);
+      // sharpening told the noise left (graph/nodes/detail.js `sharpNoise`)
       const coarse = a.color > 0 ? dco.coarseAt(((meta.iso || 200) * 100) / Math.max(25, meta.dr || 100)) : 0;
-      d?.run(enc, R.w, R.h, sp.detailNoise(meta), a.luma, a.color, coarse, { x: R.x, y: R.y }, a.luma > 0 ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null);
+      d?.run(enc, R.w, R.h, sp.detailNoise(meta), a.luma, a.color, coarse, { x: R.x, y: R.y }, d ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null);
+      const nz = sp.detailNoise(meta), left = 1 - 0.7 * (producer === 'starfish' ? 1 : d ? Math.min(1, Math.max(0, a.luma)) : 0);
       const c = await dc.sharpener(device, m.out, d ? d.spare : producer === 'starfish' ? m.spare.filter((x) => x.size >= m.out.size / 2) : []);
-      c.run(enc, R.w, R.h, meta.wb, a.amount, a.radius, a.detail, undefined, { rx: R.x, ry: R.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: a.amount > 0 ? a.masking : 0 });
+      c.run(enc, R.w, R.h, meta.wb, a.amount, a.radius, a.detail, undefined, { rx: R.x, ry: R.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: a.amount > 0 ? a.masking : 0, noise: { a: nz.a[1], b: nz.b[1], left } });
       device.queue.submit([enc.finish()]);
       const out = await readBuf(m.out, R.w * R.h * 8); m.destroy(); d?.destroy(); c.destroy(); return out;
     };

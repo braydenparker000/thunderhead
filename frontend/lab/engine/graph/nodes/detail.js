@@ -43,18 +43,18 @@ export function coarseOf(edit, ctx) {
 /** What the node does for an edit. @param {any} edit @param {Ctx} ctx */
 export function detailOf(edit, ctx) {
   const a = sensorArgs(edit), net = sceneProducer(ctx.tier, ctx) === 'starfish';
-  const noise = !net && (a.luma > 0 || a.color > 0), share = noise && a.color > 0 ? coarseOf(edit, ctx) : 0, coarse = share > 0, sharp = a.amount > 0;
-  // the mottle levels (denoise-wave.js) with Luminance on, and Sharpening's Masking (deconv.js)
-  const wave = noise && a.luma > 0 ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null;
+  const noise = !net && (a.luma > 0 || a.color > 0), sharp = a.amount > 0;
+  // the wavelet chain (denoise-wave.js: brightness and colour) whenever noise reduction is on; the guided colour fit and its
+  // coarse steps (denoise-coarse.js) are the classic pipeline's (full.js) only. And Sharpening's Masking (deconv.js)
+  const wave = noise ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null, share = 0, coarse = false;
   const masking = sharp ? a.masking : 0;
-  return { noise, coarse, share, sharp, a, wave, masking };
+  return { noise, coarse, share, sharp, a, wave, masking, net };
 }
 /** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
 export function reachOf(edit, ctx) {
   const d = detailOf(edit, ctx);
-  // (the wavelet levels read the blur's brightness only, DENOISE_REACH + WAVE_REACH = 120; after the coarse steps they take
-  // each pixel's own colour from them, so the reach is the larger of the two: 174)
-  const dn = d.noise ? Math.max(d.coarse ? COARSE_REACH : DENOISE_REACH, d.wave ? DENOISE_REACH + WAVE_REACH : 0) : 0;
+  // (the wavelet chain's own: denoise-wave.js WAVE_REACH)
+  const dn = d.noise ? (d.wave ? WAVE_REACH : d.coarse ? COARSE_REACH : DENOISE_REACH) : 0;
   return dn + (d.sharp ? sharpenReach(d.a.radius) : 0);
 }
 
@@ -62,9 +62,16 @@ export function reachOf(edit, ctx) {
 export function detailFields(edit, ctx) {
   const d = detailOf(edit, ctx), meta = ctx.photo.meta;
   return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: detailNoise(meta), ...(d.wave ? { wave: d.wave } : {}) } : null,
-    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}) } : null };
+    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}), gate: sharpNoise(meta, d) } : null };
 }
 
+/** The noise sharpening is told (deconv.js `noise`: it leaves alone a 3 × 3 span the noise makes by itself): the photo's, and
+ * the share of its spread left after noise reduction, as measured on a flat wall at ISO 6400 (2026-12-02): all of it with
+ * Luminance at 0, 0.3 from Luminance's start (denoise-wave.js) and after Starfish. @param {Record<string, any>} meta @param {ReturnType<typeof detailOf>} d */
+export function sharpNoise(meta, d) {
+  const n = detailNoise(meta), s = d.net ? 1 : d.noise ? Math.min(1, Math.max(0, d.a.luma)) : 0;   // (Starfish took the noise out: as Luminance's start)
+  return { a: n.a[1], b: n.b[1], left: 1 - 0.7 * s };
+}
 /** @param {Job} job */
 async function run(job) {
   const device = /** @type {GPUDevice} */ (job.device), s = job.inputs['scene.l0'], n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
@@ -79,7 +86,7 @@ async function run(job) {
     }
     if (d.sharp) {
       crisp = await sharpener(device, raw, dn ? dn.spare : []);
-      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: d.masking };
+      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: d.masking, noise: sharpNoise(meta, d) };
       for (let k = 0; k < C.parts; k++) await job.submit((enc) => C.run(enc, n.w, n.h, meta.wb, d.a.amount, d.a.radius, d.a.detail, k, opt));   // (a round a turn, as full.js paces a view)
     }
     await job.submit((enc) => copyRect(enc, raw, n, job.out, job.rect));

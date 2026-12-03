@@ -44,10 +44,10 @@ test('sensor settings read as the frame holds them; producers by tier; detail re
   assert.equal(sceneProducer('best', /** @type {any} */ (ctx('best', { produce: { scene: 'classic2' } }))), 'classic2');
   assert.equal(ttaOf(/** @type {any} */ (ctx('best', { purpose: 'export', produce: { tta: 4 } }))), 4);
   assert.equal(ttaOf(/** @type {any} */ (ctx('best', { produce: { tta: 4 } }))), 1, 'TTA only for an export');
-  assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), DENOISE_REACH + WAVE_REACH + 36, 'the wavelet levels reach further than the blur');
+  assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), WAVE_REACH + 36, 'the wavelet chain, then sharpening');
   assert.equal(reachOf(e, /** @type {any} */ (ctx('best'))), 36, 'Starfish: no noise reduction');
   assert.equal(reachOf({}, /** @type {any} */ (ctx('full'))), 0);
-  assert.equal(reachOf({ detail: { noise: { color: 25 } } }, /** @type {any} */ (ctx('full'))), DENOISE_REACH, 'colour alone: the blur\'s reach');
+  assert.equal(reachOf({ detail: { noise: { color: 25 } } }, /** @type {any} */ (ctx('full'))), WAVE_REACH, 'colour alone: the same chain');
 });
 
 test('the nodes as declared', () => {

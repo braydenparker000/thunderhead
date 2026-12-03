@@ -130,10 +130,11 @@ export async function full(e, img, mosaic) {
     const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep, d.quiet]); };
     const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${Array.from(f.subarray(SENSOR, SENSOR + 4))}`;   // the settings a rectangle's colours are made with
     // §9.2: the Starfish dial is its own (−1: Luminance's), the noise is the photo's own scale (noise-fit.js `photoNoise`),
-    // Luminance has its mottle levels and Detail/Contrast (denoise-wave.js), Sharpening its Masking (deconv.js)
+    // noise reduction is the wavelet chain with Detail/Contrast (denoise-wave.js, as graph/nodes/detail.js runs it), Sharpening
+    // has its Masking and leaves alone what the noise left can make by itself (deconv.js `noise`, detail.js `sharpNoise`)
     const dialOf = (/** @type {Float32Array} */ f) => (f[SENSOR + 3] >= 0 ? f[SENSOR + 3] : f[100] * 40), own = photoNoise(img.meta);
-    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1] } : null);
-    const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[SENSOR + 2] });
+    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 || f[101] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1] } : null);
+    const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[SENSOR + 2], noise: { a: own.a[1], b: own.b[1], left: 1 - 0.7 * (net ? 1 : Math.min(1, Math.max(0, f[100]))) } });
     const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
     const dn = net ? null : await denoiser(device, dm.out);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
