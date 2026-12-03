@@ -90,7 +90,9 @@ export const clipTables = (noise) => { const out = new Float32Array(3 * KNOTS); 
 
 /** The uniform's fields the chain adds to denoise.js's (after its `w` row). */
 export const WAVE_FIELDS = /* wgsl */ `g: array<vec4f, 3>,   // denoise-wave.js waveRow: k of levels 1-5, keep of levels 1-5, colour's threshold, the clipped way back's share
-           f: array<vec4f, ${(3 * KNOTS) / 4}>`;   // clipTables: red's, green's, blue's
+           f: array<vec4f, ${(3 * KNOTS) / 4}>,   // clipTables: red's, green's, blue's
+           e: array<vec4i, 3>`;   // waveEdges: the rectangle inside the area the chain runs on (x, y, w, h); the area's corner on the
+                                  // sensor and the frame (w 0: no frame told); the pattern mirror's residues
 
 const lvl = (/** @type {number} */ j) => {
   const h = 1 << j;
@@ -148,17 +150,51 @@ fn unclip(y: f32, ch: u32) -> f32 {
 }
 fn lin3(c: vec3f) -> vec3f { let cl = max(d.a.xyz * vec3f(unclip(c.x, 0u), unclip(c.y, 1u), unclip(c.z, 2u)), vec3f(0.0)); return mix(back(c), cl, d.g[2].w); }
 // c: the picture without its fine grain, in the noise's scale; fine: that grain (brightness), laid on as \`GREY\` says
-fn put2(at: vec2u, c: vec3f, fine: f32) {
+fn put2(area: vec2u, c: vec3f, fine: f32) {
+  let r = vec2i(area) - d.e[0].xy; if (any(r < vec2i(0)) || any(r >= d.e[0].zw)) { return; }   // (the margin mirrored past the frame: read, not written)
+  let at = vec2u(r);
   let lin = max(lin3(c), vec3f(0.0)); let wbn = vec3f(d.w.x, 1.0, d.w.y);
   let lim = min(min(lin.x * wbn.x, lin.y), lin.z * wbn.z); let dg = clamp(lin3(c + vec3f(fine)).y - lin.y, -lim, lim);
   let e = ${GREY}.0 * d.a.y;
-  let i = (at.y * d.at.x + at.x) * 2u; let o = vec3u(clamp(max(lin + dg * (lin + e / wbn) / (lin.y + e), vec3f(0.0)) * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
+  let i = (at.y * u32(d.e[0].z) + at.x) * 2u; let o = vec3u(clamp(max(lin + dg * (lin + e / wbn) / (lin.y + e), vec3f(0.0)) * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
   outp[i] = o.r | (o.g << 16u); outp[i + 1u] = o.b | (outp[i + 1u] & 0xffff0000u);
+}
+// One axis of a read past the frame, mirrored on the pattern as the graph's gather does it (graph/grid.js \`fold1\`, the same rule)
+fn fold1(q: i32, n: i32, r: i32) -> i32 {
+  if (q >= 0 && q < n) { return q; }
+  var f = 0; if (q < 0) { f = ((r + 1) % 6) - 1 - q; } else { f = 2 * n - 1 - ((((2 * n - 1 - r) % 6) + 6) % 6) - q; }
+  if (f >= 0 && f < n) { return f; }
+  if (q < 0) { return q + 6 * ((5 - q) / 6); }
+  return q - 6 * ((q - n + 6) / 6);
+}
+// the chain's input: the rectangle's brightness and colour, and where the rectangle meets the frame's edge the frame mirrored
+// on the pattern past it (\`waveEdges\`): what the graph's tiles hold there, so a pixel near the edge comes out as the graph's
+@compute @workgroup_size(8, 8)
+fn lw(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= d.at.x || id.y >= d.at.y) { return; }
+  var q = vec2i(id.xy) + d.e[1].xy;
+  if (d.e[1].z > 0) { q = vec2i(fold1(q.x, d.e[1].z, d.e[2].x), fold1(q.y, d.e[1].w, d.e[2].y)); }
+  let c = clamp(q - d.e[1].xy - d.e[0].xy, vec2i(0), d.e[0].zw - 1); let i = (u32(c.y) * u32(d.e[0].z) + u32(c.x)) * 2u;
+  let v = ycc(steady(vec3f(f32(inp[i] & 0xffffu), f32(inp[i] >> 16u), f32(inp[i + 1u] & 0xffffu)) / 65535.0)); let o = id.y * d.at.x + id.x;
+  yOut[o] = v.x; cOut[o] = pack2x16float(v.yz);
 }
 ${[0, 1, 2, 3, 4].map(lvl).join('\n')}`;
 
 /** The passes, by name, in order (each level's lowpass, then its gain; the last gain writes the result). */
-export const WAVE_PASSES = [1, 2, 3, 4, 5].flatMap((j) => [`lp${j}`, `gn${j}`]);
+export const WAVE_PASSES = ['lw', ...[1, 2, 3, 4, 5].flatMap((j) => [`lp${j}`, `gn${j}`])];
 /** What the chain reads round a pixel, in pixels: the lowpasses 2 × (1 + 2 + 4 + 8) = 30, the last one's own 32 and its
  * gain's window 32 more, 94, kept on the pattern (a multiple of 6). The colour fit and the coarse colour steps do not run with it. */
 export const WAVE_REACH = 96;
+
+/** Where the chain runs for a rectangle: the rectangle, and where it meets the frame's edge `WAVE_REACH` more mirrored on the
+ * pattern past it (graph/grid.js `fold1`), as the graph's gathered tiles have it, so the classic pipeline's pixels near the
+ * frame's edge are the graph's (tests/lab-graph-full-browser.test.mjs). A rectangle that already reaches past the frame
+ * (a graph tile, mirrored by its gather) gets none. @param {number} rx @param {number} ry @param {number} rw @param {number} rh
+ * @param {{ w: number, h: number, phase?: number[] | null } | null | undefined} frame the sensor's size and its pattern's phase
+ * @returns {{ w: number, h: number, e: Int32Array }} the area's size and the uniform's `e` */
+export function waveEdges(rx, ry, rw, rh, frame) {
+  const m = WAVE_REACH, F = frame && frame.w > 0 && frame.h > 0 ? frame : null;
+  const l = F && rx === 0 ? m : 0, t = F && ry === 0 ? m : 0, r = F && rx + rw === F.w ? m : 0, b = F && ry + rh === F.h ? m : 0;
+  const res = (F?.phase || [0, 0]).map((p) => (((2 - 2 * p) % 6) + 6) % 6);   // (grid.js foldResidue)
+  return { w: rw + l + r, h: rh + t + b, e: Int32Array.from([l, t, rw, rh, rx - l, ry - t, F ? F.w : 0, F ? F.h : 0, res[0], res[1], 0, 0]) };
+}
