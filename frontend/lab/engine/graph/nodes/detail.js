@@ -66,12 +66,17 @@ export function detailFields(edit, ctx) {
 }
 
 /** The noise sharpening is told (deconv.js `noise`: it leaves alone a 3 × 3 span the noise makes by itself): the photo's, and
- * the share of its spread left after noise reduction, as measured on a flat wall at ISO 6400 (2026-12-02): all of it with
- * Luminance at 0, 0.3 from Luminance's start (denoise-wave.js) and after Starfish. @param {Record<string, any>} meta @param {ReturnType<typeof detailOf>} d */
+ * the share of its spread left after noise reduction, as measured on a flat wall at ISO 6400 (2026-12-02): 0.3 from
+ * Luminance's start (denoise-wave.js) and after Starfish. The gate is for the grain noise reduction leaves (sharpened, it
+ * drew dashes and worms): with Luminance at 0 there is none of that and sharpening is as it always was (no gate: `left` 0),
+ * the gate coming in over Luminance's first quarter (`gateLeft`). @param {Record<string, any>} meta @param {ReturnType<typeof detailOf>} d */
 export function sharpNoise(meta, d) {
   const n = detailNoise(meta), s = d.net ? 1 : d.noise ? Math.min(1, Math.max(0, d.a.luma)) : 0;   // (Starfish took the noise out: as Luminance's start)
-  return { a: n.a[1], b: n.b[1], left: 1 - 0.7 * s };
+  return { a: n.a[1], b: n.b[1], left: gateLeft(s) };
 }
+/** deconv.js's `left` for a share `s` (0..1) of Luminance's start: the spread left (1 − 0.7 s), faded in from none by s = 0.25.
+ * @param {number} s */
+export const gateLeft = (s) => (1 - 0.7 * s) * Math.min(1, 4 * Math.max(0, s));
 /** @param {Job} job */
 async function run(job) {
   const device = /** @type {GPUDevice} */ (job.device), s = job.inputs['scene.l0'], n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
