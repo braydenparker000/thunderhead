@@ -92,6 +92,12 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
 - **Highlights:** a hue-keeping shoulder on the strongest channel from 0.7 of white to a stop past it, with the colour
   drawn towards neutral as it nears white (`wgsl.js` `shoulder`); Highlights and Shadows have a second, wider scale.
   A JPEG keeps the earlier roll-off.
+- **Base curve (no profile, 2026-12-03):** a toe curve with a little more chroma for muted colours (`wgsl.js` `film`;
+  no DCP ships, so every RAW gets it unless the owner loaded their own set). Three private X-E5 RAFs (0194/0199/0202),
+  classic fitted frame, ΔE2000 against the camera JPEG (shoot-out metric): 4.4 / 7.2 / 5.4 → 2.8 / 4.8 / 2.8 (darktable
+  sigmoid 4.0 / 8.6 / 2.3, RawTherapee 3.4 / 6.5 / 4.8). Darkest 1 %: 0.061 / 0.035 / 0.047 → 0.022 / 0.011 / 0.016
+  (camera 0.019 / 0.014 / 0.023). Sky L*/C*: 0199 81.9/22.3 → 86.4/15.0, 0202 76.9/20.2 → 83.8/8.0, no channel ≥ 254
+  (was 3.3 % of 0202). Skin C* 13.7 → 15.1 at the same hue (camera 19.1). Not measured: X-T4/X-T5, the DCP path, a phone.
 - **Demosaic:** a second look that chooses among the greens by colour as well as brightness (`demosaic-again.js`), and a
   floor under red and blue that follows the sensor's noise, so high ISO no longer leaves single coloured dots.
 - **Noise reduction:** measured against the photo's own noise (`noise-fit.js`; a sensor of another size is scaled by
