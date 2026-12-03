@@ -10,7 +10,8 @@
 // that brightest (darkest) — the neighbours' own extreme, so nothing is invented — unless the sites touching it are lifted
 // with it (a lens spreads a real point of light, a glint or a star, over its neighbours; an impulse stands alone).
 // Since 2026-12-03 a touching site of its own colour counts among them only if it is not itself past those two away (part
-// of the same cluster), and lifted means the touching sites of the other colours: at ISO 6400 the survivors were two or
+// of the same cluster), and lifted means the other colours round the cluster's brightest site (`light`, `LIFT`): at
+// ISO 6400 the survivors were two or
 // three raised sites of one colour side by side (X-Trans greens come in pairs and Ls), each the other's brightest neighbour
 // and each counting the other as "lifted with it". A real point of light is spread by the lens over every colour round it;
 // a cluster of defects is one colour (tests/lab-impulse-units). A fine line of one colour still has its own colour two away
