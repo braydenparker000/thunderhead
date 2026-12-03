@@ -14,7 +14,7 @@ import { shellReady } from './helpers/editor.mjs';
 
 const GOLD = JSON.parse(readFileSync(new URL('../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
-const BUG = 'f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;';
+const BUG = 'f[51] = 1 / 3; f[74] = at.DX / 3; f[75] = at.DY / 3;';
 let server, browser, base;
 before(async () => { if (opts.skip) return; ({ server, base } = await site(new URL('..', import.meta.url).pathname)); browser = await launch(); });
 after(async () => { await browser?.close(); server?.close(); });
