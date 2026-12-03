@@ -14,7 +14,6 @@
 
 /** @type {Record<string, number[]>} the D65 ColorMatrix (rounded to 4 places, joined) → [hue a0 a1 b1 a2 b2, log-sat a0 a1 b1 a2 b2] */
 const FITS = {
-  '1.1809,-0.5358,-0.1141,-0.4248,1.2164,0.2343,-0.0514,0.1097,0.5848': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 const N = 90;   // hue points (DCP HueSatMaps use 90 too)
 const LN = Math.log(1.25);
