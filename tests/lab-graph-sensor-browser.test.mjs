@@ -192,6 +192,32 @@ test('Starfish (f32 here): one block, seams and equal to the network made the cl
   assert.ok(r.seams && r.twice, JSON.stringify(r));
 });
 
+test('Starfish Ultra: every block all four views, so a block of two never meets a block of four (no export seam)', opts, async () => {
+  // An Ultra export's block at its edge against the same block made directly the fixed four-view way (neural.js `runExport`
+  // `all`), and the content-adaptive way it was made before 2026-12-03 (two views here: the first two agree), whose step
+  // against the four-view block beside it was the seam. (The hand-over, net-clip.js, off: the network's pixels alone.)
+  const r = await inPage(async (k, edit) => {
+    const C = (await import('/lab/engine/net-clip.js')).clipping, nn = await import('/lab/engine/neural.js'), [ox, oy] = (await import('/lab/engine/graph/grid.js')).sensorOrigin(k.meta.phase);
+    C.on = false; k.scene.forgetBlocks();
+    try {
+      const blk = { x: ox + 960 * 3, y: oy + 960, w: 960, h: 960 }, inner = { x: blk.x, y: blk.y + 400, w: 16, h: 48 };   // (the block's left edge: its neighbour's border)
+      const p = await k.open(), g = await p.render({ edit, region: inner, level: 0, tier: 'best', purpose: 'export', produce: { tta: 4 }, node: 'scene.l0' });
+      const m = k.meta, tex = k.device.createTexture({ size: [m.width, m.height], format: 'r16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      k.device.queue.writeTexture({ texture: tex }, /** @type {any} */ (globalThis).D.mosaic, { bytesPerRow: m.width * 2 }, [m.width, m.height]);
+      const net = await nn.demosaicer(k.device, tex, { phase: m.phase, black: m.black, white: m.white, wb: m.wb, iso: m.iso || 100, noise: k.sp.toldOf(m, /** @type {any} */ (globalThis).D.mosaic), fringe: k.sp.fringe(m) }, 960, 960);
+      const spots = k.sp.spotsOf(edit, p.graph.ctxOf({ edit, tier: 'best', purpose: 'export', level: 0 })), ask = k.sp.asked(k.sp.sensorArgs(edit).dial, m);
+      const read = async () => { const r = k.device.createBuffer({ size: 960 * 960 * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); const e = k.device.createCommandEncoder(); e.copyBufferToBuffer(net.out, 0, r, 0, 960 * 960 * 8); k.device.queue.submit([e.finish()]); await r.mapAsync(GPUMapMode.READ); const o = new Uint32Array(r.getMappedRange().slice(0)); r.destroy(); return k.cut(o, blk, inner); };
+      await net.runExport(blk.x, blk.y, blk.w, blk.h, spots, ...ask, 4, { all: true }); const all = await read();
+      const wins = /** @type {any[]} */ ([]); await net.runExport(blk.x, blk.y, blk.w, blk.h, spots, ...ask, 4, { onWindow: (w) => wins.push(w) }); const adaptive = await read();
+      net.destroy(); tex.destroy();
+      return { ultra: k.diff(new Uint32Array(g.words.buffer, g.words.byteOffset, g.words.length), all), adaptiveViews: wins.map((w) => w.views), adaptiveVsAll: k.diff(adaptive, all) };
+    } finally { C.on = true; k.scene.forgetBlocks(); }
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.equal(r.ultra.differ, 0, `the Ultra block is the four-view picture: ${JSON.stringify(r.ultra)}`);
+  if (r.adaptiveViews[0] === 2) assert.ok(r.adaptiveVsAll.differ > 0, 'the two-view block was a different picture at the border (the seam this removes)');
+});
+
 test('Starfish falls back to full when its 210 MB cannot be had; a cancel mid-block leaves no tile', opts, async () => {
   const r = await inPage(async (k, edit) => {
     const p = await k.open({ limit: 160 << 20 }), region = { x: 3000, y: 2000, w: 64, h: 64 };
