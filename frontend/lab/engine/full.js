@@ -113,9 +113,16 @@ export async function full(e, img, mosaic) {
     // By the network, where the sensor clipped or the signal is too low for it, the standard demosaic's colours mixed in by a
     // smooth weight (net-clip.js, as the graph's scene does): a rectangle of the network's is at most its window's core (`room`)
     const std = net ? await demosaicer(device, tex, { ...info, quick: false }, net.core, net.core) : null;
+    const stdDn = std ? await denoiser(device, std.out) : null;
     const hand = net ? await clipBlend(device, tex, info, null, net.out, async (build) => { const c = device.createCommandEncoder(); build(c); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }, { w: net.core, h: net.core }) : null;
-    /** The hand-over over a rectangle the network just made (every one: where no weight is above 0 nothing moves). @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b */
-    const handover = (enc, b) => { if (!std || !hand) return; std.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots); hand.mix(enc, std.out, b, b); };
+    /** The hand-over over a rectangle the network just made (every one: where no weight is above 0 nothing moves), the standard's
+     * pixels with this pipeline's own noise reduction (`steps` noise). @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
+    const handover = (enc, b, f) => {
+      if (!std || !hand) return;
+      std.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots);
+      if (stdDn && (f[100] > 0 || f[101] > 0)) stdDn.run(enc, b.w, b.h, own, f[100], f[101], coarse, { x: b.x, y: b.y }, waveOf(f));
+      hand.mix(enc, std.out, b, b);
+    };
     // How much sensor a rectangle takes round what it draws on (warp.js `reach`). An export's piece by the network
     // needs less: noise reduction's neighbourhoods are not used (the network took the noise out), and the 12 pixels
     // at each edge of a piece are made to be thrown away (export.js EDGE), so sharpening's rounds have those to fade
@@ -146,7 +153,7 @@ export async function full(e, img, mosaic) {
     const dn = net ? null : await denoiser(device, dm.out);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
     const crisp = await sharpener(device, dm.out, spare);
-    if (gone) { team?.end(); dm.destroy(); std?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); throw new Error('the photo was closed'); }
+    if (gone) { team?.end(); dm.destroy(); std?.destroy(); stdDn?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); throw new Error('the photo was closed'); }
     // Noise reduction and sharpening work on the demosaiced rectangle in place, so a screen's view keeps a copy of the
     // whole rectangle aside: a turn of Noise or Sharpening on the same rectangle starts from it (as before 2026-11-30).
     // Never pieces of rectangles laid together (a tile cache, 3e911de6, was taken out of the screen's path: a view is
@@ -208,7 +215,7 @@ export async function full(e, img, mosaic) {
       ['demosaic', (enc) => {
         const key = heldKey(r, f), bytes = r.rw * r.rh * 8;
         if (aside && !given && held === key) { enc.copyBufferToBuffer(aside, 0, dm.out, 0, bytes); stats.kept++; return; }
-        if (given) { given(enc); handover(enc, box(r)); } else make(enc, box(r), f);
+        if (given) { given(enc); handover(enc, box(r), f); } else make(enc, box(r), f);
         if (aside && !given) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } else held = '';
         stats.demosaic++;
       }],
@@ -218,7 +225,7 @@ export async function full(e, img, mosaic) {
     ];
     const box = (/** @type {Rect} */ r) => ({ x: r.rx, y: r.ry, w: r.rw, h: r.rh });
     /** The maker's colours of a sensor rectangle into its result buffer, in one submission's commands. @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
-    const make = (enc, b, f) => { if (net) { net.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots, ...asked(dialOf(f)), tta); handover(enc, b); } else dm.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots); };
+    const make = (enc, b, f) => { if (net) { net.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots, ...asked(dialOf(f)), tta); handover(enc, b, f); } else dm.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots); };
     /** The same work as `steps`, in parts small enough to hand the GPU one at a time, each its own submission and
      * waited for (the screen's views: `region` with `pace`): the usual demosaic a pass at a time, sharpening a
      * round at a time, the network a few output blocks at a time (net-pace.js). A part gives false when it was
@@ -231,7 +238,7 @@ export async function full(e, img, mosaic) {
       if (aside && held === key) list.push(one((enc) => { enc.copyBufferToBuffer(aside, 0, dm.out, 0, bytes); stats.kept++; }));
       else {
         held = '';
-        if (net) { list.push(() => net.pace(R.x, R.y, R.w, R.h, spots, ...asked(dialOf(f)), { ...pace, tta })); list.push(one((enc) => handover(enc, R))); }
+        if (net) { list.push(() => net.pace(R.x, R.y, R.w, R.h, spots, ...asked(dialOf(f)), { ...pace, tta })); list.push(one((enc) => handover(enc, R, f))); }
         else for (let k = 0; k < (usual.parts || 1); k++) list.push(one((enc) => usual.run(enc, R.x, R.y, R.w, R.h, spots, usual.parts ? k : undefined)));
         list.push(one((enc) => { if (aside) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } stats.demosaic++; }));
       }
@@ -314,7 +321,7 @@ export async function full(e, img, mosaic) {
       if (net && tta > 1 && !pace && !given && bind && (!fresh || cleaned !== keptOf(f))) {
         const t0 = performance.now();   // (the symmetric views are an export's: never kept, nothing of the screen's read)
         await net.runExport(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta, extra || {});
-        { const c = device.createCommandEncoder(); handover(c, box(r)); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }
+        { const c = device.createCommandEncoder(); handover(c, box(r), f); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }
         stats.demosaic++; laid = '';
         if (clock) clock.demosaic = (clock.demosaic || 0) + performance.now() - t0;
         for (const [name, run] of steps(r, f).slice(1)) await timed(name, run);
@@ -332,7 +339,7 @@ export async function full(e, img, mosaic) {
       await hook.after();
       return r;
     }
-    function dispose() { if (!open.delete(dispose)) return; team?.end(); views.splice(views.indexOf(hook), 1); dm.destroy(); std?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); bend.destroy(); aside?.destroy(); flat.destroy(); uni.destroy(); funi.destroy(); mid.destroy(); out.destroy(); }
+    function dispose() { if (!open.delete(dispose)) return; team?.end(); views.splice(views.indexOf(hook), 1); dm.destroy(); std?.destroy(); stdDn?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); bend.destroy(); aside?.destroy(); flat.destroy(); uni.destroy(); funi.destroy(); mid.destroy(); out.destroy(); }
     hook.bind(e.gpu.tab()); views.push(hook); open.add(dispose);
     return self;
   };
