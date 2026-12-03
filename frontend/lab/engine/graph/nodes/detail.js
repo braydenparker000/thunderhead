@@ -46,7 +46,7 @@ export function detailOf(edit, ctx) {
   const noise = !net && (a.luma > 0 || a.color > 0), sharp = a.amount > 0;
   // the wavelet chain (denoise-wave.js: brightness and colour) whenever noise reduction is on; the guided colour fit and its
   // coarse steps (denoise-coarse.js) are the classic pipeline's (full.js) only. And Sharpening's Masking (deconv.js)
-  const wave = noise ? { detail: a.noiseDetail, contrast: a.noiseContrast } : null, share = 0, coarse = false;
+  const wave = noise ? { detail: a.noiseDetail, contrast: a.noiseContrast, wb: ctx.photo?.meta?.wb?.slice(0, 3) || null } : null, share = 0, coarse = false;
   const masking = sharp ? a.masking : 0;
   return { noise, coarse, share, sharp, a, wave, masking, net };
 }
