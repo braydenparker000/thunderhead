@@ -37,7 +37,7 @@ export const FLOOR = 0.004;
  * stand about 1 up; a star of 1.5 pixels across at half height, 20 spreads bright, puts them 4 up. On 30 made-up frames
  * (tests/lab-impulse-units' kind): 0.8 % of the defects stay and 4 of the stars' lit sites change (3: 0.2 % and 17; the
  * rule before 2026-12-03 left 83 % of them, every cluster, and no star site). */
-const LIFT = 2.5;
+const LIFT = 2;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
@@ -79,7 +79,9 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
   /** Whether the lens spread it (a star, a glint: keep it). Its cluster is it and the touching sites of its own colour past
    * those two away (`ref` their extreme); a real point of light lifts (a real dark speck lowers) the sites of the other
    * colours round the cluster's brightest (darkest), where the lens spreads it most; a cluster of defects lifts none but its
-   * own colour. The two most lifted of them against the rest of the 5 × 5 beyond the cluster's touching sites, by `LIFT`.
+   * own colour. Both: the sites touching it (the cluster aside) by 2 spreads on average (as before 2026-12-03: one other
+   * raised site, a defect of two colours, does not lift them), and the two most lifted of the other colours round the
+   * brightest by `LIFT`, each against the rest of the 5 × 5 beyond the cluster's touching sites.
    * @param {Uint16Array} m @param {number} i @param {number} x @param {number} y @param {Int32Array} s @param {number} two
    * @param {boolean} up @param {number} ref @param {Float32Array} kSig @param {number} k */
   function light(m, i, x, y, s, two, up, ref, kSig, k) {
@@ -99,17 +101,18 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
       for (let j = -1; j <= 1; j++) for (let e = -1; e <= 1; e++) { const qy = py + j, qx = px + e; if (Math.abs(qy) <= 2 && Math.abs(qx) <= 2 && !near[(qy + 2) * 5 + qx + 2]) near[(qy + 2) * 5 + qx + 2] = 1; }
     }
     const ky = Math.floor(peak / 5) - 2, kx = (peak % 5) - 2;
-    let f = 0, nf = 0, t1 = up ? 0 : 65535, t2 = t1;
+    let f = 0, nf = 0, c = 0, nc = 0, t1 = up ? 0 : 65535, t2 = t1;
     for (let p = 0; p < 25; p++) {
       const dy = Math.floor(p / 5) - 2, dx = (p % 5) - 2, n = m[i + dy * W + dx];
       if (near[p] === 0) { f += n; nf++; continue; }
+      if (near[p] === 1 && Math.abs(dy) <= 1 && Math.abs(dx) <= 1) { c += n; nc++; }
       if (near[p] === 2 || Math.max(Math.abs(dy - ky), Math.abs(dx - kx)) !== 1 || cfa[(((y + dy) % 6) + 6) % 6 * 6 + (((x + dx) % 6) + 6) % 6] === me) continue;
       if (up ? n > t1 : n < t1) { t2 = t1; t1 = n; } else if (up ? n > t2 : n < t2) t2 = n;
     }
-    if (!nf || t2 === (up ? 0 : 65535)) return true;   // (a cluster filling the window, or with no other colour round it: not a defect's shape)
-    f /= nf;
+    if (!nf || !nc || t2 === (up ? 0 : 65535)) return true;   // (a cluster filling the window, or with no other colour round it: not a defect's shape)
+    f /= nf; c /= nc;
     const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6), t = (t1 + t2) / 2;
-    return up ? t - f > LIFT * spread : f - t > LIFT * spread;
+    return up ? c - f > 2 * spread && t - f > LIFT * spread : f - c > 2 * spread && f - t > LIFT * spread;
   }
 
 }
