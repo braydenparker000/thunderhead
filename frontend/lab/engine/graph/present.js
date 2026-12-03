@@ -82,7 +82,7 @@ export function createViewport(photo, canvas, opts = {}) {
       const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
       const words = backend.kind === 'cpu' || sink ? await backend.read(surface) : null;
       if (g !== gen || disposed) { pins.release(); return false; }
-      const hdr = !sink && backend.kind !== 'cpu' ? opts.hdr?.() || null : null;   // (the HDR preview: a WebGPU canvas only)
+      const hdr = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;   // (the HDR preview: a WebGPU canvas that takes extended range)
       const extended = hdr ? await hdrOf(hdr, req, rect, surface, backend) : null;
       if (g !== gen || disposed) { pins.release(); return false; }
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
