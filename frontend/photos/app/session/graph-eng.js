@@ -13,11 +13,10 @@ import { autoWhite, samples } from '/lab/engine/autowhite.js';
 import { findSource } from '/lab/engine/heal.js';
 import { cropFor, cropFull } from '/lab/engine/patch.js';
 import { whiteOf } from '/lab/engine/dcp.js';
+import { fallbackOf } from '/lab/engine/graph/colour.js';
 import { fitted, geoOf } from '/lab/engine/graph/nodes/develop.js';
 
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
-/** @param {Record<string, any>} meta */
-const fallbackOf = (meta) => ({ cm1: meta.xyzToCamD65, cm2: null, fm1: null, fm2: null, t1: 6504, t2: 6504, hsm: null, look: null, tone: null, expOffset: 0 });
 /** @param {Record<string, any>} meta */
 const asShotOf = (meta) => { const w = meta.wb; return w?.[0] > 0 && w?.[1] > 0 && w?.[2] > 0 ? [w[1] / w[0], 1, w[1] / w[2]] : [0.5, 1, 0.6]; };
 
