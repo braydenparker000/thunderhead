@@ -65,7 +65,10 @@ test('a mask over the whole frame with Temp or Tint is the photo with its white 
     assert.ok(v.moved.mean > 4, `${k}: the mask moves the colours (${v.moved.mean.toFixed(2)})`);
     // (the photo's own profile and white, gpu.js `maskStops`: 0.15 to 0.54 for all but the far cold end, 1.18 there, where the
     // profile's blend of its two matrices moves with the white as no gains can)
-    assert.ok(v.same.mean < 1.3 && v.same.p99 < 2.4, `${k}: as the photo's own white balance moved as much, within a small ΔE (mean ${v.same.mean.toFixed(2)}, 99 % ${v.same.p99.toFixed(2)})`);
+    // (2026-12-03: the base look now carries about 15 % more chroma for muted colours, wgsl.js `film`, so the same
+    // difference between the two whites reads about that much larger in ΔE: 99 % 2.69 at the far cold end where it was
+    // 2.3. The mask's own maths is unchanged; the mean's limit stays, the 99 %'s moves by that factor.)
+    assert.ok(v.same.mean < 1.3 && v.same.p99 < 2.8, `${k}: as the photo's own white balance moved as much, within a small ΔE (mean ${v.same.mean.toFixed(2)}, 99 % ${v.same.p99.toFixed(2)})`);
   }
   assert.deepEqual(errors, []);
 });

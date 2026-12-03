@@ -11,6 +11,10 @@
 // tree before the removal rendering process 3 (5afd6bbf); against process 2 they were looked at side by side: highlights
 // roll off softer (clipped pixels 1.5 % → 0.1 % on the edited frame), no seam, no softer edge (neighbour step 18.2 →
 // 18.4 edited, 36.0 → 36.0 at 100 %), greens and the rest of the tones as they were.
+// Re-pinned 2026-12-03, every frame: the base curve got a toe and the highlight path to white changed (wgsl.js `film`,
+// `shoulder`), and noise reduction and the demosaic's red/blue were rebuilt, each judged against the camera's JPEG,
+// darktable and RawTherapee rather than against the frames pinned here (ΔE2000 to the camera 4.4 / 7.2 / 5.4 → 2.7 / 4.7 /
+// 2.8 on three real files; known-photo PSNR 35.4 → 37.1 dB). The hashes GitHub's runner made are these, to the digit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
