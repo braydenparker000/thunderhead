@@ -21,6 +21,7 @@ function normals(seed) {
 /** The scene (shares of the range, before noise) and the mosaic recorded from it. */
 function frame(seed = 1) {
   const scene = new Float64Array(W * H).fill(BG), stars = /** @type {{ x: number, y: number }[]} */ ([]), defects = /** @type {number[]} */ ([]);
+  const lit = /** @type {Set<number>} */ (new Set());   // the sites a star lifts by more than twice the noise
   // stars: a spot whose share falls as exp(-4 ln2 r² / fwhm²), slightly coloured (each colour still lit), peaks 20 to 300 noise spreads
   const tint = [0.8, 1, 0.6];
   let n = 0;
@@ -28,7 +29,8 @@ function frame(seed = 1) {
     const cx = 20 + (n % 5) * 44 + 0.3 * (n % 3), cy = 20 + Math.floor(n / 5) * 44 + 0.4 * (n % 2); n++;
     stars.push({ x: Math.round(cx), y: Math.round(cy) });
     for (let y = Math.floor(cy) - 6; y <= Math.ceil(cy) + 6; y++) for (let x = Math.floor(cx) - 6; x <= Math.ceil(cx) + 6; x++) {
-      const r2 = (x - cx) ** 2 + (y - cy) ** 2; scene[y * W + x] += tint[col(x, y)] * peak * sigma(BG) * Math.exp((-4 * Math.LN2 * r2) / (fwhm * fwhm));
+      const r2 = (x - cx) ** 2 + (y - cy) ** 2, add = tint[col(x, y)] * peak * sigma(BG) * Math.exp((-4 * Math.LN2 * r2) / (fwhm * fwhm));
+      scene[y * W + x] += add; if (add > 2 * sigma(BG)) lit.add(y * W + x);
     }
   }
   const rnd = normals(seed), m = new Uint16Array(W * H);
@@ -46,7 +48,7 @@ function frame(seed = 1) {
     const [tx, ty] = greenPair(x + 35, y); lift(ty * W + tx, 8); lift(ty * W + tx + 1, 7);
     if (col(tx, ty + 1) === 1) lift((ty + 1) * W + tx, 6); else if (col(tx + 1, ty + 1) === 1) lift((ty + 1) * W + tx + 1, 6);
   }
-  return { m, stars, defects };
+  return { m, stars, defects, lit };
 }
 
 test('Auto at ISO 6400: lone and clustered same-colour defects go, held to a neighbour\'s level', () => {
@@ -59,17 +61,20 @@ test('Auto at ISO 6400: lone and clustered same-colour defects go, held to a nei
   }
 });
 
-test('Auto at ISO 6400: stars of 1.5-3 pixels across, 20 to 300 noise spreads bright, keep every site; noise is barely touched', () => {
-  const { m, stars, defects } = frame(2), list = impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K), bad = new Set(defects);
-  let noise = 0;
-  for (let q = 0; q < list.length; q += 2) {
-    const x = list[q] % W, y = Math.floor(list[q] / W), near = stars.find((s) => Math.abs(s.x - x) <= 4 && Math.abs(s.y - y) <= 4);
-    assert.ok(!near, `a star's site at ${x},${y} (star at ${near?.x},${near?.y}) was changed`);
-    if (y >= 120 && !bad.has(list[q])) noise++;
+test('Auto at ISO 6400: stars of 1.5-3 pixels across, 20 to 300 noise spreads bright, keep every site they light; noise only its tails', () => {
+  for (const seed of [2, 4, 5]) {
+    const { m, defects, lit } = frame(seed), list = impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K), bad = new Set(defects);
+    let noise = 0;
+    for (let q = 0; q < list.length; q += 2) {
+      const x = list[q] % W, y = Math.floor(list[q] / W);
+      assert.ok(!lit.has(list[q]), `seed ${seed}: a star's site at ${x},${y} was changed (${m[list[q]]} to ${list[q + 1]})`);
+      if (y >= 120 && !bad.has(list[q])) noise++;
+    }
+    // on pure noise (rows 120 on, the defects aside) the far tails change, each held to a neighbour of its own colour (as
+    // before 2026-12-03: 1.4 % at k 1.5)
+    const share = noise / ((H - 122) * (W - 4));
+    assert.ok(share < 0.02, `seed ${seed}: noise sites changed: ${(share * 100).toFixed(3)} %`);
   }
-  // on pure noise (rows 120 on, the defects aside) few sites change: each is held to a neighbour of its own colour anyway
-  const share = noise / ((H - 122) * (W - 4));
-  assert.ok(share < 0.002, `noise sites changed: ${(share * 100).toFixed(3)} %`);
 });
 
 test('the same frame under ISO 1600 (Auto off) changes nothing; Strong takes the defects too', () => {

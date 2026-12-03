@@ -31,10 +31,10 @@ export function impulseK(mode, iso) {
 /** A floor under k × the noise, as a share of the range (hot.rs's margin, a quarter of it): a site within it of its
  * neighbours is never an impulse, whatever the noise model says (a photo whose model is near zero). */
 export const FLOOR = 0.004;
-/** How far (in noise spreads) the two most lifted touching sites of other colours must stand over the ring beyond for a
- * point to count as light the lens spread, not a defect: 2.5 keeps a star of 1.5 pixels across from 20 spreads up, where
- * the noise's own two highest of four to six sites stand about 1 up (tests/lab-impulse-units). */
-const LIFT = 2.5;
+/** How far (in noise spreads) the two most lifted touching sites of other colours must also stand over the ring beyond (as
+ * the touching sites' mean must by 2) for a point to count as light the lens spread, not a defect: the noise's own two
+ * highest of four to six sites stand about 1 up (tests/lab-impulse-units). */
+const LIFT = 1.5;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
@@ -71,20 +71,20 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
       hi = h1; lo = l1;
       const up = v - hi > kSig[hi], down = lo - v > kSig[lo];
       if (!up && !down) continue;
-      // the two most lifted (lowered) touching sites of the other colours against the ring beyond: a real point of light lifts
-      // (a real dark speck lowers) them too, on the side towards it if it is off centre; a raised site of its own colour beside
-      // it is the cluster's, not the lens's
-      let t1 = 0, t2 = 0, b1 = 65535, b2 = 65535, f = 0;
+      // the touching sites against the ring beyond, and the two most lifted (lowered) of them of the other colours: a real
+      // point of light lifts (a real dark speck lowers) them too, every colour, on the side towards it if it is off centre; a
+      // cluster lifts only its own colour
+      let t1 = 0, t2 = 0, b1 = 65535, b2 = 65535, f = 0, c = 0;
       for (let q = 0; q < 8; q++) {
+        const n = m[i + ring1[q]]; c += n;
         if (cfa[(((y + ry1[q]) % 6) + 6) % 6 * 6 + (((x + rx1[q]) % 6) + 6) % 6] === cfa[row + (x % 6)]) continue;
-        const n = m[i + ring1[q]];
         if (n > t1) { t2 = t1; t1 = n; } else if (n > t2) t2 = n;
         if (n < b1) { b2 = b1; b1 = n; } else if (n < b2) b2 = n;
       }
       for (let q = 0; q < 16; q++) f += m[i + r2[q]];
-      f /= 16;
+      f /= 16; c /= 8;
       const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6);
-      if (up ? (t1 + t2) / 2 - f > LIFT * spread : f - (b1 + b2) / 2 > LIFT * spread) continue;
+      if (up ? c - f > 2 * spread && (t1 + t2) / 2 - f > LIFT * spread : f - c > 2 * spread && f - (b1 + b2) / 2 > LIFT * spread) continue;
       out.push(i, up ? hi : lo);
     }
   }
@@ -125,17 +125,18 @@ fn clean(i: i32) -> f32 {
   hi = h1; lo = l1;
   let up = v - hi > ks(hi); let down = lo - v > ks(lo);
   if (!up && !down) { return v; }
-  var t1 = 0.0; var t2 = 0.0; var b1 = 65535.0; var b2 = 65535.0; var f = 0.0;
+  var t1 = 0.0; var t2 = 0.0; var b1 = 65535.0; var b2 = 65535.0; var f = 0.0; var c = 0.0;
   for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
     let r = max(abs(j), abs(k)); let n = site(i + j * W + k);
+    if (r == 1) { c += n; }
     if (r == 1 && col(x + k, y + j) != me) {
       if (n > t1) { t2 = t1; t1 = n; } else if (n > t2) { t2 = n; }
       if (n < b1) { b2 = b1; b1 = n; } else if (n < b2) { b2 = n; }
     } else if (r == 2) { f += n; }
   } }
-  f /= 16.0;
+  f /= 16.0; c /= 8.0;
   let spread = ks(round(f)) / max(u.k.x, 1e-6);
-  if (select(f - 0.5 * (b1 + b2), 0.5 * (t1 + t2) - f, up) > ${LIFT} * spread) { return v; }
+  if (select(f - c, c - f, up) > 2.0 * spread && select(f - 0.5 * (b1 + b2), 0.5 * (t1 + t2) - f, up) > ${LIFT} * spread) { return v; }
   return select(lo, hi, up);
 }
 @compute @workgroup_size(64)
