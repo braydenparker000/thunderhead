@@ -311,7 +311,7 @@ semantics kept). Export jobs run at priority 60 and yield to the visible viewpor
 |---|---|---|
 | Mosaic | r16uint | the sensor's 14 bits |
 | Scene, N1, N2, G1 | packed: rgb unorm16 + 3 clip-flag bits in 2 × u32 | 8 B/px; 16 bits linear is ≥ the sensor's precision; today's form, so R4/R5/R6/G1 kernels are unchanged |
-| Develop D1/D2 | f32 at full/best (`rgba32float`), f16 at draft/preview (`rgba16float`) | I1 needs one precision on screen and in files; f16 holds sRGB values to 11 bits only (`full.js:28-31`) |
+| Develop D1/D2 | f32 words at preview/full/best; half floats at draft (two words a pixel, `pack2x16float`: `develop.js` `halfOf`, `graph/wgsl/frame.js` DEVELOP16/FINISH16/OUTPUT16, 2026-12-03) | I1 needs one precision on screen and in files (drafts are never cached, compared or exported); f16 holds the encoded 0..1 values to 1/8 of an output level, under the dither |
 | LUT | rgba16float 3D, square-root shaped (`wgsl.js` `moved`) | as now |
 | Screen out | rgba8unorm, dithered | canvas |
 | Export out | f32 → u16 codes (`full.js` `halves`) | 16-bit TIFF/PNG keep 65 536 levels |
@@ -1517,8 +1517,12 @@ What changed:
 - **Ultra HDR export** (`export.hdr`, `photos/app/hdr.js`, `develop.js` `HDR_STOPS` = 2): the SDR JPEG as primary, a gain
   map from the same render with `output.hdr` (roll-off off, scaled 2^−2 so two stops above white survive), log2 gain
   of (Yhdr + 1/64)/(Ysdr + 1/64) held to 0..2 and eased in over Yhdr 0.6..0.8; hdrgm XMP, GContainer directory and an MPF
-  APP2 index (Ultra HDR v1). The editor's view stays SDR: its canvas is 8-bit and `finish()` ends in a clamp, so a live
-  HDR preview would need a float16 extended-range canvas path that is not built.
+  APP2 index (Ultra HDR v1). The editor's view is SDR unless Settings › Rendering › HDR preview (`render.hdrPreview`, off by
+  default, 2026-12-03) is on and the screen reports `(dynamic-range: high)`: then each settled layer is also made with
+  `output.hdr` and the two are mapped by the Ultra HDR display formula over hdr.js's own `gainMap` (`photos/app/hdr-view.js`,
+  full headroom), and put on the canvas as `rgba16float` with `toneMapping: { mode: 'extended' }` (`graph/present-hdr.js`;
+  a canvas that does not report extended range falls back to SDR for good, silently; drafts reuse the last rendition).
+  The SDR path is the same calls as before (tests/lab-graph-present-hdr.test.mjs). Not seen on an HDR screen yet.
 
 Not process-versioned since 2026-12-02 (the owner: old looks are not kept sacred): the warp's settled passes resample
 by Lanczos-3, held to the middle four samples as the cubic was (`warp.js` `lanczos`, mode + 4; graph only, the classic
@@ -1548,7 +1552,13 @@ mid-travel), the range the white is made from (`dcp.js` `neutralFor`), stored va
 always rendered; a draft whose colour key is the settled frame's reads the settled 65-point table instead of baking a
 33-point one (`graph/params.js` `settledKey`, `gpu.js`, `graph/nodes/develop.js`), and Highlights and Shadows left the
 table's key (they are per pixel), so dragging any tone or place control no longer shifts the picture as it settles.
-Drafts still skip the fitted sharpening pass (a whole pass: the draft frame stays as fast as before).
+Drafts carry the fitted sharpening too (2026-12-03, `graph/nodes/output.js` `fitOf`, session.js `fitSharpen` for classic):
+a draft is asked at the settled view's own level, so the same pass with the same settings is the right scale. Without it
+the fitted draft held 0.71 (made-up photo) and 0.80 (X-E5 window) of the settled view's high-pass energy at Sharpening 40,
+and the picture stepped crisp on lift; with it 0.999 and 1.000. Draft time on the software GPU: within noise (+3 % and
+−6 % on a loaded machine). Draft develop/finish words are half floats (§1.9); measured banding on a ±2 EV sky gradient
+with strong contrast is ≤ 0.72 levels past the exact render's, the same as f32; a draft made while Contrast itself moves
+bakes the 33-point table and shows up to 2.8 levels there (the table's interpolation, not storage precision).
 
 **AI masks and retouching (not process-versioned).** Masks are made by our own runner (`engine/seg/`: ONNX and TFLite
 read into one channels-first graph, `ir.js`; WebGPU kernels, `gpu.js`, held to the CPU reference, `cpu.js`), at a
