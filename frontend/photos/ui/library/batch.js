@@ -126,7 +126,7 @@ function merge(ids) {
 /** Deletes after asking: out of the Library at once, back with Undo, or from Storage for KEEP_DAYS. @param {string[]} ids */
 export async function del(ids) {
   const n = ids.length, one = n === 1 ? store.photos().find((p) => p.id === ids[0])?.name : '';
-  const yes = await confirm({ title: `Delete ${one || count(n, 'photo')}?`, text: `${n === 1 ? 'Its original is' : 'Their originals are'} only on this phone. ${n === 1 ? 'It leaves' : 'They leave'} the Library now; you can bring ${n === 1 ? 'it' : 'them'} back for ${store.KEEP_DAYS} days from Storage, then ${n === 1 ? 'it is' : 'they are'} gone for good.`, ok: 'Delete', danger: true });
+  const yes = await confirm({ title: `Delete ${one || count(n, 'photo')}?`, text: `${n === 1 ? 'Its original is' : 'Their originals are'} only on this phone. ${n === 1 ? 'It leaves' : 'They leave'} the Library now; you can bring ${n === 1 ? 'it' : 'them'} back for ${store.keepDays()} days from Storage, then ${n === 1 ? 'it is' : 'they are'} gone for good.`, ok: 'Delete', danger: true });
   if (!yes) return;
   try { await store.remove(ids); } catch { snack('Not deleted: try again'); return; }
   for (const id of ids) S.sel.delete(id);

@@ -7,6 +7,7 @@ import { shot } from '/lab/engine/exif.js';
 import { copyName, metaName } from './copy-kept.js';
 import { open as openDb, request } from './db.js';
 import { isVisit, visiting } from './visit.js';
+import { ready as settingsReady, setting } from './settings.js';
 
 /** @typedef {{ id: string, name: string, size: number, taken: number, added: number, film: string, rating: number, flag: 'none' | 'pick' | 'reject', edited?: boolean, source?: string,
  *   kind?: 'jpeg' | 'stack', stamp?: number, deleted?: number, view?: string, shot?: { camera: string, lens: string, iso: number, time: number, f: number, mm: number } } & Filed} Photo `taken`: when, by the camera's clock where its
@@ -93,7 +94,7 @@ async function starting() {
   safe = (await navigator.storage?.persist?.().catch(() => false)) || false;
   const all = /** @type {Photo[]} */ (await tx('photos', (s) => s.getAll())).sort((a, b) => b.taken - a.taken);
   cache = all.filter((p) => !p.deleted); bin = all.filter((p) => p.deleted);
-  empty(bin.filter((p) => Date.now() - (p.deleted || 0) > KEEP_DAYS * 864e5).map((p) => p.id)).catch((e) => console.warn('photos: deleted ones not cleared', e));
+  settingsReady.then(() => empty(bin.filter((p) => Date.now() - (p.deleted || 0) > keepDays() * 864e5).map((p) => p.id))).catch((e) => console.warn('photos: deleted ones not cleared', e));   // (once the settings are read: a longer keep chosen there is never cut to the default)
   sweep().catch(() => {});
   fill().then((n) => { if (n) dispatchEvent(new Event('th-editor-photos')); }, () => {});   // the Library reads the roll again
   // each tile is a small picture made once (AUDIT.md 8.1: the camera's 13 MP JPEG was decoded for every tile); the camera's JPEG is read when it is shown big
@@ -330,10 +331,12 @@ export async function saveView(id, blob, mark) { if (!cache.some((p) => p.id ===
 /** The kept picture, if there is one. @param {string} id @returns {Promise<Blob | null>} */
 export const viewFile = async (id) => { try { return await (await (await dir('view')).getFileHandle(`${id}.pic`)).getFile(); } catch { return null; } };
 const dropView = async (/** @type {string} */ id) => { const p = cache.find((x) => x.id === id) || bin.find((x) => x.id === id); if (p?.view) { delete p.view; await tx('photos', (s) => s.put(p), 'readwrite'); } await (await dir('view')).removeEntry(`${id}.pic`).catch(() => {}); };
-/** How long a deleted photo can still be brought back. */
+/** How long a deleted photo can still be brought back when nothing else is chosen. */
 export const KEEP_DAYS = 7;
+/** How long a deleted photo can still be brought back, in days: Settings › Storage › Keep deleted photos for (`storage.binDays`). */
+export const keepDays = () => { try { return Number(setting('storage.binDays')) || KEEP_DAYS; } catch { return KEEP_DAYS; } };
 /** Deletes photos: they leave the Library at once and can be brought back for KEEP_DAYS (`restore`), after which
- * they go from this phone for good (`init`), or at once with `empty`. @param {string[]} ids */
+ * they go from this phone for good (`init`, after `keepDays()`), or at once with `empty`. @param {string[]} ids */
 export async function remove(ids) {
   const out = new Set(ids), going = cache.filter((x) => out.has(x.id)), now = Date.now();
   if (!going.length) return;

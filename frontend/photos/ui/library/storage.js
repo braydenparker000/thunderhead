@@ -36,7 +36,7 @@ async function fill(body, close) {
       await store.clearCaches().catch(() => {}); snack(`${bytes(cache)} freed`); fill(body, close);
     } }, cache < 1 ? 'Nothing to free up now' : `Free up ${bytes(cache)}`),
     h('h3.lib-fsec-title', null, 'DELETED LATELY'),
-    gone.length ? h('p.lib-list-note', null, `${count(gone.length, 'photo')}, ${bytes(goneBytes)}. Each comes back with its edit for ${store.KEEP_DAYS} days after it was deleted, then goes for good.`) : h('p.lib-list-note', null, 'None.'),
+    gone.length ? h('p.lib-list-note', null, `${count(gone.length, 'photo')}, ${bytes(goneBytes)}. Each comes back with its edit for ${store.keepDays()} days after it was deleted, then goes for good.`) : h('p.lib-list-note', null, 'None.'),
     gone.length ? h('div.lib-row-end', null,
       h('button.lib-btn', { onclick: async () => { await store.restore().catch(() => {}); snack(`${count(gone.length, 'photo')} back`); fill(body, close); } }, 'Bring all back'),
       h('button.lib-btn.danger', { onclick: async () => { if (!(await confirm({ title: `Delete ${count(gone.length, 'photo')} for good?`, text: `${bytes(goneBytes)} freed. Their originals are only on this phone: this cannot be undone.`, ok: 'Delete for good', danger: true }))) return; await store.empty().catch(() => {}); snack('Gone for good'); fill(body, close); } }, 'Delete for good')) : null].filter((x) => !!x));
