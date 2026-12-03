@@ -5,6 +5,10 @@ release and against ground truth, with pictures a person can look at. It exists 
 100 % view that was soft, ghosted and blocky and no test noticed: every test used a software GPU, a small made-up photo,
 and compared new code paths only with each other.
 
+The target is the best picture against the reference raw developers (the camera's own JPEG, darktable, RawTherapee) and against
+ground truth, not a match with an earlier render of ours. The last good release is a guard against accidents: moving the
+gate (`scripts/truth/gate.json`) on purpose is allowed, with the measurement beside the change.
+
 ## Where the data lives (read this first)
 
 This repository is public. **No personal photo, its pixels, name, EXIF or any crop or picture derived from one ever
