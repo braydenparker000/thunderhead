@@ -289,7 +289,11 @@ ${TOOLS}
 ${EXTRAS}
 // A photo's colours up to the edge of the screen's range: linear ProPhoto in, linear ProPhoto out. This is the
 // part the colour table holds (bake), read between its points for each pixel.
-fn colour(c0: vec3f) -> vec3f {
+fn colour(c0: vec3f) -> vec3f { return edge(graded(c0), c0); }
+// colour() up to the gamut fit: what the table holds. The fit is done for each pixel after reading it (edge), as the
+// exact path does it: its knee bends faster than the table's points follow (a strong colour's weakest channel came out
+// 4–7 levels off over whole patches), and what is left in the table is smooth.
+fn graded(c0: vec3f) -> vec3f {
   var c = c0; let fl = p.size.w;
   if ((fl & 1u) != 0u && p.hsm.z <= 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
@@ -305,7 +309,11 @@ fn colour(c0: vec3f) -> vec3f {
   if (p.gr[4].z != 0.0 || p.gr[4].w != 0.0) { c = chrome(c); }   // Color Chrome, on the developed colours as the camera does it (grade.js)
   // 1048576: strong colours cut off at the edge, as before (to compare). In a picture's table a point the screen
   // could never have shown is no pixel's colour: it is left alone, so it adds nothing to its neighbours.
-  if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { c = fit(c); }
+  return c;
+}
+fn edge(c: vec3f, c0: vec3f) -> vec3f {
+  let fl = p.size.w;
+  if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { return fit(c); }
   return c;
 }
 // Process 3's highlight shoulder (§9.2; darktable's filmic/sigmoid, ACR's default roll-off): hue-preserving on the strongest
@@ -368,7 +376,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let sz = lutN();
   if (any(id >= vec3u(sz))) { return; }
   let c = unshape(vec3f(id) / f32(sz - 1u));
-  textureStore(lutOut, id, vec4f(sqrt(max(colour(c), vec3f(0.0))) - sqrt(c), 1.0));
+  textureStore(lutOut, id, vec4f(sqrt(max(graded(c), vec3f(0.0))) - sqrt(c), 1.0));
 }
 ${DITHER}
 // Highlights and Shadows work on how bright the pixel's area is, not the pixel: the tone mask (mask.js) holds
@@ -465,7 +473,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var o = c;
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)
-    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))); } else { o = moved(c, lookup(c)); }
+    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = edge(moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))), c); } else { o = edge(moved(c, lookup(c)), c); }
     if (p.xa[${XA.tone}u].z != 0.0) { o = o * p.xa[${XA.tone}u].z; }   // an HDR rendition (extras.js tone.z: the export's gain map)
     o = finish(o);
   }
