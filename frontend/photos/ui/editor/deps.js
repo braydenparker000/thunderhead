@@ -215,6 +215,8 @@ export const drafting = () => !!S?.drafting?.();
 export const photos = () => storeMod?.photos?.() || [];
 /** The modules themselves, for the looks importer (app/looks.js, app/xmp.js, app/pack.js keep their own maths). */
 export const looksImport = () => Promise.all([looksMod ? Promise.resolve(looksMod) : load('../../app/looks.js'), load('../../app/xmp.js'), load('../../app/pack.js')]);
+/** Keeps a zip of camera profiles as this phone's profile set (engine/profiles.js); the next photo opened reads it. @param {ArrayBuffer} buf */
+export const keepProfiles = async (buf) => { await (await load('../../../lab/engine/profiles.js')).saveSet(buf); (await load('../../app/session.js')).forgetProfiles(); };
 /** The Fuji recipes (app/recipes.js). */
 export const recipes = () => load('../../app/recipes.js');
 /** The ids of controls in a tab, in the table's order. @param {string} tab */

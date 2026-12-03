@@ -25,7 +25,7 @@ export async function bring(picked) {
       const inside = await pack.unpack(f), dcps = inside.filter((/** @type {any} */ e) => /\.dcp$/i.test(e.name)).length;
       // a zip with camera profiles in it (.dcp) is the profile set (engine/profiles.js): kept whole on this phone, in place
       // of the one before, and read when a photo is next opened. Its look files belong to its profiles, so they are not styles.
-      if (dcps) { await (await import('../../../lab/engine/profiles.js')).saveSet(await f.arrayBuffer()); (await import('../../app/session.js')).forgetProfiles(); profiles += dcps; continue; }
+      if (dcps) { await deps.keepProfiles(await f.arrayBuffer()); profiles += dcps; continue; }
       for (const e of inside) if (/\.(xmp|cube)$/i.test(e.name)) files.push([e, f.name.replace(/\.zip$/i, ''), e.path.split('/').slice(0, -1).pop() || '']); else other++;
     } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
   }
