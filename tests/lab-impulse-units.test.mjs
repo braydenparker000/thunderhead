@@ -60,14 +60,14 @@ test('Auto at ISO 6400: lone and clustered same-colour defects go, held to a nei
 });
 
 test('Auto at ISO 6400: stars of 1.5-3 pixels across, 20 to 300 noise spreads bright, keep every site; noise is barely touched', () => {
-  const { m, stars } = frame(2), list = impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K);
+  const { m, stars, defects } = frame(2), list = impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K), bad = new Set(defects);
   let noise = 0;
   for (let q = 0; q < list.length; q += 2) {
     const x = list[q] % W, y = Math.floor(list[q] / W), near = stars.find((s) => Math.abs(s.x - x) <= 4 && Math.abs(s.y - y) <= 4);
     assert.ok(!near, `a star's site at ${x},${y} (star at ${near?.x},${near?.y}) was changed`);
-    if (y >= 120) noise++;
+    if (y >= 120 && !bad.has(list[q])) noise++;
   }
-  // on pure noise (rows 120 on, less the defects' 6 × 6 = 36 sites... none here: this frame's defects are its own seed's), few
+  // on pure noise (rows 120 on, the defects aside) few sites change: each is held to a neighbour of its own colour anyway
   const share = noise / ((H - 122) * (W - 4));
   assert.ok(share < 0.002, `noise sites changed: ${(share * 100).toFixed(3)} %`);
 });
