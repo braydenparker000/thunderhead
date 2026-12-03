@@ -132,13 +132,17 @@ export async function full(e, img, mosaic) {
     // Without the network, noise reduction's wavelet chain reads WAVE_REACH round a pixel before sharpening's 36 (denoise-wave.js):
     // a rectangle with less round what it draws is not the export's there, and pieces of one (app/zoom-tiles.js) meet in seams.
     const pad = net ? (deep ? 16 : 36) : 36 + WAVE_REACH;
+    // The last pass (finish.js: a mask's sharpening, its Noise, Defringe) reads up to 4 pixels round a pixel of the picture: a
+    // rectangle is laid out and finished with that much more round it where the picture has it (`Rect` D…), and what it
+    // shows is cut from inside, so a pixel is the same wherever the rectangle's edges fall (tiles, an export's bands).
+    const EDGE = 4;
     const room = () => {
       const [pw, ph] = pic(), g = e.gpu.geo();
       // (by the network, a rectangle also stays inside one of its windows: a few pixels over and a second window is made for them, context and all)
       const lim = net ? net.core : Infinity;
       for (let s = 1; s > 0.2; s *= net ? 0.98 : 0.9) {
         const w = Math.max(8, Math.min(pw, Math.floor(maxW * s))), h = Math.max(8, Math.min(ph, Math.floor(maxH * s)));
-        if ([0, 0.5, 1].every((u) => [0, 0.5, 1].every((v) => { const r = reach(g, (pw - w) * u, (ph - h) * v, w, h, pad); return (r[2] + 8) * (r[3] + 8) <= side * side && r[2] <= lim && r[3] <= lim; }))) return [w, h];
+        if ([0, 0.5, 1].every((u) => [0, 0.5, 1].every((v) => { const r = reach(g, (pw - w) * u - EDGE, (ph - h) * v - EDGE, w + 2 * EDGE, h + 2 * EDGE, pad); return (r[2] + 8) * (r[3] + 8) <= side * side && r[2] <= lim && r[3] <= lim; }))) return [w, h];
       }
       return [8, 8];
     };
@@ -178,16 +182,16 @@ export async function full(e, img, mosaic) {
     let laid = '';
     const layKey = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => (deep ? '-' : `${r.X},${r.Y},${r.cw},${r.ch},${r.rx},${r.ry},${r.rw},${r.rh}|${keptOf(f)}|${tkey(f)}`);
     const still = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => { if (deep || given || laid !== layKey(r, f)) return false; stats.laid++; return true; };
-    const flat = device.createBuffer({ size: maxW * maxH * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
+    const flat = device.createBuffer({ size: (maxW + 2 * EDGE) * (maxH + 2 * EDGE) * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
     const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // the frame pass writes `mid`; the last pass sharpens that into `out`
-    const mid = device.createTexture({ size: [maxW, maxH], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    const out = device.createTexture({ size: [maxW, maxH], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
+    const mid = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    const out = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     const lightBind = lightP ? device.createBindGroup({ layout: lightP.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 12, resource: { buffer: dm.out } }] }) : null;
     const lastBind = device.createBindGroup({ layout: last.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }, { binding: 1, resource: { buffer: funi } }, { binding: 2, resource: out.createView() }] });
     const ctx = canvas && !readback ? /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu')) : null;
     ctx?.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque', ...e.space });   // the screen's colours, as the fitted photo's (gpu.js)
-    /** @typedef {{ X: number, Y: number, cw: number, ch: number, rx: number, ry: number, rw: number, rh: number }} Rect */
+    /** @typedef {{ X: number, Y: number, cw: number, ch: number, rx: number, ry: number, rw: number, rh: number, DX: number, DY: number, dw: number, dh: number }} Rect `D…`: what is laid out and finished (the shown rectangle and `EDGE` round it, inside the picture) */
     /** @typedef {{ stop?: () => boolean, note?: (ms: number) => void, total?: (n: number) => void }} Pace `stop`: asked after each part; `note`: told how long each took on the GPU; `total`: how many parts there are */
     let bind = /** @type {GPUBindGroup | null} */ (null);
     let at = /** @type {Rect | null} */ (null), made = at, fresh = false;   // asked for; drawn; its colours are made
@@ -199,7 +203,7 @@ export async function full(e, img, mosaic) {
       if (!made) throw new Error('no region yet');
       const { cw, ch } = made, row = Math.ceil((cw * size) / 256) * 256, enc = device.createCommandEncoder();
       const b = device.createBuffer({ size: row * ch, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      enc.copyTextureToBuffer({ texture: out }, { buffer: b, bytesPerRow: row }, [cw, ch]); device.queue.submit([enc.finish()]);
+      enc.copyTextureToBuffer({ texture: out, origin: [made.X - made.DX, made.Y - made.DY] }, { buffer: b, bytesPerRow: row }, [cw, ch]); device.queue.submit([enc.finish()]);
       await b.mapAsync(GPUMapMode.READ);
       const b8 = new Uint8Array(b.getMappedRange()), px = new Uint8ClampedArray(cw * ch * size);
       for (let y = 0; y < ch; y++) px.set(b8.subarray(y * row, y * row + cw * size), y * cw * size);
@@ -227,7 +231,7 @@ export async function full(e, img, mosaic) {
       }],
       ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, own, f[100], f[101], coarse, { x: r.rx, y: r.ry }, waveOf(f)); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
       ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOf(r, f))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
-      ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.X, y: r.Y, scale: 1, w: r.cw, h: r.ch }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
+      ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.DX, y: r.DY, scale: 1, w: r.dw, h: r.dh }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
     ];
     const box = (/** @type {Rect} */ r) => ({ x: r.rx, y: r.ry, w: r.rw, h: r.rh });
     /** The maker's colours of a sensor rectangle into its result buffer, in one submission's commands. @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
@@ -269,16 +273,16 @@ export async function full(e, img, mosaic) {
         // an export by the exact maths (64), not the 65-point table: no error between its points at a look's hue seams or in the curve's toe;
         // no dither yet: the last pass does it. The tone mask is the editing copy's (a third of the sensor): where this view sits in it
         // and a third of its pixel a pixel (f[51], f[74], f[75]; lost into a comment in 3e911de6: tests/lab-zoom-*.test.mjs)
-        n[52] = at.cw; n[53] = at.ch; n[55] |= 1024 | 524288 | (deep ? 64 : 0); f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;
+        n[52] = at.dw; n[53] = at.dh; n[55] |= 1024 | 524288 | (deep ? 64 : 0); f[51] = 1 / 3; f[74] = at.DX / 3; f[75] = at.DY / 3;
         device.queue.writeBuffer(uni, 0, c);
-        device.queue.writeBuffer(funi, 0, finishBlock(f, at.cw, at.ch, !deep));   // (finish.js: sharpening of masks, defringe and its hues, dither)
+        device.queue.writeBuffer(funi, 0, finishBlock(f, at.dw, at.dh, !deep));   // (finish.js: sharpening of masks, defringe and its hues, dither)
         const pass = enc.beginComputePass();
-        if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); }
-        pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8));
-        pass.setPipeline(last); pass.setBindGroup(0, lastBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); pass.end();
+        if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8)); }
+        pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8));
+        pass.setPipeline(last); pass.setBindGroup(0, lastBind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8)); pass.end();
         made = at;
         if (canvas && (canvas.width !== at.cw || canvas.height !== at.ch)) { canvas.width = at.cw; canvas.height = at.ch; }
-        if (ctx) enc.copyTextureToTexture({ texture: out }, { texture: ctx.getCurrentTexture() }, [at.cw, at.ch]);
+        if (ctx) enc.copyTextureToTexture({ texture: out, origin: [at.X - at.DX, at.Y - at.DY] }, { texture: ctx.getCurrentTexture() }, [at.cw, at.ch]);
         if (!readback) self.onframe?.(at);
       },
       after: async () => {
@@ -301,8 +305,9 @@ export async function full(e, img, mosaic) {
       const [fw, fh] = pic();
       cw = Math.max(8, Math.min(Math.round(cw), fit[0])); ch = Math.max(8, Math.min(Math.round(ch), fit[1]));
       X = Math.max(0, Math.min(Math.round(X), fw - cw)); Y = Math.max(0, Math.min(Math.round(Y), fh - ch));
-      const [rx, ry, rw, rh] = reach(e.gpu.geo(), X, Y, cw, ch, pad);
-      return { X, Y, cw, ch, rx, ry, rw, rh };
+      const DX = Math.max(0, X - EDGE), DY = Math.max(0, Y - EDGE), dw = Math.min(fw, X + cw + EDGE) - DX, dh = Math.min(fh, Y + ch + EDGE) - DY;
+      const [rx, ry, rw, rh] = reach(e.gpu.geo(), DX, DY, dw, dh, pad);
+      return { X, Y, cw, ch, rx, ry, rw, rh, DX, DY, dw, dh };
     }
     /** place(), drawn now with the last shown frame's settings (a test, or one band of an export).
      * @param {number} X @param {number} Y @param {number} cw @param {number} ch @param {Record<string, number> | null} [clock]
