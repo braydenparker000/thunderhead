@@ -12,7 +12,7 @@ import { NETS, servedAt } from './nets.js';
 import { graphOf, inputOf, probability, refine } from './pipeline.js';
 import { runCpu } from './cpu.js';
 import { gpuRunner } from './gpu.js';
-import { keepAt, maskSize, guide, guided, bytes, resample, classesOf, planes } from './pre.js';
+import { keepAt, maskSize, guide, guided, bytes, resample, classesOf } from './pre.js';
 import { BEST, IRIS } from './best.js';
 import { tfliteGraph } from './tflite.js';
 import * as best from './bestrun.js';
