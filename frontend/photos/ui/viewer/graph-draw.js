@@ -24,6 +24,10 @@ const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 
 const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
 let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
 void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
+/** The HDR preview's mapping (app/hdr-view.js), loaded once; used while Settings › Rendering › HDR preview is on and the
+ * screen says it is HDR (a WebGPU canvas only: never with ?readback or the CPU backend, present.js). */
+let hdrView = /** @type {any} */ (null);
+void import(/* a computed path: the app's module, as deps.js loads them */ ['../../app', 'hdr-view.js'].join('/')).then((m) => { hdrView = m; }, () => {});
 /** The GPU's own sign of life (engine/gpu-memory.js `activity`): pipelines being made, work submitted and not done. */
 let gpu = /** @type {{ at: number, compiling: number, working: number } | null} */ (null);
 void import(['/lab/engine', 'gpu-memory.js'].join('/')).then((m) => { gpu = m.activity || null; }, () => {});
@@ -136,6 +140,7 @@ function make(P, editNow, own) {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
         onLayer: (/** @type {any} */ l) => { timed(l); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
+        hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
       if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
       if (present) cvs.hidden = false;
