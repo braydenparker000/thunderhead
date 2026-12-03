@@ -35,8 +35,8 @@ export const FLOOR = 0.004;
 /** How far (in noise spreads) the two most lifted sites of other colours round a cluster's brightest must stand over the rest
  * of the 5 × 5 for it to count as light the lens spread, not a defect (`light`). The noise's own two highest of four to six
  * stand about 1 up; a star of 1.5 pixels across at half height, 20 spreads bright, puts them 4 up. On 30 made-up frames
- * (tests/lab-impulse-units' kind): 0.8 % of the defects stay and 4 of the stars' lit sites change (3: 0.2 % and 17; the
- * rule before 2026-12-03 left 83 % of them, every cluster, and no star site). */
+ * (tests/lab-impulse-units' kind): 1.3 % of the defects stay and no site a star lights changes (2.5: 0.5 % and 4 sites; the
+ * rule before 2026-12-03 left 83 % of the defects, every cluster, and no star site). */
 const LIFT = 2;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
@@ -168,17 +168,18 @@ fn clean(i: i32) -> f32 {
     } }
   } }
   let ky = peak / 5 - 2; let kx = peak % 5 - 2;
-  var f = 0.0; var nf = 0.0; var t1 = select(65535.0, 0.0, up); var t2 = t1;
+  var f = 0.0; var nf = 0.0; var c = 0.0; var nc = 0.0; var t1 = select(65535.0, 0.0, up); var t2 = t1;
   for (var p = 0; p < 25; p++) {
     let dy = p / 5 - 2; let dx = p % 5 - 2; let n = site(i + dy * W + dx);
     if (near[p] == 0u) { f += n; nf += 1.0; continue; }
+    if (p != 12 && abs(dy) <= 1 && abs(dx) <= 1) { c += n; nc += 1.0; }
     if (near[p] == 2u || max(abs(dy - ky), abs(dx - kx)) != 1 || col(x + dx, y + dy) == me) { continue; }
     if (select((n < t1), (n > t1), up)) { t2 = t1; t1 = n; } else if (select((n < t2), (n > t2), up)) { t2 = n; }
   }
-  if (nf == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
-  f /= nf;
+  if (nf == 0.0 || nc == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
+  f /= nf; c /= nc;
   let spread = ks(round(f)) / max(u.k.x, 1e-6); let t = 0.5 * (t1 + t2);
-  if (select(f - t, t - f, up) > ${LIFT} * spread) { return v; }
+  if (select(f - c, c - f, up) > 2.0 * spread && select(f - t, t - f, up) > ${LIFT}.0 * spread) { return v; }
   return select(l1, h1, up);
 }
 @compute @workgroup_size(64)
