@@ -11,9 +11,9 @@
     "p194-dress":   { "raf": "private/DSCF0194.RAF", "ref": "0194", "at": [2266, 5678], "patchFrac": [0.40, 0.67, 0.48, 0.80], "metrics": ["dE", "p1", "patch", "detail"] },
     "x20-path":     { "raf": "public-hi/xt4_20.raf", "ref": "xt4_20", "at": [2841, 3204], "flat": [380, 5, 500, 40], "patch": [380, 5, 500, 40], "noise": true, "metrics": ["dE", "p1", "patch", "detail", "flatL", "flatC"] },
     "x20-lamp":     { "raf": "public-hi/xt4_20.raf", "ref": "xt4_20", "at": [2829, 1689], "pickL": [8, 40], "noise": true, "flat": [424, 72, 488, 136], "patch": [424, 72, 488, 136], "metrics": ["dE", "p1", "patch", "detail", "flatL", "flatC"] },
-    "x57":          { "raf": "public-hi/xt4_57.raf", "ref": "xt4_57", "at": [2981, 1705], "noise": true, "metrics": ["dE", "detail", "flatL", "flatC"] },
-    "x59":          { "raf": "public-hi/xt4_59.raf", "ref": "xt4_59", "at": [2981, 1705], "noise": true, "metrics": ["dE", "detail", "flatL", "flatC"] },
-    "x54":          { "raf": "public-hi/xt4_54.raf", "ref": "xt4_54", "at": [2981, 1705], "metrics": ["dE", "p1", "patch", "detail"] },
+    "x57":          { "raf": "public-hi/xt4_57.raf", "ref": "xt4_57", "at": [2981, 1705], "noise": true, "flat": [144, 224, 208, 288], "patch": [144, 224, 208, 288], "metrics": ["dE", "detail", "flatL", "flatC"] },
+    "x59":          { "raf": "public-hi/xt4_59.raf", "ref": "xt4_59", "at": [2981, 1705], "noise": true, "flat": [144, 224, 208, 288], "patch": [144, 224, 208, 288], "metrics": ["dE", "detail", "flatL", "flatC"] },
+    "x54":          { "raf": "public-hi/xt4_54.raf", "ref": "xt4_54", "at": [2981, 1705], "flat": [144, 224, 208, 288], "patch": [144, 224, 208, 288], "metrics": ["dE", "p1", "patch", "detail"] },
     "pair-D":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [2981, 1705], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] },
     "pair-E":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [1224, 1830], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] }
   }
