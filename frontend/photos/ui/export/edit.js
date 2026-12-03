@@ -2,9 +2,9 @@
 // One recipe edited in place, over the Export screen (a `sub` layer: Back closes it, §3.3). The fields the
 // catalogue's recipe holds are Settings' own recipe page (ui/settings/recipes.js `recipePage`), not a second editor;
 // around it the export screen adds what that page does not have: every size mode (original, long or short edge,
-// megapixels, percentage, fit within W × H) with never-upscale, the file-name template with its tokens and a live
+// megapixels, percentage, fit within W × H; never past the photo's own size, engine/export.js), the file-name template with its tokens and a live
 // preview of the name, a subfolder and a suffix, and what today's engine writes for the format chosen. The rows of
-// Settings' page these replace (its Size, File name and Bit depth) are left out of it (`omit`); its XMP sidecar row
+// Settings' page these replace (its Size and File name) are left out of it (`omit`); its XMP sidecar row
 // stays (the runner writes the sidecar beside each file, runner.js `sidecar`).
 import { h, icon } from '../shell/dom.js';
 import * as deps from './deps.js';
@@ -22,7 +22,7 @@ export function openEditor(id, host, photo) {
   const sample = photo || { id: 'x', name: 'DSCF0412.RAF', w: 7725, h: 5151, rating: 4, taken: '2026-11-09' };
   const bar = deps.topbar({ back: { label: 'Back to export', run: () => close() }, title: 'Recipe' });
   const preview = h('div', { class: 'xp-prev', 'aria-live': 'polite' }), sizeCard = h('div', { class: 'xp-card' }), nameCard = h('div', { class: 'xp-card' });
-  const page = deps.recipePage(id, { omit: ['size', 'file', 'bits'] }), scroll = h('div', { class: 'xp-edit-body' },
+  const page = deps.recipePage(id, { omit: ['size', 'file'] }), scroll = h('div', { class: 'xp-edit-body' },
     preview, h('h3', { class: 'ed-set-sub' }, 'Size'), sizeCard, page, h('h3', { class: 'ed-set-sub' }, 'File name and place'), nameCard);
   const panel = h('div', { class: 'xp-edit', role: 'dialog', 'aria-label': 'Edit recipe' }, bar.el, scroll);
   host.append(panel);
@@ -55,14 +55,12 @@ export function openEditor(id, host, photo) {
     const fs = x.size;
     const fields = mode === 'long' || mode === 'short' ? [field(mode === 'long' ? 'Long edge' : 'Short edge', r.size.value, 64, 7725, 'px', (n) => putR({ mode, value: n }))]
       : mode === 'mp' ? [field('Megapixels', r.size.value, 1, 40, 'MP', (n) => putR({ mode, value: n }))]
-        : fs?.mode === 'pct' ? [field('Percent', fs.value, 1, 400, '%', (n) => putR({ mode: 'pct', value: n }))]
+        : fs?.mode === 'pct' ? [field('Percent', Math.min(100, fs.value), 1, 100, '%', (n) => putR({ mode: 'pct', value: n }))]
           : fs?.mode === 'fit' ? [field('Width', fs.w, 16, 20000, 'px', (n) => putR({ mode: 'fit', value: 0, w: n, h: fs.h })), h('span', { class: 'xp-times' }, '×'), field('Height', fs.h, 16, 20000, 'px', (n) => putR({ mode: 'fit', value: 0, w: fs.w, h: n }))] : [];
-    const up = deps.toggle(`xp-up-${id}`, !x.upscale, (v) => putX({ upscale: !v }), 'Never upscale');
     sizeCard.replaceChildren(
       h('div', { class: 'xp-modes', role: 'radiogroup', 'aria-label': 'Size' }, ...MODES.map(([m, t]) => h('button', { type: 'button', role: 'radio', class: 'xp-mode', 'aria-checked': String(m === mode), onclick: () => pick(m) }, t))),
       fields.length ? h('div', { class: 'xp-fields' }, ...fields) : '',
-      h('div', { class: 'xp-row' }, h('div', { class: 'xp-row-t' }, h('b', {}, 'Never upscale'), h('span', {}, s.scale > 1 ? `Makes ${Math.round(s.scale * 100)} % of ${sample.name.replace(/\.\w+$/, '')}` : 'A photo smaller than asked stays its own size.')), up),
-      h('p', { class: 'xp-sub' }, `${sample.name.replace(/\.\w+$/, '')}: ${sample.w} × ${sample.h} → ${dims(s)}${mode === 'fit' ? ' (fits the box; nothing is cropped)' : ''}`),
+      h('p', { class: 'xp-sub' }, `${sample.name.replace(/\.\w+$/, '')}: ${sample.w} × ${sample.h} → ${dims(s)}${mode === 'fit' ? ' (fits the box; nothing is cropped)' : ''}. A photo smaller than asked stays its own size.`),
       r.format !== 'jpeg' ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, r.format === 'png' ? 'PNG is written 8-bit (16-bit PNG is not made yet).' : 'TIFF is written 16-bit, losslessly compressed with Deflate (8-bit and other compressions are not made yet).')) : '');
   };
   /** @param {Recipe} r @param {import('./recipes.js').Extra} x */

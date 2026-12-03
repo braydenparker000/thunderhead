@@ -52,7 +52,7 @@ function mini(label, ic, off, run) {
   return b;
 }
 
-/** One recipe's page: every field of the schema, but the rows whose key is in `o.omit` ('size', 'file', 'bits', 'xmp'). A recipe
+/** One recipe's page: every field of the schema, but the rows whose key is in `o.omit` ('size', 'file', 'xmp'). A recipe
  * gone (deleted elsewhere) says so. @param {string} id @param {{ omit?: string[] }} [o] */
 export function recipePage(id, o = {}) {
   const shows = (/** @type {string} */ k) => !o.omit?.includes(k);
@@ -85,14 +85,14 @@ export function recipePage(id, o = {}) {
       h('h3', { class: 'ed-set-sub' }, 'File'),
       h('div', { class: 'ed-set-card' },
         choose('Format', RECIPE.format, r.format, (v) => put({ format: v })),
-        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : shows('bits') ? choose('Bit depth', RECIPE.depth, r.depth, (v) => put({ depth: v })) : null,
+        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : null,   // (no bit depth to pick: the engine writes PNG 8-bit and TIFF 16-bit, engine/files.js)
         choose('Colour space', RECIPE.space, r.space, (v) => put({ space: v })),
         shows('file') ? choose('File name', RECIPE.file, r.file, (v) => put({ file: v })) : null),
       h('h3', { class: 'ed-set-sub' }, shows('size') ? 'Size and sharpening' : 'Sharpening'),
       h('div', { class: 'ed-set-card' },
         shows('size') ? choose('Size', RECIPE.sizeMode, r.size.mode, (v) => put({ size: { mode: v, value: v === 'mp' ? 12 : 2048 } })) : null,
         !shows('size') || r.size.mode === 'full' ? null : field(r.size.mode === 'mp' ? 'Megapixels' : 'Pixels', sizeIn),
-        choose('Sharpen for', RECIPE.sharpenFor, r.sharpen.for, (v) => put({ sharpen: { ...r.sharpen, for: v } })),
+        choose('Sharpen for', RECIPE.sharpenFor, r.sharpen.for === 'glossy' ? 'matte' : r.sharpen.for, (v) => put({ sharpen: { ...r.sharpen, for: v } })),
         r.sharpen.for === 'none' ? null : choose('Amount', RECIPE.sharpenAmount, r.sharpen.amount, (v) => put({ sharpen: { ...r.sharpen, amount: v } }))),
       h('h3', { class: 'ed-set-sub' }, 'Metadata'),
       h('div', { class: 'ed-set-card' },
