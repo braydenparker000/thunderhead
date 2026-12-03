@@ -39,7 +39,13 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   stage, as it is classic's best view: used at 100 %, for the better copy and for export. Where the sensor clipped or
   nearly clipped (a site at 0.9 of white or above within 18 pixels), the graph's Starfish blocks take the standard
   demosaic's pixels instead, mixed in by a smooth weight (`net-clip.js`, 2026-12-03): the network, never trained on
-  clipped sites, drew a checker over bright skies. Blocks with nothing clipped near are left as the network made them.
+  clipped sites, drew a checker over bright skies. The same hand-over is made where the local signal to noise is too
+  low for the network (the mean of the sites round a pixel against the photo's fitted noise: standard below 2.2,
+  Starfish above 3.6, softened so no step passes 0.15): on a dark ISO 6400 scene pushed 2 EV it painted the paving
+  flat and lost its colour where the standard demosaic and its noise reduction keep both. The standard's pixels handed
+  over carry the full tier's own noise reduction. Blocks with nothing clipped or too dark near are left as the
+  network made them; a turn of Noise reduction makes the hand-over again, not the network's window. The classic
+  pipeline's Starfish (`full.js`) and the "every level" L1 copy (`proxy.js`) hand over the same way.
   The network is shown the white-balanced mosaic divided by the larger of the red and blue gains (`neural.js` headroom):
   it saturates near 1 of its input, and a bright blue sky's blue passed 1 below the sensor's white (on the known picture
   laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere). From ISO 800 up, less of
