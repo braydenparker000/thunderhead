@@ -23,7 +23,7 @@ import { finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { coarseAt } from './denoise-coarse.js';
 import { SENSOR } from './graph/params.js';
-import { compile as compileSharp, sharpener } from './deconv.js';
+import { compile as compileSharp, sharpener, gateLeft } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
 import { framePlane, needsLight, planePipe } from './light-plane.js';
 

@@ -17,7 +17,7 @@ import { variantOf } from '../process.js';
 import { denoiser } from '../../denoise.js';
 import { coarseAt } from '../../denoise-coarse.js';
 import { WAVE_REACH } from '../../denoise-wave.js';
-import { sharpener } from '../../deconv.js';
+import { sharpener, gateLeft } from '../../deconv.js';
 import { detailNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
@@ -74,9 +74,6 @@ export function sharpNoise(meta, d) {
   const n = detailNoise(meta), s = d.net ? 1 : d.noise ? Math.min(1, Math.max(0, d.a.luma)) : 0;   // (Starfish took the noise out: as Luminance's start)
   return { a: n.a[1], b: n.b[1], left: gateLeft(s) };
 }
-/** deconv.js's `left` for a share `s` (0..1) of Luminance's start: the spread left (1 − 0.7 s), faded in from none by s = 0.25.
- * @param {number} s */
-export const gateLeft = (s) => (1 - 0.7 * s) * Math.min(1, 4 * Math.max(0, s));
 /** @param {Job} job */
 async function run(job) {
   const device = /** @type {GPUDevice} */ (job.device), s = job.inputs['scene.l0'], n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);

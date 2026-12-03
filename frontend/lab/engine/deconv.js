@@ -95,6 +95,10 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   let c = vec3f(f32(rgb[i] & 0xffffu), f32(rgb[i] >> 16u), f32(rgb[i + 1u] & 0xffffu)); let o = vec3u(clamp(c * by, vec3f(0.0), vec3f(65535.0)) + 0.5);
   rgb[i] = o.r | (o.g << 16u); rgb[i + 1u] = o.b | (rgb[i + 1u] & 0xffff0000u);
 }`;
+/** The noise gate's `left` (opt.noise.left) for a share `s` (0..1) of Luminance's start: the spread noise reduction left
+ * (1 − 0.7 s, measured on a flat wall at ISO 6400), faded in from none (0: no gate, sharpening as it always was) by s = 0.25.
+ * @param {number} s */
+export const gateLeft = (s) => (1 - 0.7 * s) * Math.min(1, 4 * Math.max(0, s));
 const ROUNDS = 8;
 
 const made = /** @type {WeakMap<GPUDevice, Promise<Record<string, GPUComputePipeline>>>} */ (new WeakMap());
