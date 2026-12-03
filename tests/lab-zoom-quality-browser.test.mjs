@@ -4,7 +4,8 @@
 // navigator.deviceMemory), with Highlights, Shadows and Clarity on (the tools that read the tone mask), driven by touch:
 // a double-tap to 100 %, a finger's pan away and back, a tone edit, Sharpening, Noise, and an edit made with a finger down.
 // After each, once the zoom rests:
-//  - the zoomed view is one whole picture: no seam energy at any period a tiling would leave (96, 32, 24, 8 pixels);
+//  - the zoomed view is one whole picture: no seam energy at any period a tiling would leave (96, 32, 24, 8 pixels); with
+//    Noise on, measured directly: the same place rendered with the rectangle's origin moved, and in tiles, is the same pixels;
 //  - shrunk three times it is the fitted photo's same place (an independent path: the editing copy's frame), block by
 //    block: what 3e911de6 broke (full.js read the tone mask at the copy's scale from its top-left corner, so another part of
 //    the photo's local tone lay over this one: a ghost of a building in the sky);
