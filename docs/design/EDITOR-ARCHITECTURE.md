@@ -12,6 +12,12 @@ Read first: [engine/raw/STATUS.md](../../engine/raw/STATUS.md) (how every stage 
 
 Every decision below is made; where one was close, the reason is one sentence. "Now" means main at 3e911de6.
 
+**Status (2026-12-03).** This is built on the `ccr-cf407936-0o5w1x` branch, and some of what follows is the plan it was built
+from. Read it so: the editor is `frontend/photos/` (the plan's `editor/…` paths are `frontend/photos/…`; §3.8, the move from
+`/lab/editor/`, is done and `frontend/lab/editor/` only redirects); the render graph draws by default (§9.1); there is one
+process version (§2.3, §9.2); edits live in `th-editor-doc` (§2.5); §7's work packages and waves are how the work was
+divided, not what is left. Where the code and this page differ, the code is right: ENGINE-STATUS.md says what is open.
+
 ---
 
 ## 0. Constraints, vocabulary, the decisions in one page
@@ -25,7 +31,6 @@ Every decision below is made; where one was close, the reason is one sentence. "
 | Galaxy A15 / A35: Mali-G57 / G68, 4–8 GB, Chrome Android, WebGPU | GPU budget 480 MB (4 GB) / 720 MB (8 GB) (`engine/gpu-memory.js:22-28`); no workgroup-memory staging; dispatches paced to ~12 ms (`engine/net-pace.js`); f16 where `shader-f16`. |
 | 40 MP X-Trans RAF: sensor 7725 × 5151 (`raw/src/cells.rs` centring), 6 × 6 pattern | Every sensor grid is a multiple of 6 and anchored on the pattern's phase (`demosaic.js` `phaseOf`). |
 | Photos and edits live only on the phone (OPFS + IndexedDB) | Backups are a file the owner saves; nothing syncs. Edits must render the same forever (process versions). |
-| Two colleagues own areas until they finish (truth harness: `scripts/truth/**`, `frontend/lab/selftest/**`, `backend/src/areas/selftest/**`; zoom fix: `engine/full.js`, `engine/tile-cache.js`, `editor/app/zoom*.js`, `editor/app/session.js`, `editor/app/pace.js`) | Work packages that touch those files start in wave 2 (§7.3). |
 
 ### 0.2 Coordinate spaces and words
 
@@ -326,7 +331,7 @@ format: brush rasters are written by `queue.writeTexture` from the CPU (as `brus
 | I1 | **100 % view == export of that region.** For any edit and region, D1+D2 output of the view at tier T equals the export's at tier T, bit for bit in f32; after encoding, the 8-bit view is within 1 level of the 16-bit export quantized to 8 bits. Export-only steps (resize, output sharpening, recipe colour space) are outside the invariant and shown only by soft proof. | `graph/verify.js` `viewEqualsExport(photo, edit, rect, tier)`; CI in `tests/lab-graph-invariants-browser.test.mjs` on the known photo and two goldens; the phone's self-test page calls the same function (owner of the page: truth-harness colleague). |
 | I2 | **Tile == whole.** A region made as tiles equals the same region made as one rectangle, bit for bit, for every node, at every level. | `verify.js` `seamCheck(node, rect)`; plus the truth harness's seam metric on 100 % renders of real RAFs (no step at tile borders ≥ 0.5 level). |
 | I3 | **Thumbnail ≈ fitted ≈ downsampled export** within mean ΔE2000 1.0 (tiers differ by the table). | `verify.js` `levelsAgree`; truth contact sheets. |
-| I4 | **Process stability.** A doc of process p renders, on every later build, within mean ΔE2000 0.3 / max 2.0 of its golden. | truth harness goldens (20290b67 is process 2's reference) per process. |
+| I4 | **Process stability.** A doc of process p renders, on every later build, within mean ΔE2000 0.3 / max 2.0 of its golden. | truth harness goldens per process (one process today: `scripts/truth/gate.json`, `golden-xe5-8509.json`; 20290b67 is the release the gate was measured against, not a process). |
 | I5 | **Determinism.** Two renders of the same request are identical (dither and grain hashed, no atomics in reductions that feed pixels). | `verify.js` `twice`. |
 
 ### 1.11 The JS API
@@ -483,7 +488,7 @@ file ownership.
  *   rating?: number,                 // per variant (C1); the photo's own rating stays on the photo record
  * }} Variant */
 /** @typedef {{
- *   process: { v: number,            // engine process version (§2.3); new edits: Settings › Defaults › Process (default LATEST)
+ *   process: { v: number,            // engine process version (§2.3); every edit is LATEST (§2.3)
  *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean } },   // legacy quirks kept for this photo only
  *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
  *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },
@@ -612,17 +617,25 @@ The mechanism stays for a later process:
 
 ### 2.5 Storage
 
-**IndexedDB `th-editor`, version 2** (opened only by `editor/app/db.js`; today `store.js:21-26` opens v1):
+**Two IndexedDB databases** (opened only by `app/db.js`):
 
-| Store | Key | Holds | New |
-|---|---|---|---|
-| `photos` | `id` | photo records (`store.js` `Photo`) + `label: 'none'|'red'|'yellow'|'green'|'blue'|'purple'`, `collections: string[]`, `variants: number`, `hash: string` (SHA-256 of size + first and last MiB, for backup matching), `doc: string` (hash of the current variant's Edit) | fields |
-| `edits` | photo id | legacy records: **read-only from v2 on, never deleted** (deleting the owner's data needs their word, AGENTS.md) | – |
-| `docs` | photo id | `PhotoDoc` without histories | yes |
-| `history` | `photo/variant` | `History` | yes |
-| `collections` | `id` | `{ id, name, kind: 'manual' | 'smart', ids?: string[], rule?: Filter, created }` | yes |
-| `styles` | `id` | `Style` (§2.8) | yes |
-| `settings` | key | value (§5) | yes |
+- **`th-editor`, version 1, exactly as the release before made it.** `photos` (`id`: the photo records, still written by
+  `app/store.js`) and `edits` (the legacy edit records: read to migrate, **never changed or deleted**; deleting the owner's
+  data needs their word, AGENTS.md). It is never upgraded, so an older release opens it as it always did.
+- **`th-editor-doc`, version 1, what is new.** An older release never opens it.
+
+| Store (in `th-editor-doc`) | Key | Holds |
+|---|---|---|
+| `docs` | photo id | `PhotoDoc` without histories |
+| `history` | `photo/variant` | `History` |
+| `collections` | `id` | `{ id, name, kind: 'manual' | 'smart', ids?: string[], rule?: Filter, created }` |
+| `styles` | `id` | `Style` (§2.8) |
+| `settings` | key | value (§5) |
+| `unreadable` | `photo/at` | a stored document that could not be read, copied here before anything was written over it: `{ photo, at, hash, errors, doc }` |
+
+A document made by a newer schema than the build knows is never written over: the photo opens read-only, its changes kept
+in memory, with a note. A document that cannot be read is copied to `unreadable` first, then made again from its legacy
+record. A document and its histories are written in one transaction.
 
 OPFS (unchanged folders `raw/ jpg/ thumb/ view/ grid/ copy/`) gains `masks/<photo>/<blob>.png` (AI rasters).
 Looks' binary tables stay in `th-looks` (`app/looks.js`).
@@ -842,7 +855,7 @@ opacity only; nothing re-mounts the viewer:
 
 ### 3.6 Deep links
 
-`/photos/?open=<id>` (and `/lab/editor/?open=<id>` until the move, then a redirect) opens the editor on that photo
+`/photos/?open=<id>` (`/lab/editor/?open=<id>` redirects to it) opens the editor on that photo
 with a Library entry beneath it (pushed at the first user activation), so Back reaches the Library. Unknown ids
 land on the Library with "That photo is not on this phone". `?settings`, `?export`, `?compare` as §3.2.
 
@@ -859,9 +872,9 @@ The shell is the document at `/` (`th/registry/apps.js` lists apps; Photos' path
   does `location.replace('/')`. Before any activation, Back leaves the tab as the platform does (GESTURES §7: never
   trapped).
 
-### 3.8 The move from `/lab/editor/` to `/photos/` (the last step, WP6)
+### 3.8 The move from `/lab/editor/` to `/photos/` (done, 2026-12-02)
 
-Purely mechanical, one pull request, after every other package has landed. Preparation in wave 0: every
+The plan, as it was carried out: mechanical, after every other package had landed. Preparation in wave 0: every
 editor → engine import uses the absolute path `/lab/engine/…` (today they are relative, `../../engine/…`, which
 would break when the folder moves); the editor's own paths come from one constant `app/where.js` `HOME`.
 
@@ -871,7 +884,7 @@ would break when the folder moves); the editor's own paths come from one constan
 | 2 | Cross-origin isolation for `/photos/`: `EDITOR()` adds `/photos/`, drops `/lab/editor/` and `/lab/editor/compare/` | `frontend/sw.js:24` |
 | 3 | Offline keeping: `LAB` regex and `keepEditor` list include `photos/` | `frontend/sw.js:97`, `scripts/site-config.mjs:115` `keptLab`, `scripts/stage.mjs:89` (`lab/offline.json`) |
 | 4 | Registry: `photos.path` → `/photos/`; `EDITOR_PATH` → `/photos/`; `landing()` maps `/lab/editor/…` (old) → `/photos/…` and drops the old `/photos/` special case; `deepLink` photos rule | `shared/contract/feed.ts:55` (then `node scripts/contract.mjs` rewrites `frontend/th/contract.js`), `frontend/th/registry/apps.js:46-53,70` |
-| 5 | A redirect page at `frontend/lab/editor/index.html` (meta CSP; `redirect.js` keeps `?open=`) | new small files |
+| 5 | A redirect page at `frontend/lab/editor/index.html` (meta CSP; `redirect.js` keeps `?open=`, `?…` and `#…`): all that is left of the old folder | new small files |
 | 6 | Budgets: `'editor lab bytes'` regex `^lab\/editor\/` → `^photos\/`; shell font exclusion | `scripts/stage.mjs:276-279` |
 | 7 | Fast-check scope: `frontend/photos/` counts as the editor's page | `scripts/lab-scope.mjs`, `scripts/test-scope.mjs` |
 | 8 | Tests: every `'/lab/editor/'` URL → the helper `tests/helpers/editor.mjs` `EDITOR_URL` (introduced in wave 0, so this step changes one line) | `tests/lab-editor-*.test.mjs` (33 files), `tests/sw-browser.test.mjs`, `tests/site.test.mjs` |
@@ -938,7 +951,7 @@ driving the slider whose label was last tapped; the sections above it list slide
 ### 4.4 The top bar's menu (⋯)
 
 Variants (list, new, rename, delete, switch) · Snapshots · Copy settings… · Paste · Paste selected… · Compare ·
-Info (metadata, process version, file) · Reset all · Show clipping · Grid overlay ▸ · Soft proof ▸ · Keyboard
+Info (metadata, file) · Reset all · Show clipping · Grid overlay ▸ · Soft proof ▸ · Keyboard
 shortcuts (wide screens). Before/after: tap toggles a split at the middle; hold shows the original while held.
 
 ### 4.5 Landscape and wide screens
