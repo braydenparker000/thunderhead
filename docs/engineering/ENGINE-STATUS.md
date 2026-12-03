@@ -48,7 +48,11 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   pipeline's Starfish (`full.js`) and the "every level" L1 copy (`proxy.js`) hand over the same way.
   The network is shown the white-balanced mosaic divided by the larger of the red and blue gains (`neural.js` headroom):
   it saturates near 1 of its input, and a bright blue sky's blue passed 1 below the sensor's white (on the known picture
-  laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere). From ISO 800 up, less of
+  laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere; on DSCF0202's blue sky the
+  Starfish/standard colour ratios went from 1.011, 1.009, 0.93 to 1.001, 1.000, 1.000). The known picture's bench scores
+  only its dim range, where the scaling costs the network 0.16 dB of colour (0.27 dB noisy); `bench-ref.json` was made
+  again for it. A retrained network should be trained with this headroom (inputs divided by the larger gain) so that
+  cost goes away. From ISO 800 up, less of
   the dial's grain is put back (`grainShare`: all to ISO 800, half from 6400): at ISO 6400 the dial's start left a flat
   sky with more fine noise than a render with no noise reduction.
   Starfish Ultra (Settings › Export, four views) is content-adaptive: it runs two views, measures how far they
