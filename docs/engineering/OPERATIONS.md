@@ -98,7 +98,7 @@ Confirm: the run is green, and `<site>/release.json` shows the commit. Slow (`sl
 | First deploy ever failed | — | Nothing to go back to; fix forward | — |
 | Rollback drill (P0 "done when", once) | agent, after at least two deploys | Actions → Deploy → Run workflow → `ref` = the commit before the live one, `rollback_drill` = true. The input sets `ROLLBACK_DRILL=1` for the live-check step, which adds one failing test to `tests/live.test.mjs`, so the check fails after publishing | The run is red at the live check; the rollback step ran; `release.json` shows the commit that was live before the drill; Home still loads on the phone |
 
-A rolled-back site build is older than the API, which is fine because `/v1` is additive. If the rollback goes below `min_client`, its writes get `426`. In that case, lower `min_client` through `PATCH /v1/settings` (owner) or roll forward instead.
+A rolled-back site build is older than the API, which is fine because `/v1` is additive. If the rollback goes below `min_client`, its writes get `426`. In that case, lower `min_client` through `PATCH /v1/settings` (owner) or roll forward instead. A rollback past the Photos rebuild leaves the phone's edits where they are: the older editor reads the `th-editor` database, which the new one never changes, and does not read `th-editor-doc`, where edits made since the update live; they are back when the site rolls forward.
 
 ### 3.3 Emergency: a broken cached release
 
