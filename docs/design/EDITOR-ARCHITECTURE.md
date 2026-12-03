@@ -1416,12 +1416,12 @@ Process 3 is the only rendering (`doc/process.js` LATEST; `graph/process.js` row
 denoise `n2`, sharpen `rl2`, proxy `hq1`, grain `g1`, local white balance `camera-v2`). It was first a process beside 1 and
 2; on 2026-12-02 the owner ruled that older edits need not keep their looks, so 1 and 2 were removed and an older edit is
 mapped to 3 when it opens (§2.3). Statements below that compare with "before" or "the earlier" describe the rendering of
-the earlier releases, which no build now draws. One flag in the frame's block still marks the new shoulder for a picture
-that carries its own roll-off (a JPEG, §2.3). What changed:
+the earlier releases, which no build now draws. A picture (a JPEG) keeps the earlier roll-off, since its camera finished it.
+What changed:
 
 - **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`; 2026-12-02, a tone mapper with headroom after darktable's
   filmic/sigmoid and ACR's roll-off): on the strongest display channel mx, in stops, so all three are scaled with it and
-  hue and saturation ratios hold (process 2 clipped each channel: oranges and skin went yellow) and nothing leaves the
+  hue and saturation ratios hold (the earlier rendering clipped each channel: oranges and skin went yellow) and nothing leaves the
   gamut. From 0.7 of white (slope 1) a cubic Hermite in log2 carries mx to white at `TOP` = 2.0, a stop past white, about
   where a Fuji sensor clips at the default exposure, ending at slope 0.3: x = log2 mx, a = log2 0.7, b = 1, u = (x−a)/(b−a),
   k = (b−a)/−a, h = k(u−2u²+u³) + 3u²−2u³ + 0.3(u³−u²), y = a(1−h). Then, by how far up the shoulder it is (u), mixed
@@ -1432,7 +1432,7 @@ that carries its own roll-off (a JPEG, §2.3). What changed:
   0202's sky and 5.1 % of 0199's with the blue channel flat at 255; the new one leaves 3.4 % and 0 % at ≥ 254, keeps
   highlight chroma within 0.01 and mean level within 0.002. Against the camera's own JPEG (0159) the camera's highlights are
   flatter still (0.7–1.1 → 0.93–0.97), so the earlier start costs no likeness. A picture (JPEG) keeps the old ease from
-  white to 1.6. (History: the first process-3 shoulder eased 0.8 → 1.6 then washed by process 2's amount; an earlier wash
+  white to 1.6. (History: the first process-3 shoulder eased 0.8 → 1.6 then washed by the earlier amount; an earlier wash
   `1 − e^(−0.55·(mx−1))` paled a blue sky, ΔE 4.9.)
 - **Base curve without a profile** (`wgsl.js` `film`, 2026-12-03; the path every RAW takes unless the owner's private
   DCP set has been loaded on that phone through /lab/engine/: none ships with the site). Oklab chroma × 1.15 (`vividBy`,
@@ -1444,7 +1444,7 @@ that carries its own roll-off (a JPEG, §2.3). What changed:
 - **Coarse colour noise** (`denoise-coarse.js` `coarseAt`, `graph/nodes/detail.js` `coarseOf`, `full.js`): the coarse
   wavelet steps run by default, their threshold the Color noise dial's times a share by ISO (none to ISO 400, so
   base-ISO files are untouched; a third at 800; all from 3200).
-- **Sharpening Radius** (`deconv.js` `radiusOf`): 1..3 spread over σ 0.7..1.6 (process 2 did nothing above about 2.3);
+- **Sharpening Radius** (`deconv.js` `radiusOf`): 1..3 spread over σ 0.7..1.6 (before, nothing above about 2.3 changed it);
   1 and below as before.
 - **Colour grading** (`grade.js` `graded3`): the tint grows with lightness from none at black (full from Oklab L 0.2)
   and is shortened where it would leave the working space.
@@ -1474,11 +1474,11 @@ that carries its own roll-off (a JPEG, §2.3). What changed:
   brightness: 0 sharpens everywhere (as before), 100 only clear edges. Amount runs 0..300 (default 40).
 
 - **Contrast** (`graph/params.js` `frameArgs`): process 3's slope is 2^(0.6c + 0.4c³), c = Contrast/100: the same as
-  process 2's 2^(0.6c) near the middle, ×2 and ×½ at ±100 (process 2: 1.52 and 0.66).
-- **Colour mixer** (`grade.js` `wide`): hue turn a·(0.5 + 0.55a²) rad, ±60° at ±100 (process 2 ±29°), ±2.9° at ±10;
-  its brightness reaches a stop of Oklab lightness (process 2: 0.6).
+  the earlier 2^(0.6c) near the middle, ×2 and ×½ at ±100 (before: 1.52 and 0.66).
+- **Colour mixer** (`grade.js` `wide`): hue turn a·(0.5 + 0.55a²) rad, ±60° at ±100 (before ±29°), ±2.9° at ±10;
+  its brightness reaches a stop of Oklab lightness (before: 0.6).
 - **Colour grading reach** (`graph/params.js` `wider`): a wheel's tint s·(1 + 0.5s²) of its own, so saturation 100 is an
-  Oklab chroma step of 0.12 (process 2: 0.08), the same near 0.
+  Oklab chroma step of 0.12 (before: 0.08), the same near 0.
 - **Grain** (`grade.js` `grain3`): resolution-referred (cells held to the picture, a coarser frame's grain weakened by
   cell ÷ pixel), a density change on linear light, spread 4·Y·(1 − Y). **Vignette Highlights** reads brightness once exposed.
 
@@ -1527,7 +1527,7 @@ Defringe looks ±2 pixels for the edge and borrows colour from ±3 (`finish.js`)
   `finish.js` decodes it and blurs bilaterally over ±3 (tolerance 0.015 + 0.05·n), luma by n, chroma by min(1, 1.5·n).
   Tiles stay seamless (lab-graph-develop-browser).
 - Measured (lab-graph-sensor-browser): process 3 has no tile seams on the 240 grid and view = export; peak GPU use at
-  process 2 and 3 on the 480 MB budget, 112 and 115 MB (the wavelets reuse the denoise planes: no new buffers).
+  before and after on the 480 MB budget, 112 and 115 MB (the wavelets reuse the denoise planes: no new buffers).
 
 Not process-versioned (same picture in every process): Temp's slider runs 2,000..15,000 K on a log scale (5,477 K at
 mid-travel), the range the white is made from (`dcp.js` `neutralFor`), stored values outside it are held to it as they
