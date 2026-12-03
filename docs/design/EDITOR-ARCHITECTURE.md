@@ -1450,6 +1450,18 @@ What changed:
   rising like y^1.4 through the shadows, grey 0.18 → 0.57 encoded, easing to A/R ≈ 1.6 into the shoulder. Fitted on
   three X-E5 RAFs (0194/0199/0202) to the camera JPEG and RawTherapee's tone against the scene's luminance (0.5-stop
   bins, −7 to +2.5 stops), the deepest stops leaning towards darktable's. Measured numbers: ENGINE-STATUS.md (Base curve, 2026-12-03).
+- **Camera matrix without a profile** (`graph/colour.js` `fallbackOf`, `graph/twist.js`, `engine/raw/src/lib.rs`,
+  2026-12-03): the decoder now hands over both of Adobe's calibrations where rawler has them (`xyzToCamA` beside
+  `xyzToCamD65`), and the fallback blends them by the shot's white as a DNG's are (`dcp.js` `cameraToProPhoto`: the
+  kelvin found by iterating on the blended matrix, weight in 1/T between 2856 and 6504 K); a camera with D65 only (X100VI)
+  and a JPEG keep the single matrix. Then a HueSatMap of its own for the matrix it was fitted to (`twistFor`, keyed by the
+  D65 matrix): Adobe's ColorMatrix alone turns bright blues and bluish near-whites towards purple and makes them too
+  strong. Hue shift and saturation scale over linear ProPhoto's HSV hue, each a two-term Fourier series, the shift held
+  within ±12° and the scale within 0.8–1.25 with its mean at 1, the same at every saturation and brightness; it lives in the
+  colour table (no per-pixel cost). Only X-Trans V's shared matrix has one, fitted on Provia/Standard JPEGs with neutral
+  settings (one X-E5, two X-T5, one X100VI) and checked on Provia files held out (an X-T5, an X-T50); the X-T4 has one
+  Provia scene only, so it gets the two matrices alone. A JPEG and the made-up test camera are untouched. Numbers:
+  ENGINE-STATUS.md (Camera matrix, 2026-12-03).
 - **Gamut fit after the table** (`wgsl.js` `tabled`, `fitIn`, 2026-12-03): the colour table holds `colour()` up to the fit
   and every pixel is fitted after reading it, as the exact path does. The fit's knee bends faster than the table's 4 points
   a stop follow: whole strong patches of the known photo came out 4–7 levels off in their weakest channel. Pixels more than

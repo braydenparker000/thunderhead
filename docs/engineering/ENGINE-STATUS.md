@@ -117,6 +117,16 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
   0.035 / 0.047 → 0.022 / 0.011 / 0.016 (camera 0.019 / 0.014 / 0.023); X-T4 0.0065 → 0.0024 (camera 0.0017). Sky L*/C*:
   0199 81.9/22.3 → 86.0/14.3, 0202 76.9/20.2 → 83.1/8.5, no channel ≥ 254 (was 3.3 % of 0202). Skin C* 13.7 → 15.0 at the
   same hue (camera 19.1). The gamut fit now runs per pixel after the colour table (`fitIn`). Not measured: a phone.
+- **Camera matrix (no profile, 2026-12-03):** both of Adobe's calibrations (A and D65) blended by the shot's white, and
+  for X-Trans V a smooth hue/saturation table (`graph/twist.js`, ±12°, 0.8–1.25) that turns the matrix's purple-leaning,
+  too-strong blues back. ΔE2000 against the camera JPEG, software GPU, the classic engine's fitted frame (fitted on Provia
+  files marked f, held out h; film-simulation shots only as checks): X-E5 0194 f 2.72 → 2.71; X-T5 6122 f 3.48 → 2.68,
+  7271 f 3.66 → 3.39; X100VI 7302 f 2.31 → 2.11; X-T5 6123 h 3.63 → 2.68; X-T50 7807 h 4.89 → 4.30; X-T4 54 (Provia,
+  two matrices only) 2.91 → 2.83 (2.72 → 2.64 on the shoot-out metric); checks: 0199 (Astia +2) 4.72 → 4.48, 0202
+  (Nostalgic Neg) 2.77 → 2.68, X-T4 20 (Eterna) 2.83 → 2.87. 0194's white dress C* 16.5 h 289° → 12.9 h 282° (camera 12.2,
+  284°); skin C* 15.0 → 19.0, hue 31° → 30° (camera 19.1, 31°); a navy suit C* 12.0 → 9.2 (camera 11.9), a sunlit wall's
+  hue 59° → 54° (camera 66°). The remaining 0199/0202 gap is their film simulation, which the RAF records (maker note
+  0x1401, read in `decode-worker.js` `recipe`). Not measured: a phone, the graph pipeline's own frame.
 - **Demosaic:** a second look that chooses among the greens by colour as well as brightness (`demosaic-again.js`), and a
   floor under red and blue that follows the sensor's noise, so high ISO no longer leaves single coloured dots.
 - **Noise reduction:** measured against the photo's own noise (`noise-fit.js`; a sensor of another size is scaled by
