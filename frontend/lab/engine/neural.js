@@ -135,7 +135,7 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   // Grain: a share of what the network took from this site is put back, as brightness only (reading precomputed mos/sig directly).
   if (d.na.w > 0.0 && unclipped) {
     let z = clamp((m - c3[c]) / max(s, 1e-6), -3.0, 3.0);
-    let lum = max(dot(c3, vec3f(0.25, 0.5, 0.25)), 1e-6); let sl = sqrt(max(d.na.y * lum + d.nb.y, 0.0));
+    let lum = max(dot(c3, vec3f(0.25, 0.5, 0.25)), 1e-6); let sl = sqrt(max(d.na.y * lum / d.gain.y + d.nb.y, 0.0)) * d.gain.y;   // (green's noise at lum, in the network's units: its gain is 1 / headroom)
     let snr = lum / max(sl, 1e-9);
     c3 *= max(1.0 + d.na.w * snr * snr / (snr * snr + d.nb.w * d.nb.w) * z * sl / lum, 0.0);
   }
@@ -257,7 +257,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
 
 /** Makes rectangles of the photo by the network, each up to maxW × maxH sensor pixels.
  * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
- * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
+ * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, held, exported } = net;
@@ -288,7 +288,11 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       place: group(place, [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }, { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: out } }]),
       ops: wino ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
   })());
-  const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1;
+  const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
+  // Headroom: the network saturates near 1 of its input (trained on pictures that end at white), and white-balanced red and
+  // blue go past it below the sensor's white (an X-E5 blue sky, raw blue 0.67, gain 1.71: 1.14). Everything is shown it
+  // divided by the larger gain, so no unclipped site stands above 1; `place` divides by these same gains on the way out.
+  const room = info.headroom === false ? 1 : Math.max(1, gr, gb);
   let laid = 0;
   const needsCa = (/** @type {number} */ wx, /** @type {number} */ wy, /** @type {number} */ vw, /** @type {number} */ vh) => {
     const fr = info.fringe; if (!fr) return false;
@@ -307,7 +311,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     laid += vw * vh;
     const u = new ArrayBuffer(SIZE), i = new Int32Array(u), f = new Float32Array(u);
     i.set([wx, wy, vw, vh, x0, y0, cw, ch, rx, ry, rw, rh, px, py]); f[14] = info.black; f[15] = 1 / (info.white - info.black);
-    f.set([(info.wb?.[0] || g1) / g1, 1, (info.wb?.[2] || g1) / g1, 0], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
+    f.set([gr / room, 1 / room, gb / room, 0], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
     if (spots) { i[28] = spots[0]; f.set(spots.subarray(4), 32); }
     packFringe(f, FR, info.fringe);
     device.queue.writeBuffer(s.uni, 0, u); device.queue.writeBuffer(s.valid, 0, new Uint32Array([vh, vw, 0, 0]));

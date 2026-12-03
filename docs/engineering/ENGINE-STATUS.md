@@ -105,8 +105,7 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
 
 ## What is not done
 
-- **Not built:** HDR sliders and a live HDR view, a graph source for JPEG photos and stacks (they draw classic), Starfish
-  for JPEGs.
+- **Not built:** HDR sliders and a live HDR view, a graph source for JPEG photos and stacks (they draw classic).
 - **Not measured on a phone:** speed, memory, and whether the graph and classic agree on a Mali. The self-test page
   exists to settle this.
 - A mask network not downloaded yet is offered in place when a mask needs it; with none on the phone the AI kinds say so.
