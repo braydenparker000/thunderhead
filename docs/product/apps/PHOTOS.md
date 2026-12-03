@@ -59,7 +59,7 @@ above the sheet and is never covered by it. Tabs change by tap only.
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
 | Layers | Layers with masks and their own adjustments |
 | Retouch | Heal, Clone, Remove (content-aware fill by the LaMa network: brush or lasso what to remove); tap a spot or drag across a scratch; Visualise spots with a threshold |
-| Looks | Camera profiles, styles, `.cube` looks, import |
+| Looks | Camera profiles, styles, `.cube` looks, Fuji recipes, import (`.cube`, `.xmp`, a pack, or the zip of camera profiles) |
 
 Sliders move relatively under the finger. A long press gives fine mode; a double-tap on the label resets; a tap on
 the value types a number. A red dot marks what you changed, in the control, its section and its tab. The dial
