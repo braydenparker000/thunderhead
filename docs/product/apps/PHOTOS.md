@@ -83,8 +83,8 @@ tiers (`frontend/lab/engine/seg/nets.js`, `best.js`):
 
 - **Standard** (U²-Netp for Subject and Background, DeepLabV3+ for Sky; 8.5 MB, a second or two a mask).
 - **High** (adds IS-Net at 1024 px, which follows hair and fine edges, a sky network that keeps the sky between twigs, and
-  MediaPipe's people network for People, Hair, Skin, Face skin, Body skin and Clothes; 107 MB more, 5–20 s for a Subject
-  on a phone). Settings › Storage › AI mask quality chooses between Standard and High.
+  MediaPipe's people network for People, Hair, Skin, Face skin, Body skin and Clothes; 195 MB more, 5–20 s for a Subject
+  on a phone; about 380 MB of graphics memory while it runs). Settings › Storage › AI mask quality chooses between Standard and High.
 - **Best**, one network at a time from Settings › Storage › AI models, each with its size, licence and what it enables:
   BiRefNet for Subject and Background (two sizes; the larger needs 8 GB), SAM 2.1 for Object, a face parser with MediaPipe's
   face landmarks for Eyebrows, Eyes, Irises, Eye whites, Lips and Teeth, RF-DETR to find each person, and LaMa for Remove.
@@ -92,8 +92,8 @@ tiers (`frontend/lab/engine/seg/nets.js`, `best.js`):
   downloaded offers it in place.
 
 A mask made by a smaller network than asked says so. A mask whose picture is lost is made again from what it recorded.
-A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing. Licences are in
-`frontend/lab/engine/licenses/`; the face parser's is non-commercial research only, which this personal app is.
+A mask kind or mode the engine cannot draw is kept, marked, and drawn as nothing. Each network's licence is recorded
+under `frontend/lab/engine/licenses/` and shown beside its download.
 
 ### Compare, versions and styles
 
