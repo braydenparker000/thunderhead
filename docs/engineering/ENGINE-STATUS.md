@@ -50,13 +50,15 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   it saturates near 1 of its input, and a bright blue sky's blue passed 1 below the sensor's white (on the known picture
   laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere; on DSCF0202's blue sky the
   Starfish/standard colour ratios went from 1.011, 1.009, 0.93 to 1.001, 1.000, 1.000). The known picture's bench scores
-  only its dim range, where the scaling costs the network 0.16 dB of colour (0.27 dB noisy); `bench-ref.json` was made
-  again for it. A retrained network should be trained with this headroom (inputs divided by the larger gain) so that
+  only its dim range, where the scaling costs the network 0.16 dB of colour (0.27 dB noisy; psnr 40.25 → 40.25 and
+  37.74 → 37.65, green 43.84 → 43.88 and 39.32 → 39.32, colour 38.99 → 38.83 and 38.01 → 37.74); `bench-ref.json`'s
+  two network rows are to be made again for it (`node engine/raw/checks/ref.cjs`). A retrained network should be trained with this headroom (inputs divided by the larger gain) so that
   cost goes away. From ISO 800 up, less of
   the dial's grain is put back (`grainShare`: all to ISO 800, half from 6400): at ISO 6400 the dial's start left a flat
   sky with more fine noise than a render with no noise reduction.
-  Starfish Ultra (Settings › Export, four views) is content-adaptive: it runs two views, measures how far they
-  disagree, and runs the other two only where more than 2 % of a window's pixels differ by over 1.6 % (`net-tta.js`).
+  Starfish Ultra (Settings › Export, four views) runs all four views in every block (and every classic export
+  piece) since 2026-12-03: the content-adaptive choice (two views where the first two agree, `net-tta.js`) was made
+  per block, so a block of two views could meet a block of four along a straight line in the file.
   `render.starfishAt` = `always` builds the fitted view from Starfish too.
 
 ## Gate numbers
