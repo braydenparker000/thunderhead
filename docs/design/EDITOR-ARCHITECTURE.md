@@ -1100,6 +1100,7 @@ removed at the move (§3.8 #10).
 | `render.starfishAt` | `100` \| `always` | `100` (Starfish at 100 % and above) | the viewport ladder at L1 and up (graph/reach.js), proxy.js producer `starfish` | 2026-12-02 |
 | `render.starfishStrength` | 0–100 | 75 (today's dial start: ¾ grain kept) | default `detail.noise.starfish` for new photos | |
 | `render.drafts` | boolean | true | P3 drafts while dragging; off: every move waits for preview | |
+| `render.hdrPreview` | boolean | false | on an HDR screen (`(dynamic-range: high)`) the viewport shows the Ultra HDR export's picture in extended range (`photos/app/hdr-view.js`, `graph/present-hdr.js`: canvas `rgba16float`, `toneMapping` extended; SDR where unsupported) | 2026-12-03 |
 | `render.fitTier` | `preview` \| `full` | `full` | fitted view's top tier (full needs the hq copy) | Adv. |
 | `render.gpuBudgetMB` | `auto` \| number 240–1024 | `auto` (gpu-memory.js) | budget plan | Adv. |
 | `render.tileCacheMB` | `auto` \| number | `auto` | N1/N2/picture pools | Adv. |
