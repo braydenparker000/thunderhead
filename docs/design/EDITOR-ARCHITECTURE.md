@@ -567,7 +567,7 @@ engine, with the shader's `v3()` branches and the block's flag. An edit stored u
 when it is read (`app/doc/process.js` `toLatest`, from `schema.js` `validateEdit`, `history.js` `sound` and
 `migrate.js` `fromLegacy`): every value kept, and each control process 3 rescaled set to the number that renders
 nearest what it did (Contrast, Sharpening Radius, the mixer's Hue and Luminance, grading's Saturation; Starfish's
-own strength set to Luminance, Masking to none, as process 2 rendered them). A history's `set` ops made while its
+own strength set to Luminance, Masking to none, as the earlier releases rendered them). A history's `set` ops made while its
 edit was older are rescaled the same way. Process 1's masks' Temp/Tint (stops-v1) have no equivalent and render the
 camera-v2 way. The Info panel's process row, its update offer, the copy group and Settings › Defaults › Process
 are gone.
