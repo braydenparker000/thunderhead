@@ -109,14 +109,18 @@ Looks › Import (a `.zip` pack too).
 Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, PNG or 16-bit TIFF, colour
 space, sharpening, metadata, file name). Turn on several to make several files at once. Export works for the open
 photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off.
-Starfish, the neural X-Trans demosaic (v0.2.0, open source, unchanged), is used where this
-phone can run it.
+Starfish, the neural X-Trans demosaic (v0.2.0, open source, the network unchanged), is used where this phone can run it.
+Settings › Export › Starfish Ultra looks at each part of the picture four ways and keeps what agrees; it checks two
+first and runs the other two only where those two disagree, so flat parts cost half as much. Settings › Export ›
+HDR (Ultra HDR JPEG) adds a gain map to each JPEG, so an HDR screen shows the bright parts brighter and every other
+viewer shows the ordinary picture.
 
 ### Settings
 
 Settings are the editor's own page, in six groups: Rendering, Defaults, Interface, Export recipes, Storage and
-Diagnostics. Rendering has the drawing pipeline: the render graph by default, or Classic, kept for one release.
-Storage can save every edit to one file and read it back (it adds what is missing and never deletes). The
+Diagnostics. Rendering has Detail at 100 %, Starfish (Off, Auto, On), Starfish at (100 % and above, or Always, which
+builds the fitted view from Starfish too), and under Advanced the drawing pipeline: the render graph, or Classic, the
+older path. Storage can save every edit to one file and read it back (it adds what is missing and never deletes). The
 editor's font is Satoshi, fetched at build time by `scripts/fonts.mjs` and never committed.
 
 ### Back
@@ -130,15 +134,28 @@ selected layer when you return to a photo.
 ### Not built yet
 
 HDR sliders and a live HDR view in the editor (Ultra HDR files can be exported; the editor shows the SDR picture).
-Some controls are hidden because the engine cannot draw them yet: the noise Method, the lens profile and chromatic
-aberration off states, and a layer's Noise.
+Photos that are JPEGs or stacks are drawn by the classic pipeline (the graph has no source for them yet), and a
+JPEG has no Starfish, Method, Hot pixels, noise Detail or Contrast, or sharpening Masking: those controls are
+hidden for it.
 
-### Added 2026-12-02
+### The rebuild, 2026-12-02 and 2026-12-03
 
-Light › Brightness (a midtone lift that keeps black and white); Color › Black & white with a per-colour mix and Auto;
-wider Contrast, colour mixer and grading ranges; resolution-true grain; a new highlight roll-off that keeps bright skies
-graded; swipe left or right on the photo to move to the next one; Auto mask on the Layers brush; Settings › Rendering ›
-Starfish at every zoom; Settings › Export › Ultra HDR (a JPEG with a gain map that phones show brighter on HDR screens).
+- **Drawing.** The render graph draws every RAF by default. If it fails for a photo (it cannot open it, a step
+  fails, the graphics chip is lost, or nothing is shown and nothing is getting on), that photo goes to the classic
+  pipeline and the badge says why; three in a row put the rest of the session on classic. Settings › Rendering ›
+  Advanced › Drawing pipeline picks Classic for every photo.
+- **Light and colour.** Light › Brightness (a midtone lift that keeps black and white); Color › Black & white with a mix
+  for each colour and Auto; wider Contrast, colour mixer and grading ranges; a highlight roll-off that keeps hue as a
+  bright sky nears white, and a second, wider scale for Highlights and Shadows; grain that keeps its size as the
+  picture does.
+- **Detail.** Noise reduction rebuilt from the sensor's own noise, read from the photo (and, for a sensor of a
+  different size, scaled to it); Hot pixels (Off, Auto, Strong); Sharpening Amount to 300, Radius over its whole travel
+  and Masking; the demosaic's second look and a noise-aware floor for red and blue, which take out the single coloured
+  dots at high ISO; Lanczos-3 resampling when a picture is straightened or corrected; the lens profile and chromatic
+  aberration can each be switched off; Noise reduction on a layer.
+- **Layers.** A brush's Auto mask; Object, People and face-part masks; a rebuilt Heal and a full-size Remove.
+- **Moving about.** Swipe left or right on the photo to go to the next or the previous one.
+- **Output.** Starfish at every zoom; Starfish Ultra that stops at two views where they agree; Ultra HDR JPEG.
 
 ## 3. What was retired, and what was kept
 
