@@ -24,6 +24,8 @@ import { mosaicCode, mosaicEntry, mosaicKind } from './demosaic.js';
 export const LO = 0.9, CLIP = 0.97;
 /** The weight is whole within NEAR sensor pixels of such a site and none from REACH. */
 export const NEAR = 6, REACH = 18;
+/** Diagnostics and tests: `on: false` leaves every block as the network made it (the before of a before/after). */
+export const clipping = { on: true };
 
 export const WGSL = /* wgsl */ `
 struct D { rect: vec4i,    // the rectangle the network made: x, y, width, height (sensor pixels)
@@ -108,6 +110,7 @@ export async function clipBlend(device, mosaic, info, rect, net, submit) {
   const m0 = { binding: 0, resource: mosaicEntry(mosaic) }, u1 = { binding: 1, resource: { buffer: uni } };
   return {
     async wanted() {
+      if (!clipping.on) return false;
       set(rect); device.queue.writeBuffer(hit, 0, new Uint32Array(4));
       await submit((enc) => { run(enc, probe, [m0, u1, { binding: 2, resource: { buffer: hit } }], rect.w + 2 * REACH, rect.h + 2 * REACH); enc.copyBufferToBuffer(hit, 0, back, 0, 16); });
       await back.mapAsync(GPUMapMode.READ);
