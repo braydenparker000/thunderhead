@@ -1090,26 +1090,18 @@ removed at the move (§3.8 #10).
 
 ### 5.2 The catalogue
 
-`Adv.` = shown under "Advanced" on its page.
+`Adv.` = shown under "Advanced" on its page. Keys the code never read were taken off on 2026-12-03 (`render.starfishStrength`, `render.drafts`, `render.fitTier`, `render.gpuBudgetMB`, `render.tileCacheMB`, `render.threads`, `render.wideScreen`, `defaults.sharpenByIso`, `ui.hand`, `storage.cacheMB`): a value stored for one is kept, unread (app/settings.js).
 
 | Key | Type | Default | Applies | Adv. |
 |---|---|---|---|---|
 | **Rendering** | | | | |
 | `render.zoomQuality` | `fast` \| `full` \| `best` | `best` | top tier the viewport climbs to at L0 | |
-| `render.starfish` | `off` \| `auto` \| `on` | `auto` (on where proved and memory allows) | the `best` producer | |
+| `render.starfish` | `off` \| `auto` | `auto` (on where proved and memory allows) | the `best` producer (an `on` that forced it was never built: one stored is kept and read as `auto`, 2026-12-03) | |
 | `render.starfishAt` | `100` \| `always` | `100` (Starfish at 100 % and above) | the viewport ladder at L1 and up (graph/reach.js), proxy.js producer `starfish` | 2026-12-02 |
-| `render.starfishStrength` | 0–100 | 75 (today's dial start: ¾ grain kept) | default `detail.noise.starfish` for new photos | |
-| `render.drafts` | boolean | true | P3 drafts while dragging; off: every move waits for preview | |
 | `render.hdrPreview` | boolean | false | on an HDR screen (`(dynamic-range: high)`) the viewport shows the Ultra HDR export's picture in extended range (`photos/app/hdr-view.js`, `graph/present-hdr.js`: canvas `rgba16float`, `toneMapping` extended; SDR where unsupported) | 2026-12-03 |
-| `render.fitTier` | `preview` \| `full` | `full` | fitted view's top tier (full needs the hq copy) | Adv. |
-| `render.gpuBudgetMB` | `auto` \| number 240–1024 | `auto` (gpu-memory.js) | budget plan | Adv. |
-| `render.tileCacheMB` | `auto` \| number | `auto` | N1/N2/picture pools | Adv. |
-| `render.threads` | `auto` \| 1–8 | `auto` (cores − 2) | decoder and CPU helpers | Adv. |
-| `render.wideScreen` | boolean | true on a P3 screen | view output space | Adv. |
 | **Defaults** | | | | |
 | `defaults.look` | `adobe-color` \| `shot` \| profile id | `adobe-color` | new photos' `look.profile` (today `photos.new_profile`) | |
 | `defaults.noiseByIso` | boolean | true | `detail.noise.luma` start by ISO (today `photos.new_noise`) | |
-| `defaults.sharpenByIso` | table ISO → amount | 40 at all ISOs | new photos | Adv. |
 | `defaults.autoTone` | boolean | false | Auto on new photos (`photos.new_auto`) | |
 | `defaults.lensProfile` | boolean | true | `optics.profile` | |
 | `defaults.ca` | boolean | true | `optics.ca` | |
@@ -1117,7 +1109,6 @@ removed at the move (§3.8 #10).
 | `defaults.cameraStarts` | boolean | true | camera/lens starts (`starts.js`) | |
 | **Interface** | | | | |
 | `ui.input` | `sliders` \| `dial` | `sliders` | §4.3 | |
-| `ui.hand` | `right` \| `left` | `right` | mirrors the Export key and the sheet grabber side | |
 | `ui.haptics` | boolean | true (off under reduced motion) | ticks (today `photos.haptics`) | |
 | `ui.histogram` | `rgb` \| `luma` \| `waveform` \| `parade` | `rgb` | | |
 | `ui.clipping` | `off` \| `on` | `off` | default of the clipping aid | |
@@ -1125,7 +1116,7 @@ removed at the move (§3.8 #10).
 | `ui.grid` | `none` \| `thirds` \| `golden` \| `diagonal` \| `grid` | `none` | | |
 | `ui.sliderSensitivity` | 0.5–2 | 1 | track = range × this | |
 | `ui.doubleTap` | `100` \| `200` \| `fit-toggle` | `100` | photo double-tap (today `photos.double_tap`) | |
-| `ui.twoFingerUndo` | boolean | true | `taps.js` | |
+| `ui.twoFingerUndo` | boolean | true | `taps.js` `hear()` (off: two and three fingers do nothing) | |
 | `ui.sheetStart` | `peek` \| `half` | `peek` | | |
 | **Export recipes** (list) | | | | |
 | `export.recipes` | `Recipe[]` | Full (JPEG 95, full size, sRGB, no sharpening) and Small (JPEG 85, 2048 long, Screen Standard) | the Export screen; several at once | |
@@ -1134,9 +1125,8 @@ removed at the move (§3.8 #10).
 | `export.hdr` | boolean | false | JPEGs as Ultra HDR (app/hdr.js gain map, `output.hdr`) | 2026-12-02 |
 | `export.keepScreenOn` | boolean | true | wake lock | Adv. |
 | **Storage** | | | | |
-| `storage.cacheMB` | number | 512 | OPFS caches (hq copies, kept views, thumbs) cap; LRU | |
 | `storage.persist` | readout + "Ask Chrome to keep" | – | `navigator.storage.persist()` | |
-| `storage.binDays` | 1–30 | 7 | deleted-photo bin (`store.js` `KEEP_DAYS`) | Adv. |
+| `storage.binDays` | 1–30 | 7 | deleted-photo bin (`store.js` `keepDays()`, cleared at start once the settings are read) | Adv. |
 | `storage.offline` | boolean | true | keep the editor for offline (today `photos.offline`) | |
 | actions | Clear caches · Save all edits to a file · Restore edits from a file · Empty bin | – | §5.3 | |
 | **Diagnostics** | | | | |
@@ -1150,7 +1140,8 @@ removed at the move (§3.8 #10).
 /** @typedef {{ id: string, name: string, on: boolean,
  *   format: 'jpeg' | 'png' | 'tiff', quality: number, depth: 8 | 16,
  *   space: 'srgb' | 'display-p3', size: { mode: 'full' | 'long' | 'short' | 'mp', value: number },
- *   sharpen: { for: 'none' | 'screen' | 'matte' | 'glossy', amount: 'low' | 'standard' | 'high' },
+ *   sharpen: { for: 'none' | 'screen' | 'matte' | 'glossy', amount: 'low' | 'standard' | 'high' },   // 'matte' shows as Print; 'glossy' (one engine sharpening) is kept and read as Print
+ *   // depth: kept, not chosen: the engine writes JPEG and PNG 8-bit, TIFF 16-bit; upscale: kept, not acted on (the engine never upscales)
  *   metadata: 'all' | 'copyright' | 'none', location: boolean, sidecar: boolean,
  *   name: string,          // template: '{name}', '{name}_{recipe}', '{date}_{seq}'
  *   method?: 'best' | 'classic', tta?: 1 | 4 }} Recipe */
