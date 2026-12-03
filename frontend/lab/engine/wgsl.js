@@ -164,7 +164,8 @@ fn tone(c0: vec3f) -> vec3f {
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
 // The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
-// stronger (Oklab, hue and lightness held, easing off at the screen's edge: vividBy), then one curve on luminance, every
+// stronger (Oklab chroma × 1.15, hue and lightness held; the same whatever the output space, the gamut fit after it
+// bringing what leaves the screen's range back), then one curve on luminance, every
 // channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
 // 1.6·y/(1+0.6y) had 1.6 there: lifted, milky blacks), rising like a power of 1.4 through the shadows (a toe), middle grey
 // 0.18 → 0.285 (0.57 encoded), easing towards A/R ≈ 1.6 above, where finish()'s shoulder takes over. Fitted on three
@@ -173,7 +174,9 @@ fn tone(c0: vec3f) -> vec3f {
 const FILM = vec4f(2.414, 0.008, 0.046, 1.5);
 const FILM_SAT = 0.15;
 fn film(c0: vec3f) -> vec3f {
-  let c = vividBy(c0, vec2f(FILM_SAT, 0.0)); let y = max(dot(c, LUM), 0.0);
+  let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
+  let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let c = strong(r, dot(r, vec3f(0.2104543, 0.7936178, -0.0040720)), 1.0 + FILM_SAT);
+  let y = max(dot(c, LUM), 0.0);
   return c * (FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)));
 }
 fn tabAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.z + ((i.x * n + i.y) * n + i.z) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
