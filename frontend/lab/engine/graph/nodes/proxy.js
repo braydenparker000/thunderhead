@@ -16,6 +16,7 @@ import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { demosaicer } from '../../demosaic.js';
 import { demosaicer as network } from '../../neural.js';
+import { clipBlend } from '../../net-clip.js';
 import { reach } from '../reach.js';
 import { remake, SIDE, TILE } from '../../proxy-hq.js';
 import { share, went } from '../../gentle.js';
