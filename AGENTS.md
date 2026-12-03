@@ -69,7 +69,7 @@ when it helps, update it when you change what it describes, but it is not law.
   rows read and 100,000 written a day. Anything that reads or writes in bulk is chunked, measured
   (`backend/tests/cost`) and held by the rows guard from 85 %.
 - **Every source file stays under 500 lines** (`backend/tests/unit/static.test.ts` counts a trailing
-  newline, so 499 by `wc -l`, for the Worker and `shared/`; the phone's files are kept to it the same way): a
+  newline, so 499 by `wc -l`, for the Worker and `shared/`; the editor's files keep to it too): a
   change that adds to a file near the cap moves the new piece to its own module in the same area, since the mind's,
   the conversation's and the contract's files sit at it. **Budgets** (the byte limits in `scripts/stage.mjs`, the
   Worker's row budgets) can be raised, never quietly: change the number and, beside it, write why and the measured

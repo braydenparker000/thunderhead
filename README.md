@@ -11,18 +11,23 @@ apps (Music, Guitar, Podcasts, Astra, My Media, Study, Photos) one hold away.
 | `backend/` | The Cloudflare Worker `thunderhead-api` (TypeScript). See [backend/README.md](backend/README.md). |
 | `shared/` | The API contract: its types, checked from the backend and the frontend, and the data and code all sides must agree on (the route table, zod schemas, the phrase lint, the report cleaner), copied for the phone and the mind by `scripts/contract.mjs`. |
 | `scripts/` | Tools: `serve.mjs` (local server, behaves like Azure), `stage.mjs` (release folder + budgets), `deploy.sh` (publish to Azure); `music/upload.py` (the owner's music upload tool, signed with a key that stays on the owner's computer; needs Python 3 with mutagen, openssl, and ffmpeg for `--analyze`; SETUP.md N4); `workshop.mjs` (lists and fetches the files the owner sent from Settings › Files for the workshop, for a session the owner gave the Cloudflare account to; it only reads). |
-| `tests/` | `node --test` suites: static checks, the contract check, phone-size browser checks. |
+| `tests/` | `node --test` suites: static checks, the contract check, phone-size browser checks. `tests/harness/` holds the long real-file tests of the editor (`npm run test:harness`). |
+| `scripts/truth/` | The truth harness: real RAFs rendered and measured against references (docs/engineering/TRUTH.md). |
+| `frontend/photos/` | The photo editor (Photos). Its engine is `frontend/lab/engine/` (the render graph in `graph/`); `frontend/lab/selftest/` is the phone's own check; `frontend/lab/editor/` only redirects. |
 
 ## Commands
 
 ```sh
 npm ci                                  # install (workspaces: root + backend)
-node scripts/fonts.mjs                  # fetch Switzer from Fontshare (not kept here: its licence forbids a public repository)
+node scripts/fonts.mjs                  # fetch Switzer and Satoshi from Fontshare (not kept here: their licence forbids a public repository)
+node scripts/seg-model.mjs --standard   # the AI-mask networks for local work (all of them, about 1.9 GB: drop --standard)
 npx playwright install chromium         # once, if Chromium isn't installed
 npm run serve                           # the site: http://127.0.0.1:8080
 npm run dev                             # the Worker, local workerd: http://127.0.0.1:8787
 npm test                                # everything (site, contract, backend on workerd)
 node scripts/test-part.mjs 1 5          # one of CI's five site-and-mind parts (checks.yml)
+node scripts/test-part.mjs 1 12 --slow  # one of Slow's twelve parts: the editor's software-GPU browser tests (fan.yml)
+npm run test:harness                    # long real-file tests (tests/harness/) on windows of the public RAF; TH_FULL=1 for whole files
 node scripts/test-part.mjs --measure    # re-time every file into scripts/test-durations.json (the parts' deal)
 SITE_URL=https://<site> node --test tests/home-browser.test.mjs   # check the live site
 ```
