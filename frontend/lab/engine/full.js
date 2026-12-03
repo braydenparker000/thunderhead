@@ -147,10 +147,13 @@ export async function full(e, img, mosaic) {
     // noise reduction is the wavelet chain with Detail/Contrast (denoise-wave.js, as graph/nodes/detail.js runs it), Sharpening
     // has its Masking and leaves alone what the noise left can make by itself (deconv.js `noise`, detail.js `sharpNoise`)
     const dialOf = (/** @type {Float32Array} */ f) => (f[SENSOR + 3] >= 0 ? f[SENSOR + 3] : f[100] * 40), own = photoNoise(img.meta);
-    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 || f[101] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1], wb: img.meta?.wb?.slice(0, 3) || null } : null);
+    // where a rectangle meets the frame's edge the wavelet chain reads the frame mirrored on the pattern past it, as the graph's
+    // gathered tiles hold it (denoise-wave.js `waveEdges`): the classic pixels near the edge are the graph's
+    const edgeFrame = { w: W, h: H, phase: /** @type {number[]} */ (img.meta.phase || phase) };
+    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 || f[101] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1], wb: img.meta?.wb?.slice(0, 3) || null, frame: edgeFrame } : null);
     const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[SENSOR + 2], noise: { a: own.a[1], b: own.b[1], left: gateLeft(net ? 1 : Math.min(1, Math.max(0, f[100]))) } });
     const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
-    const dn = net ? null : await denoiser(device, dm.out);
+    const dn = net ? null : await denoiser(device, dm.out, true);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
     const crisp = await sharpener(device, dm.out, spare);
     if (gone) { team?.end(); dm.destroy(); std?.destroy(); stdDn?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); throw new Error('the photo was closed'); }
