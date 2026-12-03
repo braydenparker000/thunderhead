@@ -9,6 +9,7 @@ import { airOf } from '../haze.js';
 import { wbStops } from '../local.js';
 import { cameraToProPhoto, neutralFor, whiteOf } from '../dcp.js';
 import { spline } from '../look.js';
+import { twistFor } from './twist.js';
 
 /** @typedef {null | { profile?: import('../dcp.js').Profile, table?: any, cube?: import('../cube.js').Cube | null }} Pick   a profile, a look's RGB table, a .cube
  * @typedef {{ p: any, t: any, c: any, all: Float32Array, u: ReturnType<typeof tables>['u'], hsm: number }} Layout
@@ -41,8 +42,14 @@ export function tables(pick, w) {
 }
 
 /** The profile a photo has with none chosen: its camera matrix and a filmic curve (a picture, picture.js, has its tones
- * already: its curve is straight). @param {Record<string, any>} meta */
-export const fallbackOf = (meta) => ({ cm1: meta.xyzToCamD65, cm2: null, fm1: null, fm2: null, t1: 6504, t2: 6504, hsm: null, look: null, tone: meta.picture ? new Float32Array([0, 0, 1, 1]) : null, expOffset: 0, name: 'Camera matrix', model: '' });
+ * already: its curve is straight). A RAW's camera with two calibrations (meta.xyzToCamA beside D65) has both, blended by
+ * the shot's white as a DNG's are (dcp.js cameraToProPhoto), and its matrix's hue fix where one is fitted (twist.js).
+ * @param {Record<string, any>} meta */
+export const fallbackOf = (meta) => {
+  const a = !meta.picture && meta.xyzToCamA?.length === 9 ? meta.xyzToCamA : null;
+  return { cm1: a || meta.xyzToCamD65, cm2: a ? meta.xyzToCamD65 : null, fm1: null, fm2: null, t1: a ? 2856 : 6504, t2: 6504, hsm: meta.picture ? null : twistFor(meta.xyzToCamD65), look: null,
+    tone: meta.picture ? new Float32Array([0, 0, 1, 1]) : null, expOffset: 0, name: 'Camera matrix', model: '' };
+};
 /** The camera's own white as the neutral (gains of green). @param {Record<string, any>} meta */
 export const asShotOf = (meta) => { const wb0 = meta.wb; return wb0?.[0] > 0 && wb0?.[1] > 0 && wb0?.[2] > 0 ? [wb0[1] / wb0[0], 1, wb0[1] / wb0[2]] : [0.5, 1, 0.6]; };
 
@@ -53,7 +60,7 @@ export const asShotOf = (meta) => { const wb0 = meta.wb; return wb0?.[0] > 0 && 
 export function wantOf(meta, pick, white, layout, asShot, fallback) {
   const prof = /** @type {any} */ (pick?.profile || fallback);
   const neutral = white ? neutralFor(prof, white.kelvin, white.tint) : asShot;
-  const conv = cameraToProPhoto(prof, neutral), from = meta.picture && !pick?.profile ? { ...pick, profile: prof } : pick;
+  const conv = cameraToProPhoto(prof, neutral), from = !pick?.profile && (meta.picture || prof.hsm) ? { ...pick, profile: prof } : pick;   // (the fallback's own tables: a picture's straight curve, a camera matrix's hue fix)
   let L = layout;
   if (!L || L.p !== from?.profile || L.t !== from?.table || L.c !== (from?.cube || null)) {
     const t = tables(from, conv.weight); L = { p: from?.profile, t: from?.table, c: from?.cube || null, all: t.all, u: t.u, hsm: t.u.hsm[3] };
@@ -89,7 +96,7 @@ export function colourFor(img, pick = () => null) {
   const id = (/** @type {any} */ o) => { if (!o) return 0; let k = ids.get(o); if (!k) ids.set(o, (k = ++n)); return k; };
   return (/** @type {any} */ edit) => {
     const p = pick(edit) || null, wb = edit?.wb, white = !wb || wb.mode === 'shot' ? null : { kelvin: wb.temp, tint: wb.tint };
-    const prof = /** @type {any} */ (p?.profile || fallback), from = meta.picture && !p?.profile ? prof : p?.profile;
+    const prof = /** @type {any} */ (p?.profile || fallback), from = !p?.profile && (meta.picture || prof.hsm) ? prof : p?.profile;
     const key = JSON.stringify([id(from), id(p?.table), id(p?.cube), white]);
     let c = done.get(key);
     if (c) return c;
