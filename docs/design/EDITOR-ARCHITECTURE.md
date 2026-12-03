@@ -1391,6 +1391,11 @@ These override the sections they name.
   phone's self-test (`/lab/selftest/`) has passed. Nothing in the UI may depend on which pipeline is drawing. Starfish
   is the graph's best tier for the sensor stage, exactly as it is the classic path's best view: it is used at 100 %,
   for the better copy and for export in both.
+- **The fall-back to classic is automatic, per photo** (`app/session/graph.js`, `ui/viewer/graph-draw.js`, `lab/engine/gpu-memory.js`):
+  a photo whose open fails, whose node fails, whose device is lost for good, or that stalls goes to the classic pipeline,
+  with the reason in the flight recorder and the stage badge; three in a row put the session on classic. A stall is a
+  lack of progress, not a time: nothing shown and no pipeline made, no GPU work going or finished and no change of stage for
+  8 s (a photo opened before) or 25 s (a first open), or nothing shown in 180 s. JPEGs, stacks and quick opens always draw classic.
 - **New develop features are written once, in the shared shader and parameter code** (`wgsl.js` and its parts,
   `local.js`, `grade.js`, `finish.js`, `warp.js`, and `graph/params.js` `developParams(edit, ctx, req)`), which both
   today's frame pass (`gpu.js`, `full.js`) and the graph's develop nodes call: layers' opacity and combined mask
