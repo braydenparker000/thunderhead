@@ -34,7 +34,7 @@ export const FLOOR = 0.004;
 /** How far (in noise spreads) the two most lifted touching sites of other colours must also stand over the ring beyond (as
  * the touching sites' mean must by 2) for a point to count as light the lens spread, not a defect: the noise's own two
  * highest of four to six sites stand about 1 up (tests/lab-impulse-units). */
-const LIFT = 3;
+const LIFT = 2.5;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
