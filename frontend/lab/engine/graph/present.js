@@ -9,10 +9,14 @@
 // starts again from preview for the newest edit: the settle is owed, whatever is called after. While a finger moves
 // the photo (P4) nothing is asked; the layer is moved. A newer view cancels the older's work at its next submission.
 // A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
+// The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
+// each settled layer (`output.hdr`, as the Ultra HDR export makes its gain map) and shows the two mapped to extended range
+// (present-hdr.js); a draft reuses the last rendition of the same rectangle. Without it nothing here changes.
 import { levelFor, SCALE, intersect } from './grid.js';
 import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
 import { reach } from './reach.js';
+import { canvasState, toCanvas } from './present-hdr.js';
 
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ zoom: number, cx: number, cy: number, w?: number, h?: number }} View   zoom: device pixels a picture pixel at L0; cx, cy: the view's middle in L0 picture pixels; w, h: the viewport in device pixels (default the canvas parent's)
@@ -28,15 +32,17 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
- * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown> }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
- *   `onError`: a layer could not be made (not a cancel, not a shortage it retries) */
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null */
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
   let gen = 0, drafting = false, moving = false, disposed = false;
   let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
-  let retries = 0, configured = /** @type {any} */ (null);   // asked again after a shortage, since the owner last asked for something
+  let retries = 0;   // asked again after a shortage, since the owner last asked for something
+  const cs = canvasState();   // the WebGPU canvas's configuration (present-hdr.js)
+  let lastHdr = /** @type {{ level: number, rect: Rect, words: Uint32Array } | null} */ (null);   // the HDR preview's last rendition
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
 
@@ -76,8 +82,11 @@ export function createViewport(photo, canvas, opts = {}) {
       const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
       const words = backend.kind === 'cpu' || sink ? await backend.read(surface) : null;
       if (g !== gen || disposed) { pins.release(); return false; }
+      const hdr = !sink && backend.kind !== 'cpu' ? opts.hdr?.() || null : null;   // (the HDR preview: a WebGPU canvas only)
+      const extended = hdr ? await hdrOf(hdr, req, rect, surface, backend) : null;
+      if (g !== gen || disposed) { pins.release(); return false; }
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
-      await draw(next, ticket, eng);
+      await draw(extended ? { ...next, extended } : next, ticket, eng);
       shown?.pins?.release();
       shown = next; making = null; why = undefined; progress = 1;
       place(); opts.onLayer?.(next); say();
@@ -97,7 +106,21 @@ export function createViewport(photo, canvas, opts = {}) {
     }
   }
 
-  /** Puts a complete layer on the canvas in one go. @param {Layer & { back: import('./cache.js').Surface }} l @param {any} ticket @param {any} eng */
+  /** The HDR preview's extended-range values for a layer: its SDR words and the HDR rendition of the same request (a draft:
+   * the last one, where it covers the same rectangle), mapped by the editor's `hdr.map`; null where it cannot be had.
+   * @param {any} hdr @param {any} req @param {Rect} rect @param {any} surface @param {any} backend @returns {Promise<Float32Array | null>} */
+  async function hdrOf(hdr, req, rect, surface, backend) {
+    const sdr = await backend.read(surface), same = (/** @type {any} */ h) => h && h.level === req.level && h.rect.x === rect.x && h.rect.y === rect.y && h.rect.w === rect.w && h.rect.h === rect.h;
+    if (req.tier !== 'draft') {
+      try {
+        const r = await photo.render({ edit: req.edit, region: req.region, level: req.level, tier: req.tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: false, hdr: true }, owner: req.owner, generation: req.generation, priority: req.priority, degrade: false });
+        lastHdr = { level: r.level, rect: r.rect, words: r.words };
+      } catch (e) { if (/** @type {Error} */ (e).name === 'AbortError' || /** @type {Error} */ (e).name === 'DeviceLost') throw e; lastHdr = null; }
+    }
+    try { return hdr.map(sdr, same(lastHdr) ? /** @type {any} */ (lastHdr).words : null, rect.w, rect.h); } catch (e) { console.error(e); return null; }
+  }
+
+  /** Puts a complete layer on the canvas in one go. @param {Layer & { back: import('./cache.js').Surface, extended?: Float32Array | null }} l @param {any} ticket @param {any} eng */
   async function draw(l, ticket, eng) {
     if (sink) return sink.draw(l);
     if (l.words) {   // the CPU backend: a 2D canvas
@@ -105,12 +128,7 @@ export function createViewport(photo, canvas, opts = {}) {
       c2.putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
       return;
     }
-    const ctx = canvas.getContext('webgpu'), device = eng.backend.device;
-    if (canvas.width !== l.rect.w || canvas.height !== l.rect.h) { canvas.width = l.rect.w; canvas.height = l.rect.h; }
-    if (configured !== device) { ctx.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT }); configured = device; }
-    await eng.sched.submit(ticket, (/** @type {GPUCommandEncoder} */ enc) => {
-      enc.copyBufferToTexture({ buffer: /** @type {GPUBuffer} */ (l.back.store.buffer), offset: l.back.offset, bytesPerRow: l.back.stride * 4, rowsPerImage: l.rect.h }, { texture: ctx.getCurrentTexture() }, [l.rect.w, l.rect.h]);
-    });
+    await toCanvas(canvas, l, ticket, eng, cs);   // (SDR as always; extended range while the HDR preview is on and the canvas takes it)
   }
 
   /** Starts making what is wanted now: a draft, or the ladder from the highest step already whole in the caches. */
