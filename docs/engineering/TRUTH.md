@@ -27,6 +27,8 @@ them (Google refuses files over 10 MB through it).
 
 ## The parts
 
+`scripts/truth/measure.mjs` is the one yardstick for picture changes (named cases, one definition per metric, a table per commit, `--compare`): see `scripts/truth/README.md`.
+
 All are Node scripts that drive headless Chromium with a software WebGPU (SwiftShader), the same flags as the browser
 tests. `CHROMIUM_PATH=/opt/pw-browsers/chromium` in agent sessions.
 
