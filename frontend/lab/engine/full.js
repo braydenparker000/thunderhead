@@ -104,7 +104,7 @@ export async function full(e, img, mosaic) {
     // margin and, most, a straighten angle. The demosaic's buffers hold 1.6 times the view's pixels in any
     // shape; `room` is the largest rectangle of the picture, in the view's proportions, that never needs more.
     let lost = '';   // why the network, asked for, is not what makes this view
-    const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32, net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
+    const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32 + (sensor && best === true ? 0 : 2 * WAVE_REACH), net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
     const team = net && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
     // the area tools' brightness plane (light-plane.js) lies in the demosaic's result buffer, free once a rectangle is laid out
     // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
@@ -128,7 +128,9 @@ export async function full(e, img, mosaic) {
     // at each edge of a piece are made to be thrown away (export.js EDGE), so sharpening's rounds have those to fade
     // in as well. Measured at the strongest sharpening there is (150, radius 3, detail 100): what is kept differs
     // from a piece with 96 round it by 0.006 of a level of 255 at most, and at the usual radius by nothing.
-    const pad = net && deep ? 16 : 36;
+    // Without the network, noise reduction's wavelet chain reads WAVE_REACH round a pixel before sharpening's 36 (denoise-wave.js):
+    // a rectangle with less round what it draws is not the export's there, and pieces of one (app/zoom-tiles.js) meet in seams.
+    const pad = net ? (deep ? 16 : 36) : 36 + WAVE_REACH;
     const room = () => {
       const [pw, ph] = pic(), g = e.gpu.geo();
       // (by the network, a rectangle also stays inside one of its windows: a few pixels over and a second window is made for them, context and all)
