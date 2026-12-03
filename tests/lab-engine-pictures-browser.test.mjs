@@ -384,7 +384,11 @@ test('Color Chrome darkens strong colours and leaves greys and pale ones; Chrome
   // along it is its own.
   assert.ok(Math.abs(g.start.ac1) < 0.15 && Math.abs(g.start.ac2) < 0.05, `at its start each speck is its own: ${g.start.ac1.toFixed(3)}, ${g.start.ac2.toFixed(3)}`);
   assert.ok(g.large.ac1 > g.start.ac1 + 0.1 && g.most.ac2 > 0.25 && g.most.ac1 > g.large.ac1, `coarser with size: ${JSON.stringify(g)}`);
-  for (const k of ['large', 'most']) assert.ok(Math.abs(g[k].sd / g.start.sd - 1) < 0.25, `and about as strong (${g[k].sd.toFixed(2)} against ${g.start.sd.toFixed(2)})`);
+  // Resolution-referred (grade.js `grain`, process 3): where a cell is smaller than a pixel (Size at its start: 0.55 of a
+  // picture pixel, and this frame's pixel is one) the pixel stands for that many cells averaged, so it is weaker by
+  // cell ÷ pixel; once cells are a pixel or more the strength is the same at any size.
+  assert.ok(Math.abs(g.most.sd / g.large.sd - 1) < 0.25, `as strong at any size past a pixel (${g.most.sd.toFixed(2)} against ${g.large.sd.toFixed(2)})`);
+  assert.ok(g.start.sd / g.large.sd > 0.4 && g.start.sd / g.large.sd < 0.75, `and at its start weaker by about cell ÷ pixel, 0.55 (${g.start.sd.toFixed(2)} against ${g.large.sd.toFixed(2)})`);
   assert.deepEqual(errors, []);
   await page.close();
 });
