@@ -620,7 +620,7 @@ Where the site keeps data in this browser (`phone-stores.js`; **C** = has Clear)
 | Old Photos app · Waiting and edits | the rest of `th-photos` (`bg:`, `session:`, `recipe:`, `recipe-pending:`, `camrating:`) | no: uploads and edits not sent |
 | Guitar · Saved tabs | cache `jarvis-guitar-v1` | no: a source can disappear |
 | Chat and conversations | IndexedDB `th-data` (outbox, conversations, Briefing) | no: messages not sent |
-| Photo editor | IndexedDB `th-editor`, `th-looks`, `th-engine`; private files other than `study/` | no |
+| Photo editor | IndexedDB `th-editor-doc` (the edit documents), `th-editor` (the older photo and edit records), `th-looks`, `th-engine`; private files other than `study/` | no |
 | Sign-in | IndexedDB `th-auth`, `th-setup`, `th-recover` | no |
 | Problem reports | IndexedDB `th-report` | no |
 | The app's own code | caches `th-<build>`, `th-vendor` (with Ink and Lamp's pictures), `th-lab-<n>`, `th-frames`, `th-music-catalog`, `claude-player-v1`, `jarvis-podcast-shell-v<n>`, `astra-app-*`, `astra-sw-state` | no: About › Repair |
