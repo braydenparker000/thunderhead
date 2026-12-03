@@ -127,13 +127,16 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
   // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json). The
   // whole RAF only (TH_FULL): the window's file holds no sensor the classic decoder can read, so its 100 % is not there.
-  // (on GitHub's runners this call has ended with "Execution context was destroyed" where no navigation is seen: say what the page is then)
-  const born = await page.evaluate(() => performance.timeOrigin).catch((e) => `no: ${e.message}`);
+  // On GitHub's runners this call ends with "Execution context was destroyed" though the page never went anywhere (measured
+  // 3 Dec 2026: the same `performance.timeOrigin` before and after, no history move, no crash, the editor whole on screen).
+  // So: when it does, the page must be the same one, and the zoom is toggled then if the call did not get through.
+  const born = await page.evaluate(() => performance.timeOrigin);
   await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle()).catch(async (e) => {
-    await new Promise((r) => setTimeout(r, 3000));
-    const now = await page.evaluate(() => ({ born: performance.timeOrigin, url: location.href, nav: sessionStorage.getItem('__nav'), entries: performance.getEntriesByType('navigation').map((n) => /** @type {any} */ (n).type), state: document.readyState, body: document.body?.innerText.slice(0, 200) })).catch((x) => `no: ${x.message}`);
-    console.log(`nav: toggle failed (${e.message.split('\n')[0]}); closed ${page.isClosed()}, url ${page.url()}, born ${born}, now ${JSON.stringify(now)}`);
-    throw e;
+    if (!/Execution context was destroyed/.test(e.message)) throw e;
+    await new Promise((r) => setTimeout(r, 2000));
+    const now = await page.evaluate(async () => { const Z = await import('/photos/app/zoom.js'), on = Z.info().on; if (on) Z.toggle(); return { born: performance.timeOrigin, on }; });
+    console.log(`# toggle: the call was lost (${e.message.split('\n')[0]}); the page is the same one: ${now.born === born}; still at 100 %: ${now.on}`);
+    assert.equal(now.born, born, 'the page was not loaded again');
   });
   if (FULL) {
     await openAs(page, id, 'classic');
