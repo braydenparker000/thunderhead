@@ -1,8 +1,9 @@
 # Photos
 
 The seventh app on the ring, and Settings › Photos. Since 2026-11-30 (the owner's decision) there is
-one photo editor and one shelf: the editor at `/photos/` and its **Library**. Its design is
-[EDITOR.md](../../design/EDITOR.md); its engine is [engine/raw/README.md](../../../engine/raw/README.md); how the editor is built is [EDITOR-ARCHITECTURE.md](../../design/EDITOR-ARCHITECTURE.md) (the layout below is its §3 and §4).
+one photo editor and one shelf: the editor at `/photos/` (`frontend/photos/`) and its **Library**. Its design is
+[EDITOR.md](../../design/EDITOR.md); its engine is [engine/raw/README.md](../../../engine/raw/README.md) and
+`frontend/lab/engine/`; how the editor is built is [EDITOR-ARCHITECTURE.md](../../design/EDITOR-ARCHITECTURE.md) (the layout below is its §3 and §4); where the engine stands is [ENGINE-STATUS.md](../../engineering/ENGINE-STATUS.md).
 
 ## 1. What it is
 
@@ -11,14 +12,21 @@ been measured on a real phone GPU: the engine was checked on a software GPU, and
 self-test page at `/lab/selftest/` (also reachable from Settings › Diagnostics).
 
 - **Photos stay on the phone.** The originals are in the browser's private files (OPFS). Edits, history, styles,
-  collections and settings are documents in IndexedDB (`th-editor`; Settings › Account and data › On this phone
-  shows them as "Photo editor"). Nothing about a photo goes to the Worker.
+  collections and settings are documents in IndexedDB (`th-editor-doc`; Settings › Account and data › On this phone
+  shows them as "Photo editor"). The older database, `th-editor`, still holds the photo records and the edits an earlier
+  release wrote; they are read to make documents when a photo first opens, and never changed or deleted. A stored
+  document that cannot be read is copied aside before anything is written, and one made by a newer version is opened
+  read-only with a note, never written over. Nothing about a photo goes to the Worker.
 - **Every way in lands in the Library.** The ring, a chip, a Briefing tile and the mind's `app.open` open
   `/photos/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js` sends any old
-  `/photos/…` link there too). `/photos/` is a one-line page that forwards to the Library. `?open=<id>` opens a
-  photo with the Library beneath it, so Back reaches the Library.
-- **The view is the export.** The picture on screen and the exported file are made by the same code. The app can
-  check this itself (Settings › Diagnostics › Check the view now).
+  `/photos/?photo=…` link there too). `/lab/editor/` (the editor's address until 2026-12-02) only redirects to `/photos/`,
+  keeping `?open=<id>`. `/photos/` opens on the Library; `?open=<id>` opens a photo with the Library beneath it, so Back
+  reaches the Library.
+- **The view is the export.** The picture on screen and the exported file are made by the same code (the render graph).
+  The app can check this itself (Settings › Diagnostics › Check the view now).
+- **One way of rendering.** An edit made in an earlier release opens in the current one: every value is kept, and the
+  few controls whose range changed (Contrast, Sharpening Radius, the colour mixer's Hue and Luminance, grading's
+  Saturation) are set to the number that looks nearest. There is no setting to pick an older rendering.
 - The page is cross-origin isolated by the service worker (`sw.js`) so the engine can use threads, and is kept
   for offline use once opened (Settings › Storage › Keep Photos for offline use).
 
