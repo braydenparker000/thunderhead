@@ -11,6 +11,7 @@ import { dialled, fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
+import { grainShare } from '../../neural.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null }} Decoded   the decoder's answer (decode-worker.js)
@@ -101,7 +102,7 @@ export function sensorArgs(e) {
 /** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */
 export function asked(dial, meta) {
   const start = Math.max(0, Math.min(40, 20 * Math.log2((meta.iso || 100) / 400))), d = dialled(dial, start);
-  return [d.smooth, d.keep, d.quiet];
+  return [d.smooth, d.keep * grainShare(meta.iso), d.quiet];   // (less grain put back at high ISO: neural.js `grainShare`)
 }
 
 /** The scene's producer at a tier (§1.4): preview the first look, full the second, best Starfish (the request's

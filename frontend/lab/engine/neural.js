@@ -150,6 +150,12 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
 
 const half = (/** @type {number} */ v) => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], e = ((x >> 23) & 255) - 112, m = (x >> 13) & 1023; return e <= 0 ? 0 : e >= 31 ? 31744 : (e << 10) | m; };
 const unhalf = (/** @type {number} */ h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
+/** The share of the Noise dial's grain (noise-fit.js `dialled` keep) put back at a shot's ISO: all of it to ISO 800, half
+ * from ISO 6400 (log-linear between). The grain put back is a share of each site's own residual, about one sensel's noise
+ * at full share: at ISO 6400 the dial's start (keep 0.75) left a flat sky with more fine noise than a render with no noise
+ * reduction at all (7-pixel high-pass, X-T4 ISO 6400 sky: 3.31 against darktable's 2.90 and the standard path's 0.87;
+ * 2026-12-03). Low ISO, where the residual is mostly the scene's own texture, is unchanged. @param {number} iso */
+export const grainShare = (iso) => Math.max(0.5, Math.min(1, 1 - Math.log2(Math.max(1, iso || 100) / 800) / 6));
 /** How far the network may be from a grey slope it is shown, of the sensor's range. */
 export const PROOF = 0.02;
 

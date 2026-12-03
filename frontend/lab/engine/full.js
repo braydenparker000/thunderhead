@@ -9,7 +9,7 @@ import { compile as compileDemosaic, demosaicer, phaseOf } from './demosaic.js';
 import { USIZE, WGSL } from './wgsl.js';
 import { reach, warper } from './warp.js';
 import { fringeOf } from './lens.js';
-import { compile as compileNet, demosaicer as network } from './neural.js';
+import { compile as compileNet, demosaicer as network, grainShare } from './neural.js';
 import { timed } from './net-tune.js';
 import { autoWays } from './net-auto.js';
 import { crew, helper } from './net-cpu.js';
@@ -127,7 +127,7 @@ export async function full(e, img, mosaic) {
     };
     let fit = room(), cleaned = '';
     // What the Noise dial asks of the network (noise-fit.js `dialled`): how much noise it is told of, and how much grain is put back.
-    const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep, d.quiet]); };
+    const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep * grainShare(info.iso), d.quiet]); };
     const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${Array.from(f.subarray(SENSOR, SENSOR + 4))}`;   // the settings a rectangle's colours are made with
     // §9.2: the Starfish dial is its own (−1: Luminance's), the noise is the photo's own scale (noise-fit.js `photoNoise`),
     // noise reduction is the wavelet chain with Detail/Contrast (denoise-wave.js, as graph/nodes/detail.js runs it), Sharpening
