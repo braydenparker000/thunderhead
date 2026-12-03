@@ -176,9 +176,16 @@ fn meta(raw: &RawImage, b: &Bin, chroma: [f32; 3], hot: usize) -> String {
   let m = raw.color_matrix.get(&Illuminant::D65).or_else(|| raw.color_matrix.values().next());
   let m: Vec<f32> = m.map(|v| v.iter().take(9).copied().collect()).unwrap_or_default();
   let mat = if m.iter().all(|x| x.is_finite()) { list(&m) } else { String::new() };
+  // The second calibration (standard light A, 2856 K) where the camera has one beside D65: the GPU stage blends the two
+  // by the shot's white (DNG rule, dcp.js cameraToProPhoto). Empty where there is none.
+  let a: Vec<f32> = match (raw.color_matrix.get(&Illuminant::D65), raw.color_matrix.get(&Illuminant::A)) {
+    (Some(_), Some(v)) => v.iter().take(9).copied().collect(),
+    _ => Vec::new(),
+  };
+  let mat_a = if a.len() == 9 && a.iter().all(|x| x.is_finite()) { list(&a) } else { String::new() };
   format!(
-    "{{\"make\":{},\"model\":{},\"width\":{},\"height\":{},\"proxyWidth\":{},\"proxyHeight\":{},\"wb\":[{}],\"xyzToCamD65\":[{}],\"orientation\":{},\"chroma\":[{}],\"fullWidth\":{},\"fullHeight\":{},\"black\":{},\"white\":{},\"cfa\":{},\"cfaWidth\":{},\"hot\":{}}}",
-    text(&raw.clean_make), text(&raw.clean_model), raw.width, raw.height, b.pw, b.ph, list(&raw.wb_coeffs), mat, text(&format!("{:?}", raw.orientation)), list(&chroma),
+    "{{\"make\":{},\"model\":{},\"width\":{},\"height\":{},\"proxyWidth\":{},\"proxyHeight\":{},\"wb\":[{}],\"xyzToCamD65\":[{}],\"xyzToCamA\":[{}],\"orientation\":{},\"chroma\":[{}],\"fullWidth\":{},\"fullHeight\":{},\"black\":{},\"white\":{},\"cfa\":{},\"cfaWidth\":{},\"hot\":{}}}",
+    text(&raw.clean_make), text(&raw.clean_model), raw.width, raw.height, b.pw, b.ph, list(&raw.wb_coeffs), mat, mat_a, text(&format!("{:?}", raw.orientation)), list(&chroma),
     b.pw * b.n, b.ph * b.n, num(b.black), num(b.white), text(&b.cfa), b.cfa_width, hot
   )
 }
