@@ -65,30 +65,45 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
       if (v - n0 <= kSig[n0] && n0 - v <= kSig[v]) continue;
       let hi = 0, lo = 65535;
       for (let q = 0; q < two; q++) { const n = m[i + s[q]]; if (n > hi) hi = n; if (n < lo) lo = n; }
-      // a touching one of its own colour counts unless it is past those two away too (then it is the same cluster)
+      // a touching one of its own colour counts unless it is past those two away too: then it is of the same cluster (each of a
+      // pair or an L of raised greens would otherwise be held up by the others)
       let h1 = hi, l1 = lo;
       for (let q = two; q < s.length; q++) { const n = m[i + s[q]]; if (n - hi <= kSig[hi] && n > h1) h1 = n; if (lo - n <= kSig[lo] && n < l1) l1 = n; }
-      hi = h1; lo = l1;
-      const up = v - hi > kSig[hi], down = lo - v > kSig[lo];
+      const up = v - h1 > kSig[h1], down = !up && l1 - v > kSig[l1];
       if (!up && !down) continue;
-      // the touching sites against the ring beyond, and the two most lifted (lowered) of them of the other colours: a real
-      // point of light lifts (a real dark speck lowers) them too, every colour, on the side towards it if it is off centre; a
-      // cluster lifts only its own colour
-      let t1 = 0, t2 = 0, b1 = 65535, b2 = 65535, f = 0, c = 0;
-      for (let q = 0; q < 8; q++) {
-        const n = m[i + ring1[q]]; c += n;
-        if (cfa[(((y + ry1[q]) % 6) + 6) % 6 * 6 + (((x + rx1[q]) % 6) + 6) % 6] === cfa[row + (x % 6)]) continue;
-        if (n > t1) { t2 = t1; t1 = n; } else if (n > t2) t2 = n;
-        if (n < b1) { b2 = b1; b1 = n; } else if (n < b2) b2 = n;
-      }
-      for (let q = 0; q < 16; q++) f += m[i + r2[q]];
-      f /= 16; c /= 8;
-      const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6);
-      if (up ? c - f > 2 * spread && (t1 + t2) / 2 - f > LIFT * spread : f - c > 2 * spread && f - (b1 + b2) / 2 > LIFT * spread) continue;
-      out.push(i, up ? hi : lo);
+      if (!light(m, i, x, y, s, two, up, up ? hi : lo, kSig, k)) out.push(i, up ? h1 : l1);
     }
   }
   return Uint32Array.from(out);
+
+  /** Whether the lens spread it (a star, a glint: keep it): the sites touching it or its cluster (the touching ones of its own
+   * colour past those two away, `ref` their extreme), against the rest of the 5 × 5 round it: a real point of light lifts (a
+   * real dark speck lowers) them, every colour, more on the side towards it if it is off centre; a cluster of defects lifts
+   * none but its own. Both: their mean by 2 spreads, and the two most lifted of the other colours by `LIFT`.
+   * @param {Uint16Array} m @param {number} i @param {number} x @param {number} y @param {Int32Array} s @param {number} two
+   * @param {boolean} up @param {number} ref @param {Float32Array} kSig @param {number} k */
+  function light(m, i, x, y, s, two, up, ref, kSig, k) {
+    const me = cfa[(y % 6) * 6 + (x % 6)], near = new Uint8Array(25);   // 0 beyond, 1 touching, 2 the cluster
+    near[12] = 2;
+    for (let q = two; q < s.length; q++) { const n = m[i + s[q]]; if (up ? n - ref > kSig[ref] : ref - n > kSig[ref]) { const o = s[q], dy = Math.round(o / W), dx = o - dy * W; near[(dy + 2) * 5 + dx + 2] = 2; } }
+    for (let p = 0; p < 25; p++) if (near[p] === 2) {
+      const py = Math.floor(p / 5) - 2, px = (p % 5) - 2;
+      for (let j = -1; j <= 1; j++) for (let e = -1; e <= 1; e++) { const qy = py + j, qx = px + e; if (Math.abs(qy) <= 2 && Math.abs(qx) <= 2 && !near[(qy + 2) * 5 + qx + 2]) near[(qy + 2) * 5 + qx + 2] = 1; }
+    }
+    let c = 0, nc = 0, f = 0, nf = 0, t1 = up ? 0 : 65535, t2 = t1;
+    for (let p = 0; p < 25; p++) {
+      if (near[p] === 2) continue;
+      const dy = Math.floor(p / 5) - 2, dx = (p % 5) - 2, n = m[i + dy * W + dx];
+      if (near[p] === 0) { f += n; nf++; continue; }
+      c += n; nc++;
+      if (cfa[(((y + dy) % 6) + 6) % 6 * 6 + (((x + dx) % 6) + 6) % 6] === me) continue;
+      if (up ? n > t1 : n < t1) { t2 = t1; t1 = n; } else if (up ? n > t2 : n < t2) t2 = n;
+    }
+    if (!nf || !nc) return true;   // (the cluster fills the window: not a defect's shape)
+    f /= nf; c /= nc;
+    const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6), t = (t1 + t2) / 2;
+    return up ? c - f > 2 * spread && t - f > LIFT * spread : f - c > 2 * spread && f - t > LIFT * spread;
+  }
 }
 
 /** Lays the changes that fall in sites [from, to) onto `band` (a copy of those sites). @param {Uint16Array} band @param {number} from @param {number} to @param {Uint32Array} list */
