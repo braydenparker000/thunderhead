@@ -6,7 +6,7 @@ Inventions beyond [decisions.md](../process/decisions.md) are marked **[proposal
 
 ## Rules at a glance
 
-1. **One command:** `npm test` at the repo root runs every offline layer. CI runs the same checks, split into six parallel jobs (§2: five site-and-mind parts and the Worker's suite): the quick ones before a merge and a release, the editor's software-GPU browser tests once the release is live (twelve parts, §1.1), and the long real-file tests and truth renders when asked for. Nobody needs to remember a second one.
+1. **One command:** `npm test` at the repo root runs every offline layer. CI runs the same checks, split into six parallel jobs (§2: five site-and-mind parts and the Worker's suite): the quick ones before a merge and a release, the editor's software-GPU browser tests once the release is live (twelve parts, below), and the long real-file tests and truth renders when asked for. Nobody needs to remember a second one.
 2. **Tests run on real runtimes:** the backend in real workerd with real SQLite Durable Objects (Vitest + `@cloudflare/vitest-plugin`), and the frontend in real Chromium (Playwright) against a local server that behaves like Azure. No hand-rolled fake storage.
 3. **Phone size is the default size.** Browser tests run at the Galaxy A15's size, plus 390×844 and 360×740.
 4. **Every endpoint has a cost test** that pins rows read, rows written and DO calls.
