@@ -89,7 +89,7 @@ test('a real pinch and pan (CDP touch) zoom about the fingers and move the photo
     await page.getByRole('menuitemcheckbox', { name: /Clipping/ }).click();
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.READS() > 0, null, { timeout: 30_000 });
-    assert.ok(await page.locator('.vw-chip', { hasText: 'Clipping' }).isVisible(), 'a chip says clipping is on');
+    assert.ok(await page.locator('.vw-chip', { hasText: 'Clipping' }).isVisible(), `a chip says clipping is on (${await page.evaluate(() => JSON.stringify({ chips: document.querySelector('.vw-chips')?.outerHTML.slice(0, 300), menu: !!document.querySelector('.vw-menu'), blink: document.querySelector('.vw-blink') !== null, focus: document.activeElement?.className, reads: window.READS() }))})`);
     const before = await call(page, () => window.READS());
     const anchor = await call(page, async ([V, x, y]) => (await import(V + 'viewer.js')).toPicture(x, y), [V, cx + 20, cy]);
     await touch('touchStart', [[cx - 40, cy], [cx + 80, cy]]);
