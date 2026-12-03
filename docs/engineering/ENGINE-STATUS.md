@@ -1,4 +1,4 @@
-# The photo engine: where it stands (2026-12-02)
+# The photo engine: where it stands (2026-12-03)
 
 A short, current account. The long working note, with how each classic stage works and the traps met, is
 [engine/raw/STATUS.md](../../engine/raw/STATUS.md). The design contract is
@@ -22,10 +22,16 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   open photo (Settings › Diagnostics).
 - **The classic pipeline stays for one release.** It is `render.pipeline` = `classic` (Settings › Rendering ›
   Advanced) and an automatic per-photo fallback. If the graph fails for a photo (its open, a node's error, a lost
-  device, or no picture shown within 8 s for a photo opened before, 25 s for a first open), that photo goes to
-  classic, the reason is written to the flight recorder and shown in the stage badge. Three fallbacks in a row put the
-  rest of the session on classic (not saved). The classic code is removed in the change after the phone's
+  device, or a stall), that photo goes to classic, the reason is written to the flight recorder and shown in the
+  stage badge. A stall is judged by progress, not by time (`ui/viewer/graph-draw.js` `watch`, with
+  `lab/engine/gpu-memory.js` `activity`): nothing shown and no pipeline made, no GPU work going or finished, and no
+  change of stage for 8 s (a photo opened before) or 25 s (a first open), or nothing shown in 180 s whatever. A first
+  open on a phone compiles its shaders for many seconds and is not a stall while it does. Three fallbacks in a row put
+  the rest of the session on classic (not saved). The classic code is removed in the change after the phone's
   self-test has passed.
+- **One process version** (`graph/process.js`, row 3). An edit saved by an earlier release is mapped to it when it
+  opens (`app/doc/process.js`: values kept; Contrast, Sharpening Radius, the mixer's Hue and Luminance and grading's
+  Saturation set to the nearest number). A node's frozen variants and the manifest stay for a later process.
 - **What opens on classic always:** JPEG photos, stacks (the graph has no source for them yet), and quick opens (a
   photo opened only to pass through, for example to copy settings). A photo with the graph chosen off in Settings
   also draws classic.
@@ -34,6 +40,9 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   nearly clipped (a site at 0.9 of white or above within 18 pixels), the graph's Starfish blocks take the standard
   demosaic's pixels instead, mixed in by a smooth weight (`net-clip.js`, 2026-12-03): the network, never trained on
   clipped sites, drew a checker over bright skies. Blocks with nothing clipped near are left as the network made them.
+  Starfish Ultra (Settings › Export, four views) is content-adaptive: it runs two views, measures how far they
+  disagree, and runs the other two only where more than 2 % of a window's pixels differ by over 1.6 % (`net-tta.js`).
+  `render.starfishAt` = `always` builds the fitted view from Starfish too.
 
 ## Gate numbers
 
@@ -64,26 +73,45 @@ taken from a part first.
 |---|---|---|
 | Resident (mosaic, scene at level 1, tables, maps, masks) | 177 MB | 177 MB |
 | Starfish working set, made by shrinking the pools only while it runs | 210 MB | 210 MB |
-| Sensor tile pools, N1 and N2 | 40 and 30 MB | 120 and 100 MB |
-| Picture tiles and scratch | 12 and 8 MB | 40 and 20 MB |
+| Sensor tile pools, N1 and N2 | 40 and 26 MB | 120 and 100 MB |
+| Picture tiles and scratch | 12 and 12 MB | 40 and 20 MB |
 
 Pools never fall below the least one job needs. If pinned tiles alone cannot make room for Starfish, the request
 drops to Full and the badge says why. After a lost device every cache is invalid at once and the visible requests are
 made again at preview first. Settings › Rendering has Graphics memory and Tile memory.
 
+## What the engine does now (2026-12-02 and 2026-12-03)
+
+The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it is in both pipelines unless noted.
+
+- **Highlights:** a hue-keeping shoulder on the strongest channel from 0.7 of white to a stop past it, with the colour
+  drawn towards neutral as it nears white (`wgsl.js` `shoulder`); Highlights and Shadows have a second, wider scale.
+  A JPEG keeps the earlier roll-off.
+- **Demosaic:** a second look that chooses among the greens by colour as well as brightness (`demosaic-again.js`), and a
+  floor under red and blue that follows the sensor's noise, so high ISO no longer leaves single coloured dots.
+- **Noise reduction:** measured against the photo's own noise (`noise-fit.js`; a sensor of another size is scaled by
+  its megapixels), a patch-weighted blur and five wavelet levels (`denoise-wave.js`), coarse colour by ISO
+  (`denoise-coarse.js`), Detail and Contrast controls, Method (Starfish or Classic) and Starfish strength. **Hot
+  pixels** (Off, Auto, Strong; `impulse.js`) run on the mosaic in the graph only: the classic pipeline does not run them.
+- **Sharpening:** Amount to 300, Radius over its whole travel, Masking (an edge mask).
+- **Geometry:** Lanczos-3 in the warp's settled passes; the lens profile and chromatic aberration can be switched off.
+- **Colour:** Brightness, Black & white with a mix, a wider Contrast, mixer and grading range, resolution-true grain.
+- **Layers:** Noise on a layer (at 100 % and in the export; at lower zoom it is not drawn), a brush's Auto mask.
+- **Output:** Ultra HDR JPEG (a gain map; the editor's own view stays SDR).
+- **Masks and retouching:** three tiers of AI masks (Standard, High, Best), Remove by LaMa at full size, a rebuilt Heal.
+  Models are not in a release. The site serves them from its model store, `/seg-models/<sha256>.<ext>`, which
+  `scripts/deploy-models.sh` fills before each publish and nothing deletes (README.md). `scripts/prune-models.mjs` is run by hand
+  only. Each network's licence is under `frontend/lab/engine/licenses/`.
+
 ## What is not done
 
-- **Hidden because the engine cannot draw them yet:** sharpening Masking (`detail.sharpen.masking`), the noise
-  Method and Starfish strength (`detail.noise.method`, `detail.noise.starfish`), the off states of the lens
-  profile and chromatic aberration (`optics.profile`, `optics.ca`), a layer's Noise (`adjust.noise`), the brush's
-  Auto.
-- **Not built:** a separate brightness control, HDR sliders, a black-and-white mix, HDR output, a swipe to the
-  next photo while editing.
+- **Not built:** HDR sliders and a live HDR view, a graph source for JPEG photos and stacks (they draw classic), Starfish
+  for JPEGs.
 - **Not measured on a phone:** speed, memory, and whether the graph and classic agree on a Mali. The self-test page
   exists to settle this.
-- Subject and Sky masks need the two networks fetched at build time (`scripts/seg-model.mjs`); without them those
-  two kinds say the networks are missing.
-- Starfish at 100 % is not tested in CI (minutes on a software GPU).
+- A mask network not downloaded yet is offered in place when a mask needs it; with none on the phone the AI kinds say so.
+- Starfish at 100 % is not tested in CI (minutes on a software GPU); the long real-file tests and the truth renders run
+  by hand (`slow.yml` › Run workflow, `fan.yml`) on windows of the public sample.
 
 ## Working rules
 
@@ -92,3 +120,5 @@ made again at preview first. Settings › Rendering has Graphics memory and Tile
 - Headless browser tests that open the editor carry `readback` in the query: presenting a WebGPU canvas on the
   software GPU destroys the device.
 - Every source file stays under 500 lines.
+- The gate numbers above guard against an accidental change of the picture. The aim is the best picture against the
+  reference developers (the camera's JPEG, darktable, RawTherapee), not the earlier render.
