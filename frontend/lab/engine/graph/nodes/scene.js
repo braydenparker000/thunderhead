@@ -120,7 +120,7 @@ async function makeNet(job, b, key) {
     try { net = await network(device, mosaicOf(job), infoOf(meta, 'starfish', id), b.w, b.h); }
     catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }   // (the network would not load, compile or prove itself here)
     const n = /** @type {NonNullable<typeof net>} */ (net), spots = spotsOf(job.edit, job.ctx), [smooth, keep, quiet] = asked(sensorArgs(job.edit).dial, meta), tta = ttaOf(job.ctx);
-    if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal });   // (an Ultra export: one symmetric view a submission, as today)
+    if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal, all: true });   // (an Ultra export: one symmetric view a submission; all four in every block, `all`: a block of two views beside one of four is a seam, net-tta.js)
     else {
       const ok = await n.pace(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, { turn: () => job.submit(() => {}), busy: () => job.wanted(), stop: () => !job.alive(), aim: SLICE_MS * share('starfish') });
       if (!ok) await job.submit(() => {});   // (stopped: the turn says why, Cancelled or DeviceLost)

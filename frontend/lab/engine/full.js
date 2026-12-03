@@ -320,7 +320,7 @@ export async function full(e, img, mosaic) {
       const f = new Float32Array(u);
       if (net && tta > 1 && !pace && !given && bind && (!fresh || cleaned !== keptOf(f))) {
         const t0 = performance.now();   // (the symmetric views are an export's: never kept, nothing of the screen's read)
-        await net.runExport(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta, extra || {});
+        await net.runExport(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta, { ...(extra || {}), all: true });   // (all four views in every piece: pieces of two views beside pieces of four meet in a seam, net-tta.js)
         { const c = device.createCommandEncoder(); handover(c, box(r), f); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }
         stats.demosaic++; laid = '';
         if (clock) clock.demosaic = (clock.demosaic || 0) + performance.now() - t0;
