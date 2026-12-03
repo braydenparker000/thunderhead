@@ -23,12 +23,14 @@ import { sensorOrigin, STARFISH_CORE } from '../grid.js';
 import { hashOf } from '../keys.js';
 import { Degrade } from '../eval.js';
 import { demosaicer } from '../../demosaic.js';
+import { denoiser } from '../../denoise.js';
+import { WAVE_REACH } from '../../denoise-wave.js';
 import { demosaicer as network } from '../../neural.js';
 import { SLICE_MS } from '../../net-pace.js';
 import { clipBlend } from '../../net-clip.js';
 import { doing } from '../../work.js';
 import { share, went } from '../../gentle.js';
-import { asked, copyRect, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
+import { asked, copyRect, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect */
 const MB = 1 << 20;
@@ -47,11 +49,19 @@ export function fringeMargin(meta) {
   return Math.ceil(most) + 2;
 }
 
+/** The noise reduction the full tier gives the standard demosaic (detail.js `detailOf` and `run`, Starfish off), or null:
+ * what the standard's pixels handed over to Starfish's block are given (net-clip.js). @param {any} edit @param {Record<string, any>} meta */
+export function standardNoise(edit, meta) {
+  const a = sensorArgs(edit);
+  return a.luma > 0 || a.color > 0 ? { luma: a.luma, color: a.color, wave: { detail: a.noiseDetail, contrast: a.noiseContrast, wb: meta.wb?.slice(0, 3) || null } } : null;
+}
+/** The network's own fields (what its block depends on before the hand-over). @param {any} edit @param {Ctx} ctx */
+const netFields = (edit, ctx) => ({ asked: asked(sensorArgs(edit).dial, ctx.photo.meta), tta: ttaOf(ctx), room: 1 });   // (room: the input's headroom, neural.js)
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1, snr: 1, room: 1 } : {}) };   // (clip, snr: the standard demosaic where the sensor clipped and where the signal is too low, net-clip.js; room: the input's headroom, neural.js)
+    ...(p === 'starfish' ? { ...netFields(edit, ctx), hand: 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: the standard demosaic, its noise reduction, where the sensor clipped and where the signal is too low, net-clip.js)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id */
@@ -73,9 +83,19 @@ async function classic(job) {
 // ── Starfish ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Blocks made lately, by photo, fields and place: the evaluator makes a block's 16 tiles one at a time where scratch
- * cannot hold the block whole (budget.js), and each would otherwise make the window again. Two are held (15 MB). */
+ * cannot hold the block whole (budget.js), and each would otherwise make the window again. Two are held (15 MB). And the
+ * network's own blocks before the hand-over (`made`, two more): a turn of Noise reduction changes the standard's pixels
+ * handed over, not the network's, so it makes the hand-over again and not the window. */
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
+const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
 const MEMO = 2;
+/** Holds a block in a memo, the oldest let go past MEMO, any of another device's at once. @param {typeof memo} m @param {string} key @param {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice }} v */
+function hold(m, key, v) {
+  for (const [k, o] of m) if (o.device !== v.device) { o.buffer.destroy(); m.delete(k); }
+  while (m.size >= MEMO) { const [k, o] = /** @type {[string, any]} */ (m.entries().next().value); o.buffer.destroy(); m.delete(k); }   // (the oldest first)
+  m.set(key, v);
+  return v;
+}
 /** The blocks (their cores, clipped at the frame's far edges, never moved at the near ones) a rectangle touches. @param {Rect} rect @param {Record<string, any>} meta */
 export function blocksOf(rect, meta) {
   const [ox, oy] = sensorOrigin(meta.phase), C = STARFISH_CORE, out = [];
@@ -87,12 +107,13 @@ export function blocksOf(rect, meta) {
   return out;
 }
 const memoKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(sceneFields(ctx.edit, ctx))}|${bi},${bj}`;
+const madeKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}|${bi},${bj}`;
 /** Forgets the held blocks (a photo closed, a lost device, a test). */
-export const forgetBlocks = () => { for (const m of memo.values()) m.buffer.destroy(); memo.clear(); };
+export const forgetBlocks = () => { for (const m of [memo, made]) { for (const v of m.values()) v.buffer.destroy(); m.clear(); } };
 
-/** One block made by the network, paced through the graph's scheduler (net-pace.js `turn`), into a buffer of its own.
- * @param {Job} job @param {Rect} b @param {string} key */
-async function makeBlock(job, b, key) {
+/** One block made by the network, paced through the graph's scheduler (net-pace.js `turn`), into a buffer of its own (held
+ * in `made`). @param {Job} job @param {Rect} b @param {string} key */
+async function makeNet(job, b, key) {
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, id = job.ctx.photo.id, said = doing('Loading Starfish');
   let net = /** @type {Awaited<ReturnType<typeof network>> | null} */ (null);
   try {
@@ -105,32 +126,42 @@ async function makeBlock(job, b, key) {
       if (!ok) await job.submit(() => {});   // (stopped: the turn says why, Cancelled or DeviceLost)
     }
     const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    try {
-      await job.submit((enc) => enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8));
-      n.destroy(); net = null;   // (the network's buffers go before the standard demosaic's come: both inside the one reservation)
-      await clipped(job, b, buffer, spots);
-    } catch (e) { buffer.destroy(); throw e; }
-    for (const [k, m] of memo) if (m.device !== device) { m.buffer.destroy(); memo.delete(k); }
-    while (memo.size >= MEMO) { const [k, m] = /** @type {[string, any]} */ (memo.entries().next().value); m.buffer.destroy(); memo.delete(k); }   // (the oldest first)
-    memo.set(key, { buffer, rect: b, device });
+    try { await job.submit((enc) => enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8)); } catch (e) { buffer.destroy(); throw e; }
     went('starfish');
-    return memo.get(key);
-  } finally { net?.destroy(); said(); }
+    return hold(made, key, { buffer, rect: b, device });
+  } finally { net?.destroy(); said(); }   // (the network's buffers go before the standard demosaic's come: both inside the one reservation)
+}
+
+/** One block as the scene has it: the network's (made, or held in `made`), the standard demosaic handed over where it must
+ * be (net-clip.js), into a buffer of its own (held in `memo`). @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
+async function makeBlock(job, b, bi, bj) {
+  const device = /** @type {GPUDevice} */ (job.device), nk = madeKey(job.ctx, bi, bj), had = made.get(nk);
+  const n = had && had.device === device ? had : await makeNet(job, b, nk);
+  const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  try {
+    await job.submit((enc) => enc.copyBufferToBuffer(n.buffer, 0, buffer, 0, b.w * b.h * 8));
+    await clipped(job, b, buffer, spotsOf(job.edit, job.ctx));
+  } catch (e) { buffer.destroy(); throw e; }
+  return hold(memo, memoKey(job.ctx, bi, bj), { buffer, rect: b, device });
 }
 
 /** Where a clipped or nearly clipped site is near, or the signal is too low for the network (net-clip.js), the standard demosaic
- * (classic2, the full tier's) mixed into the network's block by a smooth weight; a block with none is left as the network made it
- * and no demosaic is run.
+ * (classic2, the full tier's, with the full tier's noise reduction: `standardNoise`, made over the block and the reach of both,
+ * so its pixels are the full tier's own) mixed into the network's block by a smooth weight; a block with none is left as the
+ * network made it and no demosaic is run.
  * @param {Job} job @param {Rect} b @param {GPUBuffer} buffer the network's block @param {Float32Array | null} spots */
 async function clipped(job, b, buffer, spots) {
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, cb = await clipBlend(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), b, buffer, job.submit);
   try {
     if (!(await cb.wanted())) return;
-    const r = grow(b, fringeMargin(meta)), dm = await demosaicer(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), r.w, r.h);
+    const nr = standardNoise(job.edit, meta), r = grow(b, fringeMargin(meta) + (nr ? WAVE_REACH : 0));
+    const dm = await demosaicer(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), r.w, r.h);
+    let dn = /** @type {Awaited<ReturnType<typeof denoiser>> | null} */ (null);
     try {
       for (let k = 0; k < dm.parts; k++) await job.submit((enc) => dm.run(enc, r.x, r.y, r.w, r.h, spots, k));
+      if (nr) { const D = (dn = await denoiser(device, dm.out)); await job.submit((enc) => D.run(enc, r.w, r.h, detailNoise(meta), nr.luma, nr.color, 0, { x: r.x, y: r.y }, nr.wave)); }
       await job.submit((enc) => cb.mix(enc, dm.out, r));
-    } finally { dm.destroy(); }
+    } finally { dm.destroy(); dn?.destroy(); }
   } finally { cb.destroy(); }
 }
 
@@ -139,8 +170,8 @@ async function starfish(job) {
   for (const { bi, bj, rect: b } of blocksOf(job.rect, job.meta)) {
     const part = overlap(b, job.rect);
     if (!part) continue;
-    const key = memoKey(job.ctx, bi, bj), had = memo.get(key);
-    const m = had && had.device === job.device ? had : await makeBlock(job, b, key);
+    const had = memo.get(memoKey(job.ctx, bi, bj));
+    const m = had && had.device === job.device ? had : await makeBlock(job, b, bi, bj);
     await job.submit((enc) => copyRect(enc, /** @type {any} */ (m).buffer, b, job.out, part));
   }
 }
