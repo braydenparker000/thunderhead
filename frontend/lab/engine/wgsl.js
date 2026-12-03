@@ -307,10 +307,10 @@ fn tabled(c0: vec3f) -> vec3f {
   if ((fl & 4u) != 0u) { c = tone(c); } else { c = film(c); }
   if ((fl & 8u) != 0u) { c = tab(c); }
   if (p.gr[4].z != 0.0 || p.gr[4].w != 0.0) { c = chrome(c); }   // Color Chrome, on the developed colours as the camera does it (grade.js)
-  // 1048576: strong colours cut off at the edge, as before (to compare). In a picture's table a point the screen
-  // could never have shown is no pixel's colour: it is left alone, so it adds nothing to its neighbours.
   return c;
 }
+// The gamut fit, on tabled()'s result for the pixel c0. 1048576: strong colours cut off at the edge, as before (to
+// compare). A picture's colour the screen could never have shown is left alone.
 fn fitIn(c: vec3f, c0: vec3f) -> vec3f {
   let fl = p.size.w;
   if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { return fit(c); }
