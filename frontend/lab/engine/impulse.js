@@ -34,7 +34,7 @@ export const FLOOR = 0.004;
 /** How far (in noise spreads) the two most lifted touching sites of other colours must also stand over the ring beyond (as
  * the touching sites' mean must by 2) for a point to count as light the lens spread, not a defect: the noise's own two
  * highest of four to six sites stand about 1 up (tests/lab-impulse-units). */
-const LIFT = 1.5;
+const LIFT = 2.5, MEAN = 0;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
@@ -102,7 +102,7 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
     if (!nf || !nc) return true;   // (the cluster fills the window: not a defect's shape)
     f /= nf; c /= nc;
     const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6), t = (t1 + t2) / 2;
-    return up ? c - f > 2 * spread && t - f > LIFT * spread : f - c > 2 * spread && f - t > LIFT * spread;
+    return up ? c - f > MEAN * spread && t - f > LIFT * spread : f - c > MEAN * spread && f - t > LIFT * spread;
   }
 }
 
