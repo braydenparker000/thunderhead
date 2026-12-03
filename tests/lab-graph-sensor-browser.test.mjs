@@ -210,10 +210,11 @@ test('Starfish Ultra: every block all four views, so a block of two never meets 
       await net.runExport(blk.x, blk.y, blk.w, blk.h, spots, ...ask, 4, { all: true }); const all = await read();
       const wins = /** @type {any[]} */ ([]); await net.runExport(blk.x, blk.y, blk.w, blk.h, spots, ...ask, 4, { onWindow: (w) => wins.push(w) }); const adaptive = await read();
       net.destroy(); tex.destroy();
-      return { ultra: k.diff(new Uint32Array(g.words.buffer, g.words.byteOffset, g.words.length), all), adaptiveViews: wins.map((w) => w.views), adaptiveVsAll: k.diff(adaptive, all) };
+      return { tier: g.tier, rect: g.rect, ultra: k.diff(g.words, all), adaptiveViews: wins.map((w) => w.views), adaptiveVsAll: k.diff(adaptive, all) };
     } finally { C.on = true; k.scene.forgetBlocks(); }
   }, MAX);
   console.log(JSON.stringify(r));
+  assert.equal(r.tier, 'best');
   assert.equal(r.ultra.differ, 0, `the Ultra block is the four-view picture: ${JSON.stringify(r.ultra)}`);
   if (r.adaptiveViews[0] === 2) assert.ok(r.adaptiveVsAll.differ > 0, 'the two-view block was a different picture at the border (the seam this removes)');
 });
