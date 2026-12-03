@@ -173,7 +173,7 @@ fn tone(c0: vec3f) -> vec3f {
 // X-E5 RAFs to the camera's JPEG and RawTherapee (each one's tone against this scene's luminance, 0.5-stop bins from 7
 // stops under grey to 2.5 over), the deepest stops leaning a third towards darktable's so shadow detail stays.
 const FILM = vec4f(2.414, 0.008, 0.046, 1.5);
-const FILM_SAT = 0.15;
+const FILM_SAT = 0.0;
 fn film(c0: vec3f) -> vec3f {
   let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
