@@ -9,6 +9,10 @@
 // within two (or below the darkest) than `k` × the noise there (noise-fit.js: variance a·x + b of the range) is held to
 // that brightest (darkest) — the neighbours' own extreme, so nothing is invented — unless the sites touching it are lifted
 // with it (a lens spreads a real point of light, a glint or a star, over its neighbours; an impulse stands alone).
+// Since 2026-12-03 against the second brightest (darkest) of its own colour, and lifted means the touching sites of the
+// other colours: at ISO 6400 the survivors were two or three raised sites of one colour side by side (X-Trans greens come
+// in pairs), each the other's brightest neighbour and each counting the other as "lifted with it". A real point of light
+// is spread by the lens over every colour round it; a cluster of defects is one colour (tests/lab-impulse-units).
 // `k` by mode and ISO (`impulseK`): Off none; Auto none under ISO 1600, then 3 spreads easing to 1.5 from ISO 6400
 // (where the tails show); Strong 1 throughout. The classic pipeline (full.js, Settings › Rendering › Classic) does not run it.
 
@@ -41,27 +45,34 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ((i || j) && cfa[(((py + j) % 6) + 6) % 6 * 6 + (((px + i) % 6) + 6) % 6] === cfa[p]) out.push(j * W + i);
     return Int32Array.from(out);
   });
-  const ring1 = Int32Array.from([-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]);
+  const rx1 = [-1, 0, 1, -1, 1, -1, 0, 1], ry1 = [-1, -1, -1, 0, 0, 1, 1, 1], ring1 = Int32Array.from(rx1.map((dx, q) => ry1[q] * W + dx));
   const ring2 = /** @type {number[]} */ ([]);
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === 2) ring2.push(j * W + i);
   const r2 = Int32Array.from(ring2), out = /** @type {number[]} */ ([]);
   for (let y = 2; y < H - 2; y++) {
     const row = (y % 6) * 6;
     for (let x = 2; x < W - 2; x++) {
-      const i = y * W + x, v = m[i], s = same[row + (x % 6)], n0 = m[i + s[0]], t0 = kSig[n0];
-      if (v - n0 < t0 && n0 - v < t0) continue;   // within k spreads of one of its own: it cannot be past them all (nearly every site)
-      let hi = 0, lo = 65535;
-      for (let q = 0; q < s.length; q++) { const n = m[i + s[q]]; if (n > hi) hi = n; if (n < lo) lo = n; }
-      const up = v - hi > kSig[hi], down = lo - v > kSig[lo];
+      const i = y * W + x, v = m[i], s = same[row + (x % 6)], n0 = m[i + s[0]], n1 = m[i + s[1]], lo1 = Math.min(n0, n1), hi1 = Math.max(n0, n1);
+      // within k spreads of two of its own (the nearer side of the lower, the farther of the higher), it cannot be past all but
+      // one of them either way (nearly every site; kSig grows with the value, so the test never skips a site the full one takes)
+      if (v - lo1 <= kSig[lo1] && hi1 - v <= kSig[v]) continue;
+      let hi = 0, hi2 = 0, lo = 65535, lo2 = 65535;
+      for (let q = 0; q < s.length; q++) {
+        const n = m[i + s[q]];
+        if (n > hi) { hi2 = hi; hi = n; } else if (n > hi2) hi2 = n;
+        if (n < lo) { lo2 = lo; lo = n; } else if (n < lo2) lo2 = n;
+      }
+      const up = v - hi2 > kSig[hi2], down = lo2 - v > kSig[lo2];
       if (!up && !down) continue;
-      // the sites touching it against the ring beyond: a real point of light lifts (or a real dark speck lowers) them too
-      let c = 0, f = 0;
-      for (let q = 0; q < 8; q++) c += m[i + ring1[q]];
+      // the touching sites of the other colours against the ring beyond: a real point of light lifts (or a real dark speck
+      // lowers) them too; a raised site of its own colour beside it is the cluster's, not the lens's
+      let c = 0, nc = 0, f = 0;
+      for (let q = 0; q < 8; q++) if (cfa[(((y + ry1[q]) % 6) + 6) % 6 * 6 + (((x + rx1[q]) % 6) + 6) % 6] !== cfa[row + (x % 6)]) { c += m[i + ring1[q]]; nc++; }
       for (let q = 0; q < 16; q++) f += m[i + r2[q]];
-      c /= 8; f /= 16;
+      c /= Math.max(1, nc); f /= 16;
       const spread = kSig[Math.min(65535, Math.max(0, Math.round(f)))] / Math.max(k, 1e-6);
       if (up ? c - f > 2 * spread : f - c > 2 * spread) continue;
-      out.push(i, up ? hi : lo);
+      out.push(i, up ? hi2 : lo2);
     }
   }
   return Uint32Array.from(out);
@@ -90,21 +101,25 @@ fn ks(v: f32) -> f32 { let x = max(0.0, (v - u.n.x) / u.n.y); return max(${FLOOR
 fn clean(i: i32) -> f32 {
   let W = i32(u.a.x); let x = i % W; let y = i / W; let v = site(i);
   if (x < 2 || y < 2 || x >= W - 2 || y >= i32(u.a.y) - 2) { return v; }
-  let me = col(x, y); var hi = 0.0; var lo = 65535.0;
+  let me = col(x, y); var hi = 0.0; var hi2 = 0.0; var lo = 65535.0; var lo2 = 65535.0;
   for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
-    if ((j != 0 || k != 0) && col(x + k, y + j) == me) { let n = site(i + j * W + k); hi = max(hi, n); lo = min(lo, n); }
+    if ((j != 0 || k != 0) && col(x + k, y + j) == me) {
+      let n = site(i + j * W + k);
+      if (n > hi) { hi2 = hi; hi = n; } else if (n > hi2) { hi2 = n; }
+      if (n < lo) { lo2 = lo; lo = n; } else if (n < lo2) { lo2 = n; }
+    }
   } }
-  let up = v - hi > ks(hi); let down = lo - v > ks(lo);
+  let up = v - hi2 > ks(hi2); let down = lo2 - v > ks(lo2);
   if (!up && !down) { return v; }
-  var c = 0.0; var f = 0.0;
+  var c = 0.0; var nc = 0.0; var f = 0.0;
   for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
     let r = max(abs(j), abs(k)); let n = site(i + j * W + k);
-    if (r == 1) { c += n; } else if (r == 2) { f += n; }
+    if (r == 1 && col(x + k, y + j) != me) { c += n; nc += 1.0; } else if (r == 2) { f += n; }
   } }
-  c /= 8.0; f /= 16.0;
+  c /= max(nc, 1.0); f /= 16.0;
   let spread = ks(round(f)) / max(u.k.x, 1e-6);
   if (select(f - c, c - f, up) > 2.0 * spread) { return v; }
-  return select(lo, hi, up);
+  return select(lo2, hi2, up);
 }
 @compute @workgroup_size(64)
 fn impulse(@builtin(global_invocation_id) id: vec3u) {
