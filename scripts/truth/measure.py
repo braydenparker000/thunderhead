@@ -186,10 +186,8 @@ def score_crop(name, cfg, head, a, refdir, truth, outroot, dirn, neural_on):
         out, V, q = register(ours, img, cx * sc, cy * sc, sc)
         if out is None: notes.append(f'{kind}: not found'); continue
         if kind == 'lr': out = enc(bt709lin(out))   # dcraw's BT.709 curve -> sRGB
-        # registration quality: correlation of the fine band with ours
-        ga = lambda x: (lambda l: l - cv2.GaussianBlur(l, (0, 0), 2))(x.mean(2))
-        ncc = float(np.corrcoef(ga(ours)[16:-16, 16:-16].ravel(), ga(out)[16:-16, 16:-16].ravel())[0, 1])
-        if ncc < 0.25: notes.append(f'{kind}: registration weak (ncc {ncc:.2f}), dropped'); continue
+        # accepted when SIFT+RANSAC found >= 10 inliers, or template matching scored >= 0.3 (q is -score then)
+        if not (q >= 10 or -q >= 0.3): notes.append(f'{kind}: registration weak (q {q:.2f}), dropped'); continue
         regs[kind] = (out, V)
     cam = regs.get('cam'); camlab = labof(cam[0]) if cam else None
     def column(img, V, matched, is_cam=False):
