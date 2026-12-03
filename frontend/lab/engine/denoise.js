@@ -38,7 +38,7 @@ struct D { at: vec4u,    // the rectangle's width and height, its cells across a
            a: vec4f, b: vec4f,   // the noise: a value x has variance a·x + b, for red, green, blue (a.w: the coarse steps' share)
            k: vec4f,     // how many times the noise a brightness difference may be and still be blurred; the same for colour;
                          // where the rectangle starts in its first cell (its sensor x and y, modulo 8): cells lie on the sensor's own grid
-           w: vec4f,     // (unused)
+           w: vec4f,     // process 3's wavelet chain: the shot's white balance, red and blue over green (denoise-wave.js \`GREY\`)
            ${WAVE_FIELDS} };
 @group(0) @binding(0) var<storage, read> inp: array<u32>;
 @group(0) @binding(1) var<uniform> d: D;
@@ -173,10 +173,10 @@ export async function denoiser(device, raw) {
   const widen = group('widen', { 5: y[1], 7: c[1], 8: y[0], 11: c[0] }), last = group('second', { 2: raw, 5: y[1], 7: y[0] });
   // the wavelet chain (denoise-wave.js, process 3): level 1 reads what lum left in y[0] and c[0], each level's lowpass goes to
   // the other pair (y[1], c[1], then back), the kept detail into two planes of its own; the last level's gain writes `raw`
-  const acc = [buf(raw.size / 2, GPUBufferUsage.STORAGE), buf(raw.size / 2, GPUBufferUsage.STORAGE)];
+  const acc = [0, 1, 2].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE));
   const chain = [0, 1, 2, 3, 4].flatMap((j) => {
     const [pY, pC, lY, lC] = j % 2 ? [y[1], c[1], y[0], c[0]] : [y[0], c[0], y[1], c[1]];
-    return [group(`lp${j + 1}`, { 12: pY, 13: pC, 14: lY, 15: lC, 17: acc[1] }), group(`gn${j + 1}`, { 12: pY, 14: lY, 16: acc[0], ...(j === 4 ? { 15: lC, 17: acc[1], 2: raw } : {}) })];
+    return [group(`lp${j + 1}`, { 12: pY, 13: pC, 14: lY, 15: lC, 17: acc[1] }), group(`gn${j + 1}`, { 12: pY, 14: lY, 16: acc[0], ...(j === 1 ? { 18: acc[2] } : {}), ...(j === 4 ? { 15: lC, 17: acc[1], 18: acc[2], 2: raw } : {}) })];
   });
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh the rectangle's size
@@ -189,14 +189,18 @@ export async function denoiser(device, raw) {
      *   coarse steps' half-size pixels) lie on the sensor's own grid, so a pixel comes out the same whatever rectangle it is made in
      *   (graph/nodes/detail.js cuts the sensor into tiles; docs/design/EDITOR-ARCHITECTURE.md §1.5 rule 1). Until 2026-12 they
      *   began at the rectangle's corner.
-     * @param {{ detail: number, contrast: number } | null} [wave] process 3 (n2): the wavelet chain (denoise-wave.js `waveRow`) with
-     *   Lightroom's Luminance Detail and Contrast, each 0..1 (0.5 and 0 their starts); replaces the stages above. */
+     * @param {{ detail: number, contrast: number, wb?: number[] | null } | null} [wave] process 3 (n2): the wavelet chain (denoise-wave.js
+     *   `waveRow`) with Lightroom's Luminance Detail and Contrast, each 0..1 (0.5 and 0 their starts), and the shot's white balance
+     *   (red, green, blue: the fine grain is laid back grey in it); replaces the stages above. */
     run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null, wave = null) {
       const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(UNI);
       const wv = wave && (luma > 0 || colour > 0) ? wave : null, k = luma;
       const share = coarse === true ? 1 : Number(coarse) || 0;
       new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, k, colour, sx, sy, 0, 0, 0, 0], 4);
-      if (wv) { new Float32Array(u).set(waveRow(luma, colour, wv), 20); new Float32Array(u).set(clipTables(noise), 32); }
+      if (wv) {
+        const wb = wv.wb && wv.wb[1] > 0 ? wv.wb : [1, 1, 1];
+        new Float32Array(u).set([wb[0] / wb[1] || 1, wb[2] / wb[1] || 1, 0, 0], 16); new Float32Array(u).set(waveRow(luma, colour, wv), 20); new Float32Array(u).set(clipTables(noise), 32);
+      }
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
