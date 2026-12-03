@@ -51,7 +51,12 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
       await p.drawWith(more); now = hash(await e.snapshot());
       // the old path: the record's values and masks as the session held them, adjust.js `dials`
       const st = L.toState(O.current().edit), v = st.values;
-      await e.render(v.Exposure + c.shotEv, 2 ** ((v.Contrast / 100) * 0.6), { ...p.dials(v, st.curve), masks: st.masks, baseEv: c.shotEv, ...more });
+      // (what the one process does over the legacy dials, written out as tests/lab-develop-params.test.mjs does: Contrast's
+      // slope 0.6·c + 0.4·c³ stops, Radius above 1 spread to σ 1.6 at 3, grading's tints s·(1 + 0.5·s²) of 0.08, the sensor row)
+      const d = p.dials(v, st.curve), k = v.Contrast / 100, ed = O.current().edit, N = ed.detail.noise, S = ed.detail.sharpen;
+      const radius = d.radius > 1 ? 1 + ((d.radius - 1) * (1.6 / 0.7 - 1)) / 2 : d.radius;
+      const grade = d.grade && d.grade.map((/** @type {number} */ x, /** @type {number} */ i) => { if (i >= 16 || i % 4 > 1) return x; const z = i - (i % 4), q = Math.hypot(d.grade[z], d.grade[z + 1]) / 0.08; return x * (1 + 0.5 * q * q); });
+      await e.render(v.Exposure + c.shotEv, 2 ** (0.6 * k + 0.4 * k ** 3), { ...d, radius, grade, noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100, starfish: N.starfish ?? -1, masks: st.masks, baseEv: c.shotEv, ...more });
       old = hash(await e.snapshot());
       await p.drawWith(more);
     });
