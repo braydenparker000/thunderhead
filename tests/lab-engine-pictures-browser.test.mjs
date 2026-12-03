@@ -67,7 +67,10 @@ test('the known photo develops to the reference numbers', opts, async () => {
   // before the lens, and an edit changes the frame.
   assert.ok(ref.demosaic.psnr > 34 && ref.demosaic.green > 40, 'the demosaic');
   assert.ok(ref.faster.psnr < ref.demosaic.psnr - 0.2 && ref.faster.psnr > 33, 'Faster is the first look alone: a little less true, still a fair picture');
-  assert.ok(ref.fringed.psnr > ref.demosaic.psnr - 2.5 && ref.fringed.colour > ref.demosaic.colour - 1, 'through a lens that fringes by a pixel, the picture is nearly as true');
+  // (3 Dec 2026: the new demosaic gained more without the fringe (colour 33.30 -> 35.21) than with it (33.41 -> 34.21), so the
+  // two are 1.0 apart where they were level. Both are truer than the release's; the fringed one is held to the release's own
+  // numbers as well as to the unfringed one's.)
+  assert.ok(ref.fringed.psnr > ref.demosaic.psnr - 2.5 && ref.fringed.colour > ref.demosaic.colour - 1.5 && ref.fringed.psnr >= 34.81 && ref.fringed.colour >= 33.41, 'through a lens that fringes by a pixel, the picture is nearly as true');
   assert.ok(ref.sharpened.psnr > 29, 'sharpening');
   assert.ok(ref.denoised.psnr > 33, 'noise reduction at ISO 6400');
   // The network (neural.js) against the usual way, on a chart that is hard on it (it was trained on photographs): truer
