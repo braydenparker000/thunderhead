@@ -179,7 +179,7 @@ fn clean(i: i32) -> f32 {
   if (nf == 0.0 || nc == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
   f /= nf; c /= nc;
   let spread = ks(round(f)) / max(u.k.x, 1e-6); let t = 0.5 * (t1 + t2);
-  if (select(f - c, c - f, up) > 2.0 * spread && select(f - t, t - f, up) > ${LIFT}.0 * spread) { return v; }
+  if (select(f - c, c - f, up) > 2.0 * spread && select(f - t, t - f, up) > ${LIFT.toFixed(2)} * spread) { return v; }
   return select(l1, h1, up);
 }
 @compute @workgroup_size(64)
