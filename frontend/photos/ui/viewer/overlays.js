@@ -125,7 +125,9 @@ export function aids(o) {
   }
 
   // ---- the View menu ---------------------------------------------------------------------------------------------------
-  const closeMenu = () => { menuEl?.remove(); menuEl = null; removeEventListener('pointerdown', away, { capture: true }); };
+  // (Escape closes the menu wherever the focus is: just after a row is pressed it is not in the menu yet)
+  const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape' && menuEl) { e.preventDefault(); e.stopPropagation(); closeMenu(); viewKey.focus(); } };
+  const closeMenu = () => { menuEl?.remove(); menuEl = null; removeEventListener('pointerdown', away, { capture: true }); removeEventListener('keydown', esc, { capture: true }); };
   const away = (/** @type {Event} */ e) => { if (menuEl && !menuEl.contains(/** @type {Node} */ (e.target)) && !viewKey.contains(/** @type {Node} */ (e.target))) closeMenu(); };
   function openMenu() {
     closeMenu();
@@ -147,7 +149,7 @@ export function aids(o) {
     if (a.grid === 'grid' || a.grid === 'square') seg('Cells', [['2', '2'], ['3', '3'], ['4', '4'], ['6', '6'], ['8', '8']], String(a.gridN), (v) => { a.gridN = a.gridM = Number(v); });
     o.chrome.append(m); menuEl = m; pop(m);
     setTimeout(() => addEventListener('pointerdown', away, { capture: true }), 0);
-    m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); viewKey.focus(); } });
+    addEventListener('keydown', esc, { capture: true });
     requestAnimationFrame(() => /** @type {HTMLElement | null} */ (m.querySelector('button'))?.focus({ preventScroll: true }));
   }
   viewKey.addEventListener('click', () => (menuEl ? closeMenu() : openMenu()));
