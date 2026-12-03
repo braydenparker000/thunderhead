@@ -4,7 +4,7 @@
 // Both scripts run here in a scratch folder against a stand-in Azure CLI and a local release.json; nothing is fetched.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -115,9 +115,11 @@ test('the prune script, by hand only, lists the store files no recent release na
   const dir = mkdtempSync(join(tmpdir(), 'prune-'));
   try {
     writeFileSync(join(dir, 'live.json'), JSON.stringify([...full, { n: extra, l: 5 }]));
-    const out = execFileSync(process.execPath, ['scripts/prune-models.mjs', '--releases', '1', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8', env: { ...process.env, AZURE_STORAGE_ACCOUNT: '' } });
+    const out = execFileSync(process.execPath, ['scripts/prune-models.mjs', '--commits', 'HEAD', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8', env: { ...process.env, AZURE_STORAGE_ACCOUNT: '' } });
     assert.match(out, new RegExp(`would remove: ${extra}`));
     assert.match(out, /1 files, 5 bytes \(a dry run/);
+    const bad = spawnSync(process.execPath, ['scripts/prune-models.mjs', '--ref', 'no-such-ref', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8' });
+    assert.equal(bad.status, 2); assert.match(bad.stderr, /no no-such-ref in this checkout/); assert.doesNotMatch(bad.stderr, /at .*\.mjs:\d+/, 'a clear error, no stack');
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const yml = readFileSync(join(REPO, '.github/workflows/deploy.yml'), 'utf8');
   assert.doesNotMatch(yml, /prune-models/, 'never run by the deploy or a rollback');

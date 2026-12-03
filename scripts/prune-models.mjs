@@ -4,7 +4,9 @@
 // `--delete` removes them (blob soft delete keeps them 7 days). A rollback further back than N releases would then need
 // its models uploaded again (scripts/deploy-models.sh from that commit), so keep N above how far back you may roll.
 // Needs: `az login` done, AZURE_STORAGE_ACCOUNT (or --live <listing.json>, a listing as deploy-models.sh writes it).
-// Usage: node scripts/prune-models.mjs [--releases 10] [--live listing.json] [--delete]
+// Usage: node scripts/prune-models.mjs [--releases 10] [--ref origin/main | --commits <sha,sha,…>] [--live listing.json] [--delete]
+//   --ref: the branch whose last N releases (merges) are kept (origin/main by default; fetch it first in a shallow clone)
+//   --commits: exactly these commits' releases are kept, in place of --ref and --releases
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,7 +39,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const az = (...a) => execFileSync('az', ['storage', 'blob', ...a, '--account-name', account, '--auth-mode', 'login', '--only-show-errors'], { encoding: 'utf8' });
   const listing = arg('--live') ? readFileSync(arg('--live'), 'utf8') : az('list', '--container-name', '$web', '--prefix', PREFIX, '--num-results', '*', '--query', '[].{n:name,l:properties.contentLength}', '--output', 'json');
   const live = JSON.parse(listing);
-  const releases = git('log', '--merges', '--first-parent', '-n', String(N), '--format=%H', 'origin/main').split('\n').filter(Boolean);
+  const ref = arg('--ref', 'origin/main'), given = arg('--commits');
+  let releases;
+  if (given) releases = given.split(',').filter(Boolean);
+  else {
+    try { git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`); } catch { console.error(`prune-models: no ${ref} in this checkout (a shallow clone?): run git fetch origin main, or pass --ref or --commits`); process.exit(2); }
+    releases = git('log', '--merges', '--first-parent', '-n', String(N), '--format=%H', ref).split('\n').filter(Boolean);
+  }
+  for (const c of releases) { try { git('rev-parse', '--verify', '--quiet', `${c}^{commit}`); } catch { console.error(`prune-models: no commit ${c} in this checkout`); process.exit(2); } }
   const keep = new Set();
   for (const sha of ['HEAD', ...releases]) for (const n of namesAt(sha)) keep.add(n);
   const gone = stale(live.map((x) => x.n), keep), bytes = gone.reduce((s, n) => s + Number(live.find((x) => x.n === n).l), 0);

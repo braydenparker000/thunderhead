@@ -58,7 +58,7 @@ The Worker deploys from the same workflow (job `api`, before `site`; off until
   `deploy.sh` runs with an `az` that will not delete under it); the older release's models are already there.
   The first release fills it: about 1.9 GB down and up, a few minutes, about 1.9 GB of hot blob storage
   (cents a month), growing by the size of each changed model. To prune, by hand only (no workflow runs it):
-  `node scripts/prune-models.mjs --releases 10` lists the store files that none of the last 10 releases on
+  `node scripts/prune-models.mjs --releases 10` (or `--commits <sha,…>`; `--ref` another branch) lists the store files that none of the last 10 releases on
   `main` (nor this checkout) names; it is a dry run unless given `--delete` (soft delete keeps them 7 days). A
   rollback further back than the N kept would need that release's models uploaded again (its `deploy-models.sh`).
 - **What's live:** `<site>/release.json`.
