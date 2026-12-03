@@ -28,7 +28,7 @@ export const SIG_Y = [0.65, 0.2, 0.1, 0.045, 0.03];
 /** The same for the two colour differences (r − g, b − g). */
 export const SIG_C = [0.26, 0.22, 0.175, 0.11, 0.06];
 /** The share of the two finest brightness levels kept at Luminance's start (fine grain: never plastic). */
-export const KEEP = [0.45, 0.25];
+export const KEEP = [0.3, 0.15];
 /** Colour's threshold, × the level's colour noise, at the Color dial's start (the engine's 1: the slider's 25). */
 export const CHROMA = 6;
 /** The edge weight's scale, × the level's brightness noise. */
