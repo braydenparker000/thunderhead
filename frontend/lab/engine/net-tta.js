@@ -13,6 +13,10 @@
 // little (the views differ only where the network is unsure: fine repeating detail, aliasing, edges at the pattern's
 // scale, noise it reads as texture); where more than SPLIT (2 %) of a window's pixels differ by more than LOOSE, all four are
 // run. Views are summed at weight 1 and the finish divides by how many ran.
+//
+// Not used by the exports since 2026-12-03 (graph/nodes/scene.js and full.js ask `all`): each block (each export piece)
+// chose for itself, so a block of two views met a block of four along a straight line, the pixels on one side not the
+// picture the other side's way gives (an export seam). `views` and `runExport`'s adaptive way are kept for diagnostics.
 
 /** @param {GPUDevice} device @param {import('./neural.js').Graph} g */
 /** Below this the relative step is read against FLOOR (the network's units: 1 is the white point). */
