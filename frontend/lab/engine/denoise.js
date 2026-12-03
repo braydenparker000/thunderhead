@@ -31,7 +31,7 @@
 //             way back undoes the demosaic's clamp at black so dark areas keep their colour. Lightroom's Detail and
 //             Contrast steer the fine and coarse levels. The old stages above stay for processes 1 and 2.
 import { COARSE, COARSE_PASSES } from './denoise-coarse.js';
-import { WAVE, WAVE_FIELDS, WAVE_PASSES, clipTables, waveRow } from './denoise-wave.js';
+import { WAVE, WAVE_FIELDS, WAVE_PASSES, WAVE_REACH, clipTables, waveEdges, waveRow } from './denoise-wave.js';
 
 const WGSL = /* wgsl */ `
 struct D { at: vec4u,    // the rectangle's width and height, its cells across and down
@@ -146,7 +146,7 @@ fn second(@builtin(global_invocation_id) id: vec3u) {
 }`;
 
 /** The uniform's size: denoise.js's 80 bytes, then the wavelet chain's (denoise-wave.js `waveRow`, `clipTables`). */
-const UNI = 128 + 3 * 64 * 4;
+const UNI = 128 + 3 * 64 * 4 + 48;
 const made = /** @type {WeakMap<GPUDevice, Promise<Record<string, GPUComputePipeline>>>} */ (new WeakMap());
 const pipes = (/** @type {GPUDevice} */ device) => {
   const have = made.get(device);
@@ -160,9 +160,11 @@ const pipes = (/** @type {GPUDevice} */ device) => {
 /** Noise reduction for a demosaicer's rectangles: `run` adds its passes to a frame's commands and leaves the
  * result where it found the rectangle, in `raw`. @param {GPUDevice} device @param {GPUBuffer} raw the demosaic's result, two u32 a pixel */
 export const compile = pipes;   // starts compiling the passes, so the first 100 % does not wait for them
-export async function denoiser(device, raw) {
+export async function denoiser(device, raw, edges = false) {
   const P = await pipes(device), buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const uni = buf(UNI, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), y = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), c = [0, 1].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE));
+  // (`edges`: room for the wavelet chain's mirrored margin where a rectangle meets the frame's edge, denoise-wave.js `waveEdges`)
+  const room = edges ? (Math.ceil(Math.sqrt(raw.size / 8)) + 2 * WAVE_REACH) ** 2 : raw.size / 8, plane = Math.max(raw.size / 2, room * 4);
+  const uni = buf(UNI, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), y = [0, 1].map(() => buf(plane, GPUBufferUsage.STORAGE)), c = [0, 1].map(() => buf(plane, GPUBufferUsage.STORAGE));
   const cells = Math.ceil(raw.size / 8 / 64) + 4096, s = [0, 1].map(() => buf(cells * 32, GPUBufferUsage.STORAGE));   // a rectangle's cells, whatever its shape
   const group = (/** @type {string} */ name, /** @type {Record<number, GPUBuffer>} */ at) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: [[1, uni], ...Object.entries(at)].map(([binding, buffer]) => ({ binding: +binding, resource: { buffer: /** @type {GPUBuffer} */ (buffer) } })) }) });
   const init = group('lum', { 0: raw, 6: y[0], 8: c[0] });
@@ -173,7 +175,7 @@ export async function denoiser(device, raw) {
   const widen = group('widen', { 5: y[1], 7: c[1], 8: y[0], 11: c[0] }), last = group('second', { 2: raw, 5: y[1], 7: y[0] });
   // the wavelet chain (denoise-wave.js, process 3): level 1 reads what lum left in y[0] and c[0], each level's lowpass goes to
   // the other pair (y[1], c[1], then back), the kept detail into two planes of its own; the last level's gain writes `raw`
-  const acc = [0, 1, 2].map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE));
+  const acc = [0, 1, 2].map(() => buf(plane, GPUBufferUsage.STORAGE)), wl = group('lw', { 0: raw, 6: y[0], 8: c[0] });
   const chain = [0, 1, 2, 3, 4].flatMap((j) => {
     const [pY, pC, lY, lC] = j % 2 ? [y[1], c[1], y[0], c[0]] : [y[0], c[0], y[1], c[1]];
     return [group(`lp${j + 1}`, { 12: pY, 13: pC, 14: lY, 15: lC, 17: acc[1] }), group(`gn${j + 1}`, { 12: pY, 14: lY, 16: acc[0], ...(j === 1 ? { 18: acc[2] } : {}), ...(j === 4 ? { 15: lC, 17: acc[1], 18: acc[2], 2: raw } : {}) })];
@@ -191,20 +193,26 @@ export async function denoiser(device, raw) {
      *   began at the rectangle's corner.
      * @param {{ detail: number, contrast: number, wb?: number[] | null } | null} [wave] process 3 (n2): the wavelet chain (denoise-wave.js
      *   `waveRow`) with Lightroom's Luminance Detail and Contrast, each 0..1 (0.5 and 0 their starts), and the shot's white balance
-     *   (red, green, blue: the fine grain is laid back grey in it); replaces the stages above. */
+     *   (red, green, blue: the fine grain is laid back grey in it); replaces the stages above. `frame`: the sensor's size and
+     *   pattern phase, so that where the rectangle meets the frame's edge the chain reads the frame mirrored on the pattern
+     *   past it, as the graph's tiles hold it (`waveEdges`; the denoiser made with `edges`). */
     run(enc, rw, rh, noise, luma, colour, coarse = false, origin = null, wave = null) {
       const sx = (((origin?.x || 0) % 8) + 8) % 8, sy = (((origin?.y || 0) % 8) + 8) % 8, cw = Math.ceil((rw + sx) / 8), ch = Math.ceil((rh + sy) / 8), u = new ArrayBuffer(UNI);
       const wv = wave && (luma > 0 || colour > 0) ? wave : null, k = luma;
       const share = coarse === true ? 1 : Number(coarse) || 0;
       new Uint32Array(u).set([rw, rh, cw, ch]); new Float32Array(u).set([...noise.a, share, ...noise.b, 0, k, colour, sx, sy, 0, 0, 0, 0], 4);
+      let ew = rw, eh = rh;
       if (wv) {
+        const E = waveEdges(origin?.x || 0, origin?.y || 0, rw, rh, edges && origin ? wv.frame : null);
+        if (E.w * E.h <= room) ({ w: ew, h: eh } = E); else E.e.set([0, 0, rw, rh, 0, 0, 0, 0], 0);
+        new Uint32Array(u).set([ew, eh], 0); new Int32Array(u).set(E.e, (UNI - 48) / 4);
         const wb = wv.wb && wv.wb[1] > 0 ? wv.wb : [1, 1, 1];
         new Float32Array(u).set([wb[0] / wb[1] || 1, wb[2] / wb[1] || 1, 0, 0], 16); new Float32Array(u).set(waveRow(luma, colour, wv), 20); new Float32Array(u).set(clipTables(noise), 32);
       }
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass();
       pass.setPipeline(init.pipe); pass.setBindGroup(0, init.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8));
-      if (wv) { for (const g of chain) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8)); } pass.end(); return; }
+      if (wv) { for (const g of [wl, ...chain]) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(ew / 8), Math.ceil(eh / 8)); } pass.end(); return; }
       if (colour > 0) for (const g of small) { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(cw / 8), Math.ceil(ch / 8)); }
       const at = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ g, /** @type {number} */ w, /** @type {number} */ h) => { pass.setPipeline(g.pipe); pass.setBindGroup(0, g.bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); };
       at(big[0], rw, rh);
