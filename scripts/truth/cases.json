@@ -14,7 +14,7 @@
     "x57":          { "raf": "public-hi/xt4_57.raf", "ref": "xt4_57", "at": [2981, 1705], "noise": true, "metrics": ["dE", "detail", "flatL", "flatC"] },
     "x59":          { "raf": "public-hi/xt4_59.raf", "ref": "xt4_59", "at": [2981, 1705], "noise": true, "metrics": ["dE", "detail", "flatL", "flatC"] },
     "x54":          { "raf": "public-hi/xt4_54.raf", "ref": "xt4_54", "at": [2981, 1705], "metrics": ["dE", "p1", "patch", "detail"] },
-    "pair-D":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [2980, 1708], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] },
-    "pair-E":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [1222, 1828], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] }
+    "pair-D":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [2981, 1705], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] },
+    "pair-E":       { "type": "pair", "raf": "public-hi/xt4_58.raf", "truth": "public-hi/xt4_54.raf", "ref": "xt4_58", "at": [1224, 1830], "truthScale": 1.068, "noise": true, "metrics": ["kept", "corr", "flatL", "flatC", "rmseL", "rmseC"] }
   }
 }
