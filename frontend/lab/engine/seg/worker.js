@@ -158,7 +158,7 @@ async function parts(m, tick) {
     if (eyes && held) {
       const up = resample(prob, 1, fc.w, fc.h, E, E), out = new Float32Array(E * E), px = f.width / E;
       for (let yy = 0; yy < E; yy++) for (let xx = 0; xx < E; xx++) {
-        let disc = 0; for (const [cx, cy, r] of eyes) disc = Math.max(disc, Math.min(1, Math.max(0, r - Math.hypot((xx + 0.5) * px - cx, (yy + 0.5) * px - cy)) / px + 0.5));
+        let disc = 0; for (const [cx, cy, r] of eyes) disc = Math.max(disc, Math.min(1, Math.max(0, (r - Math.hypot((xx + 0.5) * px - cx, (yy + 0.5) * px - cy)) / px + 0.5)));
         out[yy * E + xx] = up[yy * E + xx] * (part === 'iris' ? disc : 1 - disc);
       }
       lay(out, E, E, f); await tick(); continue;
