@@ -64,6 +64,41 @@ const exported = (page, X, Y, w, h) => page.evaluate(async ([S, X, Y, w, h]) => 
   try { await p.alone(async () => { await p.settle(); await v.region(X, Y, w, h); o = Array.from(await v.halves(), (x) => Math.round(x / 257)); }); } finally { v.dispose(); }
   return o;
 }, [S, X, Y, w, h]);
+/** Where a rectangle's edges fall must not change a pixel: the same picture place rendered by the export's path (a deep view:
+ * 32-bit floats, no dither, so nothing position-bound but the picture itself) in rectangles whose origins differ, and as tiles
+ * laid side by side (app/zoom-tiles.js draws the 100 % view so after a GPU reset), each against the first. For each pair: the
+ * largest and mean difference of the overlapping pixels' 16-bit codes, and the difference of their brightness (levels of 255)
+ * over the overlap, for the fold. `X`, `Y`, `w`, `h` the first rectangle; `pairs` each [name, dx, dy] (a shifted origin) or
+ * [name, 'tiles', sx, sy] (four tiles split there). */
+const shifted = (page, X, Y, w, h, pairs) => page.evaluate(async ([S, X, Y, w, h, pairs]) => {
+  const p = await import(S), v = await p.whole().view(w, h, null, true, true), out = [];
+  const lum = (/** @type {Uint16Array} */ o, /** @type {number} */ i) => (0.299 * o[i] + 0.587 * o[i + 1] + 0.114 * o[i + 2]) / 257;
+  try {
+    await p.alone(async () => {
+      await p.settle();
+      const one = async (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ cw, /** @type {number} */ ch) => { const at = await v.region(x, y, cw, ch); return { X: at.X, Y: at.Y, w: at.cw, h: at.ch, px: await v.halves() }; };
+      const A = await one(X, Y, w, h);
+      for (const [name, a, b, c] of pairs) {
+        const parts = a === 'tiles' ? [[A.X, A.Y, b, c], [A.X + b, A.Y, A.w - b, c], [A.X, A.Y + c, b, A.h - c], [A.X + b, A.Y + c, A.w - b, A.h - c]] : [[A.X + a, A.Y + b, w, h]];
+        let most = 0, sum = 0, n = 0; const x0 = a === 'tiles' ? A.X : Math.max(A.X, A.X + a), y0 = a === 'tiles' ? A.Y : Math.max(A.Y, A.Y + b);
+        const x1 = a === 'tiles' ? A.X + A.w : Math.min(A.X + A.w, A.X + a + w), y1 = a === 'tiles' ? A.Y + A.h : Math.min(A.Y + A.h, A.Y + b + h), dw = x1 - x0, dh = y1 - y0, D = new Float32Array(dw * dh);
+        const at = [];
+        for (const [x, y, cw, ch] of parts) {
+          const B = await one(x, y, cw, ch); at.push([B.X, B.Y, B.w, B.h]);
+          for (let yy = Math.max(y0, B.Y); yy < Math.min(y1, B.Y + B.h); yy++) for (let xx = Math.max(x0, B.X); xx < Math.min(x1, B.X + B.w); xx++) {
+            const i = ((yy - A.Y) * A.w + xx - A.X) * 4, j = ((yy - B.Y) * B.w + xx - B.X) * 4;
+            for (let k = 0; k < 3; k++) { const d = Math.abs(A.px[i + k] - B.px[j + k]); most = Math.max(most, d); sum += d; n++; }
+            D[(yy - y0) * dw + xx - x0] = lum(A.px, i) - lum(B.px, j);
+          }
+        }
+        out.push({ name, at, most, mean: sum / Math.max(1, n), n: n / 3, dw, dh, D: Array.from(D) });
+      }
+    });
+  } finally { v.dispose(); }
+  return out;
+}, [S, X, Y, w, h, pairs]);
+/** The fold of the seam statistic (`seam`) on a difference that holds only what the rectangles' edges changed: none at all is 0. */
+const seamOfDiff = (D, w, h, P) => (D.some((v) => v !== 0) ? seam(D, w, h, P) : 0);
 /** How far the view shrunk three times is from the fitted photo: the mean, and the worst 16 × 16 block's mean (levels). */
 function againstFit(s) {
   const W = s.fw, H = s.fh, d = new Float32Array(W * H);
@@ -102,7 +137,28 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   const box = await page.evaluate(async (S) => { const r = (await import(S)).canvas.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, S);
   const seen = {};
   const t0 = Date.now();
-  const check = async (name) => {
+  // The seam measures. Without noise reduction, the fold on the picture itself (a seam is a step at a tile's period). With
+  // Noise on, that fold reads the photo, not seams: on this view it peaked at phase 33, the real vertical window-frame edges at
+  // x = 33 and 85, there before noise reduction too, which stood out once Noise 40 had taken the sky's grain away (3/4 of the
+  // view: its steps 0.96 → 0.56 levels, the dither's floor; Sharpening 90 then lifts the frames' edges); the tree before the
+  // wavelet chain passed only because Noise 40 did nothing at ISO 250 (Laplacian variance 63.9 with it and without). So with
+  // Noise on a seam is measured directly as what it is, a pixel that renders differently by where a rectangle's edges fall:
+  // the same place rendered by the export's path with the rectangle's origin moved half the 96 period (48) and by an odd 37
+  // (the pattern's phase), and as four tiles of odd sizes, each identical to the first rectangle in its 16-bit codes (`EXACT`),
+  // and the fold kept, on their difference (which holds only seams, no scene: none at all scores 0).
+  const EXACT = { most: 0, mean: 0 };
+  const direct = async (name, s, all) => {
+    const w = 512, h = 512, X = s.X + ((s.w - w) >> 1), Y = s.Y + ((s.h - h) >> 1);
+    const pairs = all ? [['origin +48, +48', 48, 48], ['origin +37, +37', 37, 37], ['origin −48, +37', -48, 37], ['tiles split at 211, 259', 'tiles', 211, 259]] : [['origin +48, +48', 48, 48]];
+    for (const r of await shifted(page, X, Y, w, h, pairs)) {
+      const folds = Object.fromEntries([96, 32, 24, 16, 8].map((P) => [P, +seamOfDiff(r.D, r.dw, r.dh, P).toFixed(3)]));
+      console.log(`# ${name}, ${r.name}: ${JSON.stringify({ at: r.at, overlap: [r.dw, r.dh], most: r.most, mean: +r.mean.toFixed(4), folds })}`);
+      assert.ok(r.n > 0.6 * w * h, `${name}, ${r.name}: the rectangles overlap (${r.n} pixels)`);
+      assert.ok(r.most <= EXACT.most && r.mean <= EXACT.mean, `${name}, ${r.name}: the same pixels wherever the rectangle's edges fall (largest ${r.most}, mean ${r.mean} of 65535)`);
+      for (const [P, v] of Object.entries(folds)) assert.ok(v < 0.3, `${name}, ${r.name}: no seam at a ${P}-pixel period in the difference (${v})`);
+    }
+  };
+  const check = async (name, noise = false) => {
     await page.waitForTimeout(400); await rested();
     console.log(`# ${name} at rest after ${Math.round((Date.now() - t0) / 1000)} s`);
     const s = await shown(page);
@@ -113,7 +169,8 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
     console.log(`# ${name}: ${JSON.stringify(seen[name])}`);
     // (the sample's own window frames repeat; measured whole views stay under 0.25 at every period; against the fitted photo
     // the fixed tree measured mean 1.3 to 1.7 and worst block 3.8 to 5.2 levels, 3e911de6 a worst 32-pixel block of 29 against the release)
-    for (const [P, v] of Object.entries(seams)) assert.ok(v < 0.3, `${name}: no seam at a ${P}-pixel period (${v})`);
+    if (!noise) for (const [P, v] of Object.entries(seams)) assert.ok(v < 0.3, `${name}: no seam at a ${P}-pixel period (${v})`);
+    else await direct(name, s, noise === 'all');
     assert.ok(fit.mean < 4 && fit.worst < 8, `${name}: shrunk three times it is the fitted photo, block by block (mean ${fit.mean.toFixed(2)}, worst block ${fit.worst.toFixed(2)} levels)`);
     return s;
   };
@@ -137,7 +194,7 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   await set({ Sharpening: 90 }); await check('sharp');
   assert.ok(seen.sharp.lap > seen.tone.lap * 1.1, `Sharpening shows (${seen.tone.lap} → ${seen.sharp.lap})`);
   if (OLD.sharp) assert.ok(seen.sharp.lap > OLD.sharp * 0.85, `as sharp as the good release (${seen.sharp.lap} against ${OLD.sharp})`);
-  await set({ Noise: 40 }); await check('noise');
+  await set({ Noise: 40 }); await check('noise', 'all');
   // an edit with a finger down (a draft): no full-size layer shows meanwhile, and a whole one comes back after it lifts,
   // the same picture as the edit made with no finger down
   await ev('touchStart', [{ x: box.x, y: box.y }]);   // (on the photo, held still: no pan, no tap that lands on a control)
@@ -148,9 +205,9 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   }, [S, Z]);
   assert.deepEqual(during, { drafting: true, stage: 'preview', layer: false }, 'while the finger is down the copy shows, no full-size layer');
   await ev('touchEnd', []);
-  const lifted = await check('lifted');
-  await set({ Exposure: 0.3 }); await check('again');
-  await set({ Exposure: 0.1 }); const whole = await check('whole');
+  const lifted = await check('lifted', true);
+  await set({ Exposure: 0.3 }); await check('again', true);
+  await set({ Exposure: 0.1 }); const whole = await check('whole', true);
   assert.ok(lifted.px.every((v, i) => v === whole.px[i]), 'after the finger lifts the view is the one an edit with no finger down makes');
   const timings = await page.evaluate(() => JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((x) => x.kind === 'detail' && !x.left));
   assert.ok(timings.length > 0 && timings.every((x) => x.stage === 'full'), `the timings name the stage (${JSON.stringify(timings.map((x) => x.stage))})`);
