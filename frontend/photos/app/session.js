@@ -294,7 +294,7 @@ function paint(more, edit = E.edit()) {
   look(edit);
   const a = frameArgs(edit, { shotEv: c.shotEv }), crop = base || isNone(edit.geometry) ? null : edit.geometry, key = `${a.geometry.distortion},${a.geometry.vignetting},${JSON.stringify(crop)},${JSON.stringify(edit.retouch)}`;
   if (bent !== key || (!draft && !bentFine)) { bent = key; bentFine = !draft; e.setGeometry({ distortion: a.geometry.distortion, vignetting: a.geometry.vignetting, crop, spots: edit.retouch, draft }); }   // Optics by hand, or the crop: the picture is laid out again
-  return e.render(a.ev, a.contrast, { ...a.more, showMaskNo: masking && more?.screen !== false ? view.mask : -1, wide: wideScreen && more?.screen !== false, fitSharpen: !draft, draft, fast: draft && more?.screen !== false, ...more });   // (fitted sharpening is a whole pass of its own: the settled frame has it)
+  return e.render(a.ev, a.contrast, { ...a.more, showMaskNo: masking && more?.screen !== false ? view.mask : -1, wide: wideScreen && more?.screen !== false, fitSharpen: true, draft, fast: draft && more?.screen !== false, ...more });   // (the fitted sharpening, a draft's too: the picture keeps its crispness while a control moves, as the graph's output node does)
 }
 /** The one place the picture is drawn from an edit: the classic engine here. `render.pipeline` = 'graph' switches this to
  * the render graph (`photo().viewport(canvas)` / `photo().render(req)`, docs/design/EDITOR-ARCHITECTURE.md §9.1). */

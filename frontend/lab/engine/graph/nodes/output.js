@@ -6,8 +6,11 @@
 // D2 at k ≥ 1, the fitted sharpening (§1.4: fit-sharp.js), is done here: the classic settled frame sharpens its ENCODED
 // 8-bit frame (gpu.js `render`: the frame pass, then `crisp.run` on its rgba8 texture), so the same pass on the same
 // dithered words is the only way to the same bytes. Only for a view of the photo (purpose view/compare) at 8 bits with
-// Sharpening above 0, never while a finger is down (draft), exactly where the classic session asks `fitSharpen`; it reads
-// one encoded pixel round the core (the encoding is pointwise, so the ring is encoded here from the finish output).
+// Sharpening above 0, exactly where the classic session asks `fitSharpen`; it reads one encoded pixel round the core (the
+// encoding is pointwise, so the ring is encoded here from the finish output). A draft (a finger down) has it too, with the
+// settled frame's settings: a draft is asked at the settled view's own level (present.js `layer`), so its pixels are the
+// same size and the pass the same (2026-12-03: without it the fitted picture lost a third of its fine detail while a
+// slider moved and stepped back crisp on lift; one 3 x 3 pass, within the draft's frame time).
 import { registerNode } from '../node.js';
 import { FIT, OUTPUT } from '../wgsl/frame.js';
 import { fitParams } from '../../fit-sharp.js';
@@ -16,7 +19,7 @@ import { fitParams } from '../../fit-sharp.js';
 /** The fitted sharpening's settings for a request, or null where the classic frame has none. @param {Ctx} ctx @returns {[number, number] | null} */
 export function fitOf(ctx) {
   const S = ctx.edit?.detail?.sharpen, amount = (S?.amount || 0) / 40;
-  if (ctx.level === 0 || ctx.tier === 'draft' || (ctx.output?.depth ?? 8) !== 8 || !(amount > 0) || !(ctx.purpose === 'view' || ctx.purpose === 'compare')) return null;
+  if (ctx.level === 0 || (ctx.output?.depth ?? 8) !== 8 || !(amount > 0) || !(ctx.purpose === 'view' || ctx.purpose === 'compare')) return null;
   return fitParams(amount, (S.detail ?? 25) / 100);
 }
 
