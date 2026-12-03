@@ -30,7 +30,10 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   photo opened only to pass through, for example to copy settings). A photo with the graph chosen off in Settings
   also draws classic.
 - Starfish (open-source neural X-Trans demosaic, v0.2.0) is unchanged. It is the graph's best tier for the sensor
-  stage, as it is classic's best view: used at 100 %, for the better copy and for export.
+  stage, as it is classic's best view: used at 100 %, for the better copy and for export. Where the sensor clipped or
+  nearly clipped (a site at 0.9 of white or above within 18 pixels), the graph's Starfish blocks take the standard
+  demosaic's pixels instead, mixed in by a smooth weight (`net-clip.js`, 2026-12-03): the network, never trained on
+  clipped sites, drew a checker over bright skies. Blocks with nothing clipped near are left as the network made them.
 
 ## Gate numbers
 

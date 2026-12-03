@@ -37,6 +37,22 @@ export const EDGE = 4;
  * cross a real gradient 16-32 pixels long, and the lowpass breaks into patches with stair-stepped borders; the gain keeps the
  * edges there), and how much wider colour's is at each level (colour has it at all five: without it colour bleeds over edges). */
 const EDGE_Y = [true, true, false, false, false], EDGE_C = [1, 1, 1.5, 2, 2];
+/** The gain's window (its radius in the level's own steps) and how much of the noise's energy is taken off before what is
+ * left counts as signal, per level. On the two finest a 5 × 5 window and the noise's energy alone let single places of noise
+ * through as signal often enough to show as short dashes and worms in the kept grain (xt4_20, ISO 6400; sharpening drew them
+ * out): a 9 × 9 window and twice the noise's energy leave an even grain (local spread of the fine band 0.76 → 0.51, the
+ * grain-only floor 0.42) and keep the true detail (studio pair: 0.427 → 0.428). */
+const GWIN = [4, 4, 2, 2, 2], GBIAS = [2, 2, 1, 1, 1];
+/** Colour's threshold rises in the deepest shadows, up to 1 + `DARK` times within a couple of the noise's steps of black: there
+ * the demosaic's clip at 0 makes colour noise larger and lopsided, and nothing real is coloured enough to need it (the path's
+ * dark grass: flat colour 1.94 → 1.13; the studio pair, lit, unchanged). */
+const DARK = 3;
+/** How the two finest levels' kept brightness (mostly grain) goes back: the same in the noise's scale on red, green and blue
+ * would come out as colour (each colour's noise there is a different size once white balanced: red and blue 1.3-1.5 times
+ * green), the larger part of what was left of colour noise. Instead green's change is laid on in linear and red and blue
+ * change by it in proportion to their own value (hue kept), or as much white balanced (grey) where that value is within
+ * `GREY` × a of black, never past black (both sides held alike, so the grain stays zero-mean). */
+const GREY = 10;
 /** The table's knots (ν = (i / 63)² × 64, in units of the noise's a). */
 const KNOTS = 64, TOP = 64;
 
@@ -91,7 +107,8 @@ fn lp${j + 1}(@builtin(global_invocation_id) id: vec3u) {
     s += w * v; sc += w2 * unpack2x16float(wC[qi]); ws += w; wc += w2;
   } }
   let ly = s / ws; let lc = sc / wc; oY[idx] = ly; oC[idx] = pack2x16float(lc);
-  let dc = unpack2x16float(wC[idx]) - lc; let t = d.g[2].z * ${SIG_C[j].toFixed(4)};
+  let dark = 1.0 + ${DARK}.0 * exp(-0.5 * max(ly - 2.0 * sqrt(0.375 + d.b.y / (d.a.y * d.a.y)), 0.0));
+  let dc = unpack2x16float(wC[idx]) - lc; let t = d.g[2].z * ${SIG_C[j].toFixed(4)} * dark;
   var kept = dc; if (t > 0.0) { let f = dc / t; kept = dc * (vec2f(1.0) - exp(-f * f)); }
   ${j === 0 ? 'aC[idx] = pack2x16float(kept);' : 'aC[idx] = pack2x16float(unpack2x16float(aC[idx]) + kept);'}
 }
@@ -99,13 +116,13 @@ fn lp${j + 1}(@builtin(global_invocation_id) id: vec3u) {
 fn gn${j + 1}(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
   let p = vec2i(id.xy); let idx = id.y * d.at.x + id.x; var e = 0.0;
-  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+  for (var y = -${GWIN[j]}; y <= ${GWIN[j]}; y++) { for (var x = -${GWIN[j]}; x <= ${GWIN[j]}; x++) {
     let q = clamp(p + vec2i(x, y) * ${h}, vec2i(0), vec2i(d.at.xy) - 1); let qi = u32(q.y) * d.at.x + u32(q.x); let dq = wY[qi] - oY[qi]; e += dq * dq;
   } }
-  let sg = ${SIG_Y[j].toFixed(4)}; let v = max(e / 25.0 - sg * sg, 0.0); let kk = d.g[${j >> 2}][${j & 3}] * sg; let keep = d.g[${(j + 5) >> 2}][${(j + 5) & 3}];
+  let sg = ${SIG_Y[j].toFixed(4)}; let v = max(e / ${(2 * GWIN[j] + 1) ** 2}.0 - ${GBIAS[j].toFixed(1)} * sg * sg, 0.0); let kk = d.g[${j >> 2}][${j & 3}] * sg; let keep = d.g[${(j + 5) >> 2}][${(j + 5) & 3}];
   let g = keep + (1.0 - keep) * v / (v + kk * kk + 1e-12);
   let acc = ${j === 0 ? '0.0' : 'aY[idx]'} + g * (wY[idx] - oY[idx]);
-  ${j === 4 ? 'let c = unpack2x16float(aC[idx]) + unpack2x16float(oC[idx]); let yy = acc + oY[idx] - 0.25 * (c.x + c.y); put2(id.xy, vec3f(yy + c.x, yy, yy + c.y));' : 'aY[idx] = acc;'}
+  ${j === 4 ? 'let c = unpack2x16float(aC[idx]) + unpack2x16float(oC[idx]); let fine = fY[idx]; let yy = acc - fine + oY[idx] - 0.25 * (c.x + c.y); put2(id.xy, vec3f(yy + c.x, yy, yy + c.y), fine);' : j === 1 ? 'aY[idx] = acc; fY[idx] = acc;' : 'aY[idx] = acc;'}
 }`;
 };
 
@@ -116,6 +133,7 @@ export const WAVE = /* wgsl */ `
 @group(0) @binding(15) var<storage, read_write> oC: array<u32>;
 @group(0) @binding(16) var<storage, read_write> aY: array<f32>;      // the kept detail so far
 @group(0) @binding(17) var<storage, read_write> aC: array<u32>;
+@group(0) @binding(18) var<storage, read_write> fY: array<f32>;      // the two finest levels' kept brightness (the grain)
 const B3 = array<f32, 3>(0.375, 0.25, 0.0625);
 fn tab(i: u32) -> f32 { return d.f[i >> 2u][i & 3u]; }
 // ν (units of a) whose clipped value's transform has mean y, for colour ch
@@ -128,9 +146,13 @@ fn unclip(y: f32, ch: u32) -> f32 {
   let n0 = f32(lo) / ${KNOTS - 1}.0; let n1 = f32(hi) / ${KNOTS - 1}.0; let t = (y - tab(o + lo)) / max(tab(o + hi) - tab(o + lo), 1e-9);
   return ${TOP}.0 * mix(n0 * n0, n1 * n1, t);
 }
-fn put2(at: vec2u, c: vec3f) {
-  let alg = back(c); let cl = max(d.a.xyz * vec3f(unclip(c.x, 0u), unclip(c.y, 1u), unclip(c.z, 2u)), vec3f(0.0));
-  let i = (at.y * d.at.x + at.x) * 2u; let o = vec3u(clamp(mix(alg, cl, d.g[2].w) * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
+fn lin3(c: vec3f) -> vec3f { let cl = max(d.a.xyz * vec3f(unclip(c.x, 0u), unclip(c.y, 1u), unclip(c.z, 2u)), vec3f(0.0)); return mix(back(c), cl, d.g[2].w); }
+// c: the picture without its fine grain, in the noise's scale; fine: that grain (brightness), laid on as \`GREY\` says
+fn put2(at: vec2u, c: vec3f, fine: f32) {
+  let lin = max(lin3(c), vec3f(0.0)); let wbn = vec3f(d.w.x, 1.0, d.w.y);
+  let lim = min(min(lin.x * wbn.x, lin.y), lin.z * wbn.z); let dg = clamp(lin3(c + vec3f(fine)).y - lin.y, -lim, lim);
+  let e = ${GREY}.0 * d.a.y;
+  let i = (at.y * d.at.x + at.x) * 2u; let o = vec3u(clamp(max(lin + dg * (lin + e / wbn) / (lin.y + e), vec3f(0.0)) * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
   outp[i] = o.r | (o.g << 16u); outp[i + 1u] = o.b | (outp[i + 1u] & 0xffff0000u);
 }
 ${[0, 1, 2, 3, 4].map(lvl).join('\n')}`;
