@@ -67,6 +67,17 @@ test('a deleted photo comes back with its edit for seven days, then goes; picked
     await store.remove([b]);
     await store.update(b, { deleted: Date.now() - 8 * 864e5 }).catch(() => {});   // (update only reaches photos in the Library: so the record is aged directly)
     out.keep = store.KEEP_DAYS;
+    // Settings › Storage › Keep deleted photos for (`storage.binDays`): at 30, one deleted eight days ago stays at the next
+    // start; back at 7, it goes
+    const S = await import('/photos/app/settings.js');
+    const age = async (ms) => { const d = await (await import('/photos/app/db.js')).open(); const p = await new Promise((res) => { const q = d.transaction('photos').objectStore('photos').get(b); q.onsuccess = () => res(q.result); }); await new Promise((res, rej) => { const t = d.transaction('photos', 'readwrite'); t.objectStore('photos').put({ ...p, deleted: Date.now() - ms }); t.oncomplete = res; t.onabort = rej; }); };
+    await age(8 * 864e5); await S.set('storage.binDays', 30);
+    await store.init(); await S.ready; await new Promise((res) => setTimeout(res, 500));
+    out.binDays = { days: store.keepDays(), kept: store.deleted().some((p) => p.id === b) };
+    await S.set('storage.binDays', 7);
+    await store.init();
+    for (let i = 0; i < 100 && store.deleted().some((p) => p.id === b); i++) await new Promise((res) => setTimeout(res, 50));
+    out.binDays.gone = !store.deleted().some((p) => p.id === b);
     return out;
   }, ids);
   assert.deepEqual(r.afterDelete, { shown: 1, deleted: [ids[0]], files: 2, edit: 0.5, doc: 0.7 }, 'deleted: out of the Library, still on the phone with its edit and its legacy record');
@@ -75,6 +86,7 @@ test('a deleted photo comes back with its edit for seven days, then goes; picked
   assert.deepEqual(r.afterAgain, { shown: 2, deleted: 0, files: 2 });
   assert.equal(r.afterEmpty.shown, 1); assert.equal(r.afterEmpty.deleted, 0); assert.equal(r.afterEmpty.files.length, 1); assert.equal(r.afterEmpty.edit, null); assert.equal(r.afterEmpty.doc, null);
   assert.equal(r.keep, 7);
+  assert.deepEqual(r.binDays, { days: 30, kept: true, gone: true }, 'the bin keeps a photo as long as Settings says');
   assert.deepEqual(errors, []);
   await context.close();
 });

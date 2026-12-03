@@ -41,7 +41,7 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
     const told = []; s.watch('*', (v) => told.push(v));
     out.kept = await s.set('ui.sliderSensitivity', 1.73);
     out.clamped = await s.set('storage.binDays', 99);
-    for (const [k, v] of [['ui.grid', 'spiral'], ['ui.haptics', 'yes'], ['render.threads', 'many'], ['no.such', 1]]) { try { await s.set(k, v); out[k] = 'taken'; } catch (e) { out[k] = e.name; } }
+    for (const [k, v] of [['ui.grid', 'spiral'], ['ui.haptics', 'yes'], ['render.starfish', 'on'], ['no.such', 1]]) { try { await s.set(k, v); out[k] = 'taken'; } catch (e) { out[k] = e.name; } }
     await s.set('ui.haptics', false);
     out.mirror = localStorage.getItem('th.s.photos.haptics');
     await s.set('ui.grid', 'thirds');
@@ -51,7 +51,7 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
   }, SET);
   assert.equal(checks.kept, 1.7, 'a number goes on its step');
   assert.equal(checks.clamped, 30, 'and within its range');
-  for (const k of ['ui.grid', 'ui.haptics', 'render.threads', 'no.such']) assert.equal(checks[k], 'RangeError', `${k}: a wrong value is refused`);
+  for (const k of ['ui.grid', 'ui.haptics', 'render.starfish', 'no.such']) assert.equal(checks[k], 'RangeError', `${k}: a wrong value is refused`);   // (Starfish 'On' acted as Auto: it is no choice any more)
   assert.equal(checks.mirror, 'false', 'a twin of the shell\'s is mirrored to th.s.*');
   assert.deepEqual(checks.told, [1.7, 30, false, 'thirds', 4]);
   // a new page load reads what was kept; the migration does not run again (the shell's value now differs from what it had)
@@ -69,6 +69,17 @@ test('settings: defaults, set, kept across loads, refused, clamped, reset; the s
     return { tap, moved, grid: s.setting('ui.grid'), haptics: s.setting('ui.haptics'), mirror: localStorage.getItem('th.s.photos.haptics') };
   }, SET);
   assert.deepEqual(reset, { tap: '100', moved: ['ui.grid', 'ui.haptics', 'ui.sliderSensitivity'], grid: 'none', haptics: true, mirror: null });
+  // Two-finger tap to undo (`ui.twoFingerUndo`): off, two fingers tapped on the photo do nothing; on, they undo (with no
+  // photo open: "Nothing to undo")
+  const taps = await page.evaluate(async (SET) => {
+    const s = await import(SET), T = await import('/photos/app/taps.js'), told = await import('/photos/app/told.js');
+    let t = 1000;
+    const two = () => { t += 3000; for (const [type, id] of [['pointerdown', 1], ['pointerdown', 2], ['pointerup', 1], ['pointerup', 2]]) T.hear(/** @type {any} */ ({ type, pointerId: id, pointerType: 'touch', clientX: 100 + id, clientY: 100, timeStamp: t + (type === 'pointerup' ? 50 : 0) }), true); };
+    await s.set('ui.twoFingerUndo', false); two(); const off = told.said();
+    await s.set('ui.twoFingerUndo', true); two(); const on = told.said();
+    return { off, on };
+  }, SET);
+  assert.deepEqual(taps, { off: '', on: 'Nothing to undo' }, 'the switch is honoured by app/taps.js');
   assert.deepEqual(errors, []);
   await context.close();
 });
