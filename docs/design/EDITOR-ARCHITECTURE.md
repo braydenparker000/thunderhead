@@ -1069,7 +1069,7 @@ attributes move to classes using editor tokens.
 A layout change, not a restyle: the plate (`assets/plate.webp`), keys, engraved markings, glass over the photo,
 Fuji red `#e8202a` / red text `#ff5a5f`, ink `#f2efe8` / `#9a9ea4`, motion tokens from `ui/tokens.css`. Wave 0
 writes EDITOR.md's `--ed-*` tokens into `frontend/photos/ui/tokens.css` (editor-local, so they move with it)
-and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-01: "bold and modern"), fetched at build with
+and sets the type in **Satoshi**, Photos' own face (the owner, 2026-12-02: "bold and modern"), fetched at build with
 `scripts/fonts.mjs` beside Switzer, which stays the shell's (`ui/shell/shell.css` declares it); the earlier Inter files are gone.
 At most two live backdrop blurs on screen (DESIGN-SYSTEM rule 9): the sheet uses flat glass; menus over the
 photo may blur.
@@ -1358,10 +1358,10 @@ the installed-app (WebAPK) behaviour of home ↔ Photos navigation, and AI model
 
 These override the sections they name.
 
-- **Words.** `where.js` exports `HOME` = the editor's base path (`/lab/editor/` until the move) and `SHELL` = `/`, the
+- **Words.** `where.js` exports `HOME` = the editor's base path (`/photos/`; it was `/lab/editor/` until 2026-12-02) and `SHELL` = `/`, the
   Thunderhead home. §3.7's "home" is `SHELL`.
-- **The move (§3.8)** is a search-and-replace of the literal `/lab/editor/` (about 109 places: template asset URLs,
-  CSS `url()`s, tests, comments) plus the checklist; it is not a one-constant edit. New code uses `at()` from
+- **The move (§3.8)**, done, was a search-and-replace of the literal `/lab/editor/` (about 109 places: template asset URLs,
+  CSS `url()`s, tests, comments) plus the checklist; it was not a one-constant edit. New code uses `at()` from
   `where.js` in JS and paths relative to its own CSS file in CSS, so the count only falls.
 - **No engine → editor imports**, types included. `engine/graph/types.js` declares the edit's shape it needs itself;
   `editor/app/doc/types.js` is the editor's.
@@ -1412,11 +1412,12 @@ These override the sections they name.
 
 ### 9.2 Process 3 (2026-12-02)
 
-New edits, and photos opened with no edit, are process 3 (`doc/process.js` LATEST; `graph/process.js` row 3: develop
-`d3`, denoise `n2`, sharpen `rl2`). An edit of process 1 or 2 renders exactly as before (pinned:
-`tests/lab-develop-process-browser.test.mjs`); Info › Process offers the update to 3, an op in the photo's history like
-the 1 → 2 update. One flag in the frame's block says process 3 (`graph/params.js` `V3`, read in the shared shader as
-`v3()`), so both pipelines change together and process 2 runs its own maths unchanged. What changed:
+Process 3 is the only rendering (`doc/process.js` LATEST; `graph/process.js` row 3: develop `d3`, demosaic `m2`,
+denoise `n2`, sharpen `rl2`, proxy `hq1`, grain `g1`, local white balance `camera-v2`). It was first a process beside 1 and
+2; on 2026-12-02 the owner ruled that older edits need not keep their looks, so 1 and 2 were removed and an older edit is
+mapped to 3 when it opens (§2.3). Statements below that compare with "before" or "the earlier" describe the rendering of
+the earlier releases, which no build now draws. One flag in the frame's block still marks the new shoulder for a picture
+that carries its own roll-off (a JPEG, §2.3). What changed:
 
 - **Highlight shoulder** (`wgsl.js` `shoulder`, in `finish()`; 2026-12-02, a tone mapper with headroom after darktable's
   filmic/sigmoid and ACR's roll-off): on the strongest display channel mx, in stops, so all three are scaled with it and
