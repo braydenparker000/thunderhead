@@ -338,9 +338,11 @@ fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
   return mix(s * (to / mx), vec3f(to), 0.9 * u * sqrt(sqrt(u)));
 }
 // The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
-// then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
+// then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve). A P3 file's roll-off goes by
+// sRGB's strongest channel where that is the larger (every colour sRGB holds), so it matches the sRGB frame there.
 fn finish(c: vec3f) -> vec3f {
-  let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let mx = max(s.r, max(s.g, s.b));
+  let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let l = mv(p.o0, p.o1, p.o2, c);
+  let mx = max(max(s.r, max(s.g, s.b)), select(0.0, max(l.r, max(l.g, l.b)), (fl & 4194304u) != 0u));
   let s0 = select(SHOULDER, 1.0, (fl & 2097152u) != 0u);
   if (mx > s0 && (fl & 1048576u) == 0u) { s = shoulder(s, mx, s0); }
   let o = clamp(s, vec3f(0.0), vec3f(1.0)); var e = select(1.055 * pow(o, vec3f(1.0 / 2.4)) - 0.055, 12.92 * o, o <= vec3f(0.0031308));

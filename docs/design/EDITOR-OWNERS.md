@@ -1,5 +1,10 @@
 # Photos: who owns which file (the reviewer's checklist)
 
+**A snapshot, not kept current (2026-12-03).** It lists the tree as of wave 0 (2026-11-30). `editor/…` here is
+`frontend/photos/…` now (the folder moved, EDITOR-ARCHITECTURE.md §3.8); the old boards, the Inter files named below and
+some other rows are gone; many files were added with no row. Its note on files held by colleagues is from wave 0 (the
+truth harness and the zoom fix are in the tree now). Use it to see why a file was split as it was, not to find an owner.
+
 The ownership table of [EDITOR-ARCHITECTURE.md](EDITOR-ARCHITECTURE.md) §7.1, one row per file or folder, for every
 file under `frontend/photos/` and `frontend/lab/engine/` as of wave 0 (2026-11-30), generated from the tree so
 nothing is unowned. **A pull request changes only files its package owns**; a change another package needs is asked
@@ -72,12 +77,12 @@ Paths are under `frontend/lab/`.
 | `editor/app/zoom-note.js` | zoom fix (colleague) | WP10 (wave 2) |  |
 | `editor/app/zoom-tiles.js` | zoom fix (colleague) | WP10 (wave 2) | deleted at G4 |
 | `editor/app/zoom.js` | zoom fix (colleague) | WP10 (wave 2) |  |
-| `editor/assets/INTER-LICENSE.txt` | **unowned in §7.1** → WP6 proposed |  | goes with the Inter files |
+| `editor/assets/INTER-LICENSE.txt` | **unowned in §7.1** → WP6 proposed |  | went with the Inter files (gone; the editor's face is Satoshi) |
 | `editor/assets/dial-strip.webp` | **unowned in §7.1** → WP7 proposed |  |  |
-| `editor/assets/inter-400.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped with the move to Switzer (§4.13) |
-| `editor/assets/inter-500.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped with the move to Switzer (§4.13) |
-| `editor/assets/inter-600.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped with the move to Switzer (§4.13) |
-| `editor/assets/inter-700.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped with the move to Switzer (§4.13) |
+| `editor/assets/inter-400.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
+| `editor/assets/inter-500.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
+| `editor/assets/inter-600.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
+| `editor/assets/inter-700.woff2` | **unowned in §7.1** → WP6 proposed |  | dropped (gone) |
 | `editor/assets/plate.webp` | **unowned in §7.1** → WP7 proposed |  |  |
 | `editor/assets/sample.jpg` | **unowned in §7.1** → WP6 proposed |  | the boards' demo photo; also compare.js SAMPLE |
 | `editor/assets/weekly-fuji-recipes.json` | **unowned in §7.1** → WP5 proposed |  | read by recipes.js |
