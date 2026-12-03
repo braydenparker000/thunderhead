@@ -21,7 +21,10 @@ const TIGHT = { db: 0.011, grid: 0.00011 };
  * of 255 on average, then the share of pixels off by more than 1 and by more than 3. A tenth above what was
  * measured (0.25, 4.5 %, 0.16 % for the plain frame). The known photo is the worst there is for this: its made-up
  * camera sees many colours no screen shows, and those are the ones still read from the table (wgsl.js `fit`). */
-const LIMIT = { plain: [0.28, 0.05, 0.0018], bright: [0.55, 0.08, 0.0483], strong: [0.6, 0.097, 0.027], toned: [0.33, 0.05, 0.0016] };   // strong >3: 2.43% measured with ProPhoto LUM in film() (mean improved to 0.496, >1 to 6.58%)
+// >3 counts whole patches: each of known()'s gradient patches at the screen's edge is ~2.3 % of the frame, its weakest
+// channel 4–7 levels apart. The toe curve without a profile (wgsl.js film): bright 2.36 → 0.18 % (its blown patch now
+// agrees), strong 2.43 → 3.73 % (a second strong patch, more saturated, crosses 3 levels); plain 0.16 → 0.12, toned 0.15 → 0.12.
+const LIMIT = { plain: [0.28, 0.05, 0.0018], bright: [0.55, 0.08, 0.005], strong: [0.7, 0.097, 0.042], toned: [0.33, 0.05, 0.0016] };
 let server, browser, base;
 
 before(async () => {
