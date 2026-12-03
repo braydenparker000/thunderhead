@@ -42,7 +42,9 @@ export const NEAR = 6, REACH = 18;
 export const LOW = 2.2, HIGH = 3.6;
 /** The local mean's tent: sites each way. */
 export const TENT = 12;
-const R = Math.max(REACH, TENT);
+/** The low-signal weight softened by a tent this many sites each way (no step larger than about 1 / (SOFT + 1) a pixel). */
+export const SOFT = 6;
+const R = Math.max(REACH, TENT), E = SOFT;
 /** Diagnostics and tests: `on: false` leaves every block as the network made it (the before of a before/after); `snr: false` the low-signal hand-over alone. */
 export const clipping = { on: true, snr: true };
 
@@ -54,46 +56,65 @@ struct D { rect: vec4i,    // the rectangle the network made: x, y, width, heigh
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> hit: array<atomic<u32>>;
-@group(0) @binding(3) var<storage, read_write> rows: array<vec2f>;
-@group(0) @binding(4) var<storage, read_write> net: array<u32>;   // the network's pixels, two u32 each (neural.js place), mixed in place
-@group(0) @binding(5) var<storage, read> base: array<u32>;        // the standard demosaic's, the same form
-@group(0) @binding(6) var<storage, read_write> wt: array<f32>;    // the weight of each of the rectangle's pixels
+@group(0) @binding(3) var<storage, read_write> rows: array<vec2f>;   // (rect.w + 2E) × (rect.h + 2R + 2E): each row's clip max and tent sum
+@group(0) @binding(4) var<storage, read_write> net: array<u32>;      // the network's pixels, two u32 each (neural.js place), mixed in place
+@group(0) @binding(5) var<storage, read> base: array<u32>;           // the standard demosaic's, the same form
+@group(0) @binding(6) var<storage, read_write> wt: array<f32>;       // the weight of each of the rectangle's pixels
+@group(0) @binding(7) var<storage, read_write> low: array<f32>;      // (rect.w + 2E) × (rect.h + 2E): the low-signal weight
+@group(0) @binding(8) var<storage, read_write> soft: array<f32>;     // rect.w × (rect.h + 2E): softened along rows
 const R = ${R};
 const T = ${TENT};
+const E = ${SOFT};
 fn value(q: vec2i) -> f32 {   // off the frame: the edge's site (a function of the global site all the same)
   let n = vec2i(textureDimensions(mosaic)); let p = clamp(q, vec2i(0), n - 1);
   return (f32(textureLoad(mosaic, p, 0).r) - d.black) * d.scale;
 }
 fn fall(k: i32) -> f32 { return 1.0 - smoothstep(${NEAR}.0, ${REACH}.0, f32(abs(k))); }
 fn tent(k: i32) -> f32 { return f32(T + 1 - abs(k)) / f32((T + 1) * (T + 1)); }
+fn tentE(k: i32) -> f32 { return f32(E + 1 - abs(k)) / f32((E + 1) * (E + 1)); }
+fn wide() -> u32 { return u32(d.rect.z + 2 * E); }
 @compute @workgroup_size(8, 8)
 fn across(@builtin(global_invocation_id) id: vec3u) {
-  if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w + 2 * R) { return; }
-  let q = vec2i(d.rect.x + i32(id.x), d.rect.y - R + i32(id.y));
+  if (i32(id.x) >= d.rect.z + 2 * E || i32(id.y) >= d.rect.w + 2 * R + 2 * E) { return; }
+  let q = vec2i(d.rect.x - E + i32(id.x), d.rect.y - R - E + i32(id.y));
   var m = 0.0; var s = 0.0;
   if (d.lo <= 1.0) { for (var k = -R; k <= R; k++) { m = max(m, smoothstep(d.lo, d.clip, value(q + vec2i(k, 0))) * fall(k)); } }
   if (d.shi > 0.0) { for (var k = -T; k <= T; k++) { s += value(q + vec2i(k, 0)) * tent(k); } }
-  rows[id.y * u32(d.rect.z) + id.x] = vec2f(m, s);
+  rows[id.y * wide() + id.x] = vec2f(m, s);
 }
 @compute @workgroup_size(8, 8)
-fn weigh(@builtin(global_invocation_id) id: vec3u) {
+fn lows(@builtin(global_invocation_id) id: vec3u) {   // the low-signal weight, E round the rectangle
+  if (d.shi <= 0.0 || i32(id.x) >= d.rect.z + 2 * E || i32(id.y) >= d.rect.w + 2 * E) { return; }
+  var l = 0.0;
+  for (var k = -T; k <= T; k++) { l += rows[u32(i32(id.y) + R + k) * wide() + id.x].y * tent(k); }
+  let snr = l / sqrt(max(d.na * max(l, 0.0) + d.nb, 1e-12));
+  low[id.y * wide() + id.x] = 1.0 - smoothstep(d.slo, d.shi, snr);
+}
+@compute @workgroup_size(8, 8)
+fn soften(@builtin(global_invocation_id) id: vec3u) {   // and softened by a tent E each way, along the rows
+  if (d.shi <= 0.0 || i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w + 2 * E) { return; }
+  var s = 0.0;
+  for (var k = -E; k <= E; k++) { s += low[id.y * wide() + u32(i32(id.x) + E + k)] * tentE(k); }
+  soft[id.y * u32(d.rect.z) + id.x] = s;
+}
+@compute @workgroup_size(8, 8)
+fn weigh(@builtin(global_invocation_id) id: vec3u) {   // down the columns: the clip's max, the low-signal tent; the larger
   if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w) { return; }
   var w = 0.0;
-  if (d.lo <= 1.0) { for (var k = -R; k <= R; k++) { w = max(w, rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x].x * fall(k)); } }
+  if (d.lo <= 1.0) { for (var k = -R; k <= R; k++) { w = max(w, rows[u32(i32(id.y) + R + E + k) * wide() + id.x + u32(E)].x * fall(k)); } }
   if (d.shi > 0.0) {
-    var l = 0.0;
-    for (var k = -T; k <= T; k++) { l += rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x].y * tent(k); }
-    let snr = l / sqrt(max(d.na * max(l, 0.0) + d.nb, 1e-12));
-    w = max(w, 1.0 - smoothstep(d.slo, d.shi, snr));
+    var s = 0.0;
+    for (var k = -E; k <= E; k++) { s += soft[u32(i32(id.y) + E + k) * u32(d.rect.z) + id.x] * tentE(k); }
+    w = max(w, s);
   }
   wt[id.y * u32(d.rect.z) + id.x] = w;
-  if (w > 0.0) { atomicOr(&hit[0], 1u); }
+  if (w > 1e-6) { atomicOr(&hit[0], 1u); }
 }
 @compute @workgroup_size(8, 8)
 fn blend(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w) { return; }
   let w = wt[id.y * u32(d.rect.z) + id.x];
-  if (w <= 0.0) { return; }
+  if (w <= 1e-6) { return; }
   let n = (id.y * u32(d.rect.z) + id.x) * 2u;
   let s = vec2i(d.rect.xy + vec2i(id.xy) - d.base.xy); let m = u32(s.y * d.base.z + s.x) * 2u;
   let a0 = net[n]; let a1 = net[n + 1u]; let b0 = base[m]; let b1 = base[m + 1u];
@@ -112,7 +133,7 @@ function pipes(device, mosaic) {
   let p = mine.get(kind);
   if (!p) {
     const module = device.createShaderModule({ code: mosaicCode(WGSL, 'mosaic', mosaic) });
-    p = Promise.all(['across', 'weigh', 'blend'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
+    p = Promise.all(['across', 'lows', 'soften', 'weigh', 'blend'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
     mine.set(kind, p);
     p.catch(() => { if (mine.get(kind) === p) mine.delete(kind); });
   }
@@ -130,11 +151,12 @@ function pipes(device, mosaic) {
  * @param {Box | null} rect @param {GPUBuffer} net
  * @param {(build: (enc: GPUCommandEncoder) => void) => Promise<void>} submit @param {{ w: number, h: number }} [room] */
 export async function clipBlend(device, mosaic, info, rect, net, submit, room = /** @type {{ w: number, h: number }} */ (rect)) {
-  const [across, weigh, blend] = await pipes(device, mosaic);
+  const [across, lows, soften, weigh, blend] = await pipes(device, mosaic);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
   const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), hit = buf(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
   const back = buf(16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
-  const rows = buf(Math.max(16, room.w * (room.h + 2 * R) * 8), GPUBufferUsage.STORAGE), wt = buf(Math.max(16, room.w * room.h * 4), GPUBufferUsage.STORAGE);
+  const S = GPUBufferUsage.STORAGE, rows = buf((room.w + 2 * E) * (room.h + 2 * R + 2 * E) * 8, S), wt = buf(room.w * room.h * 4, S);
+  const low = buf((room.w + 2 * E) * (room.h + 2 * E) * 4, S), soft = buf(room.w * (room.h + 2 * E) * 4, S);
   const scale = 1 / (info.white - info.black), noise = info.noise || noiseAt(info.iso || 100);
   const set = (/** @type {Box} */ r, /** @type {Box} */ at) => {
     if (r.w > room.w || r.h > room.h) throw new Error(`the hand-over was made for ${room.w} × ${room.h}, not ${r.w} × ${r.h}`);
@@ -148,9 +170,11 @@ export async function clipBlend(device, mosaic, info, rect, net, submit, room = 
     pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); pass.end();
   };
   const m0 = { binding: 0, resource: mosaicEntry(mosaic) }, u1 = { binding: 1, resource: { buffer: uni } }, r3 = { binding: 3, resource: { buffer: rows } }, w6 = { binding: 6, resource: { buffer: wt } };
+  const l7 = { binding: 7, resource: { buffer: low } }, s8 = { binding: 8, resource: { buffer: soft } };
   const weights = (/** @type {GPUCommandEncoder} */ enc, /** @type {Box} */ r) => {
-    run(enc, across, [m0, u1, r3], r.w, r.h + 2 * R);
-    run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6], r.w, r.h);
+    run(enc, across, [m0, u1, r3], r.w + 2 * E, r.h + 2 * R + 2 * E);
+    if (clipping.snr) { run(enc, lows, [u1, r3, l7], r.w + 2 * E, r.h + 2 * E); run(enc, soften, [u1, l7, s8], r.w, r.h + 2 * E); }
+    run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6, ...(clipping.snr ? [s8] : [])], r.w, r.h);
   };
   return {
     /** @param {Box} [r] */
@@ -169,6 +193,6 @@ export async function clipBlend(device, mosaic, info, rect, net, submit, room = 
       weights(enc, r);
       run(enc, blend, [u1, { binding: 4, resource: { buffer: net } }, { binding: 5, resource: { buffer: std } }, w6], r.w, r.h);
     },
-    destroy() { uni.destroy(); hit.destroy(); back.destroy(); rows.destroy(); wt.destroy(); },
+    destroy() { for (const b of [uni, hit, back, rows, wt, low, soft]) b.destroy(); },
   };
 }
