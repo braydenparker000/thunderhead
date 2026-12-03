@@ -76,8 +76,8 @@ test('jobs: one per recipe, names kept apart, counts and summary', () => {
 test('a job as app/save.js takes it, and the developments it needs', () => {
   const [j] = recipesToJobs([R({ format: 'tiff', depth: 16, metadata: 'copyright', sharpen: { for: 'matte', amount: 'high' }, space: 'display-p3' })], photo);
   assert.deepEqual(toPreset(j), { fmt: 'TIFF 16', long: 6000, q: 85, meta: 'Copyright only', gps: false, sharpen: 'Print', amt: 'High', space: 'Display P3', ultra: false, file: 'DSCF0412.tif' });
-  const [g] = recipesToJobs([R({ sharpen: { for: 'glossy', amount: 'low' } })], photo);   // an old recipe's glossy paper: the same one Print sharpening
-  assert.equal(toPreset(g).sharpen, 'Print');
+  const [gl] = recipesToJobs([R({ sharpen: { for: 'glossy', amount: 'low' } })], photo);   // an old recipe's glossy paper: the same one Print sharpening
+  assert.equal(toPreset(gl).sharpen, 'Print');
   const jobs = recipesToJobs([R({ id: 'a' }), R({ id: 'b', space: 'display-p3' }), R({ id: 'c', method: 'classic' }), R({ id: 'd' })], photo);
   const g = groups(jobs, { best: true, tta: 4 });
   assert.deepEqual(g.map((x) => [x.space, x.best, x.tta, x.jobs.map((y) => y.recipe).join('')]), [['srgb', true, 4, 'ad'], ['display-p3', true, 4, 'b'], ['srgb', false, 1, 'c']]);
