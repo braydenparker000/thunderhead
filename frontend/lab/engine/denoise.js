@@ -158,7 +158,8 @@ const pipes = (/** @type {GPUDevice} */ device) => {
 };
 
 /** Noise reduction for a demosaicer's rectangles: `run` adds its passes to a frame's commands and leaves the
- * result where it found the rectangle, in `raw`. @param {GPUDevice} device @param {GPUBuffer} raw the demosaic's result, two u32 a pixel */
+ * result where it found the rectangle, in `raw`. @param {GPUDevice} device @param {GPUBuffer} raw the demosaic's result, two u32 a pixel
+ * @param {boolean} [edges] room for the wavelet chain's mirrored margin at the frame's edge (`run`'s `wave.frame`) */
 export const compile = pipes;   // starts compiling the passes, so the first 100 % does not wait for them
 export async function denoiser(device, raw, edges = false) {
   const P = await pipes(device), buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
