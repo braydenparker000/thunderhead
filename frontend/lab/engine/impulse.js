@@ -54,10 +54,7 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
     for (const r of [2, 1]) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && cfa[(((py + j) % 6) + 6) % 6 * 6 + (((px + i) % 6) + 6) % 6] === cfa[p]) out.push(j * W + i);
     return { at: Int32Array.from(out), two: out.length - ring1Count(px, py, p) };   // two away first (X-Trans has at least two of each colour there), then touching
   });
-  const rx1 = [-1, 0, 1, -1, 1, -1, 0, 1], ry1 = [-1, -1, -1, 0, 0, 1, 1, 1], ring1 = Int32Array.from(rx1.map((dx, q) => ry1[q] * W + dx));
-  const ring2 = /** @type {number[]} */ ([]);
-  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === 2) ring2.push(j * W + i);
-  const r2 = Int32Array.from(ring2), out = /** @type {number[]} */ ([]);
+  const out = /** @type {number[]} */ ([]);
   for (let y = 2; y < H - 2; y++) {
     const row = (y % 6) * 6;
     for (let x = 2; x < W - 2; x++) {
