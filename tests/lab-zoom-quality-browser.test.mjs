@@ -69,11 +69,11 @@ const exported = (page, X, Y, w, h) => page.evaluate(async ([S, X, Y, w, h]) => 
  * 32-bit floats, no dither, so nothing position-bound but the picture itself) in rectangles whose origins differ, and as tiles
  * laid side by side (app/zoom-tiles.js draws the 100 % view so after a GPU reset), each against the first. For each pair: the
  * largest and mean difference of the overlapping pixels' 16-bit codes, and the difference of their brightness (levels of 255)
- * over the overlap, for the fold. `X`, `Y`, `w`, `h` the first rectangle; `pairs` each [name, dx, dy] (a shifted origin) or
+ * over the overlap, for the fold, with the 16-bit rounding (`floor` codes a colour) taken off. `X`, `Y`, `w`, `h` the first rectangle; `pairs` each [name, dx, dy] (a shifted origin) or
  * [name, 'tiles', sx, sy] (four tiles split there). */
-const shifted = (page, X, Y, w, h, pairs) => page.evaluate(async ([S, X, Y, w, h, pairs]) => {
+const shifted = (page, X, Y, w, h, pairs, floor) => page.evaluate(async ([S, X, Y, w, h, pairs, floor]) => {
   const p = await import(S), v = await p.whole().view(w, h, null, true, true), out = [];
-  const lum = (/** @type {Uint16Array} */ o, /** @type {number} */ i) => (0.299 * o[i] + 0.587 * o[i + 1] + 0.114 * o[i + 2]) / 257;
+  const L = [0.299, 0.587, 0.114];
   try {
     await p.alone(async () => {
       await p.settle();
@@ -88,8 +88,9 @@ const shifted = (page, X, Y, w, h, pairs) => page.evaluate(async ([S, X, Y, w, h
           const B = await one(x, y, cw, ch); at.push([B.X, B.Y, B.w, B.h]);
           for (let yy = Math.max(y0, B.Y); yy < Math.min(y1, B.Y + B.h); yy++) for (let xx = Math.max(x0, B.X); xx < Math.min(x1, B.X + B.w); xx++) {
             const i = ((yy - A.Y) * A.w + xx - A.X) * 4, j = ((yy - B.Y) * B.w + xx - B.X) * 4;
-            for (let k = 0; k < 3; k++) { const d = Math.abs(A.px[i + k] - B.px[j + k]); most = Math.max(most, d); sum += d; n++; }
-            D[(yy - y0) * dw + xx - x0] = lum(A.px, i) - lum(B.px, j);
+            let dl = 0;
+            for (let k = 0; k < 3; k++) { const e = A.px[i + k] - B.px[j + k], d = Math.abs(e); most = Math.max(most, d); sum += d; n++; if (d > floor) dl += (L[k] * e) / 257; }
+            D[(yy - y0) * dw + xx - x0] = dl;
           }
         }
         out.push({ name, at, most, mean: sum / Math.max(1, n), n: n / 3, dw, dh, D: Array.from(D) });
@@ -97,7 +98,7 @@ const shifted = (page, X, Y, w, h, pairs) => page.evaluate(async ([S, X, Y, w, h
     });
   } finally { v.dispose(); }
   return out;
-}, [S, X, Y, w, h, pairs]);
+}, [S, X, Y, w, h, pairs, floor]);
 /** The fold of the seam statistic (`seam`) on a difference that holds only what the rectangles' edges changed: none at all is 0. */
 const seamOfDiff = (D, w, h, P) => (D.some((v) => v !== 0) ? seam(D, w, h, P) : 0);
 /** How far the view shrunk three times is from the fitted photo: the mean, and the worst 16 × 16 block's mean (levels). */
@@ -146,12 +147,15 @@ test('at 100 % on a phone, a real RAF\'s view is whole, seamless, the fitted pho
   // Noise on a seam is measured directly as what it is, a pixel that renders differently by where a rectangle's edges fall:
   // the same place rendered by the export's path with the rectangle's origin moved half the 96 period (48) and by an odd 37
   // (the pattern's phase), and as four tiles of odd sizes, each identical to the first rectangle in its 16-bit codes (`EXACT`),
-  // and the fold kept, on their difference (which holds only seams, no scene: none at all scores 0).
-  const EXACT = { most: 0, mean: 0 };
+  // and the fold kept, on their difference (which holds only seams, no scene: none at all scores 0). The floor: the 16-bit
+  // output's own rounding, one code of 65535 a colour (1/257 of a screen level; the screen's dither is a whole level), which the
+  // float maths may land either side of; beyond it, nothing, and the fold is taken with it off. (Measured 2026-12-03: largest 1,
+  // mean under 0.002 codes; before the last pass had its margin, full.js `EDGE`, the rectangles' outermost pixel differed by 4.)
+  const EXACT = { most: 1, mean: 0.01 };
   const direct = async (name, s, all) => {
     const w = 512, h = 512, X = s.X + ((s.w - w) >> 1), Y = s.Y + ((s.h - h) >> 1);
     const pairs = all ? [['origin +48, +48', 48, 48], ['origin +37, +37', 37, 37], ['origin −48, +37', -48, 37], ['tiles split at 211, 259', 'tiles', 211, 259]] : [['origin +48, +48', 48, 48]];
-    for (const r of await shifted(page, X, Y, w, h, pairs)) {
+    for (const r of await shifted(page, X, Y, w, h, pairs, EXACT.most)) {
       const folds = Object.fromEntries([96, 32, 24, 16, 8].map((P) => [P, +seamOfDiff(r.D, r.dw, r.dh, P).toFixed(3)]));
       console.log(`# ${name}, ${r.name}: ${JSON.stringify({ at: r.at, overlap: [r.dw, r.dh], most: r.most, mean: +r.mean.toFixed(4), folds })}`);
       assert.ok(r.n > 0.6 * w * h, `${name}, ${r.name}: the rectangles overlap (${r.n} pixels)`);
