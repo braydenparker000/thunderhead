@@ -1,66 +1,98 @@
 // @ts-check
-// Starfish where the sensor clipped: the standard demosaic there, blended in by a smooth weight.
+// Starfish where it cannot be trusted: the standard demosaic there, blended in by a smooth weight. Two places:
 //
-// Why. The network (neural.js) was trained on pictures with nothing clipped. Where a site of the sensor clipped, the
-// mosaic it is shown says something no scene can: in a bright sky the greens stop at white while the reds and blues
-// go on (and, white-balanced, stand above white), so the network sees a 6 × 6 pattern of colour that is not there and
-// draws it: a checker over the whole sky (measured on an X-E5 sky, ISO 800: green clipped, blue at 0.97, red at
-// 0.52 of white). The standard demosaic (demosaic.js) rebuilds clipped sites from the colours round them first
-// (oppose.js) and gives a flat sky. So wherever a clipped or nearly clipped site is near, the standard demosaic's
-// pixel is taken, and between there and the network's own ground the two are mixed by a weight that falls smoothly.
+// Where the sensor clipped. The network (neural.js) was trained on pictures with nothing clipped. Where a site of the
+// sensor clipped, the mosaic it is shown says something no scene can: in a bright sky the greens stop at white while the
+// reds and blues go on (and, white-balanced, stand above white), so the network sees a 6 × 6 pattern of colour that is
+// not there and draws it: a checker over the whole sky (measured on an X-E5 sky, ISO 800: green clipped, blue at 0.97,
+// red at 0.52 of white). The standard demosaic (demosaic.js) rebuilds clipped sites from the colours round them first
+// (oppose.js) and gives a flat sky.
+//
+// Where the signal is too low for it. At a very low signal to noise (a dark scene at ISO 6400, pushed) the network no
+// longer finds the texture under the noise and paints it over: flat, smeared patches (xt4_20, paving in the dark, ISO
+// 6400 + 2 EV) where the standard demosaic and its noise reduction keep the texture. The local signal to noise is read
+// from the mosaic and the photo's own fitted noise (variance a·v + b, sensor-photo.js `toldOf`), and below LOW the
+// standard demosaic is taken, above HIGH the network's, smoothly between. Chosen on the evidence (per-site SNR of the
+// local mean, the 1st/50th/99th percentiles over each crop): xt4_20's dark paving 0.5 / 2.05 / 2.55 (Starfish worse:
+// all standard), xt4_58's sky 9.5 median and its dark leaves 1.2 (Starfish wins the sky; the leaves are black either
+// way), xh2_38's lit scene 3.5 / 7.8 / 12 (Starfish wins: kept, its darkest 1 % at the edge of the ramp), base ISO deep
+// shadows 3–7 (DSCF0197 ISO 200, the darkest 1 % of the frame 2.9: about half each).
 //
 // The weight at a pixel q, from the mosaic alone (so it is a function of the global site: a tile and a whole render
 // agree, the view equals the export):
 //   near(s)  = smoothstep(LO, CLIP, v(s)) for a site s, v its reading as a share of white (any colour; the rebuild
 //              rewrites the sites at CLIP and above, and the network is unsure a little below)
 //   fall(d)  = 1 − smoothstep(NEAR, REACH, |d|), 1 within a pattern's width, 0 from three away
-//   w(q)     = max over sites s within REACH each way of near(s) · fall(sx − qx) · fall(sy − qy)
-// The max of a product of nonnegative factors is separable: `rows` takes the max along each row, `blend` down each
-// column, and mixes. A block with no site at LO or above within REACH (`probe`) is left as the network made it, and the
+//   clip(q)  = max over sites s within REACH each way of near(s) · fall(sx − qx) · fall(sy − qy)
+//   L(q)     = the mean of v over the sites round q, weighted by a tent T wide each way (two patterns: every colour in
+//              its share; a smooth function of q, so the weight has no edge of its own)
+//   low(q)   = 1 − smoothstep(LOW, HIGH, L / sqrt(a·L + b))
+//   w(q)     = max(clip(q), low(q))
+// Both are separable: `rows` takes the max and the tent along each row, `weigh` down each column (and says whether
+// any weight is above 0), `blend` mixes. A block with no weight anywhere is left as the network made it, and the
 // standard demosaic is not run for it at all.
 import { mosaicCode, mosaicEntry, mosaicKind } from './demosaic.js';
+import { noiseAt } from './noise.js';
 
 /** Where a site starts to count (a share of white), where it counts fully (demosaic.js's and neural.js's clip). */
 export const LO = 0.9, CLIP = 0.97;
-/** The weight is whole within NEAR sensor pixels of such a site and none from REACH. */
+/** The clip weight is whole within NEAR sensor pixels of such a site and none from REACH. */
 export const NEAR = 6, REACH = 18;
-/** Diagnostics and tests: `on: false` leaves every block as the network made it (the before of a before/after). */
-export const clipping = { on: true };
+/** The local signal to noise below which the standard demosaic is whole, above which the network's is. */
+export const LOW = 2.2, HIGH = 3.6;
+/** The local mean's tent: sites each way. */
+export const TENT = 12;
+const R = Math.max(REACH, TENT);
+/** Diagnostics and tests: `on: false` leaves every block as the network made it (the before of a before/after); `snr: false` the low-signal hand-over alone. */
+export const clipping = { on: true, snr: true };
 
 export const WGSL = /* wgsl */ `
 struct D { rect: vec4i,    // the rectangle the network made: x, y, width, height (sensor pixels)
            base: vec4i,    // the rectangle the standard demosaic made round it
-           black: f32, scale: f32, lo: f32, clip: f32 };
+           black: f32, scale: f32, lo: f32, clip: f32,   // (lo > 1: no clip weight)
+           na: f32, nb: f32, slo: f32, shi: f32 };       // the noise (a share of white) and the signal to noise ramp (shi <= 0: none)
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> hit: array<atomic<u32>>;
-@group(0) @binding(3) var<storage, read_write> rows: array<f32>;
+@group(0) @binding(3) var<storage, read_write> rows: array<vec2f>;
 @group(0) @binding(4) var<storage, read_write> net: array<u32>;   // the network's pixels, two u32 each (neural.js place), mixed in place
 @group(0) @binding(5) var<storage, read> base: array<u32>;        // the standard demosaic's, the same form
-const R = ${REACH};
-fn near(q: vec2i) -> f32 {   // off the frame: the edge's site (a function of the global site all the same)
+@group(0) @binding(6) var<storage, read_write> wt: array<f32>;    // the weight of each of the rectangle's pixels
+const R = ${R};
+const T = ${TENT};
+fn value(q: vec2i) -> f32 {   // off the frame: the edge's site (a function of the global site all the same)
   let n = vec2i(textureDimensions(mosaic)); let p = clamp(q, vec2i(0), n - 1);
-  return smoothstep(d.lo, d.clip, (f32(textureLoad(mosaic, p, 0).r) - d.black) * d.scale);
+  return (f32(textureLoad(mosaic, p, 0).r) - d.black) * d.scale;
 }
 fn fall(k: i32) -> f32 { return 1.0 - smoothstep(${NEAR}.0, ${REACH}.0, f32(abs(k))); }
+fn tent(k: i32) -> f32 { return f32(T + 1 - abs(k)) / f32((T + 1) * (T + 1)); }
 @compute @workgroup_size(8, 8)
-fn probe(@builtin(global_invocation_id) id: vec3u) {
-  if (i32(id.x) >= d.rect.z + 2 * R || i32(id.y) >= d.rect.w + 2 * R) { return; }
-  if (near(d.rect.xy - R + vec2i(id.xy)) > 0.0) { atomicOr(&hit[0], 1u); }
-}
-@compute @workgroup_size(8, 8)
-fn rowmax(@builtin(global_invocation_id) id: vec3u) {
+fn across(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w + 2 * R) { return; }
   let q = vec2i(d.rect.x + i32(id.x), d.rect.y - R + i32(id.y));
-  var m = 0.0;
-  for (var k = -R; k <= R; k++) { m = max(m, near(q + vec2i(k, 0)) * fall(k)); }
-  rows[id.y * u32(d.rect.z) + id.x] = m;
+  var m = 0.0; var s = 0.0;
+  if (d.lo <= 1.0) { for (var k = -R; k <= R; k++) { m = max(m, smoothstep(d.lo, d.clip, value(q + vec2i(k, 0))) * fall(k)); } }
+  if (d.shi > 0.0) { for (var k = -T; k <= T; k++) { s += value(q + vec2i(k, 0)) * tent(k); } }
+  rows[id.y * u32(d.rect.z) + id.x] = vec2f(m, s);
+}
+@compute @workgroup_size(8, 8)
+fn weigh(@builtin(global_invocation_id) id: vec3u) {
+  if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w) { return; }
+  var w = 0.0;
+  if (d.lo <= 1.0) { for (var k = -R; k <= R; k++) { w = max(w, rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x].x * fall(k)); } }
+  if (d.shi > 0.0) {
+    var l = 0.0;
+    for (var k = -T; k <= T; k++) { l += rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x].y * tent(k); }
+    let snr = l / sqrt(max(d.na * max(l, 0.0) + d.nb, 1e-12));
+    w = max(w, 1.0 - smoothstep(d.slo, d.shi, snr));
+  }
+  wt[id.y * u32(d.rect.z) + id.x] = w;
+  if (w > 0.0) { atomicOr(&hit[0], 1u); }
 }
 @compute @workgroup_size(8, 8)
 fn blend(@builtin(global_invocation_id) id: vec3u) {
   if (i32(id.x) >= d.rect.z || i32(id.y) >= d.rect.w) { return; }
-  var w = 0.0;
-  for (var k = -R; k <= R; k++) { w = max(w, rows[u32(i32(id.y) + R + k) * u32(d.rect.z) + id.x] * fall(k)); }
+  let w = wt[id.y * u32(d.rect.z) + id.x];
   if (w <= 0.0) { return; }
   let n = (id.y * u32(d.rect.z) + id.x) * 2u;
   let s = vec2i(d.rect.xy + vec2i(id.xy) - d.base.xy); let m = u32(s.y * d.base.z + s.x) * 2u;
@@ -80,50 +112,63 @@ function pipes(device, mosaic) {
   let p = mine.get(kind);
   if (!p) {
     const module = device.createShaderModule({ code: mosaicCode(WGSL, 'mosaic', mosaic) });
-    p = Promise.all(['probe', 'rowmax', 'blend'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
+    p = Promise.all(['across', 'weigh', 'blend'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
     mine.set(kind, p);
     p.catch(() => { if (mine.get(kind) === p) mine.delete(kind); });
   }
   return p;
 }
 
-/** The blend for one rectangle the network made. `wanted()` says (one small read back) whether any site near it is clipped or
- * nearly; `mix(enc, std, at)` then mixes the standard demosaic's pixels (`std`, made over `at` ⊇ `rect`) into `net` in place.
- * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic @param {{ black: number, white: number }} info
- * @param {{ x: number, y: number, w: number, h: number }} rect @param {GPUBuffer} net its pixels, `rect.w` a row from byte 0
- * @param {(build: (enc: GPUCommandEncoder) => void) => Promise<void>} submit */
-export async function clipBlend(device, mosaic, info, rect, net, submit) {
-  const [probe, rowmax, blend] = await pipes(device, mosaic);
+/** @typedef {{ x: number, y: number, w: number, h: number }} Box */
+/** The hand-over for the rectangles the network made into `net` (each `rect.w` a row from byte 0). `wanted(r)` says (one small
+ * read back) whether any pixel of `r` has a weight; `mix(enc, std, at, r)` mixes the standard demosaic's pixels (`std`, made
+ * over `at` ⊇ `r`) into `net` in place, the weights made in the same commands (a caller that cannot wait for `wanted` mixes
+ * every rectangle: where no weight is above 0 nothing moves). `rect`: the rectangle when there is one; `room`: the largest a
+ * later one may be. A rectangle a submission (the weights' settings are written as each is encoded).
+ * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic
+ * @param {{ black: number, white: number, iso?: number, noise?: { a: number[], b: number[] } | null }} info
+ * @param {Box | null} rect @param {GPUBuffer} net
+ * @param {(build: (enc: GPUCommandEncoder) => void) => Promise<void>} submit @param {{ w: number, h: number }} [room] */
+export async function clipBlend(device, mosaic, info, rect, net, submit, room = /** @type {{ w: number, h: number }} */ (rect)) {
+  const [across, weigh, blend] = await pipes(device, mosaic);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
   const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), hit = buf(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
   const back = buf(16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
-  let rows = /** @type {GPUBuffer | null} */ (null);
-  const set = (/** @type {{ x: number, y: number, w: number, h: number }} */ at) => {
+  const rows = buf(Math.max(16, room.w * (room.h + 2 * R) * 8), GPUBufferUsage.STORAGE), wt = buf(Math.max(16, room.w * room.h * 4), GPUBufferUsage.STORAGE);
+  const scale = 1 / (info.white - info.black), noise = info.noise || noiseAt(info.iso || 100);
+  const set = (/** @type {Box} */ r, /** @type {Box} */ at) => {
+    if (r.w > room.w || r.h > room.h) throw new Error(`the hand-over was made for ${room.w} × ${room.h}, not ${r.w} × ${r.h}`);
     const u = new ArrayBuffer(64), i = new Int32Array(u), f = new Float32Array(u);
-    i.set([rect.x, rect.y, rect.w, rect.h, at.x, at.y, at.w, at.h]); f.set([info.black, 1 / (info.white - info.black), LO, CLIP], 8);
+    i.set([r.x, r.y, r.w, r.h, at.x, at.y, at.w, at.h]);
+    f.set([info.black, scale, clipping.on ? LO : 2, CLIP, noise.a[1], noise.b[1], LOW, clipping.on && clipping.snr ? HIGH : 0], 8);
     device.queue.writeBuffer(uni, 0, u);
   };
   const run = (/** @type {GPUCommandEncoder} */ enc, /** @type {GPUComputePipeline} */ pipe, /** @type {GPUBindGroupEntry[]} */ entries, /** @type {number} */ w, /** @type {number} */ h) => {
     const pass = enc.beginComputePass(); pass.setPipeline(pipe); pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries }));
     pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); pass.end();
   };
-  const m0 = { binding: 0, resource: mosaicEntry(mosaic) }, u1 = { binding: 1, resource: { buffer: uni } };
+  const m0 = { binding: 0, resource: mosaicEntry(mosaic) }, u1 = { binding: 1, resource: { buffer: uni } }, r3 = { binding: 3, resource: { buffer: rows } }, w6 = { binding: 6, resource: { buffer: wt } };
+  const weights = (/** @type {GPUCommandEncoder} */ enc, /** @type {Box} */ r) => {
+    run(enc, across, [m0, u1, r3], r.w, r.h + 2 * R);
+    run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6], r.w, r.h);
+  };
   return {
-    async wanted() {
+    /** @param {Box} [r] */
+    async wanted(r = /** @type {Box} */ (rect)) {
       if (!clipping.on) return false;
-      set(rect); device.queue.writeBuffer(hit, 0, new Uint32Array(4));
-      await submit((enc) => { run(enc, probe, [m0, u1, { binding: 2, resource: { buffer: hit } }], rect.w + 2 * REACH, rect.h + 2 * REACH); enc.copyBufferToBuffer(hit, 0, back, 0, 16); });
+      set(r, r); device.queue.writeBuffer(hit, 0, new Uint32Array(4));
+      await submit((enc) => { weights(enc, r); enc.copyBufferToBuffer(hit, 0, back, 0, 16); });
       await back.mapAsync(GPUMapMode.READ);
       const any = new Uint32Array(back.getMappedRange())[0] !== 0; back.unmap();
       return any;
     },
-    /** @param {GPUCommandEncoder} enc @param {GPUBuffer} std @param {{ x: number, y: number, w: number, h: number }} at */
-    mix(enc, std, at) {
-      set(at);
-      rows ||= buf(rect.w * (rect.h + 2 * REACH) * 4, GPUBufferUsage.STORAGE);
-      run(enc, rowmax, [m0, u1, { binding: 3, resource: { buffer: rows } }], rect.w, rect.h + 2 * REACH);
-      run(enc, blend, [u1, { binding: 3, resource: { buffer: rows } }, { binding: 4, resource: { buffer: net } }, { binding: 5, resource: { buffer: std } }], rect.w, rect.h);
+    /** @param {GPUCommandEncoder} enc @param {GPUBuffer} std @param {Box} at @param {Box} [r] */
+    mix(enc, std, at, r = /** @type {Box} */ (rect)) {
+      if (!clipping.on) return;
+      set(r, at);
+      weights(enc, r);
+      run(enc, blend, [u1, { binding: 4, resource: { buffer: net } }, { binding: 5, resource: { buffer: std } }, w6], r.w, r.h);
     },
-    destroy() { uni.destroy(); hit.destroy(); back.destroy(); rows?.destroy(); },
+    destroy() { uni.destroy(); hit.destroy(); back.destroy(); rows.destroy(); wt.destroy(); },
   };
 }
