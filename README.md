@@ -67,6 +67,9 @@ The Worker deploys from the same workflow (job `api`, before `site`; off until
   `node scripts/prune-models.mjs --releases 10` (or `--commits <sha,…>`; `--ref` another branch) lists the store files that none of the last 10 releases on
   `main` (nor this checkout) names; it is a dry run unless given `--delete` (soft delete keeps them 7 days). A
   rollback further back than the N kept would need that release's models uploaded again (its `deploy-models.sh`).
+- **Photos edits across a rollback:** edits are documents in the phone's `th-editor-doc`; the older editor reads the
+  `th-editor` database, which the new one never changes. After a rollback the older editor shows each photo's edit as it was
+  before the update, and does not see edits made since; they are still on the phone when the new release is back.
 - **What's live:** `<site>/release.json`.
 - **Between releases:** `live-watch.yml` runs the read-only live checks every 30 minutes and opens
   one issue, "The live site check is failing", after two failed runs in a row.
