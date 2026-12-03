@@ -99,6 +99,8 @@ export const CATALOGUE = [
     label: 'Starfish strength on new photos', help: 'Where the noise control starts on a photo opened for the first time.', reads: 'WP5 (doc start detail.noise.starfish)' },
   { key: 'render.drafts', group: 'rendering', kind: 'bool', def: true,
     label: 'Quick drafts while you drag', help: 'The photo follows your finger at lower quality and sharpens when you stop. Off: every move waits for the proper preview.', reads: 'WP1/WP10 (P3 drafts)' },
+  { key: 'render.hdrPreview', group: 'rendering', kind: 'bool', def: false,
+    label: 'HDR preview', help: 'On an HDR screen, the bright parts of the photo glow past white as an HDR export shows them. Where the screen or browser cannot, the photo shows as usual.', reads: 'graph/present.js opts.hdr (present-hdr.js), app/hdr-view.js', wired: 'ui/viewer/graph-draw.js viewport hdr' },
   { key: 'render.pipeline', group: 'rendering', kind: 'choice', def: 'graph', options: [['graph', 'Render graph'], ['classic', 'Classic']], adv: true,
     label: 'Drawing pipeline', help: 'How pictures are made. Classic is the older path, kept for this release in case a phone’s graphics chip disagrees with the new one.', reads: 'app/session.js drawWith (the switch to the graph: a later step)' },
   { key: 'render.fitTier', group: 'rendering', kind: 'choice', def: 'full', options: [['preview', 'Preview'], ['full', 'Full']], adv: true,
