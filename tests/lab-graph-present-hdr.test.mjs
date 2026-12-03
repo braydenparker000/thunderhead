@@ -118,7 +118,7 @@ test('a viewport drawing to a sink (readback, the CPU backend) never asks for th
     const engine = createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 << 20 }) });
     const photo = await openPhoto({ id: 'hdrp', kind: 'raf', w: 600, h: 400, phase: [2, 3] }, { engine, sink: 't.output' });
     const drawn = [], asked = { n: 0 };
-    const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { frame: () => new Promise((r) => setTimeout(r, 1)), ...(hdr ? { hdr: () => { asked.n++; return mapper; } } : {}) });
+    const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { frame: () => new Promise((r) => setTimeout(r, 1)), ...(hdr ? { hdr: () => ({ map: (...m) => { asked.n++; return mapper.map(...m); } }) } : {}) });
     vp.show({ gain: 2 }, { zoom: 1, cx: 300, cy: 200, w: 200, h: 150 }, 'full');
     const end = Date.now() + 60_000; while (drawn.length < 2) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); }
     vp.dispose();
@@ -127,6 +127,5 @@ test('a viewport drawing to a sink (readback, the CPU backend) never asks for th
   const a = await run(false), b = await run(true);
   assert.deepEqual(b.tiers, a.tiers); assert.deepEqual(b.words, a.words, 'the same words');
   assert.equal(b.extended, false, 'no extended values on a sink\'s layer');
-  // (the sink's signature may ask whether the preview is on, but never maps a layer)
-  assert.ok(b.asked >= 0);
+  assert.equal(b.asked, 0, 'the mapping is never run for a sink');
 });
