@@ -378,7 +378,11 @@ test('Color Chrome darkens strong colours and leaves greys and pale ones; Chrome
   for (const i of [red, green, grey, pale]) assert.ok(near(r.plain[i], r.blue[i]), `Chrome Blue leaves patch ${i}: ${r.plain[i]}, ${r.blue[i]}`);
   assert.equal(r.same, true, 'both at 0 and Grain size at its start: the bytes of a render without them');
   const g = r.grain;
-  assert.ok(Math.abs(g.start.ac1) < 0.05 && Math.abs(g.start.ac2) < 0.05, `at its start each speck is its own: ${g.start.ac1.toFixed(3)}, ${g.start.ac2.toFixed(3)}`);
+  // At its start a cell is a pixel. Since the cells were turned half a radian (grade.js `grain`, 2026-12-02, so pixels
+  // no longer sample every cell at one offset: no square grid or 1.5 px beat), a pixel reads its smooth cells between
+  // their points and its next neighbour shares a little of them (0.11 measured; was 0 with the unturned grid). Two
+  // along it is its own.
+  assert.ok(Math.abs(g.start.ac1) < 0.15 && Math.abs(g.start.ac2) < 0.05, `at its start each speck is its own: ${g.start.ac1.toFixed(3)}, ${g.start.ac2.toFixed(3)}`);
   assert.ok(g.large.ac1 > g.start.ac1 + 0.1 && g.most.ac2 > 0.25 && g.most.ac1 > g.large.ac1, `coarser with size: ${JSON.stringify(g)}`);
   for (const k of ['large', 'most']) assert.ok(Math.abs(g[k].sd / g.start.sd - 1) < 0.25, `and about as strong (${g[k].sd.toFixed(2)} against ${g.start.sd.toFixed(2)})`);
   assert.deepEqual(errors, []);
