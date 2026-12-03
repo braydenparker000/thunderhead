@@ -27,7 +27,9 @@ test('the add menu offers Subject and Sky; the networks download into their own 
   await page.click('.ly-add');
   const words = await page.locator('.ly-pop-item').allTextContents();
   assert.ok(words.some((w) => /Subject/.test(w)) && words.some((w) => /Sky/.test(w)), words.join(' | '));
-  await page.keyboard.press('Escape'); await page.mouse.click(5, 5);
+  // (Escape closes the menu. A click at the screen's corner came after it until 3 Dec 2026: with the menu already shut it landed on
+  // the editor's own top-left key, and the next test then found no Layers tab, about one run in two on GitHub.)
+  await page.keyboard.press('Escape'); await page.waitForSelector('.ly-pop', { state: 'detached', timeout: 10_000 });
   const r = await page.evaluate(async (SEG) => {
     const seg = await import(SEG), steps = [];
     const before = await seg.ready();
