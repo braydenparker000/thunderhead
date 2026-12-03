@@ -1,7 +1,7 @@
 // @ts-check
 // Recipes into files (docs/design/EDITOR-ARCHITECTURE.md §5.2 Recipe, §7.2 `recipesToJobs(recipes, photo)`): plain
 // arithmetic, nothing of the page, so node tests it whole. A Recipe is the catalogue's (ui/settings/catalogue.js); what
-// it holds the size by percentage or to fit a box, the never-upscale switch, a subfolder and a name suffix itself; recipes
+// it holds the size by percentage or to fit a box, the old upscale switch (kept, not acted on), a subfolder and a name suffix itself; recipes
 // saved before that have them in the export screen's `Extra`, by recipe id under `export.extra` (`extraFor` reads it
 // where the recipe has none; nothing writes it any more). Each job is one file: its pixel size
 // (the long edge the engine is asked for, and the width and height that gives, rounded as the engine rounds), its
@@ -69,8 +69,8 @@ export function withExtra(r, p, legacy) {
 /** The size mode a recipe has, with its extra over it: 'full' | 'long' | 'short' | 'mp' | 'pct' | 'fit'. @param {Recipe} r @param {Extra} [x] */
 export const sizeMode = (r, x) => (x?.size ? x.size.mode : r.size.mode);
 
-/** The pixel size a recipe makes of a photo W × H: the scale its size mode asks, held to 1 unless `upscale` (and to
- * `MOST` on the long edge), then the long edge rounded and the other side from it, as engine/export.js rounds.
+/** The pixel size a recipe makes of a photo W × H: the scale its size mode asks, held to 1 (the engine never upscales;
+ * a recipe's stored `upscale` is kept but not acted on), then the long edge rounded and the other side from it, as engine/export.js rounds.
  * @param {Recipe} r @param {Extra | undefined} x @param {number} W @param {number} H @returns {{ w: number, h: number, long: number, scale: number }} */
 export function sizeOf(r, x, W, H) {
   const big = Math.max(W, H), small = Math.min(W, H), s = x?.size, v = r.size.value;
@@ -80,7 +80,7 @@ export function sizeOf(r, x, W, H) {
   else if (r.size.mode === 'long') f = v / big;
   else if (r.size.mode === 'short') f = v / small;
   else if (r.size.mode === 'mp') f = Math.sqrt((v * 1e6) / (W * H));
-  if (!x?.upscale) f = Math.min(1, f);
+  f = Math.min(1, f);   // never past the photo's own size: the engine holds every export to it (engine/export.js), whatever an old recipe's `upscale` says
   let long = Math.max(1, Math.round(big * f));
   if (long > MOST && long > big) long = Math.max(big, MOST);
   // the engine's own rounding (engine/export.js): the scale from the long edge, each side rounded
@@ -151,7 +151,7 @@ export function summary(jobs) {
   return { photos: photos.size, recipes: recipes.length, files: jobs.length, per, bytes: jobs.reduce((n, j) => n + bytesOf(j), 0), px: jobs.reduce((n, j) => n + j.w * j.h, 0) };
 }
 
-/** A job as today's app/save.js takes it (its `Preset`): 'JPEG' | 'PNG' | 'TIFF 16', matte and glossy paper as Print.
+/** A job as today's app/save.js takes it (its `Preset`): 'JPEG' | 'PNG' | 'TIFF 16', print sharpening (and an old recipe's glossy) as Print.
  * @param {Job} j @returns {{ fmt: string, long: number, q: number, meta: 'All' | 'Copyright only' | 'None', gps: boolean, sharpen: string, amt: string, space: string, ultra: boolean, file: string }} */
 export function toPreset(j) {
   const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);

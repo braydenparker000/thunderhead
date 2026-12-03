@@ -45,7 +45,6 @@ export function openEditor(id, host, photo) {
   /** @param {Recipe} r @param {import('./recipes.js').Extra} x @param {string} mode @param {{ w: number, h: number, scale: number }} s */
   const drawSize = (r, x, mode, s) => {
     const putR = (/** @type {any} */ size) => put({ size });
-    const putX = (/** @type {any} */ p) => put(p);
     const pick = (/** @type {string} */ m) => putR(m === 'pct' ? { mode: 'pct', value: 50 } : m === 'fit' ? { mode: 'fit', value: 0, w: 2048, h: 2048 } : { mode: m, value: m === 'mp' ? 12 : m === 'full' ? 0 : 2048 });
     const field = (/** @type {string} */ label, /** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi, /** @type {string} */ unit, /** @type {(n: number) => void} */ put) => {
       const inp = h('input', { type: 'number', inputmode: 'numeric', class: 'ed-num xp-num-in', value: v, min: lo, max: hi, 'aria-label': label });
