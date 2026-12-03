@@ -51,7 +51,7 @@ export function fringeMargin(meta) {
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1 } : {}) };   // (clip: the standard demosaic where the sensor clipped, net-clip.js)
+    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1, room: 1 } : {}) };   // (clip: the standard demosaic where the sensor clipped, net-clip.js; room: the input's headroom, neural.js)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id */

@@ -40,6 +40,11 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   nearly clipped (a site at 0.9 of white or above within 18 pixels), the graph's Starfish blocks take the standard
   demosaic's pixels instead, mixed in by a smooth weight (`net-clip.js`, 2026-12-03): the network, never trained on
   clipped sites, drew a checker over bright skies. Blocks with nothing clipped near are left as the network made them.
+  The network is shown the white-balanced mosaic divided by the larger of the red and blue gains (`neural.js` headroom):
+  it saturates near 1 of its input, and a bright blue sky's blue passed 1 below the sensor's white (on the known picture
+  laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere). From ISO 800 up, less of
+  the dial's grain is put back (`grainShare`: all to ISO 800, half from 6400): at ISO 6400 the dial's start left a flat
+  sky with more fine noise than a render with no noise reduction.
   Starfish Ultra (Settings › Export, four views) is content-adaptive: it runs two views, measures how far they
   disagree, and runs the other two only where more than 2 % of a window's pixels differ by over 1.6 % (`net-tta.js`).
   `render.starfishAt` = `always` builds the fitted view from Starfish too.
