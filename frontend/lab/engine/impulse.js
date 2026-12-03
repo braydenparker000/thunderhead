@@ -9,11 +9,12 @@
 // within two (or below the darkest) than `k` × the noise there (noise-fit.js: variance a·x + b of the range) is held to
 // that brightest (darkest) — the neighbours' own extreme, so nothing is invented — unless the sites touching it are lifted
 // with it (a lens spreads a real point of light, a glint or a star, over its neighbours; an impulse stands alone).
-// Since 2026-12-03 against the brightest (darkest) of its own colour two away, not one (those touching it), and lifted means
-// the touching sites of the other colours: at ISO 6400 the survivors were two or three raised sites of one colour side by
-// side (X-Trans greens come in pairs and Ls), each the other's brightest neighbour and each counting the other as "lifted
-// with it". A real point of light is spread by the lens over every colour round it; a cluster of defects is one colour
-// (tests/lab-impulse-units). A fine line of one colour still has its own colour two away along it.
+// Since 2026-12-03 a touching site of its own colour counts among them only if it is not itself past those two away (part
+// of the same cluster), and lifted means the touching sites of the other colours: at ISO 6400 the survivors were two or
+// three raised sites of one colour side by side (X-Trans greens come in pairs and Ls), each the other's brightest neighbour
+// and each counting the other as "lifted with it". A real point of light is spread by the lens over every colour round it;
+// a cluster of defects is one colour (tests/lab-impulse-units). A fine line of one colour still has its own colour two away
+// along it.
 // `k` by mode and ISO (`impulseK`): Off none; Auto none under ISO 1600, then 3 spreads easing to 1.5 from ISO 6400
 // (where the tails show); Strong 1 throughout. The classic pipeline (full.js, Settings › Rendering › Classic) does not run it.
 
@@ -40,11 +41,12 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
   // k × the noise's spread at each recorded value, in the mosaic's own units
   const kSig = new Float32Array(65536);
   for (let v = 0; v < 65536; v++) { const x = Math.max(0, (v - black) / range); kSig[v] = Math.max(FLOOR * range, k * Math.sqrt(Math.max(0, noise.a * x + noise.b)) * range); }
-  /** for each place in the pattern, the offsets of its colour two away */
+  const ring1Count = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ p) => { let c = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && cfa[(((py + j) % 6) + 6) % 6 * 6 + (((px + i) % 6) + 6) % 6] === cfa[p]) c++; return c; };
+  /** for each place in the pattern, the offsets of its colour within two: those two away, then those touching */
   const same = Array.from({ length: 36 }, (_, p) => {
     const px = p % 6, py = Math.floor(p / 6), out = /** @type {number[]} */ ([]);
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === 2 && cfa[(((py + j) % 6) + 6) % 6 * 6 + (((px + i) % 6) + 6) % 6] === cfa[p]) out.push(j * W + i);
-    return Int32Array.from(out);   // (its colour two away: X-Trans has at least two of each colour on that ring)
+    for (const r of [2, 1]) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && cfa[(((py + j) % 6) + 6) % 6 * 6 + (((px + i) % 6) + 6) % 6] === cfa[p]) out.push(j * W + i);
+    return { at: Int32Array.from(out), two: out.length - ring1Count(px, py, p) };   // two away first (X-Trans has at least two of each colour there), then touching
   });
   const rx1 = [-1, 0, 1, -1, 1, -1, 0, 1], ry1 = [-1, -1, -1, 0, 0, 1, 1, 1], ring1 = Int32Array.from(rx1.map((dx, q) => ry1[q] * W + dx));
   const ring2 = /** @type {number[]} */ ([]);
@@ -53,12 +55,16 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
   for (let y = 2; y < H - 2; y++) {
     const row = (y % 6) * 6;
     for (let x = 2; x < W - 2; x++) {
-      const i = y * W + x, v = m[i], s = same[row + (x % 6)], n0 = m[i + s[0]];
-      // within k spreads of one of its own (above it: within its own spread; kSig grows with the value, so the test never
-      // skips a site the full one takes) it cannot be past them all (nearly every site)
+      const i = y * W + x, v = m[i], { at: s, two } = same[row + (x % 6)], n0 = m[i + s[0]];
+      // within k spreads of one of its own two away (above it: within its own spread; kSig grows with the value, so the test
+      // never skips a site the full one takes) it cannot be past them all (nearly every site)
       if (v - n0 <= kSig[n0] && n0 - v <= kSig[v]) continue;
       let hi = 0, lo = 65535;
-      for (let q = 0; q < s.length; q++) { const n = m[i + s[q]]; if (n > hi) hi = n; if (n < lo) lo = n; }
+      for (let q = 0; q < two; q++) { const n = m[i + s[q]]; if (n > hi) hi = n; if (n < lo) lo = n; }
+      // a touching one of its own colour counts unless it is past those two away too (then it is the same cluster)
+      let h1 = hi, l1 = lo;
+      for (let q = two; q < s.length; q++) { const n = m[i + s[q]]; if (n - hi <= kSig[hi] && n > h1) h1 = n; if (lo - n <= kSig[lo] && n < l1) l1 = n; }
+      hi = h1; lo = l1;
       const up = v - hi > kSig[hi], down = lo - v > kSig[lo];
       if (!up && !down) continue;
       // the touching sites of the other colours against the ring beyond: a real point of light lifts (or a real dark speck
@@ -102,6 +108,11 @@ fn clean(i: i32) -> f32 {
   for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
     if (max(abs(j), abs(k)) == 2 && col(x + k, y + j) == me) { let n = site(i + j * W + k); hi = max(hi, n); lo = min(lo, n); }
   } }
+  var h1 = hi; var l1 = lo;   // a touching one of its own colour, unless it too is past those two away (the same cluster)
+  for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
+    if ((j != 0 || k != 0) && col(x + k, y + j) == me) { let n = site(i + j * W + k); if (n - hi <= ks(hi)) { h1 = max(h1, n); } if (lo - n <= ks(lo)) { l1 = min(l1, n); } }
+  } }
+  hi = h1; lo = l1;
   let up = v - hi > ks(hi); let down = lo - v > ks(lo);
   if (!up && !down) { return v; }
   var c = 0.0; var nc = 0.0; var f = 0.0;
