@@ -21,10 +21,6 @@ on the A15 and A35. Where it stands: [ENGINE-STATUS.md](../engineering/ENGINE-ST
 **Astra finished (2026-11-12 to 19; PRs #206 to #212, live):** TorBox direct play, sealed library
 sync, remembered streams, the look and settings round, a feel report (`docs/product/apps/ASTRA.md`).
 
-**The main pages' feel round (2026-11-19, PR #213, live).** Left: the ring's per-frame style work,
-the re-rise on leaving an old conversation (owner's call). Music: audited read-only; its look and
-behaviour change only after talking with the owner.
-
 **Ink and Lamp (2026-11-20, PR #214 live; the default since PR #215):** the main pages' look, in Settings ›
 Appearance › Look with Classic as the other choice ([INK-AND-LAMP.md](../design/INK-AND-LAMP.md);
 decisions.md), all in `frontend/look/`, kept on the phone after one load; the island shows the artwork.
