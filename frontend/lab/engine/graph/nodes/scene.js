@@ -51,7 +51,7 @@ export function fringeMargin(meta) {
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1, room: 1 } : {}) };   // (clip: the standard demosaic where the sensor clipped, net-clip.js; room: the input's headroom, neural.js)
+    ...(p === 'starfish' ? { asked: asked(sensorArgs(edit).dial, meta), tta: ttaOf(ctx), clip: 1, snr: 1, room: 1 } : {}) };   // (clip, snr: the standard demosaic where the sensor clipped and where the signal is too low, net-clip.js; room: the input's headroom, neural.js)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id */
@@ -118,11 +118,12 @@ async function makeBlock(job, b, key) {
   } finally { net?.destroy(); said(); }
 }
 
-/** Where a clipped or nearly clipped site is near (net-clip.js), the standard demosaic (classic2, the full tier's) mixed into
- * the network's block by a smooth weight; a block with none is left as the network made it and no demosaic is run.
+/** Where a clipped or nearly clipped site is near, or the signal is too low for the network (net-clip.js), the standard demosaic
+ * (classic2, the full tier's) mixed into the network's block by a smooth weight; a block with none is left as the network made it
+ * and no demosaic is run.
  * @param {Job} job @param {Rect} b @param {GPUBuffer} buffer the network's block @param {Float32Array | null} spots */
 async function clipped(job, b, buffer, spots) {
-  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, cb = await clipBlend(device, mosaicOf(job), meta, b, buffer, job.submit);
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, cb = await clipBlend(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), b, buffer, job.submit);
   try {
     if (!(await cb.wanted())) return;
     const r = grow(b, fringeMargin(meta)), dm = await demosaicer(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), r.w, r.h);
