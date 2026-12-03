@@ -13,15 +13,13 @@
 
 /** The pages, in order, with what each holds in a line (the Settings home lists them). */
 export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, icon: string }[]} */ ([
-  { id: 'rendering', title: 'Rendering', line: 'Quality at 100 %, Starfish, drafts, memory', icon: 'aperture' },
+  { id: 'rendering', title: 'Rendering', line: 'Quality at 100 %, Starfish, HDR preview', icon: 'aperture' },
   { id: 'defaults', title: 'Defaults', line: 'How a photo starts the first time it opens', icon: 'magic-wand' },
   { id: 'interface', title: 'Interface', line: 'Sliders or dial, haptics, histogram, gestures', icon: 'hand-pointing' },
   { id: 'export', title: 'Export recipes', line: 'Sizes, formats and sharpening you export with', icon: 'export' },
   { id: 'storage', title: 'Storage', line: 'Space used, caches, backup to a file', icon: 'device-mobile' },
   { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine', icon: 'info' },
 ]);
-
-const P3 = typeof matchMedia === 'function' && matchMedia('(color-gamut: p3)').matches;
 
 /** One export recipe (§5.2). `file` is the file-name template (any text and {tokens}, e.g. '{name}_{recipe}'): the
  * doc's typedef names it `name` a second time, which an object cannot hold (amendment noted in the WP6 report).
@@ -37,7 +35,7 @@ export const RECIPE = {
   depth: [[8, '8-bit'], [16, '16-bit']],
   space: [['srgb', 'sRGB'], ['display-p3', 'Display P3']],
   sizeMode: [['full', 'Full size'], ['long', 'Long edge'], ['short', 'Short edge'], ['mp', 'Megapixels']],
-  sharpenFor: [['none', 'None'], ['screen', 'Screen'], ['matte', 'Matte paper'], ['glossy', 'Glossy paper']],
+  sharpenFor: [['none', 'None'], ['screen', 'Screen'], ['matte', 'Print']],   // ('glossy', from before, is kept and read as Print: the engine has one print sharpening)
   sharpenAmount: [['low', 'Low'], ['standard', 'Standard'], ['high', 'High']],
   metadata: [['all', 'All'], ['copyright', 'Copyright only'], ['none', 'None']],
   file: [['{name}', 'Photo name'], ['{name}_{recipe}', 'Photo name and recipe'], ['{date}_{seq}', 'Date and number']],
@@ -66,7 +64,7 @@ export function normRecipe(r, i = 0) {
     space: pick(RECIPE.space, o.space, d.space),
     size: mode === 'fit' ? { mode, value: 0, w: num(o.size?.w, 16, 20000, 2048), h: num(o.size?.h, 16, 20000, 2048) }
       : { mode, value: mode === 'full' ? 0 : mode === 'mp' ? num(o.size?.value, 1, 40, 12) : mode === 'pct' ? num(o.size?.value, 1, 400, 50) : num(o.size?.value, 64, 7725, 2048) },
-    sharpen: { for: pick(RECIPE.sharpenFor, o.sharpen?.for, 'none'), amount: pick(RECIPE.sharpenAmount, o.sharpen?.amount, 'standard') },
+    sharpen: { for: pick([...RECIPE.sharpenFor, ['glossy']], o.sharpen?.for, 'none'), amount: pick(RECIPE.sharpenAmount, o.sharpen?.amount, 'standard') },
     metadata: pick(RECIPE.metadata, o.metadata, 'all'), location: o.location !== false, sidecar: o.sidecar === true,
     file: typeof o.file === 'string' && o.file.trim() && o.file.length <= 60 ? o.file : '{name}',
   };
@@ -81,8 +79,8 @@ export function normRecipe(r, i = 0) {
 /** A recipe in a line: "JPEG 95 · full size · sRGB". @param {Recipe} r */
 export function recipeLine(r) {
   const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
-  const sharp = r.sharpen.for === 'none' ? '' : ` · sharpened for ${r.sharpen.for === 'screen' ? 'screen' : r.sharpen.for}`;
-  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${r.depth}-bit`} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
+  const sharp = r.sharpen.for === 'none' ? '' : ` · sharpened for ${r.sharpen.for === 'screen' ? 'screen' : 'print'}`;
+  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${r.format === 'tiff' ? 16 : 8}-bit`} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
 }
 
 /** Every key (§5.2), in the order each page shows them.
@@ -91,35 +89,19 @@ export const CATALOGUE = [
   // Rendering
   { key: 'render.zoomQuality', group: 'rendering', kind: 'choice', def: 'best', options: [['fast', 'Fast'], ['full', 'Full'], ['best', 'Best']],
     label: 'Detail at 100 %', help: 'How far the photo goes when you zoom in. Best is the truest; Fast shows sooner and needs less memory.', reads: 'WP1/WP10 (graph tier at L0)', wired: 'Fast → th.s.photos.demosaic "faster" (zoom.js, save.js)' },
-  { key: 'render.starfish', group: 'rendering', kind: 'choice', def: 'auto', options: [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']],
+  { key: 'render.starfish', group: 'rendering', kind: 'choice', def: 'auto', options: [['off', 'Off'], ['auto', 'Auto']],
     label: 'Neural detail (Starfish)', help: 'A neural network makes the finest detail and clears high-ISO noise. Auto uses it where this phone has proved it and has the memory.', reads: 'WP2 (best producer)', wired: 'Off → th.s.photos.neural false (zoom.js, save.js)' },
   { key: 'render.starfishAt', group: 'rendering', kind: 'choice', def: '100', options: [['100', '100 % and above'], ['always', 'Always']],
     label: 'Starfish at', help: 'Where the neural detail is used. Always also builds the fitted and zoomed-out photo from it: the cleanest look at every size, but slower to settle and heavier on the battery.', reads: 'graph/reach.js (the viewport ladder, proxy.js producer starfish)', wired: 'ui/viewer/viewer.js options → graph/reach.js setStarfishAt' },
-  { key: 'render.starfishStrength', group: 'rendering', kind: 'number', def: 75, min: 0, max: 100, step: 5, unit: '%',
-    label: 'Starfish strength on new photos', help: 'Where the noise control starts on a photo opened for the first time.', reads: 'WP5 (doc start detail.noise.starfish)' },
-  { key: 'render.drafts', group: 'rendering', kind: 'bool', def: true,
-    label: 'Quick drafts while you drag', help: 'The photo follows your finger at lower quality and sharpens when you stop. Off: every move waits for the proper preview.', reads: 'WP1/WP10 (P3 drafts)' },
   { key: 'render.hdrPreview', group: 'rendering', kind: 'bool', def: false,
     label: 'HDR preview', help: 'On an HDR screen, the bright parts of the photo glow past white as an HDR export shows them. Where the screen or browser cannot, the photo shows as usual.', reads: 'graph/present.js opts.hdr (present-hdr.js), app/hdr-view.js', wired: 'ui/viewer/graph-draw.js viewport hdr' },
   { key: 'render.pipeline', group: 'rendering', kind: 'choice', def: 'graph', options: [['graph', 'Render graph'], ['classic', 'Classic']], adv: true,
     label: 'Drawing pipeline', help: 'How pictures are made. Classic is the older path, kept for this release in case a phone’s graphics chip disagrees with the new one.', reads: 'app/session.js drawWith (the switch to the graph: a later step)' },
-  { key: 'render.fitTier', group: 'rendering', kind: 'choice', def: 'full', options: [['preview', 'Preview'], ['full', 'Full']], adv: true,
-    label: 'Fitted photo quality', help: 'Full draws the whole photo from the full-size copy once it is ready. Preview is lighter on memory.', reads: 'WP10 (fitted viewport top tier)' },
-  { key: 'render.gpuBudgetMB', group: 'rendering', kind: 'auto', def: 'auto', min: 240, max: 1024, step: 16, unit: 'MB', adv: true,
-    label: 'Graphics memory', help: 'How much of the graphics chip the editor plans to use. Auto reads this phone.', reads: 'WP1 (graph/budget.js)' },
-  { key: 'render.tileCacheMB', group: 'rendering', kind: 'auto', def: 'auto', min: 64, max: 1024, step: 32, unit: 'MB', adv: true,
-    label: 'Tile memory', help: 'Pieces of the picture kept ready, so panning and zooming back are instant.', reads: 'WP1 (graph/cache.js pools)' },
-  { key: 'render.threads', group: 'rendering', kind: 'auto', def: 'auto', min: 1, max: 8, step: 1, adv: true,
-    label: 'Decoder threads', help: 'Cores used to open RAW files. Auto leaves two free for everything else.', reads: 'WP2 (app/decoder.js)' },
-  { key: 'render.wideScreen', group: 'rendering', kind: 'bool', def: P3, adv: true,
-    label: 'Wide colour on screen', help: 'Shows Display P3 colour on a screen that has it.', reads: 'WP10/WP3 (view output space)' },
   // Defaults
   { key: 'defaults.look', group: 'defaults', kind: 'choice', def: 'adobe-color', open: true, options: [['adobe-color', 'Adobe Color'], ['shot', 'The camera’s film simulation']],
     label: 'New photos open in', help: 'The look a photo has the first time it opens. You can change it on any photo.', reads: 'WP5 (doc start look.profile)', wired: 'th.s.photos.new_profile (session.js)' },
   { key: 'defaults.noiseByIso', group: 'defaults', kind: 'bool', def: true,
     label: 'Noise reduction by ISO', help: 'A new photo starts with the noise reduction its ISO calls for. Off: it starts at none.', reads: 'WP5', wired: 'th.s.photos.new_noise (session.js)' },
-  { key: 'defaults.sharpenByIso', group: 'defaults', kind: 'table', def: [[100, 40], [800, 40], [3200, 40], [12800, 40]], min: 0, max: 150, adv: true,
-    label: 'Sharpening by ISO', help: 'Where sharpening starts on a new photo, by its ISO. Between rows it follows the row below.', reads: 'WP5 (doc start detail.sharpen)' },
   { key: 'defaults.autoTone', group: 'defaults', kind: 'bool', def: false,
     label: 'Auto tone on new photos', help: 'A new photo starts with Auto on its Light controls. Undo takes it back.', reads: 'WP5', wired: 'th.s.photos.new_auto (session.js)' },
   { key: 'defaults.lensProfile', group: 'defaults', kind: 'bool', def: true,
@@ -133,8 +115,6 @@ export const CATALOGUE = [
   // Interface
   { key: 'ui.input', group: 'interface', kind: 'choice', def: 'sliders', options: [['sliders', 'Sliders'], ['dial', 'The dial']],
     label: 'Adjust with', help: 'Sliders in the sheet, or the camera dial at its foot driving the slider you tapped last.', reads: 'WP7 (sheet input mode)' },
-  { key: 'ui.hand', group: 'interface', kind: 'choice', def: 'right', options: [['right', 'Right'], ['left', 'Left']],
-    label: 'Hand', help: 'Which side the Export key and the sheet’s grabber sit on.', reads: 'WP7 (top bar, sheet)' },
   { key: 'ui.haptics', group: 'interface', kind: 'bool', def: true,
     label: 'Haptics', help: 'A small tick when a control passes its start or reaches an end, and when an export is done. Off when the phone asks for less motion.', reads: 'all UI (app/haptic.js)', wired: 'th.s.photos.haptics (haptic.js)' },
   { key: 'ui.histogram', group: 'interface', kind: 'choice', def: 'rgb', options: [['rgb', 'RGB'], ['luma', 'Luma'], ['waveform', 'Waveform'], ['parade', 'Parade']],
@@ -152,7 +132,7 @@ export const CATALOGUE = [
   { key: 'ui.doubleTap', group: 'interface', kind: 'choice', def: '100', options: [['100', '100 %'], ['200', '200 %'], ['fit-toggle', 'Fit and back']],
     label: 'Double-tap the photo', help: 'How far in a double-tap goes. 100 % is one sensor pixel to one screen pixel.', reads: 'WP10 (viewer)', wired: '100/200 → th.s.photos.double_tap (zoom.js)' },
   { key: 'ui.twoFingerUndo', group: 'interface', kind: 'bool', def: true,
-    label: 'Two-finger tap to undo', help: 'Two fingers tapped on the photo undo; three redo.', reads: 'WP10 (app/taps.js)' },
+    label: 'Two-finger tap to undo', help: 'Two fingers tapped on the photo undo; three redo.', reads: 'WP10 (app/taps.js)', wired: 'app/taps.js hear()' },
   { key: 'ui.sheetStart', group: 'interface', kind: 'choice', def: 'peek', options: [['peek', 'Low'], ['half', 'Half']],
     label: 'Tool sheet opens at', help: 'How high the sheet of sliders stands when a photo opens.', reads: 'WP7 (ui/editor/sheet.js)' },
   // Export
@@ -167,12 +147,10 @@ export const CATALOGUE = [
   { key: 'export.keepScreenOn', group: 'export', kind: 'bool', def: true, adv: true,
     label: 'Keep the screen on while exporting', help: 'An export that runs with the screen off can be stopped by the phone.', reads: 'WP4 (wake lock)' },
   // Storage
-  { key: 'storage.cacheMB', group: 'storage', kind: 'number', def: 512, min: 128, max: 4096, step: 128, unit: 'MB',
-    label: 'Space for caches', help: 'Full-size copies, kept views and thumbnails. The oldest go first when it is full.', reads: 'WP2/WP9 (OPFS caches, LRU)' },
   { key: 'storage.persist', group: 'storage', kind: 'action', def: null,
     label: 'Keep photos when space is short', help: 'Asks Chrome not to clear this phone’s photos when storage runs low.', reads: '–', wired: 'navigator.storage.persist() (Settings)' },
   { key: 'storage.binDays', group: 'storage', kind: 'number', def: 7, min: 1, max: 30, step: 1, unit: 'days', adv: true,
-    label: 'Keep deleted photos for', help: 'Deleted photos can be brought back until then.', reads: 'WP9 (store.js KEEP_DAYS)' },
+    label: 'Keep deleted photos for', help: 'Deleted photos can be brought back until then.', reads: 'WP9 (store.js keepDays)', wired: 'app/store.js keepDays() (the bin cleared at start)' },
   { key: 'storage.offline', group: 'storage', kind: 'bool', def: true,
     label: 'Keep Photos for offline use', help: 'Once opened with a signal it works without one. About 13 MB the first time, then only what changed.', reads: 'WP6 (boot.js keepEditor)', wired: 'th.s.photos.offline (boot.js)' },
   // Diagnostics
