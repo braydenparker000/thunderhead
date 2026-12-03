@@ -164,7 +164,8 @@ fn tone(c0: vec3f) -> vec3f {
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
 // The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
-// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.13)⁴)), smooth, so the
+// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.13)⁴)), and fading out over Oklab L 0.55–0.75 of the scene (about
+// 0.6–1.3 stops over grey) so near-whites stay neutral; smooth, so the
 // colour table holds it and fewer colours meet the gamut fit after it; hue and lightness held, the same in any output
 // space), then one curve on luminance, every
 // channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
@@ -177,7 +178,8 @@ const FILM_SAT = 0.15;
 fn film(c0: vec3f) -> vec3f {
   let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
-  let c = strong(r, dot(r, vec3f(0.2104543, 0.7936178, -0.0040720)), 1.0 + FILM_SAT / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
+  let l = dot(r, vec3f(0.2104543, 0.7936178, -0.0040720));
+  let c = strong(r, l, 1.0 + FILM_SAT * (1.0 - smoothstep(0.55, 0.75, l)) / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
   return c * filmK(max(dot(c, LUM), 0.0));
 }
 fn filmK(y: f32) -> f32 { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
