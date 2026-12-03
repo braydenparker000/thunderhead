@@ -127,7 +127,14 @@ test('the X-E5 on the graph: fitted equals the classic pipeline\'s with a profil
   assert.equal(side.kind, 'graph'); assert.deepEqual(side.size, [192, 192]); assert.equal(side.same.n, 0, 'the other side is the graph\'s own render of that edit');
   // the same region by the classic pipeline (the escape hatch): within the measured bound (scripts/truth/gate.json). The
   // whole RAF only (TH_FULL): the window's file holds no sensor the classic decoder can read, so its 100 % is not there.
-  await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle());
+  // (on GitHub's runners this call has ended with "Execution context was destroyed" where no navigation is seen: say what the page is then)
+  const born = await page.evaluate(() => performance.timeOrigin).catch((e) => `no: ${e.message}`);
+  await page.evaluate(async () => (await import('/photos/app/zoom.js')).toggle()).catch(async (e) => {
+    await new Promise((r) => setTimeout(r, 3000));
+    const now = await page.evaluate(() => ({ born: performance.timeOrigin, url: location.href, nav: sessionStorage.getItem('__nav'), entries: performance.getEntriesByType('navigation').map((n) => /** @type {any} */ (n).type), state: document.readyState, body: document.body?.innerText.slice(0, 200) })).catch((x) => `no: ${x.message}`);
+    console.log(`nav: toggle failed (${e.message.split('\n')[0]}); closed ${page.isClosed()}, url ${page.url()}, born ${born}, now ${JSON.stringify(now)}`);
+    throw e;
+  });
   if (FULL) {
     await openAs(page, id, 'classic');
     const cl = await page.evaluate(async () => {
