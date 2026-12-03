@@ -151,13 +151,13 @@ fn clean(i: i32) -> f32 {
   if (!up && !down) { return v; }
   // light the lens spread (impulse.js \`light\`): the cluster (it and its own colour touching it past those two away), the
   // sites touching the cluster, and the other colours round the cluster's brightest (darkest) against the rest
-  let ref = select(lo, hi, up);
+  let rv = select(lo, hi, up);
   var near: array<u32, 25>; for (var p = 0; p < 25; p++) { near[p] = 0u; }
   near[12] = 2u; var peak = 12; var pk = v;
   for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
     if ((j != 0 || k != 0) && col(x + k, y + j) == me) {
       let n = site(i + j * W + k);
-      if (select(ref - n, n - ref, up) > ks(ref)) { let p = (j + 2) * 5 + k + 2; near[p] = 2u; if (select(n < pk, n > pk, up)) { peak = p; pk = n; } }
+      if (select(rv - n, n - rv, up) > ks(rv)) { let p = (j + 2) * 5 + k + 2; near[p] = 2u; if (select((n < pk), (n > pk), up)) { peak = p; pk = n; } }
     }
   } }
   for (var p = 0; p < 25; p++) { if (near[p] == 2u) {
@@ -172,7 +172,7 @@ fn clean(i: i32) -> f32 {
     let dy = p / 5 - 2; let dx = p % 5 - 2; let n = site(i + dy * W + dx);
     if (near[p] == 0u) { f += n; nf += 1.0; continue; }
     if (near[p] == 2u || max(abs(dy - ky), abs(dx - kx)) != 1 || col(x + dx, y + dy) == me) { continue; }
-    if (select(n < t1, n > t1, up)) { t2 = t1; t1 = n; } else if (select(n < t2, n > t2, up)) { t2 = n; }
+    if (select((n < t1), (n > t1), up)) { t2 = t1; t1 = n; } else if (select((n < t2), (n > t2), up)) { t2 = n; }
   }
   if (nf == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
   f /= nf;
