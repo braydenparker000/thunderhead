@@ -12,7 +12,8 @@
 // same size and the pass the same (2026-12-03: without it the fitted picture lost a third of its fine detail while a
 // slider moved and stepped back crisp on lift; one 3 x 3 pass, within the draft's frame time).
 import { registerNode } from '../node.js';
-import { FIT, OUTPUT } from '../wgsl/frame.js';
+import { FIT, OUTPUT, OUTPUT16 } from '../wgsl/frame.js';
+import { halfOf } from './develop.js';
 import { fitParams } from '../../fit-sharp.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx */
@@ -30,14 +31,14 @@ registerNode({
   keyFields: (_e, ctx) => ({ depth: ctx.output?.depth ?? 8, dither: ctx.output?.dither ?? true, fit: fitOf(ctx) || 0 }),
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), src = job.inputs.finish, o = job.out, r = job.rect, deep = job.ctx.output?.depth === 16, words = deep ? 2 : 1;
-    const fit = fitOf(job.ctx);
+    const fit = fitOf(job.ctx), inW = halfOf(job.ctx) ? 2 : 4;   // (the finish output's words: half floats in a draft)
     // without the sharpening: the core straight into the graph's surface; with it: the whole gathered rectangle encoded into scratch first
     const enc8 = fit ? { at: src.rect, store: job.scratch(src.rect.w * src.rect.h * 4), off: 0, stride: src.rect.w } : { at: r, store: o.store, off: o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * words, stride: o.stride };
     const b = new ArrayBuffer(32), i = new Int32Array(b), u = new Uint32Array(b);
-    i.set([enc8.at.x, enc8.at.y]); u.set([enc8.at.w, enc8.at.h, (src.offset / 4) + (fit ? 0 : ((r.y - src.rect.y) * src.rect.w + (r.x - src.rect.x)) * 4), enc8.off, enc8.stride, deep ? 2 : job.ctx.output?.dither === false ? 1 : 0], 2);
+    i.set([enc8.at.x, enc8.at.y]); u.set([enc8.at.w, enc8.at.h, (src.offset / 4) + (fit ? 0 : ((r.y - src.rect.y) * src.rect.w + (r.x - src.rect.x)) * inW), enc8.off, enc8.stride, deep ? 2 : job.ctx.output?.dither === false ? 1 : 0], 2);
     if (!fit && (src.rect.x !== r.x || src.rect.y !== r.y || src.rect.w !== r.w)) throw new Error('output: its input is the core');
     const uni = /** @type {GPUBuffer} */ (job.uniform(b));
-    const pipe = await job.pipeline('output', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: OUTPUT }), entryPoint: 'main' } }));
+    const pipe = await job.pipeline(inW === 2 ? 'output16' : 'output', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: inW === 2 ? OUTPUT16 : OUTPUT }), entryPoint: 'main' } }));
     const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (enc8.store.buffer) } }] });
     let sharp = /** @type {null | { pipe: GPUComputePipeline, bind: GPUBindGroup }} */ (null);
     if (fit) {

@@ -4,8 +4,8 @@
 // so a develop feature exists in both pipelines or in neither (§9.1). Pointwise apart from the highlight rebuild's
 // neighbours (2 pixels) and, at L0, the area tools' 3 × 3 brightness of rebuilt pixels (1 more): halo 3. Reads the warp's packed picture,
 // the analysis maps (A1, at L1) and the painted/frozen masks (M1), the colour table baked from the same settings (tiers
-// draft/preview: 33/65 points) or the exact maths (full/best: §0.3 5). Writes f32 rgba, undithered: the output node
-// encodes. Every place-dependent step reads the pixel's global place, so a tile equals the whole (seamCheck).
+// draft/preview: 33/65 points) or the exact maths (full/best: §0.3 5). Writes f32 rgba (a draft: f16, `halfOf`),
+// undithered: the output node encodes. Every place-dependent step reads the pixel's global place, so a tile equals the whole (seamCheck).
 //
 // What a photo must say for these nodes (its source node's meta): the decoder's geometry fields (`fullWidth`, `fullHeight`,
 // `orientation`, `lens`; `copy` = the editing copy on the CPU { proxy, width, height } when there is one), `colour(edit)` → the profile's state and tables for an edit
@@ -18,7 +18,7 @@ import { geometry } from '../../warp.js';
 import { patchRows } from '../../patch.js';
 import { spotRows } from '../../heal.js';
 import { WGSL, N } from '../../wgsl.js';
-import { DEVELOP } from '../wgsl/frame.js';
+import { DEVELOP, DEVELOP16 } from '../wgsl/frame.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 export const HALO = 3;   // the highlight rebuild's 2, and at L0 one more: the area tools' 3 × 3 brightness reads pixels whose rebuild reads 2 further
@@ -53,6 +53,13 @@ export function blockOf(ctx, over = {}) {
   const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: c.stops, shotEv: meta.shotEv ?? 0 }, req);
   return { ...r, colour: c, geo: g, ow, oh };
 }
+
+/** Drafts in half floats (§1.9; graph/wgsl/frame.js DEVELOP16): `on` false makes them f32 as every other tier (a test's
+ * comparison; the switch, should a GPU get half floats wrong). */
+export const HALF = { on: true };
+/** Whether a request's develop and finish words are half floats (2 a pixel) rather than f32 (4): drafts only (they are
+ * never cached, exported or compared, so view = export is untouched). @param {Ctx} ctx */
+export const halfOf = (ctx) => HALF.on && ctx.tier === 'draft';
 
 /** Per device: the profile's tables as a buffer, and colour tables baked by key. */
 const perDevice = /** @type {WeakMap<GPUDevice, { tabs: WeakMap<Float32Array, GPUBuffer>, luts: Map<string, GPUTexture>, dummy: GPUTexture }>} */ (new WeakMap());
@@ -91,7 +98,7 @@ export function jobUniform(job, src, words) {
 }
 
 registerNode({
-  id: 'develop', domain: 'picture', cache: null, cost: 'A', words: 4, precision: 'f32', halo: HALO, stage: 'develop', variants: { '*': true },
+  id: 'develop', domain: 'picture', cache: null, cost: 'A', words: (ctx) => (halfOf(ctx) ? 2 : 4), precision: (ctx) => (halfOf(ctx) ? 'f16' : 'f32'), halo: HALO, stage: 'develop', variants: { '*': true },
   inputs: () => ['warp', { id: 'analysis', level: 1 }, { id: 'masks', level: 0 }],
   need: (rect) => ({ warp: { x: rect.x - HALO, y: rect.y - HALO, w: rect.w + 2 * HALO, h: rect.h + 2 * HALO }, analysis: 'all', masks: 'all' }),
   keyFields: (edit, ctx) => { const b = blockOf({ ...ctx, edit }); return { block: hashOf(Array.from(new Uint32Array(b.buffer))), tab: b.colour.tabV ?? 0 }; },
@@ -102,10 +109,10 @@ registerNode({
     if (b.draftLut) { const k = settledKey(b.buffer); if (stash(device).luts.has(`${k}|${b.colour.tabV ?? ''}`)) { n[55] &= ~DRAFT_LUT; b = { ...b, flags: n[55], draftLut: false, lutKey: k }; } }
     // the gathered rectangle is the pass's frame; the tone mask's cells are L1 picture pixels (f[51]); the place is global (job.org)
     n[52] = src.rect.w; n[53] = src.rect.h; n[55] |= 1024 | (job.level === 0 ? 524288 : 0); f[51] = SCALE[job.level] / 3; f[74] = 0; f[75] = 0;
-    const uni = /** @type {GPUBuffer} */ (job.uniform(b.buffer)), ju = /** @type {GPUBuffer} */ (job.uniform(jobUniform(job, src, 4)));
+    const half = halfOf(job.ctx), uni = /** @type {GPUBuffer} */ (job.uniform(b.buffer)), ju = /** @type {GPUBuffer} */ (job.uniform(jobUniform(job, src, half ? 2 : 4)));
     const tab = tablesOf(device, b.colour.tables), lut = await lutOf(job, b, uni, tab);
     const a = /** @type {any} */ (job.inputs.analysis.value), m = /** @type {any} */ (job.inputs.masks.value);
-    const pipe = await job.pipeline('develop.main', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: DEVELOP }), entryPoint: 'main' } }));
+    const pipe = await job.pipeline(half ? 'develop.main16' : 'develop.main', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: half ? DEVELOP16 : DEVELOP }), entryPoint: 'main' } }));
     const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [
       { binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (job.out.store.buffer) } },
       { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: a.tone.view }, { binding: 7, resource: a.fine.view }, { binding: 8, resource: a.haze.view },
