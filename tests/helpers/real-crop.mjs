@@ -35,7 +35,8 @@
 //   hashes.json             a RAF's SHA-256 by path, size and mtime (so a 90 MB file is hashed once)
 // A hit reads the files from disk: no browser, no decode.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,9 +106,9 @@ export const launch = () => { const g = gpuArgs(), exe = process.env.CHROMIUM_PA
 
 /** The page-side cut: decode the RAF (the engine's own decode, in full) and cut the window. Runs in the page.
  * @param {{ w: number, h: number, cx: number, cy: number }} win */
-const CUT = String(async (win) => {
+const CUT = String(async (win, url) => {
   const { decode } = await import('/lab/engine/graph/nodes/sensor-photo.js');
-  const d = await decode({ raw: async () => (await fetch('/__crop/frame.raf')).arrayBuffer() }), m = d.meta, W = m.fullWidth, H = m.fullHeight;
+  const d = await decode({ raw: async () => (await fetch(url)).arrayBuffer() }), m = d.meta, W = m.fullWidth, H = m.fullHeight;
   if (!d.mosaic) throw new Error('the decoder gave no mosaic: only the X-Trans RAFs have a window cut');
   const w = Math.min(win.w, Math.floor(W / 6) * 6), h = Math.min(win.h, Math.floor(H / 6) * 6);
   const x0 = Math.max(0, Math.min(Math.floor((W - w) / 6) * 6, Math.round((win.cx * W - w / 2) / 6) * 6)), y0 = Math.max(0, Math.min(Math.floor((H - h) / 6) * 6, Math.round((win.cy * H - h / 2) / 6) * 6));
@@ -122,6 +123,13 @@ const CUT = String(async (win) => {
   return { meta, proxyWidth: cw, proxyHeight: ch, mosaicLength: mosaic.length, proxyLength: proxy.length, b64: btoa(s) };
 });
 
+/** Serves one file on a port of its own (CORS open) until closed. @param {string} file @returns {Promise<{ url: string, close: () => void }>} */
+async function rafServer(file) {
+  const srv = createServer((_q, r) => { r.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'application/octet-stream', 'content-length': statSync(file).size }); createReadStream(file).pipe(r); });
+  await new Promise((done) => srv.listen(0, '127.0.0.1', () => done(null)));
+  return { url: `http://127.0.0.1:${/** @type {any} */ (srv.address()).port}/frame.raf`, close: () => srv.close() };
+}
+
 /** The window of a RAF as a decoded photo, from the cache or cut now (one decode, in a headless Chromium of its own unless
  * `env` gives one). @param {{ file?: string, window?: { w: number, h: number, cx: number, cy: number }, env?: { browser: import('playwright').Browser, base: string }, log?: (s: string) => void }} [o]
  * @returns {Promise<Fixture>} */
@@ -132,10 +140,10 @@ export async function cropOf(o = {}) {
   if (!(existsSync(json) && existsSync(bin))) {
     const t0 = Date.now(), own = o.env ? null : { server: await serve(0), browser: await launch() }, env = o.env || { browser: /** @type {any} */ (own).browser, base: `http://127.0.0.1:${/** @type {any} */ (own).server.address().port}` };
     try {
-      const bytes = readFileSync(raf), page = await env.browser.newPage();
-      await page.route('**/__crop/frame.raf', (r) => r.fulfill({ status: 200, body: bytes, contentType: 'application/octet-stream' }));
+      // the RAF from a server of its own: a route's body past about 64 MB (an X-H2's 87 MB RAF) closes the browser
+      const file = await rafServer(raf), page = await env.browser.newPage();
       await page.goto(`${env.base}/lab/engine/graph/keys.js?readback`, { waitUntil: 'load' });
-      const cut = await page.evaluate(`(${CUT})(${JSON.stringify(win)})`).finally(() => page.close());
+      const cut = await page.evaluate(`(${CUT})(${JSON.stringify(win)}, ${JSON.stringify(file.url)})`).finally(() => { file.close(); return page.close(); });
       const { b64, ...head } = /** @type {any} */ (cut);
       writeFileSync(`${bin}.${process.pid}`, Buffer.from(b64, 'base64')); renameSync(`${bin}.${process.pid}`, bin);
       writeFileSync(`${json}.${process.pid}`, JSON.stringify({ ...head, rafHash, decoderBuild: decoderBuild(), window: win })); renameSync(`${json}.${process.pid}`, json);
