@@ -181,11 +181,6 @@ fn film(c0: vec3f) -> vec3f {
   return c * filmK(max(dot(c, LUM), 0.0));
 }
 fn filmK(y: f32) -> f32 { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
-// The colour table holds colour() over the curve's own factor at that colour's luminance, put back per pixel: what changes
-// fastest from point to point (the toe's slope goes 0.42 → 2.4 over the shadows' stops) is then worked out exactly, and
-// the table holds only what is smooth (colour() itself is unchanged: the exact path, flag 64, matches it). A profile's own
-// curve (flag 4) or a picture's is in the table as before.
-fn tableK(c: vec3f) -> f32 { return select(filmK(max(dot(c, LUM), 0.0)), 1.0, (p.size.w & 4u) != 0u); }
 fn tabAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.z + ((i.x * n + i.y) * n + i.z) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
 fn tab(c: vec3f) -> vec3f {
   let n = p.tab.y; let a = clamp(mv(p.a0, p.a1, p.a2, c), vec3f(0.0), vec3f(1.0));
@@ -371,7 +366,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let sz = lutN();
   if (any(id >= vec3u(sz))) { return; }
   let c = unshape(vec3f(id) / f32(sz - 1u));
-  textureStore(lutOut, id, vec4f(sqrt(max(colour(c) / tableK(c), vec3f(0.0))) - sqrt(c), 1.0));
+  textureStore(lutOut, id, vec4f(sqrt(max(colour(c), vec3f(0.0))) - sqrt(c), 1.0));
 }
 ${DITHER}
 // Highlights and Shadows work on how bright the pixel's area is, not the pixel: the tone mask (mask.js) holds
@@ -468,7 +463,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var o = c;
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)
-    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))) * tableK(c); } else { o = moved(c, lookup(c)) * tableK(c); }
+    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))); } else { o = moved(c, lookup(c)); }
     if (p.xa[${XA.tone}u].z != 0.0) { o = o * p.xa[${XA.tone}u].z; }   // an HDR rendition (extras.js tone.z: the export's gain map)
     o = finish(o);
   }
