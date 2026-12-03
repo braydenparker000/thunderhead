@@ -1575,7 +1575,7 @@ with progress) or in place the first time a mask needs it (`sheet.js` `prepare({
 | Network | Does | Download | Licence | Phone |
 |---|---|---|---|---|
 | BiRefNet general, fp16, 1024 | Subject/Background | 490 MB | MIT | ≥ 8 GB and a GPU with shader-f16 (about 2.6 GB at once) |
-| BiRefNet general trained at 512, fp16 | Subject/Background on a phone | 473 MB | MIT | ≥ 6 GB (463 MB weights + 1.03 GB live as float32; about 1 GB with half floats) |
+| BiRefNet general trained at 512, fp16 | Subject/Background on a phone | 473 MB | MIT | ≥ 6 GB (463 MB weights + 1.03 GB live as float32; about 1 GB with half floats). Against the 1024 model on public photos: IoU 0.99 on hair and a hat, 0.79 on bare winter branches, where it loses the thinnest twigs |
 | MediaPipe Face Landmarker (iris points), with the face parser | Iris and Sclera | 2.6 MB | Apache-2.0 | with the face parser; runs on this site's own runner (CPU, about a second) |
 | SAM 2.1 Hiera-Small, fp16 | Object (tap to select) | 92 MB | Apache-2.0 | ≥ 4 GB |
 | SegFormer-B5 face parsing, 512 | eyebrows, eyes, iris, sclera, lips, teeth, face skin | 340 MB | NVIDIA NC + CelebAMask-HQ (research only) | ≥ 6 GB |
