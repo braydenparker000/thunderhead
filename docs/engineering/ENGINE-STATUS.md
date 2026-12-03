@@ -153,6 +153,18 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
   `scripts/deploy-models.sh` fills before each publish and nothing deletes (README.md). `scripts/prune-models.mjs` is run by hand
   only. Each network's licence is under `frontend/lab/engine/licenses/`.
 
+### Seams (2026-12-03)
+
+- **Margin.** The classic pipeline's rectangle (`full.js`) carries 36 + `WAVE_REACH` (96) pixels of margin without the
+  network, because the wavelet noise chain (`denoise-wave.js`) reads 94 px round a pixel. Before it was 36, so tiles and
+  view edges were not the export's.
+- **Photo edge.** Both pipelines mirror the frame on the sensor pattern the same way (`denoise-wave.js` `waveEdges`, the
+  graph's `fold1` rule); the classic one clamped before. Inside the frame the two differ by at most 1 level (was 133).
+- **Rectangle edge.** `full.js` `EDGE` = 4: each rectangle is laid out and finished with 4 more pixels round it
+  (`finish.js` reads a 4-px neighbourhood for a mask's sharpening or Noise and for Defringe), and the shown pixels are cut
+  from inside. Before, the outermost row and column and tile joins differed by up to 4 codes of 65535.
+- **Sharpening's noise gate** (`deconv.js` `gateLeft`) fades in with the Luminance slider and is off at Luminance 0.
+
 ## What is not done
 
 - **Not built:** HDR sliders, a graph source for JPEG photos and stacks (they draw classic).

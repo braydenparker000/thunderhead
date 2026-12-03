@@ -1489,7 +1489,7 @@ What changed:
   variance (Luminance barely acted at ISO 3200+). The patch-weighted blur's strength is Luminance × (2 − Detail), and
   after it five edge-avoiding à-trous levels (holes 1–16) shrink the coarse brightness detail by each level's threshold
   (`BANDS` × Luminance × (1 − 0.85·Contrast)): the mottle of ISO 6400+. Detail and Contrast are Lightroom's
-  (`detail.noise.detail`, `contrast`). Reach: +62 sensor pixels (`WAVE_REACH`). On an X-H2 ISO 400 frame with the
+  (`detail.noise.detail`, `contrast`). Reach: +96 sensor pixels (`WAVE_REACH`; the chain reads 94 round a pixel). On an X-H2 ISO 400 frame with the
   sensor's own ISO 6400 noise added (exact truth), RMS error on texture 19.8 → 11.8, flat noise 20.1 → 5.7, mottle 3.1 →
   2.2 (sqrt-luma ×1000). The frame block's sensor row (`params.js` `SENSOR`) carries Detail, Contrast, Masking and
   Starfish strength to the classic pipeline.
