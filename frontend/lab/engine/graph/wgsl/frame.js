@@ -97,3 +97,22 @@ export const FIT = edit(FIT_SHARP, [
   ['textureLoad(src, clamp(q + vec2i(i, j), vec2i(0), n), 0)', 'ld(clamp(q + vec2i(i, j), vec2i(0), n))'],
   ['textureStore(dst, q, vec4f(clamp(c.rgb + k * d, vec3f(0.0), vec3f(1.0)), c.a));', 'dst[p.outOff + id.y * p.outStride + id.x] = pack4x8unorm(vec4f(clamp(c.rgb + k * d, vec3f(0.0), vec3f(1.0)), c.a));'],
 ]);
+
+// Half floats for drafts (docs/design/EDITOR-ARCHITECTURE.md §1.9: D1/D2 f16 at draft): the develop and finish passes
+// write, and finish and the encoder read, two words a pixel (rg and ba, `pack2x16float`, core WGSL: every WebGPU device
+// has it) in place of four f32 words. The values are the encoded picture, 0..1 (more for an HDR rendition), where a half
+// float's 11 bits are 1/8 of an output level at worst, and below the dither; the alpha's layer code (finish.js: 1 + a
+// layer's Sharpness, 3 × its Noise in twentieths) keeps its decode (the code's 1/32 at worst against floor's 0.05 margin).
+const HALF_PUT = [
+  ['* 4u;\n  dst[i] = bitcast<u32>(v.x); dst[i + 1u] = bitcast<u32>(v.y); dst[i + 2u] = bitcast<u32>(v.z); dst[i + 3u] = bitcast<u32>(v.w);', '* 2u;\n  dst[i] = pack2x16float(v.xy); dst[i + 1u] = pack2x16float(v.zw);'],
+];
+/** D1 for a draft: two words a pixel. */
+export const DEVELOP16 = edit(DEVELOP, /** @type {[string, string][]} */ (HALF_PUT));
+/** D2 for a draft: reads and writes two words a pixel. */
+export const FINISH16 = edit(FINISH, /** @type {[string, string][]} */ ([...HALF_PUT,
+  ['* 4u; return vec4f(bitcast<f32>(src[i]), bitcast<f32>(src[i + 1u]), bitcast<f32>(src[i + 2u]), bitcast<f32>(src[i + 3u])); }', '* 2u; return vec4f(unpack2x16float(src[i]), unpack2x16float(src[i + 1u])); }'],
+]));
+/** O1 for a draft: reads two words a pixel. */
+export const OUTPUT16 = edit(OUTPUT, [
+  ['let i = o.inOff + (id.y * o.size.x + id.x) * 4u; var c = vec3f(bitcast<f32>(src[i]), bitcast<f32>(src[i + 1u]), bitcast<f32>(src[i + 2u]));', 'let i = o.inOff + (id.y * o.size.x + id.x) * 2u; var c = vec3f(unpack2x16float(src[i]), unpack2x16float(src[i + 1u]).x);'],
+]);
