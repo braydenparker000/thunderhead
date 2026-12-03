@@ -92,6 +92,12 @@ taken from a part first.
 | Starfish working set, made by shrinking the pools only while it runs | 210 MB | 210 MB |
 | Sensor tile pools, N1 and N2 | 40 and 26 MB | 120 and 100 MB |
 | Picture tiles and scratch | 12 and 12 MB | 40 and 20 MB |
+| Draft develop/finish words (job scratch, never cached) | 8 B a pixel (half floats; were 16 B f32) | the same |
+| HDR preview, when on (outside the graph's budget) | canvas `rgba16float`: 8 B a screen pixel (SDR 4 B), about 10 MB more at 2.5 MP; CPU: the rendition's words and 24 B a pixel while a layer is mapped | the same |
+
+Measured 2026-12-03 (software GPU, X-E5 window, 480 MB budget): drafts at L1 and a 512² region at L0, with half floats and
+with f32, peaked at 49.5 MB in all with scratch at its 12 MB cap either way (the scratch pool hands out sized classes it
+keeps); no part was refused. The rows above are unchanged.
 
 Pools never fall below the least one job needs. If pinned tiles alone cannot make room for Starfish, the request
 drops to Full and the badge says why. After a lost device every cache is invalid at once and the visible requests are
