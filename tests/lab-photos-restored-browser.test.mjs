@@ -120,7 +120,8 @@ test('a slider’s + held steps on (the old dial’s run-on) as one step of hist
   const row = shown(page, '.t2-sheet-body .t2-sl[data-path="light.contrast"]'), plus = row.locator('.t2-sl-step[data-by="1"]');
   await row.scrollIntoViewIfNeeded();
   const n0 = (await lastStep(page)).at, v0 = await page.evaluate(async () => (await import('/photos/app/doc/open.js')).get('light.contrast'));
-  const b = await plus.boundingBox();
+  // (the + is pressed where it has come to rest: the sheet may still be gliding to its height after the scroll)
+  let b = await plus.boundingBox(); for (let k = 0; k < 40; k++) { await page.waitForTimeout(100); const c = await plus.boundingBox(); if (c.x === b.x && c.y === b.y) break; b = c; }
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
   await until(page, async ([v0]) => (await import('/photos/app/doc/open.js')).get('light.contrast') >= v0 + 8, [v0], 20_000);
   await page.mouse.up();
