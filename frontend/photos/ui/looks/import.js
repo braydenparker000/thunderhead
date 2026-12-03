@@ -1,7 +1,7 @@
 // @ts-check
 // Bringing looks in (as boards/LooksPlate.js IMPORT does, with the same app modules and rules): `.cube` tables become LUTs,
 // Lightroom presets (`.xmp`) become styles of the owner's own, a `.zip` pack is opened and every look inside brought in,
-// remembering its pack and group; one already here is not kept twice. Resolves with a line saying what happened.
+// remembering its pack and group; one already here is not kept twice. A `.zip` of camera profiles (.dcp) is the profile set. Resolves with a line saying what happened.
 import * as deps from '../editor/deps.js';
 
 /** Asks for files and brings them in. @returns {Promise<string>} */
@@ -17,11 +17,17 @@ export function importLooks() {
 /** @param {File[]} picked */
 export async function bring(picked) {
   const [kept, xmp, pack] = await deps.looksImport();
-  let cubes = 0, mine = 0, here = 0, other = 0;
+  let cubes = 0, mine = 0, here = 0, other = 0, profiles = 0;
   const not = /** @type {string[]} */ ([]), files = /** @type {[any, string?, string?][]} */ ([]);
   for (const f of picked) {
     if (!/\.zip$/i.test(f.name)) { files.push([f]); continue; }
-    try { for (const e of await pack.unpack(f)) if (/\.(xmp|cube)$/i.test(e.name)) files.push([e, f.name.replace(/\.zip$/i, ''), e.path.split('/').slice(0, -1).pop() || '']); else other++; } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
+    try {
+      const inside = await pack.unpack(f), dcps = inside.filter((/** @type {any} */ e) => /\.dcp$/i.test(e.name)).length;
+      // a zip with camera profiles in it (.dcp) is the profile set (engine/profiles.js): kept whole on this phone, in place
+      // of the one before, and read when a photo is next opened. Its look files belong to its profiles, so they are not styles.
+      if (dcps) { await (await import('../../../lab/engine/profiles.js')).saveSet(await f.arrayBuffer()); (await import('../../app/session.js')).forgetProfiles(); profiles += dcps; continue; }
+      for (const e of inside) if (/\.(xmp|cube)$/i.test(e.name)) files.push([e, f.name.replace(/\.zip$/i, ''), e.path.split('/').slice(0, -1).pop() || '']); else other++;
+    } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
   }
   for (const [f, from, folder] of files) {
     try {
@@ -33,6 +39,6 @@ export async function bring(picked) {
       else not.push(`${f.name}: only .cube, .xmp and .zip`);
     } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
   }
-  return [cubes ? `${cubes} LUT${cubes === 1 ? '' : 's'} added` : '', mine ? `${mine} style${mine === 1 ? '' : 's'} added` : '', here ? `${here} here already` : '',
+  return [profiles ? `${profiles} camera profile${profiles === 1 ? '' : 's'} kept on this phone: open the photo again to see them` : '', cubes ? `${cubes} LUT${cubes === 1 ? '' : 's'} added` : '', mine ? `${mine} style${mine === 1 ? '' : 's'} added` : '', here ? `${here} here already` : '',
     not[0] || '', not.length > 1 ? `${not.length - 1} more not read` : '', other ? `${other} other file${other === 1 ? '' : 's'} left` : ''].filter(Boolean).join(' · ') || 'Nothing brought in';
 }

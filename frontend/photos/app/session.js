@@ -98,6 +98,8 @@ const profilesFor = (/** @type {string} */ model) => {
   return /** @type {ReturnType<typeof catalogue>} */ (sets.get(model));
 };
 profilesFor('Fujifilm X-E5');
+/** A new profile set was kept (ui/looks/import.js): the next photo opened reads it. */
+export const forgetProfiles = () => sets.clear();
 
 const place = () => { const s = /** @type {HTMLElement | null} */ (document.querySelector('[data-keep="photo"]')); if (s) fill(s); };
 /** @param {string} status */

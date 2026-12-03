@@ -59,7 +59,7 @@ const filterSection = /** @type {import('../editor/sheet.js').Section} */ ({
     const field = h('input', { type: 'search', class: 't2-search', placeholder: 'Search looks', 'aria-label': 'Search looks', enterkeyhint: 'search' });
     field.addEventListener('input', () => { query = field.value; lists.forEach((l) => l()); });
     const seg = segmented({ label: 'Show', options: [['all', 'All'], ['film', 'Film'], ['bw', 'B&W'], ['fav', 'Favourites']], value: kind, small: true, onChange: (v) => { kind = v; lists.forEach((l) => l()); } });
-    const imp = key('Import looks: .cube, .xmp or a .zip pack', async () => { const line = await importLooks(); if (line) { deps.say(line); await deps.engine.keptReady(); lists.forEach((l) => l()); } }, { icon: 'upload-simple', text: 'Import' });
+    const imp = key('Import looks: .cube, .xmp, a .zip pack, or a .zip of camera profiles', async () => { const line = await importLooks(); if (line) { deps.say(line); await deps.engine.keptReady(); lists.forEach((l) => l()); } }, { icon: 'upload-simple', text: 'Import' });
     el.append(h('div', { class: 't2-row' }, field, imp), seg.el);
   },
   edited: () => 0, reset: () => {}, beforeAfter: () => {},
