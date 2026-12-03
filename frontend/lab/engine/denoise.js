@@ -191,7 +191,7 @@ export async function denoiser(device, raw, edges = false) {
      *   coarse steps' half-size pixels) lie on the sensor's own grid, so a pixel comes out the same whatever rectangle it is made in
      *   (graph/nodes/detail.js cuts the sensor into tiles; docs/design/EDITOR-ARCHITECTURE.md §1.5 rule 1). Until 2026-12 they
      *   began at the rectangle's corner.
-     * @param {{ detail: number, contrast: number, wb?: number[] | null } | null} [wave] process 3 (n2): the wavelet chain (denoise-wave.js
+     * @param {{ detail: number, contrast: number, wb?: number[] | null, frame?: { w: number, h: number, phase?: number[] | null } } | null} [wave] process 3 (n2): the wavelet chain (denoise-wave.js
      *   `waveRow`) with Lightroom's Luminance Detail and Contrast, each 0..1 (0.5 and 0 their starts), and the shot's white balance
      *   (red, green, blue: the fine grain is laid back grey in it); replaces the stages above. `frame`: the sensor's size and
      *   pattern phase, so that where the rectangle meets the frame's edge the chain reads the frame mirrored on the pattern
