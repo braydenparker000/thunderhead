@@ -14,6 +14,7 @@
 // any of the cell's, as the decoder's are (the highlight rebuild reads them).
 
 import { doing, mark, turn } from './work.js';
+import { mosaicCode, mosaicEntry, mosaicKind } from './demosaic.js';
 
 export const TILE = 228;   // copy pixels a tile's side: 684 sensor pixels, about half a megapixel of the demosaic's buffers at a time (2026-11-16: 342 asked twice the memory)
 const REACH = 8;    // Lanczos-3 at a third: sensor pixels each side of a copy pixel's middle that weigh in
@@ -95,14 +96,17 @@ fn tint(@builtin(global_invocation_id) id: vec3u) {
   outp[n] = u.x | (u.y << 16u); outp[n + 1u] = u.z | (b & 0xffff0000u);
 }`;
 
-/** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline[]>>} */
+/** @type {WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline[]>>>} */
 const compiled = new WeakMap();
-const pipes = (/** @type {GPUDevice} */ device) => {
-  let p = compiled.get(device);
+/** (`mos`: the graph's mosaic buffer reads as the texture would: demosaic.js `mosaicCode`) @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} [mos] */
+const pipes = (device, mos) => {
+  const mine = compiled.get(device) || new Map(), kind = mosaicKind(mos);
+  compiled.set(device, mine);
+  let p = mine.get(kind);
   if (!p) {
-    const module = device.createShaderModule({ code: SHADER });
+    const module = device.createShaderModule({ code: mos ? mosaicCode(SHADER, 'mos', mos) : SHADER });
     p = Promise.all(['across', 'down', 'tint'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
-    compiled.set(device, p);
+    mine.set(kind, p);
   }
   return p;
 };
@@ -116,26 +120,29 @@ const pipes = (/** @type {GPUDevice} */ device) => {
  * @param {GPUDevice} device @param {GPUBuffer} dst @param {number} w @param {number} h
  * @param {{ out: GPUBuffer, run: (enc: GPUCommandEncoder, rx: number, ry: number, rw: number, rh: number, spots?: Float32Array | null) => void }} maker
  * @param {number} W @param {number} H @param {() => boolean} [alive]
- * @param {{ mos: GPUTexture, phase: number[], black: number, white: number, wb: number[] } | null} [sensor] the sensor's pixels, for the copy's colour (a picture: none)
- * @param {number} [tile] copy pixels a tile's side, at most TILE (smaller on a phone whose chip reset making it: gentle.js) */
-export async function remake(device, dst, w, h, maker, W, H, alive = () => true, sensor = null, tile = TILE) {
+ * @param {{ mos: import('./demosaic.js').Mosaic, phase: number[], black: number, white: number, wb: number[] } | null} [sensor] the sensor's pixels, for the copy's colour (a picture: none)
+ * @param {number} [tile] copy pixels a tile's side, at most TILE (smaller on a phone whose chip reset making it: gentle.js)
+ * @param {{ turn?: () => Promise<unknown>, budget?: number, read?: boolean }} [o] the render graph's: `turn` waits for its scheduler's turn before
+ *   each tile (in place of work.js's), `budget` the GPU ms the copy may take (BUDGET; the graph's copy is paced, so as long as it takes),
+ *   `read` false: the copy is not read back to the page */
+export async function remake(device, dst, w, h, maker, W, H, alive = () => true, sensor = null, tile = TILE, o = {}) {
   const done = doing('Building a sharper copy');
   let ended = mark('copy-compile');   // (each step marked as it begins and ends: the editor's reports say which one a reset came in)
-  const [across, down, tint] = await pipes(device);
+  const [across, down, tint] = await pipes(device, sensor?.mos);
   ended();
   const bytes = w * h * 8, uni = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const none = sensor ? null : device.createTexture({ size: [1, 1], format: 'r16uint', usage: GPUTextureUsage.TEXTURE_BINDING });
   const mid = device.createBuffer({ size: SIDE * TILE * 48, usage: GPUBufferUsage.STORAGE });
   const made = device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const back = device.createBuffer({ size: CHUNK, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  const entries = [...[uni, maker.out, mid, made].map((buffer, binding) => ({ binding, resource: /** @type {GPUBindingResource} */ ({ buffer }) })), { binding: 4, resource: (sensor?.mos || /** @type {GPUTexture} */ (none)).createView() }];
+  const entries = [...[uni, maker.out, mid, made].map((buffer, binding) => ({ binding, resource: /** @type {GPUBindingResource} */ ({ buffer }) })), { binding: 4, resource: mosaicEntry(sensor?.mos || /** @type {GPUTexture} */ (none)) }];
   const binds = [[across, [0, 1, 2]], [down, [0, 2, 3]], [tint, [0, 3, 4]]].map(([pipe, uses]) => device.createBindGroup({ layout: /** @type {GPUComputePipeline} */ (pipe).getBindGroupLayout(0), entries: entries.filter((e) => /** @type {number[]} */ (uses).includes(e.binding)) }));
   const g1 = sensor?.wb?.[1] || 1, wb = sensor ? [(sensor.wb?.[0] || g1) / g1, 1, (sensor.wb?.[2] || g1) / g1] : [1, 1, 1];   // the light's balance, so brightness is read as a grey would be
   const T = Math.max(8, Math.min(TILE, Math.round(tile))), tiles = Math.ceil(w / T) * Math.ceil(h / T);
   let spent = 0;   // the GPU's own time on the tiles, waits for the photo's frames left out
   try {
     for (let cy = 0, k = 0; cy < h; cy += T) for (let cx = 0; cx < w; cx += T, k++) {
-      await turn(); if (!alive()) return null;
+      await (o.turn || turn)(); if (!alive()) return null;
       const t = performance.now(), tw = Math.min(T, w - cx), th = Math.min(T, h - cy);
       const rx = Math.max(0, 3 * cx + 1 - REACH), ry = Math.max(0, 3 * cy + 1 - REACH);
       const rw = Math.min(W, 3 * (cx + tw - 1) + 2 + REACH) - rx, rh = Math.min(H, 3 * (cy + th - 1) + 2 + REACH) - ry;
@@ -152,11 +159,12 @@ export async function remake(device, dst, w, h, maker, W, H, alive = () => true,
       if (k === 0) ended = mark('copy-tile');   // the first tile
       device.queue.submit([enc.finish()]);
       await device.queue.onSubmittedWorkDone(); spent += performance.now() - t; if (k === 0) ended();
-      if (k === 1 && tiles > 2 && (spent / 2) * tiles > BUDGET) { console.info(`the editing copy is kept as the decoder made it: this GPU would take ${Math.round((spent / 2000) * tiles)} s`); return null; }
+      if (k === 1 && tiles > 2 && (spent / 2) * tiles > (o.budget ?? BUDGET)) { console.info(`the editing copy is kept as the decoder made it: this GPU would take ${Math.round((spent / 2000) * tiles)} s`); return null; }
     }
     if (!alive()) return null;
     ended = mark('copy-read');
     { const enc = device.createCommandEncoder(); enc.copyBufferToBuffer(made, 0, dst, 0, bytes); device.queue.submit([enc.finish()]); }
+    if (o.read === false) { await device.queue.onSubmittedWorkDone(); return new Uint16Array(0); }
     const copy = new Uint16Array(w * h * 4);   // and back to the page, a piece at a time
     for (let o = 0; o < bytes; o += CHUNK) {
       const n = Math.min(CHUNK, bytes - o), enc = device.createCommandEncoder();

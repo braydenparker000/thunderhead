@@ -4,7 +4,7 @@ Where the project is right now. Every agent session reads this first and updates
 At most 80 lines ([RUNTIME.md §14](../mind/RUNTIME.md#14-statusmd-upkeep)): older entries leave for git
 history; October's and the deploy log are in [archive/STATUS-2026-10.md](../archive/STATUS-2026-10.md).
 
-## Now (2026-11-25)
+## Now (2026-12-03)
 
 The owner enjoys the product; the agent leads, and work lands as pull requests the owner merges
 (AGENTS.md). The plan is [PLAN.md](PLAN.md); fixed decisions are [decisions.md](decisions.md). Owner,
@@ -12,14 +12,14 @@ The owner enjoys the product; the agent leads, and work lands as pull requests t
 once its tests and any second read pass, confirms it live, and says what changed in
 `whats-new.json`. History is in [docs/archive/](../archive/README.md).
 
-**Photos → LightCraft (owner, 2026-11-08):** step 1 the test page `/lab/lightcraft/`; step 2 export, 1:1 memory.
+**Photos rebuilt (2026-11-30 to 12-03, branch not yet merged):** one editor at `/photos/` on a render graph, with the
+classic pipeline as an automatic per-photo fallback; one process version; edits in `th-editor-doc`; noise reduction,
+demosaic, highlights, sharpening, B&W, Brightness, Auto mask, Ultra HDR and three tiers of AI masks, served from a model
+store the deploy fills and never empties. Nothing is measured on a real phone GPU yet: the owner runs `/lab/selftest/`
+on the A15 and A35. Where it stands: [ENGINE-STATUS.md](../engineering/ENGINE-STATUS.md); tests: TESTING.md §1.
 
 **Astra finished (2026-11-12 to 19; PRs #206 to #212, live):** TorBox direct play, sealed library
 sync, remembered streams, the look and settings round, a feel report (`docs/product/apps/ASTRA.md`).
-
-**The main pages' feel round (2026-11-19, PR #213, live).** Left: the ring's per-frame style work,
-the re-rise on leaving an old conversation (owner's call). Music: audited read-only; its look and
-behaviour change only after talking with the owner.
 
 **Ink and Lamp (2026-11-20, PR #214 live; the default since PR #215):** the main pages' look, in Settings ›
 Appearance › Look with Classic as the other choice ([INK-AND-LAMP.md](../design/INK-AND-LAMP.md);
@@ -46,9 +46,9 @@ Left: the picks rated by the owner (under about 70 % worth it means tuning), Lis
   session taint and protected paths; the 25 injection fixtures in the eval sandbox; thirteen watchdogs (eleven built);
   the weekly backup and monthly restore drill; Export; playback reports; the rows-read guard.
 - **Delivery:** every merge to `main` runs Deploy (checks in six parallel jobs: five site-and-mind
-  parts and the Worker's suite; then the Worker, then the site) with automatic rollback; the live
-  checks also run every 30 minutes (`live-watch.yml`). Previews (`preview.yml`) are run by hand, one
-  branch at a time at one address, and wait for the owner's Cloudflare Pages token.
+  parts and the Worker's suite; then the Worker, then the model store, then the site) with automatic
+  rollback; Slow runs the editor's software-GPU tests on each live commit; the live checks also run every
+  30 minutes (`live-watch.yml`). No preview deploys (AGENTS.md).
 
 ## Next three tasks
 
@@ -69,8 +69,7 @@ Left: the picks rated by the owner (under about 70 % worth it means tuning), Lis
   P7's done-when also needs one real book in Study.
 - Azure's error document (SETUP.md step 7): Storage account → Data management → Static website →
   Error document path: `404.html` → Save. Until then a missing page shows Azure's own page.
-- Owner choices that would remove work (PLAN.md; none required): a Cloudflare token for previews,
-  Workers Paid, a private repository. (The listening pass was cut on 2026-11-04, SETUP.md N6.)
+- Owner choices that would remove work (PLAN.md; none required): Workers Paid, a private repository. (The listening pass was cut on 2026-11-04, SETUP.md N6.)
 - Owner picks (2026-10-30/31): nothing from the research pack is acted on until the owner says so;
   the menu's further direction and the look round's further changes wait for the owner.
 

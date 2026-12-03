@@ -62,6 +62,9 @@ export async function heldCalls(cost: Cost, grant: (ip: string, password?: strin
   await cost('cron tick, purging 500 messages off the record (Core)', tick, 204, k);
 
   // Three days of 5 messages, 100 days unchanged, past Keep conversations at 90 days.
+  // The import's 50 old chats (tests/import-helpers.ts BASE, 2026-09-01) were within 90 days when the budget was
+  // measured and are not now: they would be marked too. They are touched, so only the three days below are past it.
+  await coreSql('UPDATE threads SET updated_at = ? WHERE updated_at < ?', Date.now(), Date.now() - 90 * 86_400_000);
   await api('PATCH', '/v1/settings', { ...d, body: { 'privacy.retention': '90d' } });
   const old: string[] = [];
   for (let n = 0; n < 3; n++) {

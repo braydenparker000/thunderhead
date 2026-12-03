@@ -1,0 +1,12 @@
+/* The editor's styles: one file per package, in this fixed order (EDITOR-ARCHITECTURE.md §7.1). Each package edits only
+   its own file; this list is WP6's (WP0 in wave 0). Paths are root-absolute (the page's CSP allows style-src 'self'). */
+@import url(/photos/ui/tokens.css);
+@import url(/photos/ui/base.css);
+@import url(/photos/ui/shell/shell.css);
+@import url(/photos/ui/editor/editor.css);
+@import url(/photos/ui/tools/tools.css);
+@import url(/photos/ui/layers/layers.css);
+@import url(/photos/ui/library/library.css);
+@import url(/photos/ui/viewer/viewer.css);
+@import url(/photos/ui/export/export.css);
+@import url(/photos/ui/settings/settings.css);

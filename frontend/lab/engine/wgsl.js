@@ -4,9 +4,10 @@
 import { TOOLS } from './grade.js';
 import { LOCAL } from './local.js';
 import { SRGB_TO_P3 } from './icc.js';
+import { EXTRAS, XA } from './graph/wgsl/extras.js';
 
 /** The frame's settings in bytes (struct P below). */
-export const USIZE = 4144;
+export const USIZE = 10288;   // (4144 before WP3: graph/params.js LAYOUT says where each part sits)
 
 export const N = 65;
 /** Editing-copy pixels per cell of the tone mask, each way (mask.js). */
@@ -21,7 +22,8 @@ struct P { m0: vec4f, m1: vec4f, m2: vec4f, o0: vec4f, o1: vec4f, o2: vec4f, a0:
                  // two for the test page's stage timer: 8192 the table's nearest entry, 16384 no colour work,
                  // 32768 the mixer, 65536 grading, 131072 the point curve, 262144 a look's own table (cube.js),
                  // 524288 for a full-size view: its fourth value out is 1 + the masks' sharpness here,
-                 // 16777216 Capture One-style Luma curve in luma[])
+                 // 16777216 Capture One-style Luma curve in luma[], and WP3's (graph/wgsl/extras.js FLAG): 67108864 levels,
+                 // 134217728 colour ranges, 268435456 skin tone, 536870912 the vignette shaped, 1073741824 the grain's roughness)
   hsm: vec4u, look: vec4u, tab: vec4u,     // dims h, s, v, offset · same · tone offset, table n, table offset, unused
   g: vec4f,      // highlights, shadows, whites, blacks (−1..1)
   k: vec4f,      // saturation, vibrance (−1..1), then where this frame's first pixel sits in the tone mask's photo (x, y)
@@ -36,8 +38,11 @@ struct P { m0: vec4f, m1: vec4f, m2: vec4f, o0: vec4f, o1: vec4f, o2: vec4f, a0:
   mx: array<vec4f, 8>,     // the colour mixer: hue, saturation and brightness for each of its eight colours (grade.js)
   gr: array<vec4f, 5>,     // colour grading: a tint and stops for shadows, midtones, highlights and the whole; then blending, balance, and Color Chrome and Chrome Blue (0..1, grade.js)
   crv: array<vec4f, 128>,  // the point curve: all three channels', then red's, green's, blue's, at 128 steps
-  mh: array<vec4f, 3>, mi: vec4f, mk: array<vec4f, 56>,   // masks (local.js): the 3 × 3 from the picture to mask units · how many, the one shown, the stops range masks read at (then defringe, for finish.js) · seven rows a mask
-  luma: array<vec4f, 32> };   // Capture One-style Luma curve (128 floats packed in 32 vec4f, float offset 908)
+  mh: array<vec4f, 3>, mi: vec4f,   // layers (local.js): the 3 × 3 from the picture to mask units · how many, the one shown, the stops range masks read at (then defringe, for finish.js)
+  xa: array<vec4f, 56>,    // WP3's global controls (graph/wgsl/extras.js XA): mask view, vignette shape, colour ranges, skin, levels, grain, defringe hues
+  luma: array<vec4f, 32>,  // Capture One-style Luma curve (128 floats packed in 32 vec4f, float offset 908)
+  ly: array<vec4f, 128>,   // 16 layers, 8 rows each (local.js layerRows)
+  it: array<vec4f, 256> }; // 64 mask items, 4 rows each
 @group(0) @binding(0) var<storage, read> src: array<u32>;
 @group(0) @binding(1) var<uniform> p: P;
 const CELL = ${CELL}u;
@@ -158,7 +163,26 @@ fn tone(c0: vec3f) -> vec3f {
   let tx = curveExt(mx); let tn = curveExt(mn); let k = select((tx - tn) / (mx - mn), 0.0, mx - mn <= 1e-6);
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
-fn film(c: vec3f) -> vec3f { let y = dot(c, LUM); let ty = y / (1.0 + y * 0.6) * 1.6; return c * (ty / max(y, 1e-6)); }
+// The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
+// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.13)⁴)), and fading out over Oklab L 0.55–0.75 of the scene (about
+// 0.6–1.3 stops over grey) so near-whites stay neutral; smooth, so the
+// colour table holds it and fewer colours meet the gamut fit after it; hue and lightness held, the same in any output
+// space), then one curve on luminance, every
+// channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
+// 1.6·y/(1+0.6y) had 1.6 there: lifted, milky blacks), rising like a power of 1.4 through the shadows (a toe), middle grey
+// 0.18 → 0.285 (0.57 encoded), easing towards A/R ≈ 1.6 above, where finish()'s shoulder takes over. Fitted on three
+// X-E5 RAFs to the camera's JPEG and RawTherapee (each one's tone against this scene's luminance, 0.5-stop bins from 7
+// stops under grey to 2.5 over), the deepest stops leaning a third towards darktable's so shadow detail stays.
+const FILM = vec4f(2.414, 0.008, 0.046, 1.5);
+const FILM_SAT = 0.15;
+fn film(c0: vec3f) -> vec3f {
+  let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
+  let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
+  let l = dot(r, vec3f(0.2104543, 0.7936178, -0.0040720));
+  let c = strong(r, l, 1.0 + FILM_SAT * (1.0 - smoothstep(0.55, 0.75, l)) / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
+  return c * filmK(max(dot(c, LUM), 0.0));
+}
+fn filmK(y: f32) -> f32 { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
 fn tabAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.z + ((i.x * n + i.y) * n + i.z) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
 fn tab(c: vec3f) -> vec3f {
   let n = p.tab.y; let a = clamp(mv(p.a0, p.a1, p.a2, c), vec3f(0.0), vec3f(1.0));
@@ -210,12 +234,13 @@ fn strong(r: vec3f, l: f32, k: f32) -> vec3f {
   let n = vec3f(l) + (r - vec3f(l)) * k; let m = n * n * n;
   return vec3f(dot(m, vec3f(1.7387399, -0.9884013, 0.2496614)), dot(m, vec3f(-0.7070029, 1.9343162, -0.2273134)), dot(m, vec3f(-0.0840634, -0.3575177, 1.4415810)));
 }
-fn vivid(c: vec3f) -> vec3f {
+fn vivid(c: vec3f) -> vec3f { return vividBy(c, p.k.xy); }
+fn vividBy(c: vec3f, sv: vec2f) -> vec3f {
   let q = vec3f(dot(c, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let l = dot(r, vec3f(0.2104543, 0.7936178, -0.0040720));
   let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
   let t = min(near(c), 1.0); let skin = pow(max(dot(ab, SKIN_HUE) / max(length(ab), 1e-9), 0.0), 8.0);
-  var k = (1.0 + p.k.x) * (1.0 + p.k.y * select(1.0 - 0.5 * t, (1.0 - t) * (1.0 - SKIN * skin), p.k.y > 0.0));
+  var k = (1.0 + sv.x) * (1.0 + sv.y * select(1.0 - 0.5 * t, (1.0 - t) * (1.0 - SKIN * skin), sv.y > 0.0));
   if (k > 1.0) {
     let edge = max(KNEE, t); let x = near(strong(r, l, k));
     if (edge > 0.999) { k = 1.0; } else if (x > edge) {
@@ -261,35 +286,73 @@ fn fit(c: vec3f) -> vec3f {
   return strong(r, l, lo * (knee + (1.0 - knee) * tanh(min((x - knee) / max(1.0 - knee, 1e-6), 20.0))));
 }
 ${TOOLS}
+${EXTRAS}
 // A photo's colours up to the edge of the screen's range: linear ProPhoto in, linear ProPhoto out. This is the
 // part the colour table holds (bake), read between its points for each pixel.
-fn colour(c0: vec3f) -> vec3f {
+fn colour(c0: vec3f) -> vec3f { return fitIn(tabled(c0), c0); }
+// colour() up to the gamut fit: what the table holds. The fit is done for each pixel after reading it (fitIn), as the
+// exact path does it: its knee bends faster than the table's points follow (a strong colour's weakest channel came out
+// 4–7 levels off over whole patches), and what is left in the table is smooth.
+fn tabled(c0: vec3f) -> vec3f {
   var c = c0; let fl = p.size.w;
   if ((fl & 1u) != 0u && p.hsm.z <= 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
+  let tn = p.xa[${XA.tone}u];   // Brightness, and black & white (graph/wgsl/extras.js): zero unless set
+  if (tn.y != 0.0) { c = brighten(c, tn.y); }
   if (p.k.x != 0.0 || p.k.y != 0.0) { c = vivid(c); }
-  if ((fl & 32768u) != 0u) { c = mixer(c); }
+  if (tn.x != 0.0) { c = mono(c); } else if ((fl & 32768u) != 0u) { c = mixer(c); }   // (the B&W mix stands in for the colour mixer, as Lightroom's does)
   if ((fl & 65536u) != 0u) { c = grade(c); }
   if ((fl & 2u) != 0u) { c = hsd(c, p.look, (fl & 32u) != 0u); }
   if ((fl & 128u) != 0u) { c = hsd(c, p.look2, (fl & 256u) != 0u); }
   if ((fl & 4u) != 0u) { c = tone(c); } else { c = film(c); }
   if ((fl & 8u) != 0u) { c = tab(c); }
   if (p.gr[4].z != 0.0 || p.gr[4].w != 0.0) { c = chrome(c); }   // Color Chrome, on the developed colours as the camera does it (grade.js)
-  // 1048576: strong colours cut off at the edge, as before (to compare). In a picture's table a point the screen
-  // could never have shown is no pixel's colour: it is left alone, so it adds nothing to its neighbours.
-  if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { c = fit(c); }
   return c;
 }
-// The last steps, which every pixel does for itself: to the screen's own colours, hue-preserving highlight roll-off, encoded;
-// then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve).
-fn finish(c: vec3f) -> vec3f {
-  let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let mx = max(s.r, max(s.g, s.b));
-  if (mx > 1.0 && (fl & 1048576u) == 0u) {
-    let rolled = mix(s / mx, vec3f(1.0), (1.0 - exp(-0.8 * (mx - 1.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
-    s = mix(clamp(s, vec3f(0.0), vec3f(1.0)), rolled, smoothstep(1.0, 1.6, mx));
+// The gamut fit, on tabled()'s result for the pixel c0. 1048576: strong colours cut off at the edge, as before (to
+// compare). A picture's colour the screen could never have shown is left alone.
+fn fitIn(c: vec3f, c0: vec3f) -> vec3f {
+  let fl = p.size.w;
+  if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { return fit(c); }
+  return c;
+}
+// Process 3's highlight shoulder (§9.2; darktable's filmic/sigmoid, ACR's default roll-off): hue-preserving on the strongest
+// channel mx, in stops. From 0.7 of the screen's white (slope 1 there) a cubic Hermite in log2 carries mx to white at
+// TOP = 2.0 (a stop past white: about where a Fuji's sensor clips at the default exposure), ending with slope 0.3, so the
+// band between white and the clip keeps its gradation instead of sitting flat at 255 (the old curve was flat past 1.6);
+// every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how far up the shoulder
+// it is (u, 0 at its start, 1 at TOP), mixed towards the neutral of the same strength by 0.9·u^1.25:
+// the path to white of film and of darktable's filmic, which keeps the strongest channel where the shoulder put it (so
+// brightness, order and the guarantees above hold) while chroma goes as the light nears white (by u alone, not by the
+// colour's own saturation, which differs between sRGB and P3 and would make the two frames differ). Measured on three X-E5 RAFs against the camera's JPEG, RawTherapee and darktable:
+// a bright sky's chroma 20–22 (theirs 3–18) comes to 6–15, sunlit walls brighter, and no more sky at 254+ than before.
+// Past TOP: 0.9 of the way to white.
+// Anything whose strongest channel is under 0.7 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
+// shows, finished by its camera: its shoulder starts at white (the earlier ease to 1.6), so it comes through unchanged
+// until it is pushed past it.
+const SHOULDER = 0.7;
+const TOP = 2.0;
+fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
+  if (s0 >= 1.0) {
+    let u = clamp((mx - s0) / (1.6 - s0), 0.0, 1.0); let q = 1.0 - u; let to = s0 + (1.0 - s0) * (1.0 - q * q * q * q);
+    return mix(s * (to / mx), vec3f(to), (1.0 - exp(-0.8 * max(mx - 1.0, 0.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
   }
+  let a = log2(s0); let b = log2(TOP); let k = (b - a) / -a; let x = log2(mx); let u = clamp((x - a) / (b - a), 0.0, 1.0);
+  let h = k * (u - 2.0 * u * u + u * u * u) + 3.0 * u * u - 2.0 * u * u * u + 0.3 * (u * u * u - u * u);
+  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y);
+  return mix(s * (to / mx), vec3f(to), 0.9 * u * sqrt(sqrt(u)));
+}
+// The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
+// then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve). A P3 file's roll-off goes by
+// sRGB's strongest channel where that is the larger (every colour sRGB holds), so it matches the sRGB frame there.
+fn finish(c: vec3f) -> vec3f {
+  let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let l = mv(p.o0, p.o1, p.o2, c);
+  let mx = max(max(s.r, max(s.g, s.b)), select(0.0, max(l.r, max(l.g, l.b)), (fl & 4194304u) != 0u));
+  let s0 = select(SHOULDER, 1.0, (fl & 2097152u) != 0u);
+  if (mx > s0 && (fl & 1048576u) == 0u) { s = shoulder(s, mx, s0); }
   let o = clamp(s, vec3f(0.0), vec3f(1.0)); var e = select(1.055 * pow(o, vec3f(1.0 / 2.4)) - 0.055, 12.92 * o, o <= vec3f(0.0031308));
   if ((fl & 262144u) != 0u) { e = cube(e); }
+  if ((fl & 67108864u) != 0u) { e = levels(e); }
   if ((fl & 131072u) != 0u) { e = vec3f(point(point(e.r, 0u), 1u), point(point(e.g, 0u), 2u), point(point(e.b, 0u), 3u)); }
   if ((fl & 16777216u) != 0u) {
     let y0 = dot(e, vec3f(0.2126, 0.7152, 0.0722)); let y1 = lumaPoint(y0);
@@ -313,7 +376,7 @@ fn bake(@builtin(global_invocation_id) id: vec3u) {
   let sz = lutN();
   if (any(id >= vec3u(sz))) { return; }
   let c = unshape(vec3f(id) / f32(sz - 1u));
-  textureStore(lutOut, id, vec4f(sqrt(max(colour(c), vec3f(0.0))) - sqrt(c), 1.0));
+  textureStore(lutOut, id, vec4f(sqrt(max(tabled(c), vec3f(0.0))) - sqrt(c), 1.0));
 }
 ${DITHER}
 // Highlights and Shadows work on how bright the pixel's area is, not the pixel: the tone mask (mask.js) holds
@@ -327,6 +390,20 @@ fn areaOf(m: texture_2d<f32>, cell: f32, at: vec2u, l: f32) -> f32 {
   return k.x * l + k.y;
 }
 fn area(at: vec2u, l: f32) -> f32 { return areaOf(mask, f32(CELL), at, l); }
+// Process 3 (§9.2): the tone mask also holds, in z and w, the same guided filter's slope and offset at four times its reach
+// (mask.js, merge). Highlights and Shadows read the fine area moved halfway towards the coarse one where the two agree
+// (within a stop or so), less the more they differ: decided against the fine area, never the pixel's own brightness, so a
+// wire or twig thinner than the fine kernel follows its surroundings.
+fn coarseArea(at: vec2u, l: f32) -> f32 {
+  let n = vec2i(textureDimensions(mask)); let u = ((vec2f(at) + 0.5) * p.f.w + p.k.zw) / f32(CELL) - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let i0 = clamp(i, vec2i(0), n - 1); let i1 = clamp(i + 1, vec2i(0), n - 1);
+  let k = mix(mix(textureLoad(mask, i0, 0).zw, textureLoad(mask, vec2i(i1.x, i0.y), 0).zw, f.x),
+    mix(textureLoad(mask, vec2i(i0.x, i1.y), 0).zw, textureLoad(mask, i1, 0).zw, f.x), f.y);
+  return k.x * l + k.y;
+}
+fn areas2(mf: f32, mc: f32) -> f32 {
+  let d = mc - mf; return mf + 0.5 * exp(-0.5 * d * d) * d;
+}
 // The stops they add for an area x stops from middle grey. Highlights: above it, in full from 3.5 stops up.
 // Shadows: below it, in full from 4 stops down, easing back to half in the deepest blacks (lifting those shows
 // noise, not detail). Recovering (darker highlights, lighter shadows) reaches 2 stops, the other way 1. The
@@ -351,7 +428,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var c = pixel(id.x, id.y);
   let spot = ((vec2f(id.xy) + 0.5) * p.f.w + p.k.zw) / max(p.noise.zw, vec2f(1.0));   // 0..1 across the picture
   // what the masks add here to the photo's own exposure, highlights and shadows, and clarity, texture, dehaze
-  var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
+  var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
   if (p.mi.x > 0.0) { lo = locals(spot, c); ev += lo.a.x; hi += lo.a.z; sh += lo.a.w; fx = clamp(fx + lo.fx.xyz, vec3f(-1.0), vec3f(1.0)); wbScale = exp2(lo.wb); c = c * wbScale; }
   // Only compute the 3x3 luminance average when a local-tone tool is active (1.54x faster at full-res when idle).
   let needL = hi != 0.0 || sh != 0.0 || fx.x != 0.0 || fx.y != 0.0 || fx.z > 0.0 || (fl & 4096u) != 0u;
@@ -365,6 +442,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (hi != 0.0 || sh != 0.0 || fx.x != 0.0 || (fl & 4096u) != 0u) {
     var m = l + ev;
     if ((fl & 2048u) == 0u) { m = area(id.xy, l) + ev; }
+    var mr = m;   // the area Highlights and Shadows read (§9.2: both scales)
+    if ((fl & 2048u) == 0u) { mr = areas2(m - ev, coarseArea(id.xy, l)) + ev; }
     var local = 0.0;
     if (fx.x != 0.0) {
       // 2-band multi-scale Natural Clarity: emphasizes mid-scale structure (fine - coarse) over raw pixel noise.
@@ -373,7 +452,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
       let rawLocal = fx.x * select(0.6, 0.8, fx.x > 0.0) * detail * (1.0 - smoothstep(3.0, 6.0, abs(m - log2(0.18))));
       local = 0.65 * tanh(rawLocal / 0.65);
     }
-    if ((fl & 4096u) != 0u) { c = vec3f(exp2(m)); } else { c = c * exp2(relight(m - log2(0.18), hi, sh) + local); }
+    if ((fl & 4096u) != 0u) { c = vec3f(exp2(mr)); } else { c = c * exp2(relight(mr - log2(0.18), hi, sh) + local); }
   }
   // Shadow-guarded Texture: positive Texture tapers out below -3.5 EV so deep shadow noise is never amplified.
   if (fx.y != 0.0) {
@@ -383,17 +462,28 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   // the masks' own contrast, whites and blacks (the photo's curve, laid on here alone), then their saturation and hue
   if (lo.a.y != 0.0 || lo.b.x != 0.0 || lo.b.y != 0.0) { c = tones(c, exp2(lo.a.y), lo.b.x, lo.b.y); }
   if (lo.b.z != 0.0 || lo.b.w != 0.0) { c = tinted(c, lo.b.z, lo.b.w); }
+  if (lo.v.x != 0.0) { c = vividBy(c, vec2f(0.0, lo.v.x)); }
+  if (lo.v.y != 0.0 || lo.v.z != 0.0) { c = layerGrade(c, lo.v.yz); }
   // Vignette, after the crop: the picture's corners darker or lighter by up to 2 stops, easing in from near its middle
-  if (p.fx.w != 0.0) { let d = (spot - 0.5) * 2.0; c = c * exp2(p.fx.w * 2.0 * smoothstep(0.1, 1.1, 0.5 * dot(d, d))); }
+  if (p.fx.w != 0.0) { if ((fl & 536870912u) != 0u) { c = vignetteShaped(c, spot); } else { let d = (spot - 0.5) * 2.0; c = c * exp2(p.fx.w * 2.0 * smoothstep(0.1, 1.1, 0.5 * dot(d, d))); } }
+  let view = u32(p.xa[${XA.view}u].x);
+  // the colour editor's ranges and skin tone, per pixel ahead of the table (graph/wgsl/extras.js): the same in both paths
+  if ((fl & 134217728u) != 0u && view != 3u) { c = ranges(c); }
+  if ((fl & 268435456u) != 0u) { c = skin(c); }
   var o = c;
   if ((fl & 16384u) == 0u) {
     // (finish is called once: its look and curve steps are long, and a GPU that lays out every branch pays for each copy)
-    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))); } else { o = moved(c, lookup(c)); }
+    if ((fl & 64u) != 0u) { o = colour(c); } else if ((fl & 8192u) != 0u) { o = fitIn(moved(c, at(vec3u(shape(c) * f32(lutN() - 1u) + 0.5))), c); } else { o = fitIn(moved(c, lookup(c)), c); }
+    if (p.xa[${XA.tone}u].z != 0.0) { o = o * p.xa[${XA.tone}u].z; }   // an HDR rendition (extras.js tone.z: the export's gain map)
     o = finish(o);
   }
-  o = mix(o, vec3f(0.91, 0.13, 0.16), 0.55 * lo.show);   // the mask being worked on, in red
+  if (view == 1u && p.mi.y > 0.0) { o = vec3f(lo.show); }   // the mask being worked on, as grey (Layers' view), or in red, or its edges in red
+  else if (view == 3u) { o = vec3f(rangeW(u32(p.xa[${XA.view}u].y), lab(c))); }   // a colour range's reach (the colour editor's view)
+  else { o = mix(o, vec3f(0.91, 0.13, 0.16), select(0.55, 1.0, view == 2u) * lo.show); }
   if (p.sharp.w > 0.0) { o = grain(o, spot); }
   let at = id.xy;
   if ((fl & 1024u) == 0u) { o = dither(o, at); }
-  textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0), (fl & 524288u) != 0u)));   // a full-size view's last pass (finish.js) reads the masks' sharpness here
+  // a full-size view's last pass (finish.js) reads the masks' sharpness here (0..2) and, in steps of 5 %, their noise
+  // reduction (lo.v.w, 0..1) as three times a whole number on top: one value, held in a half float within 1/32
+  textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0)), (fl & 524288u) != 0u)));
 }`;

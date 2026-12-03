@@ -28,7 +28,7 @@ const limit = (text) => Number(/timeout-minutes: (\d+)/.exec(text)?.[1]);
 
 test('publish, the live check and the rollback each have a limit, together inside the job’s', () => {
   const job = Number(/timeout-minutes: (\d+)/.exec(site)?.[1]);
-  const steps = ['Publish', 'Check the live site (read-only)', 'Roll back to the previous live commit'].map((n) => limit(step(n)));
+  const steps = ['Fill the model store', 'Publish', 'Check the live site (read-only)', 'Roll back to the previous live commit'].map((n) => limit(step(n)));
   for (const n of steps) assert.ok(n > 0, 'a step limit');
   assert.ok(steps.reduce((a, b) => a + b) + 5 <= job, `the steps (${steps.join(' + ')}) and five minutes of setup fit in ${job}`);
   assert.match(step('Check the live site (read-only)'), /tests\/live-browser\.test\.mjs/, 'the site as the owner opens it is checked');
@@ -43,7 +43,8 @@ test('the rollback stages the previous release with its own tools and confirms i
     put('shared/contract.ts', `export const tools = '${tools}';\n`);
     put('scripts/fonts.mjs', '');
     put('scripts/stage.mjs', `import { writeFileSync, mkdirSync } from 'node:fs'; mkdirSync('.deploy', { recursive: true }); writeFileSync('.deploy/staged', '${tools} ' + process.argv[2] + ' ' + (await import('node:fs')).readFileSync('shared/contract.ts', 'utf8').includes('${tools}'));\n`);
-    put('scripts/deploy.sh', `#!/usr/bin/env bash\necho "${tools} $1" > .deploy/published\n`);
+    // An older deploy.sh that does not know the model store: its cleanup would remove it as stale.
+    put('scripts/deploy.sh', `#!/usr/bin/env bash\necho "${tools} $1" > .deploy/published\naz storage blob delete --container-name '$web' --name seg-models/${'a'.repeat(64)}.onnx\naz storage blob delete --container-name '$web' --name stale.js\naz storage blob delete-batch --source '$web' --pattern '*'\n`);
     put('tests/live.test.mjs', `import { writeFileSync } from 'node:fs'; writeFileSync('.deploy/checked', '${tools} ' + process.env.EXPECTED_COMMIT);\n`);
     execFileSync('chmod', ['+x', join(dir, 'scripts/deploy.sh')]);
     git('add', '-A');
@@ -58,6 +59,10 @@ test('the rollback stages the previous release with its own tools and confirms i
   git('commit', '-qm', 'a file the old release does not have');
   const temp = mkdtempSync(join(tmpdir(), 'site-rollback-runner-'));
   const wt = join(temp, 'previous-release');
+  // The runner's Azure CLI, a stand-in that notes each call.
+  const bin = mkdtempSync(join(tmpdir(), 'site-rollback-az-')), azLog = join(bin, 'calls');
+  writeFileSync(join(bin, 'az'), `#!/usr/bin/env bash\necho "$*" >> '${azLog}'\n`);
+  execFileSync('chmod', ['+x', join(bin, 'az')]);
   let live = prev;
   const server = createServer((_, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ commit: live })); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -65,7 +70,7 @@ test('the rollback stages the previous release with its own tools and confirms i
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
   const run = () => new Promise((done) => {
     const p = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script(step('Roll back to the previous live commit'))], {
-      cwd: dir, env: { ...env, PREV: prev, RUNNER_TEMP: temp, SITE_URL: `http://127.0.0.1:${server.address().port}/` },
+      cwd: dir, env: { ...env, PATH: `${bin}:${env.PATH}`, PREV: prev, RUNNER_TEMP: temp, SITE_URL: `http://127.0.0.1:${server.address().port}/` },
     });
     let out = '';
     p.stdout.on('data', (d) => { out += d; });
@@ -79,6 +84,10 @@ test('the rollback stages the previous release with its own tools and confirms i
     assert.equal(readFileSync(join(wt, '.deploy/published'), 'utf8'), `old ${prev}\n`, "published by the old release's deploy.sh");
     assert.equal(readFileSync(join(wt, '.deploy/checked'), 'utf8'), `old ${prev}`, "checked live by the old release's own live check");
     assert.equal(readFileSync(join(wt, 'frontend/index.html'), 'utf8'), '<p>old</p>\n');
+    // The model store is left alone: the older release's cleanup reaches Azure only for its own files.
+    assert.equal(readFileSync(azLog, 'utf8'), "storage blob delete --container-name $web --name stale.js\n", 'nothing under seg-models/ is removed, no batch delete');
+    assert.match(ok.out, /kept: the model store is never removed/);
+    assert.doesNotMatch(script(step('Roll back to the previous live commit')), /seg-model\.mjs|deploy-models/, 'a rollback fetches and uploads no model');
     assert.throws(() => readFileSync(join(wt, 'scripts/only-new.mjs')), "a newer release's tools are not in the worktree");
     assert.equal(readFileSync(join(dir, 'frontend/index.html'), 'utf8'), '<p>new</p>\n', 'the checkout itself is left as it was');
     assert.match(ok.out, new RegExp(`release\\.json names ${prev}`));
@@ -104,7 +113,7 @@ test('each of the last five releases on main stages from its own worktree', { ti
   const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
   const merges = () => git('log', '--merges', '--first-parent', '-n', '5', '--format=%H', 'HEAD').split('\n').filter(Boolean);
   // CI checks out one commit: fetch enough of main's history (the repository is public).
-  if (merges().length < 5) git('fetch', '--quiet', '--deepen=200', 'origin');
+  if (merges().length < 5) git('fetch', '--quiet', '--deepen=3000', 'origin');
   const list = merges();
   assert.equal(list.length, 5, 'five releases on main to stage');
   const temp = mkdtempSync(join(tmpdir(), 'stage-releases-'));

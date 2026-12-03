@@ -1,6 +1,6 @@
 # NEXT SESSION — Thunderhead Photos, handoff 2026-11-05 (end of day 2)
 
-> Historical. The Photos app this hands over was retired on 2026-11-30: Photos is now the editor at `/lab/editor/` ([PHOTOS.md](../product/apps/PHOTOS.md)).
+> Historical. The Photos app this hands over was retired on 2026-11-30: Photos is now the editor at `/photos/` ([PHOTOS.md](../product/apps/PHOTOS.md)).
 
 This folder is the loop's working state, kept in the repository so a fresh session anywhere (a codespace, a laptop, a cloud session) can pick up without the previous session's scratch files. Nothing private lives here.
 

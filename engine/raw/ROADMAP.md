@@ -135,7 +135,7 @@ tells it of ISO 100's noise and the PyTorch run told it of none).
 size; the estimate for a larger one trained for the X-E5 is 0.3 to 0.8 dB more, hard to see at 100 %, for
 one to three weeks of a free GPU. What may be worth training is a short fine-tune against a fault seen in a
 real photo: zippering along sharp edges, fine repeating lines, clipped strong colours. First the owner's
-RAFs beside Lightroom's exports, on the compare page (`/lab/editor/compare/`).
+RAFs beside Lightroom's exports, on the compare page (`/photos/compare/`).
 
 **The audit of 2026-11-12 (the owner: "Let's audit everything").** The picture is proven; the editor round it
 is not finished. Closed at once: the ways to lose a photo or an edit (STATUS, "Keeping the photos safe"). Found
@@ -158,7 +158,7 @@ history, before and after, the histogram and clipping, batch paste, match, stack
 2. **Speed.** A photo editable in about 2 s and a full-size export in about 10 s on the owner's phone.
    First, numbers from real use with no work for the owner (built): the editor keeps how long each open, the
    full-size pixels, the first full-size view and each export took, with the decoder's start-up split into its
-   code, its WebAssembly and its threads (`lab/editor/app/timings.js`), and home passes them on to the
+   code, its WebAssembly and its threads (`photos/app/timings.js`), and home passes them on to the
    workshop's folder (the editor's reports since 2026-11-17: `th/report/`; Settings › Privacy and data › Editor reports turns it off).
    What is known so far: on the phone the decode is 1.4 s of an 8.1 s open, and here the decoder's start-up
    is 0.15 s, so the other 6.7 s is the phone's start-up or a download; the decoder is now started while the

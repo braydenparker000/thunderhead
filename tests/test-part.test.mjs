@@ -117,7 +117,8 @@ test('quick and slow: every file in exactly one, the software-GPU files the slow
   assert.match(yml('ci.yml'), /uses: \.\/\.github\/workflows\/checks\.yml\n    with:\n(?:      .*\n)*      files: quick\n/, 'a branch waits for the quick checks');
   assert.match(yml('deploy.yml'), /uses: \.\/\.github\/workflows\/checks\.yml\n    with:\n(?:      .*\n)*      files: quick\n/, 'and so does a release');
   assert.match(yml('slow.yml'), /workflows: \[Deploy\]/, 'the slow ones run once it is live');
-  assert.match(yml('slow.yml'), /files: slow\n/);
+  assert.match(yml('slow.yml'), /uses: \.\/\.github\/workflows\/fan\.yml\n/, 'in the fan-out\'s parts, small enough to finish');
+  assert.match(yml('fan.yml'), /test-part\.mjs[^\n]*--slow/);
 });
 
 test('each part keeps npm\'s cache by the lockfile and Playwright\'s browser by its version', () => {

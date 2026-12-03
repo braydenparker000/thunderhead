@@ -10,7 +10,7 @@
 // over plain resampling, 0 bytes extra VRAM). Below-black readings are preserved unclamped (+7.65 dB in lifted high-ISO
 // shadows), clean low-ISO sites are anchored to their measured sensel (+0.64 dB clean / +1.09 dB green), and optional
 // 2x/4x exact D4 symmetry TTA (net-tta.js) adds up to +1.19 dB on exports.
-import { phaseOf } from './demosaic.js';
+import { phaseOf, mosaicCode, mosaicEntry, mosaicKind, inBuffer } from './demosaic.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 import { noiseAt } from './noise.js';
 import { choose, chosen, ways } from './net-tune.js';
@@ -18,7 +18,7 @@ import { canSlice, paced } from './net-pace.js';
 import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
 import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
-import { compileTta, ttaRunner } from './net-tta.js';
+import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
 
 export { phaseOf };
 const DIR = new URL('./nets/starfish-xtrans/', import.meta.url);
@@ -31,7 +31,8 @@ const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has c
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
  * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
- *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'] }} Net */
+ *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'],
+ *   oursFor: (m: import('./demosaic.js').Mosaic) => Promise<GPUComputePipeline[]> }} Net   `oursFor`: cut and place for the graph's mosaic buffer */
 /** What net-tune.js measures a network by: the device, the network, its buffers, the passes that make a window (cut, its own, place);
  * `wino`: its own passes are the Winograd path's (net-wino.js: what the editor runs), not `pipes`.
  * @typedef {{ device: GPUDevice, g: Graph, exported: Graph['ops'], pipes: GPUComputePipeline[], bufs: GPUBuffer[], valid: GPUBuffer, unhalf: (h: number) => number, wino: boolean,
@@ -134,7 +135,7 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   // Grain: a share of what the network took from this site is put back, as brightness only (reading precomputed mos/sig directly).
   if (d.na.w > 0.0 && unclipped) {
     let z = clamp((m - c3[c]) / max(s, 1e-6), -3.0, 3.0);
-    let lum = max(dot(c3, vec3f(0.25, 0.5, 0.25)), 1e-6); let sl = sqrt(max(d.na.y * lum + d.nb.y, 0.0));
+    let lum = max(dot(c3, vec3f(0.25, 0.5, 0.25)), 1e-6); let sl = sqrt(max(d.na.y * lum / d.gain.y + d.nb.y, 0.0)) * d.gain.y;   // (green's noise at lum, in the network's units: its gain is 1 / headroom)
     let snr = lum / max(sl, 1e-9);
     c3 *= max(1.0 + d.na.w * snr * snr / (snr * snr + d.nb.w * d.nb.w) * z * sl / lum, 0.0);
   }
@@ -149,6 +150,12 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
 
 const half = (/** @type {number} */ v) => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], e = ((x >> 23) & 255) - 112, m = (x >> 13) & 1023; return e <= 0 ? 0 : e >= 31 ? 31744 : (e << 10) | m; };
 const unhalf = (/** @type {number} */ h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
+/** The share of the Noise dial's grain (noise-fit.js `dialled` keep) put back at a shot's ISO: all of it to ISO 800, half
+ * from ISO 6400 (log-linear between). The grain put back is a share of each site's own residual, about one sensel's noise
+ * at full share: at ISO 6400 the dial's start (keep 0.75) left a flat sky with more fine noise than a render with no noise
+ * reduction at all (7-pixel high-pass, X-T4 ISO 6400 sky: 3.31 against darktable's 2.90 and the standard path's 0.87;
+ * 2026-12-03). Low ISO, where the residual is mostly the scene's own texture, is unchanged. @param {number} iso */
+export const grainShare = (iso) => Math.max(0.5, Math.min(1, 1 - Math.log2(Math.max(1, iso || 100) / 800) / 6));
 /** How far the network may be from a grey slope it is shown, of the sensor's range. */
 export const PROOF = 0.02;
 
@@ -232,7 +239,14 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (off < 0) { way = way.map(() => 0); if (kept === true) choose(g.kind, way); g.ops = exported; pipes = await passes(); off = await proof(device, g, pipes, null, held); }
         else pipes = /** @type {GPUComputePipeline[]} */ (compiled);
       }
-      return { g, pipes, wino, caFix, ttaPipes, cut, place, held, off, way, exported };
+      // our two passes again for the render graph's mosaic (a buffer: demosaic.js `mosaicCode`), once for each sensor size asked
+      const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
+      const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
+        const k = mosaicKind(m); let q = ourKinds.get(k);
+        if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(g), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
+        return q;
+      };
+      return { g, pipes, wino, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again
@@ -242,11 +256,12 @@ export function compile(device, kind = kindOf(device), kept = true) {
 }
 
 /** Makes rectangles of the photo by the network, each up to maxW × maxH sensor pixels.
- * @param {GPUDevice} device @param {GPUTexture} mosaic
- * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
+ * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
+ * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
-  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, cut, place, held, exported } = net;
+  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, held, exported } = net;
+  const [cut, place] = inBuffer(mosaic) ? await net.oursFor(mosaic) : [net.cut, net.place];
   const [px, py] = info.phase, WIN = g.win, HALO = g.halo, CORE = WIN - 2 * HALO - 6;
   const at = (/** @type {number} */ x, /** @type {number} */ y) => +LAYOUT[((((y + py) % 6) + 6) % 6) * 6 + ((((x + px) % 6) + 6) % 6)];
   let lead = /** @type {number[] | null} */ (null);
@@ -262,7 +277,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   let ttaRun = /** @type {ReturnType<typeof ttaRunner> | null} */ (null);
   const ttaReady = async (/** @type {number | undefined} */ tta) => { if ((tta || 1) > 1 && !ttaRun) ttaRun = ttaRunner(device, g, await ttaPipes(), bufs); };
   const ttaOf = (/** @type {number} */ tta) => { if (tta > 1 && !ttaRun) { console.warn('Starfish: the symmetric views were not ready; this window is made once'); void ttaReady(tta); } return ttaRun ? tta : 1; };
-  const FR = 32 + SPOTS * SPOT_ROWS * 4, SIZE = (FR + FRINGE_FLOATS) * 4, view = mosaic.createView();
+  const FR = 32 + SPOTS * SPOT_ROWS * 4, SIZE = (FR + FRINGE_FLOATS) * 4, view = mosaicEntry(mosaic);
   /** @type {{ uni: GPUBuffer, valid: GPUBuffer, cut: GPUBindGroup, place: GPUBindGroup, ops: GPUBindGroup[] }[]} */
   const slots = [];
   const slot = (/** @type {number} */ k) => (slots[k] ||= (() => {
@@ -273,7 +288,11 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       place: group(place, [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }, { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: out } }]),
       ops: wino ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
   })());
-  const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1;
+  const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
+  // Headroom: the network saturates near 1 of its input (trained on pictures that end at white), and white-balanced red and
+  // blue go past it below the sensor's white (an X-E5 blue sky, raw blue 0.67, gain 1.71: 1.14). Everything is shown it
+  // divided by the larger gain, so no unclipped site stands above 1; `place` divides by these same gains on the way out.
+  const room = info.headroom === false ? 1 : Math.max(1, gr, gb);
   let laid = 0;
   const needsCa = (/** @type {number} */ wx, /** @type {number} */ wy, /** @type {number} */ vw, /** @type {number} */ vh) => {
     const fr = info.fringe; if (!fr) return false;
@@ -292,7 +311,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     laid += vw * vh;
     const u = new ArrayBuffer(SIZE), i = new Int32Array(u), f = new Float32Array(u);
     i.set([wx, wy, vw, vh, x0, y0, cw, ch, rx, ry, rw, rh, px, py]); f[14] = info.black; f[15] = 1 / (info.white - info.black);
-    f.set([(info.wb?.[0] || g1) / g1, 1, (info.wb?.[2] || g1) / g1, 0], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
+    f.set([gr / room, 1 / room, gb / room, 0], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
     if (spots) { i[28] = spots[0]; f.set(spots.subarray(4), 32); }
     packFringe(f, FR, info.fringe);
     device.queue.writeBuffer(s.uni, 0, u); device.queue.writeBuffer(s.valid, 0, new Uint32Array([vh, vw, 0, 0]));
@@ -332,7 +351,8 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   };
   /** Runs an export piece cleanly one TTA orientation per GPU submit so Ultra 4x never locks mobile GPUs or stalls Cancel.
    * @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
-   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void }} [o] */
+   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void, all?: boolean, onWindow?: (w: { x0: number, y0: number, loose: number, views: number }) => void }} [o]
+   * `all`: every window all four views (Ultra before 2 Dec 2026); else Ultra is content-adaptive, `onWindow` told each window's choice */
   const runExport = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, o = {}) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(tta);
@@ -344,6 +364,23 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       o.signal?.throwIfAborted();
       const base = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, 1);
       const pre = base.slice(0, base.pre), inner = base.slice(base.pre, -1), post = base[base.length - 1];
+      if (ttaRun && tta >= 4 && !o.all) {   // Ultra, content-adaptive (net-tta.js `views`): two views, the other two where they disagree
+        const v = ttaRun.views(slot(0).valid, base.vw, base.vh, inner);
+        const send = async (/** @type {any[]} */ list) => {
+          const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+          for (const [pipe, bind, a, b, c] of list) { pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(a, b, c); }
+          pass.end(); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
+          await new Promise((r) => setTimeout(r, 0));
+        };
+        o.signal?.throwIfAborted(); await send([...pre, ...v.views[0]]); o.onStep?.(++step / total);
+        o.signal?.throwIfAborted(); await send(v.views[1]); o.onStep?.(++step / total);
+        const { loose } = await v.agreement(), n = loose > SPLIT ? 4 : 2;
+        for (let k = 2; k < n; k++) { o.signal?.throwIfAborted(); await send(v.views[k]); }
+        step += 2; o.onStep?.(step / total);
+        v.settle(n); await send([...v.end, post]);
+        adapted.windows++; adapted.views += n; o.onWindow?.({ x0, y0, loose, views: n });
+        continue;
+      }
       const groups = ttaRun && tta > 1 ? ttaRun.wrapGroups(slot(0).valid, base.vw, base.vh, tta, inner) : [inner];
       for (let gi = 0; gi < groups.length; gi++) {
         o.signal?.throwIfAborted();
@@ -358,8 +395,10 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       }
     }
   };
+  /** Ultra's content-adaptive choice so far: windows made, views run. */
+  const adapted = { windows: 0, views: 0 };
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!wino, get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : [])].filter(Boolean);
-  return { out, spare, run, runExport, pace, parts, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.uni.destroy(); s.valid.destroy(); }); } };
 }

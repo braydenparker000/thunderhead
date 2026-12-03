@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -26,18 +27,18 @@ const editor = async (more = '') => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback${more}`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/?readback${more}`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.evaluate(async () => {
     const mk = async (name, hue) => { const c = new OffscreenCanvas(900, 600), g = c.getContext('2d'); for (let y = 0; y < 600; y += 6) for (let x = 0; x < 900; x += 6) { g.fillStyle = `hsl(${(hue + x / 5) % 360} 40% ${30 + ((x ^ y) & 12) * 3}%)`; g.fillRect(x, y, 6, 6); } return new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };
-    const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
     await store.add([await mk('IMG_0081.jpg', 10), await mk('IMG_0082.jpg', 200)], () => {});
-    await p.open(store.photos()[0].id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
-  await until(() => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
+  await until(() => page.evaluate(async () => { const p = await import('/photos/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
   return { context, page, errors };
 };
-const kinds = (page, kind) => page.evaluate(async (k) => (await import('/lab/editor/app/timings.js')).kept().filter((x) => x.kind === k), kind);
+const kinds = (page, kind) => page.evaluate(async (k) => (await import('/photos/app/timings.js')).kept().filter((x) => x.kind === k), kind);
 
 test('a reset blames what was being made and opens the photo again with nothing left off; one soon after waits out the while; past three it is only said', opts, async () => {
   const { context, page, errors } = await editor('&calm=10000');   // (a while longer than the photo takes to open again here)
@@ -45,20 +46,20 @@ test('a reset blames what was being made and opens the photo again with nothing 
   // the chip resets while the copy is made again: it is blamed, and the photo opens again at once
   await page.evaluate(async () => { const w = await import('/lab/engine/work.js'); window.__done = w.doing('Building a sharper copy'); dispatchEvent(new Event('th-gpu-lost')); window.__done(); });
   await until(async () => (await opens()) === was + 1, { timeout: 120_000, message: 'opened again at once' });
-  const first = await page.evaluate(async () => { const g = await import('/lab/engine/gentle.js'), p = await import('/lab/editor/app/session.js'); return { copy: g.level('copy'), share: g.share('copy'), status: p.current().status, light: 'light' in p }; });
+  const first = await page.evaluate(async () => { const g = await import('/lab/engine/gentle.js'), p = await import('/photos/app/session.js'); return { copy: g.level('copy'), share: g.share('copy'), status: p.current().status, light: 'light' in p }; });
   assert.deepEqual(first, { copy: 1, share: 0.5, status: '', light: false }, 'the copy goes gentler on this phone; nothing is left off and no lighter mode is said');
   // another within the while: said, and the photo opens again once the while is over
   await page.evaluate(() => dispatchEvent(new Event('th-gpu-lost')));
-  await until(() => page.evaluate(async () => /opens again in \d+ s/.test((await import('/lab/editor/app/session.js')).current().status)), { message: 'the wait is said' });
+  await until(() => page.evaluate(async () => /opens again in \d+ s/.test((await import('/photos/app/session.js')).current().status)), { message: 'the wait is said' });
   assert.equal(await opens(), was + 1, 'not at once');
   await until(async () => (await opens()) === was + 2, { timeout: 120_000, message: 'opened again once the while was over' });
   // a third opens again at once; a fourth is only said
-  await until(() => page.evaluate(async () => (await import('/lab/editor/app/session.js')).ready));
+  await until(() => page.evaluate(async () => (await import('/photos/app/session.js')).ready));
   await page.evaluate(() => dispatchEvent(new Event('th-gpu-lost')));
   await until(async () => (await opens()) === was + 3, { timeout: 120_000, message: 'a third time' });
-  await until(() => page.evaluate(async () => (await import('/lab/editor/app/session.js')).ready));
+  await until(() => page.evaluate(async () => (await import('/photos/app/session.js')).ready));
   await page.evaluate(() => dispatchEvent(new Event('th-gpu-lost')));
-  await until(() => page.evaluate(async () => /keeps resetting/.test((await import('/lab/editor/app/session.js')).current().status)), { message: 'the fourth is said' });
+  await until(() => page.evaluate(async () => /keeps resetting/.test((await import('/photos/app/session.js')).current().status)), { message: 'the fourth is said' });
   await page.waitForTimeout(2000);
   assert.equal(await opens(), was + 3, 'and the photo is not opened a fourth time on its own');
   const lost = await kinds(page, 'lost');
@@ -71,7 +72,7 @@ test('a reset blames what was being made and opens the photo again with nothing 
 
 test('a job blamed for a reset hands the GPU half the pieces, grows back after three made whole, and the while after a reset is kept', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback&calm=400`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback&calm=400`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const g = await import('/lab/engine/gentle.js'), out = { levels: [] };
     out.at0 = g.calmIn(); g.blame('starfish'); out.calm = g.calmIn() > 0; g.blame('starfish'); out.levels.push(g.level('starfish'), g.share('starfish'));
@@ -147,7 +148,7 @@ test('the copy made again goes in smaller tiles on a phone whose chip reset maki
 
 test('work that can wait waits for the frames and the fingers; the badge names the most pressing thing being made', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
     const w = await import('/lab/engine/work.js'), out = { order: [] };
     const a = w.hold(), b = w.hold(); let went = false; const t = w.turn().then(() => { went = true; });
@@ -165,7 +166,7 @@ test('work that can wait waits for the frames and the fingers; the badge names t
 test('the better copy made for a photo is kept and taken on its next open: nothing made again', opts, async () => {
   const { context, page, errors } = await editor();
   const r = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js'), [a, b] = store.photos().map((x) => x.id);
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js'), [a, b] = store.photos().map((x) => x.id);
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('copy', { create: true }), files = [];
     for (let i = 0; i < 100 && !files.includes(`${a}.v2`); i++) { files.length = 0; for await (const [n] of d.entries()) files.push(n); await new Promise((r) => setTimeout(r, 50)); }   // (kept in the background)
     const quiet = async () => { for (let i = 0; i < 2400 && !(p.ready && p.whole() && !p.busy()); i++) await new Promise((r) => setTimeout(r, 50)); };
@@ -182,9 +183,9 @@ test('the better copy made for a photo is kept and taken on its next open: nothi
 
 test('the zoom\'s tiles made at a scale for an edit are laid again from what is kept: a pan back makes none', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' });
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   const r = await page.evaluate(async () => {
-    const { tiles, forget } = await import('/lab/editor/app/zoom-tiles.js'), ctx = new OffscreenCanvas(400, 300).getContext('2d');
+    const { tiles, forget } = await import('/photos/app/zoom-tiles.js'), ctx = new OffscreenCanvas(400, 300).getContext('2d');
     let made = 0; const make = async (x, y, w, h) => { made++; return { im: new ImageData(w, h), X: x, Y: y }; };
     const draw = (X, key) => tiles({ ctx: /** @type {any} */ (ctx), X, Y: 0, X1: X + 800, Y1: 600, p: 0.5, tw: 300, th: 300, key, make, mine: () => true });
     await draw(0, 'a'); const first = made; await draw(600, 'a'); const away = made; await draw(0, 'a'); const back = made; await draw(0, 'b');

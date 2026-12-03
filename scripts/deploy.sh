@@ -2,7 +2,8 @@
 # Publishes the staged site (.deploy/site from scripts/stage.mjs) to the storage account's
 # $web container: changed assets first, then changed pages, then the service worker, then release.json last, so release.json only
 # names this commit once everything is up. Then it waits until the live site reports the
-# commit and removes files that are no longer part of the site.
+# commit and removes files that are no longer part of the site, never one in the model store (seg-models/: filled
+# by scripts/deploy-models.sh before this runs, content-addressed, only ever added to).
 # Needs: `az login` done, AZURE_STORAGE_ACCOUNT, SITE_URL. Usage: scripts/deploy.sh <commit-sha>
 set -euo pipefail
 sha="${1:?commit sha}"
@@ -15,8 +16,16 @@ out=.deploy/site
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit sha: $sha" >&2; exit 1; }
 [[ -f "$out/index.html" && -f .deploy/release.json ]] || { echo "run scripts/stage.mjs first" >&2; exit 1; }
 grep -q "\"commit\":\"$sha\"" .deploy/release.json || { echo "staged release is not $sha" >&2; exit 1; }
+[[ ! -e "$out/seg-models" ]] || { echo "the release must not carry the model store (seg-models/)" >&2; exit 1; }
 
 az_blob() { az storage blob "$@" --account-name "$account" --auth-mode login --only-show-errors; }
+
+# The model files this release names must be in the store before any page that asks for them goes up.
+if [[ -f .deploy/seg-models.json ]]; then
+  az_blob list --container-name '$web' --prefix seg-models/ --num-results '*' \
+    --query '[].{n:name,l:properties.contentLength}' --output json > .deploy/store-live.json
+  node scripts/seg-store.mjs --verify .deploy/store-live.json || { echo "run scripts/deploy-models.sh first" >&2; exit 1; }
+fi
 
 [[ -f .deploy/types.txt ]] || { echo "run scripts/stage.mjs first (no types.txt)" >&2; exit 1; }
 # Only files whose bytes or content type differ from the live copy go up (scripts/changed.mjs
@@ -55,11 +64,12 @@ done
 [[ "$live" == yes ]] || { echo "the live site does not report $sha" >&2; exit 1; }
 echo "live: $sha"
 
-# Remove blobs that are not in this build (blob soft delete keeps them 7 days).
+# Remove blobs that are not in this build (blob soft delete keeps them 7 days), except the model store's: an older
+# release still names its own models there, and a rollback to it must find them without fetching or uploading.
 # A cleanup problem is only a warning: it never fails or rolls back a good deploy.
 { (cd "$out" && find . -type f | sed 's|^\./||'); echo release.json; } | LC_ALL=C sort > .deploy/keep.txt
 if az_blob list --container-name '$web' --num-results '*' --query '[].name' --output tsv | LC_ALL=C sort > .deploy/live.txt; then
-  LC_ALL=C comm -23 .deploy/live.txt .deploy/keep.txt > .deploy/stale.txt
+  LC_ALL=C comm -23 .deploy/live.txt .deploy/keep.txt | { grep -v '^seg-models/' || true; } > .deploy/stale.txt
   count="$(wc -l < .deploy/stale.txt)"
   if (( count > 50 )); then
     echo "::warning::not removing $count stale files; check the \$web container by hand"

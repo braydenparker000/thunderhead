@@ -27,7 +27,15 @@ after(async () => { await browser?.close(); server?.close(); });
 // pixel, (q + phase) / 3, where they read the next one along for a third of the pixels (q + phase + 1). On the known photo
 // 27 of 691 200 values moved at base ISO (by 4/65535 at most) and 61 at ISO 3200 (by 94 at most); its truth to the scene
 // is the same to 0.001 dB (48.844 and 47.300), and the test bench's pictures are their reference's to every digit kept.
-const BEFORE = { 0: 1858181721, 3200: 2282459458 };
+// Made again on 2026-12-02 for the ratio floor (docs/design/EDITOR-ARCHITECTURE.md §9.2: red and blue follow green with a
+// floor at the sensor's noise, not a tiny constant): on the known photo 67 values at base ISO and 103 at ISO 3200 of
+// 160 000 pixels moved by more than 1 % (isolated pixels at patch edges), the old and new results looked at side by side
+// and the same to the eye. Made again on 2026-12-03 for the change that replaced that floor: red and blue follow green by
+// the ratio of weighted means (a site whose green is nearly all noise barely counts), which is truer to the known photo at
+// every ISO (PSNR 35.42 → 37.12 dB at base, 34.71 → 36.09 at 1600, 33.00 → 33.88 at 6400, 31.87 → 32.48 at 12800) and
+// leaves no strong colour dots on three real high-ISO files (7 / 256 / 8 before, 0 / 0 / 0 after). The memory claim below
+// is untouched.
+const BEFORE = { 0: 3532036329, 3200: 1741861343 };
 
 test('the demosaic holds less and makes the same picture', opts, async () => {
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });

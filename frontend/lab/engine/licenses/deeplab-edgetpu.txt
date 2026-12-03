@@ -1,0 +1,43 @@
+DeepLabV3+ MobileNetEdgeTPUV2-XS (ADE20K, 32 classes): the network behind the editor's AI Sky masks
+=================================================================================================
+
+File          lab/engine/seg/models/deeplab-edgetpu-ade32.tflite (3,934,592 bytes,
+              SHA-256 b76bb2b5895b922868b5b7a20225f37a182ec796878b1242400761deecd2e6e1), served unmodified
+Work          DeepLabV3+ semantic segmentation on a MobileNetEdgeTPUV2-XS backbone, trained on a 32-class subset of
+              ADE20K and quantised to int8 with a fused argmax by the TensorFlow EdgeTPU vision team (Google):
+              https://github.com/tensorflow/models/tree/master/official/projects/edgetpu/vision
+              Copyright the TensorFlow Authors. Apache License 2.0.
+Copy used     NXP's unmodified copy, https://huggingface.co/nxp/deeplabv3-ade20k-imx (revision
+              d3f9d37a424a7f9da97d4bc14a07165fe82271b3, assets/quantized_tflite_model/
+              deeplabv3plus_mobilenet_edgetpuv2_xs_fused_quant.tflite). NXP's repository's own files are under the
+              MIT licence below (Copyright 2026 NXP); the model file is the original authors' (Apache-2.0).
+              scripts/seg-model.mjs fetches exactly that file and checks its hash.
+Dataset       ADE20K (MIT CSAIL), BSD 3-Clause
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Changes       none: the file is served as released. The editor reads it with its own code (frontend/lab/engine/seg/
+              tflite.js), runs it in floats up to the class scores (before the fused argmax) and takes the sky's
+              probability from them (pre.js).
+
+NXP's licence for its repository:
+
+MIT License
+
+Copyright 2026 NXP
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

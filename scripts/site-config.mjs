@@ -24,6 +24,10 @@ export const CONTENT_TYPES = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.otf': 'font/otf', '.wasm': 'application/wasm', '.gz': 'application/gzip',
   // a network's passes and weights (lab/engine/nets/): read by the engine with fetch
   '.wgsl': 'text/plain; charset=utf-8', '.bin': 'application/octet-stream',
+  // (2026-12-02) the AI mask networks (the model store, /seg-models/: scripts/deploy-models.sh uploads them with these): read by the worker with fetch
+  '.onnx': 'application/octet-stream', '.tflite': 'application/octet-stream',
+  // (2026-12-02) a best-quality network's external weights (seg/best.js: SAM 2.1's `<graph>.onnx_data`)
+  '.onnx_data': 'application/octet-stream',
 };
 
 /** The API's origin, checked: https only (plain http only for a local test host). */
@@ -59,7 +63,7 @@ export const MOVED_PAGES = ['guitar/index.html', 'music/index.html', 'media/inde
 
 /** New apps with a page of their own (Study, P7): their CSP's connect-src names the API host too,
  * after 'self' (no live socket). */
-export const OWN_PAGES = ['study/index.html'];
+export const OWN_PAGES = ['study/index.html', 'lab/selftest/index.html'];   // the phone's self-test sends its report to the Worker (docs/engineering/TRUTH.md)
 
 /** Adds the API host to the CSP of the shell and sign-in pages, and of a moved ported page or a new
  * app's own page (by its path); other pages are left alone. */
@@ -100,7 +104,9 @@ export function labBuildJs(source, build) {
  * vendor/ (its own cache), the route stubs (copies of index.html), the ported folders, the worker
  * scripts themselves, or text files no page loads. */
 export function precached(path) {
+  if (keptLab(path)) return false; // The editor (photos/) is kept after it has been opened, not precached.
   if (path.startsWith('lab/')) return false; // Tuning labs load only when requested, never for offline boot.
+  if (segModel(path)) return false; // (2026-12-02) the AI networks (1.4 GB, the model store's local copy too): fetched only when asked for
   const top = path.split('/')[0];
   // (2026-11-20) look/, Ink and Lamp: off unless chosen, and kept for good once loaded (sw.js), as vendor/ is.
   if (top === 'vendor' || top === 'look' || PORTED.includes(top)) return false;
@@ -109,14 +115,18 @@ export function precached(path) {
   return !path.endsWith('.txt');
 }
 
-/** The new editor's own files (lab/editor/ and the engine it loads, lab/engine/): left out of the precache (13 MB
+/** The new editor's own files (photos/ and the engine it loads, lab/engine/): left out of the precache (13 MB
  * at every release would be dear), kept instead once the editor has been opened, for use with no signal
  * (sw.js `keepEditor`). */
-export const keptLab = (path) => path.startsWith('lab/editor/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
+export const keptLab = (path) => path.startsWith('photos/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
+// (2026-12-02) Less the AI mask networks: fetched only when a mask needs one, after the owner agrees, and kept in their own
+// cache (engine/seg/files.js), so never in a release's list. They are served from the model store (/seg-models/,
+// scripts/deploy-models.sh) and stage.mjs leaves their local copies out of the release; this keeps them out regardless.
+export const segModel = (path) => path.startsWith('lab/engine/seg/models/') || path.startsWith('seg-models/');
 /** /lab/offline.json: those files with their sizes and hashes, so a later release fetches only what changed.
  * @param {number} build @param {{ path: string, size: number, hash: string }[]} list */
 export function labJson(build, list) {
-  return `${JSON.stringify({ build, files: list.filter((f) => keptLab(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1)) })}\n`;
+  return `${JSON.stringify({ build, files: list.filter((f) => keptLab(f.path) && !segModel(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1)) })}\n`;
 }
 
 /** /precache.json: the release's files with their sizes and hashes, so a later release copies the unchanged ones

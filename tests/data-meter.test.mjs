@@ -133,7 +133,7 @@ test('a worker counts an answer by its headers and posts it to a page that said 
   assert.deepEqual(items.map((i) => [i.id, i.bytes, i.net]), [['music.songs', 1300, 1], ['music.rest', 300, 1]]);
   assert.equal(posted.reduce((n, m) => n + m.unsized, 0), 2, 'answers with no size are said, not guessed');
   assert.ok(posted.every((m) => m.type === 'th-data'));
-  assert.deepEqual(['/precache.json', '/lab/editor/boot.js', '/vendor/pdfjs-6.4.299/pdf.mjs', '/ui/theme.js'].map(self.thData.partOf), ['updates', 'photos', 'study', 'home']);
+  assert.deepEqual(['/precache.json', '/photos/boot.js', '/vendor/pdfjs-6.4.299/pdf.mjs', '/ui/theme.js'].map(self.thData.partOf), ['updates', 'photos', 'study', 'home']);
 });
 
 test('an answer with no size (the streamed, compressed catalogue) is counted by the bytes read, as they pass', async () => {

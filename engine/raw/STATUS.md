@@ -7,13 +7,57 @@ science say is best, and what would close the gaps.
 [ROADMAP.md](ROADMAP.md) is the road agreed from there to the end game: **work through it in order**.
 It lives in `engine/raw/`, not under `docs/`, so that updating it stays a lab-only change (the fast checks:
 `scripts/lab-scope.mjs` counts only `frontend/lab/<page>/` and `engine/<crate>/`).
-`docs/engineering/ENGINE-STATUS.md` is older (it stops before white balance presets); this note replaces it.
+`docs/engineering/ENGINE-STATUS.md` is the short current account (render graph, gate numbers, memory, what is open); this note keeps the detail and the history.
 
 The owner shoots a Fujifilm X-E5 (40 MP X-Trans, lossless RAF) and edits in Chrome on a Galaxy A15 (4 GB,
 Mali-G57), an A35 next. This is their main editor for months without a computer. They want Lightroom quality.
 The editor's look (the camera-plate material) is approved. Its layout was reworked on the owner's notes of
 2026-11-10: see "The interface" below. The owner has said the code is the agent's own to shape, that quality
 comes first, and that a heavy feature may take up to about ten seconds on the phone if the result earns it.
+
+## Now (2026-12-02): the render graph is the default
+
+Read this section first. Most of what follows was written for the classic pipeline and the old boards, and is
+still how the classic path works. Where a later section and this one disagree, this one wins.
+
+**Nothing here has been measured on a real phone GPU.** All numbers are from a software GPU. The phone's own check
+is `/lab/selftest/`; speed, memory and Mali behaviour are unknown until the owner runs it on the A15 and A35.
+
+- **The render graph** (`frontend/lab/engine/graph/`, design in `docs/design/EDITOR-ARCHITECTURE.md` §1, §9.1) makes
+  every picture by default (owner, 2026-12-01). One rule holds by construction: the view equals the export (the same
+  nodes make the same rectangle; `graph/verify.js` checks it, and Settings › Diagnostics can run it on the open
+  photo). Develop maths is written once (shared shader and parameter code, `graph/params.js` `developParams`); a
+  feature exists in both pipelines or in neither.
+- **Classic stays one release**, as `render.pipeline` = `classic` (Settings › Rendering › Advanced) and as an automatic
+  per-photo fallback (`app/session/graph.js`): a failed open, a node error, a lost device, or no picture within 8 s
+  (kept copy) or 25 s (first open) sends that photo to classic, noted in the flight recorder and the stage badge;
+  three in a row put the session on classic. **Always classic:** JPEGs, stacks (the graph has no source for them yet)
+  and quick opens (work that only passes through, `clip.js`). The classic code goes in the change after the self-test
+  has passed on the phone.
+- **Edits are documents** (`editor/app/doc/*`, IndexedDB, versioned by process number); photos and edits stay on the
+  phone. The layout is nine tabs under the photo (Light, Color, Detail, Effects, Optics, Crop, Layers, Retouch,
+  Looks) with a sheet, one router, compare as a mode of the editor, an export screen with recipes, and a settings
+  page (`editor/ui/*`). The old boards in `editor/boards/` and `ui.layout` = `classic` are kept for this release only.
+- **The 100 % tile cache** (`engine/tile-cache.js`, described in "2026-11-30" below) is deleted and `full.js` no longer
+  uses it, so classic's 100 % view keeps no tiles; the graph has its own cache (`graph/cache.js`, pools by
+  `graph/budget.js`).
+- **Gate** (`scripts/truth/gate.json`, ΔE2000 at 100 %, X-E5 8509, gfull-plain, measured 2026-12-02 against 20290b67):
+  floor (that release against itself) mean 0.532, max 2.62; graph means 0.424, 0.457, 0.410 and maxes 3.71, 2.80,
+  2.35; classic means 0.545, 0.521, 0.448 and maxes 3.11, 3.38, 2.09. Allowed above the floor: mean 0.3, max 2.0, and
+  the same for the flip (graph against classic). `tests/harness/truth-zoom-browser.test.mjs` and
+  `tests/lab-flip-browser.test.mjs` hold the flip; the numbers are for one photo on a software GPU.
+- **Memory budget** (`engine/gpu-memory.js`, `graph/budget.js`): 480 MB on a 4 GB phone, 720 MB on 8 GB, 240 MB
+  below, lowered and remembered after an out-of-memory. Resident 177 MB; Starfish's 210 MB is made by shrinking the
+  pools while it runs; sensor tiles 40 + 30 MB (4 GB row) or 120 + 100 MB (8 GB row); picture tiles and scratch
+  12 + 8 MB or 40 + 20 MB.
+- **Starfish** (open-source neural X-Trans demosaic, v0.2.0) is unchanged and is the graph's best tier for the sensor
+  stage. **AI masks** (Subject, Sky) use U²-Netp and DeepLabV3+, fetched at build time by `scripts/seg-model.mjs`
+  (not committed). **The editor font** is Satoshi, fetched by `scripts/fonts.mjs`.
+- **Open items.** Controls hidden because the engine cannot draw them yet: `detail.sharpen.masking`,
+  `detail.noise.method`, `detail.noise.starfish`, the off states of `optics.profile` and `optics.ca`, a layer's
+  `adjust.noise`, the brush's Auto. Not built: a separate brightness control, HDR sliders, a black-and-white mix,
+  HDR output, a swipe to the next photo. Still waiting on the owner as listed at the end of this note, and on the
+  phone self-test.
 
 ## Live
 
@@ -327,7 +371,7 @@ to 100 % are first guesses for the owner's hand.
 
 Check script (not in the repo): import a RAF, pinch to 55 %, 100 %, 300 %, compare the detail canvas with the
 editing copy under it, move a slider at 100 %, Undo, then the View board's before/after, histogram, history
-and versions, and a reload. Sample pages `/lab/editor/viewing/` and `/lab/editor/export/` must still play.
+and versions, and a reload. Sample pages `/photos/viewing/` and `/photos/export/` must still play.
 
 ## The interface (reworked 2026-11-10 on the owner's notes)
 
@@ -520,7 +564,7 @@ across a reload, or TIFF export. The features found missing or half-made are lis
 
 ## The compare page (2026-11-12)
 
-`/lab/editor/compare/?open=<photo id>` (the Compare tile on the editor's Versions board opens the photo there):
+`/photos/compare/?open=<photo id>` (the Compare tile on the editor's Versions board opens the photo there):
 the photo as edited, made by each way the engine has (Classic: the demosaic looking twice; Faster: once; Network),
 beside the camera's own JPEG and any picture added on the page (Lightroom's export as a JPEG or PNG: a browser
 does not read TIFF). Each way is a layer of 512-pixel tiles, each tile made once (`full.js` `view(..., 'twice' |
@@ -565,7 +609,7 @@ for, X-Trans V first. A tap on one puts it on the open photo as one step of the 
 it takes the place of the photo's look and leaves what is the photo's own (Exposure, crop, lens corrections,
 masks, spots). The board then says what was only near and what is not here.
 
-The list is `frontend/lab/editor/assets/weekly-fuji-recipes.json` (77 KB, read only when the card is first
+The list is `frontend/photos/assets/weekly-fuji-recipes.json` (77 KB, read only when the card is first
 opened): each recipe's name, its camera settings and the path of its page. None of the site's words or
 pictures are in it, and the page holds no address of the site (the editor reaches nothing outside this site).
 It was read from the site's own recipe pages on 2026-11-12, one request at a time; it does not update itself.
@@ -646,7 +690,7 @@ signal but has no Cancel key yet.
 
 ## Under the finger (2026-11-12)
 
-Three things to make the editor feel more fluid on the phone. **Ticks** (`frontend/lab/editor/app/haptic.js`): a
+Three things to make the editor feel more fluid on the phone. **Ticks** (`frontend/photos/app/haptic.js`): a
 short buzz (`navigator.vibrate`) when the dial passes the value's start or reaches an end of its range
 (`boards/DialPlate.js`; the Edit board tells the dial where its value starts, `adjust.js` `startDial`), when the
 drum's face clicks into place (`boards/Drum.js`), on Undo and Redo (`app/told.js`) and when an export is done
@@ -1166,7 +1210,7 @@ phone has one choice that can be made; its other is shown and held shut ("Comes 
 
 Presets made by others are passed around as packs: one `.zip` holding hundreds of `.xmp` files, sometimes in
 folders. IMPORT read `.xmp` and `.cube` files already, but a pack had to be opened elsewhere and its files picked
-by hand. Now IMPORT takes the `.zip` itself (`frontend/lab/editor/app/pack.js`): the archive's own list is read,
+by hand. Now IMPORT takes the `.zip` itself (`frontend/photos/app/pack.js`): the archive's own list is read,
 each `.xmp` and `.cube` inside is opened with what the browser has (`DecompressionStream`; no library) and brought
 in as before, and what else the pack holds is counted and said. A file may not open to more than the pack says it
 holds, nor to more than 16 MB; a pack may hold 2000 files; a locked or split archive is refused in words.
@@ -1232,7 +1276,7 @@ What this branch changed, by part. The quality pass on top of it is described se
 - **Reopened at once.** Beside the kept copy, what the decoder said of the photo is kept (`copy/<id>.m2`), so a photo
   opened again is developed from the copy before its RAF is read; the decoder is asked only for the sensor's pixels,
   which 100 % and export wait on (`copy-kept.js` `loadKept`, `session.js` `open`; the open's timing says `fromCopy: 1`;
-  tests/lab-editor-reopen-raf-browser.test.mjs on the real sample).
+  tests/harness/reopen-raf-browser.test.mjs on the real sample).
 - **Exports.** A deep (export) view is made in 32-bit floats and handed over as 16-bit codes, so a 16-bit TIFF or PNG
   holds 16 bits (`full.js` `halves`, `reduce.js`; a ramp keeps all 65,536 levels where it kept 1,025 above a half). An
   export follows the exact maths, not the 65-point table (flag 64; mean ΔE 0.30 against the exact frame, 1.34 through
@@ -1243,7 +1287,7 @@ What this branch changed, by part. The quality pass on top of it is described se
   is still to be shown on a photo that has one. Starfish reads the sites without it.
 - **Coarser colour noise** (`denoise-coarse.js`): three chroma-only steps at half size. **Off** (`run(..., coarse =
   false)`): on made-up noise it gained nothing measurable; it wants a real high-ISO photo to tune against.
-- **100 % from tiles.** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
+- **100 % from tiles (removed since: see "Now" at the top).** The demosaic's and the network's output is kept in 96-pixel tiles on the sensor's own grid
   (`tile-cache.js`; 16/32/96 MB by the phone's memory, least recently used first): a pan makes only the tiles it has
   not met, and a tone or colour edit makes none and runs the frame pass alone. Bit-identical to a view with no cache;
   exports keep their own path. The first view makes about 13 % more pixels (whole tiles). No tiles are made ahead of a pan.
@@ -1258,8 +1302,8 @@ What this branch changed, by part. The quality pass on top of it is described se
 
 ## How to work here
 
-- The owner wants it lean: one PR per step (two only if half a step is usable alone), lab checks only, no
-  parallel helper agents, short reports. Each PR updates this note.
+- How work is done is in [AGENTS.md](../../AGENTS.md) (one PR per piece of work, few local tests, GitHub CI, the truth
+  harness for image quality). Each PR updates this note.
 - Lab-only changes (`frontend/lab/`, `engine/`) run the fast checks: `npx tsc && node scripts/contract.mjs
   --check && node scripts/stage.mjs "$(git rev-parse HEAD)"`, then `node --test tests/lab-scope.test.mjs
   tests/site.test.mjs tests/sw-browser.test.mjs`. `node scripts/lab-scope.mjs origin/main` must print `lab`.

@@ -1,0 +1,80 @@
+/* WP6 shell, navigation, settings entry and motion (EDITOR-ARCHITECTURE.md §3, §4.1, §4.5, §7.1): the shell's own rules,
+   imported by editor.css after ui/tokens.css and ui/base.css. Every rule here is scoped to the frame's own classes (.ed-*). */
+
+/* Satoshi, Photos' own face (owner, 2026-12-01), fetched at build beside the shell's Switzer (scripts/fonts.mjs) (§4.13): the shell's own file, kept offline with it; absolute, as it does not move with the
+   editor. Declared here rather than by importing /ui/fonts.css, whose frame guard would hide this page. */
+@font-face{font-family:Satoshi;font-style:normal;font-weight:300 900;font-display:swap;src:url(/ui/fonts/Satoshi.woff2) format('woff2')}
+
+.ed-shell{position:fixed;inset:0;overflow:hidden;background:var(--ed-bg);color:var(--ed-ink);font:400 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);-webkit-font-smoothing:antialiased}
+.ed-screen{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ed-bg);padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);box-sizing:border-box;contain:layout paint}
+/* a kept screen is not drawn while hidden, but keeps its scroll and state */
+.ed-screen[hidden]{display:flex;visibility:hidden;content-visibility:hidden}
+.ed-i{fill:currentColor;flex:none;display:block}
+.ed-shell :focus-visible,.ed-layers :focus-visible{outline:var(--ed-focus);outline-offset:2px}
+/* zero specificity (:where), so every class below wins over it */
+:where(.ed-shell,.ed-layers) button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:where(.ed-shell,.ed-layers) button:disabled{opacity:0.38;cursor:default}
+
+/* ---- the top bar (§4.1: 52 px; back · title · actions) ---- */
+.ed-bar{position:relative;z-index:var(--ed-z-bar);flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--ed-s-1);height:calc(var(--ed-bar-h) + env(safe-area-inset-top));padding:env(safe-area-inset-top) var(--ed-s-2) 0 var(--ed-s-1);box-sizing:border-box;background:var(--ed-bg)}
+.ed-bar-back{display:inline-flex;align-items:center;gap:2px;min-width:var(--ed-hit-min);height:var(--ed-hit-min);padding:0 6px 0 6px;border-radius:var(--ed-r-m);color:var(--ed-ink);font-weight:500}
+.ed-bar-back span{font-size:var(--ed-fs-body);padding-right:4px}
+.ed-bar-back[hidden]{display:none}
+.ed-bar-title{min-width:0;padding:0 4px}
+.ed-bar-name{font-size:var(--ed-fs-title);font-weight:var(--ed-w-title);line-height:var(--ed-lh-tight);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed-bar-sub{font-size:var(--ed-fs-label);line-height:var(--ed-lh-tight);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;margin-top:2px}
+.ed-bar-sub[role=button]{color:var(--ed-red-ink);cursor:pointer}
+.ed-bar-sub[hidden]{display:none}
+.ed-bar-acts{display:flex;align-items:center;gap:2px}
+.ed-key{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ed-r-m);color:var(--ed-ink);transition:opacity var(--ed-d-fast) var(--ed-ease-out)}
+.ed-key:active{opacity:0.6}
+.ed-key-icon{width:var(--ed-hit-min);height:var(--ed-hit-min)}
+.ed-key-icon[aria-pressed=true]{color:var(--ed-red-ink)}
+.ed-key-text{height:36px;padding:0 16px;margin-left:6px;border-radius:var(--ed-r-full);font-size:var(--ed-fs-small);font-weight:600;letter-spacing:0.01em;background:var(--ed-surface-3)}
+.ed-key-text::before{content:'';position:absolute;inset:-4px -2px}
+.ed-primary{background:var(--ed-primary);color:#fff}
+
+}
+
+/* ---- sheets and the layer root (sheet.js) ---- */
+.ed-layers{position:fixed;inset:0;z-index:var(--ed-z-sheet);pointer-events:none;font:400 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);color:var(--ed-ink)}
+.ed-layer{position:absolute;inset:0;pointer-events:auto}
+.ed-scrim{position:absolute;inset:0;background:var(--ed-scrim)}
+.ed-sheet{position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;display:flex;flex-direction:column;max-height:88vh;background:var(--ed-surface-1);border-radius:var(--ed-r-sheet) var(--ed-r-sheet) 0 0;box-shadow:var(--ed-e3),inset 0 1px 0 var(--ed-line-strong);outline:none;overflow:hidden;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.ed-sheet.sized{height:88vh}
+.ed-grab{flex:none;height:20px;display:flex;align-items:center;justify-content:center;touch-action:none}
+.ed-grab::before{content:'';width:36px;height:4px;border-radius:2px;background:var(--ed-line-strong)}
+.ed-sheet:not(.sized) .ed-grab{height:10px}
+.ed-sheet:not(.sized) .ed-grab::before{display:none}
+.ed-sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--ed-s-2);min-height:48px;padding:0 var(--ed-s-2) 0 var(--ed-s-5);touch-action:none}
+.ed-sheet-title{margin:0;font-size:var(--ed-fs-title);font-weight:600;letter-spacing:-0.01em}
+.ed-sheet-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 var(--ed-s-2) calc(var(--ed-s-3) + env(safe-area-inset-bottom))}
+.ed-sheet-line{margin:0 var(--ed-s-3) var(--ed-s-3);color:var(--ed-ink-3);font-size:var(--ed-fs-small)}
+.ed-row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:0 var(--ed-s-3);box-sizing:border-box;border-radius:var(--ed-r-row);text-align:left;color:var(--ed-ink)}
+.ed-row:active{background:var(--ed-surface-3)}
+.ed-row .ed-i{color:var(--ed-ink-3)}
+.ed-row-label{flex:1;font-weight:var(--ed-w-label)}
+.ed-row-hint{color:var(--ed-ink-4);font-size:var(--ed-fs-small)}
+.ed-row.danger{color:var(--ed-red-ink)}
+.ed-btns{display:flex;gap:var(--ed-s-2);justify-content:flex-end;padding:var(--ed-s-2) var(--ed-s-3) var(--ed-s-2)}
+.ed-btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ed-hit-min);padding:0 18px;box-sizing:border-box;border-radius:var(--ed-r-full);background:var(--ed-surface-3);color:var(--ed-ink);font-size:var(--ed-fs-body);font-weight:500;text-decoration:none;white-space:nowrap}
+.ed-btn:active{opacity:0.7}
+.ed-btn.ed-primary{background:var(--ed-primary);color:#fff}
+.ed-btn.ed-danger{background:var(--ed-red);color:var(--ed-on-red)}
+.ed-btn.ed-danger-text{background:transparent;color:var(--ed-red-ink)}
+
+/* the photo flying between the Library and the editor (motion.js `fly`) */
+.ed-ghost{position:fixed;z-index:var(--ed-z-ghost);transform-origin:0 0;object-fit:cover;pointer-events:none;border-radius:2px;will-change:transform}
+
+/* a short line at the foot (dom.js `toast`) */
+.ed-toasts{position:fixed;left:0;right:0;bottom:calc(96px + env(safe-area-inset-bottom));z-index:70;display:flex;flex-direction:column;align-items:center;gap:var(--ed-s-2);pointer-events:none;font:500 var(--ed-fs-small)/var(--ed-lh-body) var(--ed-font)}
+.ed-toast{max-width:min(360px,calc(100vw - 32px));padding:10px var(--ed-s-4);border-radius:var(--ed-r-m);background:var(--ed-surface-3);color:var(--ed-ink);box-shadow:var(--ed-e3),inset 0 0 0 1px var(--ed-line);animation:ed-in var(--ed-d-quick) var(--ed-ease-out) both;transition:opacity var(--ed-d-fast) var(--ed-ease-out)}
+.ed-toast.out{opacity:0}
+@keyframes ed-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* a screen nobody has built yet (host.js `stubScreen`) */
+.ed-stub{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ed-s-3);padding:var(--ed-s-6);text-align:center;color:var(--ed-ink-3)}
+.ed-stub-line{margin:0;max-width:300px;font-size:var(--ed-fs-body);color:var(--ed-ink-2)}
+.ed-stub-route{margin:0;max-width:340px;font:var(--ed-fs-label)/var(--ed-lh-body) ui-monospace,monospace;color:var(--ed-ink-4);word-break:break-all}
+
+@media (prefers-reduced-motion:reduce){.ed-toast{animation:none}.ed-key{transition:none}}

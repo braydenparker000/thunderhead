@@ -42,8 +42,8 @@ These become `--ed-*` tokens in `frontend/ui/tokens.css` (the feel test bans raw
 | key | gradient `#2c2e2f` → `#1b1c1d`, top highlight, 1 px `#0b0c0c` ring, radius 12 | machined keys |
 | engrave | `text-shadow: 0 -1px 0 #000d, 0 1px 0 #ffffff0f` | every marking |
 
-**Type [open].** The boards use Inter; the system rule is Switzer only (DESIGN-SYSTEM.md, rule 1).
-Proposal: build in Switzer. Markings 500 at 10 px with 0.14–0.16 em tracking, values 9 px, the window
+**Type (decided 2026-12-02).** The boards use Inter. The built editor is set in Satoshi, Photos' own face, beside the shell's
+Switzer (`ui/tokens.css`, fetched at build by `scripts/fonts.mjs`); the type sizes below are the boards' and were set in Switzer first. Markings 500 at 10 px with 0.14–0.16 em tracking, values 9 px, the window
 number 12 px 600 with tabular figures, glass text 11–15 px. No 700: the boards' few 700s become 600.
 The window's 8.5 px labels go to 10 px.
 
@@ -89,7 +89,7 @@ Hit areas: markings are drawn 34 px tall but take **44 px** touch targets; the d
 ## Sections and tools (2026-11-18)
 
 Designed with the owner on the design canvas and tried there on the phone, replacing the drum at the row's left end
-and the round tools key with its glass dock (`frontend/lab/editor/boards/Barrel.js`, `ToolDial.js`). Tried on the
+and the round tools key with its glass dock (the old editor's `Barrel.js` and `ToolDial.js`, gone with its boards). Tried on the
 phone in the app the same day, the first build (a 3D barrel, a dial swung round the corner) was made flat and straight.
 
 - **Sections: swipe the panel.** Swiped up, the panel slides up under the finger, one for one, and the next section
@@ -194,7 +194,7 @@ high-contrast view for dust. Keys: UNDO SPOT, CLEAR ALL. *Engine:* heal (blended
 
 ## In the app (2026-11-11)
 
-Since the owner's word later that day the editor **is** Photos: every way into Photos from the app lands in its Library (`APPS.photos` is `/lab/editor/`; `landing()` in `th/registry/apps.js` sends an old `/photos/…` link there too; [PHOTOS.md](../product/apps/PHOTOS.md)), and its page is titled Photos. Since 2026-11-30 it is the only editor: the shelf and editor before (`frontend/apps/photos/`) are retired, so nothing hands a photo over any more (`?open=…&from=photos` is left unused). Opened on its own (`/lab/editor/`), it starts at its Library. It still lives under `/lab/`, so it is not in the offline precache and its page reaches nothing outside this site; moving it to its own address is a later step.
+Since the owner's word later that day the editor **is** Photos: every way into Photos from the app lands in its Library (`APPS.photos` is `/photos/`; `landing()` in `th/registry/apps.js` sends an old `/photos/…` link there too; [PHOTOS.md](../product/apps/PHOTOS.md)), and its page is titled Photos. Since 2026-11-30 it is the only editor: the shelf and editor before (`frontend/apps/photos/`) are retired, so nothing hands a photo over any more (`?open=…&from=photos` is left unused). Opened on its own (`/photos/`), it starts at its Library. It still lives under `/lab/`, so it is not in the offline precache and its page reaches nothing outside this site; moving it to its own address is a later step.
 
 ## Mock-up shortcuts the build does properly
 
@@ -211,5 +211,5 @@ the engine. Imports, detection and saving are simulated. Looks needs search and 
 | `editor/assets/plate.webp` | the plain plate | `bc712267550fdecbb140e0d1d15fef3f` |
 | (not kept) | the sample photo | `ebb81bda9f92b6c6da9428edc5304d7b` |
 
-The boards load images by the canvas's `/_blob/<id>` paths and Inter from Google Fonts. They are
+The boards load images by the canvas's `/_blob/<id>` paths and Inter from Google Fonts (the built editor uses neither; its font is Satoshi). They are
 reference only: they're never served by the site, and the build self-hosts everything under the page's CSP.

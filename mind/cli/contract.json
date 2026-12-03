@@ -1877,6 +1877,38 @@
       "status": "built",
       "note": "removes a file, every piece"
     },
+    "PUT /v1/selftest/:id/:name": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB, a PNG); kept 14 days; a 21st report a day: 429"
+    },
+    "GET /v1/selftest": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "the reports kept, newest first, each with its files"
+    },
+    "GET /v1/selftest/:id/:name": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "one file's bytes (private, no-store, nosniff, attachment)"
+    },
+    "DELETE /v1/selftest/:id": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "removes one report: its report.json and crops, nothing else: 204"
+    },
     "GET /v1/astra/backup": {
       "who": [
         "D"
@@ -4614,7 +4646,7 @@
       "phase": "P7"
     },
     "photos": {
-      "path": "/lab/editor/",
+      "path": "/photos/",
       "name": "Photos",
       "phase": "P9"
     }

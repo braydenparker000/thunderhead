@@ -10,7 +10,8 @@
 // zoomed view's full-size passes) asks `room` first; what the photo cannot do without (its copy, its frame) is not asked.
 
 const KEY = 'th.editor.gpuBudget', MB = 1 << 20;
-let eras = 0;
+// (2026-12-02, the render graph: the graph's device and gpu.js's live side by side until G9, so each device counted is
+// its own era and `used` is their sum; a device lost lets go of its own bytes only)
 /** Bytes a texel, by format (those the engine makes; anything else counts 4). */
 const BPP = /** @type {Record<string, number>} */ ({ r8unorm: 1, r8uint: 1, r16uint: 2, r16float: 2, r32float: 4, r32uint: 4, rg16float: 4, rgba8unorm: 4, bgra8unorm: 4, rg32float: 8, rgba16float: 8, rgba16uint: 8, rgba32float: 16, rgba32uint: 16 });
 
@@ -37,28 +38,60 @@ function texBytes(d) {
   return w * h * z * (BPP[d.format] || 4) * (d.sampleCount || 1) * ((d.mipLevelCount || 1) > 1 ? 4 / 3 : 1);
 }
 
-/** Counts what `device` makes from now on, and hears it run out. A lost device's memory is gone with it. @param {GPUDevice} device */
+/** The GPU ran out (heard here without a scope, or by the render graph in its own scope: graph/backend.js): the budget
+ * comes down to below what was held when it happened, and stays down on this phone. */
+export function outOfMemory() {
+  memory.oom++;
+  memory.budget = Math.max(96 * MB, Math.min(memory.budget, Math.round(memory.used * 0.85)));
+  try { localStorage.setItem(KEY, String(memory.budget)); } catch { /* a private window */ }
+  globalThis.dispatchEvent?.(new Event('th-gpu-oom'));
+}
+
+/** Whether the GPU is getting on with something (2026-12-02, the graph's watchdog: graph-draw.js): `at` the last time a
+ * pipeline was made or submitted work finished, `compiling` the pipelines being made now (asynchronously), `working` the
+ * submissions not yet done. A phone's first open compiles every pipeline on first use, many seconds on a Mali, and a
+ * software GPU runs one pass for seconds: neither is a stall while either count is above zero or `at` keeps moving. */
+export const activity = { at: 0, compiling: 0, working: 0 };
+const busy = () => { activity.at = performance.now(); };
+/** The device's pipeline making and its queue's work, heard for `activity`. @param {GPUDevice} device */
+function heard(device) {
+  const d = /** @type {any} */ (device);
+  for (const k of ['createComputePipeline', 'createRenderPipeline', 'createShaderModule']) {
+    const f = d[k]?.bind(device); if (!f) continue;
+    d[k] = (/** @type {any} */ x) => { try { return f(x); } finally { busy(); } };
+  }
+  for (const k of ['createComputePipelineAsync', 'createRenderPipelineAsync']) {
+    const f = d[k]?.bind(device); if (!f) continue;
+    d[k] = (/** @type {any} */ x) => { activity.compiling++; busy(); const p = f(x); p.then(() => {}, () => {}).finally(() => { activity.compiling--; busy(); }); return p; };
+  }
+  const q = device.queue, submit = q?.submit?.bind(q);
+  let mine = 0, gone = false;   // (a lost device's waits may never end: what it still owed is let go with it)
+  if (submit && typeof q.onSubmittedWorkDone === 'function') {
+    q.submit = (/** @type {any} */ list) => { submit(list); if (gone) return; activity.working++; mine++; busy(); q.onSubmittedWorkDone().then(() => {}, () => {}).finally(() => { if (!gone) { activity.working--; mine--; } busy(); }); };
+  }
+  device.lost?.then(() => { gone = true; activity.working = Math.max(0, activity.working - mine); mine = 0; });
+}
+
+/** Counts what `device` makes from now on, and hears it run out. A lost device's memory is gone with it (and only its). @param {GPUDevice} device */
 export function count(device) {
-  memory.used = 0; const era = ++eras;   // (what a device lost before this one held is let go with it: its late destroys count for nothing)
+  let mine = 0;   // what this device holds (its late destroys after a loss count for nothing)
   const buffer = device.createBuffer.bind(device), texture = device.createTexture.bind(device);
   /** @template {GPUBuffer | GPUTexture} T @param {T} o @param {number} bytes @returns {T} */
   const held = (o, bytes) => {
-    memory.used += bytes; memory.peak = Math.max(memory.peak, memory.used);
+    if (lost) return o;
+    memory.used += bytes; mine += bytes; memory.peak = Math.max(memory.peak, memory.used);
     const destroy = o.destroy.bind(o); let gone = false;
-    o.destroy = () => { if (!gone) { gone = true; if (era === eras && !lost) memory.used -= bytes; } destroy(); };
+    o.destroy = () => { if (!gone) { gone = true; if (!lost) { memory.used -= bytes; mine -= bytes; } } destroy(); };
     return o;
   };
   device.createBuffer = (d) => held(buffer(d), d.size);
   device.createTexture = (d) => held(texture(d), texBytes(d));
+  heard(device);
   device.addEventListener('uncapturederror', (e) => {
-    if (!(/** @type {GPUUncapturedErrorEvent} */ (e).error instanceof GPUOutOfMemoryError)) return;
-    memory.oom++;   // the budget comes down to below what was held when it ran out, and stays down on this phone
-    memory.budget = Math.max(96 * MB, Math.min(memory.budget, Math.round(memory.used * 0.85)));
-    try { localStorage.setItem(KEY, String(memory.budget)); } catch { /* a private window */ }
-    dispatchEvent(new Event('th-gpu-oom'));
+    if (/** @type {GPUUncapturedErrorEvent} */ (e).error instanceof GPUOutOfMemoryError) outOfMemory();
   });
   let lost = false;
-  device.lost.then(() => { lost = true; memory.lost = memory.used; memory.used = 0; });
+  device.lost.then(() => { lost = true; memory.lost = mine; memory.used = Math.max(0, memory.used - mine); mine = 0; });
 }
 
 /** The numbers in MB, for the timings. */

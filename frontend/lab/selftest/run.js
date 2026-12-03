@@ -1,0 +1,111 @@
+// @ts-check
+// The self-test's engine work (docs/engineering/TRUTH.md, "The phone as the instrument"): a photo from the Library opened
+// by the editor's own session (app/session.js: the same decoder, copy, profile and starting values the owner gets), then
+// at a few standard places of it a square of the sensor made three ways by the engine's real full-size paths
+// (engine/full.js): as the 100 % view makes it (a screen view, a part at a time, as app/zoom.js asks), as Starfish's view
+// makes it (as app/zoom-fine.js asks), and as an export makes it (a deep view, as engine/export.js asks, Starfish's too),
+// each read back as pixels and measured here (metrics.js). Nothing leaves the phone from here, and a RAF picked from
+// the phone is opened for the test only: nothing of it is kept.
+import * as photo from '/photos/app/session.js';
+import * as store from '/photos/app/store.js';
+import { BUILD } from '/lab/engine/build.js';
+import { amplified, blockiness, choosePoints, diff, falseColour, sharpness } from './metrics.js';
+
+export const SIDE = 512, EDGE = 12;
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const pace = { stop: () => false, note: () => {} };
+
+/** The Library's photos, newest first: id, name. */
+let read = /** @type {Promise<unknown> | null} */ (null);
+export async function library() { await (read ||= store.init()); return store.photos().map((/** @type {any} */ p) => ({ id: p.id, name: p.name || p.id })); }
+/** A picked file opened for this test only (app/visit.js): held in this page's memory, never added to the Library and
+ * never written (no record, no copy, no document, so no migration either); its id. @param {File} f */
+export async function add(f) { await (read ||= store.init()); return store.visit(f); }
+
+/** Opens a photo and waits until its full-size pixels are on the GPU and nothing is being drawn. @param {string} id @param {(s: string) => void} say */
+export async function open(id, say) {
+  const t = performance.now();
+  await photo.open(id);
+  for (let i = 0; i < 6000 && !(photo.ready && photo.whole() && !photo.busy()); i++) { if (i % 20 === 0) say(`Opening… ${Math.round((performance.now() - t) / 1000)} s`); await sleep(100); }
+  if (!photo.whole()) throw new Error(photo.lost() ? photo.LOST : 'the photo has no full-size view on this phone');
+  return (performance.now() - t) / 1000;
+}
+
+/** The fitted photo's pixels, as on screen (the session's own canvas). */
+export async function fitted() {
+  await photo.frame();
+  const c = photo.canvas, g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), o = new OffscreenCanvas(c.width, c.height), og = /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d'));
+  if (g && c.width) return g.getImageData(0, 0, c.width, c.height);
+  og.drawImage(c, 0, 0); return og.getImageData(0, 0, c.width, c.height);
+}
+
+/** One view's square of the sensor at (X, Y), with the engine to itself; `best` Starfish's, `deep` the export's. @param {number} X @param {number} Y @param {{ best?: boolean, deep?: boolean }} o */
+async function square(X, Y, o) {
+  const big = /** @type {any} */ (photo.whole()), t = performance.now();
+  let im = /** @type {ImageData | null} */ (null), net = false, lost = '';
+  await photo.alone(async () => {
+    await photo.settle();
+    const m = o.deep ? EDGE : 0, v = await big.view(SIDE + 2 * m, SIDE + 2 * m, null, false, !!o.deep, !!o.best);
+    try {
+      net = v.net; lost = v.lost || '';
+      const at = o.deep ? await v.region(X - m, Y - m, SIDE + 2 * m, SIDE + 2 * m, {}) : await v.region(X, Y, SIDE, SIDE, null, pace);
+      if (!at) return;
+      if (!o.deep) { const r = await v.read(); im = new ImageData(new Uint8ClampedArray(r.data), r.width, r.height); return; }
+      const half = await v.halves(), d = new Uint8ClampedArray(SIDE * SIDE * 4);
+      for (let r = 0; r < SIDE; r++) for (let c = 0; c < SIDE; c++) { const i = ((Y - at.Y + r) * at.cw + X - at.X + c) * 4, k = (r * SIDE + c) * 4; for (let j = 0; j < 3; j++) d[k + j] = Math.round(half[i + j] / 257); d[k + 3] = 255; }
+      im = new ImageData(d, SIDE, SIDE);
+    } finally { v.dispose(); }
+  });
+  await photo.settle().catch(() => {});
+  return { im, net, lost, ms: Math.round(performance.now() - t) };
+}
+
+/** The measures of one square. @param {ImageData} im @param {number} X @param {number} Y */
+const measure = (im, X, Y) => { const s = sharpness(im); return { seams: blockiness(im, X, Y), sharp: +s.lapVar.toFixed(1), fine: +s.fine.toFixed(3), falseColour: +falseColour(im).ratio.toFixed(4) }; };
+
+/** Limits a pass is judged by: seams at the tile periods no stronger in the 100 % view than in the export of the same
+ * square (which makes no tiles of that size; on a 512 square a photo's own content scores up to about 1 at 96 px) and none
+ * in their difference, and the 100 % view the export within dither. */
+export const PASS = { seam: 0.15, diffSeam: 0.5, periods: ['96', '32', '16'], mean: 1.0, max: 12 };
+
+/** The whole self-test on the open photo: `n` places, each made by the 100 % view and the export, by classic and by
+ * Starfish. @param {number} n @param {boolean} neural @param {(s: string) => void} say */
+export async function run(n, neural, say) {
+  const fit = await fitted(), [fw, fh] = photo.shape();
+  const places = choosePoints(fit.data, fit.width, fit.height, fw, n + 2).filter((p) => p.why === 'detail').slice(0, Math.max(1, n - 1)).concat([{ u: 0.5, v: 0.5, why: 'centre' }]).slice(0, n);
+  const out = /** @type {any[]} */ ([]), crops = /** @type {{ name: string, im: ImageData }[]} */ ([]);
+  for (let i = 0; i < places.length; i++) {
+    const p = places[i], X = Math.max(0, Math.min(fw - SIDE, Math.round(p.u * fw - SIDE / 2))), Y = Math.max(0, Math.min(fh - SIDE, Math.round(p.v * fh - SIDE / 2)));
+    const one = /** @type {any} */ ({ place: i, why: p.why, u: p.u, v: p.v, X, Y });
+    for (const [kind, best] of /** @type {[string, boolean][]} */ ([['classic', false], ['starfish', true]])) {
+      if (best && !neural) continue;
+      say(`Place ${i + 1} of ${places.length}: ${kind} at 100 %…`);
+      const z = await square(X, Y, { best });
+      say(`Place ${i + 1} of ${places.length}: ${kind} as exported…`);
+      const e = await square(X, Y, { best, deep: true });
+      const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net, lost: z.lost });
+      if (z.im) { r.zoom = measure(z.im, X, Y); crops.push({ name: `p${i}-${kind}-zoom`, im: z.im }); }
+      if (e.im) { r.export = measure(e.im, X, Y); crops.push({ name: `p${i}-${kind}-export`, im: e.im }); }
+      if (z.im && e.im) { const d = diff(z.im, e.im); r.zoomVsExport = { mean: +d.mean.toFixed(3), max: d.max, psnr: +d.psnr.toFixed(2), seams: blockiness(amplified(z.im, e.im, 1), X, Y) }; }
+      const seam = r.zoom && r.export ? Math.max(...PASS.periods.map((k) => (r.zoom.seams[k] ?? 0) - (r.export.seams[k] ?? 0))) : 1, dseam = r.zoomVsExport ? Math.max(...PASS.periods.map((k) => r.zoomVsExport.seams[k] ?? 0)) : 1;
+      r.pass = !!(r.zoom && r.export && seam <= PASS.seam && dseam <= PASS.diffSeam && r.zoomVsExport.mean <= PASS.mean && r.zoomVsExport.max <= PASS.max && (!best || z.net));
+      r.why = !r.zoom || !r.export ? 'not made' : seam > PASS.seam ? `seams ${seam.toFixed(2)} above the export's` : dseam > PASS.diffSeam ? `seams in 100 % − export ${dseam.toFixed(2)}` : r.zoomVsExport.mean > PASS.mean || r.zoomVsExport.max > PASS.max ? `100 % differs from export (mean ${r.zoomVsExport.mean}, max ${r.zoomVsExport.max})` : best && !z.net ? `Starfish did not run (${z.lost || 'unknown'})` : '';
+      one[kind] = r;
+    }
+    out.push(one);
+  }
+  return { places: out, crops, fitted: { width: fit.width, height: fit.height, ...measure(fit, 0, 0) } };
+}
+
+/** What the phone is: its GPU as the browser names it, its memory and cores, the engine's build, the zoom's state (when
+ * zoom.js says it), how gentle the engine is after a GPU reset (gentle.js levels) and the editor's last timings of its 100 % views. */
+export async function device() {
+  const a = await navigator.gpu?.requestAdapter().catch(() => null), info = /** @type {any} */ (a)?.info || {};
+  let stage = null; try { const z = /** @type {any} */ (await import('/photos/app/zoom.js')); stage = typeof z.stage === 'function' ? z.stage() : null; } catch {}
+  let gentle = null; try { const g = /** @type {any} */ (await import('/lab/engine/gentle.js')); gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, { level: g.level(k), share: g.share?.(k) ?? null, waitMs: g.waitIn?.(k) ?? null }])); } catch {}   // after a GPU reset the 100 % view is drawn in smaller pieces (gentle.js)
+  let timings = []; try { timings = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((/** @type {any} */ t) => t.kind === 'detail' || t.kind === 'fine').slice(-30); } catch {}
+  return {
+    gpu: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '', f16: !!a?.features.has('shader-f16'), maxBuffer: a?.limits.maxBufferSize || 0, maxStorage: a?.limits.maxStorageBufferBindingSize || 0 },
+    memoryGB: /** @type {any} */ (navigator).deviceMemory || null, cores: navigator.hardwareConcurrency || null, ua: navigator.userAgent, build: BUILD, dpr: devicePixelRatio, screen: [screen.width, screen.height], stage, gentle, timings,
+  };
+}

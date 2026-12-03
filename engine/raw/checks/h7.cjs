@@ -9,7 +9,7 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   const open = async () => { await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click(); await p.waitForFunction(() => document.querySelector('canvas[aria-label="The photo being edited"]')?.isConnected, null, { timeout: 120000 }); await p.waitForTimeout(8000); };
   const toHeal = async () => { await p.getByRole('button', { name: /Back to the tools/i }).click(); await p.waitForTimeout(400); await p.locator('#dock button[data-go="Heal"]').click(); await p.waitForTimeout(1500); };
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/'); await p.waitForTimeout(3000);
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
@@ -17,12 +17,12 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await open();
   // the picture as the engine last drew it: mean colour of a disc of it (centre and radius as shares of its width and height)
-  const disc = (u, v, r) => p.evaluate(async ([u, v, r]) => { const c = (await import('/lab/editor/app/session.js')).canvas, W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, s = [0, 0, 0]; let n = 0, dark = 255;
+  const disc = (u, v, r) => p.evaluate(async ([u, v, r]) => { const c = (await import('/photos/app/session.js')).canvas, W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, s = [0, 0, 0]; let n = 0, dark = 255;
     for (let y = Math.max(0, Math.floor(v * H - r * W)); y < Math.min(H, v * H + r * W); y++) for (let x = Math.max(0, Math.floor(u * W - r * W)); x < Math.min(W, u * W + r * W); x++) { if (Math.hypot(x - u * W, y - v * H) > r * W) continue; const i = (y * W + x) * 4; s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; dark = Math.min(dark, d[i + 1]); }
     return { mean: s.map((x) => +(x / n).toFixed(1)), dark }; }, [u, v, r]);
-  const calm = async () => { for (let calm = 0, i = 0; calm < 3 && i < 200; i++) { await p.waitForTimeout(300); calm = (await p.evaluate(async () => (await import('/lab/editor/app/session.js')).busy())) ? 0 : calm + 1; } };   // once the engine has nothing left to draw
-  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/lab/editor/app/session.js'); return s[f](...a); }, [f, a]);
-  const spots = () => p.evaluate(async () => (await import('/lab/editor/app/heal.js')).list());
+  const calm = async () => { for (let calm = 0, i = 0; calm < 3 && i < 200; i++) { await p.waitForTimeout(300); calm = (await p.evaluate(async () => (await import('/photos/app/session.js')).busy())) ? 0 : calm + 1; } };   // once the engine has nothing left to draw
+  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/photos/app/session.js'); return s[f](...a); }, [f, a]);
+  const spots = () => p.evaluate(async () => (await import('/photos/app/heal.js')).list());
   const names = async () => (await ses('history')).steps.map((s) => s.name + (s.val ? ' ' + s.val : ''));
   const dial = async (dx) => { const r = await p.locator('[style*="ew-resize"]').first().boundingBox(); const x = r.x + r.width / 2, y = r.y + r.height / 2; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 6; i++) { await p.mouse.move(x + (dx * i) / 6, y); await p.waitForTimeout(20); } await p.waitForTimeout(160); await p.mouse.up(); await p.waitForTimeout(600); };   // held still before letting go: a drag, not a flick
   const sec = async (name) => { const want = name[0] + name.slice(1).toLowerCase(), drum = p.locator('[role=listbox][aria-label^="Sections"]'); for (let i = 0; i < 6 && (await drum.getAttribute('aria-label')) !== 'Sections: ' + want; i++) { const r = await drum.boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height - 6); await p.waitForTimeout(600); } };

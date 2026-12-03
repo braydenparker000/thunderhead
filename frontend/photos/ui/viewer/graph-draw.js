@@ -1,0 +1,209 @@
+// @ts-check
+// The render graph's drawing (docs/design/EDITOR-ARCHITECTURE.md §1.8, §1.11, §9.1: the default pipeline): the photo
+// shown by a graph viewport (engine/graph/present.js) that climbs preview → full → Starfish, each layer whole, and any
+// other edit drawn by the graph's own request (`photo.render(req)`: compare's other side, before/after, the loupe, the
+// aids' pixels, verify's export-path render). app/zoom.js still moves the photo (pan, pinch, glide, the rubber band);
+// here the view it stands at is told to the viewport once it rests, and meanwhile the last whole layer moves with it.
+//
+// Two ways to put a layer on screen: a WebGPU canvas the viewport presents to (a phone), or, where presenting is not
+// possible (?readback: the headless software GPU loses its device on a present; the CPU backend), the viewport's layer
+// read back into a 2D canvas laid in the zoom's own space (the same transform as its detail canvases, view-math.js
+// `placed`). The graph's photo is WP5's session's to hand over (`session.photo()`, §7.2), or a test's (deps.js `useGraph`).
+//
+// As classic draws them: the mask the Layers tab lays over the picture in red (`session.maskShown()`, the viewport's aids,
+// at every level); a finger held still on a control for `STILL_MS` (350 ms) after its draft is shown sees the ladder
+// climb, finger still down (the next change drafts again); "Making the better copy" says how far the copy is (proxy.js).
+import * as D from './deps.js';
+import * as M from './view-math.js';
+
+/** @typedef {import('./deps.js').Drawer} Drawer */
+const READBACK = new URLSearchParams(location.search).has('readback');
+const note = D.timing;   // (app/timings.js `note`, through the viewer's door)
+const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
+const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
+const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
+let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
+void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
+/** The HDR preview's mapping (app/hdr-view.js), loaded once; used while Settings › Rendering › HDR preview is on and the
+ * screen says it is HDR (a WebGPU canvas only: never with ?readback or the CPU backend, present.js). */
+let hdrView = /** @type {any} */ (null);
+void import(/* a computed path: the app's module, as deps.js loads them */ ['../../app', 'hdr-view.js'].join('/')).then((m) => { hdrView = m; }, () => {});
+/** The GPU's own sign of life (engine/gpu-memory.js `activity`): pipelines being made, work submitted and not done. */
+let gpu = /** @type {{ at: number, compiling: number, working: number } | null} */ (null);
+void import(['/lab/engine', 'gpu-memory.js'].join('/')).then((m) => { gpu = m.activity || null; }, () => {});
+/** However busy the GPU says it is, nothing shown this long after the viewport was asked is a stall (a pass that never ends). */
+const HARD_MS = 180_000;
+
+/** Why there is no graph drawer now. */
+export const why = () => why0;
+/** Lets go of what the graph drawer holds for the screen (nothing: the graph's caches are its own, under its budget). */
+export const release = () => {};
+
+/** The graph drawer for the photo the session (or a test) hands over; null where there is none. @param {any} injected */
+export function graphDrawer(injected) {
+  const S = /** @type {any} */ (D.S), photo = injected?.photo || (typeof S?.photo === 'function' ? S.photo() : null);
+  if (!photo || typeof photo.viewport !== 'function') { why0 = typeof S?.photo === 'function' ? 'The render graph has not opened this photo' : 'The render graph has no stages yet: drawn the classic way'; return null; }
+  if (made && made.photo === photo) return made.d;
+  made = { photo, d: make(photo, () => { const e = injected?.edit; return typeof e === 'function' ? e() : e || (typeof S?.shownEdit === 'function' ? S.shownEdit() : D.editOf(null)); }, !injected) };
+  return made.d;
+}
+
+/** @param {any} P the PhotoGraph @param {() => any} editNow @param {boolean} own the session's photo (its safety net is told of a failure; a test's is not) @returns {Drawer} */
+function make(P, editNow, own) {
+  let vp = /** @type {any} */ (null), box = /** @type {HTMLElement | null} */ (null), wrap = /** @type {HTMLElement | null} */ (null), cvs = /** @type {HTMLCanvasElement | null} */ (null);
+  let view = /** @type {(() => M.View) | null} */ (null), tier = /** @type {'full' | 'best'} */ ('best'), info = { shown: null, making: null, progress: 1, why: '', level: 0 };
+  let seen = false, dog = 0;   // a complete layer shown since attached; the watchdog (§9.1's safety net: nothing shown in time is a failure)
+  let settled = false, stillT = 0, lastEdit = /** @type {any} */ (null);   // a finger held still: the ladder climbs with it down
+  // the times the classic zoom notes (app/zoom.js `detail`, zoom-fine.js `fine`), here for the 100 % view: from where it
+  // came to rest, how long until its preview, its full detail and Starfish were up (app/timings.js: the phone's reports)
+  let clock = { key: '', at: 0, told: /** @type {Set<string>} */ (new Set()), level: -1, cap: '' };
+  const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
+  const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
+  /** The watchdog (§9.1's safety net) measures a lack of progress, not the time taken (2026-12-02: a phone's first open
+   * compiles its pipelines on first use, many seconds on a Mali, and the badge said "the picture took too long" on a
+   * software GPU that was only slow): nothing shown AND nothing getting on (no pipeline made, no GPU work outstanding or
+   * finished, no change of the viewport's stage) for `ms` is a stall; so is nothing shown in `HARD_MS` whatever. A test's
+   * `stall` viewport is judged by time alone. @param {number} ms */
+  const watch = (ms) => {
+    const t0 = performance.now(), step = Math.max(100, Math.min(1000, ms / 4));
+    let last = t0, was = '';
+    const tick = () => {
+      dog = 0;
+      if (seen || !vp) return;
+      const now = performance.now();
+      if (!flip.stall) {
+        if (gpu) last = gpu.compiling > 0 || gpu.working > 0 ? now : Math.max(last, gpu.at);
+        const st = `${info.shown}|${info.making}|${info.progress}`;
+        if (st !== was) { was = st; last = now; }
+      }
+      if (now - last >= ms || now - t0 >= HARD_MS) { fail('stall'); return; }
+      dog = window.setTimeout(tick, step);
+    };
+    dog = window.setTimeout(tick, step);
+  };
+  const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
+  const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
+  const drafting = () => !!S?.drafting?.();
+  /** The aids the view carries: the mask shown in red (the session's, as classic's `showMaskNo`). */
+  const aids = () => { const i = own ? S?.maskShown?.() ?? -1 : -1; return i >= 0 ? { mask: { layer: i } } : null; };
+  /** A draft of `e` is up: held still that long with the finger down, the ladder climbs (session.js `STILL_MS`). @param {any} e */
+  const still = (e) => { clearTimeout(stillT); stillT = window.setTimeout(() => { stillT = 0; if (vp && view && drafting() && editNow() === e) { settled = true; d.moved(true); } }, S?.STILL_MS ?? 350); };
+  /** How far the better copy is (proxy.js tells the photo's meta), while it is what is being made. */
+  const copyAt = () => { const f = P.meta?.hqProgress; return typeof f === 'number' && f < 1 ? f : null; };
+  /** The graph's view for where the zoom stands: device pixels a picture pixel, the middle in picture pixels, the window. */
+  const graphView = () => {
+    const v = /** @type {() => M.View} */ (view)(), k = D.Z.state().k, [pw, ph] = P.size(editNow(), 0), c = M.centre(v);
+    return { zoom: (v.f.w * v.z * k) / pw, cx: c.u * pw, cy: c.v * ph, w: Math.round(v.f.W * k), h: Math.round(v.f.H * k) };
+  };
+  /** A view come to rest (or another edit shown at rest): its clock starts; one left before Starfish was up says so. @param {any} e @param {any} gv */
+  const rested = (e, gv) => {
+    const key = `${gv.zoom.toFixed(4)}|${Math.round(gv.cx)}|${Math.round(gv.cy)}|${gv.w}|${gv.h}|${tier}`;
+    if (key === clock.key && e === lastClocked) return;
+    if (clock.level === 0 && clock.cap === 'best' && clock.told.has('full') && !clock.told.has('best')) note('fine', performance.now() - clock.at, { left: 1, graph: 1 });
+    clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e;
+  };
+  let lastClocked = /** @type {any} */ (null);
+  /** A whole layer up: the first of its tier since the view came to rest, at 100 % (L0), is timed. @param {any} l */
+  const timed = (l) => {
+    if (!own || l.tier === 'draft' || l.level !== 0 || l.edit !== lastClocked || clock.told.has(l.tier)) return;
+    clock.told.add(l.tier);
+    const ms = performance.now() - clock.at, px = l.region.w * l.region.h;
+    if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px });
+    else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px });
+  };
+  // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
+  const sink = {
+    /** @param {{ words: Uint32Array, rect: { w: number, h: number }, region: { x: number, y: number, w: number, h: number } }} l */
+    draw(l) {
+      if (!cvs || !view) return;
+      cvs.width = l.rect.w; cvs.height = l.rect.h;
+      /** @type {CanvasRenderingContext2D} */ (cvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
+      const v = view(), [pw] = P.size(editNow(), 0), q = v.f.fw / pw;   // (the zoom's sensor pixels against the graph's picture pixels)
+      cvs.style.transform = M.placed(v.f, l.rect.w, l.rect.h, l.region.x * q, l.region.y * q, l.region.w * q, l.region.h * q);
+      cvs.hidden = false;
+    },
+  };
+  const follow = () => { if (!wrap || !view) return; const v = view(); Object.assign(wrap.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); };
+  const offs = /** @type {(() => void)[]} */ ([]);
+  /** @type {Drawer} */
+  const d = {
+    kind: 'graph', why: '',
+    attach(o) {
+      view = o.view;
+      cvs = document.createElement('canvas'); cvs.className = 'vw-graph-canvas'; cvs.hidden = true; cvs.setAttribute('aria-hidden', 'true');
+      wrap = document.createElement('div'); wrap.className = 'vw-graph-wrap'; wrap.append(cvs);
+      box = document.createElement('div'); box.className = 'vw-graph'; box.append(wrap);
+      o.root.insertBefore(box, o.root.children[1] || null);
+      const present = !READBACK && P.graph?.engine?.backend?.kind !== 'cpu';
+      if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
+      vp = P.viewport(present ? cvs : sink, {
+        onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
+        onLayer: (/** @type {any} */ l) => { timed(l); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
+        hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
+      });
+      if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
+      if (present) cvs.hidden = false;
+      const docEvents = D.docEvents();
+      const changed = () => d.moved(true);
+      docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
+      S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
+      if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
+      d.moved(true);
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
+    },
+    moved(resting) {
+      if (!vp || !view) return;
+      follow();
+      if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
+      const down = drafting(), e = editNow();
+      if (!down || e !== lastEdit) { settled = false; clearTimeout(stillT); stillT = 0; }   // (a change drafts again; its draft shown arms the wait)
+      lastEdit = e;
+      if (down && settled) vp.still(); else vp.draft(down);
+      vp.moving(!resting && !down);
+      const gv = graphView();
+      if (resting && !down) rested(e, gv);
+      vp.show(e, gv, tier, aids());
+    },
+    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier, aids()); },
+    stage: () => {
+      const copy = info.making === 'full' && info.level > 0 && own && S?.copyComing?.(), at = copy ? copyAt() : null;
+      return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: at ?? info.progress, why: info.why,
+        ...(info.making ? { label: copy ? 'Making the better copy' : MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
+    },
+    onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
+    async altFit(st) {
+      const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
+      const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8 });
+      return /** @type {ImageData} */ (r.pixels);
+    },
+    async altRegion(st, X, Y, w, h) {
+      const e = st ? D.editOf(st) : editNow(), q = scaleOf(), rect = { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) };
+      if (own && typeof S?.render === 'function') {   // the session's `render(edit, { region })`: the one door another edit is drawn by
+        const r = await S.render(e, { region: [rect.x, rect.y, rect.w, rect.h] });
+        return r ? { im: r.im, X: r.X * q, Y: r.Y * q, w: r.w * q, h: r.h * q } : null;
+      }
+      const r = await P.render({ edit: e, region: rect, level: 0, tier: tier === 'best' ? 'full' : tier, purpose: 'view', output: SRGB8 });
+      return { im: /** @type {ImageData} */ (r.pixels), X: r.rect.x * q, Y: r.rect.y * q, w: r.rect.w * q, h: r.rect.h * q };
+    },
+    async exportRegion(X, Y, w, h) {
+      const q = scaleOf(), r = await P.render({ edit: editNow(), region: { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) }, level: 0, tier: 'full', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false } });
+      const px = /** @type {Uint16Array} */ (r.pixels), n = r.rect.w * r.rect.h, out = new Uint8ClampedArray(n * 4);
+      for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(px[i * 4 + c] / 257); out[i * 4 + 3] = 255; }
+      return new ImageData(out, r.rect.w, r.rect.h);
+    },
+    async shown() {
+      const l = vp?.layer;
+      if (!l || l.level !== 0) return null;
+      const im = /** @type {ImageData} */ (await vp.readback()), q = scaleOf();
+      return { im, X: l.region.x * q, Y: l.region.y * q, w: l.region.w * q, h: l.region.h * q, stage: STAGE[l.tier] || 'full' };
+    },
+    pixels: () => d.altFit(null),
+    release: () => {},
+  };
+  D.onLift(() => { settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });   // (once a drawer: pace.js keeps what it is given)
+  /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)
+  /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
+  const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };
+  return d;
+}

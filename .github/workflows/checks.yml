@@ -76,6 +76,8 @@ jobs:
       # In every part: tests/site.test.mjs checks the pages' files with no browser, and a scoped run
       # (a Worker or docs change) can deal it to a part that has none.
       - run: node scripts/fonts.mjs
+      # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
+      - run: node scripts/seg-model.mjs --standard || echo "::warning::the mask networks were not fetched; their tests skip"
       # Local checks only: the live checks run after a deploy, against what went live.
       - name: Test
         env:
@@ -86,6 +88,9 @@ jobs:
           LAB: ${{ inputs.lab }}
           SCOPE: ${{ inputs.scope }}
           FILES: ${{ inputs.files }}
+          # Slow: one 100 % render on the software GPU says nothing for five minutes and more (2026-12-02: three of five parts ended
+          # for it); 15 minutes of silence is still a stall. A progress line every minute shows the run is alive (scripts/test-part.mjs).
+          TH_QUIET_S: ${{ inputs.files == 'slow' && '900' || '' }}
         run: |
           kind=(); if [[ "$FILES" == quick || "$FILES" == slow ]]; then kind=("--$FILES"); fi
           if [[ "$FILES" == slow && "$PART" == worker ]]; then echo "the Worker's suite has no software-GPU tests"; exit 0; fi

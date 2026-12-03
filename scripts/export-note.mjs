@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prints the line an editor export carries on how it was made (frontend/lab/editor/app/export-note.js): a JPEG's
+// Prints the line an editor export carries on how it was made (frontend/photos/app/export-note.js): a JPEG's
 // comment (COM, just after its Exif), a PNG's tEXt Comment or a TIFF's ImageDescription. It sits near the start of
 // the file, so a JPEG cut off part way still has it. Prints nothing and exits 1 when the file carries none.
 // Usage: node scripts/export-note.mjs <file>

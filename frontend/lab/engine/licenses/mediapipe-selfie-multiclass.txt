@@ -1,0 +1,19 @@
+MediaPipe Selfie Multiclass Segmentation: the network behind the editor's People, Hair, Skin and Clothes masks
+==============================================================================================================
+
+File          lab/engine/seg/models/selfie-multiclass-256.tflite (16,371,837 bytes,
+              SHA-256 c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0), served unmodified
+Work          MediaPipe Image Segmenter, "Selfie Multiclass Segmentation" (float32, 256 × 256): six classes,
+              background, hair, body skin, face skin, clothes, others (accessories). Google LLC; model card
+              "Model Card Multiclass Segmentation" (Adel Ahmadyan et al., 10 May 2023), bundled with the copy below.
+              https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter
+Copy used     https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass (revision
+              c7b7e9e0f1e73c10a12114379077b5257e60c25c, selfie_multiclass_256x256.tflite), a byte-identical copy of
+              Google's file at storage.googleapis.com/mediapipe-models; scripts/seg-model.mjs fetches exactly that file
+              and checks its hash
+Licence       Apache License, Version 2.0 (the model card's and the copy's): Apache-2.0.txt beside this file
+Intended use  as its card says: people who fill much of the frame (selfies, portraits); a small figure far off is found
+              less well (the editor's Subject mask, IS-Net, is the better choice there)
+Changes       none: the file is served as released. The editor reads it with its own code (frontend/lab/engine/seg/
+              tflite.js, which reads its patch attention without moving a pixel), runs it in floats and takes each
+              part's probability from the softmax of its six scores (pre.js `classesOf`).

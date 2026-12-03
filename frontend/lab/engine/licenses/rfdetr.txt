@@ -1,0 +1,11 @@
+RF-DETR (base): finds people, so each is parsed at its own size
+===============================================================
+
+File          lab/engine/seg/models/rfdetr-fp16.onnx (55,235,811 bytes,
+              SHA-256 960b58271b5c3d2040d99885ebc78c7a07b0f4cd64dd5d169624caae9372476c), unchanged
+Work          RF-DETR (Roboflow, 2025), COCO-trained detector
+Source        https://github.com/roboflow/rf-detr (Apache License 2.0)
+ONNX export   https://huggingface.co/onnx-community/rfdetr_base-ONNX, revision 7b18fa82ba7b1d6bc9446518cf2cc1d991097a3f
+Dataset       COCO (CC BY 4.0 annotations)
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Attribution   RF-DETR by Roboflow, Apache-2.0.

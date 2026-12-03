@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 300_000 };
 let server, browser, base;
@@ -29,16 +30,16 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');
     for (let y = 0; y < 1000; y += 25) for (let x = 0; x < 1500; x += 25) { g.fillStyle = `hsl(${(x / 1500) * 360} 40% ${30 + ((x + y) % 50)}%)`; g.fillRect(x, y, 25, 25); }
-    const store = await import('/lab/editor/app/store.js'), p = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'IMG_0071.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
-    await p.open(store.photos()[0].id); document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
+    await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
-  await until(() => page.evaluate(async () => { const p = await import('/lab/editor/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
+  await until(() => page.evaluate(async () => { const p = await import('/photos/app/session.js'); return p.ready && !!p.whole() && !p.busy(); }), { timeout: 120_000, message: 'the photo opens' });
   await until(async () => (await kept(page)).events.some((e) => e.kind === 'full'), { message: 'its full-size pixels recorded' });
   const a = await kept(page), mine = a.events.filter((e) => e.s === a.visit), kinds = mine.map((e) => `${e.kind}${e.job ? `:${e.job}` : ''}`);
   for (const k of ['begin:open', 'end:open', 'open', 'begin:full', 'end:full', 'full', 'phone', 'gpu']) assert.ok(kinds.includes(k), `${k} in ${kinds}`);
@@ -58,7 +59,7 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   });
   const was = a.visit;
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await shellReady(page);
   await until(async () => (await kept(page)).events.some((e) => e.s === 'gone000001' && e.kind === 'died'), { message: 'the visit that never closed is found' });
   const b = await kept(page), died = b.events.find((e) => e.s === 'gone000001' && e.kind === 'died');
   assert.deepEqual([died.job, died.hidden], ['copy', 0], 'with what it left running, and that it was in use');

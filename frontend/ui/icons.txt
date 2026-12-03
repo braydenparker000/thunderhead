@@ -96,3 +96,8 @@ heart
 heart-fill
 # Photos: the Looks panel
 swatches
+eye
+rows
+swap
+caret-down
+x-circle

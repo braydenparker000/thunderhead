@@ -844,7 +844,7 @@ NEXT-BATCH.md part 7 ([PODCASTS.md §5.4](../product/apps/PODCASTS.md); types an
 The old Photos app's routes (`/v1/photos/*`: the shelf, Google Drive connect and upload tokens, Drive
 import, recipes, versions, looks, paste, previews) were removed on 2026-11-30 with that app
 ([PHOTOS.md](../product/apps/PHOTOS.md)); a call to one is now 404. Their tables (Core steps 41–46,
-Auth step 4) stay as stored ([DATA.md](DATA.md)). Photos is the editor at `/lab/editor/`, which keeps
+Auth step 4) stay as stored ([DATA.md](DATA.md)). Photos is the editor at `/photos/`, which keeps
 its photos on the phone; its Backup to Drive, which called `POST /v1/photos/upload-token`, no longer works and
 is being removed.
 

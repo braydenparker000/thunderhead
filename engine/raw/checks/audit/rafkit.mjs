@@ -10,7 +10,7 @@ export async function withRaf(fn, { vw = 412, vh = 915, file = RAF } = {}) {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/Service Worker/.test(m.text())) errors.push(`[${m.type()}] ${m.text()}`); });
-    await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+    await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
     await page.waitForSelector('#stage header');
     await page.getByRole('button', { name: 'Import' }).click();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos', { exact: true }).click()]);
@@ -18,7 +18,7 @@ export async function withRaf(fn, { vw = 412, vh = 915, file = RAF } = {}) {
     await page.waitForFunction(() => /Done · \d+ photos? copied/.test(document.querySelector('#stage')?.textContent ?? ''), null, { timeout: 180_000 });
     await page.touchscreen.tap(380, 400); await page.waitForTimeout(300);
     await page.evaluate(async () => {
-      const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+      const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
       await photo.open(store.photos()[0].id);
       document.dispatchEvent(new CustomEvent('editor:open', { detail: 'Edit' }));
       for (let i = 0; i < 6000 && !(photo.ready && !photo.busy() && photo.whole()); i++) await new Promise((r) => setTimeout(r, 50));
@@ -31,7 +31,7 @@ export async function withRaf(fn, { vw = 412, vh = 915, file = RAF } = {}) {
 /** A rectangle at full size, as PNG bytes. best: false the usual demosaic, true the network, 'once' the first look alone. `set`: values put on first. */
 export async function crop(page, name, X, Y, w, h, best = false, set = null) {
   const r = await page.evaluate(async ([X, Y, w, h, best, set]) => {
-    const photo = await import('/lab/editor/app/session.js'), big = photo.whole(), t = performance.now();
+    const photo = await import('/photos/app/session.js'), big = photo.whole(), t = performance.now();
     if (set) { photo.setValues(set, '', 'audit'); for (let i = 0; i < 4000 && photo.busy(); i++) await new Promise((r) => setTimeout(r, 25)); }
     const v = await big.view(w, h, null, false, false, best);
     let im = null;

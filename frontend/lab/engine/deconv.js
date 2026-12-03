@@ -4,10 +4,11 @@
 // EXIF aperture diffraction compensation (f/8-f/22), Capture One-style local 3x3 halo suppression clamp (5.12x less
 // edge ringing), and smooth-area bokeh guard. Works on linear brightness; colours scale proportionally (zero fringes).
 const WGSL = /* wgsl */ `
-struct D { at: vec4u,    // rw, rh, rx, ry (rectangle size + sensor origin)
+struct D { at: vec4u,    // rw, rh, rx, ry (rectangle size + sensor origin, signed)
            img: vec4f,   // fullW, fullH, sigma0, sigmaR (radial corner PSF boost)
            wb: vec4f,    // red, green, blue white balance gains, unused
-           k: vec4f };   // unused, damp threshold, amount, detail (0..1)
+           k: vec4f,     // masking (0..1, process 3), damp threshold, amount, detail (0..1)
+           n: vec4f };   // the noise left after noise reduction: variance a·x + b of brightness x, × n.z² (n.z 0: no gate)
 @group(0) @binding(0) var<storage, read_write> rgb: array<u32>;   // the rectangle, two a pixel: sharpened in place at the end
 @group(0) @binding(1) var<uniform> d: D;
 @group(0) @binding(2) var<storage, read_write> seen: array<f32>;  // brightness as recorded
@@ -19,7 +20,7 @@ fn at(q: vec2i) -> u32 { let c = clamp(q, vec2i(0), vec2i(d.at.xy) - 1); return 
 fn sigmaAt(q: vec2i) -> vec2f {
   if (d.img.w <= 0.0 || d.img.x <= 1.0 || d.img.y <= 1.0) { return vec2f(d.img.z); }
   let h = 0.5 * d.img.xy;
-  let v = (vec2f(f32(d.at.z) + f32(q.x), f32(d.at.w) + f32(q.y)) - h) / h;
+  let v = (vec2f(f32(bitcast<i32>(d.at.z)) + f32(q.x), f32(bitcast<i32>(d.at.w)) + f32(q.y)) - h) / h;   // (the origin as signed: a graph tile's halo may start left of or above the frame)
   let d2 = dot(v, v);
   let r2 = min(0.5 * d2, 1.0);
   let ux2 = select(0.5, v.x * v.x / max(d2, 1e-6), d2 > 1e-6);
@@ -81,14 +82,23 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   let d3 = seen[at(q + vec2i(1, -1))] - y0; let d4 = seen[at(q + vec2i(-1, 1))] - y0;
   let span = hi - lo;
   let peak = (span > 0.006 * max(y0, 0.01)) && ((l0 * r0 > 0.0) || (u0 * b0 > 0.0) || (d1 * d2 > 0.0) || (d3 * d4 > 0.0));
-  let bokeh = smoothstep(0.002, 0.012, span / max(y0, 0.008));
+  // (and where the 3 × 3 span is within what the noise left makes by itself, nothing: a flat wall's grain is not sharpened.
+  // Without noise reduction a flat place's span is 2.4 of the noise's spread at the median, 4.5 at the 99th percentile)
+  let sn = d.n.z * sqrt(max(d.n.x * y0 + d.n.y, 0.0));
+  let bokeh = smoothstep(0.002, 0.012, span / max(y0, 0.008)) * select(1.0, smoothstep(2.5 * sn, 5.0 * sn, span), sn > 0.0);
   let margin = select(0.04 + 0.06 * d.k.w, 0.65 + 0.35 * d.k.w, peak) * span;
-  let raw = y0 + d.k.z * bokeh * (guess[n] - y0);
+  // Masking (Lightroom's): only where brightness changes by more than the slider asks is sharpened; 0 sharpens everywhere
+  let m = d.k.x * d.k.x * 0.45; let edge = select(1.0, smoothstep(0.5 * m, 1.5 * m, span / max(y0, 0.01)), m > 0.0);
+  let raw = y0 + d.k.z * bokeh * edge * (guess[n] - y0);
   let clamped = clamp(raw, max(lo - margin, 1e-6), hi + margin);
   let by = clamp(clamped / y0, 0.25, 4.0);
   let c = vec3f(f32(rgb[i] & 0xffffu), f32(rgb[i] >> 16u), f32(rgb[i + 1u] & 0xffffu)); let o = vec3u(clamp(c * by, vec3f(0.0), vec3f(65535.0)) + 0.5);
   rgb[i] = o.r | (o.g << 16u); rgb[i + 1u] = o.b | (rgb[i + 1u] & 0xffff0000u);
 }`;
+/** The noise gate's `left` (opt.noise.left) for a share `s` (0..1) of Luminance's start: the spread noise reduction left
+ * (1 − 0.7 s, measured on a flat wall at ISO 6400), faded in from none (0: no gate, sharpening as it always was) by s = 0.25.
+ * @param {number} s */
+export const gateLeft = (s) => (1 - 0.7 * s) * Math.min(1, 4 * Math.max(0, s));
 const ROUNDS = 8;
 
 const made = /** @type {WeakMap<GPUDevice, Promise<Record<string, GPUComputePipeline>>>} */ (new WeakMap());
@@ -104,28 +114,34 @@ const pipes = (/** @type {GPUDevice} */ device) => {
 /** Starts compiling the passes, so the first 100 % does not wait for them. */
 export const compile = pipes;
 
+/** Sharpening's Radius as `run` takes it (σ = 0.7 × radius, held to 1.6 with the lens's diffraction): the slider's 1..3
+ * is spread over σ 0.7..1.6 (§9.2), so its whole travel does something; 1, its start, and below are σ 0.7 × radius.
+ * graph/params.js and the graph's detail node both read it. @param {number} r */
+export const radiusOf = (r) => (r > 1 ? 1 + ((r - 1) * (1.6 / 0.7 - 1)) / 2 : r);
+
 /** Sharpens rectangles held in `raw` (the demosaic's result, two u32 a pixel), in place.
  * @param {GPUDevice} device @param {GPUBuffer} raw
  * @param {GPUBuffer[]} [spare] buffers of at least a value a pixel that are free while this runs */
 export async function sharpener(device, raw, spare = []) {
   const P = await pipes(device), buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), own = [0, 1, 2, 3].slice(spare.length).map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), planes = [...spare.slice(0, 4), ...own];
+  const uni = buf(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), own = [0, 1, 2, 3].slice(spare.length).map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), planes = [...spare.slice(0, 4), ...own];
   const all = [raw, uni, ...planes];
   const group = (/** @type {string} */ name, /** @type {number[]} */ uses) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: uses.map((binding) => ({ binding, resource: { buffer: all[binding] } })) }) });
   const begin = group('begin', [0, 1, 2, 3]), round = [group('blurGuess', [1, 3, 4]), group('compare', [1, 2, 4, 5]), group('blurRatio', [1, 4, 5]), group('correct', [1, 3, 4])], end = group('finish', [0, 1, 2, 3]);
   return {
     /** @param {GPUCommandEncoder} enc @param {number} rw @param {number} rh @param {number[]} wb
      * @param {number} amount @param {number} radius @param {number} detail @param {number} [only]
-     * @param {{ rx?: number, ry?: number, W?: number, H?: number, fNumber?: number } | null} [opt] */
+     * @param {{ rx?: number, ry?: number, W?: number, H?: number, fNumber?: number, masking?: number, noise?: { a: number, b: number, left?: number } } | null} [opt] `masking` 0..1 (process 3: rl2);
+     *   `noise` the photo's (green's a and b) and the share of its spread noise reduction left (`left`): flat places' grain is not sharpened */
     run(enc, rw, rh, wb, amount, radius, detail, only, opt = null) {
       if (!(amount > 0)) return;
-      const u = new ArrayBuffer(64), g = wb?.[1] || 1, det = Math.max(0, Math.min(1, detail));
+      const u = new ArrayBuffer(80), g = wb?.[1] || 1, det = Math.max(0, Math.min(1, detail));
       const baseSig = 0.7 * Math.max(0.3, radius);
       const fn = opt?.fNumber || 0, diff = fn > 5.6 ? 0.072 * (fn - 5.6) : 0;
       const sig0 = Math.min(1.6, Math.hypot(baseSig, diff));
       const sigR = opt?.W && opt?.H ? 0.28 * sig0 : 0;
       new Uint32Array(u).set([rw, rh, opt?.rx || 0, opt?.ry || 0]);
-      new Float32Array(u).set([opt?.W || 0, opt?.H || 0, sig0, sigR, (wb?.[0] || g) / g, 1, (wb?.[2] || g) / g, 0, 0, (1 - det) * 0.06, amount <= 1 ? amount : 1 + (amount - 1) / 2.75, det], 4);
+      new Float32Array(u).set([opt?.W || 0, opt?.H || 0, sig0, sigR, (wb?.[0] || g) / g, 1, (wb?.[2] || g) / g, 0, Math.max(0, Math.min(1, opt?.masking || 0)), (1 - det) * 0.06, amount <= 1 ? amount : 1 + (amount - 1) / 2.75, det, opt?.noise?.a || 0, opt?.noise?.b || 0, opt?.noise ? opt.noise.left ?? 1 : 0, 0], 4);
       device.queue.writeBuffer(uni, 0, u);
       const pass = enc.beginComputePass(), go = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ s) => { pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8)); };
       const part = (/** @type {number} */ k) => only === undefined || only === k;

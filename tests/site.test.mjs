@@ -48,6 +48,9 @@ test('no outside hosts anywhere in the site', async () => {
     const text = await readFile(f, 'utf8');
     for (const [url] of text.matchAll(/https?:\/\/[^\s"'()<>]+/g)) {
       if (url.startsWith('http://www.w3.org/')) continue;
+      // Ultra HDR export (photos/app/hdr.js): the XMP namespaces the gain map's metadata names (Adobe's hdrgm and xap, Google's
+      // Container), identifiers written into the JPEG, never fetched.
+      if (relative(SITE, f) === 'photos/app/hdr.js' && /^http:\/\/ns\.(adobe|google)\.com\/[\w/.-]+\/$/.test(url.replace(/\\0$/, ''))) continue;
       // wasm-bindgen-rayon's worker script (the LightCraft test page's threads build,
       // engine/lightcraft-web/README.md; the engine test page's pkg-threads/, engine/raw/README.md): its licence notice and a bug link, comments, never fetched.
       if (/^(lab\/lightcraft\/threads|lab\/engine\/pkg-threads)\/snippets\/wasm-bindgen-rayon-[0-9a-f]+\/src\/workerHelpers\.no-bundler\.js$/.test(relative(SITE, f)) && ['http://www.apache.org/licenses/LICENSE-2.0', 'https://bugzilla.mozilla.org/show_bug.cgi?id=1702191'].includes(url)) continue;
@@ -63,14 +66,15 @@ test('no outside hosts anywhere in the site', async () => {
   }
 });
 
-test('/photos/ only forwards to the editor: its CSP first, no script, no outside host', async () => {
-  const html = await readFile(join(SITE, 'photos/index.html'), 'utf8');
+test('/lab/editor/ only forwards to /photos/: its CSP first, one script of its own, no outside host', async () => {
+  const html = await readFile(join(SITE, 'lab/editor/index.html'), 'utf8');
   const head = html.slice(html.indexOf('<head>') + 6).trim().split('\n');
   assert.equal(head[0], '<meta charset="utf-8">');
   assert.match(head[1], /^<meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*">$/);
-  assert.doesNotMatch(head[1], /https?:|script-src|connect-src/);
-  assert.match(html, /<meta http-equiv="refresh" content="0; url=\/lab\/editor\/">/);
-  assert.doesNotMatch(html, /<script/);
+  assert.doesNotMatch(head[1], /https?:|connect-src/);
+  assert.deepEqual(html.match(/<script[^>]*>/g), ['<script src="/lab/editor/redirect.js">']);
+  const js = await readFile(join(SITE, 'lab/editor/redirect.js'), 'utf8');
+  assert.doesNotMatch(js, /https?:/);
 });
 
 test('pages fit the CSP: no inline scripts, no <style> blocks, no inline event handlers', async () => {

@@ -9,21 +9,24 @@ import { compile as compileDemosaic, demosaicer, phaseOf } from './demosaic.js';
 import { USIZE, WGSL } from './wgsl.js';
 import { reach, warper } from './warp.js';
 import { fringeOf } from './lens.js';
-import { compile as compileNet, demosaicer as network } from './neural.js';
+import { compile as compileNet, demosaicer as network, grainShare } from './neural.js';
 import { timed } from './net-tune.js';
+import { clipBlend } from './net-clip.js';
 import { autoWays } from './net-auto.js';
 import { crew, helper } from './net-cpu.js';
 import { SIDE, TILE, need, remake } from './proxy-hq.js';
 import { share, wait, waitIn, went } from './gentle.js';
 import { room } from './gpu-memory.js';
 import { doing, mark, turn } from './work.js';
-import { dialled, fitNoise, sensorNoise } from './noise-fit.js';
-import { finishPipe } from './finish.js';
+import { dialled, fitNoise, photoNoise, sensorNoise } from './noise-fit.js';
+import { finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
-import { compile as compileSharp, sharpener } from './deconv.js';
+import { coarseAt } from './denoise-coarse.js';
+import { WAVE_REACH } from './denoise-wave.js';
+import { SENSOR } from './graph/params.js';
+import { compile as compileSharp, sharpener, gateLeft } from './deconv.js';
 import { compile as compilePicture, copier, upload } from './picture.js';
 import { framePlane, needsLight, planePipe } from './light-plane.js';
-import { inputsOf, tileCache, tilesFor } from './tile-cache.js';
 
 // the frame pass writing floats, which every view uses (its last pass, finish.js, sharpens them): compiled at the
 // first view, kept with its device. A screen view's are 16-bit (it ends in 8 bits); an export's 32-bit: its values
@@ -102,72 +105,105 @@ export async function full(e, img, mosaic) {
     // margin and, most, a straighten angle. The demosaic's buffers hold 1.6 times the view's pixels in any
     // shape; `room` is the largest rectangle of the picture, in the view's proportions, that never needs more.
     let lost = '';   // why the network, asked for, is not what makes this view
-    const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32, net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
+    const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32 + (sensor && best === true ? 0 : 2 * WAVE_REACH), net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
     const team = net && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
     // the area tools' brightness plane (light-plane.js) lies in the demosaic's result buffer, free once a rectangle is laid out
     // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
     const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, format), lit ? planePipe(device) : null]);
     const dm = net || (sensor ? await demosaicer(device, tex, typeof best === 'string' ? { ...info, quick: best === 'once' } : info, side, side) : await copier(device, tex, side, side));
+    // By the network, where the sensor clipped or the signal is too low for it, the standard demosaic's colours mixed in by a
+    // smooth weight (net-clip.js, as the graph's scene does): a rectangle of the network's is at most its window's core (`room`)
+    const std = net ? await demosaicer(device, tex, { ...info, quick: false }, net.core, net.core) : null;
+    const stdDn = std ? await denoiser(device, std.out) : null;
+    const hand = net ? await clipBlend(device, tex, info, null, net.out, async (build) => { const c = device.createCommandEncoder(); build(c); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }, { w: net.core, h: net.core }) : null;
+    /** The hand-over over a rectangle the network just made (every one: where no weight is above 0 nothing moves), the standard's
+     * pixels with this pipeline's own noise reduction (`steps` noise). @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
+    const handover = (enc, b, f) => {
+      if (!std || !hand) return;
+      std.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots);
+      if (stdDn && (f[100] > 0 || f[101] > 0)) stdDn.run(enc, b.w, b.h, own, f[100], f[101], coarse, { x: b.x, y: b.y }, waveOf(f));
+      hand.mix(enc, std.out, b, b);
+    };
     // How much sensor a rectangle takes round what it draws on (warp.js `reach`). An export's piece by the network
     // needs less: noise reduction's neighbourhoods are not used (the network took the noise out), and the 12 pixels
     // at each edge of a piece are made to be thrown away (export.js EDGE), so sharpening's rounds have those to fade
     // in as well. Measured at the strongest sharpening there is (150, radius 3, detail 100): what is kept differs
     // from a piece with 96 round it by 0.006 of a level of 255 at most, and at the usual radius by nothing.
-    const pad = net && deep ? 16 : 36;
+    // Without the network, noise reduction's wavelet chain reads WAVE_REACH round a pixel before sharpening's 36 (denoise-wave.js):
+    // a rectangle with less round what it draws is not the export's there, and pieces of one (app/zoom-tiles.js) meet in seams.
+    const pad = net ? (deep ? 16 : 36) : 36 + WAVE_REACH;
+    // The last pass (finish.js: a mask's sharpening, its Noise, Defringe) reads up to 4 pixels round a pixel of the picture: a
+    // rectangle is laid out and finished with that much more round it where the picture has it (`Rect` D…), and what it
+    // shows is cut from inside, so a pixel is the same wherever the rectangle's edges fall (tiles, an export's bands).
+    const EDGE = 4;
     const room = () => {
       const [pw, ph] = pic(), g = e.gpu.geo();
       // (by the network, a rectangle also stays inside one of its windows: a few pixels over and a second window is made for them, context and all)
       const lim = net ? net.core : Infinity;
       for (let s = 1; s > 0.2; s *= net ? 0.98 : 0.9) {
         const w = Math.max(8, Math.min(pw, Math.floor(maxW * s))), h = Math.max(8, Math.min(ph, Math.floor(maxH * s)));
-        if ([0, 0.5, 1].every((u) => [0, 0.5, 1].every((v) => { const r = reach(g, (pw - w) * u, (ph - h) * v, w, h, pad); return (r[2] + 8) * (r[3] + 8) <= side * side && r[2] <= lim && r[3] <= lim; }))) return [w, h];
+        if ([0, 0.5, 1].every((u) => [0, 0.5, 1].every((v) => { const r = reach(g, (pw - w) * u - EDGE, (ph - h) * v - EDGE, w + 2 * EDGE, h + 2 * EDGE, pad); return (r[2] + 8) * (r[3] + 8) <= side * side && r[2] <= lim && r[3] <= lim; }))) return [w, h];
       }
       return [8, 8];
     };
     let fit = room(), cleaned = '';
     // What the Noise dial asks of the network (noise-fit.js `dialled`): how much noise it is told of, and how much grain is put back.
-    const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep, d.quiet]); };
-    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]}`;   // the settings a rectangle's colours are made with
-    const dn = net ? null : await denoiser(device, dm.out);
+    const start = Math.max(0, Math.min(40, 20 * Math.log2(info.iso / 400))), asked = (/** @type {number} */ dial) => { const d = dialled(dial, start); return /** @type {[number, number, number]} */ ([d.smooth, d.keep * grainShare(info.iso), d.quiet]); };
+    const keptOf = (/** @type {Float32Array} */ f) => `${f[100]},${f[101]},${f[96]},${f[97]},${f[98]},${Array.from(f.subarray(SENSOR, SENSOR + 4))}`;   // the settings a rectangle's colours are made with
+    // §9.2: the Starfish dial is its own (−1: Luminance's), the noise is the photo's own scale (noise-fit.js `photoNoise`),
+    // noise reduction is the wavelet chain with Detail/Contrast (denoise-wave.js, as graph/nodes/detail.js runs it), Sharpening
+    // has its Masking and leaves alone what the noise left can make by itself (deconv.js `noise`, detail.js `sharpNoise`)
+    const dialOf = (/** @type {Float32Array} */ f) => (f[SENSOR + 3] >= 0 ? f[SENSOR + 3] : f[100] * 40), own = photoNoise(img.meta);
+    // where a rectangle meets the frame's edge the wavelet chain reads the frame mirrored on the pattern past it, as the graph's
+    // gathered tiles hold it (denoise-wave.js `waveEdges`): the classic pixels near the edge are the graph's
+    const edgeFrame = { w: W, h: H, phase: /** @type {number[]} */ (img.meta.phase || phase) };
+    const waveOf = (/** @type {Float32Array} */ f) => (f[100] > 0 || f[101] > 0 ? { detail: f[SENSOR], contrast: f[SENSOR + 1], wb: img.meta?.wb?.slice(0, 3) || null, frame: edgeFrame } : null);
+    const sharpOf = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => ({ ...sharpOpt(r), masking: f[SENSOR + 2], noise: { a: own.a[1], b: own.b[1], left: gateLeft(net ? 1 : Math.min(1, Math.max(0, f[100]))) } });
+    const coarse = coarseAt(((img.meta.iso || 200) * 100) / Math.max(25, /** @type {number} */ (img.meta.dr) || 100));   // the coarse colour steps' share (graph/nodes/detail.js `coarseOf`)
+    const dn = net ? null : await denoiser(device, dm.out, true);
     const spare = net ? net.spare.filter((b) => b.size >= dm.out.size / 2) : dn ? dn.spare : [];
     const crisp = await sharpener(device, dm.out, spare);
-    if (gone) { team?.end(); dm.destroy(); dn?.destroy(); crisp.destroy(); throw new Error('the photo was closed'); }
-    // Noise reduction and sharpening work on the demosaiced rectangle in place, so a screen's view keeps what the
-    // demosaic or the network made a tile at a time (tile-cache.js): a turn of Noise or Sharpening, an edit, a pan back
-    // lays the rectangle together from them, and a pan makes only the tiles it had not. Exports (deep) make every band
-    // from the sensor: nothing of the screen's is read into a file.
-    const cache = sensor && !deep ? await tileCache(device, dm.out, W, H, side, tilesFor(maxW + 2 * pad + 8, maxH + 2 * pad + 8)) : null;
-    // what made a tile: which way, and what it was told (the network: the Noise dial; the usual way: the highlight rebuild), and the retouch spots
-    const maker = net ? 'network' : typeof best === 'string' ? best : info.quick ? 'faster' : 'classic', tkey = (/** @type {Float32Array} */ f) => inputsOf(maker, net ? asked(f[100] * 40) : [+info.opposed], e.gpu.geo().spots);
-    const stats = { demosaic: 0, kept: 0, laid: 0, tiles: cache ? cache.stats : null };   // rectangles made (some tile of them), laid together from kept tiles alone, and left as they were laid out (an edit of tone or colour)
+    if (gone) { team?.end(); dm.destroy(); std?.destroy(); stdDn?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); throw new Error('the photo was closed'); }
+    // Noise reduction and sharpening work on the demosaiced rectangle in place, so a screen's view keeps a copy of the
+    // whole rectangle aside: a turn of Noise or Sharpening on the same rectangle starts from it (as before 2026-11-30).
+    // Never pieces of rectangles laid together (a tile cache, 3e911de6, was taken out of the screen's path: a view is
+    // always one rectangle made whole, with its own margins, so no neighbourhood filter can meet a seam inside it).
+    // Exports (deep) make every band from the sensor: nothing of the screen's is read into a file.
+    const aside = deep ? null : device.createBuffer({ size: side * side * 8, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    // what made a rectangle's colours: which way, and what it was told (the network: the Noise dial; the usual way: the highlight rebuild), and the retouch spots
+    const maker = net ? 'network' : typeof best === 'string' ? best : info.quick ? 'faster' : 'classic';
+    const tkey = (/** @type {Float32Array} */ f) => { const sp = e.gpu.geo().spots; return `${maker}|${net ? asked(dialOf(f)).join(',') : +info.opposed}|${sp ? Array.from(sp).join(',') : ''}`; };
+    const heldKey = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => `${r.rx},${r.ry},${r.rw},${r.rh}|${tkey(f)}`;
+    let held = '';   // what `aside` holds
+    const stats = { demosaic: 0, kept: 0, laid: 0 };   // rectangles made, taken from the copy aside, and left as they were laid out (an edit of tone or colour)
     let given = /** @type {((enc: GPUCommandEncoder) => void) | null} */ (null);   // a rectangle's colours made by the CPU (`ahead`), laid in by `region`
     // what `flat` holds, laid out as the picture: the rectangle, its sharpening and noise settings, what made its colours (a
     // screen's view only: an edit of tone or colour then lays nothing out again, only the frame pass runs)
     let laid = '';
     const layKey = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => (deep ? '-' : `${r.X},${r.Y},${r.cw},${r.ch},${r.rx},${r.ry},${r.rw},${r.rh}|${keptOf(f)}|${tkey(f)}`);
     const still = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => { if (deep || given || laid !== layKey(r, f)) return false; stats.laid++; return true; };
-    const flat = device.createBuffer({ size: maxW * maxH * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
-    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const flat = device.createBuffer({ size: (maxW + 2 * EDGE) * (maxH + 2 * EDGE) * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
+    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // the frame pass writes `mid`; the last pass sharpens that into `out`
-    const mid = device.createTexture({ size: [maxW, maxH], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-    const out = device.createTexture({ size: [maxW, maxH], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
+    const mid = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    const out = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });
     const lightBind = lightP ? device.createBindGroup({ layout: lightP.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 12, resource: { buffer: dm.out } }] }) : null;
     const lastBind = device.createBindGroup({ layout: last.getBindGroupLayout(0), entries: [{ binding: 0, resource: mid.createView() }, { binding: 1, resource: { buffer: funi } }, { binding: 2, resource: out.createView() }] });
     const ctx = canvas && !readback ? /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu')) : null;
     ctx?.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque', ...e.space });   // the screen's colours, as the fitted photo's (gpu.js)
-    /** @typedef {{ X: number, Y: number, cw: number, ch: number, rx: number, ry: number, rw: number, rh: number }} Rect */
-    /** @typedef {{ stop?: () => boolean, note?: (ms: number) => void }} Pace `stop`: asked after each part; `note`: told how long each took on the GPU */
+    /** @typedef {{ X: number, Y: number, cw: number, ch: number, rx: number, ry: number, rw: number, rh: number, DX: number, DY: number, dw: number, dh: number }} Rect `D…`: what is laid out and finished (the shown rectangle and `EDGE` round it, inside the picture) */
+    /** @typedef {{ stop?: () => boolean, note?: (ms: number) => void, total?: (n: number) => void }} Pace `stop`: asked after each part; `note`: told how long each took on the GPU; `total`: how many parts there are */
     let bind = /** @type {GPUBindGroup | null} */ (null);
     let at = /** @type {Rect | null} */ (null), made = at, fresh = false;   // asked for; drawn; its colours are made
     /** A rectangle's colours made on the CPU while the GPU is at others: what `region` is then given (null where the CPU cannot). @param {number} X @param {number} Y @param {number} cw @param {number} ch */
-    const ahead = async (X, Y, cw, ch) => { const r = shape(X, Y, cw, ch), f = new Float32Array(e.gpu.settings()); return /** @type {NonNullable<typeof help>} */ (help)(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(f[100] * 40), tta); };
-    const self = { place, rest: () => { at = null; }, region, ahead: help ? ahead : null, helpers: team ? team.n : 0, read, halves, dispose, room: () => fit, at: () => at, net: !!net, lost, laid: () => (net ? net.laid : 0), tiles: cache, ops: net ? (/** @type {number} */ side) => timed(net, side || undefined) : null, stats, onframe: /** @type {null | ((at: Rect) => void)} */ (null) };
+    const ahead = async (X, Y, cw, ch) => { const r = shape(X, Y, cw, ch), f = new Float32Array(e.gpu.settings()); return /** @type {NonNullable<typeof help>} */ (help)(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta); };
+    const self = { place, rest: () => { at = null; }, region, ahead: help ? ahead : null, helpers: team ? team.n : 0, read, halves, dispose, room: () => fit, at: () => at, net: !!net, lost, laid: () => (net ? net.laid : 0), ops: net ? (/** @type {number} */ side) => timed(net, side || undefined) : null, stats, onframe: /** @type {null | ((at: Rect) => void)} */ (null) };
     /** The view's pixels as last drawn, four values each: bytes, or a deep view's 32-bit floats. */
     async function bytes() {
       if (!made) throw new Error('no region yet');
       const { cw, ch } = made, row = Math.ceil((cw * size) / 256) * 256, enc = device.createCommandEncoder();
       const b = device.createBuffer({ size: row * ch, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      enc.copyTextureToBuffer({ texture: out }, { buffer: b, bytesPerRow: row }, [cw, ch]); device.queue.submit([enc.finish()]);
+      enc.copyTextureToBuffer({ texture: out, origin: [made.X - made.DX, made.Y - made.DY] }, { buffer: b, bytesPerRow: row }, [cw, ch]); device.queue.submit([enc.finish()]);
       await b.mapAsync(GPUMapMode.READ);
       const b8 = new Uint8Array(b.getMappedRange()), px = new Uint8ClampedArray(cw * ch * size);
       for (let y = 0; y < ch; y++) px.set(b8.subarray(y * row, y * row + cw * size), y * cw * size);
@@ -187,48 +223,43 @@ export async function full(e, img, mosaic) {
      * @param {Rect} r @param {Float32Array} f the frame's settings @returns {[string, (enc: GPUCommandEncoder) => void][]} */
     const steps = (r, f) => [
       ['demosaic', (enc) => {
-        const R = box(r), key = cache && !given ? tkey(f) : '', plan = key ? /** @type {NonNullable<typeof cache>} */ (cache).plan(R, key) : null;
-        if (plan) {   // the missing tiles made, each rectangle of them its own submission (the maker's settings are written as it is asked), then laid together
-          for (const b of plan) { const one = device.createCommandEncoder(); make(one, b, f); /** @type {NonNullable<typeof cache>} */ (cache).scatter(one, b, key, R); device.queue.submit([one.finish()]); }
-          if (/** @type {NonNullable<typeof cache>} */ (cache).gather(enc, R, key)) { stats[plan.length ? 'demosaic' : 'kept']++; return; }
-        }
-        if (given) given(enc); else make(enc, R, f);
+        const key = heldKey(r, f), bytes = r.rw * r.rh * 8;
+        if (aside && !given && held === key) { enc.copyBufferToBuffer(aside, 0, dm.out, 0, bytes); stats.kept++; return; }
+        if (given) { given(enc); handover(enc, box(r), f); } else make(enc, box(r), f);
+        if (aside && !given) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } else held = '';
         stats.demosaic++;
       }],
-      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, e.gpu.noise, f[100], f[101]); }],   // the network took the noise out as it made the colours
-      ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOpt(r))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
-      ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.X, y: r.Y, scale: 1, w: r.cw, h: r.ch }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
+      ['noise', (enc) => { if (dn && (f[100] > 0 || f[101] > 0)) dn.run(enc, r.rw, r.rh, own, f[100], f[101], coarse, { x: r.rx, y: r.ry }, waveOf(f)); }],   // the network took the noise out as it made the colours; cells on the sensor's grid (denoise.js `origin`), as the graph's tiles have them
+      ['sharpen', (enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], undefined, sharpOf(r, f))],   // Sharpening: radial PSF + diffraction + halo suppression (deconv.js)
+      ['warp', (enc) => { bend.run(enc, e.gpu.geo(), { x: r.DX, y: r.DY, scale: 1, w: r.dw, h: r.dh }, { x: r.rx, y: r.ry, scale: 1, w: r.rw, h: r.rh }, true, false, !!info.fringe); laid = given ? '' : layKey(r, f); }],   // the demosaic and the network (net-fringe.js) both lay red and blue on green's places
     ];
     const box = (/** @type {Rect} */ r) => ({ x: r.rx, y: r.ry, w: r.rw, h: r.rh });
-    /** The maker's colours of a sensor rectangle into its result buffer, in one submission's commands. @param {GPUCommandEncoder} enc @param {import('./tile-cache.js').Box} b @param {Float32Array} f */
-    const make = (enc, b, f) => { if (net) net.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots, ...asked(f[100] * 40), tta); else dm.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots); };
+    /** The maker's colours of a sensor rectangle into its result buffer, in one submission's commands. @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
+    const make = (enc, b, f) => { if (net) { net.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots, ...asked(dialOf(f)), tta); handover(enc, b, f); } else dm.run(enc, b.x, b.y, b.w, b.h, e.gpu.geo().spots); };
     /** The same work as `steps`, in parts small enough to hand the GPU one at a time, each its own submission and
      * waited for (the screen's views: `region` with `pace`): the usual demosaic a pass at a time, sharpening a
      * round at a time, the network a few output blocks at a time (net-pace.js). A part gives false when it was
      * left undone. @param {Rect} r @param {Float32Array} f @param {Pace} pace */
     const parts = (r, f, pace) => {
       const one = (/** @type {(enc: GPUCommandEncoder) => void} */ run) => async () => { const t = performance.now(), enc = device.createCommandEncoder(); run(enc); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone(); pace.note?.(performance.now() - t); };
-      const spots = e.gpu.geo().spots, usual = /** @type {any} */ (dm), [, noise, , warp] = steps(r, f).map((s) => s[1]), R = box(r);
+      const spots = e.gpu.geo().spots, usual = /** @type {any} */ (dm), [, noise, , warp] = steps(r, f).map((s) => s[1]), R = box(r), key = heldKey(r, f), bytes = r.rw * r.rh * 8;
       const list = /** @type {(() => Promise<boolean | void>)[]} */ ([]);
-      // the maker over a sensor rectangle, a part at a time (a tile's are kept once all of them are done: a finger that stops it loses only the rectangle in hand)
-      const made = (/** @type {import('./tile-cache.js').Box} */ b) => {
-        if (net) list.push(() => net.pace(b.x, b.y, b.w, b.h, spots, ...asked(f[100] * 40), { ...pace, tta }));
-        else for (let k = 0; k < (usual.parts || 1); k++) list.push(one((enc) => usual.run(enc, b.x, b.y, b.w, b.h, spots, usual.parts ? k : undefined)));
-      };
-      const key = cache ? tkey(f) : '', plan = key ? /** @type {NonNullable<typeof cache>} */ (cache).plan(R, key) : null;
-      if (plan) {
-        for (const b of plan) { made(b); list.push(one((enc) => /** @type {NonNullable<typeof cache>} */ (cache).scatter(enc, b, key, R))); }
-        // (a tile given up meanwhile, or the slots let go: the rectangle made whole, at once)
-        list.push(one((enc) => { if (/** @type {NonNullable<typeof cache>} */ (cache).gather(enc, R, key)) stats[plan.length ? 'demosaic' : 'kept']++; else { make(enc, R, f); stats.demosaic++; } }));
-      } else { made(R); stats.demosaic++; }
+      // the maker over the whole rectangle, a part at a time (a finger that stops it loses the rectangle in hand: `held` is said only once it is all made)
+      if (aside && held === key) list.push(one((enc) => { enc.copyBufferToBuffer(aside, 0, dm.out, 0, bytes); stats.kept++; }));
+      else {
+        held = '';
+        if (net) { list.push(() => net.pace(R.x, R.y, R.w, R.h, spots, ...asked(dialOf(f)), { ...pace, tta })); list.push(one((enc) => handover(enc, R, f))); }
+        else for (let k = 0; k < (usual.parts || 1); k++) list.push(one((enc) => usual.run(enc, R.x, R.y, R.w, R.h, spots, usual.parts ? k : undefined)));
+        list.push(one((enc) => { if (aside) { enc.copyBufferToBuffer(dm.out, 0, aside, 0, bytes); held = key; } stats.demosaic++; }));
+      }
       list.push(one(noise));
-      if (f[96] > 0) for (let k = 0; k < crisp.parts; k++) list.push(one((enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], k, sharpOpt(r))));
+      if (f[96] > 0) for (let k = 0; k < crisp.parts; k++) list.push(one((enc) => crisp.run(enc, r.rw, r.rh, info.wb, f[96], f[97], f[98], k, sharpOf(r, f))));
       list.push(one(warp));
       return list;
     };
     const hook = {
       /** The geometry changed: the same rectangle of the picture now draws on another part of the sensor. */
-      bent: () => { fit = room(); laid = ''; const a = at; if (a) { at = null; place(a.X, a.Y, a.cw, a.ch); } },
+      bent: () => { fit = room(); laid = held = ''; const a = at; if (a) { at = null; place(a.X, a.Y, a.cw, a.ch); } },
       /** @param {GPUBuffer} tab the profile's tables, re-made with each profile */
       bind: (tab) => { bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: flat } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: mid.createView() }, { binding: 3, resource: { buffer: tab } }, { binding: 5, resource: lut.createView() }, { binding: 6, resource: e.gpu.mask }, { binding: 7, resource: e.gpu.fine }, { binding: 8, resource: e.gpu.haze }, { binding: 9, resource: e.gpu.brushed }, ...(lit ? [{ binding: 12, resource: { buffer: dm.out } }] : [])] }); },
       /** The view's part of a render: the rectangle's colours if it moved, then the frame pass over it with the
@@ -239,17 +270,19 @@ export async function full(e, img, mosaic) {
         const kept = keptOf(f);
         if (cleaned !== kept) { cleaned = kept; fresh = false; }   // noise reduction and sharpening are part of the rectangle's colours
         if (!fresh) { if (!still(at, f)) for (const [, run] of steps(at, f)) run(enc); fresh = true; }
-        n[52] = at.cw; n[53] = at.ch; n[55] |= 1024 | 524288 | (deep ? 64 : 0);   // an export by the exact maths (64), not the 65-point table: no error between its points at a look's hue seams or in the curve's toe f[51] = 1 / 3; f[74] = at.X / 3; f[75] = at.Y / 3;   // no dither yet: the last pass does it
+        // an export by the exact maths (64), not the 65-point table: no error between its points at a look's hue seams or in the curve's toe;
+        // no dither yet: the last pass does it. The tone mask is the editing copy's (a third of the sensor): where this view sits in it
+        // and a third of its pixel a pixel (f[51], f[74], f[75]; lost into a comment in 3e911de6: tests/lab-zoom-*.test.mjs)
+        n[52] = at.dw; n[53] = at.dh; n[55] |= 1024 | 524288 | (deep ? 64 : 0); f[51] = 1 / 3; f[74] = at.DX / 3; f[75] = at.DY / 3;
         device.queue.writeBuffer(uni, 0, c);
-        const fu = new ArrayBuffer(32); new Uint32Array(fu).set([at.cw, at.ch, deep ? 0 : 1, 0]); new Float32Array(fu).set([0, f[97], f[98], f[683]], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
-        device.queue.writeBuffer(funi, 0, fu);
+        device.queue.writeBuffer(funi, 0, finishBlock(f, at.dw, at.dh, !deep));   // (finish.js: sharpening of masks, defringe and its hues, dither)
         const pass = enc.beginComputePass();
-        if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); }
-        pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8));
-        pass.setPipeline(last); pass.setBindGroup(0, lastBind); pass.dispatchWorkgroups(Math.ceil(at.cw / 8), Math.ceil(at.ch / 8)); pass.end();
+        if (lightBind && needsLight(f, n)) { pass.setPipeline(/** @type {GPUComputePipeline} */ (lightP)); pass.setBindGroup(0, lightBind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8)); }
+        pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8));
+        pass.setPipeline(last); pass.setBindGroup(0, lastBind); pass.dispatchWorkgroups(Math.ceil(at.dw / 8), Math.ceil(at.dh / 8)); pass.end();
         made = at;
         if (canvas && (canvas.width !== at.cw || canvas.height !== at.ch)) { canvas.width = at.cw; canvas.height = at.ch; }
-        if (ctx) enc.copyTextureToTexture({ texture: out }, { texture: ctx.getCurrentTexture() }, [at.cw, at.ch]);
+        if (ctx) enc.copyTextureToTexture({ texture: out, origin: [at.X - at.DX, at.Y - at.DY] }, { texture: ctx.getCurrentTexture() }, [at.cw, at.ch]);
         if (!readback) self.onframe?.(at);
       },
       after: async () => {
@@ -272,8 +305,9 @@ export async function full(e, img, mosaic) {
       const [fw, fh] = pic();
       cw = Math.max(8, Math.min(Math.round(cw), fit[0])); ch = Math.max(8, Math.min(Math.round(ch), fit[1]));
       X = Math.max(0, Math.min(Math.round(X), fw - cw)); Y = Math.max(0, Math.min(Math.round(Y), fh - ch));
-      const [rx, ry, rw, rh] = reach(e.gpu.geo(), X, Y, cw, ch, pad);
-      return { X, Y, cw, ch, rx, ry, rw, rh };
+      const DX = Math.max(0, X - EDGE), DY = Math.max(0, Y - EDGE), dw = Math.min(fw, X + cw + EDGE) - DX, dh = Math.min(fh, Y + ch + EDGE) - DY;
+      const [rx, ry, rw, rh] = reach(e.gpu.geo(), DX, DY, dw, dh, pad);
+      return { X, Y, cw, ch, rx, ry, rw, rh, DX, DY, dw, dh };
     }
     /** place(), drawn now with the last shown frame's settings (a test, or one band of an export).
      * @param {number} X @param {number} Y @param {number} cw @param {number} ch @param {Record<string, number> | null} [clock]
@@ -297,14 +331,15 @@ export async function full(e, img, mosaic) {
       const f = new Float32Array(u);
       if (net && tta > 1 && !pace && !given && bind && (!fresh || cleaned !== keptOf(f))) {
         const t0 = performance.now();   // (the symmetric views are an export's: never kept, nothing of the screen's read)
-        await net.runExport(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(f[100] * 40), tta, extra || {});
+        await net.runExport(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta, { ...(extra || {}), all: true });   // (all four views in every piece: pieces of two views beside pieces of four meet in a seam, net-tta.js)
+        { const c = device.createCommandEncoder(); handover(c, box(r), f); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }
         stats.demosaic++; laid = '';
         if (clock) clock.demosaic = (clock.demosaic || 0) + performance.now() - t0;
         for (const [name, run] of steps(r, f).slice(1)) await timed(name, run);
         fresh = true; cleaned = keptOf(f);
       } else if (clock && bind && (!fresh || cleaned !== keptOf(f))) { if (!still(r, f)) for (const [name, run] of steps(r, f)) await timed(name, run); fresh = true; cleaned = keptOf(f); }
       if (pace && bind && (!fresh || cleaned !== keptOf(f))) {
-        if (!still(r, f)) for (const part of parts(r, f, pace)) if ((await part()) === false || pace.stop?.()) return null;
+        if (!still(r, f)) { const list = parts(r, f, pace); pace.total?.(list.length); for (const part of list) if ((await part()) === false || pace.stop?.()) return null; }
         fresh = true; cleaned = keptOf(f);
       }
       if (clock) { await timed('colour', (enc) => hook.frame(enc, u)); await hook.after(); return r; }
@@ -315,9 +350,31 @@ export async function full(e, img, mosaic) {
       await hook.after();
       return r;
     }
-    function dispose() { if (!open.delete(dispose)) return; team?.end(); views.splice(views.indexOf(hook), 1); dm.destroy(); dn?.destroy(); crisp.destroy(); bend.destroy(); cache?.drop(); flat.destroy(); uni.destroy(); funi.destroy(); mid.destroy(); out.destroy(); }
+    function dispose() { if (!open.delete(dispose)) return; team?.end(); views.splice(views.indexOf(hook), 1); dm.destroy(); std?.destroy(); stdDn?.destroy(); hand?.destroy(); dn?.destroy(); crisp.destroy(); bend.destroy(); aside?.destroy(); flat.destroy(); uni.destroy(); funi.destroy(); mid.destroy(); out.destroy(); }
     hook.bind(e.gpu.tab()); views.push(hook); open.add(dispose);
     return self;
   };
-  return { get width() { return pic()[0]; }, get height() { return pic()[1]; }, raw: !!sensor, view, dispose: () => { gone = true; for (const d of [...open]) d(); tex.destroy(); } };
+  /** A rectangle of the sensor at full resolution in the editing copy's form (RGBA, 16 bits a channel, the camera's
+   * values as the copy holds them, before the lens and every edit): what Remove fills at full size (patch.js `cropFull`).
+   * Made a tile at a time by the copy's own maker (demosaic.js, as proxy-hq.js makes the copy), and read back.
+   * @param {number} x @param {number} y @param {number} w @param {number} h @returns {Promise<Uint16Array | null>} */
+  const crop = async (x, y, w, h) => {
+    if (gone) return null;
+    const T = 512, maker = await (sensor ? demosaicer(device, tex, { phase, black: img.meta.black, white: img.meta.white, wb: img.meta.wb, chroma: img.meta.chroma, fringe: null }, T, T) : copier(device, tex, T, T));
+    const back = device.createBuffer({ size: T * T * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), px = new Uint16Array(w * h * 4);
+    try {
+      for (let ty = 0; ty < h; ty += T) for (let tx = 0; tx < w; tx += T) {
+        await turn(); if (gone) return null;
+        const tw = Math.min(T, w - tx), th = Math.min(T, h - ty), enc = device.createCommandEncoder();
+        maker.run(enc, x + tx, y + ty, tw, th, null);
+        enc.copyBufferToBuffer(maker.out, 0, back, 0, tw * th * 8); device.queue.submit([enc.finish()]);
+        await back.mapAsync(GPUMapMode.READ, 0, tw * th * 8);
+        const got = new Uint16Array(back.getMappedRange(0, tw * th * 8));
+        for (let r = 0; r < th; r++) px.set(got.subarray(r * tw * 4, (r + 1) * tw * 4), ((ty + r) * w + tx) * 4);
+        back.unmap();
+      }
+      return px;
+    } finally { back.destroy(); maker.destroy(); }
+  };
+  return { get width() { return pic()[0]; }, get height() { return pic()[1]; }, raw: !!sensor, view, crop, dispose: () => { gone = true; for (const d of [...open]) d(); tex.destroy(); } };
 }

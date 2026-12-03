@@ -8,14 +8,16 @@
 // the camera matrix and a filmic curve. Before all of it, colours the sensor clipped are rebuilt (wgsl.js), and
 // before that the photo is laid out as the picture: the lens's faults undone, cropped, upright (warp.js).
 import { N, USIZE, WGSL } from './wgsl.js';
-import { fromMask, localRows, through, toMask, toneOf, wbStops } from './local.js';
+import { fromMask, fromMasks, paints, through, toMask, toneOf, wbStops } from './local.js';
+import { DRAFT_LUT, frameBlock, lutKey, settledKey } from './graph/params.js';
 import { brushes } from './brush.js';
+import { patchRows, patchKey, cropFor, cropFull } from './patch.js';
 import { findSource, spotRows } from './heal.js';
 import { maskPipes, masks } from './mask.js';
 import { airOf } from './haze.js';
 import { noiseAt } from './noise.js';
-import { PROPHOTO_TO_SRGB, PROPHOTO_TO_ADOBE, cameraToProPhoto, inv, neutralFor, whiteOf } from './dcp.js';
-import { spline } from './look.js';
+import { whiteOf } from './dcp.js';
+import { asShotOf, blended, fallbackOf, stopsOf, wantOf } from './graph/colour.js';
 import { neutralAt } from './white.js';
 import { autoTone } from './auto.js';
 import { autoWhite, samples } from './autowhite.js';
@@ -23,33 +25,6 @@ import { geometry, toSensor, warpPipe, warper } from './warp.js';
 import { count } from './gpu-memory.js';
 import { fitSharpener } from './fit-sharp.js';
 import { auxHelper, auxPipes } from './gpu-aux.js';
-
-const rows = (/** @type {number[]} */ m) => [m[0], m[1], m[2], 0, m[3], m[4], m[5], 0, m[6], m[7], m[8], 0];
-const FIXED = [...rows(PROPHOTO_TO_SRGB), ...rows(PROPHOTO_TO_ADOBE), ...rows(inv(PROPHOTO_TO_ADOBE))];   // the frame's fixed matrices, made once
-/** The profile's tables in one buffer, and what the shader needs to find them. @param {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} pick @param {number} w */
-function tables(pick, w) {
-  const parts = /** @type {Float32Array[]} */ ([]); let off = 0;
-  const add = (/** @type {Float32Array} */ a) => { parts.push(a); const o = off; off += a.length; return o; };
-  const p = pick?.profile, u = { hsm: [0, 0, 0, 0], look: [0, 0, 0, 0], look2: [0, 0, 0, 0], tab: [0, 0, 0, 0], cube: 0, flags: 0, offset: p?.expOffset || 0 };
-  if (p?.hsm) {
-    const d = p.hsm.d2 ? p.hsm.d1.map((x, k) => x * w + /** @type {Float32Array} */ (p.hsm?.d2)[k] * (1 - w)) : p.hsm.d1;
-    u.hsm = [p.hsm.dims[0], p.hsm.dims[1], p.hsm.dims[2] || 1, add(d)]; u.flags |= 1 | (p.hsm.srgb ? 16 : 0);
-  }
-  if (p?.look) { u.look = [p.look.dims[0], p.look.dims[1], p.look.dims[2] || 1, add(p.look.d)]; u.flags |= 2 | (p.look.srgb ? 32 : 0); }
-  if (p?.look2) { u.look2 = [p.look2.dims[0], p.look2.dims[1], p.look2.dims[2] || 1, add(p.look2.d)]; u.flags |= 128 | (p.look2.srgb ? 256 : 0); }
-  if (p?.tone) {
-    // DNG cubic spline (fixes up to 4.37/255 linear-interpolation error on sparse DCP ProfileToneCurve knots).
-    const pts = p.tone, n = pts.length / 2, out = new Float32Array(1024);
-    const X = Array.from({ length: n }, (_, i) => pts[i * 2]), Y = Array.from({ length: n }, (_, i) => pts[i * 2 + 1]);
-    const fn = n >= 2 ? spline(X, Y) : null;
-    for (let k = 0; k < 1024; k++) out[k] = fn ? Math.max(0, Math.min(1, fn(k / 1023))) : k / 1023;
-    u.tab[0] = add(out); u.flags |= 4;
-  }
-  if (pick?.table) { u.tab[1] = pick.table.n; u.tab[2] = add(pick.table.d); u.flags |= 8; }
-  if (pick?.cube) { u.cube = pick.cube.n; u.tab[3] = add(pick.cube.d); u.flags |= 262144; }   // a look's own table, on the finished picture
-  const all = new Float32Array(Math.max(4, off)); let o = 0; for (const a of parts) { all.set(a, o); o += a.length; }
-  return { all, u };
-}
 
 /** @type {null | Promise<{ adapter: GPUAdapter, device: GPUDevice, pipe: GPUComputePipeline, bakePipe: GPUComputePipeline, maskP: Awaited<ReturnType<typeof maskPipes>>, bendP: Awaited<ReturnType<typeof warpPipe>>, auxP: Awaited<ReturnType<typeof auxPipes>> }>} */
 let shared = null;
@@ -60,7 +35,7 @@ function gpu() {
     if (!navigator.gpu) throw new Error('This browser has no WebGPU.');
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('No GPU adapter.');
-    dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: adapter.info?.vendor || '', arch: adapter.info?.architecture || '' } }));   // what the chip is, for the editor's reports (lab/editor/app/timings.js)
+    dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: adapter.info?.vendor || '', arch: adapter.info?.architecture || '' } }));   // what the chip is, for the editor's reports (photos/app/timings.js)
     const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('shader-f16') ? ['shader-f16'] : [] });   // half floats, where the GPU has them: the network's (neural.js)
     count(device);   // every buffer and texture counted against the phone's budget (gpu-memory.js)
     // lost: the next photo gets a new device; a page with a photo open is told, unless the device was let go on purpose (engine.dispose, the page leaving)
@@ -119,19 +94,19 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   lay(); canvas.width = ow; canvas.height = oh;
   await device.queue.onSubmittedWorkDone();
   const uploadMs = performance.now() - t0;
-  const wb0 = img.meta.wb, asShot = wb0?.[0] > 0 && wb0?.[1] > 0 && wb0?.[2] > 0 ? [wb0[1] / wb0[0], 1, wb0[1] / wb0[2]] : [0.5, 1, 0.6];
+  const asShot = asShotOf(img.meta);
   let neutral = asShot, white = /** @type {null | { kelvin: number, tint: number }} */ (null), picked = /** @type {null | { profile: import('./dcp.js').Profile, table: any }} */ (null);
   // a picture (picture.js) has its tones already: its curve is straight, where a sensor's data with no profile gets a filmic one
-  const fallback = { cm1: img.meta.xyzToCamD65, cm2: null, fm1: null, fm2: null, t1: 6504, t2: 6504, hsm: null, look: null, tone: img.meta.picture ? new Float32Array([0, 0, 1, 1]) : null, expOffset: 0, name: 'Camera matrix', model: '' };
+  const fallback = fallbackOf(img.meta);   // (graph/colour.js: the same maths the graph's photos use without an engine)
   // The profile's tables (`tab`) and the bind groups that read them are made again only when the tables' size changes; a white
   // balance moved writes the one part that follows it (a dual-illuminant HueSatMap's blend) into the buffer as it stands, and
   // nothing at all for a profile with one table. What a frame reads is the profile asked for when its render was called (`want`,
   // set at once by setProfile), uploaded as its commands are encoded (`use`): a look's tile drawn in another profile, with the
   // photo's own put back in the same breath (session.js `unseen`), is drawn in its own, not in whatever was asked for last.
   let tab = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), bind = /** @type {GPUBindGroup | null} */ (null), bakeBind = /** @type {GPUBindGroup | null} */ (null), tBakeBind = /** @type {GPUBindGroup | null} */ (null), baked = '', tBaked = '', masked = '', fined = '', hazed = '', air = [1, 1, 1], airFor = /** @type {number[] | null} */ (null), binds = 0;
-  /** @typedef {{ p: any, t: any, c: any, all: Float32Array, u: ReturnType<typeof tables>['u'], hsm: number }} Layout */
+  /** @typedef {import('./graph/colour.js').Layout} Layout */
   let layout = /** @type {Layout | null} */ (null), tabV = 0, maskM = /** @type {number[] | null} */ (null), blend = new Float32Array(0);   // the tables' version (the colour table is baked from them); the colour matrix the masks were made with
-  /** @typedef {{ pick: any, L: Layout, w: number, state: { m: number[], u: Layout['u'], kelvin: number, wb: number[], chroma: number[] } }} Want */
+  /** @typedef {import('./graph/colour.js').Want} Want */
   let want = /** @type {Want} */ (/** @type {any} */ (null)), applied = /** @type {Want | null} */ (null);
   /** Full-resolution views (full.js): each adds its own frame pass to a render. @type {{ bind: (tab: GPUBuffer) => void, bent: () => void, frame: (enc: GPUCommandEncoder, u: ArrayBuffer) => void, after: () => Promise<void> }[]} */
   const views = [];
@@ -167,14 +142,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   /** @param {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} pick */
   const setProfile = (pick) => {
     picked = pick;
-    const prof = /** @type {any} */ (pick?.profile || fallback);
-    neutral = white ? neutralFor(prof, white.kelvin, white.tint) : asShot;
-    const conv = cameraToProPhoto(prof, neutral), from = img.meta.picture && !pick?.profile ? { ...pick, profile: prof } : pick;
-    if (!layout || layout.p !== from?.profile || layout.t !== from?.table || layout.c !== (from?.cube || null)) {
-      const t = tables(from, conv.weight); layout = { p: from?.profile, t: from?.table, c: from?.cube || null, all: t.all, u: t.u, hsm: t.u.hsm[3] };
-    }
-    const wb = [neutral[1] / neutral[0], 1, neutral[1] / neutral[2]];
-    want = { pick, L: layout, w: conv.weight, state: { m: conv.matrix, u: layout.u, kelvin: Math.round(conv.kelvin), wb, chroma: (img.meta.chroma ?? [0, 0, 0]).map((/** @type {number} */ c, /** @type {number} */ k) => c * wb[k]) } };
+    const r = wantOf(img.meta, pick, white, layout, asShot, fallback);
+    neutral = r.neutral; layout = r.want.L; want = r.want;
     return want.state.kelvin;
   };
   setProfile(null); bindAll();
@@ -186,7 +155,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const maskStops = () => {
     const p = /** @type {any} */ (picked?.profile || fallback);
     if (!p?.cm1) return undefined;
-    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) { const w = whiteOf(p, neutral); stopsFor = [p, neutral, wbStops(p, w.kelvin, w.tint)]; }
+    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) stopsFor = [p, neutral, stopsOf(p, neutral)];
     return stopsFor[2];
   };
   const shotWhite = () => whiteOf(/** @type {any} */ (picked?.profile || fallback), asShot);
@@ -210,42 +179,31 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     return toneOf([0, 3, 6].map((o) => Math.max(0, m[o] * s[0] + m[o + 1] * s[1] + m[o + 2] * s[2]) * k));
   };
   /** @param {number} ev @param {number} contrast
-   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number }} [more] */
+   * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number, views?: boolean,
+   *   layers?: import('./local.js').Layer[], maskView?: 'red' | 'grey' | 'edges' | 'range', rangeShown?: number, levels?: any, ranges?: any[], skin?: any, vignetteShape?: any, grainRough?: number, defringeHues?: any }} [more]
+   * `layers` (§2.2 layers as local.js `fromEdit` makes them) in place of `masks`; the rest: WP3's controls (graph/wgsl/extras.js) */
   const render = async (ev, contrast, more = {}) => {
     const mine = want;   // the profile as asked when the frame was (see `use`)
     await inFlight;
     if (gone) return 0;
-    if (painted.sync(more.masks)) bindAll();   // a first brush mask made the layers' texture: everything that binds it binds again
+    const layers = more.layers || fromMasks(more.masks);
+    if (painted.sync(paints(layers))) bindAll();
+    if (geoAsked && patchKey(geoAsked.spots) !== geoPatches) setGeometry(geoAsked);   // a Remove patch loaded since   // a first painted mask made the layers' texture (or more layers of it): everything that binds it binds again
     use(mine);
-    const state = mine.state, t = performance.now(), u = us[lastU === us[0] ? 1 : 0], f = new Float32Array(u), n = new Uint32Array(u);
-    f.fill(0);
-    const g = [more.highlights || 0, more.shadows || 0, more.whites || 0, more.blacks || 0, more.saturation || 0, more.vibrance || 0, 0, 0];
-    // wide: Display P3 (4194304) stays wide-gamut for Point & Luma curves; only external sRGB .cube LUTs (262144) convert via sRGB (8388608).
-    const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
-    const thumbW = more.thumbW && more.thumbW > 0 && more.thumbW < ow ? Math.max(8, Math.round(more.thumbW)) : 0;
-    const thumbH = thumbW ? Math.max(8, Math.round((thumbW * oh) / ow)) : 0;
-    const draftLut = thumbW ? true : !!more.draft && !more.exact;   // a thumbnail reads its own table, always the 33-point one (`tLut`)
-    f.set(rows(state.m)); f.set(FIXED, 12); f.set([ev + state.u.offset, contrast, more.amount ?? 1, thumbW ? ow / thumbW : 1], 48);
-    n.set([thumbW || ow, thumbH || oh, state.u.cube, state.u.flags | (more.exact ? 64 : 0) | (more.rebuild === false ? 512 : 0) | (more.dither === false ? 1024 : 0) | (more.edge === false ? 1048576 : 0) | (img.meta.picture ? 2097152 : 0) | wide | (draftLut ? 33554432 : 0) | (more.mask === false ? 2048 : 0) | (more.showMask ? 4096 : 0) | (more.time === 'nearest' ? 8192 : more.time === 'bare' ? 16384 : 0), ...state.u.hsm, ...state.u.look, ...state.u.tab], 52);
-    f.set(g, 68); n.set(state.u.look2, 76); f.set([...state.wb, geo.head, ...state.chroma, more.grainSize || 1], 80);
-    const mList = more.masks || [];
-    const mTone = mList.some((m) => m.vals.Highlights || m.vals.Shadows || m.vals.Clarity);
-    const mFine = mList.some((m) => m.vals.Texture);
-    const mHaze = mList.some((m) => (m.vals.Dehaze || 0) > 0);
+    const state = mine.state, t = performance.now(), u = us[lastU === us[0] ? 1 : 0];
+    const mList = layers.map((l) => l.adjust), on = (/** @type {string} */ k) => mList.some((a) => a[k]);
     // while a control moves (a draft) the masks and the air stay as they were made for the white before: they follow it as it settles
     if (maskM !== state.m && (!more.draft || !maskM)) { if (maskM) masked = fined = hazed = ''; maskM = state.m; }
-    if ((more.dehaze || mHaze || mList.some((m) => m.vals.Dehaze)) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
-    f.set([more.clarity || 0, more.texture || 0, more.dehaze || 0, more.vignette || 0, ...air, more.cube ?? 1, more.sharpen || 0, more.radius || 1, more.detail ?? 0.25, more.grain || 0, 2.5 * (more.noise || 0), 4 * (more.colorNoise || 0), ow, oh], 88);
-    if (more.mixer) { f.set(more.mixer, 104); n[55] |= 32768; }
-    if (more.grade) { f.set(more.grade, 136); n[55] |= 65536; }
-    f[154] = more.chrome || 0; f[155] = more.chromeBlue || 0;
-    if (more.curve) { f.set(more.curve, 156); n[55] |= 131072; }
-    if (more.luma) { f.set(more.luma, 908); n[55] |= 16777216; }
-    const lo = localRows(more.masks, geo, more.showMaskNo ?? -1, (more.baseEv ?? ev) + state.u.offset, more.masks?.length ? maskStops() : undefined);
-    if (lo) f.set(lo, 668);
-    f[683] = more.defringe || 0;
-    // curve, luma, and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
-    const key = [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, draftLut].join(), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
+    if ((more.dehaze || on('dehaze')) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
+    // the frame's settings (graph/params.js: the same maths the graph's develop node and `developParams` use)
+    let { thumbW, thumbH, draftLut, g } = frameBlock(u, ev, contrast, { ...more, layers }, { state, geo, ow, oh, picture: !!img.meta.picture, air, stops: layers.length ? maskStops() : undefined });
+    const mTone = on('highlights') || on('shadows') || on('clarity'), mFine = on('texture'), mHaze = mList.some((a) => (a.dehaze || 0) > 0);
+    const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
+    // curve, luma, levels and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
+    const keyOf = (/** @type {boolean} */ d, /** @type {string} */ k) => [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, d, k].join();
+    let key = keyOf(draftLut, lutKey(u, draftLut)), lit = more.rebuild === false ? 'clipped' : 'rebuilt';
+    // a draft whose colour is the settled frame's reads the 65-point table that frame baked (no bake, no shift as it settles: §9.2)
+    if (draftLut && !thumbW) { const k = keyOf(false, settledKey(u)); if (baked === k) { new Uint32Array(u)[55] &= ~DRAFT_LUT; draftLut = false; key = k; } }
     device.queue.writeBuffer(uni, 0, u);
     const mOn = () => { new Uint8Array(mu).set(new Uint8Array(u)); new Uint32Array(mu).set([ow, oh], 52); device.queue.writeBuffer(mUni, 0, mu); };   // (before the encoder is submitted: queue writes go first)
     const enc = device.createCommandEncoder();
@@ -284,15 +242,20 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
       if (ctx && shown) enc.copyTextureToTexture({ texture: shownTex }, { texture: ctx.getCurrentTexture() }, [ow, oh]);
       if (back && shown) enc.copyTextureToBuffer({ texture: shownTex }, { buffer: back, bytesPerRow: row }, [ow, oh]);
     }
-    if (shown) { for (const v of views) v.frame(enc, u); lastU = u; }
+    // A draft (a finger down: the 33-point table, the quick optics) is the fitted photo's alone: no full-size view is drawn
+    // from it, and the settings full-size views take (`settings`) stay the last whole frame's. `views: false` (session.js
+    // `settle`) sets those settings and the tables without drawing the views (tests/lab-zoom-*.test.mjs)
+    const whole = shown && !more.draft && more.views !== false;
+    if (shown && !more.draft) lastU = u;
+    if (whole) for (const v of views) v.frame(enc, u);
     device.queue.submit([enc.finish()]); last.frames++; last.binds = binds;
-    if (more.fast && !back && shown) {   // a draft: back at once, the next frame waits for this one (a full-size view's own read, the test page's, after it)
-      inFlight = device.queue.onSubmittedWorkDone().then(async () => { for (const v of views) await v.after(); }).catch(() => {});
+    if (more.fast && !back && shown) {   // a draft: back at once, the next frame waits for this one
+      inFlight = device.queue.onSubmittedWorkDone().then(async () => { if (whole) for (const v of views) await v.after(); }).catch(() => {});
       return performance.now() - t;
     }
     await device.queue.onSubmittedWorkDone();
     const gpuMs = performance.now() - t;
-    if (shown) for (const v of views) await v.after();
+    if (whole) for (const v of views) await v.after();
     if (back && shown && fit && !gone) {   // (a photo closed while its frame was drawn: nothing to read)
       await back.mapAsync(GPUMapMode.READ);
       const b8 = new Uint8Array(back.getMappedRange()), px = new Uint8ClampedArray(ow * oh * 4);
@@ -326,14 +289,25 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
    * and the crop (crop.js). A crop that changes the picture's size makes its surfaces anew. `draft` lays it out
    * the quick way (two taps, no fringing pass), for while a control moves.
    * @param {{ distortion?: number, vignetting?: number, crop?: import('./crop.js').Crop | null, draft?: boolean, spots?: import('./heal.js').Spot[] | null }} o */
-  const setGeometry = (o) => { geo = geometry(img.meta, o); geo.spots = spotRows(o.spots, geo, img); fine = !o.draft; bent = false; if (lay()) bindAll(); for (const v of views) v.bent(); };
+  let geoAsked = /** @type {any} */ (null), geoPatches = '';   // (Remove's patches load after: the geometry is laid again when they do)
+  const setGeometry = (o) => { geoAsked = o; geoPatches = patchKey(o.spots); geo = geometry(img.meta, o); geo.spots = spotRows(o.spots, geo, img); geo.patches = patchRows(o.spots); fine = !o.draft; bent = false; if (lay()) bindAll(); for (const v of views) v.bent(); };
   /** Auto's values for the Light controls (auto.js). @param {number} ev the exposure the photo shows at with Exposure at 0 */
   const auto = (ev) => autoTone(img, want.state.m, ev + want.state.u.offset);
   /** Auto white balance (autowhite.js): the light read from the editing copy's colours, as Temp and Tint under the profile. */
   const autoWb = () => autoWhite(samples(img), asShot, /** @type {any} */ (picked?.profile || fallback));
+  /** The photo's colour as the frame has it now, for the graph's develop nodes (graph/nodes/develop.js `meta.colour`): the
+   * profile and white (`state`), the profile's tables as the frame reads them (a dual HueSatMap blended for this white),
+   * the haze's colour, a mask's white balance. Nothing of the frame's own state is changed. */
+  const colour = () => {
+    const wt = want;
+    return { state: wt.state, tables: blended(wt), air: airFor === wt.state.m ? air.slice() : airOf(img, wt.state.m), stops: maskStops(), picture: !!img.meta.picture, tabV };
+  };
   /** What full.js builds on. */
   const base = { device, src, w, h, pipe, bendP, lut, get mask() { return mask.tone.view; }, get fine() { return mask.fine.view; }, get brushed() { return painted.view(); }, get haze() { return mask.haze.view; }, views, tab: () => tab, settings: () => lastU, geo: () => geo, noise: noiseAt((img.meta.iso || 200) * 100 / Math.max(25, img.meta.dr || 100)) };   // DR200/DR400 shoot at a lower ISO and lift it: noise as of the lifted one (noise-fit.js)
   /** Retouching (heal.js): where a spot's replacement is best taken from. @param {{ x: number, y: number, r: number }} s @param {boolean} [wide] */
   const healSource = (s, wide) => findSource(s, geo, img, wide);
-  return { render, idle, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };
+  /** Remove's region with what surrounds it: at full resolution where `read` (full.js `crop`) is given and it fits
+   * (patch.js `cropFull`), else on the editing copy (`cropFor`). @param {any} reg @param {any} [read] */
+  const removeCrop = async (reg, read) => (await cropFull(reg, geo, read).catch(() => null)) || cropFor(reg, geo, img);
+  return { removeCrop, render, colour, idle, refresh, alive: () => !gone, space, size: () => [ow, oh], setProfile, setWhite, setGeometry, shotWhite, whiteAt, maskPoint, shownPoint, toneAt, healSource, auto, autoWb, snapshot, histogram, readThumb, dispose, last, gpu: base, uploadMs, adapter: adapter.info?.description || adapter.info?.architecture || adapter.info?.vendor || 'GPU', keep: [adapter, device] };
 }

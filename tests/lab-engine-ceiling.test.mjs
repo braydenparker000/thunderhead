@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { curveRows, lumaRow, through, tangents } from '../frontend/lab/engine/grade.js';
 import { whiteOf, neutralFor } from '../frontend/lab/engine/dcp.js';
 import { USIZE, WGSL } from '../frontend/lab/engine/wgsl.js';
-import { localRows } from '../frontend/lab/engine/local.js';
+import { fromMasks, layerRows } from '../frontend/lab/engine/local.js';
 import { sensorNoise } from '../frontend/lab/engine/noise-fit.js';
 import { crisp } from '../frontend/lab/engine/reduce.js';
 import { png, reseed } from '../frontend/lab/engine/files.js';
@@ -58,21 +58,22 @@ test('CIE 1960 uv Planckian white balance round-trips accurately from 2500 K to 
 });
 
 test('WGSL frame shader carries hue-preserving highlight roll-off, tetrahedral LUT, ProPhoto film luma, tanh clarity, and Luma curve', () => {
-  assert.equal(USIZE, 4144);
-  assert.match(WGSL, /mix\(s \/ mx, vec3f\(1\.0\),/);
+  assert.equal(USIZE, 10288);   // (4144 before WP3's layers and controls: graph/params.js LAYOUT)
+  assert.match(WGSL, /s = shoulder\(s, mx, s0\)/); assert.match(WGSL, /mix\(s \* \(to \/ mx\), vec3f\(to\),/);   // (the hue-keeping shoulder, §9.2: the one roll-off)
+  assert.doesNotMatch(WGSL, /v3\(\)/, 'one process: no branch on it');
   assert.match(WGSL, /p\.luma\[/);
   assert.match(WGSL, /tanh\(rawLocal \/ 0\.65\)/);
   assert.match(WGSL, /smoothstep\(-6\.0, -3\.5,/);
   assert.match(WGSL, /if \(needL\) \{ l = lightAt\(/);
 });
 
-test('localRows maps Clarity to slot 40 and Texture to slot 41 without swapping', () => {
+test('layerRows maps Clarity and Texture to the layer\'s fx row without swapping', () => {
   const geo = { W: 300, H: 200, rot: 0, flip: 0, cos: 1, sin: 0, cx: 150, cy: 100, ow: 300, oh: 200, h: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
-  const cOnly = localRows([{ kind: 'Radial', a: [0.5, 0.5, 0.3, 0.3], vals: { Clarity: 50 } }], geo, -1, 0);
-  const tOnly = localRows([{ kind: 'Radial', a: [0.5, 0.5, 0.3, 0.3], vals: { Texture: 50 } }], geo, -1, 0);
-  // o = 16, fx row is offset +24 -> indices 40 (Clarity) and 41 (Texture)
-  assert.ok(cOnly[40] > 0 && cOnly[41] === 0, `Clarity row: ${cOnly.slice(40, 44)}`);
-  assert.ok(tOnly[41] > 0 && tOnly[40] === 0, `Texture row: ${tOnly.slice(40, 44)}`);
+  const rows = (vals) => { const f = new Float32Array(USIZE / 4); layerRows(f, fromMasks([{ kind: 'Radial', a: [0.5, 0.5, 0.3, 0.3], vals }]), geo, -1, 0); return f; };
+  const cOnly = rows({ Clarity: 50 }), tOnly = rows({ Texture: 50 });
+  // the first layer's rows start at float 1036; its fx row is the sixth (+20) -> 1056 (Clarity) and 1057 (Texture)
+  assert.ok(cOnly[1056] > 0 && cOnly[1057] === 0, `Clarity row: ${cOnly.slice(1056, 1060)}`);
+  assert.ok(tOnly[1057] > 0 && tOnly[1056] === 0, `Texture row: ${tOnly.slice(1056, 1060)}`);
 });
 
 test('sensorNoise accounts for Fujifilm DR200 and DR400 effective analog ISO', () => {
@@ -168,7 +169,7 @@ test('Mali zero-spill Winograd, high-SNR shadow anchor, Clarity fine mask, and U
   assert.match(neural, /smoothstep\(25\.0, 60\.0, snr\)/);
   const gpu = readFileSync(new URL('../frontend/lab/engine/gpu.js', import.meta.url), 'utf8');
   assert.match(gpu, /more\.texture \|\| more\.clarity \|\| mFine \|\| mTone/);
-  const { perMp } = await import('../frontend/lab/editor/app/eta.js');
+  const { perMp } = await import('../frontend/photos/app/eta.js');
   const oldSlow = { kind: 'save', ms: 600_000, px: 40e6, net: 1 };
   const newFast1x = { kind: 'save', ms: 100_000, px: 40e6, net: 1, tta: 1, wino: 2 };
   const newFast4x = { kind: 'save', ms: 400_000, px: 40e6, net: 1, tta: 4, wino: 2 };

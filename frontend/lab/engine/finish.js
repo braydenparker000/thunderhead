@@ -10,22 +10,40 @@
 // Defringe takes the purple or green rim a lens leaves along a hard edge (its colours not quite focused together):
 // where brightness changes sharply and the pixel is purple or green, its colour is drawn back to grey.
 import { DITHER } from './wgsl.js';
+import { XA } from './graph/wgsl/extras.js';
 
-const wgsl = (/** @type {string} */ format) => /* wgsl */ `
+/** The pass's settings (struct F) for a view's rectangle, from the frame's block (full.js `hook.frame`): its size and dither, the
+ * radius and detail a mask's sharpening uses, Defringe, and (WP3) defringe's hue ranges and green amount where the edit
+ * moved them from today's one-amount defringe (graph/wgsl/extras.js writes them; zeros keep the pass as it was).
+ * @param {Float32Array} f the frame's block @param {number} w @param {number} h @param {boolean} dither */
+export function finishBlock(f, w, h, dither) {
+  const fu = new ArrayBuffer(64), X = 684 + XA.fringe * 4;
+  new Uint32Array(fu).set([w, h, dither ? 1 : 0, 0]);
+  new Float32Array(fu).set([0, f[97], f[98], f[683], ...f.subarray(X, X + 8)], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
+  return fu;
+}
+
+/** The pass's code for an output format (graph/wgsl/frame.js makes the graph's from it). */
+export const wgsl = (/** @type {string} */ format) => /* wgsl */ `
 struct F { size: vec4u,   // width, height, 1: dither, unused
-           s: vec4f };    // amount, radius in pixels, detail 0..1, defringe 0..1
+           s: vec4f,      // amount, radius in pixels, detail 0..1, defringe 0..1 (purple; green too, unless e.y)
+           d: vec4f,      // defringe's purple hues from, to; green's from, to (0..1 of their sliders)
+           e: vec4f };    // green's amount, 1: by hue ranges (WP3; 0: today's one-amount defringe), unused
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> f: F;
 @group(0) @binding(2) var dst: texture_storage_2d<${format}, write>;
 ${DITHER}
 const W = vec3f(0.2126, 0.7152, 0.0722);
-fn lum(q: vec2i) -> f32 { return dot(textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb, W); }
+fn rgbAt(q: vec2i) -> vec3f { return textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; }
+fn lum(q: vec2i) -> f32 { return dot(rgbAt(q), W); }
 @compute @workgroup_size(8, 8)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= f.size.x || id.y >= f.size.y) { return; }
   let at = vec2i(id.xy); let px = textureLoad(src, at, 0); var o = px.rgb;
-  let amount = f.s.x + 2.0 * (px.a - 1.0);   // the photo's sharpening, and the masks' here (the frame pass leaves 1 + theirs)
-  if (amount != 0.0 || f.s.w > 0.0) {
+  // the frame pass leaves 1 + the masks' sharpness (0..2) and 3 × their noise reduction in twentieths on top (wgsl.js main)
+  let nq = floor((px.a + 0.05) / 3.0); let nz = nq / 20.0; let sa = px.a - 3.0 * nq;
+  let amount = f.s.x + 2.0 * (sa - 1.0);   // the photo's sharpening, and the masks' here
+  if (amount != 0.0 || f.s.w > 0.0 || f.e.x > 0.0 || nz > 0.0) {
     let l = dot(o, W); var lo = l; var hi = l;
     if (amount != 0.0) {
       let r = min(i32(ceil(f.s.y * 2.0)), 4); let k = -0.5 / (f.s.y * f.s.y);
@@ -44,18 +62,46 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
     } else {
       for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let v = lum(at + vec2i(x, y)); lo = min(lo, v); hi = max(hi, v); } }
     }
-    if (f.s.w > 0.0) {
+    if (nz > 0.0) {
+      // a mask's Noise (Lightroom's local Noise): an edge-keeping blur over ±3 of the developed picture, brightness steps under
+      // the tolerance mixed and colour more freely, as much as the mask asks (the photo's own noise reduction ran on the sensor)
+      let c0 = px.rgb; let l0 = dot(c0, W); let tol = 0.015 + 0.05 * nz; let sp = -0.5 / (1.0 + 2.0 * nz * nz * 4.0);
+      var sum = vec3f(0.0); var ws = 0.0;
+      for (var y = -3; y <= 3; y++) { for (var x = -3; x <= 3; x++) {
+        let n = rgbAt(at + vec2i(x, y)); let e = (dot(n, W) - l0) / tol;
+        let w = exp(sp * f32(x * x + y * y) - 0.5 * e * e); sum += w * n; ws += w;
+      } }
+      let m = sum / ws; let ml = dot(m, W);
+      // brightness by the mask's amount, colour (what is left once brightness is taken off) a little sooner
+      o = o + nz * (ml - dot(o, W)) + min(1.0, 1.5 * nz) * ((m - vec3f(ml)) - (o - vec3f(dot(o, W))));
+    }
+    if (f.s.w > 0.0 || f.e.x > 0.0) {
       let fringe = max(min(o.r, o.b) - o.g, o.g - max(o.r, o.b));   // how purple, or how green
-      let t = min(1.0, 1.5 * f.s.w) * smoothstep(0.04, 0.18, hi - lo) * smoothstep(0.01, 0.05, fringe);
+      var amt = f.s.w;
+      if (f.e.y > 0.5) {   // by hue: purple's sliders over 200..360°, green's over 60..180°, each with its own amount
+        let mx = max(o.r, max(o.g, o.b)); let dd = mx - min(o.r, min(o.g, o.b)); var hh = 0.0;
+        if (dd > 0.0) { if (mx == o.r) { hh = (o.g - o.b) / dd; } else if (mx == o.g) { hh = 2.0 + (o.b - o.r) / dd; } else { hh = 4.0 + (o.r - o.g) / dd; } }
+        let deg = fract(hh / 6.0 + 1.0) * 360.0; let pu = select(deg, deg + 360.0, deg < 90.0);
+        let inP = smoothstep(200.0 + 160.0 * f.d.x - 8.0, 200.0 + 160.0 * f.d.x, pu) * (1.0 - smoothstep(200.0 + 160.0 * f.d.y, 200.0 + 160.0 * f.d.y + 8.0, pu));
+        let inG = smoothstep(60.0 + 120.0 * f.d.z - 8.0, 60.0 + 120.0 * f.d.z, deg) * (1.0 - smoothstep(60.0 + 120.0 * f.d.w, 60.0 + 120.0 * f.d.w + 8.0, deg));
+        amt = select(f.e.x * inG, f.s.w * inP, min(o.r, o.b) > o.g);
+      }
+      // how near a hard edge: over ±2 pixels (2026-12-02; ±1 before), since a lens's rim runs 2 to 4 pixels out from the edge
+      // that makes it on a 26–40 MP sensor and the outer half of it was left purple (darktable's and Lightroom's defringe look
+      // as far out)
+      var elo = lo; var ehi = hi;
+      if (fringe > 0.01) { for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { if (max(abs(x), abs(y)) == 2) { let v = lum(at + vec2i(x, y)); elo = min(elo, v); ehi = max(ehi, v); } } } }
+      let t = min(1.0, 1.5 * amt) * smoothstep(0.04, 0.18, ehi - elo) * smoothstep(0.01, 0.05, fringe);
       if (t > 0.0) {
-        // Neighbor-guided chroma replacement: borrows true edge color from unfringed neighbors instead of greying out.
+        // Neighbor-guided chroma replacement: borrows true edge color from unfringed neighbors (±3, past a 2–4 pixel rim)
+        // instead of greying out.
         let ol = dot(o, W); var cSum = vec3f(0.0); var wSum = 0.0;
-        for (var dy = -2; dy <= 2; dy++) { for (var dx = -2; dx <= 2; dx++) {
+        for (var dy = -3; dy <= 3; dy++) { for (var dx = -3; dx <= 3; dx++) {
           if (dx == 0 && dy == 0) { continue; }
           let n = textureLoad(src, clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1), 0).rgb;
           let nf = max(min(n.r, n.b) - n.g, n.g - max(n.r, n.b));
           let nl = dot(n, W);
-          let wt = (1.0 - smoothstep(0.005, 0.03, nf)) * exp(-abs(nl - ol) * 8.0);
+          let wt = (1.0 - smoothstep(0.005, 0.03, nf)) * exp(-abs(nl - ol) * 8.0) * exp(-0.12 * f32(dx * dx + dy * dy));
           cSum += wt * (n - vec3f(nl)); wSum += wt;
         } }
         let rep = clamp(vec3f(ol) + select(vec3f(0.0), cSum / max(wSum, 1e-4), wSum > 0.05), vec3f(0.0), vec3f(1.0));

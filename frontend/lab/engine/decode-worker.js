@@ -1,5 +1,5 @@
 // @ts-nocheck
-// The editor's shared decoder thread (frontend/lab/editor/app/decoder.js starts it and queues its work; engine/raw is the
+// The editor's shared decoder thread (frontend/photos/app/decoder.js starts it and queues its work; engine/raw is the
 // Rust decoder it runs, built by scripts/engine-raw-build.mjs): it opens the RAF and bins the X-Trans mosaic into the
 // editing proxy, off the page's thread so the UI never stalls.
 // On a cross-origin isolated page (our service worker's COOP and COEP) it loads the threads build (pkg-threads/:

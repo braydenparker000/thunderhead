@@ -23,6 +23,14 @@ export const FONTS = [
     // Switzer-Variable.woff2 (weights 100–900) from the official Switzer_Complete download, 43,220 bytes.
     sha256: 'd1bf801ffb1a6096def70a7c532255722ad87d948b13a8a586e342f7091f8ee4',
   },
+  {
+    // Photos' own face (owner, 2026-12-01: "Satoshi"), the same foundry and licence as Switzer, so the same rule.
+    file: 'frontend/ui/fonts/Satoshi.woff2',
+    css: 'https://api.fontshare.com/v2/css?f[]=satoshi@1&display=swap',
+    // Satoshi-Variable.woff2 (weights 300–900), 42,588 bytes.
+    sha256: 'e739aff9b4d02c264341d6d4872edcda28e79373aeda936f659566a1cd3eb47f',
+    usedBy: 'frontend/photos/ui/shell/shell.css',
+  },
 ];
 
 const sha = (/** @type {Uint8Array} */ b) => createHash('sha256').update(b).digest('hex');
@@ -30,7 +38,7 @@ const sha = (/** @type {Uint8Array} */ b) => createHash('sha256').update(b).dige
 /** Whether frontend/ui/fonts.css uses the face (a rollback to an older release may not, and then
  * neither fetches nor needs it). @param {(typeof FONTS)[number]} f */
 export async function needed(f) {
-  const css = await readFile(join(repo, 'frontend/ui/fonts.css'), 'utf8').catch(() => '');
+  const css = await readFile(join(repo, /** @type {{ usedBy?: string }} */ (f).usedBy || 'frontend/ui/fonts.css'), 'utf8').catch(() => '');
   return css.includes(`fonts/${f.file.split('/').pop()}`);
 }
 

@@ -19,9 +19,12 @@ const opts = { skip: live && 'local only (a software GPU)', timeout: 240_000 };
 const TIGHT = { db: 0.011, grid: 0.00011 };
 /** How far the colour table may sit from developing each pixel itself, for each frame the test below draws: levels
  * of 255 on average, then the share of pixels off by more than 1 and by more than 3. A tenth above what was
- * measured (0.25, 4.5 %, 0.16 % for the plain frame). The known photo is the worst there is for this: its made-up
- * camera sees many colours no screen shows, and those are the ones still read from the table (wgsl.js `fit`). */
-const LIMIT = { plain: [0.28, 0.05, 0.0018], bright: [0.55, 0.08, 0.0483], strong: [0.6, 0.097, 0.027], toned: [0.33, 0.05, 0.0016] };   // strong >3: 2.43% measured with ProPhoto LUM in film() (mean improved to 0.496, >1 to 6.58%)
+ * measured. The known photo is the worst there is for this: its made-up camera sees many colours no screen shows.
+ * The gamut fit is no longer in the table (wgsl.js `fitIn`, done for each pixel after reading it): its knee bent
+ * faster than the table's points follow, and whole strong patches came out 4–7 levels off in their weakest channel.
+ * Share > 3 levels, fit in the table → fit per pixel (the base curve as it is now): plain 0.12 → 0.004 %, bright
+ * 2.36 → 0 %, strong 3.73 → 1.29 % (what is left is Saturation/Vibrance's own easing at the edge), toned 0.12 → 0.004 %. */
+const LIMIT = { plain: [0.28, 0.05, 0.0005], bright: [0.55, 0.08, 0.0005], strong: [0.6, 0.097, 0.015], toned: [0.33, 0.05, 0.0005] };
 let server, browser, base;
 
 before(async () => {
@@ -64,7 +67,10 @@ test('the known photo develops to the reference numbers', opts, async () => {
   // before the lens, and an edit changes the frame.
   assert.ok(ref.demosaic.psnr > 34 && ref.demosaic.green > 40, 'the demosaic');
   assert.ok(ref.faster.psnr < ref.demosaic.psnr - 0.2 && ref.faster.psnr > 33, 'Faster is the first look alone: a little less true, still a fair picture');
-  assert.ok(ref.fringed.psnr > ref.demosaic.psnr - 2.5 && ref.fringed.colour > ref.demosaic.colour - 1, 'through a lens that fringes by a pixel, the picture is nearly as true');
+  // (3 Dec 2026: the new demosaic gained more without the fringe (colour 33.30 -> 35.21) than with it (33.41 -> 34.21), so the
+  // two are 1.0 apart where they were level. Both are truer than the release's; the fringed one is held to the release's own
+  // numbers as well as to the unfringed one's.)
+  assert.ok(ref.fringed.psnr > ref.demosaic.psnr - 2.5 && ref.fringed.colour > ref.demosaic.colour - 1.5 && ref.fringed.psnr >= 34.81 && ref.fringed.colour >= 33.41, 'through a lens that fringes by a pixel, the picture is nearly as true');
   assert.ok(ref.sharpened.psnr > 29, 'sharpening');
   assert.ok(ref.denoised.psnr > 33, 'noise reduction at ISO 6400');
   // The network (neural.js) against the usual way, on a chart that is hard on it (it was trained on photographs): truer
@@ -176,7 +182,8 @@ test('a piece made by the network stays inside one of its windows, whatever the 
   assert.ok(r.network.widest <= 990 && r.network.room[0] >= 700, `by the network every piece draws on at most 990 sensor pixels a side (${JSON.stringify(r.network)})`);
   // an export's piece by the network takes 16 sensor pixels round what it draws on, not 36: noise reduction's
   // neighbourhoods are not used and the piece's own edge is thrown away (measured in engine/raw/STATUS.md)
-  assert.deepEqual([r.shown - r.network.mid, r.usual.mid - r.network.mid], [40, 40]);
+  // (the usual way's own room is 36 and the noise chain's reach, 96, on each side since 3 Dec 2026: 2 x (36 + 96 - 16) = 232)
+  assert.deepEqual([r.shown - r.network.mid, r.usual.mid - r.network.mid], [40, 232]);
   assert.ok(r.usual.widest > 990 && r.usual.room[0] > r.network.room[0], `the usual way is held only by its buffers (${JSON.stringify(r.usual)})`);
   await page.close();
 });
@@ -375,9 +382,17 @@ test('Color Chrome darkens strong colours and leaves greys and pale ones; Chrome
   for (const i of [red, green, grey, pale]) assert.ok(near(r.plain[i], r.blue[i]), `Chrome Blue leaves patch ${i}: ${r.plain[i]}, ${r.blue[i]}`);
   assert.equal(r.same, true, 'both at 0 and Grain size at its start: the bytes of a render without them');
   const g = r.grain;
-  assert.ok(Math.abs(g.start.ac1) < 0.05 && Math.abs(g.start.ac2) < 0.05, `at its start each speck is its own: ${g.start.ac1.toFixed(3)}, ${g.start.ac2.toFixed(3)}`);
+  // At its start a cell is a pixel. Since the cells were turned half a radian (grade.js `grain`, 2026-12-02, so pixels
+  // no longer sample every cell at one offset: no square grid or 1.5 px beat), a pixel reads its smooth cells between
+  // their points and its next neighbour shares a little of them (0.11 measured; was 0 with the unturned grid). Two
+  // along it is its own.
+  assert.ok(Math.abs(g.start.ac1) < 0.15 && Math.abs(g.start.ac2) < 0.05, `at its start each speck is its own: ${g.start.ac1.toFixed(3)}, ${g.start.ac2.toFixed(3)}`);
   assert.ok(g.large.ac1 > g.start.ac1 + 0.1 && g.most.ac2 > 0.25 && g.most.ac1 > g.large.ac1, `coarser with size: ${JSON.stringify(g)}`);
-  for (const k of ['large', 'most']) assert.ok(Math.abs(g[k].sd / g.start.sd - 1) < 0.25, `and about as strong (${g[k].sd.toFixed(2)} against ${g.start.sd.toFixed(2)})`);
+  // Resolution-referred (grade.js `grain`, process 3): where a cell is smaller than a pixel (Size at its start: 0.55 of a
+  // picture pixel, and this frame's pixel is one) the pixel stands for that many cells averaged, so it is weaker by
+  // cell ÷ pixel; once cells are a pixel or more the strength is the same at any size.
+  assert.ok(Math.abs(g.most.sd / g.large.sd - 1) < 0.25, `as strong at any size past a pixel (${g.most.sd.toFixed(2)} against ${g.large.sd.toFixed(2)})`);
+  assert.ok(g.start.sd / g.large.sd > 0.4 && g.start.sd / g.large.sd < 0.75, `and at its start weaker by about cell ÷ pixel, 0.55 (${g.start.sd.toFixed(2)} against ${g.large.sd.toFixed(2)})`);
   assert.deepEqual(errors, []);
   await page.close();
 });
@@ -399,9 +414,9 @@ test('a picture that is off is told apart, and a missing reference is said', opt
 
 test('at full size a turn of Sharpening or Noise starts from the demosaiced rectangle kept aside, and makes the same picture as from the sensor', { ...opts, timeout: 300_000 }, async () => {
   // full.js: noise reduction and sharpening work on the demosaiced rectangle in place, so each turn of either used
-  // to demosaic the rectangle again (most of the work at 100 %). What it was made of is kept now, a tile at a time
-  // (tile-cache.js; tests/lab-engine-quality-tiles-browser.test.mjs), and laid back; a rectangle moved onto tiles not
-  // yet made, or a retouch spot, makes them from the sensor.
+  // to demosaic the rectangle again (most of the work at 100 %). The whole rectangle is kept aside and copied back; a
+  // rectangle moved elsewhere, or a retouch spot, is made from the sensor again, whole (the tile cache of 3e911de6 was
+  // taken out of the screen's path: tests/lab-zoom-*.test.mjs).
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -434,8 +449,8 @@ test('at full size a turn of Sharpening or Noise starts from the demosaiced rect
   assert.deepEqual(r.differs, [true, true, true], 'Sharpening, Noise and the place each change the picture');
   assert.ok(r.back, 'back at the first settings the picture is the first one, to the last value');
   assert.ok(r.fresh, 'and it is what a view made new draws from the sensor');
-  assert.deepEqual([r.after.demosaic, r.after.kept], [1, r.turned.kept + 1], 'another rectangle of this small photo is laid from the tiles the first made (they hold all of its sensor)');
-  assert.equal(r.bent.demosaic, 2, 'and made again from the sensor once a retouch spot is laid');
+  assert.deepEqual([r.after.demosaic, r.after.kept], [2, r.turned.kept], 'another rectangle is made from the sensor, whole');
+  assert.equal(r.bent.demosaic, 3, 'and made again from the sensor once a retouch spot is laid');
   assert.deepEqual(r.warm, [false, false, true], 'the network: not asked for without the setting, nor at once, but behind the photo a moment later');
   assert.deepEqual(errors, []);
   await page.close();

@@ -226,6 +226,10 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/workshop` | D | P9 | built | the files sent for the workshop, newest first, and how much room they take |
 | `PUT /v1/workshop/:id/parts/:n` | D | P9 | built | ?bytes=<the whole file>; one piece, bytes: 8 MiB but the last; TH-File-Name, TH-Sha256 of the piece |
 | `DELETE /v1/workshop/:id` | D | P9 | built | removes a file, every piece |
+| `PUT /v1/selftest/:id/:name` | D | P9 | built | name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB, a PNG); kept 14 days; a 21st report a day: 429 |
+| `GET /v1/selftest` | D | P9 | built | the reports kept, newest first, each with its files |
+| `GET /v1/selftest/:id/:name` | D | P9 | built | one file's bytes (private, no-store, nosniff, attachment) |
+| `DELETE /v1/selftest/:id` | D | P9 | built | removes one report: its report.json and crops, nothing else: 204 |
 | `GET /v1/astra/backup` | D | P8 | built | ?known=<version>: {version, saved_at, copy}: the copy kept for every phone, opened; all null when none; copy null when it does not open; {version, saved_at, same: true} when known is the version kept |
 | `PUT /v1/astra/backup` | D | P8 | built | ?base=<version>; the body is the copy (≤ 1 MiB as sent, tagged sync/1, known keys only), sealed as sent in place of the copy base names; another kept now is 409 conflict |
 | `DELETE /v1/astra/backup` | D | P8 | built | removes the copy and its daily copies: 204 |
@@ -351,7 +355,7 @@ Protocol 1. Frames (server → client): `hello`, `changed`, `typing`, `bye`. Clo
 | `astra` | `/astra/` | Astra | P1b |
 | `media` | `/media/` | My Media | P1b |
 | `study` | `/study/` | Study | P7 |
-| `photos` | `/lab/editor/` | Photos | P9 |
+| `photos` | `/photos/` | Photos | P9 |
 
 ## Senses
 

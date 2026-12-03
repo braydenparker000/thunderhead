@@ -12,13 +12,13 @@ function world(alive) {
   const w = loadWorker(async (url) => {
     if (!alive()) return new Promise(() => {});   // connected, and nothing comes
     const path = new URL(url, ORIGIN).pathname;
-    if (path === '/lab/offline.json') return new Response(JSON.stringify({ build: 2, files: [{ path: 'lab/editor/index.html', hash: 'c', size: 16 }, { path: 'lab/editor/app/a.js', hash: 'd', size: 22 }] }), { status: 200 });
+    if (path === '/lab/offline.json') return new Response(JSON.stringify({ build: 2, files: [{ path: 'photos/index.html', hash: 'c', size: 16 }, { path: 'photos/app/a.js', hash: 'd', size: 22 }] }), { status: 200 });
     return new Response(`new ${path}`, { status: 200 });
   }, { build: 2 });
   w.stores.set('th-lab-1', new Map([
-    ['/lab/offline.json', entry(JSON.stringify({ build: 1, files: [{ path: 'lab/editor/index.html', hash: 'a', size: 9 }, { path: 'lab/editor/app/a.js', hash: 'b', size: 5 }] }), 'application/json')],
-    ['/lab/editor/index.html', entry('old index', 'text/html')],
-    ['/lab/editor/app/a.js', entry('old a')],
+    ['/lab/offline.json', entry(JSON.stringify({ build: 1, files: [{ path: 'photos/index.html', hash: 'a', size: 9 }, { path: 'photos/app/a.js', hash: 'b', size: 5 }] }), 'application/json')],
+    ['/photos/index.html', entry('old index', 'text/html')],
+    ['/photos/app/a.js', entry('old a')],
   ]));
   return w;
 }
@@ -34,34 +34,34 @@ async function get(w, path, navigate = false) {
 test('a dead signal: the kept release opens after a few seconds, and the whole load comes from it', { timeout: 30_000 }, async () => {
   let alive = false;
   const w = world(() => alive);
-  const page = await get(w, '/lab/editor/', true);
+  const page = await get(w, '/photos/', true);
   assert.equal(page.body, 'old index', 'the kept release, not a page that never comes');
   assert.ok(page.ms >= 2500 && page.ms < 8000, `the network had its few seconds, no more (${page.ms} ms)`);
   // The network comes back mid-load: the rest of this load is still release 1's, at once.
   alive = true;
   const asked = w.fetched.length;
-  const a = await get(w, '/lab/editor/app/a.js');
+  const a = await get(w, '/photos/app/a.js');
   assert.equal(a.body, 'old a', 'no file of another release in this load');
   assert.ok(a.ms < 1000, `at once (${a.ms} ms)`);
   assert.equal(w.fetched.length, asked, 'the network was not asked');
   // The next load tries the network again.
-  const next = await get(w, '/lab/editor/', true);
-  assert.equal(next.body, 'new /lab/editor/');
+  const next = await get(w, '/photos/', true);
+  assert.equal(next.body, 'new /photos/');
 });
 
 test('a file the kept release lacks still goes to the network, in time or not at all', { timeout: 30_000 }, async () => {
   const w = world(() => false);
-  await get(w, '/lab/editor/', true);
+  await get(w, '/photos/', true);
   let failed = '';
   const t = Date.now();
-  await get(w, '/lab/editor/app/new.js').catch((e) => { failed = String(e?.message || e); });
+  await get(w, '/photos/app/new.js').catch((e) => { failed = String(e?.message || e); });
   assert.match(failed, /did not answer in time/);
   assert.ok(Date.now() - t < 8000);
 });
 
 test('with no release kept, a slow network is waited for: nothing else could open the editor', { timeout: 30_000 }, async () => {
   const w = loadWorker(async (url) => { await new Promise((r) => setTimeout(r, 4000)); return new Response(`new ${new URL(url, ORIGIN).pathname}`, { status: 200 }); }, { build: 2 });
-  const page = await get(w, '/lab/editor/', true);
-  assert.equal(page.body, 'new /lab/editor/', 'the page came, late, rather than an error');
+  const page = await get(w, '/photos/', true);
+  assert.equal(page.body, 'new /photos/', 'the page came, late, rather than an error');
   assert.ok(page.ms >= 3500, `it took the network's own time (${page.ms} ms)`);
 });

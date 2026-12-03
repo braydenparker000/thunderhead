@@ -1,0 +1,194 @@
+/* WP8 layers, retouch and crop UI (EDITOR-ARCHITECTURE.md §4.2 tabs 6–8, §7.1): the sections, the
+   layer list, the slider used until WP7's lands, and what is laid over the photo. Editor tokens only (ui/tokens.css);
+   one accent, Fuji red, for what is chosen, active or edited. */
+
+/* ---- keys ---- */
+.ly-iconkey{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--ed-r-m);color:var(--ed-ink);flex:none}
+.ly-iconkey:disabled{color:var(--ed-ink-off);opacity:.5}
+.ly-iconkey.small{width:36px;height:36px;color:var(--ed-ink-3)}
+.ly-iconkey.on{color:var(--ed-red-ink)}
+.ly-iconkey:focus-visible,.ly-chip:focus-visible,.ly-row:focus-visible,.ly-seg-key:focus-visible,.ly-text-key:focus-visible,.ly-tab:focus-visible,.ly-ruler:focus-visible,.ly-slider:focus-visible{outline:var(--ed-focus);outline-offset:-2px}
+.ly-text-key{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--ed-r-full);font-size:var(--ed-fs-small);color:var(--ed-ink);background:var(--ed-surface-2);box-shadow:var(--ed-e1)}
+.ly-text-key:disabled{opacity:.4}
+.ly-text-key.danger{color:var(--ed-red-ink)}
+.ly-chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 16px;align-items:center}
+.ly-chips-label{font-size:var(--ed-fs-label);color:var(--ed-ink-3);margin-right:4px}
+.ly-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--ed-r-full);font-size:var(--ed-fs-small);font-variant-numeric:tabular-nums;color:var(--ed-ink);background:var(--ed-surface-2);box-shadow:inset 0 0 0 1px var(--ed-line)}
+.ly-chips.small .ly-chip{min-height:30px;padding:0 10px;font-size:var(--ed-fs-label)}
+.ly-chip.on{background:rgba(232,32,42,.16);box-shadow:inset 0 0 0 1px var(--ed-red);color:var(--ed-ink-on)}
+.ly-seg{display:flex;gap:2px;margin:6px 16px;padding:3px;border-radius:var(--ed-r-m);background:var(--ed-surface-2)}
+.ly-seg-key{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;border-radius:9px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+.ly-seg-key.on{background:var(--ed-surface-3);color:var(--ed-ink-on);box-shadow:inset 0 -2px 0 var(--ed-red)}
+.ly-check{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;font-size:var(--ed-fs-small);color:var(--ed-ink)}
+.ly-check.small{min-height:32px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-check.ly-auto{display:flex;min-height:44px}.ly-check.ly-auto small{color:var(--ed-ink-3);font-size:var(--ed-fs-label)}
+.ly-check input{accent-color:var(--ed-red);width:18px;height:18px}
+.ly-checks{display:flex;flex-wrap:wrap}
+.ly-hint{display:flex;align-items:center;gap:8px;margin:4px 16px 2px;font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-note{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-empty{margin:8px 16px;font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+.ly-i{flex:none}
+
+/* ---- sections ---- */
+.ly-sec{border-bottom:1px solid var(--ed-line)}
+.ly-sec[hidden]{display:none}
+.ly-sec-head{display:flex;align-items:center;padding:0 6px 0 16px;min-height:44px}
+.ly-sec-toggle{flex:1;display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--ed-fs-micro);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-3);text-align:left}
+.ly-sec.open .ly-sec-toggle{color:var(--ed-ink-on)}
+.ly-sec-count{min-width:18px;height:18px;border-radius:9px;font-size:10px;letter-spacing:0;display:none;align-items:center;justify-content:center;background:var(--ed-red);color:var(--ed-on-red)}
+.ly-sec.edited .ly-sec-count{display:inline-flex}
+.ly-sec-body{padding-bottom:8px}
+
+/* ---- what the sliders move ---- */
+.ly-target{display:flex;align-items:center;gap:8px;margin:0 16px 4px;padding:6px 10px;border-radius:var(--ed-r-s);background:var(--ed-surface-2);font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.ly-target-swatch{width:10px;height:10px;border-radius:3px;background:var(--ed-ink-3)}
+.ly-target.layer{box-shadow:inset 3px 0 0 var(--ed-red)}
+.ly-target.layer .ly-target-swatch{background:var(--ed-red)}
+.ly-target-what{text-transform:uppercase;letter-spacing:var(--ed-track-caps);font-size:var(--ed-fs-micro);font-weight:600}
+.ly-target-name{color:var(--ed-ink-on);font-weight:500;font-size:var(--ed-fs-small);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ly-target-off{margin-left:auto;color:var(--ed-red-ink)}
+
+/* ---- the layer list ---- */
+.ly-list-head{display:flex;align-items:center;gap:8px;padding:2px 12px 6px 16px}
+.ly-count{font-size:var(--ed-fs-label);color:var(--ed-ink-3);font-variant-numeric:tabular-nums}
+.ly-list-head .ly-note{flex:1}
+.ly-add{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px 0 10px;border-radius:var(--ed-r-full);background:var(--ed-red);color:var(--ed-on-red);font-size:var(--ed-fs-small);font-weight:600}
+.ly-list{display:flex;flex-direction:column;margin:0 8px;border-radius:var(--ed-r-m);overflow:hidden;background:var(--ed-surface-2)}
+.ly-row{position:relative;display:flex;align-items:center;gap:6px;min-height:52px;padding:0 4px 0 0;border-bottom:1px solid var(--ed-line);background:var(--ed-surface-2);transition:transform var(--ed-d-fast) var(--ed-ease-out)}
+.ly-row:last-child{border-bottom:0}
+.ly-row.chosen{background:var(--ed-surface-3);box-shadow:inset 3px 0 0 var(--ed-red)}
+.ly-row.lifted{z-index:2;transition:none;box-shadow:inset 3px 0 0 var(--ed-red),0 10px 24px rgba(0,0,0,.6)}
+.ly-row.hidden .ly-row-name,.ly-row.hidden .ly-kind{opacity:.45}
+.ly-row.waiting .ly-row-sub{color:var(--ed-red-ink)}
+.ly-row.bg{background:var(--ed-surface-1)}
+.ly-row.bg.chosen{background:var(--ed-surface-3)}
+.ly-grip{width:36px;height:52px;display:flex;align-items:center;justify-content:center;color:var(--ed-ink-off);touch-action:none;cursor:grab;flex:none}
+.ly-grip.none{cursor:default}
+.ly-kind{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--ed-surface-1);color:var(--ed-ink-3);box-shadow:inset 0 0 0 1px var(--ed-line);flex:none}
+.ly-row.chosen .ly-kind{color:var(--ed-ink-on)}
+.ly-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding:6px 0}
+.ly-row-name{font-size:var(--ed-fs-body);color:var(--ed-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ly-row.chosen .ly-row-name{color:var(--ed-ink-on);font-weight:500}
+.ly-row-sub{font-size:var(--ed-fs-label);color:var(--ed-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ly-eye,.ly-more{width:40px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--ed-ink);flex:none}
+.ly-eye.off{color:var(--ed-ink-off)}
+.ly-more{color:var(--ed-ink-3)}
+.ly-rename{flex:1;min-width:0;font:inherit;font-size:var(--ed-fs-input);color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:8px;padding:4px 8px}
+.ly-list-foot{padding:4px 0}
+.ly-pop{position:fixed;z-index:100;min-width:220px;padding:6px;border-radius:var(--ed-r-m);background:var(--ed-surface-2);box-shadow:0 0 0 1px var(--ed-line-strong),var(--ed-e3);font-family:var(--ed-font)}
+.ly-pop-item{width:100%;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:9px;color:var(--ed-ink);font-size:var(--ed-fs-body);text-align:left}
+.ly-pop-item:hover,.ly-pop-item:focus-visible{background:var(--ed-surface-3);outline:none}
+.ly-pop-item:disabled{opacity:.4}
+.ly-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:110;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:10px 10px 10px 16px;border-radius:var(--ed-r-full);background:var(--ed-surface-3);color:var(--ed-ink-on);box-shadow:0 0 0 1px var(--ed-line-strong),var(--ed-e3);font-family:var(--ed-font);font-size:var(--ed-fs-small)}
+.ly-toast-act{min-height:32px;padding:0 12px;border-radius:var(--ed-r-full);color:var(--ed-red-ink);font-weight:600}
+
+/* ---- the mask section ---- */
+.ly-display{display:flex;flex-direction:column}
+.ly-display .ly-seg{margin-bottom:0}
+.ly-pick{display:flex;align-items:center;gap:10px;margin:6px 16px}
+.ly-swatch{width:28px;height:28px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--ed-line-strong);flex:none}
+.ly-swatch.empty{background:repeating-linear-gradient(45deg,var(--ed-surface-2) 0 4px,var(--ed-surface-3) 4px 8px)!important}
+.ly-pick-words{font-size:var(--ed-fs-small);color:var(--ed-ink-3)}
+.ly-items{margin:6px 8px;border-radius:var(--ed-r-m);background:var(--ed-surface-2);padding:4px}
+.ly-item{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px 0 8px;border-radius:9px}
+.ly-item.chosen{background:var(--ed-surface-3)}
+.ly-item-name{flex:1;font-size:var(--ed-fs-small)}
+.ly-mode{min-height:28px;padding:0 10px;border-radius:var(--ed-r-full);font-size:var(--ed-fs-label);background:var(--ed-surface-1);color:var(--ed-ink)}
+.ly-mode.m-subtract{color:var(--ed-red-ink)}
+.ly-mode.base{color:var(--ed-ink-3);background:none}
+.ly-none>*{opacity:.9}
+
+/* ---- the slider until WP7's (slider.js) ---- */
+.ly-rows{display:flex;flex-direction:column}
+.ly-slider{position:relative;display:flex;flex-direction:column;justify-content:center;gap:6px;height:52px;padding:0 16px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.ly-sl-head{display:flex;align-items:center;justify-content:space-between;min-height:22px}
+.ly-sl-label{display:flex;align-items:center;gap:6px;font-size:var(--ed-fs-small);color:var(--ed-ink);padding:4px 8px 4px 0}
+.ly-sl-dot{width:6px;height:6px;border-radius:3px;background:transparent}
+.ly-slider.edited .ly-sl-dot{background:var(--ed-red)}
+.ly-slider.fine .ly-sl-name::after{content:' · Fine';color:var(--ed-red-ink)}
+.ly-sl-value{min-width:56px;min-height:28px;text-align:right;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);padding:0 0 0 8px}
+.ly-sl-input{width:72px;font:inherit;font-size:var(--ed-fs-input);text-align:right;color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:6px;padding:2px 6px}
+.ly-sl-track{position:relative;height:4px;border-radius:2px;background:var(--ed-surface-3)}
+.ly-sl-track.centred::before{content:'';position:absolute;left:50%;top:-3px;width:1px;height:10px;background:var(--ed-ink-off)}
+.ly-sl-fill{position:absolute;top:0;bottom:0;border-radius:2px;background:var(--ed-red)}
+.ly-sl-thumb{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ed-ink-on);box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.ly-slider.dragging .ly-sl-thumb{box-shadow:0 0 0 6px rgba(232,32,42,.25),0 1px 3px rgba(0,0,0,.6)}
+
+/* ---- over the photo ---- */
+.ly-overlay{position:absolute;inset:0;z-index:3}
+.ly-touch{position:absolute;inset:0;touch-action:none}
+.ly-touch[data-tool="none"]{pointer-events:none}
+.ly-touch[data-tool="brush"],.ly-touch[data-tool="luma"],.ly-touch[data-tool="color"]{cursor:crosshair}
+.ly-svg,.ly-maskcanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.ly-line,.ly-line-under{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.ly-line{stroke:rgba(255,255,255,.95);stroke-width:1.5}
+.ly-line-under{stroke:rgba(0,0,0,.45);stroke-width:3.5}
+.ly-line.mid{stroke-dasharray:6 5}
+.ly-line.none{stroke:rgba(255,255,255,.6)}
+.ly-line.inner{stroke-dasharray:4 4;stroke:rgba(255,255,255,.7)}
+.ly-line.join{stroke:rgba(255,255,255,.6);stroke-dasharray:2 4}
+.ly-line.join.on{stroke:var(--ed-red-ink)}
+.ly-hit{fill:transparent}
+.ly-knob{fill:var(--ed-surface-0);stroke:#fff;stroke-width:2}
+.ly-handle.pin .ly-knob{fill:var(--ed-red);stroke:#fff}
+.ly-handle.turn .ly-knob{fill:#fff;stroke:rgba(0,0,0,.5)}
+.ly-handle.spot-hit .ly-knob{display:none}
+.ly-brush{fill:none;stroke:#fff;stroke-width:1.5;filter:drop-shadow(0 0 1px #000)}
+.ly-brush.erase{stroke:var(--ed-red-ink);stroke-dasharray:4 3}
+.ly-brush.inner{stroke-width:1;stroke-dasharray:2 3;opacity:.7}
+.ly-spot,.ly-spot-under{fill:none}
+.ly-spot-under{stroke:rgba(0,0,0,.5);stroke-width:3.5}
+.ly-spot{stroke:#fff;stroke-width:1.5}
+.ly-spot.source{stroke-dasharray:5 4}
+.ly-spot.on{stroke:var(--ed-red-ink);stroke-width:2}
+
+/* ---- the crop ---- */
+.ly-crop{position:absolute;inset:0;overflow:hidden;background:var(--ed-surface-0);touch-action:none}
+.ly-crop-box{position:absolute;perspective-origin:50% 50%}
+.ly-crop-pic{position:absolute;left:50%;top:50%;transition:transform var(--ed-d-quick) var(--ed-ease-out)}
+.ly-crop-pic.plain{transform:none!important}
+.ly-crop-frame{position:absolute;box-shadow:0 0 0 1px rgba(255,255,255,.9),0 0 0 100vmax rgba(0,0,0,.62);pointer-events:none;transition:left var(--ed-d-fast),top var(--ed-d-fast),width var(--ed-d-fast),height var(--ed-d-fast)}
+.ly-crop-frame.held{transition:none}
+.ly-crop.noframe .ly-crop-frame{box-shadow:none}
+.ly-crop.noframe .ly-crop-svg{display:none}
+.ly-crop-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ly-crop-grid{stroke:rgba(255,255,255,.4);stroke-width:1}
+.ly-crop-grid.fine{stroke:rgba(255,255,255,.22)}
+.ly-crop-corner{fill:none;stroke:#fff;stroke-width:3.5;stroke-linecap:square;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+.ly-crop-side{stroke:#fff;stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+.ly-crop-tool{stroke:var(--ed-red-ink);stroke-width:2;stroke-dasharray:8 4}
+.ly-crop[data-tool="horizon"],.ly-crop[data-tool="guided"]{cursor:crosshair}
+.ly-ratio{display:flex;align-items:center;gap:6px;padding:4px 16px}
+.ly-ratio-label{font-size:var(--ed-fs-label);color:var(--ed-ink-3);margin-right:4px}
+.ly-num{width:56px;min-height:36px;font:inherit;font-size:var(--ed-fs-input);text-align:center;color:var(--ed-ink-on);background:var(--ed-surface-2);border:1px solid var(--ed-line-strong);border-radius:8px}
+.ly-ratio-colon{color:var(--ed-ink-3)}
+.ly-ratio .ly-chip:last-child{margin-left:auto}
+.ly-size{display:flex;align-items:center;gap:8px;padding:6px 16px;font-size:var(--ed-fs-small);color:var(--ed-ink-on);font-variant-numeric:tabular-nums}
+.ly-size .ly-text-key{margin-left:auto}
+.ly-angle{display:flex;justify-content:center;padding:2px 0}
+.ly-angle-value{font-size:var(--ed-fs-title);font-weight:var(--ed-w-value);color:var(--ed-ink-on);font-variant-numeric:tabular-nums}
+.ly-ruler{position:relative;height:48px;margin:0 16px;overflow:hidden;touch-action:pan-y;cursor:ew-resize;border-radius:var(--ed-r-s);background:var(--ed-surface-2);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+.ly-ruler-ticks{position:absolute;left:50%;top:0;bottom:0;display:flex;align-items:flex-start;will-change:transform}
+.ly-tick{position:relative;width:12px;flex:none;height:100%}
+.ly-tick::before{content:'';position:absolute;left:0;top:8px;width:1px;height:8px;background:var(--ed-ink-off)}
+.ly-tick.long::before{height:14px;background:var(--ed-ink-3)}
+.ly-tick.zero::before{background:var(--ed-ink-on)}
+.ly-tick{font-size:9px;color:var(--ed-ink-3);font-variant-numeric:tabular-nums;line-height:1;padding-top:28px;text-indent:-8px;white-space:nowrap}
+.ly-ruler-mark{position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ed-red);box-shadow:var(--ed-red-glow)}
+.ly-ruler.fine .ly-ruler-mark{width:3px}
+.ly-stroke,.ly-stroke-live{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ly-stroke.spot{stroke:rgba(255,255,255,.22)}
+.ly-stroke.source{stroke:rgba(255,255,255,.1)}
+.ly-stroke.on{stroke:rgba(255,80,80,.25)}
+.ly-stroke-live{stroke:rgba(255,255,255,.35)}
+.ly-lasso-live{fill:rgba(255,80,80,.15);stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
+.ly-lasso{fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:4 3}
+.ly-lasso.on{stroke:var(--ed-red-ink)}
+/* Object, tap to select (pick.js): the bar over the photo's foot, the taps (add green, take away red) and the box */
+.ly-pick-bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-radius:12px;background:color-mix(in srgb,var(--bg,#111) 86%,transparent);pointer-events:auto;touch-action:manipulation}
+.ly-pick-say{flex:1 1 120px;font-size:13px;opacity:.85}
+.ly-pick-tap{stroke:#fff;stroke-width:2}
+.ly-pick-tap.add{fill:#2fbf71}
+.ly-pick-tap.sub{fill:#e5484d}
+.ly-pick-box{fill:none;stroke:#fff;stroke-width:2;stroke-dasharray:6 4}
+.ly-touch[data-tool="pick"]{cursor:crosshair}

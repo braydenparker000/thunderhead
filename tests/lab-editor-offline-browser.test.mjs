@@ -1,6 +1,6 @@
-// The new editor with no signal (frontend/sw.js `keepEditor`, frontend/lab/editor/boot.js; engine/raw/ROADMAP.md stage
+// The new editor with no signal (frontend/sw.js `keepEditor`, frontend/photos/boot.js; engine/raw/ROADMAP.md stage
 // 5). Its files are not precached. Opened once with a signal, the service worker keeps what /lab/offline.json
-// lists (/lab/editor/ and the engine at /lab/engine/); with no signal the editor then opens, its engine's worker and
+// lists (/photos/ and the engine at /lab/engine/); with no signal the editor then opens, its engine's worker and
 // decoder too. A later release fetches only the files that changed, and with no signal an older release's editor
 // still opens. The owner's switch (photos.offline) turns the keeping off.
 // "No signal" is the test server dropping every connection (scripts/serve.mjs `signal`), not the browser's offline
@@ -9,6 +9,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (its own releases)', timeout: 180_000 };
 let server, browser, base;
@@ -31,8 +32,8 @@ async function controlled(prefs = {}) {
 /** Opens the editor and waits for the worker's word on keeping it. */
 async function openEditor(page) {
   await page.addInitScript(() => { navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'editorKept') window.__kept = e.data; }); });
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
+  await shellReady(page);
 }
 const labCaches = (page) => page.evaluate(async () => (await caches.keys()).filter((n) => n.startsWith('th-lab-')).sort());
 
@@ -48,10 +49,10 @@ test('opened once with a signal, the editor opens with none: its page, its engin
   assert.deepEqual(await labCaches(page), ['th-lab-1']);
   server.signal(false);   // no signal, for the page and the worker alike
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await shellReady(page);
+  await page.waitForSelector('.lib .lib-top');   // the Library shows
   // The engine's worker and both decoders are there too (a RAF opens with no signal).
-  const got = await page.evaluate(async () => Promise.all(['/lab/engine/decode-worker.js', '/lab/engine/pkg/th_raw_bg.wasm', '/lab/engine/pkg-threads/th_raw_bg.wasm', '/lab/engine/gpu.js', '/lab/editor/app/session.js']
+  const got = await page.evaluate(async () => Promise.all(['/lab/engine/decode-worker.js', '/lab/engine/pkg/th_raw_bg.wasm', '/lab/engine/pkg-threads/th_raw_bg.wasm', '/lab/engine/gpu.js', '/photos/app/session.js']
     .map(async (u) => { const r = await fetch(u); return r.ok ? (await r.arrayBuffer()).byteLength > 0 : false; })));
   assert.deepEqual(got, [true, true, true, true, true]);
   assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'still isolated from the kept page, so the decoder has its threads');
@@ -81,9 +82,9 @@ test('a later release fetches only what changed, and with no signal the release 
   await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
   // With no signal before the editor was opened under release 2, release 1's editor opens.
   server.signal(false);   // no signal, for the page and the worker alike
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
+  await shellReady(page);
+  await page.waitForSelector('.lib .lib-top');   // the Library shows
   assert.deepEqual(await labCaches(page), ['th-lab-1'], "release 2's cannot be fetched, so release 1's is what opened");
   // With a signal again it is kept as release 2's: nothing but its label changed, so nothing else is fetched, and release 1's goes.
   server.signal(true);
@@ -114,8 +115,8 @@ test('just after a release the editor\'s unchanged files come from what is kept,
   await page.waitForLoadState('load');
   await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
   server.asked.length = 0;
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
+  await shellReady(page);
   await page.waitForFunction(() => window.__kept, null, { timeout: 60000 }).catch(() => {});
   const lab = server.asked.filter((p) => /^lab\/(editor|engine)\//.test(p));
   // the test server stamps the build only into sw.js, config.js, the lists and the editor's own label: no other editor file changed
@@ -165,8 +166,7 @@ test('after a release the editor\'s pages take it when they are opened, say whic
   await home.waitForFunction(async () => (await caches.keys()).includes('th-2') && !(await caches.keys()).includes('th-1'), null, { timeout: 15000 });
   // release 3: the editor, opened, takes it at once (nothing is open yet that a reload would lose)
   server.release(3);
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForFunction(async () => document.querySelector('#stage header') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
-  assert.match(await page.textContent('#stage header'), /Library/);
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
+  await page.waitForFunction(async () => document.querySelector('.lib .lib-top') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
   await context.close();
 });

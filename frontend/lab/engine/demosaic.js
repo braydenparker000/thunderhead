@@ -23,6 +23,7 @@
 // own form (two u32 a pixel, the clipped colours flagged), so the frame pass (wgsl.js) develops it unchanged.
 
 import { AGAIN, REACH } from './demosaic-again.js';
+import { sensorNoise } from './noise-fit.js';
 import { OPPOSE, oppBytes } from './oppose.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 
@@ -48,7 +49,7 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            blocks: vec4i,   // the first block of directions kept (x, y), and how many across and down
            phase: vec2i,    // added to a sensor position, it lands on the pattern as laid out above
            black: f32, scale: f32,
-           n: vec4u,        // spots to retouch (heal.js): how many
+           n: vec4u,        // spots to retouch (heal.js): how many; the ratios' floor (f32 bits: follow)
            wb: vec4f,       // what brings red, green and blue to one scale (the shot's white balance): guess compares them
            cen: vec4f,      // colour fringing: the lens's centre on the sensor (x, y), 15 over the furthest distance the table reaches, and 1 when there is any
            ca: array<vec4f, 16>,   // by distance from the centre: how much further out red (x) and blue (y) are drawn than green, as a share of that distance
@@ -56,6 +57,10 @@ struct D { at: vec4i,       // the rectangle being made: x, y, width, height, in
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}> };
 @group(0) @binding(0) var mosaic: texture_2d<u32>;
 @group(0) @binding(1) var<uniform> d: D;
+// the second look's red or blue following the new green by their ratio to the first look's, over a floor of about twice
+// the sensor's noise in the dark (2026-12-02), so a green near black at ISO 6400 and up cannot make a dot (a colour
+// difference there, a ratio above it, as RawTherapee's offsets do); the first look takes its own ratio in fix
+fn follow(c: f32, g: f32, was: f32) -> f32 { let e = max(1e-4, bitcast<f32>(d.n.y)); return (c + e) * (g + e) / (max(was, 0.0) + e) - e; }
 @group(0) @binding(2) var<storage, read_write> cov: array<vec4f>;   // a block's direction: the two axes' spreads, then the first axis
 @group(0) @binding(3) var<storage, read_write> green: array<f32>;   // the rectangle and 8 pixels more each way (in bends' buffer: neither is wanted while the other is)
 @group(0) @binding(4) var<storage, read_write> rgb: array<u32>;     // the result, two a pixel
@@ -206,13 +211,13 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
   // the block holding q: gauss's block b starts at 3b − phase (its first sensor pixel), so it is (q + phase) / 3
   let b = clamp((max(q, vec2i(0)) + d.phase) / 3 - d.blocks.xy, vec2i(0), d.blocks.zw - 1); let c = cov[b.y * d.blocks.z + b.x];
   let ev = 3.0 * clamp(c.xy, vec2f(1.0), vec2f(10.0));
-  var sum = vec3f(0.0); var wsum = vec3f(0.0); var clip = 0u;
+  var sum = vec3f(0.0); var gsum = vec3f(0.0); var wsum = vec3f(0.0); var clip = 0u;
   for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
     let at = q + vec2i(i, j); let k = colour(at); let v = raw(at);
     if (max(abs(i), abs(j)) <= 1 && v >= CLIP) { clip |= 1u << k; }   // ours: which colours clipped beside this pixel
     if (k == 1u || d.cen.w != 0.0) { continue; }
     let wt = along(c, ev, i, j, 1e-3); let m = select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), k == 2u);
-    sum += m * (v * (1e-4 + gc) / (1e-4 + greenAt(at)) * wt); wsum += m * wt;
+    sum += m * (v * wt); gsum += m * (greenAt(at) * wt); wsum += m * wt;
   } }
   if (d.cen.w != 0.0) {
     // with fringing: each colour's sites are looked for round where that colour of this pixel was recorded, and
@@ -222,11 +227,15 @@ fn fix(@builtin(global_invocation_id) id: vec3u) {
       for (var j = -2; j <= 2; j++) { for (var i = -2; i <= 2; i++) {
         let at = base + vec2i(i, j); if (colour(at) != k) { continue; }
         let o = off + vec2f(f32(i), f32(j)); let wt = alongF(c, ev, o, 1e-3);
-        sum[k] += raw(at) * (1e-4 + gc) / (1e-4 + greenLin(vec2f(q) + o)) * wt; wsum[k] += wt;
+        sum[k] += raw(at) * wt; gsum[k] += greenLin(vec2f(q) + o) * wt; wsum[k] += wt;
       } }
     }
   }
-  var c3 = sum / max(vec3f(1e-8), wsum); c3.g = gc;
+  // red and blue follow green by the ratio of their weighed means to green's at the same sites (2026-12-02), not the
+  // mean of each site's own ratio: a site's ratio is each site's ratio weighed by its green too, so near black, where
+  // noise takes a site's green to nothing and its ratio to many times its neighbours' (the single red and blue dots of
+  // ISO 6400 and up), it hardly counts, and in the light it is the ratio as before. Truer everywhere on the known photo.
+  let w8 = max(vec3f(1e-8), wsum); var c3 = (sum / w8 + 1e-4) * (gc + 1e-4) / (max(gsum / w8, vec3f(0.0)) + 1e-4) - 1e-4; c3.g = gc;
   let me = colour(q); if (me != 1u) { c3[me] = mix(c3[me], raw(q), OWN * trust(q, me)); }   // a red or blue site mostly keeps its own reading (where it was recorded here)
   // 20 bits a colour, in steps of the result's own (1/65535: the second look's choices are as they were) but on up to 16,
   // room for what oppose.js rebuilt above white, so red and blue keep their ratio to a green that is over it; the
@@ -252,33 +261,64 @@ export function phaseOf(meta) {
   return null;
 }
 
-/** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline[]>>} */
+// The sensor's pixels reach the passes one of two ways: an r16uint texture (full.js), or the render graph's resident
+// mosaic (graph/nodes/raw.js), a storage buffer of two sites a u32, rows of the sensor's width, so the graph keeps one
+// copy of 80 MB that its budget counts. The passes' code is the same either way: each read of the texture is swapped
+// for a read of the buffer (`mosaicCode`), a plain integer load, so the numbers are the same to the last bit.
+/** @typedef {GPUTexture | { buffer: GPUBuffer, width: number, height: number }} Mosaic */
+/** Whether a mosaic is the graph's buffer. @param {Mosaic} m @returns {m is { buffer: GPUBuffer, width: number, height: number }} */
+export const inBuffer = (m) => !!m && 'buffer' in m && !('createView' in m);
+/** What binds a mosaic. @param {Mosaic} m @returns {GPUBindingResource} */
+export const mosaicEntry = (m) => (inBuffer(m) ? { buffer: m.buffer } : /** @type {GPUTexture} */ (m).createView());
+/** A shader's code reading `name` (a texture_2d<u32>) from the graph's buffer instead, when `m` is one: its declaration,
+ * its size and each `textureLoad(name, q, 0).r` become the buffer's. @param {string} code @param {string} name @param {Mosaic} m */
+export function mosaicCode(code, name, m) {
+  if (!inBuffer(m)) return code;
+  const W = m.width, H = m.height;
+  let out = code.replace(`var ${name}: texture_2d<u32>;`, `var<storage, read> ${name}: array<u32>;   // two sites a u32 (graph/nodes/raw.js)
+fn ${name}At(p: vec2i) -> u32 { let i = u32(p.y) * ${W}u + u32(p.x); return (${name}[i >> 1u] >> ((i & 1u) << 4u)) & 0xffffu; }`).split(`textureDimensions(${name})`).join(`vec2u(${W}u, ${H}u)`);
+  for (let at = out.indexOf(`textureLoad(${name}, `); at >= 0; at = out.indexOf(`textureLoad(${name}, `)) {
+    let i = at + `textureLoad(${name}, `.length, depth = 1;
+    for (; depth > 0; i++) depth += out[i] === '(' ? 1 : out[i] === ')' ? -1 : 0;   // (i: past the call's own closing bracket)
+    const args = out.slice(at + `textureLoad(${name}, `.length, i - 1);
+    if (!args.endsWith(', 0') || out.slice(i, i + 2) !== '.r') throw new Error(`mosaicCode: a read of ${name} not as expected`);
+    out = `${out.slice(0, at)}${name}At(${args.slice(0, -3)})${out.slice(i + 2)}`;
+  }
+  return out;
+}
+/** A mosaic's key among compiled shaders. @param {Mosaic} [m] */
+export const mosaicKind = (m) => (m && inBuffer(m) ? `buf${m.width}x${m.height}` : 'tex');
+
+/** @type {WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline[]>>>} */
 const made = new WeakMap();
-/** The eleven passes, compiled once for a device, the first time full resolution is wanted. @param {GPUDevice} device */
-function pipes(device) {
-  let p = made.get(device);
+/** The eleven passes, compiled once for a device (and a kind of mosaic), the first time full resolution is wanted. @param {GPUDevice} device @param {Mosaic} [mosaic] */
+function pipes(device, mosaic) {
+  const mine = made.get(device) || new Map(), kind = mosaicKind(mosaic);
+  made.set(device, mine);
+  let p = mine.get(kind);
   if (!p) {
-    const module = device.createShaderModule({ code: WGSL });
+    const module = device.createShaderModule({ code: mosaic ? mosaicCode(WGSL, 'mosaic', mosaic) : WGSL });
     p = Promise.all(['oppose', 'gauss', 'guess', 'bend1', 'level', 'mean', 'fix', 'again', 'bend2', 'level2', 'pick'].map((entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })));
-    made.set(device, p);
+    mine.set(kind, p);
+    p.catch(() => { if (mine.get(kind) === p) mine.delete(kind); });
   }
   return p;
 }
 
-/** Starts compiling the passes, so the first 100 % does not wait for them. @param {GPUDevice} device */
-export const compile = (device) => pipes(device);
+/** Starts compiling the passes, so the first 100 % does not wait for them. @param {GPUDevice} device @param {Mosaic} [mosaic] */
+export const compile = (device, mosaic) => pipes(device, mosaic);
 
 /** Makes rectangles of the photo at full resolution, each up to maxW × maxH sensor pixels. `run` adds the passes
  * to a frame's commands (one rectangle a submit: its place is written when `run` is called); the result
  * is in `out`, rw pixels a row.
- * @param {GPUDevice} device @param {GPUTexture} mosaic the sensor's pixels, r16uint
+ * @param {GPUDevice} device @param {Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
  * @param {{ phase: number[], black: number, white: number, wb: number[], quick?: boolean, chroma?: number[] | null, opposed?: boolean, fringe?: null | { centre: number[], reach: number, table: Float32Array } }} info
  *   `wb`: the shot's white balance (red, green, blue); `fringe`: the lens's colour fringing (lens.js `fringeOf`), undone here;
  *   `quick`: the first look alone, about half the work (the owner's "Full-size detail: Faster");
  *   `chroma`: the photo's chroma offsets for the blown highlights' rebuild (raw's metadata; oppose.js), `opposed: false` leaves the sites as they are
  * @param {number} maxW @param {number} maxH */
 export async function demosaicer(device, mosaic, info, maxW, maxH) {
-  const [oppose, gauss, guess, bend1, level, mean, fix, again, bend2, level2, pick] = await pipes(device), W = mosaic.width, H = mosaic.height, [px, py] = info.phase;
+  const [oppose, gauss, guess, bend1, level, mean, fix, again, bend2, level2, pick] = await pipes(device, mosaic), W = mosaic.width, H = mosaic.height, [px, py] = info.phase;
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
   const SIZE = 368 + SPOTS * SPOT_ROWS * 16, uni = buf(SIZE, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   const cov = buf((Math.ceil(maxW / 3) + 8) * (Math.ceil(maxH / 3) + 8) * 16, GPUBufferUsage.STORAGE);
@@ -287,7 +327,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH) {
   const ways = buf((maxW + 24) * (maxH + 24) * 8, GPUBufferUsage.STORAGE), flat = buf((maxW + 20) * (maxH + 20) * 4, GPUBufferUsage.STORAGE);
   const est = buf((maxW + 2 * REACH) * (maxH + 2 * REACH) * 8, GPUBufferUsage.STORAGE);
   const bends = buf((maxW + 22) * (maxH + 22) * 16, GPUBufferUsage.STORAGE), green = bends;   // green is made after the first bends are last read, and read before the second are made
-  const all = [mosaic.createView(), ...[uni, cov, green, out, ways, flat, est, bends, out].map((buffer) => ({ buffer }))];
+  const all = [mosaicEntry(mosaic), ...[uni, cov, green, out, ways, flat, est, bends, out].map((buffer) => ({ buffer }))];
   // each pass is given just what it uses: mosaic 0, settings 1, directions 2, green 3, result 4, ways 5, calm 6, est 7, bends 8, the rebuilt sites 9
   const group = (/** @type {GPUComputePipeline} */ pipe, /** @type {number[]} */ uses) => ({ pipe, bind: device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: uses.map((binding) => ({ binding, resource: all[binding] })) }) });
   const steps = [group(oppose, [0, 1, 9]), group(gauss, [0, 1, 2, 9]), group(guess, [0, 1, 5, 9]), group(bend1, [1, 5, 8]), group(level, [1, 6, 8]), group(mean, [0, 1, 3, 5, 6, 9]), group(fix, [0, 1, 2, 3, 7, 9]),
@@ -302,6 +342,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH) {
     const bx = first(rx, px), by = first(ry, py), bw = count(rx, rw, W, px), bh = count(ry, rh, H, py);
     const u = new ArrayBuffer(SIZE), n = new Int32Array(u), f = new Float32Array(u);
     n.set([rx, ry, rw, rh, bx, by, bw, bh, px, py]); f[10] = info.black; f[11] = 1 / (info.white - info.black);
+    f[13] = 2 * Math.sqrt(sensorNoise(info.iso || 100).b);   // (n.y: the ratios' floor, `follow`)
     const g1 = info.wb?.[1] || 1; f.set([(info.wb?.[0] || g1) / g1, 1, (info.wb?.[2] || g1) / g1, info.quick ? 1 : 0], 16);   // a photo with no white balance of its own: the colours as they are
     if (info.fringe) { f.set([...info.fringe.centre, 15 / info.fringe.reach, 1], 20); f.set(info.fringe.table, 24); }
     f.set(hl, 88);

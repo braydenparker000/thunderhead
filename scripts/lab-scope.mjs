@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Whether a branch changes only test pages (frontend/lab/<page>/, the engine builds they load, engine/, and
+// Whether a branch changes only test pages (frontend/lab/<page>/, frontend/photos/ as the editor's, the engine builds they load, engine/, and
 // those pages' own tests), so Test can run the lab checks instead of every suite (docs/engineering/TESTING.md §1, "Lab
 // changes"; owner, 2026-11-09). Prints `all`, or `lab` and then the test files to run: the static
 // site checks (which read every page, labs included) and each changed page's own tests
@@ -23,7 +23,8 @@ const ENGINE_PAGE = /** @type {Record<string, string>} */ ({ 'lightcraft-web': '
 export const WITH = /** @type {Record<string, string[]>} */ ({ 'scripts/test-durations.json': ['tests/test-part.test.mjs'] });
 /** Lab pages that load another's files. */
 const USED_BY = /** @type {Record<string, string[]>} */ ({ engine: ['editor'] });
-const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9-]+)\//g)].map((m) => m[1]);
+/** The editor's page moved from /lab/editor/ to /photos/ (docs/design/EDITOR-ARCHITECTURE.md §3.8): it still counts as the lab page `editor`. */
+const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9-]+)\//g)].map((m) => m[1]).concat(/(?<![\w-])\/photos\//.test(text) ? ['editor'] : []);
 
 /** The lab pages a list of changed paths touches, or null when any path is outside the labs. A test file that names
  * a lab page is that page's own (a change to the editor comes with its tests: without this, almost none counted as a
@@ -32,7 +33,7 @@ const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9
 export function labPages(paths, sources = {}) {
   const pages = new Set();
   for (const p of paths) {
-    const lab = /^frontend\/lab\/([^/]+)\/./.exec(p)?.[1], engine = /^engine\/([^/]+)\//.exec(p)?.[1];
+    const lab = /^frontend\/lab\/([^/]+)\/./.exec(p)?.[1] ?? (/^frontend\/photos\/./.test(p) ? 'editor' : undefined), engine = /^engine\/([^/]+)\//.exec(p)?.[1];
     if (lab) pages.add(lab);
     else if (engine && ENGINE_PAGE[engine]) pages.add(ENGINE_PAGE[engine]);
     else if (p in WITH) continue;
@@ -47,7 +48,7 @@ export function labPages(paths, sources = {}) {
 /** The tests for those pages: ALWAYS, every test file that names /lab/<page>/ in its source, and the tests that read
  * a changed file of `WITH`. @param {Set<string>} pages @param {Record<string, string>} sources file → text @param {string[]} [paths] what changed */
 export function labTests(pages, sources, paths = []) {
-  const own = Object.entries(sources).filter(([, text]) => [...pages].some((p) => text.includes(`/lab/${p}/`))).map(([f]) => f);
+  const own = Object.entries(sources).filter(([, text]) => [...pages].some((p) => text.includes(`/lab/${p}/`) || (p === 'editor' && /(?<![\w-])\/photos\//.test(text)))).map(([f]) => f);
   return [...new Set([...ALWAYS, ...own, ...paths.flatMap((p) => WITH[p] || [])])].sort();
 }
 

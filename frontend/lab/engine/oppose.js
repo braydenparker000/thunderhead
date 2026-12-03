@@ -48,7 +48,7 @@ fn oppAt(q: vec2i) -> i32 {   // where q's value is kept, or -1 when it lies bey
 fn own(q: vec2i) -> f32 {
   let p = fold(q); let v = site(p);
   if (v < CLIP || d.hl.w == 0.0) { return v; }
-  let i = oppAt(q); if (i < 0) { return opposed(p, v); }
+  let i = oppAt(q); if (i < 0) { return unpack2x16float(pack2x16float(vec2f(opposed(p, v), 0.0))).x; }   // (rounded as a kept one is: a site's value never depends on the rectangle made round it)
   let two = unpack2x16float(opp[u32(i) >> 1u]); return select(two.x, two.y, (i & 1) == 1);
 }
 @compute @workgroup_size(8, 8)

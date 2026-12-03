@@ -8,6 +8,8 @@
 // green sites one whole pattern apart differ only by noise where the picture is flat; a block's mean and half
 // the mean square of those differences are one point; the flattest blocks at each brightness give the line.
 
+/** The X-Trans V sensor's megapixels, which `sensorNoise`'s figures are for. */
+export const MP = 40;
 const BLOCK = 12;   // two X-Trans patterns square: ~36-40 disjoint short-baseline green pairs per block
 const LOW = 0.15, Z_LOW = -1.03643339;   // flattest 15% of blocks per brightness bin (handles up to 85% textured scenes)
 const BINS = 28;
@@ -76,10 +78,30 @@ export function fitNoise(mosaic, W, H, black, white, phase, skip = 2) {
 /** What the sensor itself gives for the X-Trans V (X-E5, X-T5, X-H2: a full well near 22,900 electrons at ISO 125, the
  * second gain from ISO 500; photonstophotos' measurements), for a photo too busy or too dark to fit: a per effective
  * analog ISO (accounting for Fujifilm DR200/DR400 underexposure and DR50 extended low ISO), and b from the read noise.
- * @param {number} iso @param {number} [dr] @returns {{ a: number, b: number }} */
-export function sensorNoise(iso, dr = 100) {
-  const eff = iso * 100 / Math.max(25, dr), a = eff / (125 * 22900), read = eff < 500 ? 2.5 : 1.25;
+ * Another APS-C X-Trans's full well is that one's by its pixels' area (`mp`, the sensor's megapixels): the X-T4's 26 MP
+ * gives 35,100, and its own mosaic's fit (`fitNoise`) says a is 0.64 to 0.67 of the 40 MP figure at ISO 400, 6400 and
+ * 12800 (2026-12-02); before, every camera was told the 40 MP figure, half as much noise again as an X-T4 has.
+ * @param {number} iso @param {number} [dr] @param {number} [mp] @returns {{ a: number, b: number }} */
+export function sensorNoise(iso, dr = 100, mp = MP) {
+  const eff = iso * 100 / Math.max(25, dr), a = eff / (125 * 22900 * (MP / Math.max(8, Math.min(200, mp || MP)))), read = eff < 500 ? 2.5 : 1.25;
   return { a, b: (read * a) ** 2 };
+}
+
+/** The noise process 3's classic noise reduction measures against (denoise n2; §9.2): the photo's own where its file says it
+ * (`meta.noise`), else the sensor's at the shot's ISO (`sensorNoise`, the figure Starfish is told when a photo is too busy
+ * to fit), the same for red, green and blue since the demosaic's colours are the camera's own, not white-balanced. Until
+ * process 3 the classic one read noise.js's table (darktable's X-E5 profile), whose numbers are in another scale: on X-H2
+ * and X-T4 files at ISO 3200–12800 it put the noise at a fifteenth of the variance the mosaic shows (its own fit,
+ * `fitNoise`, agrees with this within 15 %), so Luminance at its start barely moved anything there.
+ * @param {Record<string, any>} meta @returns {{ a: number[], b: number[] }} */
+export function photoNoise(meta) {
+  const W = Number(meta?.crop?.fullWidth || meta?.fullWidth || meta?.width) || 0, H = Number(meta?.crop?.fullHeight || meta?.fullHeight || meta?.height) || 0;
+  // (only a model that says something: a made-up photo with no noise laid on it, or a camera whose metadata we do not
+  // know, can carry zeros or nothing, and a variance of 0 divides the noise reduction by nothing: the picture came out flat)
+  const own = meta?.noise, ok = (/** @type {any} */ v) => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x) && x >= 0);
+  if (own && ok(own.a) && ok(own.b) && [0, 1, 2].every((i) => own.a[i] > 0 || own.b[i] > 0)) return own;
+  const iso = Number(meta?.iso) > 0 ? Number(meta.iso) : 200, dr = Number(meta?.dr) > 0 ? Number(meta.dr) : 100, n = sensorNoise(iso, dr, W * H > 4e6 ? (W * H) / 1e6 : MP);
+  return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
 }
 
 const KEEP = 0.75, QUIET = 8;   // chosen by eye on the owner's photos at 100 % (STATUS.md, 2026-11-13): a wall keeps its texture, dark brick stays clean

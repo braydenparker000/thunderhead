@@ -50,13 +50,21 @@ test('stage writes the build into sw.js and a precache list whose sizes match th
   for (const page of ['index.html', 'signin/index.html', 'setup/index.html', 'recover/index.html', '404.html'])
     assert.ok(files.some((f) => f.path === page), page);
   assert.ok(!files.some(f => f.path.startsWith('lab/')), 'labs never enter the offline boot cache');
-  // Compare every staged path with the pre-T1b membership rule, allowing only lab/ to leave, and
+  assert.ok(!files.some(f => f.path.startsWith('photos/')), "the editor (photos/) is kept once opened, never precached");
+  // Compare every staged path with the pre-T1b membership rule, allowing only lab/ and photos/ (the editor, kept once opened) to leave, and
   // (2026-11-20) look/, Ink and Lamp, off unless chosen and kept for good once loaded (sw.js).
   const before = path => !['vendor', ...PORTED].includes(path.split('/')[0])
     && !APP_ROUTES.some(r => path === `${r}/index.html`)
     && !['sw.js', 'sw-kill.js', 'precache.json'].includes(path) && !path.endsWith('.txt');
   const paths = readdirSync(out, { recursive: true }).filter(path => statSync(join(out, path)).isFile());
-  assert.deepEqual(files.map(f => f.path).sort(), paths.filter(path => before(path) && !path.startsWith('lab/') && !path.startsWith('look/')).sort(), 'all other precache members stay');
+  assert.deepEqual(files.map(f => f.path).sort(), paths.filter(path => before(path) && !path.startsWith('lab/') && !path.startsWith('photos/') && !path.startsWith('look/')).sort(), 'all other precache members stay');
+  // (2026-12-02) The AI mask models are never in a release (the model store, /seg-models/<sha256>.<ext>: deploy-models.sh),
+  // even where this checkout has them; the release lists what it needs, each name its own SHA-256.
+  assert.ok(!paths.some((p) => p.startsWith('seg-models') || p.startsWith(join('lab', 'engine', 'seg', 'models'))), 'no model file in the release');
+  const store = JSON.parse(readFileSync(join(REPO, '.deploy/seg-models.json'), 'utf8'));
+  assert.ok(store.length >= 10);
+  for (const e of store) assert.match(e.name, new RegExp(`^${e.sha256}\\.[a-z_]+$`), e.file);
+  assert.equal(new Set(store.map((e) => e.name)).size, store.length, 'each file once');
 });
 
 test('an update applies only when nothing plays, nothing is typed and nothing is open', () => {
@@ -110,7 +118,8 @@ test('ui/icons.svg is built from ui/icons.txt, within budget, and the shell draw
   const sprite = readFileSync(join(SITE, 'ui/icons.svg'), 'utf8');
   assert.equal(sprite, buildSprite(), 'ui/icons.svg is stale: run node scripts/icons.mjs');
   // The same measured budget as scripts/stage.mjs (2026-11-04, Photos: star, star-fill, flag, prohibit).
-  assert.ok(Buffer.byteLength(sprite) <= 36_043, `sprite is ${Buffer.byteLength(sprite)} bytes`);
+  // 2026-12-02: five icons for the photo viewer (eye, rows, swap, caret-down, x-circle); the sprite is 38_037 bytes.
+  assert.ok(Buffer.byteLength(sprite) <= 38_400, `sprite is ${Buffer.byteLength(sprite)} bytes`);
   for (const f of ['index.html', 'apps/home/home.js'])
     assert.doesNotMatch(readFileSync(join(SITE, f), 'utf8'), /<path\b/, `${f} still draws an inline icon`);
   for (const [, name] of readFileSync(join(SITE, 'index.html'), 'utf8').matchAll(/icons\.svg#([a-z-]+)/g))

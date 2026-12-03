@@ -1,0 +1,13 @@
+SAM 2.1 (Hiera-Small): the network behind the editor's tap-to-select Object masks
+=================================================================================
+
+Files         lab/engine/seg/models/sam21s/vision_encoder_fp16.onnx (+ _data, 81,182,784 bytes)
+              lab/engine/seg/models/sam21s/prompt_encoder_mask_decoder_fp16.onnx (+ _data, 10,454,016 bytes)
+              hashes pinned in lab/engine/seg/best.js; unchanged
+Work          SAM 2: Segment Anything in Images and Videos (2024), Nikhila Ravi et al., Meta FAIR
+Source        https://github.com/facebookresearch/sam2 (code and checkpoints, Apache License 2.0)
+ONNX export   https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX,
+              revision a7df49d8de14b9d2e4504d1687b0d568f905fd8d
+Dataset       SA-1B / SA-V (Meta), as its release says
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Attribution   SAM 2 by Meta Platforms, Inc., Apache-2.0.

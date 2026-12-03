@@ -648,6 +648,8 @@ Actions (your rulings of 2026-10-27 and 2026-10-28). Until they're stored, Study
 
 ## P. Previews: try a change on your phone before merging it
 
+**Not used (2026-12-03):** no preview deploys; a preview reads and writes your real data (AGENTS.md). Kept in case that changes.
+
 ### P1. The preview address (about 10 minutes, once)
 
 Each pull request can be put on one fixed preview address to try on your phone. It uses your real

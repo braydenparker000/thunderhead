@@ -1,0 +1,154 @@
+// Presentation (frontend/lab/engine/graph/present.js, §1.8) on the CPU backend with a canvas that records what it is
+// given: a layer is drawn only complete and only at one tier and key (P1), each the same pixels a render of that view
+// gives; the ladder climbs preview → full → best whole, starting where the caches already hold a step (P2), with the
+// stage told for the badge; drafts while a finger works, at most one at a time, and on lift a settle to the ladder
+// for the newest edit even if nothing more is asked (P3); nothing asked while the photo moves (P4); a newer view
+// cancels an older one before it is drawn; a device loss climbs again from preview; Starfish short of memory is
+// shown at full with the reason.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openPhoto, createEngine } from '../frontend/lab/engine/graph/index.js';
+import { createBudget } from '../frontend/lab/engine/graph/budget.js';
+import { ladderFor } from '../frontend/lab/engine/graph/present.js';
+import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
+
+const MB = 1 << 20;
+const until = async (ok, ms = 90_000) => { const end = Date.now() + ms; while (!ok()) { if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 2)); } };
+
+async function rig(o = {}) {
+  registerTestNodes(o.nodes);
+  const engine = createEngine({ backend: 'cpu', budget: createBudget({ limit: o.limit ?? 480 * MB }), ...(o.busy ? { schedule: { busy: o.busy } } : {}) });
+  const photo = await openPhoto({ id: 'pp', kind: 'raf', w: o.w ?? 900, h: o.h ?? 700, phase: [2, 3] }, { engine, sink: 't.output' });
+  const refEngine = createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) });
+  const ref = await openPhoto({ id: 'pp', kind: 'raf', w: o.w ?? 900, h: o.h ?? 700, phase: [2, 3] }, { engine: refEngine, sink: 't.output' });
+  const drawn = [], stages = [];
+  const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { onStage: (s) => stages.push({ ...s }), frame: () => new Promise((r) => setTimeout(r, 1)) });
+  /** The same view rendered by another engine: what a complete layer must equal. */
+  const expect = async (l) => (await ref.render({ edit: l.edit, region: l.region, level: l.level, tier: l.tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } })).words;
+  return { engine, photo, vp, drawn, stages, expect };
+}
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const view = (cx, cy, zoom = 1) => ({ zoom, cx, cy, w: 300, h: 200 });
+
+test('the ladder: best only at L0, capped by the setting', () => {
+  assert.deepEqual(ladderFor(0, 'best'), ['preview', 'full', 'best']);
+  assert.deepEqual(ladderFor(0, 'full'), ['preview', 'full']);
+  assert.deepEqual(ladderFor(2, 'best'), ['preview', 'full']);
+  assert.deepEqual(ladderFor(0, 'preview'), ['preview']);
+});
+
+test('whole-viewport upgrades preview → full → best, each layer complete and equal to a render of that view; the badge told', async () => {
+  const { vp, drawn, stages, expect } = await rig();
+  const edit = { gain: 2 };
+  vp.show(edit, view(450, 350), 'best');
+  await until(() => drawn.length === 3);
+  assert.deepEqual(drawn.map((l) => l.tier), ['preview', 'full', 'best']);
+  for (const l of drawn) { assert.ok(same(l.words, await expect(l)), `${l.tier} complete and right`); assert.equal(l.words.length, l.rect.w * l.rect.h); }
+  assert.equal(new Set(drawn.map((l) => l.key)).size, 3, 'one key a layer');
+  assert.deepEqual(vp.stage(), { shown: 'best', making: null, progress: 1, why: undefined, level: 0 });
+  const making = stages.filter((s) => s.making).map((s) => s.making);
+  assert.deepEqual([...new Set(making)], ['preview', 'full', 'best'], 'the badge says what is being made');
+  assert.ok(stages.some((s) => s.making === 'full' && s.progress > 0 && s.progress < 1), 'with progress');
+  const shownSeq = stages.map((s) => s.shown).filter((s, i, a) => s !== a[i - 1]);
+  assert.deepEqual(shownSeq, [null, 'preview', 'full', 'best']);
+  vp.dispose();
+});
+
+test('a newer view cancels the older before it is drawn: never a layer of a view no longer asked for, never part of one', async () => {
+  const { vp, drawn, expect } = await rig();
+  const edit = { gain: 1 };
+  vp.show(edit, view(200, 200), 'full');
+  vp.show(edit, view(600, 400), 'full');   // at once: the first is never drawn
+  await until(() => drawn.length >= 2 && drawn.at(-1).tier === 'full');
+  for (const l of drawn) { assert.equal(l.region.x, 600 - 150); assert.ok(same(l.words, await expect(l))); }
+  vp.dispose();
+});
+
+test('a view the caches already hold whole starts at its highest step (no preview flash after a pan back)', async () => {
+  const { vp, drawn } = await rig();
+  const edit = { gain: 3 };
+  vp.show(edit, view(450, 350), 'full');
+  await until(() => drawn.at(-1)?.tier === 'full');
+  vp.show(edit, view(150, 120), 'full');
+  await until(() => drawn.at(-1)?.tier === 'full' && drawn.at(-1).region.x === 0);
+  const n = drawn.length;
+  vp.show(edit, view(450, 350), 'full');
+  await until(() => drawn.length > n);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(drawn.slice(n).map((l) => l.tier), ['full'], 'straight to full');
+  vp.dispose();
+});
+
+test('drafts while a finger works: one at a time, the newest edit next; on lift the ladder for the newest edit, asked or not', async () => {
+  const { vp, drawn, expect } = await rig();
+  vp.show({ gain: 0 }, view(450, 350), 'full');
+  await until(() => drawn.at(-1)?.tier === 'full');
+  const n = drawn.length;
+  vp.draft(true);
+  const edits = Array.from({ length: 6 }, (_, k) => ({ gain: k + 1 }));
+  for (const e of edits) { vp.show(e, view(450, 350), 'full'); await new Promise((r) => setTimeout(r, 1)); }
+  await until(() => drawn.length > n && drawn.at(-1).tier === 'draft' && drawn.at(-1).edit === edits.at(-1));
+  const drafts = drawn.slice(n);
+  assert.ok(drafts.every((l) => l.tier === 'draft'));
+  assert.ok(drafts.length <= edits.length, 'not one a call: one at a time');
+  for (const l of drafts) assert.ok(same(l.words, await expect(l)), 'a draft is a whole picture too');
+  vp.draft(false);   // the finger lifts; nothing else is asked
+  await until(() => drawn.at(-1).tier === 'full');
+  const after = drawn.slice(n + drafts.length);
+  // A draft already on its way when the finger lifts may still land first; the ladder follows it.
+  assert.deepEqual(after.map((l) => l.tier).filter((t) => t !== 'draft'), ['preview', 'full']);
+  assert.ok(after.every((l) => l.edit === edits.at(-1)), 'the settle is for the newest edit');
+  vp.dispose();
+});
+
+test('nothing is asked while the photo moves; the view of now is asked on lift', async () => {
+  const { vp, drawn } = await rig();
+  vp.show({ gain: 1 }, view(450, 350), 'preview');
+  await until(() => drawn.length === 1);
+  vp.moving(true);
+  for (let k = 0; k < 10; k++) vp.show({ gain: 1 }, view(450 - 20 * k, 350), 'preview');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(drawn.length, 1);
+  vp.moving(false);
+  await until(() => drawn.length === 2);
+  assert.equal(drawn[1].region.x, 450 - 180 - 150);
+  vp.dispose();
+});
+
+test('a device loss mid-ladder: nothing half-made is drawn; the view climbs again from preview', async () => {
+  const { engine, vp, drawn, expect } = await rig();
+  vp.show({ gain: 5 }, view(450, 350), 'best');
+  await until(() => drawn.length === 1);
+  engine.lose();
+  await until(() => drawn.at(-1)?.tier === 'best');
+  const tiers = drawn.map((l) => l.tier);
+  assert.equal(tiers[0], 'preview'); assert.ok(tiers.lastIndexOf('preview') > 0, 'preview again after the loss');
+  for (const l of drawn) assert.ok(same(l.words, await expect(l)));
+  vp.dispose();
+});
+
+test('Starfish short of memory: the view stays at full and the badge says why', async () => {
+  const { vp, drawn, stages } = await rig({ nodes: { reserve: 600 * MB } });
+  vp.show({ gain: 1 }, view(450, 350), 'best');
+  await until(() => stages.some((s) => s.why));
+  assert.equal(drawn.at(-1).tier, 'full');
+  assert.match(vp.stage().why, /Starfish: not enough memory now/);
+  vp.dispose();
+});
+
+test('a finger held still (the scheduler holding all but light work): `still()` climbs the ladder with it down; the next change drafts again', async () => {
+  let down = false;
+  const { vp, drawn, expect } = await rig({ busy: () => down });
+  vp.show({ gain: 0 }, view(450, 350), 'full');
+  await until(() => drawn.at(-1)?.tier === 'full');
+  down = true; vp.draft(true); vp.show({ gain: 2 }, view(450, 350), 'full');
+  await until(() => drawn.at(-1).tier === 'draft');
+  vp.still();   // graph-draw.js: 350 ms after the draft was shown, nothing changed
+  await until(() => drawn.at(-1).tier === 'full' && drawn.at(-1).edit.gain === 2);
+  assert.ok(down, 'Full while the finger is down');
+  assert.ok(same(drawn.at(-1).words, await expect(drawn.at(-1))));
+  const n = drawn.length; vp.draft(true); vp.show({ gain: 3 }, view(450, 350), 'full');
+  await until(() => drawn.length > n && drawn.at(-1).edit.gain === 3);
+  assert.equal(drawn.at(-1).tier, 'draft', 'a change drafts again');
+  down = false; vp.dispose();
+});

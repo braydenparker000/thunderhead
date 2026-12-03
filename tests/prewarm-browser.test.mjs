@@ -117,14 +117,14 @@ test('"Open apps ahead" off, or a phone on data saver: nothing is named and the 
 
 test('Photos is the editor: the ring, a chip and a tile land in its Library, and so does an old link', async () => {
   const { page, errors } = await open();
-  const lands = () => page.evaluate(async () => { const { landing } = await import('/th/registry/apps.js'); return ['/photos/', '/photos/?photo=abc', '/lab/editor/', '/guitar/', '/music/'].map(landing); });
-  assert.deepEqual(await lands(), ['/lab/editor/', '/lab/editor/', '/lab/editor/', '/guitar/', '/music/'], 'the old app\'s links land in the Library');
+  const lands = () => page.evaluate(async () => { const { landing } = await import('/th/registry/apps.js'); return ['/photos/', '/photos/?photo=abc', '/photos/', '/guitar/', '/music/'].map(landing); });
+  assert.deepEqual(await lands(), ['/photos/', '/photos/', '/photos/', '/guitar/', '/music/'], 'the old app\'s links land in the Library');
   await hold(page);
   await slideTo(page, 'photos');
-  await asks(page, ['/lab/editor/']);
+  await asks(page, ['/photos/']);
   // Let go on Photos: the editor opens.
-  await page.route('**/lab/editor/', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Photos</title>' }));
-  await Promise.all([page.waitForURL('**/lab/editor/'), page.mouse.up()]);
+  await page.route('**/photos/', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Photos</title>' }));
+  await Promise.all([page.waitForURL('**/photos/'), page.mouse.up()]);
   assert.deepEqual(errors, []);
   await page.close();
 });

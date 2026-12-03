@@ -1,0 +1,45 @@
+{
+ "about": "Reference numbers for tests/harness/truth-zoom-browser.test.mjs, measured by scripts/truth/golden.mjs on a render of the public CC0 X-E5 sample (scripts/truth/public.json xe5-8509) by the build named here. Numbers only.",
+ "build": "20290b67",
+ "dpr": 2,
+ "edit": {
+  "Highlights": -40,
+  "Shadows": 40,
+  "Clarity": 30,
+  "Texture": 20
+ },
+ "point": {
+  "u": 0.5963,
+  "v": 0.5964
+ },
+ "shape0": 7728,
+ "seams": {
+  "3": 0.0124,
+  "6": 0.0348,
+  "16": 0.1111,
+  "32": 0.1553,
+  "96": 0.6126
+ },
+ "sharp": 84.2,
+ "agree": {
+  "mean": 2.13,
+  "p99": 14.67,
+  "cells": 119075
+ },
+ "tiled": {
+  "gentle": 1,
+  "seams": {
+   "3": 0.0114,
+   "6": 0.0304,
+   "16": 0.1171,
+   "32": 0.1723,
+   "96": 0.6309
+  },
+  "sharp": 84.3,
+  "agree": {
+   "mean": 2.13,
+   "p99": 14.67,
+   "cells": 118800
+  }
+ }
+}

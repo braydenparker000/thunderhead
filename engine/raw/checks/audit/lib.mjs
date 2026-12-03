@@ -6,7 +6,7 @@ const { browser, base, stop } = await start();
 try {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
   await page.waitForSelector('#stage header');
   await page.getByRole('button', { name: 'Import' }).click();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos', { exact: true }).click()]);
@@ -24,7 +24,7 @@ try {
   await page.waitForTimeout(1500);
   const ev = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
   const dec = ev.filter((e) => /Decode Image|ImageDecodeTask|Decode LazyPixelRef/.test(e.name) && e.ph === 'X').map((e) => Math.round((e.dur || 0) / 1000));
-  const info = await page.evaluate(async () => { const s = await import('/lab/editor/app/store.js'); const im = [...document.querySelectorAll('#stage img[src^="blob:"]')]; return { photos: s.photos().length, tiles: im.length, natural: [im[0].naturalWidth, im[0].naturalHeight], shownAt: [Math.round(im[0].getBoundingClientRect().width * devicePixelRatio)], usage: Math.round((await s.usage()) / 1e6) }; });
+  const info = await page.evaluate(async () => { const s = await import('/photos/app/store.js'); const im = [...document.querySelectorAll('#stage img[src^="blob:"]')]; return { photos: s.photos().length, tiles: im.length, natural: [im[0].naturalWidth, im[0].naturalHeight], shownAt: [Math.round(im[0].getBoundingClientRect().width * devicePixelRatio)], usage: Math.round((await s.usage()) / 1e6) }; });
   console.log('Library after a reload: tiles in the page after', shown, 'ms;', JSON.stringify(info));
   console.log('image decodes:', dec.length, 'total ms', dec.reduce((a, b) => a + b, 0), 'each', dec.slice(0, 16).join(','));
   

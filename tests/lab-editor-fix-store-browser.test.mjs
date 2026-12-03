@@ -1,10 +1,11 @@
-// The editor's photos on the phone (frontend/lab/editor/app/store.js): an import the phone has no room for says so and
+// The editor's photos on the phone (frontend/photos/app/store.js): an import the phone has no room for says so and
 // leaves nothing behind (an original with no record would come back as "Recovered"); a stack's file with no record is
 // left where it is. Run in Chromium; the engine's wasm is not served (nothing is decoded).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 120_000 };
 let server, browser, base;
@@ -20,8 +21,8 @@ async function open() {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
   await context.route('**/*.wasm', (route) => route.abort());
   const page = await context.newPage();
-  await page.goto(`${base}/lab/editor/`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/`, { waitUntil: 'load' });
+  await shellReady(page);
   return { context, page };
 }
 const files = (page, folder) => page.evaluate(async (folder) => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true }), out = []; for await (const k of d.keys()) out.push(k); return out.sort(); }, folder);
@@ -29,7 +30,7 @@ const files = (page, folder) => page.evaluate(async (folder) => { const d = awai
 test('an import the phone has no room for says so and leaves no file behind', opts, async () => {
   const { context, page } = await open();
   const got = await page.evaluate(async () => {
-    const s = await import('/lab/editor/app/store.js');
+    const s = await import('/photos/app/store.js');
     const c = new OffscreenCanvas(120, 80); c.getContext('2d').fillRect(0, 0, 60, 40);
     const jpeg = await c.convertToBlob({ type: 'image/jpeg' }), file = (n) => new File([jpeg], n, { type: 'image/jpeg', lastModified: 1_700_000_000_000 });
     // the disk fills as the original is written
@@ -54,7 +55,7 @@ test("a stack's file with no record is left where it is", opts, async () => {
   await page.evaluate(async () => {
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('raw', { create: true });
     const w = await (await d.getFileHandle('00000000-0000-4000-8000-00000000beef.stk', { create: true })).createWritable(); await w.write(new Uint8Array(64)); await w.close();
-    await (await import('/lab/editor/app/store.js')).sweep(0);
+    await (await import('/photos/app/store.js')).sweep(0);
   });
   assert.deepEqual(await files(page, 'raw'), ['00000000-0000-4000-8000-00000000beef.stk']);
   await context.close();

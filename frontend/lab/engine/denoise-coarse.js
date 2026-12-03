@@ -12,6 +12,10 @@
  * gained 0.06 to 0.07 dB of colour over the guided fit alone, twice as much 0.0 to 0.03, four times as much lost colour
  * detail (-0.1 dB at 12800). */
 export const STEPS = [0.63 * 0.8, 0.14 * 1.5, 0.061 * 2.5];
+/** Process 3 (§9.2): how much of the coarse steps a shot gets, by its ISO (as lifted by DR, noise-fit.js): none to ISO 400,
+ * where a 40 MP sensor's colour noise has no blotches to speak of (so a base-ISO file is untouched to the bit: the steps do
+ * not run), a third at 800, all of them from ISO 3200. It scales the steps' threshold, which the Color noise dial sets. @param {number} iso */
+export const coarseAt = (iso) => Math.max(0, Math.min(1, Math.log2(Math.max(1, iso) / 400) / 3));
 /** How far half-size brightness (noise's scale: its own noise there about 0.3) may differ and the pixel still be mixed in. */
 const GUIDE = 1.2;
 
@@ -27,18 +31,20 @@ fn coarse${k}(@builtin(global_invocation_id) id: vec3u) {
     s += w * unpack2x16float(${from}[(u32(q.y) * n.x + u32(q.x)) * 2u]); ws += w;
   } }
   s /= ws;
-  let t = max(d.k.y, 1e-6) * ${STEPS[k].toFixed(4)} * 1.414; let detail = own - s; let f = detail / t;
+  let t = max(d.k.y * d.a.w, 1e-6) * ${STEPS[k].toFixed(4)} * 1.414; let detail = own - s; let f = detail / t;
   let kept = unpack2x16float(${from}[(id.y * n.x + id.x) * 2u + 1u]) + detail * (vec2f(1.0) - exp(-f * f));   // within the noise: out; well over it: kept
   ${to}[(id.y * n.x + id.x) * 2u] = pack2x16float(s); ${to}[(id.y * n.x + id.x) * 2u + 1u] = pack2x16float(kept);
 }`;
 
 export const COARSE = /* wgsl */ `
-fn halfSize() -> vec2u { return (d.at.xy + 1u) / 2u; }
+// half-size pixels pair the sensor's own even and odd columns and rows (par: whether the rectangle starts on an odd one)
+fn par() -> vec2u { return vec2u(d.k.zw) & vec2u(1u); }
+fn halfSize() -> vec2u { return (d.at.xy + par() + 1u) / 2u; }
 fn halfY(q: vec2i) -> f32 { let n = halfSize(); return bitcast<f32>(ha[n.x * n.y * 2u + u32(q.y) * n.x + u32(q.x)]); }
 // the four full-size pixels' mean (the colour as the guided fit left it), from yIn and cIn
 fn quad(q: vec2i) -> vec3f {
   var s = vec3f(0.0);
-  for (var j = 0; j < 2; j++) { for (var i = 0; i < 2; i++) { let a = q * 2 + vec2i(i, j); s += vec3f(yAt(a), cAt(a)); } }
+  for (var j = 0; j < 2; j++) { for (var i = 0; i < 2; i++) { let a = q * 2 + vec2i(i, j) - vec2i(par()); s += vec3f(yAt(a), cAt(a)); } }
   return s * 0.25;
 }
 @compute @workgroup_size(8, 8)
@@ -59,7 +65,7 @@ fn change(q: vec2i) -> vec2f {
 @compute @workgroup_size(8, 8)
 fn widen(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
-  let u = (vec2f(id.xy) + 0.5) / 2.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
+  let u = (vec2f(id.xy) + vec2f(par()) + 0.5) / 2.0 - 0.5; let i = vec2i(floor(u)); let f = u - floor(u);
   let dc = mix(mix(change(i), change(i + vec2i(1, 0)), f.x), mix(change(i + vec2i(0, 1)), change(i + vec2i(1, 1)), f.x), f.y);
   cOut[id.y * d.at.x + id.x] = pack2x16float(cAt(vec2i(id.xy)) + dc);
 }`;

@@ -1,0 +1,196 @@
+// @ts-check
+// Presentation (docs/design/EDITOR-ARCHITECTURE.md §1.8). A viewport owns one canvas the photo is shown on. What it shows
+// is a layer: the picture over the visible rectangle at one (level, tier, key), assembled cell by cell into a back
+// buffer of its own and put on the canvas in one submission once every cell is in it (P1: complete or not at all; the
+// canvas keeps the last complete layer until then, placed by CSS for the view of now). A layer climbs the ladder
+// preview → full → best (P2), each step whole, starting at the highest step the caches already hold whole; `onStage`
+// says what is shown, what is being made and how far it is, for the badge. While a finger works a control (P3) only
+// drafts are asked, at most one at a time (the newest edit waits for the one being made), and on lift the ladder
+// starts again from preview for the newest edit: the settle is owed, whatever is called after. While a finger moves
+// the photo (P4) nothing is asked; the layer is moved. A newer view cancels the older's work at its next submission.
+// A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
+// The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
+// each settled layer (`output.hdr`, as the Ultra HDR export makes its gain map) and shows the two mapped to extended range
+// (present-hdr.js); a draft reuses the last rendition of the same rectangle. Without it nothing here changes.
+import { levelFor, SCALE, intersect } from './grid.js';
+import { Pins } from './cache.js';
+import { NoRoom } from './budget.js';
+import { reach } from './reach.js';
+import { canvasState, toCanvas } from './present-hdr.js';
+
+/** @typedef {import('./node.js').Tier} Tier @typedef {import('./grid.js').Rect} Rect
+ * @typedef {{ zoom: number, cx: number, cy: number, w?: number, h?: number }} View   zoom: device pixels a picture pixel at L0; cx, cy: the view's middle in L0 picture pixels; w, h: the viewport in device pixels (default the canvas parent's)
+ * @typedef {{ shown: Tier | null, making: Tier | null, progress: number, why?: string, level?: number }} StageInfo
+ * @typedef {{ tier: Tier, level: number, rect: Rect, region: Rect, key: string, edit: any, words: Uint32Array | null }} Layer   `rect` at `level`; `region` the L0 rectangle it covers */
+
+const LADDER = /** @type {Tier[]} */ (['preview', 'full', 'best']);
+let ids = 0;
+
+/** The steps a view climbs at a level up to a cap: best only at L0 (at L1 and up `best` makes what `full` does), unless
+ * Starfish is set to reach every level (reach.js: then L1's copy is the network's). @param {number} level @param {Tier} cap */
+export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.indexOf(cap === 'draft' ? 'preview' : cap) + 1)).filter((t) => level === 0 || t !== 'best' || reach.starfish === 'always');
+
+/** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
+ * @param {any} photo a PhotoGraph @param {any} canvas
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null */
+export function createViewport(photo, canvas, opts = {}) {
+  const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
+  let gen = 0, drafting = false, moving = false, disposed = false;
+  let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
+  let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
+  let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
+  let retries = 0;   // asked again after a shortage, since the owner last asked for something
+  const cs = canvasState();   // the WebGPU canvas's configuration (present-hdr.js)
+  let lastHdr = /** @type {{ level: number, rect: Rect, words: Uint32Array } | null} */ (null);   // the HDR preview's last rendition
+  const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
+  const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
+
+  /** The visible L0 rectangle and the level for a view. @param {any} edit @param {View} v */
+  const visible = (edit, v) => {
+    const [pw, ph] = photo.size(edit, 0), w = v.w ?? (canvas?.parentElement?.clientWidth || 1) * (globalThis.devicePixelRatio || 1), h = v.h ?? (canvas?.parentElement?.clientHeight || 1) * (globalThis.devicePixelRatio || 1);
+    const r = { x: Math.floor(v.cx - w / (2 * v.zoom)), y: Math.floor(v.cy - h / (2 * v.zoom)), w: Math.ceil(w / v.zoom) + 1, h: Math.ceil(h / v.zoom) + 1 };
+    return { region: intersect(r, { x: 0, y: 0, w: pw, h: ph }), level: levelFor(v.zoom), w, h };
+  };
+  /** Places the shown layer for the view of now (CSS; the canvas holds the layer's own pixels). */
+  const place = () => {
+    if (!shown || !want || !canvas?.style) return;
+    const v = want.view, { w, h } = visible(want.edit, v), dpr = globalThis.devicePixelRatio || 1, s = SCALE[shown.level];
+    const left = (shown.rect.x * s - (v.cx - w / (2 * v.zoom))) * v.zoom / dpr, top = (shown.rect.y * s - (v.cy - h / (2 * v.zoom))) * v.zoom / dpr;
+    Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', width: `${shown.rect.w * s * v.zoom / dpr}px`, height: `${shown.rect.h * s * v.zoom / dpr}px`, transform: `translate(${left}px, ${top}px)` });
+  };
+
+  /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
+  async function layer(tier, g, up = 0) {
+    const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
+    if (!region) return false;
+    const { eng, ev } = await photo.graph.current(), backend = eng.backend;
+    const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
+    const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' || held }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do; so does a held-still climb)
+    let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
+    making = tier; progress = 0; say();
+    try {
+      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+        async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => { await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null)); },
+        (/** @type {any} */ p, /** @type {Rect} */ r) => {
+          if (p.words !== 1) throw new Error(`present: ${p.id} gives ${p.words} words a pixel; a view shows rgba8`);
+          plan = p; at = r;
+          const stride = Math.ceil(r.w / 64) * 64;   // rows of 256 bytes: a canvas copy's rule
+          back = { store: backOf(eng, stride * r.h * 4, pins), offset: 0, rect: r, stride, words: 1 };
+        });
+      if (g !== gen || disposed) { pins.release(); return false; }
+      const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
+      const words = backend.kind === 'cpu' || sink ? await backend.read(surface) : null;
+      if (g !== gen || disposed) { pins.release(); return false; }
+      const hdr = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;   // (the HDR preview: a WebGPU canvas that takes extended range)
+      const extended = hdr ? await hdrOf(hdr, req, rect, surface, backend) : null;
+      if (g !== gen || disposed) { pins.release(); return false; }
+      const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
+      await draw(extended ? { ...next, extended } : next, ticket, eng);
+      shown?.pins?.release();
+      shown = next; making = null; why = undefined; progress = 1;
+      place(); opts.onLayer?.(next); say();
+      return true;
+    } catch (e) {
+      pins.release();
+      const name = /** @type {Error} */ (e).name;
+      if (name === 'AbortError' || g !== gen) return false;
+      if (name === 'DeviceLost') return false;   // the photo says lost; the view starts again
+      if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
+      why = /** @type {Error} */ (e).message; making = null; say();
+      // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
+      if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
+      else if (name !== 'Degrade') opts.onError?.(/** @type {Error} */ (e));   // a node's error, or memory not had after the retries: the owner decides (the editor's safety net)
+      if (name !== 'NoRoom' && name !== 'Degrade') console.error(e);
+      return false;
+    }
+  }
+
+  /** The HDR preview's extended-range values for a layer: its SDR words and the HDR rendition of the same request (a draft:
+   * the last one, where it covers the same rectangle), mapped by the editor's `hdr.map`; null where it cannot be had.
+   * @param {any} hdr @param {any} req @param {Rect} rect @param {any} surface @param {any} backend @returns {Promise<Float32Array | null>} */
+  async function hdrOf(hdr, req, rect, surface, backend) {
+    const sdr = await backend.read(surface), same = (/** @type {any} */ h) => h && h.level === req.level && h.rect.x === rect.x && h.rect.y === rect.y && h.rect.w === rect.w && h.rect.h === rect.h;
+    if (req.tier !== 'draft') {
+      try {
+        const r = await photo.render({ edit: req.edit, region: req.region, level: req.level, tier: req.tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: false, hdr: true }, owner: req.owner, generation: req.generation, priority: req.priority, degrade: false });
+        lastHdr = { level: r.level, rect: r.rect, words: r.words };
+      } catch (e) { if (/** @type {Error} */ (e).name === 'AbortError' || /** @type {Error} */ (e).name === 'DeviceLost') throw e; lastHdr = null; }
+    }
+    try { return hdr.map(sdr, same(lastHdr) ? /** @type {any} */ (lastHdr).words : null, rect.w, rect.h); } catch (e) { console.error(e); return null; }
+  }
+
+  /** Puts a complete layer on the canvas in one go. @param {Layer & { back: import('./cache.js').Surface, extended?: Float32Array | null }} l @param {any} ticket @param {any} eng */
+  async function draw(l, ticket, eng) {
+    if (sink) return sink.draw(l);
+    if (l.words) {   // the CPU backend: a 2D canvas
+      const c2 = canvas.getContext('2d'); canvas.width = l.rect.w; canvas.height = l.rect.h;
+      c2.putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
+      return;
+    }
+    await toCanvas(canvas, l, ticket, eng, cs);   // (SDR as always; extended range while the HDR preview is on and the canvas takes it)
+  }
+
+  /** Starts making what is wanted now: a draft, or the ladder from the highest step already whole in the caches. */
+  async function start() {
+    if (!want || disposed) return;
+    if (drafting) {
+      if (draftBusy) { draftAgain = true; return; }   // the newest edit waits for the draft being made
+      const g = ++gen; photo.cancel(owner, g);
+      draftBusy = true;
+      try { await layer('draft', g); } finally { draftBusy = false; }
+      if (draftAgain && drafting) { draftAgain = false; await frame(); if (drafting) void start(); }
+      return;
+    }
+    const g = ++gen; photo.cancel(owner, g);
+    const { region, level } = visible(want.edit, want.view);
+    if (!region) return;
+    const steps = ladderFor(level, want.cap);
+    let from = 0;
+    try {
+      const { ev } = await photo.graph.current();
+      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region)) { from = k; break; }
+    } catch { /* no plan yet: from preview */ }
+    for (let k = from; k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
+  }
+
+  const unLost = photo.onLost(() => { shown = null; making = null; say(); void start(); });
+
+  return {
+    /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.
+     * @param {any} edit @param {View} view @param {Tier} tierCap @param {Record<string, unknown> | null} [aids] */
+    show(edit, view, tierCap, aids = null) {
+      want = { edit, view, cap: tierCap, aids };
+      if (moving) { place(); return; }
+      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
+      if (s === sig && edit === asked) { place(); return; }
+      sig = s; asked = edit; retries = 0; place(); void start();
+    },
+    /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
+    draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
+    /** A finger held still on a control: the ladder climbs now, finger down, its work let past the scheduler's hold (as
+     * classic's whole frame is); the next `draft(true)` ends it. */
+    still() { held = true; this.draft(false); },
+    /** A finger moves the photo: nothing is asked while on; on lift the view of now is asked. @param {boolean} on */
+    moving(on) { if (moving === on) return; moving = on; if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap, want.aids); } },
+    /** @returns {StageInfo} */ stage: () => ({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level }),
+    /** The shown layer's pixels. */
+    async readback() {
+      if (!shown) throw new Error('nothing is shown yet');
+      const { eng } = await photo.graph.current(), words = shown.words || await eng.backend.read(/** @type {any} */ (shown.back));
+      const bytes = new Uint8ClampedArray(words.buffer, words.byteOffset, words.byteLength);
+      return typeof ImageData === 'function' ? new ImageData(/** @type {any} */ (bytes), shown.rect.w, shown.rect.h) : { data: bytes, width: shown.rect.w, height: shown.rect.h };
+    },
+    /** The layer on screen now (tests, overlays). */ get layer() { return shown; },
+    dispose() { disposed = true; gen++; photo.cancel(owner, gen); unLost(); shown?.pins?.release(); shown = null; },
+  };
+}
+
+/** A layer's back buffer: its own store under the budget's 'present' part (two at most a viewport: the one shown and
+ * the one being made), let go with `pins`. @param {any} eng @param {number} bytes @param {Pins} pins */
+function backOf(eng, bytes, pins) {
+  if (!eng.budget.take('present', bytes, { evict: true })) throw new NoRoom(`present: ${Math.round(bytes / 1048576)} MB for a layer do not fit`);
+  const store = eng.backend.alloc(bytes);
+  pins.on(() => { store.destroy(); eng.budget.give('present', bytes); });
+  return store;
+}

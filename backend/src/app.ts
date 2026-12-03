@@ -8,6 +8,7 @@ import { ASTRA_BACKUP } from '../../shared/contract/astra.ts';
 import { FILE_LIMITS } from '../../shared/contract/files.ts';
 import { IMPORT_PART_BYTES } from '../../shared/contract/imports.ts';
 import { LIBRARY_LIMITS } from '../../shared/contract/library.ts';
+import { SELFTEST_LIMITS } from '../../shared/contract/selftest.ts';
 import { TASTE_LIMITS } from '../../shared/contract/taste.ts';
 import { WORKSHOP_LIMITS } from '../../shared/contract/workshop.ts';
 import { astraRoutes } from './areas/astra/routes';
@@ -45,6 +46,7 @@ import { pushRoutes } from './areas/push/routes';
 import { remindersRoutes } from './areas/reminders/routes';
 import { reportsRoutes } from './areas/reports/routes';
 import { searchRoutes } from './areas/search/routes';
+import { selftestRoutes } from './areas/selftest/routes';
 import { sensesRoutes } from './areas/senses/routes';
 import { surfacesRoutes } from './areas/surfaces/routes';
 import { verbsRoutes } from './areas/verbs/routes';
@@ -89,6 +91,9 @@ const historyFile = bodyLimit({ maxSize: TASTE_LIMITS.file_bytes, onError: tooLa
 // One piece of a file for the workshop (streamed, its exact size checked in the route).
 const workshopPart = bodyLimit({ maxSize: WORKSHOP_LIMITS.part_bytes, onError: tooLarge });
 const WORKSHOP_PART = /^\/v1\/workshop\/[^/]+\/parts\/[^/]+$/;
+// One file of a Photos self-test report (a crop, or the report; the route checks each against its own limit).
+const selftestFile = bodyLimit({ maxSize: SELFTEST_LIMITS.crop_bytes, onError: tooLarge });
+const SELFTEST_FILE = /^\/v1\/selftest\/[^/]+\/[^/]+$/;
 // The owner's Astra copy (areas/astra/backup.ts, which counts it again): the larger limit only for a save; any
 // other method on the path keeps the small one.
 const astraSave = bodyLimit({ maxSize: ASTRA_BACKUP.max_bytes, onError: tooLarge });
@@ -120,11 +125,13 @@ const limitFor = (path: string) =>
                         ? scripture
                         : WORKSHOP_PART.test(path)
                           ? workshopPart
-                          : path === '/v1/astra/backup'
-                            ? astraCopy
-                            : path === '/v1/music/playlists'
-                              ? musicPlaylists
-                              : small;
+                          : SELFTEST_FILE.test(path)
+                            ? selftestFile
+                            : path === '/v1/astra/backup'
+                              ? astraCopy
+                              : path === '/v1/music/playlists'
+                                ? musicPlaylists
+                                : small;
 
 export const app = new Hono<AppEnv>()
   .use(async (c, next) => {
@@ -190,6 +197,7 @@ export const app = new Hono<AppEnv>()
   .route('/v1', ingestRoutes)
   .route('/v1', scriptureRoutes)
   .route('/v1', workshopRoutes)
+  .route('/v1', selftestRoutes)
   .route('/v1', issuesRoutes)
   .notFound(notFound)
   .onError(onError);

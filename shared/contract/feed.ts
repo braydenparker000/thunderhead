@@ -52,7 +52,7 @@ export const APPS = {
   study: { path: '/study/', name: 'Study', phase: 'P7' },
   // The ring's seventh place (owner, 2026-10-31). Since 2026-11-30 the one editor and its Library on the
   // phone (PHOTOS.md); /photos/ only forwards here, for old links.
-  photos: { path: '/lab/editor/', name: 'Photos', phase: 'P9' },
+  photos: { path: '/photos/', name: 'Photos', phase: 'P9' },
 } as const;
 export type AppId = keyof typeof APPS;
 export const APP_IDS = Object.keys(APPS) as AppId[];

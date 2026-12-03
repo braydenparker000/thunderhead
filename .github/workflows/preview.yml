@@ -48,6 +48,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Fetch the face
         run: node scripts/fonts.mjs
+      # No AI mask networks: they are served from the live site's model store (/seg-models/, deploy-models.sh), which a
+      # preview does not have, so AI masks are off on a preview (the editor says the networks are not available).
       - name: Stage
         env:
           TH_FONTS: required

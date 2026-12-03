@@ -32,7 +32,7 @@ export const PAGES = [
   { name: 'guitar', path: '/guitar/', ready: "document.body.innerText.trim().length > 40" },
   { name: 'astra', path: '/astra/', ready: "document.body.innerText.trim().length > 40" },
   { name: 'study', path: '/study/', ready: "document.body.innerText.trim().length > 40" },
-  { name: 'photos', path: '/lab/editor/', ready: "document.body.innerText.trim().length > 40" },
+  { name: 'photos', path: '/photos/', ready: "document.body.innerText.trim().length > 40" },
 ];
 
 /** A link in front of `target` (host:port): latency per request, one shared pace for every byte, and

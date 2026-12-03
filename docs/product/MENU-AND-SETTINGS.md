@@ -488,14 +488,14 @@ it on 2026-11-30; a stored value is ignored.
 
 | Key | Control | Scope | Default | Read by |
 |---|---|---|---|---|
-| `photos.new_profile` | segments: Adobe Color / the camera's film simulation (Editor) | phone | `adobe-color` | the new editor, the first time a photo opens (`lab/editor/app/session.js`): its profile is set to Adobe Color when the owner's set has one, unless the setting says the film simulation; a photo opened before keeps its own |
+| `photos.new_profile` | segments: Adobe Color / the camera's film simulation (Editor) | phone | `adobe-color` | the new editor, the first time a photo opens (`photos/app/session.js`): its profile is set to Adobe Color when the owner's set has one, unless the setting says the film simulation; a photo opened before keeps its own |
 | `photos.new_noise` | switch (Editor) | phone | `on` | the new editor, the first time a photo opens: Noise starts at what its ISO calls for (`session.js` `noiseStart`), or at 0 when off |
 | `photos.new_auto` | switch (Editor) | phone | `off` | the new editor, the first time a photo opens: Auto is applied to its Light controls once it is drawn (`app/adjust.js` `auto`), as a step of its history |
-| `photos.double_tap` | segments: 100 % / 200 % (Editor) | phone | `100` | the new editor's zoom (`lab/editor/app/zoom.js` `tapTo`): where a double-tap on the photo goes |
-| `photos.offline` | switch (Editor) | phone | `on` | the new editor at start (`lab/editor/boot.js`): with a signal it asks the service worker to keep this release's editor (`sw.js` `keepEditor`, from `/lab/offline.json`), so it opens with none; off, or on a phone saving data, nothing is kept |
+| `photos.double_tap` | segments: 100 % / 200 % (Editor) | phone | `100` | the new editor's zoom (`photos/app/zoom.js` `tapTo`): where a double-tap on the photo goes |
+| `photos.offline` | switch (Editor) | phone | `on` | the new editor at start (`photos/boot.js`): with a signal it asks the service worker to keep this release's editor (`sw.js` `keepEditor`, from `/lab/offline.json`), so it opens with none; off, or on a phone saving data, nothing is kept |
 | `photos.demosaic` | segments: Best / Faster (Editor) | phone | `best` | the new editor's full-size view and export, from the next photo opened (`session.js` sets `meta.quick`; `lab/engine/demosaic.js` then runs the first look alone: about half the work, 0.3 dB less true on the engine's known photo) |
 | `photos.neural` | switch (Editor) | phone | `on` | the sensor's colours by the network (`lab/engine/neural.js`): an export (`app/save.js`; if it fails on this phone the export is made the usual way and the network is left alone for a week), and from 100 % in, what shows, once the photo rests (`app/zoom.js` `finer`; from 200 % until the owner compared them on 2026-11-12 and found the network best) |
-| `photos.haptics` | switch (Editor) | phone | `on` | the new editor's ticks under the finger (`lab/editor/app/haptic.js` `tick`, read at each tick): the dial passing its start or reaching an end (`boards/DialPlate.js`), a section sliding in on the panel (`boards/Barrel.js`) and a tool clicking past on the tool dial (`boards/ToolDial.js`), Undo and Redo (`app/told.js`), an export done (`boards/ExportPlate.js`, `app/save.js`); off, or on a phone set to reduce motion, or with no vibration in the browser, nothing |
+| `photos.haptics` | switch (Editor) | phone | `on` | the new editor's ticks under the finger (`photos/app/haptic.js` `tick`, read at each tick): the dial passing its start or reaching an end (`boards/DialPlate.js`), a section sliding in on the panel (`boards/Barrel.js`) and a tool clicking past on the tool dial (`boards/ToolDial.js`), Undo and Redo (`app/told.js`), an export done (`boards/ExportPlate.js`, `app/save.js`); off, or on a phone set to reduce motion, or with no vibration in the browser, nothing |
 
 
 Senses per app and error reports, then Keep conversations, then a read-only group, What leaves this phone, then Your data
@@ -620,7 +620,7 @@ Where the site keeps data in this browser (`phone-stores.js`; **C** = has Clear)
 | Old Photos app · Waiting and edits | the rest of `th-photos` (`bg:`, `session:`, `recipe:`, `recipe-pending:`, `camrating:`) | no: uploads and edits not sent |
 | Guitar · Saved tabs | cache `jarvis-guitar-v1` | no: a source can disappear |
 | Chat and conversations | IndexedDB `th-data` (outbox, conversations, Briefing) | no: messages not sent |
-| Photo editor | IndexedDB `th-editor`, `th-looks`, `th-engine`; private files other than `study/` | no |
+| Photo editor | IndexedDB `th-editor-doc` (the edit documents), `th-editor` (the older photo and edit records), `th-looks`, `th-engine`; private files other than `study/` | no |
 | Sign-in | IndexedDB `th-auth`, `th-setup`, `th-recover` | no |
 | Problem reports | IndexedDB `th-report` | no |
 | The app's own code | caches `th-<build>`, `th-vendor` (with Ink and Lamp's pictures), `th-lab-<n>`, `th-frames`, `th-music-catalog`, `claude-player-v1`, `jarvis-podcast-shell-v<n>`, `astra-app-*`, `astra-sw-state` | no: About › Repair |

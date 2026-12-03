@@ -1,4 +1,4 @@
-// A JPEG in the new editor at /lab/editor/ (frontend/lab/engine/picture.js; engine/raw/ROADMAP.md stage 5). A JPEG
+// A JPEG in the new editor at /photos/ (frontend/lab/engine/picture.js; engine/raw/ROADMAP.md stage 5). A JPEG
 // is a finished picture, not sensor data: it must come through the whole engine unchanged until something is
 // moved, then edit, retouch and export as a RAF does. A JPEG can be made up where a RAF cannot, so this is also the
 // one test that takes a photo through the real editor end to end on a GPU: the Library's store, the session, the
@@ -7,6 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 240_000 };
 let server, browser, base;
@@ -23,8 +24,8 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
   const r = await page.evaluate(async () => {
     const W = 996, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
     const sky = g.createLinearGradient(0, 0, W, H);
@@ -38,13 +39,13 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
     const truth = t.getImageData(0, 0, W, H).data, at = (x, y) => [...truth.subarray((y * W + x) * 4, (y * W + x) * 4 + 3)];
     /** Mean and largest difference, in levels of 255, between a result and the truth's rectangle at (X, Y). */
     const off = (px, w, h, X, Y) => { let s = 0, m = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) { const d = Math.abs(px[(y * w + x) * 4 + k] - truth[((Y + y) * W + X + x) * 4 + k]); s += d; m = Math.max(m, d); } return { mean: s / (w * h * 3), most: m }; };
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js'), save = await import('/lab/editor/app/save.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), save = await import('/photos/app/save.js');
     const added = await store.add([new File([blob], 'IMG_0042.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 }), new File(['not a picture'], 'broken.jpg', { type: 'image/jpeg' })], () => {});
     const p = store.photos()[0];
     await photo.open(p.id);
     for (let i = 0; i < 400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));
     const big = photo.whole(), out = { added, kind: p.kind, tile: store.urlNow(p.id).startsWith('blob:'), status: photo.current().status, line: photo.kindLine(), stem: photo.stem(p.name), looks: photo.looks().length,
-      starts: [photo.value('Sharpening'), photo.value('Noise'), photo.value('Color noise'), photo.edited('Sharpening')], size: [big?.width, big?.height], shape: photo.shape(), history: photo.history().steps.map((s) => `${s.name} ${s.val}`) };
+      starts: [photo.value('Sharpening'), photo.value('Noise'), photo.value('Color noise'), photo.edited('Sharpening')], size: [big?.width, big?.height], shape: photo.shape(), history: photo.history().steps.map((s) => [s.name, s.val].filter(Boolean).join(' ')) };
     // the fitted photo: the picture a third of its size by Lanczos-3 in linear light, each pixel held between the least and
     // the most of the 3 x 3 it stands for, as the editing copy is made again once the picture is on the GPU (engine/proxy-hq.js)
     const fit = await photo.pixels(), lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }, enc = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
@@ -91,7 +92,9 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   assert.equal(r.status, '');
   assert.deepEqual([r.line, r.stem, r.looks], ['JPEG', 'IMG_0042', 0], 'named as a JPEG, with no camera profiles offered');
   assert.deepEqual(r.starts, [0, 0, 0, false], 'no sharpening or noise reduction to start with: the camera did both');
-  assert.deepEqual(r.history, ['Imported JPEG']);
+  // one step, nothing done yet: the document's first row, 'Opened' for a photo of any kind (app/doc/open.js `history`;
+  // 'Imported JPEG' was the history before the edit was a document, kept now only by a photo migrated from then)
+  assert.deepEqual(r.history, ['Opened']);
   assert.deepEqual([r.size, r.shape], [[996, 660], [996, 660]]);
   assert.deepEqual([r.fit.w, r.fit.h], [332, 220]);
   assert.ok(r.fit.mean < 0.5 && r.fit.most < 2, `the fitted photo is the picture a third of its size (off by ${r.fit.mean} levels on average, ${r.fit.most} at most)`);

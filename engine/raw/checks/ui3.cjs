@@ -7,14 +7,14 @@ const S = __dirname, E = process.env, TAG = E.TAG || 'a', FILE = E.FILE || 'raf/
   const p = await ctx.newPage(), logs = []; p.on('console', (m) => { if (/error/i.test(m.type())) logs.push(m.text().slice(0, 300)); }); p.on('pageerror', (e) => logs.push('ERR ' + e.message));
   await p.goto(BASE + '/'); await p.waitForTimeout(3000);
   await p.goto(BASE + '/lab/engine/'); await p.waitForTimeout(3000); await p.setInputFiles('#profiles', S + '/xe5-profiles.zip'); await p.waitForTimeout(2500);
-  await p.goto(BASE + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto(BASE + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
   await p.waitForFunction(() => /Done/.test(document.body.textContent), null, { timeout: 90000 });
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click();
-  const calm = async () => { for (let c = 0, i = 0; c < 3 && i < 400; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
+  const calm = async () => { for (let c = 0, i = 0; c < 3 && i < 400; i++) { await p.waitForTimeout(300); c = (await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return s.busy() || !s.ready; })) ? 0 : c + 1; } };
   await calm();
   const drum = p.locator('[role=listbox][aria-label^="Sections"]');
   const r = await drum.boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + 6); await p.waitForTimeout(600); await calm();

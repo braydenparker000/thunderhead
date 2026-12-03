@@ -11,16 +11,16 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   const open = async () => { await p.locator('[role=list] button, button[aria-label$="RAF"], button[aria-label*="X-"], button[aria-label*="DSCF"]').first().click(); await p.waitForFunction(() => document.querySelector('canvas[aria-label="The photo being edited"]')?.isConnected, null, { timeout: 120000 }); await p.waitForTimeout(8000); };
   const toLooks = async () => { await p.getByRole('button', { name: /Back to the tools/i }).click(); await p.waitForTimeout(400); await p.locator('#dock button[data-go="Looks"]').click(); await p.waitForTimeout(1500); };
   await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/'); await p.waitForTimeout(3000);
-  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/lab/editor/index.html?readback'); await p.waitForTimeout(5000);
+  await p.goto((process.env.BASE || 'http://127.0.0.1:8080') + '/photos/index.html?readback'); await p.waitForTimeout(5000);
   await p.getByRole('button', { name: 'Import' }).click(); await p.waitForTimeout(300);
   const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.getByText('Choose photos').click()]);
   await fc.setFiles([S + '/' + FILE]);
   await p.waitForFunction(() => /Done/.test(document.body.textContent), null, { timeout: 90000 });
   await p.getByRole('button', { name: 'Import' }).click().catch(() => {});
   await open();
-  const look1 = () => p.evaluate(async () => { const c = (await import('/lab/editor/app/session.js')).canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4 * 7) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; } return s.map((x) => +(x / n).toFixed(1)); });
-  const look = async () => { const t0 = Date.now(); for (let calm = 0, i = 0; calm < 3 && i < 300; i++) { await p.waitForTimeout(300); calm = (await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return s.busy() || !s.ready; })) ? 0 : calm + 1; } if (!look.told) { look.told = true; console.log('first frame within', Math.round((Date.now() - t0) / 1000), 's of the wait'); } return look1(); };   // once the engine has nothing left to draw
-  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/lab/editor/app/session.js'); return s[f](...a); }, [f, a]);
+  const look1 = () => p.evaluate(async () => { const c = (await import('/photos/app/session.js')).canvas, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; let n = 0; for (let i = 0; i < d.length; i += 4 * 7) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; } return s.map((x) => +(x / n).toFixed(1)); });
+  const look = async () => { const t0 = Date.now(); for (let calm = 0, i = 0; calm < 3 && i < 300; i++) { await p.waitForTimeout(300); calm = (await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return s.busy() || !s.ready; })) ? 0 : calm + 1; } if (!look.told) { look.told = true; console.log('first frame within', Math.round((Date.now() - t0) / 1000), 's of the wait'); } return look1(); };   // once the engine has nothing left to draw
+  const ses = (f, ...a) => p.evaluate(async ([f, a]) => { const s = await import('/photos/app/session.js'); return s[f](...a); }, [f, a]);
   const names = async () => (await ses('history')).steps.map((s) => s.name + (s.val ? ' ' + s.val : ''));
   const tiles = () => p.evaluate((STRIP) => [...document.querySelectorAll(STRIP + ' [role=option]')].map((t) => t.textContent.trim().replace(/\s+/g, ' ') + (t.getAttribute('aria-selected') === 'true' ? '*' : '') + (t.querySelector('img')?.naturalWidth < 200 && t.querySelector('img').src.startsWith('blob:') ? '+img' : '')), STRIP);
   const tile = async (name) => { await p.locator(STRIP + ' [role=option]', { hasText: name }).first().click(); };
@@ -47,16 +47,16 @@ let fails = 0; const ok = (name, pass, extra = '') => { if (!pass) fails++; cons
   await tile('Same'); await p.waitForTimeout(1500); ok('Tapping the look that is on takes it off', (await ses('cubeOn')) === '' && (await names()).at(-1) === 'Look off');
   await tile('Teal orange'); await p.waitForTimeout(2500);
   // a look of one's own
-  await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); s.turn('Exposure', 1); s.setValues({ 'Mix Blue Sat': -80, Contrast: 30 }, '', 'Test'); s.setCurve('RGB', [[0, 0.05], [1, 0.95]]); }); await p.waitForTimeout(3000);
+  await p.evaluate(async () => { const s = await import('/photos/app/session.js'); s.turn('Exposure', 1); s.setValues({ 'Mix Blue Sat': -80, Contrast: 30 }, '', 'Test'); s.setCurve('RGB', [[0, 0.05], [1, 0.95]]); }); await p.waitForTimeout(3000);
   await to('Mine');
   await p.getByRole('button', { name: 'Save current' }).click(); await p.waitForTimeout(600);
-  await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); s.turn('Contrast', 2); }); await p.waitForTimeout(200);   // an edit while the new tile is still being drawn
+  await p.evaluate(async () => { const s = await import('/photos/app/session.js'); s.turn('Contrast', 2); }); await p.waitForTimeout(200);   // an edit while the new tile is still being drawn
   await p.waitForFunction((STRIP) => [...document.querySelectorAll(STRIP + ' [role=option] img')].filter((i) => i.src.startsWith('blob:') && i.naturalWidth && i.naturalWidth < 200).length >= 1, STRIP, { timeout: 60000 }).catch(() => {});
   t = await tiles(); ok('Save current keeps the edit as a look, named', t.length === 1 && /Dusk.*\+img/.test(t[0]), JSON.stringify(t));
   ok('  an edit made while its tile was being drawn is kept', (await ses('value', 'Contrast')) === 40 && (await ses('value', 'Exposure')) === 1, String(await ses('value', 'Contrast')));
-  await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); s.goto(0); s.turn('Exposure', -0.5); }); await p.waitForTimeout(3000);
+  await p.evaluate(async () => { const s = await import('/photos/app/session.js'); s.goto(0); s.turn('Exposure', -0.5); }); await p.waitForTimeout(3000);
   await tile('Dusk'); await p.waitForTimeout(3000);
-  const worn = await p.evaluate(async () => { const s = await import('/lab/editor/app/session.js'); return { exp: s.value('Exposure'), sat: s.value('Mix Blue Sat'), con: s.value('Contrast'), curve: s.curve(), cube: s.cubeOn() !== '' }; }); h = await names();
+  const worn = await p.evaluate(async () => { const s = await import('/photos/app/session.js'); return { exp: s.value('Exposure'), sat: s.value('Mix Blue Sat'), con: s.value('Contrast'), curve: s.curve(), cube: s.cubeOn() !== '' }; }); h = await names();
   ok('Putting it on brings its settings, not its exposure', worn.exp === -0.5 && worn.sat === -80 && worn.con === 30 && worn.curve?.RGB?.[0][1] === 0.05 && worn.cube && h.at(-1) === 'Look · Dusk', JSON.stringify([worn, h.slice(-2)]));
   await p.screenshot({ path: `${S}/shots/g6-${TAG}-mine.png` });
   await p.waitForTimeout(1500); await p.reload(); await p.waitForTimeout(5000); await open();

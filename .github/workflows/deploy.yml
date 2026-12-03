@@ -274,9 +274,10 @@ jobs:
     needs: [tested, test, api]
     if: ${{ !cancelled() && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.tested.outputs.tested == 'true')) && (needs.api.result == 'success' || needs.api.result == 'skipped') && github.ref == 'refs/heads/main' && vars.AZURE_DEPLOY_ENABLED == 'true' && (github.event_name == 'push' || inputs.target == 'site' || inputs.target == 'both') }}
     runs-on: ubuntu-24.04
-    # Above the three step limits below together (15 + 10 + 25) and the setup before them, so a slow publish or live
-    # check fails its step and the rollback (its own packages, staging, publishing and live check) still has its 25 minutes.
-    timeout-minutes: 60
+    # Above the four step limits below together (25 + 15 + 10 + 25) and the setup before them, so a slow model upload,
+    # publish or live check fails its step and the rollback (its own packages, staging, publishing and live check) still
+    # has its 25 minutes.
+    timeout-minutes: 85
     permissions:
       contents: read
       id-token: write
@@ -314,6 +315,8 @@ jobs:
       # public repository; scripts/fonts.mjs); stage refuses to publish without it.
       - name: Fetch the face
         run: node scripts/fonts.mjs
+      # The AI masks' networks are not fetched here: they live in the site's model store (/seg-models/<sha256>.<ext>),
+      # and the step before Publish uploads only those the store lacks (scripts/deploy-models.sh).
       - name: Stage
         env:
           TH_FONTS: required
@@ -329,6 +332,14 @@ jobs:
         run: |
           token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).value))')"
           printf '%s' "$token" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(Buffer.from(s.split(".")[1],"base64url"));console.log("Federated credential subject must be:",c.sub)})'
+      # The model store: only the model files this release names that the live site lacks are fetched (from the pinned
+      # upstream, hash checked) and uploaded; a release that changes no model transfers nothing and needs no outside
+      # host. It changes nothing a phone loads (no page names a new file until Publish), so a failure here needs no
+      # rollback. The first release fills the store: about 1.9 GB, a few minutes.
+      - name: Fill the model store
+        id: models
+        timeout-minutes: 25
+        run: scripts/deploy-models.sh
       # Step limits stay well under the job's, so a slow publish fails the step and the rollback
       # below still runs; a job timeout would cancel the rollback too.
       - name: Publish
@@ -362,6 +373,17 @@ jobs:
           cd "$wt"
           [[ -f package-lock.json ]] && npm ci --ignore-scripts --no-audit --no-fund
           node scripts/fonts.mjs
+          # The model store (seg-models/) is left alone: the previous release's models are there already (each release
+          # adds its own before it goes up, and nothing ever removes one), so nothing is fetched or uploaded for them.
+          # An older deploy.sh may not know the store and would remove it as stale: its `az` here deletes nothing under it.
+          guard="${RUNNER_TEMP:?}/store-guard"
+          mkdir -p "$guard"
+          real_az="$(command -v az || echo az)"
+          printf '%s\n' '#!/usr/bin/env bash' \
+            'if [[ "$1 $2 $3" == "storage blob delete"* ]]; then for a in "$@"; do [[ "$a" == *seg-models/* || "$3" == delete-batch ]] && { echo "kept: the model store is never removed ($*)"; exit 0; }; done; fi' \
+            "exec '$real_az' \"\$@\"" > "$guard/az"
+          chmod +x "$guard/az"
+          export PATH="$guard:$PATH"
           node scripts/stage.mjs "$PREV"
           scripts/deploy.sh "$PREV"
           # Then the live release.json must name the previous commit (what the owner's phone now loads).

@@ -1,0 +1,22 @@
+IS-Net (DIS), general-use weights: the network behind the editor's high-quality AI Subject and Background masks
+================================================================================================================
+
+File          lab/engine/seg/models/isnet-general-f16.onnx (90,611,926 bytes,
+              SHA-256 13534d82ac18c13b0103779c7cc2d5cb4f339a5c62ee8e57d8ac64587a2602eb), converted (see Changes)
+Work          Highly Accurate Dichotomous Image Segmentation (ECCV 2022)
+              Xuebin Qin, Hang Dai, Xiaobin Hu, Deng-Ping Fan, Ling Shao, Luc Van Gool
+              the "isnet-general-use" weights its authors released for general use
+Source        https://github.com/xuebinqin/DIS (code and weights, Apache License 2.0)
+ONNX export   rembg's isnet-general-use.onnx (https://github.com/danielgatis/rembg, MIT; release v0.0.0,
+              178,648,008 bytes), taken from the Apache-2.0 copy at
+              https://huggingface.co/jellybox/isnet-general-use (revision bc3706ce4ee38a3db2c3c58082a92582fcdfcfdc,
+              isnet-general-use_1024.onnx, SHA-256 60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a);
+              scripts/seg-model.mjs fetches exactly that file and checks its hash
+Dataset       DIS5K (the authors'), as their release says
+Licence       Apache License, Version 2.0: Apache-2.0.txt beside this file
+Changes       the float32 weights (initialisers) are rewritten as IEEE half floats, round to nearest even
+              (frontend/lab/engine/seg/f16.js `onnxToHalf`, run by scripts/seg-model.mjs at build); nothing else in the
+              file changes. A mask from the converted file is within 0.6/255 of the original's (measured on two CC0
+              photos with ONNX Runtime). The editor reads and runs it with its own code (onnx.js, cpu.js, gpu.js) and
+              post-processes its output (pre.js).
+Attribution   IS-Net / DIS by Xuebin Qin et al., Apache-2.0.

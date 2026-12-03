@@ -1,5 +1,5 @@
-// Stacking for noise in the new editor at /lab/editor/ (frontend/lab/editor/app/stack.js, engine/stack.js;
-// engine/raw/ROADMAP.md stage 8), end to end on a real RAF: the Library's sheet stacks the frames it is showing
+// Stacking for noise in the new editor at /photos/ (frontend/photos/app/stack.js, engine/stack.js;
+// engine/raw/ROADMAP.md stage 8), end to end on a real RAF: the Library's Merge frames stacks the frames picked
 // into a new photo, kept as sensor data, which opens like any RAF. The frames here are the public X-E5 sample
 // three times over (tests/fixtures/sample-raf.mjs fetches it; never committed), so the stack must come out as the
 // one frame does: what averaging gains is held by tests/lab-engine-stack.test.mjs. Skipped where the sample is not.
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { RAF, sampleRaf } from './fixtures/sample-raf.mjs';
+import { shellReady } from './helpers/editor.mjs';
 
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 420_000 };
 let server, browser, base, dir;
@@ -29,17 +30,19 @@ test('three frames are stacked into one photo that opens, and looks, like a RAF'
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${base}/lab/editor/?readback`, { waitUntil: 'load' });
-  await page.waitForSelector('#stage header');
-  await page.getByRole('button', { name: 'Import' }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByText('Choose photos').click()]);
-  await chooser.setFiles(['DSCF0001.RAF', 'DSCF0002.RAF', 'DSCF0003.RAF'].map((name) => join(dir, name)));
-  await page.waitForFunction(() => /Done · 3 photos copied/.test(document.querySelector('#stage')?.textContent ?? ''), null, { timeout: 120_000 });
-  await page.getByText('Stack the photos shown', { exact: true }).click();
-  await page.getByText('Stack 3 frames? Tap again').click();
-  await page.waitForFunction(() => /Done · DSCF000\d ×3 is in the Library/.test(document.querySelector('#stage')?.textContent ?? ''), null, { timeout: 240_000 });
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
+  // the files as the Library's Import picks them (app/store.js `add`), then its More > Merge frames (ui/library/deps.js `mergeFrames`)
+  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.id = 'pick'; document.body.append(i); });
+  await page.setInputFiles('#pick', ['DSCF0001.RAF', 'DSCF0002.RAF', 'DSCF0003.RAF'].map((name) => join(dir, name)));
+  const made = await page.evaluate(async () => {
+    const store = await import('/photos/app/store.js'), deps = await import('/photos/ui/library/deps.js');
+    await store.add([.../** @type {HTMLInputElement} */ (document.getElementById('pick')).files], () => {});
+    return deps.mergeFrames(store.photos().map((p) => p.id), () => {});
+  });
+  assert.ok(made.id, 'a stack was made');
   const r = await page.evaluate(async () => {
-    const store = await import('/lab/editor/app/store.js'), photo = await import('/lab/editor/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
     const stack = store.photos().find((p) => p.kind === 'stack'), frame = store.photos().find((p) => !p.kind), out = { count: store.photos().length, name: stack.name, mb: Math.round(stack.size / 1e6), tile: store.urlNow(stack.id).startsWith('blob:'), shot: stack.shot?.iso };
     const look = async (id) => { await photo.open(id, true); return { px: (await photo.pixels()).data, status: photo.current().status, noise: photo.value('Noise'), line: photo.kindLine(), size: photo.shape() }; };
     const a = await look(stack.id), b = await look(frame.id);

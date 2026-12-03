@@ -1,5 +1,5 @@
 // The recipe's panels (from the old Photos app's Copy and paste, retired 2026-11-30 with its Worker route): kept
-// only for the editor's XMP preset reader (frontend/lab/editor/app/xmp-read.js), which keeps a copy that
+// only for the editor's XMP preset reader (frontend/photos/app/xmp-read.js), which keeps a copy that
 // tests/lab-editor-xmp-read.test.mjs checks against this. Each key belongs to one panel. Plain data with erasable
 // types only.
 import { RECIPE_CURVES } from './photos-recipe.ts';

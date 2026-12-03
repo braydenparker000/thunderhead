@@ -24,6 +24,9 @@ function towards(/** @type {number} */ deg) {
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, n = Math.hypot(A, B) || 1;
   return [A / n, B / n];
 }
+/** A one-wheel tint (a layer's grade, §2.2: hue in degrees, strength 0..100) as a step in Oklab's colour plane, as
+ * grading's wheels step. @param {number} deg @param {number} sat */
+export function tintOf(deg, sat) { const [a, b] = towards(deg || 0), s = ((sat || 0) / 100) * 0.08; return [a * s, b * s]; }
 /** Grading's rows: for shadows, midtones, highlights and the whole, the tint as a step in Oklab's colour plane
  * and the brightness in stops; then blending (0..1) and balance (−1..1). Null when nothing is set. @param {Record<string, number>} v */
 export function gradeRows(v) {
@@ -99,10 +102,13 @@ fn mixer(c: vec3f) -> vec3f {
   var i = 7u; for (var k = 0u; k < 7u; k++) { if (h < HUES[k + 1u]) { i = k; break; } }
   let j = (i + 1u) % 8u; let span = select(HUES[j] - HUES[i], HUES[0] + 6.2831853 - HUES[7], i == 7u);
   let a = mix(p.mx[i], p.mx[j], smoothstep(0.0, 1.0, (h - HUES[i]) / span)).xyz * smoothstep(0.0, 0.04, ch);
-  let turn = a.x * 0.5; let s = sin(turn); let co = cos(turn);
-  v = vec3f(v.x * exp2(a.z * 0.6 * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * (1.0 + a.y));
+  // the hue turns ±60° and the brightness ±1 stop of lightness at ±100, gently near the centre: turn(a) = a·(0.5 + 0.55·a²),
+  // so ±10 is ±2.9° (wide().x, .y)
+  let wd = wide(a.x); let turn = wd.x; let s = sin(turn); let co = cos(turn);
+  v = vec3f(v.x * exp2(a.z * wd.y * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * (1.0 + a.y));
   return unlab(v);
 }
+fn wide(h: f32) -> vec2f { return vec2f(h * (0.5 + 0.55 * h * h), 1.0); }
 // Color Chrome & Chrome Blue, as Fujifilm's cameras have it.
 const SKY = vec2f(-0.4008, -0.9162);
 fn chrome(c: vec3f) -> vec3f {
@@ -118,7 +124,24 @@ fn grade(c: vec3f) -> vec3f {
   var v = lab(c); let l = pow(clamp(v.x, 0.0, 1.0), exp2(-p.gr[4].y)); let o = mix(0.12, 0.45, p.gr[4].x);
   let ws = 1.0 - smoothstep(0.33 - o, 0.33 + o, l); let wh = smoothstep(0.67 - o, 0.67 + o, l); let wm = max(1.0 - ws - wh, 0.0);
   let g = p.gr[0] * ws + p.gr[1] * wm + p.gr[2] * wh + p.gr[3];
-  return unlab(vec3f(v.x * exp2(g.z * 0.5), v.yz + g.xy * (0.3 + 0.7 * clamp(v.x, 0.0, 1.0))));
+  return graded(v, g);
+}
+// The tint (§9.2, as darktable's color balance rgb) grows with lightness from none at black (full from Oklab
+// L 0.2, about 1 % grey), so the deepest shadows stay neutral; and it is held inside the working space: where the whole
+// tint would take a channel below nothing (a colour no space holds, cut to a hue it never had) it is shortened until it
+// does not, found in eight halvings.
+fn linOf(v: vec3f) -> vec3f {
+  let r = vec3f(v.x + 0.3963378 * v.y + 0.2158038 * v.z, v.x - 0.1055613 * v.y - 0.0638542 * v.z, v.x - 0.0894842 * v.y - 1.2914855 * v.z); let m = r * r * r;
+  return vec3f(dot(m, vec3f(1.7387399, -0.9884013, 0.2496614)), dot(m, vec3f(-0.7070029, 1.9343162, -0.2273134)), dot(m, vec3f(-0.0840634, -0.3575177, 1.4415810)));
+}
+fn graded(v: vec3f, g: vec4f) -> vec3f {
+  let L = clamp(v.x, 0.0, 1.0); let l1 = v.x * exp2(g.z * 0.5);
+  let t = g.xy * (0.3 + 0.7 * L) * smoothstep(0.0, 0.2, L);
+  let room = linOf(vec3f(l1, v.yz));
+  if (all(linOf(vec3f(l1, v.yz + t)) >= vec3f(0.0)) || any(room < vec3f(0.0))) { return unlab(vec3f(l1, v.yz + t)); }
+  var lo = 0.0; var hi = 1.0;
+  for (var i = 0; i < 8; i++) { let mid = 0.5 * (lo + hi); if (all(linOf(vec3f(l1, v.yz + t * mid)) >= vec3f(0.0))) { lo = mid; } else { hi = mid; } }
+  return unlab(vec3f(l1, v.yz + t * lo));
 }
 // A look's own 3D table (cube.js): tetrahedral interpolation (4 reads instead of 8, 0.0000 neutral grey drift).
 fn cubeAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.w + ((i.z * n + i.y) * n + i.x) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
@@ -140,13 +163,24 @@ fn smoothNoise(q: vec2f) -> f32 {
   let g = vec2i(floor(q)); let f = q - floor(q); let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(speck(g), speck(g + vec2i(1, 0)), u.x), mix(speck(g + vec2i(0, 1)), speck(g + vec2i(1, 1)), u.x), u.y);
 }
+// Grain (§9.2): resolution-referred, so a fitted frame, 100 % and the export show the same grain. Its cells are
+// held to the picture (editing-copy pixels: 0.55 × Size, a third of that in sensor pixels at 25), and where a pixel of this
+// frame spans more of the picture than a cell (p.f.w, editing-copy pixels a pixel) the noise is made at the pixel's size and
+// weakened by cell ÷ pixel, as averaging that many independent cells would: a fitted frame is the export's grain seen from
+// further away, not the export's grain enlarged. It acts as film's does: a change of density (a factor on linear light, the
+// same on all three channels, so colour holds), whose spread is largest in the midtones (4·Y·(1 − Y) of the encoded
+// lightness) and fades to none at black and white. Roughness mixes in more of a finer, rotated octave (graph/wgsl/extras.js).
 fn grain(o: vec3f, spot: vec2f) -> vec3f {
-  let q1 = (spot * p.noise.zw + select(vec2f(0.0), vec2f(0.23, 0.41), p.f.w >= 1.0)) * select(2.0, 1.73, p.f.w >= 1.0) / p.chroma.w;
-  // Octave 2 rotated 37 degrees at 1.85x frequency breaks axis alignment and produces organic silver-halide clumping.
-  let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 + vec2f(17.3, 41.9);
-  let n = (0.72 * smoothNoise(q1) + 0.28 * smoothNoise(q2)) * 1.52;
-  let lum = dot(o, vec3f(0.2126, 0.7152, 0.0722));
-  return o + n * p.sharp.w * 0.10 * sqrt(max(4.0 * lum * (1.0 - lum), 0.0)) * select(1.0, 0.58, p.f.w >= 1.0);
+  let at = spot * p.noise.zw; let cell = 0.55 * p.chroma.w; let e = max(cell, p.f.w); let k = cell / e;
+  let q1 = mat2x2f(0.8775826, 0.4794255, -0.4794255, 0.8775826) * at / e;   // (turned half a radian: pixels sample the cells at every offset, not one)
+  var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
+  let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 * r.z + vec2f(17.3, 41.9);
+  let n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2)) * 1.52;
+  let y = clamp(dot(o, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+  let d = n * k * p.sharp.w * 0.11 * 4.0 * y * (1.0 - y);   // density: ±0.11 at Amount 100 in the midtones, one cell a pixel
+  let lin = vec3f(dec(o.r), dec(o.g), dec(o.b)) * pow(10.0, -d);
+  let w = clamp(lin, vec3f(0.0), vec3f(1.0));
+  return vec3f(enc(w.r), enc(w.g), enc(w.b));
 }
 fn point(x: f32, k: u32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.crv[i][k], p.crv[j][k], f - f32(i)); }
 fn lumaPoint(x: f32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.luma[i >> 2u][i & 3u], p.luma[j >> 2u][j & 3u], f - f32(i)); }`;

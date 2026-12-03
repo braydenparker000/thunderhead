@@ -1,5 +1,5 @@
 // A photo's recipe: the old Photos app's edit as a small JSON object. That app and its Worker routes were retired
-// (2026-11-30); this table stays only because the editor's XMP preset reader (frontend/lab/editor/app/xmp-read.js)
+// (2026-11-30); this table stays only because the editor's XMP preset reader (frontend/photos/app/xmp-read.js)
 // reads presets by it and keeps a copy that tests/lab-editor-xmp-read.test.mjs checks against this. Keys are
 // Lightroom's crs field names; a key left out is its default. Plain data with erasable types only.
 
