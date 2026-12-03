@@ -82,8 +82,7 @@ test('a draft is made in half floats, and a smooth gradient pushed ±2 EV with s
     };
     /** The largest step of `a` past the reference's own step there, any channel, levels. */
     const worst = (/** @type {Float64Array[]} */ a, /** @type {Float64Array[]} */ ref) => { let m = 0; for (let c = 0; c < 3; c++) for (let x = 1; x < a[c].length; x++) m = Math.max(m, Math.abs((a[c][x] - a[c][x - 1]) - (ref[c][x] - ref[c][x - 1]))); return m; };
-    const plan = await photo.plan?.({ edit: S.emptyEdit(), region: 'all', level: 1, tier: 'draft', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } }).catch?.(() => null);
-    const out = /** @type {any} */ ({ halfDraft: D.halfOf(/** @type {any} */ ({ tier: 'draft' })), halfPreview: D.halfOf(/** @type {any} */ ({ tier: 'preview' })), plan: !!plan });
+    const out = /** @type {any} */ ({ halfDraft: D.halfOf(/** @type {any} */ ({ tier: 'draft' })), halfPreview: D.halfOf(/** @type {any} */ ({ tier: 'preview' })) });
     for (const ev of [2, -2]) {
       let edit = P.setAt(S.emptyEdit(), 'light.exposure', ev, () => ({}));
       edit = P.setAt(edit, 'light.contrast', 100, () => ({}));
