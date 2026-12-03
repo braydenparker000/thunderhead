@@ -12,7 +12,12 @@ export const WB = /** @type {Record<string, [number, number] | null>} */ ({ 'As 
 export const BASELINE_EV = 0.25;   // measured against the camera's JPEG (/lab/engine/'s colour check)
 /** Where a JPEG starts that a RAF does not: the camera sharpened it and cleaned its colour already. */
 export const STILL = /** @type {Record<string, number>} */ ({ Sharpening: 0, 'Color noise': 0 });
-/** Where Noise starts for a photo shot at an ISO: nothing up to 400, then 20 more for each doubling, to 40 from 1600 up. @param {number} iso */
-export const noiseStart = (iso) => Math.max(0, Math.min(40, Math.round(20 * Math.log2((iso || 100) / 400))));
+/** Where Noise starts for a photo shot at an ISO: nothing up to 400, then 20 more for each doubling, to 40 from 1600; from
+ * 6400 10 more a doubling, to 60 (an X-T4 at ISO 12800, 2026-12-03: at 40 its shadows kept more grain than the camera's JPEG,
+ * at 60 a little less, detail all but the same). @param {number} iso */
+export const noiseStart = (iso) => {
+  const stops = Math.log2((iso || 100) / 400);
+  return Math.max(0, Math.round(stops <= 4 ? Math.min(40, 20 * stops) : Math.min(60, 40 + 10 * (stops - 4))));
+};
 /** How long a finger held still on a control waits before the photo is drawn whole, finger still down (both pipelines). */
 export const STILL_MS = 350;
