@@ -101,7 +101,7 @@ keeps); no part was refused. The rows above are unchanged.
 
 Pools never fall below the least one job needs. If pinned tiles alone cannot make room for Starfish, the request
 drops to Full and the badge says why. After a lost device every cache is invalid at once and the visible requests are
-made again at preview first. Settings › Rendering has Graphics memory and Tile memory.
+made again at preview first. The budget is read from the phone (gpu-memory.js); there is no setting for it.
 
 ## What the engine does now (2026-12-02 and 2026-12-03)
 

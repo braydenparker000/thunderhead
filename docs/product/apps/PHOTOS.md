@@ -17,16 +17,24 @@ self-test page at `/lab/selftest/` (also reachable from Settings › Diagnostics
   release wrote; they are read to make documents when a photo first opens, and never changed or deleted. A stored
   document that cannot be read is copied aside before anything is written, and one made by a newer version is opened
   read-only with a note, never written over. Nothing about a photo goes to the Worker.
+- **Timing reports leave the phone by default.** The editor records how long its steps took, what was running when the
+  graphics chip reset, the phone model and its graphics chip, and sends these numbers to the owner's own storage; never a
+  photo, its name, its edits or the settings. Settings › Privacy and data › Editor reports (on by default) turns the
+  sending off; the reports are then kept on the phone only. The editor's Settings › Diagnostics › Record timings, off,
+  leaves the step timings out of the reports.
 - **Every way in lands in the Library.** The ring, a chip, a Briefing tile and the mind's `app.open` open
   `/photos/` (`APPS.photos` in `shared/contract/feed.ts`; `landing()` in `th/registry/apps.js` sends any old
   `/photos/?photo=…` link there too). `/lab/editor/` (the editor's address until 2026-12-02) only redirects to `/photos/`,
   keeping `?open=<id>`. `/photos/` opens on the Library; `?open=<id>` opens a photo with the Library beneath it, so Back
   reaches the Library.
-- **The view is the export.** The picture on screen and the exported file are made by the same code (the render graph).
-  The app can check this itself (Settings › Diagnostics › Check the view now).
+- **The view is the export, with three exceptions.** For a RAF the picture on screen and the exported file are made by
+  the same code (the render graph), and the app can check this itself (Settings › Diagnostics › Check the view now).
+  The exceptions: while comparing, the view does not use Starfish; JPEGs and stacks are drawn and exported by the
+  classic pipeline; and the render graph draws the screen in sRGB while an export may be Display P3.
 - **One way of rendering.** An edit made in an earlier release opens in the current one: every value is kept, and the
   few controls whose range changed (Contrast, Sharpening Radius, the colour mixer's Hue and Luminance, grading's
-  Saturation) are set to the number that looks nearest. There is no setting to pick an older rendering.
+  Saturation) are set to the number that looks nearest. An edit cannot be kept on an older version of the controls;
+  the one older path you can pick is the Classic drawing pipeline (Settings › Rendering › Advanced › Drawing pipeline).
 - The page is cross-origin isolated by the service worker (`sw.js`) so the engine can use threads, and is kept
   for offline use once opened (Settings › Storage › Keep Photos for offline use).
 
@@ -38,7 +46,7 @@ A grid grouped by day; pinch to change the tile size. Tiles show the edit. Badge
 and JPEG or stack. Find by name or shot data (camera, lens, ISO, shutter, aperture, focal length, date). Filter by
 rating, flag, label, edited, camera and more; a filter can be saved as a smart collection, and albums are filled by
 hand. Long-press a tile to select; then rate, flag, label, add to an album, copy and paste settings, apply a style,
-export, compare, stack or delete. Deleted photos stay for 7 days (Storage) and can be brought back. Import takes
+export, compare, stack or delete. Deleted photos stay for 7 days (Settings › Storage › Keep deleted photos for, 1 to 30) and can be brought back from Storage. Import takes
 RAFs and JPEGs from the phone's files or a card, shows what it found first, and leaves out photos already here.
 Cull steps through the shown photos big, with ratings and flags. Storage shows what Photos takes on the phone and
 whether Chrome has promised to keep it. The Home arrow at the top left goes back to Thunderhead.
@@ -53,7 +61,7 @@ above the sheet and is never covered by it. Tabs change by tap only.
 |---|---|
 | Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
 | Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
-| Detail | Sharpening (Amount, Radius, Detail, Masking) and noise reduction (Luminance, Detail, Contrast, Color, Starfish strength, Method, Hot pixels) |
+| Detail | Sharpening (Amount, Radius, Detail, Masking) and noise reduction (Luminance, Detail, Contrast, Color, Starfish strength, Method, Hot pixels). Where Starfish makes the picture only Starfish strength acts; Luminance, Color, Detail and Contrast act where it hands over to the standard demosaic (clipped and very dark, low-signal parts) |
 | Effects | Vignette and grain |
 | Optics | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
@@ -106,8 +114,8 @@ Looks › Import (a `.zip` pack too).
 
 ### Export
 
-Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, PNG or 16-bit TIFF, colour
-space, sharpening, metadata, file name). Turn on several to make several files at once. Export works for the open
+Export is a screen of its own. Settings › Export recipes holds the recipes (size, JPEG, 8-bit PNG or 16-bit TIFF, colour
+space, sharpening for screen or print, metadata, file name). A photo smaller than a recipe asks stays its own size. Turn on several to make several files at once. Export works for the open
 photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off.
 Starfish, the neural X-Trans demosaic (v0.2.0, open source, the network unchanged), is used where this phone can run it.
 Settings › Export › Starfish Ultra looks at each part of the picture four ways and keeps what agrees; it checks two
@@ -118,7 +126,7 @@ viewer shows the ordinary picture.
 ### Settings
 
 Settings are the editor's own page, in six groups: Rendering, Defaults, Interface, Export recipes, Storage and
-Diagnostics. Rendering has Detail at 100 %, Starfish (Off, Auto, On), Starfish at (100 % and above, or Always, which
+Diagnostics. Rendering has Detail at 100 %, Starfish (Off or Auto), HDR preview, Starfish at (100 % and above, or Always, which
 builds the fitted view from Starfish too), and under Advanced the drawing pipeline: the render graph, or Classic, the
 older path. Storage can save every edit to one file and read it back (it adds what is missing and never deletes). The
 editor's font is Satoshi, fetched at build time by `scripts/fonts.mjs` and never committed.
@@ -133,7 +141,8 @@ selected layer when you return to a photo.
 
 ### Not built yet
 
-HDR sliders and a live HDR view in the editor (Ultra HDR files can be exported; the editor shows the SDR picture).
+HDR sliders (Ultra HDR files can be exported). A live HDR view is built (Settings › Rendering › HDR preview, off by
+default) but has never been checked on a real HDR screen.
 Photos that are JPEGs or stacks are drawn by the classic pipeline (the graph has no source for them yet), and a
 JPEG has no Starfish, Method, Hot pixels, noise Detail or Contrast, or sharpening Masking: those controls are
 hidden for it.
