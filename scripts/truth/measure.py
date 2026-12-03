@@ -186,6 +186,7 @@ def score_crop(name, cfg, head, a, refdir, truth, outroot, dirn, neural_on):
         out, V, q = register(ours, img, cx * sc, cy * sc, sc)
         if out is None: notes.append(f'{kind}: not found'); continue
         if kind == 'lr': out = enc(bt709lin(out))   # dcraw's BT.709 curve -> sRGB
+        out = np.clip(out, 0, 1)   # (cubic resampling rings below 0)
         # accepted when SIFT+RANSAC found >= 10 inliers, or template matching scored >= 0.3 (q is -score then)
         if not (q >= 10 or -q >= 0.3): notes.append(f'{kind}: registration weak (q {q:.2f}), dropped'); continue
         regs[kind] = (out, V)

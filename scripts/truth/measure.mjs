@@ -99,7 +99,7 @@ function score(/** @type {string[]} */ names, /** @type {string} */ dir) {
 
 const METRIC_ORDER = ['dE_mean', 'dE_p90', 'p1', 'patchL', 'patchC', 'patchH', 'patchdE', 'detail', 'flatL', 'flatC', 'kept', 'corr', 'rmseL', 'rmseC'];
 const LABEL = /** @type {Record<string, string>} */ ({ dE_mean: 'ΔE2000 vs camera, mean', dE_p90: 'ΔE2000 vs camera, p90', p1: 'darkest 1 % (luma, encoded)', patchL: 'patch L*', patchC: 'patch C*', patchH: 'patch hue °', patchdE: 'patch ΔE2000 vs camera', detail: 'fine detail (L high-pass σ1 sd)', flatL: 'flat L noise (sd)', flatC: 'flat chroma noise', kept: 'detail kept vs truth', corr: 'detail correlation vs truth', rmseL: 'L RMSE vs truth', rmseC: 'chroma RMSE vs truth' });
-const COLS = /** @type {Record<string, string>} */ ({ ours: 'ours', cam: 'camera JPEG', dt: 'darktable filmic', dts: 'darktable sigmoid', rt: 'RawTherapee', rth: 'RawTherapee ISO High', lr: 'LibRaw', neural: 'neural (SCUNet)', noNR: 'ours, no NR', truth: 'ISO 400 truth' });
+const COLS = /** @type {Record<string, string>} */ ({ ours: 'ours', cam: 'camera JPEG', dt: 'darktable filmic', dts: 'darktable sigmoid', rt: 'RawTherapee', rth: 'RawTherapee ISO High', lr: 'LibRaw', noNR: 'ours, no NR', neural: 'neural (SCUNet)', truth: 'ISO 400 truth' });
 const f = (/** @type {any} */ v) => (v == null || Number.isNaN(v) ? '·' : typeof v === 'number' ? String(v) : String(v));
 
 /** @param {string} dir @param {string[]} names */
