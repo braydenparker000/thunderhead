@@ -97,9 +97,16 @@ async function level1(job) {
  * @param {{ a: number[], b: number[] } | null} told @param {number} [side] */
 export async function starfishMaker(device, mos, meta, dial, told, side = SIDE) {
   const [smooth, keep, quiet] = asked(dial, meta);
-  const n = await network(device, mos, { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, iso: meta.iso || 100, noise: told, fringe: fringe(meta) }, side, side);
-  return { out: n.out, destroy: () => n.destroy(),
-    run: (/** @type {GPUCommandEncoder} */ enc, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => n.run(enc, x, y, w, h, null, smooth, keep, quiet, 1) };
+  const info = { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma || null, opposed: meta.opposed !== false, quick: false, iso: meta.iso || 100, noise: told, fringe: fringe(meta) };
+  const n = await network(device, mos, info, side, side);
+  // where the sensor clipped or the signal is too low for the network, the standard demosaic's colours mixed in (net-clip.js, as the scene at L0 has it)
+  const std = await demosaicer(device, mos, info, side, side).catch((e) => { n.destroy(); throw e; });
+  const hand = await clipBlend(device, mos, info, null, n.out, async () => {}, { w: side, h: side }).catch((e) => { n.destroy(); std.destroy(); throw e; });
+  return { out: n.out, destroy: () => { n.destroy(); std.destroy(); hand.destroy(); },
+    run: (/** @type {GPUCommandEncoder} */ enc, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => {
+      n.run(enc, x, y, w, h, null, smooth, keep, quiet, 1);
+      const b = { x, y, w, h }; std.run(enc, x, y, w, h, null); hand.mix(enc, std.out, b, b);
+    } };
 }
 
 /** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */
@@ -122,6 +129,6 @@ export const PROXY = registerNode({
   need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
   producer: proxyProducer, note: 'Building a sharper copy',
   keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null,
-    ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta) } : {}) }),
+    ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta), hand: 1 } : {}) }),
   run: (job) => (job.level <= 1 ? level1(job) : coarser(job)),
 });
