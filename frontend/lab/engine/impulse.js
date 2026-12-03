@@ -31,9 +31,11 @@ export function impulseK(mode, iso) {
 /** A floor under k × the noise, as a share of the range (hot.rs's margin, a quarter of it): a site within it of its
  * neighbours is never an impulse, whatever the noise model says (a photo whose model is near zero). */
 export const FLOOR = 0.004;
-/** How far (in noise spreads) the two most lifted touching sites of other colours must also stand over the ring beyond (as
- * the touching sites' mean must by 2) for a point to count as light the lens spread, not a defect: the noise's own two
- * highest of four to six sites stand about 1 up (tests/lab-impulse-units). */
+/** How far (in noise spreads) the two most lifted sites of other colours round a cluster's brightest must stand over the rest
+ * of the 5 × 5 for it to count as light the lens spread, not a defect (`light`). The noise's own two highest of four to six
+ * stand about 1 up; a star of 1.5 pixels across at half height, 20 spreads bright, puts them 4 up. On 30 made-up frames
+ * (tests/lab-impulse-units' kind): 0.8 % of the defects stay and 4 of the stars' lit sites change (3: 0.2 % and 17; the
+ * rule before 2026-12-03 left 83 % of them, every cluster, and no star site). */
 const LIFT = 2.5;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
@@ -145,22 +147,38 @@ fn clean(i: i32) -> f32 {
   for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
     if ((j != 0 || k != 0) && col(x + k, y + j) == me) { let n = site(i + j * W + k); if (n - hi <= ks(hi)) { h1 = max(h1, n); } if (lo - n <= ks(lo)) { l1 = min(l1, n); } }
   } }
-  hi = h1; lo = l1;
-  let up = v - hi > ks(hi); let down = lo - v > ks(lo);
+  let up = v - h1 > ks(h1); let down = !up && l1 - v > ks(l1);
   if (!up && !down) { return v; }
-  var t1 = 0.0; var t2 = 0.0; var b1 = 65535.0; var b2 = 65535.0; var f = 0.0; var c = 0.0;
-  for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
-    let r = max(abs(j), abs(k)); let n = site(i + j * W + k);
-    if (r == 1) { c += n; }
-    if (r == 1 && col(x + k, y + j) != me) {
-      if (n > t1) { t2 = t1; t1 = n; } else if (n > t2) { t2 = n; }
-      if (n < b1) { b2 = b1; b1 = n; } else if (n < b2) { b2 = n; }
-    } else if (r == 2) { f += n; }
+  // light the lens spread (impulse.js \`light\`): the cluster (it and its own colour touching it past those two away), the
+  // sites touching the cluster, and the other colours round the cluster's brightest (darkest) against the rest
+  let ref = select(lo, hi, up);
+  var near: array<u32, 25>; for (var p = 0; p < 25; p++) { near[p] = 0u; }
+  near[12] = 2u; var peak = 12; var pk = v;
+  for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
+    if ((j != 0 || k != 0) && col(x + k, y + j) == me) {
+      let n = site(i + j * W + k);
+      if (select(ref - n, n - ref, up) > ks(ref)) { let p = (j + 2) * 5 + k + 2; near[p] = 2u; if (select(n < pk, n > pk, up)) { peak = p; pk = n; } }
+    }
   } }
-  f /= 16.0; c /= 8.0;
-  let spread = ks(round(f)) / max(u.k.x, 1e-6);
-  if (select(f - c, c - f, up) > 2.0 * spread && select(f - 0.5 * (b1 + b2), 0.5 * (t1 + t2) - f, up) > ${LIFT} * spread) { return v; }
-  return select(lo, hi, up);
+  for (var p = 0; p < 25; p++) { if (near[p] == 2u) {
+    let py = p / 5 - 2; let px = p % 5 - 2;
+    for (var j = -1; j <= 1; j++) { for (var e = -1; e <= 1; e++) {
+      let qy = py + j; let qx = px + e; if (abs(qy) <= 2 && abs(qx) <= 2 && near[(qy + 2) * 5 + qx + 2] == 0u) { near[(qy + 2) * 5 + qx + 2] = 1u; }
+    } }
+  } }
+  let ky = peak / 5 - 2; let kx = peak % 5 - 2;
+  var f = 0.0; var nf = 0.0; var t1 = select(65535.0, 0.0, up); var t2 = t1;
+  for (var p = 0; p < 25; p++) {
+    let dy = p / 5 - 2; let dx = p % 5 - 2; let n = site(i + dy * W + dx);
+    if (near[p] == 0u) { f += n; nf += 1.0; continue; }
+    if (near[p] == 2u || max(abs(dy - ky), abs(dx - kx)) != 1 || col(x + dx, y + dy) == me) { continue; }
+    if (select(n < t1, n > t1, up)) { t2 = t1; t1 = n; } else if (select(n < t2, n > t2, up)) { t2 = n; }
+  }
+  if (nf == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
+  f /= nf;
+  let spread = ks(round(f)) / max(u.k.x, 1e-6); let t = 0.5 * (t1 + t2);
+  if (select(f - t, t - f, up) > ${LIFT} * spread) { return v; }
+  return select(l1, h1, up);
 }
 @compute @workgroup_size(64)
 fn impulse(@builtin(global_invocation_id) id: vec3u) {
