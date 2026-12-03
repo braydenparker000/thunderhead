@@ -79,9 +79,9 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
   /** Whether the lens spread it (a star, a glint: keep it). Its cluster is it and the touching sites of its own colour past
    * those two away (`ref` their extreme); a real point of light lifts (a real dark speck lowers) the sites of the other
    * colours round the cluster's brightest (darkest), where the lens spreads it most; a cluster of defects lifts none but its
-   * own colour. Both: the sites touching it (the cluster aside) by 2 spreads on average (as before 2026-12-03: one other
-   * raised site, a defect of two colours, does not lift them), and the two most lifted of the other colours round the
-   * brightest by `LIFT`, each against the rest of the 5 × 5 beyond the cluster's touching sites.
+   * own colour. Both: the eight sites touching it by 2 spreads on average (as before 2026-12-03: one other raised site, a
+   * defect of two colours, does not lift them), and the two most lifted of the other colours round the brightest by `LIFT`,
+   * each against the rest of the 5 × 5 beyond the cluster's touching sites.
    * @param {Uint16Array} m @param {number} i @param {number} x @param {number} y @param {Int32Array} s @param {number} two
    * @param {boolean} up @param {number} ref @param {Float32Array} kSig @param {number} k */
   function light(m, i, x, y, s, two, up, ref, kSig, k) {
@@ -105,7 +105,7 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
     for (let p = 0; p < 25; p++) {
       const dy = Math.floor(p / 5) - 2, dx = (p % 5) - 2, n = m[i + dy * W + dx];
       if (near[p] === 0) { f += n; nf++; continue; }
-      if (near[p] === 1 && Math.abs(dy) <= 1 && Math.abs(dx) <= 1) { c += n; nc++; }
+      if (p !== 12 && Math.abs(dy) <= 1 && Math.abs(dx) <= 1) { c += n; nc++; }
       if (near[p] === 2 || Math.max(Math.abs(dy - ky), Math.abs(dx - kx)) !== 1 || cfa[(((y + dy) % 6) + 6) % 6 * 6 + (((x + dx) % 6) + 6) % 6] === me) continue;
       if (up ? n > t1 : n < t1) { t2 = t1; t1 = n; } else if (up ? n > t2 : n < t2) t2 = n;
     }
