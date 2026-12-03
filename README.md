@@ -46,9 +46,10 @@ The Worker deploys from the same workflow (job `api`, before `site`; off until
 [backend/README.md](backend/README.md). The site:
 
 - **Release:** push to `main`. The Deploy workflow tests (once, in six parallel jobs: five site-and-mind parts
-  and the Worker's suite; skipped when Test already passed on exactly the merged files with every suite), publishes `frontend/` to the
-  storage account's `$web` container, waits until the live `release.json` names the
-  commit, and runs the browser checks against the live site.
+  and the Worker's suite; skipped when Test already passed on exactly the merged files with every suite), fills the model store
+  (below), publishes `frontend/` to the storage account's `$web` container, waits until the live `release.json` names the
+  commit, and runs the browser checks against the live site. Slow (`slow.yml`) then runs the editor's software-GPU tests on the
+  live commit: a red mark there is fixed next, or the release is rolled back.
 - **Automatic rollback:** if the live check fails, the workflow builds the previous live
   commit with its own `frontend/`, `scripts/` and `shared/`, puts it back up, checks that
   `release.json` names it, and marks the run failed.
