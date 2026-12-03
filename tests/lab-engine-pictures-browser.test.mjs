@@ -19,12 +19,12 @@ const opts = { skip: live && 'local only (a software GPU)', timeout: 240_000 };
 const TIGHT = { db: 0.011, grid: 0.00011 };
 /** How far the colour table may sit from developing each pixel itself, for each frame the test below draws: levels
  * of 255 on average, then the share of pixels off by more than 1 and by more than 3. A tenth above what was
- * measured (0.25, 4.5 %, 0.16 % for the plain frame). The known photo is the worst there is for this: its made-up
- * camera sees many colours no screen shows, and those are the ones still read from the table (wgsl.js `fit`). */
-// >3 counts whole patches: each of known()'s gradient patches at the screen's edge is ~2.3 % of the frame, its weakest
-// channel 4–7 levels apart. The toe curve without a profile (wgsl.js film): bright 2.36 → 0.18 % (its blown patch now
-// agrees), strong 2.43 → 3.73 % (a second strong patch, more saturated, crosses 3 levels); plain 0.16 → 0.12, toned 0.15 → 0.12.
-const LIMIT = { plain: [0.28, 0.05, 0.0018], bright: [0.55, 0.08, 0.005], strong: [0.7, 0.097, 0.042], toned: [0.33, 0.05, 0.0016] };
+ * measured. The known photo is the worst there is for this: its made-up camera sees many colours no screen shows.
+ * The gamut fit is no longer in the table (wgsl.js `fitIn`, done for each pixel after reading it): its knee bent
+ * faster than the table's points follow, and whole strong patches came out 4–7 levels off in their weakest channel.
+ * Share > 3 levels, fit in the table → fit per pixel (the base curve as it is now): plain 0.12 → 0.004 %, bright
+ * 2.36 → 0 %, strong 3.73 → 1.29 % (what is left is Saturation/Vibrance's own easing at the edge), toned 0.12 → 0.004 %. */
+const LIMIT = { plain: [0.28, 0.05, 0.0005], bright: [0.55, 0.08, 0.0005], strong: [0.6, 0.097, 0.015], toned: [0.33, 0.05, 0.0005] };
 let server, browser, base;
 
 before(async () => {
