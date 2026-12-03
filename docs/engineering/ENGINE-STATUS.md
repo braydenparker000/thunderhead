@@ -117,11 +117,21 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
   its megapixels), a patch-weighted blur and five wavelet levels (`denoise-wave.js`), coarse colour by ISO
   (`denoise-coarse.js`), Detail and Contrast controls, Method (Starfish or Classic) and Starfish strength. **Hot
   pixels** (Off, Auto, Strong; `impulse.js`) run on the mosaic in the graph only: the classic pipeline does not run them.
-- **Sharpening:** Amount to 300, Radius over its whole travel, Masking (an edge mask).
+- **Sharpening:** Amount to 300, Radius over its whole travel, Masking (an edge mask). The fitted draft carries the fitted
+  sharpening too (2026-12-03, `graph/nodes/output.js` `fitOf`; classic `fitSharpen`): draft/settled high-pass energy 0.999
+  (made-up photo) and 1.000 (X-E5 window), was 0.71 and 0.80; draft time within noise on the software GPU.
+- **Draft precision:** a draft's develop and finish words are half floats (`develop.js` `halfOf`, two words a pixel in
+  place of four). A ±2 EV sky gradient at strong contrast steps ≤ 0.72 output levels past the exact render, as in f32.
+  While Contrast itself moves, the draft's 33-point table still steps up to 2.8 levels on that gradient (interpolation,
+  not storage; a 65-point bake per frame would cost the draft about 2.4× on the software GPU).
 - **Geometry:** Lanczos-3 in the warp's settled passes; the lens profile and chromatic aberration can be switched off.
 - **Colour:** Brightness, Black & white with a mix, a wider Contrast, mixer and grading range, resolution-true grain.
 - **Layers:** Noise on a layer (at 100 % and in the export; at lower zoom it is not drawn), a brush's Auto mask.
-- **Output:** Ultra HDR JPEG (a gain map; the editor's own view stays SDR).
+- **Output:** Ultra HDR JPEG (a gain map). **HDR preview** (Settings › Rendering, off by default, 2026-12-03): on a screen
+  reporting `(dynamic-range: high)` the view shows the export's gain map applied (Ultra HDR display formula over hdr.js's
+  `gainMap`, `photos/app/hdr-view.js`) on an `rgba16float` canvas with extended tone mapping (`graph/present-hdr.js`),
+  SDR where unsupported. The mapping and the unchanged SDR path are unit-tested; the HDR picture has never been seen on
+  an HDR screen.
 - **Masks and retouching:** three tiers of AI masks (Standard, High, Best), Remove by LaMa at full size, a rebuilt Heal.
   Models are not in a release. The site serves them from its model store, `/seg-models/<sha256>.<ext>`, which
   `scripts/deploy-models.sh` fills before each publish and nothing deletes (README.md). `scripts/prune-models.mjs` is run by hand
@@ -129,7 +139,7 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
 
 ## What is not done
 
-- **Not built:** HDR sliders and a live HDR view, a graph source for JPEG photos and stacks (they draw classic).
+- **Not built:** HDR sliders, a graph source for JPEG photos and stacks (they draw classic).
 - **Not measured on a phone:** speed, memory, and whether the graph and classic agree on a Mali. The self-test page
   exists to settle this.
 - A mask network not downloaded yet is offered in place when a mask needs it; with none on the phone the AI kinds say so.
