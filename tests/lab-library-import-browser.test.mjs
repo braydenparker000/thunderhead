@@ -165,6 +165,7 @@ test('another tab of the release before holding `th-editor` v1: the Library open
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}${EDITOR_URL}`, { waitUntil: 'load' });
   await settled(page);
+  await page.waitForFunction(() => !!document.querySelector('.lib-empty')?.textContent, null, { timeout: 30_000 }).catch(() => {});   // (the empty state is filled once the store has opened: on a loaded machine that is after `settled`)
   assert.match(await page.textContent('.lib-empty'), /No photos yet/);
   // the old release opens it again as it always did: no VersionError
   const again = await old.evaluate(() => new Promise((res) => { const r = indexedDB.open('th-editor', 1); r.onsuccess = () => { const v = r.result.version; r.result.close(); res(v); }; r.onerror = () => res(r.error?.name); }));
