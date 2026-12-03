@@ -179,7 +179,8 @@ test('a piece made by the network stays inside one of its windows, whatever the 
   assert.ok(r.network.widest <= 990 && r.network.room[0] >= 700, `by the network every piece draws on at most 990 sensor pixels a side (${JSON.stringify(r.network)})`);
   // an export's piece by the network takes 16 sensor pixels round what it draws on, not 36: noise reduction's
   // neighbourhoods are not used and the piece's own edge is thrown away (measured in engine/raw/STATUS.md)
-  assert.deepEqual([r.shown - r.network.mid, r.usual.mid - r.network.mid], [40, 40]);
+  // (the usual way's own room is 36 and the noise chain's reach, 96, on each side since 3 Dec 2026: 2 x (36 + 96 - 16) = 232)
+  assert.deepEqual([r.shown - r.network.mid, r.usual.mid - r.network.mid], [40, 232]);
   assert.ok(r.usual.widest > 990 && r.usual.room[0] > r.network.room[0], `the usual way is held only by its buffers (${JSON.stringify(r.usual)})`);
   await page.close();
 });
