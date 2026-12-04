@@ -253,9 +253,9 @@ after an out-of-memory and remembered) into fixed and pooled parts:
 | Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 13, M1 ≤ 22 (unpinned wholes evicted to stay within it) | 177 MB | 280 MB |
 | Starfish working set (only while it runs) | 210 MB | 210 MB |
 | N1 pool | 40 MB (87 tiles) | 170 MB |
-| N2 pool | 26 MB (59 tiles) | 130 MB |
+| N2 pool | 26 MB (59 tiles) | 106 MB |
 | Picture tile pool | 12 MB (48 tiles) | 56 MB |
-| Job scratch (gathers, a Starfish block's output) | 12 MB | 40 MB |
+| Job scratch (gathers, a Starfish block's output) | 12 MB | 64 MB |
 
 The 8 GB column and its 900 MB budget are from 2026-12-04: the owner's Galaxy A35 reported the 720 MB row's resident (177) and scratch (20) both full, a 34 MB whole (the better copy at L1) refused, and the photo sent to the classic pipeline twice in half an hour. A budget an out-of-memory lowered is now remembered for a day, not for ever.
 | Headroom (browser compositor, canvas) | rest | rest |

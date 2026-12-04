@@ -15,6 +15,14 @@ import { turn as frontClear } from '../work.js';
 
 /** Most ms of main-thread work between yields to the page, and submissions queued ahead of the GPU. */
 export const MAIN_MS = 8, AHEAD = 2;
+/** The queue behind the GPU grows with how fast the GPU gets through it (2026-12-04, the owner's Galaxy A35: a 100 % view
+ * took 16 s and Starfish's 55 where the classic engine takes 2 to 4, an export three times as long, a fitted draft 4 s.
+ * The graph makes a picture of hundreds of small submissions, a tile's pass each, and with two queued each waited for the
+ * browser to say the one before was done, which on Android comes a frame or more late however small the work). So: as
+ * many queued as the GPU gets through in SPAN_MS, by the time between its completions while it had more to do, between
+ * AHEAD and MOST. Heavy submissions (a Starfish block, a tenth of a second each) keep the queue at AHEAD by the same
+ * rule, so a finger still gets its turn within a few of them. */
+export const SPAN_MS = 48, MOST = 16;
 /** Priorities by purpose (§1.3). */
 export const PRIORITY = Object.freeze({ view: 100, export: 60, upgrade: 50, look: 20, thumb: 20, prefetch: 5 });
 
@@ -29,7 +37,11 @@ export class DeviceLost extends Error { constructor(m = 'the GPU device was lost
  * @param {{ now?: () => number, pause?: () => Promise<unknown>, busy?: () => boolean, front?: () => Promise<void>, mainMs?: number, ahead?: number }} [o] */
 export function scheduler(backend, o = {}) {
   const now = o.now || (() => performance.now()), isBusy = o.busy || pageBusy, front = o.front || frontClear;
-  const mainMs = o.mainMs ?? MAIN_MS, ahead = o.ahead ?? AHEAD;
+  const mainMs = o.mainMs ?? MAIN_MS;
+  let gap = SPAN_MS / AHEAD, lastDone = now(), out = 0, deepest = 0;   // ms between the GPU's completions while it had more queued (smoothed); submissions not yet done
+  /** How many may be queued behind the one the GPU runs now (a test's `ahead` is kept as given). */
+  const aheadNow = () => o.ahead ?? Math.max(AHEAD, Math.min(MOST, Math.round(SPAN_MS / Math.max(1, gap))));
+  const doneOne = () => { const t = now(); out--; if (out > 0) gap += (Math.min(t - lastDone, 250) - gap) * 0.25; lastDone = t; };
   const pause = o.pause || (() => new Promise((r) => {
     const y = /** @type {any} */ (globalThis).scheduler?.yield;
     if (typeof y === 'function') y.call(/** @type {any} */ (globalThis).scheduler).then(r); else setTimeout(r, 0);
@@ -54,7 +66,7 @@ export function scheduler(backend, o = {}) {
     try {
       while (waiting.length) {
         if (now() - since >= mainMs) { longest = Math.max(longest, now() - since); await pause(); yields++; since = now(); }
-        while (inflight.length > ahead) await inflight.shift();
+        while (inflight.length > aheadNow()) await inflight.shift();
         for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } }
         if (!waiting.length) break;
         const fingers = isBusy(), back = (/** @type {Waiter} */ w) => (w.ticket.priority ?? 0) < 50;
@@ -73,7 +85,9 @@ export function scheduler(backend, o = {}) {
         try {
           const s = backend.submit(w.build);
           granted++;
-          inflight.push(s.done.catch(() => {}));
+          if (!out) lastDone = now();
+          out++; deepest = Math.max(deepest, out);
+          inflight.push(s.done.catch(() => {}).then(doneOne));
           w.resolve();
         } catch (e) { w.reject(/** @type {Error} */ (e)); }
       }
@@ -101,10 +115,10 @@ export function scheduler(backend, o = {}) {
     /** Whether a ticket may still run. @param {Ticket} t */ alive: (t) => !dead(t, gen),
     /** Throws if a ticket may not run any more. @param {Ticket} t */ check(t) { const why = dead(t, gen); if (why) throw why; },
     /** The device is gone: everything waiting rejects, and everything after is a new generation. */
-    lost() { gen++; inflight.length = 0; for (const w of waiting.splice(0)) w.reject(new DeviceLost()); },
+    lost() { gen++; inflight.length = 0; out = 0; for (const w of waiting.splice(0)) w.reject(new DeviceLost()); },
     /** Whether work of at least `priority` waits (a long job's slices let it in: net-pace.js `busy`). @param {number} priority */
     wanted: (priority) => waiting.some((w) => (w.ticket.priority ?? 0) > priority),
-    get stats() { return { waiting: waiting.length, inflight: inflight.length, granted, yields, held, longest }; },
+    get stats() { return { waiting: waiting.length, inflight: inflight.length, granted, yields, held, longest, ahead: aheadNow(), gap, deepest }; },
     get gen() { return gen; },
   };
   return s;

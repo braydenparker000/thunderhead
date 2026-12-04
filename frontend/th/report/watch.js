@@ -29,6 +29,7 @@ const hit = (el, r) => [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.
   const at = document.elementFromPoint(r.left + r.width * u, r.top + r.height * v);
   return !!at && (at === el || el.contains(at));
 });
+const FLOATING = '[role="menu"], [role="dialog"], [role="listbox"], [role="tooltip"], [popover], [class*="-pop"], [class*="menu"], [class*="toast"], [class*="sheet"], [class*="explain"]';
 const CONTROLS = 'button, [role="button"], [role="status"], a[href], summary, [class*="badge"], [class*="chip"], [class*="pill"], [class*="key"]';
 /** The controls drawn over each other now: pairs that share a quarter or more of the smaller one, neither inside the
  * other, both to be seen. @param {ParentNode} [root] @returns {{ el1: string, el2: string, area: number, x: number, y: number, w: number, h: number }[]} */
@@ -48,6 +49,7 @@ export function overlaps(root = document) {
     const a = seen[i], b = seen[j];
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w <= 2 || h <= 2 || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    if (a.el.closest(FLOATING) !== b.el.closest(FLOATING)) continue;   // a menu, a sheet or a toast lies over what is under it on purpose
     const area = w * h, small = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
     if (area < small / 4) continue;
     out.push({ el1: nameOf(a.el), el2: nameOf(b.el), area, x: Math.max(a.r.left, b.r.left) / innerWidth, y: Math.max(a.r.top, b.r.top) / innerHeight, w: Math.round(small ** 0.5), h: Math.round(area ** 0.5) });

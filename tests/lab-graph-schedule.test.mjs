@@ -5,7 +5,7 @@
 // work runs; background work waits for the editor's front; a device loss rejects everything waiting.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scheduler, Cancelled, DeviceLost, MAIN_MS, AHEAD } from '../frontend/lab/engine/graph/schedule.js';
+import { scheduler, Cancelled, DeviceLost, MAIN_MS, AHEAD, MOST } from '../frontend/lab/engine/graph/schedule.js';
 
 /** A clock that only moves when told, a GPU that takes `gpuMs` a submission, the page's yields counted. */
 function rig(o = {}) {
@@ -67,6 +67,13 @@ test('at most AHEAD submissions wait behind the one the GPU runs', async () => {
   await Promise.all(Array.from({ length: 12 }, (_, k) => r.job(`j${k}`, { priority: 100 })));
   await r.s.idle();
   assert.ok(r.mostFlying <= AHEAD + 1, `in flight at most ${r.mostFlying}`);
+});
+
+test('a GPU that gets through small submissions quickly is given more of them at once, never more than MOST', async () => {
+  const r = rig({ gpuMs: 1 });
+  await Promise.all(Array.from({ length: 80 }, (_, k) => r.job(`j${k}`, { priority: 100 })));
+  await r.s.idle();
+  assert.ok(r.mostFlying > AHEAD + 1 && r.mostFlying <= MOST + 1, `in flight at most ${r.mostFlying} (the queue grew past ${AHEAD}, ${r.s.stats.ahead} now)`);
 });
 
 test('while a finger is down only light work runs (drafts, class A); the rest waits for the lift', async () => {
