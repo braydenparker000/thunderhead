@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev --local",
     "test": "tsc --noEmit && biome check . && wrangler types --strict-vars false --check && vitest run",
+    "test:fast": "node ../scripts/together.mjs \"tsc --noEmit\" \"biome check .\" \"wrangler types --strict-vars false --check\" \"vitest run\"",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

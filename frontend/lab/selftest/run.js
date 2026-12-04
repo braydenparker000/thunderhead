@@ -28,22 +28,45 @@ export async function add(f) { await (read ||= store.init()); return store.visit
 export async function open(id, say) {
   const t = performance.now();
   // each step goes to the phone's reports as it happens (numbers and fixed words), so a run given up on still says where it stood
-  const state = () => ({ ready: photo.ready ? 1 : 0, whole: photo.whole() ? 1 : 0, busy: photo.busy() ? 1 : 0, graph: photo.pipeline() === 'graph' ? 1 : 0 });
+  const state = () => ({ ready: photo.ready ? 1 : 0, whole: (onGraph() ? photo.photo() : photo.whole()) ? 1 : 0, busy: photo.busy() ? 1 : 0, graph: photo.pipeline() === 'graph' ? 1 : 0 });
   note('self', 0, { step: 'open' });
   await photo.open(id);
   note('self', performance.now() - t, { step: 'opened', ...state() });
-  for (let i = 0; i < 6000 && !(photo.ready && photo.whole() && !photo.busy()); i++) {
+  // on the render graph the photo is whole once the graph has it (it has no classic full-size view: until 2026-12-04 this
+  // page waited ten minutes for one); a minute and a half of nothing is a failure said plainly
+  const there = () => (onGraph() ? !!photo.photo() : !!photo.whole());
+  for (let i = 0; i < 900 && !(photo.ready && there() && !photo.busy()); i++) {
     if (i % 20 === 0) say(`Opening… ${Math.round((performance.now() - t) / 1000)} s`);
     if (i % 100 === 99) { note('self', performance.now() - t, { step: 'waiting', ...state() }); sendSoon(); }
     await sleep(100);
   }
   note('self', performance.now() - t, { step: 'ready', ...state() });
-  if (!photo.whole()) throw new Error(photo.lost() ? photo.LOST : 'the photo has no full-size view on this phone');
+  if (!there()) throw new Error(photo.lost() ? photo.LOST : 'the photo has no full-size view on this phone');
   return (performance.now() - t) / 1000;
 }
 
-/** The fitted photo's pixels, as on screen (the session's own canvas). */
+/** Whether the open photo is drawn by the render graph (the squares are then asked of the graph itself: `P.render`). */
+const onGraph = () => photo.pipeline() === 'graph';
+const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
+/** The open photo's size in sensor pixels. */
+const sizeOf = () => (onGraph() ? /** @type {any} */ (photo.photo()).size(photo.shownEdit(), 0) : photo.shape());
+/** The asked square cut from a graph result (its rectangle may be wider than asked). @param {any} r @param {number} X @param {number} Y @param {number} div 1, or 257 for 16-bit codes */
+function cut(r, X, Y, div) {
+  const px = r.pixels.data || r.pixels, d = new Uint8ClampedArray(SIDE * SIDE * 4), ox = X - r.rect.x, oy = Y - r.rect.y;
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) { const i = ((oy + y) * r.rect.w + ox + x) * 4, k = (y * SIDE + x) * 4; for (let j = 0; j < 3; j++) d[k + j] = div === 1 ? px[i + j] : Math.round(px[i + j] / div); d[k + 3] = 255; }
+  return new ImageData(d, SIDE, SIDE);
+}
+/** One square on the render graph: as the 100 % view asks for it, or as an export does (16-bit, undithered). @param {number} X @param {number} Y @param {{ best?: boolean, deep?: boolean }} o */
+async function graphSquare(X, Y, o) {
+  const P = /** @type {any} */ (photo.photo()), t = performance.now(), tier = o.best ? 'best' : 'full';
+  const r = await P.render({ edit: photo.shownEdit(), region: { x: X, y: Y, w: SIDE, h: SIDE }, level: 0, tier, purpose: o.deep ? 'export' : 'view', output: o.deep ? { space: 'srgb', depth: 16, dither: false } : SRGB8 });
+  const whole = r.level === 0 && r.rect.x <= X && r.rect.y <= Y && r.rect.x + r.rect.w >= X + SIDE && r.rect.y + r.rect.h >= Y + SIDE;
+  return { im: whole ? cut(r, X, Y, o.deep ? 257 : 1) : null, net: r.tier === 'best', lost: r.why || '', ms: Math.round(performance.now() - t) };
+}
+
+/** The fitted photo's pixels, as on screen (the session's own canvas; on the render graph, the graph's fitted picture). */
 export async function fitted() {
+  if (onGraph()) { const r = await /** @type {any} */ (photo.photo()).render({ edit: photo.shownEdit(), region: 'all', level: 2, tier: 'full', purpose: 'view', output: SRGB8 }); return /** @type {ImageData} */ (r.pixels); }
   await photo.frame();
   const c = photo.canvas, g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d')), o = new OffscreenCanvas(c.width, c.height), og = /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d'));
   if (g && c.width) return g.getImageData(0, 0, c.width, c.height);
@@ -52,6 +75,7 @@ export async function fitted() {
 
 /** One view's square of the sensor at (X, Y), with the engine to itself; `best` Starfish's, `deep` the export's. @param {number} X @param {number} Y @param {{ best?: boolean, deep?: boolean }} o */
 async function square(X, Y, o) {
+  if (onGraph()) return graphSquare(X, Y, o);
   const big = /** @type {any} */ (photo.whole()), t = performance.now();
   let im = /** @type {ImageData | null} */ (null), net = false, lost = '';
   await photo.alone(async () => {
@@ -82,7 +106,7 @@ export const PASS = { seam: 0.15, diffSeam: 0.5, periods: ['96', '32', '16'], me
 /** The whole self-test on the open photo: `n` places, each made by the 100 % view and the export, by classic and by
  * Starfish. @param {number} n @param {boolean} neural @param {(s: string) => void} say */
 export async function run(n, neural, say) {
-  const fit = await fitted(), [fw, fh] = photo.shape();
+  const fit = await fitted(), [fw, fh] = sizeOf();
   const places = choosePoints(fit.data, fit.width, fit.height, fw, n + 2).filter((p) => p.why === 'detail').slice(0, Math.max(1, n - 1)).concat([{ u: 0.5, v: 0.5, why: 'centre' }]).slice(0, n);
   const out = /** @type {any[]} */ ([]), crops = /** @type {{ name: string, im: ImageData }[]} */ ([]);
   for (let i = 0; i < places.length; i++) {

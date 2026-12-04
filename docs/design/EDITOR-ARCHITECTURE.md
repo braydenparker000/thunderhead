@@ -28,7 +28,7 @@ divided, not what is left. Where the code and this page differ, the code is righ
 |---|---|
 | Static hosting, no headers; CSP is each page's first tag; `sw.js` adds COOP/COEP for the editor's pages | No server compute, no SPA fallback: the editor is **one document** that never reloads; routes are History API states on one real `index.html`. |
 | Plain ES modules, no build, files ≤ 499 lines (`backend/tests/unit/static.test.ts`) | Modules are small and many; templates live in JS modules (`dc.register`), not one shared `index.html`. |
-| Galaxy A15 / A35: Mali-G57 / G68, 4–8 GB, Chrome Android, WebGPU | GPU budget 480 MB (4 GB) / 720 MB (8 GB) (`engine/gpu-memory.js:22-28`); no workgroup-memory staging; dispatches paced to ~12 ms (`engine/net-pace.js`); f16 where `shader-f16`. |
+| Galaxy A15 / A35: Mali-G57 / G68, 4–8 GB, Chrome Android, WebGPU | GPU budget 480 MB (4 GB) / 900 MB (8 GB) (`engine/gpu-memory.js:22-28`); no workgroup-memory staging; dispatches paced to ~12 ms (`engine/net-pace.js`); f16 where `shader-f16`. |
 | 40 MP X-Trans RAF: sensor 7725 × 5151 (`raw/src/cells.rs` centring), 6 × 6 pattern | Every sensor grid is a multiple of 6 and anchored on the pattern's phase (`demosaic.js` `phaseOf`). |
 | Photos and edits live only on the phone (OPFS + IndexedDB) | Backups are a file the owner saves; nothing syncs. Edits must render the same forever (process versions). |
 
@@ -245,17 +245,19 @@ dropped) with FNV-1a 64 to 16 hex characters. Each node declares `keyFields(edit
 `hash({ node, variant, process, fields, parents: [parentKeys] })`. The build label is **not** in GPU keys (they die
 with the page); OPFS entries carry the producer's variant id so a changed producer misses.
 
-**Budget.** `graph/budget.js` divides `gpu-memory.js` `memory.budget` (480 MB on 4 GB, 720 MB on 8 GB, lowered
+**Budget.** `graph/budget.js` divides `gpu-memory.js` `memory.budget` (480 MB on 4 GB, 900 MB on 8 GB, lowered
 after an out-of-memory and remembered) into fixed and pooled parts:
 
 | Part | 4 GB phone | 8 GB phone |
 |---|---|---|
-| Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 13, M1 ≤ 22 (unpinned wholes evicted to stay within it) | 177 MB | 177 MB |
+| Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 13, M1 ≤ 22 (unpinned wholes evicted to stay within it) | 177 MB | 280 MB |
 | Starfish working set (only while it runs) | 210 MB | 210 MB |
-| N1 pool | 40 MB (87 tiles) | 120 MB |
-| N2 pool | 26 MB (59 tiles) | 100 MB |
-| Picture tile pool | 12 MB (48 tiles) | 40 MB |
-| Job scratch (gathers, a Starfish block's output) | 12 MB | 20 MB |
+| N1 pool | 40 MB (87 tiles) | 170 MB |
+| N2 pool | 26 MB (59 tiles) | 130 MB |
+| Picture tile pool | 12 MB (48 tiles) | 56 MB |
+| Job scratch (gathers, a Starfish block's output) | 12 MB | 40 MB |
+
+The 8 GB column and its 900 MB budget are from 2026-12-04: the owner's Galaxy A35 reported the 720 MB row's resident (177) and scratch (20) both full, a 34 MB whole (the better copy at L1) refused, and the photo sent to the classic pipeline twice in half an hour. A budget an out-of-memory lowered is now remembered for a day, not for ever.
 | Headroom (browser compositor, canvas) | rest | rest |
 
 A 100 % viewport on the A15 (≈ 1080 × 1300 device px) needs ≈ 6 × 7 N2 tiles plus a ring of N1: it fits, with a
@@ -1387,7 +1389,7 @@ These override the sections they name.
   a photo whose open fails, whose node fails, whose device is lost for good, or that stalls goes to the classic pipeline,
   with the reason in the flight recorder and the stage badge; three in a row put the session on classic. A stall is a
   lack of progress, not a time: nothing shown and no pipeline made, no GPU work going or finished and no change of stage for
-  8 s (a photo opened before) or 25 s (a first open), or nothing shown in 180 s. JPEGs, stacks and quick opens always draw classic.
+  8 s (a photo opened before) or 25 s (a first open), or nothing shown in 90 s. JPEGs, stacks and quick opens always draw classic.
 - **New develop features are written once, in the shared shader and parameter code** (`wgsl.js` and its parts,
   `local.js`, `grade.js`, `finish.js`, `warp.js`, and `graph/params.js` `developParams(edit, ctx, req)`), which both
   today's frame pass (`gpu.js`, `full.js`) and the graph's develop nodes call: layers' opacity and combined mask

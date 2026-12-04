@@ -32,7 +32,7 @@ void import(/* a computed path: the app's module, as deps.js loads them */ ['../
 let gpu = /** @type {{ at: number, compiling: number, working: number } | null} */ (null);
 void import(['/lab/engine', 'gpu-memory.js'].join('/')).then((m) => { gpu = m.activity || null; }, () => {});
 /** However busy the GPU says it is, nothing shown this long after the viewport was asked is a stall (a pass that never ends). */
-const HARD_MS = 180_000;
+const HARD_MS = 90_000;   // (180 s until 2026-12-04)
 
 /** Why there is no graph drawer now. */
 export const why = () => why0;
@@ -69,10 +69,16 @@ function make(P, editNow, own) {
     const ms = performance.now() - t; drag.drawn++; drag.first ||= ms; drag.worst = Math.max(drag.worst, ms); drag.total += ms;
     for (const [k, at] of drag.pend) if (at <= t) drag.pend.delete(k);
   };
+  let lifted = /** @type {{ at: number, last: number, ms: number, more: Record<string, number> } | null} */ (null);   // a drag that ended with no draft drawn: noted once its first picture is up
+  /** What the graph holds and has refused (MB; refusals since the page began), with a drag's and a view's times. */
+  const held = () => { const s = P.graph?.engine?.budget?.stats; return /** @type {Record<string, number>} */ (s ? { mb: s.total / 1048576, budgetMb: (P.graph.engine.budget.limit || 0) / 1048576, fails: s.refused } : {}); };
   const dragOver = () => {
     const g = drag; drag = null;
-    if (g && own && g.asked > 1) note('edit', performance.now() - g.at, { asked: g.asked, drawn: g.drawn, merged: Math.max(0, g.asked - g.drawn), first: Math.round(g.first), worst: Math.round(g.worst), total: Math.round(g.total), level: info.level, graph: 1 });
+    if (!g || !own || g.asked < 2) return;
+    const now = performance.now(), more = { asked: g.asked, drawn: g.drawn, merged: Math.max(0, g.asked - g.drawn), first: Math.round(g.first), worst: Math.round(g.worst), total: Math.round(g.total), level: info.level, graph: 1 };
+    if (g.drawn) note('edit', now - g.at, { ...more, ...held() }); else lifted = { at: now, last: Math.max(...g.pend.values(), g.at), ms: now - g.at, more };
   };
+  const afterLift = () => { const l = lifted; lifted = null; if (l) note('edit', l.ms, { ...l.more, after: performance.now() - l.at, waited: performance.now() - l.last, ...held() }); };
   /** The watchdog (§9.1's safety net) measures a lack of progress, not the time taken (2026-12-02: a phone's first open
    * compiles its pipelines on first use, many seconds on a Mali, and the badge said "the picture took too long" on a
    * software GPU that was only slow): nothing shown AND nothing getting on (no pipeline made, no GPU work outstanding or
@@ -122,7 +128,7 @@ function make(P, editNow, own) {
     if (!own || l.tier === 'draft' || l.edit !== lastClocked || clock.told.has(l.tier)) return;
     clock.told.add(l.tier);
     const ms = performance.now() - clock.at, px = l.region.w * l.region.h;
-    if (l.level !== 0) { note('settle', ms, { stage: l.tier === 'best' ? 'starfish' : l.tier === 'full' ? 'full' : 'preview', level: l.level, graph: 1, px }); return; }   // (below 100 %: the fitted photo after an edit or a move, its own kind so the 100 % times stay what they were)
+    if (l.level !== 0) { note('settle', ms, { stage: l.tier === 'best' ? 'starfish' : l.tier === 'full' ? 'full' : 'preview', level: l.level, graph: 1, px, ...held() }); return; }   // (below 100 %: the fitted photo after an edit or a move, its own kind so the 100 % times stay what they were)
     if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px });
     else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px });
   };
@@ -153,7 +159,7 @@ function make(P, editNow, own) {
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
-        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e), e); else if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 }); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });

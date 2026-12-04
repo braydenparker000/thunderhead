@@ -9,7 +9,7 @@
 // a stack the jobs would pop for each other). Heavy work that may wait or be left (the copy made again, Starfish, a
 // zoomed view's full-size passes) asks `room` first; what the photo cannot do without (its copy, its frame) is not asked.
 
-const KEY = 'th.editor.gpuBudget', MB = 1 << 20;
+const KEY = 'th.editor.gpuBudget.2', MB = 1 << 20, LEARNT_MS = 86_400_000;   // (.2, 2026-12-04: what a phone learnt under the too-small caps is forgotten, and a lesson now lasts a day)
 // (2026-12-02, the render graph: the graph's device and gpu.js's live side by side until G9, so each device counted is
 // its own era and `used` is their sum; a device lost lets go of its own bytes only)
 /** Bytes a texel, by format (those the engine makes; anything else counts 4). */
@@ -22,12 +22,13 @@ export const memory = { used: 0, peak: 0, budget: 0, oom: 0, lost: 0 };
 function budgetOf() {
   const asked = Number(new URLSearchParams(globalThis.location?.search || '').get('budget'));
   if (asked > 0) return asked * MB;
-  let learnt = 0; try { learnt = Number(localStorage.getItem(KEY)) || 0; } catch { /* a private window */ }
+  let learnt = 0; try { const [b, at] = String(localStorage.getItem(KEY) || '').split('@').map(Number); learnt = b > 0 && Date.now() - at < LEARNT_MS ? b : 0; } catch { /* a private window */ }
   const ram = /** @type {any} */ (globalThis.navigator)?.deviceMemory || 4;   // GB, rounded down to 4 or 8 on these phones
-  const own = (ram >= 8 ? 720 : ram >= 4 ? 480 : 240) * MB;   // measured on the owner's 40 MP RAF: the photo itself about 190 MB, a zoomed view's full-size passes 130 more, Starfish's 210
+  const own = (ram >= 8 ? 900 : ram >= 4 ? 480 : 240) * MB;   // (8 GB: 720 until 2026-12-04, when the A35's report showed the graph's caps refusing 34 MB with the chip nowhere near full)   // measured on the owner's 40 MP RAF: the photo itself about 190 MB, a zoomed view's full-size passes 130 more, Starfish's 210
   return learnt > 0 ? Math.min(learnt, own) : own;
 }
 memory.budget = budgetOf();
+/** @type {any} */ (globalThis).thGpuMemory = memory;   // (the editor's reports say what the chip held when a fault came: th/report/watch.js)
 
 /** Whether `bytes` more fit under the budget now. @param {number} bytes */
 export const room = (bytes) => memory.used + bytes <= memory.budget;
@@ -43,7 +44,7 @@ function texBytes(d) {
 export function outOfMemory() {
   memory.oom++;
   memory.budget = Math.max(96 * MB, Math.min(memory.budget, Math.round(memory.used * 0.85)));
-  try { localStorage.setItem(KEY, String(memory.budget)); } catch { /* a private window */ }
+  try { localStorage.setItem(KEY, `${memory.budget}@${Date.now()}`); } catch { /* a private window */ }
   globalThis.dispatchEvent?.(new Event('th-gpu-oom'));
 }
 

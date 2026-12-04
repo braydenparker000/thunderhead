@@ -12,7 +12,7 @@ const MB = 1 << 20;
 /** The table of §1.6, MB: a 4 GB phone's row and an 8 GB phone's. */
 export const TABLE = Object.freeze({
   small: Object.freeze({ resident: 177, starfish: 210, n1: 40, n2: 26, picture: 12, scratch: 12 }),   // (scratch 8 → 12 from N2, 2026-12-02: a keystoned 100 % peaked at 7.5 of 8)
-  large: Object.freeze({ resident: 177, starfish: 210, n1: 120, n2: 100, picture: 40, scratch: 20 }),
+  large: Object.freeze({ resident: 280, starfish: 210, n1: 170, n2: 130, picture: 56, scratch: 40 }),   // (2026-12-04, from the A35's report: resident 177 and scratch 20 refused a 34 MB result and a 1 MB store with both full; 886 of the 900 MB budget with Starfish)
 });
 /** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2
  * N2 a picture tile reads stay pinned, a picture cell's output, a 336² gather and its output). Below these a request
@@ -22,11 +22,11 @@ export const LEAST = Object.freeze({ n1: 16 * 460_800, n2: 6 * 460_800, picture:
 /** @typedef {'resident' | 'n1' | 'n2' | 'picture' | 'scratch' | 'work' | string} Part
  * @typedef {{ limit: number, starfish: number } & Record<string, number>} Plan */
 
-/** The parts in bytes for a limit (§1.6's table, the 8 GB row from 720 MB up; below the 4 GB row's total the pools are
+/** The parts in bytes for a limit (§1.6's table, the 8 GB row from 900 MB up; below the 4 GB row's total the pools are
  * scaled down together, never under LEAST; Starfish's room is not set aside: `reserve` makes it when it runs).
  * @param {number} [limit] bytes; the phone's budget when not given @returns {Plan} */
 export function plan(limit = memory.budget) {
-  const row = limit >= 720 * MB ? TABLE.large : TABLE.small;
+  const row = limit >= 900 * MB ? TABLE.large : TABLE.small;
   const pools = /** @type {const} */ (['n1', 'n2', 'picture', 'scratch']);
   const resident = Math.min(row.resident * MB, Math.max(0, limit - pools.reduce((s, p) => s + LEAST[p], 0)));
   // each pool keeps its least and shares what is left above the least in the row's proportions
