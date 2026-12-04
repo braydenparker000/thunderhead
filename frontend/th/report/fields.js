@@ -23,7 +23,7 @@
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
       'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph',
       'asked', 'drawn', 'merged', 'gpuWait', 'heap', 'heapMax', 'line', 'line2', 'line3', 'col', 'count', 'total', 'late', 'lateWorst', 'area', 'vw', 'vh', 'store', 'quota', 'discarded', 'persisted', 'sw', 'online',
-      'cpu', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'cpu', 'ahead', 'gap', 'deepest', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;
@@ -67,6 +67,7 @@
     err: ERR, type: /^[A-Za-z0-9]{1,32}$/,   // a fault's message, names taken out (`tidy`: `clean` runs it whatever the caller did), and its kind (TypeError)
     src: SRC, src2: SRC, src3: SRC,   // the files of this site's code a fault came through (with `line`, `line2`, `line3`)
     ev: /^(hidden|shown|freeze|resume|hide|show|offline|online)$/, nav: /^(navigate|reload|back_forward|prerender)$/,   // the page's comings and goings, and how this visit began
+    part: /^(resident|n1|n2|picture|scratch|present|work|limit)$/,   // the part of the graph's memory told no most often (graph/budget.js)
     el1: EL, el2: EL,   // two controls drawn over each other, each as tag.class (the site's own class names)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
   });

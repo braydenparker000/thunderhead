@@ -12,7 +12,7 @@ const MB = 1 << 20;
 /** The table of §1.6, MB: a 4 GB phone's row and an 8 GB phone's. */
 export const TABLE = Object.freeze({
   small: Object.freeze({ resident: 177, starfish: 210, n1: 40, n2: 26, picture: 12, scratch: 12 }),   // (scratch 8 → 12 from N2, 2026-12-02: a keystoned 100 % peaked at 7.5 of 8)
-  large: Object.freeze({ resident: 280, starfish: 210, n1: 170, n2: 130, picture: 56, scratch: 40 }),   // (2026-12-04, from the A35's report: resident 177 and scratch 20 refused a 34 MB result and a 1 MB store with both full; 886 of the 900 MB budget with Starfish)
+  large: Object.freeze({ resident: 280, starfish: 210, n1: 170, n2: 106, picture: 56, scratch: 64 }),   // (2026-12-04, from the A35's report: resident 177 and scratch 20 refused a 34 MB result and a 1 MB store with both full; 886 of the 900 MB budget with Starfish)
 });
 /** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2
  * N2 a picture tile reads stay pinned, a picture cell's output, a 336² gather and its output). Below these a request
@@ -46,6 +46,7 @@ export function createBudget(o = {}) {
   let limit = o.limit ?? memory.budget, caps = { ...plan(limit), ...(o.caps || {}) };
   const used = /** @type {Record<string, number>} */ ({}), peaks = /** @type {Record<string, number>} */ ({}), shrinkers = /** @type {Map<string, Set<Shrinker>>} */ (new Map());
   let total = 0, peak = 0, reserved = 0, refused = 0;
+  const refusedBy = /** @type {Record<string, number>} */ ({});   // which part was told no (the phone's reports name the one told most)
   const global = o.global ?? false;
   const fits = (/** @type {number} */ bytes) => total + reserved + bytes <= limit && (!global || memory.used + total + reserved + bytes <= memory.budget);
 
@@ -53,14 +54,14 @@ export function createBudget(o = {}) {
     /** The parts' caps now. */ get caps() { return caps; },
     /** Bytes the graph may hold. */ get limit() { return limit; },
     /** Bytes held now (taken + reserved), the most ever held (in all, and by each part), and refusals. */
-    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, used: { ...used }, peaks: { ...peaks } }; },
+    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, refusedBy: { ...refusedBy }, used: { ...used }, peaks: { ...peaks } }; },
     /** Bytes a part holds. @param {Part} part */ usedBy: (part) => used[part] || 0,
     /** Takes `bytes` for `part` if its cap and the limit allow; false (and nothing taken) if not.
      * @param {Part} part @param {number} bytes @param {{ evict?: boolean }} [o2] evict: let other parts' shrinkers make room under the limit */
     take(part, bytes, o2 = {}) {
-      if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) { refused++; return false; }
+      if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) { refused++; refusedBy[part] = (refusedBy[part] || 0) + 1; return false; }
       if (!fits(bytes) && o2.evict) b.shrink(total + reserved + bytes - limit, `room for ${part}`, part);
-      if (!fits(bytes)) { refused++; return false; }
+      if (!fits(bytes)) { refused++; refusedBy.limit = (refusedBy.limit || 0) + 1; return false; }
       used[part] = (used[part] || 0) + bytes; total += bytes; peak = Math.max(peak, total + reserved); peaks[part] = Math.max(peaks[part] || 0, used[part]);
       return true;
     },

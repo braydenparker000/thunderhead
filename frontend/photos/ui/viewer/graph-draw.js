@@ -63,7 +63,7 @@ function make(P, editNow, own) {
   // a control dragged (a finger down, the edit changing): how the drafts kept up, for the phone's reports. Each change
   // asked for is timed until a draft of it (or of a later one) is up: the first, the worst and how many were drawn.
   let drag = /** @type {{ at: number, asked: number, drawn: number, first: number, worst: number, total: number, pend: Map<any, number> } | null} */ (null);
-  const dragged = (/** @type {any} */ e) => { drag ||= { at: performance.now(), asked: 0, drawn: 0, first: 0, worst: 0, total: 0, pend: new Map() }; drag.asked++; drag.pend.set(e, performance.now()); };
+  const dragged = (/** @type {any} */ e) => { if (!drag) mark(); drag ||= { at: performance.now(), asked: 0, drawn: 0, first: 0, worst: 0, total: 0, pend: new Map() }; drag.asked++; drag.pend.set(e, performance.now()); };
   const drafted = (/** @type {any} */ e) => {
     const t = drag?.pend.get(e); if (!drag || t === undefined) return;
     const ms = performance.now() - t; drag.drawn++; drag.first ||= ms; drag.worst = Math.max(drag.worst, ms); drag.total += ms;
@@ -71,7 +71,14 @@ function make(P, editNow, own) {
   };
   let lifted = /** @type {{ at: number, last: number, ms: number, more: Record<string, number> } | null} */ (null);   // a drag that ended with no draft drawn: noted once its first picture is up
   /** What the graph holds and has refused (MB; refusals since the page began), with a drag's and a view's times. */
-  const held = () => { const s = P.graph?.engine?.budget?.stats; return /** @type {Record<string, number>} */ (s ? { mb: s.total / 1048576, budgetMb: (P.graph.engine.budget.limit || 0) / 1048576, fails: s.refused } : {}); };
+  const held = () => {
+    const e = P.graph?.engine, s = e?.budget?.stats, q = e?.sched?.stats; if (!s) return {};
+    const most = Object.entries(s.refusedBy || {}).sort((a, b) => /** @type {number} */ (b[1]) - /** @type {number} */ (a[1]))[0];   // the part told no most often
+    return /** @type {Record<string, number | string>} */ ({ mb: s.total / 1048576, budgetMb: (e.budget.limit || 0) / 1048576, fails: s.refused, ...(most ? { part: most[0] } : {}),
+      ...(q ? { count: q.granted - grantedAt, ahead: q.ahead, gap: q.gap, deepest: q.deepest } : {}) });   // and the scheduler's: submissions since the view came to rest (or the drag began), the queue's depth, ms between the GPU's completions
+  };
+  let grantedAt = 0;
+  const mark = () => { grantedAt = P.graph?.engine?.sched?.stats?.granted || 0; };
   const dragOver = () => {
     const g = drag; drag = null;
     if (!g || !own || g.asked < 2) return;
@@ -120,7 +127,7 @@ function make(P, editNow, own) {
     const key = `${gv.zoom.toFixed(4)}|${Math.round(gv.cx)}|${Math.round(gv.cy)}|${gv.w}|${gv.h}|${tier}`;
     if (key === clock.key && e === lastClocked) return;
     if (clock.level === 0 && clock.cap === 'best' && clock.told.has('full') && !clock.told.has('best')) note('fine', performance.now() - clock.at, { left: 1, graph: 1 });
-    clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e;
+    clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e; mark();
   };
   let lastClocked = /** @type {any} */ (null);
   /** A whole layer up: the first of its tier since the view came to rest, at 100 % (L0), is timed. @param {any} l */
@@ -129,8 +136,8 @@ function make(P, editNow, own) {
     clock.told.add(l.tier);
     const ms = performance.now() - clock.at, px = l.region.w * l.region.h;
     if (l.level !== 0) { note('settle', ms, { stage: l.tier === 'best' ? 'starfish' : l.tier === 'full' ? 'full' : 'preview', level: l.level, graph: 1, px, ...held() }); return; }   // (below 100 %: the fitted photo after an edit or a move, its own kind so the 100 % times stay what they were)
-    if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px });
-    else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px });
+    if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px, ...held() });
+    else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px, ...held() });
   };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
   const sink = {
