@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2);
+const PROFILE = args.includes('--profile') ? args.splice(args.indexOf('--profile'), 2)[1] : '';   // with TH_PROFILES: the owner's profile zip (never in the repository)
 const opt = (/** @type {string} */ k, d = '') => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; }, flag = (/** @type {string} */ k) => args.includes(`--${k}`);
 const VALUE_OPTS = new Set(['commit', 'root']);
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_OPTS.has((args[i - 1] || '').slice(2)));
@@ -59,14 +60,23 @@ async function renderCases(/** @type {string[]} */ names, /** @type {string} */ 
       try {
         await page.goto(`http://127.0.0.1:${server.address().port}/lab/engine/graph/keys.js?readback`);
         await RC.install(page, fx);
-        const r = await page.evaluate(async ([key, rx, ry, N, pair, id]) => {
+        if (PROFILE) { const zip = readFileSync(/** @type {string} */ (process.env.TH_PROFILES)); await page.route('**/__profiles.zip', (q) => q.fulfill({ status: 200, body: zip, contentType: 'application/zip' })); }
+        const r = await page.evaluate(async ([key, rx, ry, N, pair, id, prof]) => {
           const [j, b] = await Promise.all([fetch(`/__crop/${key}.json`).then((r) => r.json()), fetch(`/__crop/${key}.bin`).then((r) => r.arrayBuffer())]);
           const d = { meta: j.meta, width: j.proxyWidth, height: j.proxyHeight, mosaic: new Uint16Array(b, 0, j.mosaicLength), proxy: new Uint16Array(b, j.mosaicLength * 2, j.proxyLength) };
           const g = await import('/lab/engine/graph/index.js'), S = await import('/photos/app/doc/schema.js');
           for (const m of ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output']) await import(`/lab/engine/graph/nodes/${m}.js`);
           const b64 = (/** @type {Uint8Array} */ u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
           const shotEv = 0.25 + Math.log2((d.meta.dr || 100) / 100);   // the editor's opening brightness (app/session.js shotFrom)
-          const ph = await g.openPhoto({ id, kind: 'raf', decoded: { ...d, mosaic: d.mosaic.slice() }, shotEv });
+          // (--profile <regex>, TH_PROFILES=<zip>: the picture through one of the owner's camera profiles, as the editor's pick hands it)
+          let pick = /** @type {any} */ (undefined), used = '';
+          if (prof) {
+            const P = await import('/lab/engine/profiles.js'), list = await P.catalogue(await P.unzip(await (await fetch('/__profiles.zip')).arrayBuffer()), 'Fujifilm X-E5');
+            const e = list.find((x) => new RegExp(prof, 'i').test(x.label));
+            if (!e) throw new Error(`no profile matches ${prof}: ${list.map((x) => x.label).join(', ')}`);
+            used = e.label; pick = () => ({ profile: e.profile, table: e.table, cube: null });
+          }
+          const ph = await g.openPhoto({ id, kind: 'raf', decoded: { ...d, mosaic: d.mosaic.slice() }, shotEv, ...(pick ? { pick } : {}) });
           if (pair) {   // the pair's score reads linear camera RGB after noise reduction (node detail.l0), sharpening off, over the window less a margin
             const edit = S.emptyEdit('raf', { at: { 'detail.sharpen.amount': 0 } }), M = 216, R = { x: M, y: M, w: d.meta.fullWidth - 2 * M, h: d.meta.fullHeight - 2 * M };
             const r = await ph.render({ edit, node: 'detail.l0', region: R, level: 0, tier: 'full', purpose: 'export', degrade: false, owner: 'measure' });
@@ -79,8 +89,9 @@ async function renderCases(/** @type {string[]} */ names, /** @type {string} */ 
           const px = new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength), o = new OffscreenCanvas(r.rect.w, r.rect.h);
           /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d')).putImageData(new ImageData(px.slice(), r.rect.w, r.rect.h), 0, 0);
           const png = b64(new Uint8Array(await (await o.convertToBlob({ type: 'image/png' })).arrayBuffer())); ph.close();
-          return { png, rect: r.rect, ms: r.ms };
-        }, /** @type {const} */ ([fx.key, rx, ry, N, pair, `m-${n}`]));
+          return { png, rect: r.rect, ms: r.ms, profile: used };
+        }, /** @type {const} */ ([fx.key, rx, ry, N, pair, `m-${n}`, PROFILE]));
+        if (r.profile) log(`${n}: through the profile ${r.profile}`);
         const head = { case: n, orientation: ori, frame: [FW, FH], window: { x: cx0, y: cy0, w: W, h: H }, crop: { rx, ry, N }, sensorXY: [cx0 + rx, cy0 + ry], iso: fx.meta.iso, ms: r.ms, wall: (Date.now() - t0) / 1000 };
         if (pair) { writeFileSync(join(dir, `${n}.detail.bin`), Buffer.from(r.bin, 'base64')); writeFileSync(join(dir, `${n}.detail.json`), JSON.stringify({ rect: r.rect, meta: r.meta })); }
         else writeFileSync(join(dir, `${n}.png`), Buffer.from(r.png, 'base64'));

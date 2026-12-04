@@ -61,10 +61,11 @@ export async function start(plan) {
       });
       for (const m of made) {
         const r = /** @type {Row} */ (mine.find((x) => x.job.key === m.job.key));
-        try { r.where = await deliver(m); r.made = m; r.state = 'done'; } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; }
+        try { r.where = await deliver(m); r.made = m; r.state = 'done'; } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'save', err: err } })); }
       }
       for (const r of mine) if (r.state === 'making') { r.state = 'error'; r.why = 'The engine gave no file for it.'; }
     } catch (err) {
+      if (!deps.cancelled(err)) globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'export', err: err } }));   // (the phone's reports: th/report/watch.js)
       if (deps.cancelled(err)) { for (const r of mine) r.state = pausing ? 'waiting' : 'stopped'; break; }
       deps.noteRefusal(err);
       for (const r of mine) { r.state = 'error'; r.why = reason(err); }

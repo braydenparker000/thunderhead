@@ -17,6 +17,16 @@ test('an event keeps its known fields only, and names the ones it dropped', () =
   assert.deepEqual(F.clean({ kind: 'mark', x: 0.123456, y: 0.5, zoom: 2.25, a: 'classic', b: 'network', picked: 'network' }).ok, { kind: 'mark', x: 0.1235, y: 0.5, zoom: 2.25, a: 'classic', b: 'network', picked: 'network' });
   assert.deepEqual(F.clean({ kind: 'move', ms: 900, ran: 'tile copy long' }).ok, { kind: 'move', ms: 900, ran: 'tile copy long' });
   assert.deepEqual(F.clean({ kind: 'swipe', ms: 412.2, frames: 25, worst: 33, steps: 1, back: 0, refit: 0, rebuilt: 0, outcome: 'landed' }).ok, { kind: 'swipe', ms: 412, frames: 25, worst: 33, steps: 1, back: 0, refit: 0, rebuilt: 0, outcome: 'landed' });
+  // the wider diagnostics (2026-12-04): a drag's counts are kept, and a fault's message has every name taken out, whoever wrote it
+  assert.deepEqual(F.clean({ kind: 'move', ms: 900, asked: 40, drawn: 22, merged: 18, gpuWait: 31 }).ok, { kind: 'move', ms: 900, asked: 40, drawn: 22, merged: 18, gpuWait: 31 });
+  assert.deepEqual(F.clean({ kind: 'pipeline', ms: 61000, from: 'graph', to: 'classic', why: 'open', step: 'source', type: 'TypeError', err: `could not read "My Holiday.RAF" (reading 'width') of DSCF1234 at blob:https://x/y`, src: '/lab/engine/graph/index.js', line: 12 }).ok,
+    { kind: 'pipeline', ms: 61000, from: 'graph', to: 'classic', why: 'open', step: 'source', type: 'TypeError', err: 'could not read ~ (reading <width>) of ~ at ~', src: '/lab/engine/graph/index.js', line: 12 });
+  { const e = Object.assign(new RangeError('no room for ‘Portra 400’'), { stack: 'RangeError: x\n    at f (https://th.example/lab/engine/graph/index.js?v=3:12:5)\n    at g (https://th.example/photos/app/session.js:200:1)\n    at h (https://evil.example/x.js:1:1)' });
+    assert.deepEqual(F.say(e), { type: 'RangeError', err: 'no room for ~', src: '/lab/engine/graph/index.js', line: 12, col: 5, src2: '/photos/app/session.js', line2: 200, src3: '/x.js', line3: 1 });
+    assert.equal(F.clean({ kind: 'fault', where: 'open', ...F.say(e) }).dropped.length, 0); }
+  assert.deepEqual(F.clean({ kind: 'layout', el1: 'button.vw-key', el2: 'div.vw-badge', area: 812.4, x: 0.03, y: 0.1 }).ok, { kind: 'layout', el1: 'button.vw-key', el2: 'div.vw-badge', area: 812, x: 0.03, y: 0.1 });
+  assert.deepEqual(F.clean({ kind: 'layout', el1: 'button.My Album', el2: 'x' }), { ok: { kind: 'layout', el2: 'x' }, dropped: ['el1'] });
+  assert.deepEqual(F.clean({ kind: 'life', ev: 'freeze', heap: 212.7 }).ok, { kind: 'life', ev: 'freeze', heap: 213 });
   // words are fixed: anything else is dropped, never kept as written
   assert.deepEqual(F.clean({ kind: 'lost', ms: 0, job: '<script>', ran: 'tile; rm', model: '../../etc' }), { ok: { kind: 'lost', ms: 0 }, dropped: ['job', 'ran', 'model'] });
   assert.equal(F.clean({ kind: 'spy', ms: 1 }).ok, null, 'an unknown kind is no event');

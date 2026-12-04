@@ -31,7 +31,9 @@ export function adopt(device, o = {}) {
   const g = /** @type {Gpu} */ ({ adapter: o.adapter ?? null, device, limits: limitsOf(device.limits), f16: device.features.has('shader-f16'),
     timestamps: device.features.has('timestamp-query'), vendor: o.vendor || '', arch: o.arch || '', generation: ++generation,
     lost: device.lost.then((l) => ({ reason: String(l.reason), message: l.message })) });
+  device.addEventListener?.('uncapturederror', (e) => { globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: /** @type {any} */ (e).error } })); });   // an error of the chip's nothing asked about, for the editor's reports (th/report/watch.js)
   g.lost.then((why) => {
+    if (why.reason !== 'destroyed') globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: { name: 'DeviceLost', message: why.message } } }));
     if (generation === g.generation) current = null;   // the next acquire makes a new device
     for (const f of heard) { try { f(g, why); } catch (e) { console.error(e); } }
     if (why.reason !== 'destroyed') globalThis.dispatchEvent?.(new CustomEvent('th-graph-lost', { detail: { generation: g.generation, message: why.message } }));

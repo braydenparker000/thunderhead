@@ -883,7 +883,13 @@ goes to the background, closes, after a reset) and on the browser's own retries;
 use the same sender. Each send puts up the day's file whole and removes the one sent of that day before; a day's
 file is removed after 30 days. Known fields only (`fields.js`: one list for the phone, the worker and
 `scripts/reports.mjs`, which prints each visit as a timeline), numbers and fixed words, never a photo, a name or
-a setting. Off with Settings › Privacy and data › Editor reports: then nothing leaves the phone (it keeps its
+a setting. Since 2026-12-04 the wider diagnostics too (`watch.js`, and the editor's own notes): `fault` (an error
+met: where, its kind, the lines of the site's code it came through, and its message with whatever is quoted, any
+address, any file name and anything shaped like a camera's file taken out by `fields.js` `tidy`, which `clean`
+runs whoever wrote the event), `pipeline` with that error and how far the open had come, `edit` and `settle` (a
+control dragged on the render graph and the fitted view come to rest), `life` (hidden, shown, frozen, put away),
+`jank` (long scripts and late taps, summed), `layout` (two controls over each other, by class name) and `self`
+(the self-test page's steps as they happen). Off with Settings › Privacy and data › Editor reports: then nothing leaves the phone (it keeps its
 own two weeks).
 
 ### 11.28 Guitar's progress (P6, 2026-11-21)

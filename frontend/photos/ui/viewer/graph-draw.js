@@ -58,7 +58,21 @@ function make(P, editNow, own) {
   // came to rest, how long until its preview, its full detail and Starfish were up (app/timings.js: the phone's reports)
   let clock = { key: '', at: 0, told: /** @type {Set<string>} */ (new Set()), level: -1, cap: '' };
   const S = /** @type {any} */ (D.S), flip = /** @type {any} */ (globalThis).thFlip || {};
-  const fail = (/** @type {string} */ code) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code); };
+  /** @param {string} code @param {any} [err] */
+  const fail = (code, err) => { clearTimeout(dog); dog = 0; if (own && !seen) S?.graphFailed?.(code, err, { step: `${err ? 'draw' : 'stall'}-${info.making || 'none'}`.slice(0, 24), level: info.level, ...(gpu ? { compiling: gpu.compiling, working: gpu.working } : {}) }); };
+  // a control dragged (a finger down, the edit changing): how the drafts kept up, for the phone's reports. Each change
+  // asked for is timed until a draft of it (or of a later one) is up: the first, the worst and how many were drawn.
+  let drag = /** @type {{ at: number, asked: number, drawn: number, first: number, worst: number, total: number, pend: Map<any, number> } | null} */ (null);
+  const dragged = (/** @type {any} */ e) => { drag ||= { at: performance.now(), asked: 0, drawn: 0, first: 0, worst: 0, total: 0, pend: new Map() }; drag.asked++; drag.pend.set(e, performance.now()); };
+  const drafted = (/** @type {any} */ e) => {
+    const t = drag?.pend.get(e); if (!drag || t === undefined) return;
+    const ms = performance.now() - t; drag.drawn++; drag.first ||= ms; drag.worst = Math.max(drag.worst, ms); drag.total += ms;
+    for (const [k, at] of drag.pend) if (at <= t) drag.pend.delete(k);
+  };
+  const dragOver = () => {
+    const g = drag; drag = null;
+    if (g && own && g.asked > 1) note('edit', performance.now() - g.at, { asked: g.asked, drawn: g.drawn, merged: Math.max(0, g.asked - g.drawn), first: Math.round(g.first), worst: Math.round(g.worst), total: Math.round(g.total), level: info.level, graph: 1 });
+  };
   /** The watchdog (§9.1's safety net) measures a lack of progress, not the time taken (2026-12-02: a phone's first open
    * compiles its pipelines on first use, many seconds on a Mali, and the badge said "the picture took too long" on a
    * software GPU that was only slow): nothing shown AND nothing getting on (no pipeline made, no GPU work outstanding or
@@ -105,9 +119,10 @@ function make(P, editNow, own) {
   let lastClocked = /** @type {any} */ (null);
   /** A whole layer up: the first of its tier since the view came to rest, at 100 % (L0), is timed. @param {any} l */
   const timed = (l) => {
-    if (!own || l.tier === 'draft' || l.level !== 0 || l.edit !== lastClocked || clock.told.has(l.tier)) return;
+    if (!own || l.tier === 'draft' || l.edit !== lastClocked || clock.told.has(l.tier)) return;
     clock.told.add(l.tier);
     const ms = performance.now() - clock.at, px = l.region.w * l.region.h;
+    if (l.level !== 0) { note('settle', ms, { stage: l.tier === 'best' ? 'starfish' : l.tier === 'full' ? 'full' : 'preview', level: l.level, graph: 1, px }); return; }   // (below 100 %: the fitted photo after an edit or a move, its own kind so the 100 % times stay what they were)
     if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px });
     else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px });
   };
@@ -138,8 +153,8 @@ function make(P, editNow, own) {
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
-        onLayer: (/** @type {any} */ l) => { timed(l); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
-        onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e)); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
+        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e), e); else if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 }); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
       if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
@@ -157,6 +172,7 @@ function make(P, editNow, own) {
       follow();
       if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
       const down = drafting(), e = editNow();
+      if (down && e !== lastEdit && lastEdit) dragged(e);
       if (!down || e !== lastEdit) { settled = false; clearTimeout(stillT); stillT = 0; }   // (a change drafts again; its draft shown arms the wait)
       lastEdit = e;
       if (down && settled) vp.still(); else vp.draft(down);
@@ -201,7 +217,7 @@ function make(P, editNow, own) {
     pixels: () => d.altFit(null),
     release: () => {},
   };
-  D.onLift(() => { settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });   // (once a drawer: pace.js keeps what it is given)
+  D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });   // (once a drawer: pace.js keeps what it is given)
   /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)
   /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
   const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };

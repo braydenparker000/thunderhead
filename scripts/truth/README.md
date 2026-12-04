@@ -12,6 +12,7 @@ from a decoded 1152 px sensor window, through the render graph, default edit, so
     node scripts/truth/measure.mjs x20-path p194-face   # one or more cases: renders, scores, prints a table
     node scripts/truth/measure.mjs --all                # every case: <dir>/<commit>/table.md and a sheet per case
     node scripts/truth/measure.mjs --compare A B        # deltas of "ours" between two commits' tables
+    TH_PROFILES=<the owner's profile zip> node scripts/truth/measure.mjs p194-face --profile PROVIA   # through a camera profile (label regex)
     node scripts/truth/measure.mjs --all --score-only   # re-score existing renders (cheap); --force re-renders
 
 Inputs, all outside the repository: `TH_TRUTH_DIR` (default `/home/user/th-truth`: `private/`, `public-hi/`),

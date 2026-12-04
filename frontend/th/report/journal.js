@@ -10,6 +10,7 @@
 // Kept on the phone 14 days whatever the Settings switch says: it only says whether they leave (Privacy and data ›
 // Editor reports). Never a photo, its name or its settings: fields.js keeps known fields only.
 import './fields.js';
+import { about, watch } from './watch.js';
 
 const DB = 'th-report', V = 1, KEEP_MS = 14 * 86_400_000;
 const F = /** @type {any} */ (globalThis).thReportFields;
@@ -65,6 +66,10 @@ export function begin(job) {
   return (outcome = 'done', fields = {}) => { if (over) return; over = true; log('end', { job, outcome, ms: performance.now() - t, ...fields }); };
 }
 
+/** An error a page caught and went on from, for the report (`where`: one of fields.js's places; `more`: numbers and
+ * fixed words). Its message is kept with every name taken out (fields.js `tidy`). @param {string} where @param {unknown} err @param {Record<string, unknown>} [more] */
+export function fault(where, err, more = {}) { if (!session) start(); dispatchEvent(new CustomEvent('th-fault', { detail: { where, err, more } })); }
+
 /** This visit begins: its session is written, the ones before that never closed are found (`died`), what is older
  * than KEEP_MS is let go, and the page's comings and goings are followed. `build`: the site's build. @param {string} [build] */
 export function start(build = '') {
@@ -76,11 +81,12 @@ export function start(build = '') {
     await found();
     await put('sessions', me);
     const ua = await nav.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']).catch(() => null);
-    log('phone', { model: ua?.model || '', android: ua?.platformVersion || '', cores: me.cores, memory: me.memory, dpr: Math.round(devicePixelRatio * 100), w: screen.width, h: screen.height });
+    log('phone', { model: ua?.model || '', android: ua?.platformVersion || '', cores: me.cores, memory: me.memory, dpr: Math.round(devicePixelRatio * 100), w: screen.width, h: screen.height, ...await about().catch(() => ({})) });
   })();
   const mark = (/** @type {Partial<typeof me>} */ m) => { Object.assign(me, m); void put('sessions', { ...me }); };
   addEventListener('visibilitychange', () => { mark({ hidden: document.hidden ? 1 : 0 }); if (document.hidden) sendSoon(); });
   addEventListener('pagehide', () => { shut(session); mark({ closed: 1 }); sendSoon(); });
+  try { watch(log); } catch { /* a page without a window's events */ }   // the errors nothing caught, the page's comings and goings, what held it, controls over each other (watch.js)
   return session;
 }
 /** The visits closed as their pages went, by id: written at once (a write to IndexedDB as a page goes may land after

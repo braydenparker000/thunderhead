@@ -6,6 +6,8 @@
 // by the button, sent only once the owner says yes, and can be deleted again from the page at once.
 import { add, device, library, open, PASS, run, SIDE } from './run.js';
 import { send, unsend } from './send.js';
+import { fault, note } from '/photos/app/timings.js';
+import { sendSoon } from '/th/report/journal.js';
 
 const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.querySelector(s));
 const say = (/** @type {string} */ s) => { $('#status').textContent = s; };
@@ -44,9 +46,10 @@ async function go() {
     for (const c of result.crops) $('#out').append(tile(c.im, c.name));
     const pre = document.createElement('pre'); pre.textContent = JSON.stringify({ took: report.took, gpu: report.device.gpu, places }, null, 1); $('#out').append(pre);
     say(`Done in ${report.took.all} s.`);
+    note('self', performance.now() - t0, { step: 'done', count: checks.length, fails: failed.length });
     /** @type {HTMLButtonElement} */ ($('#send')).disabled = false;
-  } catch (e) { say(`Stopped: ${/** @type {Error} */ (e).message}`); }
-  finally { /** @type {HTMLButtonElement} */ ($('#run')).disabled = false; }
+  } catch (e) { say(`Stopped: ${/** @type {Error} */ (e).message}`); note('self', performance.now() - t0, { step: 'stopped' }); fault('self', e); }
+  finally { sendSoon(); /** @type {HTMLButtonElement} */ ($('#run')).disabled = false; }
 }
 
 $('#run').addEventListener('click', go);

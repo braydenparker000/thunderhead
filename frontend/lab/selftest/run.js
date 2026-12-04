@@ -9,6 +9,8 @@
 import * as photo from '/photos/app/session.js';
 import * as store from '/photos/app/store.js';
 import { BUILD } from '/lab/engine/build.js';
+import { note } from '/photos/app/timings.js';
+import { sendSoon } from '/th/report/journal.js';
 import { amplified, blockiness, choosePoints, diff, falseColour, sharpness } from './metrics.js';
 
 export const SIDE = 512, EDGE = 12;
@@ -25,8 +27,17 @@ export async function add(f) { await (read ||= store.init()); return store.visit
 /** Opens a photo and waits until its full-size pixels are on the GPU and nothing is being drawn. @param {string} id @param {(s: string) => void} say */
 export async function open(id, say) {
   const t = performance.now();
+  // each step goes to the phone's reports as it happens (numbers and fixed words), so a run given up on still says where it stood
+  const state = () => ({ ready: photo.ready ? 1 : 0, whole: photo.whole() ? 1 : 0, busy: photo.busy() ? 1 : 0, graph: photo.pipeline() === 'graph' ? 1 : 0 });
+  note('self', 0, { step: 'open' });
   await photo.open(id);
-  for (let i = 0; i < 6000 && !(photo.ready && photo.whole() && !photo.busy()); i++) { if (i % 20 === 0) say(`Opening… ${Math.round((performance.now() - t) / 1000)} s`); await sleep(100); }
+  note('self', performance.now() - t, { step: 'opened', ...state() });
+  for (let i = 0; i < 6000 && !(photo.ready && photo.whole() && !photo.busy()); i++) {
+    if (i % 20 === 0) say(`Opening… ${Math.round((performance.now() - t) / 1000)} s`);
+    if (i % 100 === 99) { note('self', performance.now() - t, { step: 'waiting', ...state() }); sendSoon(); }
+    await sleep(100);
+  }
+  note('self', performance.now() - t, { step: 'ready', ...state() });
   if (!photo.whole()) throw new Error(photo.lost() ? photo.LOST : 'the photo has no full-size view on this phone');
   return (performance.now() - t) / 1000;
 }
@@ -81,8 +92,10 @@ export async function run(n, neural, say) {
       if (best && !neural) continue;
       say(`Place ${i + 1} of ${places.length}: ${kind} at 100 %…`);
       const z = await square(X, Y, { best });
+      note('self', z.ms, { step: `${kind}-zoom`, place: i, places: places.length, made: z.im ? 1 : 0, net: z.net ? 1 : 0 });
       say(`Place ${i + 1} of ${places.length}: ${kind} as exported…`);
       const e = await square(X, Y, { best, deep: true });
+      note('self', e.ms, { step: `${kind}-export`, place: i, places: places.length, made: e.im ? 1 : 0, net: e.net ? 1 : 0 });
       const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net, lost: z.lost });
       if (z.im) { r.zoom = measure(z.im, X, Y); crops.push({ name: `p${i}-${kind}-zoom`, im: z.im }); }
       if (e.im) { r.export = measure(e.im, X, Y); crops.push({ name: `p${i}-${kind}-export`, im: e.im }); }

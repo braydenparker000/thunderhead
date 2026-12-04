@@ -16,7 +16,9 @@ import { account, fetchFile, files } from './workshop.mjs';
 /** The words for one event, its fields after its kind. @param {Record<string, any>} e */
 export function line(e) {
   const skip = new Set(['s', 'n', 'at', 't', 'kind', 'k']), f = Object.entries(e).filter(([k]) => !skip.has(k)).map(([k, v]) => `${k} ${v}`).join(' · ');
-  const say = { begin: `▶ ${e.job}`, end: `■ ${e.job} ${e.outcome || ''} ${e.ms ?? ''} ms`, lost: `✖ RESET (blamed ${e.job || '?'}, ${e.mb ?? '?'} MB held, peak ${e.peakMb ?? '?'}, budget ${e.budgetMb ?? '?'})`, died: `✖ DIED${e.hidden ? ' in the background' : ''} while ${e.job}`, oom: '✖ out of GPU memory' }[e.kind];
+  const say = { begin: `▶ ${e.job}`, end: `■ ${e.job} ${e.outcome || ''} ${e.ms ?? ''} ms`, lost: `✖ RESET (blamed ${e.job || '?'}, ${e.mb ?? '?'} MB held, peak ${e.peakMb ?? '?'}, budget ${e.budgetMb ?? '?'})`, died: `✖ DIED${e.hidden ? ' in the background' : ''} while ${e.job}`, oom: '✖ out of GPU memory',
+    fault: `✖ FAULT ${e.where || '?'}: ${e.type || ''} ${e.err || ''}${e.src ? ` @ ${e.src}:${e.line ?? '?'}${e.src2 ? ` ← ${e.src2}:${e.line2 ?? '?'}` : ''}` : ''}${e.step ? ` (${e.step})` : ''}`,
+    layout: `⚠ OVERLAP ${e.el1} over ${e.el2} (${e.area} px² at ${Math.round((e.x || 0) * 100)} %, ${Math.round((e.y || 0) * 100)} %)` }[e.kind];
   return say || `${e.kind}${f ? ` · ${f}` : ''}`;
 }
 

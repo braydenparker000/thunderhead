@@ -6,7 +6,7 @@
 // (engine/work.js) are recorded as they begin and end, so the one unended when the chip or the page died is known; and
 // what the graphics chip is. The last 120 timings also stay in localStorage under `th.editor.timings`, for this page's
 // own reads (the Export board's estimate: eta.js). Never a photo, its name or its settings: only times, sizes and fixed words.
-import { begin, log, start, allow } from '/th/report/journal.js';
+import { begin, log, start, allow, fault } from '/th/report/journal.js';
 import { prefOn } from '/th/pref.js';
 import { setting } from './settings.js';
 import { allMaking, onMaking } from '/lab/engine/work.js';
@@ -26,7 +26,7 @@ export function note(kind, ms, more = {}) {
 }
 /** The timings kept on this phone, oldest first (the Export board's estimate reads its exports: eta.js). @returns {Record<string, any>[]} */
 export function kept() { try { const all = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(all) ? all : []; } catch { return []; } }
-export { begin };
+export { begin, fault };
 
 // the jobs the badge names, each recorded as it begins and ends
 const going = /** @type {Map<string, ReturnType<typeof begin>>} */ (new Map());

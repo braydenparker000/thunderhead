@@ -41,10 +41,13 @@ export const sessionOnClassic = () => sessionClassic;
 export const codeOf = (err) => err?.code || (err?.name === 'NoRoom' ? 'noroom' : err?.name === 'DeviceLost' ? 'lost' : err?.name === 'TimeoutError' ? 'stall' : 'node');
 /** A failure in plain words for the badge. @param {string} code */
 export const wordsOf = (code) => ({ noroom: 'not enough graphics memory', lost: 'the graphics chip stopped', stall: 'the picture took too long', open: 'the photo did not open', test: 'a test asked for it' })[code] || 'a drawing step failed';
-/** A photo goes to the classic pipeline. @param {string} id @param {string} code */
-export function fellBack(id, code) {
+/** A photo goes to the classic pipeline: noted with what failed, as far as it is known (the error's kind, its message
+ * with every name taken out, where in this site's code, how far the open had come and how long it had taken).
+ * @param {string} id @param {string} code @param {any} [err] @param {Record<string, number | string>} [more] */
+export function fellBack(id, code, err, more = {}) {
   fell.set(id, wordsOf(code)); inRow++;
-  note('pipeline', 0, { from: 'graph', to: 'classic', why: code });
+  const said = err ? /** @type {any} */ (globalThis).thReportFields?.say(err) || {} : {};
+  note('pipeline', err?.took || 0, { from: 'graph', to: 'classic', why: code, row: inRow, ...(err?.step ? { step: err.step } : {}), ...said, ...more });
   if (inRow >= 3) sessionClassic = true;
 }
 /** A photo drew on the graph: the run of failures is over. */
@@ -62,13 +65,17 @@ export async function openGraph(id, raw, o) {
   if (flags.failOpen > 0) { flags.failOpen--; throw Object.assign(new Error('a test asked the graph to fail'), { code: 'test' }); }
   const me = /** @type {{ id: string, p: Promise<any>, photo: any }} */ ({ id, photo: null, p: Promise.resolve() });
   made = me;
+  const t0 = performance.now(); let step = 'nodes';   // (how far it had come, for the report of a failure)
   const photo = await within((async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
+    step = 'modules';
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
-    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick, heard: o.heard, copied: o.copied }));
+    step = 'source';
+    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick, heard: (said, fromCopy) => { step = fromCopy ? 'source-copy' : 'source-heard'; o.heard(said, fromCopy); }, copied: o.copied }));
     src.shotEv = o.shotEv;
+    step = 'photo';
     return G.openPhoto(src);
-  })(), OPEN_MS).catch((e) => { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { code: e?.code || (e?.name === 'TimeoutError' ? 'stall' : 'open') }); });
+  })(), OPEN_MS).catch((e) => { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { code: e?.code || (e?.name === 'TimeoutError' ? 'stall' : 'open'), step, took: performance.now() - t0 }); });
   if (made !== me) { photo.close?.(); throw Object.assign(new Error('another photo opened'), { name: 'AbortError' }); }
   me.photo = photo;
   return photo;
