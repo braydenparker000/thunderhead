@@ -54,7 +54,8 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
     const j = await import('/th/report/journal.js');
     j.fault('open', new TypeError('could not read "IMG_0071.jpg"'), { step: 'source' });
     const mk = (cls, left) => Object.assign(document.body.appendChild(document.createElement('button')), { className: cls, textContent: 'x', style: `position: fixed; left: ${left}px; top: 500px; width: 60px; height: 40px; z-index: 99999` });
-    mk('t-over-a', 300); mk('t-over-b', 320); mk('t-under', 100); mk('t-cover', 100);   // (the last pair: one wholly under the other, which is a screen over a screen and no overlap) dispatchEvent(new Event('resize'));
+    mk('t-over-a', 300); mk('t-over-b', 320); mk('t-under', 100); mk('t-cover', 100);   // (the last pair: one wholly under the other, which is a screen over a screen and no overlap)
+    dispatchEvent(new Event('resize'));
   });
   await until(async () => { const e = (await kept(page)).events; return e.some((x) => x.kind === 'fault' && x.where === 'open') && e.some((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a'); }, { message: 'the fault and the overlap recorded' });
   { const e = (await kept(page)).events, f = e.find((x) => x.kind === 'fault' && x.where === 'open'), l = e.find((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a');
