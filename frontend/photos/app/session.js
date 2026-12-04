@@ -25,7 +25,7 @@ import * as store from './store.js';
 import { profileFor } from './recipe-map.js';
 import { ask } from './decoder.js';
 import { firstPicture, keepView, markOf, note, onScreen, tap } from './kept-view.js';
-import { begin as job } from './timings.js';
+import { begin as job, fault } from './timings.js';
 import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../lab/engine/work.js';
 import { inMB } from '../../lab/engine/gpu-memory.js';
@@ -202,14 +202,15 @@ async function viaGraph(me, p, began, fresh, done) {
     return true;
   } catch (err) {
     if (cur !== me || /** @type {any} */ (err)?.name === 'AbortError') return true;
-    console.warn('the graph did not open the photo: the classic way', err); GP.fellBack(me.id, GP.codeOf(err)); G = null; eng = null; changed(); return false;
+    console.warn('the graph did not open the photo: the classic way', err); GP.fellBack(me.id, GP.codeOf(err), err); G = null; eng = null; changed(); return false;
   }
 }
 /** The graph could not draw the open photo (ui/viewer/graph-draw.js: a node's error, the device lost for good, nothing shown
- * in time): the photo goes to the classic pipeline and opens again that way, its picture up meanwhile. @param {string} code */
-export function graphFailed(code) {
+ * in time): the photo goes to the classic pipeline and opens again that way, its picture up meanwhile. @param {string} code
+ * @param {any} [err] the node's error, where there was one @param {Record<string, number | string>} [more] what the drawer knew (the report's) */
+export function graphFailed(code, err, more) {
   const me = cur; if (!me || !G) return;
-  console.warn(`the graph could not draw the photo (${code}): the classic way`); GP.fellBack(me.id, code); G = null; eng = null; ready = false; GP.close(); place(); changed(); void open(me.id, false, true);
+  console.warn(`the graph could not draw the photo (${code}): the classic way`); GP.fellBack(me.id, code, err, more); G = null; eng = null; ready = false; GP.close(); place(); changed(); void open(me.id, false, true);
 }
 export const graphShown = () => GP.drewOk();   // a complete picture of the open photo came from the graph (the run of failures is over)
 /** The pipeline drawing the open photo ('graph' | 'classic'): Settings', the session's, or this photo's after a fallback. */
@@ -389,7 +390,7 @@ export async function frame() { if (G) return; while (drawing) await sleep(8); a
 /** (Saving is the document's since the switch-over: every op is written on idle by doc/open.js. Kept for callers.) */
 export function save() {}
 /** An edit the phone would not keep (its storage full, most often): said on the photo, since nothing else would show it. */
-const unsaved = (/** @type {NonNullable<typeof cur>} */ me, /** @type {unknown} */ err) => { console.warn('edit not saved', err); if (cur === me) say('This edit could not be saved on this phone. Free some space, then change something to try again.'); };
+const unsaved = (/** @type {NonNullable<typeof cur>} */ me, /** @type {unknown} */ err) => { console.warn('edit not saved', err); fault('save', err); if (cur === me) say('This edit could not be saved on this phone. Free some space, then change something to try again.'); };
 /** Writes now what the document owes, the tile too: for work that goes straight on to another photo, and as the page is
  * hidden (boot.js). Nothing is written for a photo not opened whole (still opening, or failed to), or not changed. */
 export async function saveNow() {

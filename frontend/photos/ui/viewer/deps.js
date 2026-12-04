@@ -98,6 +98,8 @@ export const stateNow = () => S.state();
 /** The engine's making line (engine/work.js `making`: "Loading full detail", "Loading Starfish"…). */
 /** Keeps one timing (app/timings.js `note`: the phone's reports). @param {string} kind @param {number} ms @param {Record<string, number | string>} more */
 export const timing = (kind, ms, more) => { try { timings?.note?.(kind, ms, more); } catch (e) { console.error(e); } };
+/** An error the viewer went on from, for the phone's reports (app/timings.js `fault`). @param {string} where @param {unknown} err @param {Record<string, number | string>} [more] */
+export const fault = (where, err, more) => { try { timings?.fault?.(where, err, more); } catch (e) { console.error(e); } };
 export const making = () => work?.making?.() || '';
 /** @param {() => void} fn */ export const onMaking = (fn) => work?.onMaking?.(fn);
 /** Whether `bytes` of GPU memory may be asked now (engine/gpu-memory.js). @param {number} bytes */

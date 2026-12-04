@@ -47,6 +47,21 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   for (const k of ['copy-maker', 'copy-compile', 'copy-tile', 'copy-read']) assert.ok(kinds.includes(`begin:${k}`) && kinds.includes(`end:${k}`), `${k} begun and ended in ${kinds}`);
   assert.ok(kinds.indexOf('begin:open') < kinds.indexOf('end:open'), 'begun before it ended');
   assert.ok(mine.every((e, i) => i === 0 || e.n > mine[i - 1].n), 'in order');
+  // the wider diagnostics (th/report/watch.js): how the visit began, an error nothing caught (its message without the name in it), two controls over each other
+  const phone = mine.find((e) => e.kind === 'phone');
+  assert.ok(phone.nav === 'navigate' && phone.vw === 412 && phone.vh === 915 && phone.discarded === 0, JSON.stringify(phone));
+  await page.evaluate(async () => {
+    const j = await import('/th/report/journal.js');
+    j.fault('open', new TypeError('could not read "IMG_0071.jpg"'), { step: 'source' });
+    const mk = (cls) => Object.assign(document.body.appendChild(document.createElement('button')), { className: cls, textContent: 'x', style: 'position: fixed; left: 300px; top: 500px; width: 60px; height: 40px; z-index: 99999' });
+    mk('t-over-a'); mk('t-over-b'); dispatchEvent(new Event('resize'));
+  });
+  await until(async () => { const e = (await kept(page)).events; return e.some((x) => x.kind === 'fault' && x.where === 'open') && e.some((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a'); }, { message: 'the fault and the overlap recorded' });
+  { const e = (await kept(page)).events, f = e.find((x) => x.kind === 'fault' && x.where === 'open'), l = e.find((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a');
+    assert.deepEqual([f.where, f.type, f.err, f.step], ['open', 'TypeError', 'could not read ~', 'source']);
+    assert.ok(!JSON.stringify(e).includes('IMG_0071'), 'never the photo\'s name');
+    assert.deepEqual([l.el2, l.area], ['button.t-over-b', 2400]); }
+  await page.evaluate(() => { for (const b of document.querySelectorAll('.t-over-a, .t-over-b')) b.remove(); });
   assert.ok(a.sessions.some((s) => s.id === a.visit && s.closed === 0), 'the visit is open while the page is');
   // a visit before that never closed, the sharper copy begun and not ended: the next visit finds it
   await page.evaluate(async () => {

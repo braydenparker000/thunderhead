@@ -39,7 +39,8 @@ function gpu() {
     const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('shader-f16') ? ['shader-f16'] : [] });   // half floats, where the GPU has them: the network's (neural.js)
     count(device);   // every buffer and texture counted against the phone's budget (gpu-memory.js)
     // lost: the next photo gets a new device; a page with a photo open is told, unless the device was let go on purpose (engine.dispose, the page leaving)
-    device.lost.then((l) => { console.warn('GPU device lost:', l.message); shared = null; if (l.reason !== 'destroyed') dispatchEvent(new Event('th-gpu-lost')); });
+    device.addEventListener('uncapturederror', (e) => { globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: /** @type {any} */ (e).error } })); });   // an error of the chip's nothing asked about, for the editor's reports (th/report/watch.js)
+    device.lost.then((l) => { console.warn('GPU device lost:', l.message); shared = null; if (l.reason !== 'destroyed') globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: { name: 'DeviceLost', message: l.message } } })); if (l.reason !== 'destroyed') dispatchEvent(new Event('th-gpu-lost')); });
     const module = device.createShaderModule({ code: WGSL });
     const [pipe, bakePipe, maskP, bendP, auxP] = await Promise.all([device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } }),
       device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'bake' } }), maskPipes(device), warpPipe(device), auxPipes(device)]);

@@ -8,17 +8,51 @@
   /** What an event is. Timings of the editor and the engine pages, as before (open, full, detail, fine, save, tune,
    * check, move, turn, lost, oom), and how a swipe of the panel and a turn of the tool dial went (`swipe`, `tools`); and the flight recorder's own: `begin`/`end` of a heavy job (an unended one is what
    * was running when the page or the chip died), `died` (a visit that never closed, found by the next), `phone` and
-   * `gpu` (what this phone is), `mark` (the compare page's verdicts), `dropped` (a field not in this list, by name). */
-  const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped', 'pipeline'];
+   * `gpu` (what this phone is), `mark` (the compare page's verdicts), `dropped` (a field not in this list, by name).
+   * And the wider diagnostics (the owner, 2026-12-04: "expand the diagnostics completely"): `fault` (an error the page or the
+   * engine met: where, its kind, its message with every name taken out (`tidy`), and the lines of this site's code it came
+   * from), `life` (the page hidden, shown, frozen, put away), `jank` (the scripts that held the page and the taps answered
+   * late, summed), `layout` (two controls drawn over each other, by their class names), `self` (the self-test page's
+   * steps as it goes), `edit` (a control dragged: how the drafts kept up) and `settle` (a view come to rest below 100 %). */
+  const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped', 'pipeline',
+    'fault', 'life', 'jank', 'layout', 'self', 'edit', 'settle'];   // the wider diagnostics (2026-12-04): see below
   const NUMBERS = new Set(['at', 'ms', 'heard', 'fromCopy', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
       ...['op', 'alt', 'wid', 'one', 'blk', 'nar'].flatMap((k) => Array.from({ length: 16 }, (_, i) => `${k}${i}`)),   // the network's passes timed apart: as the phone runs them (an export: net-tune.js `timed`), and on the engine test page each other way too (-1 none, -2 it did not compile)
       'laid', 'whole', 'chosen', 'floats', 'after', 'ways', 'apart', 'apartc', 'cpu1', 'cpun', 'fuse1', 'fusen', 'gpu1', 'tog', 'togn', 'togl',
       'shots', 'same', 'diff', 'offdb', 'offgrid', 'netdb', 'netndb',
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
-      'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph',
+      'asked', 'drawn', 'merged', 'gpuWait', 'heap', 'heapMax', 'line', 'line2', 'line3', 'col', 'count', 'total', 'late', 'lateWorst', 'area', 'vw', 'vh', 'store', 'quota', 'discarded', 'persisted', 'sw', 'online',
+      'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;
+  const ERR = /^[A-Za-z0-9 .,:;()\[\]\/_=+#<>~'-]{0,160}$/, SRC = /^\/[A-Za-z0-9_.\/-]{1,80}$/, EL = /^[a-z0-9]{1,12}(\.[A-Za-z0-9_-]{1,40})?$/;
+  /** A fault's message made safe to keep: whatever is quoted goes (a name could be), but the property a script named
+   * ("reading 'x'") and a GPU object's label; so do addresses, file names and anything shaped like a camera's file
+   * (DSCF1234); then only plain characters, 160 at most. @param {unknown} text */
+  function tidy(text) {
+    return String(text ?? '')
+      .replace(/\((reading|setting) '([A-Za-z_$][\w$]{0,31})'\)/g, '($1 <$2>)')
+      .replace(/\[(\w{1,24}) "([A-Za-z][A-Za-z0-9 ._:-]{0,39})"\]/g, '[$1 <$2>]')
+      .replace(/(["'`\u2018\u2019\u201c\u201d]).{0,200}?(\1|[\u2019\u201d])/g, '~')
+      .replace(/\b(?:blob|https?|file|data):\S+/gi, '~')
+      .replace(/\S+\.(?:raf|jpe?g|png|tiff?|dng|heic|xmp|cube|zip|dcp|json|webp|avif)\b/gi, '~')
+      .replace(/\b[A-Za-z_]{1,8}\d{4,}\b/g, '~')
+      .replace(/[^A-Za-z0-9 .,:;()\[\]\/_=+#<>~-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  }
+  /** What is kept of an error: its kind, its message tidied, and up to three places of this site's code on its way
+   * (path and line; never a query, never another site's). @param {any} e */
+  function say(e) {
+    const out = /** @type {Record<string, string | number>} */ ({ type: String(e?.name || (e instanceof Object ? e.constructor?.name || 'Error' : typeof e)).replace(/[^A-Za-z0-9]/g, '').slice(0, 32) || 'Error', err: tidy(e?.message ?? e) });
+    let i = 0;
+    for (const m of String(e?.stack || '').matchAll(/(?:https?:\/\/[^/\s)]+)(\/[A-Za-z0-9_.\/-]{1,80}?\.js)(?:\?[^:\s)]*)?:(\d+)(?::(\d+))?/g)) {
+      if (i && out[i === 1 ? 'src' : `src${i}`] === m[1] && out[i === 1 ? 'line' : `line${i}`] === +m[2]) continue;
+      i++; out[i === 1 ? 'src' : `src${i}`] = m[1]; out[i === 1 ? 'line' : `line${i}`] = +m[2]; if (i === 1 && m[3]) out.col = +m[3];
+      if (i === 3) break;
+    }
+    return out;
+  }
   const WORDS = /** @type {Record<string, RegExp>} */ ({
     file: /^(raf|jpeg|stack)$/, kinds: /^(JPEG|PNG|TIFF)( (JPEG|PNG|TIFF)){0,7}$/,
     job: /^(none|open|full|copy|copy-maker|copy-compile|copy-tile|copy-read|prep|starfish|detail|export)$/,   // a heavy job (and what a reset or a death blamed); the copy's own steps: its demosaic made, its passes compiled, its first tile, its reading back
@@ -28,6 +62,12 @@
     vendor: /^[a-z0-9][a-z0-9 ._-]{0,31}$/, arch: /^[a-z0-9][a-z0-9 ._-]{0,31}$/,   // the graphics chip's maker and kind (arm, valhall)
     stage: /^(draft|preview|full|starfish)$/,   // what a 100 % view showed when its time was taken (`detail`, `fine`; the graph's viewport too)
     from: /^(graph|classic)$/, to: /^(graph|classic)$/, why: /^(noroom|lost|node|stall|open|test)$/,   // a photo put on the other drawing pipeline, and why (photos/app/session/graph.js `fellBack`)
+    where: /^(window|promise|load|open|draw|node|gpu|self|export|save|worker)$/,   // a fault's place
+    step: /^[a-z0-9-]{1,24}$/,   // how far a job had come (a graph open: nodes, source, photo; a stall: what was being made; the self-test's steps)
+    err: ERR, type: /^[A-Za-z0-9]{1,32}$/,   // a fault's message, names taken out (`tidy`: `clean` runs it whatever the caller did), and its kind (TypeError)
+    src: SRC, src2: SRC, src3: SRC,   // the files of this site's code a fault came through (with `line`, `line2`, `line3`)
+    ev: /^(hidden|shown|freeze|resume|hide|show|offline|online)$/, nav: /^(navigate|reload|back_forward|prerender)$/,   // the page's comings and goings, and how this visit began
+    el1: EL, el2: EL,   // two controls drawn over each other, each as tag.class (the site's own class names)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
   });
   /** One event made safe: its known fields only, and the names of any others (`dropped`). @param {any} e
@@ -39,6 +79,7 @@
       if (k === 'kind') continue;
       if (NUMBERS.has(k) && Number.isFinite(v)) ok[k] = Math.round(v);
       else if (FRACTIONS.has(k) && Number.isFinite(v)) ok[k] = Math.round(v * 1e4) / 1e4;
+      else if (k === 'err' && typeof v === 'string') ok[k] = tidy(v);   // (tidied here whatever the caller did: the one gate)
       else if (WORDS[k] && typeof v === 'string' && WORDS[k].test(v)) ok[k] = v;
       else if (k === 'quick' && typeof v === 'boolean') ok[k] = v;
       else if (v !== undefined) dropped.push(k);
@@ -47,5 +88,5 @@
   }
   /** Whether `name` is a field an event may hold. @param {string} name */
   const known = (name) => NUMBERS.has(name) || FRACTIONS.has(name) || name in WORDS || name === 'quick' || name === 'kind';
-  /** @type {any} */ (globalThis).thReportFields = { KINDS, clean, known };
+  /** @type {any} */ (globalThis).thReportFields = { KINDS, clean, known, tidy, say };
 })();
