@@ -53,15 +53,16 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   await page.evaluate(async () => {
     const j = await import('/th/report/journal.js');
     j.fault('open', new TypeError('could not read "IMG_0071.jpg"'), { step: 'source' });
-    const mk = (cls) => Object.assign(document.body.appendChild(document.createElement('button')), { className: cls, textContent: 'x', style: 'position: fixed; left: 300px; top: 500px; width: 60px; height: 40px; z-index: 99999' });
-    mk('t-over-a'); mk('t-over-b'); dispatchEvent(new Event('resize'));
+    const mk = (cls, left) => Object.assign(document.body.appendChild(document.createElement('button')), { className: cls, textContent: 'x', style: `position: fixed; left: ${left}px; top: 500px; width: 60px; height: 40px; z-index: 99999` });
+    mk('t-over-a', 300); mk('t-over-b', 320); mk('t-under', 100); mk('t-cover', 100);   // (the last pair: one wholly under the other, which is a screen over a screen and no overlap) dispatchEvent(new Event('resize'));
   });
   await until(async () => { const e = (await kept(page)).events; return e.some((x) => x.kind === 'fault' && x.where === 'open') && e.some((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a'); }, { message: 'the fault and the overlap recorded' });
   { const e = (await kept(page)).events, f = e.find((x) => x.kind === 'fault' && x.where === 'open'), l = e.find((x) => x.kind === 'layout' && x.el1 === 'button.t-over-a');
     assert.deepEqual([f.where, f.type, f.err, f.step], ['open', 'TypeError', 'could not read ~', 'source']);
     assert.ok(!JSON.stringify(e).includes('IMG_0071'), 'never the photo\'s name');
-    assert.deepEqual([l.el2, l.area], ['button.t-over-b', 2400]); }
-  await page.evaluate(() => { for (const b of document.querySelectorAll('.t-over-a, .t-over-b')) b.remove(); });
+    assert.deepEqual([l.el2, l.area], ['button.t-over-b', 1600]);
+    assert.ok(!e.some((x) => x.kind === 'layout' && /t-under|t-cover/.test(x.el1 + x.el2)), 'a control wholly under another is not told'); }
+  await page.evaluate(() => { for (const b of document.querySelectorAll('.t-over-a, .t-over-b, .t-under, .t-cover')) b.remove(); });
   assert.ok(a.sessions.some((s) => s.id === a.visit && s.closed === 0), 'the visit is open while the page is');
   // a visit before that never closed, the sharper copy begun and not ended: the next visit finds it
   await page.evaluate(async () => {

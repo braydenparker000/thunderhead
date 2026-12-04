@@ -23,7 +23,13 @@ export async function about() {
 
 /** An element as the report names it: its tag and its first class. @param {Element} el */
 const nameOf = (el) => `${el.localName.replace(/[^a-z0-9]/g, '').slice(0, 12) || 'el'}${el.classList[0] ? `.${el.classList[0].replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}` : ''}`;
-const CONTROLS = 'button, [role="button"], a[href], summary, [class*="badge"], [class*="chip"], [class*="pill"], [class*="key"]';
+/** Whether any of an element's own middle or corners is what a tap there would reach (2026-12-04: the first report named
+ * forty pairs, most of them a screen lying under another). @param {Element} el @param {DOMRect} r */
+const hit = (el, r) => [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].some(([u, v]) => {
+  const at = document.elementFromPoint(r.left + r.width * u, r.top + r.height * v);
+  return !!at && (at === el || el.contains(at));
+});
+const CONTROLS = 'button, [role="button"], [role="status"], a[href], summary, [class*="badge"], [class*="chip"], [class*="pill"], [class*="key"]';
 /** The controls drawn over each other now: pairs that share a quarter or more of the smaller one, neither inside the
  * other, both to be seen. @param {ParentNode} [root] @returns {{ el1: string, el2: string, area: number, x: number, y: number, w: number, h: number }[]} */
 export function overlaps(root = document) {
@@ -33,6 +39,7 @@ export function overlaps(root = document) {
     if (r.width < 8 || r.height < 8 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue;
     if (/** @type {any} */ (el).checkVisibility && !/** @type {any} */ (el).checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     if (el.closest('[inert], [aria-hidden="true"]')) continue;
+    if (!hit(el, r)) continue;   // under another screen (the editor beneath the Export sheet): not to be seen, so not over anything
     seen.push({ el, r });
     if (seen.length >= 240) break;
   }
@@ -55,7 +62,8 @@ export function watch(log) {
   const fault = (where, e, more = {}) => {
     const said = F.say(e), key = `${where}|${said.type}|${said.err}|${said.src}|${said.line}`;
     if (key === last || faults >= MOST_FAULTS || (where === 'load' && ++loads > 8)) return;   // (the same again and again is one; a storm is cut short, and files that did not load cannot crowd the rest out)
-    last = key; faults++; log('fault', { where, ...said, ...more, ...heap() });
+    const g = /** @type {any} */ (globalThis).thGpuMemory, held = g ? { mb: g.used / 1048576, peakMb: g.peak / 1048576, budgetMb: g.budget / 1048576 } : {};   // what the graphics chip held (engine/gpu-memory.js)
+    last = key; faults++; log('fault', { where, ...said, ...held, ...more, ...heap() });
   };
   addEventListener('error', (ev) => {
     const e = /** @type {ErrorEvent} */ (ev), t = /** @type {any} */ (ev.target);

@@ -11,10 +11,11 @@ import { memory } from '../frontend/lab/engine/gpu-memory.js';
 
 const MB = 1 << 20;
 
-test('the parts: the 4 GB row at 480 MB, the 8 GB row from 720 MB; Starfish fits beside the pools on both', () => {
-  const s = plan(480 * MB), l = plan(720 * MB);
+test('the parts: the 4 GB row at 480 MB, the 8 GB row from 900 MB; Starfish fits beside the pools on both', () => {
+  const s = plan(480 * MB), l = plan(900 * MB);
   assert.deepEqual([s.resident, s.n1, s.n2, s.picture, s.scratch].map((b) => b / MB), [177, 40, 26, 12, 12], 'scratch 12 MB, 4 of them from N2 (the owner\'s ruling, 2026-12-02)');
-  assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [177, 120, 100, 40, 20]);
+  assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [280, 170, 130, 56, 40], 'the 8 GB row as widened 2026-12-04 (the A35\'s report: resident 177 and scratch 20 both full, a 34 MB result refused)');
+  assert.equal(plan(720 * MB).resident, 177 * MB, 'below 900 MB (a phone that learnt less): the 4 GB row');
   assert.ok(s.scratch - LEAST.scratch >= 4 * MB, 'room above a Starfish block\'s 7.4 MB output'); assert.equal(Math.floor(s.n2 / 460_800), 59, 'N2: 59 tiles of 460 KB');
   for (const p of [s, l]) assert.ok(p.resident + p.starfish + p.n1 + p.n2 + p.picture + p.scratch <= p.limit, 'resident + Starfish + pools within the limit');
   assert.equal(s.starfish, 210 * MB);

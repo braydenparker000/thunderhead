@@ -80,7 +80,7 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       # The cache holds the browser, not the system's libraries it needs: those are still installed.
       - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
-        run: npx playwright install-deps chromium
+        run: timeout 90 npx playwright install-deps chromium || timeout 90 npx playwright install-deps chromium || echo "::warning::the browser's system libraries were not installed in time; the runner's own are used"
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
       # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
@@ -141,7 +141,7 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       # The cache holds the browser, not the system's libraries it needs: those are still installed.
       - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
-        run: npx playwright install-deps chromium
+        run: timeout 90 npx playwright install-deps chromium || timeout 90 npx playwright install-deps chromium || echo "::warning::the browser's system libraries were not installed in time; the runner's own are used"
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
       # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).
@@ -208,7 +208,7 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       # The cache holds the browser, not the system's libraries it needs: those are still installed.
       - if: ${{ steps.browser-cache.outputs.cache-hit == 'true' }}
-        run: npx playwright install-deps chromium
+        run: timeout 90 npx playwright install-deps chromium || timeout 90 npx playwright install-deps chromium || echo "::warning::the browser's system libraries were not installed in time; the runner's own are used"
       # Switzer is fetched, not kept here (its licence forbids a public repository; scripts/fonts.mjs).
       - run: node scripts/fonts.mjs
       # The standard and high networks only (the AI mask tests skip without them; the best ones are never fetched in CI).

@@ -25,7 +25,7 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   device, or a stall), that photo goes to classic, the reason is written to the flight recorder and shown in the
   stage badge. A stall is judged by progress, not by time (`ui/viewer/graph-draw.js` `watch`, with
   `lab/engine/gpu-memory.js` `activity`): nothing shown and no pipeline made, no GPU work going or finished, and no
-  change of stage for 8 s (a photo opened before) or 25 s (a first open), or nothing shown in 180 s whatever. A first
+  change of stage for 8 s (a photo opened before) or 25 s (a first open), or nothing shown in 90 s whatever (180 s until 2026-12-04; an open that does not finish in 45 s goes the classic way, 120 s until then). A first
   open on a phone compiles its shaders for many seconds and is not a stall while it does. Three fallbacks in a row put
   the rest of the session on classic (not saved). The classic code is removed in the change after the phone's
   self-test has passed.
@@ -82,16 +82,16 @@ limit of 4.62. None of this says how it looks or runs on a phone.
 
 ## Memory budget
 
-`gpu-memory.js` sets the phone's budget from its RAM: 480 MB on 4 GB, 720 MB on 8 GB, 240 MB below that. It is
-lowered and remembered after an out-of-memory. `graph/budget.js` divides it, and every byte the graph allocates is
+`gpu-memory.js` sets the phone's budget from its RAM: 480 MB on 4 GB, 900 MB on 8 GB (720 until 2026-12-04), 240 MB below that. It is
+lowered after an out-of-memory and remembered for a day. `graph/budget.js` divides it, and every byte the graph allocates is
 taken from a part first.
 
 | Part | 4 GB row | 8 GB row |
 |---|---|---|
-| Resident (mosaic, scene at level 1, tables, maps, masks) | 177 MB | 177 MB |
+| Resident (mosaic, scene at level 1, tables, maps, masks) | 177 MB | 280 MB |
 | Starfish working set, made by shrinking the pools only while it runs | 210 MB | 210 MB |
-| Sensor tile pools, N1 and N2 | 40 and 26 MB | 120 and 100 MB |
-| Picture tiles and scratch | 12 and 12 MB | 40 and 20 MB |
+| Sensor tile pools, N1 and N2 | 40 and 26 MB | 170 and 130 MB |
+| Picture tiles and scratch | 12 and 12 MB | 56 and 40 MB |
 | Draft develop/finish words (job scratch, never cached) | 8 B a pixel (half floats; were 16 B f32) | the same |
 | HDR preview, when on (outside the graph's budget) | canvas `rgba16float`: 8 B a screen pixel (SDR 4 B), about 10 MB more at 2.5 MP; CPU: the rendition's words and 24 B a pixel while a layer is mapped | the same |
 

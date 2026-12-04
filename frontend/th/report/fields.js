@@ -23,7 +23,7 @@
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
       'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph',
       'asked', 'drawn', 'merged', 'gpuWait', 'heap', 'heapMax', 'line', 'line2', 'line3', 'col', 'count', 'total', 'late', 'lateWorst', 'area', 'vw', 'vh', 'store', 'quota', 'discarded', 'persisted', 'sw', 'online',
-      'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'cpu', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;

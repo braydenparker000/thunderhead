@@ -199,7 +199,7 @@ export function residents(backend, budget) {
     /** Room and a store for a whole result of `bytes`, pinned in `pins`. @param {string} key @param {string} base @param {Rect} rect @param {number} words @param {Pins} pins @returns {Whole} */
     make(key, base, rect, words, pins) {
       const bytes = Math.max(ALIGN, Math.ceil((rect.w * rect.h * words * 4) / ALIGN) * ALIGN);
-      if (!budget.take('resident', bytes)) { shrink(bytes); if (!budget.take('resident', bytes, { evict: true })) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit`); }
+      if (!budget.take('resident', bytes)) { shrink(bytes); if (!budget.take('resident', bytes, { evict: true })) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`); }
       const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, surface: { store: backend.alloc(bytes), offset: 0, rect, stride: rect.w, words } });
       entries.set(key, e);
       pins.add(r, /** @type {any} */ (e));
