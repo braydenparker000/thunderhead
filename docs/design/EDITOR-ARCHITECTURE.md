@@ -252,10 +252,16 @@ after an out-of-memory and remembered) into fixed and pooled parts:
 |---|---|---|
 | Resident: mosaic 80, L1 scene 35, G1@L1 35, LUTs 3, A1 13, M1 ≤ 22 (unpinned wholes evicted to stay within it) | 177 MB | 280 MB |
 | Starfish working set (only while it runs) | 210 MB | 210 MB |
-| N1 pool | 40 MB (87 tiles) | 170 MB |
-| N2 pool | 26 MB (59 tiles) | 106 MB |
-| Picture tile pool | 12 MB (48 tiles) | 56 MB |
-| Job scratch (gathers, a Starfish block's output) | 12 MB | 64 MB |
+| N1 pool | 40 MB (87 tiles) | 130 MB |
+| N2 pool | 26 MB (59 tiles) | 80 MB |
+| Picture tile pool | 12 MB (48 tiles) | 16 MB |
+| Job scratch (gathers, a Starfish block's output, a view made as one piece) | 12 MB | 184 MB |
+
+**A view is one piece (2026-12-04).** A viewport's layer is made by each node above the caches running once over the
+whole visible rectangle (`evaluate`'s `whole`, what the seam checks compare every cut with: the same pixels), a fused
+input handed over without a copy; 14 submissions for a fitted view where 256 px cells took 256 to 320. Where scratch
+has no room for it the layer is made cell by cell as before. The ladder starts at the highest step whose inputs the
+caches hold (a view keeps no tiles of its own).
 
 The 8 GB column and its 900 MB budget are from 2026-12-04: the owner's Galaxy A35 reported the 720 MB row's resident (177) and scratch (20) both full, a 34 MB whole (the better copy at L1) refused, and the photo sent to the classic pipeline twice in half an hour. A budget an out-of-memory lowered is now remembered for a day, not for ever.
 | Headroom (browser compositor, canvas) | rest | rest |

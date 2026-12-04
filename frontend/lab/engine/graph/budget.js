@@ -12,7 +12,7 @@ const MB = 1 << 20;
 /** The table of §1.6, MB: a 4 GB phone's row and an 8 GB phone's. */
 export const TABLE = Object.freeze({
   small: Object.freeze({ resident: 177, starfish: 210, n1: 40, n2: 26, picture: 12, scratch: 12 }),   // (scratch 8 → 12 from N2, 2026-12-02: a keystoned 100 % peaked at 7.5 of 8)
-  large: Object.freeze({ resident: 280, starfish: 210, n1: 170, n2: 106, picture: 56, scratch: 64 }),   // (2026-12-04, from the A35's report: resident 177 and scratch 20 refused a 34 MB result and a 1 MB store with both full; 886 of the 900 MB budget with Starfish)
+  large: Object.freeze({ resident: 280, starfish: 210, n1: 130, n2: 80, picture: 16, scratch: 184 }),   // (2026-12-04, from the A35's report: resident 177 and scratch 20 refused a 34 MB result and a 1 MB store with both full; 886 of the 900 MB budget with Starfish)
 });
 /** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2
  * N2 a picture tile reads stay pinned, a picture cell's output, a 336² gather and its output). Below these a request
