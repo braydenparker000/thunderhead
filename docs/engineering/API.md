@@ -888,8 +888,9 @@ met: where, its kind, the lines of the site's code it came through, and its mess
 address, any file name and anything shaped like a camera's file taken out by `fields.js` `tidy`, which `clean`
 runs whoever wrote the event), `pipeline` with that error and how far the open had come, `edit` and `settle` (a
 control dragged on the render graph and the fitted view come to rest), `life` (hidden, shown, frozen, put away),
-`jank` (long scripts and late taps, summed), `layout` (two controls over each other, by class name) and `self`
-(the self-test page's steps as they happen). Off with Settings › Privacy and data › Editor reports: then nothing leaves the phone (it keeps its
+`jank` (long scripts and late taps, summed), `script` (the five of this site's scripts that held the page longest in
+a half minute: file, the function entered and how it was called, from the browser's long animation frames), `layout`
+(two controls over each other, by class name) and `self` (the self-test page's steps as they happen). Off with Settings › Privacy and data › Editor reports: then nothing leaves the phone (it keeps its
 own two weeks).
 
 ### 11.28 Guitar's progress (P6, 2026-11-21)

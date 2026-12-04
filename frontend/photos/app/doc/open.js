@@ -227,8 +227,13 @@ export function startOf(path) {
   const e = s && variant().edit, st = e?.start?.values || {};
   if (path in st) return st[path];
   if (path === 'detail.noise.luma' || path === 'detail.noise.starfish') return e?.start?.noise ?? control(path)?.def;
-  return getAt(emptyEdit(s?.kind === 'jpeg' ? 'jpeg' : 'raf'), path) ?? controlAt(path)?.def;
+  return getAt(emptyOf(s?.kind === 'jpeg' ? 'jpeg' : 'raf'), path) ?? controlAt(path)?.def;
 }
+/** The empty edit of a kind, made once and only read: `startOf` is asked for every control on every change (the tabs'
+ * dots, the sections' counts), and making it anew each time was most of a slider move's time on the interface's thread
+ * (2026-12-04: 250 of 297 ms a move with the processor slowed four times). */
+const empties = /** @type {Map<string, any>} */ (new Map());
+const emptyOf = (/** @type {'raf' | 'jpeg'} */ kind) => { let e = empties.get(kind); if (!e) empties.set(kind, (e = emptyEdit(kind))); return e; };
 /** Whether a control has moved from where it starts. @param {string} path */
 export const edited = (path) => !!s && !Object.is(get(path), startOf(path));
 /** Puts controls back where they start, as one op. @param {string[]} paths @param {string} [label] */

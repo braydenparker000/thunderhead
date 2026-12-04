@@ -87,7 +87,26 @@ export function watch(log) {
 
   // what held the page: long scripts, and taps and drags answered late (the browser's own measures), summed
   let count = 0, total = 0, worst = 0, late = 0, lateWorst = 0;
-  const flush = () => { if (!count && !late) return; log('jank', { count, total, worst, late, lateWorst, ...heap() }); count = total = worst = late = lateWorst = 0; };
+  // which of this site's scripts held it (the browser's long animation frames, where it has them): by file, the function
+  // the browser entered and how it was called; the five that took most are told with each half minute's sums
+  const by = /** @type {Map<string, { ms: number, count: number, worst: number, forced: number }>} */ (new Map());
+  const scripts = () => {
+    for (const [k, a] of [...by].sort((x, y) => y[1].ms - x[1].ms).slice(0, 5)) { const [src, fn, call] = k.split('|'); log('script', { ...(src ? { src } : {}), ...(fn ? { fn } : {}), ...(call ? { call } : {}), ms: a.ms, count: a.count, worst: a.worst, forced: a.forced }); }
+    by.clear();
+  };
+  const flush = () => { scripts(); if (!count && !late) return; log('jank', { count, total, worst, late, lateWorst, ...heap() }); count = total = worst = late = lateWorst = 0; };
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) for (const s of /** @type {any} */ (e).scripts || []) {
+        if (!(s.duration >= 20)) continue;
+        const url = String(s.sourceURL || ''), m = url.startsWith(`${location.origin}/`) ? /^(\/[A-Za-z0-9_.\/-]{1,80}?\.js)(?:[?#]|$)/.exec(url.slice(location.origin.length)) : null;
+        const k = `${m ? m[1] : ''}|${String(s.sourceFunctionName || '').replace(/[^A-Za-z0-9_$.]/g, '').slice(0, 48)}|${String(s.invokerType || '').replace(/[^a-z-]/g, '').slice(0, 24)}`;
+        const a = by.get(k) || { ms: 0, count: 0, worst: 0, forced: 0 };
+        a.ms += s.duration; a.count++; a.worst = Math.max(a.worst, s.duration); a.forced += Number(s.forcedStyleAndLayoutDuration) || 0; by.set(k, a);
+        if (by.size > 200) by.clear();
+      }
+    }).observe({ type: 'long-animation-frame' });
+  } catch { /* a browser without it */ }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { count++; total += e.duration; worst = Math.max(worst, e.duration); } }).observe({ type: 'longtask' }); } catch { /* a browser without it */ }
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { late++; lateWorst = Math.max(lateWorst, e.duration); } }).observe(/** @type {any} */ ({ type: 'event', durationThreshold: 200 })); } catch { /* a browser without it */ }
   setInterval(flush, 30_000);
@@ -99,8 +118,11 @@ export function watch(log) {
     for (const o of overlaps()) { const k = `${o.el1}|${o.el2}`; if (told.has(k) || told.size >= MOST_PAIRS) continue; told.add(k); log('layout', o); }
   };
   let lookT = 0;
-  const soon = () => { clearTimeout(lookT); lookT = window.setTimeout(look, 1500); };
+  // (looked for when the browser says it is idle: a pass measures every control and asks what a tap would reach, tens of
+  // milliseconds on a phone, and it ran a second and a half after every tap, 2026-12-04)
+  const idle = (/** @type {() => void} */ f) => { const r = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof r === 'function') r(f, { timeout: 3000 }); else setTimeout(f, 0); };
+  const soon = () => { clearTimeout(lookT); lookT = window.setTimeout(() => idle(look), 1500); };
   for (const t of ['pointerup', 'resize', 'hashchange', 'popstate']) addEventListener(t, soon, { passive: true });
-  setTimeout(look, 4000); setInterval(look, 20_000);
+  setTimeout(() => idle(look), 4000); setInterval(() => idle(look), 60_000);
   return { fault, look };
 }

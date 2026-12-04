@@ -13,9 +13,11 @@
    * engine met: where, its kind, its message with every name taken out (`tidy`), and the lines of this site's code it came
    * from), `life` (the page hidden, shown, frozen, put away), `jank` (the scripts that held the page and the taps answered
    * late, summed), `layout` (two controls drawn over each other, by their class names), `self` (the self-test page's
-   * steps as it goes), `edit` (a control dragged: how the drafts kept up) and `settle` (a view come to rest below 100 %). */
+   * steps as it goes), `edit` (a control dragged: how the drafts kept up), `settle` (a view come to rest below 100 %) and
+   * `script` (which of this site's code held the page longest in a half minute: its file, the function the browser entered it
+   * by and how it was called, as the browser's long-animation-frame measure names them; never what it was working on). */
   const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped', 'pipeline',
-    'fault', 'life', 'jank', 'layout', 'self', 'edit', 'settle'];   // the wider diagnostics (2026-12-04): see below
+    'fault', 'life', 'jank', 'layout', 'self', 'edit', 'settle', 'script'];   // the wider diagnostics (2026-12-04): see below
   const NUMBERS = new Set(['at', 'ms', 'heard', 'fromCopy', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
       ...['op', 'alt', 'wid', 'one', 'blk', 'nar'].flatMap((k) => Array.from({ length: 16 }, (_, i) => `${k}${i}`)),   // the network's passes timed apart: as the phone runs them (an export: net-tune.js `timed`), and on the engine test page each other way too (-1 none, -2 it did not compile)
       'laid', 'whole', 'chosen', 'floats', 'after', 'ways', 'apart', 'apartc', 'cpu1', 'cpun', 'fuse1', 'fusen', 'gpu1', 'tog', 'togn', 'togl',
@@ -23,7 +25,7 @@
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
       'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph',
       'asked', 'drawn', 'merged', 'gpuWait', 'heap', 'heapMax', 'line', 'line2', 'line3', 'col', 'count', 'total', 'late', 'lateWorst', 'area', 'vw', 'vh', 'store', 'quota', 'discarded', 'persisted', 'sw', 'online',
-      'cpu', 'ahead', 'gap', 'deepest', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'cpu', 'ahead', 'gap', 'deepest', 'forced', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;
@@ -68,6 +70,7 @@
     src: SRC, src2: SRC, src3: SRC,   // the files of this site's code a fault came through (with `line`, `line2`, `line3`)
     ev: /^(hidden|shown|freeze|resume|hide|show|offline|online)$/, nav: /^(navigate|reload|back_forward|prerender)$/,   // the page's comings and goings, and how this visit began
     part: /^(resident|n1|n2|picture|scratch|present|work|limit)$/,   // the part of the graph's memory told no most often (graph/budget.js)
+    fn: /^[A-Za-z0-9_$.]{1,48}$/, call: /^[a-z-]{1,24}$/,   // a script that held the page: the function it was entered by (this site's code's own name) and how (event-listener, user-callback, resolve-promise…)
     el1: EL, el2: EL,   // two controls drawn over each other, each as tag.class (the site's own class names)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
   });

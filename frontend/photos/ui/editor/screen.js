@@ -85,7 +85,11 @@ export async function mountEditor(el, o = {}) {
   const ro = new ResizeObserver(layout); ro.observe(root); layout();
 
   // the document changed (a drag, Undo, a paste, a photo opened): sliders, dots, title, undo keys, histogram
-  let lastPhoto = '';
+  let lastPhoto = '', dotsT = 0;
+  const dots = () => {
+    dotsT = 0; sheet.refresh();
+    tabs.marks((id) => !!toolOf(id)?.sections.some((s) => { try { return !s.hidden?.() && s.edited() > 0; } catch { return false; } }));
+  };
   const changed = () => {
     scheduleRefresh();
     const p = deps.photo(), dd = deps.doc();
@@ -93,8 +97,9 @@ export async function mountEditor(el, o = {}) {
     bar.can(dd.canUndo(), dd.canRedo());
     status.hidden = !p?.status; status.textContent = p?.status || '';
     if ((p?.id || '') !== lastPhoto) { lastPhoto = p?.id || ''; sheet.redraw(); refreshAll(); }
-    sheet.refresh();
-    tabs.marks((id) => !!toolOf(id)?.sections.some((s) => { try { return !s.hidden?.() && s.edited() > 0; } catch { return false; } }));
+    // the sections' counts and the tabs' dots ask every control whether it has moved: with a finger down they follow a
+    // moment behind (at most four times a second, and once more after the last change), so a slider's own frame is not spent on them
+    if (deps.drafting()) { if (!dotsT) dotsT = window.setTimeout(dots, 250); } else { clearTimeout(dotsT); dots(); }
     if (!deps.drafting()) void paintHist();
     syncDial();
   };
