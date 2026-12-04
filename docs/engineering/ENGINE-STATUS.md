@@ -90,8 +90,8 @@ taken from a part first.
 |---|---|---|
 | Resident (mosaic, scene at level 1, tables, maps, masks) | 177 MB | 280 MB |
 | Starfish working set, made by shrinking the pools only while it runs | 210 MB | 210 MB |
-| Sensor tile pools, N1 and N2 | 40 and 26 MB | 170 and 106 MB |
-| Picture tiles and scratch | 12 and 12 MB | 56 and 64 MB |
+| Sensor tile pools, N1 and N2 | 40 and 26 MB | 130 and 80 MB |
+| Picture tiles and scratch | 12 and 12 MB | 16 and 184 MB (a view is made as one piece in scratch, 2026-12-04) |
 | Draft develop/finish words (job scratch, never cached) | 8 B a pixel (half floats; were 16 B f32) | the same |
 | HDR preview, when on (outside the graph's budget) | canvas `rgba16float`: 8 B a screen pixel (SDR 4 B), about 10 MB more at 2.5 MP; CPU: the rendition's words and 24 B a pixel while a layer is mapped | the same |
 

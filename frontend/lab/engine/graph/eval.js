@@ -99,6 +99,11 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         const n = need[p.id];
         if (n === 'all') { inputs[p.id] = await whole(p, run, jp); continue; }
         if (p.level !== plan.level && !def.need?.(rect, plan.ctx)?.[p.id]) throw new Error(`node ${def.id}: input ${p.id} is at level ${p.level}; say what is needed of it (need)`);
+        if (p.keep === 'none' && n.x >= 0 && n.y >= 0 && n.x + n.w <= p.frame.w && n.y + n.h <= p.frame.h) {
+          // a fused input read wholly inside its frame is made over exactly what is needed, dense: it is the gather's own
+          // result already, so it is handed over as it is (no copy of it, nor a second surface its size)
+          inputs[p.id] = (await sources(p, n, run, jp))[0]; continue;
+        }
         let s;
         try { s = { store: eng.arena.get(n.w * n.h * p.words * 4, jp), offset: 0, rect: n, stride: n.w, words: p.words }; }
         catch (e) { if (e instanceof NoRoom && !(e instanceof Degrade)) throw new NoRoom(`${def.id} reading ${p.id} ${n.w}×${n.h}: ${e.message}`); throw e; }
@@ -279,7 +284,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
 
   /** Evaluates `node` for a request, cell by cell: each cell's surfaces are handed to `into` (which gathers them where
    * it keeps the result) and let go. Cells are the node's own grid's (a cached node) or the picture/sensor grid's.
-   * @param {{ node: string, ctx: Ctx, region: Rect | 'all', ticket: Ticket, order?: 'centre' | 'rows', cells?: Rect[], fresh?: boolean, onProgress?: (done: number, of: number) => void }} o
+   * @param {{ node: string, ctx: Ctx, region: Rect | 'all', ticket: Ticket, order?: 'centre' | 'rows', cells?: Rect[], whole?: boolean, fresh?: boolean, onProgress?: (done: number, of: number) => void }} o
    * @param {(cell: Rect, srcs: Surface[], plan: Plan) => Promise<void>} into
    * @param {(plan: Plan, rect: Rect) => Promise<void> | void} [start] told the plan and the level rectangle before any work */
   async function evaluate(o, into, start) {
@@ -289,8 +294,9 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     if (!rect) throw new RangeError('the region is outside the picture');
     await start?.(plan, rect);
     const grid = plan.grid || gridOf(plan.def.domain === 'sensor' ? 'sensor' : 'picture', plan.def.domain === 'sensor' ? 0 : plan.level, phase) || { size: PICTURE_TILE, ox: 0, oy: 0 };
-    const own = /** @type {Rect[]} */ (o.cells || tilesOf(rect, grid));
-    const cells = o.order === 'rows' || o.cells ? own : centreOut(own, rect);
+    const one = !!o.whole && !o.cells;   // the region as one piece: each node above the caches runs once over all of it (what the seam checks compare the cuts with)
+    const own = /** @type {Rect[]} */ (o.cells || (one ? [rect] : tilesOf(rect, grid)));
+    const cells = o.order === 'rows' || o.cells || one ? own : centreOut(own, rect);
     const run = /** @type {Run} */ ({ ticket: o.ticket, draft: o.ctx.tier === 'draft', fresh: !!o.fresh, done: 0, of: cells.length, onProgress: o.onProgress });
     for (const [k, cell] of cells.entries()) {
       sched.check(o.ticket);
@@ -300,7 +306,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       try {
         run.ticket = { ...o.ticket, rank: k };
         if (!run.draft) await warm(plan, part, run, false);   // cached tiles below first, each with nothing above it holding scratch
-        const srcs = o.cells && plan.keep !== 'resident' ? [await cellOf(plan, part, run, pins)] : await sources(plan, part, run, pins);
+        const srcs = (o.cells || one) && plan.keep !== 'resident' ? [await cellOf(plan, part, run, pins)] : await sources(plan, part, run, pins);
         await into(part, srcs, plan);
       } finally { pins.release(); }
       run.done++; run.onProgress?.(run.done, run.of);
@@ -334,20 +340,20 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     return s;
   }
 
-  /** Whether every cached tile a request needs is in the caches now (a dry walk: nothing is made). @param {string} node @param {Ctx} ctx @param {Rect | 'all'} region */
-  function cached(node, ctx, region) {
+  /** Whether every cached tile a request needs is in the caches now (a dry walk: nothing is made). @param {string} node @param {Ctx} ctx @param {Rect | 'all'} region @param {boolean} [below] */
+  function cached(node, ctx, region, below = false) {
     const memo = /** @type {Map<string, Plan>} */ (new Map()), plan = planOf(node, ctx.level, ctx, memo);
     const all = { x: 0, y: 0, w: plan.frame.w, h: plan.frame.h }, rect = region === 'all' ? all : intersect(toLevel(region, ctx.level), all);
     if (!rect) return false;
     /** @param {Plan} p @param {Rect} r @returns {boolean} */
-    const have = (p, r) => {
+    const have = (p, r, skip = false) => {
       const fb = foldedBounds(r, p.frame.w, p.frame.h, p.frame.r);
       if (p.keep === 'resident') return !!eng.residents.get(p.key);
-      if (p.keep === 'tiles') { const g = /** @type {NonNullable<Plan['grid']>} */ (p.grid), pool = eng.poolOf(p.def.cache || 'picture', g.size, p.words); return tilesOf(fb, g).every((t) => pool.has(tileKey(p.key, t.i, t.j))); }
+      if (p.keep === 'tiles' && !skip) { const g = /** @type {NonNullable<Plan['grid']>} */ (p.grid), pool = eng.poolOf(p.def.cache || 'picture', g.size, p.words); return tilesOf(fb, g).every((t) => pool.has(tileKey(p.key, t.i, t.j))); }
       const need = needOf(p.def, fb, p.ctx);
       return p.parents.every((q) => { const n = need[q.id]; return n === 'all' ? (q.keep !== 'resident' || !!eng.residents.get(q.key)) : have(q, n); });
     };
-    return have(plan, rect);
+    return have(plan, rect, below);   // (`below`: the node's own tiles not asked: a view made as one piece keeps none, only what it reads)
   }
 
   return { planOf, evaluate, cached, compute, sources, phase };

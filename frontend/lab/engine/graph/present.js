@@ -6,7 +6,7 @@
 // preview → full → best (P2), each step whole, starting at the highest step the caches already hold whole; `onStage`
 // says what is shown, what is being made and how far it is, for the badge. While a finger works a control (P3) only
 // drafts are asked, at most one at a time (the newest edit waits for the one being made), and on lift the ladder
-// starts again from preview for the newest edit: the settle is owed, whatever is called after. While a finger moves
+// starts again for the newest edit (from the highest step whose inputs the caches hold, as any view's): the settle is owed, whatever is called after. While a finger moves
 // the photo (P4) nothing is asked; the layer is moved. A newer view cancels the older's work at its next submission.
 // A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
 // The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
@@ -23,6 +23,8 @@ import { canvasState, toCanvas } from './present-hdr.js';
  * @typedef {{ shown: Tier | null, making: Tier | null, progress: number, why?: string, level?: number }} StageInfo
  * @typedef {{ tier: Tier, level: number, rect: Rect, region: Rect, key: string, edit: any, words: Uint32Array | null }} Layer   `rect` at `level`; `region` the L0 rectangle it covers */
 
+/** Whether a view is made as one piece (each node once over all of it), not cell by cell: `thWhole = false` is the phone speed test's other way. */
+const asOne = () => /** @type {any} */ (globalThis).thWhole !== false;
 const LADDER = /** @type {Tier[]} */ (['preview', 'full', 'best']);
 let ids = 0;
 
@@ -61,7 +63,7 @@ export function createViewport(photo, canvas, opts = {}) {
   };
 
   /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
-  async function layer(tier, g, up = 0) {
+  async function layer(tier, g, up = 0, cut = false) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
@@ -70,7 +72,7 @@ export function createViewport(photo, canvas, opts = {}) {
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     try {
-      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', whole: !cut && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
         async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => { await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null)); },
         (/** @type {any} */ p, /** @type {Rect} */ r) => {
           if (p.words !== 1) throw new Error(`present: ${p.id} gives ${p.words} words a pixel; a view shows rgba8`);
@@ -96,7 +98,8 @@ export function createViewport(photo, canvas, opts = {}) {
       const name = /** @type {Error} */ (e).name;
       if (name === 'AbortError' || g !== gen) return false;
       if (name === 'DeviceLost') return false;   // the photo says lost; the view starts again
-      if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
+      if (name === 'NoRoom' && !cut && g === gen) return layer(tier, g, up, true);   // no room for the view as one piece: cell by cell, as before
+      if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1, true);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
       // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
       if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
@@ -149,7 +152,7 @@ export function createViewport(photo, canvas, opts = {}) {
     let from = 0;
     try {
       const { ev } = await photo.graph.current();
-      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region)) { from = k; break; }
+      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region, asOne())) { from = k; break; }
     } catch { /* no plan yet: from preview */ }
     for (let k = from; k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
   }

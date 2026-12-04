@@ -48,7 +48,7 @@ test('whole-viewport upgrades preview → full → best, each layer complete and
   assert.deepEqual(vp.stage(), { shown: 'best', making: null, progress: 1, why: undefined, level: 0 });
   const making = stages.filter((s) => s.making).map((s) => s.making);
   assert.deepEqual([...new Set(making)], ['preview', 'full', 'best'], 'the badge says what is being made');
-  assert.ok(stages.some((s) => s.making === 'full' && s.progress > 0 && s.progress < 1), 'with progress');
+  assert.ok(stages.some((s) => s.making === 'full' && s.progress === 0), 'from nothing (a view is one piece: no part of it is shown as made)');
   const shownSeq = stages.map((s) => s.shown).filter((s, i, a) => s !== a[i - 1]);
   assert.deepEqual(shownSeq, [null, 'preview', 'full', 'best']);
   vp.dispose();
@@ -96,7 +96,8 @@ test('drafts while a finger works: one at a time, the newest edit next; on lift 
   await until(() => drawn.at(-1).tier === 'full');
   const after = drawn.slice(n + drafts.length);
   // A draft already on its way when the finger lifts may still land first; the ladder follows it.
-  assert.deepEqual(after.map((l) => l.tier).filter((t) => t !== 'draft'), ['preview', 'full']);
+  // (the ladder starts at the highest step whose inputs the caches hold: here all of them, so straight to full)
+  assert.deepEqual(after.map((l) => l.tier).filter((t) => t !== 'draft'), ['full']);
   assert.ok(after.every((l) => l.edit === edits.at(-1)), 'the settle is for the newest edit');
   vp.dispose();
 });
