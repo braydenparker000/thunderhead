@@ -153,3 +153,33 @@ test('a finger held still (the scheduler holding all but light work): `still()` 
   assert.equal(drawn.at(-1).tier, 'draft', 'a change drafts again');
   down = false; vp.dispose();
 });
+
+test('Starfish over the full picture of the same view comes up part by part: each part the finished picture there, the whole a render of the view; then the blocks around are made, nothing shown', async () => {
+  registerTestNodes();
+  const engine = createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) });
+  const src = { id: 'pp', kind: 'raf', w: 2400, h: 1800, phase: [2, 3] };
+  const photo = await openPhoto(src, { engine, sink: 't.output' });
+  const ref = await openPhoto(src, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) }), sink: 't.output' });
+  const drawn = [], parts = [];
+  const vp = photo.viewport({ draw: (l) => { drawn.push(l); }, part: async (p) => { parts.push({ cell: p.cell, rect: p.rect, words: await engine.backend.read(p.back), after: drawn.length }); } }, { frame: () => new Promise((r) => setTimeout(r, 1)) });
+  const edit = { gain: 2 };
+  vp.show(edit, { zoom: 1, cx: 1200, cy: 900, w: 1100, h: 700 }, 'best');
+  await until(() => drawn.length === 3);
+  assert.deepEqual(drawn.map((l) => l.tier), ['preview', 'full', 'best']);
+  const best = drawn[2], want = (await ref.render({ edit, region: best.region, level: 0, tier: 'best', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } })).words;
+  assert.ok(same(best.words, want), 'the whole is a render of the view');
+  assert.ok(parts.length >= 4, `the view came in parts (${parts.length})`);
+  assert.ok(parts.every((p) => p.after === 2), 'between the full layer and the whole Starfish one');
+  const full = drawn[1].words, W = best.rect.w;
+  for (const [k, p] of parts.entries()) {
+    const c = p.cell, at = (x, y) => (y - p.rect.y) * W + (x - p.rect.x);
+    for (const [x, y] of [[c.x, c.y], [c.x + c.w - 1, c.y + c.h - 1], [c.x + (c.w >> 1), c.y + (c.h >> 1)]]) assert.equal(p.words[at(x, y)], want[at(x, y)], `part ${k} is the finished picture`);
+    const later = parts[parts.length - 1].cell;
+    if (k === 0) assert.equal(p.words[at(later.x, later.y)], full[at(later.x, later.y)], 'what is not made yet is the full picture still');
+  }
+  const made = engine.sched.stats.granted;
+  await until(() => engine.sched.stats.granted > made, 5000).catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(drawn.length, 3, 'the blocks around are made with nothing shown');
+  vp.dispose();
+});

@@ -263,6 +263,16 @@ input handed over without a copy; 14 submissions for a fitted view where 256 px 
 has no room for it the layer is made cell by cell as before. The ladder starts at the highest step whose inputs the
 caches hold (a view keeps no tiles of its own).
 
+**Starfish part by part, kept and made ahead (2026-12-04).** P1 has one exception: Starfish over the full picture of the
+same view and edit comes up part by part (`present.js` `PART`: cells of 512 pixels from the middle out, over a copy of the
+full layer), since both are the same picture and a view's blocks took 4 to 14 s whole on the phone. The network's blocks
+are kept on the phone (`nodes/scene.js` `keepBlocks`, `nodes/block-store.js`: the origin's private files, 640 MB at most,
+oldest out first; never an Ultra export's), so a later view, another day's and the export read them back instead of
+making them (33.8 s made, 0.7 s read back on a software GPU, the same pixels: `lab-graph-sensor-browser`). Once a 100 %
+view is whole at Starfish, the blocks 640 pixels around it are made with nothing shown (`ahead`), ended by any newer view,
+draft or finger on the photo. And once a photo's first picture is up, the viewer makes a small piece at each step
+(`graph-draw.js` `warmUp`) so the GPU's programs are ready before the first drag, the first 100 % view and the first block.
+
 The 8 GB column and its 900 MB budget are from 2026-12-04: the owner's Galaxy A35 reported the 720 MB row's resident (177) and scratch (20) both full, a 34 MB whole (the better copy at L1) refused, and the photo sent to the classic pipeline twice in half an hour. A budget an out-of-memory lowered is now remembered for a day, not for ever.
 | Headroom (browser compositor, canvas) | rest | rest |
 
