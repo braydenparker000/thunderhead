@@ -57,6 +57,16 @@ export const drewOk = () => { inRow = 0; };
 const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(Object.assign(new Error('timed out'), { name: 'TimeoutError' })), ms); p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); }); });
 
 let made = /** @type {{ id: string, p: Promise<any>, photo: any } | null} */ (null);
+let keeping = false;
+/** Starfish's blocks are kept on the phone (the engine's block-store.js), once a page; `thFlip.noBlocks`: a test's page keeps none. */
+async function keepStarfish() {
+  if (keeping || /** @type {any} */ (globalThis).thFlip?.noBlocks) return;
+  keeping = true;
+  try {
+    const [S, B] = await Promise.all([import(['/lab/engine/graph/nodes', 'scene.js'].join('/')), import(['/lab/engine/graph/nodes', 'block-store.js'].join('/'))]);
+    S.keepBlocks(B.blockStore());
+  } catch (e) { console.error(e); }
+}
 /** Opens a photo on the graph for the screen; rejects on any failure (session.js then opens it the classic way).
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
  * @param {{ pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number, copied?: () => void }} o */
@@ -68,6 +78,7 @@ export async function openGraph(id, raw, o) {
   const t0 = performance.now(); let step = 'nodes';   // (how far it had come, for the report of a failure)
   const photo = await within((async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
+    await keepStarfish();
     step = 'modules';
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
     step = 'source';

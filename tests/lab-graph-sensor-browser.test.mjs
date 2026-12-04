@@ -253,3 +253,27 @@ test('a lost device: the same pictures again on a new one; the L1 copies (bin, k
   console.log(JSON.stringify(r));
   assert.ok(r.same, JSON.stringify(r)); assert.ok(r.keptUsed); assert.deepEqual(r.l2, [1288, 859]);
 });
+
+test('a Starfish block kept (scene.js `keepBlocks`) is read back by another opening of the photo, not made again: the same pixels', opts, async () => {
+  const r = await inPage(async (k, edit) => {
+    const files = new Map(), asked = /** @type {string[]} */ ([]);
+    k.scene.forgetBlocks();
+    k.scene.keepBlocks({ get: async (key) => { asked.push(key); return files.get(key)?.buffer ?? null; }, put: async (key, bytes) => { files.set(key, bytes); } });
+    try {
+      const region = { x: 3000, y: 2000, w: 64, h: 64 }, ask = { edit, region, level: 0, tier: 'best', purpose: 'view', node: 'scene.l0' };
+      const t0 = performance.now(), a = await (await k.open({ id: 'xe5-kept' })).render(ask), first = performance.now() - t0;
+      for (let i = 0; i < 200 && !files.size; i++) await new Promise((res) => setTimeout(res, 25));
+      const kept = files.size, bytes = [...files.values()][0]?.byteLength || 0;
+      k.scene.forgetBlocks();
+      const t1 = performance.now(), b = await (await k.open({ id: 'xe5-kept' })).render(ask), second = performance.now() - t1;
+      return { tier: a.tier, kept, bytes, puts: files.size, gets: asked.length, same: k.diff(a.words, b.words), first, second };
+    } finally { k.scene.keepBlocks(null); k.scene.forgetBlocks(); }
+  }, MAX);
+  console.log(JSON.stringify(r));
+  assert.equal(r.tier, 'best');
+  assert.equal(r.kept, 1, 'the block was kept');
+  assert.equal(r.bytes, 960 * 960 * 8);
+  assert.equal(r.puts, 1, 'and not made (and kept) again');
+  assert.ok(r.gets >= 2, 'it was looked for both times');
+  assert.equal(r.same.differ, 0, `the same pixels: ${JSON.stringify(r.same)}`);
+});

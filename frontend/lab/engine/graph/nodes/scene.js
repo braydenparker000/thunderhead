@@ -89,6 +89,21 @@ async function classic(job) {
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
 const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
 const MEMO = 2;
+/** Where the network's own blocks are kept past the two held (the Photos app's: block-store.js, files on the phone and
+ * nowhere else): a block made once for a photo and a Noise reduction is read back, not made again, by a later view of it,
+ * another day's, and the export. Null (the default, every test's): nothing is kept. Never an Ultra export's blocks.
+ * @type {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void> } | null} */
+let kept = null;
+/** @param {typeof kept} store */ export const keepBlocks = (store) => { kept = store; };
+/** A kept block, as `made` holds one; null where there is none (or it is not this block's size). @param {Job} job @param {Rect} b @param {string} key */
+async function keptBlock(job, b, key) {
+  if (!kept || ttaOf(job.ctx) > 1) return null;
+  const bytes = await kept.get(key).catch(() => null), device = /** @type {GPUDevice} */ (job.device);
+  if (!bytes || bytes.byteLength !== b.w * b.h * 8 || !job.alive()) return null;
+  const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(buffer, 0, bytes);
+  return hold(made, key, { buffer, rect: b, device });
+}
 /** Holds a block in a memo, the oldest let go past MEMO, any of another device's at once. @param {typeof memo} m @param {string} key @param {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice }} v */
 function hold(m, key, v) {
   for (const [k, o] of m) if (o.device !== v.device) { o.buffer.destroy(); m.delete(k); }
@@ -126,7 +141,9 @@ async function makeNet(job, b, key) {
       if (!ok) await job.submit(() => {});   // (stopped: the turn says why, Cancelled or DeviceLost)
     }
     const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    try { await job.submit((enc) => enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8)); } catch (e) { buffer.destroy(); throw e; }
+    const store = tta > 1 ? null : kept, copy = store ? device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;   // (a copy to keep: read once the block is handed on)
+    try { await job.submit((enc) => { enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8); if (copy) enc.copyBufferToBuffer(n.out, 0, copy, 0, b.w * b.h * 8); }); } catch (e) { buffer.destroy(); copy?.destroy(); throw e; }
+    if (copy && store) void copy.mapAsync(GPUMapMode.READ).then(() => store.put(key, new Uint8Array(copy.getMappedRange()).slice())).catch(() => {}).finally(() => copy.destroy());
     went('starfish');
     return hold(made, key, { buffer, rect: b, device });
   } finally { net?.destroy(); said(); }   // (the network's buffers go before the standard demosaic's come: both inside the one reservation)
@@ -136,7 +153,7 @@ async function makeNet(job, b, key) {
  * be (net-clip.js), into a buffer of its own (held in `memo`). @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeBlock(job, b, bi, bj) {
   const device = /** @type {GPUDevice} */ (job.device), nk = madeKey(job.ctx, bi, bj), had = made.get(nk);
-  const n = had && had.device === device ? had : await makeNet(job, b, nk);
+  const n = had && had.device === device ? had : (await keptBlock(job, b, nk)) || await makeNet(job, b, nk);
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   try {
     await job.submit((enc) => enc.copyBufferToBuffer(n.buffer, 0, buffer, 0, b.w * b.h * 8));

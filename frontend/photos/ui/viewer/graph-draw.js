@@ -139,6 +139,20 @@ function make(P, editNow, own) {
     if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px, ...held() });
     else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px, ...held() });
   };
+  /** The GPU's programs are made on first use, seconds each on a phone (a first 100 % view waited ten, a first Starfish
+   * block thirty: the phone's reports, 2026-12-04). Once the first picture is up, a small piece of the middle is made at
+   * each step a view will ask (a draft where it stands, 100 % preview and full, Starfish where the view goes that far),
+   * behind everything else and one at a time, so their programs are ready (and the middle's Starfish block kept). */
+  let warmed = false;
+  const warmUp = async () => {
+    if (warmed || !own || !view) return; warmed = true;
+    const e = editNow(), [pw, ph] = P.size(e, 0), lv = grid ? grid.levelFor(graphView().zoom) : 2, mid = (/** @type {number} */ n) => ({ x: Math.max(0, Math.floor(pw / 2 - n / 2)), y: Math.max(0, Math.floor(ph / 2 - n / 2)), w: Math.min(n, pw), h: Math.min(n, ph) });
+    const steps = /** @type {[string, number, number][]} */ ([['draft', lv, 256 * 2 ** lv], ['preview', 0, 256], ['full', 0, 256], ...(tier === 'best' ? [/** @type {[string, number, number]} */ (['best', 0, 256])] : [])]);
+    for (const [t, level, n] of steps) {
+      if (!vp) return;
+      try { await P.render({ edit: e, region: mid(n), level, tier: t, purpose: 'view', output: SRGB8, owner: 'warm', priority: 5, degrade: false }); } catch { /* not had: the view makes its own when it asks */ }
+    }
+  };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
   const sink = {
     /** @param {{ words: Uint32Array, rect: { w: number, h: number }, region: { x: number, y: number, w: number, h: number } }} l */
@@ -166,7 +180,8 @@ function make(P, editNow, own) {
       if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
-        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onPart: (/** @type {any} */ p) => { if (own && p.level === 0 && !clock.told.has('part')) { clock.told.add('part'); note('fine', performance.now() - clock.at, { stage: 'starfish', first: 1, graph: 1, ...held() }); } },   // (the first part of Starfish up: the whole is timed as before)
+        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) setTimeout(() => void warmUp(), 400); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e), e); else if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 }); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
