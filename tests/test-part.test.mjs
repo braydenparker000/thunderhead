@@ -127,5 +127,5 @@ test('each part keeps npm\'s cache by the lockfile and Playwright\'s browser by 
   assert.match(checks, /packages\['node_modules\/playwright-core'\]\.version/, 'the version the lockfile installs');
   assert.match(checks, /uses: actions\/cache@[0-9a-f]{40} # v\d+\.\d+\.\d+\n {8}with:\n {10}path: ~\/\.cache\/ms-playwright\n {10}key: playwright-\$\{\{ runner\.os \}\}-\$\{\{ steps\.browser\.outputs\.version \}\}-/);
   assert.match(checks, /cache-hit != 'true' \}\}\n {8}run: npx playwright install --with-deps --only-shell chromium\n/, 'a miss fetches the browser and the system\'s libraries');
-  assert.match(checks, /cache-hit == 'true' \}\}\n {8}run: npx playwright install-deps chromium\n/, 'a hit still installs the libraries');
+  assert.match(checks, /cache-hit == 'true' \}\}\n {8}run: timeout 90 npx playwright install-deps chromium \|\| timeout 90 npx playwright install-deps chromium \|\| echo /, 'a hit still installs the libraries (held to 90 s, twice: on 2026-12-04 two parts hung twenty minutes on a mirror)');
 });

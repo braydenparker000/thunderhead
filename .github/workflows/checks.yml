@@ -95,7 +95,7 @@ jobs:
           kind=(); if [[ "$FILES" == quick || "$FILES" == slow ]]; then kind=("--$FILES"); fi
           if [[ "$FILES" == slow && "$PART" == worker ]]; then echo "the Worker's suite has no software-GPU tests"; exit 0; fi
           if [[ -n "$LAB" ]]; then
-            if [[ "$PART" == worker && "$SCOPE" == backend ]]; then npm run test:backend:fast; exit; fi
+            if [[ "$PART" == worker && "$SCOPE" == backend ]]; then npm run test:backend; exit; fi
             if [[ "$PART" == worker ]]; then echo "$SCOPE change: the Worker's suite is not run"; exit 0; fi
             # part 1: the checks a scope's files feed. A lab change: the types, the contract and the page budgets as
             # preflight checks them. The Worker and the contract: the types and the contract's copies. Docs and the mind:
@@ -113,7 +113,7 @@ jobs:
             part="${PART#site }"
             node scripts/test-part.mjs "${part%/*}" "${part#*/}" "${kind[@]}" --only "${files[@]}"
           elif [[ "$PART" == worker ]]; then
-            npm run test:backend:fast
+            npm run test:backend
           else
             part="${PART#site }"
             node scripts/test-part.mjs "${part%/*}" "${part#*/}" "${kind[@]}"
