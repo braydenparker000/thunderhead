@@ -87,3 +87,27 @@ test('no straight Starfish for a cap of full (Starfish off), a photo that is not
   assert.deepEqual(drawn.map((l) => l.tier), ['preview', 'full', 'best'], 'nothing shown yet: the ladder');
   vp.dispose();
 });
+
+test('one settle at 100 % runs the sensor chain once (item D): under the fitted picture no preview, so the scene is made at one tier; and the settle stays under a stated count of node runs', async () => {
+  const settle = async (fitted, cap) => {
+    const { engine, vp, drawn } = await rig({ nodes: { producers: true } });
+    const edit = { gain: 2 };
+    if (fitted) { vp.show(edit, FIT, cap); await until(() => drawn.at(-1)?.tier === 'full'); }
+    const before = Object.fromEntries(Object.entries(engine.timing).map(([k, v]) => [k, v.runs])), n = drawn.length;
+    vp.show(edit, ONE, cap);
+    await until(() => drawn.at(-1)?.level === 0 && drawn.at(-1).tier === cap && vp.stage().making === null);
+    const runs = Object.fromEntries(Object.entries(engine.timing).map(([k, v]) => [k, v.runs - (before[k] || 0)]));
+    vp.dispose();
+    return { runs, layers: drawn.slice(n).map((l) => `${l.tier}@${l.level}`), all: Object.values(runs).reduce((a, b) => a + b, 0) };
+  };
+  const ladder = await settle(false, 'full'), under = await settle(true, 'full'), sf = await settle(true, 'best');
+  console.log(JSON.stringify({ ladder, under, sf }));
+  assert.deepEqual(ladder.layers, ['preview@0', 'full@0']); assert.deepEqual(under.layers, ['full@0']); assert.deepEqual(sf.layers, ['best@0']);
+  assert.ok(under.runs['t.block'] > 0);
+  assert.equal(under.runs['t.block'] * 2, ladder.runs['t.block'], 'the scene made at one tier, not two');
+  assert.ok(sf.runs['t.block'] > 0, 'straight to Starfish: the scene at its one tier (no standard layer was asked)');
+  // the cost limit: node runs for one settle at 100 % on this synthetic photo (a 1100 × 700 view), measured 2026-12-05 at
+  // 131 (full under the fitted picture; the ladder with its preview took 349) and 44 (straight to Starfish, in parts of 512)
+  assert.ok(under.all <= 145, `full: ${under.all} node runs`); assert.ok(sf.all <= 50, `Starfish: ${sf.all} node runs`);
+  assert.ok(ladder.all > under.all);
+});

@@ -64,6 +64,19 @@ async function graphSquare(X, Y, o) {
   return { im: whole ? cut(r, X, Y, o.deep ? 257 : 1) : null, net: r.tier === 'best', lost: r.why || '', ms: Math.round(performance.now() - t) };
 }
 
+/** The render graph's own counts for the report, numbers and fixed words only: runs of the sensor's nodes (the mosaic, the
+ * copy, the scene and the detail: a mosaic or copy made more than once is a rebuild), the residents' evictions (`evictedHeld`:
+ * the open photo's mosaic or copy let go), and the budget's refusals per part with the most bytes refused at once. */
+export function graphCounts() {
+  const eng = onGraph() ? /** @type {any} */ (photo.photo())?.graph?.engine : null;
+  if (!eng) return null;
+  const runs = Object.fromEntries(['raw', 'proxy', 'scene.l0', 'detail.l0'].map((k) => [k, eng.timing?.[k]?.runs ?? 0])), b = eng.budget?.stats || {}, r = eng.residents?.stats || {};
+  return { runs, rebuilds: { mosaic: Math.max(0, runs.raw - 1) }, residents: { entries: r.entries ?? 0, held: r.held ?? 0, evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 },
+    refused: b.refused ?? 0, refusedBy: { ...(b.refusedBy || {}) }, refusedMost: { ...(b.refusedMost || {}) } };
+}
+/** The sensor chain's runs (the scene and the detail at L0) a request made. @param {ReturnType<typeof graphCounts>} a @param {ReturnType<typeof graphCounts>} b */
+const chainOf = (a, b) => (a && b ? (b.runs['scene.l0'] - a.runs['scene.l0']) + (b.runs['detail.l0'] - a.runs['detail.l0']) : null);
+
 /** The fitted photo's pixels, as on screen (the session's own canvas; on the render graph, the graph's fitted picture). */
 export async function fitted() {
   if (onGraph()) { const r = await /** @type {any} */ (photo.photo()).render({ edit: photo.shownEdit(), region: 'all', level: 2, tier: 'full', purpose: 'view', output: SRGB8 }); return /** @type {ImageData} */ (r.pixels); }
@@ -115,12 +128,12 @@ export async function run(n, neural, say) {
     for (const [kind, best] of /** @type {[string, boolean][]} */ ([['classic', false], ['starfish', true]])) {
       if (best && !neural) continue;
       say(`Place ${i + 1} of ${places.length}: ${kind} at 100 %…`);
-      const z = await square(X, Y, { best });
+      const c0 = graphCounts(), z = await square(X, Y, { best }), chain = chainOf(c0, graphCounts());
       note('self', z.ms, { step: `${kind}-zoom`, place: i, places: places.length, made: z.im ? 1 : 0, net: z.net ? 1 : 0 });
       say(`Place ${i + 1} of ${places.length}: ${kind} as exported…`);
       const e = await square(X, Y, { best, deep: true });
       note('self', e.ms, { step: `${kind}-export`, place: i, places: places.length, made: e.im ? 1 : 0, net: e.net ? 1 : 0 });
-      const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net, lost: z.lost });
+      const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net, lost: z.lost, ...(chain == null ? {} : { chain }) });
       if (z.im) { r.zoom = measure(z.im, X, Y); crops.push({ name: `p${i}-${kind}-zoom`, im: z.im }); }
       if (e.im) { r.export = measure(e.im, X, Y); crops.push({ name: `p${i}-${kind}-export`, im: e.im }); }
       if (z.im && e.im) { const d = diff(z.im, e.im); r.zoomVsExport = { mean: +d.mean.toFixed(3), max: d.max, psnr: +d.psnr.toFixed(2), seams: blockiness(amplified(z.im, e.im, 1), X, Y) }; }

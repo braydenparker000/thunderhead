@@ -273,6 +273,15 @@ view is whole at Starfish, the blocks 640 pixels around it are made with nothing
 draft or finger on the photo. And once a photo's first picture is up, the viewer makes a small piece at each step
 (`graph-draw.js` `warmUp`) so the GPU's programs are ready before the first drag, the first 100 % view and the first block.
 
+**Straight to Starfish (2026-12-05).** Where a picture already covers a new 100 % view (the fitted one after a double tap, a
+slider's draft) and Starfish is wanted and to be had (an X-Trans photo, the Method not Classic, not gentler after a reset, a
+canvas that takes parts), no standard layer is made first: Starfish's parts come up from the middle out over that picture
+spread to 100 % (`present-spread.js`, nearest, as the canvas's scale showed it). Starfish not to be had (its memory, its
+network) makes the standard full layer, the badge saying why. Without Starfish, no preview at 100 % under such a picture: the
+full layer is the first, so a settle makes the scene once, not twice. The blocks stay the fixed 960 ones on the sensor grid:
+a window made where the screen is differs from the block at about 0.1 % of its pixels by one code of 65535
+(`tests/lab-graph-starfish-window-browser.test.mjs`, f32 on a software GPU), and the seam rule is bit for bit.
+
 The 8 GB column and its 900 MB budget are from 2026-12-04: the owner's Galaxy A35 reported the 720 MB row's resident (177) and scratch (20) both full, a 34 MB whole (the better copy at L1) refused, and the photo sent to the classic pipeline twice in half an hour. A budget an out-of-memory lowered is now remembered for a day, not for ever.
 | Headroom (browser compositor, canvas) | rest | rest |
 
@@ -286,6 +295,13 @@ what the graph really holds. Pools are slot arrays in one storage buffer each (â
 band being made; never evicted), **warm** (recently presented; evicted last), **cold** (prefetch, other levels).
 Before Starfish runs, the scheduler asks `budget.reserve(210 MB)`, which shrinks warm/cold pools first; if pinned
 tiles alone exceed it, the request downgrades to `full` and the badge says "Starfish: not enough memory now".
+The residents are LRU too, with one exception (2026-12-05): a whole made `held` (a node's `held`: the open photo's mosaic,
+`raw`, and its L1 copy, `proxy` at level 1) goes only once every other unpinned whole is gone and the room is still short,
+and only while it is the latest made at its place; another part's request (a reservation, a pool's chunk) asks the pools and
+scratch before the residents (`budget.shrink`). Closing the photo (`drop`) frees them as before. On the synthetic photo
+under a 30 MB budget (`tests/lab-graph-held.test.mjs`) this took the mosaic's and copy's rebuilds from 3 and 6 to none.
+The budget's `refusedBy` counts every refused `take`, also a first try that an eviction then satisfied (a pool at its cap
+reusing a slot), so it is a measure of pressure, not of failures; `refusedMost` keeps the most bytes a part was refused at once.
 
 **Device loss** (`th-gpu-lost`): every GPU cache is invalid at once (a generation counter in `cache.js`); in-flight
 requests reject with `DeviceLost`; the graph makes a new device (`gpu()` already does), re-uploads the mosaic and

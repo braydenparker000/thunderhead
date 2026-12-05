@@ -19,10 +19,11 @@ const impl = (name, k) => ({
   run: (/** @type {Job} */ job) => { const kk = typeof k === 'function' ? k(job) : k; return gpuRun(job, kk, `${name}/${fnv64(kk.wgsl)}`); },
 });
 
-/** Registers the chain. @param {{ wrong?: { anchor?: boolean, halo?: boolean, block?: boolean }, cheat?: boolean, reserve?: number, blur?: number, group?: number }} [o]
+/** Registers the chain. @param {{ wrong?: { anchor?: boolean, halo?: boolean, block?: boolean }, cheat?: boolean, reserve?: number, blur?: number, group?: number, producers?: boolean }} [o]
  *  `wrong.anchor`: t.cfa's pattern anchored on the rectangle asked for; `wrong.halo`: t.blur declares one pixel less than it reads;
  *  `wrong.block`: t.block's cells anchored on the rectangle; `cheat`: t.develop takes the table for views (breaks I1);
- *  `reserve`: bytes t.block reserves at `best`; `blur`: t.blur's radius */
+ *  `reserve`: bytes t.block reserves at `best`; `blur`: t.blur's radius; `producers`: t.block names a producer a tier, as the scene does
+ *  (classic1 at preview, classic2 at full: the same pixels here, but keys of their own, so each tier makes its own tiles) */
 export function registerTestNodes(o = {}) {
   const R = o.blur ?? 2, w = o.wrong || {};
   registerNode({ id: 't.raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u32', held: () => true,
@@ -46,7 +47,7 @@ export function registerTestNodes(o = {}) {
   // Starfish's shape: cells of a block's core on the sensor grid, each lifted by the mean of 64 samples in it
   const cellsOf = (/** @type {Job} */ job) => { const [ox, oy] = w.block ? [job.rect.x, job.rect.y] : sensorOrigin(job.phase); return { ox, oy }; };
   registerNode({ id: 't.block', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 1, precision: 'u32', inputs: () => ['t.blur'],
-    producer: (tier) => (tier === 'best' ? 'net' : 'classic'), note: 'Loading Starfish', fallback: 'full',
+    producer: (tier) => (tier === 'best' ? 'net' : !o.producers ? 'classic' : tier === 'full' ? 'classic2' : 'classic1'), note: 'Loading Starfish', fallback: 'full',
     reserve: (_r, ctx) => (ctx.tier === 'best' ? o.reserve || 0 : 0),
     need: (rect, ctx) => {
       if (ctx.tier !== 'best') return { 't.blur': rect };
