@@ -5,9 +5,12 @@
 // control starts and one where the photo was shot (Temp, Tint), and track art where colour explains the control.
 //
 //   drag sideways anywhere on the row   the value moves with the finger's TRAVEL, never jumps to where it touched
-//                                       (Settings: absolute puts it under the finger); a full track = the whole range
-//                                       × the slider speed; sticky for a moment at the start for ± controls
-//   hold 350 ms still, then drag        fine mode: a tenth of the speed, on the fine step, "Fine ×0.1" on the row
+//                                       (Settings: absolute puts it under the finger); taken as a drag after 3 px
+//                                       across (7 px on the label, the value and the keys, so a tap stays a tap), and
+//                                       counted from there, so nothing is added at once; a full track = the whole range
+//                                       × the slider speed × the gain: a slow finger moves it at 0.3, a quick one at 1
+//                                       (`glide`); for ± controls a drag that crosses the start stops on it exactly
+//                                       and the next 10 px are swallowed, then it goes on: no dead zone
 //   drag away vertically while dragging slower the further the finger is from the row (×0.5, ×0.25, ×0.1), shown
 //   two taps on the label               back to where it starts (the photo's start, else the control's)
 //   hold the label                      before/after of this one control while held (`onCompare`)
@@ -30,9 +33,35 @@ import { icon } from './icons.js';
 /** @typedef {{ el: HTMLElement, track: HTMLElement, set: (v: number) => void, value: () => number, setStart: (v: number) => void,
  *   setMarks: (m: { v: number, kind: 'def' | 'shot' }[]) => void, active: (on: boolean) => void, dragging: () => boolean, destroy: () => void }} Slider */
 
-const HOLD = 350, SLOP = 7, DOUBLE = 320, STICK = 0.012;
+const HOLD = 350, SLOP = 3, TAP_SLOP = 7, SCROLL = 8, DOUBLE = 320, STOP_PX = 10;
 /** The slow-down for a finger this far (px) from the row while it drags. @param {number} dy */
 export const awayFactor = (dy) => (dy < 56 ? 1 : dy < 120 ? 0.5 : dy < 190 ? 0.25 : 0.1);
+
+/** The gain for a finger's smoothed speed (px/ms): 0.3 when slow, 1 when quick, eased between. @param {number} speed */
+export function gainFor(speed) {
+  const k = Math.max(0, Math.min(1, (speed - 0.05) / 0.75));
+  return 0.3 + 0.7 * k * k * (3 - 2 * k);
+}
+/** @typedef {{ p: number, speed: number, hold: number, dir: number }} Glide */
+/** One step of a drag (pure, so it is tested without a page): `px` across in `dt` ms on a track `w` px wide moves the
+ * place `g.p` (0..1) by px / w × the gain for the finger's speed × `sens` × `away`. With `stop` (the start's place) a
+ * step that would cross it ends on it exactly and the next STOP_PX of travel the same way are swallowed; travel back
+ * leaves at once. @param {Glide} g @param {number} px @param {number} dt
+ * @param {{ w: number, sens?: number, away?: number, stop?: number | null }} o @returns {Glide} */
+export function glide(g, px, dt, o) {
+  g.speed = g.speed * 0.6 + (Math.abs(px) / Math.max(1, dt)) * 0.4;
+  if (!px) return g;
+  const dir = Math.sign(px);
+  let left = Math.abs(px);
+  if (g.hold > 0) {
+    if (dir === g.dir) { const used = Math.min(g.hold, left); g.hold -= used; left -= used; } else g.hold = 0;
+    if (!left) return g;
+  }
+  const next = g.p + ((dir * left) / o.w) * gainFor(g.speed) * (o.sens ?? 1) * (o.away ?? 1);
+  if (o.stop != null && g.p !== o.stop && (g.p - o.stop) * (next - o.stop) <= 0) { g.p = o.stop; g.hold = STOP_PX; g.dir = dir; return g; }
+  g.p = clamp01(next);
+  return g;
+}
 
 /** Value ↔ place on the track (0..1): kelvin on a log scale (5,500 K at the middle of 2,000..15,000: √(2000 × 15000) = 5,477 K), all else linear.
  * @param {Control} c @param {'linear' | 'log'} scale */
@@ -44,7 +73,7 @@ export function mapping(c, scale) {
   const span = c.max - c.min || 1;
   return { pos: (/** @type {number} */ v) => (v - c.min) / span, val: (/** @type {number} */ p) => c.min + p * span };
 }
-const clamp01 = (/** @type {number} */ p) => Math.max(0, Math.min(1, p));
+function clamp01(/** @type {number} */ p) { return Math.max(0, Math.min(1, p)); }
 
 /** A slider for one control. @param {SliderOptions} o @returns {Slider} */
 export function slider(o) {
@@ -107,8 +136,8 @@ export function slider(o) {
   }
 
   // ---- the finger -----------------------------------------------------------------------------------------------
-  /** @type {null | { id: number, x: number, y: number, cy: number, t: number, w: number, left: number, p: number, mode: 'wait' | 'drag' | 'fine' | 'compare' | 'repeat',
-   *   on: Element, lx: number, factor: number, g: string, timer: number, moved: boolean, pending: number | null }} */
+  /** @type {null | { id: number, x: number, y: number, cy: number, t: number, w: number, left: number, gl: Glide, mode: 'wait' | 'drag' | 'compare' | 'repeat',
+   *   on: Element, lx: number, lt: number, factor: number, g: string, timer: number, moved: boolean, sent: boolean, v0: number, pending: number | null }} */
   let d = null;
   let raf = 0, lastTap = { on: /** @type {Element | null} */ (null), t: -1e9 }, rep = 0;
   const showFine = (/** @type {number} */ f) => { fine.hidden = f >= 1; fine.textContent = f < 1 ? `Fine ×${f}` : ''; el.classList.toggle('fine', f < 1); };
@@ -118,41 +147,46 @@ export function slider(o) {
     const v = d.pending; d.pending = null;
     if (v === value) return;
     felt(value, v); value = v; draw(v);
+    d.sent = true;
     o.onInput?.(v, { gesture: d.g });
   }
   function down(/** @type {PointerEvent} */ e) {
     if (o.readOnly || editing || (e.pointerType === 'mouse' && e.button !== 0) || d) return;
     const r = track.getBoundingClientRect(), row = el.getBoundingClientRect();   // (read once, here: never in a move)
     const on = /** @type {Element} */ (e.target).closest('.t2-sl-label, .t2-sl-value, .t2-sl-step') || track;
-    d = { id: e.pointerId, x: e.clientX, y: e.clientY, cy: row.top + row.height / 2, t: e.timeStamp, w: Math.max(40, r.width), left: r.left, p: m.pos(value), mode: 'wait', on, lx: e.clientX, factor: 1, g: gestureId(), timer: 0, moved: false, pending: null };
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, cy: row.top + row.height / 2, t: e.timeStamp, w: Math.max(40, r.width), left: r.left, gl: { p: m.pos(value), speed: 0, hold: 0, dir: 0 },
+      mode: 'wait', on, lx: e.clientX, lt: e.timeStamp, factor: 1, g: gestureId(), timer: 0, moved: false, sent: false, v0: value, pending: null };
     try { el.setPointerCapture(e.pointerId); } catch { /* a pointer that cannot be held still works the row */ }
-    if (env.absolute() && on === track) { d.mode = 'drag'; d.p = clamp01((e.clientX - r.left) / d.w); d.pending = quantize(d.p, false); el.classList.add('dragging'); frame(); }
+    if (env.absolute() && on === track) { d.mode = 'drag'; d.gl.p = clamp01((e.clientX - r.left) / d.w); d.pending = quantize(d.gl.p, false); el.classList.add('dragging'); frame(); }
     d.timer = window.setTimeout(held, HOLD);
   }
   function held() {
     if (!d || d.mode !== 'wait') return;
     if (d.on === name && o.onCompare) { d.mode = 'compare'; el.classList.add('comparing'); o.onCompare(true); return; }
-    if (d.on.classList.contains('t2-sl-step')) { d.mode = 'repeat'; const by = Number(/** @type {HTMLElement} */ (d.on).dataset.by); rep = window.setInterval(() => step(by), 70); step(by); return; }
-    d.mode = 'fine'; d.factor = 0.1; showFine(0.1); el.classList.add('dragging'); env.tick('detent');
+    if (d.on.classList.contains('t2-sl-step')) { d.mode = 'repeat'; const by = Number(/** @type {HTMLElement} */ (d.on).dataset.by); rep = window.setInterval(() => step(by), 70); step(by); }
+    // (held still on the track is nothing: a slow finger is the fine control now)
   }
   function move(/** @type {PointerEvent} */ e) {
     if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (d.mode === 'wait') {
-      if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
-      clearTimeout(d.timer);
-      if (Math.abs(dy) > Math.abs(dx)) { release(); return; }   // a vertical start is the sheet's scroll (touch-action: pan-y)
-      d.mode = 'drag'; el.classList.add('dragging'); d.lx = d.x;   // (the travel counts from where it touched: the slop is not lost)
+      const across = Math.abs(dx), along = Math.abs(dy), slop = d.on === track ? SLOP : TAP_SLOP;
+      if (across >= slop && across >= along) {
+        clearTimeout(d.timer);
+        d.mode = 'drag'; el.classList.add('dragging'); d.lx = e.clientX; d.lt = e.timeStamp;   // (counted from here: nothing is added at once)
+        return;
+      }
+      if (along >= SCROLL) { release(); return; }   // a vertical start is the sheet's scroll (touch-action: pan-y)
+      return;
     }
-    if (d.mode !== 'drag' && d.mode !== 'fine') return;
-    d.moved = true;
-    const f = d.mode === 'fine' ? Math.min(0.1, awayFactor(Math.abs(e.clientY - d.cy))) : awayFactor(Math.abs(e.clientY - d.cy));
+    if (d.mode !== 'drag') return;
+    const f = awayFactor(Math.abs(e.clientY - d.cy));
     if (f !== d.factor) { d.factor = f; showFine(f); }
-    const step = ((e.clientX - d.lx) / d.w) * env.sensitivity() * f; d.lx = e.clientX;
-    d.p = clamp01(d.p + step);
-    let p = d.p;
-    if (bipolar && f >= 1 && Math.abs(p - m.pos(start)) < STICK) p = m.pos(start);   // the centre holds a moment: the detent
-    d.pending = quantize(p, f < 1);
+    const px = e.clientX - d.lx, dt = e.timeStamp - d.lt; d.lx = e.clientX; d.lt = e.timeStamp;
+    if (px) d.moved = true;
+    const stop = bipolar && start > c.min && start < c.max ? m.pos(start) : null;
+    glide(d.gl, px, dt, { w: d.w, sens: env.sensitivity(), away: f, stop });
+    d.pending = stop != null && d.gl.p === stop ? start : quantize(d.gl.p, f < 1);   // (on the stop: the start itself, exactly)
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function up(/** @type {PointerEvent} */ e) {
@@ -161,9 +195,9 @@ export function slider(o) {
     release();
     if (g.mode === 'compare') { o.onCompare?.(false); return; }
     if (g.mode === 'repeat') { o.onCommit?.(value, { gesture: g.g }); return; }
-    if (g.mode === 'drag' || g.mode === 'fine') {
-      if (raf) { cancelAnimationFrame(raf); frame(); }
-      if (g.moved || g.mode === 'drag') o.onCommit?.(value, { gesture: g.g });
+    if (g.mode === 'drag') {
+      if (raf) { cancelAnimationFrame(raf); d = g; frame(); d = null; }
+      if (g.sent || value !== g.v0) o.onCommit?.(value, { gesture: g.g });
       return;
     }
     if (cancelled) return;

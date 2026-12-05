@@ -97,7 +97,9 @@ test('sorts both ways, tile size remembered, Find and the chips', opts, async ()
   const w1 = await width();
   assert.ok(w1 < w0 * 0.8, `denser: ${w0} → ${w1}`);
   await reload(page);
-  assert.ok(Math.abs((await width()) - w1) < 1, 'the size is kept');
+  // (the grid may lay out once at the default before the remembered size is read: the size it comes to rest at is the claim)
+  await page.waitForFunction((w) => Math.abs(/** @type {HTMLElement} */ (document.querySelector('.lib-tile')).getBoundingClientRect().width - w) < 1, w1, { timeout: 15_000 }).catch(() => {});
+  assert.ok(Math.abs((await width()) - w1) < 1, `the size is kept (${await width()} for ${w1}, from ${w0})`);
   assert.equal(await firstTile(page), 'p0', 'and the sort');
   // Find: a camera and an ISO
   await page.getByRole('button', { name: 'Find', exact: true }).click();

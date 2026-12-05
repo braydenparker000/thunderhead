@@ -125,6 +125,7 @@ async function coarser(job) {
 /** The proxy node, levels 1 to 4. */
 export const PROXY = registerNode({
   id: 'proxy', domain: 'sensor', cache: 'resident', cost: 'B', words: 2, precision: 'packed', stage: 'proxy', variants: { hq1: true },
+  held: (ctx) => ctx.level === 1,   // (the L1 copy every fitted view and slider picture reads: made again is a 'copy' job; L2 and up are a halving each)
   // (the mosaic only where the better copy is made from it: `bin` and a kept copy need nothing on the GPU first)
   inputs: (ctx) => (ctx.level > 1 ? [{ id: 'proxy', level: ctx.level - 1 }] : madeHere(ctx) ? [{ id: 'raw', level: 0 }] : []),
   need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),

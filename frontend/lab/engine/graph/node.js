@@ -67,6 +67,7 @@ import { checkVariants } from './process.js';
  *   extent?: (ctx: Ctx) => [number, number],   // its frame at ctx.level (default: the sensor's or the picture's)
  *   reserve?: (rect: Rect, ctx: Ctx) => number,   // a working set to reserve before it runs (Starfish 210 MB; §1.11 `bytes`)
  *   fallback?: Tier,                    // the tier it drops to when that reservation fails (Starfish: 'full')
+ *   held?: (ctx: Ctx) => boolean,       // a resident whole an open photo cannot work without (its mosaic, its L1 copy): evicted last (cache.js `residents`)
  *   note?: string,                      // what the badge says while it is made (work.js `doing`; gentle.js blames it for a reset)
  *   run?: (job: Job) => Promise<void> | void, cpu?: (job: Job) => Promise<void> | void,
  *   open?: (source: any, photo: any) => Promise<Record<string, any> | void>,   // a source node: decodes and says the meta

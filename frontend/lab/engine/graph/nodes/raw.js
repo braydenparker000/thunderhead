@@ -30,6 +30,7 @@ const BAND = 1024;
 /** The raw node. */
 export const RAW = registerNode({
   id: 'raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u16x2',
+  held: () => true,   // (the open photo's mosaic: decoded again from the file when let go, seconds on a phone)
   extent: (ctx) => [Math.ceil(ctx.photo.meta.width / 2), ctx.photo.meta.height],
   keyFields: (edit) => ({ decoder: DECODER, hot: hotOf(edit) }),   // (a change of Hot pixels decodes the photo again: the page's copy is let go once uploaded)
   // the hot-pixel pass's scratch band while the mosaic goes up (impulse.js), on the ledger

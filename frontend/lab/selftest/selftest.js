@@ -4,7 +4,7 @@
 // measures them here, shows a plain pass or fail with the squares, and offers to send the report and the squares to
 // Thunderhead (send.js) so the agent building the editor sees what this phone's graphics chip made: what is sent is said
 // by the button, sent only once the owner says yes, and can be deleted again from the page at once.
-import { add, device, library, open, PASS, run, SIDE } from './run.js';
+import { add, device, graphCounts, library, open, PASS, run, SIDE } from './run.js';
 import { send, unsend } from './send.js';
 import { fault, note } from '/photos/app/timings.js';
 import { sendSoon } from '/th/report/journal.js';
@@ -40,7 +40,9 @@ async function go() {
     result = await run(3, neural, say);
     const places = result.places, checks = places.flatMap((p) => ['classic', 'starfish'].filter((k) => p[k]).map((k) => ({ place: p.place, kind: k, ...p[k] })));
     const failed = checks.filter((c) => !c.pass);
-    report = { v: 1, at: Date.now(), device: await device(), took: { open: +opened.toFixed(1), all: +((performance.now() - t0) / 1000).toFixed(1) }, side: SIDE, pass: PASS, fitted: result.fitted, places, verdict: failed.length ? 'fail' : 'pass' };
+    // the render graph's counts (run.js `graphCounts`): the first Starfish view's time, the sensor chain's runs a view, rebuilds, refusals
+    const first = places.find((/** @type {any} */ p) => p.starfish?.net)?.starfish, graph = graphCounts();
+    report = { v: 1, at: Date.now(), device: await device(), took: { open: +opened.toFixed(1), all: +((performance.now() - t0) / 1000).toFixed(1), ...(first ? { firstStarfishMs: first.zoomMs } : {}) }, side: SIDE, pass: PASS, fitted: result.fitted, places, ...(graph ? { graph } : {}), verdict: failed.length ? 'fail' : 'pass' };
     $('#verdict').textContent = failed.length ? `Fail: ${failed.map((c) => `place ${c.place + 1} ${c.kind}: ${c.why}`).join('; ')}` : `Pass: ${checks.length} checks, no seams, and 100 % matches the export.`;
     $('#verdict').className = failed.length ? 'fail' : 'pass';
     for (const c of result.crops) $('#out').append(tile(c.im, c.name));

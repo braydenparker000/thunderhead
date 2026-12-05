@@ -309,6 +309,43 @@ Automated tests run in `@playwright/test` at 390×844 and 360×740, day and nigh
 5. Keyboard open: tap empty space closes it; Back closes it; the ask bar stays above the keyboard.
 6. Long-press a briefing tile: the action menu appears, no text selection, no Chrome context menu.
 
+## 12. The photo editor (Photos)
+
+Built 2026-12-05. The editor's own surface; the rules above (the ring, the edge guard) stay outside it.
+
+**Sliders** (`ui/controls/slider.js`, tests in `tests/photos-slider-glide.test.mjs`):
+
+| Rule | Value |
+|---|---|
+| A drag is taken | at **3 px** across with `|dx| ≥ |dy|` (7 px when it starts on the label, the value or a ± key, so a tap there stays a tap); counted from that point, so the first frame adds nothing |
+| Given back to the list's scroll | a vertical start of **8 px** first |
+| Gain from speed | `speed = speed·0.6 + (|step px| / dt ms)·0.4`; `k = clamp((speed − 0.05)/0.75, 0, 1)`; `gain = 0.3 + 0.7·k²(3 − 2k)`; place += step / track width × gain × Settings › Slider speed × the slow-down away from the row (×0.5 from 56 px, ×0.25 from 120, ×0.1 from 190) |
+| The start (± controls) | a step that would cross it ends on it exactly, the next **10 px** the same way are swallowed, travel back leaves at once; every step beside it can be set |
+| Kept | pointer capture (a lost capture ends the drag), one value a display frame, two taps on the label within 320 ms reset, hold the label to compare, hold a ± key to repeat, Settings › Jump to where you touch, the keys |
+
+There is no hold-for-fine mode any more: a slow finger is the fine control.
+
+**The photo** (`ui/viewer/viewer.js`, `ui/viewer/tap.js`, `app/zoom.js`):
+
+| Gesture | Does |
+|---|---|
+| One tap (down and up within 300 ms, under 8 px, no second tap within 320 ms) | the top bar and the sheet go and the photo takes their room; another tap brings them back. Key: F |
+| Two quick taps (within 320 ms, 36 px) | fit ⇄ 100 % (zoom.js; the single tap waits these 320 ms out, so it never fires on a double tap) |
+| Hold 350 ms still | Before while held (the viewer's before pane; as before) |
+| Two fingers | pinch zoom; tapped, undo (three: redo) |
+| One finger moving | pans when zoomed; at fit, a sideways swipe goes to the next or previous photo |
+
+The single tap is not ours on the viewer's keys, on anything laid over the photo (mask pins and handles, the crop
+frame, the compare divider), with an eyedropper armed, in compare or survey, or on the Crop, Layers and Retouch tabs:
+there the tab's own taps on the photo (placing a spot, picking a tone, a brush dab, choosing a layer by its pin) keep
+the tap.
+
+**Layers on the photo** (`ui/layers/onphoto.js`): every layer with a place (a gradient, a painted brush) shows a pin; a
+tap on it chooses that layer. A new linear or radial gradient is drawn with one drag after it is picked from Add, with
+a one-line hint and Cancel over the photo: linear from full effect where the finger lands to none where it lifts,
+radial from its centre out. A drag under 12 px is not taken; Escape or Cancel leaves; Enter places it without a drag
+(where it used to be dropped).
+
 ## Open questions / tests
 
 | Question | How to settle it |

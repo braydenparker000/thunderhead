@@ -7,6 +7,7 @@
 // safety net), else the classic engine (`drawWith`, graph/params.js `frameArgs`). Boards read values through
 // `value`/`text`/`toDial` (the session's view of the document) and listen for `change`.
 import { engine, warm } from '../../lab/engine/gpu.js';
+import { acquire as graphDevice } from '../../lab/engine/graph/device.js';
 import { full } from '../../lab/engine/full.js';
 import { isNone } from '../../lab/engine/crop.js';
 import { catalogue, storedSet, unzip } from '../../lab/engine/profiles.js';
@@ -90,8 +91,12 @@ doc.events.addEventListener('change', (ev) => {
 });
 doc.events.addEventListener('unsaved', (ev) => { const me = cur; if (me) unsaved(me, /** @type {CustomEvent} */ (ev).detail); });
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
-// the slow parts made once, while the Library is up: the GPU's pipelines and the profiles read from the zip
-warm();
+// the slow parts made once, while the Library is up: the GPU the photos will be drawn on and the profiles read from the zip.
+// The render graph draws a RAF (session/graph.js `pipelineFor`): its device is asked for now, and the classic engine's
+// device and pipelines wait for their first use (a JPEG, a stack, a fallback, Settings › Rendering's classic: `engine`
+// below makes them then), not made at every start beside the graph's
+if (GP.asked() === 'classic') warm();
+else void graphDevice().then((g) => { dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: g.vendor, arch: g.arch } })); }, () => {});   // (what the chip is, for the editor's reports: timings.js, as gpu.js says it)
 const sets = /** @type {Map<string, ReturnType<typeof catalogue>>} */ (new Map());
 const profilesFor = (/** @type {string} */ model) => {
   if (!sets.has(model)) sets.set(model, storedSet().then(async (z) => (z ? catalogue(await unzip(z), model) : []), () => []));

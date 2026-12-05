@@ -36,6 +36,10 @@
 .t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair;box-shadow:inset 0 0 0 2px var(--ed-red)}
 .t2-range-view{position:absolute;z-index:2;pointer-events:none;image-rendering:auto}
 
+/* one tap on the photo: the bar and the sheet go, and the photo takes their room (another tap brings them back) */
+.t2-ed.bare .t2-bar,.t2-ed.bare .t2-sheet{display:none}
+.t2-ed.bare[data-layout="docked"] .t2-photo{grid-column:1 / 3;grid-row:1 / 3}
+
 /* ---- the sheet: grabber, tab row, peek, sections ---- */
 .t2-sheet{--t2-sheet-h:232px;flex:none;height:var(--t2-sheet-h);max-height:calc(100% - var(--ed-bar-h) - 40px);display:flex;flex-direction:column;position:relative;z-index:var(--ed-z-sheet);
   background:var(--ed-plate) var(--ed-plate-image) 0 0 / 412px 340px repeat-x;box-shadow:var(--ed-plate-shadow);border-radius:18px 18px 0 0;
@@ -60,7 +64,7 @@
 
 .t2-sec{border-top:1px solid rgba(0,0,0,0.5);box-shadow:inset 0 1px 0 rgba(255,255,255,0.04)}
 .t2-sec:first-child{border-top:0;box-shadow:none}
-.t2-sec-head{display:flex;align-items:center;height:44px;padding:0 4px 0 8px}
+.t2-sec-head{display:flex;align-items:flex-end;height:40px;padding:0 4px 0 8px}   /* (its 44 px keys stand 4 px up into the empty room above: the section before's foot, the body's top) */
 .t2-sec-toggle{flex:1;min-width:0;height:44px;display:flex;align-items:center;gap:8px;text-align:left;color:var(--ed-ink-key)}
 .t2-sec-toggle .t2-i{transition:transform var(--ed-d-fast) var(--ed-ease-out);color:var(--ed-ink-off);transform:rotate(-90deg)}
 .t2-sec.open .t2-sec-toggle .t2-i{transform:none}

@@ -61,8 +61,9 @@ export function createSheet(host, o) {
   const panes = new Map();
   let tab = '', height = /** @type {Height} */ ('peek'), unpeek = /** @type {(() => void) | void} */ (undefined);
 
-  /** The px of a height on this screen (§4.1: peek 176 under the tab row, half 46 %, full 88 % of the screen). @param {Height} hh */
-  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 56 : hh === 'half' ? Math.round(H * 0.46) + 56 : Math.round(H * 0.88); };
+  /** The px of a height on this screen (§4.1: peek 176 under the tab row, half 40 %, full 88 % of the screen; half was 46 %
+   * until the rows went from 56 to 48 px: the same rows show and the photo has 50 px more on a 832 px screen). @param {Height} hh */
+  const px = (hh) => { const H = host.parentElement?.clientHeight || innerHeight; return hh === 'peek' ? 176 + 56 : hh === 'half' ? Math.round(H * 0.40) + 56 : Math.round(H * 0.88); };
   function setHeight(/** @type {Height} */ hh, remember = true) {
     height = hh;
     host.dataset.height = hh;

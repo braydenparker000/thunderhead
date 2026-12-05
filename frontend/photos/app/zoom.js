@@ -35,6 +35,10 @@ import { doing, hold as claim, making as loading } from '../../lab/engine/work.j
 import { room } from '../../lab/engine/gpu-memory.js';
 import { level, share, went } from '../../lab/engine/gentle.js';
 import { starfish, viewMem } from './zoom-fine.js';
+import { sayBusy } from '../../lab/engine/busy.js';
+// a photo gliding after the finger lifted is still being touched for the engine's long work (busy.js: the scheduler holds
+// all but light work and Starfish lets frames through), as `settle` below waits for it (never while the page is hidden: no frames end a glide then)
+sayBusy(() => gliding() && document.visibilityState !== 'hidden');
 /** @typedef {NonNullable<ReturnType<typeof photo.whole>>} Big */
 /** @typedef {Awaited<ReturnType<Big['view']>>} View */
 const READBACK = new URLSearchParams(location.search).has('readback'), EASE = 'transform 260ms cubic-bezier(0.2, 0.85, 0.2, 1)';
