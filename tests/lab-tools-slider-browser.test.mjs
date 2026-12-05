@@ -53,15 +53,16 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await page.mouse.move(x0, y); await page.mouse.down();
   await outlast(page, 60);
   assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
-  // taken as a drag at 3 px (counted from there), then a quick quarter of the track to the right: a quarter of the
-  // range (10 EV) = +2.5 EV, as the finger travelled
+  // taken as a drag at 3 px (counted from there), then a quarter of the track to the right: a quarter of the range
+  // (10 EV) is +2.5 EV at a quick finger's full gain and 0.3 of that at a slow one's (slider.js `glide`; the exact gain for
+  // a speed is tests/photos-slider-glide.test.mjs's), and how quick these moves are is the machine's
   const track = await row.locator('.t2-sl-track').boundingBox();
   await page.mouse.move(x0 + 3, y);
   for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 20), y); }
   await page.mouse.up();
   await rest(page);
   const v = await value(page, 'Exposure');
-  assert.ok(Math.abs(v - 2.5) < 0.15, `moved by its travel (${v})`);
+  assert.ok(v >= 2.5 * 0.3 - 0.1 && v <= 2.5 + 0.15, `moved by its travel times the gain, 0.3 to 1 (${v})`);
   const counts = await page.evaluate(async () => { cancelAnimationFrame(window.__rid); const p = await import('/photos/app/pace.js'); return { drawn: p.count.drawn, asked: p.count.asked, raf: window.__raf }; });
   assert.ok(counts.drawn <= counts.raf, `drafts ${counts.drawn} ≤ display frames ${counts.raf}`);
   assert.ok(counts.asked <= counts.raf + 2, `one draw asked a display frame at most (${counts.asked} for ${counts.raf})`);
@@ -87,7 +88,7 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
   await page.mouse.up();
   await rest(page);
   const v = await value(page, 'Exposure');
-  assert.ok(v > 0.5, `moved (${v})`);
+  assert.ok(v >= 0.25, `moved, by at least the slow gain of a tenth of the track (${v})`);
   const id = await page.evaluate(async (S) => (await import(S)).current().id, SESSION);
   const reopen = async () => {
     await page.waitForSelector(`.lib-tile[data-id="${id}"]`);
