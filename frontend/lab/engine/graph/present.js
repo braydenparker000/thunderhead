@@ -9,7 +9,10 @@
 // starts again for the newest edit (from the highest step whose inputs the caches hold, as any view's): the settle is owed, whatever is called after. While a finger moves
 // the photo (P4) nothing is asked; the layer is moved. A newer view cancels the older's work at its next submission.
 // One exception to P1: Starfish over the full picture of the same view comes up part by part (PART), and the blocks around
-// a settled 100 % view are made ahead with nothing shown (`ahead`).
+// a settled 100 % view are made ahead with nothing shown (`ahead`). And where a picture already covers a new 100 % view
+// (the fitted one, a double tap), Starfish wanted and to be had (an X-Trans photo, not gentler after a reset), the view
+// goes straight to Starfish, part by part over that picture spread to 100 % (present-spread.js), with no standard layers
+// made first; Starfish not to be had there (its memory, its network) makes the standard full layer instead.
 // A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
 // The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
 // each settled layer (`output.hdr`, as the Ultra HDR export makes its gain map) and shows the two mapped to extended range
@@ -19,6 +22,8 @@ import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
 import { reach } from './reach.js';
 import { canvasState, toCanvas } from './present-hdr.js';
+import { spread } from './present-spread.js';
+import { level as gentler } from '../gentle.js';
 
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ zoom: number, cx: number, cy: number, w?: number, h?: number }} View   zoom: device pixels a picture pixel at L0; cx, cy: the view's middle in L0 picture pixels; w, h: the viewport in device pixels (default the canvas parent's)
@@ -51,6 +56,7 @@ export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
   let gen = 0, drafting = false, moving = false, disposed = false;
   let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
+  let placed = /** @type {{ rect: Rect, level: number } | null} */ (null);   // what the canvas holds while Starfish's parts come over a spread picture (not yet `shown`)
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
   let around = false;   // the blocks around a settled view are being made (nothing shown)
@@ -68,14 +74,33 @@ export function createViewport(photo, canvas, opts = {}) {
   };
   /** Places the shown layer for the view of now (CSS; the canvas holds the layer's own pixels). */
   const place = () => {
-    if (!shown || !want || !canvas?.style) return;
-    const v = want.view, { w, h } = visible(want.edit, v), dpr = globalThis.devicePixelRatio || 1, s = SCALE[shown.level];
-    const left = (shown.rect.x * s - (v.cx - w / (2 * v.zoom))) * v.zoom / dpr, top = (shown.rect.y * s - (v.cy - h / (2 * v.zoom))) * v.zoom / dpr;
-    Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', width: `${shown.rect.w * s * v.zoom / dpr}px`, height: `${shown.rect.h * s * v.zoom / dpr}px`, transform: `translate(${left}px, ${top}px)` });
+    const on = placed || shown;
+    if (!on || !want || !canvas?.style) return;
+    const v = want.view, { w, h } = visible(want.edit, v), dpr = globalThis.devicePixelRatio || 1, s = SCALE[on.level];
+    const left = (on.rect.x * s - (v.cx - w / (2 * v.zoom))) * v.zoom / dpr, top = (on.rect.y * s - (v.cy - h / (2 * v.zoom))) * v.zoom / dpr;
+    Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', width: `${on.rect.w * s * v.zoom / dpr}px`, height: `${on.rect.h * s * v.zoom / dpr}px`, transform: `translate(${left}px, ${top}px)` });
   };
 
+  /** Whether parts can be put on this canvas (a WebGPU canvas without the HDR preview, or a sink that takes them). @param {any} backend */
+  const parts0 = (backend) => (sink ? typeof sink.part === 'function' : backend.kind !== 'cpu' && !opts.hdr?.());
+  /** The shown picture (the fitted one, a slider's draft) a new 100 % view of `region` may go straight to Starfish over: it covers all of the view, and
+   * Starfish is to be had for this photo and edit (X-Trans, the photo's Method not Classic, not gentler after a reset).
+   * @param {any} edit @param {Rect} region @param {any} backend */
+  const spreadable = (edit, region, backend) => {
+    if (!shown || !shown.back || !parts0(backend) || !photo.meta?.xtrans) return null;
+    if (edit?.detail?.noise?.method === 'classic' || gentler('starfish') > 0 || gentler('detail') > 0) return null;
+    return covers(region) ? shown : null;
+  };
+  /** Whether the shown picture covers an L0 rectangle (the canvas keeps it, CSS-scaled, until a new layer is whole). @param {Rect} region */
+  const covers = (region) => {
+    if (!shown) return false;
+    const s = SCALE[shown.level];
+    return within(region, { x: shown.rect.x * s, y: shown.rect.y * s, w: shown.rect.w * s, h: shown.rect.h * s });
+  };
+  let fell = /** @type {Tier | null} */ (null);   // the tier a Starfish layer said it fell to (Degrade), for a view that went straight to it
+
   /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
-  async function layer(tier, g, up = 0, cut = false) {
+  async function layer(tier, g, up = 0, cut = false, straight = false) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
@@ -84,8 +109,10 @@ export function createViewport(photo, canvas, opts = {}) {
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     // Starfish over the full picture of this very view and edit: part by part, over a copy of what is shown (PART)
-    const under = tier === 'best' && level === 0 && !cut && shown && shown.tier === 'full' && shown.level === 0 && shown.edit === w.edit && shown.back && sameRect(shown.rect, region)
-      && (sink ? typeof sink.part === 'function' : backend.kind !== 'cpu' && !opts.hdr?.()) ? shown : null;
+    const same = tier === 'best' && level === 0 && !cut && shown && shown.tier === 'full' && shown.level === 0 && shown.edit === w.edit && shown.back && sameRect(shown.rect, region) && parts0(backend) ? shown : null;
+    const wide = !same && straight && tier === 'best' && level === 0 && !cut ? spreadable(w.edit, region, backend) : null;   // (straight to Starfish: over the picture shown, spread)
+    const under = same ? { rect: same.rect, fill: (/** @type {any} */ b, /** @type {Rect} */ r) => eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, b, r, [same.back], null)) }
+      : wide ? { rect: region, fill: (/** @type {any} */ b) => spread(eng, ticket, b, wide.back, wide.level) } : null;
     const cells = under ? centreOut(tilesOf(region, { size: PART, ox: 0, oy: 0 }), region) : undefined;
     let parts = 0;
     try {
@@ -94,6 +121,7 @@ export function createViewport(photo, canvas, opts = {}) {
           await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
           if (!under || g !== gen || disposed || !sameRect(/** @type {any} */ (at), under.rect)) return;
           const part = { tier, level, rect: /** @type {Rect} */ (/** @type {any} */ (at)), region, cell, back: /** @type {any} */ (back) };
+          if (wide && !placed) { placed = { rect: part.rect, level }; place(); }   // (the canvas holds the 100 % rectangle from now)
           if (sink) await sink.part(part); else await toCanvas(canvas, part, ticket, eng, cs);
           if (!parts++) opts.onPart?.(part);
         },
@@ -102,7 +130,7 @@ export function createViewport(photo, canvas, opts = {}) {
           plan = p; at = r;
           const stride = Math.ceil(r.w / 64) * 64;   // rows of 256 bytes: a canvas copy's rule
           back = { store: backOf(eng, stride * r.h * 4, pins), offset: 0, rect: r, stride, words: 1 };
-          if (under && sameRect(r, under.rect)) { const b = back, from = under.back; await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, b, r, [from], null)); }
+          if (under && sameRect(r, under.rect)) await under.fill(back, r);
         });
       if (g !== gen || disposed) { pins.release(); return false; }
       const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
@@ -114,7 +142,7 @@ export function createViewport(photo, canvas, opts = {}) {
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
       await draw(extended ? { ...next, extended } : next, ticket, eng);
       shown?.pins?.release();
-      shown = next; making = null; why = undefined; progress = 1;
+      shown = next; placed = null; making = null; why = undefined; progress = 1;
       place(); opts.onLayer?.(next); say();
       return true;
     } catch (e) {
@@ -125,6 +153,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (name === 'NoRoom' && !cut && g === gen) return layer(tier, g, up, true);   // no room for the view as one piece: cell by cell, as before
       if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1, true);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
+      if (name === 'Degrade') fell = /** @type {any} */ (e).tier || 'full';
       // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
       if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
       else if (name !== 'Degrade') opts.onError?.(/** @type {Error} */ (e));   // a node's error, or memory not had after the retries: the owner decides (the editor's safety net)
@@ -178,7 +207,19 @@ export function createViewport(photo, canvas, opts = {}) {
       const { ev } = await photo.graph.current();
       for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region, asOne())) { from = k; break; }
     } catch { /* no plan yet: from preview */ }
-    for (let k = from; k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
+    // straight to Starfish at 100 % where a picture already covers the view (the fitted one): no standard layers first
+    const straight = from === 0 && level === 0 && steps[steps.length - 1] === 'best' && !!spreadable(want.edit, region, (await photo.graph.current()).eng.backend);
+    // and without Starfish, no preview at 100 % under a picture that covers the view: the sensor's chain runs once a settle (full's), not twice
+    if (!straight && from === 0 && level === 0 && steps[0] === 'preview' && steps.includes('full') && covers(region)) from = steps.indexOf('full');
+    if (straight) {
+      from = steps.length - 1; fell = null;
+      if (!await layer('best', g, 0, false, true)) {   // Starfish not to be had now: the standard detail, as before, the badge still saying why
+        const said = why;
+        if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
+        return;
+      }
+    }
+    for (let k = from + (straight ? 1 : 0); k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
     if (g === gen && level === 0 && steps[steps.length - 1] === 'best' && opts.around !== false) void ahead(g);
   }
 
@@ -198,7 +239,7 @@ export function createViewport(photo, canvas, opts = {}) {
     } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { if (g === gen) around = false; }
   }
 
-  const unLost = photo.onLost(() => { shown = null; making = null; say(); void start(); });
+  const unLost = photo.onLost(() => { shown = null; placed = null; making = null; say(); void start(); });
 
   return {
     /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.

@@ -37,7 +37,8 @@ export function plan(limit = memory.budget) {
   return out;
 }
 
-/** A shrinker gives back up to `bytes` from a part by evicting what is not pinned (cold first, then warm) and says how much it freed. @typedef {(bytes: number, why: string) => number} Shrinker */
+/** A shrinker gives back up to `bytes` from a part by evicting what is not pinned (cold first, then warm) and says how much it freed;
+ * `hard`: what it keeps longest goes too (the residents' held wholes: an open photo's mosaic and copy). @typedef {(bytes: number, why: string, hard?: boolean) => number} Shrinker */
 
 /** One ledger of what the graph holds. `limit` the graph may hold at most; parts' caps from `plan(limit)`.
  * @param {{ limit?: number, caps?: Partial<Plan>, global?: boolean }} [o] `global`: also keep the device-wide count of
@@ -47,6 +48,10 @@ export function createBudget(o = {}) {
   const used = /** @type {Record<string, number>} */ ({}), peaks = /** @type {Record<string, number>} */ ({}), shrinkers = /** @type {Map<string, Set<Shrinker>>} */ (new Map());
   let total = 0, peak = 0, reserved = 0, refused = 0;
   const refusedBy = /** @type {Record<string, number>} */ ({});   // which part was told no (the phone's reports name the one told most)
+  const refusedMost = /** @type {Record<string, number>} */ ({});   // the most bytes a part asked for and was refused at once (by its cap or by the limit)
+  const no = (/** @type {string} */ part, /** @type {number} */ bytes, who = part) => { refused++; refusedBy[who] = (refusedBy[who] || 0) + 1; refusedMost[part] = Math.max(refusedMost[part] || 0, bytes); return false; };
+  // the order parts are asked to give back memory for another: tiles and scratch before wholes (the open photo's mosaic and copy cost seconds to make again)
+  const order = () => [...shrinkers].sort((a, b) => (a[0] === 'resident' ? 1 : 0) - (b[0] === 'resident' ? 1 : 0));
   const global = o.global ?? false;
   const fits = (/** @type {number} */ bytes) => total + reserved + bytes <= limit && (!global || memory.used + total + reserved + bytes <= memory.budget);
 
@@ -54,14 +59,16 @@ export function createBudget(o = {}) {
     /** The parts' caps now. */ get caps() { return caps; },
     /** Bytes the graph may hold. */ get limit() { return limit; },
     /** Bytes held now (taken + reserved), the most ever held (in all, and by each part), and refusals. */
-    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, refusedBy: { ...refusedBy }, used: { ...used }, peaks: { ...peaks } }; },
+    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, refusedBy: { ...refusedBy }, refusedMost: { ...refusedMost }, used: { ...used }, peaks: { ...peaks } }; },
     /** Bytes a part holds. @param {Part} part */ usedBy: (part) => used[part] || 0,
+    /** Bytes `part` must free (of its own, or others under the limit) before `bytes` more fit: 0 when they fit. @param {Part} part @param {number} bytes */
+    short: (part, bytes) => Math.max(0, (used[part] || 0) + bytes - (caps[part] ?? Infinity), total + reserved + bytes - limit),
     /** Takes `bytes` for `part` if its cap and the limit allow; false (and nothing taken) if not.
      * @param {Part} part @param {number} bytes @param {{ evict?: boolean }} [o2] evict: let other parts' shrinkers make room under the limit */
     take(part, bytes, o2 = {}) {
-      if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) { refused++; refusedBy[part] = (refusedBy[part] || 0) + 1; return false; }
+      if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) return no(part, bytes);
       if (!fits(bytes) && o2.evict) b.shrink(total + reserved + bytes - limit, `room for ${part}`, part);
-      if (!fits(bytes)) { refused++; refusedBy.limit = (refusedBy.limit || 0) + 1; return false; }
+      if (!fits(bytes)) return no(part, bytes, 'limit');
       used[part] = (used[part] || 0) + bytes; total += bytes; peak = Math.max(peak, total + reserved); peaks[part] = Math.max(peaks[part] || 0, used[part]);
       return true;
     },
@@ -69,12 +76,15 @@ export function createBudget(o = {}) {
     give(part, bytes) { used[part] = Math.max(0, (used[part] || 0) - bytes); total = Math.max(0, total - bytes); },
     /** A part's way of freeing memory under pressure. Returns the way to stop. @param {Part} part @param {Shrinker} s */
     shrinker(part, s) { let set = shrinkers.get(part); if (!set) shrinkers.set(part, (set = new Set())); set.add(s); return () => { set?.delete(s); }; },
-    /** Asks the parts (all but `except`) to free `bytes`: cold and warm tiles go, pinned ones never. @param {number} bytes @param {string} why @param {Part} [except] */
+    /** Asks the parts (all but `except`) to free `bytes`: cold and warm tiles go, pinned ones never; the residents last,
+     * and what they hold longest (held wholes) only when everything else freed too little. @param {number} bytes @param {string} why @param {Part} [except] */
     shrink(bytes, why, except) {
       let freed = 0;
-      for (const [part, set] of shrinkers) {
-        if (part === except) continue;
-        for (const s of set) { if (freed >= bytes) return freed; freed += s(bytes - freed, why); }
+      for (const hard of [false, true]) {
+        for (const [part, set] of order()) {
+          if (part === except) continue;
+          for (const s of set) { if (freed >= bytes) return freed; freed += s(bytes - freed, why, hard); }
+        }
       }
       return freed;
     },
@@ -90,7 +100,7 @@ export function createBudget(o = {}) {
      * little (the caller degrades: §1.6 "the request downgrades to full"). @param {number} bytes @param {string} why */
     async reserve(bytes, why) {
       if (!fits(bytes)) b.shrink(total + reserved + bytes - limit, why);
-      if (!fits(bytes)) { refused++; throw new NoRoom(`${why}: ${Math.round(bytes / MB)} MB do not fit (${Math.round((total + reserved) / MB)} of ${Math.round(limit / MB)} MB held)`); }
+      if (!fits(bytes)) { no('reserve', bytes); throw new NoRoom(`${why}: ${Math.round(bytes / MB)} MB do not fit (${Math.round((total + reserved) / MB)} of ${Math.round(limit / MB)} MB held)`); }
       reserved += bytes; peak = Math.max(peak, total + reserved);
       let done = false;
       return () => { if (!done) { done = true; reserved -= bytes; } };
@@ -98,7 +108,7 @@ export function createBudget(o = {}) {
     /** A new limit (an OOM, a test): the caps follow and what is over them is shrunk now. @param {number} bytes */
     setLimit(bytes) {
       limit = bytes; caps = { ...plan(limit), ...(o.caps || {}) };
-      for (const [part, set] of shrinkers) { const over = (used[part] || 0) - (caps[part] ?? Infinity); for (const s of set) if (over > 0) s(over, 'a lower budget'); }
+      for (const [part, set] of shrinkers) for (const hard of [false, true]) { const over = (used[part] || 0) - (caps[part] ?? Infinity); for (const s of set) if (over > 0) s(over, 'a lower budget', hard); }
       if (total + reserved > limit) b.shrink(total + reserved - limit, 'a lower budget');
     },
     /** After an out-of-memory: the limit comes down below what was held when it happened (as gpu-memory.js does). */

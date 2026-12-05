@@ -25,7 +25,7 @@ const impl = (name, k) => ({
  *  `reserve`: bytes t.block reserves at `best`; `blur`: t.blur's radius */
 export function registerTestNodes(o = {}) {
   const R = o.blur ?? 2, w = o.wrong || {};
-  registerNode({ id: 't.raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u32',
+  registerNode({ id: 't.raw', domain: 'sensor', cache: 'resident', cost: 'C', words: 1, precision: 'u32', held: () => true,
     keyFields: () => ({ decoder: 1 }),
     open: async (source) => ({ width: source.w, height: source.h, phase: source.phase || [0, 0] }),
     ...impl('raw', { wgsl: `fn px(q: vec2i) -> vec4u { return vec4u(u32((q.x * 3 + q.y * 2) & 1023) + (hash(q.x, q.y) & 255u) + 1000u, 0u, 0u, 0u); }`,
@@ -73,7 +73,7 @@ export function registerTestNodes(o = {}) {
         } }) });
   // coarser levels resident, each from the one below (§1.2 L1, L2–4): L1 from L0 by 3, then by 2
   const below = (/** @type {number} */ k) => (k === 1 ? { id: 't.blur', level: 0 } : { id: 't.proxy', level: k - 1 }), by = (/** @type {number} */ k) => SCALE[k] / SCALE[k - 1];
-  registerNode({ id: 't.proxy', domain: 'sensor', cache: 'resident', cost: 'B', words: 1, precision: 'u32', inputs: (ctx) => [below(ctx.level)],
+  registerNode({ id: 't.proxy', domain: 'sensor', cache: 'resident', cost: 'B', words: 1, precision: 'u32', inputs: (ctx) => [below(ctx.level)], held: (ctx) => ctx.level === 1,
     need: (rect, ctx) => { const f = by(ctx.level); return { [below(ctx.level).id]: { x: rect.x * f, y: rect.y * f, w: rect.w * f, h: rect.h * f } }; },
     keyFields: () => ({}),
     ...impl('proxy', (job) => { const src = below(job.level).id; return { inputs: [src], params: () => [by(job.level), 0, 0, 0],

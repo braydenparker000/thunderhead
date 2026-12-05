@@ -175,32 +175,48 @@ export function pool(backend, name, tile, budget) {
 /** @typedef {ReturnType<typeof pool>} Pool */
 
 /** Whole results kept resident (the mosaic, the L1 scene, G1 at L1, maps): one store each, LRU under the 'resident'
- * part, pinned while read. @param {Allocator} backend @param {import('./budget.js').Budget} budget */
+ * part, pinned while read. A whole made `held` (what an open photo cannot work without: its mosaic and its L1 copy, the
+ * node's `held`) is let go under pressure only once every other unpinned whole is gone and the room is still short, and
+ * only while it is the latest made at its place (an older key there, a changed Hot pixels, goes like any other);
+ * `drop` (the photo closed) and `clear` let it go as before. @param {Allocator} backend @param {import('./budget.js').Budget} budget */
 export function residents(backend, budget) {
-  /** @typedef {{ key: string, base: string, surface: Surface, bytes: number, pins: number, state: 'making' | 'ready', gen: number, keep?: { value: unknown, destroy?: () => void } }} Whole */
+  /** @typedef {{ key: string, base: string, surface: Surface, bytes: number, pins: number, state: 'making' | 'ready', gen: number, held?: boolean, keep?: { value: unknown, destroy?: () => void } }} Whole */
   const entries = /** @type {Map<string, Whole>} */ (new Map()), latest = /** @type {Map<string, string>} */ (new Map());
-  let gen = 0;
+  let gen = 0, evicted = 0, evictedHeld = 0;
   const forget = (/** @type {Whole} */ e, lost = false) => {
     entries.delete(e.key); if (latest.get(e.base) === e.key) latest.delete(e.base);
     if (!lost) { e.surface.store.destroy(); e.keep?.destroy?.(); }
     budget.give('resident', e.bytes);
   };
-  const shrink = (/** @type {number} */ bytes) => {
+  const isHeld = (/** @type {Whole} */ e) => !!e.held && latest.get(e.base) === e.key;
+  /** Frees up to `bytes` of unpinned wholes, least recently used first; held ones only when `hard` (and after the rest). @param {number} bytes @param {string} [_why] @param {boolean} [hard] */
+  const shrink = (bytes, _why, hard = false) => {
     let freed = 0;
-    for (const e of [...entries.values()]) { if (freed >= bytes) break; if (!e.pins && e.state === 'ready') { freed += e.bytes; forget(e); } }
+    for (const e of [...entries.values()]) { if (freed >= bytes) return freed; if (!e.pins && e.state === 'ready' && !isHeld(e)) { freed += e.bytes; forget(e); evicted++; } }
+    if (!hard) return freed;
+    for (const e of [...entries.values()]) { if (freed >= bytes) break; if (!e.pins && e.state === 'ready') { freed += e.bytes; forget(e); evicted++; evictedHeld++; } }
     return freed;
   };
   const stop = budget.shrinker('resident', shrink);
+  /** Room for `bytes`: the part's own unheld wholes, then other parts under the limit, then (still short) its held ones. @param {number} bytes */
+  const room = (bytes) => {
+    if (budget.take('resident', bytes)) return true;
+    shrink(bytes);
+    if (budget.take('resident', bytes, { evict: true })) return true;
+    shrink(budget.short('resident', bytes), 'room', true);
+    return budget.take('resident', bytes, { evict: true });
+  };
   const r = {
     get gen() { return gen; },
     /** @param {string} key */
     get(key) { const e = entries.get(key); if (!e || e.state !== 'ready' || e.gen !== gen) return null; entries.delete(key); entries.set(key, e); return e; },
     /** @param {string} base */ latest(base) { const k = latest.get(base); return k ? r.get(k) : null; },
-    /** Room and a store for a whole result of `bytes`, pinned in `pins`. @param {string} key @param {string} base @param {Rect} rect @param {number} words @param {Pins} pins @returns {Whole} */
-    make(key, base, rect, words, pins) {
+    /** Room and a store for a whole result of `bytes`, pinned in `pins`; `o.held`: an open photo cannot work without it.
+     * @param {string} key @param {string} base @param {Rect} rect @param {number} words @param {Pins} pins @param {{ held?: boolean }} [o] @returns {Whole} */
+    make(key, base, rect, words, pins, o = {}) {
       const bytes = Math.max(ALIGN, Math.ceil((rect.w * rect.h * words * 4) / ALIGN) * ALIGN);
-      if (!budget.take('resident', bytes)) { shrink(bytes); if (!budget.take('resident', bytes, { evict: true })) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`); }
-      const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, surface: { store: backend.alloc(bytes), offset: 0, rect, stride: rect.w, words } });
+      if (!room(bytes)) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`);
+      const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, held: !!o.held, surface: { store: backend.alloc(bytes), offset: 0, rect, stride: rect.w, words } });
       entries.set(key, e);
       pins.add(r, /** @type {any} */ (e));
       return e;
@@ -208,7 +224,7 @@ export function residents(backend, budget) {
     /** What a whole's own object holds beside its store (a node's textures: `job.keep`'s bytes), on the ledger with it and
      * given back with it. @param {Whole} e @param {number} bytes */
     extra(e, bytes) {
-      if (!budget.take('resident', bytes)) { shrink(bytes); if (!budget.take('resident', bytes, { evict: true })) throw new NoRoom(`resident: ${(bytes / MB).toFixed(1)} MB of textures do not fit`); }
+      if (!room(bytes)) throw new NoRoom(`resident: ${(bytes / MB).toFixed(1)} MB of textures do not fit`);
       e.bytes += bytes;
     },
     /** @param {Whole} e */ ready(e) { if (e.gen === gen) { e.state = 'ready'; latest.set(e.base, e.key); } },
@@ -216,11 +232,12 @@ export function residents(backend, budget) {
     /** @param {Whole} e @param {Pins} pins */ pin(e, pins) { pins.add(r, /** @type {any} */ (e)); },
     /** @param {Whole} e */ unpin(e) { e.pins = Math.max(0, e.pins - 1); },
     shrink,
-    /** Lets go of one photo's wholes (its key base starts `prefix`) that nothing pins. @param {string} prefix */
+    /** Lets go of one photo's wholes (its key base starts `prefix`) that nothing pins, held ones too. @param {string} prefix */
     drop(prefix) { for (const e of [...entries.values()]) if (e.base.startsWith(prefix) && !e.pins && e.state === 'ready') forget(e); },
     /** @param {boolean} [lost] */ clear(lost = false) { gen++; for (const e of [...entries.values()]) forget(e, lost); latest.clear(); },
     close() { r.clear(); stop(); },
-    get stats() { let bytes = 0; for (const e of entries.values()) bytes += e.bytes; return { entries: entries.size, bytes }; },
+    /** Wholes held now and their bytes; `evicted` let go under pressure, `evictedHeld` of them held ones (the open photo's mosaic or copy, to be made again). */
+    get stats() { let bytes = 0, held = 0; for (const e of entries.values()) { bytes += e.bytes; if (isHeld(e)) held++; } return { entries: entries.size, bytes, held, evicted, evictedHeld }; },
   };
   return r;
 }

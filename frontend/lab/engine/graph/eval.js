@@ -169,7 +169,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
         });
         return { ...s, value: /** @type {any} */ (k)?.value };
       }
-      const made = res.make(plan.key, plan.base, rect, plan.words, pins);
+      const made = res.make(plan.key, plan.base, rect, plan.words, pins, { held: !!plan.def.held?.(plan.ctx) });
       const p = (async () => {
         await null;   // (registered as in flight before any of it runs: a throw before the first await must still clear it)
         try { await compute(plan, rect, made.surface, run, (value, destroy, bytes) => { made.keep = { value, destroy }; if (bytes) res.extra(made, bytes); }); res.ready(made); }
