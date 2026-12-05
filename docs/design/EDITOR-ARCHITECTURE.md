@@ -946,13 +946,13 @@ three); inside the sheet a vertical drag scrolls its content; a horizontal drag 
 
 ### 4.3 Sliders
 
-One component (`ui/controls/slider.js`), 52 px tall, label left, value right, full-width track with a centre
+One component (`ui/controls/slider.js`), 48 px tall (2026-12-05; 56 before, the head's keys still 44 px to the finger), label left, value right, full-width track with a centre
 mark for ± controls (fills from the centre, or from the left for 0-up controls, as the dial window does now).
 
 | Gesture | Does |
 |---|---|
-| Drag horizontally anywhere on the row | moves the value **relatively** (no jump to the touch point); full track width = the control's full range × Settings › Slider sensitivity |
-| Long-press 350 ms, then drag | **fine mode**: 1/10 speed, tick, the label reads "Fine" |
+| Drag horizontally anywhere on the row | moves the value **relatively** (no jump to the touch point), taken as a drag at 3 px across and counted from there; full track width = the control's full range × Settings › Slider sensitivity × a gain from the finger's speed (0.3 slow, 1 quick: `glide`, GESTURES.md §12) |
+| Drag across the start (± controls) | stops on the start exactly, the next 10 px are swallowed, then it goes on; no dead zone (replaced the 350 ms hold-for-fine mode, 2026-12-05) |
 | Double-tap the label | reset to the start (`start.values` or the control's default) |
 | Tap the value | numeric field with the phone's number keyboard; Enter applies, out-of-range clamps |
 | Press and hold the label | before/after of **this one control** (the photo shows it at its start while held) |

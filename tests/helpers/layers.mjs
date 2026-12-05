@@ -74,5 +74,16 @@ export const undo = (page) => page.click('.t2-ed [aria-label^="Undo"]').then(() 
 export const redo = (page) => page.click('.t2-ed [aria-label^="Redo"]').then(() => settled(page));
 /** Adds a layer from the Add menu. @param {any} page @param {string} words */
 export async function addLayer(page, words) {
-  await page.click('.ly-add'); await page.click(`.ly-pop-item:has-text("${words}")`); await settled(page);
+  await page.click('.ly-add'); await page.click(`.ly-pop-item:has-text("${words}")`);
+  // a gradient is drawn on the photo with one drag (onphoto.js `drawNew`): a radial one from the middle out a quarter of
+  // the picture's width, a linear one down from full effect near the top to none at the middle
+  const how = DRAWN[words];
+  if (how) {
+    await page.waitForSelector('.ly-draw-hint');
+    const r = await photoRect(page), at = (/** @type {number[]} */ p) => [r.left + r.width * p[0], r.top + r.height * p[1]];
+    const [x0, y0] = at(how[0]), [x1, y1] = at(how[1]);
+    await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 8 }); await page.mouse.up();
+  }
+  await settled(page);
 }
+const DRAWN = /** @type {Record<string, number[][]>} */ ({ 'Radial gradient': [[0.5, 0.5], [0.75, 0.5]], 'Linear gradient': [[0.5, 0.15], [0.5, 0.5]] });

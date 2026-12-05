@@ -2,12 +2,15 @@
 // The add-layer menu: the kinds a layer's mask can start as (Brush, Linear and Radial gradients, Luminance and Color
 // ranges, Fill; Subject, Background and Sky only where the segmentation package is on the site: AI masks, engine/seg/
 // layer.js, Background being the subject's mask inverted), and Paste, for a layer copied
-// from this or another photo. A gradient starts laid over the picture as it is shown (a linear one down from the top
-// third, a radial one in the middle), in mask units, so it lies the same whatever the zoom or crop.
+// from this or another photo. The menu groups them: "Found for you" (the AI's), "Drawn by hand", then Fill and Paste. A
+// gradient is drawn on the photo with one drag once it is picked (onphoto.js `drawNew`: a linear one from full effect to
+// none, a radial one from its centre out); `startOf` is where one lies when it is placed without a drag (Enter while
+// drawing, and an item added to a mask), in mask units, so it lies the same whatever the zoom or crop.
 import * as deps from './deps.js';
 import * as store from './store.js';
 import * as M from './model.js';
 import { popover, kindIcon } from './list.js';
+import { drawNew } from './onphoto.js';
 import { toast } from './dom.js';
 
 /** The AI kinds the menu offers (engine/seg/layer.js: a Background is a Subject item inverted, People and their parts
@@ -30,6 +33,7 @@ export function startOf(kind) {
 export function addKind(kind) {
   if (kind === 'object') { void import('./pick.js').then((p) => p.start()); return; }   // taps first (pick.js), then the layer
   if (AI.includes(kind)) { void deps.addAi(/** @type {any} */ (kind), (/** @type {any} */ o) => store.addLayer(kind === 'sky' ? 'sky' : 'subject', o), toast, (id, name) => store.rename(id, name)); return; }   // WP11: made by the networks, then frozen
+  if (kind === 'linear' || kind === 'radial') { drawNew(kind); return; }   // drawn on the photo with one drag
   store.addLayer(kind, startOf(kind));
 }
 /** The text of a layer copied for pasting, from the clipboard or this phone's own note of it. */
@@ -51,8 +55,9 @@ export function openAdd(from) {
   let high = false; try { high = localStorage.getItem('th.seg.tier') === 'high'; } catch { /* none */ }   // (engine/seg/files.js `chosen`: the parts once the high quality is chosen)
   const kinds = [...M.KINDS.filter((k) => c.kinds.includes(k) && !AI.includes(k)), ...(store.segmentation() ? AI.filter((k) => high || !PARTS.includes(k)) : [])];
   const name = (/** @type {string} */ k) => AI_NAMES[k] || M.NAMES[k], ic = (/** @type {string} */ k) => AI_ICONS[k] || kindIcon(k);
+  const item = (/** @type {string} */ k) => /** @type {[string, string, () => void, boolean]} */ ([ic(k), name(k), () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)]);
   popover(from, 'Add a layer', [
-    ...kinds.map((k) => /** @type {[string, string, () => void, boolean]} */ ([ic(k), name(k), () => addKind(k), full || (k === 'brush' && brushes >= c.brushes)])),
+    ...M.addGroups(kinds, AI).flatMap((g) => [g.caption || null, ...g.kinds.map(item)]),
     ['clipboard-text', 'Paste layer', () => void paste(), full],
   ]);
 }

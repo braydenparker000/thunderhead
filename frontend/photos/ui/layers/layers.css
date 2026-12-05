@@ -75,10 +75,12 @@
 .ly-more{color:var(--ed-ink-3)}
 .ly-rename{flex:1;min-width:0;font:inherit;font-size:var(--ed-fs-input);color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:8px;padding:4px 8px}
 .ly-list-foot{padding:4px 0}
-.ly-pop{position:fixed;z-index:100;min-width:220px;padding:6px;border-radius:var(--ed-r-m);background:var(--ed-surface-2);box-shadow:0 0 0 1px var(--ed-line-strong),var(--ed-e3);font-family:var(--ed-font)}
+.ly-pop{position:fixed;z-index:100;min-width:220px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:6px;border-radius:var(--ed-r-m);background:var(--ed-surface-2);box-shadow:0 0 0 1px var(--ed-line-strong),var(--ed-e3);font-family:var(--ed-font)}
 .ly-pop-item{width:100%;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:9px;color:var(--ed-ink);font-size:var(--ed-fs-body);text-align:left}
 .ly-pop-item:hover,.ly-pop-item:focus-visible{background:var(--ed-surface-3);outline:none}
 .ly-pop-item:disabled{opacity:.4}
+.ly-pop-cap{padding:10px 12px 4px;font-size:var(--ed-fs-micro);font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;color:var(--ed-ink-3)}   /* (the sections' engraved caption) */
+.ly-pop-rule{height:1px;margin:6px 4px;background:var(--ed-line)}
 .ly-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:110;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:10px 10px 10px 16px;border-radius:var(--ed-r-full);background:var(--ed-surface-3);color:var(--ed-ink-on);box-shadow:0 0 0 1px var(--ed-line-strong),var(--ed-e3);font-family:var(--ed-font);font-size:var(--ed-fs-small)}
 .ly-toast-act{min-height:32px;padding:0 12px;border-radius:var(--ed-r-full);color:var(--ed-red-ink);font-weight:600}
 
@@ -118,6 +120,11 @@
 .ly-overlay{position:absolute;inset:0;z-index:3}
 .ly-touch{position:absolute;inset:0;touch-action:none}
 .ly-touch[data-tool="none"]{pointer-events:none}
+.ly-touch[data-tool="none"] .ly-handle.other{pointer-events:auto}   /* (another layer's pin still takes a tap with no layer chosen) */
+.ly-touch[data-tool="draw"]{cursor:crosshair}
+.ly-handle.other .ly-knob{fill:var(--ed-surface-0);stroke:rgba(255,255,255,.75)}
+.ly-draw-hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 20px);padding:4px 4px 4px 14px;border-radius:var(--ed-r-full);background:rgba(0,0,0,0.65);color:var(--ed-ink);font-family:var(--ed-font);font-size:var(--ed-fs-label);font-weight:500;white-space:nowrap;z-index:2}
+.ly-draw-hint .ly-text-key{min-height:36px}
 .ly-touch[data-tool="brush"],.ly-touch[data-tool="luma"],.ly-touch[data-tool="color"]{cursor:crosshair}
 .ly-svg,.ly-maskcanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 .ly-line,.ly-line-under{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}

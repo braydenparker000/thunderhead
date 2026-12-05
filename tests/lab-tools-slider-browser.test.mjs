@@ -1,7 +1,7 @@
 // The new editor's frame and its slider (frontend/photos/ui/editor, ui/controls/slider.js; docs/design/
 // EDITOR-ARCHITECTURE.md §4.1–§4.5) on the real engine, a JPEG drawn by the test, at 412 × 915 with touch:
 // a drag moves the value by the finger's travel (no jump to where it touched), one history step a drag and at most one
-// draft frame a display frame; fine mode; two taps on the label reset; a typed value; the ± keys; the keyboard; the
+// draft frame a display frame; a slow finger is finer; two taps on the label reset; a typed value; the ± keys; the keyboard; the
 // value's text and aria. Tabs change by a tap only (a sideways swipe on the sheet changes nothing); the sheet's three
 // heights, remembered per tab. An edit made with a slider is kept: back to the Library and opened again, and after a reload.
 import { test, before, after } from 'node:test';
@@ -53,9 +53,11 @@ test('a drag moves Exposure by its travel, as one step, at most a draft frame a 
   await page.mouse.move(x0, y); await page.mouse.down();
   await outlast(page, 60);
   assert.equal(await value(page, 'Exposure'), 0, 'no jump to the touch');
-  // a quarter of the track to the right: a quarter of the range (10 EV) = +2.5 EV, as the finger travelled
+  // taken as a drag at 3 px (counted from there), then a quick quarter of the track to the right: a quarter of the
+  // range (10 EV) = +2.5 EV, as the finger travelled
   const track = await row.locator('.t2-sl-track').boundingBox();
-  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + (track.width / 4) * (i / 20), y); }
+  await page.mouse.move(x0 + 3, y);
+  for (let i = 1; i <= 20; i++) { await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 20), y); }
   await page.mouse.up();
   await rest(page);
   const v = await value(page, 'Exposure');
@@ -109,18 +111,19 @@ test('an edit made with a slider is kept: back to the Library, opened again, and
   await context.close();
 });
 
-test('fine mode, typing, the ± keys and the keyboard', opts, async () => {
+test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
   const { context, page } = await tools();
   const { row, box } = await exposureRow(page);
   const track = await row.locator('.t2-sl-track').boundingBox(), y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
-  // held still, then dragged: a tenth of the speed, "Fine" on the row
+  // held still first changes nothing now (no fine mode); dragged slowly, a quarter of the track moves 0.3 of it
   await page.mouse.move(x0, y); await page.mouse.down();
-  await waitUntil(async () => /Fine ×0\.1/.test((await row.locator('.t2-sl-fine').evaluateAll((els) => els.map((e) => e.textContent).join())) || ''), { message: 'Fine ×0.1 shown' });
-  assert.match(await row.locator('.t2-sl-fine').textContent(), /Fine ×0\.1/);
-  for (let i = 1; i <= 10; i++) await page.mouse.move(x0 + (track.width / 4) * (i / 10), y);
+  await page.waitForTimeout(450);
+  assert.equal(await row.locator('.t2-sl-fine').isHidden(), true, 'no fine mode on a hold');
+  await page.mouse.move(x0 + 3, y);
+  for (let i = 1; i <= 40; i++) { await page.waitForTimeout(40); await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 40), y); }
   await page.mouse.up(); await rest(page);
-  const fine = await value(page, 'Exposure');
-  assert.ok(Math.abs(fine - 0.25) < 0.04, `a quarter of the track in fine mode is a tenth as far (${fine})`);
+  const slow = await value(page, 'Exposure');
+  assert.ok(Math.abs(slow - 0.75) < 0.08, `a slow quarter of the track moves 0.3 as far (${slow})`);
   // typed: clamped into the range
   await row.locator('.t2-sl-value').click();
   const input = row.locator('input');

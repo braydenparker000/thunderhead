@@ -4,14 +4,24 @@
 // its three lines (full effect, middle, none), the middle's pin moves it and the knob at its end turns it, the outer
 // lines set its feather; a radial one has its rim (the four handles size it along each axis), its feather ring inside
 // and its centre pin; a range mask picks the tone under a tap. Two fingers always zoom and move the photo instead.
+// Every other layer with a place on the picture shows a pin (model.js `pinOf`); a tap on it chooses that layer. A new
+// linear or radial gradient is drawn here with one drag (`drawNew`): a one-line hint and Cancel over the photo, then a
+// linear one from full effect where the finger starts to none where it lifts, a radial one round where it starts and
+// out to where it lifts; it is added as it lifts, one step of the history. Enter places it where `startOf` puts it.
 import * as deps from './deps.js';
 import * as store from './store.js';
 import { maskShown, view } from './view.js';
 import { overlay, handle, line, ring, hit } from './overlay.js';
 import { paint } from './maskview.js';
+import { h } from './dom.js';
+import { pinOf, drawn } from './model.js';
+import { startOf } from './add.js';
 
 /** @typedef {import('./model.js').MaskItem} MaskItem @typedef {ReturnType<typeof overlay>} O */
 let o = /** @type {O | null} */ (null), off = () => {}, g = /** @type {any} */ (null), cursor = /** @type {number[] | null} */ (null), dabs = 0;
+/** A gradient being drawn: its kind, its hint, and the drag so far (SVG points, and its ends in mask units). */
+let drawing = /** @type {null | { kind: 'linear' | 'radial', hint: HTMLElement, id: number, from: number[] | null, to: number[] | null, p0: any, p1: any, key: (e: KeyboardEvent) => void }} */ (null);
+const HINTS = { linear: 'Drag from full effect to none', radial: 'Drag from the middle outwards' };
 
 /** Puts the tab's overlay on the photo. */
 export function mount() {
@@ -19,7 +29,7 @@ export function mount() {
   o = overlay('layers', { draw, down, move, up, hover, label: 'Photo: one finger works the chosen layer’s mask, two zoom' });
   off = store.listen(() => o?.redraw());
 }
-export function unmount() { off(); o?.remove(); o = null; deps.engine.showMask(-1); void import('./pick.js').then((p) => p.stop()); }   // (an object being picked, too)
+export function unmount() { stopDrawing(); off(); o?.remove(); o = null; deps.engine.showMask(-1); void import('./pick.js').then((p) => p.stop()); }   // (an object being picked, too)
 
 const unit = (/** @type {number[]} */ v) => { const n = Math.hypot(v[0], v[1]) || 1; return [v[0] / n, v[1] / n]; };
 /** @param {O} o */
@@ -29,8 +39,14 @@ function draw(o) {
   deps.engine.showMask(shown && view.display === 'red' ? store.engineIndex(/** @type {any} */ (l).id) : -1);
   const r = o.rect(), [ox, oy] = o.origin();
   paint(o.canvas, shown && (view.display === 'grey' || view.display === 'edges') ? m : null, view.display === 'grey' ? 'grey' : 'edges', { left: r.left - ox, top: r.top - oy, width: r.width, height: r.height });
-  o.el.dataset.tool = l && m ? m.kind : 'none';
+  o.el.dataset.tool = drawing ? 'draw' : l && m ? m.kind : 'none';
   o.clear();
+  if (drawing) { sketch(o); return; }
+  // the other layers' pins: a tap chooses one
+  for (const x of store.layers()) {
+    const at = x.id === l?.id ? null : pinOf(x);
+    if (at) { const p = o.at(at[0], at[1]); handle(o, p[0], p[1], `layer:${x.id}`, 'other'); }
+  }
   if (!l || !m) return;
   if (m.kind === 'linear' && m.a) {
     const a = m.a, f = (m.feather ?? 50) / 100, A = [a[0], a[1]], B = [a[2], a[3]], d = [B[0] - A[0], B[1] - A[1]], P = (/** @type {number} */ t) => [A[0] + t * d[0], A[1] + t * d[1]];
@@ -63,6 +79,12 @@ function hover(e, o) {
 }
 /** @param {PointerEvent} e @param {O} o */
 function down(e, o) {
+  if (drawing) {
+    if (/** @type {Element} */ (e.target).closest?.('.ly-draw-hint')) return;   // (its Cancel key)
+    o.el.setPointerCapture?.(e.pointerId); const p = o.where(e); Object.assign(drawing, { id: e.pointerId, from: [e.clientX, e.clientY], to: null, p0: p, p1: p }); return;
+  }
+  const on = hit(o, e);
+  if (on.startsWith('layer:')) { store.choose(on.slice(6)); return; }   // another layer's pin
   const l = store.chosen(), m = store.chosenItem(); if (!l || !m) return;
   o.el.setPointerCapture?.(e.pointerId);
   const p = o.where(e), [ox, oy] = o.origin();
@@ -72,6 +94,10 @@ function down(e, o) {
 }
 /** @param {PointerEvent} e @param {O} o */
 function move(e, o) {
+  if (drawing) {
+    if (e.pointerId !== drawing.id || !drawing.from) return;
+    drawing.to = [e.clientX, e.clientY]; drawing.p1 = o.where(e); o.redraw(); return;
+  }
   if (!g) return;
   const moved = Math.hypot(e.clientX - g.x, e.clientY - g.y);
   if (!g.began && moved < 4) return;   // still a tap (or the first finger of a pinch)
@@ -102,6 +128,7 @@ function move(e, o) {
 }
 /** @param {PointerEvent} e @param {O} o */
 function up(e, o) {
+  if (drawing) { if (e.pointerId === drawing.id) finish(e.type === 'pointerup' && !deps.engine.pinching()); return; }
   const was = g; g = null;
   if (!was) return;
   if (was.kind === 'brush') {
@@ -128,4 +155,60 @@ function dab(q, start, gg = g) {
     gg.stroke = { ...s, pts: [...s.pts, ...at] };
   }
   store.stroke(gg.l, gg.m, gg.stroke);
+}
+
+// ---- a new gradient, drawn with one drag ------------------------------------------------------------------------------
+/** Starts drawing a new `kind` on the photo: the hint and Cancel show over it until a drag lifts or Cancel is pressed.
+ * @param {'linear' | 'radial'} kind */
+export function drawNew(kind) {
+  stopDrawing();
+  if (!o) mount();
+  const cancel = h('button', { type: 'button', class: 'ly-text-key', onclick: () => stopDrawing() }, 'Cancel');
+  const hint = h('div', { class: 'ly-draw-hint', role: 'status' }, h('span', {}, HINTS[kind]), cancel);
+  const key = (/** @type {KeyboardEvent} */ e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopDrawing(); }
+    else if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); e.stopPropagation(); const k = kind; stopDrawing(); store.addLayer(k, startOf(k)); }   // (no finger: where it is placed by default)
+  };
+  drawing = { kind, hint, id: -1, from: null, to: null, p0: null, p1: null, key };
+  o?.el.append(hint);
+  addEventListener('keydown', key, true);
+  o?.redraw();
+}
+/** Whether a gradient is being drawn (tests, the tab). */
+export const drawingNow = () => drawing?.kind || '';
+function stopDrawing() {
+  if (!drawing) return;
+  drawing.hint.remove(); removeEventListener('keydown', drawing.key, true); drawing = null;
+  o?.redraw();
+}
+/** The drag lifted: the layer is added as drawn, unless the drag was too short to be one (then it waits for another).
+ * @param {boolean} keep */
+function finish(keep) {
+  const d = drawing; if (!d) return;
+  const from = d.from, to = d.to;
+  if (!keep || !from || !to || Math.hypot(to[0] - from[0], to[1] - from[1]) < 12) { Object.assign(d, { id: -1, from: null, to: null }); o?.redraw(); return; }
+  const kind = d.kind, a = d.p0.q, b = d.p1.q;
+  let shape;
+  if (kind === 'linear') shape = drawn('linear', a, b);
+  else {   // a circle on the screen: its radius in px taken along each axis of the picture to mask units
+    const t = deps.viewer.transform(), px = Math.hypot(to[0] - from[0], to[1] - from[1]), P = deps.engine.toMask;
+    const rx = P(d.p0.u + px / t.width, d.p0.v), ry = P(d.p0.u, d.p0.v + px / t.height);
+    shape = drawn('radial', a, [Math.hypot(rx[0] - a[0], rx[1] - a[1]), Math.hypot(ry[0] - a[0], ry[1] - a[1])]);
+  }
+  stopDrawing();
+  store.addLayer(kind, shape);
+}
+/** What the drag would make, drawn as the finger moves: the linear's full and none lines, the radial's rim. @param {O} o */
+function sketch(o) {
+  const d = drawing; if (!d?.from || !d.to) return;
+  const [ox, oy] = o.origin(), A = [d.from[0] - ox, d.from[1] - oy], B = [d.to[0] - ox, d.to[1] - oy];
+  if (d.kind === 'linear') {
+    const n = unit([-(B[1] - A[1]), B[0] - A[0]]), far = 4000;
+    for (const [p, cls] of /** @type {[number[], string][]} */ ([[A, 'full'], [B, 'none']])) line(o, [p[0] - n[0] * far, p[1] - n[1] * far], [p[0] + n[0] * far, p[1] + n[1] * far], cls);
+    line(o, A, B, 'mid');
+  } else {
+    const r = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    ring(o, Array.from({ length: 72 }, (_, i) => [A[0] + r * Math.cos((i / 72) * 2 * Math.PI), A[1] + r * Math.sin((i / 72) * 2 * Math.PI)]), 'rim');
+  }
+  handle(o, A[0], A[1], 'start', 'pin');
 }

@@ -55,10 +55,13 @@ export async function mountEditor(el, o = {}) {
   popRoot(root); photoArea(photo);
   const offViewer = await deps.mountViewer(photo);
   const vw = deps.viewer(); if (vw?.compareKey) bar.slots.end.append(vw.compareKey());   // the viewer's compare in the bar's slot
+  // one tap on the photo: the bar and the sheet go and the photo takes their room; another brings them back (F by key)
+  const bare = (/** @type {boolean} */ on) => { root.classList.toggle('bare', on); if (!on) sheet.relayout(); };
+  const offTap = vw?.onTap ? vw.onTap(() => bare(!root.classList.contains('bare'))) : () => {};
   photo.append(hist, status);   // (over the photo)
 
   /** @param {string} id */
-  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); sheet.show(id); deps.setRoute?.({ tool: id }); syncDial(); }
+  function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); root.classList.remove('bare'); sheet.show(id); deps.setRoute?.({ tool: id }); syncDial(); }
   const setHist = (/** @type {boolean} */ on) => { histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist(); };
   const paintHist = async () => { if (histOn && !deps.drafting()) drawHistogram(hist, await deps.engine.histogram()); };
 
@@ -122,6 +125,7 @@ export async function mountEditor(el, o = {}) {
     if (k === 'r' || k === 'm' || k === 'q') { done(); show(k === 'r' ? 'crop' : k === 'm' ? 'layers' : 'retouch'); return; }
     if (e.key === '\\') { done(); bar.toggleCompare(); return; }
     if (k === 'h') { done(); setHist(!histOn); return; }
+    if (k === 'f') { done(); bare(!root.classList.contains('bare')); return; }
     if ((k === 'z' || e.key === ' ') && !t.closest('button, [role=slider], [role=tab]')) { done(); void deps.zoomToggle(); return; }
   };
   document.addEventListener('keydown', keys);
@@ -137,7 +141,7 @@ export async function mountEditor(el, o = {}) {
     /** The router's place changed (the tool in the address). @param {{ tool?: string }} r */
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight,
-    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
+    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offTap(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
   };
 }
 

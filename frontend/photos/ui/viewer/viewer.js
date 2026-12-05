@@ -9,7 +9,7 @@
 //
 // Exported (§7.2): mount(el) → unmount; overlay(name, el) → remove; transform(); toPicture(clientX, clientY) → { u, v };
 // fromPicture(u, v) → { x, y }; on(fn) → off; zoomTo(stop); toggleZoom(); holdBefore(on); setBefore(fn); loupe(host, id,
-// { zoom }); compareKey(); bus events `viewer:zoom` { zoom, cx, cy } and `viewer:stage` { shown, making, why }.
+// { zoom }); compareKey(); onTap(fn) → off (one quiet tap on the photo: tap.js); bus events `viewer:zoom` { zoom, cx, cy } and `viewer:stage` { shown, making, why }.
 import * as deps from './deps.js';
 import * as M from './view-math.js';
 import { h, icon } from '../shell/dom.js';
@@ -19,6 +19,7 @@ import { aids as makeAids } from './overlays.js';
 import * as cmp from './compare.js';
 import { loupe as openLoupe } from './loupe.js';
 import { swipe } from './swipe.js';
+import { quietTap } from './tap.js';
 import './survey.js';   // listens for `library:survey` from the first moment the viewer is loaded
 
 export { attach as scopesAttach } from './scopes.js';
@@ -52,6 +53,9 @@ export function transform() {
 export const toPicture = (clientX, clientY) => M.toShown(transform(), clientX, clientY);
 /** Shares of the shown picture as a page point. @param {number} u @param {number} v */
 export const fromPicture = (u, v) => M.toClient(transform(), u, v);
+const taps = /** @type {Set<() => void>} */ (new Set());
+/** Hears one quiet tap on the photo (tap.js: not a double tap, a hold, a pan, a pinch or a tool's own); returns what stops it. @param {() => void} fn */
+export const onTap = (fn) => { taps.add(fn); return () => taps.delete(fn); };
 /** Hears every move of the photo and every change of its layout; returns what stops it. @param {() => void} fn */
 export const on = (fn) => { fns.add(fn); return () => fns.delete(fn); };
 const told = () => { for (const f of fns) { try { f(); } catch (e) { console.error('viewer listener', e); } } };
@@ -201,6 +205,7 @@ export async function mount(el) {
   root.addEventListener('pointerdown', () => measure(true), { capture: true, passive: true });
   for (const t of ['pointerup', 'dblclick']) root.addEventListener(t, rung, { passive: true });
   offs.push(swipe(root, slot, view));   // one finger across the photo at fit: the next or previous photo (swipe.js)
+  offs.push(quietTap(root, () => { for (const f of taps) f(); }));   // one tap: the editor hides or shows its controls
   const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else if (!cmp.hold(on) && !cmp.active()) holdBefore(on); });
   offs.push(press);
   const keys = (/** @type {KeyboardEvent} */ e) => {

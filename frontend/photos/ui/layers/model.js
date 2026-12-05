@@ -53,6 +53,35 @@ export function newLayer(layers, kind, item = {}) {
   return { id: nextId(layers, 'L'), name: nameFor(layers, kind), on: true, opacity: 100, mask: { items: [newItem(kind, item)], invert: false, feather: 0, density: 100 }, adjust: {} };
 }
 
+// ---- the add menu, drawing a new gradient, and each layer's pin on the photo ----
+/** The kinds drawn by hand, in the add menu's order. */
+export const HAND = /** @type {const} */ (['linear', 'radial', 'brush', 'luma', 'color']);
+/** The add menu's groups: the kinds the AI finds, the kinds drawn by hand, then the rest (Fill) under no caption. Only
+ * kinds in `kinds` (what this engine and site offer), in their order; an empty group is left out.
+ * @param {string[]} kinds @param {string[]} ai the AI kinds @returns {{ caption: string, kinds: string[] }[]} */
+export function addGroups(kinds, ai) {
+  const found = kinds.filter((k) => ai.includes(k)), hand = HAND.filter((k) => kinds.includes(k)), rest = kinds.filter((k) => !found.includes(k) && !hand.includes(/** @type {any} */ (k)));
+  return [{ caption: 'Found for you', kinds: found }, { caption: 'Drawn by hand', kinds: hand }, { caption: '', kinds: rest }].filter((g) => g.kinds.length);
+}
+/** A gradient drawn with one drag, in mask units: linear from full effect where it started to none where it stopped
+ * (feather 100: the fade is the whole of the drag); radial round where it started, `to` being its two radii.
+ * @param {'linear' | 'radial'} kind @param {number[]} from @param {number[]} to @returns {Partial<MaskItem>} */
+export function drawn(kind, from, to) {
+  const r = (/** @type {number} */ v) => +v.toFixed(5);
+  if (kind === 'linear') return { a: [from[0], from[1], to[0], to[1]].map(r), feather: 100 };
+  return { a: [from[0], from[1], Math.max(0.005, to[0]), Math.max(0.005, to[1])].map(r) };
+}
+/** Where a layer's pin stands on the picture (mask units), or null where its mask has no place (a range, a Fill, an AI
+ * mask): a linear gradient's middle, a radial one's centre, a brush's first dab. @param {Layer} l @returns {number[] | null} */
+export function pinOf(l) {
+  const m = l.mask.items[0];
+  if (!m) return null;
+  if (m.kind === 'linear' && m.a && m.a.length >= 4 && Math.abs(m.a[1]) < 100) return [(m.a[0] + m.a[2]) / 2, (m.a[1] + m.a[3]) / 2];   // (a Fill's line lies far off the picture)
+  if (m.kind === 'radial' && m.a && m.a.length >= 2) return [m.a[0], m.a[1]];
+  const pts = m.kind === 'brush' ? /** @type {any} */ (m).strokes?.find((/** @type {any} */ s) => !s.erase && s.pts?.length >= 2)?.pts : null;
+  return pts ? [pts[0], pts[1]] : null;
+}
+
 // ---- changes: each returns a new list, the one given untouched ----
 /** @param {Layer[]} ls @param {string} id @param {(l: Layer) => Layer} f */
 const on = (ls, id, f) => ls.map((l) => (l.id === id ? f(l) : l));

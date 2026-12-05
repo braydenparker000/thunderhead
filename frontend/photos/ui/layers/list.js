@@ -122,14 +122,20 @@ export async function copyLayer(l) {
   toast(`${l.name} copied · paste it on another photo`);
 }
 
-/** A small menu under a key: rows of icon and words; a tap outside or Escape closes it. Returns its close.
- * @param {HTMLElement} from @param {string} label @param {[string, string, () => void, boolean?][]} items */
+/** A small menu under a key: rows of icon and words, a string among them an engraved caption over the rows after it,
+ * null a thin rule; a tap outside or Escape closes it. Returns its close.
+ * @param {HTMLElement} from @param {string} label @param {([string, string, () => void, boolean?] | string | null)[]} items */
 export function popover(from, label, items) {
   document.querySelector('.ly-pop')?.remove();
   const r = from.getBoundingClientRect();
   const box = h('div', { class: 'ly-pop', role: 'menu', 'aria-label': label });
   const close = () => { box.remove(); removeEventListener('pointerdown', outside, true); removeEventListener('keydown', key, true); from.focus?.({ preventScroll: true }); };
-  for (const [ic, words, run, off] of items) box.append(h('button', { type: 'button', role: 'menuitem', class: 'ly-pop-item', disabled: !!off, onclick: () => { close(); run(); } }, icon(ic, 20), h('span', {}, words)));
+  for (const it of items) {
+    if (it === null) { box.append(h('div', { class: 'ly-pop-rule', role: 'separator' })); continue; }
+    if (typeof it === 'string') { box.append(h('div', { class: 'ly-pop-cap', role: 'presentation' }, it)); continue; }
+    const [ic, words, run, off] = it;
+    box.append(h('button', { type: 'button', role: 'menuitem', class: 'ly-pop-item', disabled: !!off, onclick: () => { close(); run(); } }, icon(ic, 20), h('span', {}, words)));
+  }
   document.body.append(box);
   const b = box.getBoundingClientRect(), below = r.bottom + 6 + b.height < innerHeight - 8;
   box.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, r.right - b.width))}px`;
