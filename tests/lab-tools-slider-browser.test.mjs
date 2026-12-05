@@ -117,7 +117,7 @@ test('a slow finger, typing, the ± keys and the keyboard', opts, async () => {
   const track = await row.locator('.t2-sl-track').boundingBox(), y = box.y + box.height - 8, x0 = box.x + box.width * 0.5;
   // held still first changes nothing now (no fine mode); dragged slowly, a quarter of the track moves 0.3 of it
   await page.mouse.move(x0, y); await page.mouse.down();
-  await page.waitForTimeout(450);
+  await outlast(page, 450);   // (longer than the old hold: nothing may change in it)
   assert.equal(await row.locator('.t2-sl-fine').isHidden(), true, 'no fine mode on a hold');
   await page.mouse.move(x0 + 3, y);
   for (let i = 1; i <= 40; i++) { await page.waitForTimeout(40); await page.mouse.move(x0 + 3 + (track.width / 4) * (i / 40), y); }
