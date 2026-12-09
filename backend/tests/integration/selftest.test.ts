@@ -3,7 +3,7 @@
 // back; a file over its limit, a 13th crop, a name that is not a report's or a crop's and an id not made today are
 // refused; a crop that is no PNG is refused; a 21st report a day is refused (429); a file is served as a download
 // (nosniff, attachment); the owner deletes one report (its own keys only); a body shorter than it said is 422, the
-// bucket failing is 503; an agent's key is refused; the daily prune removes days past 14 and keeps the rest.
+// bucket failing is 503; mind keys are refused and ci is read-only; the daily prune removes days past 14 and keeps the rest.
 import { env, exports } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -14,10 +14,11 @@ import {
 import { dayOf, pruneSelftest, putExact } from '../../src/areas/selftest/routes';
 import { ApiError } from '../../src/http/errors';
 import { uuidv7 } from '../../src/lib/ids';
-import { apiJson } from '../helpers';
+import { apiJson, makeAgent } from '../helpers';
 import { type Principals, principals } from '../memory-helpers';
 
 let p: Principals;
+let ciToken = '';
 const ID = uuidv7();
 const put = (name: string, bytes: Uint8Array, o: { id?: string; token?: string } = {}) =>
   exports.default.fetch(
@@ -62,6 +63,7 @@ const stream = (chunks: Uint8Array[]) =>
 
 beforeAll(async () => {
   p = await principals();
+  ciToken = await makeAgent(p.D, 'ci');
 });
 
 describe('a Photos self-test report', () => {
@@ -87,6 +89,12 @@ describe('a Photos self-test report', () => {
     expect(back.headers.get('Content-Disposition')).toBe('attachment; filename="report.json"');
     expect(new Uint8Array(await back.arrayBuffer())).toEqual(report);
     expect((await get(`/v1/selftest/${ID}/crop-02.png`)).status).toBe(404);
+    // A read-only CI diagnostics key reads the list and files, without write or delete access.
+    expect((await apiJson<SelftestListResponse>('GET', '/v1/selftest', { token: ciToken })).status).toBe(200);
+    const ciReport = await get(`/v1/selftest/${ID}/report.json`, ciToken);
+    expect(ciReport.status).toBe(200);
+    expect(new Uint8Array(await ciReport.arrayBuffer())).toEqual(report);
+    expect((await get(`/v1/selftest/${ID}/crop-01.png`, ciToken)).status).toBe(200);
   });
 
   it('refuses a file over its limit, a 13th crop, another name and an id not made today', async () => {
@@ -119,6 +127,7 @@ describe('a Photos self-test report', () => {
       expect((await put('crop-03.png', png(100), { id })).status).toBe(200);
     }
     expect((await del(a, p.C)).status).toBe(403);
+    expect((await del(a, ciToken)).status).toBe(403);
     expect((await del(a)).status).toBe(204);
     const day = `selftest/${dayOf(Date.now())}/`;
     expect((await env.VAULT.list({ prefix: `${day}${a}/` })).objects).toHaveLength(0);
@@ -169,9 +178,12 @@ describe('a Photos self-test report', () => {
     expect((await env.VAULT.list({ prefix: 'selftest/x/' })).objects).toHaveLength(0);
   });
 
-  it("is the owner's phone's only: an agent's key is refused", async () => {
+  it('refuses mind keys everywhere and keeps writes and deletes device-only', async () => {
     expect((await put('report.json', png(10), { token: p.C })).status).toBe(403);
+    expect((await put('report.json', png(10), { token: ciToken })).status).toBe(403);
     expect((await get('/v1/selftest', p.C)).status).toBe(403);
+    expect((await get(`/v1/selftest/${ID}/report.json`, p.C)).status).toBe(403);
+    expect((await del(ID, ciToken)).status).toBe(403);
   });
 
   it('is kept 14 days: the prune removes older days and keeps the rest', async () => {

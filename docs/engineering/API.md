@@ -110,7 +110,7 @@ type Change = { seq: number; kind: string; ref: Ref|null; at: Ms };
 | `mind:night` | `thm_…` | role "Mind (night)" | Read all; memory ops; day notes; titles; surfaces; jobs; backups; proposals. **No** chat messages (except `system` home lines through surfaces) |
 | `mind:reflex` (P4) | `thm_…` | role "Mind (reflex)" | Read errors, health and ledger; one notice message per wake; resolve errors; ledger notes. **No** memory writes |
 | `muse` (P4) | `ths_…` | role "Muse" | `/v1/work/*` and messages in its own `muse` thread |
-| `ci` | `thc_…` | role "CI"; stored as `TH_CI_TOKEN` in the GitHub environment `worker` | Deep health, meter, backup and drill triggers, job specs and collect. Nothing personal: deep health returns counts only |
+| `ci` | `thc_…` | role "CI"; stored as `TH_CI_TOKEN` in the GitHub environment `worker` | Deep health, meter, backup and drill triggers, job specs and collect, plus read-only diagnostics on `/v1/workshop` and `/v1/selftest` (no chat, memory, Astra, or writes/deletes on user data) |
 
 - The Worker hashes the bearer (SHA-256) and looks it up in the isolate cache (60 s TTL), then in `Auth`. Revocation takes effect within 60 s everywhere.
 - **Tainted sessions:** once a session calls `POST /v1/mind/taint`, the Worker records it in `mind_sessions` for good. What requests carrying that `TH-Session` write to memory is labelled `provenance: 'outside'`, except a `user` fact in the owner's own words from the owner-device message it cites (MEMORY.md §6 M11: each memory write answers with its label; such a session may not replace an `owner` or `observed` fact, `422 outside_supersede`, nor confirm one, `422 outside_confirm`; a rule, from any session, only in the owner's own words, `422 rule_not_owner_words`; a clean session reads memory labelled `outside` kept back, and asking for it, `outside=1`, taints it, M11f), and they may raise no card but the four floors' (`delete`, `money`, `access`, `reach_people`), whose why then begins "Asked after reading outside text." and which only a tap decides (`403 session_tainted` for any other; 2026-11-22). A card needs a claimed, live session of the key's role too (`403 session_required`). Rules: [MEMORY.md §6–7](../mind/MEMORY.md). **Memory writes need a claimed session** (P3): a mind's memory write (ops, loose ends, day notes) must carry the `TH-Session` of a session that claimed its briefing in the key's role and has not ended, else `403 session_required`, so a fresh or made-up session id can't shed a taint's label. Nor can a new claim: **a mark lasts only for its session**, but a claim takes over the role's latest mark of the last 24 hours unless it matches, exactly, a wake the Worker fired after the mark (`claim-mark.ts`; MEMORY.md §7, RUNTIME.md §4.3). Nor can an older session id (P4): a session counts as tainted once another session of its role was tainted after it claimed, and only the chat session that holds the lease writes as `mind:chat` (a chat claim ends the older chat sessions, which may not take the lease back).
@@ -852,8 +852,8 @@ is being removed.
 
 Files of any kind the owner sends from the phone for the agent that builds Thunderhead with them: a
 RAW to test the editor on, another app's export to compare with (`shared/contract/workshop.ts`,
-`backend/src/areas/workshop/`). The owner's device only. The private bucket is the only record: no
-table and no rows.
+`backend/src/areas/workshop/`). Writes and deletes are the owner's device only; reads also allow a
+`ci` key. The private bucket is the only record: no table and no rows.
 
 - `PUT /v1/workshop/:id/parts/:n?bytes=<the whole file's size>` (raw bytes; `TH-File-Name`,
   URL-encoded; `TH-Sha256`, the piece's own) → `{n, have}`. `:id` is the client's UUIDv7 for the
@@ -866,12 +866,15 @@ table and no rows.
   allowance is never passed.
 - `GET /v1/workshop` → `{items: [{id, name, bytes, parts, have, at}], bytes, limit, part_bytes}`:
   the files newest first, read from the bucket, each with the pieces that are in (a file half sent
-  goes on from there), and the room taken of the room there is.
-- `DELETE /v1/workshop/:id` → `{removed}`: every piece of the file; `404` when there is none.
+  goes on from there), and the room taken of the room there is (device and `ci`).
+- `GET /v1/workshop/:id/parts/:n` → raw piece bytes (`private, no-store`, `nosniff`, `attachment`):
+  streams one piece straight from the bucket (`404` when absent, `422` for bad `:id` or `:n`;
+  device and `ci`, read-only).
+- `DELETE /v1/workshop/:id` → `{removed}`: every piece of the file; `404` when there is none (device only).
 
-Nothing else in the Worker reads these files and no agent key may call these routes. A session the
-owner gave the account's storage to reads the pieces from the bucket and joins them
-(`scripts/workshop.mjs`). They stay until the owner removes them.
+Writes and deletes remain device-only; a read-only `ci` key may also list and read workshop files
+and Photos self-test reports (`/v1/selftest`, `/v1/selftest/:id/:name`) for diagnostics without
+requiring Cloudflare storage credentials. Files stay until the owner removes them.
 
 Some files there are the phones' own: the editor's reports, `report-<model>-<day>.json`, a day's events
 for one phone (frontend/th/report/, 2026-11-17). The editor records each event as its own record in IndexedDB

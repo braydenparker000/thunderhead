@@ -3,8 +3,8 @@
 // last, each streamed straight into the private bucket as its own object under
 // `workshop/<id>/<piece>` and refused unless its bytes match the SHA-256 sent with it. The bucket
 // is the only record (no table, no rows): each piece carries the file's name and size, so the list
-// is read from the bucket and a piece already in is never sent again. The owner's phone only;
-// nothing here logs a name.
+// is read from the bucket and a piece already in is never sent again. Writes and deletes are the
+// owner's phone only; reads also allow a read-only `ci` key. Nothing here logs a name.
 import { Hono } from 'hono';
 import {
   WORKSHOP_LIMITS as L,
@@ -86,6 +86,24 @@ export const workshopRoutes = new Hono<AppEnv>()
       part_bytes: L.part_bytes,
     };
     return c.json(out);
+  })
+  // One piece's bytes, streamed straight from the bucket (never buffered whole, never rendered).
+  .get('/workshop/:id/parts/:n', guard('GET /v1/workshop/:id/parts/:n'), async (c) => {
+    const id = idParam(c);
+    const rawN = c.req.param('n') ?? '';
+    if (!/^[1-9]\d{0,3}$/.test(rawN)) throw bad('n', 'a piece number from 1 to 9999');
+    const o = await vaultOf(c.env).get(keyOf(id, Number(rawN)));
+    if (!o) throw new ApiError('not_found');
+    return new Response(o.body, {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(o.size),
+        ...(o.httpEtag ? { ETag: o.httpEtag } : {}),
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'attachment',
+      },
+    });
   })
   // One piece's bytes, exactly its size, streamed into the bucket (never held whole).
   .put('/workshop/:id/parts/:n', guard('PUT /v1/workshop/:id/parts/:n'), async (c) => {

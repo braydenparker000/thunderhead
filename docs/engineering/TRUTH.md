@@ -165,8 +165,9 @@ or fail and why, with the squares.
 
 **Send to Thunderhead** puts the report (GPU adapter, memory, cores, build, timings, every measure, zoom.js's stage when
 it says one) and the 12 squares as PNGs into the private bucket (`PUT /v1/selftest/:id/:name`, the owner's sign-in
-only; `GET /v1/selftest` lists them, `GET /v1/selftest/:id/:name` reads one). Nothing is logged; the daily prune
-removes reports after 14 days. An agent reads them with the account's storage, as scripts/workshop.mjs reads the
+only; `GET /v1/selftest` lists them and `GET /v1/selftest/:id/:name` reads one, for the owner's
+phone or a read-only `ci` key). Nothing is logged; the daily prune removes reports after 14 days.
+An agent reads them via a `ci` key or with the account's storage, as scripts/workshop.mjs reads the
 workshop: `node scripts/truth/selftest-fetch.mjs list`, then `get latest` (into `/home/user/th-truth/selftest/`; it
 refuses a folder inside the repository). The report also carries gentle.js's levels (how many resets each job is
 blamed for) and the editor's last `detail` and `fine` timings.

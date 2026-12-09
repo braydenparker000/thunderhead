@@ -1855,11 +1855,21 @@
     },
     "GET /v1/workshop": {
       "who": [
-        "D"
+        "D",
+        "I"
       ],
       "phase": "P9",
       "status": "built",
       "note": "the files sent for the workshop, newest first, and how much room they take"
+    },
+    "GET /v1/workshop/:id/parts/:n": {
+      "who": [
+        "D",
+        "I"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "one piece's raw bytes (private, no-store, nosniff, attachment)"
     },
     "PUT /v1/workshop/:id/parts/:n": {
       "who": [
@@ -1887,7 +1897,8 @@
     },
     "GET /v1/selftest": {
       "who": [
-        "D"
+        "D",
+        "I"
       ],
       "phase": "P9",
       "status": "built",
@@ -1895,7 +1906,8 @@
     },
     "GET /v1/selftest/:id/:name": {
       "who": [
-        "D"
+        "D",
+        "I"
       ],
       "phase": "P9",
       "status": "built",

@@ -1,9 +1,10 @@
 // The workshop's files (API.md §11.27): a file of any kind the owner sends from the phone for the
 // agent that builds Thunderhead with them (a RAW to test the editor on, another app's export to
 // compare with). It goes up in pieces small enough to survive a weak line, each kept as its own
-// object under `workshop/` in the private bucket and checked against its SHA-256; nothing reads
-// them but the owner's phone (this list) and a session the owner gave the account's storage to
-// (scripts/workshop.mjs). They stay until the owner removes them.
+// object under `workshop/` in the private bucket and checked against its SHA-256; writes and
+// deletes are owner's phone only, while reads (`GET /v1/workshop`, `GET /v1/workshop/:id/parts/:n`)
+// also allow a read-only `ci` key for diagnostics (or `scripts/workshop.mjs` with bucket access).
+// They stay until the owner removes them.
 import type { Id, Ms } from './api';
 
 export const WORKSHOP_LIMITS = {
