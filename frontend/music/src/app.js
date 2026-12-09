@@ -270,7 +270,7 @@ export async function boot() {
   installSession(ctx, player, library);
   // Signed out, or no library: Music says so, and Play is the way on (library/access.js).
   const access = new Access(ctx, player, library);
-  library.r2Ready.then(() => access.checkLibrary());
+  if (!params.has('demo')) library.r2Ready.then(() => access.checkLibrary());
   // The home screen: the player, or the library with start_at_lib (the
   // app starts there and Back from the player or the EQ returns to it).
   const home = () => (ctx.pref('start_at_lib') ? 'nav_lib' : 'nav_main');
