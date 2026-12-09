@@ -2,7 +2,7 @@
 // 8 MiB but the last, in any order, each kept in the private bucket only when its bytes match the
 // hash sent with it; a piece cut short is refused and sent again; the list is read from the bucket,
 // so a file half sent says which pieces are in; the pieces joined are the source byte for byte; the
-// same id is the same file; removing takes every piece. The owner's phone only.
+// same id is the same file; removing takes every piece. Writes and deletes are the owner's phone only; reads also allow ci.
 import { env, exports } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -11,10 +11,11 @@ import {
   type WorkshopPartResponse,
 } from '../../../shared/contract/workshop.ts';
 import { uuidv7 } from '../../src/lib/ids';
-import { apiJson } from '../helpers';
+import { apiJson, makeAgent } from '../helpers';
 import { type Principals, principals } from '../memory-helpers';
 
 let p: Principals;
+let ciToken = '';
 const ID = uuidv7();
 const BYTES = 2 * L.part_bytes + 4_321;
 const NAME = 'DSCF0042 (1).RAF';
@@ -46,10 +47,17 @@ async function part(n: number, o: Put = {}): Promise<Response> {
     }),
   );
 }
-const list = async () => (await apiJson<WorkshopListResponse>('GET', '/v1/workshop', { token: p.D })).body;
+const list = async (token = p.D) => (await apiJson<WorkshopListResponse>('GET', '/v1/workshop', { token })).body;
+const getPart = (n: string | number, o: { id?: string; token?: string } = {}) =>
+  exports.default.fetch(
+    new Request(`https://api.example.test/v1/workshop/${o.id ?? ID}/parts/${n}`, {
+      headers: { Authorization: `Bearer ${o.token ?? p.D}`, 'CF-Connecting-IP': '192.0.2.10' },
+    }),
+  );
 
 beforeAll(async () => {
   p = await principals();
+  ciToken = await makeAgent(p.D, 'ci');
   for (let i = 0; i < BYTES; i += 4_093) file[i] = i % 251;
 });
 
@@ -73,7 +81,7 @@ describe('a file for the workshop', () => {
     expect((await list()).bytes).toBe(BYTES);
   });
 
-  it('is the source byte for byte once its pieces are joined, each carrying its name and size', async () => {
+  it('is the source byte for byte once its pieces are joined, and streams back cleanly through GET', async () => {
     const joined = new Uint8Array(BYTES);
     let at = 0;
     for (const n of [1, 2, 3]) {
@@ -84,9 +92,28 @@ describe('a file for the workshop', () => {
     }
     expect(at).toBe(BYTES);
     expect(hex(await crypto.subtle.digest('SHA-256', joined))).toBe(hex(await crypto.subtle.digest('SHA-256', file)));
+
+    // Streaming GET returns each piece verbatim with safe download headers for both device and CI.
+    const devGot3 = await getPart(3);
+    expect(devGot3.status).toBe(200);
+    expect(new Uint8Array(await devGot3.arrayBuffer())).toEqual(slice(3));
+    const ciList = await list(ciToken);
+    expect(ciList.items[0]?.id).toBe(ID);
+    const got3 = await getPart(3, { token: ciToken });
+    expect(got3.status).toBe(200);
+    expect(got3.headers.get('Content-Type')).toBe('application/octet-stream');
+    expect(got3.headers.get('Content-Length')).toBe(String(slice(3).byteLength));
+    expect(got3.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(got3.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(got3.headers.get('Content-Disposition')).toBe('attachment');
+    expect(new Uint8Array(await got3.arrayBuffer())).toEqual(slice(3));
+    expect((await getPart(4, { token: ciToken })).status).toBe(404);
+    expect((await getPart(1, { id: 'not-an-id', token: ciToken })).status).toBe(422);
+    for (const badN of ['0', '-1', '01', '0001', '10000', 'abc'])
+      expect((await getPart(badN, { token: ciToken })).status).toBe(422);
   });
 
-  it('keeps one file to one id, refuses what is too big, and only the owner’s phone may call', async () => {
+  it('keeps one file to one id, refuses what is too big, and scopes writes/deletes to device only', async () => {
     expect((await part(1, { name: 'other.raf' })).status).toBe(409);
     expect((await part(1, { total: BYTES + 1 })).status).toBe(409);
     expect((await part(1, { id: uuidv7(), total: L.file_bytes + 1 })).status).toBe(413);
@@ -95,8 +122,12 @@ describe('a file for the workshop', () => {
     for (const token of [p.C, p.N]) {
       expect((await part(1, { token })).status).toBe(403);
       expect((await apiJson('GET', '/v1/workshop', { token })).status).toBe(403);
+      expect((await getPart(1, { token })).status).toBe(403);
       expect((await apiJson('DELETE', `/v1/workshop/${ID}`, { token })).status).toBe(403);
     }
+    // CI is strictly read-only: writes and deletes are refused with 403.
+    expect((await part(1, { token: ciToken })).status).toBe(403);
+    expect((await apiJson('DELETE', `/v1/workshop/${ID}`, { token: ciToken })).status).toBe(403);
     expect((await apiJson('GET', '/v1/workshop')).status).toBe(401);
   });
 

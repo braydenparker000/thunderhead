@@ -4,14 +4,15 @@
 // progress (guitar.ts, API.md §11.28), and Music's marks and playlists (music-sync.ts, API.md §11.29).
 // (Until 2026-11-30 this file was routes-photos.ts and also held the old Photos app's routes.)
 export const PHONE_ROUTES = {
-  // The workshop's files: the owner's phone only.
-  'GET /v1/workshop': { who: ['D'], phase: 'P9', note: 'the files sent for the workshop, newest first, and how much room they take' },
+  // The workshop's files: writes/deletes owner's phone only; reads also `ci` for diagnostics (reports, samples).
+  'GET /v1/workshop': { who: ['D', 'I'], phase: 'P9', note: 'the files sent for the workshop, newest first, and how much room they take' },
+  'GET /v1/workshop/:id/parts/:n': { who: ['D', 'I'], phase: 'P9', note: "one piece's raw bytes (private, no-store, nosniff, attachment)" },
   'PUT /v1/workshop/:id/parts/:n': { who: ['D'], phase: 'P9', note: '?bytes=<the whole file>; one piece, bytes: 8 MiB but the last; TH-File-Name, TH-Sha256 of the piece' },
   'DELETE /v1/workshop/:id': { who: ['D'], phase: 'P9', note: 'removes a file, every piece' },
-  // The Photos self-test's reports (selftest.ts): the owner's phone only; crops are personal, never logged.
+  // The Photos self-test's reports (selftest.ts): writes/deletes owner's phone only; reads also `ci` for diagnostics; never logged.
   'PUT /v1/selftest/:id/:name': { who: ['D'], phase: 'P9', note: 'name report.json (≤ 256 KiB) or crop-01.png … crop-12.png (≤ 1.5 MiB, a PNG); kept 14 days; a 21st report a day: 429' },
-  'GET /v1/selftest': { who: ['D'], phase: 'P9', note: 'the reports kept, newest first, each with its files' },
-  'GET /v1/selftest/:id/:name': { who: ['D'], phase: 'P9', note: "one file's bytes (private, no-store, nosniff, attachment)" },
+  'GET /v1/selftest': { who: ['D', 'I'], phase: 'P9', note: 'the reports kept, newest first, each with its files' },
+  'GET /v1/selftest/:id/:name': { who: ['D', 'I'], phase: 'P9', note: "one file's bytes (private, no-store, nosniff, attachment)" },
   'DELETE /v1/selftest/:id': { who: ['D'], phase: 'P9', note: "removes one report: its report.json and crops, nothing else: 204" },
   // Astra's copy of the owner's data (astra.ts, ASTRA.md §5.3): the owner's phone only (agent keys 403); sealed, never read or logged.
   'GET /v1/astra/backup': { who: ['D'], phase: 'P8', note: '?known=<version>: {version, saved_at, copy}: the copy kept for every phone, opened; all null when none; copy null when it does not open; {version, saved_at, same: true} when known is the version kept' },
