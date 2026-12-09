@@ -29,7 +29,7 @@ fn sigmaAt(q: vec2i) -> vec2f {
   let sTan = 0.85 * d.img.w;
   return vec2f(d.img.z + r2 * (sRad * ux2 + sTan * uy2), d.img.z + r2 * (sRad * uy2 + sTan * ux2));
 }
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn begin(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
   let i = id.y * d.at.x + id.x; let y = light(i * 2u); seen[i] = y; guess[i] = y;
@@ -55,22 +55,22 @@ fn down(q: vec2i) -> f32 {
   for (var i = 1; i <= r; i++) { s += w * (part[at(q + vec2i(0, i))] + part[at(q - vec2i(0, i))]); ws += 2.0 * w; w *= mult; mult *= step2; }
   return s / ws;
 }
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn blurGuess(@builtin(global_invocation_id) id: vec3u) { if (id.x >= d.at.x || id.y >= d.at.y) { return; } part[id.y * d.at.x + id.x] = alongGuess(vec2i(id.xy)); }
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn compare(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
   let i = id.y * d.at.x + id.x; var q = seen[i] / max(down(vec2i(id.xy)), 1e-6);
   if (d.k.y > 0.0) { let t = abs(q - 1.0) / d.k.y; q = 1.0 + (q - 1.0) * min(1.0, t * t); }
   ratio[i] = q;
 }
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn blurRatio(@builtin(global_invocation_id) id: vec3u) { if (id.x >= d.at.x || id.y >= d.at.y) { return; } part[id.y * d.at.x + id.x] = alongRatio(vec2i(id.xy)); }
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn correct(@builtin(global_invocation_id) id: vec3u) { if (id.x >= d.at.x || id.y >= d.at.y) { return; } let i = id.y * d.at.x + id.x; guess[i] = guess[i] * down(vec2i(id.xy)); }
 // Extremum-aware 3x3 halo suppression + quiet-area bokeh guard: tightly clamps ringing on monotonic step edges
 // while allowing full Richardson-Lucy peak recovery on bracketed fine lines and micro-detail.
-@compute @workgroup_size(8, 8)
+@compute @workgroup_size(16, 4)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
   let q = vec2i(id.xy); let n = id.y * d.at.x + id.x; let i = n * 2u; let y0 = seen[n];
@@ -103,14 +103,17 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
  * @param {number} s */
 export const gateLeft = (s) => (1 - 0.7 * s) * Math.min(1, 4 * Math.max(0, s));
 const ROUNDS = 8;
+const POOL_MAX_PLANE = 1 << 20;   // 1 MB/plane (up to 512x512 detail.l0 tiles; never pools full-frame classic views)
 
 const made = /** @type {WeakMap<GPUDevice, Promise<Record<string, GPUComputePipeline>>>} */ (new WeakMap());
+const scratchPool = /** @type {WeakMap<GPUDevice, { size: number, uni: GPUBuffer, planes: GPUBuffer[] }>} */ (new WeakMap());
 const pipes = (/** @type {GPUDevice} */ device) => {
   const have = made.get(device);
   if (have) return have;
   const module = device.createShaderModule({ code: WGSL });
   const all = Promise.all(['begin', 'blurGuess', 'compare', 'blurRatio', 'correct', 'finish'].map(async (entryPoint) => [entryPoint, await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })])).then(Object.fromEntries);
   made.set(device, all);
+  device.lost?.then(() => { const p = scratchPool.get(device); if (p) { scratchPool.delete(device); p.uni.destroy(); p.planes.forEach((b) => b.destroy()); } }).catch(() => {});
   return all;
 };
 
@@ -127,7 +130,17 @@ export const radiusOf = (r) => (r > 1 ? 1 + ((r - 1) * (1.6 / 0.7 - 1)) / 2 : r)
  * @param {GPUBuffer[]} [spare] buffers of at least a value a pixel that are free while this runs */
 export async function sharpener(device, raw, spare = []) {
   const P = await pipes(device), buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const uni = buf(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), own = [0, 1, 2, 3].slice(spare.length).map(() => buf(raw.size / 2, GPUBufferUsage.STORAGE)), planes = [...spare.slice(0, 4), ...own];
+  const need = raw.size / 2, canPool = spare.length === 0 && need <= POOL_MAX_PLANE;
+  const hit = canPool ? scratchPool.get(device) : null;
+  let uni, own, planeSize = need, dead = false;
+  if (hit && hit.size >= need) {
+    scratchPool.delete(device);
+    uni = hit.uni; own = hit.planes; planeSize = hit.size;
+  } else {
+    uni = buf(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    own = [0, 1, 2, 3].slice(spare.length).map(() => buf(need, GPUBufferUsage.STORAGE));
+  }
+  const planes = [...spare.slice(0, 4), ...own];
   const all = [raw, uni, ...planes];
   const group = (/** @type {string} */ name, /** @type {number[]} */ uses) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: uses.map((binding) => ({ binding, resource: { buffer: all[binding] } })) }) });
   const begin = group('begin', [0, 1, 2, 3]), round = [group('blurGuess', [1, 3, 4]), group('compare', [1, 2, 4, 5]), group('blurRatio', [1, 4, 5]), group('correct', [1, 3, 4])], end = group('finish', [0, 1, 2, 3]);
@@ -146,7 +159,7 @@ export async function sharpener(device, raw, spare = []) {
       new Uint32Array(u).set([rw, rh, opt?.rx || 0, opt?.ry || 0]);
       new Float32Array(u).set([opt?.W || 0, opt?.H || 0, sig0, sigR, (wb?.[0] || g) / g, 1, (wb?.[2] || g) / g, 0, Math.max(0, Math.min(1, opt?.masking || 0)), (1 - det) * 0.06, amount <= 1 ? amount : 1 + (amount - 1) / 2.75, det, opt?.noise?.a || 0, opt?.noise?.b || 0, opt?.noise ? opt.noise.left ?? 1 : 0, 0], 4);
       device.queue.writeBuffer(uni, 0, u);
-      const pass = enc.beginComputePass(), go = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ s) => { pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(rw / 8), Math.ceil(rh / 8)); };
+      const pass = enc.beginComputePass(), go = (/** @type {{ pipe: GPUComputePipeline, bind: GPUBindGroup }} */ s) => { pass.setPipeline(s.pipe); pass.setBindGroup(0, s.bind); pass.dispatchWorkgroups(Math.ceil(rw / 16), Math.ceil(rh / 4)); };
       const part = (/** @type {number} */ k) => only === undefined || only === k;
       if (part(0)) go(begin);
       for (let r = 0; r < ROUNDS; r++) if (part(r + 1)) round.forEach(go);
@@ -154,6 +167,18 @@ export async function sharpener(device, raw, spare = []) {
       pass.end();
     },
     parts: ROUNDS + 2,
-    destroy: () => { for (const b of [uni, ...own]) b.destroy(); },
+    destroy: () => {
+      if (dead) return;
+      dead = true;
+      if (canPool) {
+        const prev = scratchPool.get(device);
+        if (!prev || planeSize > prev.size) {
+          if (prev) { prev.uni.destroy(); prev.planes.forEach((b) => b.destroy()); }
+          scratchPool.set(device, { size: planeSize, uni, planes: own });
+          return;
+        }
+      }
+      for (const b of [uni, ...own]) b.destroy();
+    },
   };
 }

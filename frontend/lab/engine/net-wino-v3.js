@@ -8,7 +8,7 @@ import { unhalf } from './net-wino.js';
 import { compileV3Shaders } from './net-wino-v3-wgsl.js';
 
 const V3_DIR = new URL('./nets/xtrans-v3/', import.meta.url);
-// 8 Winograd tile rows fill all 8 rows of @workgroup_size(8, 8, 1) on Mali Valhall (0% dead lanes, half the dispatches, 2x larger GEMM tiles, +2.8 MB scratch).
+// 8 Winograd tile rows fill 2 exact y-workgroups of @workgroup_size(16, 4, 1) on Mali Valhall (0% dead lanes, half the dispatches, 2x larger GEMM tiles, +2.8 MB scratch).
 const STRIP_TILES = 8;
 const yieldUi = () => new Promise((r) => setTimeout(r, 0));
 
@@ -237,9 +237,9 @@ export function v3Runner(device, g, v3, bufs) {
       totalUniSlots += 3 * maxStrips;
     }
   }
-  const headStage = 2 + v3.steps.length;
+  const packBufId = upBufId === 3 ? 4 : 3, packStage = 2 + v3.steps.length, headStage = packStage + 1;
 
-  /** @type {Map<GPUBuffer, { cfg: GPUBuffer, size: string, bgPrep: GPUBindGroup, bgHead: GPUBindGroup, bgSteps: any[] }>} */
+  /** @type {Map<GPUBuffer, { cfg: GPUBuffer, size: string, bgPrep: GPUBindGroup, bgPack: GPUBindGroup, bgHead: GPUBindGroup, bgSteps: any[] }>} */
   const slots = new Map();
   const slotFor = (/** @type {GPUBuffer} */ valid) => {
     let s = slots.get(valid);
@@ -270,12 +270,16 @@ export function v3Runner(device, g, v3, bufs) {
       }
       return list;
     });
-    const bgHead = grp(v3.pipes.head36, [
-      { binding: 0, resource: { buffer: bufs[upBufId] } }, { binding: 1, resource: { buffer: v3.hBuf } },
-      { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } },
-      { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: valid } },
+    const bgPack = grp(v3.pipes.packHead3, [
+      { binding: 0, resource: { buffer: bufs[upBufId] } }, { binding: 1, resource: { buffer: bufs[g.mosaic] } },
+      { binding: 2, resource: { buffer: bufs[packBufId] } }, { binding: 3, resource: { buffer: valid } },
     ]);
-    s = { cfg, size: '', bgPrep, bgHead, bgSteps };
+    const bgHead = grp(v3.pipes.head36, [
+      { binding: 0, resource: { buffer: bufs[packBufId] } }, { binding: 1, resource: { buffer: v3.hBuf } },
+      { binding: 2, resource: { buffer: bufs[g.sigma] } }, { binding: 3, resource: { buffer: bufs[g.output] } },
+      { binding: 4, resource: { buffer: valid } },
+    ]);
+    s = { cfg, size: '', bgPrep, bgPack, bgHead, bgSteps };
     slots.set(valid, s);
     return s;
   };
@@ -288,12 +292,12 @@ export function v3Runner(device, g, v3, bufs) {
     const u = s.size === size ? null : new Uint32Array(totalUniSlots * W32);
     if (u) u.set([pw1, ph1, vw, vh], 0);
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number][]} */
-    const out = [[v3.pipes.prep, s.bgPrep, Math.ceil(pw1 / 8), Math.ceil(ph1 / 8), 1, false, 1]];
+    const out = [[v3.pipes.prep, s.bgPrep, Math.ceil(pw1 / 16), Math.ceil(ph1 / 4), 1, false, 1]];
     for (let i = 0; i < plan.length; i++) {
       const p = plan[i], st = p.step;
       if (st.kind === 'down') {
         if (u) u.set([pw2, ph2, st.c14, st.c24, W1, W2, st.wOff, st.bOff], p.uniBase * W32);
-        out.push([v3.pipes.down, s.bgSteps[i], Math.ceil(pw2 / 8), Math.ceil(ph2 / 8), st.c24, false, p.stage]);
+        out.push([v3.pipes.down, s.bgSteps[i], Math.ceil(pw2 / 32), Math.ceil(ph2 / 4), Math.ceil(st.c24 / 2), false, p.stage]);
         continue;
       }
       const pw = st.scale === 3 ? pw1 : pw2, ph = st.scale === 3 ? ph1 : ph2, sw = st.scale === 3 ? W1 : W2;
@@ -309,14 +313,17 @@ export function v3Runner(device, g, v3, bufs) {
         }
         const b = s.bgSteps[i][si];
         out.push(
-          [v3.pipes.wIn, b.bgIn, Math.ceil(tw / 8), Math.ceil(thS / 8), st.ci4, false, p.stage],
-          [v3.pipes.wGemm, b.bgGm, Math.ceil(nT / 32), Math.ceil(Math.ceil(st.co4 / 2) / 4), 16, true, p.stage],
-          [outPipe, b.bgOu, Math.ceil(tw / 8), Math.ceil(thS / 8), st.co4, false, p.stage],
+          [v3.pipes.wIn, b.bgIn, Math.ceil(tw / 16), Math.ceil(thS / 4), st.ci4, false, p.stage],
+          [v3.pipes.wGemm, b.bgGm, Math.ceil(nT / 64), Math.ceil(Math.ceil(st.co4 / 2) / 4), 16, true, p.stage],
+          [outPipe, b.bgOu, Math.ceil(tw / 16), Math.ceil(thS / 4), st.co4, false, p.stage],
         );
       }
     }
     if (u) { device.queue.writeBuffer(s.cfg, 0, u); s.size = size; }
-    out.push([v3.pipes.head36, s.bgHead, Math.ceil(vw / 48), Math.ceil(vh / 48), 36, true, headStage]);
+    out.push(
+      [v3.pipes.packHead3, s.bgPack, Math.ceil(vw / 16), Math.ceil(vh / 4), 1, false, packStage],
+      [v3.pipes.head36, s.bgHead, Math.ceil(vw / 96), Math.ceil(vh / 24), 36, true, headStage],
+    );
     return out;
   };
   return {
@@ -355,7 +362,7 @@ export async function tryCompileV3Unet(device, kind, limit = 0.02, baseDir = V3_
     /** @type {import('./neural.js').Graph} */
     const g = {
       kind, win, halo, headroom: manifest.headroom !== false, cfa: manifest.cfa,
-      sizes: [win * win * wide, win * win * wide, 3 * win * win * wide, Math.max(3 * f32Plane, f1Bytes), Math.max(4 * f32Plane, f1Bytes)],
+      sizes: [win * win * wide, win * win * wide, 3 * win * win * wide, Math.max(4 * win * win * wide, 3 * f32Plane, f1Bytes), Math.max(4 * f32Plane, f1Bytes)],
       files: [null, null, null, null, null], mosaic: 0, sigma: 1, output: 2, ops: [], weights: new Map(),
     };
     const off = await proofV3Unet(device, g, compiled, manifest.halo, limit);

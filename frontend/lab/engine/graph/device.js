@@ -12,7 +12,7 @@ import { count } from '../gpu-memory.js';
 /** @typedef {{ maxStorageBufferBindingSize: number, maxBufferSize: number, maxStorageBuffersPerShaderStage: number,
  *   maxComputeWorkgroupStorageSize: number, maxComputeInvocationsPerWorkgroup: number, maxTextureDimension2D: number,
  *   minStorageBufferOffsetAlignment: number, minUniformBufferOffsetAlignment: number }} Limits
- * @typedef {{ adapter: GPUAdapter | null, device: GPUDevice, limits: Limits, f16: boolean, timestamps: boolean,
+ * @typedef {{ adapter: GPUAdapter | null, device: GPUDevice, limits: Limits, f16: boolean, timestamps: boolean, subgroups: boolean,
  *   vendor: string, arch: string, generation: number, lost: Promise<{ reason: string, message: string }> }} Gpu */
 
 const LIMITS = /** @type {(keyof Limits)[]} */ (['maxStorageBufferBindingSize', 'maxBufferSize', 'maxStorageBuffersPerShaderStage', 'maxComputeWorkgroupStorageSize',
@@ -29,7 +29,7 @@ export const limitsOf = (l) => /** @type {Limits} */ (Object.fromEntries(LIMITS.
  * @param {GPUDevice} device @param {{ adapter?: GPUAdapter | null, vendor?: string, arch?: string }} [o] @returns {Gpu} */
 export function adopt(device, o = {}) {
   const g = /** @type {Gpu} */ ({ adapter: o.adapter ?? null, device, limits: limitsOf(device.limits), f16: device.features.has('shader-f16'),
-    timestamps: device.features.has('timestamp-query'), vendor: o.vendor || '', arch: o.arch || '', generation: ++generation,
+    timestamps: device.features.has('timestamp-query'), subgroups: device.features.has('subgroups'), vendor: o.vendor || '', arch: o.arch || '', generation: ++generation,
     lost: device.lost.then((l) => ({ reason: String(l.reason), message: l.message })) });
   device.addEventListener?.('uncapturederror', (e) => { globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: /** @type {any} */ (e).error } })); });   // an error of the chip's nothing asked about, for the editor's reports (th/report/watch.js)
   g.lost.then((why) => {
@@ -48,7 +48,7 @@ export function acquire() {
     if (!gpu) throw new Error('This browser has no WebGPU.');
     const adapter = /** @type {GPUAdapter | null} */ (await gpu.requestAdapter({ powerPreference: 'high-performance' }));
     if (!adapter) throw new Error('No GPU adapter.');
-    const want = /** @type {GPUFeatureName[]} */ (['shader-f16', 'timestamp-query'].filter((f) => adapter.features.has(f)));
+    const want = /** @type {GPUFeatureName[]} */ (/** @type {any} */ (['shader-f16', 'timestamp-query', 'subgroups'].filter((f) => adapter.features.has(f))));
     const device = await adapter.requestDevice({ requiredFeatures: want, requiredLimits: {
       maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize,
       maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage } });

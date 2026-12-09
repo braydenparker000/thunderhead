@@ -18,10 +18,19 @@ export const V4_HALO = 45;
 const half = (/** @type {number} */ v) => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], e = ((x >> 23) & 255) - 112, m = (x >> 13) & 1023; return e <= 0 ? 0 : e >= 31 ? 31744 : (e << 10) | m; };
 const unhalf = (/** @type {number} */ h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
 
-/** Flip to true when Apex V4 weights are committed under `nets/apex-v4/pure_<kind>/`. */
+/** Flip to true when Anvil (Apex V4) weights are committed under `nets/apex-v4/pure_<kind>/`. */
 export const APEX_V4_DEPLOYED = false;
 
-/** Fetches Apex V4 manifest + weights (+ optional int8 XD delta). Returns null when not deployed yet.
+/** Storm/cloud display name for a V4 manifest: 'Anvil Pro' (>=4M params / >=64 head hidden) or 'Anvil' (Fast).
+ * @param {{ model_name?: string, total_params?: number, tensors?: { name: string, shape: number[] }[] } | null} [m] */
+export function v4ModelName(m) {
+  if (typeof m?.model_name === 'string' && m.model_name.trim()) return m.model_name.trim();
+  const head = m?.tensors?.find((t) => t.name === 'head.w0');
+  if ((m?.total_params || 0) >= 4_000_000 || (head && head.shape[1] >= 64)) return 'Anvil Pro';
+  return 'Anvil';
+}
+
+/** Fetches Anvil (Apex V4) manifest + weights (+ optional int8 XD delta). Returns null when not deployed yet.
  * @param {'f16' | 'f32'} kind @param {URL} [baseDir] */
 export async function fetchApexV4(kind, baseDir = V4_DIR) {
   if (!APEX_V4_DEPLOYED && baseDir === V4_DIR) return null;
@@ -50,23 +59,25 @@ export async function fetchApexV4(kind, baseDir = V4_DIR) {
   } catch { return null; }
 }
 
-let probedV4 = /** @type {Promise<boolean> | null} */ (null);
-/** Lightweight memoized probe telling whether Apex V4 weights are deployed (safe for cold OPFS block loads). */
-export function hasApexV4(baseDir = V4_DIR) {
-  if (!APEX_V4_DEPLOYED && baseDir === V4_DIR) return Promise.resolve(false);
-  if (baseDir === V4_DIR && probedV4) return probedV4;
+let probedV4Name = /** @type {Promise<string | null> | null} */ (null);
+/** Lightweight memoized probe returning the deployed V4 display name ('Anvil' or 'Anvil Pro'), or null when absent. */
+export function probeApexV4Name(baseDir = V4_DIR) {
+  if (!APEX_V4_DEPLOYED && baseDir === V4_DIR) return Promise.resolve(null);
+  if (baseDir === V4_DIR && probedV4Name) return probedV4Name;
   const p = (async () => {
     for (const kind of ['f16', 'f32']) {
       try {
         const r = await fetch(new URL(`pure_${kind}/manifest.json`, baseDir));
-        if (r.ok && isApexV4Manifest(await r.json())) return true;
+        if (r.ok) { const m = await r.json(); if (isApexV4Manifest(m)) return v4ModelName(m); }
       } catch { /* try next */ }
     }
-    return false;
+    return null;
   })();
-  if (baseDir === V4_DIR) probedV4 = p;
+  if (baseDir === V4_DIR) probedV4Name = p;
   return p;
 }
+/** Lightweight memoized probe telling whether Anvil (Apex V4) weights are deployed (safe for cold OPFS block loads). */
+export const hasApexV4 = (baseDir = V4_DIR) => probeApexV4Name(baseDir).then(Boolean);
 
 /** V4 `cut` (writes mos, sig, and smoothstep(0.95, 0.99, raw) clip_flag) and `place` (scales Wiener sensel anchor by `1 - d.gain.w`, where `d.gain.w` is XD in [0, 1]).
  * @param {'f16' | 'f32'} kind @param {number} win */
@@ -207,7 +218,7 @@ export async function tryCompileApexV4(device, kind) {
       if (!q) { const mm = device.createShaderModule({ code: mosaicCode(v4Ours(effKind, V4_WIN), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); q.catch(() => ourKinds.delete(k)); ourKinds.set(k, q); }
       return q;
     };
-    return { g, runner, cut, place, oursFor, off, hasDelta: !!fetched.deltaBin };
+    return { g, runner, cut, place, oursFor, off, hasDelta: !!fetched.deltaBin, modelName: v4ModelName(fetched.manifest) };
   } catch (err) {
     console.warn('Apex V4 fallback to Starfish v0.2:', err);
     runner?.destroy();

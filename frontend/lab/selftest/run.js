@@ -155,9 +155,10 @@ export async function device() {
   const a = await navigator.gpu?.requestAdapter().catch(() => null), info = /** @type {any} */ (a)?.info || {};
   let stage = null; try { const z = /** @type {any} */ (await import('/photos/app/zoom.js')); stage = typeof z.stage === 'function' ? z.stage() : null; } catch {}
   let gentle = null; try { const g = /** @type {any} */ (await import('/lab/engine/gentle.js')); gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, { level: g.level(k), share: g.share?.(k) ?? null, waitMs: g.waitIn?.(k) ?? null }])); } catch {}   // after a GPU reset the 100 % view is drawn in smaller pieces (gentle.js)
+  let model = null; try { const n = /** @type {any} */ (await import('/lab/engine/neural.js')); model = (await n.probeModelName?.()) || n.activeModelName?.() || null; } catch {}
   let timings = []; try { timings = JSON.parse(localStorage.getItem('th.editor.timings') || '[]').filter((/** @type {any} */ t) => t.kind === 'detail' || t.kind === 'fine').slice(-30); } catch {}
   return {
-    gpu: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '', f16: !!a?.features.has('shader-f16'), maxBuffer: a?.limits.maxBufferSize || 0, maxStorage: a?.limits.maxStorageBufferBindingSize || 0 },
-    memoryGB: /** @type {any} */ (navigator).deviceMemory || null, cores: navigator.hardwareConcurrency || null, ua: navigator.userAgent, build: BUILD, dpr: devicePixelRatio, screen: [screen.width, screen.height], stage, gentle, timings,
+    gpu: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '', f16: !!a?.features.has('shader-f16'), subgroups: !!a?.features.has(/** @type {any} */ ('subgroups')), subgroupMin: info.subgroupMinSize || null, subgroupMax: info.subgroupMaxSize || null, timestamps: !!a?.features.has('timestamp-query'), maxBuffer: a?.limits.maxBufferSize || 0, maxStorage: a?.limits.maxStorageBufferBindingSize || 0 },
+    model, memoryGB: /** @type {any} */ (navigator).deviceMemory || null, cores: navigator.hardwareConcurrency || null, ua: navigator.userAgent, build: BUILD, dpr: devicePixelRatio, screen: [screen.width, screen.height], stage, gentle, timings,
   };
 }

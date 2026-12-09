@@ -23,12 +23,32 @@ const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'opti
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
 const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
+let netName = 'Starfish';
+const methodBtns = /** @type {Set<HTMLElement>} */ (new Set());
+const syncModel = (/** @type {string} */ n) => {
+  if (!n || n === netName) return;
+  netName = n;
+  for (const b of methodBtns) { if (b.isConnected) b.textContent = n; else methodBtns.delete(b); }
+  const sl = document.querySelector('[data-path="detail.noise.starfish"]');
+  if (sl) {
+    const lbl = `${n} strength`;
+    const btn = sl.querySelector('.t2-sl-label'); if (btn) { btn.textContent = lbl; btn.setAttribute('aria-label', `${lbl}: two taps to reset, hold to compare`); }
+    sl.querySelector('.t2-sl-track')?.setAttribute('aria-label', lbl);
+  }
+};
+void import(/* computed path: keeps tools package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
+  if (m.activeModelName) syncModel(m.activeModelName());
+  return m.probeModelName?.();
+}).then((n) => { if (n) syncModel(n); }, () => {});
+globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
+
 /** What a choice row shows: the method's stored 'starfish' (an older choice) is the same as 'auto'. @param {string} path */
 const shown = (path) => { const v = String(deps.doc().get(path)); return path === 'detail.noise.method' && v === 'starfish' ? 'auto' : v; };
 /** A choice row bound to a document path (the noise method). @param {HTMLElement} el @param {string} path @param {string} label @param {[string, string][]} options */
 function choiceRow(el, path, label, options) {
   if (!deps.renders(path)) return;
   const s = segmented({ label, options, value: shown(path), onChange: (v) => deps.doc().commit(path, v, '', `${label} ${v}`) });
+  if (path === 'detail.noise.method') { const first = /** @type {HTMLElement | null} */ (s.el.querySelector('button')); if (first) methodBtns.add(first); }
   el.append(h('div', { class: 't2-field' }, h('span', { class: 't2-field-l' }, label), s.el));
   onRefresh(() => { if (s.el.isConnected) s.set(shown(path)); });
 }
@@ -46,10 +66,10 @@ registerTool('detail', {
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN, open: true,
       keys: () => [loupe()] }),
     controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE, also: ['detail.noise.method', 'detail.noise.hot'], open: true,
-      labels: { 'detail.noise.luma': 'Luminance' },
-      // Method: Starfish (the network, where the device and Settings › Rendering run it; a stored 'starfish' reads as it) or
+      labels: { 'detail.noise.luma': 'Luminance', get 'detail.noise.starfish'() { return `${netName} strength`; } },
+      // Method: active neural model (Anvil / Anvil Pro / V3 / Starfish; stored 'starfish' reads as 'auto') or
       // Classic (the patch-weighted blur and the wavelet levels, never the network): graph/nodes/sensor-photo.js `sceneProducer`
-      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', 'Starfish'], ['classic', 'Classic']]); choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
+      after: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', netName], ['classic', 'Classic']]); choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
   ],
   peek: peekFor('detail', ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.noise.luma', 'detail.noise.color'],
     { 'detail.sharpen.amount': 'Sharpening', 'detail.noise.luma': 'Luminance noise', 'detail.noise.color': 'Color noise' }),

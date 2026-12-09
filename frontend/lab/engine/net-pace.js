@@ -105,10 +105,12 @@ export async function paced(device, passes, valid, o = {}) {
     grown.set(device, limit);
   };
   try {
+    const inFlight = (/** @type {ReturnType<typeof next>} */ s, /** @type {Paced} */ p) => s.took.some(([q]) => q[0] === p[0] && (q[6] || 0) === (p[6] || 0));
     let running = /** @type {ReturnType<typeof next> | null} */ (null);
     while (i < passes.length) {
-      // (a pass not yet timed is put in only once what is running has said how long things take)
-      if (running && perWg(passes[i]) === undefined) { await settle(running); running = null; if (o.stop?.()) return false; }
+      // Only drain before queueing an unlearned pass when the in-flight submission actually teaches that (pipe, layer);
+      // otherwise pipeline the next distinct layer immediately to eliminate ~45 cold-start GPU idle bubbles on Block 1.
+      if (running && perWg(passes[i]) === undefined && inFlight(running, passes[i])) { await settle(running); running = null; if (o.stop?.()) return false; }
       if (o.turn) await o.turn();   // (the graph's turn: rejects when the request was cancelled or the device lost)
       const now = next();   // queued behind the one the GPU is on
       if (running) { await settle(running); if (o.stop?.()) return false; }
