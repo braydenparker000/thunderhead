@@ -70,11 +70,21 @@ export function begin(job) {
  * fixed words). Its message is kept with every name taken out (fields.js `tidy`). @param {string} where @param {unknown} err @param {Record<string, unknown>} [more] */
 export function fault(where, err, more = {}) { if (!session) start(); dispatchEvent(new CustomEvent('th-fault', { detail: { where, err, more } })); }
 
+const LOCK = 'th-report:', SEND_GAP = 15_000;
+let lastSend = 0;
+const holdLock = (/** @type {string} */ id) => { try { navigator.locks?.request?.(LOCK + id, () => new Promise(() => {})).catch(() => {}); } catch {} };
+async function liveIds() {
+  const live = new Set();
+  try { for (const l of (await navigator.locks?.query?.())?.held || []) if (l.name?.startsWith(LOCK)) live.add(l.name.slice(LOCK.length)); } catch {}
+  return live;
+}
+
 /** This visit begins: its session is written, the ones before that never closed are found (`died`), what is older
  * than KEEP_MS is let go, and the page's comings and goings are followed. `build`: the site's build. @param {string} [build] */
 export function start(build = '') {
   if (session) return session;
   session = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); t0 = performance.now();
+  holdLock(session);
   const nav = /** @type {any} */ (navigator), me = { id: session, at: Date.now(), build: String(build).slice(0, 12), cores: nav.hardwareConcurrency || 0, memory: nav.deviceMemory || 0, hidden: document.hidden ? 1 : 0, closed: 0 };
   void (async () => {
     if (!me.build) me.build = await import('/config.js').then((m) => String(m.CONFIG?.commit || '').slice(0, 12)).catch(() => '');
@@ -100,9 +110,9 @@ async function found() {
   if (!d) return;
   /** @type {any[]} */ const open = await new Promise((resolve) => { const r = d.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); });
   const HEAVY = ['copy-maker', 'copy-compile', 'copy-tile', 'copy-read', 'copy', 'prep', 'starfish', 'detail', 'export', 'full', 'open'];
-  const shutIds = new Set(closedIds());
+  const shutIds = new Set(closedIds()), alive = await liveIds();
   for (const s of open.filter((x) => !x.closed && x.id !== session && shutIds.has(x.id))) await put('sessions', { ...s, closed: 1 });
-  for (const s of open.filter((x) => !x.closed && x.id !== session && !shutIds.has(x.id))) {
+  for (const s of open.filter((x) => !x.closed && x.id !== session && !shutIds.has(x.id) && !alive.has(x.id))) {
     /** @type {any[]} */ const evs = await new Promise((resolve) => { const r = d.transaction('events').objectStore('events').index('s').getAll(s.id); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); });
     const going = new Map();
     for (const e of evs) if (e.kind === 'begin') going.set(e.job, (going.get(e.job) || 0) + 1); else if (e.kind === 'end') going.set(e.job, (going.get(e.job) || 1) - 1);
@@ -120,10 +130,13 @@ async function found() {
   });
 }
 
-/** Asks the background worker to send what is new (it does nothing where the owner turned it off). */
-export function sendSoon() {
+/** Asks the background worker to send what is new (it does nothing where the owner turned it off). @param {boolean} [force] */
+export function sendSoon(force = false) {
   const sw = navigator.serviceWorker;
   if (!sw) return;
+  const now = Date.now();
+  if (!force && now - lastSend < SEND_GAP) return;
+  lastSend = now;
   sw.ready.then((r) => /** @type {any} */ (r).sync?.register('th-report')).catch(() => {});
   sw.controller?.postMessage({ type: 'report-send' });
 }

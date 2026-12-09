@@ -51,7 +51,7 @@ async function go() {
     note('self', performance.now() - t0, { step: 'done', count: checks.length, fails: failed.length });
     /** @type {HTMLButtonElement} */ ($('#send')).disabled = false;
   } catch (e) { say(`Stopped: ${/** @type {Error} */ (e).message}`); note('self', performance.now() - t0, { step: 'stopped' }); fault('self', e); }
-  finally { sendSoon(); /** @type {HTMLButtonElement} */ ($('#run')).disabled = false; }
+  finally { sendSoon(true); /** @type {HTMLButtonElement} */ ($('#run')).disabled = false; }
 }
 
 $('#run').addEventListener('click', go);

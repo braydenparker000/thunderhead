@@ -63,7 +63,9 @@ async function main() {
   const dir = join(out, label); mkdirSync(dir, { recursive: true });
   const log = (/** @type {string} */ s) => console.log(`[${label} ${new Date().toISOString().slice(11, 19)}] ${s}`);
   const { server, base } = await site(root), browser = await launch();
-  const manifest = /** @type {any} */ ({ label, root, gentle: Number(opt('gentle', '0')), raf: raf.startsWith('/home/user/th-truth') ? '(private)' : raf, dpr, neural, captures: [], t: {} });
+  const truthDir = resolve(process.env.TH_TRUTH_DIR || '/home/user/th-truth');
+  const isPriv = raf.startsWith('/home/user/th-truth') || raf.startsWith(truthDir) || raf.includes('/private/');
+  const manifest = /** @type {any} */ ({ label, root, gentle: Number(opt('gentle', '0')), raf: isPriv ? '(private)' : raf, dpr, neural, captures: [], t: {} });
   try {
     // classic everywhere first (fast); Starfish on its own page afterwards, for the first `sfPoints` places (a software GPU is slow at it)
     const gentle = Number(opt('gentle', '0')), a = await openRaf(browser, base, raf, { dpr, neural: false, gentle, log, ...(pipe ? { pipeline: /** @type {'classic'} */ ('classic') } : {}) });
@@ -82,19 +84,26 @@ async function main() {
     manifest.points = points;
     const grab = async (/** @type {import('playwright').Page} */ page, /** @type {number} */ i, /** @type {string} */ step, /** @type {boolean} */ sf, /** @type {number} */ took) => {
       await zoomState(page);
-      const via = await detailCanvas(page), live = await canvasPng(page, via), cap = /** @type {any} */ ({ point: i, step, took, via, ...points[i] });
-      if (live?.at) { cap.classic = { file: `p${i}-${step}-classic.png`, at: live.at, width: live.width, height: live.height }; await b64png(live, join(dir, cap.classic.file)); }
-      if (live?.at && pipe === 'graph') {   // the same rectangle by the render graph: this build's crop
-        const t = Date.now(), g = await graphPng(page, live.at, tier);
-        cap.live = cap.classic; cap.classic = { file: `p${i}-${step}-graph.png`, at: live.at, width: g.width, height: g.height, graph: { tier: g.tier, why: g.why || '', took: (Date.now() - t) / 1000 } };
-        await b64png(g, join(dir, cap.classic.file));
-      }
+      const prev = sf ? manifest.captures.find((/** @type {any} */ x) => x.point === i && x.step === step) : null;
+      const cap = prev || /** @type {any} */ ({ point: i, step, took, ...points[i] });
+      if (!prev) {
+        const via = await detailCanvas(page), live = await canvasPng(page, via);
+        cap.via = via;
+        if (live?.at) { cap.classic = { file: `p${i}-${step}-classic.png`, at: live.at, width: live.width, height: live.height }; await b64png(live, join(dir, cap.classic.file)); }
+        if (live?.at && pipe === 'graph') {   // the same rectangle by the render graph: this build's crop
+          const t = Date.now(), g = await graphPng(page, live.at, tier);
+          cap.live = cap.classic; cap.classic = { file: `p${i}-${step}-graph.png`, at: live.at, width: g.width, height: g.height, graph: { tier: g.tier, why: g.why || '', took: (Date.now() - t) / 1000 } };
+          await b64png(g, join(dir, cap.classic.file));
+        }
+      } else cap.starfishTook = took;
       if (sf) { const c = await canvasPng(page, 'closer'); if (c?.at && c.shown) { cap.starfish = { file: `p${i}-${step}-starfish.png`, at: c.at, width: c.width, height: c.height }; await b64png(c, join(dir, cap.starfish.file)); } }
-      for (const [kind, best] of /** @type {[string, boolean][]} */ ([['classic', false], ['starfish', true]])) if (flag('export') && step === 'in' && cap[kind]) {   // the same place by the export's path: what shows at 100 % should be what exports
+      const kinds = /** @type {[string, boolean][]} */ (prev ? [['starfish', true]] : [['classic', false], ...(sf ? /** @type {[string, boolean][]} */ ([['starfish', true]]) : [])]);
+      for (const [kind, best] of kinds) if (flag('export') && step === 'in' && cap[kind]) {   // the same place by the export's path: what shows at 100 % should be what exports
         const at = cap[kind].at, s = Math.min(512, at.w - 16, at.h - 16), X = at.X + ((at.w - s) >> 1), Y = at.Y + ((at.h - s) >> 1), t = Date.now(), ex = await exportRegion(page, X, Y, s, s, best);
         if (ex) { cap[`${kind}Export`] = { file: `p${i}-export-${kind}.png`, at: ex.at, width: s, height: s, net: ex.net, took: (Date.now() - t) / 1000 }; await b64png(ex, join(dir, cap[`${kind}Export`].file)); }
       }
-      manifest.captures.push(cap); log(`p${i} ${step}: ${took.toFixed(1)} s ${cap.classic ? `classic ${cap.classic.at.X},${cap.classic.at.Y} ${cap.classic.width}x${cap.classic.height}` : 'no classic'}${cap.starfish ? ' + starfish' : ''}`);
+      if (!prev) manifest.captures.push(cap);
+      log(`p${i} ${step}: ${took.toFixed(1)} s ${cap.classic ? `classic ${cap.classic.at.X},${cap.classic.at.Y} ${cap.classic.width}x${cap.classic.height}` : 'no classic'}${cap.starfish ? ' + starfish' : ''}`);
       writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 1));
     };
     const timed = async (/** @type {() => Promise<unknown>} */ f) => { const t = Date.now(); await f(); return (Date.now() - t) / 1000; };

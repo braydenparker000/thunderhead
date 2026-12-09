@@ -120,6 +120,11 @@ test('the prune script, by hand only, lists the store files no recent release na
     assert.match(out, /1 files, 5 bytes \(a dry run/);
     const bad = spawnSync(process.execPath, ['scripts/prune-models.mjs', '--ref', 'no-such-ref', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8' });
     assert.equal(bad.status, 2); assert.match(bad.stderr, /no no-such-ref in this checkout/); assert.doesNotMatch(bad.stderr, /at .*\.mjs:\d+/, 'a clear error, no stack');
+    const badDel = spawnSync(process.execPath, ['scripts/prune-models.mjs', '--commits', 'HEAD', '--live', join(dir, 'live.json'), '--delete'], { cwd: REPO, encoding: 'utf8', env: { ...process.env, AZURE_STORAGE_ACCOUNT: 'otheracct' } });
+    assert.notEqual(badDel.status, 0, '--live --delete still enforces thunderhead* account guard');
+    assert.match(badDel.stderr, /thunderhead\*/);
+    const badRel = spawnSync(process.execPath, ['scripts/prune-models.mjs', '--releases', '0', '--live', join(dir, 'live.json')], { cwd: REPO, encoding: 'utf8' });
+    assert.notEqual(badRel.status, 0, '--releases 0 is rejected');
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const yml = readFileSync(join(REPO, '.github/workflows/deploy.yml'), 'utf8');
   assert.doesNotMatch(yml, /prune-models/, 'never run by the deploy or a rollback');

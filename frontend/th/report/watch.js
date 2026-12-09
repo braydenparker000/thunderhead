@@ -122,7 +122,7 @@ export function watch(log) {
   // milliseconds on a phone, and it ran a second and a half after every tap, 2026-12-04)
   const idle = (/** @type {() => void} */ f) => { const r = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof r === 'function') r(f, { timeout: 3000 }); else setTimeout(f, 0); };
   const soon = () => { clearTimeout(lookT); lookT = window.setTimeout(() => idle(look), 1500); };
-  for (const t of ['pointerup', 'resize', 'hashchange', 'popstate']) addEventListener(t, soon, { passive: true });
+  for (const t of ['resize', 'hashchange', 'popstate']) addEventListener(t, soon, { passive: true });
   setTimeout(() => idle(look), 4000); setInterval(() => idle(look), 60_000);
   return { fault, look };
 }

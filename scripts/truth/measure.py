@@ -96,7 +96,7 @@ def register(crop, img, pcx, pcy, scale, win=420):
     def tmatch():
         Ws = cv2.resize(W, (int(W.shape[1] / scale), int(W.shape[0] / scale)), interpolation=cv2.INTER_AREA) if abs(scale - 1) > 0.02 else W
         f = lambda a: cv2.GaussianBlur(np.log(np.clip(a.mean(axis=2), 1e-4, None) + 1e-3).astype(np.float32), (0, 0), 2)
-        if Ws.shape[0] < N or Ws.shape[1] < N: return None
+        if Ws.shape[0] < N or Ws.shape[1] < N: return None, None, 0
         R = cv2.matchTemplate(f(Ws), f(crop), cv2.TM_CCOEFF_NORMED); _, mv, _, (x, y) = cv2.minMaxLoc(R)
         return Ws[y:y + N, x:x + N].copy(), np.ones((N, N), bool), -float(mv)
     k1, d1 = sift().detectAndCompute(pre(crop), None); k2, d2 = sift().detectAndCompute(pre(W), None)
@@ -245,7 +245,7 @@ def view(rgb, meta, gain=1.0):
 class Truth:
     def __init__(s, base, scale):
         t, j = load_dump(base); s.meta = j['meta']; s.rgb = t * scale
-        Y = s.rgb[..., 1]; s.gain = 0.75 / max(np.percentile(Y * np.array(s.meta['wb'])[0] / 1, 99.5), 1e-4)
+        Y = s.rgb[..., 1]; s.gain = 0.75 / max(np.percentile(Y, 99.5), 1e-4)
         s.view = lambda rgb: view(rgb, s.meta, s.gain)
         s.lab = labof(s.view(s.rgb)); L = s.lab[..., 0]
         s.bp = L - cv2.GaussianBlur(L, (0, 0), 2.0)
@@ -342,15 +342,21 @@ def pick(name, cfg, head, refdir, truth, dirn, B=64):
 
 def main():
     a = sys.argv[1:]
+    val_flags = ('--cases', '--extra-cases', '--dir', '--truth', '--ref', '--out-root')
+    g = lambda k, d=None: a[a.index('--' + k) + 1] if '--' + k in a else d
+    def load_cfg():
+        cfg = json.load(open(g('cases')))
+        ex = g('extra-cases')
+        if ex and os.path.exists(ex): cfg['cases'].update(json.load(open(ex)).get('cases', {}))
+        return cfg
     if a and a[0] == 'pick':
-        CFG = json.load(open(a[a.index('--cases') + 1])); g = lambda k: a[a.index('--' + k) + 1]
-        for n in [x for i, x in enumerate(a) if i > 0 and not x.startswith('--') and a[i - 1] not in ('--cases', '--dir', '--truth', '--ref', '--out-root')]:
+        CFG = load_cfg()
+        for n in [x for i, x in enumerate(a) if i > 0 and not x.startswith('--') and a[i - 1] not in val_flags]:
             c = {**CFG['defaults'], **CFG['cases'][n]}; print(n, json.dumps(pick(n, c, json.load(open(os.path.join(g('dir'), n + '.json'))), g('ref'), g('truth'), g('dir'))))
         return
     if not a or a[0] != 'score': print(__doc__); sys.exit(2)
-    g = lambda k, d=None: a[a.index('--' + k) + 1] if '--' + k in a else d
-    cfgfile, dirn, truth, refdir, outroot = g('cases'), g('dir'), g('truth'), g('ref'), g('out-root')
-    CFG = json.load(open(cfgfile)); names = [x for i, x in enumerate(a) if i > 0 and not x.startswith('--') and a[i - 1] not in ('--cases', '--dir', '--truth', '--ref', '--out-root')]
+    dirn, truth, refdir, outroot = g('dir'), g('truth'), g('ref'), g('out-root')
+    CFG = load_cfg(); names = [x for i, x in enumerate(a) if i > 0 and not x.startswith('--') and a[i - 1] not in val_flags]
     for n in names:
         c = {**CFG['defaults'], **CFG['cases'][n]}; hf = os.path.join(dirn, f'{n}.json')
         if not os.path.exists(hf): print(f'{n}: no render, not scored', file=sys.stderr); continue

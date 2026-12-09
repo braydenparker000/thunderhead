@@ -71,10 +71,10 @@ export function seams(im, period, ox = 0, oy = 0) {
   const fold = (/** @type {Float64Array} */ g, /** @type {number} */ o) => {
     const s = new Float64Array(period), c = new Float64Array(period);
     for (let i = 1; i < g.length; i++) { const p = (((o + i) % period) + period) % period; s[p] += g[i]; c[p]++; }
-    const v = [...s].map((x, i) => (c[i] ? x / c[i] : 0)), sorted = [...v].sort((a, b) => a - b), med = sorted[period >> 1] || 1e-9;
+    const v = [...s].map((x, i) => (c[i] ? x / c[i] : 0)), sorted = [...v].sort((a, b) => a - b), med = sorted[period >> 1];
     let best = 0; for (let i = 1; i < period; i++) if (v[i] > v[best]) best = i;
-    if (v[0] > v[best]) best = 0;
-    return { score: v[best] / med - 1, phase: best };
+    if (v[best] < 0.05) return { score: 0, phase: best };
+    return { score: v[best] / Math.max(med, 0.05) - 1, phase: best };
   };
   // each boundary's step as a trimmed mean over the line it runs along: a tile's seam runs the whole length, an edge of the
   // picture's own rarely does (a plain mean would be led by a few strong edges that happen to fall on the period)

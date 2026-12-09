@@ -28,8 +28,16 @@ test('only lab pages and their engine builds count as a lab change', () => {
 });
 
 test("a lab change runs the static checks and each changed page's own tests", () => {
-  const sources = { 'tests/lightcraft-lab.test.mjs': "goto(`${base}/lab/lightcraft/`)", 'tests/sw-browser.test.mjs': "'/lab/engine/'", 'tests/photos.test.mjs': '/photos/' };
+  const sources = {
+    'tests/lightcraft-lab.test.mjs': "goto(`${base}/lab/lightcraft/`)",
+    'tests/sw-browser.test.mjs': "'/lab/engine/'",
+    'tests/photos.test.mjs': '/photos/',
+    'tests/lab-doc-schema.test.mjs': "import { emptyEdit } from '../frontend/photos/app/doc/schema.js';",
+    'tests/photos-browser.test.mjs': "open('/settings/photos/')",
+  };
   assert.deepEqual(labTests(new Set(['engine']), sources), [...ALWAYS, 'tests/sw-browser.test.mjs'].sort());
+  assert.deepEqual(labTests(new Set(['editor']), sources), [...ALWAYS, 'tests/lab-doc-schema.test.mjs', 'tests/photos.test.mjs'].sort(), 'unit tests importing ../frontend/photos/ run for editor changes, while /settings/photos/ does not');
+  assert.deepEqual([...(labPages(['tests/lab-doc-schema.test.mjs'], sources) ?? [])], ['editor'], 'a Photos unit test changed alone counts as an editor change');
   assert.deepEqual(labTests(new Set(['lightcraft', 'engine']), sources), [...ALWAYS, 'tests/lightcraft-lab.test.mjs', 'tests/sw-browser.test.mjs'].sort());
   assert.deepEqual(labTests(new Set(['engine']), sources, ['frontend/lab/engine/x.js', 'scripts/test-durations.json']), [...ALWAYS, 'tests/sw-browser.test.mjs', 'tests/test-part.test.mjs'].sort(), 'a changed table runs the test that reads it');
 });

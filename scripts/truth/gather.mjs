@@ -21,8 +21,9 @@ if (pairs.length) {
   lines.push('', `Gate (scripts/truth/gate.json, floor + flip): mean ≤ ${pairs[0].gate.mean}, max ≤ ${pairs[0].gate.max} ΔE2000 between the classic view and the graph's crop of the same rectangle.`, '');
 }
 for (const h of harness) lines.push(`### ${h.name} (${h.mode}${h.window ? `, ${h.window.w}x${h.window.h}` : ''})`, '', '```json', JSON.stringify(Object.fromEntries(Object.entries(h).filter(([k]) => !['file', 'name', 'mode', 'window', 'gpu'].includes(k))), null, 1).slice(0, 6000), '```', '');
+if (!pairs.length && !harness.length) lines.push('**FAIL:** no truth renders or harness results found.', '');
 const md = lines.join('\n');
 console.log(md);
 if (opt('out')) writeFileSync(resolve(opt('out')), md);
 if (opt('json')) writeFileSync(resolve(opt('json')), JSON.stringify({ pairs, harness }, null, 1));
-process.exit(pairs.some((p) => !p.pass) ? 1 : 0);
+process.exit((!pairs.length && !harness.length) || pairs.some((p) => !p.pass) ? 1 : 0);

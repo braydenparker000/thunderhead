@@ -67,8 +67,9 @@
         const put = await fetch(`${base}/v1/workshop/${id}/parts/1?bytes=${body.size}`, { method: 'PUT', body, headers: { ...headers, 'Content-Type': 'application/octet-stream', 'TH-File-Name': encodeURIComponent(name), 'TH-Sha256': await hex(body) } }).catch(() => null);
         if (!put?.ok) return { sent, files: made, why: 'not sent' };
         if (kept[dd]) await fetch(`${base}/v1/workshop/${kept[dd]}`, { method: 'DELETE', headers }).catch(() => null);   // the day's file before this one
-        kept[dd] = id; made++; sent += fresh.filter((/** @type {any} */ e) => day(e.at) === dd).length;
-        top = Math.max(top, ...fresh.filter((/** @type {any} */ e) => day(e.at) === dd).map((/** @type {any} */ e) => e.k));
+        kept[dd] = id; made++;
+        for (const e of fresh) if (day(e.at) === dd) { sent++; if (e.k > top) top = e.k; }
+        await tx(d, ['meta'], 'readwrite', (t) => t.objectStore('meta').put(kept, 'files'));
       }
       const old = day(Date.now() - KEEP_DAYS * 86_400_000);   // a month on, a day's file goes
       for (const [dd, id] of Object.entries(kept)) if (dd < old) { await fetch(`${base}/v1/workshop/${id}`, { method: 'DELETE', headers }).catch(() => null); delete kept[dd]; }
