@@ -45,12 +45,13 @@ fn put(q: vec2u, v: vec4f) {
   ['coarseArea(id.xy, l)', 'coarseArea(gxy, l)'],
   ['areaOf(fine, 4.0, id.xy, l)', 'areaOf(fine, 4.0, gxy, l)', 2],
   ['areaOf(haze, f32(CELL), id.xy, l)', 'areaOf(haze, f32(CELL), gxy, l)'],
+  ['if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, spot); }', ''],
   ['  let at = id.xy;\n', '  let at = gxy;\n'],
-  ['textureStore(dst, vec2i(at), vec4f(o, ', 'put(id.xy, vec4f(o, '],
+  ['textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0)), (fl & 524288u) != 0u)));', 'put(id.xy, vec4f(o, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0))));'],
 ]);
 
-/** The picture neighbourhood (D2): finish.js's pass (a layer's Sharpness, Defringe and its hues) reading the gathered
- * develop output (f32 words) and writing its core, 4 words a pixel, undithered (the output node dithers). */
+/** The picture neighbourhood (D2): finish.js's pass (a layer's Sharpness/Noise, Defringe and its hues, and post-finish
+ * film grain) reading the gathered develop output (f32 words) and writing its core, 4 words a pixel, undithered. */
 export const FINISH = edit(finishWgsl('rgba32float'), [
   ['@group(0) @binding(0) var src: texture_2d<f32>;', `@group(0) @binding(0) var<storage, read> src: array<u32>;${JOB}
 fn ld(q: vec2i) -> vec4f { let i = job.inOff + (u32(q.y) * f.size.x + u32(q.x)) * 4u; return vec4f(bitcast<f32>(src[i]), bitcast<f32>(src[i + 1u]), bitcast<f32>(src[i + 2u]), bitcast<f32>(src[i + 3u])); }`],
@@ -63,7 +64,8 @@ fn put(q: vec2i, v: vec4f) {
   ['textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0)', 'ld(clamp(q, vec2i(0), vec2i(f.size.xy) - 1))'],
   ['textureLoad(src, at, 0)', 'ld(at)'],
   ['textureLoad(src, clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1), 0)', 'ld(clamp(at + vec2i(dx, dy), vec2i(0), vec2i(f.size.xy) - 1))'],
-  ['if (f.size.z != 0u) { o = dither(o, id.xy); }', ''],
+  ['let gat = id.xy;', 'let gat = vec2u(vec2i(id.xy) + job.org);'],
+  ['if (f.size.z != 0u) { o = dither(o, gat); }', ''],
   ['textureStore(dst, at, vec4f(o, 1.0));', 'put(at, vec4f(o, 1.0));'],
 ]);
 

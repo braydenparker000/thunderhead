@@ -10,16 +10,27 @@
 // Defringe takes the purple or green rim a lens leaves along a hard edge (its colours not quite focused together):
 // where brightness changes sharply and the pixel is purple or green, its colour is drawn back to grey.
 import { DITHER } from './wgsl.js';
+import { GRAIN_HELPERS } from './grade.js';
 import { XA } from './graph/wgsl/extras.js';
 
-/** The pass's settings (struct F) for a view's rectangle, from the frame's block (full.js `hook.frame`): its size and dither, the
- * radius and detail a mask's sharpening uses, Defringe, and (WP3) defringe's hue ranges and green amount where the edit
- * moved them from today's one-amount defringe (graph/wgsl/extras.js writes them; zeros keep the pass as it was).
- * @param {Float32Array} f the frame's block @param {number} w @param {number} h @param {boolean} dither */
-export function finishBlock(f, w, h, dither) {
-  const fu = new ArrayBuffer(64), X = 684 + XA.fringe * 4;
+/** Size in bytes of struct F uniform block. */
+export const FINISH_USIZE = 112;
+
+/** The pass's settings (struct F) for a view's rectangle, from the frame's block (full.js `hook.frame` and graph/nodes/finish.js):
+ * its size and dither, the radius (scaled by `scale` at coarser pyramid levels) and detail a mask's sharpening uses,
+ * Defringe (and WP3 hue ranges/green amount), and resolution-referred film grain (applied after sharpening/noise/defringe).
+ * @param {Float32Array} f the frame's block @param {number} w @param {number} h @param {boolean} dither @param {number} [scale] */
+export function finishBlock(f, w, h, dither, scale = 1) {
+  const fu = new ArrayBuffer(FINISH_USIZE), X = 684 + XA.fringe * 4, n = new Uint32Array(f.buffer, f.byteOffset, 64);
+  const fl = n[55] || 0, rough = (fl & 1073741824) !== 0, gx = 684 + XA.grain * 4;
+  const view = f[684 + XA.view * 4] || 0, skipGrain = (view === 1 && f[681] > 0) || view === 3 ? 1 : 0;
   new Uint32Array(fu).set([w, h, dither ? 1 : 0, 0]);
-  new Float32Array(fu).set([0, f[97], f[98], f[683], ...f.subarray(X, X + 8)], 4);   // the photo's own sharpening is done already; a mask's (in the frame's fourth value) uses the radius and detail, then defringe
+  new Float32Array(fu).set([
+    0, Math.max(0.5, (f[97] || 1) / Math.max(1, scale)), f[98], f[683], ...f.subarray(X, X + 8),
+    f[99], f[83], f[51] || scale / 3, skipGrain,
+    rough ? f[gx] : 0.72, rough ? f[gx + 1] : 0.28, rough ? f[gx + 2] : 1.0, 0,
+    f[74], f[75], 0, 0,
+  ], 4);
   return fu;
 }
 
@@ -28,11 +39,15 @@ export const wgsl = (/** @type {string} */ format) => /* wgsl */ `
 struct F { size: vec4u,   // width, height, 1: dither, unused
            s: vec4f,      // amount, radius in pixels, detail 0..1, defringe 0..1 (purple; green too, unless e.y)
            d: vec4f,      // defringe's purple hues from, to; green's from, to (0..1 of their sliders)
-           e: vec4f };    // green's amount, 1: by hue ranges (WP3; 0: today's one-amount defringe), unused
+           e: vec4f,      // green's amount, 1: by hue ranges (WP3; 0: today's one-amount defringe), unused
+           g: vec4f,      // grain amount, grain size, editing-copy px per frame px (p.f.w), skip grain on mask views
+           gr: vec4f,     // grain roughness octaves (r.x, r.y, r.z), unused
+           pos: vec4f };  // origin in editing-copy pixels (p.k.zw), unused
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> f: F;
 @group(0) @binding(2) var dst: texture_storage_2d<${format}, write>;
 ${DITHER}
+${GRAIN_HELPERS}
 const W = vec3f(0.2126, 0.7152, 0.0722);
 fn rgbAt(q: vec2i) -> vec3f { return textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; }
 fn lum(q: vec2i) -> f32 { return dot(rgbAt(q), W); }
@@ -109,7 +124,9 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
       }
     }
   }
-  if (f.size.z != 0u) { o = dither(o, id.xy); }
+  let gat = id.xy;
+  if (f.g.x > 0.0 && f.g.w < 0.5) { o = applyGrain(o, (vec2f(gat) + 0.5) * f.g.z + f.pos.xy, f.g.y, f.g.z, f.g.x, f.gr.xyz); }
+  if (f.size.z != 0u) { o = dither(o, gat); }
   textureStore(dst, at, vec4f(o, 1.0));
 }`;
 const made = /** @type {WeakMap<GPUDevice, Record<string, Promise<GPUComputePipeline>>>} */ (new WeakMap());

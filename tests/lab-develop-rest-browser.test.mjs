@@ -15,6 +15,11 @@
 // `shoulder`), and noise reduction and the demosaic's red/blue were rebuilt, each judged against the camera's JPEG,
 // darktable and RawTherapee rather than against the frames pinned here (ΔE2000 to the camera 4.4 / 7.2 / 5.4 → 2.7 / 4.7 /
 // 2.8 on three real files; known-photo PSNR 35.4 → 37.1 dB). The hashes GitHub's runner made are these, to the digit.
+// Re-pinned 2026-12-08 (Part 2 color & math ceiling): true 1.0 highlight ceiling in wgsl.js `film`/`shoulder`, exact OkLab
+// & sRGB/Display-P3 gamut mapping, monotone Fritsch-Carlson curves + luma scaling, isotropic/roughness film grain,
+// 2D elliptical deconvolution PSF, and full-precision masks/heal. Measured on public CC0 40 MP X-E5 RAF (`xe5-8509`):
+// +1.5 EV fitted peak 253 (0 px >=254) → 255 (72,723 px >=254), camera JPEG ΔE2000 unchanged (3.62 @96px, 0.05 px geom),
+// default 100% crop bit-identical (PSNR 99 dB, max diff 0), pushed+grain+luma 100% crop false color 0.728 → 0.719, seam 96: 0.144 → 0.119.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';

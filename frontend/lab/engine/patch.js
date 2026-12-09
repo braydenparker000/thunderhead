@@ -52,7 +52,8 @@ function placeOf(reg, g, cell, W, H, most) {
   let x0 = Math.min(...pts.map((p) => p[0])) - pad, x1 = Math.max(...pts.map((p) => p[0])) + pad, y0 = Math.min(...pts.map((p) => p[1])) - pad, y1 = Math.max(...pts.map((p) => p[1])) + pad;
   const room = Math.max(24, 0.75 * Math.max(x1 - x0, y1 - y0));   // what surrounds it, as much again on each side
   x0 = Math.max(0, Math.floor(x0 - room)); y0 = Math.max(0, Math.floor(y0 - room)); x1 = Math.min(W, Math.ceil(x1 + room)); y1 = Math.min(H, Math.ceil(y1 + room));
-  const w = Math.max(8, x1 - x0), h = Math.max(8, y1 - y0);
+  const w = Math.min(W, Math.max(8, x1 - x0)), h = Math.min(H, Math.max(8, y1 - y0));
+  x0 = Math.max(0, Math.min(x0, W - w)); y0 = Math.max(0, Math.min(y0, H - h));
   if (Math.max(w, h) > most) return /** @type {any} */ (null);
   const hole = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -88,7 +89,10 @@ export function patchOf(c, rgb, white) {
   const pw = bx1 - bx0 + 1, ph = by1 - by0 + 1, data = new Uint16Array(pw * ph * 4);
   for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
     const i = (by0 + y) * w + bx0 + x, o = (y * pw + x) * 4;
-    for (let k = 0; k < 3; k++) data[o + k] = a[i] > 0 ? Math.round(Math.min(65535, white * Math.max(0, rgb[k * n + i] / 255) ** 2.2)) : c.rgba[i * 4 + k];
+    for (let k = 0; k < 3; k++) {
+      const ch = rgb[k * n + i], u = Number.isFinite(ch) ? Math.max(0, Math.min(1, ch / 255)) : 0;
+      data[o + k] = a[i] > 0 ? Math.round(Math.min(65535, white * u ** 2.2)) : c.rgba[i * 4 + k];
+    }
     data[o + 3] = Math.round(a[i] * 65535);
   }
   return { w: pw, h: ph, data, rect: [(c.x + bx0) * c.cell, (c.y + by0) * c.cell, (c.x + bx0 + pw) * c.cell, (c.y + by0 + ph) * c.cell] };
@@ -123,8 +127,10 @@ export function hold(blob, p) { held.set(blob, p); missing.delete(blob); tell();
 /** A kept patch, or null. @param {string} photo @param {string} blob @returns {Promise<Pixels | null>} */
 export async function load(photo, blob) {
   try {
-    const b = new Uint8Array(await (await (await (await dirOf(photo)).getFileHandle(`${blob}.patch`)).getFile()).arrayBuffer()), u = new Uint32Array(b.buffer, 0, 3);
-    if (u[0] !== 0x31504854) return null;
+    const b = new Uint8Array(await (await (await (await dirOf(photo)).getFileHandle(`${blob}.patch`)).getFile()).arrayBuffer());
+    if (b.byteLength < 12) return null;
+    const u = new Uint32Array(b.buffer, 0, 3);
+    if (u[0] !== 0x31504854 || !u[1] || !u[2] || b.byteLength !== 12 + u[1] * u[2] * 8) return null;
     return { w: u[1], h: u[2], data: new Uint16Array(b.buffer.slice(12)) };
   } catch { return null; }
 }
@@ -136,7 +142,7 @@ async function find(blob) {
 }
 let photoNow = '';
 /** The photo whose patches are drawn (its folder is where they are read from). @param {string} photo */
-export const open = (photo) => { if (photo !== photoNow) { held.clear(); missing.clear(); photoNow = photo; } };
+export const open = (photo) => { if (photo !== photoNow) { held.clear(); missing.clear(); atlas = null; atlasKey = ''; photoNow = photo; } };
 
 // ---- for the warp pass ----
 let atlasKey = '', atlas = /** @type {{ key: string, w: number, h: number, data: Uint16Array } | null} */ (null);

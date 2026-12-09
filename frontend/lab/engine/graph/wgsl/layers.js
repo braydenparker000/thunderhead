@@ -45,34 +45,49 @@ fn combined(l: u32, q: vec2f, tone: vec3f) -> f32 {
   if (h.w > 0.5) { w = 1.0 - w; }
   return w * p.ly[l * 8u + 1u].x;
 }
+fn toneFrom(c: vec3f) -> vec3f { let v = lab(c * exp2(p.mi.z)); return vec3f(clamp(v.x, 0.0, 1.0), v.yz / max(v.x, 1e-4)); }
+fn toneAtPx(px: vec2i) -> vec3f { let q = vec2u(clamp(px, vec2i(0), vec2i(p.size.xy) - 1)); return toneFrom(pixel(q.x, q.y)); }
 // The layer's feather: its combined mask averaged over the place and eight around it, a feather's radius away (mask units).
-fn layerAt(l: u32, q: vec2f, tone: vec3f) -> f32 {
+// When the layer includes a Color or Luma range mask (hasTone), neighbors also sample surrounding pixels' tone (±1 px,
+// guaranteed within develop's HALO=3 even on clipped highlights so graph tiles stay seam-free).
+fn layerAt(l: u32, q: vec2f, tone: vec3f, px: vec2i, hasTone: bool) -> f32 {
   let r = p.ly[l * 8u + 1u].y; let w = combined(l, q, tone);
   if (r <= 0.0) { return w; }
   var s = 0.0;
-  for (var k = 0u; k < 8u; k++) { let a = f32(k) * 0.7853982; s += combined(l, q + r * vec2f(cos(a), sin(a)), tone) + combined(l, q + 0.5 * r * vec2f(cos(a + 0.39), sin(a + 0.39)), tone); }
+  for (var k = 0u; k < 8u; k++) {
+    let a = f32(k) * 0.7853982; let d1 = vec2f(cos(a), sin(a)); let d2 = vec2f(cos(a + 0.39), sin(a + 0.39));
+    var t1 = tone; var t2 = tone;
+    if (hasTone) { t1 = toneAtPx(px + vec2i(round(d1))); t2 = mix(tone, t1, 0.5); }
+    s += combined(l, q + r * d1, t1) + combined(l, q + 0.5 * r * d2, t2);
+  }
   return 0.2 * w + 0.05 * s;
 }
 fn toMaskAt(spot: vec2f) -> vec2f {
   let h = vec3f(dot(p.mh[0].xyz, vec3f(spot, 1.0)), dot(p.mh[1].xyz, vec3f(spot, 1.0)), dot(p.mh[2].xyz, vec3f(spot, 1.0)));
   return h.xy / h.z;
 }
-fn locals(spot: vec2f, c: vec3f) -> Local {
+fn locals(spot: vec2f, c: vec3f, px: vec2i) -> Local {
   var o = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), vec4f(0.0), 0.0);
   let q = toMaskAt(spot);
   let n = u32(p.mi.x);
-  var needTone = false;
-  for (var l = 0u; l < n; l++) { let h = p.ly[l * 8u]; for (var j = 0u; j < u32(h.y); j++) { let kd = u32(p.it[(u32(h.x) + j) * 4u].x); if (kd == 4u || kd == 5u) { needTone = true; } } }
+  var toneMask = 0u;
+  for (var l = 0u; l < n; l++) {
+    let h = p.ly[l * 8u];
+    for (var j = 0u; j < u32(h.y); j++) { let kd = u32(p.it[(u32(h.x) + j) * 4u].x); if (kd == 4u || kd == 5u) { toneMask |= (1u << l); } }
+  }
   var tone = vec3f(0.0);
-  if (needTone) { let v = lab(c * exp2(p.mi.z)); tone = vec3f(clamp(v.x, 0.0, 1.0), v.yz / max(v.x, 1e-4)); }
+  if (toneMask != 0u) { tone = toneFrom(c); }
   let mode = u32(p.xa[${XA.view}u].x);
   for (var l = 0u; l < n; l++) {
-    var w = layerAt(l, q, tone);
+    let hasTone = (toneMask & (1u << l)) != 0u;
+    var w = layerAt(l, q, tone, px, hasTone);
     if (f32(l) + 1.0 == p.mi.y) {
       o.show = w;
       if (mode == 2u) {   // edges: how fast the mask changes from this pixel to the next, as a line
         let st = p.f.w / max(p.noise.zw, vec2f(1.0));
-        o.show = clamp(8.0 * (abs(layerAt(l, toMaskAt(spot + vec2f(st.x, 0.0)), tone) - w) + abs(layerAt(l, toMaskAt(spot + vec2f(0.0, st.y)), tone) - w)), 0.0, 1.0);
+        let tx = select(tone, toneAtPx(px + vec2i(1, 0)), hasTone);
+        let ty = select(tone, toneAtPx(px + vec2i(0, 1)), hasTone);
+        o.show = clamp(8.0 * (abs(layerAt(l, toMaskAt(spot + vec2f(st.x, 0.0)), tx, px + vec2i(1, 0), hasTone) - w) + abs(layerAt(l, toMaskAt(spot + vec2f(0.0, st.y)), ty, px + vec2i(0, 1), hasTone) - w)), 0.0, 1.0);
       }
     }
     w = w * p.ly[l * 8u].z;   // the layer's opacity

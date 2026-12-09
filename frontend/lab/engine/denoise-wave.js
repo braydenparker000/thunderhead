@@ -109,7 +109,7 @@ fn lp${j + 1}(@builtin(global_invocation_id) id: vec3u) {
     s += w * v; sc += w2 * unpack2x16float(wC[qi]); ws += w; wc += w2;
   } }
   let ly = s / ws; let lc = sc / wc; oY[idx] = ly; oC[idx] = pack2x16float(lc);
-  let dark = 1.0 + ${DARK}.0 * exp(-0.5 * max(ly - 2.0 * sqrt(0.375 + d.b.y / (d.a.y * d.a.y)), 0.0));
+  let dark = 1.0 + ${DARK}.0 * exp(-0.5 * max(ly - 2.0 * sqrt(0.375 + d.b.y / max(d.a.y * d.a.y, 1e-20)), 0.0));
   let dc = unpack2x16float(wC[idx]) - lc; let t = d.g[2].z * ${SIG_C[j].toFixed(4)} * dark;
   var kept = dc; if (t > 0.0) { let f = dc / t; kept = dc * (vec2f(1.0) - exp(-f * f)); }
   ${j === 0 ? 'aC[idx] = pack2x16float(kept);' : 'aC[idx] = pack2x16float(unpack2x16float(aC[idx]) + kept);'}
@@ -140,9 +140,9 @@ const B3 = array<f32, 3>(0.375, 0.25, 0.0625);
 fn tab(i: u32) -> f32 { return d.f[i >> 2u][i & 3u]; }
 // ν (units of a) whose clipped value's transform has mean y, for colour ch
 fn unclip(y: f32, ch: u32) -> f32 {
-  let o = ch * ${KNOTS}u; let beta = d.b[ch] / (d.a[ch] * d.a[ch]); let f0 = tab(o); let top = tab(o + ${KNOTS - 1}u);
+  let o = ch * ${KNOTS}u; let beta = d.b[ch] / max(d.a[ch] * d.a[ch], 1e-20); let f0 = tab(o); let top = tab(o + ${KNOTS - 1}u);
   if (y >= top) { let h = 0.5 * y; return h * h - 0.125 - beta; }
-  if (y <= f0) { return (y - f0) * ${(TOP / (KNOTS - 1) ** 2).toFixed(8)} / (tab(o + 1u) - f0); }
+  if (y <= f0) { return (y - f0) * ${(TOP / (KNOTS - 1) ** 2).toFixed(8)} / max(tab(o + 1u) - f0, 1e-9); }
   var lo = 0u; var hi = ${KNOTS - 1}u;
   for (var n = 0; n < 6; n++) { let m = (lo + hi) / 2u; if (tab(o + m) <= y) { lo = m; } else { hi = m; } }
   let n0 = f32(lo) / ${KNOTS - 1}.0; let n1 = f32(hi) / ${KNOTS - 1}.0; let t = (y - tab(o + lo)) / max(tab(o + hi) - tab(o + lo), 1e-9);

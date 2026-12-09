@@ -10,9 +10,14 @@ const POINTERS = [0x8769, 0x8825, 0xa005];   // the Exif, GPS and interoperabili
 
 /** The Exif block in a JPEG's first bytes (a TIFF), or null. @param {Uint8Array} j */
 export function find(j) {
-  for (let a = 2; a + 10 < j.length && j[a] === 0xff && j[a + 1] !== 0xda;) {
+  for (let a = 2; a + 4 < j.length && j[a] === 0xff;) {
+    while (a + 1 < j.length && j[a + 1] === 0xff) a++;
+    const m = j[a + 1];
+    if (m === 0xda || m === 0xd9) break;
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { a += 2; continue; }
     const len = (j[a + 2] << 8) | j[a + 3];
-    if (j[a + 1] === 0xe1 && j[a + 4] === 0x45 && j[a + 5] === 0x78 && j[a + 6] === 0x69 && j[a + 7] === 0x66) return j.subarray(a + 10, a + 2 + len);
+    if (len < 2 || a + 2 + len > j.length) break;
+    if (m === 0xe1 && len >= 8 && j[a + 4] === 0x45 && j[a + 5] === 0x78 && j[a + 6] === 0x69 && j[a + 7] === 0x66) return j.subarray(a + 10, a + 2 + len);
     a += 2 + len;
   }
   return null;
@@ -21,11 +26,16 @@ export function find(j) {
 /** A directory's entries and the directories it points to, every value little-endian.
  * @param {DataView} v @param {number} at @param {boolean} le @param {number} [depth] @returns {Entry[]} */
 function dir(v, at, le, depth = 0) {
-  const out = [];
+  const out = /** @type {Entry[]} */ ([]);
+  if (at < 0 || at + 2 > v.byteLength) return out;
   for (let k = 0, n = v.getUint16(at, le); k < n; k++) {
-    const p = at + 2 + k * 12, tag = v.getUint16(p, le), type = v.getUint16(p + 2, le), count = v.getUint32(p + 4, le), unit = UNIT[type] || 1, size = unit * count * PAIR(type);   // (a rational read as one four kept where its value was, not the value: every export carried a wrong shutter time, aperture and focal length)
+    const p = at + 2 + k * 12;
+    if (p + 12 > v.byteLength) break;
+    const tag = v.getUint16(p, le), type = v.getUint16(p + 2, le), count = v.getUint32(p + 4, le), unit = UNIT[type] || 1, size = unit * count * PAIR(type);   // (a rational read as one four kept where its value was, not the value: every export carried a wrong shutter time, aperture and focal length)
     if (POINTERS.includes(tag)) { if (depth < 3) out.push({ tag, type: 4, count: 1, data: new Uint8Array(4), sub: dir(v, v.getUint32(p + 8, le), le, depth + 1) }); continue; }
-    const data = new Uint8Array(v.buffer, v.byteOffset + (size > 4 ? v.getUint32(p + 8, le) : p + 8), size).slice();
+    const off = size > 4 ? v.getUint32(p + 8, le) : p + 8;
+    if (off + size > v.byteLength) continue;
+    const data = new Uint8Array(v.buffer, v.byteOffset + off, size).slice();
     if (!le && unit > 1) for (let i = 0; i < size; i += unit) data.subarray(i, i + unit).reverse();
     out.push({ tag, type, count, data });
   }
@@ -68,10 +78,10 @@ export function shot(jpeg) {
     return e.type === 3 ? v.getUint16(0, true) : e.type === 4 ? v.getUint32(0, true) : e.type === 5 ? v.getUint32(0, true) / (v.getUint32(4, true) || 1) : e.type === 10 ? v.getInt32(0, true) / (v.getInt32(4, true) || 1) : 0;
   };
   const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(text(get(x, 0x9003) || get(es, 0x0132)));
-  const z = /^([+-])(\d\d):(\d\d)/.exec(text(get(x, 0x9011))), t = m ? [+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]] : null;   // OffsetTimeOriginal
-  const at = !t ? 0 : z ? Date.UTC(t[0], t[1], t[2], t[3], t[4], t[5]) - (z[1] === '-' ? -1 : 1) * (+z[2] * 60 + +z[3]) * 60000 : new Date(t[0], t[1], t[2], t[3], t[4], t[5]).getTime();
+  const tz = text(get(x, 0x9011) || get(x, 0x9010)), z = /^([+-])(\d\d):(\d\d)/.exec(tz), t = m ? [+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]] : null;   // OffsetTimeOriginal / OffsetTime
+  const at = !t ? 0 : tz === 'Z' ? Date.UTC(t[0], t[1], t[2], t[3], t[4], t[5]) : z ? Date.UTC(t[0], t[1], t[2], t[3], t[4], t[5]) - (z[1] === '-' ? -1 : 1) * (+z[2] * 60 + +z[3]) * 60000 : new Date(t[0], t[1], t[2], t[3], t[4], t[5]).getTime();
   return { at: at || 0, camera: [text(get(es, 0x010f)), text(get(es, 0x0110))].filter(Boolean).join(' '), lens: text(get(x, 0xa434)),
-    iso: num(get(x, 0x8827)), time: num(get(x, 0x829a)), f: num(get(x, 0x829d)), mm: num(get(x, 0x920a)) };
+    iso: num(get(x, 0x8827)) || num(get(x, 0x8832)), time: num(get(x, 0x829a)), f: num(get(x, 0x829d)), mm: num(get(x, 0x920a)) };
 }
 
 /** What an export carries of the photo's Exif, or null for nothing. The camera's Exif says sRGB, of its own JPEG; the
@@ -114,12 +124,16 @@ export function block(es) {
   put(new DataView(b.buffer), b, es, 8);
   return b;
 }
-/** Builds a JPEG APP1 Exif block under the 65,500-byte JPEG segment limit, pruning bulky MakerNotes (0x927c) first instead of dropping all metadata. @param {Entry[]} es */
+/** Builds a JPEG APP1 Exif block under the 65,500-byte JPEG segment limit, pruning bulky MakerNotes (0x927c) first and oversized blobs next instead of dropping all metadata. @param {Entry[]} es */
 export function blockForJpeg(es) {
   const full = block(es);
   if (full.length < 65500) return full;
   const slim = es.map((e) => (e.tag === 0x8769 && e.sub ? { ...e, sub: e.sub.filter((s) => s.tag !== 0x927c) } : e));
-  return block(slim);
+  const out = block(slim);
+  if (out.length < 65500) return out;
+  /** @param {Entry[]} l @returns {Entry[]} */
+  const trim = (l) => l.filter((e) => e.sub || e.data.length <= 4096).map((e) => (e.sub ? { ...e, sub: trim(e.sub) } : e));
+  return block(trim(slim));
 }
 
 /** How far the camera pushes this RAF's sensor data to make its JPEG, as the DR number the developer adds back

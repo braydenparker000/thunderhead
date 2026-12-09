@@ -82,7 +82,7 @@ export function lumaRow(c) {
 }
 
 /** Their part of the colour table's shader (wgsl.js puts it before `develop`, which calls mixer, grade and point). */
-export const TOOLS = /* wgsl */ `
+const TOOLS_BODY = /* wgsl */ `
 // Oklab from linear ProPhoto and back (Björn Ottosson's; the matrices are his, moved to ProPhoto).
 fn lab(c: vec3f) -> vec3f {
   let q = vec3f(dot(c, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c, vec3f(0.1097542, 0.1862089, 0.7040370)));
@@ -152,8 +152,11 @@ fn cube(e: vec3f) -> vec3f {
   let mx = max(f.x, max(f.y, f.z)); let mn = min(f.x, min(f.y, f.z)); let md = f.x + f.y + f.z - mx - mn;
   let acc = cubeAt(i, n) * (1.0 - mx) + cubeAt(i + hi, n) * (mx - md) + cubeAt(i + 1u - lo, n) * (md - mn) + cubeAt(i + 1u, n) * mn;
   return clamp(mix(e, acc, p.air.w), vec3f(0.0), vec3f(1.0));
-}
+}`;
 // Organic Silver Rich film grain: 2-octave rotated isotropic smooth noise (zero square grid artifacts or 1.5px beat).
+// Shared between wgsl.js (classic fitted frames) and finish.js (full-res, export, and graph frames, where grain runs AFTER
+// sharpening, local noise reduction and defringe so synthetic grain is never sharpened or blurred away).
+export const GRAIN_HELPERS = /* wgsl */ `
 fn speck(g: vec2i) -> f32 {
   let u = bitcast<vec2u>(g);
   var s = u.x * 2246822519u + u.y * 3266489917u + 374761393u; s = (s ^ (s >> 15u)) * 2246822519u; s = (s ^ (s >> 13u)) * 3266489917u; s = s ^ (s >> 16u);
@@ -163,24 +166,24 @@ fn smoothNoise(q: vec2f) -> f32 {
   let g = vec2i(floor(q)); let f = q - floor(q); let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(mix(speck(g), speck(g + vec2i(1, 0)), u.x), mix(speck(g + vec2i(0, 1)), speck(g + vec2i(1, 1)), u.x), u.y);
 }
-// Grain (§9.2): resolution-referred, so a fitted frame, 100 % and the export show the same grain. Its cells are
-// held to the picture (editing-copy pixels: 0.55 × Size, a third of that in sensor pixels at 25), and where a pixel of this
-// frame spans more of the picture than a cell (p.f.w, editing-copy pixels a pixel) the noise is made at the pixel's size and
-// weakened by cell ÷ pixel, as averaging that many independent cells would: a fitted frame is the export's grain seen from
-// further away, not the export's grain enlarged. It acts as film's does: a change of density (a factor on linear light, the
-// same on all three channels, so colour holds), whose spread is largest in the midtones (4·Y·(1 − Y) of the encoded
-// lightness) and fades to none at black and white. Roughness mixes in more of a finer, rotated octave (graph/wgsl/extras.js).
-fn grain(o: vec3f, spot: vec2f) -> vec3f {
-  let at = spot * p.noise.zw; let cell = 0.55 * p.chroma.w; let e = max(cell, p.f.w); let k = cell / e;
-  let q1 = mat2x2f(0.8775826, 0.4794255, -0.4794255, 0.8775826) * at / e;   // (turned half a radian: pixels sample the cells at every offset, not one)
-  var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
+fn gEnc(x: f32) -> f32 { return select(1.055 * pow(x, 1.0 / 2.4) - 0.055, 12.92 * x, x <= 0.0031308); }
+fn gDec(x: f32) -> f32 { return select(pow((x + 0.055) / 1.055, 2.4), x / 12.92, x <= 0.04045); }
+fn applyGrain(o: vec3f, at: vec2f, size: f32, scale: f32, amt: f32, r: vec3f) -> vec3f {
+  let cell = 0.55 * size; let e = max(cell, scale); let k = cell / e;
+  let q1 = mat2x2f(0.8775826, 0.4794255, -0.4794255, 0.8775826) * at / e;
   let q2 = vec2f(0.7986355 * q1.x - 0.6018150 * q1.y, 0.6018150 * q1.x + 0.7986355 * q1.y) * 1.85 * r.z + vec2f(17.3, 41.9);
   let n = (r.x * smoothNoise(q1) + r.y * smoothNoise(q2)) * 1.52;
   let y = clamp(dot(o, vec3f(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
-  let d = n * k * p.sharp.w * 0.11 * 4.0 * y * (1.0 - y);   // density: ±0.11 at Amount 100 in the midtones, one cell a pixel
-  let lin = vec3f(dec(o.r), dec(o.g), dec(o.b)) * pow(10.0, -d);
+  let d = n * k * amt * 0.11 * 4.0 * y * (1.0 - y);
+  if (abs(d) < 1e-6) { return o; }
+  let lin = vec3f(gDec(o.r), gDec(o.g), gDec(o.b)) * pow(10.0, -d);
   let w = clamp(lin, vec3f(0.0), vec3f(1.0));
-  return vec3f(enc(w.r), enc(w.g), enc(w.b));
+  return vec3f(gEnc(w.r), gEnc(w.g), gEnc(w.b));
+}`;
+export const TOOLS = `${TOOLS_BODY}${GRAIN_HELPERS}
+fn grain(o: vec3f, spot: vec2f) -> vec3f {
+  var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
+  return applyGrain(o, spot * p.noise.zw, p.chroma.w, p.f.w, p.sharp.w, r);
 }
 fn point(x: f32, k: u32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.crv[i][k], p.crv[j][k], f - f32(i)); }
 fn lumaPoint(x: f32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.luma[i >> 2u][i & 3u], p.luma[j >> 2u][j & 3u], f - f32(i)); }`;
