@@ -59,8 +59,9 @@ export function work(w, sw, sh, outs, band, signal) {
       done.catch(() => {});   // a failure is heard by the push that waits on it, or by `done`
       pending.set(k, done);
       wk.postMessage({ band: half, n, k }, [half.buffer]);
-      // no more than maxAhead bands given and not done with: large 40 MP bands (>20 MB) cap at 1 to cut peak RAM
-      const maxAhead = half.byteLength > 20e6 ? 1 : AHEAD, old = pending.get(k + 1 - maxAhead);
+      // On <= 4 GB phones cap large 40 MP bands (>20 MB) at 1 to protect RAM; on 8 GB+ devices keep AHEAD=2 so CPU encode overlaps GPU rendering.
+      const lowMem = (/** @type {any} */ (globalThis.navigator)?.deviceMemory || 8) <= 4;
+      const maxAhead = half.byteLength > 20e6 && lowMem ? 1 : AHEAD, old = pending.get(k + 1 - maxAhead);
       pending.delete(k + 1 - maxAhead);
       if (old) await old;
     },

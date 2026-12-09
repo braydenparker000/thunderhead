@@ -110,7 +110,13 @@ fn weigh(@builtin(global_invocation_id) id: vec3u) {   // down the columns: the 
     w = max(w, s);
   }
   wt[id.y * u32(d.rect.z) + id.x] = w;
-  if (w > 1e-6) { atomicOr(&hit[0], 1u); }
+  if (w > 1e-6) {
+    atomicOr(&hit[0], 1u);
+    atomicMin(&hit[1], id.x);
+    atomicMin(&hit[2], id.y);
+    atomicMax(&hit[3], id.x);
+    atomicMax(&hit[4], id.y);
+  }
 }
 @compute @workgroup_size(8, 8)
 fn blend(@builtin(global_invocation_id) id: vec3u) {
@@ -144,27 +150,30 @@ function pipes(device, mosaic) {
 
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
 /** The hand-over for the rectangles the network made into `net` (each `rect.w` a row from byte 0). `wanted(r)` says (one small
- * read back) whether any pixel of `r` has a weight; `mix(enc, std, at, r)` mixes the standard demosaic's pixels (`std`, made
- * over `at` ⊇ `r`) into `net` in place, the weights made in the same commands (a caller that cannot wait for `wanted` mixes
- * every rectangle: where no weight is above 0 nothing moves). `rect`: the rectangle when there is one; `room`: the largest a
- * later one may be. A rectangle a submission (the weights' settings are written as each is encoded).
+ * read back) whether any pixel of `r` has a weight and records the tight bounding box (`box()`); `mix(enc, std, at, r, ready)`
+ * mixes the standard demosaic's pixels (`std`, made over `at` ⊇ `box()`) into `net` in place (skipping weight recomputation
+ * when `ready` is true after `wanted`). `o.snr === false` disables the Starfish v0.2 low-signal shadow hand-over (V3 clip-only).
  * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic
  * @param {{ black: number, white: number, iso?: number, noise?: { a: number[], b: number[] } | null }} info
  * @param {Box | null} rect @param {GPUBuffer} net
- * @param {(build: (enc: GPUCommandEncoder) => void) => Promise<void>} submit @param {{ w: number, h: number }} [room] */
-export async function clipBlend(device, mosaic, info, rect, net, submit, room = /** @type {{ w: number, h: number }} */ (rect)) {
+ * @param {(build: (enc: GPUCommandEncoder) => void) => Promise<void>} submit @param {{ w: number, h: number }} [room]
+ * @param {{ snr?: boolean }} [o] */
+export async function clipBlend(device, mosaic, info, rect, net, submit, room = /** @type {{ w: number, h: number }} */ (rect), o = {}) {
+  const useSnr = o.snr ?? true;
   const [across, lows, soften, weigh, blend] = await pipes(device, mosaic);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), hit = buf(16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
-  const back = buf(16, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
+  const uni = buf(64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), hit = buf(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
+  const back = buf(32, GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST);
   const S = GPUBufferUsage.STORAGE, rows = buf((room.w + 2 * E) * (room.h + 2 * R + 2 * E) * 8, S), wt = buf(room.w * room.h * 4, S);
-  const low = buf((room.w + 2 * E) * (room.h + 2 * E) * 4, S), soft = buf(room.w * (room.h + 2 * E) * 4, S);
+  const low = buf(useSnr ? (room.w + 2 * E) * (room.h + 2 * E) * 4 : 16, S), soft = buf(useSnr ? room.w * (room.h + 2 * E) * 4 : 16, S);
   const scale = 1 / (info.white - info.black), noise = info.noise || noiseAt(info.iso || 100);
+  const snrOn = () => clipping.on && clipping.snr && useSnr;
+  let lastBox = /** @type {Box | null} */ (null);
   const set = (/** @type {Box} */ r, /** @type {Box} */ at) => {
     if (r.w > room.w || r.h > room.h) throw new Error(`the hand-over was made for ${room.w} × ${room.h}, not ${r.w} × ${r.h}`);
     const u = new ArrayBuffer(64), i = new Int32Array(u), f = new Float32Array(u);
     i.set([r.x, r.y, r.w, r.h, at.x, at.y, at.w, at.h]);
-    f.set([info.black, scale, clipping.on ? LO : 2, CLIP, noise.a[1], noise.b[1], LOW, clipping.on && clipping.snr ? HIGH : 0], 8);
+    f.set([info.black, scale, clipping.on ? LO : 2, CLIP, noise.a[1], noise.b[1], LOW, snrOn() ? HIGH : 0], 8);
     device.queue.writeBuffer(uni, 0, u);
   };
   const run = (/** @type {GPUCommandEncoder} */ enc, /** @type {GPUComputePipeline} */ pipe, /** @type {GPUBindGroupEntry[]} */ entries, /** @type {number} */ w, /** @type {number} */ h) => {
@@ -175,19 +184,24 @@ export async function clipBlend(device, mosaic, info, rect, net, submit, room = 
   const l7 = { binding: 7, resource: { buffer: low } }, s8 = { binding: 8, resource: { buffer: soft } };
   const weights = (/** @type {GPUCommandEncoder} */ enc, /** @type {Box} */ r) => {
     run(enc, across, [m0, u1, r3], r.w + 2 * E, r.h + 2 * R + 2 * E);
-    if (clipping.snr) { run(enc, lows, [u1, r3, l7], r.w + 2 * E, r.h + 2 * E); run(enc, soften, [u1, l7, s8], r.w, r.h + 2 * E); }
+    if (snrOn()) { run(enc, lows, [u1, r3, l7], r.w + 2 * E, r.h + 2 * E); run(enc, soften, [u1, l7, s8], r.w, r.h + 2 * E); }
     run(enc, weigh, [u1, { binding: 2, resource: { buffer: hit } }, r3, w6, s8], r.w, r.h);
   };
   return {
     /** @param {Box} [r] */
     async wanted(r = /** @type {Box} */ (rect)) {
+      lastBox = null;
       if (!clipping.on) return false;
-      set(r, r); device.queue.writeBuffer(hit, 0, new Uint32Array(4));
-      await submit((enc) => { weights(enc, r); enc.copyBufferToBuffer(hit, 0, back, 0, 16); });
+      set(r, r); device.queue.writeBuffer(hit, 0, new Uint32Array([0, 0xffffffff, 0xffffffff, 0, 0, 0, 0, 0]));
+      await submit((enc) => { weights(enc, r); enc.copyBufferToBuffer(hit, 0, back, 0, 32); });
       await back.mapAsync(GPUMapMode.READ);
-      const any = new Uint32Array(back.getMappedRange())[0] !== 0; back.unmap();
+      const v = new Uint32Array(back.getMappedRange()), any = v[0] !== 0;
+      if (any) lastBox = { x: r.x + v[1], y: r.y + v[2], w: v[3] - v[1] + 1, h: v[4] - v[2] + 1 };
+      back.unmap();
       return any;
     },
+    /** Tight global sensor bounding box of all `w > 1e-6` pixels found by the last `wanted()`, or null. */
+    box: () => lastBox,
     /** @param {GPUCommandEncoder} enc @param {GPUBuffer} std @param {Box} at @param {Box} [r] @param {boolean} [ready] */
     mix(enc, std, at, r = /** @type {Box} */ (rect), ready = false) {
       if (!clipping.on) return;

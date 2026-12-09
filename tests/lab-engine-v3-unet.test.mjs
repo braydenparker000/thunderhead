@@ -23,7 +23,11 @@ test('xtrans-v3 f16 and f32 bundles are valid, finite, and build cleanly into Wi
     assert.equal(built.c24, 32);
     assert.equal(built.steps.length, 14);
     assert.deepEqual(built.head, { nw0: 736, w1Rel: 36 * 736, nw1: 49, residualUp: true });
-    assert.equal(built.headSlice.byteLength, (36 * 736 + 49) * 4 * (kind === 'f16' ? 2 : 4));
+    assert.equal(built.headSlice.byteLength, (36 * 736 + (kind === 'f16' ? 50 : 49)) * 4 * (kind === 'f16' ? 2 : 4));
+    for (const st of built.steps) {
+      if (st.kind === 'wino3x3') { assert.equal(st.uOff % 2, 0); assert.equal(st.bOff % 2, 0); }
+      else { assert.equal(st.wOff % 2, 0); assert.equal(st.bOff % 2, 0); }
+    }
 
     if (kind === 'f16') {
       const u16 = new Uint16Array(built.data);
