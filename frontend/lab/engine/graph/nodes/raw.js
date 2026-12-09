@@ -51,24 +51,24 @@ export const RAW = registerNode({
     const { noise, k } = impulseOf(job.meta, hotOf(job.edit)), m = job.meta;
     const pipe = k > 0 ? await job.pipeline('impulse', (dv) => dv.createComputePipelineAsync({ layout: 'auto', compute: { module: dv.createShaderModule({ code: IMPULSE }), entryPoint: 'impulse' } })) : null;
     const tmp = pipe ? device.createBuffer({ size: Math.ceil(((BAND + 6) * W + 8) / 2) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) : null;
+    const u = pipe ? device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) : null;
     try {
       for (let y = 0; y < H; y += BAND) {
         const rows = Math.min(BAND, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
         await job.submit((enc) => {
-          if (!pipe || !tmp) {
+          if (!pipe || !tmp || !u) {
             const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n));   // (an odd count at the end: padded to a word)
             device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2); return;
           }
           const s0 = Math.max(0, from - 2 * W - 2) & ~1, s1 = Math.min(W * H, from + n + 2 * W + 2), t = new Uint16Array((s1 - s0) + ((s1 - s0) % 2));
           t.set(mosaic.subarray(s0, s1)); device.queue.writeBuffer(tmp, 0, t.buffer, 0, t.length * 2);
-          const u = device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
           device.queue.writeBuffer(u, 0, impulseUniform(W, H, s0, from, from + n, off / 4, m.black, m.white, noise, k, m.cfa));
           const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: tmp } }, { binding: 1, resource: { buffer: u } }, { binding: 2, resource: { buffer: buf } }] });
           const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(Math.ceil(n / 2) / 64)); p.end();
         });
         await device.queue.onSubmittedWorkDone();   // (the scratch buffer is written again by the next band)
       }
-    } finally { tmp?.destroy(); }
+    } finally { tmp?.destroy(); u?.destroy(); }
     sideOf(id).mosaic = null;   // the GPU holds it now
   },
   cpu: async (job) => {   // (the CPU backend's tests: the same words)

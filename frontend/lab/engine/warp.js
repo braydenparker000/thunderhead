@@ -145,27 +145,43 @@ fn sample(s: vec2f, colour: u32) -> f32 {
 // gives up about 6 % at a third of the way to the sensor's limit and 30 % at half of it, Lanczos-3 about 1 % and 13 %),
 // and held between the middle four as the cubic is, so an edge doesn't ring either
 fn lz3(t: f32) -> f32 { let a = abs(t); if (a < 1e-4) { return 1.0; } if (a >= 3.0) { return 0.0; } let p = 3.14159265 * a; return 3.0 * sin(p) * sin(p / 3.0) / (p * p); }
+fn lzRow(i: vec2i, dy: i32, c: u32, w0: f32, w1: f32, w2: f32, w3: f32, w4: f32, w5: f32) -> f32 {
+  return w0 * one(i + vec2i(-2, dy), c) + w1 * one(i + vec2i(-1, dy), c) + w2 * one(i + vec2i(0, dy), c)
+       + w3 * one(i + vec2i(1, dy), c) + w4 * one(i + vec2i(2, dy), c) + w5 * one(i + vec2i(3, dy), c);
+}
 fn lanczos(s: vec2f, colour: u32) -> f32 {
   let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
-  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
-  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
-  var sum = 0.0; var lo = 1e9; var hi = -1e9;
-  for (var y = 0; y < 6; y++) { var row = 0.0; for (var x = 0; x < 6; x++) {
-    let v = one(i + vec2i(x - 2, y - 2), colour); row += wx[x] * v;
-    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
-  } sum += wy[y] * row; }
-  return clamp(sum / (sx * sy), lo, hi);
+  let wx0 = lz3(f.x + 2.0); let wx1 = lz3(f.x + 1.0); let wx2 = lz3(f.x); let wx3 = lz3(f.x - 1.0); let wx4 = lz3(f.x - 2.0); let wx5 = lz3(f.x - 3.0);
+  let wy0 = lz3(f.y + 2.0); let wy1 = lz3(f.y + 1.0); let wy2 = lz3(f.y); let wy3 = lz3(f.y - 1.0); let wy4 = lz3(f.y - 2.0); let wy5 = lz3(f.y - 3.0);
+  let sx = wx0 + wx1 + wx2 + wx3 + wx4 + wx5; let sy = wy0 + wy1 + wy2 + wy3 + wy4 + wy5;
+  let v22 = one(i, colour); let v32 = one(i + vec2i(1, 0), colour); let v23 = one(i + vec2i(0, 1), colour); let v33 = one(i + vec2i(1, 1), colour);
+  let lo = min(min(v22, v32), min(v23, v33)); let hi = max(max(v22, v32), max(v23, v33));
+  let r0 = lzRow(i, -2, colour, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r1 = lzRow(i, -1, colour, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r2 = wx0 * one(i + vec2i(-2, 0), colour) + wx1 * one(i + vec2i(-1, 0), colour) + wx2 * v22 + wx3 * v32 + wx4 * one(i + vec2i(2, 0), colour) + wx5 * one(i + vec2i(3, 0), colour);
+  let r3 = wx0 * one(i + vec2i(-2, 1), colour) + wx1 * one(i + vec2i(-1, 1), colour) + wx2 * v23 + wx3 * v33 + wx4 * one(i + vec2i(2, 1), colour) + wx5 * one(i + vec2i(3, 1), colour);
+  let r4 = lzRow(i, 2, colour, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r5 = lzRow(i, 3, colour, wx0, wx1, wx2, wx3, wx4, wx5);
+  return clamp((wy0 * r0 + wy1 * r1 + wy2 * r2 + wy3 * r3 + wy4 * r4 + wy5 * r5) / (sx * sy), lo, hi);
+}
+fn lzRow3(i: vec2i, dy: i32, w0: f32, w1: f32, w2: f32, w3: f32, w4: f32, w5: f32) -> vec3f {
+  return w0 * one3(i + vec2i(-2, dy)) + w1 * one3(i + vec2i(-1, dy)) + w2 * one3(i + vec2i(0, dy))
+       + w3 * one3(i + vec2i(1, dy)) + w4 * one3(i + vec2i(2, dy)) + w5 * one3(i + vec2i(3, dy));
 }
 fn lanczos3(s: vec2f) -> vec3f {
   let b = (s - g.src.xy) / g.src.z - 0.5; let i = vec2i(floor(b)); let f = b - floor(b);
-  var wx: array<f32, 6>; var wy: array<f32, 6>; var sx = 0.0; var sy = 0.0;
-  for (var k = 0; k < 6; k++) { wx[k] = lz3(f.x - f32(k - 2)); wy[k] = lz3(f.y - f32(k - 2)); sx += wx[k]; sy += wy[k]; }
-  var sum = vec3f(0.0); var lo = vec3f(1e9); var hi = vec3f(-1e9);
-  for (var y = 0; y < 6; y++) { var row = vec3f(0.0); for (var x = 0; x < 6; x++) {
-    let v = one3(i + vec2i(x - 2, y - 2)); row += wx[x] * v;
-    if ((x == 2 || x == 3) && (y == 2 || y == 3)) { lo = min(lo, v); hi = max(hi, v); }
-  } sum += wy[y] * row; }
-  return clamp(sum / (sx * sy), lo, hi);
+  let wx0 = lz3(f.x + 2.0); let wx1 = lz3(f.x + 1.0); let wx2 = lz3(f.x); let wx3 = lz3(f.x - 1.0); let wx4 = lz3(f.x - 2.0); let wx5 = lz3(f.x - 3.0);
+  let wy0 = lz3(f.y + 2.0); let wy1 = lz3(f.y + 1.0); let wy2 = lz3(f.y); let wy3 = lz3(f.y - 1.0); let wy4 = lz3(f.y - 2.0); let wy5 = lz3(f.y - 3.0);
+  let sx = wx0 + wx1 + wx2 + wx3 + wx4 + wx5; let sy = wy0 + wy1 + wy2 + wy3 + wy4 + wy5;
+  let v22 = one3(i); let v32 = one3(i + vec2i(1, 0)); let v23 = one3(i + vec2i(0, 1)); let v33 = one3(i + vec2i(1, 1));
+  let lo = min(min(v22, v32), min(v23, v33)); let hi = max(max(v22, v32), max(v23, v33));
+  let r0 = lzRow3(i, -2, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r1 = lzRow3(i, -1, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r2 = wx0 * one3(i + vec2i(-2, 0)) + wx1 * one3(i + vec2i(-1, 0)) + wx2 * v22 + wx3 * v32 + wx4 * one3(i + vec2i(2, 0)) + wx5 * one3(i + vec2i(3, 0));
+  let r3 = wx0 * one3(i + vec2i(-2, 1)) + wx1 * one3(i + vec2i(-1, 1)) + wx2 * v23 + wx3 * v33 + wx4 * one3(i + vec2i(2, 1)) + wx5 * one3(i + vec2i(3, 1));
+  let r4 = lzRow3(i, 2, wx0, wx1, wx2, wx3, wx4, wx5);
+  let r5 = lzRow3(i, 3, wx0, wx1, wx2, wx3, wx4, wx5);
+  return clamp((wy0 * r0 + wy1 * r1 + wy2 * r2 + wy3 * r3 + wy4 * r4 + wy5 * r5) / (sx * sy), lo, hi);
 }
 // all three colours at the same place: one load pair per pixel instead of three
 fn sample3(s: vec2f) -> vec3f {

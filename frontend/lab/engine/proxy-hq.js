@@ -118,7 +118,7 @@ const pipes = (device, mos) => {
  * makes a 40 MP photo in seconds, a software GPU in minutes). A tile a submit, each when nothing in front holds the GPU
  * (work.js `turn`), so the photo's own frames go first; the badge says "Building a sharper copy" meanwhile.
  * @param {GPUDevice} device @param {GPUBuffer} dst @param {number} w @param {number} h
- * @param {{ out: GPUBuffer, run: (enc: GPUCommandEncoder, rx: number, ry: number, rw: number, rh: number, spots?: Float32Array | null) => void }} maker
+ * @param {{ out: GPUBuffer, prepare?: (rx: number, ry: number, rw: number, rh: number) => Promise<void>, run: (enc: GPUCommandEncoder, rx: number, ry: number, rw: number, rh: number, spots?: Float32Array | null) => void }} maker
  * @param {number} W @param {number} H @param {() => boolean} [alive]
  * @param {{ mos: import('./demosaic.js').Mosaic, phase: number[], black: number, white: number, wb: number[] } | null} [sensor] the sensor's pixels, for the copy's colour (a picture: none)
  * @param {number} [tile] copy pixels a tile's side, at most TILE (smaller on a phone whose chip reset making it: gentle.js)
@@ -146,6 +146,7 @@ export async function remake(device, dst, w, h, maker, W, H, alive = () => true,
       const t = performance.now(), tw = Math.min(T, w - cx), th = Math.min(T, h - cy);
       const rx = Math.max(0, 3 * cx + 1 - REACH), ry = Math.max(0, 3 * cy + 1 - REACH);
       const rw = Math.min(W, 3 * (cx + tw - 1) + 2 + REACH) - rx, rh = Math.min(H, 3 * (cy + th - 1) + 2 + REACH) - ry;
+      if (maker.prepare) { await maker.prepare(rx, ry, rw, rh); if (!alive()) return null; }
       const u = new ArrayBuffer(80); new Int32Array(u).set([rx, ry, rw, rh, cx, cy, tw, th]); new Uint32Array(u).set([w, h], 8); new Int32Array(u).set(sensor?.phase || [0, 0], 10);
       new Float32Array(u).set([sensor?.black ?? 0, sensor ? 65535 / Math.max(1, sensor.white - sensor.black) : 1], 12); new Uint32Array(u).set([sensor ? 1 : 0], 14); new Float32Array(u).set([...wb, 0], 16);
       device.queue.writeBuffer(uni, 0, u); performance.mark('th:copy');   // (the editor's gesture log says what ran in its worst gap: app/moved.js)

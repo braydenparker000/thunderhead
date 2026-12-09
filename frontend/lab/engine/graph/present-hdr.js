@@ -27,23 +27,25 @@ export function half(/** @type {number} */ v) {
 /** RGBA floats as half floats. @param {Float32Array} f */
 export const halves = (f) => { const o = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = half(f[i]); return o; };
 
-/** The canvas's state for a viewport: the device and format it is configured for, and whether extended range failed.
- * @typedef {{ device: any, format: string, broken: boolean }} CanvasState */
-/** @returns {CanvasState} */ export const canvasState = () => ({ device: null, format: '', broken: false });
+/** The canvas's state for a viewport: the device, format and space it is configured for, and fallback flags.
+ * @typedef {{ device: any, format: string, broken: boolean, space?: string, noP3?: boolean }} CanvasState */
+/** @returns {CanvasState} */ export const canvasState = () => ({ device: null, format: '', broken: false, space: 'srgb', noP3: false });
 
 /** Puts a layer on the canvas in one go. `l.extended`: its extended-range values (RGBA floats) when the HDR preview made
- * them, else the SDR back buffer is copied as always. @param {any} canvas @param {{ rect: { w: number, h: number }, back: any, extended?: Float32Array | null }} l
- * @param {any} ticket @param {any} eng @param {CanvasState} st */
-export async function toCanvas(canvas, l, ticket, eng, st) {
+ * them, else the SDR back buffer is copied as always. `space`: 'display-p3' when requested (falls back to 'srgb' if unsupported).
+ * @param {any} canvas @param {{ rect: { w: number, h: number }, back: any, extended?: Float32Array | null }} l
+ * @param {any} ticket @param {any} eng @param {CanvasState} st @param {'srgb' | 'display-p3'} [space] */
+export async function toCanvas(canvas, l, ticket, eng, st, space = 'srgb') {
   const ctx = canvas.getContext('webgpu'), device = eng.backend.device;
   if (canvas.width !== l.rect.w || canvas.height !== l.rect.h) { canvas.width = l.rect.w; canvas.height = l.rect.h; }
+  const wantSpace = space === 'display-p3' && !st.noP3 ? 'display-p3' : 'srgb';
   if (l.extended && !st.broken) {
-    if (st.device !== device || st.format !== 'rgba16float') {
+    if (st.device !== device || st.format !== 'rgba16float' || st.space !== 'srgb') {
       try {
         ctx.configure({ device, format: 'rgba16float', colorSpace: 'srgb', toneMapping: { mode: 'extended' }, alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
         if (ctx.getConfiguration?.()?.toneMapping?.mode !== 'extended') throw new Error('the canvas does not take extended range');
-        st.device = device; st.format = 'rgba16float';
-      } catch { st.broken = true; st.device = null; st.format = ''; }
+        st.device = device; st.format = 'rgba16float'; st.space = 'srgb';
+      } catch { st.broken = true; st.device = null; st.format = ''; st.space = 'srgb'; }
     }
     if (!st.broken) {
       const data = halves(l.extended), w = l.rect.w, h = l.rect.h;
@@ -51,7 +53,25 @@ export async function toCanvas(canvas, l, ticket, eng, st) {
       return;
     }
   }
-  if (st.device !== device || st.format !== 'rgba8unorm') { ctx.configure({ device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT }); st.device = device; st.format = 'rgba8unorm'; }
+  const curSpace = st.space || 'srgb';
+  if (st.device !== device || st.format !== 'rgba8unorm' || curSpace !== wantSpace) {
+    const base = { device, format: 'rgba8unorm', alphaMode: 'opaque', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT };
+    if (wantSpace === 'display-p3') {
+      try {
+        ctx.configure({ ...base, colorSpace: 'display-p3' });
+        const got = ctx.getConfiguration?.()?.colorSpace;
+        if (got && got !== 'display-p3') throw new Error('the canvas does not take display-p3');
+        st.device = device; st.format = 'rgba8unorm'; st.space = 'display-p3';
+      } catch {
+        st.noP3 = true;
+        ctx.configure(base);
+        st.device = device; st.format = 'rgba8unorm'; st.space = 'srgb';
+      }
+    } else {
+      ctx.configure(base);
+      st.device = device; st.format = 'rgba8unorm'; st.space = 'srgb';
+    }
+  }
   await eng.sched.submit(ticket, (/** @type {GPUCommandEncoder} */ enc) => {
     enc.copyBufferToTexture({ buffer: /** @type {GPUBuffer} */ (l.back.store.buffer), offset: l.back.offset, bytesPerRow: l.back.stride * 4, rowsPerImage: l.rect.h }, { texture: ctx.getCurrentTexture() }, [l.rect.w, l.rect.h]);
   });

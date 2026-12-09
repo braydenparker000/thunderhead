@@ -50,7 +50,7 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
- * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, space?: 'srgb' | 'display-p3' | (() => 'srgb' | 'display-p3'), hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
  *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null */
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
@@ -64,6 +64,7 @@ export function createViewport(photo, canvas, opts = {}) {
   const cs = canvasState();   // the WebGPU canvas's configuration (present-hdr.js)
   let lastHdr = /** @type {{ level: number, rect: Rect, words: Uint32Array } | null} */ (null);   // the HDR preview's last rendition
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
+  const spaceOf = () => { const s = typeof opts.space === 'function' ? opts.space() : opts.space; return s === 'display-p3' && !cs.noP3 ? 'display-p3' : 'srgb'; };
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
 
   /** The visible L0 rectangle and the level for a view. @param {any} edit @param {View} v */
@@ -104,7 +105,9 @@ export function createViewport(photo, canvas, opts = {}) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
-    const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
+    const hdrNow = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;
+    const sp = hdrNow ? 'srgb' : spaceOf();
+    const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: sp, depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
     const ticket = { ...photo.graph.ticketOf(req), light: tier === 'draft' || held }, pins = new Pins();   // (a draft's gather and present are light: they run while the finger is down, as its nodes do; so does a held-still climb)
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
@@ -122,7 +125,7 @@ export function createViewport(photo, canvas, opts = {}) {
           if (!under || g !== gen || disposed || !sameRect(/** @type {any} */ (at), under.rect)) return;
           const part = { tier, level, rect: /** @type {Rect} */ (/** @type {any} */ (at)), region, cell, back: /** @type {any} */ (back) };
           if (wide && !placed) { placed = { rect: part.rect, level }; place(); }   // (the canvas holds the 100 % rectangle from now)
-          if (sink) await sink.part(part); else await toCanvas(canvas, part, ticket, eng, cs);
+          if (sink) await sink.part(part); else await toCanvas(canvas, part, ticket, eng, cs, sp);
           if (!parts++) opts.onPart?.(part);
         },
         async (/** @type {any} */ p, /** @type {Rect} */ r) => {
@@ -136,11 +139,11 @@ export function createViewport(photo, canvas, opts = {}) {
       const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
       const words = backend.kind === 'cpu' || sink ? await backend.read(surface) : null;
       if (g !== gen || disposed) { pins.release(); return false; }
-      const hdr = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;   // (the HDR preview: a WebGPU canvas that takes extended range)
+      const hdr = hdrNow && !cs.broken ? hdrNow : null;   // (the HDR preview: a WebGPU canvas that takes extended range)
       const extended = hdr ? await hdrOf(hdr, req, rect, surface, backend) : null;
       if (g !== gen || disposed) { pins.release(); return false; }
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
-      await draw(extended ? { ...next, extended } : next, ticket, eng);
+      await draw(extended ? { ...next, extended } : next, ticket, eng, sp);
       shown?.pins?.release();
       shown = next; placed = null; making = null; why = undefined; progress = 1;
       place(); opts.onLayer?.(next); say();
@@ -176,15 +179,15 @@ export function createViewport(photo, canvas, opts = {}) {
     try { return hdr.map(sdr, same(lastHdr) ? /** @type {any} */ (lastHdr).words : null, rect.w, rect.h); } catch (e) { console.error(e); return null; }
   }
 
-  /** Puts a complete layer on the canvas in one go. @param {Layer & { back: import('./cache.js').Surface, extended?: Float32Array | null }} l @param {any} ticket @param {any} eng */
-  async function draw(l, ticket, eng) {
+  /** Puts a complete layer on the canvas in one go. @param {Layer & { back: import('./cache.js').Surface, extended?: Float32Array | null }} l @param {any} ticket @param {any} eng @param {'srgb' | 'display-p3'} [space] */
+  async function draw(l, ticket, eng, space = 'srgb') {
     if (sink) return sink.draw(l);
     if (l.words) {   // the CPU backend: a 2D canvas
       const c2 = canvas.getContext('2d'); canvas.width = l.rect.w; canvas.height = l.rect.h;
       c2.putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
       return;
     }
-    await toCanvas(canvas, l, ticket, eng, cs);   // (SDR as always; extended range while the HDR preview is on and the canvas takes it)
+    await toCanvas(canvas, l, ticket, eng, cs, space);   // (SDR as always; extended range while the HDR preview is on and the canvas takes it)
   }
 
   /** Starts making what is wanted now: a draft, or the ladder from the highest step already whole in the caches. */

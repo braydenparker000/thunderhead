@@ -15,7 +15,7 @@ import { SCALE } from '../grid.js';
 import { hashOf } from '../keys.js';
 import { DRAFT_LUT, developParams, settledKey } from '../params.js';
 import { geometry } from '../../warp.js';
-import { patchRows } from '../../patch.js';
+import { patchKey, patchRows } from '../../patch.js';
 import { spotRows } from '../../heal.js';
 import { WGSL, N } from '../../wgsl.js';
 import { DEVELOP, DEVELOP16 } from '../wgsl/frame.js';
@@ -26,10 +26,13 @@ export const HALO = 3;   // the highlight rebuild's 2, and at L0 one more: the a
 /** The editing copy's width (L1 scene): the CPU copy's, else a third of the sensor's (the X-Trans proxy's). @param {Record<string, any>} meta */
 export const copyWidth = (meta) => meta.copy?.width ?? Math.round(meta.fullWidth / 3);
 const geos = /** @type {Map<string, any>} */ (new Map());
+const copyIds = /** @type {WeakMap<object, number>} */ (new WeakMap());
+let nextCopyId = 0;
+const copyIdOf = (/** @type {any} */ c) => { if (!c || typeof c !== 'object') return 0; let id = copyIds.get(c); if (!id) copyIds.set(c, (id = ++nextCopyId)); return id; };
 /** The edit's geometry for the photo (warp.js), kept for the last few. @param {Record<string, any>} meta @param {any} edit */
 export function geoOf(meta, edit) {
   const o = { distortion: (edit?.optics?.distortion || 0) / 100, vignetting: (edit?.optics?.vignetting || 0) / 100, profile: edit?.optics?.profile !== false, ca: edit?.optics?.ca !== false, crop: edit?.geometry || null };
-  const key = JSON.stringify([meta.fullWidth, meta.fullHeight, meta.orientation, copyWidth(meta), o, edit?.retouch || []]);
+  const key = JSON.stringify([meta.fullWidth, meta.fullHeight, meta.orientation, meta.lens || null, copyWidth(meta), copyIdOf(meta.copy), o, edit?.retouch || [], patchKey(edit?.retouch)]);
   let g = geos.get(key);
   if (!g) {
     g = geometry({ ...meta, width: copyWidth(meta) }, o);

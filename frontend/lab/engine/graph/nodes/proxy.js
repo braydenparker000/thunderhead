@@ -100,13 +100,20 @@ export async function starfishMaker(device, mos, meta, dial, told, side = SIDE) 
   const [smooth, keep, quiet] = asked(dial, meta);
   const info = { phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma || null, opposed: meta.opposed !== false, quick: false, iso: meta.iso || 100, noise: told, fringe: fringe(meta) };
   const n = await network(device, mos, info, side, side);
-  // where the sensor clipped or the signal is too low for the network, the standard demosaic's colours mixed in (net-clip.js, as the scene at L0 has it)
-  const std = await demosaicer(device, mos, info, side, side).catch((e) => { n.destroy(); throw e; });
-  const hand = await clipBlend(device, mos, info, null, n.out, async () => {}, { w: side, h: side }).catch((e) => { n.destroy(); std.destroy(); throw e; });
-  return { out: n.out, destroy: () => { n.destroy(); std.destroy(); hand.destroy(); },
+  // where the sensor clipped or the signal is too low for the network, the standard demosaic's colours mixed in (net-clip.js, as the scene at L0 has it); clean tiles skip the classic demosaic completely
+  const submit = async (/** @type {(enc: GPUCommandEncoder) => void} */ build) => { const enc = device.createCommandEncoder(); build(enc); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone(); };
+  const hand = await clipBlend(device, mos, info, null, n.out, submit, { w: side, h: side }).catch((e) => { n.destroy(); throw e; });
+  let std = /** @type {Awaited<ReturnType<typeof demosaicer>> | null} */ (null), needMix = false, prepared = false;
+  return { out: n.out, destroy: () => { n.destroy(); std?.destroy(); hand.destroy(); },
+    prepare: async (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => {
+      prepared = true;
+      needMix = await hand.wanted({ x, y, w, h });
+      if (needMix && !std) std = await demosaicer(device, mos, info, side, side);
+    },
     run: (/** @type {GPUCommandEncoder} */ enc, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => {
       n.run(enc, x, y, w, h, null, smooth, keep, quiet, 1);
-      const b = { x, y, w, h }; std.run(enc, x, y, w, h, null); hand.mix(enc, std.out, b, b);
+      if (prepared && !needMix) return;
+      if (std) { const b = { x, y, w, h }; std.run(enc, x, y, w, h, null); hand.mix(enc, std.out, b, b, prepared); }
     } };
 }
 

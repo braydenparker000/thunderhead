@@ -10,6 +10,7 @@
 // EDGE is taken off what it asks. Memory: each request is made cell by cell within the budget (eval.js), never whole.
 import { develop, EDGE, NoBest } from '../export.js';
 import { NoRoom } from './budget.js';
+import { STARFISH_CORE } from './grid.js';
 import { hashOf } from './keys.js';
 
 /** @typedef {import('./index.js').PhotoGraph} PhotoGraph @typedef {import('../export.js').Keep} Keep
@@ -44,7 +45,8 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
     view: async (maxW, maxH) => {
       let last = /** @type {Uint32Array | null} */ (null);
       return {
-        net: best, lost: '', ahead: null, helpers: 0, ops: null, laid: () => 0, room: () => [maxW, maxH],
+        net: best, lost: '', ahead: null, helpers: 0, ops: null, laid: () => 0,
+        room: () => (best ? [Math.min(sw, STARFISH_CORE) + 2 * EDGE, STARFISH_CORE + 2 * EDGE] : [maxW, maxH]),
         /** A piece the driver asks with EDGE round it: the graph makes the piece alone. @param {number} X @param {number} Y @param {number} cw @param {number} ch */
         region: async (X, Y, cw, ch) => {
           const want = { x: X + EDGE, y: Y + EDGE, w: cw - 2 * EDGE, h: ch - 2 * EDGE }, t0 = performance.now();

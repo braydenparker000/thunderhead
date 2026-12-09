@@ -119,19 +119,27 @@ export function sceneProducer(tier, ctx) {
 /** Starfish's symmetric views (net-tta.js): an export's at the Ultra setting only (`produce.tta`: 4), else one. @param {Ctx} ctx */
 export const ttaOf = (ctx) => (ctx.purpose === 'export' && /** @type {any} */ (ctx.produce)?.tta === 4 ? 4 : 1);
 
-/** The retouch spots on the sensor (heal.js `spotRows`, placed by the photo's geometry, fitted on the decoder's copy), memoised by edit. */
-const spotMemo = /** @type {WeakMap<object, Float32Array | null>} */ (new WeakMap());
+/** The retouch spots on the sensor (heal.js `spotRows`, placed by the photo's geometry, fitted on the decoder's copy), memoised by edit & geometry. */
+const spotMemo = /** @type {WeakMap<object, Map<string, Float32Array | null>>} */ (new WeakMap());
+const proxyIds = /** @type {WeakMap<object, number>} */ (new WeakMap());
+let nextProxyId = 0;
+const proxyIdOf = (/** @type {object} */ p) => { let id = proxyIds.get(p); if (!id) proxyIds.set(p, (id = ++nextProxyId)); return id; };
 /** @param {any} edit @param {Ctx} ctx */
 export function spotsOf(edit, ctx) {
   const list = edit?.retouch;
   if (!Array.isArray(list) || !list.length) return null;
-  if (spotMemo.has(list)) return /** @type {Float32Array | null} */ (spotMemo.get(list));
   const meta = ctx.photo.meta, side = sideOf(ctx.photo.id), proxy = meta.copy?.proxy || side.bin || side.source.kept?.l1 || null;
   if (!proxy) throw new Error('retouch spots need the decoder\'s copy');
   const h = (/** @type {number} */ x) => (x || 0) / 100, o = edit.optics || {};
-  const g = geometry({ ...meta, width: meta.copyWidth, height: meta.copyHeight }, { distortion: h(o.distortion), vignetting: h(o.vignetting), profile: o.profile !== false, ca: o.ca !== false, crop: edit.geometry || null });
+  const opts = { distortion: h(o.distortion), vignetting: h(o.vignetting), profile: o.profile !== false, ca: o.ca !== false, crop: edit.geometry || null };
+  const key = `${ctx.photo.id}|${proxyIdOf(proxy)}|${JSON.stringify([meta.lens || null, opts])}`;
+  let byKey = spotMemo.get(list);
+  if (byKey?.has(key)) return /** @type {Float32Array | null} */ (byKey.get(key));
+  const g = geometry({ ...meta, width: meta.copyWidth, height: meta.copyHeight }, opts);
   const rows = spotRows(list, g, { proxy, width: meta.copyWidth, height: meta.copyHeight });
-  spotMemo.set(list, rows);
+  if (!byKey) spotMemo.set(list, (byKey = new Map()));
+  if (byKey.size >= 8) byKey.delete(/** @type {string} */ (byKey.keys().next().value));
+  byKey.set(key, rows);
   return rows;
 }
 
