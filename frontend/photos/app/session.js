@@ -442,7 +442,7 @@ export function shut() { view.mask = -1; view.range = -1; void rasters().then((m
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history and versions: the document's own (session/edit.js). */
-export { history, goto, undo, versions, keep, version, lay, preview } from './session/edit.js';
+export { history, goto, undo, versions, keep, version, lay, put, edit as currentEdit, preview } from './session/edit.js';
 
 /** The open photo's camera JPEG (for a tile still being drawn), its Fujifilm MakerNote recipe, and the open photo. */
 export const jpeg = () => img.src, current = () => cur, fuji = () => cur?.fuji || null;

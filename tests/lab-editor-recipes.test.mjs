@@ -139,3 +139,67 @@ test('every film simulation the decoder names for a shot is its own profile, the
     'BLEACH BYPASS': 'BLEACH BYPASS', 'NOSTALGIC Neg': 'NOSTALGIC Neg', 'REALA ACE': 'REALA ACE', Monochrome: 'Monochrome', 'Monochrome+R': 'Monochrome+R Filter', 'Monochrome+Ye': 'Monochrome+Ye Filter', 'Monochrome+G': 'Monochrome+G Filter',
     Sepia: 'Sepia', ACROS: 'ACROS', 'ACROS+R': 'ACROS+R Filter', 'ACROS+Ye': 'ACROS+Ye Filter', 'ACROS+G': 'ACROS+G Filter' });
 });
+
+test('applyToEdit cleanly resets AgX, B&W, Halation, Bloom, Calibration, Ranges, Levels, Skin & Look Amount while keeping photo-owned edits', async () => {
+  const { applyToEdit } = await import('../frontend/photos/app/recipe-map.js');
+  const { emptyEdit } = await import('../frontend/photos/app/doc/schema.js');
+  const { toState } = await import('../frontend/photos/app/doc/legacy.js');
+  const base = emptyEdit('raf');
+  base.light.exposure = 0.75;
+  base.light.tonemap = 'agx';
+  base.light.agxPreserve = 20;
+  base.light.brightness = 18;
+  base.levels = { black: 10, white: 240, gamma: 1.2, outBlack: 0, outWhite: 255 };
+  base.color.bw = { ...base.color.bw, on: true };
+  base.color.calibration = { ...base.color.calibration, redHue: 25, shadowTint: -10 };
+  base.color.ranges = [/** @type {any} */ ({ id: 'r1', center: [0.5, 0.1, 0.1] })];
+  base.color.skin = { hue: 5, sat: -10, lum: 5, uniformity: { hue: 0, sat: 0, lum: 0 }, pick: [0.5, 0.5] };
+  base.effects.halation = { ...base.effects.halation, amount: 65 };
+  base.effects.bloom = { ...base.effects.bloom, amount: 40 };
+  base.look.amount = 35;
+  base.geometry = { ...base.geometry, angle: 2.5 };
+  base.optics.profile = false;
+  base.retouch = [/** @type {any} */ ({ x: 0.2, y: 0.3, r: 0.01, sx: 0.25, sy: 0.3, feather: 50, opacity: 100, tool: 'Heal' })];
+
+  const st = toState(base);
+  const mapped = edit({ filmSimulation: 'Classic Negative', dynamicRange: 400, highlight: -2, shadow: 1, color: 4, sharpness: 0, noiseReduction: -4, clarity: -4, whiteBalance: { mode: 'Auto', red: 0, blue: 0 } }, { shotWb: [5200, 8], noise0: 25 });
+  Object.assign(st.values, mapped.values);
+  st.wb = mapped.wb;
+  st.profile = 'CLASSIC Neg';
+
+  const out = applyToEdit(base, st, [5200, 8]);
+  // Modern look controls cleanly reset
+  assert.equal(out.light.tonemap, 'standard');
+  assert.equal(out.light.agxPreserve, 50);
+  assert.equal(out.light.brightness, 0);
+  assert.equal(out.levels, null);
+  assert.equal(out.color.bw.on, false);
+  assert.equal(out.color.calibration.redHue, 0);
+  assert.equal(out.color.calibration.shadowTint, 0);
+  assert.deepEqual(out.color.ranges, []);
+  assert.equal(out.color.skin, null);
+  assert.equal(out.effects.halation.amount, 0);
+  assert.equal(out.effects.bloom.amount, 0);
+  assert.equal(out.look.amount, 100);
+  assert.deepEqual([out.wb.mode, out.wb.temp, out.wb.tint], ['shot', 5200, 8]);
+  // Fuji Highlight -2 + DR400 = -44 (softer); Shadow +1 = -12 (darker/harder!)
+  assert.equal(out.light.highlights, -44);
+  assert.equal(out.light.shadows, -12);
+  // Photo-owned state preserved
+  assert.equal(out.light.exposure, 0.75);
+  assert.equal(out.geometry.angle, 2.5);
+  assert.equal(out.optics.profile, false);
+  assert.equal(out.retouch.length, 1);
+});
+
+test('X-Trans V includes Reggie\'s Portra and Classic Cuban Negative with exact Fuji signs', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const recipes = unpack(JSON.parse(await readFile(new URL('../frontend/photos/assets/weekly-fuji-recipes.json', import.meta.url), 'utf8')));
+  const cuban = recipes.find((r) => r.id === 'x-trans-v-classic-cuban-negative');
+  const reggie = recipes.find((r) => r.id === 'x-trans-v-reggie-s-portra');
+  assert.ok(cuban && reggie, 'both X-Trans V favorites present');
+  const ce = edit(cuban.set, { shotWb: [5500, 10], noise0: 20 });
+  const re = edit(reggie.set, { shotWb: [5500, 10], noise0: 20 });
+  assert.deepEqual([ce.film, ce.values.Highlights, ce.values.Shadows, ce.values.Clarity], ['CLASSIC Neg', -44, -12, -32]);
+  assert.deepEqual([re.film, re.values.Highlights, re.values.Shadows, re.values.Saturation], ['CLASSIC CHROME', -12, 12, 12]);
+});
