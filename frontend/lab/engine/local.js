@@ -20,8 +20,12 @@ export const MIRED = 64, TINT = 59;
  * it): the neutral of the white `kelvin`, `tint` against that of the white moved by the mask. @param {import('./dcp.js').Profile} profile
  * @param {number} kelvin @param {number} tint @returns {(t: number, s: number) => number[]} */
 export function wbStops(profile, kelvin, tint) {
-  const n0 = neutralFor(profile, kelvin, tint);
-  return (t, s) => { const n = neutralFor(profile, 1 / (1 / kelvin - (t * MIRED) / 1e6), tint + s * TINT); return n0.map((x, k) => Math.log2(x / n[k])); };
+  const k0 = Math.min(15000, Math.max(2000, kelvin || 5500)), n0 = neutralFor(profile, k0, tint);
+  return (t, s) => {
+    const mired = Math.max(1e6 / 15000, Math.min(1e6 / 2000, 1e6 / k0 - t * MIRED));
+    const n = neutralFor(profile, 1e6 / mired, Math.max(-150, Math.min(150, tint + s * TINT)));
+    return n0.map((x, k) => Math.log2(Math.max(x, 1e-6) / Math.max(n[k], 1e-6)));
+  };
 }
 /** The same where the photo's profile and white are not given (gpu.js passes none yet): linear in the two dials, the mean
  * of `wbStops` either way for the X-E5 at 5036 K: within 0.03 stop of it along either dial; with both turned far at once

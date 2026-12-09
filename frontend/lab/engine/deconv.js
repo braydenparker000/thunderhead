@@ -91,8 +91,11 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
   let m = d.k.x * d.k.x * 0.45; let edge = select(1.0, smoothstep(0.5 * m, 1.5 * m, span / max(y0, 0.01)), m > 0.0);
   let raw = y0 + d.k.z * bokeh * edge * (guess[n] - y0);
   let clamped = clamp(raw, max(lo - margin, 1e-6), hi + margin);
-  let by = clamp(clamped / y0, 0.25, 4.0);
-  let c = vec3f(f32(rgb[i] & 0xffffu), f32(rgb[i] >> 16u), f32(rgb[i + 1u] & 0xffffu)); let o = vec3u(clamp(c * by, vec3f(0.0), vec3f(65535.0)) + 0.5);
+  let c = vec3f(f32(rgb[i] & 0xffffu), f32(rgb[i] >> 16u), f32(rgb[i + 1u] & 0xffffu));
+  let maxC = max(c.r, max(c.g, c.b));
+  var by = clamp(clamped / y0, 0.25, 4.0);
+  if (by > 1.0 && maxC > 0.0) { by = min(by, max(1.0, 65535.0 / maxC)); }
+  let o = vec3u(clamp(c * by, vec3f(0.0), vec3f(65535.0)) + 0.5);
   rgb[i] = o.r | (o.g << 16u); rgb[i + 1u] = o.b | (rgb[i + 1u] & 0xffff0000u);
 }`;
 /** The noise gate's `left` (opt.noise.left) for a share `s` (0..1) of Luminance's start: the spread noise reduction left

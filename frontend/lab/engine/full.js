@@ -19,7 +19,7 @@ import { share, wait, waitIn, went } from './gentle.js';
 import { room } from './gpu-memory.js';
 import { doing, mark, turn } from './work.js';
 import { dialled, fitNoise, photoNoise, sensorNoise } from './noise-fit.js';
-import { finishBlock, finishPipe } from './finish.js';
+import { FINISH_USIZE, finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { coarseAt } from './denoise-coarse.js';
 import { WAVE_REACH } from './denoise-wave.js';
@@ -183,7 +183,7 @@ export async function full(e, img, mosaic) {
     const layKey = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => (deep ? '-' : `${r.X},${r.Y},${r.cw},${r.ch},${r.rx},${r.ry},${r.rw},${r.rh}|${keptOf(f)}|${tkey(f)}`);
     const still = (/** @type {Rect} */ r, /** @type {Float32Array} */ f) => { if (deep || given || laid !== layKey(r, f)) return false; stats.laid++; return true; };
     const flat = device.createBuffer({ size: (maxW + 2 * EDGE) * (maxH + 2 * EDGE) * 8, usage: GPUBufferUsage.STORAGE }), bend = warper(device, bendP, dm.out, flat);
-    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), funi = device.createBuffer({ size: FINISH_USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     // the frame pass writes `mid`; the last pass sharpens that into `out`
     const mid = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format: inner, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
     const out = device.createTexture({ size: [maxW + 2 * EDGE, maxH + 2 * EDGE], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC });

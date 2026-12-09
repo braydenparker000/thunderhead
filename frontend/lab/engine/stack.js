@@ -30,7 +30,9 @@ export const finerOf = (white) => Math.max(1, Math.min(FINER, Math.floor(65535 /
  * `nominal` when too few pixels qualify or the reading lies outside [0.75, 1.33] of `nominal`.
  * @param {Uint16Array} a @param {Uint16Array} b @param {number} w @param {number} h @param {number} [nominal] */
 export function gainOf(a, b, w, h, nominal = 1) {
-  const n = Math.min(384, w - 8, h - 8), x0 = Math.floor((w - n) / 2), y0 = Math.floor((h - n) / 2), LO = 2000, HI = 45000;
+  const n = Math.min(384, w - 8, h - 8);
+  if (n < 4) return nominal;
+  const x0 = Math.floor((w - n) / 2), y0 = Math.floor((h - n) / 2), LO = 2000, HI = 45000;
   const r = /** @type {number[]} */ ([]);
   for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) {
     const o = ((y0 + y) * w + x0 + x) * 4 + 1, p = a[o], q = b[o];
@@ -48,7 +50,9 @@ export function gainOf(a, b, w, h, nominal = 1) {
  * clipping in either is not compared.
  * @param {Uint16Array} a an editing copy (RGBA) @param {Uint16Array} b another of the same size @param {number} w @param {number} h @param {number} [gain] @returns {[number, number]} */
 export function shiftOf(a, b, w, h, gain = 1) {
-  const n = Math.min(384, w - 8, h - 8), x0 = Math.floor((w - n) / 2), y0 = Math.floor((h - n) / 2), R = 2, TOP = 55000;
+  const n = Math.min(384, w - 8, h - 8);
+  if (n < 4) return [0, 0];
+  const x0 = Math.floor((w - n) / 2), y0 = Math.floor((h - n) / 2), R = 2, TOP = 55000;
   const ssd = (/** @type {number} */ dx, /** @type {number} */ dy) => {
     let s = 0, k = 0;
     for (let y = 0; y < n; y += 2) for (let x = 0; x < n; x += 2) { const p = a[((y0 + y) * w + x0 + x) * 4 + 1], q = b[((y0 + y + dy) * w + x0 + x + dx) * 4 + 1]; if (p < TOP && q < TOP && q * gain < TOP) { const e = p - q * gain; s += e * e; k++; } }
@@ -88,8 +92,9 @@ export function summer(length, black = 0, clip = Infinity, soft = false, finer =
     },
     done() {
       const out = new Uint16Array(length);
-      if (soft && den) for (let i = 0; i < length; i++) out[i] = Math.max(0, Math.min(65535, Math.round((black + num[i] / den[i]) * finer)));
-      else if (last) for (let i = 0; i < length; i++) out[i] = Math.max(0, Math.min(65535, Math.round((black + num[i] / open[last[i]]) * finer)));
+      if (n === 0) return out;
+      if (soft && den) for (let i = 0; i < length; i++) out[i] = Math.max(0, Math.min(65535, Math.round((black + (den[i] > 0 ? num[i] / den[i] : 0)) * finer)));
+      else if (last) for (let i = 0; i < length; i++) out[i] = Math.max(0, Math.min(65535, Math.round((black + (open[last[i]] > 0 ? num[i] / open[last[i]] : 0)) * finer)));
       return out;
     },
   };
@@ -112,7 +117,10 @@ export function pack(mosaic, meta) {
 }
 /** @param {ArrayBuffer} buf a stack's file @returns {{ meta: any, mosaic: Uint16Array }} */
 export function unpack(buf) {
-  const len = new DataView(buf).getUint32(buf.byteLength - 4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, buf.byteLength - 4 - len, len)));
+  if (buf.byteLength < 8) throw new Error('not a stack');
+  const len = new DataView(buf).getUint32(buf.byteLength - 4, true);
+  if (len <= 0 || len > buf.byteLength - 4) throw new Error('not a stack');
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, buf.byteLength - 4 - len, len)));
   if (!(meta.fullWidth > 0 && meta.fullHeight > 0) || meta.fullWidth * meta.fullHeight * 2 > buf.byteLength - 4 - len) throw new Error('not a stack');
   return { meta, mosaic: new Uint16Array(buf, 0, meta.fullWidth * meta.fullHeight) };
 }
@@ -120,7 +128,7 @@ export function unpack(buf) {
  * averaged by colour, 0..65535 of the sensor's range, and in the fourth value which colours had a clipped sensel.
  * @param {Uint16Array} mosaic @param {{ fullWidth: number, fullHeight: number, black: number, white: number, cfa: string }} meta */
 export function binned(mosaic, meta) {
-  const W = meta.fullWidth, pw = W / 3, ph = meta.fullHeight / 3, out = new Uint16Array(pw * ph * 4), scale = 65535 / Math.max(1, meta.white - meta.black), clip = meta.black + 0.97 * (meta.white - meta.black);
+  const W = meta.fullWidth, pw = Math.floor(W / 3), ph = Math.floor(meta.fullHeight / 3), out = new Uint16Array(pw * ph * 4), scale = 65535 / Math.max(1, meta.white - meta.black), clip = meta.black + 0.97 * (meta.white - meta.black);
   const colour = Uint8Array.from(meta.cfa, Number), s = [0, 0, 0], c = [0, 0, 0];
   for (let py = 0; py < ph; py++) for (let px = 0; px < pw; px++) {
     s[0] = s[1] = s[2] = c[0] = c[1] = c[2] = 0;

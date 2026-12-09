@@ -17,15 +17,29 @@ import { pushOf } from './exif.js';
 function exifInfo(j) {
   const out = { dr: 100, orientation: 'Normal', settings: '', iso: 0, fNumber: 0 };
   try {
-    let a = 2; while (a < j.byteLength - 10 && !(j.getUint16(a) === 0xffe1 && j.getUint32(a + 4) === 0x45786966)) a += 2 + j.getUint16(a + 2);
+    let a = 2;
+    while (a + 10 <= j.byteLength && j.getUint8(a) === 0xff && j.getUint8(a + 1) !== 0xda) {
+      if (j.getUint16(a) === 0xffe1 && j.getUint32(a + 4) === 0x45786966) break;
+      const len = j.getUint16(a + 2);
+      if (len < 2) return out;
+      a += 2 + len;
+    }
+    if (a + 18 > j.byteLength || j.getUint16(a) !== 0xffe1 || j.getUint32(a + 4) !== 0x45786966) return out;
     const t = a + 10, le = j.getUint16(t) === 0x4949, u16 = (o) => j.getUint16(t + o, le), u32 = (o) => j.getUint32(t + o, le);
     const find = (/** @type {number} */ ifd, /** @type {number} */ tag) => { for (let k = 0, n = u16(ifd); k < n; k++) if (u16(ifd + 2 + k * 12) === tag) return ifd + 2 + k * 12; return -1; };
-    const o = find(u32(4), 0x0112);
+    const ifd0 = u32(4), o = find(ifd0, 0x0112);
     if (o >= 0) out.orientation = { 3: 'Rotate180', 6: 'Rotate90', 8: 'Rotate270' }[u16(o + 8)] || 'Normal';
-    const exif = u32(find(u32(4), 0x8769) + 8), sens = find(exif, 0x8827), fn = find(exif, 0x829d);
-    if (sens >= 0) out.iso = u16(sens + 8);
+    const exifEntry = find(ifd0, 0x8769);
+    if (exifEntry < 0) return out;
+    const exif = u32(exifEntry + 8), sens = find(exif, 0x8827), rei = find(exif, 0x8832), fn = find(exif, 0x829d);
+    if (sens >= 0) out.iso = u16(sens + 2) === 4 ? u32(sens + 8) : u16(sens + 8);
+    if ((!out.iso || out.iso === 65535) && rei >= 0) out.iso = u32(rei + 8);
     if (fn >= 0) { const p = u32(fn + 8), den = u32(p + 4); if (den) out.fNumber = u32(p) / den; }
-    const mn = t + u32(find(exif, 0x927c) + 8), io = mn + j.getUint32(mn + 8, true);
+    const mnEntry = find(exif, 0x927c);
+    if (mnEntry < 0) return out;
+    const mn = t + u32(mnEntry + 8);
+    if (mn + 12 > j.byteLength || j.getUint32(mn) !== 0x46554a49 || j.getUint32(mn + 4) !== 0x46494c4d) return out;   // 'FUJIFILM'
+    const io = mn + j.getUint32(mn + 8, true);
     const mk = /** @type {Record<number, number>} */ ({});
     for (let k = 0, n = j.getUint16(io, true); k < n; k++) {
       const e = io + 2 + k * 12, type = j.getUint16(e + 2, true);
@@ -113,7 +127,7 @@ self.onmessage = async (e) => {
     // the camera's own JPEG first (RAF header: its offset and length at bytes 84 and 88, big-endian), so the
     // photo shows while the RAW decodes
     const v = new DataView(buf);
-    let info = { dr: 100, orientation: 'Normal', settings: '', iso: 0 };
+    let info = { dr: 100, orientation: 'Normal', settings: '', iso: 0, fNumber: 0 };
     if (v.byteLength > 92 && new TextDecoder().decode(new Uint8Array(buf, 0, 8)) === 'FUJIFILM') {
       const off = v.getUint32(84), len = v.getUint32(88);
       if (off + len <= v.byteLength) {

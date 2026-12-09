@@ -175,6 +175,7 @@ fn tone(c0: vec3f) -> vec3f {
 // stops under grey to 2.5 over), the deepest stops leaning a third towards darktable's so shadow detail stays.
 const FILM = vec4f(2.414, 0.008, 0.046, 1.5);
 const FILM_SAT = 0.15;
+const FILM_KNOT = 0.55;   // f(0.55) = 0.6811222 (< SHOULDER 0.7), f'(0.55) = 0.7564041: unlocks full 255 SDR white + 4x (+2 EV) Ultra HDR headroom
 fn film(c0: vec3f) -> vec3f {
   let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
   let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
@@ -182,7 +183,10 @@ fn film(c0: vec3f) -> vec3f {
   let c = strong(r, l, 1.0 + FILM_SAT * (1.0 - smoothstep(0.55, 0.75, l)) / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
   return c * filmK(max(dot(c, LUM), 0.0));
 }
-fn filmK(y: f32) -> f32 { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
+fn filmK(y: f32) -> f32 {
+  if (y <= FILM_KNOT) { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
+  return (0.6811222 + 0.7564041 * (y - FILM_KNOT)) / y;
+}
 fn tabAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.z + ((i.x * n + i.y) * n + i.z) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
 fn tab(c: vec3f) -> vec3f {
   let n = p.tab.y; let a = clamp(mv(p.a0, p.a1, p.a2, c), vec3f(0.0), vec3f(1.0));
@@ -356,9 +360,11 @@ fn finish(c: vec3f) -> vec3f {
   if ((fl & 131072u) != 0u) { e = vec3f(point(point(e.r, 0u), 1u), point(point(e.g, 0u), 2u), point(point(e.b, 0u), 3u)); }
   if ((fl & 16777216u) != 0u) {
     let y0 = dot(e, vec3f(0.2126, 0.7152, 0.0722)); let y1 = lumaPoint(y0);
-    let sc = select(y1 / y0, 1.0, y0 < 1e-4); let hi = max(e.r, max(e.g, e.b));
-    if (hi * sc > 1.0 && hi < 1.0) { e = mix(e, vec3f(1.0), clamp((y1 - y0) / max(1.0 - y0, 1e-4), 0.0, 1.0)); }
-    else { e = clamp(e * sc, vec3f(0.0), vec3f(1.0)); }
+    if (y0 < 1e-4) { e = vec3f(clamp(y1, 0.0, 1.0)); } else {
+      let sc = y1 / y0; let hi = max(e.r, max(e.g, e.b));
+      if (hi * sc > 1.0) { let edge = e / max(hi, 1e-4); let ye = y0 / max(hi, 1e-4); e = mix(edge, vec3f(1.0), clamp((y1 - ye) / max(1.0 - ye, 1e-4), 0.0, 1.0)); }
+      else { e = clamp(e * sc, vec3f(0.0), vec3f(1.0)); }
+    }
   }
   // 8388608: a Display P3 file of a photo whose look has a table of its own, or a point curve. Both are made for
   // sRGB's numbers, so the picture is made as sRGB's and then written in P3's numbers: the same colours, none wider.
@@ -429,7 +435,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let spot = ((vec2f(id.xy) + 0.5) * p.f.w + p.k.zw) / max(p.noise.zw, vec2f(1.0));   // 0..1 across the picture
   // what the masks add here to the photo's own exposure, highlights and shadows, and clarity, texture, dehaze
   var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
-  if (p.mi.x > 0.0) { lo = locals(spot, c); ev += lo.a.x; hi += lo.a.z; sh += lo.a.w; fx = clamp(fx + lo.fx.xyz, vec3f(-1.0), vec3f(1.0)); wbScale = exp2(lo.wb); c = c * wbScale; }
+  if (p.mi.x > 0.0) { lo = locals(spot, c, vec2i(id.xy)); ev += lo.a.x; hi += lo.a.z; sh += lo.a.w; fx = clamp(fx + lo.fx.xyz, vec3f(-1.0), vec3f(1.0)); wbScale = exp2(lo.wb); c = c * wbScale; }
   // Only compute the 3x3 luminance average when a local-tone tool is active (1.54x faster at full-res when idle).
   let needL = hi != 0.0 || sh != 0.0 || fx.x != 0.0 || fx.y != 0.0 || fx.z > 0.0 || (fl & 4096u) != 0u;
   var l = 0.0; if (needL) { l = lightAt(vec2i(id.xy), c, wbScale); }
@@ -480,7 +486,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (view == 1u && p.mi.y > 0.0) { o = vec3f(lo.show); }   // the mask being worked on, as grey (Layers' view), or in red, or its edges in red
   else if (view == 3u) { o = vec3f(rangeW(u32(p.xa[${XA.view}u].y), lab(c))); }   // a colour range's reach (the colour editor's view)
   else { o = mix(o, vec3f(0.91, 0.13, 0.16), select(0.55, 1.0, view == 2u) * lo.show); }
-  if (p.sharp.w > 0.0) { o = grain(o, spot); }
+  if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, spot); }
   let at = id.xy;
   if ((fl & 1024u) == 0u) { o = dither(o, at); }
   // a full-size view's last pass (finish.js) reads the masks' sharpness here (0..2) and, in steps of 5 %, their noise

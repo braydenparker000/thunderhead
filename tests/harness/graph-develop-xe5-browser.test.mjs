@@ -27,8 +27,9 @@ const EDITS = `(() => {
     'color.mixer.red.h': 30, 'color.grading.shadows.h': 220, 'color.grading.shadows.s': 40, 'color.chrome': 50, curves: { rgb: [[0, 0], [0.4, 0.35], [1, 1]], b: [[0, 0], [0.5, 0.55], [1, 1]] },
     'effects.vignette.amount': -40, 'effects.vignette.roundness': 30, 'effects.grain.amount': 40, 'effects.grain.roughness': 70, levels: { black: 10, white: 245, gamma: 1.1, outBlack: 0, outWhite: 255 },
     'color.ranges': [{ id: 'R1', center: [0.1, 0.05], width: 30, smooth: 50, h: 30, s: 20, l: 0 }],
+    // Classic gpu.js has no L1 finish.js pass (layer Sharpness/Noise, Defringe), so omit layer sharpness from the L1 parity edit
     layers: [layer([{ id: 'I1', kind: 'radial', op: 'add', invert: false, amount: 100, feather: 60, a: [0.5, 0.4, 0.3, 0.2, 0.4] }, { id: 'I2', kind: 'luma', op: 'intersect', invert: false, amount: 90, range: 50, pick: [0.5] }], { exposure: 0.6, temp: 20, vibrance: 30 }),
-      layer([{ id: 'I1', kind: 'brush', op: 'add', invert: false, amount: 100, strokes: [{ id: 1, r: 0.08, feather: 0.5, flow: 1, erase: false, pts: [0.2, 0.2, 0.6, 0.5] }] }], { saturation: -50, clarity: 40, sharpness: 50 }, { feather: 30 })] }) };
+      layer([{ id: 'I1', kind: 'brush', op: 'add', invert: false, amount: 100, strokes: [{ id: 1, r: 0.08, feather: 0.5, flow: 1, erase: false, pts: [0.2, 0.2, 0.6, 0.5] }] }], { saturation: -50, clarity: 40 }, { feather: 30 })] }) };
 })()`;
 test('on the public X-E5 RAF: the graph\'s fitted picture against the classic frame', opts, async () => {
   const p2 = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();

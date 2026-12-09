@@ -20,24 +20,27 @@ function bytes(text) {
 /** The DNG SDK's curve through control points (its spline solver: smooth to the second derivative, which is
  * zero at both ends). @param {number[]} X @param {number[]} Y @returns {(x: number) => number} */
 export function spline(X, Y) {
-  const n = X.length, S = new Array(n).fill(0);
-  let A = X[1] - X[0], B = (Y[1] - Y[0]) / A;
+  const n = X.length;
+  if (n === 0) return () => 0;
+  if (n === 1) return () => Y[0];
+  const S = new Array(n).fill(0);
+  let A = Math.max(1e-6, X[1] - X[0]), B = (Y[1] - Y[0]) / A;
   S[0] = B;
-  for (let j = 2; j < n; j++) { const C = X[j] - X[j - 1], D = (Y[j] - Y[j - 1]) / C; S[j - 1] = (B * C + D * A) / (A + C); A = C; B = D; }
+  for (let j = 2; j < n; j++) { const C = Math.max(1e-6, X[j] - X[j - 1]), D = (Y[j] - Y[j - 1]) / C; S[j - 1] = (B * C + D * A) / (A + C); A = C; B = D; }
   S[n - 1] = 2 * B - S[n - 2]; S[0] = 2 * S[0] - S[1];
   if (n > 2) {
     const E = new Array(n).fill(0), F = new Array(n).fill(0), G = new Array(n).fill(0);
     F[0] = 0.5; E[n - 1] = 0.5; G[0] = 0.75 * (S[0] + S[1]); G[n - 1] = 0.75 * (S[n - 2] + S[n - 1]);
-    for (let j = 1; j < n - 1; j++) { A = (X[j + 1] - X[j - 1]) * 2; E[j] = (X[j + 1] - X[j]) / A; F[j] = (X[j] - X[j - 1]) / A; G[j] = 1.5 * S[j]; }
+    for (let j = 1; j < n - 1; j++) { A = Math.max(1e-6, (X[j + 1] - X[j - 1]) * 2); E[j] = (X[j + 1] - X[j]) / A; F[j] = (X[j] - X[j - 1]) / A; G[j] = 1.5 * S[j]; }
     for (let j = 1; j < n; j++) { A = 1 - F[j - 1] * E[j]; if (j !== n - 1) F[j] /= A; G[j] = (G[j] - G[j - 1] * E[j]) / A; }
     for (let j = n - 2; j >= 0; j--) G[j] -= F[j] * G[j + 1];
     for (let j = 0; j < n; j++) S[j] = G[j];
   }
   return (x) => {
-    if (x <= X[0]) return Y[0];
+    if (!Number.isFinite(x) || x <= X[0]) return Y[0];
     if (x >= X[n - 1]) return Y[n - 1];
-    let j = 1; while (X[j] < x) j++;
-    const a = X[j] - X[j - 1], b = (x - X[j - 1]) / a, c = (X[j] - x) / a;
+    let j = 1; while (j < n - 1 && X[j] < x) j++;
+    const a = Math.max(1e-6, X[j] - X[j - 1]), b = (x - X[j - 1]) / a, c = (X[j] - x) / a;
     return (Y[j - 1] * (2 - c + b) + S[j - 1] * a * b) * c * c + (Y[j] * (2 - b + c) - S[j] * a * c) * b * b;
   };
 }
@@ -58,10 +61,12 @@ export async function parseLook(text) {
   let look = null;
   const id = attr('LookTable'), blob = id && attr(`Table_${id}`);
   if (blob) {
-    const raw = bytes(blob.replaceAll('&apos;', "'"));
+    const raw = bytes(blob.replace(/&apos;|&#39;|&#x27;/gi, "'"));
     const buf = await new Response(new Blob([raw.subarray(4)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(), v = new DataView(buf);
-    if (v.getUint32(0, true) !== 0) return null;                  // 0: a look table (1 is an RGB table)
-    const dims = [v.getUint32(8, true), v.getUint32(12, true), v.getUint32(16, true)], count = dims[0] * dims[1] * dims[2] * 3, d = new Float32Array(count);
+    if (buf.byteLength < 24 || v.getUint32(0, true) !== 0) return null;   // 0: a look table (1 is an RGB table)
+    const dims = [v.getUint32(8, true), v.getUint32(12, true), v.getUint32(16, true)], count = dims[0] * dims[1] * dims[2] * 3;
+    if (!count || buf.byteLength < 24 + count * 4) return null;
+    const d = new Float32Array(count);
     for (let k = 0; k < count; k++) d[k] = v.getFloat32(20 + k * 4, true);
     look = { dims, d, srgb: v.getUint32(20 + count * 4, true) === 1 };
   }

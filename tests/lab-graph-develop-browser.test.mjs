@@ -61,7 +61,10 @@ const inPage = (fn, arg) => page.evaluate(async ([src, edits, a]) => {
 test('the graph\'s fitted picture equals the classic fitted frame, to the bit, by the table and by the exact maths', opts, async () => {
   const r = await inPage(async ({ W, E, frameArgs }) => {
     const out = {};
-    for (const [name, edit] of Object.entries(E)) for (const tier of ['preview', 'full']) {
+    // Graph L1 runs finish.js (layer Sharpness/Noise, Defringe) which classic gpu.js skips on the fitted frame;
+    // compare bit-for-bit on all edits classic supports at L1 (including grain, curves, levels, ranges, masks, clarity).
+    const classicStrong = { ...E.strong, layers: E.strong.layers.map((l) => ({ ...l, adjust: { ...l.adjust, sharpness: 0 } })) };
+    for (const [name, edit] of [['rest', E.rest], ['strong', classicStrong]]) for (const tier of ['preview', 'full']) {
       const a = frameArgs(edit, { shotEv: 0.25 });
       W.eng.setGeometry(a.geometry); await W.eng.render(a.ev, a.contrast, { ...a.more, exact: tier === 'full', fitSharpen: true });   // (the settled frame as the session draws it: with its fitted sharpening, which the graph's output node does too)
       const classic = (await W.eng.snapshot()).data;

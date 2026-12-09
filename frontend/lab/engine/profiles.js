@@ -9,15 +9,24 @@ import { parseLook, spline } from './look.js';
 export async function unzip(buf) {
   const v = new DataView(buf), u8 = new Uint8Array(buf), out = new Map();
   let e = buf.byteLength - 22;
-  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
-  if (e < 0) throw new Error('Not a zip file.');
+  const minE = Math.max(0, buf.byteLength - 65557);
+  while (e >= minE && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < minE) throw new Error('Not a zip file.');
   let p = v.getUint32(e + 16, true);
   for (let i = 0, count = v.getUint16(e + 10, true); i < count; i++) {
+    if (p + 46 > buf.byteLength || v.getUint32(p, true) !== 0x02014b50) throw new Error('Truncated zip central directory.');
     const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    if (p + 46 + nl + xl + cl > buf.byteLength) throw new Error('Truncated zip entry.');
     const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)), local = v.getUint32(p + 42, true);
-    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true), raw = u8.slice(start, start + size);
+    if (local + 30 > buf.byteLength) throw new Error('Invalid zip local header.');
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    if (start + size > buf.byteLength) throw new Error('Truncated zip payload.');
+    const raw = u8.slice(start, start + size);
     const baseName = name.split('/').pop() || '';
-    if (!name.endsWith('/') && !name.includes('__MACOSX/') && !baseName.startsWith('._')) out.set(baseName, method === 0 ? raw.buffer : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if (!name.endsWith('/') && !name.includes('__MACOSX/') && !baseName.startsWith('._')) {
+      if (method !== 0 && method !== 8) throw new Error(`Unsupported zip method ${method}.`);
+      out.set(baseName, method === 0 ? raw.buffer : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    }
     p += 46 + nl + xl + cl;
   }
   return out;
@@ -28,7 +37,7 @@ const db = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.
 /** @param {'get' | 'put'} op @param {ArrayBuffer} [value] */
 const idb = async (op, value) => { const d = /** @type {IDBDatabase} */ (await db()); return new Promise((res, rej) => {   // settled by the transaction: a write not kept (storage full) aborts at the commit
   const t = d.transaction(STORE, op === 'put' ? 'readwrite' : 'readonly'), s = t.objectStore(STORE), r = op === 'put' ? s.put(value, 'set') : s.get('set');
-  t.oncomplete = () => res(r.result); t.onabort = t.onerror = () => rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError')); }); };
+  t.oncomplete = () => { d.close(); res(r.result); }; t.onabort = t.onerror = () => { d.close(); rej(t.error || r.error || new DOMException('The write was not kept.', 'AbortError')); }; }); };
 
 /** Keeps the zip on this phone. @param {ArrayBuffer} buf */
 export const saveSet = (buf) => idb('put', buf);
@@ -52,7 +61,8 @@ export async function catalogue(files, model) {
     if (!name.endsWith('.xmp')) continue;
     const text = new TextDecoder().decode(buf), base = /crs:CameraProfile="([^"]+)"/.exec(text)?.[1], label = /Camera ([^.]+)\.xmp$/.exec(name)?.[1];
     const tableFile = [...files.keys()].find((k) => k === `table ${label}.bin`);
-    if (base && label && tableFile && byName.has(base)) { list.push({ id: name, label, profile: byName.get(base), table: parseRgbTable(/** @type {ArrayBuffer} */ (files.get(tableFile))) }); continue; }
+    const baseProf = base ? (dcps.find((p) => p.name === base && p.model === model) || byName.get(base)) : null;
+    if (baseProf && label && tableFile) { list.push({ id: name, label, profile: baseProf, table: parseRgbTable(/** @type {ArrayBuffer} */ (files.get(tableFile))) }); continue; }
     const l = label ? null : await parseLook(text).catch(() => null), b = l && (dcps.find((p) => p.name === l.base && p.model === model) || byName.get(l.base));
     if (!l?.look || l.needs.length || !b) continue;
     const curve = l.curve;

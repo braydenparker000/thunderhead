@@ -97,11 +97,12 @@ function placed(s, g) {
  * @param {Spot} s @param {number} [step] */
 export function discs(s, step = 0.8) {
   const p = s.path;
-  if (!p || p.length < 4) return [[s.x, s.y]];
-  const out = [[p[0], p[1]]], gap = step * s.r;
+  if (!p || p.length < 4 || !(s.r > 0) || !(step > 0)) return [[s.x, s.y]];
+  const out = [[p[0], p[1]]], gap = Math.max(step * s.r, 1e-4);
   let left = gap;
   for (let i = 2; i + 1 < p.length; i += 2) {
     const ax = p[i - 2], ay = p[i - 1], dx = p[i] - ax, dy = p[i + 1] - ay, len = Math.hypot(dx, dy);
+    if (!(len > 0)) continue;
     let at = 0;
     while (len - at >= left) { at += left; out.push([ax + (dx * at) / len, ay + (dy * at) / len]); left = gap; }
     left -= len - at;
@@ -183,17 +184,18 @@ function busy(img, cell, c, r) {
  * winning a tie. Returns its centre in mask units. @param {{ x: number, y: number, r: number, path?: number[] }} s
  * @param {import('./warp.js').Geo} g @param {any} img @param {boolean} [wide] look further out too (Remove) @param {Spot[]} [others] the photo's other spots */
 export function findSource(s, g, img, wide = false, others = []) {
+  const sr = Math.max(s.r || 0, 1e-3);
   const uw = g.rot % 2 ? g.H : g.W, uh = g.rot % 2 ? g.W : g.H, cell = g.W / img.width, tall = uh / uw;
-  let best = [s.x + 2.4 * s.r, s.y], least = Infinity;
+  let best = [s.x + 2.4 * sr, s.y], least = Infinity;
   // a stroke is moved whole: its extent decides how far is far enough
-  const ext = s.path && s.path.length >= 4 ? Math.max(...discs(/** @type {Spot} */ ({ ...s, sx: 0, sy: 0, tool: 'Heal', feather: 0, opacity: 1 })).map(([x, y]) => Math.hypot(x - s.x, y - s.y))) : 0;
+  const ext = s.path && s.path.length >= 4 ? Math.max(...discs(/** @type {Spot} */ ({ ...s, r: sr, sx: 0, sy: 0, tool: 'Heal', feather: 0, opacity: 1 })).map(([x, y]) => Math.hypot(x - s.x, y - s.y))) : 0;
   const taken = others.filter((o) => o !== s).flatMap((o) => [[o.x, o.y, o.r], [o.sx, o.sy, o.r]]);
   for (const far of wide ? [2.3, 3.2, 4.5, 6] : [2.3, 3.2, 4.5]) for (let k = 0; k < 32; k++) {
-    const a = (k / 32) * 2 * Math.PI, d = far * s.r + (ext ? ext + s.r : 0), sx = s.x + d * Math.cos(a), sy = s.y + d * Math.sin(a);
-    if (sx < s.r || sy < s.r || sx > 1 - s.r || sy > tall - s.r) continue;
-    if (ext && /** @type {number[]} */ (s.path).some((v, i) => (i % 2 ? v + sy - s.y < s.r || v + sy - s.y > tall - s.r : v + sx - s.x < s.r || v + sx - s.x > 1 - s.r))) continue;   // the whole stroke's source in the picture
-    const p = placed({ ...s, sx, sy }, g), f = fit(img, cell, p.c, p.r, p.o), src = [p.c[0] + p.o[0], p.c[1] + p.o[1]];
-    const repeat = taken.reduce((m, [x, y, r]) => Math.max(m, Math.max(0, 1 - Math.hypot(sx - x, sy - y) / (s.r + r))), 0);
+    const a = (k / 32) * 2 * Math.PI, d = far * sr + (ext ? ext + sr : 0), sx = s.x + d * Math.cos(a), sy = s.y + d * Math.sin(a);
+    if (sx < sr || sy < sr || sx > 1 - sr || sy > tall - sr) continue;
+    if (ext && /** @type {number[]} */ (s.path).some((v, i) => (i % 2 ? v + sy - s.y < sr || v + sy - s.y > tall - sr : v + sx - s.x < sr || v + sx - s.x > 1 - sr))) continue;   // the whole stroke's source in the picture
+    const p = placed({ ...s, r: sr, sx, sy }, g), f = fit(img, cell, p.c, p.r, p.o), src = [p.c[0] + p.o[0], p.c[1] + p.o[1]];
+    const repeat = taken.reduce((m, [x, y, r]) => Math.max(m, Math.max(0, 1 - Math.hypot(sx - x, sy - y) / (sr + r))), 0);
     const score = f.miss + 0.6 * busy(img, cell, src, p.r) + 0.02 * f.lift + 0.002 * far + 0.5 * repeat;
     if (score < least) { least = score; best = [sx, sy]; }
   }
