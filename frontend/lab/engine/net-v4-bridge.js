@@ -12,7 +12,8 @@ import { mosaicCode, mosaicKind } from './demosaic.js';
 const V4_DIR = new URL('./nets/apex-v4/', import.meta.url);
 const CLIP = 0.97;
 export const V4_WIN = 1056;
-export const V4_HALO = 48;
+// CORE = WIN - 2*HALO - 6 = 960 === STARFISH_CORE: 1 window per 960x960 block instead of 2x2 overlapping windows (4x faster).
+export const V4_HALO = 45;
 
 const half = (/** @type {number} */ v) => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], e = ((x >> 23) & 255) - 112, m = (x >> 13) & 1023; return e <= 0 ? 0 : e >= 31 ? 31744 : (e << 10) | m; };
 const unhalf = (/** @type {number} */ h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
