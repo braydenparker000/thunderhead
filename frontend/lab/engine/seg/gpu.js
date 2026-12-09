@@ -147,7 +147,7 @@ export function gpuRunner(device, g) {
     if (B) data.set(B, wl);
     const buf = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: S | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(buf, 0, data.buffer, 0, Math.ceil(data.byteLength / 4) * 4);
-    weights.set(n, { buf, four, bias: wl, half });
+    weights.set(n, { buf, four, bias: wl, half, hasB: !!B });
   }
   /** One pass. @param {GPUCommandEncoder} enc @param {string} code @param {number[]} u @param {number[]} lohi @param {GPUBuffer} xb @param {GPUBuffer} yb @param {GPUBuffer | null} wb @param {number[]} groups @param {GPUBuffer[]} spent */
   function pass(enc, code, u, lohi, xb, yb, wb, groups, spent) {
@@ -169,12 +169,12 @@ export function gpuRunner(device, g) {
       const n = nodes[k], [C, H, W] = n.shape, out = take(count(n.shape) * 4), xb = /** @type {GPUBuffer} */ (live.get(n.inputs[0])), xs = /** @type {number[]} */ (g.shapes.get(n.inputs[0])), px = Math.ceil((H * W) / 64), lh = [n.lo, n.hi];
       const base = [C, H, W, xs[0], xs[1], xs[2]];
       if (n.op === 'conv') {
-        const wt = weights.get(n), q = [n.I, n.kh, n.kw, n.sh, n.sw, n.dh, n.dw, n.pt, n.pl, C / n.groups, wt.bias, n.b ? 1 : 0];
+        const wt = weights.get(n), q = [n.I, n.kh, n.kw, n.sh, n.sw, n.dh, n.dw, n.pt, n.pl, C / n.groups, wt.bias, wt.hasB ? 1 : 0];
         pass(enc, wt.four ? (wt.half ? CONV4H : CONV4) : wt.half ? CONV1H : CONV1, [...base, ...q], lh, xb, out, wt.buf, [px, wt.four ? C / 4 : C], spent);
         work += C * H * W * n.I * n.kh * n.kw;
       } else if (n.op === 'maxpool' || n.op === 'avgpool') pass(enc, POOL, [...base, 0, n.kh, n.kw, n.sh, n.sw, 0, 0, n.pt, n.pl, 0, 0, n.op === 'maxpool' ? 0 : 1], lh, xb, out, null, [px, C], spent);
       else if (n.op === 'resize') pass(enc, RESIZE, [...base, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n.nearest ? 1 : 0], [n.lo, n.hi, n.mode === 'align' ? 1 : n.mode === 'asym' ? 2 : 0], xb, out, null, [px, C], spent);
-      else if (n.op === 'deconv') { const wt = weights.get(n); pass(enc, DECONV, [...base, n.I, n.kh, n.kw, n.sh, n.sw, 0, 0, 0, 0, 0, wt.bias, n.b ? 1 : 0], lh, xb, out, wt.buf, [px, C], spent); work += C * H * W * n.I * n.kh * n.kw; }
+      else if (n.op === 'deconv') { const wt = weights.get(n); pass(enc, DECONV, [...base, n.I, n.kh, n.kw, n.sh, n.sw, 0, 0, 0, 0, 0, wt.bias, wt.hasB ? 1 : 0], lh, xb, out, wt.buf, [px, C], spent); work += C * H * W * n.I * n.kh * n.kw; }
       else if (n.op === 'psoftmax' || n.op === 'psum') {
         const sum = n.op === 'psum';
         pass(enc, PATCH, [...base, 0, n.bh, n.bw, 0, 0, 0, 0, 0, 0, 0, 0, sum ? 1 : 0], lh, xb, out, null, sum ? [Math.ceil(count(n.shape) / 64), 1] : [Math.ceil((xs[1] * xs[2]) / 64), xs[0]], spent);

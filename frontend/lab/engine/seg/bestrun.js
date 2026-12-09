@@ -16,18 +16,21 @@ const imagenet = (rgb) => { const n = rgb.length / 3, out = new Float32Array(rgb
 const sigmoid = (/** @type {Float32Array} */ x) => x.map((v) => 1 / (1 + Math.exp(-v)));
 /** A picture's rectangle [x, y, w, h] (pixels, clipped), as its own picture. @param {Picture} p @param {number[]} r */
 export function crop(p, r) {
-  const x0 = Math.max(0, Math.floor(r[0])), y0 = Math.max(0, Math.floor(r[1])), x1 = Math.min(p.width, Math.ceil(r[0] + r[2])), y1 = Math.min(p.height, Math.ceil(r[1] + r[3]));
-  const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), data = new Uint8ClampedArray(w * h * 4);
+  const x0 = Math.max(0, Math.min(p.width - 1, Math.floor(r[0]))), y0 = Math.max(0, Math.min(p.height - 1, Math.floor(r[1])));
+  const x1 = Math.max(x0 + 1, Math.min(p.width, Math.ceil(r[0] + r[2]))), y1 = Math.max(y0 + 1, Math.min(p.height, Math.ceil(r[1] + r[3])));
+  const w = x1 - x0, h = y1 - y0, data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) data.set(p.data.subarray(((y0 + y) * p.width + x0) * 4, ((y0 + y) * p.width + x0 + w) * 4), y * w * 4);
   return { width: w, height: h, data, x: x0, y: y0 };
 }
 
 /** BiRefNet's subject: a probability map at its size (1024, or 512 for the phone's). @param {Picture} pic @param {import('./best.js').Best} [net] */
 export async function subject(pic, net = BIREFNET) {
-  const S = net.size, ss = await session(net), x = imagenet(resample(planes(pic), 3, pic.width, pic.height, S, S));
-  const out = await run(ss, { [ss.s.inputNames[0]]: await tensor(x, [1, 3, S, S]) }), y = out[ss.s.outputNames[ss.s.outputNames.length - 1]];
-  await release(net);   // 470–490 MB of weights: let them go once the answer is read
-  return { prob: sigmoid(y.data), pw: S, ph: S, way: ss.way };
+  const S = net.size;
+  try {
+    const ss = await session(net), x = imagenet(resample(planes(pic), 3, pic.width, pic.height, S, S));
+    const out = await run(ss, { [ss.s.inputNames[0]]: await tensor(x, [1, 3, S, S]) }), y = out[ss.s.outputNames[ss.s.outputNames.length - 1]];
+    return { prob: sigmoid(y.data), pw: S, ph: S, way: ss.way };
+  } finally { await release(net); }
 }
 
 /** SAM 2.1's encoding of a picture (stretched to 1024 × 1024, as its processor does): three feature maps, kept by the
@@ -87,7 +90,8 @@ export async function fill(pic, hole) {
   const S = LAMA.size, ss = await session(LAMA), img = resample(planes(pic), 3, pic.width, pic.height, S, S).map((v) => v / 255);
   const m = resample(hole, 1, pic.width, pic.height, S, S).map((v) => (v > 0.01 ? 1 : 0));
   const out = await run(ss, { image: await tensor(img, [1, 3, S, S]), mask: await tensor(m, [1, 1, S, S]) }), y = out[ss.s.outputNames[0]].data;
-  const big = Math.max(...y.subarray(0, 4096)) > 2 ? 1 : 255;   // (Carve's export answers 0..255; another 0..1)
+  let mx = 0; for (let i = 0; i < y.length; i += 17) if (y[i] > mx) mx = y[i];
+  const big = mx > 2 ? 1 : 255;   // (Carve's export answers 0..255; another 0..1)
   const rgb = resample(y.map((v) => v * big), 3, S, S, pic.width, pic.height), scale = Math.max(pic.width, pic.height) / S;
   // a crop larger than LaMa sees (a full-size one: patch.js `cropFull`): its fine detail put back from the photo round it (detail.js)
   return { rgb: scale > 1.25 ? detail(planes(pic), hole, rgb, pic.width, pic.height, scale) : rgb, way: ss.way };
