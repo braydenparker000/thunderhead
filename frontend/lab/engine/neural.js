@@ -20,19 +20,21 @@ import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
 import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
 import { tryCompileApexV4 } from './net-v4-bridge.js';
+import { tryCompileV3Unet, v3Runner } from './net-wino-v3.js';
 
 export { phaseOf };
 const DIR = new URL('./nets/starfish-xtrans/', import.meta.url);
 const LAYOUT = '101121212010101121121101010212121101';   // demosaic.js's: the pattern as `colour` reads it
 const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has clipped
 
-/** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number, clip?: number,
+/** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, headroom?: boolean, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number, clip?: number,
  *   ops: { code: string, binds: number[], groups: number[] }[], weights: Map<number, ArrayBuffer> }} Graph */
 /** @typedef {{ pipes: Awaited<ReturnType<typeof compileWino>>, layers: Awaited<ReturnType<typeof buildWeights>>['layers'], wBuf: GPUBuffer }} WinoState */
+/** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileV3Unet>>>['compiled']} V3State */
 /** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileApexV4>>>} V4State */
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
- * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v4: V4State | null, isV4: boolean, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
+ * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v3: V3State | null, v4: V4State | null, isV3: boolean, isV4: boolean, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
  *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'],
  *   oursFor: (m: import('./demosaic.js').Mosaic) => Promise<GPUComputePipeline[]> }} Net   `oursFor`: cut and place for the graph's mosaic buffer */
 /** What net-tune.js measures a network by: the device, the network, its buffers, the passes that make a window (cut, its own, place);
@@ -210,20 +212,37 @@ export function compile(device, kind = kindOf(device), kept = true) {
   let p = mine.get(key);
   if (!p) {
     p = (async () => {
-      // Auto-detect Project Apex V4 weights under nets/apex-v4/pure_<kind>/; falls back cleanly to Starfish v0.2 when absent.
+      const pipe = (/** @type {GPUShaderModule} */ module, /** @type {string} */ entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } });
+      const makeOurs = async (/** @type {Graph} */ gr) => {
+        const mod = device.createShaderModule({ code: ours(gr) });
+        const [cut, place] = await Promise.all([pipe(mod, 'cut'), pipe(mod, 'place')]);
+        const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
+        const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
+          const k = mosaicKind(m); let q = ourKinds.get(k);
+          if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(gr), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
+          return q;
+        };
+        return { cut, place, oursFor };
+      };
+      // Auto-detect Apex V4 (`nets/apex-v4/pure_<kind>/`), then V3 Model B (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
       if (kept === true) {
         const v4 = await tryCompileApexV4(device, kind);
         if (v4) {
           const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
-          return { g: v4.g, pipes: [], wino: null, v4, isV4: true, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
+          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
+        }
+        const v3 = await tryCompileV3Unet(device, kind, PROOF);
+        if (v3) {
+          const { cut, place, oursFor } = await makeOurs(v3.g);
+          const caFix = later(() => compileCaFix(device, v3.g)), ttaPipes = later(() => compileTta(device, v3.g));
+          return { g: v3.g, pipes: [], wino: null, v3: v3.compiled, v4: null, isV3: true, isV4: false, caFix, ttaPipes, cut, place, held: [], off: v3.off, way: chosen(v3.g.kind, 13), exported: [], oursFor };
         }
       }
-      const g = await read(kind), mod = device.createShaderModule({ code: ours(g) });
-      const pipe = (/** @type {GPUShaderModule} */ module, /** @type {string} */ entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } });
+      const g = await read(kind);
       let way = Array.isArray(kept) ? g.ops.map((_, j) => kept[j] || 0) : kept ? chosen(g.kind, g.ops.length) : g.ops.map(() => 0);
       const exported = g.ops, picked = () => exported.map((o, j) => { const w = way[j] ? ways(o)[way[j] - 1] : null; return w ? { ...o, ...w } : o; });
       const passes = () => Promise.all(g.ops.map((o) => pipe(device.createShaderModule({ code: o.code }), 'main')));
-      const [cut, place] = await Promise.all([pipe(mod, 'cut'), pipe(mod, 'place')]);
+      const { cut, place, oursFor } = await makeOurs(g);
       const caFix = later(() => compileCaFix(device, g)), ttaPipes = later(() => compileTta(device, g));
       const w0Raw = g.weights.get(0) || null;
       const held = g.sizes.map((size, id) => { const w = g.weights.get(id); if (!w) return /** @type {any} */ (null); const b = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, w); return b; });
@@ -249,14 +268,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (off < 0) { way = way.map(() => 0); if (kept === true) choose(g.kind, way); g.ops = exported; pipes = await passes(); off = await proof(device, g, pipes, null, held); }
         else pipes = /** @type {GPUComputePipeline[]} */ (compiled);
       }
-      // our two passes again for the render graph's mosaic (a buffer: demosaic.js `mosaicCode`), once for each sensor size asked
-      const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
-      const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
-        const k = mosaicKind(m); let q = ourKinds.get(k);
-        if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(g), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
-        return q;
-      };
-      return { g, pipes, wino, v4: null, isV4: false, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
+      return { g, pipes, wino, v3: null, v4: null, isV3: false, isV4: false, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again
@@ -270,7 +282,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
  * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, xd?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
-  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, v4, caFix, ttaPipes, held, exported } = net;
+  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, v3, v4, caFix, ttaPipes, held, exported } = net;
   const [cut, place] = inBuffer(mosaic) ? await net.oursFor(mosaic) : [net.cut, net.place];
   const [px, py] = info.phase, WIN = g.win, HALO = g.halo, CORE = WIN - 2 * HALO - 6;
   const at = (/** @type {number} */ x, /** @type {number} */ y) => +LAYOUT[((((y + py) % 6) + 6) % 6) * 6 + ((((x + px) % 6) + 6) % 6)];
@@ -282,6 +294,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   const bufs = g.sizes.map((size, id) => held[id] || buf(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST));
   const out = buf(maxW * maxH * 8, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
   const winoRun = wino ? winoRunner(device, g, wino, bufs) : null;
+  const v3Run = v3 ? v3Runner(device, g, v3, bufs) : null;
   // the lens's fringing undone (net-cafix.js) only where the lens has a table; the symmetric views (net-tta.js) once an export asks
   const caRun = info.fringe ? caFixRunner(device, g, await caFix(), bufs) : null;
   let ttaRun = /** @type {ReturnType<typeof ttaRunner> | null} */ (null);
@@ -299,7 +312,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     return { uni, valid,
       cut: group(cut, cutEntries),
       place: group(place, [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }, { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: out } }]),
-      ops: wino || v4 ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
+      ops: wino || v3 || v4 ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
   })());
   const v4PassesFor = (/** @type {ReturnType<typeof slot>} */ s, /** @type {number} */ vw, /** @type {number} */ vh) => {
     if (!v4) return [];
@@ -310,10 +323,9 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     return built.passes;
   };
   const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
-  // Headroom: the network saturates near 1 of its input (trained on pictures that end at white), and white-balanced red and
-  // blue go past it below the sensor's white (an X-E5 blue sky, raw blue 0.67, gain 1.71: 1.14). Everything is shown it
-  // divided by the larger gain, so no unclipped site stands above 1; `place` divides by these same gains on the way out.
-  const room = info.headroom === false ? 1 : Math.max(1, gr, gb);
+  // Headroom: Starfish v0.2 saturates near 1, so WB-balanced red/blue are divided by max(1, gr, gb); X-Trans V3 Model B
+  // declares `g.headroom === false` and takes direct WB-scaled sensor inputs (`room = 1`).
+  const room = info.headroom === false || g.headroom === false ? 1 : Math.max(1, gr, gb);
   let laid = 0;
   const needsCa = (/** @type {number} */ wx, /** @type {number} */ wy, /** @type {number} */ vw, /** @type {number} */ vh) => {
     const fr = info.fringe; if (!fr) return false;
@@ -343,12 +355,14 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     if (caRun && needsCa(wx, wy, vw, vh)) pre.push(...caRun(s.uni, vw, vh));
     const inner = skipBody ? [] : v4
       ? v4PassesFor(s, vw, vh)
-      : winoRun
-        ? winoRun.passes(s.valid, vw, vh)
-        : g.ops.map((op, j) => /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */ ([pipes[j], s.ops[j], op.groups[0], op.groups[1], op.groups[2], canSlice(op.code), j + 1]));
+      : v3Run
+        ? v3Run.passes(s.valid, vw, vh)
+        : winoRun
+          ? winoRun.passes(s.valid, vw, vh)
+          : g.ops.map((op, j) => /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */ ([pipes[j], s.ops[j], op.groups[0], op.groups[1], op.groups[2], canSlice(op.code), j + 1]));
     const body = !skipBody && ttaRun && tta > 1 ? ttaRun.wrap(s.valid, vw, vh, tta, inner) : inner;
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */
-    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, (v4 ? inner.length : g.ops.length) + 1];
+    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, (v4 ? inner.length : v3Run ? v3Run.stageCount : g.ops.length) + 1];
     return Object.assign([...pre, ...body, post], { vw, vh, pre: pre.length });
   };
   /** @param {GPUCommandEncoder} enc @param {number} rx @param {number} ry @param {number} rw @param {number} rh
@@ -423,7 +437,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   /** Ultra's content-adaptive choice so far: windows made, views run. */
   const adapted = { windows: 0, views: 0 };
   /** @type {Parts} */
-  const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!wino, get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
-  const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : [])].filter(Boolean);
-  return { out, spare, isV4: !!v4, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
+  const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
+  const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : []), ...(v3Run ? v3Run.spare : [])].filter(Boolean);
+  return { out, spare, isV3: !!v3, isV4: !!v4, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }

@@ -106,7 +106,7 @@ export async function full(e, img, mosaic) {
     // shape; `room` is the largest rectangle of the picture, in the view's proportions, that never needs more.
     let lost = '';   // why the network, asked for, is not what makes this view
     const side = Math.ceil(Math.sqrt(maxW * maxH * 1.6)) + 32 + (sensor && best === true ? 0 : 2 * WAVE_REACH), net = sensor && best === true ? await network(device, tex, info, side, side).catch((err) => { console.warn('the network is not used:', err); lost = String(err?.message || err); return null; }) : null;
-    const team = net && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
+    const team = net && !net.isV3 && !net.isV4 && cpu && deep ? await crew().catch((err) => { console.warn('the CPU does not help the network:', err); return null; }) : null, help = team ? helper(device, /** @type {any} */ (net), team) : null;
     // the area tools' brightness plane (light-plane.js) lies in the demosaic's result buffer, free once a rectangle is laid out
     // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
     const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, format), lit ? planePipe(device) : null]);

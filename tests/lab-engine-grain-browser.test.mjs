@@ -70,28 +70,29 @@ test('grain put back is brightness only, is the site\'s own, and stays out of th
   assert.ok(r.off1 < r.off0 * 0.5, `each site comes back towards its own value (${r.off1} from ${r.off0})`);
   assert.ok(r.dark < 0.7 * r.bright, `the darkest fifth is given less of it than the lightest (${r.dark} and ${r.bright} of all of it)`);
   assert.ok(r.bright > 0.5, `the lightest fifth keeps most of it (${r.bright})`);
-  assert.ok(r.ops.length === 15 && r.ops.every((ms) => ms >= 0 && ms < 600_000), `cut, the network's thirteen passes and place are timed apart (${r.ops.map(Math.round)})`);
+  assert.ok(r.ops.length >= 15 && r.ops.every((ms) => ms >= 0 && ms < 600_000), `cut, the network's passes and place are timed apart (${r.ops.map(Math.round)})`);
   await page.close();
-  // Every pass another way, as a phone that found them all faster would run it: a page that opens with that choice kept
-  // compiles and proves the network so, and makes the same picture as the Winograd default.
+  // Every pass another way (Starfish v0.2 direct fallback), as a phone that found them all faster would run it:
+  // compiles and proves the network so, and makes the same picture as Starfish v0.2 exported.
   let second = page;
   for (const way of [[0, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 0], [0, 5, 4, 3, 2, 1, 5, 4, 3, 2, 1, 4, 0]]) {
     second = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
     second.on('pageerror', (e) => errors.push(e.message));
     await second.goto(`${base}/lab/engine/?readback`, { waitUntil: 'load' });
     await second.waitForSelector('html[data-bench=ready]');
-    const o = await second.evaluate(async ([none, way]) => {
+    const o = await second.evaluate(async ([way]) => {
       const { known, CAMERA } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), N = await import('/lab/engine/neural.js'), T = await import('/lab/engine/net-tune.js');
       const n = 240, k = known(n, 3200), eng = await engine(document.createElement('canvas'), k, true), device = eng.gpu.device, kind = device.features.has('shader-f16') ? 'f16' : 'f32';
       T.choose(kind, way);
       const tex = device.createTexture({ size: [n, n], format: 'r16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       device.queue.writeTexture({ texture: tex }, k.mosaic, { bytesPerRow: n * 2 }, [n, n]);
-      const picked = T.chosen(kind, 13), net = await N.demosaicer(device, tex, { phase: /** @type {number[]} */ (N.phaseOf(k.meta)), black: CAMERA.black, white: CAMERA.white, wb: CAMERA.wb, noise: k.meta.noise }, n, n, { kept: picked }), c = await N.compile(device, kind, picked);
-      const enc = device.createCommandEncoder(), read = device.createBuffer({ size: n * n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      net.run(enc, 0, 0, n, n, null, 1, 0, 0); enc.copyBufferToBuffer(net.out, 0, read, 0, n * n * 8); device.queue.submit([enc.finish()]);
-      await read.mapAsync(GPUMapMode.READ);
-      const u = new Uint32Array(read.getMappedRange());
-      let apart = 0; for (let i = 0; i < n * n; i++) apart = Math.max(apart, Math.abs((u[i * 2] & 65535) - none[i * 3]), Math.abs((u[i * 2] >>> 16) - none[i * 3 + 1]), Math.abs((u[i * 2 + 1] & 65535) - none[i * 3 + 2]));
+      const info = { phase: /** @type {number[]} */ (N.phaseOf(k.meta)), black: CAMERA.black, white: CAMERA.white, wb: CAMERA.wb, noise: k.meta.noise };
+      const refNet = await N.demosaicer(device, tex, info, n, n, { kept: false });
+      const readPx = async (/** @type {any} */ d) => { const e = device.createCommandEncoder(), b = device.createBuffer({ size: n * n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); d.run(e, 0, 0, n, n, null, 1, 0, 0); e.copyBufferToBuffer(d.out, 0, b, 0, n * n * 8); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); const v = new Uint32Array(b.getMappedRange().slice(0)); b.destroy(); return v; };
+      const refPx = await readPx(refNet); refNet.destroy();
+      const picked = T.chosen(kind, 13), net = await N.demosaicer(device, tex, info, n, n, { kept: picked }), c = await N.compile(device, kind, picked);
+      const u = await readPx(net);
+      let apart = 0; for (let i = 0; i < n * n; i++) apart = Math.max(apart, Math.abs((u[i * 2] & 65535) - (refPx[i * 2] & 65535)), Math.abs((u[i * 2] >>> 16) - (refPx[i * 2] >>> 16)), Math.abs((u[i * 2 + 1] & 65535) - (refPx[i * 2 + 1] & 65535)));
       const again = async () => { const e = device.createCommandEncoder(), b = device.createBuffer({ size: n * n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); e.copyBufferToBuffer(net.out, 0, b, 0, n * n * 8); device.queue.submit([e.finish()]); await b.mapAsync(GPUMapMode.READ); const v = new Uint32Array(b.getMappedRange().slice(0)); b.destroy(); return v; };
       const same = (/** @type {Uint32Array} */ v) => v.length === u.length && v.every((x, i) => x === u[i]);
       const took = [], all = await net.pace(0, 0, n, n, null, 1, 0, 0, { note: (ms) => took.push(ms) }), paced = same(await again());
@@ -102,9 +103,9 @@ test('grain put back is brightness only, is the site\'s own, and stays out of th
       localStorage.setItem('th.net.tune', JSON.stringify({ v: 2, kind, way })); odd.push(T.chosen(kind, 13).join(''));
       T.choose(kind, way); const wrongKind = T.chosen('f64', 13).join('');
       T.choose(kind, zero);
-      read.destroy(); net.destroy(); tex.destroy(); eng.dispose();
+      net.destroy(); tex.destroy(); eng.dispose();
       return { pace, way: c.way, groups: c.g.ops.map((op) => op.groups[2]), proved: c.off, limit: N.PROOF, apart: apart / 65535, odd, wrongKind, left: localStorage.getItem('th.net.tune') };
-    }, [r.none, way]);
+    }, [way]);
     console.log(JSON.stringify(o));
     assert.deepEqual(o.way, way);
     assert.deepEqual([1, 2, 3, 4, 5].map((j) => o.groups[j]), [1, 2, 3, 4, 5].map((j) => [2, 2, 4, 2, 8, 16][way[j]]), 'z-dispatches match the chosen way for OCB=32 layers');
