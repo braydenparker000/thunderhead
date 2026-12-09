@@ -109,7 +109,7 @@ function make(P, editNow, own) {
         const st = `${info.shown}|${info.making}|${info.progress}`;
         if (st !== was) { was = st; last = now; }
       }
-      if (now - last >= ms || now - t0 >= HARD_MS) { fail('stall'); return; }
+      if (now - last >= ms || now - t0 >= Math.max(HARD_MS, ms)) { fail('stall'); return; }
       dog = window.setTimeout(tick, step);
     };
     dog = window.setTimeout(tick, step);

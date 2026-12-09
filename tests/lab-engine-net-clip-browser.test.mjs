@@ -100,3 +100,44 @@ test('the low-signal hand-over: the standard where the signal to noise is low, t
   assert.ok(r.step < 0.2, `no step larger than a smooth ramp makes: ${r.step}`);
   assert.equal(r.same, r.n, 'the same pixels whichever rectangle they were made in');
 });
+
+test('clipBlend tight bounding box (cb.box()) + ready=true matches full-rect blend bit-for-bit, and snr:false skips dark shadows', opts, async () => {
+  const r = await page.evaluate(async () => {
+    const C = await import('/lab/engine/net-clip.js'), dv = await import('/lab/engine/graph/device.js');
+    const device = (await dv.acquire()).device, W = 240, H = 140, black = 1000, white = 16000;
+    const noise = { a: [0.0014, 0.0014, 0.0014], b: [2e-6, 2e-6, 2e-6] };
+    const mos = new Uint16Array(W * H).fill(black + 0.002 * (white - black));   // deep dark ISO 6400 shadow everywhere
+    for (let y = 68; y <= 72; y++) for (let x = 118; x <= 122; x++) mos[y * W + x] = white;   // one tiny clipped spot
+    const mbuf = device.createBuffer({ size: mos.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(mbuf, 0, mos);
+    const mosaic = { buffer: mbuf, width: W, height: H }, rect = { x: 20, y: 10, w: 200, h: 120 };
+    const fill = (/** @type {any} */ rc, /** @type {number[]} */ c) => { const u = new Uint32Array(rc.w * rc.h * 2); for (let i = 0; i < rc.w * rc.h; i++) { u[2 * i] = c[0] | (c[1] << 16); u[2 * i + 1] = c[2]; } return u; };
+    const buf = (/** @type {Uint32Array} */ u) => { const b = device.createBuffer({ size: u.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, u); return b; };
+    const submit = async (/** @type {(e: GPUCommandEncoder) => void} */ build) => { const e = device.createCommandEncoder(); build(e); device.queue.submit([e.finish()]); await device.queue.onSubmittedWorkDone(); };
+    const read = async (/** @type {GPUBuffer} */ b, /** @type {number} */ n) => { const m = device.createBuffer({ size: n, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); await submit((e) => e.copyBufferToBuffer(b, 0, m, 0, n)); await m.mapAsync(GPUMapMode.READ); const o = new Uint32Array(m.getMappedRange().slice(0)); m.destroy(); return o; };
+    // 1. Dark-only rect with snr:false -> wanted === false, box === null
+    const darkRect = { x: 0, y: 0, w: 60, h: 60 }, netDark = buf(fill(darkRect, [10000, 20000, 30000]));
+    const cbDark = await C.clipBlend(device, mosaic, { black, white, iso: 6400, noise }, darkRect, netDark, submit, darkRect, { snr: false });
+    const wantedDarkNoSnr = await cbDark.wanted(), boxDark = cbDark.box();
+    cbDark.destroy(); netDark.destroy();
+    // 2. Full rect with tiny clipped spot and snr:false -> tight box << rect, ready=true bit-exact with full-rect blend
+    const A = [10000, 20000, 30000], B = [50000, 40000, 30000];
+    const netTight = buf(fill(rect, A)), netFull = buf(fill(rect, A));
+    const cbTight = await C.clipBlend(device, mosaic, { black, white, iso: 6400, noise }, rect, netTight, submit, rect, { snr: false });
+    const wantedSpot = await cbTight.wanted(), boxSpot = cbTight.box();
+    const stdTight = buf(fill(boxSpot, B));
+    await submit((e) => cbTight.mix(e, stdTight, boxSpot, rect, true));
+    const cbFull = await C.clipBlend(device, mosaic, { black, white, iso: 6400, noise }, rect, netFull, submit, rect, { snr: false });
+    const stdFull = buf(fill(rect, B));
+    await submit((e) => cbFull.mix(e, stdFull, rect, rect, false));
+    const uTight = await read(netTight, rect.w * rect.h * 8), uFull = await read(netFull, rect.w * rect.h * 8);
+    let diff = 0; for (let i = 0; i < uTight.length; i++) if (uTight[i] !== uFull[i]) diff++;
+    cbTight.destroy(); cbFull.destroy(); netTight.destroy(); netFull.destroy(); stdTight.destroy(); stdFull.destroy(); mbuf.destroy();
+    return { wantedDarkNoSnr, boxDark, wantedSpot, boxSpot, rectArea: rect.w * rect.h, boxArea: boxSpot ? boxSpot.w * boxSpot.h : 0, diff };
+  });
+  assert.equal(r.wantedDarkNoSnr, false, 'snr:false leaves deep ISO 6400 shadows untouched');
+  assert.equal(r.boxDark, null);
+  assert.equal(r.wantedSpot, true, 'snr:false still catches clipped spot');
+  assert.ok(r.boxSpot && r.boxArea < r.rectArea / 5, `tight box (${r.boxArea} px) should be much smaller than full rect (${r.rectArea} px)`);
+  assert.equal(r.diff, 0, 'tight-box ready=true blend must be bit-exact with full-rect blend');
+});

@@ -111,11 +111,12 @@ export async function full(e, img, mosaic) {
     // as the picture (`warp`) until the next is made; not the network's, whose buffers are its own business
     const lit = !net && img.meta.plane !== false && !!framePlane(inner), [pipe, last, lightP] = await Promise.all([deepPipe(device, inner, lit), finishPipe(device, format), lit ? planePipe(device) : null]);
     const dm = net || (sensor ? await demosaicer(device, tex, typeof best === 'string' ? { ...info, quick: best === 'once' } : info, side, side) : await copier(device, tex, side, side));
-    // By the network, where the sensor clipped or the signal is too low for it, the standard demosaic's colours mixed in by a
-    // smooth weight (net-clip.js, as the graph's scene does): a rectangle of the network's is at most its window's core (`room`)
-    const std = net ? await demosaicer(device, tex, { ...info, quick: false }, net.core, net.core) : null;
+    // By the network, where the sensor clipped (or low SNR on Starfish v0.2), the standard demosaic's colours mixed in by a
+    // smooth weight (net-clip.js, as the graph's scene does; skipped completely for Anvil V4 which handles native +1 EV highlights).
+    const useHand = !!net && !net.isV4;
+    const std = useHand ? await demosaicer(device, tex, { ...info, quick: false }, net.core, net.core) : null;
     const stdDn = std ? await denoiser(device, std.out) : null;
-    const hand = net ? await clipBlend(device, tex, info, null, net.out, async (build) => { const c = device.createCommandEncoder(); build(c); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }, { w: net.core, h: net.core }) : null;
+    const hand = useHand ? await clipBlend(device, tex, info, null, net.out, async (build) => { const c = device.createCommandEncoder(); build(c); device.queue.submit([c.finish()]); await device.queue.onSubmittedWorkDone(); }, { w: net.core, h: net.core }, { snr: !net.isV3 }) : null;
     /** The hand-over over a rectangle the network just made (every one: where no weight is above 0 nothing moves), the standard's
      * pixels with this pipeline's own noise reduction (`steps` noise). @param {GPUCommandEncoder} enc @param {{ x: number, y: number, w: number, h: number }} b @param {Float32Array} f */
     const handover = (enc, b, f) => {

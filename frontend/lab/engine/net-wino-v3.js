@@ -8,8 +8,8 @@ import { unhalf } from './net-wino.js';
 import { compileV3Shaders } from './net-wino-v3-wgsl.js';
 
 const V3_DIR = new URL('./nets/xtrans-v3/', import.meta.url);
-// 8 Winograd tile rows fill 2 exact y-workgroups of @workgroup_size(16, 4, 1) on Mali Valhall (0% dead lanes, half the dispatches, 2x larger GEMM tiles, +2.8 MB scratch).
-const STRIP_TILES = 8;
+// 4 Winograd tile rows fill 1 exact y-workgroup of @workgroup_size(16, 4, 1) on Mali Valhall (0% dead lanes, bufV stays in 1.44 MB L2 cache, zero bufM).
+const STRIP_TILES = 4;
 const yieldUi = () => new Promise((r) => setTimeout(r, 0));
 
 /** @typedef {{ offset_vec4: number, shape: number[], len: number }} V3Tensor */
@@ -118,7 +118,7 @@ export async function buildV3Weights(manifest, wBuf) {
       // For out_shuf === 2 (up_shuf: 128 -> 256 -> PixelShuffle(2) -> 64), permute output channels from
       // PyTorch old_oc = out_c * 4 + sub to new_oc = sub * base_ch + out_c so every vec4 is 4 channels at one (dy, dx).
       const baseCh = op.out_shuf === 2 ? cout / 4 : 0;
-      const bias = new Float32Array(coPad);
+      const bias = new Float32Array(Math.ceil(co4 / 2) * 8);
       const U = new Float32Array(16 * co4 * ci4 * 16), pStep = co4 * ci4 * 16;
       for (let newOc = 0; newOc < cout; newOc++) {
         const oldOc = op.out_shuf === 2 ? (newOc % baseCh) * 4 + Math.floor(newOc / baseCh) : newOc;
@@ -161,7 +161,7 @@ export async function buildV3Weights(manifest, wBuf) {
           }
         }
       }
-      const db = new Float32Array(c2);
+      const db = new Float32Array(Math.ceil(locC24 / 2) * 8);
       for (let oc = 0; oc < c2; oc++) db[oc] = raw[bStart + oc];
       const wOff = totalFloats / 4; chunks.push(dw); totalFloats += dw.length;
       const bOff = totalFloats / 4; chunks.push(db); totalFloats += db.length;
@@ -170,7 +170,10 @@ export async function buildV3Weights(manifest, wBuf) {
     } else if (op.type === 'phase_head_36') {
       if (op.hidden !== 64) throw new Error(`v3: unsupported head hidden=${op.hidden}`);
       const wide = f16 ? 2 : 4, byteStart = op.w0_vec4 * 4 * wide, totalVec4 = 36 * op.nw0 + op.nw1;
-      headSlice = wBuf.slice(byteStart, byteStart + totalVec4 * 4 * wide);
+      const padVec4 = f16 && (totalVec4 & 1) ? totalVec4 + 1 : totalVec4;
+      const srcBytes = totalVec4 * 4 * wide, outBytes = new Uint8Array(padVec4 * 4 * wide);
+      outBytes.set(new Uint8Array(wBuf, byteStart, srcBytes));
+      headSlice = outBytes.buffer;
       headMeta = { nw0: op.nw0, w1Rel: op.w1_vec4 - op.w0_vec4, nw1: op.nw1, residualUp: !!op.residual_up };
     }
   }
@@ -182,21 +185,20 @@ export async function buildV3Weights(manifest, wBuf) {
   return { steps, c14, c24, head: headMeta, data, headSlice };
 }
 
-/** Allocates 2-scale U-Net scratch buffers (`skip1`, `f2a`, `f2b`, `bufV`, `bufM`) and returns a per-slot pass builder.
+/** Allocates 2-scale U-Net scratch buffers (`skip1`, `f2a`, `f2b`, `bufV` — zero `bufM`!) and returns a per-slot pass builder.
  * Reuses `bufs[3]` (`f1a`) and `bufs[4]` (`f1b`) for 1/3-res ping-pong and full-res `up3` (zero duplicate buffers).
  * @param {GPUDevice} device @param {import('./neural.js').Graph} g @param {V3Compiled} v3 @param {GPUBuffer[]} bufs */
 export function v3Runner(device, g, v3, bufs) {
-  const wide = g.kind === 'f16' ? 2 : 4, W = g.win, W1 = W / 3, W2 = W1 / 2;
+  const f16 = g.kind === 'f16', wide = f16 ? 2 : 4, W = g.win, W1 = W / 3, W2 = W1 / 2;
   const tw1 = Math.ceil(W1 / 2), tw2 = Math.ceil(W2 / 2);
   const maxStrips1 = Math.ceil(Math.ceil(W1 / 2) / STRIP_TILES), maxStrips2 = Math.ceil(Math.ceil(W2 / 2) / STRIP_TILES);
   const S = GPUBufferUsage.STORAGE;
   const skip1 = device.createBuffer({ size: W1 * W1 * v3.c14 * 4 * wide, usage: S });
   const f2a = device.createBuffer({ size: W2 * W2 * v3.c24 * 4 * wide, usage: S });
   const f2b = device.createBuffer({ size: W2 * W2 * v3.c24 * 4 * wide, usage: S });
-  const maxVec4 = Math.max(...v3.steps.filter((s) => s.kind === 'wino3x3').map((s) => (s.scale === 3 ? tw1 : tw2) * Math.max(s.ci4, s.co4)));
-  const scratchBytes = 16 * STRIP_TILES * maxVec4 * 4 * wide;
-  const bufV = device.createBuffer({ size: scratchBytes, usage: S });
-  const bufM = device.createBuffer({ size: scratchBytes, usage: S });
+  // Fused Winograd GEMM+inverse consumes bufV directly with zero M-buffer allocation (only ci4 needed, even-padded for mat2x4<f16>).
+  const maxVVec4 = Math.max(...v3.steps.filter((s) => s.kind === 'wino3x3').map((s) => Math.ceil(((s.scale === 3 ? tw1 : tw2) * STRIP_TILES) / 2) * 2 * s.ci4));
+  const bufV = device.createBuffer({ size: 16 * maxVVec4 * 4 * wide, usage: S });
   const grp = (/** @type {GPUComputePipeline} */ p, /** @type {GPUBindGroupEntry[]} */ entries) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries });
   const A = Math.max(256, device.limits?.minUniformBufferOffsetAlignment || 256), W32 = A / 4;
   const at = (/** @type {number} */ k, /** @type {number} */ size) => ({ offset: k * A, size });
@@ -222,7 +224,7 @@ export function v3Runner(device, g, v3, bufs) {
         plan.push({ step: st, src, dst, skipBuf: src, uniBase: totalUniSlots, maxStrips, stage });
         cur2 ^= 1;
       }
-      totalUniSlots += 3 * maxStrips;
+      totalUniSlots += 2 * maxStrips;
     } else {
       const src = bufs[cur1], alt = cur1 === 3 ? 4 : 3, maxStrips = maxStrips1;
       if (i === downIdx - 1) {
@@ -234,7 +236,7 @@ export function v3Runner(device, g, v3, bufs) {
         plan.push({ step: st, src, dst: bufs[alt], skipBuf: src, uniBase: totalUniSlots, maxStrips, stage });
         cur1 = alt;
       }
-      totalUniSlots += 3 * maxStrips;
+      totalUniSlots += 2 * maxStrips;
     }
   }
   const packBufId = upBufId === 3 ? 4 : 3, packStage = 2 + v3.steps.length, headStage = packStage + 1;
@@ -258,15 +260,14 @@ export function v3Runner(device, g, v3, bufs) {
       }
       const list = [];
       for (let si = 0; si < p.maxStrips; si++) {
-        const u0 = p.uniBase + 3 * si;
-        const bgIn = grp(v3.pipes.wIn, [{ binding: 0, resource: { buffer: p.src } }, { binding: 1, resource: { buffer: bufV } }, { binding: 2, resource: { buffer: cfg, ...at(u0, 32) } }]);
-        const bgGm = grp(v3.pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 3, resource: { buffer: cfg, ...at(u0 + 1, 16) } }, { binding: 4, resource: { buffer: valid } }]);
-        const bgOu = p.step.outShuf === 3
-          ? grp(v3.pipes.wOutShuf3, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.dst } }, { binding: 3, resource: { buffer: cfg, ...at(u0 + 2, 48) } }])
+        const u0 = p.uniBase + 2 * si;
+        const bgIn = grp(v3.pipes.wIn, [{ binding: 0, resource: { buffer: p.src } }, { binding: 1, resource: { buffer: bufV } }, { binding: 2, resource: { buffer: cfg, ...at(u0, 48) } }]);
+        const bgFused = p.step.outShuf === 3
+          ? grp(v3.pipes.wFusedShuf3, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.dst } }, { binding: 3, resource: { buffer: cfg, ...at(u0 + 1, 48) } }, { binding: 4, resource: { buffer: valid } }])
           : p.step.outShuf === 2
-            ? grp(v3.pipes.wOutUp2, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.skipBuf } }, { binding: 3, resource: { buffer: p.dst } }, { binding: 4, resource: { buffer: cfg, ...at(u0 + 2, 48) } }])
-            : grp(v3.pipes.wOutHwc, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.skipBuf } }, { binding: 3, resource: { buffer: p.dst } }, { binding: 4, resource: { buffer: cfg, ...at(u0 + 2, 48) } }]);
-        list.push({ bgIn, bgGm, bgOu });
+            ? grp(v3.pipes.wFusedUp2, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.skipBuf } }, { binding: 3, resource: { buffer: p.dst } }, { binding: 4, resource: { buffer: cfg, ...at(u0 + 1, 48) } }, { binding: 5, resource: { buffer: valid } }])
+            : grp(v3.pipes.wFusedHwc, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: v3.wBuf } }, { binding: 2, resource: { buffer: p.skipBuf } }, { binding: 3, resource: { buffer: p.dst } }, { binding: 4, resource: { buffer: cfg, ...at(u0 + 1, 48) } }, { binding: 5, resource: { buffer: valid } }]);
+        list.push({ bgIn, bgFused });
       }
       return list;
     });
@@ -296,42 +297,43 @@ export function v3Runner(device, g, v3, bufs) {
     for (let i = 0; i < plan.length; i++) {
       const p = plan[i], st = p.step;
       if (st.kind === 'down') {
-        if (u) u.set([pw2, ph2, st.c14, st.c24, W1, W2, st.wOff, st.bOff], p.uniBase * W32);
+        if (u) u.set([pw2, ph2, st.c14, st.c24, W1, W2, f16 ? st.wOff >> 1 : st.wOff, f16 ? st.bOff >> 1 : st.bOff], p.uniBase * W32);
         out.push([v3.pipes.down, s.bgSteps[i], Math.ceil(pw2 / 32), Math.ceil(ph2 / 4), Math.ceil(st.c24 / 2), false, p.stage]);
         continue;
       }
       const pw = st.scale === 3 ? pw1 : pw2, ph = st.scale === 3 ? ph1 : ph2, sw = st.scale === 3 ? W1 : W2;
       const tw = Math.ceil(pw / 2), th = Math.ceil(ph / 2), strips = Math.ceil(th / STRIP_TILES);
-      const outPipe = st.outShuf === 3 ? v3.pipes.wOutShuf3 : st.outShuf === 2 ? v3.pipes.wOutUp2 : v3.pipes.wOutHwc;
+      const fusedPipe = st.outShuf === 3 ? v3.pipes.wFusedShuf3 : st.outShuf === 2 ? v3.pipes.wFusedUp2 : v3.pipes.wFusedHwc;
+      const uOff = f16 ? st.uOff >> 1 : st.uOff, bOff = f16 ? st.bOff >> 1 : st.bOff;
+      const extra = st.outShuf === 3 ? st.cout : st.outShuf === 2 ? v3.c14 : st.skip ? 1 : 0;
+      const dstStride = st.outShuf === 2 ? W1 : sw;
       for (let si = 0; si < strips; si++) {
-        const ty0 = si * STRIP_TILES, thS = Math.min(STRIP_TILES, th - ty0), nT = tw * thS, u0 = p.uniBase + 3 * si;
+        const ty0 = si * STRIP_TILES, thS = Math.min(STRIP_TILES, th - ty0), nT = tw * thS, u0 = p.uniBase + 2 * si;
+        const nUnits = f16 ? (nT + 1) >> 1 : nT, vStride = f16 ? nUnits * 2 : nT;
         if (u) {
-          u.set([pw, ph, st.ci4, st.preAct ? 1 : 0, tw, thS, ty0, sw], u0 * W32);
-          u.set([nT, st.ci4, st.co4, st.uOff], (u0 + 1) * W32);
-          if (st.outShuf === 2) u.set([pw, ph, st.co4, st.bOff, v3.c14, W1, tw, thS, ty0, 0, 0, 0], (u0 + 2) * W32);
-          else u.set([pw, ph, st.co4, st.bOff, st.skip ? 1 : 0, st.cout, tw, thS, ty0, sw, 0, 0], (u0 + 2) * W32);
+          u.set([pw, ph, st.ci4, st.preAct ? 1 : 0, tw, thS, ty0, sw, vStride, 0, 0, 0], u0 * W32);
+          u.set([pw, ph, st.ci4, st.co4, uOff, bOff, extra, tw, thS, ty0, dstStride, nUnits], (u0 + 1) * W32);
         }
         const b = s.bgSteps[i][si];
         out.push(
           [v3.pipes.wIn, b.bgIn, Math.ceil(tw / 16), Math.ceil(thS / 4), st.ci4, false, p.stage],
-          [v3.pipes.wGemm, b.bgGm, Math.ceil(nT / 64), Math.ceil(Math.ceil(st.co4 / 2) / 4), 16, true, p.stage],
-          [outPipe, b.bgOu, Math.ceil(tw / 16), Math.ceil(thS / 4), st.co4, false, p.stage],
+          [fusedPipe, b.bgFused, Math.ceil(nUnits / 8), 1, Math.ceil(st.co4 / 8), true, p.stage],
         );
       }
     }
     if (u) { device.queue.writeBuffer(s.cfg, 0, u); s.size = size; }
     out.push(
       [v3.pipes.packHead3, s.bgPack, Math.ceil(vw / 16), Math.ceil(vh / 4), 1, false, packStage],
-      [v3.pipes.head36, s.bgHead, Math.ceil(vw / 96), Math.ceil(vh / 24), 36, true, headStage],
+      [v3.pipes.head36, s.bgHead, Math.ceil(vw / (f16 ? 192 : 96)), Math.ceil(vh / 24), 36, true, headStage],
     );
     return out;
   };
   return {
     passes,
     stageCount: headStage,
-    spare: [bufV, bufM, skip1, f2a, f2b],
+    spare: [bufV, skip1, f2a, f2b],
     destroy: () => {
-      skip1.destroy(); f2a.destroy(); f2b.destroy(); bufV.destroy(); bufM.destroy();
+      skip1.destroy(); f2a.destroy(); f2b.destroy(); bufV.destroy();
       for (const s of slots.values()) s.cfg.destroy();
       slots.clear();
     },

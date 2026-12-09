@@ -61,51 +61,63 @@ export async function develop(big, jobs, progress, clock = null, best = false, h
     s = work(await off, sw, sh, outs, how.encode || null, signal);
     if (clock) clock.off = s.off ? 1 : 0;
     const [tw, th] = v.room().map((r) => Math.max(8, r - 2 * EDGE));
-    let pieces = 0;
+    let pieces = 0, pendingKeep = /** @type {Promise<void> | null} */ (null);
     const team = v.ahead ? pacer(how.cpu === 'always') : null;   // the CPU's cores beside the GPU (net-cpu.js), while they keep up
-    for (let y = 0; y < sh; y += th) {
-      const n = Math.min(th, sh - y), was = (await how.keep?.get(y, n, sw)) || null, band = was || new Uint16Array(sw * n * 4);
-      if (was && clock) clock.held = (clock.held || 0) + n;
-      const xs = []; for (let x = 0; x < sw && !was; x += tw) xs.push(x);   // a tile at a time: a straightened band draws on far more of the sensor than a tile of it does
-      let done = 0;
-      /** A piece into the band: made on the GPU, or with its colours made by the CPU (`made`). @param {number} x @param {any} [made] */
-      const lay = async (x, made = null) => {
+    try {
+      for (let y = 0; y < sh; y += th) {
+        const n = Math.min(th, sh - y), was = (await how.keep?.get(y, n, sw)) || null, band = was || new Uint16Array(sw * n * 4);
+        if (was && clock) clock.held = (clock.held || 0) + n;
+        const xs = []; for (let x = 0; x < sw && !was; x += tw) xs.push(x);   // a tile at a time: a straightened band draws on far more of the sensor than a tile of it does
+        let done = 0;
+        /** A piece into the band: made on the GPU, or with its colours made by the CPU (`made`). @param {number} x @param {any} [made] */
+        const lay = async (x, made = null) => {
+          signal?.throwIfAborted();
+          const w = Math.min(tw, sw - x), t0 = performance.now(), split = clock && pieces < SPLIT && !made ? (clock.split ??= {}) : null;
+          const sub = v.net && (how.tta || 1) > 1 ? { signal, onStep: (/** @type {number} */ frac) => progress?.((y + (n * (done + frac)) / xs.length) / sh) } : null;
+          const at = await v.region(x - EDGE, y - EDGE, w + 2 * EDGE, n + 2 * EDGE, split, null, made, sub), t1 = performance.now(), half = await v.halves();   // at the picture's edge it is drawn from further in
+          if (clock) { clock.gpu = (clock.gpu || 0) + t1 - t0; clock.read = (clock.read || 0) + performance.now() - t1; if (split) clock.splitPx = (clock.splitPx || 0) + at.cw * at.ch; } pieces++;
+          for (let r = 0; r < n; r++) { const from = ((y - at.Y + r) * at.cw + x - at.X) * 4; band.set(half.subarray(from, from + w * 4), (r * sw + x) * 4); }
+          if (v.net) progress?.((y + (n * ++done) / xs.length) / sh);   // (the network's pieces are large: said a piece at a time, not a band)
+          return performance.now() - t0;
+        };
+        if (!team) { for (const x of xs) await lay(x); } else {
+          // the GPU takes the band's pieces from the left and the CPU from the right; the CPU takes one only while the
+          // pieces still left would keep the GPU busy longer than the CPU needs for it, so it never holds an export up
+          let left = 0, right = xs.length - 1;
+          const ready = /** @type {[number, any][]} */ ([]);
+          // (where the CPU fails a piece, a worker lost or out of memory, the piece is given back to the GPU and the CPU
+          // is left out for the rest of the export: what it failed is made, not the whole export thrown away)
+          const cpu = (async () => {
+            while (right > left && team.worth(right - left)) {
+              const i = right--, t = performance.now();
+              let made = null;
+              try { made = await /** @type {NonNullable<typeof v.ahead>} */ (v.ahead)(xs[i] - EDGE, y - EDGE, Math.min(tw, sw - xs[i]) + 2 * EDGE, n + 2 * EDGE); } catch (err) { if (!signal?.aborted) console.warn('the CPU did not make its piece; the GPU makes it:', err); }
+              if (!made) { right++; team.off(); break; }
+              team.cpu(performance.now() - t); ready.push([i, made]);
+            }
+          })();
+          const theirs = async () => { while (ready.length) { const [i, made] = /** @type {[number, any]} */ (ready.shift()); await lay(xs[i], made); if (clock) clock.cpu = (clock.cpu || 0) + 1; } };
+          while (left <= right) { team.gpu(await lay(xs[left++])); await theirs(); }
+          await cpu; await theirs();
+          while (left <= right) team.gpu(await lay(xs[left++]));   // a piece the CPU gave back after the GPU had finished its own
+        }
+        // Overlap OPFS band persistence with GPU rendering + worker encoding (snapshot before push detaches band.buffer; at most 1 write in flight).
+        if (!was && how.keep) {
+          if (pendingKeep) await pendingKeep;
+          const snap = s.off ? band.slice() : band;
+          pendingKeep = Promise.resolve().then(() => how.keep?.put(y, n, sw, snap));
+          pendingKeep.catch(() => {});
+        }
+        const t2 = performance.now();
+        await s.push(band, n);   // on its own thread, the band is given away: the next is a new one
+        if (clock) clock.wait = (clock.wait || 0) + performance.now() - t2;
         signal?.throwIfAborted();
-        const w = Math.min(tw, sw - x), t0 = performance.now(), split = clock && pieces < SPLIT && !made ? (clock.split ??= {}) : null;
-        const sub = v.net && (how.tta || 1) > 1 ? { signal, onStep: (/** @type {number} */ frac) => progress?.((y + (n * (done + frac)) / xs.length) / sh) } : null;
-        const at = await v.region(x - EDGE, y - EDGE, w + 2 * EDGE, n + 2 * EDGE, split, null, made, sub), t1 = performance.now(), half = await v.halves();   // at the picture's edge it is drawn from further in
-        if (clock) { clock.gpu = (clock.gpu || 0) + t1 - t0; clock.read = (clock.read || 0) + performance.now() - t1; if (split) clock.splitPx = (clock.splitPx || 0) + at.cw * at.ch; } pieces++;
-        for (let r = 0; r < n; r++) { const from = ((y - at.Y + r) * at.cw + x - at.X) * 4; band.set(half.subarray(from, from + w * 4), (r * sw + x) * 4); }
-        if (v.net) progress?.((y + (n * ++done) / xs.length) / sh);   // (the network's pieces are large: said a piece at a time, not a band)
-        return performance.now() - t0;
-      };
-      if (!team) { for (const x of xs) await lay(x); } else {
-        // the GPU takes the band's pieces from the left and the CPU from the right; the CPU takes one only while the
-        // pieces still left would keep the GPU busy longer than the CPU needs for it, so it never holds an export up
-        let left = 0, right = xs.length - 1;
-        const ready = /** @type {[number, any][]} */ ([]);
-        // (where the CPU fails a piece, a worker lost or out of memory, the piece is given back to the GPU and the CPU
-        // is left out for the rest of the export: what it failed is made, not the whole export thrown away)
-        const cpu = (async () => {
-          while (right > left && team.worth(right - left)) {
-            const i = right--, t = performance.now();
-            let made = null;
-            try { made = await /** @type {NonNullable<typeof v.ahead>} */ (v.ahead)(xs[i] - EDGE, y - EDGE, Math.min(tw, sw - xs[i]) + 2 * EDGE, n + 2 * EDGE); } catch (err) { if (!signal?.aborted) console.warn('the CPU did not make its piece; the GPU makes it:', err); }
-            if (!made) { right++; team.off(); break; }
-            team.cpu(performance.now() - t); ready.push([i, made]);
-          }
-        })();
-        const theirs = async () => { while (ready.length) { const [i, made] = /** @type {[number, any]} */ (ready.shift()); await lay(xs[i], made); if (clock) clock.cpu = (clock.cpu || 0) + 1; } };
-        while (left <= right) { team.gpu(await lay(xs[left++])); await theirs(); }
-        await cpu; await theirs();
-        while (left <= right) team.gpu(await lay(xs[left++]));   // a piece the CPU gave back after the GPU had finished its own
+        progress?.((y + n) / sh);
       }
-      if (!was) await how.keep?.put(y, n, sw, band);
-      const t2 = performance.now();
-      await s.push(band, n);   // on its own thread, the band is given away: the next is a new one
-      if (clock) clock.wait = (clock.wait || 0) + performance.now() - t2;
-      signal?.throwIfAborted();
-      progress?.((y + n) / sh);
+      if (pendingKeep) await pendingKeep;
+      pendingKeep = null;
+    } finally {
+      if (pendingKeep) await pendingKeep.catch(() => {});
     }
     if (clock) { if (v.net) clock.laid = v.laid(); clock.parts = pieces + (clock.cpu || 0); }   // parts: every piece, the GPU's and the CPU's
     const t3 = performance.now(), ops = clock && how.ops && v.ops ? v.ops(how.ops === true ? 0 : how.ops).catch(() => null) : null, blobs = await s.done();   // the network's passes timed apart, while the files are finished

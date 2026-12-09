@@ -17,7 +17,7 @@
 // The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
 // each settled layer (`output.hdr`, as the Ultra HDR export makes its gain map) and shows the two mapped to extended range
 // (present-hdr.js); a draft reuses the last rendition of the same rectangle. Without it nothing here changes.
-import { levelFor, SCALE, intersect, tilesOf, centreOut } from './grid.js';
+import { levelFor, SCALE, intersect, tilesOf, centreOut, sensorOrigin } from './grid.js';
 import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
 import { reach } from './reach.js';
@@ -34,9 +34,10 @@ import { level as gentler } from '../gentle.js';
 const asOne = () => /** @type {any} */ (globalThis).thWhole !== false;
 const LADDER = /** @type {Tier[]} */ (['preview', 'full', 'best']);
 /** Starfish over the full picture of the same view comes up part by part (P1's one exception: both are the same picture
- * of the same edit, the parts only finer, and a view's blocks take seconds each on a phone): the view is cut into cells of
- * this many pixels, made from the middle out, each put on the canvas as it is made. */
-const PART = 512;
+ * of the same edit, the parts only finer, and a view's blocks take seconds each on a phone): the view is cut into 480 px
+ * cells (exact half of STARFISH_CORE = 960, anchored on sensorOrigin) so cells land inside single neural blocks without
+ * straddling 960-px block seams. */
+const PART = 480;
 /** And once a 100 % view is whole at Starfish, the blocks around it are made (nothing shown: the caches and the phone's
  * kept blocks hold them, nodes/scene.js `keepBlocks`), this many L0 pixels each way, so a pan finds them. */
 const AROUND = 640;
@@ -116,7 +117,8 @@ export function createViewport(photo, canvas, opts = {}) {
     const wide = !same && straight && tier === 'best' && level === 0 && !cut ? spreadable(w.edit, region, backend) : null;   // (straight to Starfish: over the picture shown, spread)
     const under = same ? { rect: same.rect, fill: (/** @type {any} */ b, /** @type {Rect} */ r) => eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, b, r, [same.back], null)) }
       : wide ? { rect: region, fill: (/** @type {any} */ b) => spread(eng, ticket, b, wide.back, wide.level) } : null;
-    const cells = under ? centreOut(tilesOf(region, { size: PART, ox: 0, oy: 0 }), region) : undefined;
+    const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
+    const cells = under ? centreOut(tilesOf(region, { size: PART, ox, oy }), region) : undefined;
     let parts = 0;
     try {
       await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', cells, whole: !cut && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
@@ -232,7 +234,8 @@ export function createViewport(photo, canvas, opts = {}) {
     const w = want; if (!w || g !== gen || disposed) return;
     const seen = visible(w.edit, w.view), r = seen.region; if (!r || seen.level !== 0) return;
     const [pw, ph] = photo.size(w.edit, 0), big = intersect({ x: r.x - AROUND, y: r.y - AROUND, w: r.w + 2 * AROUND, h: r.h + 2 * AROUND }, { x: 0, y: 0, w: pw, h: ph });
-    const cells = big ? centreOut(tilesOf(big, { size: PART, ox: 0, oy: 0 }), r).filter((c) => !within(c, r)) : [];
+    const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
+    const cells = big ? centreOut(tilesOf(big, { size: PART, ox, oy }), r).filter((c) => !within(c, r)) : [];
     if (!big || !cells.length) return;
     around = true;
     try {

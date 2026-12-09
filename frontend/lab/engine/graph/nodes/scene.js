@@ -67,7 +67,7 @@ const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { ...netFields(edit, ctx, spots), hand: 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: the standard demosaic, its noise reduction, where the sensor clipped and where the signal is too low, net-clip.js)
+    ...(p === 'starfish' ? { ...netFields(edit, ctx, spots), hand: v4Active ? 0 : v3Active ? 3 : 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: 2 = Starfish clip+SNR, 3 = V3 clip-only, 0 = Anvil V4 native)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id @param {number} [xd] */
@@ -92,15 +92,24 @@ async function classic(job) {
  * 8 GB = 44 MB) so panning or straddling a block seam never evicts a block before the viewport finishes or re-runs clipped()
  * classic demosaic. Drops immediately on hard memory pressure via the budget shrinker. */
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
-const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean }>} */ (new Map());
+const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean }>} */ (new Map());
+/** Single cached neural demosaicer runner reused across sequential export/pan blocks (avoids 54x GPU alloc/destroy churn). */
+let heldNet = /** @type {{ device: GPUDevice, mosaic: any, sig: string, maxW: number, maxH: number, net: Awaited<ReturnType<typeof network>>, timer: any, busy: boolean } | null} */ (null);
+function dropHeldNet() {
+  if (!heldNet) return;
+  if (heldNet.timer) { clearTimeout(heldNet.timer); heldNet.timer = null; }
+  const old = heldNet; heldNet = null;
+  if (!old.busy) old.net.destroy();
+}
 const memoCap = () => (budget().limit >= 900 * MB ? 6 : 4);
 let shrinkBound = false;
 const bindShrink = () => {
   if (shrinkBound) return;
   shrinkBound = true;
   budget().shrinker('scratch', (_bytes, _why, hard) => {
+    if (heldNet && !heldNet.busy) dropHeldNet();
     if (hard) forgetBlocks();
-    return 0;   // memo/made live outside the pool ledger: never short-circuit budgeted pool eviction
+    return 0;   // memo/made/heldNet live outside the pool ledger: never short-circuit budgeted pool eviction
   });
 };
 /** Looks up a block for `device` and refreshes its LRU recency on hit.
@@ -133,7 +142,7 @@ async function keptBlock(job, b, key) {
   if (!bytes || bytes.byteLength !== b.w * b.h * 8 || !job.alive()) return null;
   const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(buffer, 0, bytes);
-  return hold(made, key, { buffer, rect: b, device, isV4: v4Active });
+  return hold(made, key, { buffer, rect: b, device, isV4: v4Active, isV3: v3Active });
 }
 /** Holds a block in an LRU memo, the least-recently-used let go past memoCap(), any of another device's at once.
  * @template {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice }} T
@@ -160,43 +169,82 @@ export function blocksOf(rect, meta) {
 }
 const memoKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(sceneFields(ctx.edit, ctx))}|${bi},${bj}`;
 const madeKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}|${bi},${bj}`;
-/** Forgets the held blocks (a photo closed, a lost device, a test). */
-export const forgetBlocks = () => { for (const m of [memo, made]) { for (const v of m.values()) v.buffer.destroy(); m.clear(); } };
+/** Forgets the held blocks and any cached neural runner (a photo closed, a lost device, a test). */
+export const forgetBlocks = () => { dropHeldNet(); for (const m of [memo, made]) { for (const v of m.values()) v.buffer.destroy(); m.clear(); } };
 
-/** Runs one block on an open network demosaicer instance, paced through the graph's scheduler via zero-GPU `job.turn()`,
- * and stores its result in `made` (+ optional OPFS block store).
+/** Acquires the cached neural demosaicer runner for `(device, mosaic, infoSig, minW, minH)`, creating one if needed.
+ * @param {Job} job @param {number} minW @param {number} minH */
+async function acquireNet(job, minW, minH) {
+  const device = /** @type {GPUDevice} */ (job.device), mosaic = mosaicOf(job), meta = job.meta, sArgs = sensorArgs(job.edit);
+  const info = infoOf(meta, 'starfish', job.ctx.photo.id, sArgs.xd);
+  const sig = hashOf([job.ctx.photo.id, info.phase, info.black, info.white, info.wb, info.iso, info.noise, !!info.fringe]);
+  if (heldNet && !heldNet.busy && heldNet.device === device && heldNet.mosaic === mosaic && heldNet.sig === sig && heldNet.maxW >= minW && heldNet.maxH >= minH) {
+    if (heldNet.timer) { clearTimeout(heldNet.timer); heldNet.timer = null; }
+    heldNet.busy = true;
+    return { net: heldNet.net, owned: false, entry: heldNet };
+  }
+  const canHold = !heldNet || !heldNet.busy;
+  if (canHold && heldNet) dropHeldNet();
+  const allocW = canHold ? Math.max(minW, Math.min(STARFISH_CORE, meta.width || minW)) : minW;
+  const allocH = canHold ? Math.max(minH, Math.min(STARFISH_CORE, meta.height || minH)) : minH;
+  let net;
+  try { net = await network(device, mosaic, info, allocW, allocH); }
+  catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
+  if (!canHold) return { net, owned: true, entry: null };
+  bindShrink();
+  const entry = { device, mosaic, sig, maxW: allocW, maxH: allocH, net, timer: null, busy: true };
+  heldNet = entry;
+  return { net, owned: false, entry };
+}
+/** Releases an acquired neural runner, keeping it warm for 4 s so back-to-back export/pan blocks pay zero alloc cost.
+ * @param {Awaited<ReturnType<typeof acquireNet>> | null} h */
+function releaseNet(h) {
+  if (!h) return;
+  if (h.owned) { h.net.destroy(); return; }
+  const e = h.entry;
+  if (!e) return;
+  e.busy = false;
+  if (heldNet !== e) { e.net.destroy(); return; }
+  e.timer = setTimeout(() => { if (heldNet === e && !e.busy) { e.net.destroy(); heldNet = null; } }, 4000);
+  /** @type {any} */ (e.timer)?.unref?.();
+}
+
+/** Runs one block on an open network demosaicer instance (unpaced single-submit during 1x export on healthy GPUs,
+ * paced via zero-GPU `job.turn()` during interactive viewing), and stores its result in `made` (+ OPFS when interactive).
  * @param {Job} job @param {Awaited<ReturnType<typeof network>>} n @param {Rect} b @param {string} key */
 async function runNetBlock(job, n, b, key) {
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, sArgs = sensorArgs(job.edit);
   const spots = spotsOf(job.edit, job.ctx), [smooth, keep, quiet] = asked(sArgs.dial, meta), tta = ttaOf(job.ctx);
   v4Active = !!n.isV4; v3Active = !!n.isV3; modelChecked = true;
   if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal, all: true, xd: sArgs.xd });   // (an Ultra export: one symmetric view a submission; all four in every block, `all`: a block of two views beside one of four is a seam, net-tta.js)
-  else {
+  else if (job.purpose === 'export' && share('starfish') >= 1) {
+    await job.turn();
+    await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, 1, { signal: job.signal, xd: sArgs.xd });
+  } else {
     const ok = await n.pace(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, { turn: () => job.turn(), busy: () => job.wanted(), stop: () => !job.alive(), aim: Math.max(SLICE_MS, 20) * share('starfish'), xd: sArgs.xd });
     if (!ok) await job.turn();   // (stopped: the turn says why, Cancelled or DeviceLost)
   }
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const store = tta > 1 ? null : kept, copy = store ? device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;   // (a copy to keep: read once the block is handed on)
+  // During export, export-kept.js already persists finished bands; skip duplicate 400 MB OPFS block-store writes + MAP_READ stalls.
+  const store = tta > 1 || job.purpose === 'export' ? null : kept, copy = store ? device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;
   try { await job.submit((enc) => { enc.copyBufferToBuffer(n.out, 0, buffer, 0, b.w * b.h * 8); if (copy) enc.copyBufferToBuffer(n.out, 0, copy, 0, b.w * b.h * 8); }); } catch (e) { buffer.destroy(); copy?.destroy(); throw e; }
   if (copy && store) void copy.mapAsync(GPUMapMode.READ).then(() => store.put(key, new Uint8Array(copy.getMappedRange()).slice())).catch(() => {}).finally(() => copy.destroy());
   went('starfish');
-  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4 });
+  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4, isV3: !!n.isV3 });
 }
 
-/** One block made by the network (allocates a demosaicer when called standalone). @param {Job} job @param {Rect} b @param {string} key */
+/** One block made by the network (reusing the cached demosaicer runner). @param {Job} job @param {Rect} b @param {string} key */
 async function makeNet(job, b, key) {
-  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, id = job.ctx.photo.id, said = doing('Loading Starfish');
-  const sArgs = sensorArgs(job.edit);
-  let net = /** @type {Awaited<ReturnType<typeof network>> | null} */ (null);
+  const said = doing('Loading Starfish');
+  let h = /** @type {Awaited<ReturnType<typeof acquireNet>> | null} */ (null);
   try {
-    try { net = await network(device, mosaicOf(job), infoOf(meta, 'starfish', id, sArgs.xd), b.w, b.h); }
-    catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
-    return await runNetBlock(job, net, b, key);
-  } finally { net?.destroy(); said(); }
+    h = await acquireNet(job, b.w, b.h);
+    return await runNetBlock(job, h.net, b, key);
+  } finally { releaseNet(h); said(); }
 }
 
 /** One block as the scene has it: the network's (made, or held in `made`), the standard demosaic handed over where it must
- * be (net-clip.js, skipped for Apex V4 which handles native +1 EV highlight synthesis), into a buffer of its own (held in `memo`).
+ * be (net-clip.js: clip-only for V3, clip+SNR for Starfish v0.2, skipped for Anvil V4 which handles native +1 EV synthesis).
  * @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeBlock(job, b, bi, bj) {
   if (kept) await probeModel();
@@ -205,34 +253,34 @@ async function makeBlock(job, b, bi, bj) {
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   try {
     await job.submit((enc) => enc.copyBufferToBuffer(n.buffer, 0, buffer, 0, b.w * b.h * 8));
-    if (!n.isV4) await clipped(job, b, buffer, spotsOf(job.edit, job.ctx));
+    if (!n.isV4) await clipped(job, b, buffer, spotsOf(job.edit, job.ctx), !n.isV3);
   } catch (e) { buffer.destroy(); throw e; }
   return hold(memo, memoKey(job.ctx, bi, bj), { buffer, rect: b, device });
 }
 
-/** Where a clipped or nearly clipped site is near, or the signal is too low for the network (net-clip.js), the standard demosaic
- * (classic2, the full tier's, with the full tier's noise reduction: `standardNoise`, made over the block and the reach of both,
- * so its pixels are the full tier's own) mixed into the network's block by a smooth weight; a block with none is left as the
- * network made it and no demosaic is run.
- * @param {Job} job @param {Rect} b @param {GPUBuffer} buffer the network's block @param {Float32Array | null} spots */
-async function clipped(job, b, buffer, spots) {
-  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta, cb = await clipBlend(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), b, buffer, job.submit);
+/** Where a clipped or nearly clipped site is near (or low SNR on Starfish v0.2), classic2 (+ full-tier noise reduction)
+ * is run ONLY over the tight bounding box returned by `cb.box()` + reach margin and blended with `ready = true` (no duplicate
+ * weight recomputation); a block with no weight runs no demosaic at all.
+ * @param {Job} job @param {Rect} b @param {GPUBuffer} buffer the network's block @param {Float32Array | null} spots @param {boolean} [snr] */
+async function clipped(job, b, buffer, spots, snr = true) {
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta;
+  const cb = await clipBlend(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), b, buffer, job.submit, b, { snr });
   try {
     if (!(await cb.wanted())) return;
-    const nr = standardNoise(job.edit, meta), r = grow(b, fringeMargin(meta) + (nr ? WAVE_REACH : 0));
+    const nr = standardNoise(job.edit, meta), r = grow(cb.box() || b, fringeMargin(meta) + (nr ? WAVE_REACH : 0));
     const dm = await demosaicer(device, mosaicOf(job), infoOf(meta, 'classic2', job.ctx.photo.id), r.w, r.h);
     let dn = /** @type {Awaited<ReturnType<typeof denoiser>> | null} */ (null);
     try {
       for (let k = 0; k < dm.parts; k++) await job.submit((enc) => dm.run(enc, r.x, r.y, r.w, r.h, spots, k));
       if (nr) { const D = (dn = await denoiser(device, dm.out)); await job.submit((enc) => D.run(enc, r.w, r.h, detailNoise(meta), nr.luma, nr.color, 0, { x: r.x, y: r.y }, nr.wave)); }
-      await job.submit((enc) => cb.mix(enc, dm.out, r));
+      await job.submit((enc) => cb.mix(enc, dm.out, r, b, true));
     } finally { dm.destroy(); dn?.destroy(); }
   } finally { cb.destroy(); }
 }
 
 /** The blocks the job's rectangle touches, each made once (or found held), and its part of each copied out. When multiple
  * blocks miss `made` and OPFS at once (e.g. a 2×2 corner straddle), one shared network demosaicer builds all of them before
- * destroying its working buffers and running `clipped()` hand-over (keeps peak memory inside the single reservation).
+ * running `clipped()` hand-over (keeps peak memory inside the single reservation).
  * @param {Job} job */
 async function starfish(job) {
   const device = /** @type {GPUDevice} */ (job.device), blocks = blocksOf(job.rect, job.meta);
@@ -247,13 +295,12 @@ async function starfish(job) {
   }
   if (needNet.length > 1 && blocks.length <= memoCap()) {
     const maxW = Math.max(...needNet.map((x) => x.rect.w)), maxH = Math.max(...needNet.map((x) => x.rect.h));
-    const sArgs = sensorArgs(job.edit), said = doing('Loading Starfish');
-    let net = /** @type {Awaited<ReturnType<typeof network>> | null} */ (null);
+    const said = doing('Loading Starfish');
+    let h = /** @type {Awaited<ReturnType<typeof acquireNet>> | null} */ (null);
     try {
-      try { net = await network(device, mosaicOf(job), infoOf(job.meta, 'starfish', job.ctx.photo.id, sArgs.xd), maxW, maxH); }
-      catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
-      for (const item of needNet) await runNetBlock(job, net, item.rect, item.nk);
-    } finally { net?.destroy(); said(); }
+      h = await acquireNet(job, maxW, maxH);
+      for (const item of needNet) await runNetBlock(job, h.net, item.rect, item.nk);
+    } finally { releaseNet(h); said(); }
   }
   for (const { bi, bj, rect: b } of blocks) {
     const part = overlap(b, job.rect);

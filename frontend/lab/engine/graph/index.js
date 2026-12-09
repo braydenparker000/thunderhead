@@ -113,22 +113,37 @@ export async function openPhoto(source, o = {}) {
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, signal: r.signal || null });
 
-  /** One request at one tier and level: cell by cell into CPU memory. @param {Request} req */
+  /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {
     const { eng: e, ev: v } = await current();
-    let out = /** @type {Uint32Array | null} */ (null), at = /** @type {Rect} */ ({ x: 0, y: 0, w: 0, h: 0 }), words = 1;
-    const { plan, rect } = await v.evaluate({ node: req.node || sink, ctx: ctxOf(req), region: req.region, ticket: ticketOf(req), order: req.purpose === 'export' ? 'rows' : 'centre', onProgress: req.onProgress },
-      async (cell, srcs, p) => {
-        const pins = new Pins();
-        try {
-          const s = { store: e.arena.get(cell.w * cell.h * p.words * 4, pins), offset: 0, rect: cell, stride: cell.w, words: p.words };
-          await e.sched.submit(ticketOf(req), (enc) => e.backend.gather(/** @type {any} */ (enc), s, cell, srcs, null));
-          const got = await e.backend.read(s), o2 = /** @type {Uint32Array} */ (out), row = cell.w * words;
-          for (let y = 0; y < cell.h; y++) o2.set(got.subarray(y * row, (y + 1) * row), ((cell.y - at.y + y) * at.w + (cell.x - at.x)) * words);
-        } finally { pins.release(); }
-      },
-      (p, r) => { at = r; words = p.words; out = new Uint32Array(r.w * r.h * p.words); });
-    return { words: /** @type {Uint32Array} */ (out), rect, key: plan.key, precision: plan.precision, level: plan.level };
+    const runOnce = async (/** @type {boolean} */ whole) => {
+      let out = /** @type {Uint32Array | null} */ (null), at = /** @type {Rect} */ ({ x: 0, y: 0, w: 0, h: 0 }), words = 1;
+      const { plan, rect } = await v.evaluate({ node: req.node || sink, ctx: ctxOf(req), region: req.region, ticket: ticketOf(req), order: req.purpose === 'export' ? 'rows' : 'centre', whole, onProgress: req.onProgress },
+        async (cell, srcs, p) => {
+          const pins = new Pins();
+          try {
+            const s0 = srcs.length === 1 ? srcs[0] : null;
+            const exact = s0 && s0.words === p.words && s0.rect.x === cell.x && s0.rect.y === cell.y && s0.rect.w === cell.w && s0.rect.h === cell.h;
+            let got;
+            if (exact) got = await e.backend.read(s0);
+            else {
+              const s = { store: e.arena.get(cell.w * cell.h * p.words * 4, pins), offset: 0, rect: cell, stride: cell.w, words: p.words };
+              await e.sched.submit(ticketOf(req), (enc) => e.backend.gather(/** @type {any} */ (enc), s, cell, srcs, null));
+              got = await e.backend.read(s);
+            }
+            const o2 = /** @type {Uint32Array} */ (out), row = cell.w * words;
+            for (let y = 0; y < cell.h; y++) o2.set(got.subarray(y * row, (y + 1) * row), ((cell.y - at.y + y) * at.w + (cell.x - at.x)) * words);
+          } finally { pins.release(); }
+        },
+        (p, r) => { at = r; words = p.words; out = new Uint32Array(r.w * r.h * p.words); });
+      return { words: /** @type {Uint32Array} */ (out), rect, key: plan.key, precision: plan.precision, level: plan.level };
+    };
+    const r0 = req.region;
+    if (req.purpose === 'export' && r0 !== 'all' && r0.w * r0.h * 48 <= (e.budget.caps.scratch ?? 0)) {
+      try { return await runOnce(true); }
+      catch (err) { if (!(err instanceof NoRoom) || err instanceof Degrade) throw err; }
+    }
+    return runOnce(false);
   }
 
   const photo = {
