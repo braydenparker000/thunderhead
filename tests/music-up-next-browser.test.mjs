@@ -290,6 +290,8 @@ test('Up Next at phone size: text before the handle, a tap just after Back, the 
 
 test('the Undo bar keeps clear of an open menu: a plain line read goes, one just shown or with Undo moves, the last entry takes its tap', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  // A late R2 library failure in ?demo mode must not raise an access toast that dismisses the Undo bar.
+  await context.route('**/music/library.json', (route) => setTimeout(() => { route.abort().catch(() => {}); }, 300));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -393,6 +395,8 @@ test('the Undo bar keeps clear of an open menu: a plain line read goes, one just
   await until(() => page.evaluate(() => window.__lastTapped), { message: `the tap on ${last.id} never reached it` });
   assert.ok(await page.evaluate(() => !!window.__cp.ctx.undoBar.current), 'the bar was up when the entry took the tap');
 
+  await page.evaluate(() => window.__cp.ctx.library.r2Ready?.catch(() => {}));
+  assert.equal(await page.evaluate(() => window.__cp.ctx.access.state), null, 'demo mode stays free of access error toasts');
   assert.deepEqual(errors, []);
   await context.close();
 });
