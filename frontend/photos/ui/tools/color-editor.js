@@ -56,10 +56,15 @@ const ranges = () => /** @type {Range[]} */ (deps.doc().get('color.ranges') || [
 const RANGE_CONTROLS = /** @type {const} */ ([['width', 'Hue range', 0, 100, 30], ['lWidth', 'Lightness range', 0, 100, 100], ['cWidth', 'Saturation range', 0, 100, 100], ['smooth', 'Smoothness', 0, 100, 50], ['h', 'Hue', -100, 100, 0], ['s', 'Saturation', -100, 100, 0], ['l', 'Lightness', -100, 100, 0]]);
 let viewing = false, overlay = /** @type {HTMLCanvasElement | null} */ (null);
 
-/** Greys what is outside the range on the photo (or takes the view away). @param {Range | null} r */
+/** Shows the selected range's 3D OkLCh reach directly on the GPU (extras.js view == 3u; falls back to CPU canvas if engine lacks showRange). @param {Range | null} r */
 async function showRange(r) {
   overlay?.remove(); overlay = null;
-  if (!r) return;
+  if (typeof deps.engine.showRange === 'function') {
+    const idx = r && viewing ? ranges().findIndex((x) => x.id === r.id) : -1;
+    deps.engine.showRange(idx);
+    return;
+  }
+  if (!r || !viewing) return;
   const host = photoEl(), pic = /** @type {HTMLElement | null} */ (host?.querySelector('canvas, img'));
   const im = await deps.engine.pixels();
   if (!host || !pic || !im || !viewing) return;

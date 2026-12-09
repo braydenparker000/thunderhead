@@ -35,10 +35,10 @@ const unit = (/** @type {number[]} */ v) => { const n = Math.hypot(v[0], v[1]) |
 /** @param {O} o */
 function draw(o) {
   const l = store.chosen(), m = store.chosenItem(), shown = !!l && !!m && maskShown();
-  // the mask: the engine's red over its own picture, or greys/edges here
-  deps.engine.showMask(shown && view.display === 'red' ? store.engineIndex(/** @type {any} */ (l).id) : -1);
-  const r = o.rect(), [ox, oy] = o.origin();
-  paint(o.canvas, shown && (view.display === 'grey' || view.display === 'edges') ? m : null, view.display === 'grey' ? 'grey' : 'edges', { left: r.left - ox, top: r.top - oy, width: r.width, height: r.height });
+  // Route Red Overlay, Greyscale Mask, and Edges directly to the GPU shader (supports AI masks, feather, density, invert & combined items at 60 fps)
+  const mode = view.display === 'grey' || view.display === 'edges' ? view.display : 'red';
+  deps.engine.showMask(shown && view.display !== 'off' ? store.engineIndex(/** @type {any} */ (l).id) : -1, mode);
+  paint(o.canvas, null, 'grey', { left: 0, top: 0, width: 0, height: 0 });
   o.el.dataset.tool = drawing ? 'draw' : l && m ? m.kind : 'none';
   o.clear();
   if (drawing) { sketch(o); return; }
@@ -59,12 +59,19 @@ function draw(o) {
     handle(o, c[0] + side[0] * 64, c[1] + side[1] * 64, 'turn', 'turn');
     if (f > 0.01) for (const [t, k] of [[0.5 - 0.5 * f, 'full'], [0.5 + 0.5 * f, 'none']]) { const p = at(P(/** @type {number} */ (t))); handle(o, p[0] - side[0] * 64, p[1] - side[1] * 64, /** @type {string} */ (k), 'edge'); }
   } else if (m.kind === 'radial' && m.a) {
-    const a = m.a, f = (m.feather ?? 50) / 100, ell = (/** @type {number} */ k) => Array.from({ length: 72 }, (_, i) => { const t = (i / 72) * 2 * Math.PI; return o.at(a[0] + a[2] * k * Math.cos(t), a[1] + a[3] * k * Math.sin(t)); });
+    const a = m.a, f = (m.feather ?? 50) / 100, th = a[4] || 0, co = Math.cos(th), si = Math.sin(th);
+    const pt = (/** @type {number} */ lx, /** @type {number} */ ly) => o.at(a[0] + lx * co - ly * si, a[1] + lx * si + ly * co);
+    const ell = (/** @type {number} */ k) => Array.from({ length: 72 }, (_, i) => { const t = (i / 72) * 2 * Math.PI; return pt(a[2] * k * Math.cos(t), a[3] * k * Math.sin(t)); });
     ring(o, ell(1), 'rim');
     if (f > 0.01 && f < 0.99) ring(o, ell(1 - f), 'inner');
     const c = o.at(a[0], a[1]);
     handle(o, c[0], c[1], 'pin', 'pin');
-    for (const [k, x, y] of /** @type {[string, number, number][]} */ ([['x+', a[0] + a[2], a[1]], ['x-', a[0] - a[2], a[1]], ['y+', a[0], a[1] + a[3]], ['y-', a[0], a[1] - a[3]]])) { const p = o.at(x, y); handle(o, p[0], p[1], k, 'rim'); }
+    for (const [k, lx, ly] of /** @type {[string, number, number][]} */ ([['x+', a[2], 0], ['x-', -a[2], 0], ['y+', 0, a[3]], ['y-', 0, -a[3]]])) { const p = pt(lx, ly); handle(o, p[0], p[1], k, 'rim'); }
+    if (deps.caps().radialAngle) {
+      const top = pt(0, -a[3]), u = unit([top[0] - c[0], top[1] - c[1]]);
+      line(o, top, [top[0] + u[0] * 28, top[1] + u[1] * 28], 'mid');
+      handle(o, top[0] + u[0] * 28, top[1] + u[1] * 28, 'turn', 'turn');
+    }
   }
   if (m.kind === 'brush' && cursor) {
     const rr = view.brush.size / 2, inner = rr * (view.brush.hardness / 100);
@@ -90,7 +97,10 @@ function down(e, o) {
   const p = o.where(e), [ox, oy] = o.origin();
   g = { id: e.pointerId, l: l.id, m: m.id, kind: m.kind, x: e.clientX, y: e.clientY, p, a0: m.a ? m.a.slice() : null, f0: (m.feather ?? 50) / 100, on: hit(o, e), began: false, key: `drag:${l.id}:${Date.now()}` };
   if (m.kind === 'brush') { cursor = [e.clientX - ox, e.clientY - oy]; o.redraw(); }
-  if (m.kind === 'radial' && !g.on && m.a) { const a = m.a, q = p.q; if (Math.hypot((q[0] - a[0]) / a[2], (q[1] - a[1]) / a[3]) < 1) g.on = 'pin'; }   // inside the rim: the whole of it moves
+  if (m.kind === 'radial' && !g.on && m.a) {
+    const a = m.a, q = p.q, th = a[4] || 0, co = Math.cos(th), si = Math.sin(th), vx = q[0] - a[0], vy = q[1] - a[1];
+    if (Math.hypot((vx * co + vy * si) / a[2], (vy * co - vx * si) / a[3]) < 1) g.on = 'pin';
+  }
 }
 /** @param {PointerEvent} e @param {O} o */
 function move(e, o) {
@@ -120,9 +130,13 @@ function move(e, o) {
     return;
   }
   if (g.kind === 'radial') {
+    const th = a[4] || 0, co = Math.cos(th), si = Math.sin(th), vx = q[0] - a[0], vy = q[1] - a[1];
     if (g.on === 'pin') { a[0] += dq[0]; a[1] += dq[1]; }
-    else if (g.on[0] === 'x') a[2] = Math.max(0.005, Math.abs(q[0] - a[0]));
-    else if (g.on[0] === 'y') a[3] = Math.max(0.005, Math.abs(q[1] - a[1]));
+    else if (g.on === 'turn') {
+      const dt = Math.atan2(vy, vx) - Math.atan2(g.p.q[1] - a[1], g.p.q[0] - a[0]);
+      a[4] = +(th + dt).toFixed(5);
+    } else if (g.on[0] === 'x') a[2] = Math.max(0.005, Math.abs(vx * co + vy * si));
+    else if (g.on[0] === 'y') a[3] = Math.max(0.005, Math.abs(vy * co - vx * si));
     store.setItem(g.l, g.m, { a: a.map((/** @type {number} */ v) => +v.toFixed(5)) }, 'moved', g.key);
   }
 }

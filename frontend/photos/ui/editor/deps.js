@@ -135,6 +135,7 @@ export const engine = {
   jpeg: () => S?.jpeg() || '',
   /** The photo's histogram: 256 bins of R, G and B (null until made). */ histogram: async () => { try { return await S?.histogram(); } catch { return null; } },
   /** The fitted photo's pixels (the colour picker and the range view read them). @returns {Promise<ImageData | null>} */ pixels: async () => { try { return await S?.pixels(); } catch { return null; } },
+  /** Shows a ColorRange reach mask on the GPU (−1: off). @param {number} i */ showRange: (i) => S?.showRange?.(i),
   /** Whether a frame is being drawn (tests wait on it). */ busy: () => !!S?.busy(),
   stamp: () => S?.stamp?.() || 0,
 };

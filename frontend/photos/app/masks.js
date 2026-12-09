@@ -60,8 +60,12 @@ export function dab(i, q, brush, start) {
 }
 /** @param {number} i */
 export function remove(i) { if (!cur || !list()[i]) return; const name = `${named(i)} deleted`; next = list().filter((_, k) => k !== i); done('', name); }
-/** Which mask is laid over the picture in red while the Masks board is up (−1: none). @param {number} i */
-export function show(i) { if (view.mask === i) return; view.mask = i; draw(); }
+/** Which mask is laid over the picture on the GPU (−1: none) and in which display mode. @param {number} i @param {'red' | 'grey' | 'edges'} [mode] */
+export function show(i, mode = 'red') {
+  const m = mode === 'grey' || mode === 'edges' ? mode : 'red';
+  if (view.mask === i && view.mode === m) return;
+  view.mask = i; view.mode = m; draw();
+}
 /** The whole list at once (the Layers tab, ui/layers/store.js: a layer added, moved, its opacity…), one step of the
  * history; `key` keeps a gesture that goes on moving one step. @param {Mask[]} masks @param {string} key @param {string} name @param {string} [val] */
 export function put(masks, key, name, val = '') { if (!cur) return; next = masks; done(key, name, val); }

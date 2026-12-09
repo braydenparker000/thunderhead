@@ -48,7 +48,7 @@ registerNode({
   keyFields: (edit) => ({ painted: hashOf(painted(edit)) }),
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), m = job.meta, odd = /Rotate(90|270)/.test(m.orientation || '');
-    const uw = odd ? m.fullHeight : m.fullWidth, uh = odd ? m.fullWidth : m.fullHeight, b = brushes(device, uw, uh), items = paints(fromEdit(attach(job.edit?.layers)));
+    const uw = odd ? m.fullHeight : m.fullWidth, uh = odd ? m.fullWidth : m.fullHeight, b = brushes(device, uw, uh), items = paints(fromEdit(attach(job.edit?.layers, job.ctx.photo?.id || '')));
     const auto = items.some((it) => it.strokes?.some((/** @type {any} */ s) => s.auto));
     try {
       b.sync(items, auto ? guideFor(job.ctx.photo.id, m, job.edit) : null);

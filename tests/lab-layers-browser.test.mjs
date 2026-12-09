@@ -130,12 +130,16 @@ test('a luminance range picks the brightness under a tap; mask display modes dra
   const s1 = await sample(page, [pts[hi], pts[lo]]);
   assert.ok(lum(s1[0]) < li[hi] - 15, `the picked brightness changed: ${li[hi]} → ${lum(s1[0])}`);
   assert.ok(lum(s1[1]) > lum(s1[0]) - 60 && Math.abs(lum(s1[1]) - li[lo]) < Math.abs(lum(s1[0]) - li[hi]), 'the far brightness changed less');
+  const modes = [];
   for (const mode of ['Mask', 'Edges', 'Overlay']) {
     await page.click(`.ly-display .ly-seg-key:has-text("${mode}")`); await settled(page);
     await shot(page, `layers-display-${mode.toLowerCase()}`);
+    modes.push(await page.evaluate(async () => {
+      const s = await import('/photos/app/session.js');
+      return { mask: s.maskShown(), mode: s.maskView() };
+    }));
   }
-  const painted = await page.evaluate(() => { const c = document.querySelector('.ly-maskcanvas'); return c.width > 0; });
-  assert.ok(painted);
+  assert.deepEqual(modes, [{ mask: 0, mode: 'grey' }, { mask: 0, mode: 'edges' }, { mask: 0, mode: 'red' }]);
   assert.deepEqual(errors, []);
   await page.context().close();
 });

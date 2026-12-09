@@ -23,8 +23,8 @@ export function layers() {
   if (masks !== cache.masks) cache = { masks, layers: M.decode(masks) };
   return cache.layers;
 }
-/** The engine's index of a layer (its mask's place: the red overlay names it so), −1 when it has none. @param {string} id */
-export const engineIndex = (id) => { const i = layers().findIndex((l) => l.id === id); return i < deps.caps().layers ? i : -1; };
+/** The engine's index of a layer among enabled layers (matching local.js `fromEdit`), −1 when hidden or out of range. @param {string} id */
+export const engineIndex = (id) => { const i = layers().filter((l) => l && l.on !== false).findIndex((l) => l.id === id); return i >= 0 && i < deps.caps().layers ? i : -1; };
 /** Writes a changed list: one step of the history named `label` (`key` set: a drag, one step while it keeps moving).
  * @param {Layer[]} next @param {string} label @param {string} [key] @param {string} [val] */
 export function commit(next, label, key = '', val = '') {
@@ -62,6 +62,8 @@ export function chooseItem(id) { item = id; tell(); }
 /** The step's name for a layer: "Layer · Radial gradient …". @param {Layer | null | undefined} l @param {string} what */
 export const named = (l, what) => `Layer · ${l?.name || ''} ${what}`.replace(/\s+/g, ' ').trim();
 const find = (/** @type {string} */ id) => layers().find((x) => x.id === id) || null;
+/** Reads a layer adjustment key, supporting dotted paths like 'grade.h'. @param {any} a @param {string} k */
+export const getAdjust = (a, k) => { if (!a) return 0; const p = k.split('.'); return Number(p.length === 2 ? a[p[0]]?.[p[1]] : a[k]) || 0; };
 /** Says why something could not be added (the document's limits, or the engine's). @param {string} why */
 let refused = (/** @type {string} */ why) => { void why; };
 /** Where a refusal is said (the tab's toast). @param {(why: string) => void} fn */
@@ -106,19 +108,27 @@ export function rename(id, name) { const l = find(id), n = name.trim().slice(0, 
 export function toggle(id) { const l = find(id); if (!l) return; setLayer(id, 'on', !l.on, { on: !l.on }, named(l, l.on ? 'hidden' : 'shown'), ''); }
 /** @param {string} id @param {number} v 0..100 @param {string} [g] a drag's gesture */
 export function opacity(id, v, g = '') { const l = find(id), o = Math.round(Math.max(0, Math.min(100, v))); if (!l || o === l.opacity) return; setLayer(id, 'opacity', o, { opacity: o }, named(l, 'opacity'), g, `${o}%`); }
-/** A layer's adjustment. @param {string} id @param {string} key @param {number} v @param {string} [g] @param {string} [text] */
+/** Whole-layer mask refine setting ('feather' 0..100, 'density' 0..100, 'invert' boolean). @param {string} id @param {'feather' | 'density' | 'invert'} key @param {number | boolean} v @param {string} [g] */
+export function setMask(id, key, v, g = '') {
+  const l = find(id); if (!l) return;
+  const val = key === 'invert' ? !!v : Math.round(Math.max(0, Math.min(100, Number(v) || 0)));
+  if (l.mask[key] === val) return;
+  const label = key === 'invert' ? (val ? 'mask inverted' : 'mask not inverted') : `· Mask ${key}`;
+  setLayer(id, `mask.${key}`, val, { mask: { ...l.mask, [key]: val } }, named(l, label), g, key === 'invert' ? '' : String(val));
+}
+/** A layer's adjustment (supports dotted keys like 'grade.h'). @param {string} id @param {string} key @param {number} v @param {string} [g] @param {string} [text] */
 export function adjust(id, key, v, g = '', text = '') {
-  const l = find(id), d = deps.doc(); if (!l || (/** @type {any} */ (l.adjust)[key] ?? 0) === v) return;
+  const l = find(id), d = deps.doc(); if (!l || getAdjust(l.adjust, key) === v) return;
   if (d) d.layers.setLayer(id, `adjust.${key}`, v, { gesture: g || deps.act() });
   else commit(M.setAdjust(layers(), id, key, v), named(l, `· ${key[0].toUpperCase()}${key.slice(1)}`), g, text);
 }
 /** Its adjustments back to none. @param {string} id @param {string[]} [keys] only these */
 export function resetAdjust(id, keys) {
   const l = find(id), d = deps.doc(); if (!l) return;
-  const ks = (keys || Object.keys(l.adjust)).filter((k) => (/** @type {any} */ (l.adjust)[k] ?? 0) !== 0);
+  const ks = (keys || Object.keys(l.adjust)).filter((k) => getAdjust(l.adjust, k) !== 0);
   if (!ks.length) return;
   if (d) { d.open.batch(ks.map((k) => [`layers.${id}.adjust.${k}`, 0]), named(l, 'reset')); return; }
-  const a = /** @type {Record<string, number>} */ ({ ...l.adjust }); for (const k of ks) delete a[k];
+  const a = /** @type {Record<string, any>} */ ({ ...l.adjust }); for (const k of ks) delete a[k];
   commit(M.patch(layers(), id, { adjust: a }), named(l, 'reset'));
 }
 /** An item's settings (where it lies, its feather, range, pick, invert, strokes…). @param {string} id @param {string} iid @param {Partial<MaskItem>} p @param {string} what @param {string} [g] @param {string} [text] */
@@ -136,18 +146,18 @@ export function stroke(id, iid, s) {
   const m = l.mask.items.find((x) => x.id === iid), list = m?.strokes || [], last = list[list.length - 1];
   d.layers.setItem(id, iid, 'strokes', last && last.id === s.id ? [...list.slice(0, -1), s] : [...list, s], { gesture: `stroke:${s.id}` });
 }
-/** Another item added to the chosen layer's mask (offered only where the engine combines items). @param {string} id @param {MaskItem} m */
+/** Another item added to the chosen layer's mask (offered only where the engine combines items). Returns its id or ''. @param {string} id @param {MaskItem} m */
 export function addItem(id, m) {
-  const l = find(id), d = deps.doc(); if (!l) return;
-  if (d) { const { id: _i, kind, ...o } = m; const r = d.layers.addItem(id, kind, o); if (r.id) chooseItem(r.id); else refused(r.why); return; }
-  const next = M.addItem(layers(), id, m); commit(next, named(l, `+ ${M.NAMES[m.kind]}`)); const n = next.find((x) => x.id === id); if (n) chooseItem(n.mask.items[n.mask.items.length - 1].id);
+  const l = find(id), d = deps.doc(); if (!l) return '';
+  if (d) { const { id: _i, kind, ...o } = m; const r = d.layers.addItem(id, kind, o); if (r.id) { chooseItem(r.id); return r.id; } refused(r.why); return ''; }
+  const next = M.addItem(layers(), id, m); commit(next, named(l, `+ ${M.NAMES[m.kind]}`)); const n = next.find((x) => x.id === id); const nid = n?.mask.items[n.mask.items.length - 1]?.id || ''; if (nid) chooseItem(nid); return nid;
 }
 /** @param {string} id @param {string} iid */
 export function removeItem(id, iid) { const l = find(id), d = deps.doc(); if (!l || l.mask.items.length < 2) return; if (d) d.layers.removeItem(id, iid); else commit(M.removeItem(layers(), id, iid), named(l, 'mask item removed')); chooseItem(''); }
 /** The layer drawn without its adjustments while a finger holds its before/after; false: as it is. @param {string} id @param {boolean} on */
 export function beforeAfter(id, on) {
-  if (!on) { deps.engine.previewMasks(null); return; }
-  deps.engine.previewMasks(M.encode(M.patch(layers(), id, { on: false }), deps.caps(), undefined, segOn));
+  if (!on) { deps.engine.previewLayers(null); return; }
+  deps.engine.previewLayers(M.patch(layers(), id, { on: false }));
 }
 /** Undo and redo: the document's while it has steps, else the photo's own history. */
 export function undo() { const d = deps.doc(); if (d?.open.canUndo()) d.open.undo(); else deps.engine.undo(); }

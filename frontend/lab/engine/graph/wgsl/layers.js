@@ -87,7 +87,7 @@ fn locals(spot: vec2f, c: vec3f, px: vec2i) -> Local {
         let st = p.f.w / max(p.noise.zw, vec2f(1.0));
         let tx = select(tone, toneAtPx(px + vec2i(1, 0)), hasTone);
         let ty = select(tone, toneAtPx(px + vec2i(0, 1)), hasTone);
-        o.show = clamp(8.0 * (abs(layerAt(l, toMaskAt(spot + vec2f(st.x, 0.0)), tx, px + vec2i(1, 0), hasTone) - w) + abs(layerAt(l, toMaskAt(spot + vec2f(0.0, st.y)), ty, px + vec2i(0, 1), hasTone) - w)), 0.0, 1.0);
+        o.show = clamp(8.0 * (abs(layerAt(l, toMaskAt(spot + vec2f(st.x, 0.0)), tx, px + vec2i(1, 0), false) - w) + abs(layerAt(l, toMaskAt(spot + vec2f(0.0, st.y)), ty, px + vec2i(0, 1), false) - w)), 0.0, 1.0);
       }
     }
     w = w * p.ly[l * 8u].z;   // the layer's opacity

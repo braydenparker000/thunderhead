@@ -117,7 +117,7 @@ export function layerRows(f, layers, g, show, base, stops = STOPS) {
       f.set([kind, OP[m.op] || 0, m.invert ? 1 : 0, (m.amount ?? 100) / 100, ...s, ...e, slot, 0, 0, 0], at);
     });
     const v = (/** @type {string} */ n) => L.adjust[n] || 0, temp = v('temp') / 100, tint = v('tint') / 100, wb = temp || tint ? stops(temp, tint) : [0, 0, 0];
-    const tint2 = L.adjust.grade ? tintOf(L.adjust.grade.h, L.adjust.grade.s) : [0, 0];
+    const tint2 = L.adjust.grade ? tintOf(L.adjust.grade.h || 0, L.adjust.grade.s || 0) : [0, 0];
     f.set([items, its.length, L.opacity, L.invert ? 1 : 0, L.density, (L.feather || 0) / 100 * 0.05, 0, 0,
       v('exposure'), (v('contrast') / 100) * 0.6, v('highlights') / 100, v('shadows') / 100,
       v('whites') / 100, v('blacks') / 100, v('saturation') / 100, (v('hue') / 100) * Math.PI,

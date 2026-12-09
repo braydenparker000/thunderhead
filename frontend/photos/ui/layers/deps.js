@@ -34,8 +34,10 @@ export const engine = {
   putMasks: (m, key, name, val = '') => mk.put(/** @type {any} */ (m), key, name, val),
   /** Draws these masks for a moment, saving nothing; null puts the photo's own back. @param {Mask[] | null} m */
   previewMasks: (m) => { if (!m) { photo.preview(null); void photo.draw(); return; } photo.preview((/** @type {any} */ e) => ({ ...e, layers: M0.decode(/** @type {any} */ (m)) })); void photo.draw(); },
-  /** The engine's red over mask i while it is shown (−1: none). @param {number} i */
-  showMask: (i) => mk.show(i),
+  /** Draws full document Layer[] for a moment (non-lossy before/after preserving AI rasters, multi-item masks, noise, grade). @param {import('./model.js').Layer[] | null} ls */
+  previewLayers: (ls) => { photo.preview(ls ? (/** @type {any} */ e) => ({ ...e, layers: ls }) : null); void photo.draw(); },
+  /** The engine's mask overlay on layer i (−1: none) in mode 'red' | 'grey' | 'edges'. @param {number} i @param {'red' | 'grey' | 'edges'} [mode] */
+  showMask: (i, mode = 'red') => mk.show(i, mode),
   /** @returns {Spot[]} */ spots: () => heal.list(),
   /** @param {Spot[]} s @param {string} key @param {string} name @param {string} [val] */
   putSpots: (s, key, name, val = '') => heal.put(s, key, name, val),
@@ -85,11 +87,10 @@ const here = () => { const [w, h] = engine.uncropped(); return space(photo.geo()
 
 // ---- what the engine can draw (WP3 raises it; tests may too) ----
 let capsNow = { ...TODAY };
-// What the engine draws since the switch-over (2026-12-02: the session draws the document through graph/params.js
-// `frameArgs`): 16 layers, combined items in every mode, opacity, the layer's feather and density, a turned radial, a
-// Fill, every layer adjustment but noise, a brush's Auto mask (2026-12-02: engine/brush-auto.js).
+// What the engine draws: 16 layers, combined items in every mode, opacity, layer feather/density/invert, turned radial,
+// Fill, every layer adjustment including Noise and Color Grade, and a brush's Auto mask (engine/brush-auto.js).
 void import(at('app/doc/controls.js')).then((m) => { capsNow = { ...capsNow, layers: 16, brushes: 8, combine: true, modes: ['add', 'subtract', 'intersect'], radialAngle: true, layerFeather: true, brushOpacity: true, autoMask: true,
-  kinds: [...new Set([...capsNow.kinds, 'all'])], adjust: m.LOCAL.map((/** @type {any} */ d) => d.path.slice('adjust.'.length)).filter((/** @type {string} */ k) => k !== 'noise') }; }, () => {});
+  kinds: [...new Set([...capsNow.kinds, 'all'])], adjust: m.LOCAL.map((/** @type {any} */ d) => d.path.slice('adjust.'.length)) }; }, () => {});
 /** What the engine can draw now. */
 export const caps = () => capsNow;
 /** For tests and the engine's own announcement when WP3 lands: more the engine can draw. @param {Partial<typeof TODAY>} more */
