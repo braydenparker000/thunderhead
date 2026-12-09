@@ -8,7 +8,8 @@ import { unhalf } from './net-wino.js';
 import { compileV3Shaders } from './net-wino-v3-wgsl.js';
 
 const V3_DIR = new URL('./nets/xtrans-v3/', import.meta.url);
-const STRIP_TILES = 4;
+// 8 Winograd tile rows fill all 8 rows of @workgroup_size(8, 8, 1) on Mali Valhall (0% dead lanes, half the dispatches, 2x larger GEMM tiles, +2.8 MB scratch).
+const STRIP_TILES = 8;
 const yieldUi = () => new Promise((r) => setTimeout(r, 0));
 
 /** @typedef {{ offset_vec4: number, shape: number[], len: number }} V3Tensor */
@@ -89,12 +90,17 @@ export function hasV3Unet(baseDir = V3_DIR) {
  * @param {V3Manifest} manifest @param {ArrayBuffer} wBuf */
 export async function buildV3Weights(manifest, wBuf) {
   const f16 = manifest.storage === 'f16';
+  let tYield = typeof performance !== 'undefined' ? performance.now() : 0;
+  const maybeYield = async () => {
+    if (typeof performance === 'undefined') return;
+    if (performance.now() - tYield >= 6) { await yieldUi(); tYield = performance.now(); }
+  };
   let raw;
   if (f16) {
     const lut = unhalfLut(), s = new Uint16Array(wBuf), n = s.length;
     raw = new Float32Array(n);
     for (let i = 0; i < n; i++) raw[i] = lut[s[i]];
-    await yieldUi();
+    await maybeYield();
   } else raw = new Float32Array(wBuf);
 
   /** @type {V3Step[]} */ const steps = [];
@@ -137,7 +143,7 @@ export async function buildV3Weights(manifest, wBuf) {
       const uOff = totalFloats / 4; chunks.push(U); totalFloats += U.length;
       const bOff = totalFloats / 4; chunks.push(bias); totalFloats += bias.length;
       steps.push({ name: op.name, kind: 'wino3x3', scale: op.scale, cin, cout, ci4, co4, uOff, bOff, preAct: op.pre_act, skip: op.skip, outShuf: op.out_shuf });
-      await yieldUi();
+      await maybeYield();
     } else if (op.type === 'unshuf2_conv1x1') {
       const c1 = op.cin / 4, c2 = op.cout, locC14 = c1 / 4, locC24 = c2 / 4;
       c14 = locC14; c24 = locC24;
@@ -160,7 +166,7 @@ export async function buildV3Weights(manifest, wBuf) {
       const wOff = totalFloats / 4; chunks.push(dw); totalFloats += dw.length;
       const bOff = totalFloats / 4; chunks.push(db); totalFloats += db.length;
       steps.push({ name: op.name, kind: 'down', c14: locC14, c24: locC24, wOff, bOff });
-      await yieldUi();
+      await maybeYield();
     } else if (op.type === 'phase_head_36') {
       if (op.hidden !== 64) throw new Error(`v3: unsupported head hidden=${op.hidden}`);
       const wide = f16 ? 2 : 4, byteStart = op.w0_vec4 * 4 * wide, totalVec4 = 36 * op.nw0 + op.nw1;

@@ -30,7 +30,7 @@ export class Cancelled extends Error { constructor(m = 'cancelled') { super(m); 
 export class DeviceLost extends Error { constructor(m = 'the GPU device was lost') { super(m); this.name = 'DeviceLost'; } }
 
 /** @typedef {{ owner?: string, generation?: number, priority?: number, rank?: number, light?: boolean, signal?: AbortSignal | null }} Ticket
- * @typedef {{ ticket: Ticket, build: (enc: any) => void, resolve: (v: void) => void, reject: (e: Error) => void, seq: number, gen: number }} Waiter */
+ * @typedef {{ ticket: Ticket, build: ((enc: any) => void) | null, resolve: (v: void) => void, reject: (e: Error) => void, seq: number, gen: number }} Waiter */
 
 /** A stream for one backend. `o` is the test's way to hold a clock, the page's yields and its busy signal.
  * @param {{ submit(build: (enc: any) => void): { done: Promise<unknown> } }} backend
@@ -83,11 +83,13 @@ export function scheduler(backend, o = {}) {
         if (back(w)) frontOk = false;   // asked again before the next
         waiting.splice(waiting.indexOf(w), 1);
         try {
-          const s = backend.submit(w.build);
-          granted++;
-          if (!out) lastDone = now();
-          out++; deepest = Math.max(deepest, out);
-          inflight.push(s.done.catch(() => {}).then(doneOne));
+          if (w.build) {
+            const s = backend.submit(w.build);
+            granted++;
+            if (!out) lastDone = now();
+            out++; deepest = Math.max(deepest, out);
+            inflight.push(s.done.catch(() => {}).then(doneOne));
+          }
           w.resolve();
         } catch (e) { w.reject(/** @type {Error} */ (e)); }
       }
@@ -104,6 +106,14 @@ export function scheduler(backend, o = {}) {
       const why = dead(ticket, gen);
       if (why) return Promise.reject(why);
       return new Promise((resolve, reject) => { waiting.push({ ticket, build, resolve, reject, seq: seq++, gen }); void pump(); });
+    },
+    /** Waits its scheduler turn (priority, finger-busy pause, main-thread yield, cancellation, device loss) without
+     * recording or submitting an empty GPU command buffer (used by paced multi-submission loops like Starfish and HQ copy).
+     * @param {Ticket} ticket @returns {Promise<void>} */
+    turn(ticket) {
+      const why = dead(ticket, gen);
+      if (why) return Promise.reject(why);
+      return new Promise((resolve, reject) => { waiting.push({ ticket, build: null, resolve, reject, seq: seq++, gen }); void pump(); });
     },
     /** Waits for everything queued so far to be done on the GPU (a readback, a test). */
     async idle() { while (pumping || waiting.length) await pause(); await Promise.all(inflight.splice(0)); },

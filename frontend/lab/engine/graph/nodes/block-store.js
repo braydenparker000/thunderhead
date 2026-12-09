@@ -9,25 +9,62 @@ const nameOf = (/** @type {string} */ key) => `${key.replace(/[^A-Za-z0-9,-]/g, 
 /** @returns {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void> } | null} */
 export function blockStore() {
   if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') return null;
-  let dir = /** @type {Promise<FileSystemDirectoryHandle> | null} */ (null), tail = Promise.resolve();
-  const open = () => (dir ||= navigator.storage.getDirectory().then((r) => r.getDirectoryHandle(DIR, { create: true })));
-  /** The oldest files go until the folder is under CAP. @param {FileSystemDirectoryHandle} d */
-  const trim = async (d) => {
-    const all = /** @type {{ name: string, size: number, at: number }[]} */ ([]);
-    for await (const [name, h] of /** @type {any} */ (d).entries()) { if (h.kind !== 'file') continue; const f = await h.getFile(); all.push({ name, size: f.size, at: f.lastModified }); }
-    let total = all.reduce((a, f) => a + f.size, 0);
-    for (const f of all.sort((a, b) => a.at - b.at)) { if (total <= CAP) break; await d.removeEntry(f.name).catch(() => {}); total -= f.size; }
+  let ready = /** @type {Promise<{ d: FileSystemDirectoryHandle, known: Map<string, { size: number, at: number }>, total: number }> | null} */ (null);
+  let tail = Promise.resolve();
+  /** Queued / in-flight writes kept in RAM until flushed so an immediate read hits in <1 ms instead of racing OPFS. @type {Map<string, Uint8Array>} */
+  const pending = new Map();
+  const open = () => (ready ||= (async () => {
+    const r = await navigator.storage.getDirectory(), d = await r.getDirectoryHandle(DIR, { create: true });
+    const known = /** @type {Map<string, { size: number, at: number }>} */ (new Map());
+    let total = 0;
+    for await (const [name, h] of /** @type {any} */ (d).entries()) {
+      if (h.kind !== 'file') continue;
+      try { const f = await h.getFile(); known.set(name, { size: f.size, at: f.lastModified }); total += f.size; } catch {}
+    }
+    return { d, known, total };
+  })());
+  /** Evicts oldest entries from the in-memory index only when total exceeds CAP (no full directory rescan per write). @param {{ d: FileSystemDirectoryHandle, known: Map<string, { size: number, at: number }>, total: number }} st */
+  const trim = async (st) => {
+    if (st.total <= CAP) return;
+    const all = [...st.known.entries()].sort((a, b) => a[1].at - b[1].at);
+    for (const [name, info] of all) {
+      if (st.total <= CAP) break;
+      await st.d.removeEntry(name).catch(() => {});
+      st.known.delete(name);
+      st.total = Math.max(0, st.total - info.size);
+    }
   };
   return {
     async get(key) {
-      try { return await (await (await (await open()).getFileHandle(nameOf(key))).getFile()).arrayBuffer(); } catch { return null; }
+      const fname = nameOf(key), hit = pending.get(fname);
+      if (hit) return hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength);
+      try {
+        const st = await open();
+        const meta = st.known.get(fname);
+        if (!meta) return null;   // instant miss: avoids 25-35 ms NotFoundError OPFS IPC stalls on Android
+        const buf = await (await (await st.d.getFileHandle(fname)).getFile()).arrayBuffer();
+        meta.at = Date.now();
+        return buf;
+      } catch {
+        const st = await open().catch(() => null);
+        const old = st?.known.get(fname);
+        if (st && old) { st.known.delete(fname); st.total = Math.max(0, st.total - old.size); }
+        return null;
+      }
     },
     put(key, bytes) {   // (one at a time, in order)
+      const fname = nameOf(key);
+      pending.set(fname, bytes);
       tail = tail.then(async () => {
-        const d = await open(), w = await (await d.getFileHandle(nameOf(key), { create: true })).createWritable();
+        const st = await open(), w = await (await st.d.getFileHandle(fname, { create: true })).createWritable();
         await w.write(/** @type {any} */ (bytes)); await w.close();
-        await trim(d);
-      }).catch(() => {});
+        const prev = st.known.get(fname);
+        if (prev) st.total = Math.max(0, st.total - prev.size);
+        st.known.set(fname, { size: bytes.byteLength, at: Date.now() });
+        st.total += bytes.byteLength;
+        if (pending.get(fname) === bytes) pending.delete(fname);
+        await trim(st);
+      }).catch(() => { if (pending.get(fname) === bytes) pending.delete(fname); });
       return tail;
     },
   };

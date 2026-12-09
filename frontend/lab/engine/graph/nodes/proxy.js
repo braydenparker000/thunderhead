@@ -85,8 +85,8 @@ async function level1(job) {
   try {
     const copy = await remake(device, /** @type {GPUBuffer} */ (job.out.store.buffer), job.frame.w, job.frame.h, maker, meta.width, meta.height, () => job.alive(),
       { mos, phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb }, tile,
-      { turn: () => { if (++done > 0) say(Math.min(0.99, done / tiles)); return job.submit(() => {}); }, budget: Infinity, read: !net && !!side.source.onCopy });
-    if (!copy) await job.submit(() => {});   // (stopped: the turn says why)
+      { turn: () => { if (++done > 0) say(Math.min(0.99, done / tiles)); return job.turn(); }, budget: Infinity, read: !net && !!side.source.onCopy });
+    if (!copy) await job.turn();   // (stopped: the turn says why)
     went('copy');
     if (copy?.length && !net) side.source.onCopy?.(copy);
   } finally { maker.destroy(); say(1); }
