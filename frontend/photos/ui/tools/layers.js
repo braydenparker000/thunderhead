@@ -25,7 +25,7 @@ const list = {
     toast(`${ls.length} layer${ls.length > 1 ? 's' : ''} deleted`, { label: 'Undo', run: () => store.undo() });
   },
   /** The photo without any layer while held. */
-  beforeAfter: (on) => deps.engine.previewMasks(on ? [] : null),
+  beforeAfter: (on) => deps.engine.previewLayers(on ? [] : null),
 };
 const mask = maskSection();   // always there: with no layer chosen it says so (mask.js); the sheet adds a section only when its tab is drawn, so one hidden at first never came
 

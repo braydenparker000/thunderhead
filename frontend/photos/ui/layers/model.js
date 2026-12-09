@@ -100,7 +100,13 @@ export function duplicate(ls, id) {
 /** @param {Layer[]} ls @param {string} id @param {Partial<Layer>} patch */
 export const patch = (ls, id, patch) => on(ls, id, (l) => ({ ...l, ...patch }));
 /** @param {Layer[]} ls @param {string} id @param {string} key @param {number} v */
-export const setAdjust = (ls, id, key, v) => on(ls, id, (l) => { const a = { ...l.adjust }; if (v === 0) delete a[/** @type {keyof typeof a} */ (key)]; else /** @type {any} */ (a)[key] = v; return { ...l, adjust: a }; });
+export const setAdjust = (ls, id, key, v) => on(ls, id, (l) => {
+  const a = /** @type {Record<string, any>} */ ({ ...l.adjust }), p = key.split('.');
+  if (p.length === 2) { const g = { ...(a[p[0]] || {}), [p[1]]: v }; a[p[0]] = g; }
+  else if (v === 0) delete a[key];
+  else a[key] = v;
+  return { ...l, adjust: a };
+});
 /** @param {Layer[]} ls @param {string} id @param {string} iid @param {Partial<MaskItem>} p */
 export const patchItem = (ls, id, iid, p) => on(ls, id, (l) => ({ ...l, mask: { ...l.mask, items: l.mask.items.map((m) => (m.id === iid ? { ...m, ...p } : m)) } }));
 /** @param {Layer[]} ls @param {string} id @param {MaskItem} item */

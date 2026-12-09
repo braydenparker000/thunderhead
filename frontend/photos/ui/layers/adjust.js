@@ -16,14 +16,14 @@ const sign = (/** @type {number} */ v, /** @type {number} */ dp) => `${v > 0 ? '
 /** The layer's controls when doc/controls.js is not there: its LOCAL table's ranges (engine/local.js reads them so). */
 const OWN = /** @type {Record<string, Def>} */ (Object.fromEntries([
   ['exposure', 'Exposure', -4, 4, 0.01], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['whites', 'Whites'], ['blacks', 'Blacks'],
-  ['temp', 'Temp'], ['tint', 'Tint'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['vibrance', 'Vibrance'],
+  ['temp', 'Temp'], ['tint', 'Tint'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['vibrance', 'Vibrance'], ['grade.h', 'Grade hue', 0, 360, 1], ['grade.s', 'Grade saturation', 0, 100, 1],
   ['texture', 'Texture'], ['clarity', 'Clarity'], ['dehaze', 'Dehaze'], ['sharpness', 'Sharpness'], ['noise', 'Noise'],
 ].map(([key, label, min = -100, max = 100, step = 1]) => [key, { id: `layer.${key}`, key: String(key), label: String(label), min: +min, max: +max, step: +step, def: 0, fine: +step / 10,
-  format: (/** @type {number} */ v) => sign(v, +step < 1 ? 2 : 0) }])));
+  format: (/** @type {number} */ v) => (key === 'grade.h' ? `${Math.round(v)}°` : key === 'grade.s' ? `${Math.round(v)}` : sign(v, +step < 1 ? 2 : 0)) }])));
 /** The sections and the controls in each, for a layer (document keys) and for the Background (today's names). */
 const SECTIONS = /** @type {[string, string, string[], string[]][]} */ ([
   ['light', 'Light', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'], ['Exposure', 'Contrast', 'Highlights', 'Shadows', 'Whites', 'Blacks']],
-  ['color', 'Color', ['temp', 'tint', 'hue', 'saturation', 'vibrance'], ['Vibrance', 'Saturation']],
+  ['color', 'Color', ['temp', 'tint', 'hue', 'saturation', 'vibrance', 'grade.h', 'grade.s'], ['Vibrance', 'Saturation']],
   ['effects', 'Effects', ['texture', 'clarity', 'dehaze', 'sharpness', 'noise'], ['Texture', 'Clarity', 'Dehaze']],
 ]);
 /** The Background's controls when doc/controls.js is not there. @param {string} name */
@@ -42,7 +42,7 @@ function defs(s) {
   return l ? keys.filter((k) => deps.caps().adjust.includes(k)).map(layerDef) : names.map(globalDef);
 }
 /** A control's value on the current target. @param {Def} d */
-const valueOf = (d) => { const l = store.chosen(); return l ? Number(/** @type {any} */ (l.adjust)[d.key] ?? 0) : deps.engine.value(d.key); };
+const valueOf = (d) => { const l = store.chosen(); return l ? store.getAdjust(l.adjust, d.key) : deps.engine.value(d.key); };
 /** Where it starts: a layer's at none; the photo's at 0 for these (a camera's own start, where one is kept, is what the
  * section's Reset returns to: app/adjust.js `resetAll`). @param {Def} _d */
 const startOf = (_d) => 0;
@@ -107,10 +107,10 @@ function set(d, v, g) {
 function hold(list, on) {
   const l = store.chosen();
   if (l) {
-    if (!on) { deps.engine.previewMasks(null); return; }
-    const a = { ...l.adjust }; for (const d of list) delete /** @type {any} */ (a)[d.key];
-    const ls = store.layers().map((x) => (x.id === l.id ? { ...x, adjust: a } : x));
-    void import('./model.js').then((M) => deps.engine.previewMasks(M.encode(ls, deps.caps(), undefined, store.segmentation())));
+    if (!on) { deps.engine.previewLayers(null); return; }
+    const a = /** @type {Record<string, any>} */ ({ ...l.adjust, ...(l.adjust.grade ? { grade: { ...l.adjust.grade } } : {}) });
+    for (const d of list) { const p = d.key.split('.'); if (p.length === 2 && a[p[0]]) a[p[0]][p[1]] = 0; else delete a[d.key]; }
+    deps.engine.previewLayers(store.layers().map((x) => (x.id === l.id ? { ...x, adjust: a } : x)));
     return;
   }
   deps.engine.previewValues(on ? Object.fromEntries(list.map((d) => [d.key, 0])) : null);

@@ -50,9 +50,9 @@ for (const el of [canvas, img]) el.style.cssText = 'max-width: 100%; max-height:
 // data-zoom is filled by zoom.js, which puts itself here
 export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null) };   // busy: the graph's viewport making a layer (graph-draw.js)
 const fill = (/** @type {HTMLElement} */ s) => {
-  const el = ready && !G ? canvas : img, b = s.dataset.base !== undefined, mk = s.dataset.masks !== undefined;
+  const el = ready && !G ? canvas : img, b = s.dataset.base !== undefined;
   if (s.dataset.zoom !== undefined && hooks.fill) hooks.fill(s, el); else { hooks.away?.(); s.replaceChildren(el); }
-  if (b !== base || mk !== masking) { base = b; masking = mk; if (ready) draw(); }   // the Crop board's slot (data-base) shows the picture before its crop; the Masks board's (data-masks) may show a mask in red
+  if (b !== base) { base = b; if (ready) draw(); }   // the Crop board's slot (data-base) shows the picture before its crop
 };
 document.addEventListener('dc:keep', (e) => { const s = /** @type {HTMLElement} */ (/** @type {CustomEvent} */ (e).detail); if (s.dataset.keep === 'photo') fill(s); });
 
@@ -61,10 +61,16 @@ export let eng = /** @type {null | Awaited<ReturnType<typeof engine>>} */ (null)
 export let cur = null;
 /** How long the open photo's last waits were, in seconds (0: not yet): to open, for 100 % to turn sharp, to save. The boards say them, so the phone's own speed can be read off the screen. */
 export const took = { open: 0, detail: 0, save: 0 };
-export const view = { mask: -1 };   // the mask laid over the picture in red while the Masks board is up (masks.js)
-let masking = false;
-/** The mask laid over the picture in red now (−1: none): the Masks board's slot is up (the graph's viewport carries it as aids). */
-export const maskShown = () => (masking ? view.mask : -1);
+/** Mask/range GPU display aids: chosen layer index (−1: none), display mode ('red'|'grey'|'edges'), and viewed ColorRange index (−1: none). */
+export const view = { mask: -1, mode: /** @type {'red' | 'grey' | 'edges'} */ ('red'), range: -1 };
+/** The layer mask shown on the GPU (−1: none). */
+export const maskShown = () => view.mask;
+/** The GPU mask display mode ('red' | 'grey' | 'edges' | 'range'). */
+export const maskView = () => (view.range >= 0 ? 'range' : view.mode);
+/** The color range index shown on the GPU (−1: none). */
+export const rangeShown = () => view.range;
+/** Shows a ColorRange reach mask on the GPU (−1: off). @param {number} i */
+export function showRange(i) { const n = i >= 0 ? i : -1; if (view.range === n) return; view.range = n; draw(); }
 // the open photo on the render graph when it draws it (null: the classic engine does; `eng` is then graph-eng.js's services)
 let G = /** @type {any} */ (null), watchKept = false;
 let bent = '', base = false, whole0 = [7725, 5151], opened = 0;   // what the engine's geometry was last made with; whether the picture shows uncropped (the Crop board); its uncropped size; when the photo open was asked for
@@ -127,7 +133,8 @@ export async function open(id, quick = false, again = false) {
   for (;;) { while (drawing) await sleep(8); if (turn !== asked || here()) { if (turn === asked) { opening.id = ''; changed(); } return; } if (!(await tileDue())) break; }
   const fresh0 = !!r0?.fresh;
   took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.failed = was.lost = false;
-  E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forget?.()); made = lit = ''; holding = false;
+  view.mask = -1; view.range = -1;
+  E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forPhoto?.(id) ?? m?.forget?.()); made = lit = ''; holding = false;
   cur = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
   const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
@@ -302,7 +309,8 @@ function paint(more, edit = E.edit()) {
   look(edit);
   const a = frameArgs(edit, { shotEv: c.shotEv }), crop = base || isNone(edit.geometry) ? null : edit.geometry, key = `${a.geometry.distortion},${a.geometry.vignetting},${JSON.stringify(crop)},${JSON.stringify(edit.retouch)}`;
   if (bent !== key || (!draft && !bentFine)) { bent = key; bentFine = !draft; e.setGeometry({ distortion: a.geometry.distortion, vignetting: a.geometry.vignetting, crop, spots: edit.retouch, draft }); }   // Optics by hand, or the crop: the picture is laid out again
-  return e.render(a.ev, a.contrast, { ...a.more, showMaskNo: masking && more?.screen !== false ? view.mask : -1, wide: wideScreen && more?.screen !== false, fitSharpen: true, draft, fast: draft && more?.screen !== false, ...more });   // (the fitted sharpening, a draft's too: the picture keeps its crispness while a control moves, as the graph's output node does)
+  const show = more?.screen !== false;
+  return e.render(a.ev, a.contrast, { ...a.more, showMaskNo: show ? view.mask : -1, maskView: show ? (view.range >= 0 ? 'range' : view.mask >= 0 ? view.mode : undefined) : undefined, rangeShown: show && view.range >= 0 ? view.range : undefined, wide: wideScreen && show, fitSharpen: true, draft, fast: draft && show, ...more });   // (the fitted sharpening, a draft's too: the picture keeps its crispness while a control moves, as the graph's output node does)
 }
 /** The one place the picture is drawn from an edit: the classic engine here. `render.pipeline` = 'graph' switches this to
  * the render graph (`photo().viewport(canvas)` / `photo().render(req)`, docs/design/EDITOR-ARCHITECTURE.md §9.1). */
@@ -425,7 +433,7 @@ async function keepTile(/** @type {typeof cur} */ me) {
 /** Closes the open photo (it was deleted). */
 const rasters = () => import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);   // (AI masks: the pixels of a mask loaded draw the photo again; the photo's own let go when it closes)
 void rasters().then((m) => m?.onLoaded?.(() => void draw()));
-export function shut() { void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
+export function shut() { view.mask = -1; view.range = -1; void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history and versions: the document's own (session/edit.js). */

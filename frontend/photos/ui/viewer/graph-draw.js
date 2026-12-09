@@ -111,8 +111,14 @@ function make(P, editNow, own) {
   const codeOf = (/** @type {any} */ e) => (e?.name === 'NoRoom' ? 'noroom' : e?.name === 'DeviceLost' ? 'lost' : 'node');
   const heard = /** @type {Set<() => void>} */ (new Set()), tell = () => { for (const f of heard) { try { f(); } catch (e) { console.error(e); } } D.stageEvents.dispatchEvent(new Event('stage')); };
   const drafting = () => !!S?.drafting?.();
-  /** The aids the view carries: the mask shown in red (the session's, as classic's `showMaskNo`). */
-  const aids = () => { const i = own ? S?.maskShown?.() ?? -1 : -1; return i >= 0 ? { mask: { layer: i } } : null; };
+  /** The aids the view carries: the mask shown (red/grey/edges) or a colour range's reach (the session's, as classic's). */
+  const aids = () => {
+    if (!own) return null;
+    const r = S?.rangeShown?.() ?? -1;
+    if (r >= 0) return { mask: { layer: -1, view: 'range' }, range: r };
+    const i = S?.maskShown?.() ?? -1;
+    return i >= 0 ? { mask: { layer: i, view: S?.maskView?.() || 'red' } } : null;
+  };
   /** A draft of `e` is up: held still that long with the finger down, the ladder climbs (session.js `STILL_MS`). @param {any} e */
   const still = (e) => { clearTimeout(stillT); stillT = window.setTimeout(() => { stillT = 0; if (vp && view && drafting() && editNow() === e) { settled = true; d.moved(true); } }, S?.STILL_MS ?? 350); };
   /** How far the better copy is (proxy.js tells the photo's meta), while it is what is being made. */

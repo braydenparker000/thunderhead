@@ -65,10 +65,15 @@ export async function drop(photo) { try { await (await (await navigator.storage.
  * made again for a blob that was missing is drawn from then on. @param {{ blob: string, model: string, w: number, h: number }} r @param {Uint8Array} data */
 export function hold(r, data) { const x = { ...r, data }; held.set(r.blob, x); if (missing.delete(r.blob)) for (const f of [...heard]) f(); return x; }
 
+let active = '';
+/** Sets the open photo's id so `attach` reads only that photo's OPFS masks folder (pasting an AI layer onto another photo triggers `remake`). @param {string} photo */
+export const forPhoto = (photo) => { if (active !== photo) { active = photo || ''; held.clear(); missing.clear(); } };
+
 /** The document's layers with each AI item's pixels laid on (`raster.data`), for the engine (graph/params.js `frameArgs`).
  * An item whose pixels are not here yet goes as it is (drawn as no mask) while they load. @param {any[]} layers @param {string} [photo] */
 export function attach(layers, photo = '') {
   if (!Array.isArray(layers) || !layers.some((l) => l?.mask?.items?.some((/** @type {any} */ m) => m?.raster?.blob))) return layers;
+  const pid = photo || active;
   return layers.map((l) => {
     const items = l?.mask?.items;
     if (!items?.some((/** @type {any} */ m) => m?.raster?.blob && !m.raster.data)) return l;
@@ -78,9 +83,10 @@ export function attach(layers, photo = '') {
       const got = held.get(b);
       if (got) return { ...m, raster: got };
       if (!loading.has(b) && !missing.has(b)) loading.set(b, (async () => {
-        const r = await load(photo || (await find(b)), b);
+        const dir = pid || (await find(b));
+        const r = dir ? await load(dir, b) : null;
         if (r) { held.set(b, { ...m.raster, w: r.width, h: r.height, data: r.data }); for (const f of [...heard]) f(); }
-        else { missing.add(b); for (const f of [...lost]) f(m.raster, photo); }
+        else { missing.add(b); for (const f of [...lost]) f(m.raster, pid); }
       })().catch(() => missing.add(b)).finally(() => loading.delete(b)));
       return m;
     }) } };
@@ -89,4 +95,4 @@ export function attach(layers, photo = '') {
 /** Whether an AI mask's pixels are already loaded in memory. @param {string} blob */
 export const isLoaded = (blob) => held.has(blob);
 /** Lets the pixels held for the engine go (another photo opened). */
-export const forget = () => { held.clear(); missing.clear(); };
+export const forget = () => { active = ''; held.clear(); missing.clear(); };
