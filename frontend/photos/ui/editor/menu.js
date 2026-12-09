@@ -5,39 +5,46 @@
 // crop only when ticked), Keyboard shortcuts, Settings. Copy and paste work on the edit document's groups
 // (doc/groups.js through deps): a paste is one step, named for where it came from and what it laid.
 import { h } from '../controls/h.js';
+import { icon } from '../controls/icons.js';
 import * as deps from './deps.js';
 import { pop, row, pickGroups } from './pop.js';
 import { openInfo } from './info.js';
 import { openMatch, importXmp, saveXmp } from './files.js';
 
-/** What was copied: a part of an Edit, its groups and the photo's name. Kept for this visit (and this tab). */
-let clip = /** @type {null | { part: any, groups: string[], from: string }} */ (null);
+/** Fallback in-memory clipboard only if doc/clipboard.js did not load. */
+let memClip = /** @type {null | { edit: any, groups: string[], from: { name: string } }} */ (null);
 const GROUPS = () => deps.GROUPS;
 const names = (/** @type {string[]} */ ids) => ids.map((id) => deps.GROUPS.find((g) => g.id === id)?.label || id).join(', ');
-const CHOSEN = 't2.copy.groups';
-const chosen = () => { try { return JSON.parse(localStorage.getItem(CHOSEN) || 'null') || deps.DEFAULT_GROUPS; } catch { return deps.DEFAULT_GROUPS; } };
+const heldClip = () => deps.clipboard.held() || memClip;
+const chosen = () => deps.clipboard.remembered();
 
-/** Copies the open edit's groups (asking which when `ask`). @param {boolean} ask */
+/** Copies the open edit's groups into the shared Editor/Library clipboard (asking which when `ask`). @param {boolean} ask */
 export async function copy(ask) {
   const e = deps.doc().edit();
   if (!e) return;
   const groups = ask ? await pickGroups({ title: 'Copy settings', groups: GROUPS(), chosen: chosen(), action: 'Copy' }) : chosen();
   if (!groups?.length) return;
-  try { localStorage.setItem(CHOSEN, JSON.stringify(groups)); } catch { /* not kept */ }
-  clip = { part: deps.groups.pick(e, groups), groups, from: deps.photo()?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'a photo' };
+  const from = deps.photo()?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'a photo';
+  const c = deps.clipboard.copy({ name: from, groups });
+  if (!c) { deps.clipboard.remember(groups); memClip = { edit: deps.groups.pick(e, groups), groups, from: { name: from } }; }
+  else memClip = null;
   deps.say(`Copied ${names(groups)}`);
 }
-/** Lays what was copied on the open photo, all of it or the groups ticked: one step. @param {boolean} ask */
+/** Lays what was copied on the open photo, all of it or the groups ticked: one atomic step. @param {boolean} ask */
 export async function paste(ask) {
-  const e = deps.doc().edit();
-  if (!clip || !e) { deps.say('Nothing copied yet'); return; }
-  const groups = ask ? await pickGroups({ title: 'Paste selected', groups: GROUPS().filter((g) => clip?.groups.includes(g.id)), chosen: clip.groups, action: 'Paste' }) : clip.groups;
+  const e = deps.doc().edit(), c = heldClip();
+  if (!c || !e) { deps.say('Nothing copied yet'); return; }
+  const groups = ask ? await pickGroups({ title: 'Paste selected', groups: GROUPS().filter((g) => c.groups.includes(g.id)), chosen: c.groups, action: 'Paste' }) : c.groups;
   if (!groups?.length) return;
-  deps.doc().replace(deps.groups.lay(e, clip.part, groups, { whole: true }), `Pasted from ${clip.from} (${names(groups)})`);
+  if (deps.onDocs() && deps.clipboard.held() && deps.clipboard.paste(groups)) { deps.say(`Pasted ${names(groups)}`); return; }
+  const next = deps.groups.lay(e, c.edit, groups, { whole: true });
+  const from = c.from?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'a photo';
+  deps.doc().replace(next, `Pasted from ${from} (${names(groups)})`);
   deps.say(`Pasted ${names(groups)}`);
 }
 
-/** Reset all (the orchestrator's ruling, wave 1): the global adjustments; layers, retouch and the crop only when ticked. */
+/** Reset all: ONE atomic replace resetting every global control (ranges, toggles, choices, curves, levels, skin,
+ * ranges, calibration, AgX, halation, bloom, profile, LUT), plus layers/retouch/geometry when ticked. */
 export async function resetAll() {
   const e = deps.doc().edit();
   if (!e) return;
@@ -46,13 +53,10 @@ export async function resetAll() {
     chosen: ['global'], action: 'Reset', disabled: ['global'] });
   if (!got) return;
   const groups = [...global, ...got.filter((g) => g !== 'global')];
-  const paths = deps.CONTROLS.filter((c) => c.type === 'range' && groups.includes(deps.GROUPS.find((g) => g.paths.some((p) => c.path === p || c.path.startsWith(`${p}.`)))?.id || '')).map((c) => c.path);
-  const extra = [...(groups.includes('light') ? ['curves'] : []), 'wb.mode'];
-  deps.doc().reset([...paths, ...extra], 'Reset all');
-  if (got.length > 1) {
-    const now = deps.doc().edit(), empty = /** @type {any} */ ({ layers: [], retouch: [], geometry: { quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null, aspect: 'Original', portrait: false } });
-    if (now) deps.doc().replace(deps.groups.lay(now, empty, got.filter((g) => g !== 'global'), { whole: true }), 'Reset all (with layers, spots, crop)');
-  }
+  const base = deps.freshEdit(e);
+  const next = deps.groups.lay(e, base, groups, { whole: true });
+  deps.doc().replace(next, got.length > 1 ? 'Reset all (with layers, spots, crop)' : 'Reset all');
+  deps.say('Reset all');
 }
 
 /** The History list: a tap goes to that state (one op of Undo away from where it was). */
@@ -71,32 +75,72 @@ export function openHistory() {
   });
 }
 const ago = (/** @type {number} */ t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'Just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+/** Small icon action button inside a Variants/Snapshots row (44×44 touch target). @param {string} label @param {string} ic @param {() => void} run @param {{ danger?: boolean, disabled?: boolean }} [o] */
+function actKey(label, ic, run, o = {}) {
+  const b = h('button', { type: 'button', class: `t2-prow-act${o.danger ? ' danger' : ''}`, 'aria-label': label, disabled: !!o.disabled }, icon(ic, 18));
+  b.addEventListener('click', run);
+  return b;
+}
 
-/** Snapshots: named states of this photo (today's versions): keep the edit as it is, or put one back on. */
+/** Snapshots: named states of this photo: keep named, apply, rename, or delete. */
 export function openSnapshots() {
   pop({
     title: 'Snapshots',
     body: (el, close) => {
       const draw = () => {
-        el.replaceChildren(row({ label: 'Keep this state', line: 'A snapshot to come back to', icon: 'camera', run: () => { deps.doc().snapshot(''); deps.say('Snapshot kept'); draw(); } }));
-        for (const s of deps.doc().snapshots()) el.append(row({ label: s.name, run: () => { deps.doc().applySnapshot(s.id); close(); } }));
+        const list = deps.doc().snapshots();
+        el.replaceChildren(row({ label: 'Keep named snapshot…', line: 'Save this edit state under a name', icon: 'camera', run: async () => {
+          const name = await deps.askName('Name this snapshot', `Snapshot ${list.length + 1}`);
+          if (name === null) return;
+          deps.doc().snapshot(name.trim()); deps.say(name.trim() ? `Snapshot · ${name.trim()}` : 'Snapshot kept'); draw();
+        } }));
+        if (!list.length) el.append(h('p', { class: 't2-empty' }, 'No snapshots yet'));
+        for (const s of list) {
+          const r = row({ label: s.name, run: () => { deps.doc().applySnapshot(s.id); deps.say(`Applied ${s.name}`); close(); } });
+          if (deps.doc().editSnapshot) {
+            const ren = actKey(`Rename ${s.name}`, 'pencil-simple', async () => { const n = await deps.askName('Rename snapshot', s.name); if (n?.trim()) { deps.doc().editSnapshot?.(s.id, n.trim()); draw(); } });
+            const del = actKey(`Delete ${s.name}`, 'trash', () => { deps.doc().editSnapshot?.(s.id); deps.say(`Deleted ${s.name}`); draw(); }, { danger: true });
+            el.append(h('div', { class: 't2-prow-wrap' }, r, ren, del));
+          } else el.append(r);
+        }
       };
       draw();
     },
   });
 }
-/** Variants (virtual copies). Until the document is written (wave 2), a photo has its one edit. */
+
+/** Variants (virtual copies): create, switch, rename, and delete independent edits of one photo. */
 export function openVariants() {
   pop({
     title: 'Variants',
-    body: (el) => {
-      for (const v of deps.doc().variants()) el.append(row({ label: v.name, on: v.current, run: () => deps.doc().switchVariant(v.id) }));
-      el.append(h('p', { class: 't2-note' }, 'More variants of a photo come with the edit document’s storage. Snapshots keep named states meanwhile.'));
+    body: (el, close) => {
+      const draw = () => {
+        const list = deps.doc().variants();
+        el.replaceChildren(row({ label: 'New virtual copy', line: 'Branch an independent edit from here', icon: 'plus', run: async () => {
+          const name = await deps.askName('Name this variant', `Variant ${list.length + 1}`);
+          if (name === null) return;
+          const id = deps.doc().newVariant(undefined, name.trim() || undefined);
+          if (id) { deps.say(`Created ${name.trim() || `Variant ${list.length + 1}`}`); draw(); }
+          else deps.say('Variant limit reached');
+        } }));
+        for (const v of list) {
+          const r = row({ label: v.name, line: v.current ? 'Current' : 'Tap to switch', on: v.current, icon: 'squares-four', run: () => { if (!v.current) { deps.doc().switchVariant(v.id); deps.say(`Variant · ${v.name}`); } close(); } });
+          const ren = actKey(`Rename ${v.name}`, 'pencil-simple', async () => { const n = await deps.askName('Rename variant', v.name); if (n?.trim()) { deps.doc().renameVariant(v.id, n.trim()); draw(); } });
+          const del = actKey(`Delete ${v.name}`, 'trash', () => { deps.doc().deleteVariant(v.id); deps.say(`Deleted ${v.name}`); draw(); }, { danger: true, disabled: list.length < 2 });
+          el.append(h('div', { class: 't2-prow-wrap' }, r, ren, del));
+        }
+      };
+      draw();
     },
   });
 }
 
-const KEYS = [['Ctrl Z / Ctrl Shift Z', 'Undo / redo'], ['1 – 9', 'Tools'], ['\\', 'Before / after'], ['Z or Space', '100 % / fit'], ['H', 'Histogram'], ['F', 'The photo alone / the controls back'], ['Ctrl C / Ctrl V', 'Copy / paste settings'], ['Ctrl Shift V', 'Paste selected'], ['Ctrl Shift E', 'Export'], ['← →  on a slider', 'Step (Shift ×10, Alt fine)'], ['Delete on a slider', 'Reset it'], ['Esc / G', 'Back']];
+const KEYS = [
+  ['Ctrl Z / Ctrl Shift Z', 'Undo / redo'], ['1 – 9', 'Tools'], ['\\', 'Before / after'], ['Y', 'Compare split / side by side'],
+  ['Z or Space', '100 % / fit'], ['H', 'Scopes (histogram, waveform, vectorscope)'], ['J', 'Clipping warning'], ['F', 'The photo alone / the controls back'],
+  ['P / X / U', 'Pick / reject / unflag'], ['Alt 0 – 5', 'Rate 0–5 stars'], ['Ctrl C / Ctrl V', 'Copy / paste settings'], ['Ctrl Shift V', 'Paste selected'],
+  ['Ctrl Shift E', 'Export'], ['← →  on a slider', 'Step (Shift ×10, Alt fine)'], ['Delete on a slider', 'Reset it'], ['Esc / G', 'Back'],
+];
 export function openKeys() {
   pop({ title: 'Keyboard shortcuts', body: (el) => el.append(h('dl', { class: 't2-keys' }, ...KEYS.flatMap(([k, v]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, v)]))) });
 }
@@ -107,16 +151,19 @@ export function openMenu(o) {
     title: 'Photo',
     body: (el, close) => {
       const go = (/** @type {() => void} */ f) => () => { close(); f(); };
+      const c = heldClip(), p = deps.photo(), what = deps.starts.forWhat(p?.shot), hasStart = !!deps.starts.startFor(p?.shot);
       el.append(
-        ...(o.narrow ? [row({ label: 'Histogram', icon: 'chart-bar', run: go(o.histogram) })] : []),
+        ...(o.narrow ? [row({ label: 'Scopes', icon: 'chart-bar', run: go(o.histogram) })] : []),
         row({ label: 'History', icon: 'clock-counter-clockwise', run: go(openHistory) }),
         row({ label: 'Snapshots', icon: 'camera', run: go(openSnapshots) }),
         row({ label: 'Variants', icon: 'squares-four', run: go(openVariants) }),
         row({ label: 'Copy settings…', icon: 'copy', run: go(() => copy(true)) }),
-        row({ label: 'Paste', line: clip ? `${clip.from}: ${names(clip.groups)}` : 'Nothing copied yet', icon: 'clipboard-text', run: go(() => paste(false)) }),
+        row({ label: 'Paste', line: c ? `${c.from?.name || 'Photo'}: ${names(c.groups)}` : 'Nothing copied yet', icon: 'clipboard-text', run: go(() => paste(false)) }),
         row({ label: 'Paste selected…', icon: 'clipboard-text', run: go(() => paste(true)) }),
         row({ label: 'Styles', line: 'In the Looks tab', icon: 'film-strip', run: go(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'looks' }))) }),
         row({ label: 'Match to…', line: 'Another photo’s white balance and exposure', icon: 'arrows-left-right', run: go(openMatch) }),
+        ...(what ? [row({ label: `Save as default for ${what}`, line: 'New photos from this camera and lens start here', icon: 'camera', run: go(() => { if (deps.starts.keepStart(p?.shot, deps.engine.state())) deps.say(`Default saved for ${what}`); }) })] : []),
+        ...(what && hasStart ? [row({ label: `Clear default for ${what}`, icon: 'trash', run: go(() => { deps.starts.dropStart(p?.shot); deps.say(`Cleared default for ${what}`); }) })] : []),
         row({ label: 'Import XMP settings…', line: 'From Lightroom, Camera Raw or this editor', icon: 'file-arrow-up', run: go(() => importXmp()) }),
         row({ label: 'Save XMP sidecar', line: 'This edit for other editors', icon: 'file-arrow-down', run: go(saveXmp) }),
         row({ label: 'Info', line: 'Camera, lens, file, edit', icon: 'info', run: go(openInfo) }),

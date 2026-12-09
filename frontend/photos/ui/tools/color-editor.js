@@ -109,15 +109,22 @@ export function advancedSection() {
         const r = rs.find((x) => x.id === rangeSel);
         if (!r) { list.append(note('Pick a color in the photo: its range is shifted on its own, as many as eight.')); return; }
         for (const [k, label, min, max, def] of RANGE_CONTROLS) {
+          let gest = '';
           const s = slider({
             control: { id: `range.${k}`, label, min, max, step: 1, def, fine: 0.1 }, value: r[k] ?? def,
-            onInput: (v) => put(k, v), onCommit: (v) => put(k, v),
+            onInput: (v) => { gest ||= `cr:${rangeSel}:${k}:${Date.now()}`; put(k, v, gest, false); },
+            onCommit: (v) => { put(k, v, gest || `cr:${rangeSel}:${k}:${Date.now()}`, true); gest = ''; },
           });
           list.append(s.el);
         }
       };
-      /** @param {string} k @param {number} v */
-      const put = (k, v) => { deps.doc().commit('color.ranges', ranges().map((x) => (x.id === rangeSel ? { ...x, [k]: v } : x)), '', `Color range · ${k}`); if (viewing && (k === 'width' || k === 'smooth' || k === 'lWidth' || k === 'cWidth')) void showRange(ranges().find((x) => x.id === rangeSel) || null); };
+      /** @param {string} k @param {number} v @param {string} g @param {boolean} commit */
+      const put = (k, v, g, commit) => {
+        const next = ranges().map((x) => (x.id === rangeSel ? { ...x, [k]: v } : x));
+        if (commit) deps.doc().commit('color.ranges', next, g, `Color range · ${k}`);
+        else deps.doc().input('color.ranges', next, g);
+        if (viewing && (k === 'width' || k === 'smooth' || k === 'lWidth' || k === 'cWidth')) void showRange(next.find((x) => x.id === rangeSel) || null);
+      };
       draw();
     },
     edited: () => ranges().length,

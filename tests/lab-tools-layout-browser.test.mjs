@@ -88,7 +88,8 @@ test('desktop: the keys of §4.5', opts, async () => {
   await page.keyboard.press('Control+z');
   await waitUntil(async () => (await val()) === 0, { message: 'Contrast went back to 0' });
   assert.equal(await val(), 0, 'Ctrl Z undid it');
-  await page.keyboard.press('h'); assert.ok(await page.locator('.t2-hist').isVisible(), 'H: the histogram');
+  await page.keyboard.press('h'); assert.ok(await page.locator('.vw-scope, .t2-hist').first().isVisible(), 'H: the scopes panel');
+  await page.keyboard.press('h'); assert.equal(await page.locator('.vw-scope').count(), 0, 'H again: closes scopes');
   await page.keyboard.press('\\'); assert.ok(await page.locator('.t2-ed.comparing').count() === 1, '\\: before/after');
   await page.keyboard.press('\\'); assert.equal(await page.locator('.t2-ed.comparing').count(), 0);
   await context.close();

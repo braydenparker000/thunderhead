@@ -12,7 +12,7 @@ import * as deps from '../editor/deps.js';
 import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
 
 const SHARPEN = ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking'];
-const NOISE = ['detail.noise.luma', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.color', 'detail.noise.starfish'];
+const NOISE = ['detail.noise.luma', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.color', 'detail.noise.starfish', 'detail.noise.xd'];
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
 const HALATION = ['effects.halation.amount', 'effects.halation.threshold', 'effects.halation.radius'];

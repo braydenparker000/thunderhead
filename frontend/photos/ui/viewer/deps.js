@@ -194,8 +194,8 @@ export function sources() {
     const h = O.history(); for (let i = Math.max(0, h.at - 12); i < h.at; i++) out.push({ kind: 'step', id: String(i), name: `Step ${i}: ${h.items[i - 1]?.label || h.base}` });
   } else {
     const h = S.history(); for (let i = Math.max(1, h.at - 12); i < h.at; i++) out.push({ kind: 'step', id: String(i), name: `Step ${i}: ${h.steps[i].name}${h.steps[i].val ? ` ${h.steps[i].val}` : ''}` });
+    S.versions().slice(1).forEach((/** @type {any} */ v, /** @type {number} */ i) => out.push({ kind: 'version', id: String(i + 1), name: v.name }));
   }
-  S.versions().slice(1).forEach((/** @type {any} */ v, /** @type {number} */ i) => out.push({ kind: 'version', id: String(i + 1), name: v.name }));
   for (const p of store.photos()) if (p.id !== c.id && out.length < 80) out.push({ kind: 'photo', id: p.id, photo: p.id, name: p.name });
   return out;
 }

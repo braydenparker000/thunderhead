@@ -115,5 +115,6 @@ export function moreSheet() {
     h('button.lib-row', { onclick: go(() => import('./cull.js').then((m) => m.cull(ui.view.rows[0]?.id))) }, icon('cull', 20), h('span.lib-row-text', null, h('span.lib-row-name', null, 'Cull'), h('span.lib-row-note', null, `Through the ${count(ui.view.rows.length, 'photo')} shown, one at a time`))),
     h('button.lib-row', { onclick: go(collectionSheet) }, icon('album', 20), h('span.lib-row-name', null, 'Collections')),
     h('button.lib-row', { onclick: go(() => import('./storage.js').then((m) => m.storageSheet())) }, icon('disk', 20), h('span.lib-row-name', null, 'Storage')),
+    h('button.lib-row', { onclick: go(() => void deps.openSettings()) }, icon('gear', 20), h('span.lib-row-name', null, 'Settings')),
     h('p.lib-list-head', null, 'TILE SIZE'), h('div.lib-slider-row', null, h('span', null, 'Small'), size, h('span', null, 'Big'))) });
 }

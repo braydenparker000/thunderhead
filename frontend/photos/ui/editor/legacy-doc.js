@@ -12,14 +12,14 @@
  *   get: (path: string) => any, startOf: (path: string) => any, shotOf: (path: string) => number | undefined, edited: (path: string) => boolean,
  *   renders: (path: string) => boolean,
  *   input: (path: string, v: any, gesture: string) => void, commit: (path: string, v: any, gesture: string, label?: string) => void,
- *   batch: (pairs: [string, any][], label: string) => void, reset: (paths: string[], label: string) => void,
+ *   batch: (pairs: [string, any][], label: string, gesture?: string) => void, reset: (paths: string[], label: string) => void,
  *   compare: (paths: string[] | '*', on: boolean) => void,
- *   edit: () => any, replace: (edit: any, label: string) => void,
+ *   edit: () => any, replace: (edit: any, label: string, gesture?: string) => void,
  *   undo: () => string, redo: () => string, canUndo: () => boolean, canRedo: () => boolean,
  *   history: () => { items: { label: string, t?: number }[], at: number, base: string }, goto: (i: number) => void,
- *   variants: () => { id: string, name: string, current: boolean }[], newVariant: () => string, switchVariant: (id: string) => void,
+ *   variants: () => { id: string, name: string, current: boolean }[], newVariant: (fromId?: string, name?: string) => string, switchVariant: (id: string) => void,
  *   renameVariant: (id: string, name: string) => void, deleteVariant: (id: string) => void,
- *   snapshots: () => { id: string, name: string }[], snapshot: (name: string) => string, applySnapshot: (id: string) => void,
+ *   snapshots: () => { id: string, name: string }[], snapshot: (name: string) => string, applySnapshot: (id: string) => void, editSnapshot?: (id: string, name?: string) => void,
  *   onChange: (fn: () => void) => () => void, zero?: () => Record<string, number>, comparing?: () => boolean }} DocLike */
 
 const CURVE = /** @type {Record<string, string>} */ ({ rgb: 'RGB', luma: 'Luma', r: 'R', g: 'G', b: 'B' });

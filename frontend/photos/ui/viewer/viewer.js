@@ -28,7 +28,8 @@ export { attach as scopesAttach } from './scopes.js';
 let root = /** @type {HTMLElement | null} */ (null), slot = /** @type {HTMLElement | null} */ (null), layer = /** @type {HTMLElement | null} */ (null);
 let host = /** @type {HTMLElement | null} */ (null), offs = /** @type {(() => void)[]} */ ([]);
 let box = { left: 0, top: 0, s: 1 }, measured = 0;
-const fns = /** @type {Set<() => void>} */ (new Set()), layers = /** @type {Map<string, HTMLElement>} */ (new Map());
+const fns = /** @type {Set<() => void>} */ (new Set()), layers = /** @type {Map<string, HTMLElement>} */ (new Map()), aidFns = /** @type {Set<(a: any) => void>} */ (new Set());
+let aidsNow = /** @type {ReturnType<typeof makeAids> | null} */ (null);
 let zoomRung = /** @type {null | (() => void)} */ (null), emitT = 0;
 let before = /** @type {() => any} */ (() => deps.S?.versions?.()[0]?.st || null);
 
@@ -144,6 +145,14 @@ export function compareKey() {
   k.addEventListener('click', () => cmp.toggle());
   return k;
 }
+/** Enters or leaves compare mode (Y key). */
+export const toggleCompare = () => cmp.toggle();
+/** Turns a viewing aid on or off (e.g. 'scope' for H / top-bar histogram, 'falseColor', 'clip'). @param {string} k @param {boolean} [on] */
+export const toggleAid = (k, on) => { aidsNow?.toggle(k, on); };
+/** Current viewing aids state, or null when unmounted. */
+export const aidState = () => aidsNow?.state() || null;
+/** Hears changes to viewing aids (returns unsubscribe). @param {(a: any) => void} fn */
+export const onAid = (fn) => { aidFns.add(fn); return () => aidFns.delete(fn); };
 
 // ---- mount ------------------------------------------------------------------------------------------------------------
 /** Hosts the photo in `el` (the new frame's photo area). Returns what puts it away. @param {HTMLElement} el */
@@ -162,7 +171,8 @@ export async function mount(el) {
   deps.Z.host(root);
   const b = makeBadge(chrome, { pick: (id) => zoomTo(id), view, stops: () => M.stops(view()) });
   const map = makeMap(chrome, { view, centreOn: (u, v) => deps.Z.centreOn(view().z, u, v, false), picture: () => deps.S.jpeg() });
-  const aids = makeAids({ root, layer: /** @type {HTMLElement} */ (layer), chrome, view, transform, toPicture });
+  const aids = makeAids({ root, layer: /** @type {HTMLElement} */ (layer), chrome, view, transform, toPicture, onAid: (st) => { for (const fn of aidFns) { try { fn(st); } catch { /* listener */ } } } });
+  aidsNow = aids;
   // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
   // itself only for classic; the graph's viewport is told the view once it rests
   let dr = deps.drawer(), detach = dr.attach({ root, view }), restT = 0;
@@ -185,7 +195,7 @@ export async function mount(el) {
   offs = [
     ...offs,
     deps.Z.onView(() => { moved(); drawMoved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),
-    deps.settingEvents.addEventListener ? (() => { const f = () => { options(); aids.settings(); }; deps.settingEvents.addEventListener('change', f); return () => deps.settingEvents.removeEventListener('change', f); })() : () => {},
+    deps.settingEvents.addEventListener ? (() => { const f = (/** @type {Event} */ e) => { options(); aids.settings(/** @type {CustomEvent} */ (e).detail?.key); }; deps.settingEvents.addEventListener('change', f); return () => deps.settingEvents.removeEventListener('change', f); })() : () => {},
     deps.onRoute((e) => { cmp.route(e.route); if (e.route?.screen === 'editor' && (e.route.mode || 'edit') === 'edit') rung(); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
     deps.on('viewer:mode', () => options()),
   ];
@@ -240,7 +250,7 @@ export async function mount(el) {
     }, 600);
   };
   deps.stageEvents.addEventListener('stage', vf); offs.push(() => { clearTimeout(vfT); deps.stageEvents.removeEventListener('stage', vf); });
-  offs.push(() => { b.remove(); map.remove(); aids.remove(); });
+  offs.push(() => { b.remove(); map.remove(); aids.remove(); if (aidsNow === aids) aidsNow = null; });
   cmp.init({ root, slot, layer: /** @type {HTMLElement} */ (layer), chrome, view, measure: () => measure(true), options });
   // the session puts the photo in the window (and zoom.js its layer round it)
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));
@@ -252,7 +262,7 @@ export async function mount(el) {
 export function unmount() {
   if (!root) return;
   for (const f of offs) { try { f(); } catch (e) { console.error(e); } }
-  offs = []; cmp.leave(true); beforePane?.remove(); beforePane = null; zoomRung = null;
+  offs = []; cmp.leave(true); beforePane?.remove(); beforePane = null; zoomRung = null; aidsNow = null;
   deps.Z.host(null); deps.releaseExtra();
   root.remove(); root = slot = layer = host = null;
   delete document.documentElement.dataset.viewer;

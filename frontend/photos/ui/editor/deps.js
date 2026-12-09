@@ -39,6 +39,10 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 /** @type {any} */ let looksMod = null;
 /** @type {any} */ let storeMod = null;
 /** @type {any} */ let scopeMod = null;
+/** @type {any} */ let clipMod = null;
+/** @type {any} */ let stylesMod = null;
+/** @type {any} */ let xmpMapMod = null;
+/** @type {any} */ let startsMod = null;
 /** @type {DocLike | null} */ let fallback = null;
 
 /** Loads what the tools need. Resolves once the session (or the document) can be read; never rejects for a package
@@ -46,8 +50,11 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 export const ready = (async () => {
   [S, legacy, schema] = await Promise.all([load('../../app/session.js'), load('../../app/doc/legacy.js'), load('../../app/doc/schema.js')]);
   const opt = (/** @type {string} */ p) => load(p).catch(() => null);
-  [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod] = await Promise.all([opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
-    opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js')]);
+  [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod, clipMod, stylesMod, xmpMapMod, startsMod] = await Promise.all([
+    opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
+    opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js'),
+    opt('../../app/doc/clipboard.js'), opt('../../app/doc/styles.js'), opt('../../app/doc/xmp-map.js'), opt('../../app/starts.js'),
+  ]);
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
   env.sensitivity = () => Number(setting('ui.sliderSensitivity', 1)) || 1;
@@ -64,10 +71,10 @@ export function doc() {
 }
 /** Paths the engine does not draw yet (EDITOR-ARCHITECTURE §9.1; graph/params.js `frameArgs` draws the rest). */
 const UNDRAWN = new Set(/** @type {string[]} */ ([]));
-/** Paths drawn from a RAF's sensor data only: Starfish and the Method (graph/nodes/sensor-photo.js `sceneProducer`), hot
+/** Paths drawn from a RAF's sensor data only: Starfish, XD Detail and the Method (graph/nodes/sensor-photo.js `sceneProducer`), hot
  * pixels (the raw node), and Noise's Detail and Contrast and Sharpening's Masking (the sensor's denoise n2 and deconvolution rl2:
  * full.js, graph/nodes/detail.js). A JPEG has none of these passes, so on one they would be dead controls (§6). */
-const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
+const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.xd', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
 
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
  * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
@@ -87,7 +94,7 @@ function docOfOpen() {
     renders: (p) => !UNDRAWN.has(p) && !(SENSOR_ONLY.has(p) && !!S?.current()?.plain),   // (a layer's Noise draws from 2026-12-02: finish.js, at 100 % and in the export)
     edited: (p) => { const a = get(p), b = startOf(p); return typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-6 : JSON.stringify(a ?? null) !== JSON.stringify(b ?? null) && !(p.startsWith('curves') && !a); },
     input: (p, v, g) => put(p, v, g), commit: (p, v, g, label) => put(p, v, g, label),
-    batch: (pairs, label) => O.batch(pairs, label),
+    batch: (pairs, label, g) => O.batch(pairs, label, 'ui', g ? { gesture: g } : {}),
     reset: (paths, label) => {
       const pairs = /** @type {[string, any][]} */ (paths.filter((p) => p !== 'wb.temp' && p !== 'wb.tint').map((p) => [p, O.startOf(p)]));
       if (paths.some((p) => p === 'wb.temp' || p === 'wb.tint')) pairs.push(['wb', { ...O.get('wb'), mode: 'shot', temp: S.shotWb()[0], tint: S.shotWb()[1] }]);
@@ -98,14 +105,14 @@ function docOfOpen() {
       else if (held) { held = false; if (paths === '*') S.hold(false); S.preview(null); void S.draw(); }
     },
     comparing: () => held,
-    replace: (e, label) => O.replace(e, label), edit: () => O.current()?.edit || null,
+    replace: (e, label, g) => O.replace(e, label, 'ui', g ? { gesture: g } : {}), edit: () => O.current()?.edit || null,
     undo: () => { const h = O.history(), it = h.items[h.at - 1]; return O.undo() ? it?.label || 'a change' : ''; },
     redo: () => { const h = O.history(), it = h.items[h.at]; return O.redo() ? it?.label || 'a change' : ''; },
     canUndo: () => O.canUndo(), canRedo: () => O.canRedo(),
     history: () => { const x = O.history(); return { items: x.items.map((/** @type {any} */ i) => ({ label: i.label, t: i.t })), at: x.at, base: x.base }; }, goto: (i) => O.goto(i),
     // variants and snapshots: the document's own (written with it)
-    variants: () => O.variants(), newVariant: () => O.newVariant(), switchVariant: (id) => { O.switchVariant(id); }, renameVariant: (id, name) => O.renameVariant(id, name), deleteVariant: (id) => { O.deleteVariant(id); },
-    snapshots: () => O.snapshots(), snapshot: (name) => O.snapshot(name), applySnapshot: (id) => { O.applySnapshot(id); },
+    variants: () => O.variants(), newVariant: (fromId, name) => O.newVariant(fromId, name), switchVariant: (id) => { O.switchVariant(id); }, renameVariant: (id, name) => O.renameVariant(id, name), deleteVariant: (id) => { O.deleteVariant(id); },
+    snapshots: () => O.snapshots(), snapshot: (name) => O.snapshot(name), applySnapshot: (id) => { O.applySnapshot(id); }, editSnapshot: (id, name) => O.editSnapshot(id, name),
     onChange: (fn) => { const f = () => fn(); O.events.addEventListener('change', f); const off = fb.onChange(fn); return () => { O.events.removeEventListener('change', f); off(); }; },
   };
 }
@@ -236,6 +243,76 @@ export { COLOURS as MIX_COLOURS };
 export const zero = () => fallback?.zero?.() || {};
 /** A legacy whole state (a style kept by app/looks.js, a recipe's) as a document Edit, over the photo's own. @param {any} st */
 export const editOfState = (st) => (legacy && schema ? legacy.fromState(st, doc().edit() || schema.emptyEdit()) : null);
+/** Registers an editor sheet on the router's back-ladder when present; returns its close-rung fn or null.
+ * @param {'sheet' | 'sub'} kind @param {string} id @param {() => void} onBack */
+export function overlay(kind, id, onBack) {
+  try { return routerMod?.overlay ? routerMod.overlay(kind, id, { onClose: (/** @type {string} */ why) => { if (why !== 'closed') onBack(); } }) : null; } catch { return null; }
+}
+/** Updates the open photo's Library marks (rating, flag, label). @param {Record<string, any>} patch */
+export function markPhoto(patch) {
+  const c = S?.current();
+  return c && storeMod?.update ? storeMod.update(c.id, patch) : Promise.resolve();
+}
+/** Camera + lens starting defaults (app/starts.js). */
+export const starts = {
+  forWhat: (/** @type {any} */ shot) => (startsMod?.forWhat ? startsMod.forWhat(shot) : ''),
+  startFor: (/** @type {any} */ shot) => (startsMod?.startFor ? startsMod.startFor(shot) : null),
+  keepStart: (/** @type {any} */ shot, /** @type {any} */ st) => (startsMod?.keepStart ? startsMod.keepStart(shot, st) : false),
+  dropStart: (/** @type {any} */ shot) => { startsMod?.dropStart?.(shot); },
+};
+/** Unified Editor/Library clipboard (app/doc/clipboard.js). */
+export const clipboard = {
+  held: () => clipMod?.held?.() || null,
+  remembered: () => clipMod?.remembered?.() || [...DEFAULT_GROUPS],
+  remember: (/** @type {string[]} */ gs) => { clipMod?.remember?.(gs); },
+  copy: (/** @type {{ name?: string, groups?: string[] }} */ o) => clipMod?.copy?.(o) || null,
+  paste: (/** @type {string[]} */ gs) => !!clipMod?.paste?.(gs),
+  pasted: (/** @type {any} */ edit, /** @type {any} */ c, /** @type {string[]} */ gs) => clipMod?.pasted?.(edit, c, gs) || null,
+  labelOf: (/** @type {any} */ c, /** @type {string[]} */ gs) => clipMod?.labelOf?.(c, gs) || 'Pasted',
+};
+/** Modern Edit styles (app/doc/styles.js), merging any legacy "Mine" looks converted via fromMine. */
+export const styles = {
+  list: async () => {
+    const own = stylesMod?.listStyles ? await stylesMod.listStyles().catch(() => []) : [];
+    const ids = new Set(own.map((/** @type {any} */ s) => s.id));
+    await looksMod?.ready?.catch?.(() => {});
+    const mine = (looksMod?.list?.('mine') || []).filter((/** @type {any} */ l) => l.st && !ids.has(l.id));
+    const conv = stylesMod?.fromMine ? mine.map((/** @type {any} */ l) => ({ ...stylesMod.fromMine(l), pack: l.pack || '', _legacy: true })) : [];
+    return [...own, ...conv];
+  },
+  saveCurrent: (/** @type {string} */ name, /** @type {string[] | undefined} */ groups = undefined) => (stylesMod?.saveCurrent ? stylesMod.saveCurrent(name, groups) : null),
+  saveStyle: (/** @type {any} */ st) => (stylesMod?.saveStyle ? stylesMod.saveStyle(st) : null),
+  deleteStyle: async (/** @type {string} */ id) => {
+    if (stylesMod?.deleteStyle) await stylesMod.deleteStyle(id).catch(() => {});
+    if (looksMod?.remove) await looksMod.remove(id).catch(() => {});
+  },
+  styled: (/** @type {any} */ e, /** @type {any} */ st, /** @type {{ groups?: string[], amount?: number }} */ o = {}) => (stylesMod?.styled ? stylesMod.styled(e, st, o) : e),
+  labelOf: (/** @type {any} */ st, /** @type {{ groups?: string[], amount?: number }} */ o = {}) => (stylesMod?.labelOf ? stylesMod.labelOf(st, o) : `Style · ${st?.name || ''}`),
+};
+/** Parses a `.xmp` preset into a modern doc Style (preserving Calibration, Curves, Levels, B&W, AgX, Halation). @param {string} xml @param {string} file */
+export const xmpStyle = (xml, file) => (xmpMapMod?.styleOfXmp && schema ? xmpMapMod.styleOfXmp(xml, schema.emptyEdit(), file) : null);
+/** Legacy State preview for tiles.js showing the open photo wearing `style` at `amount` %. @param {any} style @param {number} [amount] */
+export function stylePreviewState(style, amount = 100) {
+  const cur = doc().edit();
+  if (!cur || !legacy?.toState) return null;
+  const e = stylesMod?.styled ? stylesMod.styled(cur, style, { amount }) : cur;
+  return legacy.toState(e);
+}
+/** A clean baseline Edit for atomic Reset All (preserves camera start, ISO noise, shot WB, profile start, and process). @param {any} cur */
+export function freshEdit(cur) {
+  const kind = S?.current()?.plain ? 'jpeg' : 'raf';
+  let base = schema.emptyEdit(kind);
+  base.process = cur?.process ? { ...cur.process } : base.process;
+  base.start = cur?.start ? { ...cur.start } : base.start;
+  const swb = (() => { try { return S.shotWb(); } catch { return [5500, 0]; } })();
+  base.wb = { mode: 'shot', temp: swb[0], tint: swb[1] };
+  const pStart = doc().startOf('look.profile');
+  if (typeof pStart === 'string') base.look = { ...base.look, profile: pStart };
+  if (cur?.start?.noise != null) base.detail = { ...base.detail, noise: { ...base.detail.noise, luma: cur.start.noise, starfish: cur.start.noise } };
+  for (const [p, v] of Object.entries(cur?.start?.values || {})) base = setPath(base, p, v);
+  base.geometry = { ...base.geometry, keystoneAspect: 0 };
+  return base;
+}
 /** The groups a style or paste offers, and laying a part of an Edit over the current one (doc/groups.js). */
 export const groups = { pick, lay, held };
 /** Zooms the photo to 100 % and back (the viewer's; app/zoom.js until WP10). */

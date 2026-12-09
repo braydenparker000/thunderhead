@@ -16,19 +16,19 @@ import * as deps from './deps.js';
 import * as M from './view-math.js';
 import { h, icon } from '../shell/dom.js';
 import { pop } from '../motion/motion.js';
-import { clipping, outOfSrgb, focus, gridLines, lab } from './scope-math.js';
+import { clipping, outOfSrgb, focus, falseColor, gridLines, lab } from './scope-math.js';
 import { panel, need, onSource, source, stale } from './scopes.js';
 
-/** @typedef {{ scope: boolean, kind: import('./scopes.js').Kind, log: boolean, at: [number, number] | null, clip: boolean, perChannel: boolean, gamut: boolean, proof: boolean, focus: boolean, grid: string, gridN: number, gridM: number, probe: boolean }} Aids */
-const NAMES = /** @type {Record<string, string>} */ ({ scope: 'Scopes', clip: 'Clipping', gamut: 'Gamut', proof: 'Proof sRGB', focus: 'Focus', grid: 'Grid', probe: 'Probe' });
+/** @typedef {{ scope: boolean, kind: import('./scopes.js').Kind, log: boolean, at: [number, number] | null, clip: boolean, perChannel: boolean, gamut: boolean, proof: boolean, focus: boolean, falseColor: boolean, grid: string, gridN: number, gridM: number, probe: boolean }} Aids */
+const NAMES = /** @type {Record<string, string>} */ ({ scope: 'Scopes', clip: 'Clipping', falseColor: 'False color', gamut: 'Gamut', proof: 'Proof sRGB', focus: 'Focus', grid: 'Grid', probe: 'Probe' });
 const GRIDS = [['none', 'None'], ['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['square', 'Square'], ['grid', 'Grid n × m']];
 const SVGNS = 'http://www.w3.org/2000/svg';
 
-/** The aids over the viewer. @param {{ root: HTMLElement, layer: HTMLElement, chrome: HTMLElement, view: () => M.View, transform: () => any, toPicture: (x: number, y: number) => { u: number, v: number } }} o */
+/** The aids over the viewer. @param {{ root: HTMLElement, layer: HTMLElement, chrome: HTMLElement, view: () => M.View, transform: () => any, toPicture: (x: number, y: number) => { u: number, v: number }, onAid?: (a: Aids) => void }} o */
 export function aids(o) {
   const kept = deps.setting('viewer.aids', null);
   /** @type {Aids} */
-  const a = { scope: false, kind: /** @type {any} */ (deps.setting('ui.histogram', 'rgb')), log: false, at: null, clip: deps.setting('ui.clipping', 'off') === 'on', perChannel: false, gamut: false, proof: false, focus: false,
+  const a = { scope: false, kind: /** @type {any} */ (deps.setting('ui.histogram', 'rgb')), log: false, at: null, clip: deps.setting('ui.clipping', 'off') === 'on', perChannel: false, gamut: false, proof: false, focus: false, falseColor: false,
     grid: String(deps.setting('ui.grid', 'none')), gridN: 4, gridM: 4, probe: false, ...(kept && typeof kept === 'object' ? kept : {}) };
   const keep = () => deps.setSetting('viewer.aids', a);
   // the layer glued to the picture: the zoom's own transform; canvases inside laid as its detail is
@@ -44,14 +44,15 @@ export function aids(o) {
   let scopeP = /** @type {ReturnType<typeof panel> | null} */ (null), needOff = /** @type {null | (() => void)} */ (null), menuEl = /** @type {HTMLElement | null} */ (null);
 
   const follow = () => { const v = o.view(); Object.assign(glue.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); };
-  const pixelAid = () => a.clip || a.gamut || a.focus || a.probe;
+  const pixelAid = () => a.clip || a.gamut || a.focus || a.falseColor || a.probe;
   /** Turns things on and off as the state says. */
   const apply = () => {
     if (a.scope && !scopeP) scopeP = panel(o.chrome, { kind: a.kind, log: a.log, at: a.at, changed: (k, l, at) => { a.kind = k; a.log = l; a.at = at; keep(); } });
     if (!a.scope && scopeP) { scopeP.remove(); scopeP = null; }
     if (pixelAid() && !needOff) needOff = need(); else if (!pixelAid() && needOff) { needOff(); needOff = null; }
-    o.root.classList.toggle('vw-blink', a.clip);
+    o.root.classList.toggle('vw-blink', a.clip && !a.falseColor);
     drawGrid(); drawMarks(); void drawProof(); drawChips();
+    o.onAid?.({ ...a });
   };
   const drawChips = () => {
     const on = Object.keys(NAMES).filter((k) => (k === 'grid' ? a.grid !== 'none' : /** @type {any} */ (a)[k]));
@@ -64,11 +65,12 @@ export function aids(o) {
     keep(); apply(); stale();
   }
 
-  // ---- marks: clipping, gamut, focus, drawn from the pixels shown --------------------------------------------------------
+  // ---- marks: false color, clipping, gamut, focus, drawn from the pixels shown -------------------------------------------
   function drawMarks() {
     const s = source();
-    if (!(a.clip || a.gamut || a.focus) || !s) { marks.hidden = true; return; }
+    if (!(a.clip || a.gamut || a.focus || a.falseColor) || !s) { marks.hidden = true; return; }
     const { im } = s, out = new ImageData(im.width, im.height), d = out.data;
+    if (a.falseColor) d.set(falseColor(im).rgba);
     if (a.focus) { const f = focus(im); for (let p = 0; p < f.mask.length; p++) if (f.mask[p]) { d[p * 4] = 60; d[p * 4 + 1] = 235; d[p * 4 + 2] = 90; d[p * 4 + 3] = Math.min(230, 90 + f.mask[p]); } }
     const wide = im.colorSpace === 'display-p3';
     if (a.gamut) { const g = outOfSrgb(im, 0.004, wide); for (let p = 0; p < g.mask.length; p++) if (g.mask[p]) d.set([230, 40, 230, 200], p * 4); }
@@ -139,9 +141,10 @@ export function aids(o) {
       for (const [id, name] of opts) { const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === now) }, name); b.addEventListener('click', () => { set(id); keep(); apply(); stale(); openMenu(); }); g.append(b); }
       m.append(h('div', { class: 'vw-menu-sub' }, label), g);
     };
-    row('Scopes', a.scope, () => toggle('scope'), 'H in the panel: histogram, waveform, vectorscope');
+    row('Scopes', a.scope, () => toggle('scope'), 'H: histogram, waveform, vectorscope');
     row('Clipping', a.clip, () => toggle('clip'), 'J');
     if (a.clip) row('Per channel', a.perChannel, () => { a.perChannel = !a.perChannel; keep(); apply(); });
+    row('False color', a.falseColor, () => toggle('falseColor'), 'IRE exposure zones');
     row('Gamut warning', a.gamut, () => toggle('gamut'), 'Outside sRGB');
     row('Soft proof (sRGB)', a.proof, () => toggle('proof'));
     row('Focus mask', a.focus, () => toggle('focus'));
@@ -160,8 +163,20 @@ export function aids(o) {
   return {
     /** The photo moved: the layer follows (transform only), the marks are read again once it rests. */
     moved() { follow(); if (pixelAid()) stale(); },
-    /** A setting changed (Settings › Interface). */
-    settings() { apply(); },
+    /** A setting changed (Settings › Interface): re-reads live ui.* keys without looping on viewer.aids. @param {string} [key] */
+    settings(key) {
+      if (key === 'viewer.aids') return;
+      let sync = false;
+      if (key === 'ui.clipping') { a.clip = deps.setting('ui.clipping', 'off') === 'on'; sync = true; }
+      if (key === 'ui.grid') { a.grid = String(deps.setting('ui.grid', 'none')); sync = true; }
+      if (key === 'ui.histogram') {
+        const k = String(deps.setting('ui.histogram', 'rgb'));
+        if (['rgb', 'luma', 'waveform', 'parade', 'vector'].includes(k) && a.kind !== k) { a.kind = /** @type {any} */ (k); if (scopeP) { scopeP.remove(); scopeP = null; } sync = true; }
+      }
+      if (sync) keep();
+      apply();
+      if (sync || key === 'ui.clipThreshold') stale();
+    },
     toggle, probe, probing: () => a.probe,
     state: () => ({ ...a }),
     remove() { closeMenu(); offSrc(); offStamp(); needOff?.(); scopeP?.remove(); glue.remove(); head.remove(); probeTip.remove(); },

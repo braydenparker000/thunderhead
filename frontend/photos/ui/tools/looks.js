@@ -6,6 +6,7 @@
 // A search field and a favourites filter (a star on a tile, kept on this phone) narrow every list.
 import { h } from '../controls/h.js';
 import { segmented } from '../controls/basic.js';
+import { slider } from '../controls/slider.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
 import { pickGroups } from '../editor/pop.js';
@@ -21,15 +22,20 @@ const lists = /** @type {Set<() => void>} */ (new Set());
 const match = (/** @type {string} */ name, /** @type {string} */ id) => (!query || name.toLowerCase().includes(query.toLowerCase())) && (kind !== 'fav' || favs().has(id));
 /** The groups a style puts on with a tap: what a look is, never the photo's own (its white balance, lens, crop, layers, spots). */
 const STYLE_GROUPS = ['light', 'presence', 'color', 'sharpen', 'noise', 'effects', 'look'];
-let lastStyle = '';
+let lastStyle = '', styleAmount = 100, styleBase = /** @type {any} */ (null), styleGroups = STYLE_GROUPS, styleList = /** @type {any[]} */ ([]);
 
-/** Puts a style (a kept whole state) on, only the groups given, as one step. @param {any} look @param {string[]} groups */
-function applyStyle(look, groups) {
-  const se = deps.editOfState(look.st), cur = deps.doc().edit();
-  if (!se || !cur) return;
-  const next = deps.groups.lay(cur, deps.groups.pick(se, groups), groups, { whole: true });
-  const names = groups.map((g) => deps.GROUPS.find((x) => x.id === g)?.label || g);
-  deps.doc().replace(next, `Style · ${look.name}${groups.length < STYLE_GROUPS.length ? ` (${names.join(', ')})` : ''}`);
+/** Puts a modern doc Style on at `amount` % (0..100), over `base` (when adjusting strength) or current Edit, as one step.
+ * @param {any} style @param {string[]} groups @param {number} [amount] @param {string} [gesture] */
+function applyStyle(style, groups, amount = styleAmount, gesture = '') {
+  const cur = deps.doc().edit();
+  if (!cur || !style) return;
+  if (!gesture) { styleBase = cur; styleGroups = groups; }
+  const base = gesture && styleBase ? styleBase : cur;
+  const next = style.edit ? deps.styles.styled(base, style, { groups, amount }) : (() => {
+    const se = deps.editOfState(style.st);
+    return se ? deps.groups.lay(base, deps.groups.pick(se, groups), groups, { whole: true }) : base;
+  })();
+  deps.doc().replace(next, style.edit ? deps.styles.labelOf(style, { groups, amount }) : `Style · ${style.name}`, gesture || undefined);
 }
 
 /** A section listing tiles. @param {string} id @param {string} title @param {(el: HTMLElement, s: ReturnType<typeof strip>) => () => void} fill @param {{ open?: boolean, paths?: string[], hidden?: () => boolean }} [o]
@@ -87,22 +93,38 @@ registerTool('looks', {
           src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
         if (!all.length && deps.photo()?.kind === 'jpeg') s.el.replaceChildren(note('A JPEG has no camera profiles: its colours are already the camera’s own.'));
       };
-    }, { open: true, paths: ['look.amount'] }),
+    }, { open: true, paths: ['look.profile', 'look.amount'] }),
     tileSection('styles', 'Styles', (el, s) => {
+      const findStyle = (/** @type {string} */ id) => styleList.find((x) => x.id === id) || deps.engine.keptGet(id);
+      let amtGest = '';
+      const strength = slider({
+        control: { id: 'style.amount', label: 'Strength', min: 0, max: 100, step: 1, def: 100, fine: 0.5, format: (v) => `${Math.round(v)}%` },
+        value: styleAmount, start: 100,
+        onInput: (v) => { styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) { amtGest ||= `st:${lastStyle}:${Date.now()}`; applyStyle(cur, styleGroups, styleAmount, amtGest); } },
+        onCommit: (v) => { styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) applyStyle(cur, styleGroups, styleAmount, amtGest || `st:${lastStyle}:${Date.now()}`); amtGest = ''; },
+      });
       const part = key('Apply part of the last style tapped', async () => {
-        const look = deps.engine.keptGet(lastStyle); if (!look) { deps.say('Tap a style first'); return; }
-        const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: STYLE_GROUPS, action: 'Apply' });
-        if (got?.length) applyStyle(look, got);
+        const look = findStyle(lastStyle); if (!look) { deps.say('Tap a style first'); return; }
+        const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: look.groups?.length ? look.groups : STYLE_GROUPS, action: 'Apply' });
+        if (got?.length) applyStyle(look, got, styleAmount);
       }, { text: 'Apply part…' });
       const save = key('Save this edit as a style', async () => {
-        const name = await deps.askName('Name this style', `My style ${deps.engine.kept('mine').length + 1}`);
-        if (!name) return;
-        await deps.engine.addMine(name, deps.engine.state()); deps.say(`Saved ${name}`); lists.forEach((l) => l());
+        const name = await deps.askName('Name this style', `My style ${styleList.length + 1}`);
+        if (!name?.trim()) return;
+        const saved = await deps.styles.saveCurrent(name.trim());
+        if (!saved) await deps.engine.addMine(name.trim(), deps.engine.state());
+        deps.say(`Saved ${name.trim()}`); lists.forEach((l) => l());
       }, { icon: 'plus', text: 'Save as style' });
-      const del = key('Delete the last style tapped', async () => { if (!lastStyle) return; await deps.engine.removeKept(lastStyle); lastStyle = ''; lists.forEach((l) => l()); }, { icon: 'trash' });
+      const del = key('Delete the last style tapped', async () => { if (!lastStyle) return; await deps.styles.deleteStyle(lastStyle); lastStyle = ''; styleBase = null; lists.forEach((l) => l()); }, { icon: 'trash' });
       el.prepend(h('div', { class: 't2-row' }, save, part, del));
-      return () => s.set(deps.engine.kept('mine').filter((l) => match(l.name, l.id) && kind !== 'bw' && kind !== 'film').map((l) => ({ id: l.id, name: l.name, tag: l.pack || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
-        src: () => deps.engine.tile(`mine:${l.id}`, null, 168) || deps.engine.jpeg(), pick: () => { lastStyle = l.id; applyStyle(l, STYLE_GROUPS); lists.forEach((x) => x()); } })));
+      el.append(strength.el);
+      const paint = () => {
+        const shown = styleList.filter((l) => match(l.name, l.id) && (kind !== 'bw' || !!l.edit?.color?.bw?.on));
+        s.set(shown.map((l) => ({ id: l.id, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
+          src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(),
+          pick: () => { lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
+      };
+      return () => { void deps.styles.list().then((all) => { styleList = all; paint(); }); };
     }),
     tileSection('luts', 'LUTs', (el, s) => {
       const amount = h('div', {}); el.append(amount); sliders(amount, ['look.lut.amount'], { tab: 'looks', labels: { 'look.lut.amount': 'Amount' } });

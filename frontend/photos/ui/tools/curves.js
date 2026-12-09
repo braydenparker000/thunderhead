@@ -26,10 +26,11 @@ export function curvesSection() {
     hidden: () => !deps.renders('curves.rgb'),
     render(el) {
       const path = () => `curves.${channel}`;
+      let gest = '';
       const ed = curveEditor({
         points: deps.doc().get(path()), channel, label: `${NAMES[channel]} curve`,
-        onInput: (p) => deps.doc().input(path(), isLinear(p) ? null : p, ''),
-        onCommit: (p) => deps.doc().commit(path(), isLinear(p) ? null : p, ''),
+        onInput: (p) => { gest ||= `cv:${channel}:${Date.now()}`; deps.doc().input(path(), isLinear(p) ? null : p, gest); },
+        onCommit: (p) => { deps.doc().commit(path(), isLinear(p) ? null : p, gest || `cv:${channel}:${Date.now()}`); gest = ''; },
       });
       const chans = segmented({ label: 'Channel', options: CHANNELS.map((c) => [c, NAMES[c]]), value: channel, small: true, onChange: (c) => { channel = c; ed.set(deps.doc().get(path()), c); hist(); } });
       chans.el.classList.add('t2-chans');

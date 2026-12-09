@@ -14,7 +14,7 @@ import { view } from './view.js';
 
 /** @typedef {import('./engine.js').Crop} Crop */
 const laid = C.frame;
-const NONE = /** @type {Crop} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null, aspect: 'Original', portrait: false });
+const NONE = /** @type {Crop} */ ({ quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false });
 /** The crop now: the document's (wave 1) or the session's. @returns {Crop} */
 export function geo() { const d = deps.doc(); const g = d ? d.open.current().edit.geometry : deps.engine.geo(); return { ...NONE, ...(g || {}) }; }
 /** Sets the crop: one step (`g`: a drag's gesture). @param {Crop} c @param {string} label @param {string} [g] */
@@ -54,9 +54,10 @@ export function draw() {
   const rect = drag?.rect || rectOf(c, bw, bh);
   L = { c, uw, uh, bw, bh, k, bx, by, rect, f };
   const [box, frameEl, svg] = /** @type {HTMLElement[]} */ ([...root.children]), pic = /** @type {HTMLElement} */ (box.firstElementChild);
+  const ka = c.keystoneAspect ? 2 ** ((c.keystoneAspect / 100) * 0.415) : 1;
   Object.assign(box.style, { left: `${bx}px`, top: `${by}px`, width: `${bw * k}px`, height: `${bh * k}px`, perspective: `${(900 / Math.min(372 / bw, 613 / bh)) * k}px` });   // crop.js EYE / its stage fit, in these pixels
   Object.assign(pic.style, { width: `${uw * k}px`, height: `${uh * k}px`, marginLeft: `${(-uw * k) / 2}px`, marginTop: `${(-uh * k) / 2}px`,
-    transform: `rotateX(${(c.vertical * 0.18).toFixed(3)}deg) rotateY(${(-c.horizontal * 0.18).toFixed(3)}deg) rotate(${c.quarter * 90 + c.angle}deg) scale(${((c.flipH ? -1 : 1) * f.mag).toFixed(5)}, ${((c.flipV ? -1 : 1) * f.mag).toFixed(5)})` });
+    transform: `rotateX(${(c.vertical * 0.18).toFixed(3)}deg) rotateY(${(-c.horizontal * 0.18).toFixed(3)}deg) rotate(${c.quarter * 90 + c.angle}deg) scale(${((c.flipH ? -1 : 1) * f.mag * ka).toFixed(5)}, ${((c.flipV ? -1 : 1) * (f.mag / ka)).toFixed(5)})` });
   Object.assign(frameEl.style, { left: `${bx + rect.x * k}px`, top: `${by + rect.y * k}px`, width: `${rect.w * k}px`, height: `${rect.h * k}px` });
   frameEl.classList.toggle('held', !!drag);
   // the frame's handles and overlay, and the lines being drawn

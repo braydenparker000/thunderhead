@@ -58,12 +58,17 @@ export async function mountEditor(el, o = {}) {
   // one tap on the photo: the bar and the sheet go and the photo takes their room; another brings them back (F by key)
   const bare = (/** @type {boolean} */ on) => { root.classList.toggle('bare', on); if (!on) sheet.relayout(); };
   const offTap = vw?.onTap ? vw.onTap(() => bare(!root.classList.contains('bare'))) : () => {};
-  photo.append(hist, status);   // (over the photo)
+  const offAid = vw?.onAid ? vw.onAid((/** @type {any} */ st) => { histOn = !!st?.scope; hist.hidden = true; bar.histogram(histOn); }) : () => {};
+  if (vw?.aidState) { histOn = !!vw.aidState()?.scope; bar.histogram(histOn); }
+  photo.append(hist, status);   // (over the photo; .t2-hist only shows when viewer is absent)
 
   /** @param {string} id */
   function show(id) { if (!TABS.includes(/** @type {any} */ (id))) return; stopPicking(); root.classList.remove('bare'); sheet.show(id); deps.setRoute?.({ tool: id }); syncDial(); }
-  const setHist = (/** @type {boolean} */ on) => { histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist(); };
-  const paintHist = async () => { if (histOn && !deps.drafting()) drawHistogram(hist, await deps.engine.histogram()); };
+  const setHist = (/** @type {boolean} */ on) => {
+    if (vw?.toggleAid) { vw.toggleAid('scope', on); histOn = !!vw.aidState?.()?.scope; hist.hidden = true; bar.histogram(histOn); return; }
+    histOn = on; hist.hidden = !on; bar.histogram(on); if (on) void paintHist();
+  };
+  const paintHist = async () => { if (histOn && !vw?.toggleAid && !deps.drafting()) drawHistogram(hist, await deps.engine.histogram()); };
 
   // the dial input mode (Settings › Interface › Adjust with): the dial at the sheet's foot drives the active control
   const d = dial({ onInput: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().input(p, v, g); }, onCommit: (v, g) => { const p = active(sheet.tab()); if (p) deps.doc().commit(p, v, g); } });
@@ -120,9 +125,12 @@ export async function mountEditor(el, o = {}) {
     if (mod && k === 'c' && !String(getSelection?.() || '')) { done(); void copy(false); return; }
     if (mod && k === 'v') { done(); void paste(e.shiftKey); return; }
     if (mod && e.shiftKey && k === 'e') { done(); deps.openExport(); return; }
+    if (e.altKey && !mod && /^Digit[0-5]$/.test(e.code)) { const n = Number(e.code.slice(5)); done(); void deps.markPhoto({ rating: n }); deps.say(n ? `Rated ${'★'.repeat(n)}` : 'Rating cleared'); return; }
     if (mod || e.altKey) return;
     if (/^[1-9]$/.test(e.key)) { done(); show(TABS[Number(e.key) - 1]); return; }
     if (k === 'r' || k === 'm' || k === 'q') { done(); show(k === 'r' ? 'crop' : k === 'm' ? 'layers' : 'retouch'); return; }
+    if (k === 'p' || k === 'x' || k === 'u') { done(); const flag = k === 'p' ? 'pick' : k === 'x' ? 'reject' : 'none'; void deps.markPhoto({ flag }); deps.say(flag === 'pick' ? 'Picked' : flag === 'reject' ? 'Rejected' : 'Unflagged'); return; }
+    if (k === 'y' && vw?.toggleCompare) { done(); vw.toggleCompare(); return; }
     if (e.key === '\\') { done(); bar.toggleCompare(); return; }
     if (k === 'h') { done(); setHist(!histOn); return; }
     if (k === 'f') { done(); bare(!root.classList.contains('bare')); return; }
@@ -141,7 +149,7 @@ export async function mountEditor(el, o = {}) {
     /** The router's place changed (the tool in the address). @param {{ tool?: string }} r */
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight,
-    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offTap(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
+    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offTap(); offAid(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
   };
 }
 

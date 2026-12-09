@@ -6,6 +6,7 @@
 // ladder.
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
+import * as deps from './deps.js';
 
 let root = /** @type {HTMLElement | null} */ (null);
 /** Where sheets open (the editor screen's root). @param {HTMLElement | null} el */
@@ -29,14 +30,16 @@ export function pop(o) {
   const quiet = [...host.children].filter((c) => !(/** @type {HTMLElement} */ (c)).inert && !c.classList.contains('t2-pop-layer'));
   for (const c of quiet) /** @type {HTMLElement} */ (c).inert = true;   // (what is under a sheet is out of reach: aria-modal is true)
   host.append(layer);
-  let gone = false;
+  let gone = false, dropRoute = /** @type {null | (() => void)} */ (null);
   const close = () => {
     if (gone) return; gone = true; open.delete(close);
+    const d = dropRoute; dropRoute = null; try { d?.(); } catch { /* router already popped */ }
     layer.remove(); document.removeEventListener('keydown', esc, true);
     if (!open.size) for (const c of quiet) /** @type {HTMLElement} */ (c).inert = false;
     o.onClose?.();
     if (was?.isConnected) was.focus({ preventScroll: true });
   };
+  dropRoute = deps.overlay('sheet', `ed-${o.title}`, () => { dropRoute = null; close(); });
   const esc = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape' && [...open].pop() === close) { e.preventDefault(); e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esc, true);
   x.addEventListener('click', close); dim.addEventListener('click', close);

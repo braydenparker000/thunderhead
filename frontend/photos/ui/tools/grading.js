@@ -42,8 +42,8 @@ export function gradingSection() {
           return b;
         }));
         w = wheel({ label: NAME[zone], hue: val('h'), sat: val('s'), size: 176,
-          onInput: (hh, ss) => { gesture ||= `w${Date.now()}`; deps.doc().input(p('h'), hh, gesture); deps.doc().input(p('s'), ss, gesture); },
-          onCommit: (hh, ss) => { deps.doc().batch([[p('h'), hh], [p('s'), ss]], `${NAME[zone]} tint`); gesture = ''; } });
+          onInput: (hh, ss) => { gesture ||= `w:${zone}:${Date.now()}`; deps.doc().batch([[p('h'), hh], [p('s'), ss]], `${NAME[zone]} tint`, gesture); },
+          onCommit: (hh, ss) => { deps.doc().batch([[p('h'), hh], [p('s'), ss]], `${NAME[zone]} tint`, gesture || `w:${zone}:${Date.now()}`); gesture = ''; } });
         big.replaceChildren(w.el);
         rows.replaceChildren();
         sliders(rows, ['h', 's', 'l'].map((a) => p(a)), { tab: 'color', labels: { [p('h')]: 'Hue', [p('s')]: 'Saturation', [p('l')]: 'Luminance' } });
