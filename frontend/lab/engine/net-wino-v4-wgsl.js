@@ -13,11 +13,25 @@ export const CFA_V4 = [
   0, 2, 1, 2, 0, 1,
 ];
 
-/** Compiles all 11 reusable Apex V4 compute shaders (supports both f16 and f32 storage).
- * @param {GPUDevice} device @param {boolean} f16 @param {number} win @param {number} headHidden */
-export async function compileV4Shaders(device, f16, win, headHidden) {
+/** Compiles reusable Apex V4 compute shaders (supports f16/f32 storage, arch_version 1 & 2, luminance/cfa edge span).
+ * @param {GPUDevice} device @param {boolean} f16 @param {number} win @param {number} headHidden
+ * @param {{ archVersion?: number, lumEdge?: boolean }} [o] */
+export async function compileV4Shaders(device, f16, win, headHidden, o = {}) {
   const hdr = f16 ? 'enable f16;\nalias T = f16;\n' : 'alias T = f32;\n';
-  const W = win;
+  const W = win, v2 = (o.archVersion ?? 2) >= 2, lumEdge = o.lumEdge ?? v2;
+  const NV = Math.ceil(headHidden / 4), K = NV % 4 === 0 ? 4 : NV % 2 === 0 ? 2 : 1;
+
+  // Shared unrolled Winograd F(2x2, 3x3) inverse transform A^T M A (plain SSA vec4f regs: zero Mali Valhall spill).
+  const WINO_INV = `
+  let s00 = vec4f(M[0u * pStride + oBase]) + vec4f(M[4u * pStride + oBase]) + vec4f(M[8u * pStride + oBase]);
+  let s10 = vec4f(M[4u * pStride + oBase]) - vec4f(M[8u * pStride + oBase]) - vec4f(M[12u * pStride + oBase]);
+  let s01 = vec4f(M[1u * pStride + oBase]) + vec4f(M[5u * pStride + oBase]) + vec4f(M[9u * pStride + oBase]);
+  let s11 = vec4f(M[5u * pStride + oBase]) - vec4f(M[9u * pStride + oBase]) - vec4f(M[13u * pStride + oBase]);
+  let s02 = vec4f(M[2u * pStride + oBase]) + vec4f(M[6u * pStride + oBase]) + vec4f(M[10u * pStride + oBase]);
+  let s12 = vec4f(M[6u * pStride + oBase]) - vec4f(M[10u * pStride + oBase]) - vec4f(M[14u * pStride + oBase]);
+  let s03 = vec4f(M[3u * pStride + oBase]) + vec4f(M[7u * pStride + oBase]) + vec4f(M[11u * pStride + oBase]);
+  let s13 = vec4f(M[7u * pStride + oBase]) - vec4f(M[11u * pStride + oBase]) - vec4f(M[15u * pStride + oBase]);
+  let bias = vec4f(U[cfg.bOff + o4]);`;
 
   const prepCode = /* wgsl */ `${hdr}
 struct Cfg { vw: u32, vh: u32, pwFull: u32, phFull: u32, w1: u32, h1: u32, stride1: u32, pad: u32 }
@@ -67,21 +81,23 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   let tx = g.x; let sy = g.y; let c = g.z;
   if (tx >= cfg.tw || sy >= cfg.thStrip || c >= cfg.ci4) { return; }
   let ty = cfg.ty0 + sy; let x0 = i32(tx * 2u) - 1; let y0 = i32(ty * 2u) - 1;
-  var t0: array<vec4f, 4>; var t1: array<vec4f, 4>; var t2: array<vec4f, 4>; var t3: array<vec4f, 4>;
-  for (var j = 0u; j < 4u; j++) {
-    let x = x0 + i32(j);
-    let d0 = ld(y0, x, c); let d1 = ld(y0 + 1, x, c); let d2 = ld(y0 + 2, x, c); let d3 = ld(y0 + 3, x, c);
-    t0[j] = d0 - d2; t1[j] = d1 + d2; t2[j] = d2 - d1; t3[j] = d1 - d3;
-  }
+  let a0 = ld(y0, x0, c); let a1 = ld(y0 + 1, x0, c); let a2 = ld(y0 + 2, x0, c); let a3 = ld(y0 + 3, x0, c);
+  let t00 = a0 - a2; let t10 = a1 + a2; let t20 = a2 - a1; let t30 = a1 - a3;
+  let b0 = ld(y0, x0 + 1, c); let b1 = ld(y0 + 1, x0 + 1, c); let b2 = ld(y0 + 2, x0 + 1, c); let b3 = ld(y0 + 3, x0 + 1, c);
+  let t01 = b0 - b2; let t11 = b1 + b2; let t21 = b2 - b1; let t31 = b1 - b3;
+  let c0 = ld(y0, x0 + 2, c); let c1 = ld(y0 + 1, x0 + 2, c); let c2 = ld(y0 + 2, x0 + 2, c); let c3 = ld(y0 + 3, x0 + 2, c);
+  let t02 = c0 - c2; let t12 = c1 + c2; let t22 = c2 - c1; let t32 = c1 - c3;
+  let d0 = ld(y0, x0 + 3, c); let d1 = ld(y0 + 1, x0 + 3, c); let d2 = ld(y0 + 2, x0 + 3, c); let d3 = ld(y0 + 3, x0 + 3, c);
+  let t03 = d0 - d2; let t13 = d1 + d2; let t23 = d2 - d1; let t33 = d1 - d3;
   let nTiles = cfg.tw * cfg.thStrip; let cBase = c * nTiles + sy * cfg.tw + tx; let pStride = cfg.ci4 * nTiles;
-  V[0u * pStride + cBase] = vec4<T>(t0[0] - t0[2]); V[1u * pStride + cBase] = vec4<T>(t0[1] + t0[2]);
-  V[2u * pStride + cBase] = vec4<T>(t0[2] - t0[1]); V[3u * pStride + cBase] = vec4<T>(t0[1] - t0[3]);
-  V[4u * pStride + cBase] = vec4<T>(t1[0] - t1[2]); V[5u * pStride + cBase] = vec4<T>(t1[1] + t1[2]);
-  V[6u * pStride + cBase] = vec4<T>(t1[2] - t1[1]); V[7u * pStride + cBase] = vec4<T>(t1[1] - t1[3]);
-  V[8u * pStride + cBase] = vec4<T>(t2[0] - t2[2]); V[9u * pStride + cBase] = vec4<T>(t2[1] + t2[2]);
-  V[10u * pStride + cBase] = vec4<T>(t2[2] - t2[1]); V[11u * pStride + cBase] = vec4<T>(t2[1] - t2[3]);
-  V[12u * pStride + cBase] = vec4<T>(t3[0] - t3[2]); V[13u * pStride + cBase] = vec4<T>(t3[1] + t3[2]);
-  V[14u * pStride + cBase] = vec4<T>(t3[2] - t3[1]); V[15u * pStride + cBase] = vec4<T>(t3[1] - t3[3]);
+  V[0u * pStride + cBase] = vec4<T>(t00 - t02); V[1u * pStride + cBase] = vec4<T>(t01 + t02);
+  V[2u * pStride + cBase] = vec4<T>(t02 - t01); V[3u * pStride + cBase] = vec4<T>(t01 - t03);
+  V[4u * pStride + cBase] = vec4<T>(t10 - t12); V[5u * pStride + cBase] = vec4<T>(t11 + t12);
+  V[6u * pStride + cBase] = vec4<T>(t12 - t11); V[7u * pStride + cBase] = vec4<T>(t11 - t13);
+  V[8u * pStride + cBase] = vec4<T>(t20 - t22); V[9u * pStride + cBase] = vec4<T>(t21 + t22);
+  V[10u * pStride + cBase] = vec4<T>(t22 - t21); V[11u * pStride + cBase] = vec4<T>(t21 - t23);
+  V[12u * pStride + cBase] = vec4<T>(t30 - t32); V[13u * pStride + cBase] = vec4<T>(t31 + t32);
+  V[14u * pStride + cBase] = vec4<T>(t32 - t31); V[15u * pStride + cBase] = vec4<T>(t31 - t33);
 }`;
 
   const winoGemmCode = /* wgsl */ `${hdr}
@@ -138,16 +154,9 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   let tx = g.x; let sy = g.y; let o4 = g.z;
   if (tx >= cfg.tw || sy >= cfg.thStrip || o4 >= cfg.co4) { return; }
   let ty = cfg.ty0 + sy; let nTiles = cfg.tw * cfg.thStrip;
-  let oBase = o4 * nTiles + sy * cfg.tw + tx; let pStride = cfg.co4 * nTiles;
-  var s0: array<vec4f, 4>; var s1: array<vec4f, 4>;
-  for (var j = 0u; j < 4u; j++) {
-    let m0 = vec4f(M[(0u + j) * pStride + oBase]); let m1 = vec4f(M[(4u + j) * pStride + oBase]);
-    let m2 = vec4f(M[(8u + j) * pStride + oBase]); let m3 = vec4f(M[(12u + j) * pStride + oBase]);
-    s0[j] = m0 + m1 + m2; s1[j] = m1 - m2 - m3;
-  }
-  let bias = vec4f(U[cfg.bOff + o4]);
-  var y00 = s0[0] + s0[1] + s0[2] + bias; var y01 = s0[1] - s0[2] - s0[3] + bias;
-  var y10 = s1[0] + s1[1] + s1[2] + bias; var y11 = s1[1] - s1[2] - s1[3] + bias;
+  let oBase = o4 * nTiles + sy * cfg.tw + tx; let pStride = cfg.co4 * nTiles;${WINO_INV}
+  var y00 = s00 + s01 + s02 + bias; var y01 = s01 - s02 - s03 + bias;
+  var y10 = s10 + s11 + s12 + bias; var y11 = s11 - s12 - s13 + bias;
   let x0 = tx * 2u; let y0 = ty * 2u; let S = cfg.strideW;
   if (cfg.skip != 0u) {
     if (x0 < cfg.pw && y0 < cfg.ph) { y00 += vec4f(skipBuf[(y0 * S + x0) * cfg.co4 + o4]); }
@@ -159,6 +168,30 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   if (x0 + 1u < cfg.pw && y0 < cfg.ph) { outp[(y0 * S + x0 + 1u) * cfg.co4 + o4] = vec4<T>(y01); }
   if (x0 < cfg.pw && y0 + 1u < cfg.ph) { outp[((y0 + 1u) * S + x0) * cfg.co4 + o4] = vec4<T>(y10); }
   if (x0 + 1u < cfg.pw && y0 + 1u < cfg.ph) { outp[((y0 + 1u) * S + x0 + 1u) * cfg.co4 + o4] = vec4<T>(y11); }
+}`;
+
+  const winoOutShuf2SkipCode = /* wgsl */ `${hdr}
+struct Cfg { pw2: u32, ph2: u32, co4: u32, bOff: u32, baseCh4: u32, dstStride: u32, tw: u32, thStrip: u32, ty0: u32, p0: u32, p1: u32, p2: u32 }
+@group(0) @binding(0) var<storage, read> M: array<vec4<T>>;
+@group(0) @binding(1) var<storage, read> U: array<vec4<T>>;
+@group(0) @binding(2) var<storage, read> skipBuf: array<vec4<T>>;
+@group(0) @binding(3) var<storage, read_write> outp: array<vec4<T>>;
+@group(0) @binding(4) var<uniform> cfg: Cfg;
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  let tx = g.x; let sy = g.y; let o4 = g.z;
+  if (tx >= cfg.tw || sy >= cfg.thStrip || o4 >= cfg.co4) { return; }
+  let ty = cfg.ty0 + sy; let nTiles = cfg.tw * cfg.thStrip;
+  let oBase = o4 * nTiles + sy * cfg.tw + tx; let pStride = cfg.co4 * nTiles;${WINO_INV}
+  let y00 = s00 + s01 + s02 + bias; let y01 = s01 - s02 - s03 + bias;
+  let y10 = s10 + s11 + s12 + bias; let y11 = s11 - s12 - s13 + bias;
+  let bc4 = cfg.baseCh4; let sub = o4 / bc4; let c4 = o4 - sub * bc4;
+  let dy = sub >> 1u; let dx = sub & 1u; let st = cfg.dstStride;
+  let x0 = tx * 2u; let y0 = ty * 2u;
+  if (x0 < cfg.pw2 && y0 < cfg.ph2) { let idx = ((y0 * 2u + dy) * st + (x0 * 2u + dx)) * bc4 + c4; outp[idx] = vec4<T>(y00 + vec4f(skipBuf[idx])); }
+  if (x0 + 1u < cfg.pw2 && y0 < cfg.ph2) { let idx = ((y0 * 2u + dy) * st + ((x0 + 1u) * 2u + dx)) * bc4 + c4; outp[idx] = vec4<T>(y01 + vec4f(skipBuf[idx])); }
+  if (x0 < cfg.pw2 && y0 + 1u < cfg.ph2) { let idx = (((y0 + 1u) * 2u + dy) * st + (x0 * 2u + dx)) * bc4 + c4; outp[idx] = vec4<T>(y10 + vec4f(skipBuf[idx])); }
+  if (x0 + 1u < cfg.pw2 && y0 + 1u < cfg.ph2) { let idx = (((y0 + 1u) * 2u + dy) * st + ((x0 + 1u) * 2u + dx)) * bc4 + c4; outp[idx] = vec4<T>(y11 + vec4f(skipBuf[idx])); }
 }`;
 
   const winoOutShuf6Code = /* wgsl */ `${hdr}
@@ -184,21 +217,43 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   let tx = g.x; let sy = g.y; let o4 = g.z;
   if (tx >= cfg.tw || sy >= cfg.thStrip || o4 >= cfg.co4) { return; }
   let ty = cfg.ty0 + sy; let nTiles = cfg.tw * cfg.thStrip;
-  let oBase = o4 * nTiles + sy * cfg.tw + tx; let pStride = cfg.co4 * nTiles;
-  let s00 = vec4f(M[0u * pStride + oBase]) + vec4f(M[4u * pStride + oBase]) + vec4f(M[8u * pStride + oBase]);
-  let s10 = vec4f(M[4u * pStride + oBase]) - vec4f(M[8u * pStride + oBase]) - vec4f(M[12u * pStride + oBase]);
-  let s01 = vec4f(M[1u * pStride + oBase]) + vec4f(M[5u * pStride + oBase]) + vec4f(M[9u * pStride + oBase]);
-  let s11 = vec4f(M[5u * pStride + oBase]) - vec4f(M[9u * pStride + oBase]) - vec4f(M[13u * pStride + oBase]);
-  let s02 = vec4f(M[2u * pStride + oBase]) + vec4f(M[6u * pStride + oBase]) + vec4f(M[10u * pStride + oBase]);
-  let s12 = vec4f(M[6u * pStride + oBase]) - vec4f(M[10u * pStride + oBase]) - vec4f(M[14u * pStride + oBase]);
-  let s03 = vec4f(M[3u * pStride + oBase]) + vec4f(M[7u * pStride + oBase]) + vec4f(M[11u * pStride + oBase]);
-  let s13 = vec4f(M[7u * pStride + oBase]) - vec4f(M[11u * pStride + oBase]) - vec4f(M[15u * pStride + oBase]);
-  let bias = vec4f(U[cfg.bOff + o4]);
+  let oBase = o4 * nTiles + sy * cfg.tw + tx; let pStride = cfg.co4 * nTiles;${WINO_INV}
   let x0 = tx * 2u; let y0 = ty * 2u;
   wr4(x0, y0, o4, s00 + s01 + s02 + bias);
   wr4(x0 + 1u, y0, o4, s01 - s02 - s03 + bias);
   wr4(x0, y0 + 1u, o4, s10 + s11 + s12 + bias);
   wr4(x0 + 1u, y0 + 1u, o4, s11 - s12 - s13 + bias);
+}`;
+
+  const downUnshuf1x1Code = /* wgsl */ `${hdr}
+struct Cfg { w2: u32, h2: u32, c14: u32, c24: u32, s1: u32, s2: u32, wOff: u32, bOff: u32 }
+@group(0) @binding(0) var<storage, read> inp: array<vec4<T>>;
+@group(0) @binding(1) var<storage, read> U: array<vec4<T>>;
+@group(0) @binding(2) var<storage, read_write> outp: array<vec4<T>>;
+@group(0) @binding(3) var<uniform> cfg: Cfg;
+fn lr(v: vec4f) -> vec4f { return max(v, v * 0.1); }
+@compute @workgroup_size(8, 8, 1)
+fn main(@builtin(global_invocation_id) g: vec3u) {
+  let x2 = g.x; let y2 = g.y; let o4 = g.z;
+  if (x2 >= cfg.w2 || y2 >= cfg.h2 || o4 >= cfg.c24) { return; }
+  let x1 = x2 * 2u; let y1 = y2 * 2u; let c14 = cfg.c14; let s1 = cfg.s1;
+  var acc = vec4f(U[cfg.bOff + o4]);
+  for (var c4 = 0u; c4 < c14; c4++) {
+    let v00 = lr(vec4f(inp[(y1 * s1 + x1) * c14 + c4]));
+    let v01 = lr(vec4f(inp[(y1 * s1 + x1 + 1u) * c14 + c4]));
+    let v10 = lr(vec4f(inp[((y1 + 1u) * s1 + x1) * c14 + c4]));
+    let v11 = lr(vec4f(inp[((y1 + 1u) * s1 + x1 + 1u) * c14 + c4]));
+    let wb = cfg.wOff + (o4 * c14 + c4) * 16u;
+    acc = fma(vec4f(v00.x), vec4f(U[wb + 0u]), acc);  acc = fma(vec4f(v00.y), vec4f(U[wb + 1u]), acc);
+    acc = fma(vec4f(v00.z), vec4f(U[wb + 2u]), acc);  acc = fma(vec4f(v00.w), vec4f(U[wb + 3u]), acc);
+    acc = fma(vec4f(v01.x), vec4f(U[wb + 4u]), acc);  acc = fma(vec4f(v01.y), vec4f(U[wb + 5u]), acc);
+    acc = fma(vec4f(v01.z), vec4f(U[wb + 6u]), acc);  acc = fma(vec4f(v01.w), vec4f(U[wb + 7u]), acc);
+    acc = fma(vec4f(v10.x), vec4f(U[wb + 8u]), acc);  acc = fma(vec4f(v10.y), vec4f(U[wb + 9u]), acc);
+    acc = fma(vec4f(v10.z), vec4f(U[wb + 10u]), acc); acc = fma(vec4f(v10.w), vec4f(U[wb + 11u]), acc);
+    acc = fma(vec4f(v11.x), vec4f(U[wb + 12u]), acc); acc = fma(vec4f(v11.y), vec4f(U[wb + 13u]), acc);
+    acc = fma(vec4f(v11.z), vec4f(U[wb + 14u]), acc); acc = fma(vec4f(v11.w), vec4f(U[wb + 15u]), acc);
+  }
+  outp[(y2 * cfg.s2 + x2) * cfg.c24 + o4] = vec4<T>(acc);
 }`;
 
   const pool2Code = /* wgsl */ `${hdr}
@@ -244,15 +299,9 @@ fn main(@builtin(local_invocation_id) l: vec3u) {
     let wy = wrap6(y, c.vh) * W;
     for (var x = 0u; x < c.pwFull; x++) { sLoc += f32(sig[wy + wrap6(x, c.vw)]); }
   }
-  sigPart[tid] = sLoc;
-  workgroupBarrier();
-  for (var step = 32u; step > 0u; step >>= 1u) {
-    if (tid < step) { sigPart[tid] += sigPart[tid + step]; }
-    workgroupBarrier();
-  }
-  if (tid == 0u) {
-    desc[c.c3] = log(1.0 + (sigPart[0] / f32(c.pwFull * c.phFull)) * 100.0);
-  }
+  sigPart[tid] = sLoc; workgroupBarrier();
+  for (var step = 32u; step > 0u; step >>= 1u) { if (tid < step) { sigPart[tid] += sigPart[tid + step]; } workgroupBarrier(); }
+  if (tid == 0u) { desc[c.c3] = log(1.0 + (sigPart[0] / f32(c.pwFull * c.phFull)) * 100.0); }
   workgroupBarrier();
   let inDim = c.c3 + 1u;
   for (var m = tid; m < c.mid; m += 64u) {
@@ -292,18 +341,13 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
   let tot4 = c.cLo4 + c.cSk4;
   if (g.x >= c.dw || g.y >= c.dh || g.z >= tot4) { return; }
   let di = (g.y * c.hiStride + g.x) * tot4 + g.z;
-  if (g.z >= c.cLo4) {
-    dst[di] = vec4<T>(lr(vec4f(sk[(g.y * c.hiStride + g.x) * c.cSk4 + (g.z - c.cLo4)])));
-    return;
-  }
+  if (g.z >= c.cLo4) { dst[di] = vec4<T>(lr(vec4f(sk[(g.y * c.hiStride + g.x) * c.cSk4 + (g.z - c.cLo4)]))); return; }
   let fx = clamp((f32(g.x) + 0.5) * f32(c.sw) / f32(c.dw) - 0.5, 0.0, f32(c.sw - 1u));
   let fy = clamp((f32(g.y) + 0.5) * f32(c.sh) / f32(c.dh) - 0.5, 0.0, f32(c.sh - 1u));
   let x0 = u32(floor(fx)); let y0 = u32(floor(fy)); let x1 = min(x0 + 1u, c.sw - 1u); let y1 = min(y0 + 1u, c.sh - 1u);
   let tx = fx - f32(x0); let ty = fy - f32(y0);
-  let a = lr(vec4f(lo[(y0 * c.loStride + x0) * c.cLo4 + g.z]));
-  let b = lr(vec4f(lo[(y0 * c.loStride + x1) * c.cLo4 + g.z]));
-  let d = lr(vec4f(lo[(y1 * c.loStride + x0) * c.cLo4 + g.z]));
-  let e = lr(vec4f(lo[(y1 * c.loStride + x1) * c.cLo4 + g.z]));
+  let a = lr(vec4f(lo[(y0 * c.loStride + x0) * c.cLo4 + g.z])); let b = lr(vec4f(lo[(y0 * c.loStride + x1) * c.cLo4 + g.z]));
+  let d = lr(vec4f(lo[(y1 * c.loStride + x0) * c.cLo4 + g.z])); let e = lr(vec4f(lo[(y1 * c.loStride + x1) * c.cLo4 + g.z]));
   dst[di] = vec4<T>(mix(mix(a, b, tx), mix(d, e, tx), ty));
 }`;
 
@@ -318,70 +362,88 @@ struct Cfg { vw: u32, vh: u32, pwFull: u32, phFull: u32 }
 const W: u32 = ${W}u; const PL: u32 = ${W * W}u;
 const CFA = array<u32, 36>(${CFA_V4.map((v) => `${v}u`).join(', ')});
 fn wrap6(i: u32, lim: u32) -> u32 { if (i < lim) { return i; } return lim - 6u + ((i - lim) % 6u); }
-fn upC(x: i32, y: i32) -> f32 {
+fn edgeAt(x: i32, y: i32) -> f32 {
   let cx = u32(clamp(x, 0, i32(c.pwFull) - 1)); let cy = u32(clamp(y, 0, i32(c.phFull) - 1));
-  return f32(up6[CFA[(cy % 6u) * 6u + (cx % 6u)] * PL + cy * W + cx]);
+  ${lumEdge
+    ? 'let idx = cy * W + cx; return 0.25 * f32(up6[idx]) + 0.50 * f32(up6[PL + idx]) + 0.25 * f32(up6[2u * PL + idx]);'
+    : 'return f32(up6[CFA[(cy % 6u) * 6u + (cx % 6u)] * PL + cy * W + cx]);'}
 }
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= c.pwFull || g.y >= c.phFull) { return; }
-  let ix = i32(g.x); let iy = i32(g.y); let uc = upC(ix, iy);
-  var lo = uc; var hi = uc;
-  for (var dy = -1; dy <= 1; dy++) { for (var dx = -1; dx <= 1; dx++) { let v = upC(ix + dx, iy + dy); lo = min(lo, v); hi = max(hi, v); } }
+  let ix = i32(g.x); let iy = i32(g.y);
+  let uc = f32(up6[CFA[(g.y % 6u) * 6u + (g.x % 6u)] * PL + g.y * W + g.x]);
+  var lo = edgeAt(ix, iy); var hi = lo;
+  for (var dy = -1; dy <= 1; dy++) { for (var dx = -1; dx <= 1; dx++) { let v = edgeAt(ix + dx, iy + dy); lo = min(lo, v); hi = max(hi, v); } }
   let wIdx = wrap6(g.y, c.vh) * W + wrap6(g.x, c.vw);
   let m = f32(mos[wIdx]); let s = f32(sig[wIdx]); let cf = f32(clp[wIdx]);
-  let thresh = 5.0 * s + 1.5 * (hi - lo) + 0.02; let delta = m - uc;
-  let damp = 1.0 / (1.0 + max(abs(delta) - thresh, 0.0) / (2.5 * max(s, 0.004)));
+  let thresh = ${lumEdge ? '4.5 * s + 1.5 * (hi - lo) + 0.003' : '5.0 * s + 1.5 * (hi - lo) + 0.02'};
+  let delta = m - uc;
+  let damp = 1.0 / (1.0 + max(abs(delta) - thresh, 0.0) / (${lumEdge ? '2.0 * max(s, 0.002)' : '2.5 * max(s, 0.004)'}));
   mosSafe[g.y * W + g.x] = T((uc + delta * damp) * (1.0 - cf) + uc * cf);
 }`;
 
+  const hRegs = Array.from({ length: K }, (_, j) => `h${j}`);
+  const headInit = hRegs.map((h, j) => `var ${h} = vec4f(pw[bBase + ${72 * NV}u + c0 + ${j}u]);`).join(' ');
+  const headFma = (/** @type {string} */ v) => hRegs.map((h, j) => `${h} = fma(vec4f(${v}), vec4f(pw[wi + ${j}u]), ${h});`).join(' ');
+  const headAct = hRegs.map((h) => `${h} = max(${h}, ${h} * 0.1);`).join(' ');
+  const headDot = (/** @type {number} */ ch) => hRegs.map((h, j) => `dot(${h}, vec4f(pw[w1Base + ${ch * NV}u + c0 + ${j}u]))`).join(' + ');
+
+  // Zero-array streaming 36-phase head (~27 live regs for K=4=16 hidden/chunk, 16x fewer input global loads vs scalar head).
   const headV4Code = /* wgsl */ `${hdr}
-struct Cfg { vw: u32, vh: u32, pwFull: u32, phFull: u32, w0: u32, b0: u32, w1: u32, b1: u32 }
+struct Cfg { vw: u32, vh: u32, pwFull: u32, phFull: u32, headOff: u32, p0: u32, p1: u32, p2: u32 }
 struct Valid { h: u32, w: u32, z0: u32, pad: u32 }
 @group(0) @binding(0) var<storage, read> up6: array<T>;
 @group(0) @binding(1) var<storage, read> mosSafe: array<T>;
 @group(0) @binding(2) var<storage, read> sig: array<T>;
-@group(0) @binding(3) var<storage, read> eff: array<f32>;
+@group(0) @binding(3) var<storage, read> pw: array<vec4<T>>;
 @group(0) @binding(4) var<storage, read_write> outp: array<T>;
 @group(0) @binding(5) var<uniform> c: Cfg;
 @group(0) @binding(6) var<uniform> valid: Valid;
-const W: u32 = ${W}u; const PL: u32 = ${W * W}u; const HID: u32 = ${headHidden}u;
+const W: u32 = ${W}u; const PL: u32 = ${W * W}u; const NV: u32 = ${NV}u;
 fn wrap6(i: u32, lim: u32) -> u32 { if (i < lim) { return i; } return lim - 6u + ((i - lim) % 6u); }
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_id) l: vec3u) {
   let bank = wg.z + valid.z0;
   let x = (wg.x * 8u + l.x) * 6u + bank % 6u; let y = (wg.y * 8u + l.y) * 6u + bank / 6u;
   if (x >= c.vw || y >= c.vh) { return; }
-  let px = y * W + x;
-  var r0 = f32(up6[px]) + eff[c.b1]; var r1 = f32(up6[PL + px]) + eff[c.b1 + 1u]; var r2 = f32(up6[2u * PL + px]) + eff[c.b1 + 2u];
-  let bOff = c.b0 + bank * HID; let wOff = c.w0 + bank * HID * 72u;
-  for (var h = 0u; h < HID; h++) {
-    var acc = eff[bOff + h]; let hw = wOff + h * 72u;
+  let px = y * W + x; let bBase = c.headOff + bank * ${73 * NV}u; let w1Base = c.headOff + ${36 * 73 * NV}u;
+  let rb = vec4f(pw[w1Base + ${3 * NV}u]);
+  var r0 = f32(up6[px]) + rb.x; var r1 = f32(up6[PL + px]) + rb.y; var r2 = f32(up6[2u * PL + px]) + rb.z;
+  for (var c0 = 0u; c0 < NV; c0 += ${K}u) {
+    ${headInit}
     for (var dy = 0u; dy < 3u; dy++) {
       let yy = u32(clamp(i32(y) + i32(dy) - 1, 0, i32(c.phFull) - 1));
       for (var dx = 0u; dx < 3u; dx++) {
         let xx = u32(clamp(i32(x) + i32(dx) - 1, 0, i32(c.pwFull) - 1));
-        let idx = yy * W + xx; let sIdx = wrap6(yy, c.vh) * W + wrap6(xx, c.vw); let k = dy * 3u + dx;
-        acc = fma(f32(up6[idx]), eff[hw + k], acc);
-        acc = fma(f32(up6[PL + idx]), eff[hw + 9u + k], acc);
-        acc = fma(f32(up6[2u * PL + idx]), eff[hw + 18u + k], acc);
-        acc = fma(f32(up6[3u * PL + idx]), eff[hw + 27u + k], acc);
-        acc = fma(f32(up6[4u * PL + idx]), eff[hw + 36u + k], acc);
-        acc = fma(f32(up6[5u * PL + idx]), eff[hw + 45u + k], acc);
-        acc = fma(f32(mosSafe[idx]), eff[hw + 54u + k], acc);
-        acc = fma(f32(sig[sIdx]), eff[hw + 63u + k], acc);
+        let idx = yy * W + xx; let sIdx = wrap6(yy, c.vh) * W + wrap6(xx, c.vw);
+        var wi = bBase + (dy * 3u + dx) * ${8 * NV}u + c0;
+        let v0 = f32(up6[idx]);          ${headFma('v0')} wi += NV;
+        let v1 = f32(up6[PL + idx]);     ${headFma('v1')} wi += NV;
+        let v2 = f32(up6[2u * PL + idx]); ${headFma('v2')} wi += NV;
+        let v3 = f32(up6[3u * PL + idx]); ${headFma('v3')} wi += NV;
+        let v4 = f32(up6[4u * PL + idx]); ${headFma('v4')} wi += NV;
+        let v5 = f32(up6[5u * PL + idx]); ${headFma('v5')} wi += NV;
+        let v6 = f32(mosSafe[idx]);      ${headFma('v6')} wi += NV;
+        let v7 = f32(sig[sIdx]);         ${headFma('v7')}
       }
     }
-    let act = max(acc, acc * 0.1);
-    r0 = fma(act, eff[c.w1 + h], r0); r1 = fma(act, eff[c.w1 + HID + h], r1); r2 = fma(act, eff[c.w1 + 2u * HID + h], r2);
+    ${headAct}
+    r0 += ${headDot(0)}; r1 += ${headDot(1)}; r2 += ${headDot(2)};
   }
   outp[px] = T(r0); outp[PL + px] = T(r1); outp[2u * PL + px] = T(r2);
 }`;
 
   const mk = (/** @type {string} */ code) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } });
-  const [prep, wIn, wGemm, wOutHwc, wOutShuf6, pool2, scaGap, scaApply, upCat, prepSafe, headV4] = await Promise.all([
-    mk(prepCode), mk(winoInCode), mk(winoGemmCode), mk(winoOutHwcCode), mk(winoOutShuf6Code),
-    mk(pool2Code), mk(scaGapCode), mk(scaApplyCode), mk(upCatCode), mk(prepSafeCode), mk(headV4Code),
+  const [prep, wIn, wGemm, wOutHwc, wOutShuf2Skip, wOutShuf6, downUnshuf, pool2, scaGap, scaApply, upCat, prepSafe, headV4] = await Promise.all([
+    mk(prepCode), mk(winoInCode), mk(winoGemmCode), mk(winoOutHwcCode),
+    v2 ? mk(winoOutShuf2SkipCode) : Promise.resolve(null),
+    mk(winoOutShuf6Code),
+    v2 ? mk(downUnshuf1x1Code) : Promise.resolve(null),
+    v2 ? Promise.resolve(null) : mk(pool2Code),
+    mk(scaGapCode), mk(scaApplyCode),
+    v2 ? Promise.resolve(null) : mk(upCatCode),
+    mk(prepSafeCode), mk(headV4Code),
   ]);
-  return { prep, wIn, wGemm, wOutHwc, wOutShuf6, pool2, scaGap, scaApply, upCat, prepSafe, headV4 };
+  return { prep, wIn, wGemm, wOutHwc, wOutShuf2Skip, wOutShuf6, downUnshuf, pool2, scaGap, scaApply, upCat, prepSafe, headV4 };
 }

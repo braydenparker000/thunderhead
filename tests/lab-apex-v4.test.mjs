@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blendWeightsCpu, decodeWeightsCpu, inspectV4Arch, isApexV4Manifest, isDeltaManifest, winoTransformCpu } from '../frontend/lab/engine/net-delta.js';
 import { CFA_V4, planV4Convs } from '../frontend/lab/engine/net-wino-v4.js';
+import { V4_HALO, V4_WIN } from '../frontend/lab/engine/net-v4-bridge.js';
 import { fuseBurst, ghostWeight, snapXTransLattice } from '../frontend/lab/engine/burst.js';
 
 /** Deterministic PRNG for repeatable synthetic weights and sensor noise. */
@@ -13,22 +14,22 @@ function rng(seed = 1337) {
   return () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-/** Builds a synthetic valid ApexStudentUNet manifest + weights + int8 delta. */
-export function synthV4Bundle(cfg = { c1: 8, c2: 8, c3: 12, enc1N: 1, enc2N: 1, mid3N: 1, dec2N: 1, dec1N: 1, headHidden: 8 }) {
-  const { c1, c2, c3, enc1N, enc2N, mid3N, dec2N, dec1N, headHidden } = cfg;
-  const scaMid = Math.max(4, Math.floor(c3 / 4));
+/** Builds a synthetic valid ApexStudentUNet manifest + weights + int8 delta (`archVersion: 1` or `2`). */
+export function synthV4Bundle(cfg = { archVersion: 2, c1: 8, c2: 8, c3: 12, enc1N: 1, enc2N: 1, mid3N: 1, dec2N: 1, dec1N: 1, headHidden: 16 }) {
+  const { archVersion = 2, c1, c2, c3, enc1N, enc2N, mid3N, dec2N, dec1N, headHidden } = cfg;
+  const v2 = archVersion >= 2, scaMid = Math.max(4, Math.floor(c3 / 4));
   const specs = [
     ['stem.conv3.weight', [c1, 32, 3, 3]], ['stem.conv3.bias', [c1]],
     ...Array.from({ length: enc1N }, (_, i) => [[`enc1.${i}.conv.conv3.weight`, [c1, c1, 3, 3]], [`enc1.${i}.conv.conv3.bias`, [c1]]]).flat(),
-    ['down1.conv3.weight', [c2, c1, 3, 3]], ['down1.conv3.bias', [c2]],
+    ...(v2 ? [['down1_proj.weight', [c2, c1 * 4, 1, 1]], ['down1_proj.bias', [c2]]] : [['down1.conv3.weight', [c2, c1, 3, 3]], ['down1.conv3.bias', [c2]]]),
     ...Array.from({ length: enc2N }, (_, i) => [[`enc2.${i}.conv.conv3.weight`, [c2, c2, 3, 3]], [`enc2.${i}.conv.conv3.bias`, [c2]]]).flat(),
-    ['down2.conv3.weight', [c3, c2, 3, 3]], ['down2.conv3.bias', [c3]],
+    ...(v2 ? [['down2_proj.weight', [c3, c2 * 4, 1, 1]], ['down2_proj.bias', [c3]]] : [['down2.conv3.weight', [c3, c2, 3, 3]], ['down2.conv3.bias', [c3]]]),
     ...Array.from({ length: mid3N }, (_, i) => [[`mid3.${i}.conv.conv3.weight`, [c3, c3, 3, 3]], [`mid3.${i}.conv.conv3.bias`, [c3]]]).flat(),
     ['mid_sca.fc1.weight', [scaMid, c3 + 1]], ['mid_sca.fc1.bias', [scaMid]],
     ['mid_sca.fc2.weight', [c3, scaMid]], ['mid_sca.fc2.bias', [c3]],
-    ['up2_fuse.conv3.weight', [c2, c3 + c2, 3, 3]], ['up2_fuse.conv3.bias', [c2]],
+    ...(v2 ? [['up2_shuf.conv3.weight', [c2 * 4, c3, 3, 3]], ['up2_shuf.conv3.bias', [c2 * 4]]] : [['up2_fuse.conv3.weight', [c2, c3 + c2, 3, 3]], ['up2_fuse.conv3.bias', [c2]]]),
     ...Array.from({ length: dec2N }, (_, i) => [[`dec2.${i}.conv.conv3.weight`, [c2, c2, 3, 3]], [`dec2.${i}.conv.conv3.bias`, [c2]]]).flat(),
-    ['up1_fuse.conv3.weight', [c1, c2 + c1, 3, 3]], ['up1_fuse.conv3.bias', [c1]],
+    ...(v2 ? [['up1_shuf.conv3.weight', [c1 * 4, c2, 3, 3]], ['up1_shuf.conv3.bias', [c1 * 4]]] : [['up1_fuse.conv3.weight', [c1, c2 + c1, 3, 3]], ['up1_fuse.conv3.bias', [c1]]]),
     ...Array.from({ length: dec1N }, (_, i) => [[`dec1.${i}.conv.conv3.weight`, [c1, c1, 3, 3]], [`dec1.${i}.conv.conv3.bias`, [c1]]]).flat(),
     ['to_up.conv3.weight', [54, c1, 3, 3]], ['to_up.conv3.bias', [54]],
     ['head.w0', [36, headHidden, 8, 3, 3]], ['head.b0', [36, headHidden]],
@@ -48,21 +49,46 @@ export function synthV4Bundle(cfg = { c1: 8, c2: 8, c3: 12, enc1N: 1, enc2N: 1, 
     base[i] = (r() - 0.5) * 0.08;
     delta[i] = Math.round((r() - 0.5) * 200);
   }
-  const manifest = { format: 'thunderhead-apex-v4', kind: 'f32', total_params: off, weights_bytes: off * 4, tensors };
-  const deltaManifest = { format: 'thunderhead-apex-v4-xd-delta-int8', total_params: off, delta_bytes: off, tensors: dTensors };
+  const manifest = {
+    format: 'thunderhead-apex-v4',
+    ...(v2 ? { arch_version: 2, down_op: 'pixel_unshuffle_1x1', up_op: 'wino_pixel_shuffle_add', head_edge_span: 'luminance' } : {}),
+    kind: 'f32', total_params: off, weights_bytes: off * 4, tensors,
+  };
+  const deltaManifest = { format: 'thunderhead-apex-v4-xd-delta-int8', ...(v2 ? { arch_version: 2 } : {}), total_params: off, delta_bytes: off, tensors: dTensors };
   return { manifest, weightsBin: base.buffer, base, deltaManifest, deltaBin: delta.buffer, delta };
 }
 
-test('Apex V4 manifest validation, architecture inspection, and conv planning', () => {
-  const b = synthV4Bundle({ c1: 64, c2: 96, c3: 160, enc1N: 2, enc2N: 2, mid3N: 4, dec2N: 2, dec1N: 2, headHidden: 48 });
-  assert.ok(isApexV4Manifest(b.manifest));
-  assert.ok(isDeltaManifest(b.deltaManifest));
-  const arch = inspectV4Arch(b.manifest);
-  assert.equal(arch.c1, 64); assert.equal(arch.c2, 96); assert.equal(arch.c3, 160);
-  assert.equal(arch.mid3N, 4); assert.equal(arch.headHidden, 48);
-  const plan = planV4Convs(b.manifest);
-  assert.equal(plan.convPlans.length, 1 + 2 + 1 + 2 + 1 + 4 + 1 + 2 + 1 + 2 + 1);
-  assert.ok(plan.winoVec4Count > 0);
+test('Apex V4 manifest validation, arch v1/v2 inspection, conv/down/head planning, and 960px core alignment', () => {
+  assert.equal(V4_WIN - 2 * V4_HALO - 6, 960, 'V4 core must equal STARFISH_CORE (960) for 1 window per block');
+  // V4.1 (arch_version 1) compatibility
+  const b1 = synthV4Bundle({ archVersion: 1, c1: 64, c2: 96, c3: 160, enc1N: 2, enc2N: 2, mid3N: 4, dec2N: 2, dec1N: 2, headHidden: 48 });
+  assert.ok(isApexV4Manifest(b1.manifest));
+  assert.ok(isDeltaManifest(b1.deltaManifest));
+  const a1 = inspectV4Arch(b1.manifest);
+  assert.equal(a1.archVersion, 1); assert.equal(a1.headEdgeSpan, 'cfa');
+  const p1 = planV4Convs(b1.manifest);
+  assert.equal(p1.convPlans.length, 1 + 2 + 1 + 2 + 1 + 4 + 1 + 2 + 1 + 2 + 1);
+  assert.equal(p1.downPlans.length, 0);
+  assert.equal(p1.headPlan.nv, 12);
+
+  // V4.2/V4.3 Apex Fast & Pro (arch_version 2)
+  for (const [label, cfg] of [
+    ['Fast', { archVersion: 2, c1: 64, c2: 96, c3: 160, enc1N: 3, enc2N: 2, mid3N: 4, dec2N: 2, dec1N: 3, headHidden: 48 }],
+    ['Pro', { archVersion: 2, c1: 64, c2: 128, c3: 224, enc1N: 3, enc2N: 3, mid3N: 6, dec2N: 3, dec1N: 3, headHidden: 64 }],
+  ]) {
+    const b2 = synthV4Bundle(cfg);
+    const a2 = inspectV4Arch(b2.manifest);
+    assert.equal(a2.archVersion, 2, label); assert.equal(a2.headEdgeSpan, 'luminance', label);
+    assert.equal(a2.c1, cfg.c1); assert.equal(a2.c2, cfg.c2); assert.equal(a2.c3, cfg.c3);
+    assert.equal(a2.enc1N, cfg.enc1N); assert.equal(a2.dec1N, cfg.dec1N); assert.equal(a2.headHidden, cfg.headHidden);
+    const p2 = planV4Convs(b2.manifest);
+    assert.equal(p2.convPlans.length, 1 + cfg.enc1N + cfg.enc2N + cfg.mid3N + 1 + cfg.dec2N + 1 + cfg.dec1N + 1, label);
+    assert.equal(p2.downPlans.length, 2, label);
+    assert.equal(p2.byConv.get('up2_shuf')?.shuf2, true, label);
+    assert.equal(p2.byConv.get('up1_shuf')?.shuf2, true, label);
+    assert.equal(p2.headPlan.nv, cfg.headHidden / 4, label);
+    assert.ok(p2.winoVec4Count > 0, label);
+  }
 });
 
 test('DPI CPU weight blend & Winograd F(2x2, 3x3) exact algebraic equivalence', () => {
