@@ -32,7 +32,7 @@ const SHELL = /** @type {Record<string, () => any>} */ ({
 export const shell = (prefix) => SHELL[prefix]?.() ?? (/^(levels|color\.skin|look\.lut)\./.test(prefix) ? undefined : {});
 /** Controls added after documents were first written (2026-12-02: Brightness, black & white): absent, they are at their
  * start, which renders as before, so a document without them is whole, not repaired. */
-const LATER = /^(light\.brightness|color\.bw(\..*)?)$/;
+const LATER = /^(light\.brightness|color\.bw(\..*)?|detail\.noise\.xd)$/;
 const nullable = (/** @type {string} */ path) => Object.keys(SHELL).some((p) => path === p || path.startsWith(`${p}.`));
 
 /** A new photo's Edit: every control at its start, nothing laid on. `kind` 'jpeg' starts as values.js STILL says;

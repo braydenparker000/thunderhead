@@ -56,6 +56,19 @@ fn flipIn(@builtin(global_invocation_id) id: vec3u) {
   }
   let dst = id.y * WIN + id.x; let src = sy * WIN + sx;
   dstA[dst] = srcA[src]; dstB[dst] = srcB[src];
+}
+@compute @workgroup_size(8, 8, 1)
+fn flip1(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= cfg.vw || id.y >= cfg.vh) { return; }
+  let ax = mapCoord(i32(id.x), cfg.vw, cfg.fx);
+  let ay = mapCoord(i32(id.y), cfg.vh, cfg.fy);
+  var sx = ax; var sy = ay;
+  if (cfg.tr != 0u) {
+    var tx = i32(ay) + 3;
+    if (tx >= i32(cfg.vw)) { tx -= 6; }
+    sx = u32(tx); sy = ax;
+  }
+  dstA[id.y * WIN + id.x] = srcA[sy * WIN + sx];
 }`;
 
   const accCode = /* wgsl */ `${hdr}
@@ -111,21 +124,22 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
 }`;
 
   const mk = (/** @type {string} */ src, /** @type {string} */ ep) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: src }), entryPoint: ep } });
-  const [flipIn, accum, finish] = await Promise.all([mk(code, 'flipIn'), mk(accCode, 'accum'), mk(finCode, 'finish')]);
-  return { flipIn, accum, finish };
+  const [flipIn, flip1, accum, finish] = await Promise.all([mk(code, 'flipIn'), mk(code, 'flip1'), mk(accCode, 'accum'), mk(finCode, 'finish')]);
+  return { flipIn, flip1, accum, finish };
 }
 
 /** Lazily-backed TTA pass wrapper around any inner network pass list.
  * @param {GPUDevice} device @param {import('./neural.js').Graph} g
  * @param {Awaited<ReturnType<typeof compileTta>>} pipes @param {GPUBuffer[]} bufs */
 export function ttaRunner(device, g, pipes, bufs) {
-  const wide = g.kind === 'f16' ? 2 : 4, planeBytes = g.win * g.win * wide;
+  const wide = g.kind === 'f16' ? 2 : 4, planeBytes = g.win * g.win * wide, hasClip = typeof g.clip === 'number';
   let bakMos = /** @type {GPUBuffer | null} */ (null);
   let bakSig = /** @type {GPUBuffer | null} */ (null);
+  let bakClp = /** @type {GPUBuffer | null} */ (null);
   let accBuf = /** @type {GPUBuffer | null} */ (null);
   const stats = device.createBuffer({ size: 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const back = device.createBuffer({ size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  /** @type {Map<GPUBuffer, { cfgs: GPUBuffer[], bgSave: GPUBindGroup, bgFlip: GPUBindGroup[], bgRest: GPUBindGroup, bgAcc: GPUBindGroup[], bgFin: GPUBindGroup }>} */
+  /** @type {Map<GPUBuffer, { cfgs: GPUBuffer[], bgSave: GPUBindGroup, bgFlip: GPUBindGroup[], bgRest: GPUBindGroup, bgSaveC: GPUBindGroup | null, bgFlipC: GPUBindGroup[], bgRestC: GPUBindGroup | null, bgAcc: GPUBindGroup[], bgFin: GPUBindGroup }>} */
   const slots = new Map();
   const grp = (/** @type {GPUComputePipeline} */ p, /** @type {GPUBindGroupEntry[]} */ e) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: e });
 
@@ -133,6 +147,7 @@ export function ttaRunner(device, g, pipes, bufs) {
     if (!bakMos) {
       bakMos = device.createBuffer({ size: planeBytes, usage: GPUBufferUsage.STORAGE });
       bakSig = device.createBuffer({ size: planeBytes, usage: GPUBufferUsage.STORAGE });
+      if (hasClip) bakClp = device.createBuffer({ size: planeBytes, usage: GPUBufferUsage.STORAGE });
       accBuf = device.createBuffer({ size: 3 * g.win * g.win * 4, usage: GPUBufferUsage.STORAGE });
     }
     let s = slots.get(key);
@@ -142,9 +157,13 @@ export function ttaRunner(device, g, pipes, bufs) {
     const bgSave = grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[0] } }, { binding: 1, resource: { buffer: bufs[g.mosaic] } }, { binding: 2, resource: { buffer: bufs[g.sigma] } }, { binding: 3, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 4, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }]);
     const bgFlip = [1, 2, 3].map((k) => grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[k] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }, { binding: 3, resource: { buffer: bufs[g.mosaic] } }, { binding: 4, resource: { buffer: bufs[g.sigma] } }]));
     const bgRest = grp(pipes.flipIn, [{ binding: 0, resource: { buffer: cfgs[4] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakMos) } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (bakSig) } }, { binding: 3, resource: { buffer: bufs[g.mosaic] } }, { binding: 4, resource: { buffer: bufs[g.sigma] } }]);
+    const clpBuf = hasClip ? bufs[/** @type {number} */ (g.clip)] : null;
+    const bgSaveC = clpBuf ? grp(pipes.flip1, [{ binding: 0, resource: { buffer: cfgs[0] } }, { binding: 1, resource: { buffer: clpBuf } }, { binding: 3, resource: { buffer: /** @type {GPUBuffer} */ (bakClp) } }]) : null;
+    const bgFlipC = clpBuf ? [1, 2, 3].map((k) => grp(pipes.flip1, [{ binding: 0, resource: { buffer: cfgs[k] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakClp) } }, { binding: 3, resource: { buffer: clpBuf } }])) : [];
+    const bgRestC = clpBuf ? grp(pipes.flip1, [{ binding: 0, resource: { buffer: cfgs[4] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (bakClp) } }, { binding: 3, resource: { buffer: clpBuf } }]) : null;
     const bgAcc = [0, 1, 2, 3].map((k) => grp(pipes.accum, [{ binding: 0, resource: { buffer: cfgs[k] } }, { binding: 1, resource: { buffer: bufs[g.output] } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (accBuf) } }, { binding: 3, resource: { buffer: stats } }]));
     const bgFin = grp(pipes.finish, [{ binding: 0, resource: { buffer: cfgs[4] } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (accBuf) } }, { binding: 2, resource: { buffer: bufs[g.output] } }]);
-    s = { cfgs, bgSave, bgFlip, bgRest, bgAcc, bgFin };
+    s = { cfgs, bgSave, bgFlip, bgRest, bgSaveC, bgFlipC, bgRestC, bgAcc, bgFin };
     slots.set(key, s);
     return s;
   };
@@ -172,10 +191,10 @@ export function ttaRunner(device, g, pipes, bufs) {
     for (let k = 0; k < n; k++) {
       /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} */
       const gList = [];
-      if (k === 0) gList.push([pipes.flipIn, s.bgSave, gx, gy, 1, false, 0]);
-      else gList.push([pipes.flipIn, s.bgFlip[k - 1], gx, gy, 1, false, 0]);
+      if (k === 0) { gList.push([pipes.flipIn, s.bgSave, gx, gy, 1, false, 0]); if (s.bgSaveC) gList.push([pipes.flip1, s.bgSaveC, gx, gy, 1, false, 0]); }
+      else { gList.push([pipes.flipIn, s.bgFlip[k - 1], gx, gy, 1, false, 0]); if (s.bgFlipC[k - 1]) gList.push([pipes.flip1, s.bgFlipC[k - 1], gx, gy, 1, false, 0]); }
       gList.push(...netPasses, [pipes.accum, s.bgAcc[k], gx, gy, 1, false, 13]);
-      if (k === n - 1) gList.push([pipes.flipIn, s.bgRest, gx, gy, 1, false, 13], [pipes.finish, s.bgFin, gx, gy, 1, false, 13]);
+      if (k === n - 1) { gList.push([pipes.flipIn, s.bgRest, gx, gy, 1, false, 13]); if (s.bgRestC) gList.push([pipes.flip1, s.bgRestC, gx, gy, 1, false, 13]); gList.push([pipes.finish, s.bgFin, gx, gy, 1, false, 13]); }
       groups.push(gList);
     }
     return groups;
@@ -195,9 +214,15 @@ export function ttaRunner(device, g, pipes, bufs) {
     for (let k = 1; k < 4; k++) write(s.cfgs[k], vw, vh, FLIPS[k][0], FLIPS[k][1], FLIPS[k][2], 0, 1, k === 1 ? 1 : 0);
     device.queue.writeBuffer(stats, 0, new Uint32Array(8));
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][][]} */
-    const list = [0, 1, 2, 3].map((k) => [[pipes.flipIn, k === 0 ? s.bgSave : s.bgFlip[k - 1], gx, gy, 1, false, 0], ...netPasses, [pipes.accum, s.bgAcc[k], gx, gy, 1, false, 13]]);
+    const list = [0, 1, 2, 3].map((k) => {
+      /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} */
+      const pre = [[pipes.flipIn, k === 0 ? s.bgSave : s.bgFlip[k - 1], gx, gy, 1, false, 0]];
+      const cbg = k === 0 ? s.bgSaveC : s.bgFlipC[k - 1];
+      if (cbg) pre.push([pipes.flip1, cbg, gx, gy, 1, false, 0]);
+      return [...pre, ...netPasses, [pipes.accum, s.bgAcc[k], gx, gy, 1, false, 13]];
+    });
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} */
-    const end = [[pipes.flipIn, s.bgRest, gx, gy, 1, false, 13], [pipes.finish, s.bgFin, gx, gy, 1, false, 13]];
+    const end = [[pipes.flipIn, s.bgRest, gx, gy, 1, false, 13], ...(s.bgRestC ? [/** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?]} */ ([pipes.flip1, s.bgRestC, gx, gy, 1, false, 13])] : []), [pipes.finish, s.bgFin, gx, gy, 1, false, 13]];
     return {
       views: list, end,
       /** The share of the window's pixels in each bin (2^(bin−9) and up) and the share past LOOSE. */
@@ -216,7 +241,7 @@ export function ttaRunner(device, g, pipes, bufs) {
     views,
     destroy: () => {
       stats.destroy(); back.destroy();
-      bakMos?.destroy(); bakSig?.destroy(); accBuf?.destroy();
+      bakMos?.destroy(); bakSig?.destroy(); bakClp?.destroy(); accBuf?.destroy();
       for (const s of slots.values()) for (const b of s.cfgs) b.destroy();
       slots.clear();
     },

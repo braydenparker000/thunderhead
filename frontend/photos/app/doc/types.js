@@ -54,7 +54,7 @@
  *   },
  *   detail: {
  *     sharpen: { amount: number, radius: number, detail: number, masking: number },   // masking new, default 0
- *     noise: { luma: number, color: number, method: 'auto' | 'classic' | 'starfish', starfish: number },   // starfish: strength (= today's Noise dial when Starfish runs)
+ *     noise: { luma: number, color: number, method: 'auto' | 'classic' | 'starfish', starfish: number, xd?: number },   // starfish: strength; xd: Apex V4 XD Detail (0..100)
  *   },
  *   optics: { profile: boolean, distortion: number, vignetting: number, ca: boolean, defringe: { amount: number, purpleHue: [number, number], greenAmount: number, greenHue: [number, number] } },
  *   geometry: Crop,                   // engine/crop.js Crop, unchanged (quarter, flips, angle, vertical, horizontal, scale, rect, aspect, portrait)
