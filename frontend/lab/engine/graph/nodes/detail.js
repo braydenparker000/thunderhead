@@ -101,7 +101,7 @@ export const DETAIL = registerNode({
   inputs: () => ['scene.l0'], halo: DETAIL_HALO,
   need: (rect, ctx) => ({ 'scene.l0': grow(rect, reachOf(ctx.edit, ctx)) }),
   keyFields: detailFields,
-  // its working set beside the gathered scene: denoise's four planes (sharpening works in them), or sharpening's own four
-  reserve: (rect, ctx) => { const r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return reachOf(ctx.edit, ctx) ? px * 16 + 64 * 1024 : 0; },
+  // its working set beside the gathered scene: denoise's 7 planes (y[0..1], c[0..1], acc[0..2] = 28 B/px; sharpening reuses them), or sharpening's own 4 planes (16 B/px)
+  reserve: (rect, ctx) => { const d = detailOf(ctx.edit, ctx), r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return r ? px * (d.noise ? 28 : 16) + 64 * 1024 : 0; },
   run,
 });

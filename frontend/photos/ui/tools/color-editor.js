@@ -133,8 +133,8 @@ export function skinSection() {
       const pickKey = key('Pick the skin color from the photo', async () => {
         const got = await pickFromPhoto('Tap the skin to even out');
         if (!got) return;
-        const [, a, b] = toOklab(got.rgb);
-        deps.doc().commit('color.skin.pick', [+a.toFixed(5), +b.toFixed(5)], '', 'Skin tone picked');
+        const [L, a, b] = toOklab(got.rgb);
+        deps.doc().commit('color.skin.pick', [+a.toFixed(5), +b.toFixed(5), +L.toFixed(5)], '', 'Skin tone picked');
         sw.style.background = swatchOf([a, b]);
       }, { icon: 'eyedropper', text: 'Pick skin' });
       el.append(h('div', { class: 't2-row' }, pickKey, sw));

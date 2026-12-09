@@ -7,7 +7,7 @@
 // while moving subjects / foliage / cars cleanly fall back to the reference frame with ZERO ghosts.
 
 import { finerOf, gainOf, stackMeta } from './stack.js';
-import { noiseAt } from './noise.js';
+import { photoNoise } from './noise-fit.js';
 
 /** @typedef {{ mosaic: Uint16Array, proxy: Uint16Array, width: number, height: number, proxyWidth: number, proxyHeight: number, exposure?: number }} BurstFrame
  * @typedef {{ dx: number, dy: number, residual: number, gain: number, ok: boolean }} AlignResult */
@@ -44,7 +44,6 @@ export function wideShiftOf(a, b, w, h, gain = 1, radius = SEARCH_PROXY) {
     }
     return k > 16 ? s / k : Infinity;
   };
-  // Coarse stride-2 search, then 3x3 stride-1 refinement
   let bx = 0, by = 0, best = Infinity;
   for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) {
     const s = ssd(dx, dy, 4); if (s < best) { best = s; bx = dx; by = dy; }
@@ -85,32 +84,24 @@ export function ghostWeight(r) {
   return t * t;
 }
 
-/** Fuses 2..8 X-Trans RAW burst frames onto the reference frame (`frames[0]`) with exact CFA-preserving
- * registration, local 3x3 cell motion/ghost rejection, and photon-optimal `finer`-bit accumulation.
- * @param {BurstFrame[]} frames reference frame first
- * @param {{ black: number, white: number, iso?: number, dr?: number, noise?: { a: number[], b: number[] } | null }} meta
- * @param {{ maxResidual?: number, ghostSigma?: number, searchProxy?: number, alignments?: AlignResult[] }} [o] */
-export function fuseBurst(frames, meta, o = {}) {
-  if (!frames.length) throw new Error('burst: at least one frame is required');
-  const ref = frames[0], W = ref.width, H = ref.height, N = W * H;
+/** Streaming handheld X-Trans burst accumulator: holds Float32 running sums (halving RAM vs Float64) and accepts
+ * one decoded frame at a time so 40 MP phones never keep multiple 80 MB mosaics resident simultaneously.
+ * Uses true raw-sensel `photoNoise(meta)` variance so high-ISO static textures are never falsely ghost-rejected.
+ * @param {BurstFrame} ref @param {{ black: number, white: number, iso?: number, dr?: number, fullWidth?: number, fullHeight?: number, noise?: { a: number[], b: number[] } | null }} meta
+ * @param {{ maxResidual?: number, ghostSigma?: number, searchProxy?: number }} [o] */
+export function burstSummer(ref, meta, o = {}) {
+  const W = ref.width, H = ref.height, N = W * H;
   const black = meta.black || 0, white = meta.white || 16383, span = Math.max(1, white - black);
   const clip = black + 0.97 * span, knee = black + 0.85 * span, kSpan = Math.max(1, clip - knee);
   const finer = finerOf(white);
-
-  // Noise model in sensor DN units averaged across a 3x3 X-Trans cell (5G + 2R + 2B sensels)
-  const nMod = meta.noise || noiseAt(meta.iso || 100);
+  const nMod = photoNoise({ ...meta, fullWidth: meta.fullWidth || W, fullHeight: meta.fullHeight || H });
   const aMean = (2 * nMod.a[0] + 5 * nMod.a[1] + 2 * nMod.a[2]) / 9;
   const bMean = (2 * nMod.b[0] + 5 * nMod.b[1] + 2 * nMod.b[2]) / 9;
-  const aDn = aMean * span, bDn = bMean * span * span;
-  const kSig = o.ghostSigma ?? 2.8;
+  const aDn = aMean * span, bDn = bMean * span * span, kSig = o.ghostSigma ?? 2.8;
 
-  const num = new Float64Array(N), den = new Float64Array(N);
+  // Float32Array holds >= 7 decimal digits of precision (vs 14-bit sensor DN <= 16383), halving heap footprint on mobile
+  const num = new Float32Array(N), den = new Float32Array(N);
   for (let i = 0; i < N; i++) { num[i] = ref.mosaic[i] - black; den[i] = 1; }
-
-  const alignments = /** @type {AlignResult[]} */ ([{ dx: 0, dy: 0, residual: 0, gain: 1, ok: true }]);
-  let used = 1, rejected = 0, ghostAcc = 0, ghostDen = 0;
-
-  // 3x3 coarse cell sums of reference frame for fast local motion detection (9x lower noise variance -> sharp ghost separation!)
   const cw = Math.ceil(W / 3), ch = Math.ceil(H / 3), refCell = new Float32Array(cw * ch);
   for (let cy = 0; cy < ch; cy++) {
     const y0 = cy * 3, y1 = Math.min(H, y0 + 3);
@@ -121,71 +112,83 @@ export function fuseBurst(frames, meta, o = {}) {
       refCell[cy * cw + cx] = s / k;
     }
   }
+  // Keep only proxy metadata from ref after initialization (caller may free ref.mosaic immediately)
+  const refInfo = { proxy: ref.proxy, width: W, height: H, proxyWidth: ref.proxyWidth, proxyHeight: ref.proxyHeight, exposure: ref.exposure };
+  const alignments = /** @type {AlignResult[]} */ ([{ dx: 0, dy: 0, residual: 0, gain: 1, ok: true }]);
+  let used = 1, rejected = 0, ghostAcc = 0, ghostDen = 0;
 
-  for (let fi = 1; fi < frames.length; fi++) {
-    const f = frames[fi];
-    if (f.width !== W || f.height !== H) { alignments.push({ dx: 0, dy: 0, residual: Infinity, gain: 1, ok: false }); rejected++; continue; }
-    const al = o.alignments?.[fi] || alignFrame(ref, f, o);
-    alignments.push(al);
-    if (!al.ok) { rejected++; continue; }
-    used++;
-    const { dx, dy, gain } = al, invGain = 1 / Math.max(0.05, gain), m = f.mosaic;
-    // Per-cell ghost weights on the 3x3 grid (avoids single-sensel shot noise triggering false ghost rejections!)
-    const cellW = new Float32Array(cw * ch);
-    for (let cy = 0; cy < ch; cy++) {
-      const y0 = cy * 3, y1 = Math.min(H, y0 + 3);
-      for (let cx = 0; cx < cw; cx++) {
-        const x0 = cx * 3, x1 = Math.min(W, x0 + 3);
-        let s = 0, k = 0, clipped = false;
-        for (let y = y0; y < y1; y++) {
-          const sy = y + dy; if (sy < 0 || sy >= H) continue;
-          for (let x = x0; x < x1; x++) {
-            const sx = x + dx; if (sx < 0 || sx >= W) continue;
-            const v = m[sy * W + sx]; if (v >= clip) clipped = true;
-            s += (v - black) * invGain; k++;
-          }
-        }
-        if (!k) { cellW[cy * cw + cx] = 0; continue; }
-        const refMu = refCell[cy * cw + cx], curMu = s / k;
-        const sigCell = Math.sqrt(Math.max((aDn * Math.max(0.5 * (refMu + curMu), 0) + bDn) * (1 + invGain * invGain) / k, 1e-6));
-        const w = clipped ? 0 : ghostWeight(Math.abs(curMu - refMu) / (kSig * sigCell));
-        cellW[cy * cw + cx] = w;
-        ghostAcc += 1 - w; ghostDen++;
-      }
-    }
-    // Accumulate shifted pixels with smooth highlight taper & local ghost weight
-    for (let y = 0; y < H; y++) {
-      const sy = y + dy; if (sy < 0 || sy >= H) continue;
-      const cy = Math.floor(y / 3) * cw;
-      for (let x = 0; x < W; x++) {
-        const sx = x + dx; if (sx < 0 || sx >= W) continue;
-        const gw = cellW[cy + Math.floor(x / 3)];
-        if (gw <= 0) continue;
-        const v = m[sy * W + sx];
-        if (v >= clip) continue;
-        const u = v <= knee ? 1 : (clip - v) / kSpan, hw = u * u * (3 - 2 * u), w = gw * hw;
-        const idx = y * W + x;
-        num[idx] += w * (v - black) * invGain;
-        den[idx] += w;
-      }
-    }
-  }
-
-  const out = new Uint16Array(N);
-  let effSum = 0;
-  for (let i = 0; i < N; i++) {
-    const val = black + num[i] / den[i];
-    out[i] = Math.max(0, Math.min(65535, Math.round(val * finer)));
-    effSum += den[i];
-  }
-  const effectiveFrames = effSum / N;
   return {
-    mosaic: out,
-    meta: stackMeta(meta, used, { light: effectiveFrames, finer }),
-    alignments,
-    used,
-    rejected,
-    effectiveFrames,
-    ghostFraction: ghostDen ? ghostAcc / ghostDen : 0,
+    get count() { return used; },
+    get rejected() { return rejected; },
+    /** Aligns and merges one additional burst frame; returns its AlignResult. @param {BurstFrame} f @param {AlignResult} [alGiven] */
+    add(f, alGiven) {
+      if (f.width !== W || f.height !== H) { const r = { dx: 0, dy: 0, residual: Infinity, gain: 1, ok: false }; alignments.push(r); rejected++; return r; }
+      const al = alGiven || alignFrame(/** @type {any} */ (refInfo), f, o);
+      alignments.push(al);
+      if (!al.ok) { rejected++; return al; }
+      used++;
+      const { dx, dy, gain } = al, invGain = 1 / Math.max(0.05, gain), m = f.mosaic;
+      const cellW = new Float32Array(cw * ch);
+      for (let cy = 0; cy < ch; cy++) {
+        const y0 = cy * 3, y1 = Math.min(H, y0 + 3);
+        for (let cx = 0; cx < cw; cx++) {
+          const x0 = cx * 3, x1 = Math.min(W, x0 + 3);
+          let s = 0, k = 0, clipped = false;
+          for (let y = y0; y < y1; y++) {
+            const sy = y + dy; if (sy < 0 || sy >= H) continue;
+            for (let x = x0; x < x1; x++) {
+              const sx = x + dx; if (sx < 0 || sx >= W) continue;
+              const v = m[sy * W + sx]; if (v >= clip) clipped = true;
+              s += (v - black) * invGain; k++;
+            }
+          }
+          if (!k) { cellW[cy * cw + cx] = 0; continue; }
+          const refMu = refCell[cy * cw + cx], curMu = s / k;
+          const sigCell = Math.sqrt(Math.max((aDn * Math.max(0.5 * (refMu + curMu), 0) + bDn) * (1 + invGain * invGain) / k, 1e-6));
+          const w = clipped ? 0 : ghostWeight(Math.abs(curMu - refMu) / (kSig * sigCell));
+          cellW[cy * cw + cx] = w;
+          ghostAcc += 1 - w; ghostDen++;
+        }
+      }
+      for (let y = 0; y < H; y++) {
+        const sy = y + dy; if (sy < 0 || sy >= H) continue;
+        const cy = Math.floor(y / 3) * cw;
+        for (let x = 0; x < W; x++) {
+          const sx = x + dx; if (sx < 0 || sx >= W) continue;
+          const gw = cellW[cy + Math.floor(x / 3)];
+          if (gw <= 0) continue;
+          const v = m[sy * W + sx];
+          if (v >= clip) continue;
+          const u = v <= knee ? 1 : (clip - v) / kSpan, hw = u * u * (3 - 2 * u), w = gw * hw;
+          const idx = y * W + x;
+          num[idx] += w * (v - black) * invGain;
+          den[idx] += w;
+        }
+      }
+      return al;
+    },
+    done() {
+      const out = new Uint16Array(N);
+      let effSum = 0;
+      for (let i = 0; i < N; i++) {
+        const val = black + num[i] / den[i];
+        out[i] = Math.max(0, Math.min(65535, Math.round(val * finer)));
+        effSum += den[i];
+      }
+      const effectiveFrames = effSum / N;
+      return { mosaic: out, meta: stackMeta(meta, used, { light: effectiveFrames, finer }), alignments, used, rejected, effectiveFrames, ghostFraction: ghostDen ? ghostAcc / ghostDen : 0 };
+    },
   };
+}
+
+/** Fuses 2..8 X-Trans RAW burst frames onto the reference frame (`frames[0]`) with exact CFA-preserving
+ * registration, local 3x3 cell motion/ghost rejection, and photon-optimal `finer`-bit accumulation.
+ * @param {BurstFrame[]} frames reference frame first
+ * @param {{ black: number, white: number, iso?: number, dr?: number, fullWidth?: number, fullHeight?: number, noise?: { a: number[], b: number[] } | null }} meta
+ * @param {{ maxResidual?: number, ghostSigma?: number, searchProxy?: number, alignments?: AlignResult[] }} [o] */
+export function fuseBurst(frames, meta, o = {}) {
+  if (!frames.length) throw new Error('burst: at least one frame is required');
+  const s = burstSummer(frames[0], meta, o);
+  for (let fi = 1; fi < frames.length; fi++) s.add(frames[fi], o.alignments?.[fi]);
+  return s.done();
 }

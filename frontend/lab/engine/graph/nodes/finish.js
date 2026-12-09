@@ -13,7 +13,7 @@ import { blockOf, halfOf, jobUniform } from './develop.js';
 export const HALO = 4;
 const hasKernel = (/** @type {any} */ edit) => {
   const o = edit?.optics?.defringe;
-  if (o && ((o.purpleAmount || 0) > 0 || (o.greenAmount || 0) > 0)) return true;
+  if (o && ((o.amount || 0) > 0 || (o.greenAmount || 0) > 0)) return true;
   return (edit?.layers || []).some((/** @type {any} */ l) => l && l.on !== false && ((l.adjust?.sharpness || 0) !== 0 || (l.adjust?.noise || 0) > 0));
 };
 const hasGrain = (/** @type {any} */ edit) => (edit?.effects?.grain?.amount || 0) > 0;

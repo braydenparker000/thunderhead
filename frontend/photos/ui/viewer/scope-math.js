@@ -84,9 +84,11 @@ export function clipping(im, threshold, perChannel) {
 const P3_TO_SRGB = [1.2249401, -0.2249404, 0, -0.0420569, 1.0420571, 0, -0.0196376, -0.0786361, 1.0982735];
 const lin = (/** @type {number} */ v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 /** Which pixels of a Display P3 picture lie outside sRGB (a gamut warning for an sRGB file or screen): a mask byte a
- * pixel, 1 outside; `tol` lets the rounding of 8 bits pass. @param {Img} im @param {number} [tol] */
-export function outOfSrgb(im, tol = 0.004) {
+ * pixel, 1 outside; `tol` lets the rounding of 8 bits pass. When `wide` is false (an sRGB canvas), every pixel already
+ * lies inside sRGB, so nothing is flagged. @param {Img} im @param {number} [tol] @param {boolean} [wide] */
+export function outOfSrgb(im, tol = 0.004, wide = true) {
   const n = im.width * im.height, m = new Uint8Array(n), d = im.data;
+  if (!wide) return { mask: m, out: 0 };
   let out = 0;
   for (let p = 0; p < n; p++) {
     const r = lin(d[p * 4]), g = lin(d[p * 4 + 1]), b = lin(d[p * 4 + 2]);
@@ -137,10 +139,12 @@ export function gridLines(kind, n = 3, m = n, aspect = 1.5) {
   return out;
 }
 
-/** sRGB bytes as CIE L*a*b* (D65), for the probe. @param {number} r @param {number} g @param {number} b */
-export function lab(r, g, b) {
+/** sRGB or Display P3 bytes as CIE L*a*b* (D65), for the probe. @param {number} r @param {number} g @param {number} b @param {boolean} [wide] */
+export function lab(r, g, b, wide = false) {
   const R = lin(r), G = lin(g), B = lin(b);
-  const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Yv = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+  const X = (wide ? 0.486571 * R + 0.265668 * G + 0.198217 * B : 0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047;
+  const Yv = wide ? 0.228975 * R + 0.691739 * G + 0.079287 * B : 0.2126729 * R + 0.7151522 * G + 0.0721750 * B;
+  const Z = (wide ? 0.0 * R + 0.045113 * G + 1.043944 * B : 0.0193339 * R + 0.1191920 * G + 0.9503041 * B) / 1.08883;
   const f = (/** @type {number} */ t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
   const fx = f(X), fy = f(Yv), fz = f(Z);
   return { L: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz) };

@@ -131,7 +131,7 @@ export function whiteOf(p, neutral) {
 }
 /** The camera neutral for a Temp and Tint (G = 1). @param {Profile} p @param {number} kelvin @param {number} tint */
 export function neutralFor(p, kelvin, tint) {
-  const t = Math.min(15000, Math.max(2000, kelvin)), [pu, pv] = planck(t), [nu, nv] = across(t), u = pu + (nu * tint) / -3000, v = pv + (nv * tint) / -3000;
+  const t = Math.min(50000, Math.max(2000, kelvin)), [pu, pv] = planck(t), [nu, nv] = across(t), u = pu + (nu * tint) / -3000, v = pv + (nv * tint) / -3000;
   const x = (3 * u) / (2 * u - 8 * v + 4), y = (2 * v) / (2 * u - 8 * v + 4), n = apply(blend(p.cm1, p.cm2, weightOf(p, t)), [x / y, 1, (1 - x - y) / y]);
   return [n[0] / n[1], 1, n[2] / n[1]];
 }

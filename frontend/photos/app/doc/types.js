@@ -48,7 +48,7 @@
  *     bw: { on: boolean, mix: Record<'red' | 'orange' | 'yellow' | 'green' | 'aqua' | 'blue' | 'purple' | 'magenta', number> },   // black & white (2026-12-02, absent before: off)
  *     mixer: Record<'red'|'orange'|'yellow'|'green'|'aqua'|'blue'|'purple'|'magenta', { h: number, s: number, l: number }>,
  *     ranges: ColorRange[],           // advanced colour editor, ≤ 8 (new)
- *     skin: null | { hue: number, sat: number, lum: number, uniformity: { hue: number, sat: number, lum: number }, pick: [number, number] },   // new
+ *     skin: null | { hue: number, sat: number, lum: number, uniformity: { hue: number, sat: number, lum: number }, pick: [number, number] | [number, number, number] },   // new
  *     grading: { shadows: HSL, midtones: HSL, highlights: HSL, global: HSL, blending: number, balance: number },   // HSL = { h: 0..360, s: 0..100, l: −100..100 }
  *     balance3?: null,                // reserved: 3-way balance is `grading` (one tool, two views)
  *   },
