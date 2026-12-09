@@ -117,14 +117,19 @@ fn lp${j + 1}(@builtin(global_invocation_id) id: vec3u) {
 @compute @workgroup_size(8, 8)
 fn gn${j + 1}(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.at.x || id.y >= d.at.y) { return; }
-  let p = vec2i(id.xy); let idx = id.y * d.at.x + id.x; var e = 0.0;
-  for (var y = -${GWIN[j]}; y <= ${GWIN[j]}; y++) { for (var x = -${GWIN[j]}; x <= ${GWIN[j]}; x++) {
-    let q = clamp(p + vec2i(x, y) * ${h}, vec2i(0), vec2i(d.at.xy) - 1); let qi = u32(q.y) * d.at.x + u32(q.x); let dq = wY[qi] - oY[qi]; e += dq * dq;
-  } }
-  let sg = ${SIG_Y[j].toFixed(4)}; let v = max(e / ${(2 * GWIN[j] + 1) ** 2}.0 - ${GBIAS[j].toFixed(1)} * sg * sg, 0.0); let kk = d.g[${j >> 2}][${j & 3}] * sg; let keep = d.g[${(j + 5) >> 2}][${(j + 5) & 3}];
-  let g = keep + (1.0 - keep) * v / (v + kk * kk + 1e-12);
+  let p = vec2i(id.xy); let idx = id.y * d.at.x + id.x;
+  let sg = ${SIG_Y[j].toFixed(4)}; let kk = d.g[${j >> 2}][${j & 3}] * sg; let keep = d.g[${(j + 5) >> 2}][${(j + 5) & 3}];
+  var g = 1.0;
+  if (keep < 0.9999 && kk > 0.0) {
+    var e = 0.0;
+    for (var y = -${GWIN[j]}; y <= ${GWIN[j]}; y++) { for (var x = -${GWIN[j]}; x <= ${GWIN[j]}; x++) {
+      let q = clamp(p + vec2i(x, y) * ${h}, vec2i(0), vec2i(d.at.xy) - 1); let qi = u32(q.y) * d.at.x + u32(q.x); let dq = wY[qi] - oY[qi]; e += dq * dq;
+    } }
+    let v = max(e / ${(2 * GWIN[j] + 1) ** 2}.0 - ${GBIAS[j].toFixed(1)} * sg * sg, 0.0);
+    g = keep + (1.0 - keep) * v / (v + kk * kk + 1e-12);
+  }
   let acc = ${j === 0 ? '0.0' : 'aY[idx]'} + g * (wY[idx] - oY[idx]);
-  ${j === 4 ? 'let c = unpack2x16float(aC[idx]) + unpack2x16float(oC[idx]); let fine = fY[idx]; let yy = acc - fine + oY[idx] - 0.25 * (c.x + c.y); put2(id.xy, vec3f(yy + c.x, yy, yy + c.y), fine);' : j === 1 ? 'aY[idx] = acc; fY[idx] = acc;' : 'aY[idx] = acc;'}
+  ${j === 4 ? 'let c = unpack2x16float(aC[idx]) + unpack2x16float(oC[idx]); let split = d.g[2].w > 0.0; let fine = select(0.0, fY[idx], split); let yy = acc - fine + oY[idx] - 0.25 * (c.x + c.y); put2(id.xy, vec3f(yy + c.x, yy, yy + c.y), fine, split);' : j === 1 ? 'aY[idx] = acc; fY[idx] = acc;' : 'aY[idx] = acc;'}
 }`;
 };
 
@@ -150,13 +155,19 @@ fn unclip(y: f32, ch: u32) -> f32 {
 }
 fn lin3(c: vec3f) -> vec3f { let cl = max(d.a.xyz * vec3f(unclip(c.x, 0u), unclip(c.y, 1u), unclip(c.z, 2u)), vec3f(0.0)); return mix(back(c), cl, d.g[2].w); }
 // c: the picture without its fine grain, in the noise's scale; fine: that grain (brightness), laid on as \`GREY\` says
-fn put2(area: vec2u, c: vec3f, fine: f32) {
+fn put2(area: vec2u, c: vec3f, fine: f32, split: bool) {
   let r = vec2i(area) - d.e[0].xy; if (any(r < vec2i(0)) || any(r >= d.e[0].zw)) { return; }   // (the margin mirrored past the frame: read, not written)
   let at = vec2u(r);
-  let lin = max(lin3(c), vec3f(0.0)); let wbn = vec3f(d.w.x, 1.0, d.w.y);
-  let lim = min(min(lin.x * wbn.x, lin.y), lin.z * wbn.z); let dg = clamp(lin3(c + vec3f(fine)).y - lin.y, -lim, lim);
-  let e = ${GREY}.0 * d.a.y;
-  let i = (at.y * u32(d.e[0].z) + at.x) * 2u; let o = vec3u(clamp(max(lin + dg * (lin + e / wbn) / (lin.y + e), vec3f(0.0)) * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
+  var res = max(lin3(c), vec3f(0.0));
+  if (split) {
+    let wbn = vec3f(d.w.x, 1.0, d.w.y); let e = ${GREY}.0 * d.a.y;
+    let ratio = (res + e / wbn) / (res.y + e);
+    // Exact per-channel non-negativity bound: res + dg * ratio >= 0 (avoids crushing detail on saturated colours where one channel is small).
+    let lim = min(min(res.x / max(ratio.x, 1e-9), res.y / max(ratio.y, 1e-9)), res.z / max(ratio.z, 1e-9));
+    let dg = clamp(lin3(c + vec3f(fine)).y - res.y, -lim, lim);
+    res = max(res + dg * ratio, vec3f(0.0));
+  }
+  let i = (at.y * u32(d.e[0].z) + at.x) * 2u; let o = vec3u(clamp(res * 65535.0, vec3f(0.0), vec3f(65535.0)) + 0.5);
   outp[i] = o.r | (o.g << 16u); outp[i + 1u] = o.b | (outp[i + 1u] & 0xffff0000u);
 }
 // One axis of a read past the frame, mirrored on the pattern as the graph's gather does it (graph/grid.js \`fold1\`, the same rule)

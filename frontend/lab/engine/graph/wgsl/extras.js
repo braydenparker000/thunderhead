@@ -40,7 +40,8 @@ export function extraRows(f, more) {
     // the transition's middle and width over the corner distance (0.5·|d|², 0 at the middle, 1 at a corner): at the
     // starts (50, 0, 50) 0.1..1.1, today's; Midpoint moves the middle in, Feather narrows or widens it
     const mid = 0.6 + ((50 - (vs.midpoint ?? 50)) / 50) * 0.45, width = 0.05 + ((vs.feather ?? 50) / 50) * 0.95;
-    row(XA.vignette, [mid - width / 2, mid + width / 2, (vs.roundness ?? 0) / 100, (vs.highlights ?? 0) / 100]); flags |= FLAG.vignette;
+    const lo = Math.max(0, mid - width / 2), hi = Math.max(lo + 1e-3, mid + width / 2);
+    row(XA.vignette, [lo, hi, (vs.roundness ?? 0) / 100, (vs.highlights ?? 0) / 100]); flags |= FLAG.vignette;
   }
   const live = (more.ranges || []).filter((/** @type {any} */ r) => r && Array.isArray(r.center) && (r.h || r.s || r.l)).slice(0, RANGES);
   if (live.length || view === VIEWS.range) {

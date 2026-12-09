@@ -45,6 +45,23 @@ export async function fetchApexV4(kind, baseDir = V4_DIR) {
   } catch { return null; }
 }
 
+let probedV4 = /** @type {Promise<boolean> | null} */ (null);
+/** Lightweight memoized probe telling whether Apex V4 weights are deployed (safe for cold OPFS block loads). */
+export function hasApexV4(baseDir = V4_DIR) {
+  if (baseDir === V4_DIR && probedV4) return probedV4;
+  const p = (async () => {
+    for (const kind of ['f16', 'f32']) {
+      try {
+        const r = await fetch(new URL(`pure_${kind}/manifest.json`, baseDir));
+        if (r.ok && isApexV4Manifest(await r.json())) return true;
+      } catch { /* try next */ }
+    }
+    return false;
+  })();
+  if (baseDir === V4_DIR) probedV4 = p;
+  return p;
+}
+
 /** V4 `cut` (writes mos, sig, and smoothstep(0.95, 0.99, raw) clip_flag) and `place` (scales Wiener sensel anchor by `1 - d.gain.w`, where `d.gain.w` is XD in [0, 1]).
  * @param {'f16' | 'f32'} kind @param {number} win */
 export const v4Ours = (kind, win = V4_WIN) => /* wgsl */ `
@@ -116,8 +133,12 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   }
   c3 = c3 / d.gain.xyz;
   nearby(vec2f(q) + 0.5, 1.5);
-  var clip = 0u;
-  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let s2 = q + vec2i(i, j); if (raw(s2) >= ${CLIP}) { clip |= 1u << colour(s2); } } }
+  var rawClip = 0u;
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { let s2 = q + vec2i(i, j); if (raw(s2) >= ${CLIP}) { rawClip |= 1u << colour(s2); } } }
+  // Preserve Apex V4 neural highlight synthesis for any channel cleanly reconstructed below u16 saturation; only keep the
+  // clip flag on channels that still exceed 1.0 so wgsl.js rebuild() can extend >1.0 headroom without overwriting V4.
+  let sat = select(0u, 1u, c3.x >= 0.999) | select(0u, 2u, c3.y >= 0.999) | select(0u, 4u, c3.z >= 0.999);
+  let clip = rawClip & sat;
   let u = vec3u(clamp(c3, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
   let r = q - d.rect.xy; let n = u32(r.y * d.rect.z + r.x) * 2u;
   rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | (clip << 16u);

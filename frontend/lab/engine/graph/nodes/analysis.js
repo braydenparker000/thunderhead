@@ -28,7 +28,7 @@ registerNode({
   need: (_r, ctx) => ({ [sceneOf(ctx.photo.meta, 1).id]: 'all' }),
   // what the maps are made of: the picture's geometry and what pixel() reads (matrix, white gains, highlight rebuild), the haze's colour
   keyFields: (edit, ctx) => { const b = blockOf({ ...ctx, edit, level: 1 }), f = new Float32Array(b.buffer), n = new Uint32Array(b.buffer);
-    return { geometry: [edit?.geometry || null, edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false], at: hashOf([Array.from(f.subarray(0, 12)), Array.from(f.subarray(80, 88)), Array.from(f.subarray(92, 95)), n[55] & 512]) }; },
+    return { geometry: [edit?.geometry || null, edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false, edit?.retouch?.length ? hashOf(edit.retouch) : 0], at: hashOf([Array.from(f.subarray(0, 12)), Array.from(f.subarray(80, 88)), Array.from(f.subarray(92, 95)), n[55] & 512]) }; },
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), b = blockOf({ ...job.ctx, edit: job.edit, level: 1 }), [w, h] = fitted(job.meta, geoOf(job.meta, job.edit));
     const n = new Uint32Array(b.buffer); n[52] = w; n[53] = h;

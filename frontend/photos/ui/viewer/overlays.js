@@ -70,7 +70,8 @@ export function aids(o) {
     if (!(a.clip || a.gamut || a.focus) || !s) { marks.hidden = true; return; }
     const { im } = s, out = new ImageData(im.width, im.height), d = out.data;
     if (a.focus) { const f = focus(im); for (let p = 0; p < f.mask.length; p++) if (f.mask[p]) { d[p * 4] = 60; d[p * 4 + 1] = 235; d[p * 4 + 2] = 90; d[p * 4 + 3] = Math.min(230, 90 + f.mask[p]); } }
-    if (a.gamut) { const g = outOfSrgb(im); for (let p = 0; p < g.mask.length; p++) if (g.mask[p]) d.set([230, 40, 230, 200], p * 4); }
+    const wide = im.colorSpace === 'display-p3';
+    if (a.gamut) { const g = outOfSrgb(im, 0.004, wide); for (let p = 0; p < g.mask.length; p++) if (g.mask[p]) d.set([230, 40, 230, 200], p * 4); }
     if (a.clip) {
       const c = clipping(im, Number(deps.setting('ui.clipThreshold', 0)) || 0, a.perChannel);
       for (let p = 0; p < c.mask.length; p++) {
@@ -116,7 +117,7 @@ export function aids(o) {
     if (!s || p.u < 0 || p.u > 1 || p.v < 0 || p.v > 1) { probeTip.hidden = true; if (!s) stale(); return; }
     const X = p.u * v.f.fw, Y = p.v * v.f.fh, ix = Math.floor(s.at === 'region' ? X - s.X : X / s.scale), iy = Math.floor(s.at === 'region' ? Y - s.Y : Y / s.scale);
     if (ix < 0 || iy < 0 || ix >= s.im.width || iy >= s.im.height) { probeTip.hidden = true; return; }
-    const i = (iy * s.im.width + ix) * 4, [r, g, b] = [s.im.data[i], s.im.data[i + 1], s.im.data[i + 2]], L = lab(r, g, b);
+    const i = (iy * s.im.width + ix) * 4, [r, g, b] = [s.im.data[i], s.im.data[i + 1], s.im.data[i + 2]], L = lab(r, g, b, s.im.colorSpace === 'display-p3');
     probeTip.replaceChildren(h('i', { class: 'vw-probe-swatch' }), h('span', {}, `R ${r}  G ${g}  B ${b}`), h('span', {}, `L ${L.L.toFixed(0)}  a ${L.a.toFixed(0)}  b ${L.b.toFixed(0)}`), h('span', { class: 'vw-probe-at' }, `${Math.floor(X)}, ${Math.floor(Y)} px${s.at === 'region' ? '' : ' (preview)'}`));
     /** @type {HTMLElement} */ (probeTip.firstChild).style.background = `rgb(${r} ${g} ${b})`;
     const r0 = o.chrome.getBoundingClientRect();
