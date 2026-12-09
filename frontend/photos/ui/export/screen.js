@@ -25,7 +25,7 @@ void import(/* computed path: keeps export package isolated */ ['/lab/engine', '
 }).then((n) => { if (n) syncModel(n); }, () => {});
 globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
 const detailRows = () => /** @type {['full' | 'starfish' | 'ultra', string, string][]} */ ([
-  ['full', 'Full detail', 'The usual demosaic. The quickest; clean at low ISO.'],
+  ['full', 'Classic (Fast)', 'Hybrid Markesteijn + vkdt demosaic. Quickest export (a few seconds); great at low ISO.'],
   ['starfish', netName, 'The neural network: the finest detail and the least noise. Best.'],
   ['ultra', 'Ultra', `${netName} looking four ways and keeping what agrees: cleaner still, about four times as long.`],
 ]);

@@ -6,6 +6,8 @@
 // range puts the camera's steps; they are to be measured against the camera's JPEGs. What has no near thing here
 // is handed back in `left`, to be said to the owner and built if it matters. Nothing here touches the page or the
 // photo: recipes.js does that.
+import { fromState } from './doc/legacy.js';
+import { emptyEdit } from './doc/schema.js';
 
 /** A recipe's film simulation as the site writes it, and the profile's label (engine/profiles.js). */
 const FILMS = /** @type {[RegExp, string][]} */ ([
@@ -104,4 +106,22 @@ export function unpack(doc) {
       highlight: v('highlight') ?? undefined, shadow: v('shadow') ?? undefined, color: v('color') ?? undefined, sharpness: v('sharpness') ?? undefined, noiseReduction: v('noiseReduction') ?? undefined, clarity: v('clarity') ?? undefined,
       exposureCompensation: v('evMin') !== null || v('evMax') !== null ? { min: v('evMin') || 0, max: v('evMax') || 0 } : null, monochromatic: v('wc') !== null || v('mg') !== null ? { wc: v('wc') || 0, mg: v('mg') || 0 } : null } };
   });
+}
+
+/** Applies a recipe State onto an Edit document while cleanly resetting modern look-domain controls (AgX, B&W,
+ * Halation, Bloom, Calibration, Color Ranges, Skin, Levels, Grain Roughness, Look Amount) so prior edits never bleed
+ * into the recipe. Photo-owned state (exposure, geometry, optics, layers, retouch, process, start) stays untouched.
+ * @param {import('./doc/types.js').Edit} baseEdit @param {import('./doc/legacy.js').State} st @param {[number, number]} shotWb */
+export function applyToEdit(baseEdit, st, shotWb) {
+  const fresh = emptyEdit('raf'), e = fromState({ ...st, values: { ...st.values } }, baseEdit);
+  const wb = st.wb === 'As shot' ? { ...e.wb, mode: /** @type {const} */ ('shot'), temp: shotWb[0], tint: shotWb[1] } : e.wb;
+  return {
+    ...e,
+    wb,
+    light: { ...e.light, brightness: 0, tonemap: fresh.light.tonemap, agxPreserve: fresh.light.agxPreserve },
+    levels: null,
+    color: { ...e.color, bw: fresh.color.bw, calibration: fresh.color.calibration, ranges: [], skin: null },
+    effects: { ...e.effects, halation: fresh.effects.halation, bloom: fresh.effects.bloom, grain: { ...e.effects.grain, roughness: fresh.effects.grain.roughness } },
+    look: { ...e.look, amount: 100 },
+  };
 }

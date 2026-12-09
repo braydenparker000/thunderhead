@@ -6,7 +6,7 @@
 // the place of the photo's look (profile, tone, colour, detail, grain, white balance) and leaves what is the
 // photo's own (exposure, crop, lens corrections, masks, spots). recipe-map.js says which dial each setting lands on.
 import * as photo from './session.js';
-import { edit, profileFor, unpack } from './recipe-map.js';
+import { applyToEdit, edit, profileFor, unpack } from './recipe-map.js';
 
 const FILE = '/photos/assets/weekly-fuji-recipes.json';
 /** @typedef {ReturnType<typeof unpack>[number]} Kept */
@@ -23,14 +23,23 @@ export const groups = () => { const n = /** @type {Map<string, number>} */ (new 
 const LOOK = new Set(['Contrast', 'Highlights', 'Shadows', 'Whites', 'Blacks', 'Vibrance', 'Saturation', 'Texture', 'Clarity', 'Dehaze', 'Vignette', 'Grain', 'Grain size', 'Chrome', 'Chrome Blue', 'Sharpening', 'Noise', 'Blending', 'Balance']);
 
 /** The open photo's edit wearing a recipe, and what of the recipe is not replicated here.
- * @param {Kept} r @returns {{ st: import('./past.js').State, film: string, left: string[] }} */
+ * @param {Kept} r @returns {{ st: import('./past.js').State, edit: import('./doc/types.js').Edit | null, film: string, left: string[] }} */
 export function worn(r) {
-  const now = photo.state(), e = edit(r.set, { shotWb: /** @type {[number, number]} */ (photo.shotWb()), noise0: photo.current()?.noise0 || 0 }), v = { ...now.values };
+  const now = photo.state(), shotWb = /** @type {[number, number]} */ (photo.shotWb());
+  const e = edit(r.set, { shotWb, noise0: photo.current()?.noise0 || 0 }), v = { ...now.values };
   for (const k of Object.keys(photo.ZERO)) if (LOOK.has(k) || /^(Mix|Grade) /.test(k)) v[k] = photo.ZERO[k];
+  if (e.wb === 'As shot') { v.Temp = shotWb[0]; v.Tint = shotWb[1]; }
   Object.assign(v, e.values);
   const looks = photo.looks(), prof = looks[profileFor(r.set.filmSimulation || '', looks.map((l) => l.label))] || null;
   const left = e.left.filter((t) => !(/colour filter/.test(t) && /\+/.test(prof?.label || ''))).concat(prof || /^any/i.test(r.set.filmSimulation || '') ? [] : [`${r.set.filmSimulation || 'The film simulation'}: no profile of that name here, the photo's own is kept`]);
-  return { st: { ...now, values: v, wb: e.wb, profile: prof?.id ?? now.profile, curve: null, cube: '' }, film: prof?.label || '', left };
+  const st = { ...now, values: v, wb: e.wb, profile: prof?.id ?? now.profile, curve: null, cube: '' };
+  const baseEdit = photo.currentEdit?.();
+  return { st, edit: baseEdit ? applyToEdit(baseEdit, st, shotWb) : null, film: prof?.label || '', left };
 }
 /** Puts a recipe on the open photo, a step of its history. @param {Kept} r @returns {string[]} what is not replicated */
-export function wear(r) { const w = worn(r); photo.lay(w.st, `Recipe · ${r.name}`); return w.left; }
+export function wear(r) {
+  const w = worn(r), shotWb = /** @type {[number, number]} */ (photo.shotWb());
+  if (photo.put) photo.put((curEdit) => applyToEdit(curEdit, w.st, shotWb), `Recipe · ${r.name}`);
+  else photo.lay(w.st, `Recipe · ${r.name}`);
+  return w.left;
+}

@@ -139,7 +139,7 @@ registerTool('looks', {
         const gs = R.groups(); group ||= gs[0]?.sensor || '';
         groupsRow.replaceChildren(...gs.map((/** @type {any} */ g) => { const b = h('button', { type: 'button', class: `t2-chip${g.sensor === group ? ' on' : ''}` }, h('span', { class: 't2-chip-l' }, g.sensor), h('span', { class: 't2-chip-v' }, String(g.count))); b.addEventListener('click', () => { group = g.sensor; draw(); }); return b; }));
         s.set(R.list().filter((/** @type {any} */ r) => r.sensor === group && match(r.name, r.id)).map((/** @type {any} */ r) => ({ id: r.id, name: r.name, fav: favs().has(r.id), star: () => star(r.id),
-          src: () => deps.engine.tile(`fxw:${r.id}`, () => R.worn(r).st, 168) || deps.engine.jpeg(), pick: () => deps.say(wornLine(r, R.wear(r))) })));
+          src: () => deps.engine.tile(`fxw:${r.id}`, () => { const w = R.worn(r); return w.edit || w.st; }, 168) || deps.engine.jpeg(), pick: () => deps.say(wornLine(r, R.wear(r))) })));
       };
       deps.recipes().then((m) => m.load().then(() => { R = m; draw(); })).catch(() => s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')));
       return draw;
