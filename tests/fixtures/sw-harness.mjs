@@ -89,7 +89,7 @@ export function loadWorker(answer, { build = 0 } = {}) {
     fetched.push({ url: href, ...init });
     return answer(href, init);
   };
-  const context = vm.createContext({ self, fetch, indexedDB: fakeIndexedDb(dbs), caches: fakeCaches(stores), URL, Response, Request, Headers, AbortSignal, JSON, Promise, setTimeout, structuredClone, console });
+  const context = vm.createContext({ self, fetch, indexedDB: fakeIndexedDb(dbs), caches: fakeCaches(stores), URL, Response, Request, Headers, AbortSignal, JSON, Promise, setTimeout, clearTimeout, structuredClone, console });
   const source = readFileSync(new URL('../../frontend/sw.js', import.meta.url), 'utf8').replace(/^const BUILD = 0;$/m, `const BUILD = ${build};`);
   vm.runInContext(source, context);
   /** Dispatches an event the way the browser would and waits for its waitUntil. */

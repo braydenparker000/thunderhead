@@ -37,9 +37,10 @@
     return String(text ?? '')
       .replace(/\((reading|setting) '([A-Za-z_$][\w$]{0,31})'\)/g, '($1 <$2>)')
       .replace(/\[(\w{1,24}) "([A-Za-z][A-Za-z0-9 ._:-]{0,39})"\]/g, '[$1 <$2>]')
-      .replace(/(["'`\u2018\u2019\u201c\u201d]).{0,200}?(\1|[\u2019\u201d])/g, '~')
+      .replace(/("[^"\n]*"|`[^`\n]*`|\u201c[^\u201d\n]*\u201d|\u2018[^\u2019\n]*\u2019|(?<![A-Za-z0-9])'[^'\n]*'(?![A-Za-z0-9]))/g, '~')
       .replace(/\b(?:blob|https?|file|data):\S+/gi, '~')
-      .replace(/\S+\.(?:raf|jpe?g|png|tiff?|dng|heic|xmp|cube|zip|dcp|json|webp|avif)\b/gi, '~')
+      .replace(/(?<=^|[\s,;()\[\]=:])(?:[A-Za-z]:\\|[^\s/\\,;()\[\]=:]*[/\\])[^\n,;()\[\]]{0,260}\.(?:raf|jpe?g|png|tiff?|dng|heic|xmp|cube|zip|dcp|json|webp|avif)\b/gi, '~')
+      .replace(/(?<!\S)\S+\.(?:raf|jpe?g|png|tiff?|dng|heic|xmp|cube|zip|dcp|json|webp|avif)\b/gi, '~')
       .replace(/\b[A-Za-z_]{1,8}\d{4,}\b/g, '~')
       .replace(/[^A-Za-z0-9 .,:;()\[\]\/_=+#<>~-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
   }
@@ -47,10 +48,12 @@
    * (path and line; never a query, never another site's). @param {any} e */
   function say(e) {
     const out = /** @type {Record<string, string | number>} */ ({ type: String(e?.name || (e instanceof Object ? e.constructor?.name || 'Error' : typeof e)).replace(/[^A-Za-z0-9]/g, '').slice(0, 32) || 'Error', err: tidy(e?.message ?? e) });
+    const origin = /** @type {any} */ (globalThis).location?.origin || '';
     let i = 0;
-    for (const m of String(e?.stack || '').matchAll(/(?:https?:\/\/[^/\s)]+)(\/[A-Za-z0-9_.\/-]{1,80}?\.js)(?:\?[^:\s)]*)?:(\d+)(?::(\d+))?/g)) {
-      if (i && out[i === 1 ? 'src' : `src${i}`] === m[1] && out[i === 1 ? 'line' : `line${i}`] === +m[2]) continue;
-      i++; out[i === 1 ? 'src' : `src${i}`] = m[1]; out[i === 1 ? 'line' : `line${i}`] = +m[2]; if (i === 1 && m[3]) out.col = +m[3];
+    for (const m of String(e?.stack || '').matchAll(/(https?:\/\/[^/\s)]+)(\/[A-Za-z0-9_.\/-]{1,80}?\.js)(?:\?[^:\s)]*)?:(\d+)(?::(\d+))?/g)) {
+      if (origin && m[1] !== origin) continue;
+      if (i && out[i === 1 ? 'src' : `src${i}`] === m[2] && out[i === 1 ? 'line' : `line${i}`] === +m[3]) continue;
+      i++; out[i === 1 ? 'src' : `src${i}`] = m[2]; out[i === 1 ? 'line' : `line${i}`] = +m[3]; if (i === 1 && m[4]) out.col = +m[4];
       if (i === 3) break;
     }
     return out;

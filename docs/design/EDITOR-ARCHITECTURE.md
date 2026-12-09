@@ -1461,9 +1461,9 @@ What changed:
   RawTherapee and darktable give 3–18; it is now 8–15. By u alone, not the colour's own saturation, which differs between
   sRGB and P3. A P3 file's mx is the larger of its own and sRGB's strongest channel, so wherever sRGB holds the colour the
   P3 frame matches the sRGB one (the P3 test's worst case 2.2 → 1.2 levels). Past `TOP`: 0.9 of the way to white. Anything under 0.7 is untouched. Measured on five private RAFs
-  (DSCF0159/0194/0195/0199/0202, default edit, level 2): the old shoulder (0.8 → white at 1.6, flat beyond) left 11.5 % of
-  0202's sky and 5.1 % of 0199's with the blue channel flat at 255; the new one leaves 3.4 % and 0 % at ≥ 254, keeps
-  highlight chroma within 0.01 and mean level within 0.002. Against the camera's own JPEG (0159) the camera's highlights are
+  (default edit, level 2): the old shoulder (0.8 → white at 1.6, flat beyond) left 11.5 % of
+  one bright sky and 5.1 % of another with the blue channel flat at 255; the new one leaves 3.4 % and 0 % at ≥ 254, keeps
+  highlight chroma within 0.01 and mean level within 0.002. Against the camera's own JPEG (a bright-highlight sample) the camera's highlights are
   flatter still (0.7–1.1 → 0.93–0.97), so the earlier start costs no likeness. A picture (JPEG) keeps the old ease from
   white to 1.6. (History: the first process-3 shoulder eased 0.8 → 1.6 then washed by the earlier amount; an earlier wash
   `1 − e^(−0.55·(mx−1))` paled a blue sky, ΔE 4.9.)
@@ -1473,7 +1473,7 @@ What changed:
   0.55–0.75 so near-whites stay neutral; hue and Oklab lightness held, the same in every output space), then on luminance, every channel scaled with it: y → A·y(y+P)/((y+Q)(1+R·y)), A 2.414,
   P 0.008, Q 0.046, R 1.5: slope 0.42 at black (the old 1.6·y/(1+0.6y) had 1.6 and no toe: lifted, milky blacks), a toe
   rising like y^1.4 through the shadows, grey 0.18 → 0.57 encoded, easing to A/R ≈ 1.6 into the shoulder. Fitted on
-  three X-E5 RAFs (0194/0199/0202) to the camera JPEG and RawTherapee's tone against the scene's luminance (0.5-stop
+  three private X-E5 RAFs to the camera JPEG and RawTherapee's tone against the scene's luminance (0.5-stop
   bins, −7 to +2.5 stops), the deepest stops leaning towards darktable's. Measured numbers: ENGINE-STATUS.md (Base curve, 2026-12-03).
 - **Camera matrix without a profile** (`graph/colour.js` `fallbackOf`, `graph/twist.js`, `engine/raw/src/lib.rs`,
   2026-12-03): the decoder now hands over both of Adobe's calibrations where rawler has them (`xyzToCamA` beside

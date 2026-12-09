@@ -11,10 +11,10 @@
 //   node scripts/truth/camera.mjs --render <render>/<label> --raf <file> [--jpeg <file>] [--out <summary.json>]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import sharp from 'sharp';
 import { compare } from '../../frontend/lab/engine/compare.js';
 import { align, crop } from '../../frontend/lab/selftest/metrics.js';
 
+const loadSharp = async () => (await import('sharp')).default;
 const args = process.argv.slice(2), opt = (/** @type {string} */ k, d = '') => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
 
 /** The camera's JPEG inside a RAF: its offset and length at bytes 84 and 88, big-endian (as the editor's store reads it). @param {Buffer} raf */
@@ -40,17 +40,30 @@ function de2000([L1, a1, b1], [L2, a2, b2]) {
   return Math.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH));
 }
 /** A picture at w × h, RGBA bytes. @param {Buffer | string} src @param {number} w @param {number} h */
-const at = async (src, w, h) => { const { data } = await sharp(src).rotate().resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return new Uint8ClampedArray(data); };
+const at = async (src, w, h) => { const sharp = await loadSharp(); const { data } = await sharp(src).rotate().resize(w, h, { fit: 'fill', kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return new Uint8ClampedArray(data); };
 
-/** Colour: compare.js's grid check, and the 95th percentile of ΔE2000 after the same brightness gain. @param {Uint8ClampedArray} ours @param {Uint8ClampedArray} cam */
+/** Colour: compare.js's midtone grid check, plus p95 including non-co-clipped highlights and highlight ceiling stats. @param {Uint8ClampedArray} ours @param {Uint8ClampedArray} cam */
 export function colour(ours, cam) {
-  const c = compare(ours, cam), k = 2 ** c.ev, d = [];
+  const c = compare(ours, cam), k = 2 ** c.ev, d = [], hi = [];
+  let hiOursMax = 0, hiCamMax = 0;
   for (let i = 0; i < ours.length; i += 4) {
     const y = (/** @type {Uint8ClampedArray} */ p) => 0.2126 * lin(p[i]) + 0.7152 * lin(p[i + 1]) + 0.0722 * lin(p[i + 2]);
-    if (y(ours) > 0.01 && y(cam) > 0.01 && y(ours) < 0.9 && y(cam) < 0.9) d.push(de2000(lab(ours[i], ours[i + 1], ours[i + 2], k), lab(cam[i], cam[i + 1], cam[i + 2])));
+    const yo = y(ours), yc = y(cam);
+    if (yo > 0.01 && yc > 0.01 && !(yo >= 0.995 && yc >= 0.995)) {
+      const e = de2000(lab(ours[i], ours[i + 1], ours[i + 2], k), lab(cam[i], cam[i + 1], cam[i + 2]));
+      d.push(e);
+      if (yo >= 0.9 || yc >= 0.9) {
+        hi.push(e);
+        hiOursMax = Math.max(hiOursMax, ours[i], ours[i + 1], ours[i + 2]);
+        hiCamMax = Math.max(hiCamMax, cam[i], cam[i + 1], cam[i + 2]);
+      }
+    }
   }
   d.sort((a, b) => a - b);
-  return { ev: +c.ev.toFixed(3), mean: +c.mean.toFixed(2), p90: +c.p90.toFixed(2), p95: +(d[Math.floor(d.length * 0.95)] || 0).toFixed(2), n: c.n };
+  return {
+    ev: +c.ev.toFixed(3), mean: +c.mean.toFixed(2), p90: +c.p90.toFixed(2), p95: +(d[Math.floor(d.length * 0.95)] || 0).toFixed(2), n: c.n,
+    ...(hi.length ? { hiMean: +(hi.reduce((a, b) => a + b, 0) / hi.length).toFixed(2), hiOursMax, hiCamMax, hiN: hi.length } : {}),
+  };
 }
 
 /** Geometry: 9 × 6 blocks lined up, their shifts split radially, r' = r (1 + k r²) fitted (r in shares of the half-diagonal).
@@ -74,6 +87,7 @@ export function geometry(a, b, w, h) {
 }
 
 async function main() {
+  const sharp = await loadSharp();
   const dir = resolve(opt('render')), m = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8')), fit = `${dir}/fitted.png`;
   const jpeg = opt('jpeg') ? readFileSync(resolve(opt('jpeg'))) : embedded(readFileSync(resolve(opt('raf'))));
   const meta = await sharp(fit).metadata(), w = /** @type {number} */ (meta.width), h = /** @type {number} */ (meta.height), cam = await sharp(jpeg).rotate().metadata();

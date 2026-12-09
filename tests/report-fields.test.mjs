@@ -31,6 +31,25 @@ test('an event keeps its known fields only, and names the ones it dropped', () =
   assert.deepEqual(F.clean({ kind: 'lost', ms: 0, job: '<script>', ran: 'tile; rm', model: '../../etc' }), { ok: { kind: 'lost', ms: 0 }, dropped: ['job', 'ran', 'model'] });
   assert.equal(F.clean({ kind: 'spy', ms: 1 }).ok, null, 'an unknown kind is no event');
   assert.equal(F.known('mb') && F.known('job') && !F.known('title'), true);
+  // contraction apostrophe never flips quote redaction; long quoted strings and paths with spaces are redacted
+  assert.equal(F.tidy(`can't open "My Private Trip.RAF"`), 'can t open ~');
+  assert.equal(F.tidy(`failed on "${'SecretName'.repeat(25)}.RAF" now`), 'failed on ~ now');
+  assert.equal(F.tidy('could not open /Users/owner/My Holiday/IMG 0042.raf here'), 'could not open ~ here');
+  assert.equal(F.tidy('failed file=/Users/owner/My Holiday/shot.raf ok'), 'failed file=~ ok');
+  const t0 = performance.now();
+  F.tidy('a/'.repeat(2000));
+  F.tidy('a.'.repeat(2500));
+  assert.ok(performance.now() - t0 < 100, 'tidy() must stay linear on pathological slash/dot inputs');
+  // in a browser page (where location.origin is set), third-party stack frames are dropped
+  const prevLoc = globalThis.location;
+  try {
+    Object.defineProperty(globalThis, 'location', { value: { origin: 'https://th.example' }, configurable: true });
+    const e = Object.assign(new Error('boom'), { stack: 'Error: boom\n    at a (https://th.example/photos/app/session.js:42:3)\n    at b (https://evil.example/ext.js:9:1)\n    at c (https://th.example/lab/engine/gpu.js:18:2)' });
+    assert.deepEqual(F.say(e), { type: 'Error', err: 'boom', src: '/photos/app/session.js', line: 42, col: 3, src2: '/lab/engine/gpu.js', line2: 18 });
+  } finally {
+    if (prevLoc === undefined) delete globalThis.location;
+    else Object.defineProperty(globalThis, 'location', { value: prevLoc, configurable: true });
+  }
 });
 
 test('every field the editor and the engine record is on the list', async () => {

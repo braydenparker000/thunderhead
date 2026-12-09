@@ -59,6 +59,8 @@ function cut(r, X, Y, div) {
 /** One square on the render graph: as the 100 % view asks for it, or as an export does (16-bit, undithered). @param {number} X @param {number} Y @param {{ best?: boolean, deep?: boolean }} o */
 async function graphSquare(X, Y, o) {
   const P = /** @type {any} */ (photo.photo()), t = performance.now(), tier = o.best ? 'best' : 'full';
+  // Evict idle tile pools before the export check so export renders its own path rather than reading back zoom's cached L0 tiles.
+  if (o.deep) for (const pool of P.graph?.engine?.pools?.values?.() || []) pool.shrink(Infinity);
   const r = await P.render({ edit: photo.shownEdit(), region: { x: X, y: Y, w: SIDE, h: SIDE }, level: 0, tier, purpose: o.deep ? 'export' : 'view', output: o.deep ? { space: 'srgb', depth: 16, dither: false } : SRGB8 });
   const whole = r.level === 0 && r.rect.x <= X && r.rect.y <= Y && r.rect.x + r.rect.w >= X + SIDE && r.rect.y + r.rect.h >= Y + SIDE;
   return { im: whole ? cut(r, X, Y, o.deep ? 257 : 1) : null, net: r.tier === 'best', lost: r.why || '', ms: Math.round(performance.now() - t) };
@@ -133,13 +135,13 @@ export async function run(n, neural, say) {
       say(`Place ${i + 1} of ${places.length}: ${kind} as exported…`);
       const e = await square(X, Y, { best, deep: true });
       note('self', e.ms, { step: `${kind}-export`, place: i, places: places.length, made: e.im ? 1 : 0, net: e.net ? 1 : 0 });
-      const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net, lost: z.lost, ...(chain == null ? {} : { chain }) });
+      const r = /** @type {any} */ ({ zoomMs: z.ms, exportMs: e.ms, net: z.net && e.net, zoomNet: z.net, exportNet: e.net, lost: z.lost || e.lost, ...(chain == null ? {} : { chain }) });
       if (z.im) { r.zoom = measure(z.im, X, Y); crops.push({ name: `p${i}-${kind}-zoom`, im: z.im }); }
       if (e.im) { r.export = measure(e.im, X, Y); crops.push({ name: `p${i}-${kind}-export`, im: e.im }); }
       if (z.im && e.im) { const d = diff(z.im, e.im); r.zoomVsExport = { mean: +d.mean.toFixed(3), max: d.max, psnr: +d.psnr.toFixed(2), seams: blockiness(amplified(z.im, e.im, 1), X, Y) }; }
       const seam = r.zoom && r.export ? Math.max(...PASS.periods.map((k) => (r.zoom.seams[k] ?? 0) - (r.export.seams[k] ?? 0))) : 1, dseam = r.zoomVsExport ? Math.max(...PASS.periods.map((k) => r.zoomVsExport.seams[k] ?? 0)) : 1;
-      r.pass = !!(r.zoom && r.export && seam <= PASS.seam && dseam <= PASS.diffSeam && r.zoomVsExport.mean <= PASS.mean && r.zoomVsExport.max <= PASS.max && (!best || z.net));
-      r.why = !r.zoom || !r.export ? 'not made' : seam > PASS.seam ? `seams ${seam.toFixed(2)} above the export's` : dseam > PASS.diffSeam ? `seams in 100 % − export ${dseam.toFixed(2)}` : r.zoomVsExport.mean > PASS.mean || r.zoomVsExport.max > PASS.max ? `100 % differs from export (mean ${r.zoomVsExport.mean}, max ${r.zoomVsExport.max})` : best && !z.net ? `Starfish did not run (${z.lost || 'unknown'})` : '';
+      r.pass = !!(r.zoom && r.export && seam <= PASS.seam && dseam <= PASS.diffSeam && r.zoomVsExport.mean <= PASS.mean && r.zoomVsExport.max <= PASS.max && (!best || (z.net && e.net)));
+      r.why = !r.zoom || !r.export ? 'not made' : seam > PASS.seam ? `seams ${seam.toFixed(2)} above the export's` : dseam > PASS.diffSeam ? `seams in 100 % − export ${dseam.toFixed(2)}` : r.zoomVsExport.mean > PASS.mean || r.zoomVsExport.max > PASS.max ? `100 % differs from export (mean ${r.zoomVsExport.mean}, max ${r.zoomVsExport.max})` : best && (!z.net || !e.net) ? `Starfish did not run (${z.lost || e.lost || 'unknown'})` : '';
       one[kind] = r;
     }
     out.push(one);

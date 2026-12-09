@@ -18,9 +18,9 @@ const tabs = () => {
   } catch {}
   return channel;
 };
-/** Kept at sign-out: code (`th-<build>`, `th-vendor`) and Music's catalogue (th/music/bridge.js), which holds
- * nothing its phone-only snapshot (`r2:snap`) does not keep; wiped, a sign-in paid ~35 MB for it again. */
-const KEPT_CACHE = /^th-(\d+|vendor|music-catalog)$/;
+/** Kept at sign-out: code (`th-<build>`, `th-lab-<build>`, `th-vendor`), public AI models (`th-seg`), and Music's
+ * catalogue (th/music/bridge.js, nothing its phone-only `r2:snap` lacks). */
+const KEPT_CACHE = /^th-(\d+|lab-\d+|vendor|seg|music-catalog)$/;
 /** The ported apps' stores the account also holds (SIGN-IN.md §11.3): Podcasts' positions and follows
  * (and its feeds, Up Next and speed, which the account keeps too), Guitar's library and practice
  * (th/guitar/progress.js; its ladder is `th.p.guitar.ladder`), Music's taste weights. What lives only on
@@ -131,13 +131,10 @@ async function wipeNow(reason) {
   try {
     for (const name of await caches.keys()) if (!KEPT_CACHE.test(name)) await caches.delete(name);
   } catch {}
-  // 5. The Origin Private File System (offline songs, downloads, PDFs).
+  // 5. OPFS: only Study's synced `study/`; phone-only Photos files (`raw/`, `masks/`, …) stay.
   try {
     const root = await navigator.storage.getDirectory();
-    /** @type {string[]} */
-    const names = [];
-    for await (const name of /** @type {any} */ (root).keys()) names.push(name);
-    for (const name of names) await root.removeEntry(name, { recursive: true });
+    await root.removeEntry('study', { recursive: true });
   } catch {}
   // 6. Personal localStorage keys, the ported apps' synced ones, and Astra's (astra/wipe.js).
   try {

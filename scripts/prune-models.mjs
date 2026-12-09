@@ -5,7 +5,7 @@
 // its models uploaded again (scripts/deploy-models.sh from that commit), so keep N above how far back you may roll.
 // Needs: `az login` done, AZURE_STORAGE_ACCOUNT (or --live <listing.json>, a listing as deploy-models.sh writes it).
 // Usage: node scripts/prune-models.mjs [--releases 10] [--ref origin/main | --commits <sha,sha,…>] [--live listing.json] [--delete]
-//   --ref: the branch whose last N releases (merges) are kept (origin/main by default; fetch it first in a shallow clone)
+//   --ref: the branch whose last N releases (first-parent commits) are kept (origin/main by default; fetch it first in a shallow clone)
 //   --commits: exactly these commits' releases are kept, in place of --ref and --releases
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -34,8 +34,9 @@ export const stale = (live, keep) => live.filter((n) => n.startsWith(PREFIX) && 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const N = Number(arg('--releases', '10')), del = process.argv.includes('--delete');
+  if (!Number.isInteger(N) || N < 1) throw new Error('--releases must be a positive integer');
   const account = process.env.AZURE_STORAGE_ACCOUNT || '';
-  if (!arg('--live') && !/^thunderhead[a-z0-9]{0,13}$/.test(account)) throw new Error('set AZURE_STORAGE_ACCOUNT (a thunderhead* account) or pass --live');
+  if ((!arg('--live') || del) && !/^thunderhead[a-z0-9]{0,13}$/.test(account)) throw new Error('set AZURE_STORAGE_ACCOUNT (a thunderhead* account) or pass --live (without --delete)');
   const az = (...a) => execFileSync('az', ['storage', 'blob', ...a, '--account-name', account, '--auth-mode', 'login', '--only-show-errors'], { encoding: 'utf8' });
   const listing = arg('--live') ? readFileSync(arg('--live'), 'utf8') : az('list', '--container-name', '$web', '--prefix', PREFIX, '--num-results', '*', '--query', '[].{n:name,l:properties.contentLength}', '--output', 'json');
   const live = JSON.parse(listing);
@@ -44,7 +45,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (given) releases = given.split(',').filter(Boolean);
   else {
     try { git('rev-parse', '--verify', '--quiet', `${ref}^{commit}`); } catch { console.error(`prune-models: no ${ref} in this checkout (a shallow clone?): run git fetch origin main, or pass --ref or --commits`); process.exit(2); }
-    releases = git('log', '--merges', '--first-parent', '-n', String(N), '--format=%H', ref).split('\n').filter(Boolean);
+    releases = git('log', '--first-parent', '-n', String(N), '--format=%H', ref).split('\n').filter(Boolean);
   }
   for (const c of releases) { try { git('rev-parse', '--verify', '--quiet', `${c}^{commit}`); } catch { console.error(`prune-models: no commit ${c} in this checkout`); process.exit(2); } }
   const keep = new Set();

@@ -16,7 +16,7 @@
 // local mean, the 1st/50th/99th percentiles over each crop): xt4_20's dark paving 0.5 / 2.05 / 2.55 (Starfish worse:
 // all standard), xt4_58's sky 9.5 median and its dark leaves 1.2 (Starfish wins the sky; the leaves are black either
 // way), xh2_38's lit scene 3.5 / 7.8 / 12 (Starfish wins: kept, its darkest 1 % at the edge of the ramp), base ISO deep
-// shadows 3–7 (DSCF0197 ISO 200, the darkest 1 % of the frame 2.9: about half each).
+// shadows 3–7 (a private ISO 200 frame, the darkest 1 % of the frame 2.9: about half each).
 //
 // The weight at a pixel q, from the mosaic alone (so it is a function of the global site: a tile and a whole render
 // agree, the view equals the export):

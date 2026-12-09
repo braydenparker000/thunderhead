@@ -12,7 +12,7 @@ const VENDOR = 'th-vendor';
 /** Ported apps (P1b) and the old shared files: their own documents, never intercepted. */
 const PORTED = ['/music/', '/guitar/', '/podcasts/', '/astra/', '/media/', '/assets/'];
 /** Shell routes: a navigation to one of them gets the cached shell (their stubs equal index.html). */
-const SHELL = ['/', '/settings/', '/settings/password/', '/settings/agents/', '/settings/devices/', '/settings/memory/', '/share/'];
+const SHELL = ['/', '/settings/', '/settings/password/', '/settings/agents/', '/settings/devices/', '/settings/memory/', '/settings/photos/', '/settings/workshop/', '/share/'];
 /** Read from the network first (3 s), the cache only when offline. config.js is not: the same deploy writes it
  * into the release's precache, so it comes from the release's cache like every other file and a start never
  * waits on the network for it (the update check is sw.js itself, `registration.update()`, th/update.js). */
@@ -131,9 +131,23 @@ let carried = /** @type {Promise<{ name: string, same: Set<string> } | null> | n
 // a load has come from it the rest of that load does too (`fell`, until the next navigation), so no page runs on two
 // releases' files.
 const LAB_WAIT = 3000;
-let fell = '', slowAt = 0;
+/** Kept-release fallback pinned per client id (`resultingClientId` on navigate, `clientId` on subresources) so one
+ * tab's slow-network fallback never mixes an older release's files into another tab. */
+const fellByClient = new Map();
+const setFell = (id, name) => {
+  fellByClient.delete(id);
+  if (name) {
+    fellByClient.set(id, name);
+    if (fellByClient.size > 128) fellByClient.delete(fellByClient.keys().next().value);
+  }
+};
+let slowAt = 0;
 /** The network's answer, or a failure once LAB_WAIT has passed without one. @param {Promise<Response>} p */
-const inTime = (p) => new Promise((res, rej) => { let heard = false; setTimeout(() => { if (!heard) { slowAt = Date.now(); rej(new Error('the network did not answer in time')); } }, LAB_WAIT); p.then((r) => { heard = true; res(r); }, (e) => { heard = true; rej(e); }); });
+const inTime = (p) => new Promise((res, rej) => {
+  let heard = false;
+  const t = setTimeout(() => { if (!heard) { slowAt = Date.now(); rej(new Error('the network did not answer in time')); } }, LAB_WAIT);
+  p.then((r) => { heard = true; clearTimeout(t); res(r); }, (e) => { heard = true; clearTimeout(t); rej(e); });
+});
 const carry = () => (carried ||= (async () => {
   const name = await keptLab();
   if (!name || name === `th-lab-${BUILD}`) return null;
@@ -145,13 +159,15 @@ const carry = () => (carried ||= (async () => {
 /** One of the editor's files: this release's kept copy; else the kept release's, where the file did not change
  * (a release changes a few of them: the decoder and its threads' files, megabytes, need not come over the network
  * again each time); else the network; else (no signal) the newest kept. */
-async function lab(req, path, nav = false) {
+async function lab(req, path, nav = false, cid = '', childCid = '') {
   const key = path.endsWith('/') ? `${path}index.html` : path;
-  if (nav) fell = '';   // a load of its own: the network is tried again
+  if (nav) setFell(cid, '');   // a load of its own: the network is tried again
   const mine = await caches.match(key, { cacheName: `th-lab-${BUILD}` });
   if (mine) return mine;
-  const kept = async () => { const name = fell || (await keptLab()), hit = name ? await caches.match(key, { cacheName: name }) : undefined; if (hit) fell = name; return hit; };
-  if (fell) { const hit = await kept(); if (hit) return hit; }   // this load came from the kept release: all of it does
+  const curFell = () => fellByClient.get(cid) || '';
+  const pin = (name) => { setFell(cid, name); if (childCid && childCid !== cid) setFell(childCid, name); };
+  const kept = async () => { const name = curFell() || (await keptLab()), hit = name ? await caches.match(key, { cacheName: name }) : undefined; if (hit) pin(name); return hit; };
+  if (curFell()) { const hit = await kept(); if (hit) return hit; }   // this load came from the kept release: all of it does
   const c = await carry(), same = c?.same.has(key) ? await caches.match(key, { cacheName: c.name }) : undefined;
   if (same) return same;
   // (the keeping may have finished between those two looks: the kept release's cache is gone, and this release's is whole)
@@ -160,7 +176,7 @@ async function lab(req, path, nav = false) {
   if (!c && Date.now() - slowAt < LAB_WAIT * 2) { const hit = await kept(); if (hit) return hit; }   // the list just went unanswered: the network is not tried again for each file
   // The wait is cut short only where a kept release could serve instead: with none (a first open, the keeping off), a
   // slow network is still the only way to the editor, and is waited for as any page's is.
-  const stand = fell || (await keptLab());
+  const stand = curFell() || (await keptLab());
   try {
     return await (stand ? inTime(net(req)) : net(req));
   } catch (e) {
@@ -178,11 +194,13 @@ self.addEventListener('fetch', (event) => {
   if (PORTED.some((p) => path === p.slice(0, -1) || path.startsWith(p))) return;
   // Repair (repair/repair.js) must work when this worker's cached release does not: never answered here.
   if (path === '/repair' || path.startsWith('/repair/')) return;
-  if (req.mode === 'navigate') { event.respondWith(EDITOR(url) ? isolate(LAB.test(path) ? lab(req, path, true) : page(req, path), true) : page(req, path)); return; }
-  if (req.destination === 'worker' && ENGINE_WORKERS.test(path)) { event.respondWith(isolate(LAB.test(path) ? lab(req, path) : cached(req, path), false)); return; }
+  const cid = req.mode === 'navigate' ? (event.resultingClientId || event.clientId || '') : (event.clientId || '');
+  const childCid = req.destination === 'worker' ? (event.resultingClientId || '') : '';
+  if (req.mode === 'navigate') { event.respondWith(EDITOR(url) ? isolate(LAB.test(path) ? lab(req, path, true, cid) : page(req, path), true) : page(req, path)); return; }
+  if (req.destination === 'worker' && ENGINE_WORKERS.test(path)) { event.respondWith(isolate(LAB.test(path) ? lab(req, path, false, cid, childCid) : cached(req, path), false)); return; }
   if (FRESH.includes(path)) { event.respondWith(fresh(req, path)); return; }
   if (path.startsWith('/vendor/') || path.startsWith('/look/')) { event.respondWith(vendor(req)); return; }   // look/<hash>/: scripts/look-config.mjs
-  event.respondWith(LAB.test(path) ? lab(req, path) : cached(req, path));
+  event.respondWith(LAB.test(path) ? lab(req, path, false, cid, childCid) : cached(req, path));
 });
 
 /** The same response with COEP (and COOP for a page) added. @param {Promise<Response>} pending @param {boolean} doc */

@@ -26,9 +26,10 @@ test('sw.js and site-config.mjs name the same ported folders', () => {
   const sw = readFileSync(join(SITE, 'sw.js'), 'utf8');
   const list = JSON.parse(/const PORTED = (\[[^\]]*\]);/.exec(sw)[1].replaceAll("'", '"'));
   assert.deepEqual(list, PORTED.map((p) => `/${p}/`));
-  // every shell route the worker answers with the shell is a stubbed route (or home)
+  // every non-ported app route (and home) is answered with the cached shell offline, and nothing else
   const shell = JSON.parse(/const SHELL = (\[[^\]]*\]);/.exec(sw)[1].replaceAll("'", '"'));
-  for (const r of shell) if (r !== '/') assert.ok(APP_ROUTES.includes(r.slice(1, -1)) && !PORTED.includes(r.slice(1, -1)), r);
+  const expected = ['/', ...APP_ROUTES.filter((r) => !PORTED.includes(r)).map((r) => `/${r}/`)];
+  assert.deepEqual([...shell].sort(), [...expected].sort(), 'SHELL in sw.js matches non-ported APP_ROUTES');
 });
 
 test('stage writes the build into sw.js and a precache list whose sizes match the staged files', () => {
@@ -212,3 +213,38 @@ test('a subscription the push service replaced is made again with the same key a
   assert.equal(put.headers.Authorization, 'Bearer th1_example-session');
   assert.deepEqual(JSON.parse(put.body), { endpoint: 'https://push.example.test/new', keys: { p256dh: 'BNew', auth: 'fresh' } });
 });
+
+test('a slow tab falling back to a kept editor release never pins another tab to the old release', async () => {
+  let failNext = true;
+  const oldList = { build: 1, files: [{ path: 'photos/index.html', size: 3, hash: 'h1' }, { path: 'photos/boot.js', size: 3, hash: 'b1' }] };
+  const newList = { build: 2, files: [{ path: 'photos/index.html', size: 3, hash: 'h2' }, { path: 'photos/boot.js', size: 3, hash: 'b2' }] };
+  const w = loadWorker(async (url) => {
+    const p = new URL(url, 'https://site.example.test').pathname;
+    if (p === '/lab/offline.json') return new Response(JSON.stringify(newList));
+    if (failNext) throw new Error('offline');
+    if (p === '/photos/' || p === '/photos/index.html') return new Response('NEW');
+    if (p === '/photos/boot.js') return new Response('BNW');
+    return new Response('missing', { status: 404 });
+  }, { build: 2 });
+  w.stores.set('th-lab-1', new Map([
+    ['/lab/offline.json', { bytes: new TextEncoder().encode(JSON.stringify(oldList)), status: 200, type: 'application/json' }],
+    ['/photos/index.html', { bytes: new TextEncoder().encode('OLD'), status: 200, type: 'text/html' }],
+    ['/photos/boot.js', { bytes: new TextEncoder().encode('BOL'), status: 200, type: 'text/javascript' }],
+  ]));
+  const ask = (path, { mode = 'cors', clientId = '', resultingClientId = '' } = {}) => {
+    let answer;
+    const req = new Request(`https://site.example.test${path}`);
+    Object.defineProperty(req, 'mode', { value: mode });
+    w.listeners.get('fetch')({ request: req, clientId, resultingClientId, respondWith: (p) => { answer = p; } });
+    return answer;
+  };
+  // Tab A navigates while network errors → falls back to th-lab-1 and stays pinned to th-lab-1 for its subresources
+  assert.equal(await (await ask('/photos/', { mode: 'navigate', resultingClientId: 'tab-a' })).text(), 'OLD');
+  failNext = false;
+  // Tab B navigates while network works → gets fresh build 2 from network, NOT Tab A's fallback
+  assert.equal(await (await ask('/photos/', { mode: 'navigate', resultingClientId: 'tab-b' })).text(), 'NEW');
+  assert.equal(await (await ask('/photos/boot.js', { clientId: 'tab-b' })).text(), 'BNW');
+  // Tab A's subresource still comes consistently from th-lab-1 (no mixed releases inside Tab A)
+  assert.equal(await (await ask('/photos/boot.js', { clientId: 'tab-a' })).text(), 'BOL');
+});
+

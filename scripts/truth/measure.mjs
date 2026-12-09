@@ -23,9 +23,11 @@ const PROFILE = args.includes('--profile') ? args.splice(args.indexOf('--profile
 const opt = (/** @type {string} */ k, d = '') => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; }, flag = (/** @type {string} */ k) => args.includes(`--${k}`);
 const VALUE_OPTS = new Set(['commit', 'root']);
 const positional = args.filter((a, i) => !a.startsWith('--') && !VALUE_OPTS.has((args[i - 1] || '').slice(2)));
-const CFG = JSON.parse(readFileSync(join(HERE, 'cases.json'), 'utf8'));
 const TRUTH = process.env.TH_TRUTH_DIR || '/home/user/th-truth';
-const REF = process.env.TH_REF_DIR || '/tmp/claude-0/-home-user-thunderhead/cd793b04-f94f-5bc4-b822-357d3222ab20/scratchpad/shootout/ref';
+const EXTRA_CASES = join(TRUTH, 'private-cases.json');
+const CFG = JSON.parse(readFileSync(join(HERE, 'cases.json'), 'utf8'));
+if (existsSync(EXTRA_CASES)) Object.assign(CFG.cases, JSON.parse(readFileSync(EXTRA_CASES, 'utf8')).cases || {});
+const REF = process.env.TH_REF_DIR || join(TRUTH, 'ref');
 const OUT = resolve(process.env.TH_MEASURE_DIR || join(tmpdir(), 'th-measure'));
 const PY = process.env.TH_PYTHON || 'python3';
 const ROOT = resolve(opt('root', join(HERE, '../..')));
@@ -104,7 +106,8 @@ async function renderCases(/** @type {string[]} */ names, /** @type {string} */ 
 
 /** Scores with measure.py (one process per call: the references are big, so it takes every case at once). */
 function score(/** @type {string[]} */ names, /** @type {string} */ dir) {
-  const r = spawnSync(PY, ['-I', join(HERE, 'measure.py'), 'score', '--cases', join(HERE, 'cases.json'), '--dir', dir, '--truth', TRUTH, '--ref', REF, '--out-root', OUT, ...(flag('no-neural') ? ['--no-neural'] : []), ...names], { stdio: ['ignore', 'inherit', 'inherit'] });
+  const extra = existsSync(EXTRA_CASES) ? ['--extra-cases', EXTRA_CASES] : [];
+  const r = spawnSync(PY, ['-I', join(HERE, 'measure.py'), 'score', '--cases', join(HERE, 'cases.json'), ...extra, '--dir', dir, '--truth', TRUTH, '--ref', REF, '--out-root', OUT, ...(flag('no-neural') ? ['--no-neural'] : []), ...names], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.status) throw new Error(`measure.py exited ${r.status}`);
 }
 

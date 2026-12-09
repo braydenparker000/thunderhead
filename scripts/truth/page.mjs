@@ -48,7 +48,7 @@ export async function openRaf(browser, base, raf, o = {}) {
   await page.addInitScript(([n, g, graph]) => {
     try {
       if (!n) localStorage.setItem('th.s.photos.neural', 'false'); else localStorage.removeItem('th.s.photos.neural');
-      if (g) localStorage.setItem('th.editor.gentle.3', JSON.stringify({ last: 0, jobs: { detail: { level: g, ok: 0 }, starfish: { level: g, ok: 0 } } }));
+      if (g) localStorage.setItem('th.editor.gentle.4', JSON.stringify({ last: 0, jobs: { detail: { level: g, ok: 0 }, starfish: { level: g, ok: 0 } } }));
     } catch {}
     if (graph) /** @type {any} */ (globalThis).thFlip = { failOpen: 0, stall: false, watch: 600_000 };   // (the graph's watchdog bound is a phone's: a software GPU's first layer takes longer)
   }, [neural, o.gentle || 0, o.pipeline === 'graph']);

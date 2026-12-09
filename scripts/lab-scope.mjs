@@ -24,7 +24,8 @@ export const WITH = /** @type {Record<string, string[]>} */ ({ 'scripts/test-dur
 /** Lab pages that load another's files. */
 const USED_BY = /** @type {Record<string, string[]>} */ ({ engine: ['editor'] });
 /** The editor's page moved from /lab/editor/ to /photos/ (docs/design/EDITOR-ARCHITECTURE.md §3.8): it still counts as the lab page `editor`. */
-const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9-]+)\//g)].map((m) => m[1]).concat(/(?<![\w-])\/photos\//.test(text) ? ['editor'] : []);
+const PHOTOS = /(?<![\w-])(?:frontend)?\/photos\//;
+const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9-]+)\//g)].map((m) => m[1]).concat(PHOTOS.test(text) ? ['editor'] : []);
 
 /** The lab pages a list of changed paths touches, or null when any path is outside the labs. A test file that names
  * a lab page is that page's own (a change to the editor comes with its tests: without this, almost none counted as a
@@ -48,7 +49,7 @@ export function labPages(paths, sources = {}) {
 /** The tests for those pages: ALWAYS, every test file that names /lab/<page>/ in its source, and the tests that read
  * a changed file of `WITH`. @param {Set<string>} pages @param {Record<string, string>} sources file → text @param {string[]} [paths] what changed */
 export function labTests(pages, sources, paths = []) {
-  const own = Object.entries(sources).filter(([, text]) => [...pages].some((p) => text.includes(`/lab/${p}/`) || (p === 'editor' && /(?<![\w-])\/photos\//.test(text)))).map(([f]) => f);
+  const own = Object.entries(sources).filter(([, text]) => [...pages].some((p) => text.includes(`/lab/${p}/`) || (p === 'editor' && PHOTOS.test(text)))).map(([f]) => f);
   return [...new Set([...ALWAYS, ...own, ...paths.flatMap((p) => WITH[p] || [])])].sort();
 }
 

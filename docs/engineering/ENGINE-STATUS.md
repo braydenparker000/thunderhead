@@ -48,7 +48,7 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   pipeline's Starfish (`full.js`) and the "every level" L1 copy (`proxy.js`) hand over the same way.
   The network is shown the white-balanced mosaic divided by the larger of the red and blue gains (`neural.js` headroom):
   it saturates near 1 of its input, and a bright blue sky's blue passed 1 below the sensor's white (on the known picture
-  laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere; on DSCF0202's blue sky the
+  laid out brighter: 20.7 → 38.0 dB where white-balanced values pass 1, ±0.05 dB elsewhere; on a bright blue sky sample the
   Starfish/standard colour ratios went from 1.011, 1.009, 0.93 to 1.001, 1.000, 1.000). The known picture's bench scores
   only its dim range, where the scaling costs the network 0.16 dB of colour (0.27 dB noisy; psnr 40.25 → 40.25 and
   37.74 → 37.65, green 43.84 → 43.88 and 39.32 → 39.32, colour 38.99 → 38.83 and 38.01 → 37.74); `bench-ref.json`'s
@@ -112,20 +112,20 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
   A JPEG keeps the earlier roll-off.
 - **Base curve (no profile, 2026-12-03):** a toe curve with a little more chroma for muted, not-bright colours (`wgsl.js`
   `film`; no DCP ships, so every RAW gets it unless the owner loaded their own set). ΔE2000 against the camera JPEG
-  (shoot-out metric), three private X-E5 RAFs (0194/0199/0202): 4.4 / 7.2 / 5.4 → 2.7 / 4.7 / 2.8 (darktable sigmoid
+  (shoot-out metric), three private X-E5 RAFs (A/B/C): 4.4 / 7.2 / 5.4 → 2.7 / 4.7 / 2.8 (darktable sigmoid
   4.0 / 8.6 / 2.3, RawTherapee 3.4 / 6.5 / 4.8); a public X-T4 (ISO 400, Provia JPEG): 4.8 → 2.9. Darkest 1 %: 0.061 /
   0.035 / 0.047 → 0.022 / 0.011 / 0.016 (camera 0.019 / 0.014 / 0.023); X-T4 0.0065 → 0.0024 (camera 0.0017). Sky L*/C*:
-  0199 81.9/22.3 → 86.0/14.3, 0202 76.9/20.2 → 83.1/8.5, no channel ≥ 254 (was 3.3 % of 0202). Skin C* 13.7 → 15.0 at the
+  sample B 81.9/22.3 → 86.0/14.3, sample C 76.9/20.2 → 83.1/8.5, no channel ≥ 254 (was 3.3 % of sample C). Skin C* 13.7 → 15.0 at the
   same hue (camera 19.1). The gamut fit now runs per pixel after the colour table (`fitIn`). Not measured: a phone.
 - **Camera matrix (no profile, 2026-12-03):** both of Adobe's calibrations (A and D65) blended by the shot's white, and
   for X-Trans V a smooth hue/saturation table (`graph/twist.js`, ±12°, 0.8–1.25) that turns the matrix's purple-leaning,
   too-strong blues back. ΔE2000 against the camera JPEG, software GPU, the classic engine's fitted frame (fitted on Provia
-  files marked f, held out h; film-simulation shots only as checks): X-E5 0194 f 2.72 → 2.71; X-T5 6122 f 3.48 → 2.68,
+  files marked f, held out h; film-simulation shots only as checks): private X-E5 A f 2.72 → 2.71; X-T5 6122 f 3.48 → 2.68,
   7271 f 3.66 → 3.39; X100VI 7302 f 2.31 → 2.11; X-T5 6123 h 3.63 → 2.68; X-T50 7807 h 4.89 → 4.30; X-T4 54 (Provia,
-  two matrices only) 2.91 → 2.83 (2.72 → 2.64 on the shoot-out metric); checks: 0199 (Astia +2) 4.72 → 4.48, 0202
-  (Nostalgic Neg) 2.77 → 2.68, X-T4 20 (Eterna) 2.83 → 2.87. 0194's white dress C* 16.5 h 289° → 12.9 h 282° (camera 12.2,
-  284°); skin C* 15.0 → 19.0, hue 31° → 30° (camera 19.1, 31°); a navy suit C* 12.0 → 9.2 (camera 11.9), a sunlit wall's
-  hue 59° → 54° (camera 66°). The remaining 0199/0202 gap is their film simulation, which the RAF records (maker note
+  two matrices only) 2.91 → 2.83 (2.72 → 2.64 on the shoot-out metric); checks: sample B (Astia +2) 4.72 → 4.48, sample C
+  (Nostalgic Neg) 2.77 → 2.68, X-T4 20 (Eterna) 2.83 → 2.87. Sample A's bright neutral fabric C* 16.5 h 289° → 12.9 h 282° (camera 12.2,
+  284°); skin C* 15.0 → 19.0, hue 31° → 30° (camera 19.1, 31°); a dark blue fabric C* 12.0 → 9.2 (camera 11.9), a sunlit wall's
+  hue 59° → 54° (camera 66°). The remaining sample B/C gap is their film simulation, which the RAF records (maker note
   0x1401, read in `decode-worker.js` `recipe`). Not measured: a phone, the graph pipeline's own frame.
 - **Demosaic:** a second look that chooses among the greens by colour as well as brightness (`demosaic-again.js`), and a
   floor under red and blue that follows the sensor's noise, so high ISO no longer leaves single coloured dots.

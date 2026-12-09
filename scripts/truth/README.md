@@ -9,16 +9,17 @@ from a decoded 1152 px sensor window, through the render graph, default edit, so
     export TH_MEASURE_DIR=<scratch>/measure        # outputs: <dir>/<commit>/<case>.png, .metrics.json, .sheet.png, table.md
     export TH_PYTHON=<python with numpy opencv scikit-image rawpy; torch+timm+einops for the neural column>
     node scripts/truth/measure.mjs --list
-    node scripts/truth/measure.mjs x20-path p194-face   # one or more cases: renders, scores, prints a table
+    node scripts/truth/measure.mjs x20-path x54         # one or more cases: renders, scores, prints a table
     node scripts/truth/measure.mjs --all                # every case: <dir>/<commit>/table.md and a sheet per case
     node scripts/truth/measure.mjs --compare A B        # deltas of "ours" between two commits' tables
-    TH_PROFILES=<the owner's profile zip> node scripts/truth/measure.mjs p194-face --profile PROVIA   # through a camera profile (label regex)
+    TH_PROFILES=<the owner's profile zip> node scripts/truth/measure.mjs x54 --profile PROVIA   # through a camera profile (label regex)
     node scripts/truth/measure.mjs --all --score-only   # re-score existing renders (cheap); --force re-renders
 
-Inputs, all outside the repository: `TH_TRUTH_DIR` (default `/home/user/th-truth`: `private/`, `public-hi/`),
-`TH_REF_DIR` (reference renders `dt_<id>`, `dts_`, `rt_`, `rth_`, `lr_` as `.tif`/`.tiff` or `.npy`; the camera JPEG is
-read from the RAF), `TH_MEASURE_DIR`. A reference that is missing is a missing column. `cases.json` holds only short ids,
-coordinates, sizes, metric lists and reference keys. The label is the git short hash (`+dirty` when tracked files
+Inputs, all outside the repository: `TH_TRUTH_DIR` (default `/home/user/th-truth`: `private/`, `public-hi/`, and an
+optional `private-cases.json` merged automatically when present), `TH_REF_DIR` (default `<TH_TRUTH_DIR>/ref`: reference
+renders `dt_<id>`, `dts_`, `rt_`, `rth_`, `lr_` as `.tif`/`.tiff` or `.npy`; the camera JPEG is read from the RAF),
+`TH_MEASURE_DIR`. A reference that is missing is a missing column. `cases.json` holds only public CC0 cases; private
+case definitions stay outside the repository. The label is the git short hash (`+dirty` when tracked files
 differ); `--commit <label>` names it, `--root <checkout>` measures another checkout (a `git worktree`), so before/after
 needs two runs. A render takes minutes on the software GPU and longer on a shared machine; run one at a time.
 
