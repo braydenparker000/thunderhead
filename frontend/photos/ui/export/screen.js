@@ -50,7 +50,7 @@ function planView() {
   const top = body.scrollTop;
   body.replaceChildren(
     kept ? resumeCard(kept) : '',
-    many && last.length ? h('button', { type: 'button', class: 'xp-quick', onclick: () => go(list.filter((r) => last.includes(r.id))) },
+    first && last.length ? h('button', { type: 'button', class: 'xp-quick', onclick: () => go(list.filter((r) => last.includes(r.id))) },
       icon('sparkle', 20), h('span', { class: 'xp-quick-t' }, h('b', {}, 'Export with last used'), h('span', {}, last.map((id) => list.find((r) => r.id === id)?.name).join(' + '))), icon('caret-right', 18)) : '',
     section('Recipes', `${on.length} on`,
       h('div', { class: 'xp-recipes' }, ...list.map((r) => recipeCard(r, extraFor(r, xs[r.id]), first))),
@@ -64,7 +64,7 @@ function planView() {
     })), S.star.why ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, S.star.why)) : null),
     section('Save to', '', destRow()),
     section('Summary', '', summaryCard(sum, ms, best, sensor)),
-    h('p', { class: 'xp-fine' }, 'JPEG and PNG are written 8-bit, TIFF 16-bit with lossless Deflate; every file carries its colour profile.'));
+    h('p', { class: 'xp-fine' }, 'JPEG 8-bit (optional Ultra HDR), PNG 8/16-bit, and lossless 16-bit Deflate TIFF; every file carries its ICC profile and IPTC/XMP metadata.'));
   body.scrollTop = top;
   const go1 = h('button', { type: 'button', class: 'xp-go', disabled: !on.length || !first, onclick: () => go(on) }, !first ? 'Nothing to export' : !on.length ? 'Turn a recipe on' : `Export ${count(sum.files, 'file')}`);
   foot.replaceChildren(go1);
@@ -74,9 +74,9 @@ const section = (title, aside, ...kids) => h('section', { class: 'xp-sec' }, h('
 
 /** @param {Recipe} r @param {any} x @param {PhotoInfo | undefined} first */
 function recipeCard(r, x, first) {
-  const e = x, s = first ? sizeOf(r, e, first.w, first.h) : null;
-  const what = `${r.format === 'jpeg' ? `JPEG ${r.quality}` : r.format === 'png' ? 'PNG 8-bit' : 'TIFF 16-bit'} · ${r.space === 'srgb' ? 'sRGB' : 'P3'}${r.sharpen.for === 'none' ? '' : ` · ${r.sharpen.for === 'screen' ? 'screen' : 'print'} sharpening`}`;
-  const size = s ? `${dims(s)} · ≈ ${mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality })))}` : '';
+  const e = x, s = first ? sizeOf(r, e, first.w, first.h) : null, pngBits = r.depth === 16 ? 16 : 8;
+  const what = `${r.format === 'jpeg' ? `JPEG ${r.quality}${r.hdr ? ' HDR' : ''}` : r.format === 'png' ? `PNG ${pngBits}-bit` : 'TIFF 16-bit'} · ${r.space === 'srgb' ? 'sRGB' : 'P3'}${r.sharpen.for === 'none' ? '' : ` · ${r.sharpen.for === 'screen' ? 'screen' : 'print'} sharpening`}`;
+  const size = s ? `${dims(s)} · ≈ ${mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality, bits: r.format === 'tiff' ? 16 : r.format === 'png' ? pngBits : 8 })))}` : '';
   const main = h('button', { type: 'button', class: 'xp-rc-main', 'aria-label': `Edit ${r.name}`, onclick: () => openEditor(r.id, S.el, first) },
     h('span', { class: 'xp-rc-name' }, r.name, h('span', { class: 'xp-rc-ext' }, extOf(r.format).toUpperCase())), h('span', { class: 'xp-rc-line' }, what), size ? h('span', { class: 'xp-rc-size' }, size) : null);
   const sw = deps.toggle(`xp-on-${r.id}`, r.on, (v) => deps.set('export.recipes', recipes().map((y) => (y.id === r.id ? { ...y, on: v } : y))), `Export with ${r.name}`);

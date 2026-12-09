@@ -37,8 +37,9 @@ export function openEditor(id, host, photo) {
     const x = extraFor(r, deps.extras()[id]), s = sizeOf(r, x, sample.w, sample.h), mode = x.size ? x.size.mode : r.size.mode;
     bar.set({ title: r.name, sub: 'Recipe' });
     const name = fileName(r.file, { name: sample.name, date: sample.taken, seq: 1, recipe: r.name, rating: sample.rating, w: s.w, h: s.h }, x.suffix, extOf(r.format));
+    const pngBits = r.depth === 16 ? 16 : 8;
     preview.replaceChildren(h('span', { class: 'xp-cap' }, 'Makes'), h('b', { class: 'xp-prev-name' }, `${x.folder ? `${x.folder}/` : ''}${name}`),
-      h('span', { class: 'xp-prev-line' }, `${dims(s)} · ${r.format === 'jpeg' ? `JPEG ${r.quality}` : r.format === 'png' ? 'PNG 8-bit' : 'TIFF 16-bit Deflate'} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'} · ≈ ${mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality })))}`));
+      h('span', { class: 'xp-prev-line' }, `${dims(s)} · ${r.format === 'jpeg' ? `JPEG ${r.quality}${r.hdr ? ' HDR' : ''}` : r.format === 'png' ? `PNG ${pngBits}-bit` : 'TIFF 16-bit Deflate'} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'} · ≈ ${mb(bytesOf(/** @type {any} */ ({ ...s, format: r.format, quality: r.quality, bits: r.format === 'tiff' ? 16 : r.format === 'png' ? pngBits : 8 })))}`));
     if (!sizeCard.contains(document.activeElement)) drawSize(r, x, mode, s);
     if (!nameCard.contains(document.activeElement)) drawName(r, x);
   };
@@ -60,7 +61,7 @@ export function openEditor(id, host, photo) {
       h('div', { class: 'xp-modes', role: 'radiogroup', 'aria-label': 'Size' }, ...MODES.map(([m, t]) => h('button', { type: 'button', role: 'radio', class: 'xp-mode', 'aria-checked': String(m === mode), onclick: () => pick(m) }, t))),
       fields.length ? h('div', { class: 'xp-fields' }, ...fields) : '',
       h('p', { class: 'xp-sub' }, `${sample.name.replace(/\.\w+$/, '')}: ${sample.w} × ${sample.h} → ${dims(s)}${mode === 'fit' ? ' (fits the box; nothing is cropped)' : ''}. A photo smaller than asked stays its own size.`),
-      r.format !== 'jpeg' ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, r.format === 'png' ? 'PNG is written 8-bit (16-bit PNG is not made yet).' : 'TIFF is written 16-bit, losslessly compressed with Deflate (8-bit and other compressions are not made yet).')) : '');
+      r.format !== 'jpeg' ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, r.format === 'png' ? 'PNG supports 8-bit and lossless 16-bit RGB with ICC profile and IPTC/XMP.' : 'TIFF is written 16-bit, losslessly compressed with Deflate, ICC profile, and IPTC/XMP.')) : '');
   };
   /** @param {Recipe} r @param {import('./recipes.js').Extra} x */
   const drawName = (r, x) => {

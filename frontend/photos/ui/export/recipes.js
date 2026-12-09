@@ -13,10 +13,11 @@
 /** @typedef {{ size?: ExtraSize, upscale: boolean, folder: string, suffix: string }} Extra */
 /** The photo a job is for: its id, file name, the size its export starts from (after the crop), rating and the day
  * it was taken ('2026-11-09', '' when unknown). @typedef {{ id: string, name: string, w: number, h: number, rating?: number, taken?: string }} PhotoInfo */
-/** One file. `bits` is what today's engine writes (JPEG and PNG 8, TIFF 16); `depth` what the recipe asks.
+/** One file. `bits` is what today's engine writes (JPEG 8, PNG 8/16, TIFF 16); `depth` what the recipe asks.
  * @typedef {{ key: string, photo: string, recipe: string, recipeName: string, format: Recipe['format'], ext: string, quality: number,
  *   depth: 8 | 16, bits: 8 | 16, space: Recipe['space'], w: number, h: number, long: number,
- *   sharpen: Recipe['sharpen'], metadata: Recipe['metadata'], location: boolean, file: string, folder: string, method?: 'best' | 'classic', tta?: 1 | 4 }} Job */
+ *   sharpen: Recipe['sharpen'], metadata: Recipe['metadata'], location: boolean, file: string, folder: string,
+ *   method?: 'best' | 'classic', tta?: 1 | 4, hdr?: boolean, watermark?: any }} Job */
 
 /** The tokens a file-name template may hold, with what each says (shown under the field). */
 export const TOKENS = /** @type {[string, string][]} */ ([['{name}', 'photo name'], ['{date}', 'day taken'], ['{seq}', 'number in this export'], ['{recipe}', 'recipe name'], ['{rating}', 'stars'], ['{w}', 'width'], ['{h}', 'height']]);
@@ -88,8 +89,9 @@ export function sizeOf(r, x, W, H) {
   return { w, h, long, scale: g };
 }
 
-/** What today's engine writes for a format (engine/files.js): JPEG 8-bit, PNG 8-bit, TIFF 16-bit Deflate. @param {Recipe['format']} f @returns {8 | 16} */
-export const bitsOf = (f) => (f === 'tiff' ? 16 : 8);
+/** What the engine writes for a format & depth (engine/files.js): JPEG 8-bit, PNG 8/16-bit, TIFF 16-bit Deflate.
+ * @param {Recipe['format']} f @param {8 | 16} [depth] @returns {8 | 16} */
+export const bitsOf = (f, depth = 8) => (f === 'tiff' ? 16 : f === 'png' && depth === 16 ? 16 : 8);
 /** @param {Recipe['format']} f */
 export const extOf = (f) => (f === 'jpeg' ? 'jpg' : f === 'png' ? 'png' : 'tif');
 
@@ -115,12 +117,15 @@ export function recipesToJobs(recipes, photo, o = {}) {
     const path = (/** @type {string} */ f) => `${x.folder}/${f}`.toLowerCase();
     for (let n = 2; taken.has(path(file)); n++) file = file.replace(/(-\d+)?\.(\w+)$/, `-${n}.$2`);
     taken.add(path(file));
+    const depth = r.format === 'jpeg' ? 8 : r.format === 'tiff' ? 16 : r.depth;
     /** @type {Job} */
     const job = { key: `${photo.id}:${r.id}`, photo: photo.id, recipe: r.id, recipeName: r.name, format: r.format, ext, quality: r.quality,
-      depth: r.format === 'jpeg' ? 8 : r.depth, bits: bitsOf(r.format), space: r.space, w, h, long, sharpen: { ...r.sharpen },
+      depth, bits: bitsOf(r.format, depth), space: r.space, w, h, long, sharpen: { ...r.sharpen },
       metadata: r.metadata, location: r.metadata === 'all' && r.location, file, folder: x.folder };
     if (r.method) job.method = r.method;
     if (r.tta) job.tta = r.tta;
+    if (typeof r.hdr === 'boolean') job.hdr = r.hdr;
+    if (r.watermark?.text) job.watermark = { ...r.watermark };
     return job;
   });
 }
@@ -135,7 +140,7 @@ export function allJobs(recipes, photos, extras = {}) {
 export function bytesOf(j) {
   const px = j.w * j.h;
   if (j.format === 'tiff') return px * 6 * 0.55;
-  if (j.format === 'png') return px * 1.9;
+  if (j.format === 'png') return px * (j.bits === 16 || j.depth === 16 ? 3.8 : 1.9);
   const q = j.quality;
   return px * (q >= 98 ? 1.1 : q >= 93 ? 0.7 : q >= 85 ? 0.42 : q >= 70 ? 0.26 : 0.16);
 }
@@ -151,13 +156,14 @@ export function summary(jobs) {
   return { photos: photos.size, recipes: recipes.length, files: jobs.length, per, bytes: jobs.reduce((n, j) => n + bytesOf(j), 0), px: jobs.reduce((n, j) => n + j.w * j.h, 0) };
 }
 
-/** A job as today's app/save.js takes it (its `Preset`): 'JPEG' | 'PNG' | 'TIFF 16', print sharpening (and an old recipe's glossy) as Print.
- * @param {Job} j @returns {{ fmt: string, long: number, q: number, meta: 'All' | 'Copyright only' | 'None', gps: boolean, sharpen: string, amt: string, space: string, ultra: boolean, file: string }} */
+/** A job as app/save.js takes it (its `Preset`): 'JPEG' | 'PNG' | 'PNG 16' | 'TIFF 16', print sharpening as Print.
+ * @param {Job} j @returns {import('../../app/save.js').Preset} */
 export function toPreset(j) {
   const cap = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
-  return { fmt: j.format === 'jpeg' ? 'JPEG' : j.format === 'png' ? 'PNG' : 'TIFF 16', long: j.long, q: j.quality,
+  return { fmt: j.format === 'jpeg' ? 'JPEG' : j.format === 'png' ? (j.bits === 16 ? 'PNG 16' : 'PNG') : 'TIFF 16', long: j.long, q: j.quality,
     meta: j.metadata === 'all' ? 'All' : j.metadata === 'copyright' ? 'Copyright only' : 'None', gps: j.location,
-    sharpen: j.sharpen.for === 'none' ? 'Off' : j.sharpen.for === 'screen' ? 'Screen' : 'Print', amt: cap(j.sharpen.amount), space: j.space === 'display-p3' ? 'Display P3' : 'sRGB', ultra: j.tta === 4, file: j.file };
+    sharpen: j.sharpen.for === 'none' ? 'Off' : j.sharpen.for === 'screen' ? 'Screen' : 'Print', amt: cap(j.sharpen.amount), space: j.space === 'display-p3' ? 'Display P3' : 'sRGB', ultra: j.tta === 4,
+    ...(typeof j.hdr === 'boolean' ? { hdr: j.hdr } : {}), ...(j.watermark?.text ? { watermark: j.watermark } : {}), file: j.file };
 }
 
 /** Jobs that one development can make together (today's engine makes every file of a development in one colour

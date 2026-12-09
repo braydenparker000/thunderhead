@@ -107,6 +107,7 @@ function moreBatch() {
     row('stack', 'Unstack', 'Each photo in the stack its own tile again', () => unstack(sids), stacked),
     row('stack', 'Stack each burst', bursts.size ? `${count(bursts.size, 'burst')} among these` : 'No bursts among these', () => stackBursts(bursts), bursts.size > 0),
     row('copy', 'Merge frames', raws.length >= 2 && raws.length <= 64 ? 'A new photo from a tripod series: less noise, or a bracket’s range' : 'Two to 64 RAFs', () => merge(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 64),
+    row('stack', 'Fuse burst (handheld)', raws.length >= 2 && raws.length <= 8 ? 'Aligns 2–8 handheld RAFs into one clean, low-noise RAW' : 'Two to 8 RAFs', () => fuseBurst(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 8),
     row('info', 'Info', ids.length === 1 ? 'Everything known of it' : 'Select one photo', () => import('./info.js').then((m) => m.infoSheet(ids[0])), ids.length === 1),
     row('trash', 'Delete', 'From this phone, with a week to bring back', () => del(ids), true, '.danger')) });
 }
@@ -132,6 +133,14 @@ function merge(ids) {
   work('Merging frames', async (step) => {
     const r = await deps.mergeFrames(ids, step), left = [r.moved ? `${count(r.moved, 'frame')} had moved` : '', r.differ ? `${r.differ} shot otherwise` : '', r.bad ? `${r.bad} could not be read` : ''].filter(Boolean).join(' · ');
     return r.id ? `${r.name} is in the Library${left ? ` · left out: ${left}` : ''}` : `Not merged: fewer than two frames lie on each other${left ? ` (${left})` : ''}`;
+  });
+}
+/** @param {string[]} ids */
+function fuseBurst(ids) {
+  work('Fusing burst', async (step) => {
+    const r = await deps.fuseBurst(ids, step);
+    const left = [r.rejected ? `${count(r.rejected, 'frame')} moved too far` : '', r.differ ? `${r.differ} shot otherwise` : '', r.bad ? `${r.bad} could not be read` : ''].filter(Boolean).join(' · ');
+    return r.id ? `${r.name} is in the Library (${Number(r.effectiveFrames || r.used).toFixed(1)}× noise gain${left ? ` · skipped: ${left}` : ''})` : `Not fused: fewer than two handheld frames aligned${left ? ` (${left})` : ''}`;
   });
 }
 /** Deletes after asking: out of the Library at once, back with Undo, or from Storage for KEEP_DAYS. @param {string[]} ids */

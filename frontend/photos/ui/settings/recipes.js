@@ -76,6 +76,14 @@ export function recipePage(id, o = {}) {
     q.addEventListener('change', () => put({ quality: Number(q.value) }));
     const sizeIn = h('input', { type: 'number', inputmode: 'numeric', class: 'ed-num', value: r.size.value, min: r.size.mode === 'mp' ? 1 : 64, max: r.size.mode === 'mp' ? 40 : 7725, 'aria-label': r.size.mode === 'mp' ? 'Megapixels' : 'Pixels' });
     sizeIn.addEventListener('change', () => put({ size: { mode: r.size.mode, value: Number(sizeIn.value) } }));
+    const wm = r.watermark || { text: '', pos: 'br', opacity: 60, scale: 3 };
+    const wmText = h('input', { type: 'text', class: 'ed-text', value: wm.text || '', maxlength: 80, placeholder: 'None (e.g. © Name)', 'aria-label': 'Watermark text', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    wmText.addEventListener('change', () => { const t = wmText.value.trim(); put({ watermark: t ? { ...wm, text: t } : undefined }); });
+    const wmOp = h('input', { type: 'range', class: 'ed-range', min: 10, max: 100, step: 5, value: wm.opacity ?? 60, 'aria-label': 'Watermark opacity' }), wmOpOut = h('output', { class: 'ed-set-out' }, `${wm.opacity ?? 60}%`);
+    wmOp.style.setProperty('--fill', `${((wm.opacity ?? 60) - 10) / 0.9}%`);
+    wmOp.addEventListener('input', () => { wmOpOut.textContent = `${wmOp.value}%`; wmOp.style.setProperty('--fill', `${(Number(wmOp.value) - 10) / 0.9}%`); });
+    wmOp.addEventListener('change', () => { if (wm.text) put({ watermark: { ...wm, opacity: Number(wmOp.value) } }); });
+    const hdrVal = r.hdr === true ? 'on' : r.hdr === false ? 'off' : 'default';
     const del = h('button', { type: 'button', class: 'ed-btn ed-danger-text' }, 'Delete this recipe');
     del.addEventListener('click', async () => { if (await confirmSheet({ id: 'delete-recipe', title: `Delete ${r.name}?`, line: 'The recipe goes. Photos already exported stay.', yes: 'Delete', danger: true })) { await save(l.filter((x) => x.id !== id)); history.back(); } });
     el.replaceChildren(
@@ -85,7 +93,9 @@ export function recipePage(id, o = {}) {
       h('h3', { class: 'ed-set-sub' }, 'File'),
       h('div', { class: 'ed-set-card' },
         choose('Format', RECIPE.format, r.format, (v) => put({ format: v })),
-        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : null,   // (no bit depth to pick: the engine writes PNG 8-bit and TIFF 16-bit, engine/files.js)
+        r.format === 'jpeg' ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Quality', qOut)), q) : null,
+        r.format === 'png' ? choose('Bit depth', RECIPE.depth, r.depth, (v) => put({ depth: v })) : null,
+        r.format === 'jpeg' ? choose('Ultra HDR', [['default', 'Default'], ['on', 'On'], ['off', 'Off']], hdrVal, (v) => put({ hdr: v === 'default' ? undefined : v === 'on' })) : null,
         choose('Colour space', RECIPE.space, r.space, (v) => put({ space: v })),
         shows('file') ? choose('File name', RECIPE.file, r.file, (v) => put({ file: v })) : null),
       h('h3', { class: 'ed-set-sub' }, shows('size') ? 'Size and sharpening' : 'Sharpening'),
@@ -94,11 +104,14 @@ export function recipePage(id, o = {}) {
         !shows('size') || r.size.mode === 'full' ? null : field(r.size.mode === 'mp' ? 'Megapixels' : 'Pixels', sizeIn),
         choose('Sharpen for', RECIPE.sharpenFor, r.sharpen.for === 'glossy' ? 'matte' : r.sharpen.for, (v) => put({ sharpen: { ...r.sharpen, for: v } })),
         r.sharpen.for === 'none' ? null : choose('Amount', RECIPE.sharpenAmount, r.sharpen.amount, (v) => put({ sharpen: { ...r.sharpen, amount: v } }))),
-      h('h3', { class: 'ed-set-sub' }, 'Metadata'),
+      h('h3', { class: 'ed-set-sub' }, 'Metadata & watermark'),
       h('div', { class: 'ed-set-card' },
         choose('Include', RECIPE.metadata, r.metadata, (v) => put({ metadata: v })),
         h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Location')), toggle(`r-loc-${id}`, r.location, (v) => put({ location: v }), 'Location')),
-        shows('xmp') ? h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'XMP sidecar'), h('p', { class: 'ed-set-help' }, 'The edit as a file beside the photo, for other editors.')), toggle(`r-xmp-${id}`, r.sidecar, (v) => put({ sidecar: v }), 'XMP sidecar')) : null),
+        shows('xmp') ? h('div', { class: 'ed-set-row' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'XMP sidecar'), h('p', { class: 'ed-set-help' }, 'The edit as a file beside the photo, for other editors.')), toggle(`r-xmp-${id}`, r.sidecar, (v) => put({ sidecar: v }), 'XMP sidecar')) : null,
+        field('Watermark', wmText, 'Subtle translucent text stamped onto exported files.'),
+        wm.text ? choose('Position', RECIPE.watermarkPos, wm.pos || 'br', (v) => put({ watermark: { ...wm, pos: v } })) : null,
+        wm.text ? h('div', { class: 'ed-set-row stack' }, h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Opacity', wmOpOut)), wmOp) : null),
       h('div', { class: 'ed-set-foot' }, del));
   };
   draw();

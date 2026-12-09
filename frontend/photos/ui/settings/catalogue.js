@@ -6,10 +6,10 @@
 // `reads` names the package that must honour the key; `wired` says how it is honoured today, if it is.
 
 /** @typedef {'rendering' | 'defaults' | 'interface' | 'export' | 'storage' | 'diagnostics'} GroupId */
-/** @typedef {'bool' | 'choice' | 'number' | 'auto' | 'table' | 'recipes' | 'action'} Kind */
+/** @typedef {'bool' | 'choice' | 'number' | 'auto' | 'table' | 'recipes' | 'text' | 'action'} Kind */
 /** @typedef {{ key: string, group: GroupId, kind: Kind, def: any, label: string, help: string, reads: string,
  *   options?: [string | number, string][], open?: boolean, min?: number, max?: number, step?: number, unit?: string,
- *   adv?: boolean, wired?: string, more?: 'styles' }} Def */
+ *   placeholder?: string, adv?: boolean, wired?: string, more?: 'styles' }} Def */
 
 /** The pages, in order, with what each holds in a line (the Settings home lists them). */
 export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, icon: string }[]} */ ([
@@ -21,12 +21,12 @@ export const GROUPS = /** @type {{ id: GroupId, title: string, line: string, ico
   { id: 'diagnostics', title: 'Diagnostics', line: 'Self-test, timings, engine', icon: 'info' },
 ]);
 
-/** One export recipe (§5.2). `file` is the file-name template (any text and {tokens}, e.g. '{name}_{recipe}'): the
- * doc's typedef names it `name` a second time, which an object cannot hold (amendment noted in the WP6 report).
+/** One export recipe (§5.2).
  * @typedef {{ id: string, name: string, on: boolean, format: 'jpeg' | 'png' | 'tiff', quality: number, depth: 8 | 16,
  *   space: 'srgb' | 'display-p3', size: { mode: 'full' | 'long' | 'short' | 'mp' | 'pct' | 'fit', value: number, w?: number, h?: number },
  *   sharpen: { for: 'none' | 'screen' | 'matte' | 'glossy', amount: 'low' | 'standard' | 'high' },
  *   metadata: 'all' | 'copyright' | 'none', location: boolean, sidecar: boolean, file: string,
+ *   hdr?: boolean, watermark?: { text: string, pos?: 'br' | 'bl' | 'tr' | 'tl' | 'c', opacity?: number, scale?: number },
  *   method?: 'best' | 'classic', tta?: 1 | 4, upscale?: boolean, folder?: string, suffix?: string }} Recipe */
 
 /** A recipe's fields and what each may be, for checking and for the recipe page. */
@@ -35,11 +35,12 @@ export const RECIPE = {
   depth: [[8, '8-bit'], [16, '16-bit']],
   space: [['srgb', 'sRGB'], ['display-p3', 'Display P3']],
   sizeMode: [['full', 'Full size'], ['long', 'Long edge'], ['short', 'Short edge'], ['mp', 'Megapixels']],
-  sharpenFor: [['none', 'None'], ['screen', 'Screen'], ['matte', 'Print']],   // ('glossy', from before, is kept and read as Print: the engine has one print sharpening)
+  sharpenFor: [['none', 'None'], ['screen', 'Screen'], ['matte', 'Print']],
   sharpenAmount: [['low', 'Low'], ['standard', 'Standard'], ['high', 'High']],
   metadata: [['all', 'All'], ['copyright', 'Copyright only'], ['none', 'None']],
   file: [['{name}', 'Photo name'], ['{name}_{recipe}', 'Photo name and recipe'], ['{date}_{seq}', 'Date and number']],
   method: [['best', 'Best'], ['classic', 'Classic']],
+  watermarkPos: [['br', 'Bottom right'], ['bl', 'Bottom left'], ['tr', 'Top right'], ['tl', 'Top left'], ['c', 'Center']],
 };
 
 /** @returns {Recipe[]} the two the editor starts with */
@@ -60,7 +61,7 @@ export function normRecipe(r, i = 0) {
     name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 40) : `Recipe ${i + 1}`,
     on: o.on === true,
     format, quality: num(o.quality, 1, 100, d.quality),
-    depth: format === 'jpeg' ? 8 : pick(RECIPE.depth, o.depth, 8),
+    depth: format === 'jpeg' ? 8 : format === 'tiff' ? 16 : pick(RECIPE.depth, o.depth, 8),
     space: pick(RECIPE.space, o.space, d.space),
     size: mode === 'fit' ? { mode, value: 0, w: num(o.size?.w, 16, 20000, 2048), h: num(o.size?.h, 16, 20000, 2048) }
       : { mode, value: mode === 'full' ? 0 : mode === 'mp' ? num(o.size?.value, 1, 40, 12) : mode === 'pct' ? num(o.size?.value, 1, 400, 50) : num(o.size?.value, 64, 7725, 2048) },
@@ -74,13 +75,19 @@ export function normRecipe(r, i = 0) {
   if (typeof o.suffix === 'string') out.suffix = word(o.suffix, 24);
   if (o.method === 'best' || o.method === 'classic') out.method = o.method;
   if (o.tta === 1 || o.tta === 4) out.tta = o.tta;
+  if (typeof o.hdr === 'boolean') out.hdr = o.hdr;
+  if (o.watermark && typeof o.watermark === 'object') {
+    const text = typeof o.watermark.text === 'string' ? o.watermark.text.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 80) : '';
+    if (text) out.watermark = { text, pos: pick(RECIPE.watermarkPos, o.watermark.pos, 'br'), opacity: num(o.watermark.opacity, 5, 100, 60), scale: num(o.watermark.scale, 1, 10, 3) };
+  }
   return out;
 }
 /** A recipe in a line: "JPEG 95 · full size · sRGB". @param {Recipe} r */
 export function recipeLine(r) {
   const size = r.size.mode === 'full' ? 'full size' : r.size.mode === 'mp' ? `${r.size.value} MP` : `${r.size.value} px ${r.size.mode === 'long' ? 'long' : 'short'} edge`;
   const sharp = r.sharpen.for === 'none' ? '' : ` · sharpened for ${r.sharpen.for === 'screen' ? 'screen' : 'print'}`;
-  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${r.format === 'tiff' ? 16 : 8}-bit`} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
+  const bits = r.format === 'tiff' ? 16 : r.format === 'png' && r.depth === 16 ? 16 : 8;
+  return `${r.format.toUpperCase()}${r.format === 'jpeg' ? ` ${r.quality}` : ` ${bits}-bit`}${r.format === 'jpeg' && r.hdr ? ' HDR' : ''} · ${size} · ${r.space === 'srgb' ? 'sRGB' : 'Display P3'}${sharp}`;
 }
 
 /** Every key (§5.2), in the order each page shows them.
@@ -144,6 +151,10 @@ export const CATALOGUE = [
     label: 'Starfish Ultra', help: 'Looks four times and keeps what agrees: cleaner, about four times as long.', reads: 'WP4' },
   { key: 'export.hdr', group: 'export', kind: 'bool', def: false,
     label: 'HDR (Ultra HDR JPEG)', help: 'JPEGs carry a gain map: on an HDR screen the bright parts glow up to 2 stops past white, as the photo holds them; everywhere else the file looks as it does now.', reads: 'app/hdr.js (the gain map), graph/nodes/develop.js output.hdr', wired: 'ui/export/deps.js exportPhoto' },
+  { key: 'export.author', group: 'export', kind: 'text', def: '', max: 120, placeholder: 'Photographer name',
+    label: 'Default author', help: 'Written as IPTC/XMP creator in exported JPEG, PNG, TIFF files and XMP sidecars.', reads: 'app/save.js engineJobs, ui/export/runner.js sidecar' },
+  { key: 'export.copyright', group: 'export', kind: 'text', def: '', max: 200, placeholder: '© Year Name',
+    label: 'Default copyright', help: 'Written as IPTC/XMP rights notice in exported files and XMP sidecars.', reads: 'app/save.js engineJobs, ui/export/runner.js sidecar' },
   { key: 'export.keepScreenOn', group: 'export', kind: 'bool', def: true, adv: true,
     label: 'Keep the screen on while exporting', help: 'An export that runs with the screen off can be stopped by the phone.', reads: 'WP4 (wake lock)' },
   // Storage

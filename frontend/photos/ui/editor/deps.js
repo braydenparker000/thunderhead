@@ -43,6 +43,7 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 /** @type {any} */ let stylesMod = null;
 /** @type {any} */ let xmpMapMod = null;
 /** @type {any} */ let startsMod = null;
+/** @type {any} */ let fujiMod = null;
 /** @type {DocLike | null} */ let fallback = null;
 
 /** Loads what the tools need. Resolves once the session (or the document) can be read; never rejects for a package
@@ -50,10 +51,10 @@ const load = (p) => import(/* @vite-ignore */ at(p));
 export const ready = (async () => {
   [S, legacy, schema] = await Promise.all([load('../../app/session.js'), load('../../app/doc/legacy.js'), load('../../app/doc/schema.js')]);
   const opt = (/** @type {string} */ p) => load(p).catch(() => null);
-  [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod, clipMod, stylesMod, xmpMapMod, startsMod] = await Promise.all([
+  [O, haptic, told, settingsMod, routerMod, tilesMod, looksMod, storeMod, scopeMod, clipMod, stylesMod, xmpMapMod, startsMod, fujiMod] = await Promise.all([
     opt('../../app/doc/open.js'), opt('../../app/haptic.js'), opt('../../app/told.js'),
     opt('../../app/settings.js'), opt('../../app/router.js'), opt('../../app/tiles.js'), opt('../../app/looks.js'), opt('../../app/store.js'), opt('../../app/scope.js'),
-    opt('../../app/doc/clipboard.js'), opt('../../app/doc/styles.js'), opt('../../app/doc/xmp-map.js'), opt('../../app/starts.js'),
+    opt('../../app/doc/clipboard.js'), opt('../../app/doc/styles.js'), opt('../../app/doc/xmp-map.js'), opt('../../app/starts.js'), opt('../../../lab/engine/fuji-makernote.js'),
   ]);
   fallback = sessionDoc(S, legacy, schema, { pick, lay, held, controlAt, control });
   env.tick = (kind) => { try { haptic?.tick(kind); } catch { /* no buzz */ } };
@@ -152,7 +153,7 @@ export function photo() {
   const c = S?.current();
   if (!c) return null;
   const rec = storeMod?.photos?.().find((/** @type {any} */ p) => p.id === c.id);
-  return { id: c.id, name: c.name || rec?.name || '', kind: c.plain ? 'jpeg' : 'raf', shot: rec?.shot || null, record: rec || null, line: (() => { try { return S.kindLine(); } catch { return ''; } })(), status: c.status || '' };
+  return { id: c.id, name: c.name || rec?.name || '', kind: c.plain ? 'jpeg' : (rec?.kind || 'raf'), shot: rec?.shot || null, record: rec || null, line: (() => { try { return S.kindLine(); } catch { return ''; } })(), status: c.status || '' };
 }
 /** The session's own changes (a photo opened, a frame, a status line): `fn` hears each. @param {() => void} fn */
 export function onSession(fn) { const f = () => fn(); S?.events.addEventListener('change', f); return () => S?.events.removeEventListener('change', f); }
@@ -227,6 +228,20 @@ export const looksImport = () => Promise.all([looksMod ? Promise.resolve(looksMo
 export const keepProfiles = async (buf) => { await (await load('../../../lab/engine/profiles.js')).saveSet(buf); (await load('../../app/session.js')).forgetProfiles(); };
 /** The Fuji recipes (app/recipes.js). */
 export const recipes = () => load('../../app/recipes.js');
+/** The open photo's parsed Fujifilm MakerNote recipe, or null. */
+export const fuji = () => S?.fuji?.() || null;
+/** Human-readable [label, value] rows for the Info sheet's in-camera recipe section. @param {any} [f] @returns {[string, string][]} */
+export const fujiFacts = (f = fuji()) => (fujiMod?.recipeFacts && f ? fujiMod.recipeFacts(f) : []);
+/** Applies the photo's in-camera Fujifilm MakerNote recipe onto the open edit in one history step. */
+export async function matchCameraRecipe() {
+  const f = fuji();
+  if (!f) { say('No Fujifilm camera recipe in this file'); return null; }
+  const R = await recipes();
+  const name = f.filmSimulation || 'Camera recipe';
+  const left = R.wear({ id: 'camera', name, sensor: '', camera: '', page: '', set: f });
+  say(left.length ? `Matched ${name} · ${left.length} kept from camera` : `Matched ${name} camera recipe`);
+  return { film: name, left };
+}
 /** The ids of controls in a tab, in the table's order. @param {string} tab */
 export const controlsOf = (tab) => CONTROLS.filter((d) => d.tab === tab);
 /** Whether moving a control changes the picture with the engine as it is now (no dead controls: §6 WP7): since the

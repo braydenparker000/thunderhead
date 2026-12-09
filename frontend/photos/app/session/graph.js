@@ -31,8 +31,8 @@ let inRow = 0, sessionClassic = false;
 
 /** The pipeline asked for: Settings', unless three fallbacks in a row put this session on classic. @returns {'graph' | 'classic'} */
 export const asked = () => (sessionClassic || String(setting('render.pipeline') ?? 'graph') === 'classic' ? 'classic' : 'graph');
-/** The pipeline a photo is drawn by. @param {string} id @param {string} kind @returns {'graph' | 'classic'} */
-export const pipelineFor = (id, kind) => (asked() === 'classic' || kind !== 'raf' || fell.has(id) ? 'classic' : 'graph');
+/** The pipeline a photo is drawn by (RAFs and merged .stk stacks use the render graph; plain JPEGs use classic). @param {string} id @param {string} kind @returns {'graph' | 'classic'} */
+export const pipelineFor = (id, kind) => (asked() === 'classic' || (kind !== 'raf' && kind !== 'stack') || fell.has(id) ? 'classic' : 'graph');
 /** Why a photo fell back to classic this session ('' when it did not). @param {string} id */
 export const fallbackWhy = (id) => fell.get(id) || '';
 /** Whether three fallbacks in a row put this session on classic. */
@@ -41,8 +41,7 @@ export const sessionOnClassic = () => sessionClassic;
 export const codeOf = (err) => err?.code || (err?.name === 'NoRoom' ? 'noroom' : err?.name === 'DeviceLost' ? 'lost' : err?.name === 'TimeoutError' ? 'stall' : 'node');
 /** A failure in plain words for the badge. @param {string} code */
 export const wordsOf = (code) => ({ noroom: 'not enough graphics memory', lost: 'the graphics chip stopped', stall: 'the picture took too long', open: 'the photo did not open', test: 'a test asked for it' })[code] || 'a drawing step failed';
-/** A photo goes to the classic pipeline: noted with what failed, as far as it is known (the error's kind, its message
- * with every name taken out, where in this site's code, how far the open had come and how long it had taken).
+/** A photo goes to the classic pipeline: noted with what failed, as far as it is known.
  * @param {string} id @param {string} code @param {any} [err] @param {Record<string, number | string>} [more] */
 export function fellBack(id, code, err, more = {}) {
   fell.set(id, wordsOf(code)); inRow++;
@@ -69,20 +68,20 @@ async function keepStarfish() {
 }
 /** Opens a photo on the graph for the screen; rejects on any failure (session.js then opens it the classic way).
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
- * @param {{ pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number, copied?: () => void }} o */
+ * @param {{ kind?: string, pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number, copied?: () => void }} o */
 export async function openGraph(id, raw, o) {
   close();
   if (flags.failOpen > 0) { flags.failOpen--; throw Object.assign(new Error('a test asked the graph to fail'), { code: 'test' }); }
   const me = /** @type {{ id: string, p: Promise<any>, photo: any }} */ ({ id, photo: null, p: Promise.resolve() });
   made = me;
-  const t0 = performance.now(); let step = 'nodes';   // (how far it had come, for the report of a failure)
+  const t0 = performance.now(); let step = 'nodes';
   const photo = await within((async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
     await keepStarfish();
     step = 'modules';
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
     step = 'source';
-    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick, heard: (said, fromCopy) => { step = fromCopy ? 'source-copy' : 'source-heard'; o.heard(said, fromCopy); }, copied: o.copied }));
+    const src = /** @type {any} */ (await graphSource(id, raw, { kind: o.kind, pick: o.pick, heard: (said, fromCopy) => { step = fromCopy ? 'source-copy' : 'source-heard'; o.heard(said, fromCopy); }, copied: o.copied }));
     src.shotEv = o.shotEv;
     step = 'photo';
     return G.openPhoto(src);
@@ -96,7 +95,7 @@ export async function openGraph(id, raw, o) {
  * is there). Never for a photo that fell back. @param {string} id @param {string} kind @param {() => Promise<ArrayBuffer | Blob>} raw @param {() => void} ready
  * @param {{ pick?: (edit: any) => any, shotEv?: () => number }} [o] */
 export function graphPhoto(id, kind, raw, ready, o = {}) {
-  if (!id || kind !== 'raf' || fell.has(id)) return null;
+  if (!id || (kind !== 'raf' && kind !== 'stack') || fell.has(id)) return null;
   if (made?.id === id) return made.photo;
   close();
   const me = /** @type {{ id: string, p: Promise<any>, photo: any }} */ ({ id, photo: null, p: Promise.resolve() });
@@ -104,12 +103,12 @@ export function graphPhoto(id, kind, raw, ready, o = {}) {
   me.p = (async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
-    const src = /** @type {any} */ (await graphSource(id, raw, { pick: o.pick }));
+    const src = /** @type {any} */ (await graphSource(id, raw, { kind, pick: o.pick }));
     src.shotEv = o.shotEv;
     const photo = await G.openPhoto(src);
     if (made !== me) { photo.close?.(); return; }
     me.photo = photo; ready();
-  })().catch((e) => { console.warn('the graph did not open the photo', e); });   // (not asked again for this photo)
+  })().catch((e) => { console.warn('the graph did not open the photo', e); });
   return null;
 }
 /** Lets the graph photo go (another photo opens, or this one closes). */
