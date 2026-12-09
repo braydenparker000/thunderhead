@@ -35,9 +35,9 @@ test('Starfish blocks: anchored on the grid (960, from the pattern origin), clip
 
 test('sensor settings read as the frame holds them; producers by tier; detail reach by settings', () => {
   const e = { detail: { sharpen: { amount: 40, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
-  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 20, noiseDetail: 0.5, noiseContrast: 0, masking: 0 });
-  const e3 = { detail: { sharpen: { amount: 40, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30 } } }, a3 = sensorArgs(e3);
-  assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking], [35, 0.1, 0.3, 0.5], 'Starfish its own dial; Detail, Contrast, Masking read');
+  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 20, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0 });
+  const e3 = { detail: { sharpen: { amount: 40, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30, xd: 65 } } }, a3 = sensorArgs(e3);
+  assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking, a3.xd], [35, 0.1, 0.3, 0.5, 0.65], 'Starfish its own dial; Detail, Contrast, Masking, XD read');
   assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'classic2', 'Method Classic: never the network');
   const ctx = (/** @type {any} */ tier, /** @type {any} */ o = {}) => ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151 } }, edit: e, level: 0, tier, purpose: 'view', process: 3, output: null, produce: null, aids: null, ...o });
   assert.deepEqual(['draft', 'preview', 'full', 'best'].map((t) => sceneProducer(/** @type {any} */ (t), /** @type {any} */ (ctx(t)))), ['classic1', 'classic1', 'classic2', 'starfish']);

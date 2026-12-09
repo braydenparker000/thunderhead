@@ -19,18 +19,20 @@ import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
 import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
 import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
+import { tryCompileApexV4 } from './net-v4-bridge.js';
 
 export { phaseOf };
 const DIR = new URL('./nets/starfish-xtrans/', import.meta.url);
 const LAYOUT = '101121212010101121121101010212121101';   // demosaic.js's: the pattern as `colour` reads it
 const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has clipped
 
-/** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number,
+/** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number, clip?: number,
  *   ops: { code: string, binds: number[], groups: number[] }[], weights: Map<number, ArrayBuffer> }} Graph */
 /** @typedef {{ pipes: Awaited<ReturnType<typeof compileWino>>, layers: Awaited<ReturnType<typeof buildWeights>>['layers'], wBuf: GPUBuffer }} WinoState */
+/** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileApexV4>>>} V4State */
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
- * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
+ * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v4: V4State | null, isV4: boolean, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
  *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'],
  *   oursFor: (m: import('./demosaic.js').Mosaic) => Promise<GPUComputePipeline[]> }} Net   `oursFor`: cut and place for the graph's mosaic buffer */
 /** What net-tune.js measures a network by: the device, the network, its buffers, the passes that make a window (cut, its own, place);
@@ -208,6 +210,14 @@ export function compile(device, kind = kindOf(device), kept = true) {
   let p = mine.get(key);
   if (!p) {
     p = (async () => {
+      // Auto-detect Project Apex V4 weights under nets/apex-v4/pure_<kind>/; falls back cleanly to Starfish v0.2 when absent.
+      if (kept === true) {
+        const v4 = await tryCompileApexV4(device, kind);
+        if (v4) {
+          const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
+          return { g: v4.g, pipes: [], wino: null, v4, isV4: true, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
+        }
+      }
       const g = await read(kind), mod = device.createShaderModule({ code: ours(g) });
       const pipe = (/** @type {GPUShaderModule} */ module, /** @type {string} */ entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } });
       let way = Array.isArray(kept) ? g.ops.map((_, j) => kept[j] || 0) : kept ? chosen(g.kind, g.ops.length) : g.ops.map(() => 0);
@@ -246,7 +256,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(g), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
         return q;
       };
-      return { g, pipes, wino, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
+      return { g, pipes, wino, v4: null, isV4: false, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again
@@ -257,10 +267,10 @@ export function compile(device, kind = kindOf(device), kept = true) {
 
 /** Makes rectangles of the photo by the network, each up to maxW × maxH sensor pixels.
  * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
- * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
+ * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, xd?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
-  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, caFix, ttaPipes, held, exported } = net;
+  const net = await compile(device, o.kind, o.kept), { g, pipes, wino, v4, caFix, ttaPipes, held, exported } = net;
   const [cut, place] = inBuffer(mosaic) ? await net.oursFor(mosaic) : [net.cut, net.place];
   const [px, py] = info.phase, WIN = g.win, HALO = g.halo, CORE = WIN - 2 * HALO - 6;
   const at = (/** @type {number} */ x, /** @type {number} */ y) => +LAYOUT[((((y + py) % 6) + 6) % 6) * 6 + ((((x + px) % 6) + 6) % 6)];
@@ -278,16 +288,27 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   const ttaReady = async (/** @type {number | undefined} */ tta) => { if ((tta || 1) > 1 && !ttaRun) ttaRun = ttaRunner(device, g, await ttaPipes(), bufs); };
   const ttaOf = (/** @type {number} */ tta) => { if (tta > 1 && !ttaRun) { console.warn('Starfish: the symmetric views were not ready; this window is made once'); void ttaReady(tta); } return ttaRun ? tta : 1; };
   const FR = 32 + SPOTS * SPOT_ROWS * 4, SIZE = (FR + FRINGE_FLOATS) * 4, view = mosaicEntry(mosaic);
-  /** @type {{ uni: GPUBuffer, valid: GPUBuffer, cut: GPUBindGroup, place: GPUBindGroup, ops: GPUBindGroup[] }[]} */
+  /** @type {{ uni: GPUBuffer, valid: GPUBuffer, cut: GPUBindGroup, place: GPUBindGroup, ops: GPUBindGroup[], v4Built?: { vw: number, vh: number, built: ReturnType<V4State['runner']['buildPasses']> } }[]} */
   const slots = [];
+  const staleV4 = /** @type {ReturnType<V4State['runner']['buildPasses']>[]} */ ([]);
   const slot = (/** @type {number} */ k) => (slots[k] ||= (() => {
     const uni = buf(SIZE, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), valid = buf(16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     const group = (/** @type {GPUComputePipeline} */ pipe, /** @type {GPUBindGroupEntry[]} */ entries) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
+    const cutEntries = [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }];
+    if (typeof g.clip === 'number') cutEntries.push({ binding: 6, resource: { buffer: bufs[g.clip] } });
     return { uni, valid,
-      cut: group(cut, [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }]),
+      cut: group(cut, cutEntries),
       place: group(place, [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: bufs[g.mosaic] } }, { binding: 3, resource: { buffer: bufs[g.sigma] } }, { binding: 4, resource: { buffer: bufs[g.output] } }, { binding: 5, resource: { buffer: out } }]),
-      ops: wino ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
+      ops: wino || v4 ? [] : g.ops.map((o, i) => group(pipes[i], [...o.code.matchAll(/@binding\((\d)\)/g)].map((m) => +m[1]).map((b) => ({ binding: b, resource: { buffer: b === 5 ? valid : bufs[o.binds[b]] } })))) };
   })());
+  const v4PassesFor = (/** @type {ReturnType<typeof slot>} */ s, /** @type {number} */ vw, /** @type {number} */ vh) => {
+    if (!v4) return [];
+    if (s.v4Built && s.v4Built.vw === vw && s.v4Built.vh === vh) return s.v4Built.built.passes;
+    if (s.v4Built) staleV4.push(s.v4Built.built);
+    const built = v4.runner.buildPasses({ mos: bufs[g.mosaic], sig: bufs[g.sigma], clp: bufs[/** @type {number} */ (g.clip)], out: bufs[g.output], valid: s.valid }, vw, vh);
+    s.v4Built = { vw, vh, built };
+    return built.passes;
+  };
   const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
   // Headroom: the network saturates near 1 of its input (trained on pictures that end at white), and white-balanced red and
   // blue go past it below the sensor's white (an X-E5 blue sky, raw blue 0.67, gain 1.71: 1.14). Everything is shown it
@@ -305,53 +326,57 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     return false;
   };
   /** @returns {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][] & { vw: number, vh: number, pre: number }} */
-  const lay = (/** @type {number} */ n, /** @type {number[]} */ [rx, ry, rw, rh], /** @type {number} */ x0, /** @type {number} */ y0, /** @type {Float32Array | null | undefined} */ spots, /** @type {number} */ k, keep = 0, quiet = 0, tta = 1, skipBody = false) => {
+  const lay = (/** @type {number} */ n, /** @type {number[]} */ [rx, ry, rw, rh], /** @type {number} */ x0, /** @type {number} */ y0, /** @type {Float32Array | null | undefined} */ spots, /** @type {number} */ k, keep = 0, quiet = 0, tta = 1, skipBody = false, xd = info.xd || 0) => {
     const cw = Math.min(CORE, rx + rw - x0), ch = Math.min(CORE, ry + rh - y0), wx = snap(x0 - HALO, lx), wy = snap(y0 - HALO, ly), noise = noiseOf();
     const vw = Math.min(WIN, Math.ceil((x0 + cw + HALO - wx) / 6) * 6), vh = Math.min(WIN, Math.ceil((y0 + ch + HALO - wy) / 6) * 6), s = slot(n);
+    const xdVal = Math.max(0, Math.min(1, Number.isFinite(xd) ? xd : 0));
+    if (v4) v4.runner.setXd(xdVal);
     laid += vw * vh;
     const u = new ArrayBuffer(SIZE), i = new Int32Array(u), f = new Float32Array(u);
     i.set([wx, wy, vw, vh, x0, y0, cw, ch, rx, ry, rw, rh, px, py]); f[14] = info.black; f[15] = 1 / (info.white - info.black);
-    f.set([gr / room, 1 / room, gb / room, 0], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
+    f.set([gr / room, 1 / room, gb / room, xdVal], 16); f.set(noise.a.map((a) => a * k), 20); f.set(noise.b.map((b) => b * k), 24); f[23] = keep; f[27] = quiet;
     if (spots) { i[28] = spots[0]; f.set(spots.subarray(4), 32); }
     packFringe(f, FR, info.fringe);
     device.queue.writeBuffer(s.uni, 0, u); device.queue.writeBuffer(s.valid, 0, new Uint32Array([vh, vw, 0, 0]));
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} */
     const pre = [[cut, s.cut, Math.ceil(vw / 8), Math.ceil(vh / 8), 1, false, 0]];
     if (caRun && needsCa(wx, wy, vw, vh)) pre.push(...caRun(s.uni, vw, vh));
-    const inner = skipBody ? [] : winoRun
-      ? winoRun.passes(s.valid, vw, vh)
-      : g.ops.map((op, j) => /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */ ([pipes[j], s.ops[j], op.groups[0], op.groups[1], op.groups[2], canSlice(op.code), j + 1]));
+    const inner = skipBody ? [] : v4
+      ? v4PassesFor(s, vw, vh)
+      : winoRun
+        ? winoRun.passes(s.valid, vw, vh)
+        : g.ops.map((op, j) => /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */ ([pipes[j], s.ops[j], op.groups[0], op.groups[1], op.groups[2], canSlice(op.code), j + 1]));
     const body = !skipBody && ttaRun && tta > 1 ? ttaRun.wrap(s.valid, vw, vh, tta, inner) : inner;
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */
-    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, g.ops.length + 1];
+    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, (v4 ? inner.length : g.ops.length) + 1];
     return Object.assign([...pre, ...body, post], { vw, vh, pre: pre.length });
   };
   /** @param {GPUCommandEncoder} enc @param {number} rx @param {number} ry @param {number} rw @param {number} rh
-   * @param {Float32Array | null} [spots] @param {number} [smooth] @param {number} [keep] @param {number} [quiet] @param {number} [tta] */
-  const run = (enc, rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1) => {
+   * @param {Float32Array | null} [spots] @param {number} [smooth] @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {number} [xd] */
+  const run = (enc, rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, xd = info.xd || 0) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     tta = ttaOf(tta);
     let n = 0;
     for (let y0 = ry; y0 < ry + rh; y0 += CORE) for (let x0 = rx; x0 < rx + rw; x0 += CORE) {
       const pass = enc.beginComputePass();
-      for (const [pipe, bind, a, b, c] of lay(n++, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, tta)) { pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(a, b, c); }
+      for (const [pipe, bind, a, b, c] of lay(n++, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, tta, false, xd)) { pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(a, b, c); }
       pass.end();
     }
   };
   /** @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
-   * @param {number} [keep] @param {number} [quiet] @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, tta?: number }} [o] */
+   * @param {number} [keep] @param {number} [quiet] @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, tta?: number, xd?: number }} [o] */
   const pace = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, o = {}) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(o.tta);
     for (let y0 = ry; y0 < ry + rh; y0 += CORE) for (let x0 = rx; x0 < rx + rw; x0 += CORE) {
-      const passes = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, o.tta || 1).map((p) => /** @type {import('./net-pace.js').Paced} */ ([p[0], p[1], p[2], p[3], p[4], !!p[5], p[6] || 0]));
+      const passes = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, o.tta || 1, false, o.xd ?? info.xd ?? 0).map((p) => /** @type {import('./net-pace.js').Paced} */ ([p[0], p[1], p[2], p[3], p[4], !!p[5], p[6] || 0]));
       if (!(await paced(device, passes, slot(0).valid, o))) return false;
     }
     return true;
   };
   /** Runs an export piece cleanly one TTA orientation per GPU submit so Ultra 4x never locks mobile GPUs or stalls Cancel.
    * @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
-   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void, all?: boolean, onWindow?: (w: { x0: number, y0: number, loose: number, views: number }) => void }} [o]
+   * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void, all?: boolean, xd?: number, onWindow?: (w: { x0: number, y0: number, loose: number, views: number }) => void }} [o]
    * `all`: every window all four views (Ultra before 2 Dec 2026); else Ultra is content-adaptive, `onWindow` told each window's choice */
   const runExport = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, o = {}) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
@@ -362,7 +387,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     let step = 0;
     for (const [x0, y0] of wins) {
       o.signal?.throwIfAborted();
-      const base = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, 1);
+      const base = lay(0, [rx, ry, rw, rh], x0, y0, spots, k, keep, quiet, 1, false, o.xd ?? info.xd ?? 0);
       const pre = base.slice(0, base.pre), inner = base.slice(base.pre, -1), post = base[base.length - 1];
       if (ttaRun && tta >= 4 && !o.all) {   // Ultra, content-adaptive (net-tta.js `views`): two views, the other two where they disagree
         const v = ttaRun.views(slot(0).valid, base.vw, base.vh, inner);
@@ -400,5 +425,5 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!wino, get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : [])].filter(Boolean);
-  return { out, spare, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, isV4: !!v4, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }

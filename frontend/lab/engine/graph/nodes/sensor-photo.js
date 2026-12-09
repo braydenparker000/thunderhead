@@ -96,8 +96,9 @@ export function sensorArgs(e) {
   return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100),
     // what Starfish is told: its own Strength dial (the session starts it where Luminance starts; none set: Luminance)
     dial: N.starfish ?? N.luma ?? 0,
-    // denoise n2's Luminance Detail and Contrast, sharpen rl2's Masking, each 0..1
-    noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100 };
+    // denoise n2's Luminance Detail and Contrast, sharpen rl2's Masking, Apex V4 XD Detail, each 0..1
+    noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100,
+    xd: Math.max(0, Math.min(1, (N.xd || 0) / 100)) };
 }
 /** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */
 export function asked(dial, meta) {

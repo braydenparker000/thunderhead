@@ -137,6 +137,7 @@ choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto')
 // demosaic (engine/impulse.js, graph/nodes/raw.js); Auto by ISO, Strong at one noise spread
 choice('detail.noise.hot', 'Hot pixels', ['off', 'auto', 'strong'], 'auto');
 num('detail.noise.starfish', 'Starfish strength', 0, 100, 0);
+num('detail.noise.xd', 'XD Detail', 0, 100, 0);
 
 under('optics', 'optics', 'Lens profile');
 toggle('optics.profile', 'Lens profile', true, { xmp: 'LensProfileEnable' });
