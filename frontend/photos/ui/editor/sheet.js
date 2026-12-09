@@ -81,14 +81,17 @@ export function createSheet(host, o) {
     if (!p) { p = { el: h('div', { class: 't2-pane', role: 'tabpanel', id: `t2-pane-${id}`, 'aria-labelledby': `t2-tab-${id}`, dataset: { tab: id } }), built: new Set(), heads: new Map() }; panes.set(id, p); body.append(p.el); }
     return p;
   }
-  /** Draws a tab's sections (each header always; a body the first time it is open). @param {string} id */
+  /** Draws a tab's sections (each header always; a body the first time it is open), preserving `t.sections` order. @param {string} id */
   function drawPane(id) {
     const p = paneOf(id), t = toolOf(id);
     if (!t) { p.el.replaceChildren(h('p', { class: 't2-empty' }, `${TAB_INFO[id]?.title || id} comes with ${TAB_INFO[id]?.owner || 'its package'}.`)); return; }
-    const want = t.sections.filter((s) => !s.hidden?.());
-    for (const s of want) {
-      if (p.heads.has(s.id)) continue;
-      p.el.append(sectionEl(id, s, p));
+    for (let i = 0; i < t.sections.length; i++) {
+      const s = t.sections[i];
+      if (s.hidden?.() || p.heads.has(s.id)) continue;
+      let before = /** @type {HTMLElement | null} */ (null);
+      for (let j = i + 1; j < t.sections.length; j++) { const hNext = p.heads.get(t.sections[j].id); if (hNext?.parentElement) { before = hNext.parentElement; break; } }
+      const el = sectionEl(id, s, p);
+      if (before) p.el.insertBefore(el, before); else p.el.append(el);
     }
     for (const [sid, el] of p.heads) { const s = t.sections.find((x) => x.id === sid); /** @type {HTMLElement} */ (el.parentElement).hidden = !s || !!s.hidden?.(); }
     refreshHeads(id);
@@ -115,13 +118,23 @@ export function createSheet(host, o) {
     p.heads.set(s.id, head);
     return sec;
   }
-  /** The edited dots and counts of a tab's sections. @param {string} id */
+  /** The edited dots, counts, and live hidden() visibility of a tab's sections. @param {string} id */
   function refreshHeads(id) {
     const p = panes.get(id), t = toolOf(id);
     if (!p || !t) return;
-    for (const s of t.sections) {
-      const head = p.heads.get(s.id);
+    for (let i = 0; i < t.sections.length; i++) {
+      const s = t.sections[i], hide = !!s.hidden?.();
+      let head = p.heads.get(s.id);
+      if (!hide && !head) {
+        let before = /** @type {HTMLElement | null} */ (null);
+        for (let j = i + 1; j < t.sections.length; j++) { const hNext = p.heads.get(t.sections[j].id); if (hNext?.parentElement) { before = hNext.parentElement; break; } }
+        const el = sectionEl(id, s, p);
+        if (before) p.el.insertBefore(el, before); else p.el.append(el);
+        head = p.heads.get(s.id);
+      }
       if (!head) continue;
+      /** @type {HTMLElement} */ (head.parentElement).hidden = hide;
+      if (hide) continue;
       let n = 0; try { n = s.edited(); } catch { n = 0; }
       head.classList.toggle('edited', n > 0);
       /** @type {HTMLElement} */ (head.querySelector('.t2-sec-count')).textContent = n > 1 ? String(n) : '';

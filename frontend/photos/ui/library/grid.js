@@ -13,7 +13,8 @@ import { LABEL_INK } from './model.js';
 const HEAD = 44, GAP = 2, HOLD = 420, SLOP = 9;
 /** @typedef {import('./model.js').Row} Row @typedef {import('./model.js').View} View */
 /** @typedef {{ open: (id: string, el: HTMLElement) => void, hold: (id: string) => void, toggle: (id: string, range: boolean) => void, paint: (ids: string[], on: boolean, base: Set<string>) => void,
- *   selected: (id: string) => boolean, selecting: () => boolean, base: () => Iterable<string>, section: (key: string) => void, pinch: (dir: 1 | -1) => void, scrolled: () => void }} Hooks */
+ *   selected: (id: string) => boolean, selecting: () => boolean, base: () => Iterable<string>, section: (key: string) => void, pinch: (dir: 1 | -1) => void, scrolled: () => void,
+ *   stackToggle?: (stackId: string) => void, stackOpen?: (stackId: string) => boolean }} Hooks */
 
 export class Grid {
   /** @param {HTMLElement} host @param {Hooks} hooks */
@@ -116,7 +117,8 @@ export class Grid {
   /** Draws a tile's picture and badges (only what changed since it was last drawn). @param {HTMLElement} el @param {Row} r */
   paintTile(el, r) {
     const c = /** @type {HTMLCanvasElement} */ (el.firstChild), px = this.px || 128, ver = thumbs.verOf(r.p);
-    const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, r.missing, r.name].join('|');
+    const stOpen = !!(r.stack && r.count > 1 && this.hooks.stackOpen?.(r.stack));
+    const sig = [r.rating, r.flag, r.label, r.edited, r.exported, r.kind, r.count, stOpen ? 1 : 0, r.missing, r.name].join('|');
     if (/** @type {any} */ (el)._sig !== sig) {
       /** @type {any} */ (el)._sig = sig;
       const [, stars, flag, kind, cnt, dots, , miss] = /** @type {HTMLElement[]} */ ([...el.children]);
@@ -124,6 +126,9 @@ export class Grid {
       flag.textContent = r.flag === 'pick' ? '⚑' : r.flag === 'reject' ? '✕' : ''; flag.className = `lib-b-flag ${r.flag}`;
       kind.textContent = r.kind === 'jpeg' ? 'JPG' : r.kind === 'stack' ? 'STACKED' : '';
       cnt.textContent = r.count > 1 ? String(r.count) : '';
+      cnt.dataset.stack = r.count > 1 ? r.stack : '';
+      cnt.classList.toggle('open', stOpen);
+      cnt.title = r.count > 1 ? (stOpen ? 'Collapse stack' : `Expand stack of ${r.count}`) : '';
       const [lab, ed, out] = /** @type {HTMLElement[]} */ ([...dots.children]);
       lab.style.background = LABEL_INK[r.label]; lab.hidden = r.label === 'none'; ed.hidden = !r.edited; out.hidden = !r.exported;
       miss.hidden = !r.missing;
@@ -232,6 +237,8 @@ export class Grid {
       auto = requestAnimationFrame(edge);
     };
     sc.addEventListener('pointerdown', (e) => {
+      const badge = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.('.lib-b-count'));
+      if (badge?.dataset.stack && this.hooks.stackToggle) { e.stopPropagation(); e.preventDefault(); this.hooks.stackToggle(badge.dataset.stack); return; }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 2) { if (press) clearTimeout(press.timer); press = null; const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; return; }
       if (e.button > 0 || pts.size > 1) return;

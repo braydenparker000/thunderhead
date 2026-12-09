@@ -29,6 +29,8 @@ export function cull(at) {
       h('button.lib-key.primary', { onclick: () => { const id = ids[i]; close(); const t = ui.grid?.tile(id); deps.openPhoto(id, t); } }, h('span', null, 'EDIT ›')))));
   (layer.el || document.body).append(el);
   el.focus({ preventScroll: true });
+  let closed = false, dropRoute = /** @type {null | (() => void)} */ (null);
+  deps.overlay('sub', 'library-cull', () => { dropRoute = null; close(); }).then((c) => { if (typeof c === 'function') { if (closed) c(); else dropRoute = c; } }, () => {});
 
   const rec = () => store.photos().find((p) => p.id === ids[i]);
   /** The picture to show big: the kept view of an edited photo, else the camera's JPEG. @param {string} id */
@@ -76,6 +78,8 @@ export function cull(at) {
   };
   const unzoom = () => { if (!zoomed) return; zoomed = false; closeViewer?.(); closeViewer = null; stage.classList.remove('z'); };
   const close = () => {
+    if (closed) return; closed = true;
+    const d = dropRoute; dropRoute = null; try { d?.(); } catch { /* router already popped */ }
     removeEventListener('keydown', keys, true); el.remove(); for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); unzoom();
     ui.grid?.scrollTo(ids[i]);
   };
@@ -89,16 +93,16 @@ export function cull(at) {
     else if (LABEL_KEYS[k]) { e.preventDefault(); set({ label: rec()?.label === LABEL_KEYS[k] ? 'none' : LABEL_KEYS[k] }); }
   };
   addEventListener('keydown', keys, true);
-  // a swipe steps; a double-tap zooms (the stage scrolls itself while zoomed)
-  let down = /** @type {null | { x: number, y: number, t: number, id: number }} */ (null), lastTap = 0;
-  stage.addEventListener('pointerdown', (e) => { if (zoomed || !e.isPrimary) return; down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; stage.setPointerCapture(e.pointerId); });
-  stage.addEventListener('pointermove', (e) => { if (down && e.pointerId === down.id) img.style.transform = `translateX(${e.clientX - down.x}px)`; });
+  // a swipe steps; a double-tap toggles zoom (including touch double-tap to unzoom while zoomed)
+  let down = /** @type {null | { x: number, y: number, t: number, id: number, z: boolean }} */ (null), lastTap = 0;
+  stage.addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, z: zoomed }; if (!zoomed) stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', (e) => { if (down && !down.z && e.pointerId === down.id) img.style.transform = `translateX(${e.clientX - down.x}px)`; });
   const up = (/** @type {PointerEvent} */ e) => {
     if (!down || e.pointerId !== down.id) return;
-    const dx = e.clientX - down.x, dy = e.clientY - down.y, quick = performance.now() - down.t < 300; down = null;
-    img.style.transform = '';
-    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy)) { step(dx < 0 ? 1 : -1); return; }
-    if (quick && Math.hypot(dx, dy) < 10) { const t = performance.now(); if (t - lastTap < 320) { lastTap = 0; zoom(); } else lastTap = t; }
+    const dx = e.clientX - down.x, dy = e.clientY - down.y, quick = performance.now() - down.t < 300, wasZ = down.z; down = null;
+    if (!wasZ) img.style.transform = '';
+    if (!wasZ && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy)) { step(dx < 0 ? 1 : -1); return; }
+    if (quick && Math.hypot(dx, dy) < 12) { const t = performance.now(); if (t - lastTap < 320) { lastTap = 0; if (zoomed) unzoom(); else void zoom(); } else lastTap = t; }
   };
   stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
   stage.addEventListener('dblclick', () => { if (zoomed) unzoom(); });

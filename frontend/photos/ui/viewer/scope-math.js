@@ -65,6 +65,45 @@ export function vectorscope(im, size, step = 1) {
   return out;
 }
 
+/** Rec. 709 (Cb, Cr) in −0.5..0.5 mapped to vivid sRGB bytes [r, g, b] for colorized vectorscope plotting.
+ * @param {number} cb @param {number} cr @returns {[number, number, number]} */
+export function chromaRgb(cb, cr) {
+  const y = 0.62, r = y + 1.5748 * cr, b = y + 1.8556 * cb, g = y - 0.187324 * cb - 0.468124 * cr;
+  const cl = (/** @type {number} */ v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  return [cl(r), cl(g), cl(b)];
+}
+/** Rec. 709 75 % color-bar target coordinates in (cb, cr) space (−0.5..0.5), plus the 123° skin-tone I-line unit vector. */
+export const VECTOR_TARGETS = /** @type {const} */ ([
+  { id: 'R', cb: -0.0859, cr: 0.375, ink: '#ff5252' },
+  { id: 'Y', cb: -0.375, cr: 0.0344, ink: '#f2d94e' },
+  { id: 'G', cb: -0.2891, cr: -0.3406, ink: '#57d675' },
+  { id: 'C', cb: 0.0859, cr: -0.375, ink: '#54d9e8' },
+  { id: 'B', cb: 0.375, cr: -0.0344, ink: '#5a94ff' },
+  { id: 'M', cb: 0.2891, cr: 0.3406, ink: '#eb65db' },
+]);
+export const SKIN_LINE = /** @type {const} */ ({ cb: -0.2723, cr: 0.4193 });   // 123° Rec. 709 flesh line (radius 0.5)
+
+/** False Color IRE exposure zones (Rec. 709 luma): purple <5 %, blue 5–15 %, green 45–55 % (middle grey),
+ * pink 55–70 % (skin key), yellow 85–95 %, red ≥95 %; intermediate tones render as desaturated grey.
+ * @param {Img} im */
+export function falseColor(im) {
+  const n = im.width * im.height, d = im.data, rgba = new Uint8ClampedArray(n * 4);
+  const bands = { black: 0, shadow: 0, mid: 0, skin: 0, high: 0, clip: 0 };
+  for (let p = 0; p < n; p++) {
+    const i = p * 4, lv = luma(d[i], d[i + 1], d[i + 2]), ire = lv / 255;
+    let r, g, b;
+    if (ire < 0.05) { r = 120; g = 30; b = 200; bands.black++; }
+    else if (ire < 0.15) { r = 35; g = 110; b = 245; bands.shadow++; }
+    else if (ire >= 0.45 && ire < 0.55) { r = 55; g = 205; b = 85; bands.mid++; }
+    else if (ire >= 0.55 && ire < 0.70) { r = 240; g = 145; b = 175; bands.skin++; }
+    else if (ire >= 0.85 && ire < 0.95) { r = 245; g = 215; b = 45; bands.high++; }
+    else if (ire >= 0.95) { r = 245; g = 35; b = 35; bands.clip++; }
+    else { r = g = b = Math.round(lv); }
+    rgba[i] = r; rgba[i + 1] = g; rgba[i + 2] = b; rgba[i + 3] = 235;
+  }
+  return { rgba, bands };
+}
+
 /** Which pixels are clipped: within `threshold` levels of white (highlights) or of black (shadows). Per channel: any
  * one channel clipped counts (its bit in the mask: 1 R, 2 G, 4 B); else all three together. A mask byte a pixel: bit 3
  * (8) highlight, bit 4 (16) shadow, with the channel bits. @param {Img} im @param {number} threshold @param {boolean} perChannel */

@@ -26,6 +26,7 @@ export { pane };
 let ctx = /** @type {Ctx | null} */ (null);
 let spec = /** @type {Spec | null} */ (null), A = /** @type {ReturnType<typeof pane> | null} */ (null), B = /** @type {ReturnType<typeof pane> | null} */ (null);
 let bar = /** @type {HTMLElement | null} */ (null), divider = /** @type {HTMLElement | null} */ (null), local = false, at = 0.5, flipped = false, blind = false, diff = false, hists = false;
+let shownA = /** @type {Source | null} */ (null), shownB = /** @type {Source | null} */ (null);
 let offs = /** @type {(() => void)[]} */ ([]);
 const LAYOUTS = /** @type {[Layout, string, string][]} */ ([['split-v', 'Split', 'columns'], ['split-h', 'Split across', 'stack'], ['side', 'Side by side', 'copy'], ['flip', 'Hold to flip', 'circle-half']]);
 
@@ -72,7 +73,7 @@ async function enter(s) {
     const onPhoto = () => {
       const now = deps.photo();
       if (!now || now.id !== photoId) { if (local) leave(); else deps.back(); return; }
-      if (deps.S.stamp() !== stamp && !deps.S.drafting()) { stamp = deps.S.stamp(); if (spec?.a.kind === 'current') A?.again(); }
+      if (deps.S.stamp() !== stamp && !deps.S.drafting()) { stamp = deps.S.stamp(); if ((shownA || spec?.a)?.kind === 'current') A?.again(); }
     };
     deps.S.events.addEventListener('change', onPhoto); offs.push(() => deps.S.events.removeEventListener('change', onPhoto));
   }
@@ -84,6 +85,7 @@ async function enter(s) {
 async function setSides() {
   if (!spec || !A || !B) return;
   const [a, b] = blind && Math.random() < 0.5 ? [spec.b, spec.a] : [spec.a, spec.b];
+  shownA = a; shownB = b;
   const sa = deps.stateOf(a), sb = deps.stateOf(b);
   await A.set(a, sa);
   if (b.kind === 'current') B.show(false); else await B.set(b, sb);
@@ -97,7 +99,7 @@ function layout() {
   if (!spec || !ctx || !A || !B) return;
   const L = spec.layout, root = ctx.root, portrait = root.clientHeight > root.clientWidth;
   root.dataset.layout = L === 'side' ? (portrait ? 'side-v' : 'side-h') : L;
-  A.show(L !== 'flip' || flipped); B.show(spec.b.kind !== 'current');
+  A.show(L !== 'flip' || flipped); B.show((shownB || spec.b).kind !== 'current');
   if (L === 'split-v') A.clip(`inset(0 ${((1 - at) * 100).toFixed(3)}% 0 0)`);
   else if (L === 'split-h') A.clip(`inset(0 0 ${((1 - at) * 100).toFixed(3)}% 0)`);
   else A.clip('');
@@ -113,11 +115,12 @@ export function hold(on) { if (!spec || spec.layout !== 'flip') return false; fl
 /** Leaves compare: the sides and the extra view go, the photo is the editor's again. @param {boolean} [quiet] */
 export function leave(quiet = false) {
   if (!spec) return;
-  spec = null; local = false; flipped = false;
+  spec = null; shownA = shownB = null; local = false; flipped = false; blind = false; diff = false; hists = false;
   for (const f of offs) f(); offs = [];
   A?.remove(); B?.remove(); A = B = null; bar?.remove(); divider?.remove(); bar = divider = null; menuEl?.remove(); menuEl = null;
+  ctx?.root.querySelectorAll('.vw-cmp-hist').forEach((e) => e.remove());
   setOther(null); deps.releaseExtra();
-  if (ctx) { ctx.root.dataset.mode = 'edit'; delete ctx.root.dataset.layout; ctx.root.style.removeProperty('--vw-b-label'); if (!quiet) ctx.options(); }
+  if (ctx) { ctx.root.classList.remove('vw-diff'); ctx.root.dataset.mode = 'edit'; delete ctx.root.dataset.layout; ctx.root.style.removeProperty('--vw-b-label'); if (!quiet) ctx.options(); }
   redraw();
 }
 

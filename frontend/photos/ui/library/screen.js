@@ -179,6 +179,8 @@ export async function mount(el, route = {}) {
     paint: (ids, on, base) => { S.sel = new Set(base); for (const id of ids) if (on) S.sel.add(id); else S.sel.delete(id); S.last = ids[ids.length - 1] || S.last; selected(); },
     base: () => S.sel, selected: (id) => S.sel.has(id), selecting: () => S.selecting,
     section: (key) => { const s = ui.view.sections.find((x) => x.key === key); if (!s) return; const ids = ui.view.rows.slice(s.start, s.start + s.count).map((r) => r.id), all = ids.every((id) => S.sel.has(id)); for (const id of ids) if (all) S.sel.delete(id); else S.sel.add(id); selected(); },
+    stackToggle: (sid) => { if (!sid) return; if (S.open.has(sid)) S.open.delete(sid); else S.open.add(sid); redraw(); },
+    stackOpen: (sid) => S.open.has(sid),
     pinch: (d) => resize(d), scrolled: () => { S.anchor = null; },
   });
   colsNow();
@@ -248,7 +250,7 @@ export function unmount() {
 }
 /** Keys on a desktop: Escape leaves select mode, ⌘A / Ctrl A selects all, C opens the cull view. @param {KeyboardEvent} e */
 function keys(e) {
-  if (sheetOpen() || document.querySelector('.lib-cull') || /** @type {HTMLElement} */ (e.target).closest?.('input, textarea')) return;
+  if (!ui.root?.isConnected || ui.root.closest('[hidden]') || sheetOpen() || document.querySelector('.lib-cull') || /** @type {HTMLElement} */ (e.target).closest?.('input, textarea')) return;
   if (e.key === 'Escape' && S.selecting) { e.preventDefault(); selectMode(false); }
   else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const was = S.selecting; S.selecting = true; ui.root?.classList.add('selecting'); for (const r of ui.view.rows) S.sel.add(r.id); selected(); if (!was) bars(); }
   else if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) import('./cull.js').then((m) => m.cull(S.sel.size ? selection()[0] : ui.view.rows[0]?.id));

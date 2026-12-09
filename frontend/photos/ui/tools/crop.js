@@ -54,7 +54,7 @@ const aspect = section('aspect', 'Crop', () => {
     h('div', { class: 'ly-chips small', role: 'group', 'aria-label': 'Overlay' }, h('span', { class: 'ly-chips-label' }, 'Overlay'),
       ...[['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonal'], ['grid', 'Grid'], ['none', 'None']].map(([k, w]) => key(w, view.cropGrid === k, () => { setView({ cropGrid: k }); redraw(); }))),
     h('div', { class: 'ly-size' }, icon('crop', 16), h('span', { 'aria-live': 'polite' }, sizeText()),
-      h('button', { type: 'button', class: 'ly-text-key', onclick: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, rect: null, aspect: 'Original', portrait: false }, 'reset') }, icon('arrow-counter-clockwise', 16), 'Reset crop')),
+      h('button', { type: 'button', class: 'ly-text-key', onclick: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false }, 'reset') }, icon('arrow-counter-clockwise', 16), 'Reset crop')),
   ];
 }, { edited: () => Number(!!geo().rect), reset: () => setGeo({ ...geo(), rect: null, aspect: 'Original', portrait: false }, 'frame reset'),
   beforeAfter: (on) => document.querySelector('.ly-crop')?.classList.toggle('noframe', on) });
@@ -108,11 +108,11 @@ const keystone = {
     let made = false, sl = /** @type {Record<string, any>} */ ({}), g = '';
     const draw = async () => {
       const c = /** @type {any} */ (geo());
-      if (made) { for (const k of Object.keys(sl)) sl[k]?.set?.(c[k]); el.querySelector('.ly-guided')?.classList.toggle('on', tools.line === 'guided'); return; }
+      if (made) { for (const k of Object.keys(sl)) sl[k]?.set?.(c[k] ?? 0); el.querySelector('.ly-guided')?.classList.toggle('on', tools.line === 'guided'); return; }
       made = true;
       const make = await deps.sliderFn(), rows = [];
-      for (const [k, label] of [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['scale', 'Scale']]) {
-        const s = make({ control: { id: `geometry.${k}`, label, min: -100, max: 100, step: 1, def: 0, fine: 0.1, format: (/** @type {number} */ v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` }, value: c[k], start: 0,
+      for (const [k, label] of [['vertical', 'Vertical'], ['horizontal', 'Horizontal'], ['scale', 'Scale'], ['keystoneAspect', 'Aspect']]) {
+        const s = make({ control: { id: `geometry.${k}`, label, min: -100, max: 100, step: 1, def: 0, fine: 0.1, format: (/** @type {number} */ v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}` }, value: c[k] ?? 0, start: 0,
           onInput: (/** @type {number} */ v) => { g ||= `key:${k}:${Date.now()}`; setGeo({ ...geo(), [k]: Math.round(v) }, `${label} ${Math.round(v)}`, g); },
           onCommit: (/** @type {number} */ v) => { setGeo({ ...geo(), [k]: Math.round(v) }, `${label} ${Math.round(v)}`, g || `key:${k}:${Date.now()}`); g = ''; } });
         sl[k] = s; rows.push(s.el || s);
@@ -123,8 +123,8 @@ const keystone = {
     void draw();
     const off = store.listen(() => { if (el.isConnected) void draw(); else off(); });
   },
-  edited: () => ['vertical', 'horizontal', 'scale'].filter((k) => /** @type {any} */ (geo())[k]).length,
-  reset: () => setGeo({ ...geo(), vertical: 0, horizontal: 0, scale: 0 }, 'keystone reset'),
+  edited: () => ['vertical', 'horizontal', 'scale', 'keystoneAspect'].filter((k) => /** @type {any} */ (geo())[k]).length,
+  reset: () => setGeo({ ...geo(), vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0 }, 'keystone reset'),
   beforeAfter: () => {},
 };
 // before/after: the crop's tab shows the whole picture already; the eye shows it with nothing turned, tilted or flipped

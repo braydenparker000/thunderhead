@@ -8,7 +8,7 @@
 import * as deps from './deps.js';
 import * as M from './view-math.js';
 import { h } from '../shell/dom.js';
-import { histogram, heights, waveform, vectorscope } from './scope-math.js';
+import { histogram, heights, waveform, vectorscope, chromaRgb, VECTOR_TARGETS, SKIN_LINE } from './scope-math.js';
 
 /** @typedef {'rgb' | 'luma' | 'waveform' | 'parade' | 'vector'} Kind */
 /** @typedef {{ im: ImageData, at: 'fit' | 'region', X: number, Y: number, scale: number }} Source the pixels shown, and where they lie (a region's sensor rectangle; the fitted frame's sensor pixels a pixel) */
@@ -66,12 +66,30 @@ export function draw(c, im, kind, log = false) {
     return hs;
   }
   if (kind === 'vector') {
-    const S = Math.min(W, H), v = vectorscope(im, S, step), out = g.createImageData(S, S);
+    const S = Math.min(W, H), h2 = S / 2, cx = W / 2, cy = H / 2, v = vectorscope(im, S, step), out = g.createImageData(S, S);
     let most = 1; for (const n of v) most = Math.max(most, n);
-    for (let i = 0; i < v.length; i++) if (v[i]) { const a = Math.min(255, 60 + (Math.log1p(v[i]) / Math.log1p(most)) * 195); out.data.set([200, 230, 210, a], i * 4); }
+    const lm = Math.log1p(most);
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+      const n = v[py * S + px]; if (!n) continue;
+      const a = Math.min(255, 72 + (Math.log1p(n) / lm) * 183);
+      const [r, gr, b] = chromaRgb((px + 0.5 - h2) / S, (h2 - (py + 0.5)) / S);
+      out.data.set([r, gr, b, a], (py * S + px) * 4);
+    }
     const o = new OffscreenCanvas(S, S); /** @type {OffscreenCanvasRenderingContext2D} */ (o.getContext('2d')).putImageData(out, 0, 0);
-    g.drawImage(o, (W - S) / 2, (H - S) / 2);
-    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.arc(W / 2, H / 2, S / 2 - 1, 0, Math.PI * 2); g.moveTo(W / 2 - S / 2, H / 2); g.lineTo(W / 2 + S / 2, H / 2); g.moveTo(W / 2, H / 2 - S / 2); g.lineTo(W / 2, H / 2 + S / 2); g.stroke();
+    g.drawImage(o, cx - h2, cy - h2);
+    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
+    g.beginPath(); g.arc(cx, cy, h2 - 1, 0, Math.PI * 2); g.arc(cx, cy, h2 * 0.5, 0, Math.PI * 2);
+    g.moveTo(cx - h2, cy); g.lineTo(cx + h2, cy); g.moveTo(cx, cy - h2); g.lineTo(cx, cy + h2); g.stroke();
+    // Skin-tone I-line (123° Rec. 709 flesh axis)
+    g.strokeStyle = 'rgba(255,205,155,0.55)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + SKIN_LINE.cb * S, cy - SKIN_LINE.cr * S); g.stroke();
+    // 75 % Rec. 709 color target boxes (R, Y, G, C, B, M)
+    g.font = `600 ${Math.max(8, Math.round(S * 0.065))}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const box = Math.max(5, Math.round(S * 0.055));
+    for (const t of VECTOR_TARGETS) {
+      const tx = cx + t.cb * S, ty = cy - t.cr * S;
+      g.strokeStyle = t.ink; g.strokeRect(tx - box / 2, ty - box / 2, box, box);
+      g.fillStyle = t.ink; g.fillText(t.id, tx + (t.cb < 0 ? -box : box), ty + (t.cr > 0 ? -box * 0.75 : box * 0.75));
+    }
     return v;
   }
   const parade = kind === 'parade', cols = Math.max(48, Math.min(W, 384)), wf = waveform(im, cols, parade, step), out = g.createImageData(cols, 256);

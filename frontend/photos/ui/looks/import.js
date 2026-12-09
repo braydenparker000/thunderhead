@@ -29,10 +29,21 @@ export async function bring(picked) {
       for (const e of inside) if (/\.(xmp|cube)$/i.test(e.name)) files.push([e, f.name.replace(/\.zip$/i, ''), e.path.split('/').slice(0, -1).pop() || '']); else other++;
     } catch (e) { not.push(`${f.name}: ${/** @type {Error} */ (e).message}`); }
   }
+  const existing = new Set((await deps.styles.list()).map((/** @type {any} */ s) => `${s.name}|${s.group || ''}`));
   for (const [f, from, folder] of files) {
     try {
       if (/\.xmp$/i.test(f.name)) {
-        const look = f.size <= xmp.XMP_MAX_BYTES ? xmp.lookOfXmp(await f.text(), f.name) : null;
+        const xml = f.size <= xmp.XMP_MAX_BYTES ? await f.text() : '';
+        const modern = xml ? deps.xmpStyle(xml, f.name) : null;
+        if (modern) {
+          const grp = from ? (modern.group || folder || from) : (modern.group || '');
+          const key = `${modern.name}|${grp}`;
+          if (existing.has(key)) { here++; continue; }
+          existing.add(key);
+          await deps.styles.saveStyle({ ...modern, ...(grp ? { group: grp } : {}) });
+          mine++; continue;
+        }
+        const look = xml ? xmp.lookOfXmp(xml, f.name) : null;
         if (!look) { not.push(`${f.name}: not a preset this editor reads`); continue; }
         if (await kept.addMine(look.name, look.st, { pack: from, group: from && (look.group || folder), once: true })) mine++; else here++;
       } else if (/\.cube$/i.test(f.name)) { if (await kept.addCube(f, { pack: from, group: folder })) cubes++; else here++; }

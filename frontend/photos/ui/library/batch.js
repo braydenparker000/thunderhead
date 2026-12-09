@@ -10,7 +10,7 @@ import * as deps from './deps.js';
 import * as cols from './collections.js';
 import { h, icon, sheet, confirm, snack, count } from './dom.js';
 import { LABELS, LABEL_INK } from './model.js';
-import { S, ui, selection, selectMode, selected } from './screen.js';
+import { S, ui, selection, selectMode, selected, redraw } from './screen.js';
 
 /** The batch keys in the plate (made once; the count line kept current). @param {HTMLElement} el */
 export function batchKeys(el) {
@@ -96,13 +96,15 @@ async function exportSel() {
 }
 
 function moreBatch() {
-  const ids = selection(), ps = ids.map((id) => store.photos().find((p) => p.id === id)).filter((p) => !!p), raws = ps.filter((p) => !p.kind), stacked = ps.some((p) => p.stack);
+  const ids = selection(), ps = ids.map((id) => store.photos().find((p) => p.id === id)).filter((p) => !!p), raws = ps.filter((p) => !p.kind);
+  const sids = /** @type {string[]} */ ([...new Set(ps.map((p) => p.stack).filter(Boolean))]), stacked = sids.length > 0, allOpen = stacked && sids.every((id) => S.open.has(id));
   const bursts = new Map(); for (const r of ui.view.rows) if (S.sel.has(r.id) && r.burst) bursts.set(r.burst, [...(bursts.get(r.burst) || []), r.id]);
   const row = (/** @type {string} */ ic, /** @type {string} */ name, /** @type {string} */ note, /** @type {() => void} */ run, ok = true, cls = '') => h(`button.lib-row${cls}`, { disabled: !ok, onclick: () => { s.close(); run(); } }, icon(ic, 20), h('span.lib-row-text', null, h('span.lib-row-name', null, name), h('span.lib-row-note', null, note)));
   const s = sheet({ title: count(ids.length, 'photo'), body: h('div.lib-list', null,
     row('compare', 'Compare', ids.length >= 2 ? 'Side by side, two to eight' : 'Select two or more', () => import('../survey-pick.js').then((m) => m.surveyFrom(ids)), ids.length >= 2),
     row('stack', 'Stack', 'One tile for these, the first on top', () => stack(ids), ids.length >= 2 && !stacked),
-    row('stack', 'Unstack', 'Each its own tile again', () => mark({ stack: '', top: false }, 'Unstacked'), stacked),
+    ...(stacked ? [row('stack', allOpen ? 'Collapse stack' : 'Expand stack', allOpen ? 'Show the top frame only' : 'Show every frame in the stack', () => { for (const id of sids) if (allOpen) S.open.delete(id); else S.open.add(id); redraw(); })] : []),
+    row('stack', 'Unstack', 'Each photo in the stack its own tile again', () => unstack(sids), stacked),
     row('stack', 'Stack each burst', bursts.size ? `${count(bursts.size, 'burst')} among these` : 'No bursts among these', () => stackBursts(bursts), bursts.size > 0),
     row('copy', 'Merge frames', raws.length >= 2 && raws.length <= 64 ? 'A new photo from a tripod series: less noise, or a bracket’s range' : 'Two to 64 RAFs', () => merge(raws.map((p) => p.id)), raws.length >= 2 && raws.length <= 64),
     row('info', 'Info', ids.length === 1 ? 'Everything known of it' : 'Select one photo', () => import('./info.js').then((m) => m.infoSheet(ids[0])), ids.length === 1),
@@ -110,6 +112,15 @@ function moreBatch() {
 }
 /** @param {string[]} ids */
 async function stack(ids) { const sid = `s${Date.now().toString(36)}`; await store.updateMany(ids.map((id, i) => [id, { stack: sid, top: i === 0 }])).catch(() => {}); snack(`${count(ids.length, 'photo')} stacked`, { action: 'Undo', run: () => store.updateMany(ids.map((id) => [id, { stack: '', top: false }])) }); }
+/** Unstacks every photo belonging to any of `sids` (including hidden collapsed frames), with Undo. @param {string[]} sids */
+async function unstack(sids) {
+  const want = new Set(sids), members = store.photos().filter((p) => p.stack && want.has(p.stack));
+  if (!members.length) return;
+  const before = /** @type {[string, any][]} */ (members.map((p) => [p.id, { stack: p.stack || '', top: !!p.top }]));
+  try { await store.updateMany(members.map((p) => [p.id, { stack: '', top: false }])); } catch { snack('Not unstacked: try again'); return; }
+  for (const id of sids) S.open.delete(id);
+  snack(`Unstacked ${count(members.length, 'photo')}`, { action: 'Undo', run: () => store.updateMany(before).catch(() => snack('Not undone: try again')) });
+}
 /** @param {Map<string, string[]>} bursts */
 async function stackBursts(bursts) {
   const patches = /** @type {[string, any][]} */ ([]);

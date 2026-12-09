@@ -32,7 +32,7 @@
 .t2-photo-slot>canvas,.t2-photo-slot>img{max-width:100%;max-height:100%;object-fit:contain}
 .t2-hist{position:absolute;right:10px;top:10px;width:168px;height:64px;border-radius:var(--ed-r-s);background:rgba(8,9,10,0.72);box-shadow:var(--ed-window-shadow);z-index:3;pointer-events:none}
 .t2-status{position:absolute;left:10px;bottom:14px;max-width:calc(100% - 20px);pointer-events:none;font-size:11px;font-weight:500;padding:4px 9px;border-radius:11px;background:rgba(0,0,0,0.6);z-index:3}
-.t2-ed.comparing .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 10px;border-radius:10px;background:rgba(0,0,0,0.65);font-size:11px;font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;z-index:3}
+.t2-ed.comparing:not(:has(.vw)) .t2-photo::after{content:'Before';position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:3px 10px;border-radius:10px;background:rgba(0,0,0,0.65);font-size:11px;font-weight:600;letter-spacing:var(--ed-track-caps);text-transform:uppercase;z-index:3}
 .t2-pick-layer{position:absolute;inset:0;z-index:5;cursor:crosshair;box-shadow:inset 0 0 0 2px var(--ed-red)}
 .t2-range-view{position:absolute;z-index:2;pointer-events:none;image-rendering:auto}
 
@@ -106,8 +106,14 @@
 .t2-prow.on .t2-prow-l{color:var(--ed-red-ink)}
 .t2-prow.danger .t2-prow-l{color:var(--ed-red-ink)}
 .t2-prow-pad{width:20px;flex:none}
-.t2-prow-l{display:flex;flex-direction:column;gap:2px;font-size:var(--ed-fs-body)}
+.t2-prow-l{display:flex;flex-direction:column;gap:2px;font-size:var(--ed-fs-body);min-width:0}
 .t2-prow-l small{font-size:var(--ed-fs-label);color:var(--ed-ink-3)}
+.t2-prow-wrap{display:flex;align-items:center;gap:2px}
+.t2-prow-wrap>.t2-prow{flex:1;min-width:0;width:auto}
+.t2-prow-act{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:var(--ed-r-m);color:var(--ed-ink-3)}
+.t2-prow-act:active{background:var(--ed-surface-3);color:var(--ed-ink)}
+.t2-prow-act.danger{color:var(--ed-red-ink)}
+.t2-prow-act:disabled{opacity:0.3;cursor:default}
 .t2-plist{display:flex;flex-direction:column}
 .t2-checks{display:flex;flex-direction:column;margin:4px 0 8px}
 .t2-checkrow{display:flex;align-items:center;gap:14px;min-height:48px;padding:0 12px;border-radius:var(--ed-r-row);font-size:var(--ed-fs-body)}

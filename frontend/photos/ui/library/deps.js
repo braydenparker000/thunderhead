@@ -132,6 +132,12 @@ export async function exportScreen(ids, resume = false) {
   if (r && typeof r.go === 'function') { r.go({ screen: 'export', photos: ids, from: 'library', ...(resume ? { resume: true } : {}) }); return true; }
   return false;
 }
+/** Opens the Photos settings screen (§5). */
+export async function openSettings() {
+  const r = await router();
+  if (r && typeof r.go === 'function') { r.go({ screen: 'settings' }); return true; }
+  return false;
+}
 /** Whether an export was cancelled (as app/save.js says). @param {unknown} e */
 export const cancelled = (e) => /** @type {any} */ (e)?.name === 'AbortError';
 
