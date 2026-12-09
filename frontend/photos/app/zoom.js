@@ -214,6 +214,7 @@ export function clip(url) { if (over.getAttribute('src') !== url) over.src = url
 /* Gestures: one finger drags a zoomed photo, two pinch, two quick taps go to 100 % and back. */
 const pts = /** @type {Map<number, { x: number, y: number }>} */ (new Map());
 let g = /** @type {null | { pinch: boolean, two: boolean, x: number, y: number, tx: number, ty: number, z: number, d: number, far: number }} */ (null), tap = { t: 0, x: 0, y: 0 }, box0 = /** @type {null | { left: number, top: number, s: number }} */ (null);
+addEventListener('blur', () => { if (pts.size || g) { pts.clear(); g = null; fingers?.(); fingers = null; if (win) { z = Math.max(1, Math.min(most(), z)); hold(); apply(true); settle(120); } } });
 function touch(/** @type {PointerEvent} */ e) {
   if (!win?.isConnected) return;
   // a gesture starts in the photo's window; on a tool board anywhere in the photo's room (the board's own layers lie over the window)
@@ -228,14 +229,14 @@ function touch(/** @type {PointerEvent} */ e) {
   if (e.type === 'pointerdown') {
     if (pts.size > 1) return;
     pts.set(e.pointerId, at); begin(); moved(() => !!g || gliding(), making2 > 0); fingers ||= claim();   // (work that can wait waits for the finger: engine/work.js)
-    if (pts.size > 1) for (const id of pts.keys()) ear().setPointerCapture(id);
+    if (pts.size > 1) for (const id of pts.keys()) { try { ear().setPointerCapture(id); } catch { /* pointer lifted or detached */ } }
   } else if (e.type === 'pointermove') {
     if (!pts.has(e.pointerId) || !g) return;
     pts.set(e.pointerId, at);
     const m = mid();
     g.far = Math.max(g.far, Math.hypot(m.x - g.x, m.y - g.y));
     if (g.pinch) { const px = (g.x - f.ox - g.tx) / g.z, py = (g.y - f.oy - g.ty) / g.z, raw = (g.z * m.d) / g.d; z = raw < 1 ? 1 - (1 - Math.max(0.2, raw)) * 0.4 : Math.min(raw, most() * (1 + 0.25 * Math.log(raw / most()) * (raw > most() ? 1 : 0))); tx = m.x - f.ox - px * z; ty = m.y - f.oy - py * z; }   // past fit or past the most: it gives, and springs back on lift
-    else if (!tool() && z > 1.02 && g.far > 6) { if (!ear().hasPointerCapture(e.pointerId)) ear().setPointerCapture(e.pointerId); tx = g.tx + m.x - g.x; ty = g.ty + m.y - g.y; heard(e.timeStamp, m.x, m.y); }
+    else if (!tool() && z > 1.02 && g.far > 6) { try { if (!ear().hasPointerCapture(e.pointerId)) ear().setPointerCapture(e.pointerId); } catch { /* pointer lifted */ } tx = g.tx + m.x - g.x; ty = g.ty + m.y - g.y; heard(e.timeStamp, m.x, m.y); }
     else return;
     soft(); apply();
   } else if (pts.delete(e.pointerId)) {

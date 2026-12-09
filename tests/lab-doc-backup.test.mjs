@@ -64,8 +64,8 @@ test('save all and restore onto an empty phone: everything comes back as it was'
   assert.equal(rep.dryRun, false); assert.deepEqual(rep.docs.added, ['DSCF0001.RAF']);
   assert.deepEqual(to.p.docs, [{ ...doc, photo: 'p-zz' }], 'matched by hash: the phone\'s id');
   assert.deepEqual(to.p.histories['p-zz/v1'], h);
-  assert.deepEqual(to.p.styles, [{ id: 'st-1', name: 'Warm' }]); assert.deepEqual(to.p.settings, { 'ui.hand': 'left' }); assert.equal(to.p.collections.length, 1);
-  assert.equal(to.p.luts[0].text, from.p.luts[0].text); assert.equal(to.p.masks[0].path, 'p-a/b-1.png'); assert.deepEqual(new Uint8Array(await to.p.masks[0].blob.arrayBuffer()), new Uint8Array([137, 80, 78, 71]));
+  assert.deepEqual(to.p.styles, [{ id: 'st-1', name: 'Warm' }]); assert.deepEqual(to.p.settings, { 'ui.hand': 'left' }); assert.deepEqual(to.p.collections[0].ids, ['p-zz']);
+  assert.equal(to.p.luts[0].text, from.p.luts[0].text); assert.equal(to.p.masks[0].path, 'p-zz/b-1.png'); assert.deepEqual(new Uint8Array(await to.p.masks[0].blob.arrayBuffer()), new Uint8Array([137, 80, 78, 71]));
   const again = await B.restore(file, () => 'phone', { target: to.target });
   assert.deepEqual(again.docs.same, ['DSCF0001.RAF']); assert.deepEqual(again.styles, []); assert.deepEqual(again.settings, []);
 });

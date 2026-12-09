@@ -93,8 +93,19 @@ export function add(kind, o = {}) {
 export const remove = (id) => doc.apply(removeLayerOp(edit(), id), { label: `${name(id)} deleted` });
 /** @param {string} id @param {number} to its place, bottom first */
 export const move = (id, to) => doc.apply(moveLayerOp(edit(), id, to), { label: `${name(id)} moved` });
+/** Why duplicating layer `id` would exceed §2.2 limits, or '' when allowed. @param {Edit} e @param {string} id */
+export function duplicateRefusal(e, id) {
+  const l = e.layers.find((x) => x.id === id);
+  if (!l) return 'no such layer';
+  if (e.layers.length >= LIMITS.layers) return `${LIMITS.layers} layers at most`;
+  const all = e.layers.flatMap((x) => x.mask.items), mine = l.mask.items;
+  if (all.length + mine.length > LIMITS.allItems) return `${LIMITS.allItems} mask items at most`;
+  if (all.filter((m) => m.kind === 'brush').length + mine.filter((m) => m.kind === 'brush').length > LIMITS.brushes) return `${LIMITS.brushes} brush items at most`;
+  if (all.filter((m) => m.raster).length + mine.filter((m) => m.raster).length > LIMITS.rasters) return `${LIMITS.rasters} AI masks at most`;
+  return '';
+}
 /** @param {string} id */
-export const duplicate = (id) => (refusal(edit(), null) ? null : doc.apply(duplicateOp(edit(), id), { label: `${name(id)} duplicated` }));
+export const duplicate = (id) => (duplicateRefusal(edit(), id) ? null : doc.apply(duplicateOp(edit(), id), { label: `${name(id)} duplicated` }));
 /** A layer's own setting ('name', 'on', 'opacity', 'mask.invert', 'mask.feather', 'mask.density') or adjustment
  * ('adjust.exposure', 'adjust.grade.h'). @param {string} id @param {string} key @param {any} v @param {{ gesture?: string }} [o] */
 export const setLayer = (id, key, v, o = {}) => doc.set(`layers.${id}.${key}`, v, o);

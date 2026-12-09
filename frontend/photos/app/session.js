@@ -75,11 +75,11 @@ const was = { live: /** @type {WeakSet<object>} */ (new WeakSet()), failed: fals
 // the sensor's own pixels, for 100 % and export (they follow the editing copy); a count that moves whenever the fitted photo is drawn anew
 let big = /** @type {Awaited<ReturnType<typeof full>>} */ (null), asked = 0, gen = 0, covered = () => false, behind = false, rest = 0, fitNow = true;
 // Where the document is written: doc/store.js, held while the photo is not opened whole or a finger is down (written as it lifts)
-let forcing = false;
+let forcing = 0;
 const sink = { saveDoc: dstore.saveDoc, saveHistory: dstore.saveHistory, dropHistory: dstore.dropHistory,
-  hold: () => !(cur && ready && eng && was.live.has(cur) && E.live() && (forcing || !drafting())) };
+  hold: () => !(cur && ready && eng && was.live.has(cur) && E.live() && (forcing > 0 || !drafting())) };
 /** Writes what the document owes now, a finger down or not (still only for a photo opened whole). */
-const flushNow = () => { forcing = true; const p = doc.flush(); forcing = false; return p; };
+const flushNow = async () => { forcing++; try { return await doc.flush(); } finally { forcing--; } };
 let opens = /** @type {Promise<unknown>} */ (Promise.resolve());
 /** Opens a photo's document, one after another in the order asked (the last asked is the one left open). @param {string} id */
 const openDoc = (id) => /** @type {Promise<{ fresh: boolean }>} */ (opens = opens.then(() => doc.open(id, { sink }), () => doc.open(id, { sink })));

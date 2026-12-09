@@ -220,6 +220,45 @@ export async function imported(file) {
   return took;
 }
 
+/** Reloads settings from IndexedDB (e.g. after a backup restore), mirrors shell twins, persists mirror meta, and fires `change` for moved keys. */
+export async function reload() {
+  await ready;
+  return queue(async () => {
+    const kept = new Map();
+    let nextMeta = { version: VERSION, mirror: /** @type {Record<string, string>} */ ({}) };
+    try {
+      const d = await open();
+      const [keys, vals] = await new Promise((res, rej) => {
+        const t = d.transaction('settings', 'readonly'), s = t.objectStore('settings'), rk = s.getAllKeys(), rv = s.getAll();
+        t.oncomplete = () => res([rk.result, rv.result]);
+        t.onabort = t.onerror = () => rej(t.error || new DOMException('The settings were not read.', 'AbortError'));
+      });
+      keys.forEach((/** @type {IDBValidKey} */ k, /** @type {number} */ i) => {
+        if (k === META) {
+          const m = vals[i];
+          nextMeta = { version: typeof m?.version === 'number' ? m.version : 0, mirror: m?.mirror && typeof m.mirror === 'object' ? { ...m.mirror } : {} };
+        } else kept.set(String(k), vals[i]);
+      });
+    } catch (e) { console.warn('settings: reload failed, keeping current values', e); return; }
+    const nextVals = new Map(), nextUnknown = new Map();
+    for (const [k, v] of kept) {
+      try { const ok = validate(k, v); if (!same(ok, defaultOf(k))) nextVals.set(k, ok); } catch { nextUnknown.set(k, v); }
+    }
+    const allKeys = new Set([...values.keys(), ...nextVals.keys()]);
+    const olds = new Map([...allKeys].map((k) => [k, setting(k)]));
+    values.clear();
+    for (const [k, v] of nextVals) values.set(k, v);
+    unknown = nextUnknown;
+    meta = { ...nextMeta, version: VERSION };
+    for (const b of BRIDGE) mirror(b.key);
+    await write({ [META]: meta }).catch((e) => console.warn('settings: reload mirror was not kept', e));
+    for (const k of allKeys) {
+      const now = setting(k), old = olds.get(k);
+      if (!same(now, old)) events.dispatchEvent(new CustomEvent('change', { detail: { key: k, value: now, old } }));
+    }
+  });
+}
+
 /** For tests: forgets what was read, as a new page would (the stored data stays). */
 export function _forget() { values.clear(); unknown = new Map(); meta = { version: VERSION, mirror: {} }; loaded = false; }
 /** For tests: reads the store again, as a new page would. */

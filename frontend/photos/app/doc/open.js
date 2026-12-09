@@ -246,16 +246,26 @@ let timer = /** @type {any} */ (0);
 const later = () => { if (!timer && s?.sink) timer = setTimeout(() => { timer = 0; flush().catch((err) => events.dispatchEvent(new CustomEvent('unsaved', { detail: err }))); }, 400); };   // 'unsaved': the phone would not keep it (session.js says so on the photo)
 /** Whether a change of the open document is owed to the phone. */
 export const owed = () => !!s && (s.docDirty || s.dirty.size > 0);
-/** Writes what is owed now (the document, then each changed variant's history). Resolves once written. */
+let inFlight = /** @type {Promise<void> | null} */ (null);
+/** Writes what is owed now (the document, then each changed variant's history), serialized so concurrent flushes
+ * never overlap and edits arriving mid-flush are persisted before resolving. */
 export async function flush() {
   clearTimeout(timer); timer = 0;
+  if (inFlight) { await inFlight.catch(() => {}); return flush(); }
   const st = s;
-  if (!st?.sink || st.sink.hold?.()) return;
-  const ids = [...st.dirty]; st.dirty.clear();
-  const wroteDoc = st.docDirty; st.docDirty = false;
-  try {
-    if (wroteDoc) await st.sink.saveDoc(st.doc);
-    for (const id of ids) if (st.histories[id]) await st.sink.saveHistory(st.doc.photo, id, st.histories[id]);
-  } catch (err) { if (wroteDoc) st.docDirty = true; for (const id of ids) st.dirty.add(id); throw err; }   // (written again with the next change)
+  if (!st?.sink || st.sink.hold?.() || (!st.docDirty && !st.dirty.size)) return;
+  const run = (async () => {
+    while (st.sink && (st !== s || !st.sink.hold?.()) && (st.docDirty || st.dirty.size > 0)) {
+      clearTimeout(timer); timer = 0;
+      const ids = [...st.dirty]; st.dirty.clear();
+      const wroteDoc = st.docDirty; st.docDirty = false;
+      try {
+        if (wroteDoc) await st.sink.saveDoc(st.doc);
+        for (const id of ids) if (st.histories[id]) await st.sink.saveHistory(st.doc.photo, id, st.histories[id]);
+      } catch (err) { if (wroteDoc) st.docDirty = true; for (const id of ids) st.dirty.add(id); throw err; }
+    }
+  })();
+  inFlight = run;
+  try { await run; } finally { if (inFlight === run) inFlight = null; }
 }
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flush().catch(() => {}); });

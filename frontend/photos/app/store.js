@@ -125,7 +125,7 @@ async function embeddedBlob(file) {
   return off + len <= file.size ? new Blob([await file.slice(off, off + len).arrayBuffer()], { type: 'image/jpeg' }) : null;
 }
 
-const RAF = /\.raf$/i, JPEG = /\.jpe?g$/i;
+const RAF = /\.raf$/i, JPEG = /\.jpe?g$/i, STK = /\.stk$/i;
 /** The name a photo's original is kept under. @param {string} id @param {Photo['kind']} [kind] */
 const orig = (id, kind) => `${id}.${kind === 'jpeg' ? 'jpg' : kind === 'stack' ? 'stk' : 'raf'}`;
 /** A picture file made small (`long` pixels on its longer side): 1600 for the screen while it opens, 480 for a tile. @param {Blob} file */
@@ -141,7 +141,7 @@ export const isFull = (e) => /** @type {any} */ (e)?.name === 'QuotaExceededErro
  * nothing kept: what was written of it goes again (an original left with no record would come back as "Recovered", `sweep`).
  * @param {File} file @param {Partial<Photo>} [more] */
 async function copyIn(file, more = {}, id = /** @type {string} */ (crypto.randomUUID())) {
-  const kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
+  const kind = more.kind || (JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : STK.test(file.name) ? /** @type {const} */ ('stack') : undefined);
   try { return await copying(id, kind, file, more); } catch (err) {
     for (const [folder, name] of [['raw', orig(id, kind)], ['jpg', `${id}.jpg`], ['grid', `${id}.jpg`]]) await (await dir(folder)).removeEntry(name).catch(() => {});
     for (const m of [urls, grid]) { const u = m.get(id); if (u) URL.revokeObjectURL(u); m.delete(id); }
@@ -151,12 +151,13 @@ async function copyIn(file, more = {}, id = /** @type {string} */ (crypto.random
 /** @param {string} id @param {Photo['kind']} kind @param {File} file @param {Partial<Photo>} more */
 async function copying(id, kind, file, more) {
   let jpg = /** @type {Blob | null} */ (null);
-  if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
+  if (kind === 'stack') { await write('raw', orig(id, kind), file); }
+  else if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
   else { jpg = await embeddedBlob(file); await write('raw', orig(id), file); }
   if (jpg) { await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg); }
-  const { at, ...made } = shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
+  const { at, ...made } = kind === 'stack' ? { at: 0, camera: '', lens: '', iso: 0, time: 0, f: 0, mm: 0 } : shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
   /** @type {Photo} */
-  const p = { id, name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}), ...more };
+  const p = { name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}), ...more, id };
   await tx('photos', (s) => s.put(p), 'readwrite');
   return p;
 }
@@ -203,13 +204,13 @@ export async function add(files, step, o = {}) {
 }
 /** One original brought back onto the phone (WP5's backup restore): copied as an import copies it (room checked first,
  * a failed copy cleaned up), under `id` when given (a photo the backup knows, its marks kept when its record is still
- * here) and `name`. Throws QuotaExceededError when there is no room. @param {File} file @param {{ id?: string, name?: string }} [o] */
+ * here) and `name`. Throws QuotaExceededError when there is no room. @param {File} file @param {{ id?: string, name?: string, more?: Partial<Photo> }} [o] */
 export async function importOriginal(file, o = {}) {
   if (!(await room(file.size))) throw new DOMException('This phone is out of space.', 'QuotaExceededError');
   const f = o.name && o.name !== file.name ? new File([file], o.name, { type: file.type, lastModified: file.lastModified }) : file;
   const had = o.id ? [...cache, ...bin].find((x) => x.id === o.id) : null;
   const keep = had ? (({ id, name, size, taken, stamp, shot, added, deleted, view, ...rest }) => rest)(had) : {};
-  const p = await copyIn(f, keep, o.id);
+  const p = await copyIn(f, { ...o.more, ...keep }, o.id);
   cache = [p, ...cache.filter((x) => x.id !== p.id)].sort((a, b) => b.taken - a.taken); bin = bin.filter((x) => x.id !== p.id);
   tell([p.id]);
   return p;

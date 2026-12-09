@@ -36,6 +36,16 @@ export function figures() {
   return { of, done, frac: of ? Math.min(1, (done + making * run.part) / of) : 0, errors: run.rows.filter((r) => r.state === 'error').length, eta: run.eta };
 }
 
+const MAX_RETAIN = 128 << 20;
+function trimRetained() {
+  let total = 0;
+  for (const row of run.rows) if (row.made?.blob) total += row.made.blob.size;
+  for (const row of run.rows) {
+    if (total <= MAX_RETAIN) break;
+    if (row.made?.blob) { total -= row.made.blob.size; delete row.made; }
+  }
+}
+
 /** Starts an export of `recipes` over `photos` (ids, in order), saved to `dest`. `skip`: job keys made before (a resume).
  * @param {{ photos: import('./recipes.js').PhotoInfo[], recipes: Recipe[], dest: Dest, best: boolean, tta: 1 | 4, guess: number | null, skip?: string[] }} plan */
 export async function start(plan) {
@@ -61,7 +71,7 @@ export async function start(plan) {
       });
       for (const m of made) {
         const r = /** @type {Row} */ (mine.find((x) => x.job.key === m.job.key));
-        try { r.where = await deliver(m); r.made = m; r.state = 'done'; } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'save', err: err } })); }
+        try { r.where = await deliver(m); r.made = m; r.state = 'done'; trimRetained(); } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'save', err: err } })); }
       }
       for (const r of mine) if (r.state === 'making') { r.state = 'error'; r.why = 'The engine gave no file for it.'; }
     } catch (err) {
