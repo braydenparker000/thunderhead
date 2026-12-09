@@ -20,8 +20,10 @@ const mark = () => { const on = down.size > 0 || runOn, root = document.document
 const opt = { capture: true, passive: true };
 addEventListener('pointerdown', (e) => { down.add(e.pointerId); mark(); }, opt);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (down.delete(/** @type {PointerEvent} */ (e).pointerId) && !down.size) { mark(); for (const f of [...lifts]) f(); } }, opt);
-// (a page hidden with a finger down never hears it lift)
-addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && down.size) { down.clear(); mark(); for (const f of [...lifts]) f(); } });
+// (a page hidden or blurred with a finger down never hears it lift)
+const releaseAll = () => { if (down.size) { down.clear(); mark(); for (const f of [...lifts]) f(); } };
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') releaseAll(); });
+addEventListener('blur', releaseAll);
 sayBusy(() => down.size > 0 || runOn);
 
 /** How many fingers are on the page now. */

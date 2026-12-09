@@ -125,7 +125,7 @@ export async function ultraFiles(photo, edit, files, presets, space = 'srgb') {
   /** @type {Map<boolean, Promise<ImageData>>} */
   const made = new Map();
   const render = (/** @type {boolean} */ hdr) => {
-    if (!made.has(hdr)) made.set(hdr, photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'view', output: { space: sp, depth: 8, dither: false, ...(hdr ? { hdr: true } : {}) }, owner: 'export-hdr' })
+    if (!made.has(hdr)) made.set(hdr, photo.render({ edit, region: 'all', level: 1, tier: 'full', purpose: 'export', output: { space: sp, depth: 8, dither: false, ...(hdr ? { hdr: true } : {}) }, owner: 'export-hdr' })
       .then((/** @type {any} */ r) => new ImageData(new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength).slice(), r.rect.w, r.rect.h)));
     return /** @type {Promise<ImageData>} */ (made.get(hdr));
   };

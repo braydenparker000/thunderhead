@@ -90,8 +90,12 @@ export function xmpToEdit(xml, base, o = {}) {
     if (pts.length >= 2 && pts.every((p, i) => !i || p[0] > pts[i - 1][0])) { part = setAt(part, `curves.${ch}`, pts); used++; }
   }
   if (o.crop) {
-    const n = (/** @type {string} */ k, d = 0) => { const v = Number(f.get(k)); return Number.isFinite(v) ? v : d; };
-    if (f.get('HasCrop') === 'True') { const x = n('CropLeft'), y = n('CropTop'); const r6 = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6; part = setAt(part, 'geometry.rect', { x, y, w: r6(n('CropRight', 1) - x), h: r6(n('CropBottom', 1) - y) }); }
+    const n = (/** @type {string} */ k, d = 0) => { const raw = f.get(k); if (typeof raw !== 'string' || !raw.trim()) return d; const v = Number(raw); return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d; };
+    if (f.get('HasCrop') === 'True') {
+      const r6 = (/** @type {number} */ v) => Math.round(v * 1e6) / 1e6;
+      const rx = r6(n('CropLeft', 0)), ry = r6(n('CropTop', 0)), rw = r6(r6(n('CropRight', 1)) - rx), rh = r6(r6(n('CropBottom', 1)) - ry);
+      if (rw > 0 && rh > 0) part = setAt(part, 'geometry.rect', { x: rx, y: ry, w: rw, h: rh });
+    }
   }
   for (const k of ['purpleHue', 'greenHue']) {   // (two controls write one pair: a pair again, the half not said kept from `base`)
     const h = part.optics?.defringe?.[k];

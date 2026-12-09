@@ -20,11 +20,13 @@ import { same } from './paths.js';
 /** Where `restore` writes (store.js by default). `importOriginal` brings in a photo the phone lacks (WP9's store.add) and gives its new id.
  * @typedef {{ everything(): Promise<Data>, writeDoc(doc: PhotoDoc, histories: Record<string, History>): Promise<unknown>, putStyle(s: any): Promise<unknown>,
  *   putCollection(c: any): Promise<unknown>, putSetting(k: string, v: any): Promise<unknown>, putLut?(l: any, text: string): Promise<unknown>,
- *   putMask?(path: string, blob: Blob): Promise<unknown>, importOriginal?(file: Blob, record: any): Promise<string | null> }} Target */
+ *   putMask?(path: string, blob: Blob): Promise<unknown>, importOriginal?(file: Blob, record: any): Promise<string | null>, reloadSettings?(): Promise<unknown> }} Target */
 
 /** The file's name for a day. @param {number} [now] */
 export const fileName = (now = Date.now()) => `photos-edits-${new Date(now).toISOString().slice(0, 10)}.zip`;
 const json = (/** @type {unknown} */ v) => JSON.stringify(v);
+const SAFE_SEG = /^[a-zA-Z0-9._-]+$/;
+const safeSeg = (/** @type {unknown} */ s) => typeof s === 'string' && s.length > 0 && s !== '.' && s !== '..' && SAFE_SEG.test(s);
 
 /** Every edit on this phone as one zip Blob. `history` (default on) includes each variant's history; `originals` the
  * photos themselves. @param {{ history?: boolean, originals?: boolean, build?: string, now?: number, source?: Source }} [o] @returns {Promise<Blob>} */
@@ -83,20 +85,48 @@ export async function restore(file, decide, o = {}) {
   const rep = { dryRun: dry, docs: { added: [], same: [], older: [], newer: [], replaced: [], both: [], kept: [], missing: [] }, styles: [], collections: [], settings: [], luts: [], masks: 0, originals: [], errors };
   const byHash = new Map(phone.photos.filter((p) => p.hash).map((p) => [p.hash, p.id])), phoneIds = new Set(phone.photos.map((p) => p.id)), phoneDocs = new Map(phone.docs.map((d) => [d.photo, d]));
   const theirs = new Map(data.photos.map((p) => [p.id, p]));
+  const matchPhone = (/** @type {string} */ pid, /** @type {any} */ rec) => {
+    let id = (rec?.hash && byHash.get(rec.hash)) || null;
+    const mineRec = phoneIds.has(pid) ? phone.photos.find((p) => p.id === pid) : null;
+    if (!id && mineRec && !(rec?.hash && mineRec.hash && mineRec.hash !== rec.hash)) id = pid;
+    return id;
+  };
+  const parseRaw = (/** @type {string} */ raw) => {
+    const m = /^raw\/([^/]+)\.([^/.]+)$/.exec(raw);
+    return m && safeSeg(m[1]) && safeSeg(m[2]) ? { id: m[1], ext: m[2] } : null;
+  };
+  const fallbackRec = (/** @type {string} */ id, /** @type {string} */ ext) => {
+    const lo = ext.toLowerCase();
+    return { id, name: `${id}.${ext}`, ...(lo === 'stk' ? { kind: 'stack' } : lo === 'jpg' ? { kind: 'jpeg' } : {}) };
+  };
+  /** Maps backup photo IDs to this phone's IDs (matched by hash/id or freshly imported) for collections & masks. */
+  const photoIdMap = /** @type {Map<string, string>} */ (new Map()), handledRaw = /** @type {Set<string>} */ (new Set());
+  for (const rec of data.photos) if (rec && typeof rec.id === 'string') { const m = matchPhone(rec.id, rec); if (m) photoIdMap.set(rec.id, m); }
+  const importRaw = async (/** @type {string} */ oldId, /** @type {string} */ rawName, /** @type {any} */ rec) => {
+    handledRaw.add(rawName);
+    const entry = z.get(rawName);
+    if (!entry || !t.importOriginal) return null;
+    try {
+      const ok = await entry.check();
+      if (!ok) { errors.push(`${rawName}: damaged, not imported`); return null; }
+      const id = await t.importOriginal(await entry.blob(), rec && phoneIds.has(oldId) ? { ...rec, id: undefined } : rec);
+      if (!id) { errors.push(`${rawName}: not imported`); return null; }
+      photoIdMap.set(oldId, id); rep.originals.push(id);
+      return id;
+    } catch (err) { errors.push(`${rawName}: ${/** @type {any} */ (err)?.message || err}`); return null; }
+  };
   const histOf = (/** @type {string} */ photo, /** @type {string} */ id) => { const h = data.histories[`${photo}/${id}`]; return h ? sound(h, h.base) : null; };
   for (const b of data.docs) {
     const rec = theirs.get(b.photo), name = rec?.name || b.photo;
-    const mineRec = phoneIds.has(b.photo) ? phone.photos.find((p) => p.id === b.photo) : null;
-    let id = (rec?.hash && byHash.get(rec.hash)) || null;
-    if (!id && mineRec && !(rec?.hash && mineRec.hash && mineRec.hash !== rec.hash)) id = b.photo;   // the same id, and no hash says it is another photo
+    let id = photoIdMap.get(b.photo) || matchPhone(b.photo, rec);
     if (!id) {
-      const raw = data.originals.find((n) => n.startsWith(`raw/${b.photo}.`));
-      if (raw && t.importOriginal && !dry) {
-        try { const blob = await /** @type {import('./zip.js').Entry} */ (z.get(raw)).blob(); id = (await /** @type {import('./zip.js').Entry} */ (z.get(raw)).check()) ? await t.importOriginal(blob, rec) : null; if (!id) errors.push(`${raw}: damaged, not imported`); else rep.originals.push(id); }
-        catch (err) { errors.push(`${raw}: ${/** @type {any} */ (err)?.message || err}`); }
-      } else if (raw && dry) { rep.originals.push(b.photo); rep.docs.added.push(name); continue; }
+      const raw = data.originals.find((n) => parseRaw(n)?.id === b.photo);
+      const parsed = raw ? parseRaw(raw) : null;
+      const meta = rec || (parsed ? fallbackRec(b.photo, parsed.ext) : undefined);
+      if (raw && t.importOriginal && !dry) id = await importRaw(b.photo, raw, meta);
+      else if (raw && dry) { handledRaw.add(raw); rep.originals.push(b.photo); rep.docs.added.push(name); continue; }
       if (!id) { rep.docs.missing.push(name); continue; }
-    }
+    } else photoIdMap.set(b.photo, id);
     const doc = { ...b, photo: id }, mine = phoneDocs.get(id);
     /** @type {Record<string, History>} */
     const hs = {};
@@ -117,18 +147,38 @@ export async function restore(file, decide, o = {}) {
       rep.docs.both.push(name);
     } else rep.docs.kept.push(name);
   }
+  for (const raw of data.originals) {
+    if (handledRaw.has(raw)) continue;
+    const parsed = parseRaw(raw);
+    if (!parsed) { errors.push(`${raw}: invalid path`); continue; }
+    const oldId = parsed.id, rec = theirs.get(oldId) || fallbackRec(oldId, parsed.ext);
+    const matched = photoIdMap.get(oldId) || matchPhone(oldId, rec);
+    if (matched) { photoIdMap.set(oldId, matched); continue; }
+    if (dry) { rep.originals.push(oldId); continue; }
+    if (t.importOriginal) await importRaw(oldId, raw, rec);
+  }
   const styleIds = new Set(phone.styles.map((s) => s.id)), collIds = new Set(phone.collections.map((c) => c.id));
   for (const s of data.styles) if (s && typeof s.id === 'string' && !styleIds.has(s.id)) { rep.styles.push(s.name || s.id); if (!dry) await t.putStyle(s); }
-  for (const c of data.collections) if (c && typeof c.id === 'string' && !collIds.has(c.id)) { rep.collections.push(c.name || c.id); if (!dry) await t.putCollection(c); }
-  for (const [k, v] of Object.entries(data.settings || {})) if (!(k in phone.settings)) { rep.settings.push(k); if (!dry) await t.putSetting(k, v); }
+  for (const c of data.collections) if (c && typeof c.id === 'string' && !collIds.has(c.id)) {
+    const next = c.kind === 'manual' && Array.isArray(c.ids) ? { ...c, ids: [...new Set(c.ids.map((/** @type {string} */ x) => photoIdMap.get(x) || x))] } : c;
+    rep.collections.push(c.name || c.id); if (!dry) await t.putCollection(next);
+  }
+  for (const [k, v] of Object.entries(data.settings || {})) if (!k.startsWith('\u0000') && !(k in phone.settings)) { rep.settings.push(k); if (!dry) await t.putSetting(k, v); }
+  if (rep.settings.length && !dry) await t.reloadSettings?.();
   for (const l of data.luts) {
+    if (!l || !safeSeg(l.id)) continue;
     const e = z.get(`luts/${l.id}.cube`);
     if (!e || !t.putLut) continue;
-    try { const text = await e.text(); rep.luts.push(l.name || l.id); if (!dry) await t.putLut(l, text); } catch (err) { errors.push(`luts/${l.id}.cube: ${/** @type {any} */ (err)?.message || err}`); }
+    try { const text = await e.text(); if (!dry) await t.putLut(l, text); rep.luts.push(l.name || l.id); } catch (err) { errors.push(`luts/${l.id}.cube: ${/** @type {any} */ (err)?.message || err}`); }
   }
   for (const m of data.masks) {
     const e = z.get(m); if (!e || !t.putMask) continue;
-    try { const b = await e.bytes(); rep.masks++; if (!dry) await t.putMask(m.slice(6), new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (b)], { type: 'image/png' })); } catch (err) { errors.push(`${m}: ${/** @type {any} */ (err)?.message || err}`); }
+    const parts = m.slice(6).split('/');
+    if (parts.length !== 2 || !safeSeg(parts[0]) || !safeSeg(parts[1])) { errors.push(`${m}: invalid mask path`); continue; }
+    const photo = photoIdMap.get(parts[0]) || parts[0], name = parts[1];
+    if (!safeSeg(photo)) { errors.push(`${m}: invalid target photo id`); continue; }
+    const type = name.endsWith('.patch') ? 'application/octet-stream' : 'image/png';
+    try { const b = await e.bytes(); if (!dry) await t.putMask(`${photo}/${name}`, new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (b)], { type })); rep.masks++; } catch (err) { errors.push(`${m}: ${/** @type {any} */ (err)?.message || err}`); }
   }
   return rep;
 }
@@ -170,13 +220,33 @@ async function phoneTarget() {
     everything: () => store.everything({ history: false }),
     writeDoc: (doc, hs) => store.writeAll(doc, hs),
     putStyle: (s) => put('styles', s), putCollection: (c) => put('collections', c), putSetting: (k, v) => put('settings', v, k),
+    reloadSettings: () => import('../settings.js').then((s) => s.reload()),
+    async importOriginal(blob, rec) {
+      const appStore = await import('../store.js');
+      const ext = rec?.kind === 'jpeg' ? 'jpg' : rec?.kind === 'stack' ? 'stk' : 'raf';
+      const fname = typeof rec?.name === 'string' && rec.name ? rec.name : `${rec?.id || 'photo'}.${ext}`;
+      const lm = Number.isFinite(rec?.stamp) ? rec.stamp : (Number.isFinite(rec?.taken) ? rec.taken : Date.now());
+      const file = new File([blob], fname, { type: blob.type || (ext === 'jpg' ? 'image/jpeg' : ''), lastModified: lm });
+      const more = /** @type {any} */ ({});
+      if (rec?.kind === 'jpeg' || rec?.kind === 'stack') more.kind = rec.kind;
+      if (typeof rec?.hash === 'string') more.hash = rec.hash;
+      if (typeof rec?.film === 'string') more.film = rec.film;
+      if (Number.isFinite(rec?.rating)) more.rating = Math.max(0, Math.min(5, Math.round(rec.rating)));
+      if (rec?.flag === 'none' || rec?.flag === 'pick' || rec?.flag === 'reject') more.flag = rec.flag;
+      if (Number.isFinite(rec?.taken)) more.taken = rec.taken;
+      const p = await appStore.importOriginal(file, { ...(safeSeg(rec?.id) ? { id: rec.id } : {}), name: fname, more });
+      return p.id;
+    },
     async putLut(l, text) {
       const [{ parseCube }, { openLooks }] = await Promise.all([import('/lab/engine/cube.js'), import('../db.js')]), d = await openLooks();
       await new Promise((res, rej) => { const tr = d.transaction('looks', 'readwrite'), st = tr.objectStore('looks'), had = st.getKey(l.id); had.onsuccess = () => { if (had.result === undefined) st.put({ id: l.id, kind: 'cube', name: l.name, added: l.added, pack: l.pack, group: l.group, cube: parseCube(text) }); }; tr.oncomplete = () => { d.close(); res(undefined); }; tr.onabort = tr.onerror = () => { d.close(); rej(tr.error); }; });
     },
     async putMask(path, blob) {
-      const [photo, name] = path.split('/'), root = await navigator.storage.getDirectory(), dir = await (await root.getDirectoryHandle('masks', { create: true })).getDirectoryHandle(photo, { create: true });
-      const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(blob); await w.close();
+      const parts = path.split('/');
+      if (parts.length !== 2 || !safeSeg(parts[0]) || !safeSeg(parts[1])) throw new Error(`invalid mask path: ${path}`);
+      const [photo, name] = parts, root = await navigator.storage.getDirectory(), dir = await (await root.getDirectoryHandle('masks', { create: true })).getDirectoryHandle(photo, { create: true });
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      try { await w.write(blob); await w.close(); } catch (err) { await w.abort().catch(() => {}); throw err; }
     },
   };
 }
