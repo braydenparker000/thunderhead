@@ -5,6 +5,8 @@ import { TOOLS } from './grade.js';
 import { LOCAL } from './local.js';
 import { SRGB_TO_P3 } from './icc.js';
 import { EXTRAS, XA } from './graph/wgsl/extras.js';
+import { TONEMAP } from './graph/wgsl/tonemap.js';
+import { primariesWgsl } from './graph/wgsl/primaries.js';
 
 /** The frame's settings in bytes (struct P below). */
 export const USIZE = 10288;   // (4144 before WP3: graph/params.js LAYOUT says where each part sits)
@@ -163,30 +165,7 @@ fn tone(c0: vec3f) -> vec3f {
   let tx = curveExt(mx); let tn = curveExt(mn); let k = select((tx - tn) / (mx - mn), 0.0, mx - mn <= 1e-6);
   return vec3f(tn + (c.r - mn) * k, tn + (c.g - mn) * k, tn + (c.b - mn) * k);
 }
-// The base look of a sensor's data with no profile (graph/colour.js fallbackOf: the camera matrix): colour a little
-// stronger (Oklab chroma × 1.15 for muted colours, less for strong ones: × (1 + 0.15 / (1 + (C/0.13)⁴)), and fading out over Oklab L 0.55–0.75 of the scene (about
-// 0.6–1.3 stops over grey) so near-whites stay neutral; smooth, so the
-// colour table holds it and fewer colours meet the gamut fit after it; hue and lightness held, the same in any output
-// space), then one curve on luminance, every
-// channel scaled with it (hue and ratios hold): y → A·y·(y+P)/((y+Q)(1+R·y)). Its slope at black is A·P/Q ≈ 0.42 (the old
-// 1.6·y/(1+0.6y) had 1.6 there: lifted, milky blacks), rising like a power of 1.4 through the shadows (a toe), middle grey
-// 0.18 → 0.285 (0.57 encoded), easing towards A/R ≈ 1.6 above, where finish()'s shoulder takes over. Fitted on three
-// X-E5 RAFs to the camera's JPEG and RawTherapee (each one's tone against this scene's luminance, 0.5-stop bins from 7
-// stops under grey to 2.5 over), the deepest stops leaning a third towards darktable's so shadow detail stays.
-const FILM = vec4f(2.414, 0.008, 0.046, 1.5);
-const FILM_SAT = 0.15;
-const FILM_KNOT = 0.55;   // f(0.55) = 0.6811222 (< SHOULDER 0.7), f'(0.55) = 0.7564041: unlocks full 255 SDR white + 4x (+2 EV) Ultra HDR headroom
-fn film(c0: vec3f) -> vec3f {
-  let q = vec3f(dot(c0, vec3f(0.7153289, 0.3529082, -0.0682371)), dot(c0, vec3f(0.2743544, 0.6678509, 0.0577947)), dot(c0, vec3f(0.1097542, 0.1862089, 0.7040370)));
-  let r = sign(q) * pow(abs(q), vec3f(1.0 / 3.0)); let ab = vec2f(dot(r, vec3f(1.9779985, -2.4285922, 0.4505937)), dot(r, vec3f(0.0259040, 0.7827718, -0.8086758)));
-  let l = dot(r, vec3f(0.2104543, 0.7936178, -0.0040720));
-  let c = strong(r, l, 1.0 + FILM_SAT * (1.0 - smoothstep(0.55, 0.75, l)) / (1.0 + dot(ab, ab) * dot(ab, ab) / 0.000286));
-  return c * filmK(max(dot(c, LUM), 0.0));
-}
-fn filmK(y: f32) -> f32 {
-  if (y <= FILM_KNOT) { return FILM.x * (y + FILM.y) / ((y + FILM.z) * (1.0 + FILM.w * y)); }
-  return (0.6811222 + 0.7564041 * (y - FILM_KNOT)) / y;
-}
+// film(), filmK(), shoulder() and agx() live in graph/wgsl/tonemap.js (interpolated below).
 fn tabAt(i: vec3u, n: u32) -> vec3f { let q = p.tab.z + ((i.x * n + i.y) * n + i.z) * 3u; return vec3f(t[q], t[q + 1u], t[q + 2u]); }
 fn tab(c: vec3f) -> vec3f {
   let n = p.tab.y; let a = clamp(mv(p.a0, p.a1, p.a2, c), vec3f(0.0), vec3f(1.0));
@@ -291,6 +270,8 @@ fn fit(c: vec3f) -> vec3f {
 }
 ${TOOLS}
 ${EXTRAS}
+${TONEMAP}
+${primariesWgsl(XA.cal)}
 // A photo's colours up to the edge of the screen's range: linear ProPhoto in, linear ProPhoto out. This is the
 // part the colour table holds (bake), read between its points for each pixel.
 fn colour(c0: vec3f) -> vec3f { return fitIn(tabled(c0), c0); }
@@ -298,7 +279,8 @@ fn colour(c0: vec3f) -> vec3f { return fitIn(tabled(c0), c0); }
 // exact path does it: its knee bends faster than the table's points follow (a strong colour's weakest channel came out
 // 4–7 levels off over whole patches), and what is left in the table is smooth.
 fn tabled(c0: vec3f) -> vec3f {
-  var c = c0; let fl = p.size.w;
+  var c = c0; let fl = p.size.w; let fl2 = u32(p.xa[${XA.flags2}u].x);
+  if ((fl2 & 2u) != 0u) { c = calibrate(c); }
   if ((fl & 1u) != 0u && p.hsm.z <= 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   if (p.f.y != 1.0 || p.g.z != 0.0 || p.g.w != 0.0) { c = tones(c, p.f.y, p.g.z, p.g.w); }
   let tn = p.xa[${XA.tone}u];   // Brightness, and black & white (graph/wgsl/extras.js): zero unless set
@@ -320,40 +302,19 @@ fn fitIn(c: vec3f, c0: vec3f) -> vec3f {
   if ((fl & 1048576u) == 0u && ((fl & 2097152u) == 0u || all(mv(p.o0, p.o1, p.o2, c0) >= vec3f(0.0)))) { return fit(c); }
   return c;
 }
-// Process 3's highlight shoulder (§9.2; darktable's filmic/sigmoid, ACR's default roll-off): hue-preserving on the strongest
-// channel mx, in stops. From 0.7 of the screen's white (slope 1 there) a cubic Hermite in log2 carries mx to white at
-// TOP = 2.0 (a stop past white: about where a Fuji's sensor clips at the default exposure), ending with slope 0.3, so the
-// band between white and the clip keeps its gradation instead of sitting flat at 255 (the old curve was flat past 1.6);
-// every channel is scaled with mx, so hues and ratios hold and nothing leaves the gamut. Then, by how far up the shoulder
-// it is (u, 0 at its start, 1 at TOP), mixed towards the neutral of the same strength by 0.9·u^1.25:
-// the path to white of film and of darktable's filmic, which keeps the strongest channel where the shoulder put it (so
-// brightness, order and the guarantees above hold) while chroma goes as the light nears white (by u alone, not by the
-// colour's own saturation, which differs between sRGB and P3 and would make the two frames differ). Measured on three X-E5 RAFs against the camera's JPEG, RawTherapee and darktable:
-// a bright sky's chroma 20–22 (theirs 3–18) comes to 6–15, sunlit walls brighter, and no more sky at 254+ than before.
-// Past TOP: 0.9 of the way to white.
-// Anything whose strongest channel is under 0.7 is untouched. A picture (a JPEG: 2097152) holds only colours the screen
-// shows, finished by its camera: its shoulder starts at white (the earlier ease to 1.6), so it comes through unchanged
-// until it is pushed past it.
-const SHOULDER = 0.7;
-const TOP = 2.0;
-fn shoulder(s: vec3f, mx: f32, s0: f32) -> vec3f {
-  if (s0 >= 1.0) {
-    let u = clamp((mx - s0) / (1.6 - s0), 0.0, 1.0); let q = 1.0 - u; let to = s0 + (1.0 - s0) * (1.0 - q * q * q * q);
-    return mix(s * (to / mx), vec3f(to), (1.0 - exp(-0.8 * max(mx - 1.0, 0.0))) * 0.65 * smoothstep(1.0, 2.2, mx));
-  }
-  let a = log2(s0); let b = log2(TOP); let k = (b - a) / -a; let x = log2(mx); let u = clamp((x - a) / (b - a), 0.0, 1.0);
-  let h = k * (u - 2.0 * u * u + u * u * u) + 3.0 * u * u - 2.0 * u * u * u + 0.3 * (u * u * u - u * u);
-  let y = select(a - a * h, 0.0, x >= b); let to = exp2(y);
-  return mix(s * (to / mx), vec3f(to), 0.9 * u * sqrt(sqrt(u)));
-}
-// The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off, encoded;
-// then a look's own table and the point curve (RGB/R/G/B + Capture One Luma curve). A P3 file's roll-off goes by
-// sRGB's strongest channel where that is the larger (every colour sRGB holds), so it matches the sRGB frame there.
+// The last steps, which every pixel does for itself: to the screen's own colours, the highlights' roll-off (standard
+// Process 3 shoulder or AgX Filmic when FLAG2.agx is set), encoded; then a look's own table and the point curve
+// (RGB/R/G/B + Capture One Luma curve). A P3 file's standard roll-off goes by sRGB's strongest channel where larger.
 fn finish(c: vec3f) -> vec3f {
-  let fl = p.size.w; var s = max(shown(c), vec3f(0.0)); let l = mv(p.o0, p.o1, p.o2, c);
+  let fl = p.size.w; let fl2 = u32(p.xa[${XA.flags2}u].x);
+  var s = max(shown(c), vec3f(0.0)); let l = mv(p.o0, p.o1, p.o2, c);
   let mx = max(max(s.r, max(s.g, s.b)), select(0.0, max(l.r, max(l.g, l.b)), (fl & 4194304u) != 0u));
   let s0 = select(SHOULDER, 1.0, (fl & 2097152u) != 0u);
-  if (mx > s0 && (fl & 1048576u) == 0u) { s = shoulder(s, mx, s0); }
+  let rollOn = (fl & 1048576u) == 0u && (fl2 & 8u) == 0u;
+  if (rollOn) {
+    if ((fl2 & 1u) != 0u) { s = agx(s, p.xa[${XA.agx}u].x, s0); }
+    else if (mx > s0) { s = shoulder(s, mx, s0); }
+  }
   let o = clamp(s, vec3f(0.0), vec3f(1.0)); var e = select(1.055 * pow(o, vec3f(1.0 / 2.4)) - 0.055, 12.92 * o, o <= vec3f(0.0031308));
   if ((fl & 262144u) != 0u) { e = cube(e); }
   if ((fl & 67108864u) != 0u) { e = levels(e); }
@@ -437,12 +398,21 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var ev = p.f.x; var hi = p.g.x; var sh = p.g.y; var fx = p.fx.xyz; var lo = Local(vec4f(0.0), vec4f(0.0), vec3f(0.0), vec4f(0.0), vec4f(0.0), 0.0); var wbScale = vec3f(1.0);
   if (p.mi.x > 0.0) { lo = locals(spot, c, vec2i(id.xy)); ev += lo.a.x; hi += lo.a.z; sh += lo.a.w; fx = clamp(fx + lo.fx.xyz, vec3f(-1.0), vec3f(1.0)); wbScale = exp2(lo.wb); c = c * wbScale; }
   // Only compute the 3x3 luminance average when a local-tone tool is active (1.54x faster at full-res when idle).
-  let needL = hi != 0.0 || sh != 0.0 || fx.x != 0.0 || fx.y != 0.0 || fx.z > 0.0 || (fl & 4096u) != 0u;
+  let needL = hi != 0.0 || sh != 0.0 || fx.x != 0.0 || fx.y != 0.0 || fx.z != 0.0 || (fl & 4096u) != 0u;
   var l = 0.0; if (needL) { l = lightAt(vec2i(id.xy), c, wbScale); }
-  // Dehaze: an area holding a share d of the air's light lets 1 − d of the scene through; take the air's part out
-  // and scale what is left back up. Less than none lays the air's colour over everything instead.
-  if (fx.z > 0.0) { let t = max(1.0 - 0.65 * fx.z * clamp(areaOf(haze, f32(CELL), id.xy, l), 0.0, 1.0), 0.15); c = max((c - p.air.rgb * (1.0 - t)) / t, vec3f(0.0)); }
-  else if (fx.z < 0.0) { c = mix(c, p.air.rgb, -0.2 * fx.z); }
+  // Sky-safe & depth-aware Dehaze: reads the dark-channel haze map once (keeping frame.js single replacement);
+  // positive Dehaze raises the transmission floor on bright skies/clouds to avoid crushing highlights, while
+  // negative Dehaze weights atmospheric mist by depth/haze rather than laying a flat grey veil over foregrounds.
+  if (fx.z != 0.0) {
+    let hz = clamp(areaOf(haze, f32(CELL), id.xy, l), 0.0, 1.0);
+    if (fx.z > 0.0) {
+      let tFloor = mix(0.15, 0.45, smoothstep(0.5, 2.0, dot(c, LUM)));
+      let t = max(1.0 - 0.65 * fx.z * hz, tFloor);
+      c = max((c - p.air.rgb * (1.0 - t)) / t, vec3f(0.0));
+    } else {
+      c = mix(c, p.air.rgb, -0.35 * fx.z * (0.25 + 0.75 * hz));
+    }
+  }
   if ((fl & 1u) != 0u && p.hsm.z > 1u) { c = hsd(c, p.hsm, (fl & 16u) != 0u); }
   c = c * exp2(ev);
   if (hi != 0.0 || sh != 0.0 || fx.x != 0.0 || (fl & 4096u) != 0u) {

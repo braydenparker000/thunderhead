@@ -25,22 +25,36 @@ const smoothstep = (/** @type {number} */ t) => { const x = Math.max(0, Math.min
 /** Below this chroma a colour is grey: it belongs to no range; full membership from GREY_FULL. */
 export const GREY = 0.012, GREY_FULL = 0.04;
 
-/** How much the colour (Oklab a, b) belongs to a range, 0..1.
- * @param {{ center: number[], width: number, smooth: number }} r @param {number} a @param {number} b */
-export function rangeWeight(r, a, b) {
+/** How much the colour (Oklab a, b, optional L) belongs to a range, 0..1 (matches graph/wgsl/extras.js rangeW).
+ * @param {{ center: number[], width: number, smooth: number, lWidth?: number, cWidth?: number }} r @param {number} a @param {number} b @param {number} [L] */
+export function rangeWeight(r, a, b, L) {
   const span = spanOf(r.width), core = span * (1 - Math.max(0, Math.min(100, r.smooth)) / 100);
   const d = hueDistance(hueOf(a, b), hueOf(r.center[0], r.center[1]));
   const hw = d <= core ? 1 : d >= span ? 0 : smoothstep((span - d) / Math.max(1e-6, span - core));
-  const cw = smoothstep((Math.hypot(a, b) - GREY) / (GREY_FULL - GREY));
-  return hw * cw;
+  const ch = Math.hypot(a, b);
+  let w = hw * smoothstep((ch - GREY) / (GREY_FULL - GREY));
+  const lW = r.lWidth ?? 100, cW = r.cWidth ?? 100;
+  if (lW < 99.5 && typeof L === 'number') {
+    const L0 = typeof r.center[2] === 'number' ? r.center[2] : 0.65;
+    const lSpan = 0.04 + (Math.max(0, lW) / 100) * 0.50;
+    const dl = Math.abs(L - L0);
+    w *= 1 - smoothstep((dl - lSpan * 0.45) / Math.max(1e-4, lSpan * 0.55));
+  }
+  if (cW < 99.5) {
+    const c0 = Math.hypot(r.center[0] || 0, r.center[1] || 0);
+    const cSpan = 0.015 + (Math.max(0, cW) / 100) * 0.22;
+    const dc = Math.abs(ch - c0);
+    w *= 1 - smoothstep((dc - cSpan * 0.45) / Math.max(1e-4, cSpan * 0.55));
+  }
+  return w;
 }
 /** A new range for a picked colour (the colour editor's picker). @param {number[]} rgb display sRGB 0..1 @param {string} id */
 export function rangeFor(rgb, id) {
-  const [, a, b] = toOklab(rgb);
-  return { id, center: [+a.toFixed(5), +b.toFixed(5)], width: 30, smooth: 50, h: 0, s: 0, l: 0 };
+  const [L, a, b] = toOklab(rgb);
+  return { id, center: [+a.toFixed(5), +b.toFixed(5), +L.toFixed(5)], width: 30, smooth: 50, lWidth: 100, cWidth: 100, h: 0, s: 0, l: 0 };
 }
-/** A picked colour as a CSS colour (the range's chip). @param {number[]} center Oklab a, b @param {number} [L] */
-export function swatchOf(center, L = 0.7) {
+/** A picked colour as a CSS colour (the range's chip). @param {number[]} center Oklab a, b (+ optional L) @param {number} [L] */
+export function swatchOf(center, L = typeof center[2] === 'number' ? center[2] : 0.7) {
   const [a, b] = center;
   const l = L + 0.3963377774 * a + 0.2158037573 * b, m = L - 0.1055613458 * a - 0.0638541728 * b, s = L - 0.0894841775 * a - 1.291485548 * b;
   const [l3, m3, s3] = [l ** 3, m ** 3, s ** 3];
@@ -49,11 +63,11 @@ export function swatchOf(center, L = 0.7) {
   return `rgb(${g(lr)} ${g(lg)} ${g(lb)})`;
 }
 /** The mask of a range over a picture (the "view selected range" toggle): what belongs keeps its colour, the rest goes
- * grey and darker, so the selection reads at a glance. Returns new pixels. @param {ImageData} im @param {{ center: number[], width: number, smooth: number }} r */
+ * grey and darker, so the selection reads at a glance. Returns new pixels. @param {ImageData} im @param {{ center: number[], width: number, smooth: number, lWidth?: number, cWidth?: number }} r */
 export function rangeView(im, r) {
   const out = new ImageData(im.width, im.height), s = im.data, o = out.data;
   for (let i = 0; i < s.length; i += 4) {
-    const rgb = [s[i] / 255, s[i + 1] / 255, s[i + 2] / 255], [, a, b] = toOklab(rgb), w = rangeWeight(r, a, b);
+    const rgb = [s[i] / 255, s[i + 1] / 255, s[i + 2] / 255], [L, a, b] = toOklab(rgb), w = rangeWeight(r, a, b, L);
     const y = 0.2126 * s[i] + 0.7152 * s[i + 1] + 0.0722 * s[i + 2], grey = y * 0.35 + 20;
     o[i] = grey + (s[i] - grey) * w; o[i + 1] = grey + (s[i + 1] - grey) * w; o[i + 2] = grey + (s[i + 2] - grey) * w; o[i + 3] = 255;
   }

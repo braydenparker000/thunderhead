@@ -181,7 +181,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   };
   /** @param {number} ev @param {number} contrast
    * @param {{ highlights?: number, shadows?: number, whites?: number, blacks?: number, saturation?: number, vibrance?: number, clarity?: number, texture?: number, dehaze?: number, sharpen?: number, radius?: number, detail?: number, noise?: number, colorNoise?: number, vignette?: number, grain?: number, grainSize?: number, chrome?: number, chromeBlue?: number, cube?: number, defringe?: number, masks?: import('./local.js').Mask[] | null, showMaskNo?: number, baseEv?: number, mixer?: Float32Array | null, grade?: Float32Array | null, curve?: Float32Array | null, luma?: Float32Array | null, amount?: number, screen?: boolean, fit?: boolean, exact?: boolean, fitSharpen?: boolean, rebuild?: boolean, dither?: boolean, edge?: boolean, mask?: boolean, showMask?: boolean, time?: 'bare' | 'nearest', wide?: boolean, draft?: boolean, fast?: boolean, thumbW?: number, views?: boolean,
-   *   layers?: import('./local.js').Layer[], maskView?: 'red' | 'grey' | 'edges' | 'range', rangeShown?: number, levels?: any, ranges?: any[], skin?: any, vignetteShape?: any, grainRough?: number, defringeHues?: any }} [more]
+   *   layers?: import('./local.js').Layer[], maskView?: 'red' | 'grey' | 'edges' | 'range', rangeShown?: number, levels?: any, ranges?: any[], skin?: any, vignetteShape?: any, grainRough?: number, defringeHues?: any,
+   *   tonemap?: string, agxPreserve?: number, calibration?: any, halation?: any, bloom?: any, hdrNoShoulder?: boolean }} [more]
    * `layers` (§2.2 layers as local.js `fromEdit` makes them) in place of `masks`; the rest: WP3's controls (graph/wgsl/extras.js) */
   const render = async (ev, contrast, more = {}) => {
     const mine = want;   // the profile as asked when the frame was (see `use`)
@@ -198,7 +199,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     if ((more.dehaze || on('dehaze')) && airFor !== state.m && (!more.draft || !airFor)) { air = airOf(img, state.m); airFor = state.m; }
     // the frame's settings (graph/params.js: the same maths the graph's develop node and `developParams` use)
     let { thumbW, thumbH, draftLut, g } = frameBlock(u, ev, contrast, { ...more, layers }, { state, geo, ow, oh, picture: !!img.meta.picture, air, stops: layers.length ? maskStops() : undefined });
-    const mTone = on('highlights') || on('shadows') || on('clarity'), mFine = on('texture'), mHaze = mList.some((a) => (a.dehaze || 0) > 0);
+    const mTone = on('highlights') || on('shadows') || on('clarity'), mFine = on('texture'), mHaze = mList.some((a) => (a.dehaze || 0) !== 0);
     const wide = !more.wide ? 0 : (state.u.flags & 262144) ? 8388608 : 4194304;
     // curve, luma, levels and cube run per-pixel in finish() (never in bake()), so dragging them skips the 3D LUT rebake.
     const keyOf = (/** @type {boolean} */ d, /** @type {string} */ k) => [tabV, state.u.flags, contrast, more.amount ?? 1, ...g.slice(2), more.mixer?.join(), more.grade?.join(), more.edge === false, more.chrome || 0, more.chromeBlue || 0, wide, d, k].join();
@@ -218,7 +219,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
     }
     // the masks are the picture's whatever the frame's size (`mUni`), so one made for a thumbnail serves the next frame too
     last.masked = Boolean(g[0] || g[1] || more.clarity || mTone || more.showMask) && more.mask !== false && masked !== lit;
-    const fineNow = Boolean(more.texture || more.clarity || mFine || mTone) && more.mask !== false && fined !== lit, hazeNow = ((more.dehaze || 0) > 0 || mHaze) && hazed !== lit;
+    const fineNow = Boolean(more.texture || more.clarity || mFine || mTone) && more.mask !== false && fined !== lit, hazeNow = (Boolean(more.dehaze) || mHaze) && hazed !== lit;
     if (last.masked || fineNow || hazeNow) mOn();
     if (last.masked) { mask.tone.run(enc); masked = lit; }
     if (fineNow) { mask.fine.run(enc); fined = lit; }

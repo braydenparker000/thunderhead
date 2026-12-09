@@ -51,9 +51,9 @@ export function basicSection() {
   };
 }
 
-/** @typedef {{ id: string, center: number[], width: number, smooth: number, h: number, s: number, l: number }} Range */
+/** @typedef {{ id: string, center: number[], width: number, smooth: number, lWidth?: number, cWidth?: number, h: number, s: number, l: number }} Range */
 const ranges = () => /** @type {Range[]} */ (deps.doc().get('color.ranges') || []);
-const RANGE_CONTROLS = /** @type {const} */ ([['width', 'Range', 0, 100], ['smooth', 'Smoothness', 0, 100], ['h', 'Hue', -100, 100], ['s', 'Saturation', -100, 100], ['l', 'Lightness', -100, 100]]);
+const RANGE_CONTROLS = /** @type {const} */ ([['width', 'Hue range', 0, 100, 30], ['lWidth', 'Lightness range', 0, 100, 100], ['cWidth', 'Saturation range', 0, 100, 100], ['smooth', 'Smoothness', 0, 100, 50], ['h', 'Hue', -100, 100, 0], ['s', 'Saturation', -100, 100, 0], ['l', 'Lightness', -100, 100, 0]]);
 let viewing = false, overlay = /** @type {HTMLCanvasElement | null} */ (null);
 
 /** Greys what is outside the range on the photo (or takes the view away). @param {Range | null} r */
@@ -103,16 +103,16 @@ export function advancedSection() {
         list.replaceChildren();
         const r = rs.find((x) => x.id === rangeSel);
         if (!r) { list.append(note('Pick a color in the photo: its range is shifted on its own, as many as eight.')); return; }
-        for (const [k, label, min, max] of RANGE_CONTROLS) {
+        for (const [k, label, min, max, def] of RANGE_CONTROLS) {
           const s = slider({
-            control: { id: `range.${k}`, label, min, max, step: 1, def: k === 'width' ? 30 : k === 'smooth' ? 50 : 0, fine: 0.1 }, value: r[k],
+            control: { id: `range.${k}`, label, min, max, step: 1, def, fine: 0.1 }, value: r[k] ?? def,
             onInput: (v) => put(k, v), onCommit: (v) => put(k, v),
           });
           list.append(s.el);
         }
       };
       /** @param {string} k @param {number} v */
-      const put = (k, v) => { deps.doc().commit('color.ranges', ranges().map((x) => (x.id === rangeSel ? { ...x, [k]: v } : x)), '', `Color range · ${k}`); if (viewing && (k === 'width' || k === 'smooth')) void showRange(ranges().find((x) => x.id === rangeSel) || null); };
+      const put = (k, v) => { deps.doc().commit('color.ranges', ranges().map((x) => (x.id === rangeSel ? { ...x, [k]: v } : x)), '', `Color range · ${k}`); if (viewing && (k === 'width' || k === 'smooth' || k === 'lWidth' || k === 'cWidth')) void showRange(ranges().find((x) => x.id === rangeSel) || null); };
       draw();
     },
     edited: () => ranges().length,

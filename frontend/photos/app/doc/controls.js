@@ -72,6 +72,8 @@ for (const [k, L, x] of [['contrast', 'Contrast', 'Contrast2012'], ['highlights'
 // Brightness (2026-12-02): the midtones lifted or lowered, white and black kept (engine graph/wgsl/extras.js `brighten`).
 // Lightroom's own Brightness left with its 2010 process, so there is no crs: name to give it.
 num('light.brightness', 'Brightness', -100, 100, 0);
+choice('light.tonemap', 'Tone mapping', ['standard', 'agx'], 'standard');
+num('light.agxPreserve', 'Highlight purity', 0, 100, 50, { unit: '%' });
 
 under('presence', 'light', 'Presence');
 for (const [k, L, x] of [['texture', 'Texture', 'Texture'], ['clarity', 'Clarity', 'Clarity2012'], ['dehaze', 'Dehaze', 'Dehaze']]) num(`presence.${k}`, L, -100, 100, 0, { legacy: L, xmp: x, local: true });
@@ -114,6 +116,14 @@ for (const z of ZONES) {
 }
 num('color.grading.blending', 'Blending', 0, 100, 50, { legacy: 'Blending', xmp: 'ColorGradeBlending' });
 num('color.grading.balance', 'Balance', -100, 100, 0, { legacy: 'Balance', xmp: 'SplitToningBalance' });
+under('color', 'color', 'Calibration');   // Lightroom / darktable 5.0 RGB primaries & shadow tint (primaries.js, baked into 3D LUT)
+num('color.calibration.shadowTint', 'Shadow tint', -100, 100, 0, { xmp: 'ShadowTint' });
+num('color.calibration.redHue', 'Red primary hue', -100, 100, 0, { xmp: 'RedHue' });
+num('color.calibration.redSat', 'Red primary sat', -100, 100, 0, { xmp: 'RedSaturation' });
+num('color.calibration.greenHue', 'Green primary hue', -100, 100, 0, { xmp: 'GreenHue' });
+num('color.calibration.greenSat', 'Green primary sat', -100, 100, 0, { xmp: 'GreenSaturation' });
+num('color.calibration.blueHue', 'Blue primary hue', -100, 100, 0, { xmp: 'BlueHue' });
+num('color.calibration.blueSat', 'Blue primary sat', -100, 100, 0, { xmp: 'BlueSaturation' });
 
 under('sharpen', 'detail', 'Sharpening');
 // Amount to 300 (2026-12-02, the owner: full useful ranges; Lightroom stops at 150, Capture One goes to 1000): past 150 the
@@ -177,6 +187,14 @@ under('effects', 'effects', 'Grain');
 num('effects.grain.amount', 'Amount', 0, 100, 0, { legacy: 'Grain', xmp: 'GrainAmount' });
 num('effects.grain.size', 'Size', 0, 100, 25, { legacy: 'Grain size', xmp: 'GrainSize' });
 num('effects.grain.roughness', 'Roughness', 0, 100, 50, { xmp: 'GrainFrequency' });
+under('effects', 'effects', 'Halation');
+num('effects.halation.amount', 'Amount', 0, 100, 0);
+num('effects.halation.threshold', 'Threshold', 0, 100, 70);
+num('effects.halation.radius', 'Radius', 0, 100, 40);
+under('effects', 'effects', 'Bloom');
+num('effects.bloom.amount', 'Amount', 0, 100, 0);
+num('effects.bloom.threshold', 'Threshold', 0, 100, 75);
+num('effects.bloom.radius', 'Radius', 0, 100, 45);
 
 under('look', 'looks', 'Profiles');
 num('look.profile', 'Profile', 0, 0, '', { type: 'text' });
@@ -214,7 +232,7 @@ for (const [list, id, path, label, min, max, def, legacy] of /** @type {[Control
 }
 /** An advanced colour range's sliders (§2.2 ColorRange), relative to the range. */
 export const RANGE = /** @type {ControlDef[]} */ ([]);
-for (const [k, label, min, max, def] of /** @type {[string, string, number, number, number][]} */ ([['width', 'Range', 0, 100, 30], ['smooth', 'Smoothness', 0, 100, 50], ['h', 'Hue', -100, 100, 0], ['s', 'Saturation', -100, 100, 0], ['l', 'Lightness', -100, 100, 0]])) {
+for (const [k, label, min, max, def] of /** @type {[string, string, number, number, number][]} */ ([['width', 'Hue range', 0, 100, 30], ['lWidth', 'Lightness range', 0, 100, 100], ['cWidth', 'Saturation range', 0, 100, 100], ['smooth', 'Smoothness', 0, 100, 50], ['h', 'Hue', -100, 100, 0], ['s', 'Saturation', -100, 100, 0], ['l', 'Lightness', -100, 100, 0]])) {
   const d = /** @type {ControlDef} */ ({ id: `range.${k}`, path: k, label, group: 'color', tab: 'color', section: 'Color editor', type: 'range', min, max, step: 1, def, fine: 0.1, unit: '', local: false });
   d.format = formatter(d);
   RANGE.push(d);

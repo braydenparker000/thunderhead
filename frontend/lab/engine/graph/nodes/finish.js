@@ -7,6 +7,7 @@
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
 import { finishBlock } from '../../finish.js';
+import { GLOW_HALO, glowHalo } from '../../halation.js';
 import { FINISH, FINISH16 } from '../wgsl/frame.js';
 import { blockOf, halfOf, jobUniform } from './develop.js';
 
@@ -16,8 +17,13 @@ const hasKernel = (/** @type {any} */ edit) => {
   if (o && ((o.amount || 0) > 0 || (o.greenAmount || 0) > 0)) return true;
   return (edit?.layers || []).some((/** @type {any} */ l) => l && l.on !== false && ((l.adjust?.sharpness || 0) !== 0 || (l.adjust?.noise || 0) > 0));
 };
+const hasGlow = (/** @type {any} */ edit) => (edit?.effects?.halation?.amount || 0) > 0 || (edit?.effects?.bloom?.amount || 0) > 0;
 const hasGrain = (/** @type {any} */ edit) => (edit?.effects?.grain?.amount || 0) > 0;
-const active = (/** @type {import('../node.js').Ctx} */ ctx) => ctx.level === 0 || hasKernel(ctx.edit) || hasGrain(ctx.edit);
+const active = (/** @type {import('../node.js').Ctx} */ ctx) => ctx.level === 0 || hasKernel(ctx.edit) || hasGlow(ctx.edit) || hasGrain(ctx.edit);
+const haloOf = (/** @type {import('../node.js').Ctx} */ ctx) => {
+  const base = ctx.level === 0 || hasKernel(ctx.edit) ? HALO : 0;
+  return Math.max(base, glowHalo(ctx.edit, SCALE[ctx.level] || 1));
+};
 
 const blockFor = (/** @type {import('../node.js').Ctx} */ ctx, /** @type {number} */ w, /** @type {number} */ h) => {
   const scale = SCALE[ctx.level] || 1, f = new Float32Array(blockOf(ctx).buffer);
@@ -26,9 +32,9 @@ const blockFor = (/** @type {import('../node.js').Ctx} */ ctx, /** @type {number
 };
 
 registerNode({
-  id: 'finish', domain: 'picture', cache: null, cost: 'B', words: (ctx) => (halfOf(ctx) ? 2 : 4), precision: (ctx) => (halfOf(ctx) ? 'f16' : 'f32'), halo: HALO, stage: 'finish',
+  id: 'finish', domain: 'picture', cache: null, cost: 'B', words: (ctx) => (halfOf(ctx) ? 2 : 4), precision: (ctx) => (halfOf(ctx) ? 'f16' : 'f32'), halo: GLOW_HALO, stage: 'finish',
   inputs: () => ['develop'],
-  need: (rect, ctx) => ({ develop: ctx.level === 0 || hasKernel(ctx.edit) ? { x: rect.x - HALO, y: rect.y - HALO, w: rect.w + 2 * HALO, h: rect.h + 2 * HALO } : rect }),
+  need: (rect, ctx) => { const h = haloOf(ctx); return { develop: h ? { x: rect.x - h, y: rect.y - h, w: rect.w + 2 * h, h: rect.h + 2 * h } : rect }; },
   keyFields: (edit, ctx) => { if (!active({ ...ctx, edit })) return {}; return { s: Array.from(new Float32Array(blockFor({ ...ctx, edit }, 0, 0)).subarray(4)) }; },
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), src = job.inputs.develop, o = job.out, r = job.rect, half = halfOf(job.ctx), px = half ? 8 : 16;
