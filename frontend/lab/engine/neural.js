@@ -19,13 +19,36 @@ import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
 import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
 import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
-import { tryCompileApexV4 } from './net-v4-bridge.js';
-import { tryCompileV3Unet, v3Runner } from './net-wino-v3.js';
+import { probeApexV4Name, tryCompileApexV4 } from './net-v4-bridge.js';
+import { hasV3Unet, tryCompileV3Unet, v3Runner } from './net-wino-v3.js';
 
 export { phaseOf };
 const DIR = new URL('./nets/starfish-xtrans/', import.meta.url);
 const LAYOUT = '101121212010101121121101010212121101';   // demosaic.js's: the pattern as `colour` reads it
 const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has clipped
+
+let modelLabel = 'Starfish', compiledLabel = '';
+let probedLabel = /** @type {Promise<string> | null} */ (null);
+const setModelLabel = (/** @type {string} */ name, compiled = false) => {
+  if (compiled && name) compiledLabel = name;
+  if (!name || name === modelLabel) return;
+  modelLabel = name;
+  globalThis.dispatchEvent?.(new CustomEvent('th-model', { detail: { name } }));
+};
+/** Current display name of the active neural demosaic model ('Anvil', 'Anvil Pro', 'V3', or 'Starfish'). */
+export const activeModelName = () => compiledLabel || modelLabel;
+/** Lightweight memoized probe resolving the deployed neural model display name and firing `th-model` on change. */
+export function probeModelName() {
+  if (compiledLabel) return Promise.resolve(compiledLabel);
+  probedLabel ||= (async () => {
+    const v4Name = await probeApexV4Name().catch(() => null);
+    const name = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
+    if (compiledLabel) return compiledLabel;
+    setModelLabel(name);
+    return name;
+  })();
+  return probedLabel.then((n) => compiledLabel || n);
+}
 
 /** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, headroom?: boolean, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number, clip?: number,
  *   ops: { code: string, binds: number[], groups: number[] }[], weights: Map<number, ArrayBuffer> }} Graph */
@@ -34,7 +57,7 @@ const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has c
 /** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileApexV4>>>} V4State */
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
- * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v3: V3State | null, v4: V4State | null, isV3: boolean, isV4: boolean, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
+ * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v3: V3State | null, v4: V4State | null, isV3: boolean, isV4: boolean, modelName: string, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
  *   cut: GPUComputePipeline, place: GPUComputePipeline, held: GPUBuffer[], off: number, way: number[], exported: Graph['ops'],
  *   oursFor: (m: import('./demosaic.js').Mosaic) => Promise<GPUComputePipeline[]> }} Net   `oursFor`: cut and place for the graph's mosaic buffer */
 /** What net-tune.js measures a network by: the device, the network, its buffers, the passes that make a window (cut, its own, place);
@@ -224,18 +247,20 @@ export function compile(device, kind = kindOf(device), kept = true) {
         };
         return { cut, place, oursFor };
       };
-      // Auto-detect Apex V4 (`nets/apex-v4/pure_<kind>/`), then V3 Model B (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
+      // Auto-detect Anvil / Anvil Pro (`nets/apex-v4/pure_<kind>/`), then V3 (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
       if (kept === true) {
         const v4 = await tryCompileApexV4(device, kind);
         if (v4) {
+          setModelLabel(v4.modelName, true);
           const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
-          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
+          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
         }
         const v3 = await tryCompileV3Unet(device, kind, PROOF);
         if (v3) {
+          setModelLabel('V3', true);
           const { cut, place, oursFor } = await makeOurs(v3.g);
           const caFix = later(() => compileCaFix(device, v3.g)), ttaPipes = later(() => compileTta(device, v3.g));
-          return { g: v3.g, pipes: [], wino: null, v3: v3.compiled, v4: null, isV3: true, isV4: false, caFix, ttaPipes, cut, place, held: [], off: v3.off, way: chosen(v3.g.kind, 13), exported: [], oursFor };
+          return { g: v3.g, pipes: [], wino: null, v3: v3.compiled, v4: null, isV3: true, isV4: false, modelName: 'V3', caFix, ttaPipes, cut, place, held: [], off: v3.off, way: chosen(v3.g.kind, 13), exported: [], oursFor };
         }
       }
       const g = await read(kind);
@@ -268,7 +293,8 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (off < 0) { way = way.map(() => 0); if (kept === true) choose(g.kind, way); g.ops = exported; pipes = await passes(); off = await proof(device, g, pipes, null, held); }
         else pipes = /** @type {GPUComputePipeline[]} */ (compiled);
       }
-      return { g, pipes, wino, v3: null, v4: null, isV3: false, isV4: false, caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
+      if (kept === true) setModelLabel('Starfish', true);
+      return { g, pipes, wino, v3: null, v4: null, isV3: false, isV4: false, modelName: 'Starfish', caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again
@@ -439,5 +465,5 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : []), ...(v3Run ? v3Run.spare : [])].filter(Boolean);
-  return { out, spare, isV3: !!v3, isV4: !!v4, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }

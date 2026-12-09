@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blendWeightsCpu, decodeWeightsCpu, inspectV4Arch, isApexV4Manifest, isDeltaManifest, winoTransformCpu } from '../frontend/lab/engine/net-delta.js';
 import { CFA_V4, planV4Convs } from '../frontend/lab/engine/net-wino-v4.js';
-import { V4_HALO, V4_WIN } from '../frontend/lab/engine/net-v4-bridge.js';
+import { V4_HALO, V4_WIN, v4ModelName } from '../frontend/lab/engine/net-v4-bridge.js';
 import { fuseBurst, ghostWeight, snapXTransLattice } from '../frontend/lab/engine/burst.js';
 
 /** Deterministic PRNG for repeatable synthetic weights and sensor noise. */
@@ -71,12 +71,14 @@ test('Apex V4 manifest validation, arch v1/v2 inspection, conv/down/head plannin
   assert.equal(p1.downPlans.length, 0);
   assert.equal(p1.headPlan.nv, 12);
 
-  // V4.2/V4.3 Apex Fast & Pro (arch_version 2)
-  for (const [label, cfg] of [
-    ['Fast', { archVersion: 2, c1: 64, c2: 96, c3: 160, enc1N: 3, enc2N: 2, mid3N: 4, dec2N: 2, dec1N: 3, headHidden: 48 }],
-    ['Pro', { archVersion: 2, c1: 64, c2: 128, c3: 224, enc1N: 3, enc2N: 3, mid3N: 6, dec2N: 3, dec1N: 3, headHidden: 64 }],
+  // V4.2/V4.3 Anvil (Fast) & Anvil Pro (arch_version 2)
+  for (const [label, wantName, cfg] of [
+    ['Fast', 'Anvil', { archVersion: 2, c1: 48, c2: 96, c3: 144, enc1N: 3, enc2N: 2, mid3N: 4, dec2N: 2, dec1N: 3, headHidden: 48 }],
+    ['Pro', 'Anvil Pro', { archVersion: 2, c1: 64, c2: 128, c3: 224, enc1N: 3, enc2N: 3, mid3N: 6, dec2N: 3, dec1N: 3, headHidden: 64 }],
   ]) {
     const b2 = synthV4Bundle(cfg);
+    assert.equal(v4ModelName(b2.manifest), wantName, `${label} maps to ${wantName}`);
+    assert.equal(v4ModelName({ ...b2.manifest, model_name: 'Supercell' }), 'Supercell', 'explicit manifest model_name wins');
     const a2 = inspectV4Arch(b2.manifest);
     assert.equal(a2.archVersion, 2, label); assert.equal(a2.headEdgeSpan, 'luminance', label);
     assert.equal(a2.c1, cfg.c1); assert.equal(a2.c2, cfg.c2); assert.equal(a2.c3, cfg.c3);

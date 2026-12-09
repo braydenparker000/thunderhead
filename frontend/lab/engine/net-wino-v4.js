@@ -10,7 +10,7 @@ import { createDeltaBlender, inspectV4Arch } from './net-delta.js';
 import { CFA_V4, compileV4Shaders } from './net-wino-v4-wgsl.js';
 
 export { CFA_V4 };
-// 8 Winograd tile rows fill all 8 rows of @workgroup_size(8, 8, 1) on Mali Valhall (0% dead lanes, half dispatches, 2x GEMM L2 reuse).
+// 8 Winograd tile rows fill 2 exact y-workgroups of @workgroup_size(16, 4, 1) on Mali Valhall (0% dead lanes, half dispatches, 2x GEMM L2 reuse).
 const STRIP_TILES = 8;
 
 /** @typedef {import('./net-delta.js').WinoConvPlan & { name: string }} ConvPlan
@@ -96,7 +96,7 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
   const f3a = mkBuf(W3 * W3 * (v2 ? c34 : Math.max(c24, c34)) * 4 * wide);
   const f3b = mkBuf(W3 * W3 * c34 * 4 * wide);
   const gateBuf = mkBuf(arch.c3 * 4);
-  const mosSafeBuf = mkBuf(win * win * wide);
+  const headInBuf = mkBuf(8 * win * win * wide);
   const tw1 = Math.ceil(W1 / 2), tw2 = Math.ceil(W2 / 2), tw3 = Math.ceil(W3 / 2);
   const maxElems = Math.max(
     tw1 * Math.max(v2 ? c14 : c14 + c24, 14),
@@ -125,10 +125,10 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
       const tw = Math.ceil(pw / 2), th = Math.ceil(ph / 2), strips = Math.ceil(th / STRIP_TILES);
       for (let si = 0; si < strips; si++) {
         const ty0 = si * STRIP_TILES, thS = Math.min(STRIP_TILES, th - ty0), nT = tw * thS;
-        pushOp(pipes.wIn, [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: bufV } }], [pw, ph, L.ci4, preAct ? 1 : 0, tw, thS, ty0, strideW], [Math.ceil(tw / 8), Math.ceil(thS / 8), L.ci4], false, key, 2);
-        pushOp(pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 4, resource: { buffer: io.valid } }], [nT, L.ci4, L.co4, L.uOff], [Math.ceil(nT / 32), Math.ceil(Math.ceil(L.co4 / 2) / 4), 16], true, key, 3);
-        if (shuf6) pushOp(pipes.wOutShuf6, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, 0, L.cout, tw, thS, ty0, strideW, 0, 0], [Math.ceil(tw / 8), Math.ceil(thS / 8), L.co4], false, key, 3);
-        else pushOp(pipes.wOutHwc, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: src } }, { binding: 3, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, skip ? 1 : 0, L.cout, tw, thS, ty0, strideW, 0, 0], [Math.ceil(tw / 8), Math.ceil(thS / 8), L.co4], false, key, 4);
+        pushOp(pipes.wIn, [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: bufV } }], [pw, ph, L.ci4, preAct ? 1 : 0, tw, thS, ty0, strideW], [Math.ceil(tw / 16), Math.ceil(thS / 4), L.ci4], false, key, 2);
+        pushOp(pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 4, resource: { buffer: io.valid } }], [nT, L.ci4, L.co4, L.uOff], [Math.ceil(nT / 64), Math.ceil(Math.ceil(L.co4 / 2) / 4), 16], true, key, 3);
+        if (shuf6) pushOp(pipes.wOutShuf6, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, 0, L.cout, tw, thS, ty0, strideW, 0, 0], [Math.ceil(tw / 16), Math.ceil(thS / 4), L.co4], false, key, 3);
+        else pushOp(pipes.wOutHwc, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: src } }, { binding: 3, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, skip ? 1 : 0, L.cout, tw, thS, ty0, strideW, 0, 0], [Math.ceil(tw / 16), Math.ceil(thS / 4), L.co4], false, key, 4);
       }
     };
 
@@ -137,15 +137,15 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
       const tw = Math.ceil(pw / 2), th = Math.ceil(ph / 2), strips = Math.ceil(th / STRIP_TILES);
       for (let si = 0; si < strips; si++) {
         const ty0 = si * STRIP_TILES, thS = Math.min(STRIP_TILES, th - ty0), nT = tw * thS;
-        pushOp(pipes.wIn, [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: bufV } }], [pw, ph, L.ci4, 1, tw, thS, ty0, srcStride], [Math.ceil(tw / 8), Math.ceil(thS / 8), L.ci4], false, key, 2);
-        pushOp(pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 4, resource: { buffer: io.valid } }], [nT, L.ci4, L.co4, L.uOff], [Math.ceil(nT / 32), Math.ceil(Math.ceil(L.co4 / 2) / 4), 16], true, key, 3);
-        pushOp(pOut, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: skipBuf } }, { binding: 3, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, baseCh4, dstStride, tw, thS, ty0, 0, 0, 0], [Math.ceil(tw / 8), Math.ceil(thS / 8), L.co4], false, key, 4);
+        pushOp(pipes.wIn, [{ binding: 0, resource: { buffer: src } }, { binding: 1, resource: { buffer: bufV } }], [pw, ph, L.ci4, 1, tw, thS, ty0, srcStride], [Math.ceil(tw / 16), Math.ceil(thS / 4), L.ci4], false, key, 2);
+        pushOp(pipes.wGemm, [{ binding: 0, resource: { buffer: bufV } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: bufM } }, { binding: 4, resource: { buffer: io.valid } }], [nT, L.ci4, L.co4, L.uOff], [Math.ceil(nT / 64), Math.ceil(Math.ceil(L.co4 / 2) / 4), 16], true, key, 3);
+        pushOp(pOut, [{ binding: 0, resource: { buffer: bufM } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: skipBuf } }, { binding: 3, resource: { buffer: dst } }], [pw, ph, L.co4, L.biasOutOff, baseCh4, dstStride, tw, thS, ty0, 0, 0, 0], [Math.ceil(tw / 16), Math.ceil(thS / 4), L.co4], false, key, 4);
       }
     };
 
     // 1. Prep 32-ch color-aligned -> f1a, stem -> f1b, enc1 -> skip1
     let k = 1;
-    pushOp(pipes.prep, [{ binding: 0, resource: { buffer: io.mos } }, { binding: 1, resource: { buffer: io.sig } }, { binding: 2, resource: { buffer: io.clp } }, { binding: 3, resource: { buffer: f1a } }], [vw, vh, pwFull, phFull, w1, h1, W1, 0], [Math.ceil(w1 / 8), Math.ceil(h1 / 8), 1], false, k++, 4);
+    pushOp(pipes.prep, [{ binding: 0, resource: { buffer: io.mos } }, { binding: 1, resource: { buffer: io.sig } }, { binding: 2, resource: { buffer: io.clp } }, { binding: 3, resource: { buffer: f1a } }], [vw, vh, pwFull, phFull, w1, h1, W1, 0], [Math.ceil(w1 / 16), Math.ceil(h1 / 4), 1], false, k++, 4);
     addConv('stem', f1a, f1b, w1, h1, W1, false, false, false, k++);
     let cur1 = f1b, alt1 = f1a;
     for (let i = 0; i < arch.enc1N; i++) { const dst = i === arch.enc1N - 1 ? skip1 : alt1; addConv(`enc1.${i}.conv`, cur1, dst, w1, h1, W1, true, true, false, k++); cur1 = dst; alt1 = cur1 === f1a ? f1b : f1a; }
@@ -153,7 +153,7 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
     // 2. Down1 (v2: PixelUnshuffle+1x1 -> f2b; v1: pool2 -> f2a, down1 -> f2b), enc2 -> skip2
     if (v2) {
       const d1 = /** @type {DownPlan} */ (byDown.get('down1_proj'));
-      pushOp(/** @type {GPUComputePipeline} */ (pipes.downUnshuf), [{ binding: 0, resource: { buffer: skip1 } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: f2b } }], [w2, h2, d1.ci4, d1.co4, W1, W2, d1.outWOff, d1.outBOff], [Math.ceil(w2 / 8), Math.ceil(h2 / 8), d1.co4], false, k++, 3);
+      pushOp(/** @type {GPUComputePipeline} */ (pipes.downUnshuf), [{ binding: 0, resource: { buffer: skip1 } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: f2b } }], [w2, h2, d1.ci4, d1.co4, W1, W2, d1.outWOff, d1.outBOff], [Math.ceil(w2 / 32), Math.ceil(h2 / 4), Math.ceil(d1.co4 / 2)], false, k++, 3);
     } else {
       pushOp(/** @type {GPUComputePipeline} */ (pipes.pool2), [{ binding: 0, resource: { buffer: skip1 } }, { binding: 1, resource: { buffer: f2a } }], [w1, h1, w2, h2, c14, W1, W2, 0], [Math.ceil(w2 / 8), Math.ceil(h2 / 8), c14], false, k++, 2);
       addConv('down1', f2a, f2b, w2, h2, W2, false, false, false, k++);
@@ -164,7 +164,7 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
     // 3. Down2 (v2: PixelUnshuffle+1x1 -> f3b; v1: pool2 -> f3a, down2 -> f3b), mid3, NoiseAwareSCA
     if (v2) {
       const d2 = /** @type {DownPlan} */ (byDown.get('down2_proj'));
-      pushOp(/** @type {GPUComputePipeline} */ (pipes.downUnshuf), [{ binding: 0, resource: { buffer: skip2 } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: f3b } }], [w3, h3, d2.ci4, d2.co4, W2, W3, d2.outWOff, d2.outBOff], [Math.ceil(w3 / 8), Math.ceil(h3 / 8), d2.co4], false, k++, 3);
+      pushOp(/** @type {GPUComputePipeline} */ (pipes.downUnshuf), [{ binding: 0, resource: { buffer: skip2 } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: f3b } }], [w3, h3, d2.ci4, d2.co4, W2, W3, d2.outWOff, d2.outBOff], [Math.ceil(w3 / 32), Math.ceil(h3 / 4), Math.ceil(d2.co4 / 2)], false, k++, 3);
     } else {
       pushOp(/** @type {GPUComputePipeline} */ (pipes.pool2), [{ binding: 0, resource: { buffer: skip2 } }, { binding: 1, resource: { buffer: f3a } }], [w2, h2, w3, h3, c24, W2, W3, 0], [Math.ceil(w3 / 8), Math.ceil(h3 / 8), c24], false, k++, 2);
       addConv('down2', f3a, f3b, w3, h3, W3, false, false, false, k++);
@@ -172,7 +172,7 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
     let cur3 = f3b, alt3 = f3a;
     for (let i = 0; i < arch.mid3N; i++) { addConv(`mid3.${i}.conv`, cur3, alt3, w3, h3, W3, true, true, false, k++); [cur3, alt3] = [alt3, cur3]; }
     pushOp(pipes.scaGap, [{ binding: 0, resource: { buffer: cur3 } }, { binding: 1, resource: { buffer: io.sig } }, { binding: 2, resource: { buffer: blender.effBuf } }, { binding: 3, resource: { buffer: gateBuf } }], [w3, h3, W3, arch.c3, arch.scaMid, vw, vh, pwFull, phFull, sca.w1, sca.b1, sca.w2, sca.b2, 0, 0, 0], [1, 1, 1], false, k++, 4);
-    pushOp(pipes.scaApply, [{ binding: 0, resource: { buffer: cur3 } }, { binding: 1, resource: { buffer: gateBuf } }], [w3, h3, W3, c34], [Math.ceil(w3 / 8), Math.ceil(h3 / 8), c34], false, k++, 2);
+    pushOp(pipes.scaApply, [{ binding: 0, resource: { buffer: cur3 } }, { binding: 1, resource: { buffer: gateBuf } }], [w3, h3, W3, c34], [Math.ceil(w3 / 16), Math.ceil(h3 / 4), c34], false, k++, 2);
 
     // 4. Decode 1/6 (v2: up2_shuf + PixelShuffle(2) + linear skip2 -> f2b; v1: upCat -> f2a, up2_fuse -> f2b), dec2
     if (v2) addUpShuf2('up2_shuf', cur3, skip2, f2b, w3, h3, W3, W2, c24, k++);
@@ -193,9 +193,9 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
     for (let i = 0; i < arch.dec1N; i++) { addConv(`dec1.${i}.conv`, cur1, alt1, w1, h1, W1, true, true, false, k++); [cur1, alt1] = [alt1, cur1]; }
     addConv('to_up', cur1, up6Buf, w1, h1, W1, true, false, true, k++);
 
-    // 6. OutlierSafePhaseBankHead: prepSafe -> mosSafeBuf, streaming vec4 headV4 -> io.out
-    pushOp(pipes.prepSafe, [{ binding: 0, resource: { buffer: up6Buf } }, { binding: 1, resource: { buffer: io.mos } }, { binding: 2, resource: { buffer: io.sig } }, { binding: 3, resource: { buffer: io.clp } }, { binding: 4, resource: { buffer: mosSafeBuf } }], [vw, vh, pwFull, phFull], [Math.ceil(pwFull / 8), Math.ceil(phFull / 8), 1], false, k++, 5);
-    pushOp(pipes.headV4, [{ binding: 0, resource: { buffer: up6Buf } }, { binding: 1, resource: { buffer: mosSafeBuf } }, { binding: 2, resource: { buffer: io.sig } }, { binding: 3, resource: { buffer: winoBuf } }, { binding: 4, resource: { buffer: io.out } }, { binding: 6, resource: { buffer: io.valid } }], [vw, vh, pwFull, phFull, headPlan.outOff, 0, 0, 0], [Math.ceil(vw / 48), Math.ceil(vh / 48), 36], true, k++, 5);
+    // 6. OutlierSafePhaseBankHead: prepSafe -> HWC8 headInBuf, coalesced vec4 headV4 -> io.out
+    pushOp(pipes.prepSafe, [{ binding: 0, resource: { buffer: up6Buf } }, { binding: 1, resource: { buffer: io.mos } }, { binding: 2, resource: { buffer: io.sig } }, { binding: 3, resource: { buffer: io.clp } }, { binding: 4, resource: { buffer: headInBuf } }], [vw, vh, pwFull, phFull], [Math.ceil(pwFull / 16), Math.ceil(phFull / 4), 1], false, k++, 5);
+    pushOp(pipes.headV4, [{ binding: 0, resource: { buffer: headInBuf } }, { binding: 1, resource: { buffer: winoBuf } }, { binding: 2, resource: { buffer: io.out } }, { binding: 4, resource: { buffer: io.valid } }], [vw, vh, pwFull, phFull, headPlan.outOff, 0, 0, 0], [Math.ceil(vw / 96), Math.ceil(vh / 24), 36], true, k++, 3);
 
     const cfgBuf = device.createBuffer({ size: unis.length * align, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const all = new Uint32Array(unis.length * w32);
@@ -216,7 +216,7 @@ export async function createApexV4Runner(device, manifest, weightsBin, o = {}) {
     buildPasses,
     destroy() {
       blender.destroy();
-      for (const b of [f1a, f1b, skip1, f2a, f2b, skip2, f3a, f3b, gateBuf, mosSafeBuf, bufV, bufM]) b.destroy();
+      for (const b of [f1a, f1b, skip1, f2a, f2b, skip2, f3a, f3b, gateBuf, headInBuf, bufV, bufM]) b.destroy();
     },
   };
 }

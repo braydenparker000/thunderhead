@@ -22,6 +22,12 @@ const note = D.timing;   // (app/timings.js `note`, through the viewer's door)
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 const STAGE = /** @type {Record<string, string>} */ ({ draft: 'draft', preview: 'preview', full: 'full', best: 'starfish' });
 const MAKING = /** @type {Record<string, string>} */ ({ draft: 'Drawing the change', preview: 'Making the preview', full: 'Making full detail', best: 'Making Starfish' });
+const syncBestLabel = (/** @type {string} */ n) => { if (n) MAKING.best = `Making ${n}`; };
+void import(/* computed path: keeps viewer package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
+  if (m.activeModelName) syncBestLabel(m.activeModelName());
+  return m.probeModelName?.();
+}).then((n) => { if (n) syncBestLabel(n); }, () => {});
+globalThis.addEventListener?.('th-model', (e) => syncBestLabel(/** @type {CustomEvent} */ (e).detail?.name));
 let made = /** @type {{ photo: any, d: Drawer } | null} */ (null), why0 = '', grid = /** @type {any} */ (null);
 void import(/* a computed path: tsc does not follow it into the engine */ ['/lab/engine/graph', 'grid.js'].join('/')).then((m) => { grid = m; }, () => {});
 /** The HDR preview's mapping (app/hdr-view.js), loaded once; used while Settings › Rendering › HDR preview is on and the

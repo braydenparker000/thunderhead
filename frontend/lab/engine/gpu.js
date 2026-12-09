@@ -36,7 +36,8 @@ function gpu() {
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('No GPU adapter.');
     dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: adapter.info?.vendor || '', arch: adapter.info?.architecture || '' } }));   // what the chip is, for the editor's reports (photos/app/timings.js)
-    const device = await adapter.requestDevice({ requiredFeatures: adapter.features.has('shader-f16') ? ['shader-f16'] : [] });   // half floats, where the GPU has them: the network's (neural.js)
+    const want = /** @type {GPUFeatureName[]} */ (/** @type {any} */ (['shader-f16', 'subgroups'].filter((f) => adapter.features.has(f))));
+    const device = await adapter.requestDevice({ requiredFeatures: want });   // half floats and subgroup reductions where the GPU has them (neural.js)
     count(device);   // every buffer and texture counted against the phone's budget (gpu-memory.js)
     // lost: the next photo gets a new device; a page with a photo open is told, unless the device was let go on purpose (engine.dispose, the page leaving)
     device.addEventListener('uncapturederror', (e) => { globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'gpu', err: /** @type {any} */ (e).error } })); });   // an error of the chip's nothing asked about, for the editor's reports (th/report/watch.js)

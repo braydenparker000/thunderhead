@@ -20,6 +20,16 @@ const EXPLAIN = /** @type {Record<string, string>} */ ({
   starfish: 'Every sensor pixel, its colours made by the Starfish network: the truest there is.',
 });
 const RANK = /** @type {Record<string, number>} */ ({ draft: -1, preview: 0, full: 1, starfish: 2 });
+let netName = 'Starfish';
+const stageName = (/** @type {string} */ s) => (s === 'starfish' ? netName : NAME[s]);
+const nextName = (/** @type {string} */ s) => (s === 'full' ? `Making ${netName}` : NEXT[s]);
+const explainFor = (/** @type {string} */ s) => (s === 'starfish' ? `Every sensor pixel, developed by the ${netName} neural network: the truest there is.` : EXPLAIN[s]);
+const syncModel = (/** @type {string} */ n) => { if (n && n !== netName) { netName = n; redraw(); } };
+void import(/* computed path: keeps viewer package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
+  if (m.activeModelName) syncModel(m.activeModelName());
+  return m.probeModelName?.();
+}).then((n) => { if (n) syncModel(n); }, () => {});
+globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
 
 /** Another side's stage (compare's A), or null. @type {null | (() => Stage | null)} */
 let other = null;
@@ -46,8 +56,8 @@ export function badge(parent, o) {
     if (pct.textContent !== txt) pct.textContent = txt;
     const me = /** @type {Stage} */ (deps.stage()), a = other?.() || null;
     const low = a && RANK[a.stage] < RANK[me.stage] ? a : me, making = Math.min(me.progress, a ? a.progress : 1) < 1;
-    const sides = a && a.stage !== me.stage ? `A ${NAME[a.stage]} · B ${NAME[me.stage]}` : NAME[low.stage] + (a ? ' · both' : '');
-    const label = making ? `${(me.progress < 1 && me.label) || NEXT[low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage] || NAME[low.stage]}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
+    const sides = a && a.stage !== me.stage ? `A ${stageName(a.stage)} · B ${stageName(me.stage)}` : stageName(low.stage) + (a ? ' · both' : '');
+    const label = making ? `${(me.progress < 1 && me.label) || nextName(low.progress < 1 ? low.stage : me.progress < 1 ? me.stage : low.stage) || stageName(low.stage)}…` : sides;   // (the graph names what it makes where the ladder's words do not: "Making the better copy")
     // fitted, the stage says nothing unless something is being made for the screen: the readout alone stands
     const show = zoomedIn || making || !!deps.making();
     stage.hidden = !show;
@@ -81,7 +91,7 @@ export function badge(parent, o) {
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); closeMenu(); pct.focus(); } });
   stage.addEventListener('click', () => {
     const s = el.dataset.stage || 'preview';
-    explain.textContent = `${NAME[s]}: ${EXPLAIN[s]}`; explain.hidden = false; pop(explain);
+    explain.textContent = `${stageName(s)}: ${explainFor(s)}`; explain.hidden = false; pop(explain);
     clearTimeout(hideT); hideT = window.setTimeout(() => { explain.hidden = true; }, 3200);
   });
   const explain = h('div', { class: 'vw-explain', role: 'status', hidden: true });

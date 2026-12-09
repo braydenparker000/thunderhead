@@ -17,10 +17,17 @@ import { runView } from './run.js';
 /** @typedef {import('./runner.js').Dest} Dest */
 
 const recipes = () => /** @type {Recipe[]} */ (deps.setting('export.recipes'));
-const DETAIL = /** @type {['full' | 'starfish' | 'ultra', string, string][]} */ ([
+let netName = 'Starfish';
+const syncModel = (/** @type {string} */ n) => { if (n && n !== netName) { netName = n; if (S.body && runner.run.status === 'idle') soon(); } };
+void import(/* computed path: keeps export package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
+  if (m.activeModelName) syncModel(m.activeModelName());
+  return m.probeModelName?.();
+}).then((n) => { if (n) syncModel(n); }, () => {});
+globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
+const detailRows = () => /** @type {['full' | 'starfish' | 'ultra', string, string][]} */ ([
   ['full', 'Full detail', 'The usual demosaic. The quickest; clean at low ISO.'],
-  ['starfish', 'Starfish', 'The neural network: the finest detail and the least noise. Best.'],
-  ['ultra', 'Ultra', 'Starfish looking four ways and keeping what agrees: cleaner still, about four times as long.'],
+  ['starfish', netName, 'The neural network: the finest detail and the least noise. Best.'],
+  ['ultra', 'Ultra', `${netName} looking four ways and keeping what agrees: cleaner still, about four times as long.`],
 ]);
 
 /** The screen's state while it is shown. */
@@ -57,10 +64,10 @@ function planView() {
       h('button', { type: 'button', class: 'xp-new', disabled: list.length >= 24, onclick: newRecipe }, icon('plus', 18), h('span', {}, 'New recipe')),
       h('div', { class: 'xp-starters', role: 'group', 'aria-label': 'Starters' }, h('span', { class: 'xp-cap' }, 'Starters'),
         ...STARTERS().map((s) => { const have = list.find((r) => r.id === s.recipe.id); return h('button', { type: 'button', class: 'xp-chip', 'aria-pressed': String(!!have?.on), onclick: () => starter(s) }, have?.on ? icon('check', 14) : icon('plus', 14), s.recipe.name); }))),
-    section('Detail', '', h('div', { class: 'xp-detail', role: 'radiogroup', 'aria-label': 'Detail' }, ...DETAIL.map(([k, name, line]) => {
+    section('Detail', '', h('div', { class: 'xp-detail', role: 'radiogroup', 'aria-label': 'Detail' }, ...detailRows().map(([k, name, line]) => {
       const off = k !== 'full' && !S.star.can, t = deps.etaMs(sum.px, k !== 'full', k === 'ultra' ? 4 : 1, sensor);
       return h('button', { type: 'button', role: 'radio', class: 'xp-det', 'aria-checked': String(d === k), disabled: off, onclick: () => deps.setDetail(k).then(draw) },
-        h('span', { class: 'xp-det-top' }, h('b', {}, name), h('span', { class: 'xp-det-t' }, off ? 'Not here' : t === null ? (k === 'full' ? 'Quickest' : k === 'ultra' ? '≈ 4× Starfish' : '') : deps.about(t))), h('span', { class: 'xp-det-line' }, line));
+        h('span', { class: 'xp-det-top' }, h('b', {}, name), h('span', { class: 'xp-det-t' }, off ? 'Not here' : t === null ? (k === 'full' ? 'Quickest' : k === 'ultra' ? `≈ 4× ${netName}` : '') : deps.about(t))), h('span', { class: 'xp-det-line' }, line));
     })), S.star.why ? h('p', { class: 'xp-note' }, icon('info', 16), h('span', {}, S.star.why)) : null),
     section('Save to', '', destRow()),
     section('Summary', '', summaryCard(sum, ms, best, sensor)),
