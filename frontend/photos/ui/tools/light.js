@@ -4,14 +4,29 @@
 // Curves (RGB, Luma, R, G, B), Levels (input black, midtone and white, output black and white, over the histogram).
 // Every slider is generated from the document's control table; a section with nothing the engine draws yet is left out.
 import { h } from '../controls/h.js';
+import { segmented } from '../controls/basic.js';
 import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
-import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
+import { controlSection, peekFor, key, wip, sliders, onRefresh } from './kit.js';
 import { curvesSection } from './curves.js';
 
 const EXPOSURE = ['light.exposure', 'light.brightness', 'light.contrast', 'light.highlights', 'light.shadows', 'light.whites', 'light.blacks'];
+const TONEMAP = ['light.agxPreserve'];
 const PRESENCE = ['presence.texture', 'presence.clarity', 'presence.dehaze'];
 const LEVELS = ['levels.black', 'levels.gamma', 'levels.white', 'levels.outBlack', 'levels.outWhite'];
+
+/** Tone mapping choice (Standard / AgX Filmic) and conditional Highlight purity slider. @param {HTMLElement} el */
+function tonemapRow(el) {
+  if (!deps.renders('light.tonemap')) return;
+  const cur = () => String(deps.doc().get('light.tonemap') || 'standard');
+  const s = segmented({ label: 'Tone mapping', options: [['standard', 'Standard'], ['agx', 'AgX Filmic']], value: cur(), onChange: (v) => deps.doc().commit('light.tonemap', v, '', `Tone mapping ${v === 'agx' ? 'AgX Filmic' : 'Standard'}`) });
+  const wrap = h('div', { class: 't2-agx-opts' });
+  sliders(wrap, TONEMAP, { tab: 'light' });
+  const sync = () => { const m = cur(); s.set(m); wrap.hidden = m !== 'agx'; };
+  el.append(h('div', { class: 't2-field' }, h('span', { class: 't2-field-l' }, 'Tone mapping'), s.el), wrap);
+  sync();
+  onRefresh(() => { if (s.el.isConnected) sync(); });
+}
 
 /** The levels' histogram strip: the photo's luma with the input points marked (black, midtone, white). @param {HTMLElement} el */
 function levelsHistogram(el) {
@@ -39,8 +54,9 @@ function levelsHistogram(el) {
 registerTool('light', {
   title: 'Light', icon: 'sun',
   sections: [
-    controlSection({ id: 'exposure', title: 'Exposure', tab: 'light', paths: EXPOSURE, open: true,
-      keys: () => [key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })] }),
+    controlSection({ id: 'exposure', title: 'Exposure', tab: 'light', paths: EXPOSURE, also: ['light.tonemap', 'light.agxPreserve'], open: true,
+      keys: () => [key('Auto: set the light from the photo', () => deps.engine.auto(), { icon: 'magic-wand', text: 'Auto', cls: 't2-key-auto t2-key-head' })],
+      after: tonemapRow }),
     controlSection({ id: 'presence', title: 'Presence', tab: 'light', paths: PRESENCE, open: true }),
     curvesSection(),
     controlSection({ id: 'levels', title: 'Levels', tab: 'light', paths: LEVELS, open: false,

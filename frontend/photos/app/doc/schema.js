@@ -32,7 +32,7 @@ const SHELL = /** @type {Record<string, () => any>} */ ({
 export const shell = (prefix) => SHELL[prefix]?.() ?? (/^(levels|color\.skin|look\.lut)\./.test(prefix) ? undefined : {});
 /** Controls added after documents were first written (2026-12-02: Brightness, black & white): absent, they are at their
  * start, which renders as before, so a document without them is whole, not repaired. */
-const LATER = /^(light\.brightness|color\.bw(\..*)?|detail\.noise\.xd)$/;
+const LATER = /^(light\.(brightness|tonemap|agxPreserve)|color\.(bw|calibration)(\..*)?|detail\.noise\.xd|effects\.(halation|bloom)(\..*)?)$/;
 const nullable = (/** @type {string} */ path) => Object.keys(SHELL).some((p) => path === p || path.startsWith(`${p}.`));
 
 /** A new photo's Edit: every control at its start, nothing laid on. `kind` 'jpeg' starts as values.js STILL says;
@@ -42,8 +42,8 @@ const nullable = (/** @type {string} */ path) => Object.keys(SHELL).some((p) => 
 export function emptyEdit(kind = 'raf', o = {}) {
   /** @type {any} */
   let e = { process: { v: LATEST }, wb: {}, light: {}, presence: {}, curves: null, levels: null,
-    color: { chrome: 0, chromeBlue: 0, mixer: {}, ranges: [], skin: null, grading: {} }, detail: { sharpen: {}, noise: {} },
-    optics: { defringe: {} }, geometry: { ...NONE }, effects: { vignette: {}, grain: {} }, look: { lut: null }, layers: [], retouch: [], styles: [] };
+    color: { chrome: 0, chromeBlue: 0, mixer: {}, ranges: [], skin: null, grading: {}, calibration: {} }, detail: { sharpen: {}, noise: {} },
+    optics: { defringe: {} }, geometry: { ...NONE }, effects: { vignette: {}, grain: {}, halation: {}, bloom: {} }, look: { lut: null }, layers: [], retouch: [], styles: [] };
   for (const d of CONTROLS) if (!nullable(d.path) && !d.path.startsWith('geometry.')) e = setAt(e, d.path, d.def, () => ({}));
   e = setAt(e, 'optics.defringe.purpleHue', [30, 70]); e = setAt(e, 'optics.defringe.greenHue', [40, 60]);   // (the two controls of each pair write one array)
   if (kind === 'jpeg') for (const [p, v] of Object.entries(STILL)) e = setAt(e, p, v);
@@ -106,7 +106,7 @@ export function validateEdit(input, kind = 'raf') {
   if (e.levels) for (const k of Object.keys(e.levels)) { const d = controlAt(`levels.${k}`); if (d) e.levels[k] = clampTo(d, e.levels[k]); }
   for (const k of ['purpleHue', 'greenHue']) { const h = e.optics.defringe[k]; if (!(Array.isArray(h) && h.length === 2 && h.every(isNum))) { errors.push(`optics.defringe.${k}: not a pair`); e.optics.defringe = { ...e.optics.defringe, [k]: tpl.optics.defringe[/** @type {'purpleHue'} */ (k)] }; } }
   if (!isObj(e.geometry) || !['quarter', 'angle', 'vertical', 'horizontal', 'scale'].every((k) => isNum(e.geometry[k]))) { errors.push('geometry: not a crop, none used'); e.geometry = { ...NONE }; }
-  e.color = { ...e.color, ranges: list(copies(e.color.ranges), 'color.ranges', LIMITS.ranges, errors, (r, p) => item(r, p, RANGE, errors) && Array.isArray(r.center) && r.center.length === 2) };
+  e.color = { ...e.color, ranges: list(copies(e.color.ranges), 'color.ranges', LIMITS.ranges, errors, (r, p) => item(r, p, RANGE, errors) && Array.isArray(r.center) && (r.center.length === 2 || r.center.length === 3)) };
   e.retouch = list(e.retouch, 'retouch', LIMITS.retouch, errors, (s) => isObj(s) && ['x', 'y', 'r', 'sx', 'sy', 'feather', 'opacity'].every((k) => isNum(s[k])) && TOOLS.includes(s.tool));
   e.styles = list(e.styles, 'styles', LIMITS.styles, errors, (s) => isObj(s) && typeof s.id === 'string');
   e.layers = layers(Array.isArray(e.layers) ? e.layers.map((/** @type {any} */ l) => (isObj(l) ? { ...l, adjust: isObj(l.adjust) ? { ...l.adjust } : l.adjust,

@@ -12,24 +12,28 @@
 import { DITHER } from './wgsl.js';
 import { GRAIN_HELPERS } from './grade.js';
 import { XA } from './graph/wgsl/extras.js';
+import { GLOW_WGSL } from './halation.js';
 
 /** Size in bytes of struct F uniform block. */
-export const FINISH_USIZE = 112;
+export const FINISH_USIZE = 144;
 
 /** The pass's settings (struct F) for a view's rectangle, from the frame's block (full.js `hook.frame` and graph/nodes/finish.js):
  * its size and dither, the radius (scaled by `scale` at coarser pyramid levels) and detail a mask's sharpening uses,
- * Defringe (and WP3 hue ranges/green amount), and resolution-referred film grain (applied after sharpening/noise/defringe).
+ * Defringe (and WP3 hue ranges/green amount), resolution-referred film grain, and optical film Halation & Bloom.
  * @param {Float32Array} f the frame's block @param {number} w @param {number} h @param {boolean} dither @param {number} [scale] */
 export function finishBlock(f, w, h, dither, scale = 1) {
   const fu = new ArrayBuffer(FINISH_USIZE), X = 684 + XA.fringe * 4, n = new Uint32Array(f.buffer, f.byteOffset, 64);
-  const fl = n[55] || 0, rough = (fl & 1073741824) !== 0, gx = 684 + XA.grain * 4;
+  const fl = n[55] || 0, rough = (fl & 1073741824) !== 0, gx = 684 + XA.grain * 4, hx = 684 + XA.halo * 4;
   const view = f[684 + XA.view * 4] || 0, skipGrain = (view === 1 && f[681] > 0) || view === 3 ? 1 : 0;
+  const sc = Math.max(1, scale);
   new Uint32Array(fu).set([w, h, dither ? 1 : 0, 0]);
   new Float32Array(fu).set([
-    0, Math.max(0.5, (f[97] || 1) / Math.max(1, scale)), f[98], f[683], ...f.subarray(X, X + 8),
+    0, Math.max(0.5, (f[97] || 1) / sc), f[98], f[683], ...f.subarray(X, X + 8),
     f[99], f[83], f[51] || scale / 3, skipGrain,
     rough ? f[gx] : 0.72, rough ? f[gx + 1] : 0.28, rough ? f[gx + 2] : 1.0, 0,
     f[74], f[75], 0, 0,
+    f[hx], f[hx + 1], Math.max(1, f[hx + 2] / sc), 0,
+    f[hx + 4], f[hx + 5], Math.max(1, f[hx + 6] / sc), 0,
   ], 4);
   return fu;
 }
@@ -42,7 +46,9 @@ struct F { size: vec4u,   // width, height, 1: dither, unused
            e: vec4f,      // green's amount, 1: by hue ranges (WP3; 0: today's one-amount defringe), unused
            g: vec4f,      // grain amount, grain size, editing-copy px per frame px (p.f.w), skip grain on mask views
            gr: vec4f,     // grain roughness octaves (r.x, r.y, r.z), unused
-           pos: vec4f };  // origin in editing-copy pixels (p.k.zw), unused
+           pos: vec4f,    // origin in editing-copy pixels (p.k.zw), unused
+           hl: vec4f,     // halation: amount 0..1, threshold, radius in level px, unused
+           bl: vec4f };   // bloom: amount 0..1, threshold, radius in level px, unused
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> f: F;
 @group(0) @binding(2) var dst: texture_storage_2d<${format}, write>;
@@ -51,6 +57,7 @@ ${GRAIN_HELPERS}
 const W = vec3f(0.2126, 0.7152, 0.0722);
 fn rgbAt(q: vec2i) -> vec3f { return textureLoad(src, clamp(q, vec2i(0), vec2i(f.size.xy) - 1), 0).rgb; }
 fn lum(q: vec2i) -> f32 { return dot(rgbAt(q), W); }
+${GLOW_WGSL}
 @compute @workgroup_size(8, 8)
 fn finish(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= f.size.x || id.y >= f.size.y) { return; }
@@ -124,6 +131,7 @@ fn finish(@builtin(global_invocation_id) id: vec3u) {
       }
     }
   }
+  if ((f.hl.x > 0.0 || f.bl.x > 0.0) && f.g.w < 0.5) { o = applyGlow(at, o, f.hl, f.bl); }
   let gat = id.xy;
   if (f.g.x > 0.0 && f.g.w < 0.5) { o = applyGrain(o, (vec2f(gat) + 0.5) * f.g.z + f.pos.xy, f.g.y, f.g.z, f.g.x, f.gr.xyz); }
   if (f.size.z != 0u) { o = dither(o, gat); }

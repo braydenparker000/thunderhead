@@ -103,6 +103,9 @@ export function frameArgs(e, o = {}) {
     // the new controls (extras.js): each at its start writes nothing, so a frame without them is the frame as before
     vignetteShape: { midpoint: V.midpoint, roundness: V.roundness, feather: V.feather, highlights: V.highlights }, grainRough: G.roughness,
     bw: e.color.bw?.on ? e.color.bw : null, brightness: h(L.brightness || 0),
+    tonemap: L.tonemap || 'standard', agxPreserve: L.agxPreserve ?? 50,
+    calibration: e.color.calibration || null,
+    halation: e.effects.halation || null, bloom: e.effects.bloom || null,
     levels: e.levels, ranges: e.color.ranges, skin: e.color.skin, defringeHues: { purple: e.optics.defringe.purpleHue, green: e.optics.defringe.greenHue, greenAmount: e.optics.defringe.greenAmount },
   };
   return {
@@ -128,8 +131,9 @@ export function developParams(edit, ctx, req = {}) {
  * look's own table (all per pixel, in `finish`) are left out, so dragging them never bakes again. (The 1 after `draft` is where
  * process 3's flag stood when there were others: kept so a key is what it was.) @param {ArrayBuffer} buffer @param {boolean} draft */
 export function lutKey(buffer, draft) {
-  const f = new Float32Array(buffer), n = new Uint32Array(buffer);
-  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(512 | 1024 | 2048 | 4096 | 524288 | 1048576 | 2097152 | 8388608 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(70, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, 1, ...(f[TONE] || f[TONE + 1] ? [Array.from(f.subarray(MONO_AT, TONE + 2))] : [])]);
+  const f = new Float32Array(buffer), n = new Uint32Array(buffer), fl2 = Math.round(f[684 + XA.flags2 * 4] || 0);
+  const cal = (fl2 & 2) ? [Array.from(f.subarray(684 + XA.cal * 4, 684 + (XA.cal + 3) * 4))] : [];
+  return hashOf([Array.from(f.subarray(0, 48)), f[49], f[50], n[55] & ~(512 | 1024 | 2048 | 4096 | 524288 | 1048576 | 2097152 | 8388608 | 131072 | 16777216 | 262144 | 67108864 | 134217728 | 268435456 | 536870912 | 1073741824), Array.from(n.subarray(56, 68)), Array.from(f.subarray(70, 74)), Array.from(n.subarray(76, 80)), Array.from(f.subarray(104, 156)), draft, 1, ...(f[TONE] || f[TONE + 1] ? [Array.from(f.subarray(MONO_AT, TONE + 2))] : []), ...cal]);
 }
 /** What `lutKey` says of the settled frame's table (65 points) for a draft's block: a draft whose colour settings are the
  * settled frame's reads that table, not one of 33 made anew (item 7 of §9.2: only tone or place moved, so the picture

@@ -16,6 +16,7 @@ import { bwSection, bwOn } from './bw.js';
 
 const WB = ['wb.temp', 'wb.tint'];
 const PRESENCE = ['presence.vibrance', 'presence.saturation', 'color.chrome', 'color.chromeBlue'];
+const CALIBRATION = ['color.calibration.shadowTint', 'color.calibration.redHue', 'color.calibration.redSat', 'color.calibration.greenHue', 'color.calibration.greenSat', 'color.calibration.blueHue', 'color.calibration.blueSat'];
 const MODES = deps.WB_MODES.filter((m) => m !== 'custom');
 
 /** White balance's header keys: the eyedropper and Auto. */
@@ -51,6 +52,7 @@ registerTool('color', {
     advancedSection(),
     skinSection(),
     gradingSection(),
+    controlSection({ id: 'calibration', title: 'Calibration', tab: 'color', paths: CALIBRATION, open: false }),
   ],
   peek: peekFor('color', [...WB, 'presence.vibrance', 'presence.saturation', 'color.chrome']),
 });

@@ -39,7 +39,7 @@
  *              compat?: { push?: 'raf' | 'dr', tintRelative?: boolean, noiseByIso?: boolean } },   // legacy quirks kept for this photo only; noiseByIso (added): Noise and its start were never saved, the session sets both from the ISO at the first open
  *   start?: { values: Record<string, number>, noise: number },   // what Reset returns to (camera/lens start, ISO noise start)
  *   wb: { mode: 'shot' | 'auto' | 'custom' | 'daylight' | 'cloudy' | 'shade' | 'tungsten' | 'fluorescent' | 'flash', temp: number, tint: number },
- *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number, brightness: number },   // brightness: 2026-12-02, absent before (reads as 0)
+ *   light: { exposure: number, contrast: number, highlights: number, shadows: number, whites: number, blacks: number, brightness: number, tonemap?: 'standard' | 'agx', agxPreserve?: number },   // brightness: 2026-12-02; tonemap/agxPreserve: AgX Filmic highlight roll-off
  *   presence: { texture: number, clarity: number, dehaze: number, vibrance: number, saturation: number },
  *   curves: null | { rgb?: Pts, r?: Pts, g?: Pts, b?: Pts, luma?: Pts },        // Pts = [x, y][] in 0..1, monotone cubic
  *   levels: null | { black: number, white: number, gamma: number, outBlack: number, outWhite: number },   // per 'rgb' only
@@ -50,6 +50,7 @@
  *     ranges: ColorRange[],           // advanced colour editor, ≤ 8 (new)
  *     skin: null | { hue: number, sat: number, lum: number, uniformity: { hue: number, sat: number, lum: number }, pick: [number, number] | [number, number, number] },   // new
  *     grading: { shadows: HSL, midtones: HSL, highlights: HSL, global: HSL, blending: number, balance: number },   // HSL = { h: 0..360, s: 0..100, l: −100..100 }
+ *     calibration?: { shadowTint: number, redHue: number, redSat: number, greenHue: number, greenSat: number, blueHue: number, blueSat: number },   // RGB primaries calibration
  *     balance3?: null,                // reserved: 3-way balance is `grading` (one tool, two views)
  *   },
  *   detail: {
@@ -58,7 +59,12 @@
  *   },
  *   optics: { profile: boolean, distortion: number, vignetting: number, ca: boolean, defringe: { amount: number, purpleHue: [number, number], greenAmount: number, greenHue: [number, number] } },
  *   geometry: Crop,                   // engine/crop.js Crop, unchanged (quarter, flips, angle, vertical, horizontal, scale, rect, aspect, portrait)
- *   effects: { vignette: { amount: number, midpoint: number, roundness: number, feather: number, highlights: number }, grain: { amount: number, size: number, roughness: number } },
+ *   effects: {
+ *     vignette: { amount: number, midpoint: number, roundness: number, feather: number, highlights: number },
+ *     grain: { amount: number, size: number, roughness: number },
+ *     halation?: { amount: number, threshold: number, radius: number },
+ *     bloom?: { amount: number, threshold: number, radius: number },
+ *   },
  *   look: { profile: string, amount: number, lut: null | { id: string, amount: number } },   // profile id ('' = as shot), DCP RGB-table amount 0..150, a .cube look
  *   layers: Layer[],                  // ≤ 16, bottom first
  *   retouch: Spot[],                  // ≤ 32: engine/heal.js Spot, unchanged
@@ -82,8 +88,8 @@
  *   temp: number, tint: number, saturation: number, vibrance: number, hue: number,
  *   clarity: number, texture: number, dehaze: number, sharpness: number, noise: number,
  *   grade: { h: number, s: number } }} LocalAdjust */
-/** @typedef {{ id: string, center: [number, number],   // Oklab a, b picked
- *   width: number, smooth: number, h: number, s: number, l: number }} ColorRange */
+/** @typedef {{ id: string, center: [number, number] | [number, number, number],   // Oklab a, b (+ optional L) picked
+ *   width: number, smooth: number, lWidth?: number, cWidth?: number, h: number, s: number, l: number }} ColorRange */
 
 /** §2.4 history: an operation log per variant (IndexedDB store 'history', key `${photo}/${variant}`).
  * `set`: a control, p = 'light.exposure', 'layers.L3.adjust.temp'. `stroke`: inverse drops the stroke by id.

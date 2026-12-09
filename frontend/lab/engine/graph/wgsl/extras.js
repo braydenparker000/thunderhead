@@ -11,10 +11,15 @@
 // tests/lab-develop-colour-browser.test.mjs). Levels work on the encoded values in `finish()` beside the point curves;
 // the vignette and grain are by position and stay outside the table in both paths, as they were.
 
+import { calibrationMatrix } from './primaries.js';
+import { glowRadiusL0 } from '../../halation.js';
+
 /** Flags in the block's size.w word (wgsl.js lists the older ones). */
 export const FLAG = { levels: 67108864, ranges: 134217728, skin: 268435456, vignette: 536870912, grain: 1073741824 };
+/** Extended flags in p.xa[XA.flags2].x (exact 24-bit integer float; avoids size.w bit 31 signed-int hazard). */
+export const FLAG2 = { agx: 1, calibration: 2, halation: 4, hdrNoShoulder: 8 };
 /** Rows of `xa` (vec4 each). */
-export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32, mono: 34, tone: 36, sensor: 52 };   // sensor: process 3's detail settings for the classic path (graph/params.js `frameBlock`; full.js reads them)
+export const XA = { view: 0, vignette: 1, ranges: 2, skin: 26, levels: 29, grain: 31, fringe: 32, mono: 34, tone: 36, flags2: 37, cal: 38, agx: 41, halo: 43, sensor: 52 };   // sensor: process 3's detail settings for the classic path (graph/params.js `frameBlock`; full.js reads them)
 /** The black & white mix's colours, in the mixer's order (grade.js COLOURS), as the document names them (color.bw.mix.*). */
 export const MONO = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
 /** How many ranges the colour editor holds (§2.2). */
@@ -29,10 +34,11 @@ const hueOf = (ab) => [Math.atan2(ab[1] || 0, ab[0] || 0), Math.hypot(ab[0] || 0
 /** The new controls into the block `f` (Float32Array over the whole block); returns the flags to add. `more` carries them
  * by gpu.js `render`'s names: `levels` (doc §2.2 levels, codes 0..255), `ranges` (ColorRange[]), `skin`, `vignetteShape`
  * ({ midpoint, roundness, feather, highlights }, 0..100 / −100..100), `grainRough` (0..100), `maskView` ('red' | 'grey' |
- * 'edges' | 'range'), `rangeShown` (the range viewed), `defringeHues` (finish.js reads it). @param {Float32Array} f @param {Record<string, any>} more */
+ * 'edges' | 'range'), `rangeShown` (the range viewed), `defringeHues` (finish.js reads it), `tonemap` ('standard' | 'agx'),
+ * `agxPreserve` (0..100), `calibration`, `halation`, `bloom`. @param {Float32Array} f @param {Record<string, any>} more */
 export function extraRows(f, more) {
   const X = 684, row = (/** @type {number} */ r, /** @type {number[]} */ v) => f.set(v, X + r * 4);
-  let flags = 0;
+  let flags = 0, flags2 = 0;
   const view = VIEWS[/** @type {keyof typeof VIEWS} */ (more.maskView)] || 0;
   if (view) row(XA.view, [view, more.rangeShown ?? 0, 0, 0]);
   const vs = more.vignetteShape;
@@ -48,9 +54,13 @@ export function extraRows(f, more) {
     (more.ranges || []).slice(0, RANGES).forEach((/** @type {any} */ r, /** @type {number} */ i) => {
       if (!r || !Array.isArray(r.center)) return;
       const [h0, ch] = hueOf(r.center), span = Math.max(0.035, ((r.width ?? 30) / 100) * (Math.PI / 2)), soft = (r.smooth ?? 50) / 100;
+      const lW = r.lWidth ?? 100, cW = r.cWidth ?? 100, L0 = typeof r.center[2] === 'number' ? r.center[2] : 0.65;
+      // r2: [L0 + 1.0 (>0 = active slot), lSpan (0 = unrestricted), c0 (picked chroma), cSpan (0 = unrestricted)]
+      const lSpan = lW < 99.5 ? 0.04 + (Math.max(0, lW) / 100) * 0.50 : 0;
+      const cSpan = cW < 99.5 ? 0.015 + (Math.max(0, cW) / 100) * 0.22 : 0;
       row(XA.ranges + i * 3, [Math.cos(h0), Math.sin(h0), span, span * (1 - soft)]);
       row(XA.ranges + i * 3 + 1, [(r.h || 0) / 100, (r.s || 0) / 100, (r.l || 0) / 100, Math.max(0.004, ch * 0.25)]);
-      row(XA.ranges + i * 3 + 2, [1, 0, 0, 0]);
+      row(XA.ranges + i * 3 + 2, [L0 + 1.0, lSpan, ch, cSpan]);
     });
     flags |= FLAG.ranges;
   }
@@ -85,28 +95,61 @@ export function extraRows(f, more) {
   if (d && (P[0] !== 30 || P[1] !== 70 || Gh[0] !== 40 || Gh[1] !== 60 || (d.greenAmount ?? 0) / 100 !== (more.defringe || 0))) {
     row(XA.fringe, [P[0] / 100, P[1] / 100, Gh[0] / 100, Gh[1] / 100]); row(XA.fringe + 1, [(d.greenAmount ?? 0) / 100, 1, 0, 0]);
   }
+  if (more.tonemap === 'agx') {
+    flags2 |= FLAG2.agx;
+    row(XA.agx, [Math.max(0, Math.min(1, (more.agxPreserve ?? 50) / 100)), 0, 0, 0]);
+  }
+  if (more.hdrNoShoulder) flags2 |= FLAG2.hdrNoShoulder;
+  const cal = calibrationMatrix(more.calibration);
+  if (cal) {
+    flags2 |= FLAG2.calibration;
+    row(XA.cal, cal.r0); row(XA.cal + 1, cal.r1); row(XA.cal + 2, cal.r2);
+  }
+  const hl = more.halation, bl = more.bloom;
+  if ((hl?.amount || 0) > 0 || (bl?.amount || 0) > 0) {
+    flags2 |= FLAG2.halation;
+    row(XA.halo, [(hl?.amount || 0) / 100, 0.25 + 0.72 * ((hl?.threshold ?? 70) / 100), glowRadiusL0(hl?.radius ?? 40), 0]);
+    row(XA.halo + 1, [(bl?.amount || 0) / 100, 0.25 + 0.72 * ((bl?.threshold ?? 75) / 100), glowRadiusL0(bl?.radius ?? 45), 0]);
+  }
+  if (flags2) row(XA.flags2, [flags2, 0, 0, 0]);
   return flags;
 }
 
 /** The colour work: ranges and skin tone, in Oklab as the mixer is (grade.js), per pixel before the table; levels; the vignette's shape. */
 export const EXTRAS = /* wgsl */ `
-// How much of colour range i a colour (Oklab v) is: by its hue's distance from the range's, eased over the range's
-// smoothness, and not at all for colours too weak to have a hue.
+// How much of colour range i a colour (Oklab v) is: by its 3D OkLCh distance (hue, optional lightness span, optional
+// chroma span), eased over the range's smoothness, and not at all for colours too weak to have a hue.
 fn rangeW(i: u32, v: vec3f) -> f32 {
-  let r0 = p.xa[${XA.ranges}u + i * 3u]; let r1 = p.xa[${XA.ranges}u + i * 3u + 1u];
-  if (p.xa[${XA.ranges}u + i * 3u + 2u].x == 0.0) { return 0.0; }
+  let r0 = p.xa[${XA.ranges}u + i * 3u]; let r1 = p.xa[${XA.ranges}u + i * 3u + 1u]; let r2 = p.xa[${XA.ranges}u + i * 3u + 2u];
+  if (r2.x == 0.0) { return 0.0; }
   let ch = length(v.yz); if (ch < 1e-5) { return 0.0; }
   let d = acos(clamp(dot(v.yz / ch, r0.xy), -1.0, 1.0));
-  return (1.0 - smoothstep(r0.w, r0.z + 1e-4, d)) * smoothstep(0.0, r1.w, ch);
+  var w = (1.0 - smoothstep(r0.w, r0.z + 1e-4, d)) * smoothstep(0.0, r1.w, ch);
+  if (r2.y > 0.0) {
+    let dl = abs(v.x - (r2.x - 1.0));
+    w *= 1.0 - smoothstep(r2.y * 0.45, r2.y + 1e-4, dl);
+  }
+  if (r2.w > 0.0) {
+    let dc = abs(ch - r2.z);
+    w *= 1.0 - smoothstep(r2.w * 0.45, r2.w + 1e-4, dc);
+  }
+  return w;
 }
 fn ranges(c: vec3f) -> vec3f {
   var v = lab(c); let ch = length(v.yz);
   if (ch < 1e-5) { return c; }
-  var a = vec3f(0.0);
-  for (var i = 0u; i < ${RANGES}u; i++) { let w = rangeW(i, v); if (w > 0.0) { a += w * p.xa[${XA.ranges}u + i * 3u + 1u].xyz; } }
-  if (all(a == vec3f(0.0))) { return c; }
-  let wd = wide(a.x); let turn = wd.x; let s = sin(turn); let co = cos(turn);   // (grade.js wide)
-  v = vec3f(v.x * exp2(a.z * wd.y * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * max(1.0 + a.y, 0.0));
+  var turn = 0.0; var sat = 0.0; var lum = 0.0;
+  for (var i = 0u; i < ${RANGES}u; i++) {
+    let w = rangeW(i, v);
+    if (w > 0.0) {
+      let r1 = p.xa[${XA.ranges}u + i * 3u + 1u].xyz;
+      let wd = wide(r1.x);
+      turn += w * wd.x; sat += w * r1.y; lum += w * r1.z * wd.y;
+    }
+  }
+  if (turn == 0.0 && sat == 0.0 && lum == 0.0) { return c; }
+  let s = sin(turn); let co = cos(turn);
+  v = vec3f(v.x * exp2(lum * min(1.0, ch / 0.12)), vec2f(v.y * co - v.z * s, v.y * s + v.z * co) * max(1.0 + sat, 0.0));
   return unlab(v);
 }
 // Skin tone: colours near the picked skin's hue moved (hue, saturation, lightness), and pulled towards its own hue,

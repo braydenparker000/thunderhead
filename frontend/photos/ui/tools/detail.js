@@ -15,6 +15,8 @@ const SHARPEN = ['detail.sharpen.amount', 'detail.sharpen.radius', 'detail.sharp
 const NOISE = ['detail.noise.luma', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.color', 'detail.noise.starfish'];
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
+const HALATION = ['effects.halation.amount', 'effects.halation.threshold', 'effects.halation.radius'];
+const BLOOM = ['effects.bloom.amount', 'effects.bloom.threshold', 'effects.bloom.radius'];
 const LENS = ['optics.distortion', 'optics.vignetting'];
 const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];
 
@@ -58,8 +60,10 @@ registerTool('effects', {
   sections: [
     controlSection({ id: 'vignette', title: 'Vignette', tab: 'effects', paths: VIGNETTE, open: true, before: (el) => { const w = wip(VIGNETTE.slice(1)); if (w && deps.renders(VIGNETTE[1])) el.append(w); } }),
     controlSection({ id: 'grain', title: 'Grain', tab: 'effects', paths: GRAIN, open: true, before: (el) => { const w = wip(['effects.grain.roughness']); if (w && deps.renders('effects.grain.roughness')) el.append(w); } }),
+    controlSection({ id: 'halation', title: 'Halation', tab: 'effects', paths: HALATION, open: false }),
+    controlSection({ id: 'bloom', title: 'Bloom', tab: 'effects', paths: BLOOM, open: false }),
   ],
-  peek: peekFor('effects', ['effects.vignette.amount', 'effects.grain.amount', 'effects.grain.size'], { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.grain.size': 'Grain size' }),
+  peek: peekFor('effects', ['effects.vignette.amount', 'effects.grain.amount', 'effects.halation.amount', 'effects.bloom.amount'], { 'effects.vignette.amount': 'Vignette', 'effects.grain.amount': 'Grain', 'effects.halation.amount': 'Halation', 'effects.bloom.amount': 'Bloom' }),
 });
 
 registerTool('optics', {
