@@ -188,11 +188,11 @@ export async function clipBlend(device, mosaic, info, rect, net, submit, room = 
       const any = new Uint32Array(back.getMappedRange())[0] !== 0; back.unmap();
       return any;
     },
-    /** @param {GPUCommandEncoder} enc @param {GPUBuffer} std @param {Box} at @param {Box} [r] */
-    mix(enc, std, at, r = /** @type {Box} */ (rect)) {
+    /** @param {GPUCommandEncoder} enc @param {GPUBuffer} std @param {Box} at @param {Box} [r] @param {boolean} [ready] */
+    mix(enc, std, at, r = /** @type {Box} */ (rect), ready = false) {
       if (!clipping.on) return;
-      set(r, at);
-      weights(enc, r);
+      if (!ready || at.x !== r.x || at.y !== r.y || at.w !== r.w || at.h !== r.h) set(r, at);
+      if (!ready) weights(enc, r);
       run(enc, blend, [u1, { binding: 4, resource: { buffer: net } }, { binding: 5, resource: { buffer: std } }, w6], r.w, r.h);
     },
     destroy() { for (const b of [uni, hit, back, rows, wt, low, soft]) b.destroy(); },

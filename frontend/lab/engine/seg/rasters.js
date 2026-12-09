@@ -86,5 +86,7 @@ export function attach(layers, photo = '') {
     }) } };
   });
 }
+/** Whether an AI mask's pixels are already loaded in memory. @param {string} blob */
+export const isLoaded = (blob) => held.has(blob);
 /** Lets the pixels held for the engine go (another photo opened). */
 export const forget = () => { held.clear(); missing.clear(); };

@@ -9,14 +9,14 @@ import { brushes, LAYERS, LONG } from '../../brush.js';
 import { fromEdit, paints } from '../../local.js';
 import { guideOf } from '../../brush-auto.js';
 import { fromUpright, geometry } from '../../warp.js';
-import { attach } from '../../seg/rasters.js';
+import { attach, isLoaded } from '../../seg/rasters.js';
 import { sideOf } from './sensor-photo.js';
 
 /** What the layers paint, as its key: each painted item's strokes (an Auto stroke's flag), or its raster's blob; with an
  * Auto stroke, the lens corrections its guide is drawn through. @param {any} edit */
 const painted = (edit) => {
   const items = paints(fromEdit(edit?.layers)), auto = items.some((it) => it.strokes?.some((/** @type {any} */ s) => s.auto));
-  return [...items.map((it) => (it.raster ? { blob: it.raster.blob, w: it.raster.w, h: it.raster.h } : (it.strokes || []).map((/** @type {any} */ s) => [s.id, s.r, s.feather, s.flow, !!s.erase, s.opacity ?? 1, s.pts.length, hashOf(s.pts), ...(s.auto ? [1] : [])]))),
+  return [...items.map((it) => (it.raster ? { blob: it.raster.blob, w: it.raster.w, h: it.raster.h, loaded: !!(it.raster.data || isLoaded(it.raster.blob)) } : (it.strokes || []).map((/** @type {any} */ s) => [s.id, s.r, s.feather, s.flow, !!s.erase, s.opacity ?? 1, s.pts.length, hashOf(s.pts), ...(s.auto ? [1] : [])]))),
     ...(auto ? [{ guide: opticsOf(edit) }] : [])];
 };
 /** The lens corrections an edit asks (warp.js `geometry`'s options, no crop). @param {any} edit */
@@ -50,8 +50,10 @@ registerNode({
     const device = /** @type {GPUDevice} */ (job.device), m = job.meta, odd = /Rotate(90|270)/.test(m.orientation || '');
     const uw = odd ? m.fullHeight : m.fullWidth, uh = odd ? m.fullWidth : m.fullHeight, b = brushes(device, uw, uh), items = paints(fromEdit(attach(job.edit?.layers)));
     const auto = items.some((it) => it.strokes?.some((/** @type {any} */ s) => s.auto));
-    b.sync(items, auto ? guideFor(job.ctx.photo.id, m, job.edit) : null);
-    await job.submit(() => {});
-    job.keep(b, () => b.destroy(), maskBytes(uw, uh, items.length));
+    try {
+      b.sync(items, auto ? guideFor(job.ctx.photo.id, m, job.edit) : null);
+      await job.submit(() => {});
+      job.keep(b, () => b.destroy(), maskBytes(uw, uh, items.length));
+    } catch (err) { b.destroy(); throw err; }
   },
 });

@@ -55,13 +55,13 @@ export function standardNoise(edit, meta) {
   const a = sensorArgs(edit);
   return a.luma > 0 || a.color > 0 ? { luma: a.luma, color: a.color, wave: { detail: a.noiseDetail, contrast: a.noiseContrast, wb: meta.wb?.slice(0, 3) || null } } : null;
 }
-/** The network's own fields (what its block depends on before the hand-over). @param {any} edit @param {Ctx} ctx */
-const netFields = (edit, ctx) => ({ asked: asked(sensorArgs(edit).dial, ctx.photo.meta), tta: ttaOf(ctx), room: 1 });   // (room: the input's headroom, neural.js)
+/** The network's own fields (what its block depends on before the hand-over, including CA fringe & retouch spots). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
+const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => ({ asked: asked(sensorArgs(edit).dial, ctx.photo.meta), tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null });
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
   return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { ...netFields(edit, ctx), hand: 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: the standard demosaic, its noise reduction, where the sensor clipped and where the signal is too low, net-clip.js)
+    ...(p === 'starfish' ? { ...netFields(edit, ctx, spots), hand: 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: the standard demosaic, its noise reduction, where the sensor clipped and where the signal is too low, net-clip.js)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id */

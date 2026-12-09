@@ -90,20 +90,22 @@ export function gpuBackend(device, o = {}) {
         pass.setPipeline(gatherPipe); pass.setBindGroup(0, group); pass.dispatchWorkgroups(Math.ceil(run.w / 8), Math.ceil(run.h / 8));
       });
       pass.end(); params.unmap();
-      queueMicrotask(() => params.destroy());   // (destroyed once the submission holding it is done: WebGPU keeps it till then)
+      queueMicrotask(() => device.queue.onSubmittedWorkDone().finally(() => params.destroy()));
     },
     /** A surface's words, row by row without the stride's slack. @param {Surface} s @returns {Promise<Uint32Array>} */
     async read(s) {
       const row = s.rect.w * s.words * 4, bytes = row * s.rect.h;
       const out = device.createBuffer({ size: Math.max(4, bytes), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-      const enc = device.createCommandEncoder(), src = /** @type {GPUBuffer} */ (s.store.buffer);
-      if (s.stride === s.rect.w) enc.copyBufferToBuffer(src, s.offset, out, 0, bytes);
-      else for (let y = 0; y < s.rect.h; y++) enc.copyBufferToBuffer(src, s.offset + y * s.stride * s.words * 4, out, y * row, row);
-      device.queue.submit([enc.finish()]);
-      await out.mapAsync(GPUMapMode.READ);
-      const words = new Uint32Array(out.getMappedRange().slice(0));
-      out.unmap(); out.destroy();
-      return words;
+      let mapped = false;
+      try {
+        const enc = device.createCommandEncoder(), src = /** @type {GPUBuffer} */ (s.store.buffer);
+        if (s.stride === s.rect.w) enc.copyBufferToBuffer(src, s.offset, out, 0, bytes);
+        else for (let y = 0; y < s.rect.h; y++) enc.copyBufferToBuffer(src, s.offset + y * s.stride * s.words * 4, out, y * row, row);
+        device.queue.submit([enc.finish()]);
+        await out.mapAsync(GPUMapMode.READ);
+        mapped = true;
+        return new Uint32Array(out.getMappedRange().slice(0));
+      } finally { if (mapped) try { out.unmap(); } catch { /* lost */ } out.destroy(); }
     },
     /** One submission: `build` records it. @param {(enc: GPUCommandEncoder) => void} build */
     submit(build) {

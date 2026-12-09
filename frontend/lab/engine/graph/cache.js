@@ -60,7 +60,7 @@ export function arena(backend, budget) {
       if (s) idle -= size;
       else {
         if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${(size / MB).toFixed(1)} MB do not fit (${(out / MB).toFixed(1)} MB in use of ${((budget.caps.scratch ?? 0) / MB).toFixed(1)})`); }
-        s = backend.alloc(size);
+        try { s = backend.alloc(size); } catch (err) { budget.give('scratch', size); throw err; }
       }
       const store = s, g = gen;
       out += size;
@@ -99,19 +99,25 @@ export function pool(backend, name, tile, budget) {
     for (const e of entries.values()) { if (e.pins || e.state !== 'ready') continue; if (!e.warm) return e; warm ||= e; }
     return warm;
   };
+  /** Allocates a fresh chunk once `chunkBytes` is already taken from `budget` (gives it back on alloc failure). */
+  const allocChunk = () => {
+    let store;
+    try { store = backend.alloc(chunkBytes); } catch (err) { budget.give(name, chunkBytes); throw err; }
+    const c = { store, free: /** @type {number[]} */ ([]), held: new Set(), last: ++clock };
+    for (let s = perChunk - 1; s >= 0; s--) c.free.push(s);
+    chunks.add(c);
+    return { c, s: /** @type {number} */ (c.free.pop()) };
+  };
   /** A free slot: in a chunk there is, in a new chunk if the budget allows, else the LRU victim's. */
   const slot = () => {
     for (const c of chunks) if (c.free.length) return { c, s: /** @type {number} */ (c.free.pop()) };
-    if (budget.take(name, chunkBytes)) {
-      const c = { store: backend.alloc(chunkBytes), free: /** @type {number[]} */ ([]), held: new Set(), last: ++clock };
-      for (let s = perChunk - 1; s >= 0; s--) c.free.push(s);
-      chunks.add(c);
-      return { c, s: /** @type {number} */ (c.free.pop()) };
-    }
+    if (budget.take(name, chunkBytes)) return allocChunk();
     const v = victim();
     if (v) { forget(v); evicted++; const c = v.chunk; return { c, s: /** @type {number} */ (c.free.pop()) }; }
-    if ((budget.usedBy(name) + chunkBytes > (budget.caps[name] ?? Infinity)) && (budget.within?.(name, chunkBytes, `room for ${name}`, shrink) ?? 0) >= chunkBytes) return slot();   // the part's other pools gave room under its cap
-    if (budget.take(name, chunkBytes, { evict: true })) return slot();   // other parts gave room under the limit (not this part's cap)
+    if ((budget.usedBy(name) + chunkBytes > (budget.caps[name] ?? Infinity)) && (budget.within?.(name, chunkBytes, `room for ${name}`, shrink) ?? 0) >= chunkBytes) {
+      if (budget.take(name, chunkBytes)) return allocChunk();
+    }
+    if (budget.take(name, chunkBytes, { evict: true })) return allocChunk();   // other parts gave room under the limit (no recursive double-take)
     return null;
   };
   /** Gives back chunks that hold nothing pinned or being made, least recently used first. @param {number} bytes */
@@ -216,7 +222,9 @@ export function residents(backend, budget) {
     make(key, base, rect, words, pins, o = {}) {
       const bytes = Math.max(ALIGN, Math.ceil((rect.w * rect.h * words * 4) / ALIGN) * ALIGN);
       if (!room(bytes)) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`);
-      const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, held: !!o.held, surface: { store: backend.alloc(bytes), offset: 0, rect, stride: rect.w, words } });
+      let store;
+      try { store = backend.alloc(bytes); } catch (err) { budget.give('resident', bytes); throw err; }
+      const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, held: !!o.held, surface: { store, offset: 0, rect, stride: rect.w, words } });
       entries.set(key, e);
       pins.add(r, /** @type {any} */ (e));
       return e;
@@ -224,6 +232,7 @@ export function residents(backend, budget) {
     /** What a whole's own object holds beside its store (a node's textures: `job.keep`'s bytes), on the ledger with it and
      * given back with it. @param {Whole} e @param {number} bytes */
     extra(e, bytes) {
+      if (e.gen !== gen || entries.get(e.key) !== e) return;
       if (!room(bytes)) throw new NoRoom(`resident: ${(bytes / MB).toFixed(1)} MB of textures do not fit`);
       e.bytes += bytes;
     },
