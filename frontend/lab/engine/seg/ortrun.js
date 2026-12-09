@@ -80,7 +80,9 @@ export async function release(net) {
 export async function tensor(data, dims) { const ort = await runtime(); return new ort.Tensor('float32', data, dims); }
 /** Runs a session: its outputs' data and dims by name. @param {{ s: any }} ss @param {Record<string, any>} feeds */
 export async function run(ss, feeds) {
-  const out = await ss.s.run(feeds), r = /** @type {Record<string, { data: Float32Array, dims: number[] }>} */ ({});
-  for (const [k, v] of Object.entries(out)) { r[k] = { data: /** @type {any} */ (v).data, dims: /** @type {any} */ (v).dims }; }
-  return r;
+  try {
+    const out = await ss.s.run(feeds), r = /** @type {Record<string, { data: Float32Array, dims: number[] }>} */ ({});
+    for (const [k, v] of Object.entries(out)) { const t = /** @type {any} */ (v); r[k] = { data: t.data.slice(), dims: t.dims }; t.dispose?.(); }
+    return r;
+  } finally { for (const v of Object.values(feeds)) v?.dispose?.(); }
 }

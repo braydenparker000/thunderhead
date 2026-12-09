@@ -81,6 +81,9 @@ export function onnxGraph(u8, shape) {
   const inputs = (gr.get(11) || []).map((v) => text(fields(/** @type {Uint8Array} */ (v)).get(1)?.[0])).filter((n) => !weights.has(n));
   const outputs = (gr.get(12) || []).map((v) => text(fields(/** @type {Uint8Array} */ (v)).get(1)?.[0]));
   g.input = inputs[0]; g.shapes.set(g.input, shape);
+  const uses = new Map();
+  for (const raw of gr.get(1) || []) { const f = fields(/** @type {Uint8Array} */ (raw)); for (const b of f.get(1) || []) { const n = text(b); uses.set(n, (uses.get(n) || 0) + 1); } }
+  for (const o of outputs) uses.set(o, (uses.get(o) || 0) + 1);
   const alias = new Map(), at = (/** @type {string} */ n) => alias.get(n) || n;
   for (const raw of gr.get(1) || []) {
     const f = fields(/** @type {Uint8Array} */ (raw)), ins = (f.get(1) || []).map(text), outs = (f.get(2) || []).map(text), op = text(f.get(4)?.[0]), a = attrs(f.get(5) || []);
@@ -100,7 +103,7 @@ export function onnxGraph(u8, shape) {
       g.add(node('conv', [x], y, [O, oh, ow], { ...ws, O, I, kh, kw, sh, sw, dh, dw, pt, pl, groups }));
     } else if (op === 'Relu') {
       const prev = g.nodes[g.nodes.length - 1];
-      if (prev && prev.output === x && prev.op === 'conv') { prev.lo = Math.max(0, prev.lo); alias.set(y, x); }   // folded into the convolution before it
+      if (prev && prev.output === x && prev.op === 'conv' && uses.get(x) === 1) { prev.lo = Math.max(0, prev.lo); alias.set(y, x); }
       else g.add(node('add0', [x], y, xs, { lo: 0 }));
     } else if (op === 'MaxPool') {
       const [kh, kw] = a.kernel_shape, [sh, sw] = a.strides || [1, 1], [pt, pl, pb, pr] = a.pads || [0, 0, 0, 0], r = a.ceil_mode ? Math.ceil : Math.floor;

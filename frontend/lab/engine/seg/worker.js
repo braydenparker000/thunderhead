@@ -50,40 +50,45 @@ const prepared = (net) => {
   return p;
 };
 
-self.onmessage = async (/** @type {MessageEvent} */ e) => {
+let chain = Promise.resolve();
+self.onmessage = (/** @type {MessageEvent} */ e) => {
   const m = e.data;
   if (m.type === 'cancel') { cancelled.add(m.id); return; }
   if (m.type === 'config') { Object.assign(self, { SEG_CPU: !!m.cpu, SEG_FETCH: !!m.fetch }); device = null; ready.clear(); return; }
   if (!['run', 'parts', 'sam-encode', 'sam-decode', 'fill'].includes(m.type)) return;
-  const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
-  let n = 0;
-  const tick = async () => { if (++n % 4 === 0) await new Promise((r) => setTimeout(r, 0)); if (cancelled.has(m.id)) throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); };
-  try {
-    if (m.type === 'sam-encode') { const r = await best.samEncode(m.picture); post({ type: 'done', id: m.id, emb: r, ms: ms(), way: r.way }, [r.e0.buffer, r.e1.buffer, r.e2.buffer]); return; }
-    if (m.type === 'sam-decode') { const r = await best.samDecode(m.emb, m.taps, m.box); const mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE.sam); post({ type: 'done', id: m.id, mask, score: r.score, ms: ms(), way: r.way }, [mask.data.buffer]); return; }
-    if (m.type === 'fill') { const r = await best.fill(m.picture, m.hole); post({ type: 'done', id: m.id, rgb: r.rgb, ms: ms(), way: r.way }, [r.rgb.buffer]); return; }
-    if (m.type === 'parts') { const mask = await parts(m, tick); post({ type: 'done', id: m.id, mask, ms: ms(), way: 'webgpu' }, [mask.data.buffer]); return; }
-    const net = [...NETS, ...BEST].find((x) => x.id === m.net);
-    if (!net) throw new Error(`no such network: ${m.net}`);
-    if ('ort' in net) {   // BiRefNet
-      const r = await best.subject(m.picture, /** @type {any} */ (net)), mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE[net.id] || REFINE.birefnet);
+  const runJob = async () => {
+    const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
+    let n = 0;
+    const tick = async () => { if (++n % 4 === 0) await new Promise((r) => setTimeout(r, 0)); if (cancelled.has(m.id)) throw Object.assign(new Error('cancelled'), { name: 'AbortError' }); };
+    try {
+      if (cancelled.has(m.id)) throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+      if (m.type === 'sam-encode') { const r = await best.samEncode(m.picture); post({ type: 'done', id: m.id, emb: r, ms: ms(), way: r.way }, [r.e0.buffer, r.e1.buffer, r.e2.buffer]); return; }
+      if (m.type === 'sam-decode') { const r = await best.samDecode(m.emb, m.taps, m.box); const mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE.sam); post({ type: 'done', id: m.id, mask, score: r.score, ms: ms(), way: r.way }, [mask.data.buffer]); return; }
+      if (m.type === 'fill') { const r = await best.fill(m.picture, m.hole); post({ type: 'done', id: m.id, rgb: r.rgb, ms: ms(), way: r.way }, [r.rgb.buffer]); return; }
+      if (m.type === 'parts') { const mask = await parts(m, tick); post({ type: 'done', id: m.id, mask, ms: ms(), way: 'webgpu' }, [mask.data.buffer]); return; }
+      const net = [...NETS, ...BEST].find((x) => x.id === m.net);
+      if (!net) throw new Error(`no such network: ${m.net}`);
+      if ('ort' in net) {   // BiRefNet
+        const r = await best.subject(m.picture, /** @type {any} */ (net)), mask = edges(m.picture, r.prob, r.pw, r.ph, m.long, REFINE[net.id] || REFINE.birefnet);
+        if (m.point) keepAt(mask, m.point[0], m.point[1]);
+        post({ type: 'done', id: m.id, mask, ms: ms(), way: r.way }, [mask.data.buffer]); return;
+      }
+      const p = await prepared(net);
+      await tick();
+      let out;
+      // a large network (nets.js `gpuBytes`) lets its weights and buffers go once its answer is read: the editor needs the room
+      try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 200e6) { p.dispose(); ready.delete(net.id); } }
+      const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)), m.part || 'people');
+      await tick();
+      const mask = refine(net, m.picture, prob, pw, ph, m.long || 2048);
       if (m.point) keepAt(mask, m.point[0], m.point[1]);
-      post({ type: 'done', id: m.id, mask, ms: ms(), way: r.way }, [mask.data.buffer]); return;
-    }
-    const p = await prepared(net);
-    await tick();
-    let out;
-    // a large network (nets.js `gpuBytes`) lets its weights and buffers go once its answer is read: the editor needs the room
-    try { out = await p.run(inputOf(net, m.picture), tick); } finally { if (net.gpuBytes >= 200e6) { p.dispose(); ready.delete(net.id); } }
-    const [prob, pw, ph] = probability(net, out, /** @type {number[]} */ (p.g.shapes.get(p.g.output)), m.part || 'people');
-    await tick();
-    const mask = refine(net, m.picture, prob, pw, ph, m.long || 2048);
-    if (m.point) keepAt(mask, m.point[0], m.point[1]);
-    /** @type {any} */ (self).postMessage({ type: 'done', id: m.id, mask, ms: Math.round(performance.now() - t0), way: p.way }, [mask.data.buffer]);
-  } catch (err) {
-    const x = /** @type {any} */ (err);
-    /** @type {any} */ (self).postMessage({ type: 'error', id: m.id, name: x?.name || 'Error', message: String(x?.message || x) });
-  } finally { cancelled.delete(m.id); }
+      /** @type {any} */ (self).postMessage({ type: 'done', id: m.id, mask, ms: Math.round(performance.now() - t0), way: p.way }, [mask.data.buffer]);
+    } catch (err) {
+      const x = /** @type {any} */ (err);
+      /** @type {any} */ (self).postMessage({ type: 'error', id: m.id, name: x?.name || 'Error', message: String(x?.message || x) });
+    } finally { cancelled.delete(m.id); }
+  };
+  chain = chain.then(runJob, runJob);
 };
 
 /** @param {any} msg @param {Transferable[]} [t] */
