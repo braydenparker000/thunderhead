@@ -119,3 +119,20 @@ test('wanted: a long job can tell more pressing work waits (to slice finer)', as
   await Promise.all(p);
   assert.equal(s.wanted(0), false);
 });
+
+test('turn: respects priority, finger pause, cancellation and device loss without submitting empty GPU work', async () => {
+  let finger = true;
+  const r = rig({ busy: () => finger });
+  const waiting = r.s.turn({ owner: 'view', generation: 1, priority: 100 });
+  await new Promise((res) => setTimeout(res, 5));
+  assert.equal(r.s.stats.granted, 0, 'no GPU submission made by turn()');
+  finger = false;
+  await waiting;
+  assert.equal(r.s.stats.granted, 0, 'still zero empty GPU submissions');
+  r.s.cancel('view', 2);
+  await assert.rejects(r.s.turn({ owner: 'view', generation: 1, priority: 100 }), Cancelled);
+  finger = true;
+  const lostTurn = r.s.turn({ owner: 'view', generation: 2, priority: 100 });
+  r.s.lost();
+  await assert.rejects(lostTurn, DeviceLost);
+});

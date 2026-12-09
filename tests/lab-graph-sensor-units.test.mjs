@@ -57,3 +57,43 @@ test('the nodes as declared', () => {
   assert.equal(scene.group, 4); assert.equal(scene.fallback, 'full'); assert.equal(detail.halo, DETAIL_HALO);
   assert.equal(DETAIL_HALO % 6, 0); assert.equal(DENOISE_REACH % 6, 0);
 });
+
+test('blockStore: indexes once, returns instant misses without OPFS IPC, and serves pending writes from RAM', async () => {
+  const { blockStore } = await import('../frontend/lab/engine/graph/nodes/block-store.js');
+  const files = new Map();
+  let entriesCalls = 0, getHandleCalls = 0;
+  let releaseWrite = () => {};
+  const writeGate = new Promise((r) => { releaseWrite = r; });
+  const fakeDir = {
+    async *entries() { entriesCalls++; for (const [k, v] of files) yield [k, { kind: 'file', getFile: async () => ({ size: v.byteLength, lastModified: 1, arrayBuffer: async () => v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) }) }]; },
+    async getFileHandle(name, opts) {
+      getHandleCalls++;
+      if (opts?.create) return { createWritable: async () => ({ write: async (b) => { await writeGate; files.set(name, new Uint8Array(b)); }, close: async () => {} }) };
+      const v = files.get(name);
+      if (!v) throw new Error('NotFoundError');
+      return { getFile: async () => ({ arrayBuffer: async () => v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength) }) };
+    },
+    async removeEntry(name) { files.delete(name); },
+  };
+  const origNav = globalThis.navigator;
+  Object.defineProperty(globalThis, 'navigator', { value: { storage: { getDirectory: async () => ({ getDirectoryHandle: async () => fakeDir }) } }, configurable: true });
+  try {
+    const store = /** @type {NonNullable<ReturnType<typeof blockStore>>} */ (blockStore());
+    // Instant miss: indexes once, never calls getFileHandle for absent key
+    assert.equal(await store.get('missing-block'), null);
+    assert.equal(entriesCalls, 1);
+    assert.equal(getHandleCalls, 0);
+    // Write-through pending hit while write is still in flight
+    const payload = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const putting = store.put('b1', payload);
+    const hitDuringWrite = await store.get('b1');
+    assert.deepEqual(new Uint8Array(/** @type {ArrayBuffer} */ (hitDuringWrite)), payload);
+    assert.ok(getHandleCalls <= 1, `served from pending RAM without extra disk read (${getHandleCalls})`);
+    releaseWrite();
+    await putting;
+    assert.equal(entriesCalls, 1, 'no directory rescan on put()');
+    const hitAfterWrite = await store.get('b1');
+    assert.deepEqual(new Uint8Array(/** @type {ArrayBuffer} */ (hitAfterWrite)), payload);
+    assert.equal(getHandleCalls, 2, 'exactly 1 write handle + 1 post-flush read handle');
+  } finally { Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true }); }
+});

@@ -39,8 +39,12 @@ registerNode({
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), src = job.inputs.develop, o = job.out, r = job.rect, half = halfOf(job.ctx), px = half ? 8 : 16;
     const ctx = { ...job.ctx, edit: job.edit };
-    if (!active(ctx)) {   // a copy, row by row, into the graph's surface
-      await job.submit((enc) => { for (let y = 0; y < r.h; y++) enc.copyBufferToBuffer(/** @type {GPUBuffer} */ (src.store.buffer), src.offset + (y * src.stride) * px, /** @type {GPUBuffer} */ (o.store.buffer), o.offset + ((r.y - o.rect.y + y) * o.stride + (r.x - o.rect.x)) * px, r.w * px); });
+    if (!active(ctx)) {   // fast-copy into the graph's surface (single bulk copy when contiguous, row-by-row otherwise)
+      await job.submit((enc) => {
+        const sb = /** @type {GPUBuffer} */ (src.store.buffer), ob = /** @type {GPUBuffer} */ (o.store.buffer);
+        if (src.stride === r.w && o.stride === r.w && r.x === o.rect.x && r.y === o.rect.y) { enc.copyBufferToBuffer(sb, src.offset, ob, o.offset, r.w * r.h * px); return; }
+        for (let y = 0; y < r.h; y++) enc.copyBufferToBuffer(sb, src.offset + (y * src.stride) * px, ob, o.offset + ((r.y - o.rect.y + y) * o.stride + (r.x - o.rect.x)) * px, r.w * px);
+      });
       return;
     }
     const fu = /** @type {GPUBuffer} */ (job.uniform(blockFor(ctx, src.rect.w, src.rect.h))), ju = /** @type {GPUBuffer} */ (job.uniform(jobUniform(job, src, half ? 2 : 4)));

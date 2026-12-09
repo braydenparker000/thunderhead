@@ -39,6 +39,7 @@ import { checkVariants } from './process.js';
  *   meta: Record<string, any>, edit: any, ctx: Ctx,
  *   kind: 'gpu' | 'cpu', device: GPUDevice | null,
  *   submit(build: (enc: GPUCommandEncoder) => void): Promise<void>,   // one ≈ 12 ms submission in the scheduler's turn (throws Cancelled / DeviceLost)
+ *   turn(): Promise<void>,                                            // waits a scheduler turn without submitting an empty GPU command buffer (throws Cancelled / DeviceLost)
  *   scratch(bytes: number): import('./cache.js').Store,               // a store for this job only (counted; given back when the job ends)
  *   uniform(data: ArrayBufferView | ArrayBuffer): GPUBuffer | null,   // a small uniform buffer for this job only
  *   pipeline(name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline): Promise<GPUComputePipeline>,   // compiled once per device

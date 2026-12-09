@@ -56,7 +56,7 @@ export async function paced(device, passes, valid, o = {}) {
   const z0 = (/** @type {number} */ z) => { if (z !== zNow) { device.queue.writeBuffer(valid, 8, new Uint32Array([z])); zNow = z; } };
   const breathe = () => (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || document.visibilityState === 'visible')
     ? new Promise((r) => requestAnimationFrame(() => r(undefined))) : null);
-  let limit = Math.max(3, Math.min(MOST, grown.get(device) || 3)), frameAt = performance.now(), lastDone = 0;
+  let limit = Math.max(6, Math.min(MOST, grown.get(device) || 6)), frameAt = performance.now(), lastDone = 0;
   let i = 0, z = 0;   // the next pass, and (a pass being sliced) its next block
   /** One submission: whole passes while they fit the aim, else the next blocks of a pass too long for one. */
   const next = () => {
@@ -68,7 +68,7 @@ export async function paced(device, passes, valid, o = {}) {
       const p = passes[i], [pipe, bind, a, b, c, can] = p, wg = a * b * c, per = perWg(p), whole = per === undefined ? guess : per * wg;
       if (can && (z > 0 || whole > aim || per === undefined)) {
         if (took.length) break;   // a pass sliced goes alone, with its own first block named
-        const left = c - z, blocks = per === undefined ? 1 : Math.max(1, Math.min(left, Math.floor(aim / Math.max(per * a * b, 1e-6))));
+        const left = c - z, blocks = per === undefined ? (c > 24 ? 1 : Math.min(left, 4)) : Math.max(1, Math.min(left, Math.floor(aim / Math.max(per * a * b, 1e-6))));
         if (blocks < left || z > 0) {
           z0(z); pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(a, b, blocks);
           took.push([p, a * b * blocks]); sum += per === undefined ? guess : per * a * b * blocks;

@@ -14,7 +14,7 @@ const MB = 1 << 20;
 test('the parts: the 4 GB row at 480 MB, the 8 GB row from 900 MB; Starfish fits beside the pools on both', () => {
   const s = plan(480 * MB), l = plan(900 * MB);
   assert.deepEqual([s.resident, s.n1, s.n2, s.picture, s.scratch].map((b) => b / MB), [177, 40, 26, 12, 12], 'scratch 12 MB, 4 of them from N2 (the owner\'s ruling, 2026-12-02)');
-  assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [280, 130, 80, 16, 184], 'the 8 GB row as widened 2026-12-04 (the A35\'s report: resident 177 and scratch 20 both full, a 34 MB result refused)');
+  assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [280, 130, 80, 64, 136], 'the 8 GB row as rebalanced 2026-12-09 (the A35\'s report: picture 16 MB refused 46 times in selftest and 1,074 in editing; moved 48 MB from scratch 184 -> 136)');
   assert.equal(plan(720 * MB).resident, 177 * MB, 'below 900 MB (a phone that learnt less): the 4 GB row');
   assert.ok(s.scratch - LEAST.scratch >= 4 * MB, 'room above a Starfish block\'s 7.4 MB output'); assert.equal(Math.floor(s.n2 / 460_800), 59, 'N2: 59 tiles of 460 KB');
   for (const p of [s, l]) assert.ok(p.resident + p.starfish + p.n1 + p.n2 + p.picture + p.scratch <= p.limit, 'resident + Starfish + pools within the limit');

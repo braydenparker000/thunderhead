@@ -131,6 +131,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
           key: plan.key, fields: plan.fields, rect, out, inputs, frame: { w: plan.frame.w, h: plan.frame.h }, phase, meta, edit: plan.ctx.edit, ctx: plan.ctx,
           kind: backend.kind, device: backend.device,
           submit: (build) => sched.submit(ticket, build),
+          turn: () => sched.turn(ticket),
           scratch: (bytes) => eng.arena.get(bytes, scratchPins),
           uniform: (data) => {
             if (!backend.device) return null;
