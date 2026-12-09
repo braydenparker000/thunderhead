@@ -10,6 +10,7 @@ import { getAt, setAt } from './paths.js';
 import { validateEdit } from './schema.js';
 import { fields } from '../xmp-read.js';
 import { held } from './groups.js';
+import { META_NS, metaFragments } from '../../../lab/engine/xmp-meta.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').Style} Style */
 const MAPPED = CONTROLS.filter((d) => d.xmp && (d.type === 'range' || d.type === 'toggle'));
@@ -25,7 +26,8 @@ const toB64 = (s) => { let b = ''; for (const x of new TextEncoder().encode(s)) 
 const fromB64 = (/** @type {string} */ s) => new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 
 /** An Edit as an XMP packet. `name` makes it a preset (crs:Name); `doc: false` leaves th:Doc out (a file for other
- * editors only). @param {Edit} e @param {{ name?: string, doc?: boolean }} [o] */
+ * editors only); `meta` embeds IPTC/XMP fields (dc:title, dc:creator, dc:rights, dc:subject, xmp:Rating, xmp:Label).
+ * @param {Edit} e @param {{ name?: string, doc?: boolean, meta?: import('../../../lab/engine/xmp-meta.js').MetaFields | null }} [o] */
 export function editToXmp(e, o = {}) {
   const attrs = /** @type {string[]} */ (['crs:Version="15.0"', 'crs:ProcessVersion="11.0"', `th:Process="${e.process.v}"`]);
   attrs.push(`crs:WhiteBalance="${e.wb.mode === 'shot' ? 'As Shot' : e.wb.mode === 'auto' ? 'Auto' : 'Custom'}"`);
@@ -48,7 +50,9 @@ export function editToXmp(e, o = {}) {
     const pts = e.curves?.[ch];
     if (pts) inner.push(`<crs:${k}><rdf:Seq>${pts.map(([x, y]) => `<rdf:li>${Math.round(x * 255)}, ${Math.round(y * 255)}</rdf:li>`).join('')}</rdf:Seq></crs:${k}>`);
   }
-  return `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="${H}www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about="" ${NS}\n ${attrs.join('\n ')}>${inner.join('')}</rdf:Description>\n</rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
+  const mf = metaFragments(o.meta), hasMeta = mf.attrs.length > 0 || mf.inner.length > 0;
+  if (hasMeta) { attrs.push(...mf.attrs); inner.push(...mf.inner); }
+  return `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="${H}www.w3.org/1999/02/22-rdf-syntax-ns#">\n<rdf:Description rdf:about="" ${NS}${hasMeta ? ` ${META_NS}` : ''}\n ${attrs.join('\n ')}>${inner.join('')}</rdf:Description>\n</rdf:RDF></x:xmpmeta>\n<?xpacket end="w"?>`;
 }
 
 /** An XMP packet onto an Edit (`base`: what it does not say stays as there). With a sound `th:Doc` it is that Edit

@@ -126,8 +126,8 @@ test('the list the card reads: every recipe has a name, a group and settings tha
 });
 
 test('every film simulation the decoder names for a shot is its own profile, the ones kept as a look\'s table too', async () => {
-  // the names decode-worker.js gives a shot's simulation (and, for black and white, its kind and filter)
-  const src = await (await import('node:fs/promises')).readFile(new URL('../frontend/lab/engine/decode-worker.js', import.meta.url), 'utf8');
+  // the names fuji-makernote.js (used by decode-worker.js) gives a shot's simulation (and, for black and white, its kind and filter)
+  const src = await (await import('node:fs/promises')).readFile(new URL('../frontend/lab/engine/fuji-makernote.js', import.meta.url), 'utf8');
   const names = (/** @type {string} */ table) => [...new RegExp(`const ${table} = [^;]*?\\(\\{([^}]*)\\}\\)`).exec(src)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   const film = names('FILM'), mono = names('MONO');
   assert.ok(film.includes('CLASSIC Neg') && film.includes('BLEACH BYPASS') && mono.includes('ACROS+Ye') && mono.length === 9);

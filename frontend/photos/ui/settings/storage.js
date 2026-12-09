@@ -7,7 +7,7 @@
 import { h, toast, bytes } from '../shell/dom.js';
 import { confirmSheet } from '../shell/sheet.js';
 import * as store from '../../app/store.js';
-import { action, readout } from './rows.js';
+import { action, readout, toggle, segmented } from './rows.js';
 
 /** What each folder holds, in the owner's words. */
 const FOLDERS = /** @type {[string, string][]} */ ([['raw', 'Originals'], ['jpg', 'Camera JPEGs'], ['grid', 'Thumbnails'], ['thumb', 'Edited thumbnails'], ['view', 'Kept views'], ['copy', 'Full-size copies'], ['export', 'Unfinished exports']]);
@@ -77,22 +77,35 @@ async function refresh() {
   } catch (e) { console.warn('restore: reload', e); }
 }
 
-/** The backup's two keys, through doc/backup.js (WP5): absent, they say so. */
+/** The backup's options and keys, through doc/backup.js (WP5). */
 function backupRows() {
   const box = h('div', { class: 'ed-set-rows' });
   const backup = () => import('../../app/doc/backup.js').catch(() => null);
   const missing = () => toast('Not available yet');
+  let includeOriginals = false, conflict = /** @type {'both' | 'backup' | 'phone'} */ ('both');
+  const conflictOpts = /** @type {['both' | 'backup' | 'phone', string][]} */ ([['both', 'Keep both'], ['backup', 'Use backup'], ['phone', 'Keep phone']]);
+  const conflictWrap = h('div', { class: 'ed-set-row stack' });
+  const drawConflict = () => {
+    conflictWrap.replaceChildren(
+      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'When a backup edit is newer'), h('p', { class: 'ed-set-help' }, 'Keep both adds the backup as a variant beside yours.')),
+      segmented('When a backup edit is newer', conflictOpts, conflict, (v) => { conflict = v; drawConflict(); }));
+  };
+  drawConflict();
   box.append(
+    h('div', { class: 'ed-set-row' },
+      h('div', { class: 'ed-set-text' }, h('div', { class: 'ed-set-label' }, 'Include originals'), h('p', { class: 'ed-set-help' }, 'Packs RAW/JPEG files into the backup ZIP (much larger).')),
+      toggle('backup-originals', includeOriginals, (v) => { includeOriginals = v; }, 'Include originals')),
     action({ label: 'Save all edits to a file', help: 'Your edits, styles, collections and settings in one ZIP you keep. Nothing leaves the phone.', key: 'Save', run: async (b) => {
       const m = /** @type {any} */ (await backup());
       if (!m?.saveAll) { missing(); return; }
       b.disabled = true;
       try {
-        const blob = await m.saveAll({});
+        const blob = await m.saveAll({ originals: includeOriginals });
         const a = h('a', { href: URL.createObjectURL(blob), download: `photos-edits-${new Date().toISOString().slice(0, 10)}.zip` });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       } catch (e) { console.warn('backup', e); toast('Not saved'); } finally { b.disabled = false; }
     } }),
+    conflictWrap,
     action({ label: 'Restore from a file', help: 'Brings edits back from a saved ZIP. Nothing on the phone is deleted.', key: 'Restore', run: async (b) => {
       const m = /** @type {any} */ (await backup());
       if (!m?.restore) { missing(); return; }
@@ -101,7 +114,7 @@ function backupRows() {
         const f = pick.files?.[0]; pick.remove();
         if (!f) return;
         b.disabled = true;
-        try { await m.restore(f, async (/** @type {any} */ q) => q?.default ?? 'both'); toast('Edits restored'); await refresh(); } catch (e) { console.warn('restore', e); toast('Not restored'); } finally { b.disabled = false; }
+        try { await m.restore(f, async () => conflict); toast('Edits restored'); await refresh(); } catch (e) { console.warn('restore', e); toast('Not restored'); } finally { b.disabled = false; }
       });
       document.body.append(pick); pick.click();
     } }));

@@ -151,7 +151,7 @@ export function openMenu(o) {
     title: 'Photo',
     body: (el, close) => {
       const go = (/** @type {() => void} */ f) => () => { close(); f(); };
-      const c = heldClip(), p = deps.photo(), what = deps.starts.forWhat(p?.shot), hasStart = !!deps.starts.startFor(p?.shot);
+      const c = heldClip(), p = deps.photo(), f = deps.fuji(), what = deps.starts.forWhat(p?.shot), hasStart = !!deps.starts.startFor(p?.shot);
       el.append(
         ...(o.narrow ? [row({ label: 'Scopes', icon: 'chart-bar', run: go(o.histogram) })] : []),
         row({ label: 'History', icon: 'clock-counter-clockwise', run: go(openHistory) }),
@@ -161,6 +161,7 @@ export function openMenu(o) {
         row({ label: 'Paste', line: c ? `${c.from?.name || 'Photo'}: ${names(c.groups)}` : 'Nothing copied yet', icon: 'clipboard-text', run: go(() => paste(false)) }),
         row({ label: 'Paste selected…', icon: 'clipboard-text', run: go(() => paste(true)) }),
         row({ label: 'Styles', line: 'In the Looks tab', icon: 'film-strip', run: go(() => document.dispatchEvent(new CustomEvent('tools:tab', { detail: 'looks' }))) }),
+        ...(f ? [row({ label: 'Match camera recipe', line: `${f.filmSimulation || 'Fujifilm'} · in-camera tone, color, grain & WB`, icon: 'sliders-horizontal', run: go(() => { void deps.matchCameraRecipe(); }) })] : []),
         row({ label: 'Match to…', line: 'Another photo’s white balance and exposure', icon: 'arrows-left-right', run: go(openMatch) }),
         ...(what ? [row({ label: `Save as default for ${what}`, line: 'New photos from this camera and lens start here', icon: 'camera', run: go(() => { if (deps.starts.keepStart(p?.shot, deps.engine.state())) deps.say(`Default saved for ${what}`); }) })] : []),
         ...(what && hasStart ? [row({ label: `Clear default for ${what}`, icon: 'trash', run: go(() => { deps.starts.dropStart(p?.shot); deps.say(`Cleared default for ${what}`); }) })] : []),

@@ -15,8 +15,8 @@ const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHan
 /** The file a photo's kept copy is in, and the one what the decoder said of it is in. @param {string} id */
 export const copyName = (id) => `${id}.v${V}`, metaName = (/** @type {string} */ id) => `${id}.m${V}`;
 
-/** What is kept of the decoder's answer: the photo's metadata as it gave it, the copy's size, and its JPEG's word on the push and the film.
- * @typedef {{ meta: Record<string, any>, width: number, height: number, preview: { dr?: number, dr0?: number, settings?: string } }} Said */
+/** What is kept of the decoder's answer: the photo's metadata as it gave it, the copy's size, and its JPEG's word on the push, film and recipe.
+ * @typedef {{ meta: Record<string, any>, width: number, height: number, preview: { dr?: number, dr0?: number, settings?: string, fuji?: any } }} Said */
 
 /** The photo's kept copy, if there is one of this size (four 16-bit values a pixel, `length` of them), else null. @param {string} id @param {number} length */
 export async function loadCopy(id, length) {
@@ -51,29 +51,26 @@ export async function saveCopy(id, copy, said) {
   } catch { /* a full phone: it is made again next time */ }
 }
 
-/** A photo's source for the render graph (engine/graph/index.js `openPhoto`): its RAF read and decoded on the editor's
- * one decoder thread (decoder.js `frame`), its kept copy where there is one (the graph then draws from it at once, as
- * `hq`, before the RAF is read: G7), and a new better copy kept once the graph has made it. The kept copy's open skips the
- * graph's own decode, so the sensor nodes are told the source here (graph/nodes/sensor-photo.js `remember`).
- * `o.pick`: the camera profile, look table and .cube an edit names, as the editor has them loaded (graph/colour.js `Pick`);
- * `o.heard`: told what the decoder said (its metadata and the camera JPEG's push and film, as `Said`) once it has, or at
- * once from the kept copy's, before `openPhoto` resolves, so the session knows the shot's brightness (`meta.shotEv`) and
- * film before the first picture; what it said is kept with a new copy, so the next open is from that copy.
+/** A photo's source for the render graph (engine/graph/index.js `openPhoto`): its RAF or `.stk` stack read and
+ * decoded on the editor's shared decoder thread (`frame` / `stackFrame`), its kept copy where there is one, and a
+ * new better copy kept once the graph has made it.
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
- * @param {{ said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] `copied`: the better copy is made */
+ * @param {{ kind?: string, said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] */
 export async function graphSource(id, raw, o = {}) {
-  const [{ frame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), loadKept(id)]);
+  const isStack = o.kind === 'stack';
+  const [{ frame, stackFrame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), isStack ? null : loadKept(id)]);
   let said = o.said || '';
-  /** The decoder's answer, its push and film heard, and what it said kept as JSON for the copy (none where it would not read back the same). @param {ArrayBuffer} buf */
+  /** The decoder's answer, its push, film and recipe heard, and what it said kept as JSON for the copy. @param {ArrayBuffer} buf */
   const decode = async (buf) => {
-    const d = await frame(buf), { copyKept: _k, ...meta } = d.meta || {}, s = /** @type {Said} */ ({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: d.dr0, settings: d.settings } });
-    if (!said) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
+    const d = isStack ? await stackFrame(buf) : await frame(buf);
+    const { copyKept: _k, ...meta } = d.meta || {}, s = /** @type {Said} */ ({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings, fuji: d.fuji || meta.fuji || null } });
+    if (!said && !isStack) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
     if (!kept) o.heard?.(s, false);
     return d;
   };
   if (kept) o.heard?.({ meta: kept.meta, width: kept.width, height: kept.height, preview: /** @type {any} */ (kept.preview) }, true);
-  const source = { id, kind: 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { void saveCopy(id, copy, said || undefined); o.copied?.(); },
-    ...(kept ? { kept: { l1: kept.proxy, meta: metaOf(/** @type {any} */ (kept)) } } : {}) };   // (metaOf: the pattern's phase, X-Trans or not, the fringe, as a decode gives them)
+  const source = { id, kind: isStack ? 'stack' : 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { if (!isStack) void saveCopy(id, copy, said || undefined); o.copied?.(); },
+    ...(kept ? { kept: { l1: kept.proxy, meta: metaOf(/** @type {any} */ (kept)) } } : {}) };
   remember(id, source);
   return source;
 }

@@ -71,11 +71,13 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       const gh = { tier: part.best ? 'best' : 'full', tta: part.tta, space: part.space, signal: how.signal, progress: step }, clock = /** @type {Record<string, any>} */ ({}), began = performance.now();
       const held = await g.exportKey(photo, edit, gh).then(save.keepGraph).catch(() => null);
       // as today's export (app/save.js `save`): JPEGs by the decoder thread's encoder, the timings kept (the Export board's estimate reads them)
-      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic')), { ...gh, keep: held, encode: jpegBand, clock }); }
+      const metaCtx = save.metaContext(part.jobs[0]?.photo);
+      try { files = await g.exportPhoto(photo, edit, save.engineJobs(presets, part.space === 'display-p3', head, () => (part.best ? 'network' : 'classic'), metaCtx), { ...gh, keep: held, encode: jpegBand, clock }); }
       catch (err) { if (!(save.cancelled(err) && how.keepOnAbort)) await held?.clear(); throw err; }
       await held?.clear();
-      // Settings › Export › HDR: each JPEG an Ultra HDR file, its gain map from the edit's HDR rendition (app/hdr.js)
-      if (setting('export.hdr') === true) files = await (await import('../../app/hdr.js')).ultraFiles(photo, edit, files, presets, part.space);
+      // Ultra HDR JPEG: enabled globally via Settings › Export › HDR or per-recipe `hdr: true`
+      const hdrDef = setting('export.hdr') === true;
+      if (hdrDef || presets.some((p) => p.hdr === true)) files = await (await import('../../app/hdr.js')).ultraFiles(photo, edit, files, presets, part.space, hdrDef);
       const px = files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.width * f.height, 0), [pw, ph] = photo.size(edit, 0);
       note('save', performance.now() - began, { files: files.length, px: part.best ? Math.max(px, pw * ph) : px, bytes: files.reduce((/** @type {number} */ n, /** @type {any} */ f) => n + f.blob.size, 0),
         kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), graph: 1, ...save.spent(clock), ...(part.best ? { net: 1, tta: part.tta } : {}) });
@@ -109,7 +111,7 @@ export async function photoInfos(photos) {
   return ids.map((id) => {
     const p = /** @type {any} */ (all.find((x) => x.id === id)), here = open?.id === id;
     const [w, h] = here ? (outSize() || s.shape()) : p?.meta?.w ? [p.meta.w, p.meta.h] : [7725, 5151];
-    return { id, name: p?.name || (here ? open.name : 'photo'), w, h, rating: p?.rating || 0, taken: day(p?.shot?.time || p?.taken) };
+    return { id, name: p?.name || (here ? open.name : 'photo'), w, h, rating: p?.rating || 0, taken: day(p?.taken) };
   }).filter((p) => p.name);
 }
 /** The open photo, if any, and whether it is a plain JPEG. */

@@ -136,10 +136,11 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 2);
   // a recipe's own page: its name and quality
   await page.locator('.ed-recipe[data-id=full] .ed-recipe-main').tap();
-  await page.waitForSelector('.ed-set-page[data-page="recipe:full"] .ed-text');
-  await page.fill('.ed-set-page .ed-text', 'Print');
-  await page.locator('.ed-set-page .ed-text').press('Enter');
-  await page.locator('.ed-set-page .ed-text').blur();
+  const nameInput = page.locator('.ed-set-page[data-page="recipe:full"] [aria-label=Name]');
+  await nameInput.waitFor();
+  await nameInput.fill('Print');
+  await nameInput.press('Enter');
+  await nameInput.blur();
   await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('export.recipes').find((r) => r.id === 'full')?.name === 'Print');
   assert.equal(await page.textContent('.ed-bar-name'), 'Full', 'the bar named the recipe as the page opened');
   assert.deepEqual(errors, []);

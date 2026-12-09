@@ -52,7 +52,7 @@ export function blockOf(ctx, over = {}) {
   const meta = ctx.photo.meta, edit = ctx.edit, c = meta.colour(edit), g = geoOf(meta, edit), [ow, oh] = fitted(meta, g), aids = /** @type {any} */ (ctx.aids || {});
   const req = { exact: ctx.tier === 'full' || ctx.tier === 'best', draft: ctx.tier === 'draft', wide: ctx.output?.space === 'display-p3', dither: false,
     showMaskNo: aids.mask?.layer ?? -1, maskView: aids.mask?.view, rangeShown: aids.range,
-    ...(ctx.output?.hdr ? { edge: false, hdr: typeof ctx.output.hdr === 'number' ? ctx.output.hdr : HDR_STOPS } : {}), ...over };
+    ...(ctx.output?.hdr ? { hdrNoShoulder: true, hdr: typeof ctx.output.hdr === 'number' ? ctx.output.hdr : HDR_STOPS } : {}), ...over };
   const r = developParams(edit, { state: c.state, geo: g, ow, oh, picture: c.picture, air: c.air, stops: c.stops, shotEv: meta.shotEv ?? 0 }, req);
   return { ...r, colour: c, geo: g, ow, oh };
 }

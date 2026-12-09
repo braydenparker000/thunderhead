@@ -85,6 +85,7 @@ export function validate(key, v) {
       const seen = new Set();
       return v.map((r, i) => { const n = normRecipe(r, i); while (seen.has(n.id)) n.id = `${n.id}-${i}`; seen.add(n.id); return n; });
     }
+    case 'text': if (typeof v !== 'string') throw no(); return v.trim().slice(0, d.max ?? 160);
     default: throw no();   // an action holds no value
   }
 }

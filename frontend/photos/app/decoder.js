@@ -98,18 +98,32 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 /** One band of an export's JPEG, encoded on the decoder's thread (the engine's files.js asks).
  * @param {Uint8Array} rgb @param {number} w @param {number} h @param {number} quality @param {boolean} fine @returns {Promise<Uint8Array>} */
 export const jpegBand = (rgb, w, h, quality, fine) => new Promise((res, rej) => ask({ jpeg: [rgb, w, h, quality, fine] }, [rgb.buffer], (d) => { if (d.jpeg) res(d.jpeg); else rej(new Error(d.error)); return true; }));
-/** A RAF decoded whole: what the camera's settings line says, the editing copy with what the engine needs to
- * know of it, and the sensor's own pixels (null for a sensor full size is not offered for).
+/** A RAF decoded whole: what the camera's settings line says, its parsed Fujifilm recipe, the editing copy, and the
+ * sensor's own pixels (null for a sensor full size is not offered for).
  * @param {ArrayBuffer} buf the RAF; it is given away
- * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, dr0?: number, settings: string }>} */
+ * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, dr0?: number, settings: string, fuji: any }>} */
 export const frame = (buf) => new Promise((res, rej) => {
-  let got = /** @type {any} */ (null), dr = 100, dr0 = /** @type {number | undefined} */ (undefined), settings = '';
+  let got = /** @type {any} */ (null), dr = 100, dr0 = /** @type {number | undefined} */ (undefined), settings = '', fuji = /** @type {any} */ (null);
   ask({ buf, full: true }, [buf], (d) => {
     if (d.error) { rej(new Error(d.error)); return true; }
-    if (d.preview) { dr = d.dr || 100; dr0 = d.dr0; settings = d.settings || ''; return false; }
-    if (d.mosaic) { res({ ...got, mosaic: d.mosaic, dr, dr0, settings }); return true; }
+    if (d.preview) { dr = d.dr || 100; dr0 = d.dr0; settings = d.settings || ''; fuji = d.fuji || null; return false; }
+    if (d.mosaic) { res({ ...got, mosaic: d.mosaic, dr, dr0, settings, fuji }); return true; }
     got = d;
-    if (d.meta.cfaWidth !== 6) { res({ ...got, mosaic: null, dr, dr0, settings }); return true; }
+    if (d.meta.cfaWidth !== 6) { res({ ...got, mosaic: null, dr, dr0, settings, fuji }); return true; }
+    return false;
+  });
+});
+/** A stacked/burst-fused `.stk` sensor file decoded whole on the shared decoder thread for the render graph.
+ * @param {ArrayBuffer | Blob} stack the `.stk` bytes (ArrayBuffer is transferred zero-copy)
+ * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, settings: string, fuji: any }>} */
+export const stackFrame = (stack) => new Promise((res, rej) => {
+  let got = /** @type {any} */ (null), dr = 100, settings = '', fuji = /** @type {any} */ (null);
+  ask({ stack, full: true }, stack instanceof ArrayBuffer ? [stack] : [], (d) => {
+    if (d.error) { rej(new Error(d.error)); return true; }
+    if (d.preview) { dr = d.dr || 100; settings = d.settings || ''; fuji = d.fuji || null; return false; }
+    if (d.mosaic) { res({ ...got, mosaic: d.mosaic, dr, settings, fuji }); return true; }
+    got = d;
+    if (d.meta.cfaWidth !== 6) { res({ ...got, mosaic: null, dr, settings, fuji }); return true; }
     return false;
   });
 });

@@ -54,13 +54,34 @@ export function primaryXmp(length) {
     + '</rdf:Description></rdf:RDF></x:xmpmeta>';
 }
 
+const XMP_PREFIX = 'http:' + '//ns.adobe.com/xap/1.0/\0';
 const ascii = (/** @type {string} */ s) => new TextEncoder().encode(s);
 /** An APP1 XMP segment. @param {string} xmp */
 function xmpSegment(xmp) {
-  const ns = ascii('http://ns.adobe.com/xap/1.0/\0'), body = ascii(xmp), len = 2 + ns.length + body.length;
+  const ns = ascii(XMP_PREFIX), body = ascii(xmp), len = 2 + ns.length + body.length;
   if (len > 65535) throw new Error('the XMP is too long for one segment');
   const out = new Uint8Array(2 + len); out.set([0xff, 0xe1, len >> 8, len & 255]); out.set(ns, 4); out.set(body, 4 + ns.length);
   return out;
+}
+/** Locates an existing APP1 XMP segment in the leading JPEG headers, or null. @param {Uint8Array} j */
+function findXmpSeg(j) {
+  const ns = ascii(XMP_PREFIX);
+  let p = 2;
+  while (p + 4 <= j.length && j[p] === 0xff && ((j[p + 1] >= 0xe0 && j[p + 1] <= 0xef) || j[p + 1] === 0xfe)) {
+    const segLen = 2 + ((j[p + 2] << 8) | j[p + 3]);
+    if (j[p + 1] === 0xe1 && segLen > 4 + ns.length && ns.every((b, i) => j[p + 4 + i] === b)) {
+      return { start: p, end: p + segLen, xml: new TextDecoder().decode(j.subarray(p + 4 + ns.length, p + segLen)) };
+    }
+    p += segLen;
+  }
+  return null;
+}
+/** Merges an existing IPTC/XMP packet's `<rdf:Description>` into the primary Ultra HDR XMP packet so only one standard
+ * APP1 XMP segment is emitted. @param {string} existing @param {number} length */
+function mergePrimaryXmp(existing, length) {
+  const uhdr = primaryXmp(length);
+  const m = /<rdf:Description\b[\s\S]*?(?:\/>|<\/rdf:Description>)/.exec(existing);
+  return m ? uhdr.replace('</rdf:RDF>', `${m[0]}</rdf:RDF>`) : uhdr;
 }
 /** Where the leading APPn and COM segments end (after SOI): new segments go there. @param {Uint8Array} j */
 export function afterApps(j) {
@@ -89,16 +110,24 @@ export function mpfSegment(primary, gain, at) {
   return b;
 }
 
-/** The Ultra HDR file: the primary JPEG with its XMP and MPF laid in after its own APP segments, the gain map JPEG (with
- * its XMP after its SOI and APP0) after it. @param {Uint8Array} primary @param {Uint8Array} gainJpeg @param {number} max GainMapMax */
+/** The Ultra HDR file: the primary JPEG with its XMP (merged with any existing IPTC XMP) and MPF laid in after its own
+ * APP segments, the gain map JPEG (with its XMP after its SOI and APP0) after it.
+ * @param {Uint8Array} primary @param {Uint8Array} gainJpeg @param {number} max GainMapMax */
 export function ultraHdr(primary, gainJpeg, max) {
-  const ga = gainJpeg[2] === 0xff && gainJpeg[3] === 0xe0 ? 4 + ((gainJpeg[4] << 8) | gainJpeg[5]) : 2;   // after the JFIF segment, if any
+  const ga = gainJpeg[2] === 0xff && gainJpeg[3] === 0xe0 ? 4 + ((gainJpeg[4] << 8) | gainJpeg[5]) : 2;
   const gx = xmpSegment(gainXmp(max)), gain = new Uint8Array(gainJpeg.length + gx.length);
   gain.set(gainJpeg.subarray(0, ga)); gain.set(gx, ga); gain.set(gainJpeg.subarray(ga), ga + gx.length);
-  const at = afterApps(primary), px = xmpSegment(primaryXmp(gain.length)), size = primary.length + px.length + MPF_LEN, tiff = at + px.length + 8;
+  const old = findXmpSeg(primary);
+  let base = primary;
+  if (old) {
+    base = new Uint8Array(primary.length - (old.end - old.start));
+    base.set(primary.subarray(0, old.start)); base.set(primary.subarray(old.end), old.start);
+  }
+  const at = afterApps(base), px = xmpSegment(old ? mergePrimaryXmp(old.xml, gain.length) : primaryXmp(gain.length));
+  const size = base.length + px.length + MPF_LEN, tiff = at + px.length + 8;
   const mpf = mpfSegment(size, gain.length, size - tiff);
   const out = new Uint8Array(size + gain.length);
-  out.set(primary.subarray(0, at)); out.set(px, at); out.set(mpf, at + px.length); out.set(primary.subarray(at), at + px.length + MPF_LEN); out.set(gain, size);
+  out.set(base.subarray(0, at)); out.set(px, at); out.set(mpf, at + px.length); out.set(base.subarray(at), at + px.length + MPF_LEN); out.set(gain, size);
   return out;
 }
 
@@ -117,10 +146,10 @@ export async function makeUltraHdr(jpeg, render, space = 'srgb') {
   return new Blob([ultraHdr(new Uint8Array(await jpeg.arrayBuffer()), await encode(g), g.max)], { type: 'image/jpeg' });
 }
 
-/** Makes the JPEGs of an export by the graph Ultra HDR (Settings › Export › HDR): each JPEG file gets the gain map of the
- * photo's edit. `photo`: the graph's PhotoGraph. @param {any} photo @param {any} edit @param {{ blob: Blob }[]} files
- * @param {{ fmt: string }[]} presets @param {string} [space] */
-export async function ultraFiles(photo, edit, files, presets, space = 'srgb') {
+/** Makes the JPEGs of an export by the graph Ultra HDR: respects per-preset `hdr` boolean when set, otherwise `defaultOn`.
+ * @param {any} photo @param {any} edit @param {{ blob: Blob }[]} files
+ * @param {{ fmt: string, hdr?: boolean }[]} presets @param {string} [space] @param {boolean} [defaultOn] */
+export async function ultraFiles(photo, edit, files, presets, space = 'srgb', defaultOn = true) {
   const sp = space === 'display-p3' ? 'display-p3' : 'srgb';
   /** @type {Map<boolean, Promise<ImageData>>} */
   const made = new Map();
@@ -130,6 +159,9 @@ export async function ultraFiles(photo, edit, files, presets, space = 'srgb') {
     return /** @type {Promise<ImageData>} */ (made.get(hdr));
   };
   const out = [];
-  for (const [k, f] of files.entries()) out.push(/^JPEG/.test(presets[k]?.fmt || '') ? { ...f, blob: await makeUltraHdr(f.blob, render, sp) } : f);
+  for (const [k, f] of files.entries()) {
+    const p = presets[k], want = p && typeof p.hdr === 'boolean' ? p.hdr : defaultOn;
+    out.push(want && /^JPEG/.test(p?.fmt || '') ? { ...f, blob: await makeUltraHdr(f.blob, render, sp) } : f);
+  }
   return out;
 }

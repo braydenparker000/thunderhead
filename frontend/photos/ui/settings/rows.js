@@ -87,11 +87,16 @@ export function row(d, o = {}) {
       add.addEventListener('click', () => { const last = rows[rows.length - 1]; put(d.key, [...rows, [Math.min(102400, last[0] * 2), last[1]]]); });
       el.replaceChildren(head, t, add); el.classList.add('stack'); return;
     }
+    if (d.kind === 'text') {
+      const inp = h('input', { type: 'text', id, class: 'ed-text', value: String(v || ''), maxlength: d.max ?? 160, placeholder: d.placeholder || '', 'aria-describedby': `${id}-help`, autocomplete: 'off', enterkeyhint: 'done' });
+      inp.addEventListener('change', () => put(d.key, inp.value));
+      el.replaceChildren(head, inp); el.classList.add('stack'); return;
+    }
     el.replaceChildren(head);
   };
   draw();
   // drawn again when its key changes (here, on its page, or in a search result), unless a finger is on it
-  const stop = watch(d.key, () => { if (!el.isConnected) { stop(); return; } if (!el.contains(document.activeElement) || d.kind !== 'number') draw(); });
+  const stop = watch(d.key, () => { if (!el.isConnected) { stop(); return; } if (!el.contains(document.activeElement) || (d.kind !== 'number' && d.kind !== 'text')) draw(); });
   return el;
 }
 

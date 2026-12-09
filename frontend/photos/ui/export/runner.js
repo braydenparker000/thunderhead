@@ -123,8 +123,11 @@ export async function sidecar(m) {
   const r = /** @type {any[]} */ (deps.setting('export.recipes') || []).find((x) => x.id === m.job.recipe);
   if (!r?.sidecar) return null;
   try {
-    const [{ editOf }, { editToXmp }] = await Promise.all([import('../../app/doc/match.js'), import('../../app/doc/xmp-map.js')]);
-    return { name: `${m.job.file.replace(/\.[^.]+$/, '')}.xmp`, blob: new Blob([editToXmp(await editOf(m.job.photo))], { type: 'application/rdf+xml' }) };
+    const [{ editOf }, { editToXmp }, { metaContext }, { iptcMetaFor }] = await Promise.all([
+      import('../../app/doc/match.js'), import('../../app/doc/xmp-map.js'), import('../../app/save.js'), import('../../../lab/engine/xmp-meta.js'),
+    ]);
+    const ctx = metaContext(m.job.photo), meta = iptcMetaFor(ctx.photo, r.metadata, ctx.defaults);
+    return { name: `${m.job.file.replace(/\.[^.]+$/, '')}.xmp`, blob: new Blob([editToXmp(await editOf(m.job.photo), { meta })], { type: 'application/rdf+xml' }) };
   } catch (err) { console.warn('xmp sidecar not made', err); return null; }
 }
 /** Saves every made file again (the done view's Save): to Downloads, or to a folder. @param {Dest} dest */

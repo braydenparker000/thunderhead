@@ -143,6 +143,8 @@ export const cancelled = (e) => /** @type {any} */ (e)?.name === 'AbortError';
 
 /** Frames of one scene merged into a new photo with less noise, or a bracket's range (app/stack.js, today's "Stack"). @param {string[]} ids @param {(k: number, n: number) => void} step */
 export async function mergeFrames(ids, step) { const m = await today('stack'); return m.stackOn(ids, step); }
+/** Handheld burst fusion of 2-8 RAFs aligned on the sensor mosaic into a clean low-noise .stk RAW (app/stack.js `burstOn`). @param {string[]} ids @param {(k: number, n: number) => void} step */
+export async function fuseBurst(ids, step) { const m = await today('stack'); return m.burstOn(ids, step); }
 
 // ---- the edit: groups, copy/paste/sync, styles (WP5 doc/*, else legacy-edit.js on app/session.js) ----
 /** §2.7's groups: `{ id, name, on }` (on: in "Copy all"). */
