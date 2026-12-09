@@ -1,0 +1,438 @@
+{
+  "format": "xtrans-unet-v3",
+  "storage": "f32",
+  "headroom": false,
+  "window": [
+    1056,
+    1056
+  ],
+  "halo": 48,
+  "cfa": [
+    1,
+    1,
+    0,
+    1,
+    1,
+    2,
+    1,
+    1,
+    2,
+    1,
+    1,
+    0,
+    2,
+    0,
+    1,
+    0,
+    2,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    0,
+    1,
+    1,
+    0,
+    1,
+    1,
+    2,
+    0,
+    2,
+    1,
+    2,
+    0,
+    1
+  ],
+  "weights_file": "weights.bin",
+  "weights_bytes": 5081728,
+  "ops": [
+    {
+      "name": "stem",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 15,
+      "cout": 64,
+      "pre_act": false,
+      "skip": false,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 0,
+        "shape": [
+          64,
+          15,
+          3,
+          3
+        ],
+        "len": 8640
+      },
+      "b": {
+        "offset_vec4": 2160,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "enc.0",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 2176,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 11392,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "enc.1",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 11408,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 20624,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "enc.2",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 20640,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 29856,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "down_proj",
+      "type": "unshuf2_conv1x1",
+      "scale_in": 3,
+      "scale_out": 6,
+      "cin": 256,
+      "cout": 128,
+      "w": {
+        "offset_vec4": 29872,
+        "shape": [
+          128,
+          256,
+          1,
+          1
+        ],
+        "len": 32768
+      },
+      "b": {
+        "offset_vec4": 38064,
+        "shape": [
+          128
+        ],
+        "len": 128
+      }
+    },
+    {
+      "name": "mid.0",
+      "type": "wino3x3",
+      "scale": 6,
+      "cin": 128,
+      "cout": 128,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 38096,
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "len": 147456
+      },
+      "b": {
+        "offset_vec4": 74960,
+        "shape": [
+          128
+        ],
+        "len": 128
+      }
+    },
+    {
+      "name": "mid.1",
+      "type": "wino3x3",
+      "scale": 6,
+      "cin": 128,
+      "cout": 128,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 74992,
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "len": 147456
+      },
+      "b": {
+        "offset_vec4": 111856,
+        "shape": [
+          128
+        ],
+        "len": 128
+      }
+    },
+    {
+      "name": "mid.2",
+      "type": "wino3x3",
+      "scale": 6,
+      "cin": 128,
+      "cout": 128,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 111888,
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "len": 147456
+      },
+      "b": {
+        "offset_vec4": 148752,
+        "shape": [
+          128
+        ],
+        "len": 128
+      }
+    },
+    {
+      "name": "mid.3",
+      "type": "wino3x3",
+      "scale": 6,
+      "cin": 128,
+      "cout": 128,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 148784,
+        "shape": [
+          128,
+          128,
+          3,
+          3
+        ],
+        "len": 147456
+      },
+      "b": {
+        "offset_vec4": 185648,
+        "shape": [
+          128
+        ],
+        "len": 128
+      }
+    },
+    {
+      "name": "up_shuf",
+      "type": "wino3x3",
+      "scale": 6,
+      "cin": 128,
+      "cout": 256,
+      "pre_act": true,
+      "skip": false,
+      "out_shuf": 2,
+      "w": {
+        "offset_vec4": 185680,
+        "shape": [
+          256,
+          128,
+          3,
+          3
+        ],
+        "len": 294912
+      },
+      "b": {
+        "offset_vec4": 259408,
+        "shape": [
+          256
+        ],
+        "len": 256
+      }
+    },
+    {
+      "name": "dec.0",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 259472,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 268688,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "dec.1",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 268704,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 277920,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "dec.2",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 64,
+      "pre_act": true,
+      "skip": true,
+      "out_shuf": 1,
+      "w": {
+        "offset_vec4": 277936,
+        "shape": [
+          64,
+          64,
+          3,
+          3
+        ],
+        "len": 36864
+      },
+      "b": {
+        "offset_vec4": 287152,
+        "shape": [
+          64
+        ],
+        "len": 64
+      }
+    },
+    {
+      "name": "out_shuf",
+      "type": "wino3x3",
+      "scale": 3,
+      "cin": 64,
+      "cout": 27,
+      "pre_act": true,
+      "skip": false,
+      "out_shuf": 3,
+      "w": {
+        "offset_vec4": 287168,
+        "shape": [
+          27,
+          64,
+          3,
+          3
+        ],
+        "len": 15552
+      },
+      "b": {
+        "offset_vec4": 291056,
+        "shape": [
+          27
+        ],
+        "len": 28
+      }
+    },
+    {
+      "name": "head36",
+      "type": "phase_head_36",
+      "hidden": 64,
+      "residual_up": true,
+      "w0_vec4": 291063,
+      "nw0": 736,
+      "w1_vec4": 317559,
+      "nw1": 49
+    }
+  ]
+}

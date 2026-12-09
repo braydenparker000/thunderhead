@@ -27,6 +27,7 @@ import { denoiser } from '../../denoise.js';
 import { WAVE_REACH } from '../../denoise-wave.js';
 import { demosaicer as network } from '../../neural.js';
 import { hasApexV4 } from '../../net-v4-bridge.js';
+import { hasV3Unet } from '../../net-wino-v3.js';
 import { SLICE_MS } from '../../net-pace.js';
 import { clipBlend } from '../../net-clip.js';
 import { doing } from '../../work.js';
@@ -56,10 +57,10 @@ export function standardNoise(edit, meta) {
   const a = sensorArgs(edit);
   return a.luma > 0 || a.color > 0 ? { luma: a.luma, color: a.color, wave: { detail: a.noiseDetail, contrast: a.noiseContrast, wb: meta.wb?.slice(0, 3) || null } } : null;
 }
-/** The network's own fields (what its block depends on before the hand-over, including CA fringe, retouch spots & Apex V4 XD). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
+/** The network's own fields (what its block depends on before the hand-over, including CA fringe, retouch spots & Apex V4/V3 model tag). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
 const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
   const a = sensorArgs(edit);
-  return { asked: asked(a.dial, ctx.photo.meta), xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(v4Active ? { v4: 1 } : {}) };
+  return { asked: asked(a.dial, ctx.photo.meta), xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(v4Active ? { v4: 1 } : v3Active ? { v3: 1 } : {}) };
 };
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
@@ -93,7 +94,13 @@ async function classic(job) {
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
 const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean }>} */ (new Map());
 const MEMO = 2;
-let v4Active = false, v4Checked = false;
+let v4Active = false, v3Active = false, modelChecked = false;
+const probeModel = async () => {
+  if (modelChecked) return;
+  modelChecked = true;
+  v4Active = await hasApexV4().catch(() => false);
+  v3Active = !v4Active && (await hasV3Unet().catch(() => false));
+};
 /** Where the network's own blocks are kept past the two held (the Photos app's: block-store.js, files on the phone and
  * nowhere else): a block made once for a photo and a Noise reduction is read back, not made again, by a later view of it,
  * another day's, and the export. Null (the default, every test's): nothing is kept. Never an Ultra export's blocks.
@@ -103,7 +110,7 @@ let kept = null;
 /** A kept block, as `made` holds one; null where there is none (or it is not this block's size). @param {Job} job @param {Rect} b @param {string} key */
 async function keptBlock(job, b, key) {
   if (!kept || ttaOf(job.ctx) > 1) return null;
-  if (!v4Checked) { v4Checked = true; v4Active = await hasApexV4().catch(() => false); }
+  await probeModel();
   const bytes = await kept.get(key).catch(() => null), device = /** @type {GPUDevice} */ (job.device);
   if (!bytes || bytes.byteLength !== b.w * b.h * 8 || !job.alive()) return null;
   const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
@@ -144,7 +151,7 @@ async function makeNet(job, b, key) {
     try { net = await network(device, mosaicOf(job), infoOf(meta, 'starfish', id, sArgs.xd), b.w, b.h); }
     catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }   // (the network would not load, compile or prove itself here)
     const n = /** @type {NonNullable<typeof net>} */ (net), spots = spotsOf(job.edit, job.ctx), [smooth, keep, quiet] = asked(sArgs.dial, meta), tta = ttaOf(job.ctx);
-    v4Active = !!n.isV4; v4Checked = true;
+    v4Active = !!n.isV4; v3Active = !!n.isV3; modelChecked = true;
     if (tta > 1) await n.runExport(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, tta, { signal: job.signal, all: true, xd: sArgs.xd });   // (an Ultra export: one symmetric view a submission; all four in every block, `all`: a block of two views beside one of four is a seam, net-tta.js)
     else {
       const ok = await n.pace(b.x, b.y, b.w, b.h, spots, smooth, keep, quiet, { turn: () => job.submit(() => {}), busy: () => job.wanted(), stop: () => !job.alive(), aim: SLICE_MS * share('starfish'), xd: sArgs.xd });
@@ -163,7 +170,7 @@ async function makeNet(job, b, key) {
  * be (net-clip.js, skipped for Apex V4 which handles native +1 EV highlight synthesis), into a buffer of its own (held in `memo`).
  * @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeBlock(job, b, bi, bj) {
-  if (kept && !v4Checked) { v4Checked = true; v4Active = await hasApexV4().catch(() => false); }
+  if (kept) await probeModel();
   const device = /** @type {GPUDevice} */ (job.device), nk = madeKey(job.ctx, bi, bj), had = made.get(nk);
   const n = had && had.device === device ? had : (await keptBlock(job, b, nk)) || await makeNet(job, b, nk);
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });

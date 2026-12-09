@@ -35,7 +35,7 @@ test('a window made on the CPU is the network\'s own: its raw values within roun
     const N = 1056, k = known(N, 3200, true), eng = await engine(document.createElement('canvas'), known(48), true), device = eng.gpu.device;
     const tex = device.createTexture({ size: [N, N], format: 'r16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: tex }, k.mosaic, { bytesPerRow: N * 2 }, [N, N]);
-    const net = await network(device, tex, { phase: phaseOf(k.meta), black: CAMERA.black, white: CAMERA.white, wb: CAMERA.wb, iso: 3200, noise: noiseAt(3200), fringe: k.fringe }, 990, 990);
+    const net = await network(device, tex, { phase: phaseOf(k.meta), black: CAMERA.black, white: CAMERA.white, wb: CAMERA.wb, iso: 3200, noise: noiseAt(3200), fringe: k.fringe }, 990, 990, { kept: false });
     const g = net.parts.g, R = [30, 30, 960, 960];
     const read = async (buf, bytes) => { const b = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), enc = device.createCommandEncoder(); enc.copyBufferToBuffer(buf, 0, b, 0, bytes); device.queue.submit([enc.finish()]); await b.mapAsync(GPUMapMode.READ); const out = b.getMappedRange().slice(0); b.destroy(); return out; };
     { const enc = device.createCommandEncoder(); net.run(enc, ...R, null, 1, 0.3, 2); device.queue.submit([enc.finish()]); }
@@ -63,7 +63,9 @@ test('an export that hands pieces to the CPU makes the same file as the GPU alon
   const { page, errors } = await engine();
   const r = await page.evaluate(async () => {
     const { known } = await import('/lab/engine/known.js'), { engine } = await import('/lab/engine/gpu.js'), { full } = await import('/lab/engine/full.js'), { develop } = await import('/lab/engine/export.js'), files = await import('/lab/engine/files.js');
+    const { compile } = await import('/lab/engine/neural.js');
     const k = known(1104, 1600, true), eng = await engine(document.createElement('canvas'), k, true);
+    const compiled = await compile(eng.gpu.device);
     eng.setProfile(null); await eng.render(0.25, 1, { sharpen: 0.4, noise: 0.5, colorNoise: 0.25, fit: false });
     const big = await full(eng, k, k.mosaic.slice()), out = {};
     for (const cpu of [false, 'always']) {
@@ -74,10 +76,11 @@ test('an export that hands pieces to the CPU makes the same file as the GPU alon
     const a = out.false.data, b = out.always.data; let differ = 0, most = 0, lit = 0;
     for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d) differ++; most = Math.max(most, d); lit += a[i]; }
     big.dispose(); eng.dispose();
-    return { alone: out.false.pieces, helped: out.always.pieces, cores: out.always.cores, differ, most, n: a.length, mean: lit / a.length };
+    return { isV3OrV4: !!(compiled.isV3 || compiled.isV4), alone: out.false.pieces, helped: out.always.pieces, cores: out.always.cores, differ, most, n: a.length, mean: lit / a.length };
   });
   assert.equal(r.alone, 0, 'with the CPU kept out, the GPU made every piece');
-  assert.ok(r.helped >= 1 && r.cores >= 1, `with it in, the CPU made pieces (${r.helped}, on ${r.cores} cores)`);
+  if (r.isV3OrV4) assert.equal(r.helped, 0, 'V3/V4 never mixes Starfish v0.2 CPU helper tiles into a GPU export');
+  else assert.ok(r.helped >= 1 && r.cores >= 1, `with it in, the CPU made pieces (${r.helped}, on ${r.cores} cores)`);
   assert.ok(r.mean > 20, 'the file is a picture');
   assert.ok(r.most <= 1 && r.differ <= r.n * 1e-3, `the same file within a level of rounding (${r.differ} of ${r.n} values, ${r.most} at most)`);
   assert.deepEqual(errors, []);

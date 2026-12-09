@@ -142,6 +142,6 @@ export const PROXY = registerNode({
   need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
   producer: proxyProducer, note: 'Building a sharper copy',
   keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null,
-    ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta), hand: 1 } : {}) }),
+    ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta), hand: 2 } : {}) }),
   run: (job) => (job.level <= 1 ? level1(job) : coarser(job)),
 });

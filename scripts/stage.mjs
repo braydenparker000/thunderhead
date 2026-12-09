@@ -126,7 +126,10 @@ const budgets = [
   // only when a film needs that decoder, never with the shell or offline.
   // (2026-11-20) Less Ink and Lamp's daily pictures (look/pictures/): fetched only with that look on, with their own limit (look picture bytes).
   // (2026-12-02) The AI mask networks are not in the release (the model store, /seg-models/: seg model bytes).
-  ['total bytes', total - sum(/^lab\/lightcraft\//) - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 40_000_000],
+  // (2026-12-09) X-Trans V3 Model B weights (lab/engine/nets/xtrans-v3/{f16,f32}/: 2,547,805 + 5,088,669 B) + Winograd
+  // runner (net-wino-v3*.js, ~29 KB), keeping Starfish v0.2 intact as fallback: 40,372,348 measured (~628 KB room).
+  // Neither f16 nor f32 is precached; phones cache f16 only in lab/offline.json once Photos is opened.
+  ['total bytes', total - sum(/^lab\/lightcraft\//) - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 41_000_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().

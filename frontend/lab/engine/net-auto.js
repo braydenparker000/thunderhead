@@ -34,7 +34,7 @@ export async function autoWays(device, o = {}) {
   if (!o.force && (navigator.webdriver || (was && was.v === V && was.ways === WAYS && was.kind === kind))) return null;
   // where the network runs the Winograd path (net-wino.js: what the editor runs), the direct ways are only its fallback:
   // nothing here would change what the editor runs, so nothing is timed (the engine test page still measures both)
-  if (!o.force && (await compile(device).then((n) => !!n.wino, () => false))) return null;
+  if (!o.force && (await compile(device).then((n) => !!(n.wino || n.v3 || n.v4), () => false))) return null;
   try { localStorage.setItem(KEY, JSON.stringify({ v: V, ways: WAYS, kind, at: Date.now(), way: null })); } catch { return null; }   // marked first: a browser this cannot finish on is not asked again and again
   const side = o.side || SIDE, N = 264, made = /** @type {{ destroy: () => void }[]} */ ([]);
   try {
