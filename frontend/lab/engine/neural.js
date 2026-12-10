@@ -253,7 +253,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
         if (v4) {
           setModelLabel(v4.modelName, true);
           const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
-          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: [], exported: [], oursFor: v4.oursFor };
+          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
         }
         const v3 = await tryCompileV3Unet(device, kind, PROOF);
         if (v3) {
@@ -387,8 +387,9 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
           ? winoRun.passes(s.valid, vw, vh)
           : g.ops.map((op, j) => /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */ ([pipes[j], s.ops[j], op.groups[0], op.groups[1], op.groups[2], canSlice(op.code), j + 1]));
     const body = !skipBody && ttaRun && tta > 1 ? ttaRun.wrap(s.valid, vw, vh, tta, inner) : inner;
+    const postKey = (v4 ? (inner.length ? (inner[inner.length - 1][6] || 0) : 0) : v3Run ? v3Run.stageCount : g.ops.length) + 1;
     /** @type {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} */
-    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, (v4 ? inner.length : v3Run ? v3Run.stageCount : g.ops.length) + 1];
+    const post = [place, s.place, Math.ceil(cw / 8), Math.ceil(ch / 8), 1, false, postKey];
     return Object.assign([...pre, ...body, post], { vw, vh, pre: pre.length });
   };
   /** @param {GPUCommandEncoder} enc @param {number} rx @param {number} ry @param {number} rw @param {number} rh
@@ -463,7 +464,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   /** Ultra's content-adaptive choice so far: windows made, views run. */
   const adapted = { windows: 0, views: 0 };
   /** @type {Parts} */
-  const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
+  const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3 || v4), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : []), ...(v3Run ? v3Run.spare : [])].filter(Boolean);
   return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }
