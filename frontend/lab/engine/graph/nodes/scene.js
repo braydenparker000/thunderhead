@@ -27,7 +27,7 @@ import { demosaicer } from '../../demosaic.js';
 import { denoiser } from '../../denoise.js';
 import { WAVE_REACH } from '../../denoise-wave.js';
 import { demosaicer as network } from '../../neural.js';
-import { hasApexV4 } from '../../net-v4-bridge.js';
+import { APEX_V4_DEPLOYED, hasApexV4 } from '../../net-v4-bridge.js';
 import { hasV3Unet } from '../../net-wino-v3.js';
 import { SLICE_MS } from '../../net-pace.js';
 import { clipBlend } from '../../net-clip.js';
@@ -121,7 +121,7 @@ function touch(m, key, device) {
   m.delete(key); m.set(key, v);
   return v;
 }
-let v4Active = false, v3Active = false, modelChecked = false;
+let v4Active = APEX_V4_DEPLOYED, v3Active = !APEX_V4_DEPLOYED, modelChecked = false;
 const probeModel = async () => {
   if (modelChecked) return;
   modelChecked = true;

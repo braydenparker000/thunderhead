@@ -118,7 +118,7 @@ export function precached(path) {
 /** The new editor's own files (photos/ and the engine it loads, lab/engine/): left out of the precache (13 MB
  * at every release would be dear), kept instead once the editor has been opened, for use with no signal
  * (sw.js `keepEditor`). */
-export const keptLab = (path) => path.startsWith('photos/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
+export const keptLab = (path) => path.startsWith('photos/') || (path.startsWith('lab/engine/') && !/^lab\/engine\/nets\/[^/]+\/(?:pure_|xd_)?f32\//.test(path));   // a network's copy for a GPU without half floats is fetched when one asks: a phone has them
 // (2026-12-02) Less the AI mask networks: fetched only when a mask needs one, after the owner agrees, and kept in their own
 // cache (engine/seg/files.js), so never in a release's list. They are served from the model store (/seg-models/,
 // scripts/deploy-models.sh) and stage.mjs leaves their local copies out of the release; this keeps them out regardless.

@@ -19,7 +19,7 @@ const half = (/** @type {number} */ v) => { const f = new Float32Array([v]), x =
 const unhalf = (/** @type {number} */ h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
 
 /** Flip to true when Anvil (Apex V4) weights are committed under `nets/apex-v4/pure_<kind>/`. */
-export const APEX_V4_DEPLOYED = false;
+export const APEX_V4_DEPLOYED = true;
 
 /** Storm/cloud display name for a V4 manifest: 'Anvil Pro' (>=4M params / >=64 head hidden) or 'Anvil' (Fast).
  * @param {{ model_name?: string, total_params?: number, tensors?: { name: string, shape: number[] }[] } | null} [m] */
