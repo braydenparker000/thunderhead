@@ -13,6 +13,9 @@
 // (the fitted one, a double tap), Starfish wanted and to be had (an X-Trans photo, not gentler after a reset), the view
 // goes straight to Starfish, part by part over that picture spread to 100 % (present-spread.js), with no standard layers
 // made first; Starfish not to be had there (its memory, its network) makes the standard full layer instead.
+// Starfish's parts come up in the order that shows one soonest (`soonest`: the part needing the fewest blocks of the
+// network not yet made, the nearest the middle among those), and a 100 % view no picture covers (a pan, a jump) makes
+// the preview and then Starfish over it, part by part, with no standard full layer between (`over`).
 // A view may carry aids (§1.3 `aids`: the mask laid over the picture in red, `{ mask: { layer } }`), asked and keyed with it.
 // The HDR preview (`opts.hdr`, the editor's: photos/app/hdr-view.js) adds, for a WebGPU canvas only, the HDR rendition of
 // each settled layer (`output.hdr`, as the Ultra HDR export makes its gain map) and shows the two mapped to extended range
@@ -43,6 +46,25 @@ const PART = 480;
 const AROUND = 640;
 const sameRect = (/** @type {Rect} */ a, /** @type {Rect} */ b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const within = (/** @type {Rect} */ a, /** @type {Rect} */ b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+/** A Starfish layer's parts in the order that shows one soonest. A part can be shown once every block of the network it
+ * reads is made, and it reads past its own edges (the lens's pass, sharpening's reach, whole tiles): from the middle
+ * outward, the first part of a view waited for four blocks where a neighbour needed one (the phone's self-test,
+ * 2026-12-10: the first part of a 100 % view came 7 to 8 s after the zoom, at 1.5 s a block). So: at each step the part
+ * needing the fewest blocks not yet made or already counted, the nearest the middle among those (`cells` is given
+ * middle outward). The parts and their pixels are the same; only their order changes.
+ * @template {Rect} T @param {T[]} cells @param {(c: T) => string[]} blocksOf @returns {T[]} */
+export function soonest(cells, blocksOf) {
+  const left = cells.map((c) => ({ c, b: blocksOf(c) })), have = new Set(), out = [];
+  if (left.every((e) => !e.b.length)) return cells;
+  while (left.length) {
+    let best = 0, least = Infinity;
+    for (let i = 0; i < left.length && least > 0; i++) { let n = 0; for (const b of left[i].b) if (!have.has(b)) n++; if (n < least) { least = n; best = i; } }
+    const [e] = left.splice(best, 1);
+    for (const b of e.b) have.add(b);
+    out.push(e.c);
+  }
+  return out;
+}
 let ids = 0;
 /** After the graphics chip resets under a view it is made again, always (the owner, 2026-11-17: "It should just keep
  * trying"), with sense. The first reset in a while starts the ladder again at once. One within FORGET_MS of the last is
@@ -109,11 +131,9 @@ export function createViewport(photo, canvas, opts = {}) {
   /** The shown picture (the fitted one, a slider's draft) a new 100 % view of `region` may go straight to Starfish over: it covers all of the view, and
    * Starfish is to be had for this photo and edit (X-Trans, the photo's Method not Classic, not gentler after a reset).
    * @param {any} edit @param {Rect} region @param {any} backend */
-  const spreadable = (edit, region, backend) => {
-    if (!shown || !shown.back || !parts0(backend) || !photo.meta?.xtrans) return null;
-    if (edit?.detail?.noise?.method === 'classic' || gentler('starfish') > 0 || gentler('detail') > 0) return null;
-    return covers(region) ? shown : null;
-  };
+  const spreadable = (edit, region, backend) => (shown && shown.back && toBeHad(edit, backend) && covers(region) ? shown : null);
+  /** Whether Starfish is to be had for this photo and edit, its parts shown as they come. @param {any} edit @param {any} backend */
+  const toBeHad = (edit, backend) => parts0(backend) && !!photo.meta?.xtrans && edit?.detail?.noise?.method !== 'classic' && !(gentler('starfish') > 0) && !(gentler('detail') > 0);
   /** Whether the shown picture covers an L0 rectangle (the canvas keeps it, CSS-scaled, until a new layer is whole). @param {Rect} region */
   const covers = (region) => {
     if (!shown) return false;
@@ -123,7 +143,7 @@ export function createViewport(photo, canvas, opts = {}) {
   let fell = /** @type {Tier | null} */ (null);   // the tier a Starfish layer said it fell to (Degrade), for a view that went straight to it
 
   /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
-  async function layer(tier, g, up = 0, cut = false, straight = false) {
+  async function layer(tier, g, up = 0, cut = false, straight = false, over = false) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view, tier !== 'draft'), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;   // (rejects where no device is to be had: `go` hears it)
@@ -134,19 +154,21 @@ export function createViewport(photo, canvas, opts = {}) {
     let back = /** @type {import('./cache.js').Surface | null} */ (null), plan = /** @type {any} */ (null), at = /** @type {Rect | null} */ (null);
     making = tier; progress = 0; say();
     // Starfish over the full picture of this very view and edit: part by part, over a copy of what is shown (PART)
-    const same = tier === 'best' && level === 0 && !cut && shown && shown.tier === 'full' && shown.level === 0 && shown.edit === w.edit && shown.back && sameRect(shown.rect, region) && parts0(backend) ? shown : null;
+    const same = tier === 'best' && level === 0 && !cut && shown && (shown.tier === 'full' || (over && shown.tier === 'preview')) && shown.level === 0 && shown.edit === w.edit && shown.back && sameRect(shown.rect, region) && parts0(backend) ? shown : null;
     const wide = !same && straight && tier === 'best' && level === 0 && !cut ? spreadable(w.edit, region, backend) : null;   // (straight to Starfish: over the picture shown, spread)
     const under = same ? { rect: same.rect, fill: (/** @type {any} */ b, /** @type {Rect} */ r) => eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, b, r, [same.back], null)) }
       : wide ? { rect: region, fill: (/** @type {any} */ b) => spread(eng, ticket, b, wide.back, wide.level) } : null;
     const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
-    const cells = under ? centreOut(tilesOf(region, { size: PART, ox, oy }), region) : undefined;
     const reqCtx = photo.graph.ctxOf(req);
+    let cells = under ? centreOut(tilesOf(region, { size: PART, ox, oy }), region) : undefined;
+    if (cells) { try { const all = cells, need = ev.blocksFor(photo.sink, reqCtx, all); cells = soonest(all, (c) => need[all.indexOf(c)] || []); } catch { /* from the middle outward, as given */ } }
     const hitTiles = !cut && !under && tier !== 'draft' && ev.cached(photo.sink, reqCtx, region, false);
     let parts = 0;
     try {
-      await ev.evaluate({ node: photo.sink, ctx: reqCtx, region, ticket, order: 'centre', cells, whole: !cut && !hitTiles && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+      await ev.evaluate({ node: photo.sink, ctx: reqCtx, region, ticket, order: 'centre', cells, whole: !cut && !hitTiles && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } },
+        dest: () => back },   // (a layer made as one piece is written straight into its back buffer: no copy of it is gathered)
         async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => {
-          await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
+          if (srcs[0] !== back) await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
           if (!under || g !== gen || disposed || !sameRect(/** @type {any} */ (at), under.rect)) return;
           const part = { tier, level, rect: /** @type {Rect} */ (/** @type {any} */ (at)), region, cell, back: /** @type {any} */ (back) };
           if (wide && !placed) { placed = { rect: part.rect, level }; place(); }   // (the canvas holds the 100 % rectangle from now)
@@ -259,7 +281,25 @@ export function createViewport(photo, canvas, opts = {}) {
           return;
         }
       }
-      for (let k = from + (straight ? 1 : 0); k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
+      // a 100 % view no picture covers (a pan, a jump), Starfish to be had: the preview, then Starfish over it part by
+      // part. The standard full layer between them was made only to be replaced (the phone's self-test, 2026-12-10: a
+      // pan's preview came at 2.4 s, its full at 5.4 s, and only then did the network begin, done at 12.4 s)
+      const over = !straight && from === 0 && level === 0 && steps[0] === 'preview' && steps.includes('full') && steps[steps.length - 1] === 'best' && toBeHad(want.edit, (await photo.graph.current()).eng.backend);
+      if (g !== gen || disposed) return;
+      for (let k = from + (straight ? 1 : 0); k < steps.length; k++) {
+        if (g !== gen) return;
+        if (over && steps[k] === 'full') continue;
+        if (over && steps[k] === 'best') {
+          fell = null;
+          if (!await layer('best', g, 0, false, false, true)) {   // Starfish not to be had now: the standard full detail, the badge still saying why
+            const said = why;
+            if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
+            return;
+          }
+          continue;
+        }
+        if (!await layer(steps[k], g)) return;
+      }
       if (g === gen && level === 0 && steps[steps.length - 1] === 'best' && !photo.meta?.picture && opts.around !== false) void ahead(g);
     } finally { if (g === gen) pending = false; }
   }

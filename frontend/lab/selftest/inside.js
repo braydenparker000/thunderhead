@@ -8,6 +8,9 @@
 // resets of the graphics chip and how the viewport waited after each, faults, the budget's refusals, the network that ran.
 // Numbers and fixed words only; never a pixel, a name or a setting of the photo.
 
+import { watchPrograms, snap } from './stages.js';
+
+const programs = watchPrograms();   // (before the editor makes its graphics device: every program it compiles is timed)
 const cfg = (() => { try { return JSON.parse(sessionStorage.getItem('th.selftest.inside') || '{}'); } catch { return {}; } })();
 const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
 const sleep = (/** @type {number} */ n) => new Promise((r) => setTimeout(r, n));
@@ -59,6 +62,16 @@ async function main() {
   const drag = async (n) => {
     const finger = (/** @type {string} */ type) => dispatchEvent(new PointerEvent(type, { pointerId: 987, pointerType: 'touch', isPrimary: true }));
     const gaps = /** @type {number[]} */ ([]); let last = 0;
+    // where a drag's time goes: the stream's grants, what it gave the page and waited behind the GPU, and each node's own runs
+    const eng0 = engine(), at0 = performance.now(), s0 = { ...(eng0?.sched?.stats || {}) }, n0 = Object.fromEntries(Object.entries(eng0?.timing || {}).map(([k, v]) => [k, [/** @type {any} */ (v).runs, /** @type {any} */ (v).ms]]));
+    const spent = () => {
+      const e = engine(), s1 = e?.sched?.stats;
+      if (!e || e !== eng0 || !s1) return {};
+      const nodes = /** @type {Record<string, number[]>} */ ({});
+      for (const [k, v] of Object.entries(e.timing || {})) { const runs = /** @type {any} */ (v).runs - (n0[k]?.[0] || 0); if (runs > 0) nodes[k] = [runs, Math.round(/** @type {any} */ (v).ms - (n0[k]?.[1] || 0))]; }
+      return { sched: { ms: Math.round(performance.now() - at0), granted: s1.granted - (s0.granted || 0), yields: s1.yields - (s0.yields || 0), yieldMs: Math.round((s1.yieldMs || 0) - (s0.yieldMs || 0)), waitMs: Math.round((s1.waitMs || 0) - (s0.waitMs || 0)), held: s1.held - (s0.held || 0), longest: Math.round(s1.longest || 0), gap: Math.round(s1.gap || 0), ahead: s1.ahead }, nodes };
+    };
+    let work = /** @type {Record<string, unknown>} */ ({});
     finger('pointerdown');
     try {
       for (let i = 1; i <= n && !lostMany(); i++) {
@@ -69,11 +82,12 @@ async function main() {
         if (last) gaps.push(t - last); last = t;
         await sleep(30);
       }
+      work = spent();   // (the drag itself: before the lift's settle)
       S.preview(null); S.events.dispatchEvent(new Event('draw'));
     } finally { finger('pointerup'); }
     gaps.sort((a, b) => a - b);
     const q = await quiet(45_000);
-    return { ...q, frames: gaps.length + 1, gap50: Math.round(gaps[gaps.length >> 1] || 0), gap95: Math.round(gaps[Math.floor(gaps.length * 0.95)] || 0), gapWorst: Math.round(gaps[gaps.length - 1] || 0) };
+    return { ...q, ...work, frames: gaps.length + 1, gap50: Math.round(gaps[gaps.length >> 1] || 0), gap95: Math.round(gaps[Math.floor(gaps.length * 0.95)] || 0), gapWorst: Math.round(gaps[gaps.length - 1] || 0) };
   };
   /** An export's pieces asked for while the editor shows the photo (as an export from the editor does: engine/graph/export.js,
    * 960 px squares, 16-bit, the network's), for `most` ms; nothing encoded, nothing kept. @param {number} most */
@@ -99,6 +113,9 @@ async function main() {
     if (cfg.script !== 'short' && !lostMany()) {
       for (let k = 0; k < 2; k++) await step(`pan${k + 1}`, async () => { Z.panBy(-Math.round(innerWidth * 0.7), k ? -Math.round(innerHeight * 0.4) : 0, true); await sleep(500); return quiet(90_000); });
       await step('drag100', () => drag(36));
+      // the same drag with every picture made the long way (eval.js `SPARE` off: the geometry for every draft, the idle
+      // finishing pass copied, the layer gathered): what the spared work is worth on this phone, in one run
+      if (!lostMany()) { const E = /** @type {any} */ (await import('/lab/engine/graph/eval.js')); E.SPARE.on = false; try { await step('drag100long', () => drag(36)); } finally { E.SPARE.on = true; } }
     }
     if (!lostMany()) await step('unzoom', async () => { Z.toggle(); await sleep(400); return quiet(60_000); });
     if (cfg.script !== 'short' && !lostMany()) await step('dragfit', () => drag(36));
@@ -116,6 +133,7 @@ async function main() {
   if (eng) { out.runs = Object.fromEntries(Object.entries(eng.timing || {}).map(([k, v]) => [k, [/** @type {any} */ (v).runs, Math.round(/** @type {any} */ (v).ms)]])); const r = eng.residents?.stats || {}; out.residents = { evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 }; out.sched = eng.sched?.stats ? { granted: eng.sched.stats.granted, deepest: eng.sched.stats.deepest } : null; }
   try { out.model = await N.modelStatus(); } catch { /* not asked for */ }
   try { out.gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, G.level(k)])); } catch { /* none */ }
+  out.shaders = snap(programs);
   out.losses = losses; out.faults = faults; out.ooms = ooms; out.took = ms(); out.stage = S.photo?.() ? 'graph' : S.current() ? 'classic' : 'none';
   out.heapMb = Math.round((/** @type {any} */ (performance).memory?.usedJSHeapSize || 0) / 1048576);
   tell({ step: 'done', result: out });

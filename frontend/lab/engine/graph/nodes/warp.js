@@ -68,7 +68,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
 }
 
 registerNode({
-  id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
+  id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp', steady: true,
   inputs: (ctx) => [canReuseAnalysis(ctx) ? { id: 'analysis', level: 1 } : sceneOf(ctx.photo.meta, ctx.level, ctx)],
   // at L0 the sensor rectangle the picture's rectangle draws on (warp.js `reach`: every colour's place through the lens,
   // the crop, straighten, keystone and quarter turns, with REACH_PAD round it for the cubic's four taps and the clip bits'
@@ -102,5 +102,5 @@ registerNode({
     fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },
     healSource: (/** @type {any} */ photo, /** @type {any} */ edit, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(photo.meta, edit), photo.meta.copy, wide, edit?.retouch || []),   // (the photo's other spots: no source twice)
   },
-  warm: (_d, pipeline) => { void pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } })).catch(() => {}); },
+  warm: (_d, pipeline, draft) => { if (draft) return; void pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } })).catch(() => {}); },
 });

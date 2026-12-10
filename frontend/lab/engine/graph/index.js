@@ -9,7 +9,7 @@ import { budget as pageBudget, NoRoom } from './budget.js';
 import { cpuBackend } from './cpu.js';
 import { gpuBackend } from './backend.js';
 import { scheduler, PRIORITY } from './schedule.js';
-import { Degrade, engineOn, evaluator } from './eval.js';
+import { Degrade, engineOn, evaluator, letGo } from './eval.js';
 import { Pins } from './cache.js';
 import { allNodes } from './node.js';
 import { processOf } from './process.js';
@@ -64,6 +64,7 @@ export function engineFor() {
     const g = await acquire(), budget = pageBudget();
     const eng = createEngine({ backend: gpuBackend(g.device, { onOom: outOfMemory }), budget });   // (gpu-memory.js lowers the phone's budget for good; the page budget follows it)
     eng.gpu = g;
+    try { warmPipelines(eng); } catch { /* compiled on first use, as before */ }
     const stop = onLost((lost) => {
       if (lost !== g) return;
       stop(); eng.dead = true; gpuEngine = null;
@@ -80,7 +81,10 @@ export function engineFor() {
 /** The first registered node offering a service. @param {string} name */
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
-/** Starts compiling core graph compute pipelines in parallel once per GPU engine so cold open overlaps shader compile with decode. @param {Engine} eng */
+/** Starts compiling the graph's own compute pipelines, all at once, once per GPU engine: when the page's engine is made
+ * (`engineFor`), so they compile while the photo is read and decoded. The phone's self-test of 2026-12-10 (Mali, a photo
+ * opened by its address, not from the Library): the geometry pass alone took 5.4 s to compile and the tone pass 2 s,
+ * each begun only when the first picture reached it, and that picture came at 9.7 s. @param {Engine} eng */
 export function warmPipelines(eng) {
   const device = eng.backend?.device;
   if (!device || eng.backend.kind === 'cpu' || /** @type {any} */ (eng).warmed) return;
@@ -93,7 +97,9 @@ export function warmPipelines(eng) {
     }
     return p;
   };
-  for (const d of allNodes()) try { d.warm?.(device, pipe); } catch {}
+  for (const d of allNodes()) try { d.warm?.(device, pipe, false); } catch {}
+  // a draft's own programs (a finger on a slider) once the settled picture's are done: the first picture never waits behind them
+  void Promise.allSettled([...eng.pipes.values()]).then(() => { if (eng.dead || eng.backend.device !== device) return; for (const d of allNodes()) try { d.warm?.(device, pipe, true); } catch {} });
 }
 
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
@@ -211,7 +217,7 @@ export async function openPhoto(source, o = {}) {
     graph: { current, ctxOf, ticketOf, once, get engine() { return eng; } },
     /** Cancels this photo's work of `owner` below a generation. @param {string} owner @param {number} below */
     cancel(owner, below) { eng.sched.cancel(owner, below); },
-    close() { lostHeard.clear(); unhear(); eng.residents.drop(`${source.id}/`); },
+    close() { lostHeard.clear(); unhear(); letGo(eng); eng.residents.drop(`${source.id}/`); },   // (a drag's kept geometry goes with the photo)
   };
   return photo;
 }

@@ -140,7 +140,8 @@ registerNode({
       { binding: 9, resource: m.view() }, { binding: 10, resource: { buffer: ju } }] });
     await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(src.rect.w / 8), Math.ceil(src.rect.h / 8)); p.end(); });
   },
-  warm: (_d, pipeline) => {
+  warm: (_d, pipeline, draft) => {
+    if (draft) { if (HALF.on) void pipeline('develop.main16', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: DEVELOP16 }), entryPoint: 'main' } })).catch(() => {}); return; }
     void pipeline('develop.bake', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: WGSL }), entryPoint: 'bake' } })).catch(() => {});
     void pipeline('develop.main', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: DEVELOP }), entryPoint: 'main' } })).catch(() => {});
   },

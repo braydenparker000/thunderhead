@@ -138,7 +138,7 @@ function make(P, editNow, own) {
   const rested = (e, gv) => {
     const key = `${gv.zoom.toFixed(4)}|${Math.round(gv.cx)}|${Math.round(gv.cy)}|${gv.w}|${gv.h}|${tier}`;
     if (key === clock.key && e === lastClocked) return;
-    if (clock.level === 0 && clock.cap === 'best' && clock.told.has('full') && !clock.told.has('best')) note('fine', performance.now() - clock.at, { left: 1, graph: 1 });
+    if (clock.level === 0 && clock.cap === 'best' && (clock.told.has('full') || clock.told.has('preview')) && !clock.told.has('best')) note('fine', performance.now() - clock.at, { left: 1, graph: 1 });
     clock = { key, at: performance.now(), told: new Set(), level: grid ? grid.levelFor(gv.zoom) : -1, cap: tier }; lastClocked = e; mark();
   };
   let lastClocked = /** @type {any} */ (null);

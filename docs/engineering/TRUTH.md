@@ -186,6 +186,24 @@ An agent reads them via a `ci` key or with the account's storage, as scripts/wor
 workshop: `node scripts/truth/selftest-fetch.mjs list`, then `get latest` (into `/home/user/th-truth/selftest/`; it
 refuses a folder inside the repository). The report also carries gentle.js's levels (how many resets each job is
 blamed for), the GPU budget the phone has settled on, and the editor's own timings made during each editor stage.
+Each stage also names the slowest programs the chip compiled (`shaders.slow`: the entry point and the size of its code,
+when it was asked and how long it took; the editor's frame watches its own), and a dragged control says where its time
+went (`steps.drag100.sched`: the scheduler's grants, ms given to the page and ms waited behind the GPU's queue; `nodes`:
+each node's runs and ms during the drag). `shaders.devices` and `shaders.ended` count the graphics devices the page made
+and say when and why each ended: this repository's software browser ends the device itself after each canvas picture
+('destroyed', no fault told), so every program compiles again there; the phone's times show no sign of it.
+
+The A35's run of 2026-12-10 (release 39ef280, 948 s, pass): no reset in any stage, Anvil ran, half floats a quarter
+faster than full (a 960 px block 1.22 s against 1.67 s). What it changed: the geometry pass took 5.4 s to compile, asked
+only when the first picture reached it, so the programs are now compiled when the engine is made (`warmPipelines`); a
+100 % view's first Starfish part waited for four blocks (7 to 8 s), so parts now come fewest-blocks-first (`soonest`);
+a pan made a full layer only to replace it (3 s), so the network now follows the preview. A dragged control drew about
+5 pictures a second at either zoom, each of seven or eight submissions, with no long task on the page and display
+frames up to 166 ms apart: the chip was the limit. So a picture is spared the work it repeated (eval.js `SPARE`): the
+geometry is kept from one draft to the next while a tone control moves (`steady`), a finishing pass with no effect on
+hands its input on (`through`), and a layer made as one piece is written straight into its back buffer (`dest`); no
+pixel changes. What that is worth was not measured on the phone: the self-test now drags the control both ways
+(`steps.drag100`, and `steps.drag100long` with `SPARE` off) and says the pictures a second of each.
 
 The network's shaders are also compiled with no GPU at all in CI (tests/lab-net-shaders.test.mjs: Dawn's null backend
 from the `webgpu` dev package, with `shader-f16` on, every network and float kind), since the software GPU has no half

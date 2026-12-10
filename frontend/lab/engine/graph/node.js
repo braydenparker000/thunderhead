@@ -55,6 +55,8 @@ import { checkVariants } from './process.js';
  *   inputs?: (ctx: Ctx) => (string | { id: string, level: number })[],   // the parents, in key order (§1.11 `parents`)
  *   halo?: number,                      // pixels at the node's level it reads beyond its core in every input of its level
  *   need?: (rect: Rect, ctx: Ctx) => Record<string, Rect | 'all'>,         // what it reads of each input (other levels, a warp's reach, a block's window; 'all': the resident whole, not gathered)
+ *   through?: (ctx: Ctx) => string | null | undefined,   // the input this fused node only hands on for this edit (nothing of its own to do): readers are given the input itself, no copy
+ *   steady?: boolean,                   // a fused node a drag's drafts usually read unchanged (the geometry): kept from one draft to the next (eval.js `steady`)
  *   cost: 'A' | 'B' | 'C' | 'D',
  *   words: number | ((ctx: Ctx) => number),   // u32 words a pixel of output (packed 2, rgba8 1, rgba16 2, rgba32f 4); by ctx where the output's depth decides (O1)
  *   precision?: string | ((ctx: Ctx) => string),   // 'packed' | 'rgba8' | 'rgba16' | 'f16' | 'f32' | …: part of the key, and how `render` hands the words out
@@ -72,7 +74,7 @@ import { checkVariants } from './process.js';
  *   run?: (job: Job) => Promise<void> | void, cpu?: (job: Job) => Promise<void> | void,
  *   open?: (source: any, photo: any) => Promise<Record<string, any> | void>,   // a source node: decodes and says the meta
  *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource', Function>>,   // what PhotoGraph delegates to it
- *   warm?: (device: GPUDevice, pipeline: (name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline) => Promise<GPUComputePipeline>) => void,
+ *   warm?: (device: GPUDevice, pipeline: (name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline) => Promise<GPUComputePipeline>, draft?: boolean) => void,   // `draft`: the second call, for a draft's own programs, once the settled picture's have compiled
  * }} NodeDef */
 
 const nodes = /** @type {Map<string, NodeDef>} */ (new Map());

@@ -81,8 +81,7 @@ export function prewarmGraph() {
     .then(async (mods) => {
       await keepStarfish();
       const G = /** @type {any} */ (mods[mods.length - 1]);
-      const eng = await G?.engineFor?.();
-      if (eng) G?.warmPipelines?.(eng);
+      await G?.engineFor?.();   // (its programs begin compiling as it is made: index.js `warmPipelines`)
     })
     .catch(() => {});
 }
@@ -100,6 +99,7 @@ export async function openGraph(id, raw, o) {
     await keepStarfish();
     step = 'modules';
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
+    void G.engineFor().catch(() => {});   // (the device and its programs are made while the file is read and decoded: index.js `warmPipelines`)
     step = 'source';
     const src = /** @type {any} */ (await graphSource(id, raw, { kind: o.kind, pick: o.pick, heard: (said, fromCopy) => { step = fromCopy ? 'source-copy' : 'source-heard'; o.heard(said, fromCopy); }, copied: o.copied }));
     src.shotEv = o.shotEv;
@@ -123,6 +123,7 @@ export function graphPhoto(id, kind, raw, ready, o = {}) {
   me.p = (async () => {
     await Promise.all(NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)));
     const [{ graphSource }, G] = await Promise.all([import('../copy-kept.js'), import(['/lab/engine/graph', 'index.js'].join('/'))]);
+    void G.engineFor().catch(() => {});
     const src = /** @type {any} */ (await graphSource(id, raw, { kind, pick: o.pick }));
     src.shotEv = o.shotEv;
     const photo = await G.openPhoto(src);

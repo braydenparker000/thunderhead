@@ -76,7 +76,19 @@ export function judge(run) {
       if (said.length) notes.push(`${s.key}: ${said.join(', ')}`);
       const dr = r.steps?.drag100 || r.steps?.dragfit;
       if (dr?.frames) notes.push(`${s.key}: while dragging, a frame every ${dr.gap50} ms (worst ${dr.gapWorst} ms)`);
+      // a control dragged at 100 %: the pictures drawn a second, and the same drag with every picture made the long way
+      const rate = (/** @type {any} */ d) => (d?.nodes?.output?.[0] && d.sched?.ms ? d.nodes.output[0] / (d.sched.ms / 1000) : 0), d1 = r.steps?.drag100, d0 = r.steps?.drag100long;
+      if (rate(d1)) notes.push(`${s.key}: a control dragged at 100 % drew ${rate(d1).toFixed(1)} pictures a second${rate(d0) ? `; made the long way ${rate(d0).toFixed(1)}` : ''} (${d1.sched.granted} submissions, ${d1.sched.waitMs} ms behind the chip, ${d1.sched.yieldMs} ms given to the page)`);
       if (r.steps?.export?.made) notes.push(`${s.key}: an export piece with the editor showing ${r.steps.export.meanMs} ms (first ${r.steps.export.firstMs} ms)`);
+      // the editor's own times (app/timings.js): the first fitted picture, and Starfish at 100 % (its first part, then all of the view)
+      const T = /** @type {any[]} */ (r.timings || []), sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1);
+      const pre = T.find((t) => t.kind === 'settle' && t.stage === 'preview'), f1 = T.find((t) => t.kind === 'fine' && t.first), fAll = T.find((t) => t.kind === 'fine' && !t.first);
+      if (pre || f1) notes.push(`${s.key}: ${[pre ? `the first fitted picture ${sec(pre.ms)} s after it was asked` : '', f1 ? `Starfish's first part ${sec(f1.ms)} s after the zoom${fAll ? `, all of the view ${sec(fAll.ms)} s` : ''}` : ''].filter(Boolean).join('; ')}`);
+      const slow = r.shaders?.slow?.[0];
+      if (slow && slow.ms >= 1000) notes.push(`${s.key}: the slowest program to compile, ${slow.entry || 'unnamed'} (${slow.kb} kB), took ${sec(slow.ms)} s, asked ${sec(slow.at)} s in`);
+      // a device ended that no fault told of (the browser's own doing): every program is then compiled again on the next one
+      const gone = r.shaders?.ended || [];
+      if (gone.length) notes.push(`${s.key}: ${r.shaders.devices} graphics devices were made; one ended ${sec(gone[0].at)} s in (${gone[0].why || 'no reason said'})${gone.length > 1 ? `, ${gone.length} in all` : ''}`);
     } else if (s.kind === 'engine') {
       if (lost) failed.push(`${s.key}: the graphics chip reset ${lost} time${lost === 1 ? '' : 's'}`);
       if (r.openErr) failed.push(`${s.key}: the photo did not open (${r.openErr})`);
