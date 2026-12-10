@@ -95,7 +95,7 @@
   /** The part a path on this site is (th/data/page.js partOfPath): an app's, a release's, else home's. @param {string} path */
   const partOf = (path) =>
     /^\/(release\.json|precache\.json|sw\.js|lab\/offline\.json)$/.test(path) ? 'updates'
-      : /^\/(photos|apps\/photos|lab\/(editor|engine|lightcraft))\//.test(path) ? 'photos'
+      : /^\/(photos|apps\/photos|lab\/(editor|engine))\//.test(path) ? 'photos'
         : /^\/(study|apps\/study|vendor\/pdfjs[^/]*)\//.test(path) ? 'study' : 'home';
 
   s.addEventListener?.('message', (/** @type {any} */ e) => {

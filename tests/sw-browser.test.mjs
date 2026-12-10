@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { outlast } from './fixtures/waits.mjs';
+import { outlast, until } from './fixtures/waits.mjs';
 
 let server, browser, base;
 before(async () => {
@@ -54,7 +54,7 @@ test('a new release waits while the ask bar holds text, then applies and drops t
   await page.fill('#q', 'half a thought');
   server.release(2);
   await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-  await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting), null, { timeout: 15000 });
+  await until(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration()).waiting)), { timeout: 15000, message: 'waiting worker ready' });
   // The shell looks every 5 s; with text in the ask bar nothing may reload.
   let reloaded = false;
   page.on('framenavigated', (f) => { if (f === page.mainFrame()) reloaded = true; });
@@ -65,23 +65,22 @@ test('a new release waits while the ask bar holds text, then applies and drops t
   await page.$eval('#q', (q) => q.blur());
   await page.waitForEvent('framenavigated', { timeout: 10000 });
   await page.waitForLoadState('load');
-  await page.waitForFunction(async () => (await caches.keys()).includes('th-2'), null, { timeout: 10000 });
-  await page.waitForFunction(async () => !(await caches.keys()).includes('th-1'), null, { timeout: 10000 });
+  await until(() => page.evaluate(async () => (await caches.keys()).includes('th-2')), { timeout: 10000, message: 'th-2 cached' });
+  await until(() => page.evaluate(async () => !(await caches.keys()).includes('th-1')), { timeout: 10000, message: 'th-1 dropped' });
   await context.close();
 });
 
-test("The editor (Photos) and the LightCraft and engine test pages are cross-origin isolated (COOP and COEP from the worker) and no other page is", async () => {
+test('The editor (Photos) and engine test pages are cross-origin isolated (COOP and COEP from the worker) and no other page is', async () => {
   server.release(1);
   const { context, page, errors } = await controlled();
   const seen = {};
-  for (const path of ['/', '/signin/', '/lab/engine/', '/photos/', '/lab/lightcraft/', '/lab/island/']) {
+  for (const path of ['/', '/signin/', '/lab/engine/', '/photos/', '/lab/island/']) {
     const res = await page.goto(`${base}${path}`, { waitUntil: 'load' });
     seen[path] = [await page.evaluate(() => crossOriginIsolated), res?.headers()['cross-origin-embedder-policy'] ?? null];
   }
   assert.deepEqual(seen, {
     '/': [false, null],
     '/signin/': [false, null],
-    '/lab/lightcraft/': [true, 'require-corp'],
     '/lab/engine/': [true, 'require-corp'],
     '/photos/': [true, 'require-corp'],
     '/lab/island/': [false, null],

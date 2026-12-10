@@ -46,3 +46,28 @@ test('the script links the changed files into the changed folder with their path
   assert.equal(existsSync(join(dir, 'changed', 'index.html')), false);
   assert.equal(readFileSync(join(dir, 'changed.txt'), 'utf8'), 'apps/a.js\n');
 });
+
+test('--split defers release manifests, splits immutable content-hashed assets, and lists >=4 MiB blobs with MD5', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'changed-split-'));
+  const site = join(dir, 'site');
+  mkdirSync(join(site, 'look/0123456789'), { recursive: true });
+  mkdirSync(join(site, 'lab/engine'), { recursive: true });
+  writeFileSync(join(site, 'index.html'), 'home');
+  writeFileSync(join(site, 'config.js'), 'export const CONFIG = {};');
+  writeFileSync(join(site, 'sw.js'), '// sw');
+  writeFileSync(join(site, 'precache.json'), '{}');
+  writeFileSync(join(site, 'lab/offline.json'), '{}');
+  writeFileSync(join(site, 'look/0123456789/look.css'), 'body{}');
+  const big = Buffer.alloc(4 * 1024 * 1024 + 16, 7);
+  writeFileSync(join(site, 'lab/engine/big.wasm'), big);
+  writeFileSync(join(dir, 'live.json'), '[]');
+  execFileSync('node', [script, join(dir, 'live.json'), site, join(dir, 'changed'), '--split'], { encoding: 'utf8' });
+  assert.equal(existsSync(join(dir, 'changed', 'index.html')), true);
+  for (const m of ['config.js', 'sw.js', 'precache.json', 'lab/offline.json']) {
+    assert.equal(existsSync(join(dir, 'changed', m)), false, `${m} deferred out of batch`);
+  }
+  assert.equal(existsSync(join(dir, 'changed-immutable', 'look/0123456789/look.css')), true);
+  assert.equal(existsSync(join(dir, 'changed', 'lab/engine/big.wasm')), false);
+  const tsv = readFileSync(join(dir, 'changed-large.tsv'), 'utf8').trim();
+  assert.equal(tsv, `lab/engine/big.wasm\tapplication/wasm\tno-cache\t${md5(big)}`);
+});

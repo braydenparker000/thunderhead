@@ -31,6 +31,11 @@ test('an item: the error\'s words, an address only its host, where in the site\'
   assert.equal(itemOf({ ...base0, error: null, message: 'Script error.' }), null, 'cross-origin noise');
   assert.equal(itemOf({ ...base0, error: undefined, message: '' }), null);
   assert.equal(itemOf({ ...base0, error: new Error('x'.repeat(400)) }).message.length, 300);
+  const longWithStack = new Error('y'.repeat(400));
+  longWithStack.stack = `Error: y\n    at boom (${ORIGIN}/th/chat/view.js:88:4)`;
+  const longItem = itemOf({ ...base0, error: longWithStack });
+  assert.equal(longItem.message.length, 300);
+  assert.ok(longItem.message.endsWith(' @ /th/chat/view.js:88:4'), `location preserved: ${longItem.message}`);
   assert.equal(itemOf({ ...base0, error: new Error('see HTTP://me:pw@h.example:8080/My Song?q=1') }).message, 'Error: see h.example:8080/…');
 });
 
