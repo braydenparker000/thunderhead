@@ -98,22 +98,28 @@ export async function mountEditor(el, o = {}) {
     dotsT = 0; sheet.refresh();
     tabs.marks((id) => !!toolOf(id)?.sections.some((s) => { try { return !s.hidden?.() && s.edited() > 0; } catch { return false; } }));
   };
+  let lastSig = '', lastEdit = /** @type {any} */ (null);
   const changed = () => {
+    const p = deps.photo(), dd = deps.doc(), drafting = deps.drafting(), curEdit = dd.edit();
+    const sig = `${p?.id || ''}|${p?.status || ''}|${p?.line || ''}|${dd.canUndo()}|${dd.canRedo()}|${drafting}|${deps.engine.stamp()}`;
+    if (sig === lastSig && curEdit === lastEdit) return;
+    lastSig = sig; lastEdit = curEdit;
     scheduleRefresh();
-    const p = deps.photo(), dd = deps.doc();
     bar.title(p?.name?.replace(/\.(RAF|JPE?G)$/i, '') || 'No photo open', p?.line || '');
     bar.can(dd.canUndo(), dd.canRedo());
     status.hidden = !p?.status; status.textContent = p?.status || '';
     if ((p?.id || '') !== lastPhoto) { lastPhoto = p?.id || ''; sheet.redraw(); refreshAll(); }
     // the sections' counts and the tabs' dots ask every control whether it has moved: with a finger down they follow a
     // moment behind (at most four times a second, and once more after the last change), so a slider's own frame is not spent on them
-    if (deps.drafting()) { if (!dotsT) dotsT = window.setTimeout(dots, 250); } else { clearTimeout(dotsT); dots(); }
-    if (!deps.drafting()) void paintHist();
+    if (drafting) { if (!dotsT) dotsT = window.setTimeout(dots, 250); } else { clearTimeout(dotsT); dotsT = 0; dots(); }
+    if (!drafting) void paintHist();
     syncDial();
   };
-  const offs = [deps.onSession(changed), deps.doc().onChange(changed)];
-  let docOff = /** @type {null | (() => void)} */ (null), wasDocs = deps.onDocs();
-  offs.push(deps.onSession(() => { if (deps.onDocs() !== wasDocs) { wasDocs = deps.onDocs(); docOff?.(); docOff = deps.doc().onChange(changed); } }));
+  let docOff = deps.doc().onChange(changed), wasDocs = deps.onDocs();
+  const offs = [deps.onSession(() => {
+    if (deps.onDocs() !== wasDocs) { wasDocs = deps.onDocs(); docOff?.(); docOff = deps.doc().onChange(changed); }
+    changed();
+  })];
 
   // keys (§4.5); a field, a sheet over it, or a key held by the shell keeps its own
   const keys = (/** @type {KeyboardEvent} */ e) => {
@@ -149,7 +155,13 @@ export async function mountEditor(el, o = {}) {
     /** The router's place changed (the tool in the address). @param {{ tool?: string }} r */
     route: (r) => { if (r.tool && r.tool !== sheet.tab()) show(r.tool); },
     tab: () => sheet.tab(), height: () => sheet.height(), setHeight: sheet.setHeight,
-    unmount: () => { closeAll(); stopPicking(); document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab); ro.disconnect(); offTap(); offAid(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null); },
+    unmount: () => {
+      closeAll(); stopPicking(); clearTimeout(dotsT); dotsT = 0; d.destroy();
+      activeEvents.removeEventListener('active', syncDial);
+      deps.settingEvents.removeEventListener('change', syncDial);
+      document.removeEventListener('keydown', keys); document.removeEventListener('tools:zoom', onZoom); document.removeEventListener('tools:tab', onTab);
+      ro.disconnect(); offTap(); offAid(); offs.forEach((f) => f()); docOff?.(); offViewer(); root.remove(); popRoot(null); photoArea(null);
+    },
   };
 }
 

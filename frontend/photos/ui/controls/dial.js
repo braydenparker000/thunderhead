@@ -60,7 +60,14 @@ export function dial(o) {
     };
     spin = requestAnimationFrame(run);
   };
-  wheel.addEventListener('pointerup', up); wheel.addEventListener('pointercancel', up);
+  wheel.addEventListener('pointerup', up);
+  wheel.addEventListener('pointercancel', up);
+  wheel.addEventListener('lostpointercapture', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const moved = Math.abs(e.clientX - d.x) > 4;
+    d = null; stop(); env.draft(false);
+    if (moved) o.onCommit(value, g);
+  });
   wheel.addEventListener('keydown', (e) => {
     if (!c) return;
     const s = e.shiftKey ? c.step * 10 : c.step;
@@ -73,10 +80,15 @@ export function dial(o) {
     el,
     /** The control it drives now. @param {Control | null} control @param {number} v @param {number} st */
     drive(control, v, st) {
-      if (d || spin) { if (control === c) return; stop(); env.draft(false); }
+      if (d || spin) { if (control === c) return; stop(); d = null; env.draft(false); }
       c = control; value = v; start = st;
       if (c) { m = mapping(c, c.unit === 'K' ? 'log' : 'linear'); p = m.pos(v); name.textContent = c.label; } else name.textContent = 'Tap a control';
       draw();
+    },
+    /** Stops any active drag or coasting animation and releases drafting state on unmount. */
+    destroy() {
+      if (d || spin) { d = null; stop(); env.draft(false); }
+      c = null;
     },
   };
 }

@@ -16,11 +16,23 @@ export const view = {
   retouch: deps.setting('retouch', { tool: 'Heal', size: 40, feather: 50, opacity: 100, rings: true, dust: false, level: 30, lasso: false }),
   /** crop: the frame's overlay, and whether its shape is held */ cropGrid: deps.setting('cropGrid', 'thirds'), cropLocked: deps.setting('cropLocked', true),
 };
+const touched = /** @type {Set<string>} */ (new Set());
 /** Sets part of the view and keeps it. @param {Partial<typeof view>} p */
 export function setView(p) {
   Object.assign(view, p);
-  for (const k of /** @type {(keyof typeof view)[]} */ (Object.keys(p))) if (k !== 'adjusting') deps.setSetting(k, view[k]);
+  for (const k of /** @type {(keyof typeof view)[]} */ (Object.keys(p))) if (k !== 'adjusting') { touched.add(k); deps.setSetting(k, view[k]); }
   tell();
 }
+void deps.settingsReady.then((ok) => {
+  if (!ok) return;
+  let changed = false;
+  if (!touched.has('display')) { const v = deps.setting('display', view.display); if (v !== view.display) { view.display = v; changed = true; } }
+  if (!touched.has('whileAdjusting')) { const v = deps.setting('whileAdjusting', view.whileAdjusting); if (v !== view.whileAdjusting) { view.whileAdjusting = v; changed = true; } }
+  if (!touched.has('brush')) { const v = /** @type {Record<string, any> | null} */ (deps.setting('brush', null)); if (v && typeof v === 'object') { view.brush = { ...view.brush, ...v }; changed = true; } }
+  if (!touched.has('retouch')) { const v = /** @type {Record<string, any> | null} */ (deps.setting('retouch', null)); if (v && typeof v === 'object') { view.retouch = { ...view.retouch, ...v }; changed = true; } }
+  if (!touched.has('cropGrid')) { const v = deps.setting('cropGrid', view.cropGrid); if (v !== view.cropGrid) { view.cropGrid = v; changed = true; } }
+  if (!touched.has('cropLocked')) { const v = deps.setting('cropLocked', view.cropLocked); if (v !== view.cropLocked) { view.cropLocked = v; changed = true; } }
+  if (changed) tell();
+});
 /** Whether the mask shows now. */
 export const maskShown = () => view.display !== 'off' && (!view.adjusting || view.whileAdjusting);

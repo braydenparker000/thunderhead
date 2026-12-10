@@ -31,20 +31,42 @@ const open = () => openDb();   // th-editor v1, as the release before kept it (a
 const tx = async (store, fn, mode = /** @type {IDBTransactionMode} */ ('readonly')) => request(await open(), store, fn, mode);
 const dirs = /** @type {Map<string, Promise<FileSystemDirectoryHandle>>} */ (new Map());   // each folder's handle, found once (the Library reads a tile a frame while scrolling)
 const dir = (/** @type {string} */ name) => { let d = dirs.get(name); if (!d) { d = navigator.storage.getDirectory().then((r) => r.getDirectoryHandle(name, { create: true })); d.catch(() => dirs.delete(name)); dirs.set(name, d); } return d; };
-/** @param {string} folder @param {string} name @param {Blob | ArrayBuffer} data */
-async function write(folder, name, data) {
-  const f = await (await dir(folder)).getFileHandle(name, { create: true }), w = await f.createWritable();
-  try { await w.write(data); await w.close(); } catch (err) { await w.abort().catch(() => {}); throw err; }   // (left open, the file stays locked, and its swap file beside it: neither could be cleared)
+const locks = /** @type {Map<string, Promise<unknown>>} */ (new Map());
+/** Serializes concurrent OPFS operations on the same path (`folder/name`) so overlapping writes/removes never fail with
+ * `NoModificationAllowedError`. Operations on distinct paths still run in parallel.
+ * @template T @param {string} key @param {() => Promise<T>} fn @returns {Promise<T>} */
+export function withPathLock(key, fn) {
+  const prev = locks.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  const tail = next.then(() => {}, () => {});
+  locks.set(key, tail);
+  void tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return next;
 }
+/** @param {string} folder @param {string} name @param {Blob | ArrayBuffer} data */
+function write(folder, name, data) {
+  return withPathLock(`${folder}/${name}`, async () => {
+    const f = await (await dir(folder)).getFileHandle(name, { create: true }), w = await f.createWritable();
+    try { await w.write(data); await w.close(); } catch (err) { await w.abort().catch(() => {}); throw err; }   // (left open, the file stays locked, and its swap file beside it: neither could be cleared)
+  });
+}
+/** @param {string} folder @param {string} name */
+const removeFile = (folder, name) => withPathLock(`${folder}/${name}`, async () => { await (await dir(folder)).removeEntry(name).catch(() => {}); });
 
 /** Tells the page which photos' records changed (the Library redraws those tiles alone); `th-editor-photos` stays the
- * old boards' word for "read the roll again". @param {string[]} ids */
-const tell = (ids) => dispatchEvent(new CustomEvent('th-editor-photo', { detail: { ids } }));
+ * old boards' word for "read the roll again". @param {string[]} ids @param {Record<string, unknown>} [extra] */
+const tell = (ids, extra = {}) => dispatchEvent(new CustomEvent('th-editor-photo', { detail: { ids, ...extra } }));
 /** @type {Photo[]} */
 let cache = [];
 /** @type {Photo[]} */
 let bin = [];   // photos deleted lately: out of the Library, still on the phone (`remove`, `restore`)
 const urls = /** @type {Map<string, string>} */ (new Map()), tiles = /** @type {Map<string, string>} */ (new Map()), grid = /** @type {Map<string, string>} */ (new Map());   // each photo's camera JPEG; its edit, small, where there is one; its own small tile
+/** Replaces a cached object URL, revoking any previous `blob:` URL held under `id`. @param {Map<string, string>} map @param {string} id @param {string} url */
+function setUrl(map, id, url) {
+  const old = map.get(id);
+  if (old && old !== url && old.startsWith('blob:')) URL.revokeObjectURL(old);
+  map.set(id, url);
+}
 /** Every photo, newest first (loaded once at start, then kept in step). */
 export const photos = () => cache;
 let safe = false;
@@ -100,29 +122,36 @@ async function starting() {
   // each tile is a small picture made once (AUDIT.md 8.1: the camera's 13 MP JPEG was decoded for every tile); the camera's JPEG is read when it is shown big
   const lack = /** @type {Photo[]} */ ([]);
   await Promise.all(cache.map(async (p) => {
-    try { grid.set(p.id, URL.createObjectURL(await (await (await dir('grid')).getFileHandle(`${p.id}.jpg`)).getFile())); } catch { lack.push(p); await jpegUrl(p.id); }
-    if (p.edited) try { tiles.set(p.id, URL.createObjectURL(await (await (await dir('thumb')).getFileHandle(`${p.id}.jpg`)).getFile())); } catch {}
+    try { setUrl(grid, p.id, URL.createObjectURL(await (await (await dir('grid')).getFileHandle(`${p.id}.jpg`)).getFile())); } catch { lack.push(p); await jpegUrl(p.id); }
+    if (p.edited) try { setUrl(tiles, p.id, URL.createObjectURL(await (await (await dir('thumb')).getFileHandle(`${p.id}.jpg`)).getFile())); } catch {}
   }));
   (async () => { for (const [k, p] of lack.entries()) { await small(p.id, await (await (await dir('jpg')).getFileHandle(`${p.id}.jpg`)).getFile()).catch(() => {}); if (k % 6 === 5 || k === lack.length - 1) dispatchEvent(new Event('th-editor-photos')); } })().catch(() => {});   // photos from before tiles: theirs made now, a few at a time
   return cache;
 }
 /** The photo's small tile (480 pixels on its longer side), made from its picture and kept. @param {string} id @param {Blob} jpg */
-async function small(id, jpg) { const b = await reduced(jpg, 480); await write('grid', `${id}.jpg`, b); const u = grid.get(id); if (u) URL.revokeObjectURL(u); grid.set(id, URL.createObjectURL(b)); }
+async function small(id, jpg) { const b = await reduced(jpg, 480); await write('grid', `${id}.jpg`, b); setUrl(grid, id, URL.createObjectURL(b)); }
 
-/** The camera's JPEG inside a RAF: its offset and length at bytes 84 and 88, big-endian. @param {ArrayBuffer} buf */
+const RAF_MAGIC = 'FUJIFILMCCD-RAW';
+/** The camera's JPEG inside a RAF: `FUJIFILMCCD-RAW` magic header, its offset and length at bytes 84 and 88 (big-endian),
+ * and a JPEG SOI marker (`0xFF 0xD8`). @param {ArrayBuffer} buf */
 export function embedded(buf) {
-  const v = new DataView(buf);
-  if (buf.byteLength < 92 || new TextDecoder().decode(new Uint8Array(buf, 0, 8)) !== 'FUJIFILM') return null;
-  const off = v.getUint32(84), len = v.getUint32(88);
-  return off + len <= buf.byteLength ? new Blob([new Uint8Array(buf, off, len)], { type: 'image/jpeg' }) : null;
+  if (buf.byteLength < 92 || new TextDecoder().decode(new Uint8Array(buf, 0, 15)) !== RAF_MAGIC) return null;
+  const v = new DataView(buf), off = v.getUint32(84), len = v.getUint32(88);
+  if (off < 92 || len < 4 || off > buf.byteLength || len > buf.byteLength - off) return null;
+  const jpg = new Uint8Array(buf, off, len);
+  if (jpg[0] !== 0xff || jpg[1] !== 0xd8) return null;
+  return new Blob([jpg], { type: 'image/jpeg' });
 }
 /** Reads only the 92-byte RAF header and slices out the embedded JPEG without buffering an 85 MB RAF in RAM. @param {Blob} file */
 async function embeddedBlob(file) {
   if (file.size < 92) return null;
   const h = await file.slice(0, 92).arrayBuffer(), v = new DataView(h);
-  if (new TextDecoder().decode(new Uint8Array(h, 0, 8)) !== 'FUJIFILM') return null;
+  if (new TextDecoder().decode(new Uint8Array(h, 0, 15)) !== RAF_MAGIC) return null;
   const off = v.getUint32(84), len = v.getUint32(88);
-  return off + len <= file.size ? new Blob([await file.slice(off, off + len).arrayBuffer()], { type: 'image/jpeg' }) : null;
+  if (off < 92 || len < 4 || off > file.size || len > file.size - off) return null;
+  const bytes = new Uint8Array(await file.slice(off, off + len).arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  return new Blob([bytes], { type: 'image/jpeg' });
 }
 
 const RAF = /\.raf$/i, JPEG = /\.jpe?g$/i, STK = /\.stk$/i;
@@ -143,8 +172,8 @@ export const isFull = (e) => /** @type {any} */ (e)?.name === 'QuotaExceededErro
 async function copyIn(file, more = {}, id = /** @type {string} */ (crypto.randomUUID())) {
   const kind = more.kind || (JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : STK.test(file.name) ? /** @type {const} */ ('stack') : undefined);
   try { return await copying(id, kind, file, more); } catch (err) {
-    for (const [folder, name] of [['raw', orig(id, kind)], ['jpg', `${id}.jpg`], ['grid', `${id}.jpg`]]) await (await dir(folder)).removeEntry(name).catch(() => {});
-    for (const m of [urls, grid]) { const u = m.get(id); if (u) URL.revokeObjectURL(u); m.delete(id); }
+    for (const [folder, name] of [['raw', orig(id, kind)], ['jpg', `${id}.jpg`], ['grid', `${id}.jpg`]]) await removeFile(folder, name);
+    for (const m of [urls, grid]) { const u = m.get(id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); m.delete(id); }
     throw err;
   }
 }
@@ -153,8 +182,12 @@ async function copying(id, kind, file, more) {
   let jpg = /** @type {Blob | null} */ (null);
   if (kind === 'stack') { await write('raw', orig(id, kind), file); }
   else if (kind) { jpg = await reduced(file); await write('raw', orig(id, kind), file); }
-  else { jpg = await embeddedBlob(file); await write('raw', orig(id), file); }
-  if (jpg) { await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg); }
+  else {
+    jpg = await embeddedBlob(file);
+    if (!jpg) throw new Error('Not a valid Fujifilm RAF file');
+    await write('raw', orig(id), file);
+  }
+  if (jpg) { await write('jpg', `${id}.jpg`, jpg); setUrl(urls, id, URL.createObjectURL(jpg)); await small(id, jpg); }
   const { at, ...made } = kind === 'stack' ? { at: 0, camera: '', lens: '', iso: 0, time: 0, f: 0, mm: 0 } : shot(new Uint8Array(await (kind ? file : jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));   // a JPEG's own Exif; a RAF's is in the camera's JPEG inside it
   /** @type {Photo} */
   const p = { name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}), ...more, id };
@@ -169,7 +202,7 @@ async function adopt(id, name, file) {
   if (!kind && !/\.raf$/.test(name)) return false;   // a stack cannot be told from its file alone: it is left where it is
   const jpg = kind ? await reduced(file) : await embeddedBlob(file);
   if (!jpg) return false;
-  await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg);
+  await write('jpg', `${id}.jpg`, jpg); setUrl(urls, id, URL.createObjectURL(jpg)); await small(id, jpg);
   const { at, ...made } = shot(new Uint8Array(await (kind ? file : jpg).slice(0, 1 << 17).arrayBuffer()));
   /** @type {Photo} */
   const p = { id, name: `Recovered ${id.slice(0, 8)}.${kind ? 'jpg' : 'RAF'}`, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}) };
@@ -226,11 +259,12 @@ async function room(bytes) {
 export async function addMade(name, parts, from, more) {
   const id = crypto.randomUUID(), file = new Blob(parts);
   await write('raw', orig(id, 'stack'), file);
-  try { const jpg = await (await (await dir('jpg')).getFileHandle(`${from}.jpg`)).getFile(); await write('jpg', `${id}.jpg`, jpg); urls.set(id, URL.createObjectURL(jpg)); await small(id, jpg); } catch { /* it has none: the tile is the sample's until the stack is edited */ }
+  try { const jpg = await (await (await dir('jpg')).getFileHandle(`${from}.jpg`)).getFile(); await write('jpg', `${id}.jpg`, jpg); setUrl(urls, id, URL.createObjectURL(jpg)); await small(id, jpg); } catch { /* it has none: the tile is the sample's until the stack is edited */ }
   /** @type {Photo} */
   const p = { id, name, size: file.size, taken: Date.now(), added: Date.now(), film: '', rating: 0, flag: 'none', kind: 'stack', ...more };
   await tx('photos', (s) => s.put(p), 'readwrite');
   cache = [p, ...cache].sort((a, b) => b.taken - a.taken);
+  tell([p.id]);
   return p;
 }
 
@@ -239,32 +273,32 @@ export async function addMade(name, parts, from, more) {
 export async function visit(file) {
   const id = `visit-${crypto.randomUUID()}`, kind = JPEG.test(file.name) || file.type === 'image/jpeg' ? /** @type {const} */ ('jpeg') : undefined;
   const jpg = kind ? file : await embeddedBlob(file);
-  if (jpg) urls.set(id, URL.createObjectURL(jpg));
+  if (jpg) setUrl(urls, id, URL.createObjectURL(jpg));
   const { at, ...made } = shot(new Uint8Array(await (jpg || new Blob()).slice(0, 1 << 17).arrayBuffer()));
   visiting.set(id, file);
   cache = [{ id, name: file.name, size: file.size, taken: at || file.lastModified, stamp: file.lastModified, shot: made, added: Date.now(), film: '', rating: 0, flag: 'none', ...(kind ? { kind } : {}) }, ...cache];
   return id;
 }
 
-/** @param {string} id @param {Partial<Photo>} patch */
-export async function update(id, patch) {
+/** @param {string} id @param {Partial<Photo>} patch @param {Record<string, unknown>} [extra] */
+export async function update(id, patch, extra = {}) {
   const p = cache.find((x) => x.id === id);
   if (!p) return;
   Object.assign(p, patch);
   if (isVisit(id)) return;   // (open for a look: in memory only)
   await tx('photos', (s) => s.put(p), 'readwrite');
-  tell([id]);
+  tell([id], extra);
 }
 /** Changes many records in one transaction, settled when it commits (a phone out of room aborts it whole, and the
- * records in memory go back to what they were). @param {[string, Partial<Photo>][]} patches */
-export async function updateMany(patches) {
+ * records in memory go back to what they were). @param {[string, Partial<Photo>][]} patches @param {Record<string, unknown>} [extra] */
+export async function updateMany(patches, extra = {}) {
   const was = /** @type {[Photo, Photo][]} */ ([]), by = new Map(cache.map((p) => [p.id, p]));
   for (const [id, patch] of patches) { const p = isVisit(id) ? null : by.get(id); if (p) { was.push([p, { ...p }]); Object.assign(p, patch); } }
   if (!was.length) return;
   try {
     await putAll(was.map(([p]) => p));
   } catch (err) { for (const [p, old] of was) { for (const k of Object.keys(p)) if (!(k in old)) delete /** @type {any} */ (p)[k]; Object.assign(p, old); } throw err; }
-  finally { tell(was.map(([p]) => p.id)); }
+  finally { tell(was.map(([p]) => p.id), extra); }
 }
 
 /** An object URL for the photo's camera JPEG (kept for the session). @param {string} id */
@@ -321,17 +355,41 @@ export const bigNow = (id) => (tiles.has(id) ? '' : urls.get(id)) || urlNow(id);
 export async function saveTile(id, blob) {
   if (isVisit(id)) return;   // (open for a look: no tile kept)
   const old = tiles.get(id);
-  if (old) URL.revokeObjectURL(old);
+  if (old?.startsWith('blob:')) URL.revokeObjectURL(old);
   tiles.delete(id);
-  if (blob) { await write('thumb', `${id}.jpg`, blob); tiles.set(id, URL.createObjectURL(blob)); } else { await (await dir('thumb')).removeEntry(`${id}.jpg`).catch(() => {}); await dropView(id); }
-  await update(id, { edited: !!blob });
+  if (blob) { await write('thumb', `${id}.jpg`, blob); setUrl(tiles, id, URL.createObjectURL(blob)); } else { await removeFile('thumb', `${id}.jpg`); await dropView(id); }
+  await update(id, { edited: !!blob }, { stale: true });
+}
+/** Drops stale edit thumbnails and kept views for photos modified outside the editor (batch paste, sync, style, match,
+ * or restore), clearing `view` and notifying the Library so tiles never stay stale.
+ * @param {string[]} ids @param {{ edited?: boolean }} [o] */
+export async function invalidateTiles(ids, o = {}) {
+  const list = [...new Set(ids)].filter((id) => id && !isVisit(id));
+  if (!list.length) return;
+  const by = new Map(cache.map((p) => [p.id, p]));
+  const patches = /** @type {[string, Partial<Photo>][]} */ ([]);
+  await Promise.all(list.map(async (id) => {
+    const old = tiles.get(id);
+    if (old?.startsWith('blob:')) URL.revokeObjectURL(old);
+    tiles.delete(id);
+    await removeFile('thumb', `${id}.jpg`);
+    await removeFile('view', `${id}.pic`);
+    const p = by.get(id);
+    if (p) {
+      const patch = /** @type {Partial<Photo>} */ ({ view: '' });
+      if (o.edited !== undefined) patch.edited = o.edited;
+      patches.push([id, patch]);
+    }
+  }));
+  if (patches.length) await updateMany(patches, { stale: true }).catch(() => {});
+  else tell(list, { stale: true });
 }
 /** Keeps the photo as edited, the screen's size, to show while it opens again (kept-view.js), with `mark`, the mark of
  * the edit it was made from. It counts in what the Library says is kept here; it is never backed up. @param {string} id @param {Blob} blob @param {string} mark */
 export async function saveView(id, blob, mark) { if (!cache.some((p) => p.id === id) || isVisit(id)) return; await write('view', `${id}.pic`, blob); await update(id, { view: mark }); }
 /** The kept picture, if there is one. @param {string} id @returns {Promise<Blob | null>} */
 export const viewFile = async (id) => { try { return await (await (await dir('view')).getFileHandle(`${id}.pic`)).getFile(); } catch { return null; } };
-const dropView = async (/** @type {string} */ id) => { const p = cache.find((x) => x.id === id) || bin.find((x) => x.id === id); if (p?.view) { delete p.view; await tx('photos', (s) => s.put(p), 'readwrite'); } await (await dir('view')).removeEntry(`${id}.pic`).catch(() => {}); };
+const dropView = async (/** @type {string} */ id) => { const p = cache.find((x) => x.id === id) || bin.find((x) => x.id === id); if (p?.view) { delete p.view; await tx('photos', (s) => s.put(p), 'readwrite'); } await removeFile('view', `${id}.pic`); };
 /** How long a deleted photo can still be brought back when nothing else is chosen. */
 export const KEEP_DAYS = 7;
 /** How long a deleted photo can still be brought back, in days: Settings › Storage › Keep deleted photos for (`storage.binDays`). */
@@ -368,17 +426,26 @@ export async function restore(ids) {
   bin = bin.filter((p) => p.deleted); cache.push(...back); cache.sort((a, b) => b.taken - a.taken);
   tell(back.map((p) => p.id));
 }
-/** Takes deleted photos from this phone for good: the original, its JPEG and tile, its record and its edit.
+/** Takes deleted photos from this phone for good: the original, its JPEG and tile, its record, edits, URLs and caches.
  * @param {string[]} [ids] every deleted photo when not given */
 export async function empty(ids) {
-  for (const { id } of bin.filter((x) => !ids || ids.includes(x.id))) {
-    for (const [folder, name] of [['raw', `${id}.raf`], ['raw', `${id}.jpg`], ['raw', `${id}.stk`], ['jpg', `${id}.jpg`], ['thumb', `${id}.jpg`], ['view', `${id}.pic`], ['grid', `${id}.jpg`], ['copy', copyName(id)], ['copy', metaName(id)]]) await (await dir(folder)).removeEntry(name).catch(() => {});
+  const targets = bin.filter((x) => !ids || ids.includes(x.id)), gone = /** @type {string[]} */ ([]);
+  for (const { id } of targets) {
+    for (const [folder, name] of [['raw', `${id}.raf`], ['raw', `${id}.jpg`], ['raw', `${id}.stk`], ['jpg', `${id}.jpg`], ['thumb', `${id}.jpg`], ['view', `${id}.pic`], ['grid', `${id}.jpg`], ['copy', copyName(id)], ['copy', metaName(id)]]) await removeFile(folder, name);
     await tx('photos', (s) => s.delete(id), 'readwrite'); await tx('edits', (s) => s.delete(id), 'readwrite');
-    await import('./doc/store.js').then((d) => d.tx(['docs', 'history'], 'readwrite', (t) => { t.objectStore('docs').delete(id); t.objectStore('history').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`)); return () => undefined; })).catch(() => {});   // its edit document and histories
+    await import('./doc/store.js').then((d) => d.tx(['docs', 'history', 'unreadable'], 'readwrite', (t) => {
+      t.objectStore('docs').delete(id);
+      t.objectStore('history').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`));
+      t.objectStore('unreadable').delete(IDBKeyRange.bound(`${id}/`, `${id}/\uffff`));
+      return () => undefined;
+    })).catch(() => {});   // its edit document, histories and unreadable backups
     for (const m of [urls, tiles, grid]) { const u = m.get(id); if (u?.startsWith('blob:')) URL.revokeObjectURL(u); m.delete(id); }
+    visiting.delete(id);
     await import(['/lab/engine/seg', 'index.js'].join('/')).then((m) => m.drop?.(id)).catch(() => {});   // its saved AI masks
     bin = bin.filter((p) => p.id !== id);
+    gone.push(id);
   }
+  if (gone.length) tell(gone, { stale: true });
 }
 /** How many bytes this site keeps on the phone (the photos are nearly all of it). */
 export const usage = async () => (await navigator.storage?.estimate?.())?.usage ?? cache.reduce((s, p) => s + p.size, 0);

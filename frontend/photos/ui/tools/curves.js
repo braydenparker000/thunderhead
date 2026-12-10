@@ -42,7 +42,9 @@ export function curvesSection() {
       }, { icon: 'eyedropper' });
       const reset = key(`Reset the ${NAMES[channel]} curve`, () => { deps.doc().commit(path(), null, '', `Curve · ${NAMES[channel]} reset`); ed.set(LINEAR, channel); }, { text: 'Reset channel' });
       el.append(chans.el, ed.el, h('div', { class: 't2-row' }, presets.el, dropper, reset));
+      const visible = () => el.isConnected && !el.closest('[hidden]') && el.getClientRects().length > 0;
       const hist = async () => {
+        if (!visible()) return;
         const hgm = await deps.engine.histogram();
         if (!hgm) return;
         const bins = new Float64Array(256);
@@ -54,7 +56,7 @@ export function curvesSection() {
       onRefresh(() => {
         if (!el.isConnected) return;
         ed.set(deps.doc().get(path()), channel); presets.set(presetOf(deps.doc().get(path())));
-        if (!deps.drafting() && deps.engine.stamp() !== stamp) { stamp = deps.engine.stamp(); void hist(); }
+        if (visible() && !deps.drafting() && deps.engine.stamp() !== stamp) { stamp = deps.engine.stamp(); void hist(); }
       });
     },
     edited: () => PATHS.filter((p) => deps.doc().edited(p)).length,

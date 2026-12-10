@@ -22,11 +22,18 @@ const lists = /** @type {Set<() => void>} */ (new Set());
 const match = (/** @type {string} */ name, /** @type {string} */ id) => (!query || name.toLowerCase().includes(query.toLowerCase())) && (kind !== 'fav' || favs().has(id));
 /** The groups a style puts on with a tap: what a look is, never the photo's own (its white balance, lens, crop, layers, spots). */
 const STYLE_GROUPS = ['light', 'presence', 'color', 'sharpen', 'noise', 'effects', 'look'];
-let lastStyle = '', styleAmount = 100, styleBase = /** @type {any} */ (null), styleGroups = STYLE_GROUPS, styleList = /** @type {any[]} */ ([]);
+let lastStyle = '', styleAmount = 100, styleBase = /** @type {any} */ (null), stylePhoto = '', styleGroups = STYLE_GROUPS, styleList = /** @type {any[]} */ ([]);
+
+/** Resets style strength state whenever the open photo changes. */
+function syncStylePhoto() {
+  const pid = deps.photo()?.id || '';
+  if (pid !== stylePhoto) { stylePhoto = pid; lastStyle = ''; styleBase = null; styleAmount = 100; }
+}
 
 /** Puts a modern doc Style on at `amount` % (0..100), over `base` (when adjusting strength) or current Edit, as one step.
  * @param {any} style @param {string[]} groups @param {number} [amount] @param {string} [gesture] */
 function applyStyle(style, groups, amount = styleAmount, gesture = '') {
+  syncStylePhoto();
   const cur = deps.doc().edit();
   if (!cur || !style) return;
   if (!gesture) { styleBase = cur; styleGroups = groups; }
@@ -49,9 +56,18 @@ function tileSection(id, title, fill, o = {}) {
       el.append(s.el);
       const draw = fill(el, s);
       lists.add(draw); draw();
-      let made = deps.engine.stamp();
-      onRefresh(() => { if (!el.isConnected) return; s.refresh(); });
-      deps.onSession(() => { if (el.isConnected && !deps.drafting()) { s.refresh(); if (deps.engine.stamp() !== made) { made = deps.engine.stamp(); } } });
+      let made = deps.engine.stamp(), pid = deps.photo()?.id || '';
+      onRefresh(() => {
+        if (!el.isConnected) { lists.delete(draw); return; }
+        const curPid = deps.photo()?.id || '';
+        if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); } else s.refresh();
+      });
+      const off = deps.onSession(() => {
+        if (!el.isConnected) { off(); lists.delete(draw); return; }
+        const curPid = deps.photo()?.id || '';
+        if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); return; }
+        if (!deps.drafting()) { s.refresh(); if (deps.engine.stamp() !== made) { made = deps.engine.stamp(); } }
+      });
     },
     edited: () => (o.paths || []).filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(o.paths || [], `${title} reset`),
@@ -84,14 +100,20 @@ registerTool('looks', {
   sections: [
     filterSection,
     tileSection('profiles', 'Profiles', (el, s) => {
-      const amount = h('div', {}); el.append(amount); sliders(amount, ['look.amount'], { tab: 'looks' });
+      const amount = h('div', {}), jpegNote = note('A JPEG has no camera profiles: its colours are already the camera’s own.');
+      jpegNote.hidden = true;
+      el.append(jpegNote, amount); sliders(amount, ['look.amount'], { tab: 'looks' });
       return () => {
         amount.hidden = !deps.engine.looks().length;   // (a JPEG has no profile table for Amount to scale)
         const on = deps.engine.look(), st = deps.engine.state();
         const all = deps.engine.looks().filter((l) => (kind === 'film' ? !/^Adobe/.test(l.label) : kind === 'bw' ? l.mono : true) && match(l.label, l.id));
-        s.set(all.map((l) => ({ id: l.id, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
-          src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
-        if (!all.length && deps.photo()?.kind === 'jpeg') s.el.replaceChildren(note('A JPEG has no camera profiles: its colours are already the camera’s own.'));
+        const isJpegEmpty = !all.length && deps.photo()?.kind === 'jpeg';
+        jpegNote.hidden = !isJpegEmpty;
+        s.el.hidden = isJpegEmpty;
+        if (!isJpegEmpty) {
+          s.set(all.map((l) => ({ id: l.id, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+            src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
+        }
       };
     }, { open: true, paths: ['look.profile', 'look.amount'] }),
     tileSection('styles', 'Styles', (el, s) => {
@@ -100,10 +122,11 @@ registerTool('looks', {
       const strength = slider({
         control: { id: 'style.amount', label: 'Strength', min: 0, max: 100, step: 1, def: 100, fine: 0.5, format: (v) => `${Math.round(v)}%` },
         value: styleAmount, start: 100,
-        onInput: (v) => { styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) { amtGest ||= `st:${lastStyle}:${Date.now()}`; applyStyle(cur, styleGroups, styleAmount, amtGest); } },
-        onCommit: (v) => { styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) applyStyle(cur, styleGroups, styleAmount, amtGest || `st:${lastStyle}:${Date.now()}`); amtGest = ''; },
+        onInput: (v) => { syncStylePhoto(); styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) { amtGest ||= `st:${lastStyle}:${Date.now()}`; applyStyle(cur, styleGroups, styleAmount, amtGest); } },
+        onCommit: (v) => { syncStylePhoto(); styleAmount = Math.round(v); const cur = findStyle(lastStyle); if (cur && styleBase) applyStyle(cur, styleGroups, styleAmount, amtGest || `st:${lastStyle}:${Date.now()}`); amtGest = ''; },
       });
       const part = key('Apply part of the last style tapped', async () => {
+        syncStylePhoto();
         const look = findStyle(lastStyle); if (!look) { deps.say('Tap a style first'); return; }
         const got = await pickGroups({ title: `Apply ${look.name}`, groups: deps.GROUPS, chosen: look.groups?.length ? look.groups : STYLE_GROUPS, action: 'Apply' });
         if (got?.length) applyStyle(look, got, styleAmount);
@@ -119,10 +142,12 @@ registerTool('looks', {
       el.prepend(h('div', { class: 't2-row' }, save, part, del));
       el.append(strength.el);
       const paint = () => {
+        syncStylePhoto();
+        strength.set(styleAmount);
         const shown = styleList.filter((l) => match(l.name, l.id) && (kind !== 'bw' || !!l.edit?.color?.bw?.on));
         s.set(shown.map((l) => ({ id: l.id, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
           src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(),
-          pick: () => { lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
+          pick: () => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
       };
       return () => { void deps.styles.list().then((all) => { styleList = all; paint(); }); };
     }),

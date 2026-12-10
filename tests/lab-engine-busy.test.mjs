@@ -69,6 +69,6 @@ test('nothing said: not busy; the page busy: a frame after every submission, wit
 test('the editor says it: its fingers and the dial running on (pace.js, told by session.js), and the engine imports nothing of it', () => {
   const src = (f) => readFileSync(new URL(`../frontend/lab/${f}`, import.meta.url), 'utf8');
   assert.match(src('../photos/app/pace.js'), /sayBusy\(\(\) => down\.size > 0 \|\| runOn\)/);
-  assert.match(src('../photos/app/session.js'), /draftOn = on; runningOn\(on\)/);
+  assert.match(src('../photos/app/session.js'), /setDraft\(on\)\s*\{[^}]*runningOn\(on\)/);
   for (const f of ['engine/busy.js', 'engine/net-pace.js']) assert.doesNotMatch(src(f), /from '[^']*editor\//, `${f} imports nothing of the editor`);
 });

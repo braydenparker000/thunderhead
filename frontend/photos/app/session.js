@@ -31,7 +31,7 @@ import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../lab/engine/work.js';
 import { inMB } from '../../lab/engine/gpu-memory.js';
 import { reset } from './reset.js';
-import { count, fingers, onLift, runningOn } from './pace.js';
+import { count, fingers, onLift, running, runningOn } from './pace.js';
 
 import { BASELINE_EV, STILL, STILL_MS, ZERO } from './session/values.js';
 export { LIVE, STILL, STILL_MS, WB, ZERO, noiseStart } from './session/values.js';
@@ -91,7 +91,7 @@ let opens = /** @type {Promise<unknown>} */ (Promise.resolve());
 const openDoc = (id) => /** @type {Promise<{ fresh: boolean }>} */ (opens = opens.then(() => doc.open(id, { sink }), () => doc.open(id, { sink })));
 // The document changed: the boards' view of it made again, the photo drawn, its tile due (not for what opening did)
 doc.events.addEventListener('change', (ev) => {
-  if (!cur || !E.live()) return;
+  if (!cur || !E.live() || doc.current()?.photo !== cur.id) return;
   E.project(); changed(); if (eng) draw();
   if (/** @type {CustomEvent} */ (ev).detail?.source !== 'open') tileSoon();
 });
@@ -284,13 +284,13 @@ export function custom() { white(); }
 // While a finger is on the page, or the tone dial runs on after it (DialPlate.js), the photo is drawn as a draft once a display
 // frame (pace.js): the 33-point colour table, the quick optics, no fitted sharpening, never waiting on the GPU. Let go, it is
 // drawn whole once; held still a moment, too (a finger resting on a control sees the photo as it will be).
-let draftOn = false, bentFine = true, drafted = false, againWhole = false, raf = 0, still = 0;
+let bentFine = true, drafted = false, againWhole = false, raf = 0, still = 0, graphSz = '';
 /** Interactive dial drag state: uses 33^3 draft LUT + fast present + draft optics while turning, snapping crisp on release. @param {boolean} on */
-export function setDraft(on) { if (on === draftOn) return; draftOn = on; runningOn(on); if (G) events.dispatchEvent(new Event('draw')); if (!on) lifted(); }   // (the graph's viewport hears it: drafts, or the climb on lift)
+export function setDraft(on) { if (on === running()) return; runningOn(on); if (G) events.dispatchEvent(new Event('draw')); if (!on) lifted(); }   // (the graph's viewport hears it: drafts, or the climb on lift)
 /** Whether a dial is currently held or coasting. */
-export const dialing = () => draftOn;
+export const dialing = () => running();
 /** Whether frames are drafts now: a finger is down, or the dial runs on. */
-export const drafting = () => draftOn || fingers() > 0;
+export const drafting = () => running() || fingers() > 0;
 /** The finger has lifted and the dial is still: the frame whole, and the edit noted and saved (`save` held them meanwhile). */
 function lifted() {
   if (drafting()) return;
@@ -320,7 +320,13 @@ export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit
 /** @param {boolean} [fit] false: only the 100 % view is drawn again, the fitted photo left as it is @param {boolean} [all] the fitted photo too, covered or not */
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
-  if (G) { look(/** @type {any} */ (E.edit())); events.dispatchEvent(new Event('draw')); return; }   // the graph's viewport draws (ui/viewer/graph-draw.js hears this and the document)
+  if (G) {
+    look(/** @type {any} */ (E.edit()));
+    const sz = `${eng.size()}`;
+    if (graphSz && sz !== graphSz) { graphSz = sz; place(); changed(); } else graphSz = sz;
+    events.dispatchEvent(new Event('draw'));
+    return;
+  }   // the graph's viewport draws (ui/viewer/graph-draw.js hears this and the document)
   if (fit && drafting()) {   // a finger works a control: one frame when the display's next comes, of the values as they are then
     count.asked++; gen++; clearTimeout(still); still = 0;   // (what was made of the photo as it was is old from now: zoom.js hears it with the change)
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; void now(true, all, true); });
@@ -440,9 +446,11 @@ async function keepTile(/** @type {typeof cur} */ me) {
 const rasters = () => import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);   // (AI masks: the pixels of a mask loaded draw the photo again; the photo's own let go when it closes)
 const segObj = () => import(['/lab/engine/seg', 'object.js'].join('/')).catch(() => null);
 void rasters().then((m) => m?.onLoaded?.(() => void draw()));
-export function shut() { view.mask = -1; view.range = -1; void rasters().then((m) => m?.forget?.()); void segObj().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
+export function shut() { view.mask = -1; view.range = -1; graphSz = ''; void rasters().then((m) => m?.forget?.()); void segObj().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
-addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
+const onGpuLost = () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); };
+addEventListener('th-gpu-lost', onGpuLost);
+addEventListener('th-graph-lost', onGpuLost);
 /** The photo's history and versions: the document's own (session/edit.js). */
 export { history, goto, undo, versions, keep, version, lay, put, edit as currentEdit, preview } from './session/edit.js';
 

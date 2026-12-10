@@ -62,12 +62,17 @@ export function sections() {
     const sec = {
       id, title,
       render(el) {
-        let made = '', sliders = /** @type {Map<string, any>} */ (new Map()), gesture = '';
+        let made = '', targetSig = '', sliders = /** @type {Map<string, any>} */ (new Map()), gesture = '';
         const build = async () => {
           await ready;
           const l = store.chosen(), list = defs(s), key = `${l?.id || 'bg'}|${list.map((d) => d.key).join()}`;
-          if (key === made) { for (const d of list) sliders.get(d.key)?.set?.(valueOf(d)); return; }
-          made = key; sliders = new Map();
+          const tSig = l ? `${l.id}|${l.name}|${!!l.on}` : 'bg';
+          if (key === made) {
+            if (tSig !== targetSig) { targetSig = tSig; el.firstElementChild?.replaceWith(target()); }
+            for (const d of list) sliders.get(d.key)?.set?.(valueOf(d));
+            return;
+          }
+          made = key; targetSig = tSig; sliders = new Map();
           const make = await deps.sliderFn(), rows = h('div', { class: 'ly-rows' });
           for (const d of list) {
             const sl = make({ control: d, value: valueOf(d), start: startOf(d),

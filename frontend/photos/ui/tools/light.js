@@ -32,7 +32,9 @@ function tonemapRow(el) {
 function levelsHistogram(el) {
   const c = h('canvas', { class: 't2-lv-hist', width: '512', height: '96', 'aria-hidden': 'true' });
   el.append(c);
+  const visible = () => c.isConnected && !c.closest('[hidden]') && c.getClientRects().length > 0;
   const paint = async () => {
+    if (!visible()) return;
     const hg = await deps.engine.histogram(), g = c.getContext('2d');
     if (!g) return;
     g.clearRect(0, 0, 512, 96);
@@ -48,7 +50,7 @@ function levelsHistogram(el) {
     for (const [x, col] of /** @type {[number, string][]} */ ([[b, '#0b0b0b'], [mid, '#8a8e93'], [w, '#f2efe8']])) { g.fillStyle = col; g.strokeStyle = '#e8202a'; g.lineWidth = 2; g.beginPath(); g.moveTo(x * 2, 96); g.lineTo(x * 2 - 7, 84); g.lineTo(x * 2 + 7, 84); g.closePath(); g.fill(); g.stroke(); }
   };
   void paint();
-  onRefresh(() => { if (c.isConnected && !deps.drafting()) void paint(); });
+  onRefresh(() => { if (visible() && !deps.drafting()) void paint(); });
 }
 
 registerTool('light', {

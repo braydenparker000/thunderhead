@@ -146,7 +146,11 @@ export function go(route, o = {}) {
   if (st.backs > 0) { st.pendingGo = { route: clone(route), o: { ...o } }; return; }
   const cur = st.live, depth = st.entry?.depth ?? 0;
   if (JSON.stringify(route) === JSON.stringify(cur)) return;
-  if (place(route) === place(cur) || o.replace) { replace(route); return; }
+  if (place(route) === place(cur) || o.replace) {
+    if (place(route) !== place(cur)) closeLayers(-1, 'navigate');
+    replace(route);
+    return;
+  }
   closeLayers(-1, 'navigate');   // a new place: every layer of this one goes (an entry left with none is stepped over)
   if (route.screen === 'library') {
     const at = st.entry ? depth : 0;
@@ -160,15 +164,18 @@ export function go(route, o = {}) {
   tell(route, 'forward', from);
 }
 
-/** Changes what is not a place (a tab, a filter, compare's sources) on the shown entry, without a new rung. With
- * nothing but a patch, merges it into the live route. @param {Partial<Route> | Route} patch */
+/** Changes what is not a place (a tab, a filter, compare's sources) on the shown entry, without a new rung. With a
+ * full route (carrying `screen`), replaces the live route whole so no keys from an earlier screen leak across; with
+ * only a patch (no `screen`), merges it into the live route. @param {Partial<Route> | Route} patch */
 export function replace(patch) {
-  const from = st.live, route = /** @type {Route} */ ({ ...st.live, ...clone(patch) });
+  const from = st.live, next = clone(patch);
+  const route = /** @type {Route} */ ('screen' in next && next.screen ? next : { ...st.live, ...next });
   st.live = route;
   if (st.entry) {
     // the entries above the screen's own (its layers) carry the route too: the top one is rewritten here, the
     // ones under it take the live route when Back lands on them (`landed`)
-    write({ ...st.entry, route: clone(route) }, false);
+    const samePlace = place(route) === place(from);
+    write({ ...st.entry, route: clone(route), ...(samePlace ? {} : { overlay: undefined }) }, false);
   }
   tell(route, 'replace', from);
 }

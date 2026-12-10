@@ -21,12 +21,13 @@ const KEY = left.KEY;
 export const events = new EventTarget();
 /** @type {{ status: 'idle' | 'running' | 'paused' | 'done' | 'cancelled', rows: Row[], photos: string[], recipes: string[], best: boolean, tta: 1 | 4, dest: Dest, part: number, eta: number | null, began: number, ms: number, note: string, resumed: number }} */
 export const run = { status: 'idle', rows: [], photos: [], recipes: [], best: true, tta: 1, dest: { kind: 'downloads' }, part: 0, eta: null, began: 0, ms: 0, note: '', resumed: 0 };
-let stop = /** @type {AbortController | null} */ (null), pausing = false, lock = /** @type {any} */ (null), was = '';
+let stop = /** @type {AbortController | null} */ (null), pausing = false, lock = /** @type {any} */ (null);
 const tell = () => events.dispatchEvent(new Event('change'));
 
 /** What an export that stopped left (the page closed, the tab taken back), if its photos are still here. @returns {Kept | null} */
 export function leftOff() { return run.status === 'running' || run.status === 'paused' ? null : left.leftOff(); }
-export const forget = left.forget;
+/** Clears the saved resume plan and all kept OPFS export scratch bands. */
+export function forget() { left.forget(); return deps.clearKept().catch(() => {}); }
 const keepPlan = () => { try { localStorage.setItem(KEY, JSON.stringify({ photos: run.photos, recipes: run.recipes, best: run.best, tta: run.tta, done: run.rows.filter((r) => r.state === 'done').map((r) => r.job.key), at: Date.now(), total: run.rows.length })); } catch { /* full or private */ } };
 
 /** The files done and of how many, the fraction of the whole export, and the ms left. */
@@ -36,13 +37,19 @@ export function figures() {
   return { of, done, frac: of ? Math.min(1, (done + making * run.part) / of) : 0, errors: run.rows.filter((r) => r.state === 'error').length, eta: run.eta };
 }
 
-const MAX_RETAIN = 128 << 20;
-function trimRetained() {
+export const MAX_RETAIN = 128 << 20;
+/** Drops oldest retained blobs when total exceeds `limit`, always retaining at least the newest/protected file
+ * (so a single >128 MB 40 MP 16-bit TIFF/PNG is never deleted right after encoding).
+ * @param {Row[]} [rows] @param {Row | null} [keep] @param {number} [limit] */
+export function trimRetained(rows = run.rows, keep = null, limit = MAX_RETAIN) {
+  const held = rows.filter((r) => r.made?.blob);
   let total = 0;
-  for (const row of run.rows) if (row.made?.blob) total += row.made.blob.size;
-  for (const row of run.rows) {
-    if (total <= MAX_RETAIN) break;
-    if (row.made?.blob) { total -= row.made.blob.size; delete row.made; }
+  for (const row of held) total += /** @type {import('./deps.js').Made} */ (row.made).blob.size;
+  const protect = keep?.made?.blob ? keep : held.at(-1) || null;
+  for (const row of held) {
+    if (total <= limit || row === protect) continue;
+    total -= /** @type {import('./deps.js').Made} */ (row.made).blob.size;
+    delete row.made;
   }
 }
 
@@ -54,7 +61,6 @@ export async function start(plan) {
   Object.assign(run, { status: 'running', photos: plan.photos.map((p) => p.id), recipes: plan.recipes.map((r) => r.id), best: plan.best, tta: plan.tta, dest: plan.dest,
     rows: jobs.map((job) => /** @type {Row} */ (skip.has(job.key) ? { where: 'before', ...before.get(job.key), job, state: 'done' } : { job, state: 'waiting' })), part: 0, eta: plan.guess, began: performance.now(), ms: 0, note: '', resumed: skip.size });
   keepPlan(); tell();
-  const s = await deps.openPhoto(); was = s?.id || '';
   await awake(true);
   const count0 = deps.countdown(plan.guess), leftOver = () => run.rows.filter((r) => r.state === 'waiting');
   for (const id of run.photos) {
@@ -64,21 +70,48 @@ export async function start(plan) {
     for (const r of mine) r.state = 'making';
     run.part = 0; tell();
     const n0 = run.rows.filter((r) => r.state === 'done' || r.state === 'error').length;
+    const delivered = new Set();
+    /** @param {import('./deps.js').Made[]} list */
+    const accept = async (list) => {
+      for (const m of list) {
+        if (delivered.has(m.job.key)) continue;
+        delivered.add(m.job.key);
+        const r = /** @type {Row | undefined} */ (mine.find((x) => x.job.key === m.job.key));
+        if (!r) continue;
+        try {
+          r.where = await deliver(m);
+          r.made = m;
+          r.state = 'done';
+          if (m.note) { r.why = m.note; run.note = m.note; }
+          trimRetained(run.rows, r);
+        } catch (err) {
+          r.state = 'error';
+          r.why = `Made but not saved: ${reason(err)}`;
+          globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'save', err } }));
+        }
+      }
+      keepPlan(); tell();
+    };
     try {
       const made = await deps.exportOne(id, mine.map((r) => r.job), {
         signal: stop.signal, best: run.best, tta: run.tta, keepAwake: false, get keepOnAbort() { return pausing; },
-        onProgress: (d) => { run.part = d; const f = figures(); run.eta = count0((n0 + d * mine.length) / f.of, performance.now() - run.began); deps.progress(Math.round((n0 + d * mine.length) * 100) / 100, f.of, run.eta); tell(); },
+        onPart: accept,
+        onProgress: (d) => {
+          const mineDone = mine.filter((r) => r.state === 'done' || r.state === 'error').length, makingNow = mine.length - mineDone;
+          run.part = makingNow > 0 ? Math.max(0, Math.min(1, (d * mine.length - mineDone) / makingNow)) : 1;
+          const f = figures();
+          run.eta = count0((n0 + d * mine.length) / f.of, performance.now() - run.began);
+          deps.progress(Math.round((n0 + d * mine.length) * 100) / 100, f.of, run.eta);
+          tell();
+        },
       });
-      for (const m of made) {
-        const r = /** @type {Row} */ (mine.find((x) => x.job.key === m.job.key));
-        try { r.where = await deliver(m); r.made = m; r.state = 'done'; trimRetained(); } catch (err) { r.state = 'error'; r.why = `Made but not saved: ${reason(err)}`; globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'save', err: err } })); }
-      }
+      await accept(made);
       for (const r of mine) if (r.state === 'making') { r.state = 'error'; r.why = 'The engine gave no file for it.'; }
     } catch (err) {
-      if (!deps.cancelled(err)) globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'export', err: err } }));   // (the phone's reports: th/report/watch.js)
-      if (deps.cancelled(err)) { for (const r of mine) r.state = pausing ? 'waiting' : 'stopped'; break; }
+      if (!deps.cancelled(err)) globalThis.dispatchEvent?.(new CustomEvent('th-fault', { detail: { where: 'export', err } }));   // (the phone's reports: th/report/watch.js)
+      if (deps.cancelled(err)) { for (const r of mine) if (r.state === 'making') r.state = pausing ? 'waiting' : 'stopped'; break; }
       deps.noteRefusal(err);
-      for (const r of mine) { r.state = 'error'; r.why = reason(err); }
+      for (const r of mine) if (r.state === 'making') { r.state = 'error'; r.why = reason(err); }
     }
     keepPlan(); tell();
   }
@@ -90,18 +123,32 @@ export async function start(plan) {
   const exported = run.photos.filter((id) => run.rows.some((r) => r.job.photo === id && r.state === 'done' && r.where !== 'before' || r.made && r.job.photo === id));
   await deps.markExported(exported);
   run.status = cancelledNow ? 'cancelled' : 'done';
-  forget(); await awake(false);
+  await forget(); await awake(false);
   if (!cancelledNow) deps.tick('done');
   const f = figures(); deps.progress(f.done, f.of, 0);
-  if (was && (await deps.openPhoto())?.id !== was) await deps.reopen(was);   // the photo that was open, open again
   tell();
 }
 /** Pause: the photo in hand stops, what the engine made of it is kept; Resume carries on. */
 export function pause() { if (run.status !== 'running' || !stop) return; pausing = true; stop.abort(); }
-/** Cancel: nothing more is made; files already saved stay, the one in hand leaves nothing. */
-export function cancel() { if (run.status === 'paused') { for (const r of run.rows) if (r.state === 'waiting') r.state = 'stopped'; run.status = 'cancelled'; forget(); tell(); return; } if (run.status !== 'running' || !stop) return; pausing = false; stop.abort(); }
-/** Back to the recipes (a finished export's figures go). */
-export function reset() { if (run.status === 'running') return; Object.assign(run, { status: 'idle', rows: [], part: 0, eta: null, note: '' }); tell(); }
+/** Cancel: nothing more is made; files already saved stay, and all allocated OPFS band scratch files are cleaned up. */
+export function cancel() {
+  if (run.status === 'paused') {
+    for (const r of run.rows) if (r.state === 'waiting') r.state = 'stopped';
+    run.status = 'cancelled';
+    const done = forget();
+    tell();
+    return done;
+  }
+  if (run.status !== 'running' || !stop) return;
+  pausing = false; stop.abort();
+}
+/** Back to the recipes (a finished export's figures go; a paused export's kept bands are cleared). */
+export function reset() {
+  if (run.status === 'running') return;
+  if (run.status === 'paused') void forget();
+  Object.assign(run, { status: 'idle', rows: [], part: 0, eta: null, note: '' });
+  tell();
+}
 
 /** Saves one file where the owner chose, and its XMP sidecar beside it where its recipe asks for one; says where.
  * @param {import('./deps.js').Made} m */
@@ -126,8 +173,8 @@ export async function sidecar(m) {
     const [{ editOf }, { editToXmp }, { metaContext }, { iptcMetaFor }] = await Promise.all([
       import('../../app/doc/match.js'), import('../../app/doc/xmp-map.js'), import('../../app/save.js'), import('../../../lab/engine/xmp-meta.js'),
     ]);
-    const ctx = metaContext(m.job.photo), meta = iptcMetaFor(ctx.photo, r.metadata, ctx.defaults);
-    return { name: `${m.job.file.replace(/\.[^.]+$/, '')}.xmp`, blob: new Blob([editToXmp(await editOf(m.job.photo), { meta })], { type: 'application/rdf+xml' }) };
+    const ctx = m.metaCtx || metaContext(m.job.photo), meta = iptcMetaFor(ctx.photo, r.metadata, ctx.defaults);
+    return { name: `${m.job.file.replace(/\.[^.]+$/, '')}.xmp`, blob: new Blob([editToXmp(m.edit || await editOf(m.job.photo), { meta })], { type: 'application/rdf+xml' }) };
   } catch (err) { console.warn('xmp sidecar not made', err); return null; }
 }
 /** Saves every made file again (the done view's Save): to Downloads, or to a folder. @param {Dest} dest */
@@ -146,4 +193,4 @@ async function awake(on) {
   if (lock && !lock.released) return;
   lock = await /** @type {any} */ (navigator).wakeLock?.request('screen').catch(() => null);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run.status === 'running') void awake(true); });
+globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run.status === 'running') void awake(true); });

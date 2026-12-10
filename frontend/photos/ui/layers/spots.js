@@ -46,12 +46,12 @@ let filling = 0;
  * the first time) and kept as the spot's patch; where it cannot be (no LaMa here, or it failed), the spot is healed from
  * the source the engine chose, as before, and says so. @param {Spot} spot */
 async function fillIn(spot) {
-  const mine = ++filling, lasso = /** @type {any} */ (spot).lasso;
+  const mine = ++filling, pid = deps.engine.id(), lasso = /** @type {any} */ (spot).lasso;
   toast('Removing…', undefined, 60_000);
   let patch = null, why = '';
   try { patch = await deps.removeFill({ x: spot.x, y: spot.y, r: spot.r, path: spot.path, lasso }); } catch (e) { console.warn('remove', e); why = /** @type {any} */ (e)?.name === 'TimeoutError' ? 'Remove took too long and was stopped: healed from nearby instead. Try a smaller area, or again.' : 'Remove failed: healed from nearby instead.'; }
   document.querySelector('.ly-toast')?.remove();
-  if (mine !== filling) return;
+  if (mine !== filling || deps.engine.id() !== pid) return;
   const s = list(); if (s.length >= MOST) return;
   const { lasso: _, ...plain } = /** @type {any} */ (spot);
   const out = patch ? { ...plain, patch: lasso ? { ...patch, lasso } : patch } : plain;

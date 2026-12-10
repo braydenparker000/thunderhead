@@ -45,7 +45,8 @@ function keys(e) {
   const t = /** @type {HTMLElement} */ (e.target);
   if (e.defaultPrevented || t.closest?.('input, textarea, select, [contenteditable]') || e.altKey) return;
   const r = current(), mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
-  if (r.screen !== 'editor' || r.mode !== 'edit' || document.querySelector('.ed-layer')) { if (!mod && k === 'g' && r.screen !== 'library') { e.preventDefault(); go({ screen: 'library' }); } return; }
+  if (document.querySelector('.ed-layer, .t2-pop, .ly-pop, .vw-menu')) return;
+  if (r.screen !== 'editor' || r.mode !== 'edit') { if (!mod && k === 'g' && r.screen !== 'library') { e.preventDefault(); go({ screen: 'library' }); } return; }
   if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && e.shiftKey && k === 'e') { e.preventDefault(); go({ screen: 'export', photos: 'open', from: 'editor' }); return; }
   if (mod) return;

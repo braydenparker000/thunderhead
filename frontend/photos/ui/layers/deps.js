@@ -253,7 +253,8 @@ export const viewer = {
 // ---- WP6: settings (the editor's own store), else this phone's localStorage ----
 const S = once(async () => { const m = await maybe(at('app/settings.js')); if (m?.ready) await m.ready.catch(() => {}); return m && typeof m.setting === 'function' ? m : null; });
 let settingsMod = /** @type {any} */ (null);
-void S().then((m) => { settingsMod = m; });
+/** Resolves once app/settings.js IndexedDB settings have loaded. */
+export const settingsReady = S().then((m) => { settingsMod = m; return !!m; });
 /** A remembered choice of these tabs (the mask display, the crop's overlay): the editor's settings as a package's own
  * key (`layers.<name>`, app/settings.js PRIVATE), else kept on this phone. @template T @param {string} key @param {T} def @returns {T} */
 export function setting(key, def) {

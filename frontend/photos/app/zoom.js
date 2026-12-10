@@ -320,8 +320,8 @@ export const dropFine = () => { letFine(); closer.style.display = 'none'; };
 export function releaseViews() { job++; hide(); view?.dispose(); view = null; cap = 0; letFine(); forget(); }
 const FINE = 0.999; let THIRD = 0.37;   // from 100 % the network makes what shows (the owner, 2026-11-12, having compared them: the network is best); under a third of the sensor's size the copy has the screen's pixels already, and a little over it is stretched under a tenth, which does not show (no tiles made for that)
 async function detail(/** @type {number} */ mine) {
+  if (opts.external) { if (madeFor >= 0) hide(); return; }   // (the graph draws the detail and viewer owns the minimap)
   if (z > 1.02) performance.mark('th:map'); mapImg.src = z > 1.02 ? tile(`map:${photo.stamp()}`, null, 192, {}, true) || photo.jpeg() : '';
-  if (opts.external) { if (madeFor >= 0) hide(); return; }   // (the graph draws the detail: ui/viewer/graph-draw.js)
   const p = z / full(), k = scale(), q = f.fw / (f.w * z), stamp = photo.stamp();   // sensor pixels to a design pixel, as shown
   if (!win?.isConnected || p < THIRD || !photo.whole()) { hide(); return; }   // to a third of the sensor's size the copy has the screen's pixels already
   const done = doing('Loading full detail');

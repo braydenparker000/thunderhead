@@ -94,6 +94,7 @@ async function setSides() {
   if (bar) drawBar();
 }
 
+let savedLayout = '';
 /** Lays the sides out for the layout: the split's clip and divider, side by side's halves, flip's one picture. */
 function layout() {
   if (!spec || !ctx || !A || !B) return;
@@ -104,7 +105,7 @@ function layout() {
   else if (L === 'split-h') A.clip(`inset(0 0 ${((1 - at) * 100).toFixed(3)}% 0)`);
   else A.clip('');
   if (divider) { divider.hidden = !L.startsWith('split'); divider.dataset.dir = L === 'split-h' ? 'h' : 'v'; divider.style.transform = ''; divider.style.left = L === 'split-h' ? '0' : `${at * 100}%`; divider.style.top = L === 'split-h' ? `${at * 100}%` : '0'; }
-  deps.setSetting('viewer.compareLayout', L);
+  if (L !== savedLayout) { savedLayout = L; deps.setSetting('viewer.compareLayout', L); }
   requestAnimationFrame(() => { ctx?.measure(); moved(); });
 }
 /** Every move of the zoom: each side follows, by transform alone. */
@@ -115,8 +116,9 @@ export function hold(on) { if (!spec || spec.layout !== 'flip') return false; fl
 /** Leaves compare: the sides and the extra view go, the photo is the editor's again. @param {boolean} [quiet] */
 export function leave(quiet = false) {
   if (!spec) return;
-  spec = null; shownA = shownB = null; local = false; flipped = false; blind = false; diff = false; hists = false;
+  spec = null; shownA = shownB = null; local = false; flipped = false; blind = false; diff = false; hists = false; savedLayout = '';
   for (const f of offs) f(); offs = [];
+  closeMenu?.(); closeMenu = null;
   A?.remove(); B?.remove(); A = B = null; bar?.remove(); divider?.remove(); bar = divider = null; menuEl?.remove(); menuEl = null;
   ctx?.root.querySelectorAll('.vw-cmp-hist').forEach((e) => e.remove());
   setOther(null); deps.releaseExtra();
@@ -165,20 +167,30 @@ function drawBar() {
     key('More', 'dots-three', () => moreMenu()),
     done);
 }
+let menuEl = /** @type {HTMLElement | null} */ (null), closeMenu = /** @type {(() => void) | null} */ (null);
 /** A small menu over the bar. @param {HTMLElement} near @param {[string, () => void, boolean?][]} rows @param {string} label */
 function menu(near, rows, label) {
-  menuEl?.remove();
+  closeMenu?.();
   const m = h('div', { class: 'vw-menu vw-cmp-menu', role: 'menu', 'aria-label': label });
-  for (const [text, run, on] of rows) { const b = h('button', { type: 'button', role: on === undefined ? 'menuitem' : 'menuitemradio', class: 'vw-menu-row', ...(on !== undefined ? { 'aria-checked': String(on) } : {}) }, text); b.addEventListener('click', () => { m.remove(); menuEl = null; run(); }); m.append(b); }
+  let closed = false;
+  const away = (/** @type {Event} */ e) => { if (!m.contains(/** @type {Node} */ (e.target))) shutMenu(); };
+  const shutMenu = () => {
+    if (closed) return;
+    closed = true;
+    m.remove();
+    if (menuEl === m) menuEl = null;
+    if (closeMenu === shutMenu) closeMenu = null;
+    removeEventListener('pointerdown', away, { capture: true });
+  };
+  closeMenu = shutMenu;
+  for (const [text, run, on] of rows) { const b = h('button', { type: 'button', role: on === undefined ? 'menuitem' : 'menuitemradio', class: 'vw-menu-row', ...(on !== undefined ? { 'aria-checked': String(on) } : {}) }, text); b.addEventListener('click', () => { shutMenu(); run(); }); m.append(b); }
   ctx?.chrome.append(m); menuEl = m; pop(m);
   const r = near.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (ctx?.chrome).getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(pr.width - 248, r.left - pr.left))}px`;
   requestAnimationFrame(() => /** @type {HTMLElement | null} */ (m.firstChild)?.focus());
-  const away = (/** @type {Event} */ e) => { if (!m.contains(/** @type {Node} */ (e.target))) { m.remove(); if (menuEl === m) menuEl = null; removeEventListener('pointerdown', away, { capture: true }); } };
-  setTimeout(() => addEventListener('pointerdown', away, { capture: true }), 0);
-  m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.remove(); menuEl = null; near.focus(); } });
+  setTimeout(() => { if (!closed && m.isConnected) addEventListener('pointerdown', away, { capture: true }); }, 0);
+  m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shutMenu(); near.focus(); } });
 }
-let menuEl = /** @type {HTMLElement | null} */ (null);
 /** The sources to choose from for A or B, grouped as the picker lists them. @param {'a' | 'b'} k @param {HTMLElement} near */
 function pick(k, near) {
   const all = deps.sources(), cur = /** @type {Spec} */ (spec)[k], group = { original: '', current: '', variant: 'Variant · ', snapshot: 'Snapshot · ', step: '', version: 'Version · ', photo: 'Photo · ' };

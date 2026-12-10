@@ -36,7 +36,9 @@ export class Grid {
     this.queued = 0; this.away = false;
     /** @type {{ id: string, offset: number } | null} */ this.kept = null;
     this.scroll.addEventListener('scroll', () => { this.later(); this.hooks.scrolled(); this.showScrub(); }, { passive: true });
-    new ResizeObserver(() => this.measure()).observe(this.scroll);
+    this.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.measure()) : null;
+    this.ro?.observe(this.scroll);
+    /** @type {(() => void) | null} */ this.stopGestures = null;
     this.gestures();
     this.scrubbing();
   }
@@ -139,9 +141,9 @@ export class Grid {
     if (/** @type {any} */ (el)._pic === `${r.id}@${px}@${ver}`) return;
     if (c.width !== px) { c.width = px; c.height = px; }
     const now = thumbs.now(r.id, px, ver);
-    if (now) { thumbs.paint(c, now); /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; return; }
+    if (now && thumbs.paint(c, now)) { /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; return; }
     c.getContext('2d')?.clearRect(0, 0, c.width, c.height); /** @type {any} */ (el)._pic = '';
-    thumbs.get(r.id, px, ver).then((bm) => { if (bm && el.dataset.id === r.id && c.width === px) { thumbs.paint(c, bm); /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; } });
+    thumbs.get(r.id, px, ver).then((bm) => { if (bm && el.dataset.id === r.id && c.width === px && thumbs.paint(c, bm)) /** @type {any} */ (el)._pic = `${r.id}@${px}@${ver}`; });
   }
   /** @param {number} s */
   headAt(s) {
@@ -291,7 +293,21 @@ export class Grid {
       e.preventDefault();
       if (this.hooks.selecting()) this.hooks.toggle(el.dataset.id, e.shiftKey); else this.hooks.open(el.dataset.id, el);
     });
+    this.stopGestures = () => {
+      if (press) { clearTimeout(press.timer); press = null; }
+      if (auto) cancelAnimationFrame(auto); auto = 0; paint = null; pinch = null; pts.clear();
+    };
   }
+  /** Releases observers, pending frames/timers, and tile pools when the Library unmounts. */
+  destroy() {
+    this.ro?.disconnect(); this.ro = null;
+    if (this.queued) { cancelAnimationFrame(this.queued); this.queued = 0; }
+    clearTimeout(this.sleepT); this.sleepT = 0;
+    this.stopGestures?.(); this.stopGestures = null;
+    this.live.clear(); this.heads.clear(); this.pool.length = 0; this.headPool.length = 0;
+  }
+  /** Alias for `destroy()` so callers using either screen lifecycle name clean up safely. */
+  unmount() { this.destroy(); }
   /** How many elements the grid has in the page (tests: bounded whatever the roll's length). */
   nodes() { return this.space.querySelectorAll('*').length; }
 }

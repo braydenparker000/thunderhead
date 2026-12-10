@@ -68,10 +68,15 @@ const tool = {
 const list = {
   id: 'spots', title: 'Spots',
   render(el) {
+    let lastKey = '';
     const draw = () => {
       const s = spots.list(), i = spots.chosen();
+      const pl = s.some((x) => x.path) ? spots.places() : 0;
+      const key = `${s.length}|${i}|${pl}|${s.map((x) => `${x.tool}:${Math.round(x.feather * 100)}:${Math.round(x.opacity * 100)}:${!!x.path}`).join(',')}`;
+      if (key === lastKey) return;
+      lastKey = key;
       el.replaceChildren(
-        h('div', { class: 'ly-list-head' }, h('span', { class: 'ly-count' }, `${s.length} of ${spots.MOST}`, s.some((x) => x.path) ? ` · ${spots.places()} of ${spots.MOST} places` : ''),
+        h('div', { class: 'ly-list-head' }, h('span', { class: 'ly-count' }, `${s.length} of ${spots.MOST}`, s.some((x) => x.path) ? ` · ${pl} of ${spots.MOST} places` : ''),
           h('button', { type: 'button', class: 'ly-text-key', disabled: !s.length, onclick: () => { spots.remove(s.length - 1); } }, icon('arrow-counter-clockwise', 16), 'Undo spot'),
           h('button', { type: 'button', class: 'ly-text-key danger', disabled: !s.length, onclick: () => { const n = s.length; spots.clear(); toast(`${n} spots cleared`, { label: 'Undo', run: () => store.undo() }); } }, icon('trash', 16), 'Clear all')),
         s.length ? h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Spots' }, ...s.map((x, k) => h('div', { class: `ly-row spot${k === i ? ' chosen' : ''}`, role: 'option', 'aria-selected': String(k === i), tabindex: '0', onclick: () => spots.choose(k) },
