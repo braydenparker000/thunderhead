@@ -94,7 +94,11 @@ async function classic(job) {
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
 const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean }>} */ (new Map());
 /** Single cached neural demosaicer runner reused across sequential export/pan blocks (avoids 54x GPU alloc/destroy churn). */
-let heldNet = /** @type {{ device: GPUDevice, mosaic: any, sig: string, maxW: number, maxH: number, net: Awaited<ReturnType<typeof network>>, timer: any, busy: boolean } | null} */ (null);
+let heldNet = /** @type {{ device: GPUDevice, mosaicBuf: GPUBuffer, sig: string, maxW: number, maxH: number, net: Awaited<ReturnType<typeof network>>, timer: any, busy: boolean } | null} */ (null);
+const deferDestroy = (/** @type {GPUDevice} */ device, /** @type {GPUBuffer} */ buffer) => {
+  try { void device.queue.onSubmittedWorkDone().finally(() => buffer.destroy()); }
+  catch { buffer.destroy(); }
+};
 function dropHeldNet() {
   if (!heldNet) return;
   if (heldNet.timer) { clearTimeout(heldNet.timer); heldNet.timer = null; }
@@ -149,11 +153,11 @@ async function keptBlock(job, b, key) {
  * @param {Map<string, T>} m @param {string} key @param {T} v @returns {T} */
 function hold(m, key, v) {
   bindShrink();
-  for (const [k, o] of m) if (o.device !== v.device) { o.buffer.destroy(); m.delete(k); }
+  for (const [k, o] of m) if (o.device !== v.device) { deferDestroy(o.device, o.buffer); m.delete(k); }
   const old = m.get(key);
-  if (old) { old.buffer.destroy(); m.delete(key); }
+  if (old) { deferDestroy(old.device, old.buffer); m.delete(key); }
   const cap = memoCap();
-  while (m.size >= cap) { const [k, o] = /** @type {[string, any]} */ (m.entries().next().value); o.buffer.destroy(); m.delete(k); }
+  while (m.size >= cap) { const [k, o] = /** @type {[string, any]} */ (m.entries().next().value); deferDestroy(o.device, o.buffer); m.delete(k); }
   m.set(key, v);
   return v;
 }
@@ -170,15 +174,15 @@ export function blocksOf(rect, meta) {
 const memoKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(sceneFields(ctx.edit, ctx))}|${bi},${bj}`;
 const madeKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}|${bi},${bj}`;
 /** Forgets the held blocks and any cached neural runner (a photo closed, a lost device, a test). */
-export const forgetBlocks = () => { dropHeldNet(); for (const m of [memo, made]) { for (const v of m.values()) v.buffer.destroy(); m.clear(); } };
+export const forgetBlocks = () => { dropHeldNet(); for (const m of [memo, made]) { for (const v of m.values()) deferDestroy(v.device, v.buffer); m.clear(); } };
 
-/** Acquires the cached neural demosaicer runner for `(device, mosaic, infoSig, minW, minH)`, creating one if needed.
+/** Acquires the cached neural demosaicer runner for `(device, mosaic.buffer, infoSig, minW, minH)`, creating one if needed.
  * @param {Job} job @param {number} minW @param {number} minH */
 async function acquireNet(job, minW, minH) {
   const device = /** @type {GPUDevice} */ (job.device), mosaic = mosaicOf(job), meta = job.meta, sArgs = sensorArgs(job.edit);
   const info = infoOf(meta, 'starfish', job.ctx.photo.id, sArgs.xd);
   const sig = hashOf([job.ctx.photo.id, info.phase, info.black, info.white, info.wb, info.iso, info.noise, !!info.fringe]);
-  if (heldNet && !heldNet.busy && heldNet.device === device && heldNet.mosaic === mosaic && heldNet.sig === sig && heldNet.maxW >= minW && heldNet.maxH >= minH) {
+  if (heldNet && !heldNet.busy && heldNet.device === device && heldNet.mosaicBuf === mosaic.buffer && heldNet.sig === sig && heldNet.maxW >= minW && heldNet.maxH >= minH) {
     if (heldNet.timer) { clearTimeout(heldNet.timer); heldNet.timer = null; }
     heldNet.busy = true;
     return { net: heldNet.net, owned: false, entry: heldNet };
@@ -192,7 +196,7 @@ async function acquireNet(job, minW, minH) {
   catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
   if (!canHold) return { net, owned: true, entry: null };
   bindShrink();
-  const entry = { device, mosaic, sig, maxW: allocW, maxH: allocH, net, timer: null, busy: true };
+  const entry = { device, mosaicBuf: mosaic.buffer, sig, maxW: allocW, maxH: allocH, net, timer: null, busy: true };
   heldNet = entry;
   return { net, owned: false, entry };
 }

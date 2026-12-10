@@ -69,6 +69,7 @@ export function engineFor() {
       stop(); eng.dead = true; gpuEngine = null;
       for (const note of allMaking()) blame(jobOf(note));   // what was being made goes gentler on this phone (gentle.js)
       eng.lose();
+      eng.close(true);
     });
     return eng;
   })();

@@ -163,3 +163,21 @@ test('two pools in one part: one at the part\'s cap takes room from the other\'s
   assert.throws(() => fill(p2, 'x'), NoRoom, 'pinned tiles are never taken');
   held.release();
 });
+
+test('residents.make refuses duplicate in-flight make and replaces unpinned entries without leaking budget', () => {
+  const be = cpuBackend(), budget = createBudget({ limit: 1024 * MB, caps: { resident: 4 * MB } }), r = residents(be, budget);
+  const big = { x: 0, y: 0, w: 512, h: 512 }, p1 = new Pins(), p2 = new Pins();
+  const e1 = r.make('k1', 'p1/a@1', big, 1, p1);
+  assert.throws(() => r.make('k1', 'p1/a@1', big, 1, p2), /being made twice/);
+  r.ready(e1); p1.release();
+  assert.equal(budget.usedBy('resident'), 1 * MB);
+  const e2 = r.make('k1', 'p1/a@1', big, 1, p2); r.ready(e2); p2.release();
+  assert.equal(budget.usedBy('resident'), 1 * MB, 'old entry freed instead of leaked');
+  let destroyed = 0;
+  const fakeBe = { alloc: (bytes) => ({ buffer: null, data: new Uint32Array(bytes / 4), bytes, destroy() { destroyed++; } }) };
+  const r2 = residents(fakeBe, budget), p3 = new Pins();
+  const e3 = r2.make('k2', 'p2/a@1', big, 1, p3); r2.ready(e3); p3.release();
+  r2.close(true);
+  assert.equal(destroyed, 0, 'close(true) unregisters shrinker without destroying lost GPU stores');
+  assert.equal(budget.usedBy('resident'), 1 * MB);
+});

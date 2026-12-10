@@ -11,7 +11,7 @@ import { memory } from '../gpu-memory.js';
 const MB = 1 << 20;
 /** The table of §1.6, MB: a 4 GB phone's row and an 8 GB phone's. */
 export const TABLE = Object.freeze({
-  small: Object.freeze({ resident: 177, starfish: 210, n1: 40, n2: 26, picture: 12, scratch: 12 }),   // (scratch 8 → 12 from N2, 2026-12-02: a keystoned 100 % peaked at 7.5 of 8)
+  small: Object.freeze({ resident: 177, starfish: 210, n1: 32, n2: 18, picture: 20, scratch: 20 }),   // (2026-12-10: on 4 GB / 6 GB A35 reporting 4 GB, a settled L1 Fit view needs ~17.7 MB scratch and 4 MB picture tiles refused at 12 MB; moved 8 MB from n1 40 → 32 and 8 MB from n2 26 → 18 into picture 12 → 20 and scratch 12 → 20; 477 MB total <= 480 MB, n1 still 4.5× and n2 6.6× LEAST)
   large: Object.freeze({ resident: 280, starfish: 210, n1: 130, n2: 80, picture: 64, scratch: 136 }),   // (2026-12-09, from the A35's report: picture 16 MB = 4 tiles refused 46 times in selftest and 1,074 times in editing with 4 MB tiles, forcing fit=1; moved 48 MB from scratch 184 → 136, still 17× LEAST; 900 MB total)
 });
 /** The least a pool or scratch can work with: one job's working set (an N2 tile's 3 × 3 gather of N1 while the 2 × 2

@@ -111,5 +111,13 @@ export function graphPhoto(id, kind, raw, ready, o = {}) {
   })().catch((e) => { console.warn('the graph did not open the photo', e); });
   return null;
 }
-/** Lets the graph photo go (another photo opens, or this one closes). */
-export function close() { const m = made; made = null; try { m?.photo?.close?.(); } catch { /* gone with its device */ } }
+/** Lets the graph photo go (another photo opens, or this one closes), freeing its ~35 MB side data and cached neural blocks. */
+export function close() {
+  const m = made;
+  made = null;
+  if (!m) return;
+  try { m.photo?.close?.(); } catch { /* gone with its device */ }
+  const id = m.id;
+  void import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')).then((sp) => { if (made?.id !== id) sp.forgetPhoto?.(id); }, () => {});
+  void import(['/lab/engine/graph/nodes', 'scene.js'].join('/')).then((sc) => { if (!made || made.id !== id) sc.forgetBlocks?.(); }, () => {});
+}

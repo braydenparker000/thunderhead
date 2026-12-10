@@ -10,7 +10,7 @@
 // is even read, and the decoder is only asked for the sensor's own pixels (session.js `open`).
 import { isVisit } from './visit.js';
 
-const FOLDER = 'copy', KEEP = 6, V = 2;   // 2: the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30): a copy made at the old origin is never taken
+const FOLDER = 'copy', KEEP = 30, V = 2;   // 2: the decoder's copy laid on the X-Trans pattern's own cells (2026-11-30); 30 kept so browsing recent shoots skips the 96-tile HQ copy rebuild
 const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true });
 /** The file a photo's kept copy is in, and the one what the decoder said of it is in. @param {string} id */
 export const copyName = (id) => `${id}.v${V}`, metaName = (/** @type {string} */ id) => `${id}.m${V}`;

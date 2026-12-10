@@ -6,6 +6,7 @@
 // dispatch per source tile over the part of the destination that lands in it (`preimage`), a plain word copy (no
 // runtime-indexed arrays, no workgroup memory: Mali's rules, §1.9).
 import { fold1 } from './grid.js';
+import { NoRoom } from './budget.js';
 
 /** @typedef {import('./cache.js').Store} Store @typedef {import('./cache.js').Surface} Surface @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ w: number, h: number, r: [number, number] }} Frame   a source node's frame and fold residues (−1: clamp) */
@@ -65,10 +66,13 @@ export function gpuBackend(device, o = {}) {
     /** A storage buffer of `bytes` (an out-of-memory is heard in its own scope: one job stream, so scopes nest).
      * @param {number} bytes @returns {Store} */
     alloc(bytes) {
+      const cap = device.limits?.maxBufferSize || Infinity;
+      if (bytes > cap) throw new NoRoom(`buffer: ${Math.round(bytes / 1048576)} MB exceeds maxBufferSize (${Math.round(cap / 1048576)} MB)`);
       device.pushErrorScope('out-of-memory');
       const buffer = device.createBuffer({ size: bytes, usage: USAGE() });
-      device.popErrorScope().then((e) => { if (e) o.onOom?.(); }, () => {});
-      return { buffer, data: null, bytes, destroy() { buffer.destroy(); } };
+      const store = { buffer, data: null, bytes, oom: false, destroy() { buffer.destroy(); } };
+      device.popErrorScope().then((e) => { if (e) { store.oom = true; buffer.destroy(); o.onOom?.(); } }, () => {});
+      return store;
     },
     /** Records the gather of `rect` into `dst` from `sources` (see the file's note). @param {GPUCommandEncoder} enc @param {Surface} dst
      * @param {Rect} rect @param {Surface[]} sources @param {Frame | null} frame */

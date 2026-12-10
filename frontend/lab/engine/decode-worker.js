@@ -91,17 +91,22 @@ self.onmessage = async (e) => {
     const t0 = performance.now();
     const d = decode(new Uint8Array(buf));
     const t1 = performance.now();
-    const proxy = d.proxy();
+    let mosaic = null;
     let meta;
-    try { meta = JSON.parse(d.meta()); } catch (err) { d.free(); throw new Error(`its metadata could not be read (${err?.message || err})`); }
-    if (meta.orientation === 'Normal') meta.orientation = info.orientation;
-    meta.iso = info.iso; meta.dr = info.dr; meta.fNumber = info.fNumber; meta.lens = lens;
-    if (info.fuji) meta.fuji = info.fuji;
-    const msg = { meta, width: d.width(), height: d.height(), proxy, decodeMs: t1 - t0, threads, threadsError, tag, boot: { ...boot, waited: Math.round(t0 - asked), age: Math.round(asked - born) } };
-    self.postMessage(msg, [proxy.buffer]);
-    // the sensor's pixels follow the editing copy, so the photo is on screen first
-    const mosaic = e.data.full && meta.cfaWidth === 6 ? d.mosaic() : null;
-    d.free();
-    if (mosaic?.length) self.postMessage({ mosaic, tag }, [mosaic.buffer]);
+    try {
+      const proxy = d.proxy();
+      try { meta = JSON.parse(d.meta()); } catch (err) { throw new Error(`its metadata could not be read (${err?.message || err})`); }
+      if (meta.orientation === 'Normal') meta.orientation = info.orientation;
+      meta.iso = info.iso; meta.dr = info.dr; meta.fNumber = info.fNumber; meta.lens = lens;
+      if (info.fuji) meta.fuji = info.fuji;
+      const msg = { meta, width: d.width(), height: d.height(), proxy, decodeMs: t1 - t0, threads, threadsError, tag, boot: { ...boot, waited: Math.round(t0 - asked), age: Math.round(asked - born) } };
+      self.postMessage(msg, [proxy.buffer]);
+      // the sensor's pixels follow the editing copy, so the photo is on screen first
+      mosaic = e.data.full && meta.cfaWidth === 6 ? d.mosaic() : null;
+    } finally { d.free(); }
+    if (e.data.full && meta.cfaWidth === 6) {
+      if (mosaic?.length) self.postMessage({ mosaic, tag }, [mosaic.buffer]);
+      else self.postMessage({ error: 'the decoder gave an empty mosaic', tag });
+    }
   } catch (err) { self.postMessage({ error: String(err?.message || err), tag }); }
 };

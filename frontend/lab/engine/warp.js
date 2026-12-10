@@ -85,7 +85,8 @@ struct G { out: vec4f,    // this pass's first pixel in the picture (x, y); pict
            mode: vec4u,   // quarter turns; flips (1 across, 2 down); 1: fine (cubic, each colour from its own place), 2: fine, the colours already in place, + 4: Lanczos-3 in place of the cubic; spots to retouch
            lens: array<vec4f, ${N}>,     // by distance from the centre: red, green and blue's shift, the gain
            sp: array<vec4f, ${SPOTS * SPOT_ROWS}>,   // retouching (heal.js), for the editing copy: the sensor's own pixels come already retouched
-           pt: array<vec4f, ${PATCH_ROWS}> };     // Remove's patches (patch.js): counts and the atlas's size; then a patch's sensor rectangle, and its place in the atlas (x, opacity, w, h)
+           pt: array<vec4f, ${PATCH_ROWS}>,       // Remove's patches (patch.js): counts and the atlas's size; then a patch's sensor rectangle, and its place in the atlas (x, opacity, w, h)
+           off: vec4u };                           // graph word offsets & output stride: (srcOff, dstOff, dstStride, 0) as native u32 (never subnormal f32 bitcast)
 @group(0) @binding(0) var<storage, read> src: array<u32>;
 @group(0) @binding(1) var<uniform> g: G;
 @group(0) @binding(2) var<storage, read_write> dst: array<u32>;
@@ -220,8 +221,10 @@ fn warp(@builtin(global_invocation_id) id: vec3u) {
   let i = (id.y * g.dims.x + id.x) * 2u;
   dst[i] = o.r | (o.g << 16u); dst[i + 1u] = o.b | (bits << 16u);
 }`;
+/** Word offset of `off: vec4u` inside `struct G` (u32 index). */
+export const OFF_U32 = 40 + N * 4 + SPOTS * SPOT_ROWS * 4 + PATCH_ROWS * 4;
 /** Remove's patches (patch.js) the pass lays in: how many, and the rows they take (one of counts, two a patch). */
-export const SIZE = 160 + N * 16 + SPOTS * SPOT_ROWS * 16 + PATCH_ROWS * 16;   // the pass's settings in bytes (struct G)
+export const SIZE = (OFF_U32 + 4) * 4;   // the pass's settings in bytes (struct G, including trailing `off: vec4u`)
 export const warpPipe = (/** @type {GPUDevice} */ device) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: WARP }), entryPoint: 'warp' } });
 
 /** The pass's settings (struct G). @param {Geo} g @param {{ x: number, y: number, scale: number, w: number, h: number }} to
@@ -233,6 +236,7 @@ export function warpUniform(g, to, from, fine, mend, aligned, sharp = false) {
   n.set([to.w, to.h, from.w, from.h, g.rot, g.flip, fine ? (aligned && !g.unfringe ? 2 : 1) + (sharp ? 4 : 0) : 0, mend && g.spots ? g.spots[0] : 0], 32); f.set(aligned && g.unfringe ? g.unfringe : g.lens, 40);
   if (mend && g.spots) f.set(g.spots.subarray(4), 40 + N * 4);
   if (g.patches) f.set(g.patches.rows, 40 + N * 4 + SPOTS * SPOT_ROWS * 4);   // (laid in from either source: a patch is not a spot the demosaic mends)
+  n.set([0, 0, to.w, 0], OFF_U32);
   return b;
 }
 const patchTex = /** @type {WeakMap<GPUDevice, { key: string, tex: GPUTexture }>} */ (new WeakMap());
@@ -241,7 +245,11 @@ const patchTex = /** @type {WeakMap<GPUDevice, { key: string, tex: GPUTexture }>
 export function patchTexture(device, g) {
   const a = g.patches?.atlas, key = a ? a.key : '', got = patchTex.get(device);
   if (got && got.key === key) return got.tex;
-  got?.tex.destroy();
+  if (got) {
+    const prev = got.tex;
+    try { void device.queue.onSubmittedWorkDone().finally(() => prev.destroy()); }
+    catch { prev.destroy(); }
+  }
   const w = a ? a.w : 1, h = a ? a.h : 1, tex = device.createTexture({ size: [w, h], format: 'rgba16uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   if (a) device.queue.writeTexture({ texture: tex }, a.data, { bytesPerRow: w * 8 }, [w, h]);
   patchTex.set(device, { key, tex });
