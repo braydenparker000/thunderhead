@@ -30,6 +30,7 @@ export async function open(id, say) {
   // each step goes to the phone's reports as it happens (numbers and fixed words), so a run given up on still says where it stood
   const state = () => ({ ready: photo.ready ? 1 : 0, whole: (onGraph() ? photo.photo() : photo.whole()) ? 1 : 0, busy: photo.busy() ? 1 : 0, graph: photo.pipeline() === 'graph' ? 1 : 0 });
   note('self', 0, { step: 'open' });
+  await (read ||= store.init());   // (a stage's page has read nothing yet: the Library first, or there is no such photo to open)
   await photo.open(id);
   note('self', performance.now() - t, { step: 'opened', ...state() });
   // on the render graph the photo is whole once the graph has it (it has no classic full-size view: until 2026-12-04 this

@@ -52,7 +52,7 @@ test('judged: a pass says nothing failed; the shipped network not running, a res
   run.results['editor-fresh-oldbackdrop'] = { ...ok, losses: [{ t: 1 }] };
   run.results['engine-v3'] = { died: 1, afterS: 31 };
   run.results['engine-starfish'].places = [{ place: 0, starfish: { pass: false, why: 'seams 0.40 above the export\'s' } }];
-  run.results['engine-starfish'].seam = { cols: { over: 4.1, at: 448 }, rows: { over: 1, at: 9 } };
+  run.results['engine-starfish'].seam = { cols: { over: 4.1, at: 448, grid: 957 }, rows: { over: 3.3, at: 9, grid: 400 } };
   delete run.results.shaders;
   j = P.judge(run);
   assert.equal(j.verdict, 'fail');
@@ -64,7 +64,8 @@ test('judged: a pass says nothing failed; the shipped network not running, a res
     'shaders: not run',
   ]);
   assert.ok(j.notes.includes('editor-fresh-oldbackdrop: the graphics chip reset 1 time'), 'a suspect stage that resets the chip is a finding, not a failure of the editor as shipped');
-  assert.ok(j.notes.some((n) => /engine-starfish: a line 4.1 times/.test(n)));
+  assert.ok(j.notes.some((n) => /engine-starfish: a line 4.1 times.*column 448, on the network's block grid: a block border that shows/.test(n)));
+  assert.ok(j.notes.some((n) => /engine-starfish: a line 3.3 times.*row 9, off the block grid/.test(n)), 'a straight edge of the picture\'s own is said to be one');
 });
 
 test('a block border that shows is found where it is; a picture\'s own texture is not taken for one', () => {

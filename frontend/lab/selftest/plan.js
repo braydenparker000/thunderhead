@@ -84,8 +84,11 @@ export function judge(run) {
       if (r.first && r.first.tier !== 'best') failed.push(`${s.key}: the network did not make the first square (${r.first.why || r.first.tier})`);
       if (r.shaders?.errors?.length) failed.push(`${s.key}: ${r.shaders.errors.length} shader${r.shaders.errors.length === 1 ? '' : 's'} did not compile (${r.shaders.errors[0]})`);
       for (const p of r.places || []) for (const k of ['classic', 'starfish']) if (p[k] && !p[k].pass) failed.push(`${s.key}: place ${p.place + 1} ${k}: ${p[k].why}`);
-      const seam = Math.max(r.seam?.cols?.over || 0, r.seam?.rows?.over || 0);
-      if (seam > 2.5) notes.push(`${s.key}: a line ${seam.toFixed(1)} times the picture's own detail (a block border?) at column ${r.seam.cols.at}, row ${r.seam.rows.at}`);
+      for (const [way, m] of /** @type {[string, any][]} */ ([['column', r.seam?.cols], ['row', r.seam?.rows]])) {
+        if (!m || !(m.over > 2.5)) continue;
+        const near = m.grid == null ? null : Math.min(m.grid, 960 - m.grid) <= 24;   // (on the network's 960 px grid, give or take the lens pass)
+        notes.push(`${s.key}: a line ${m.over.toFixed(1)} times the picture's own detail at ${way} ${m.at}${near == null ? '' : near ? ', on the network\'s block grid: a block border that shows' : ', off the block grid: the picture\'s own edge, most likely'}`);
+      }
       if (r.export?.made) notes.push(`${s.key}: an export piece ${r.export.meanMs} ms (first ${r.export.firstMs} ms): the whole photo about ${r.export.wholeS} s`);
       if (r.exportAgainNet) notes.push(`${s.key}: an export piece asked again ran the network ${r.exportAgainNet} more time${r.exportAgainNet === 1 ? '' : 's'} (its blocks were not kept)`);
     } else if (s.kind === 'shaders') {

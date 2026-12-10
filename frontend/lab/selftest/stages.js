@@ -65,6 +65,8 @@ export async function engineStage(cfg, gpu, say) {
     const im = /** @type {ImageData} */ (r.pixels), cx = Math.round(fw / 2) - 256 - r.rect.x, cy = Math.round(fh / 2) - 256 - r.rect.y;
     if (r.tier === 'best' && r.level === 0 && im?.width >= 512 && cx >= 0 && cy >= 0 && cx + 512 <= im.width && cy + 512 <= im.height) {
       out.seam = M.seamScan(im);   // (a block border that shows: one line far above the picture's own detail)
+      // where that line is on the network's 960 px grid (0 to 5 from a border, give or take what the lens pass moved it): a line elsewhere is the picture's own
+      out.seam.cols.grid = (r.rect.x + out.seam.cols.at) % 960; out.seam.rows.grid = (r.rect.y + out.seam.rows.at) % 960;
       const sq = img(M.crop(im, cx, cy, 512, 512));   // (the photo's own centre, whatever rectangle came back: the same sensor pixels for every network)
       out.centre = { sharp: +M.sharpness(sq).lapVar.toFixed(1), fine: +M.sharpness(sq).fine.toFixed(3), falseColour: +M.falseColour(sq).ratio.toFixed(4) };
       crops.push({ name: `${tag}-centre`, im: sq });
