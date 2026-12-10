@@ -57,20 +57,27 @@ export async function saveCopy(id, copy, said) {
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
  * @param {{ kind?: string, said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] */
 export async function graphSource(id, raw, o = {}) {
-  const isStack = o.kind === 'stack';
-  const [{ frameProgressive, stackFrame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), isStack ? null : loadKept(id)]);
+  const isStack = o.kind === 'stack', isJpeg = o.kind === 'jpeg';
+  const [{ frameProgressive, stackFrame, pictureFrame }, { remember, metaOf }, kept] = await Promise.all([
+    import('./decoder.js'),
+    import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')),
+    isStack || isJpeg ? null : loadKept(id),
+  ]);
   let said = o.said || '';
-  /** The decoder's answer, its push, film and recipe heard, and what it said kept as JSON for the copy. @param {ArrayBuffer} buf */
+  /** The decoder's answer, its push, film and recipe heard, and what it said kept as JSON for the copy. @param {ArrayBuffer | Blob} buf */
   const decode = async (buf) => {
-    const d = isStack ? await stackFrame(buf) : await frameProgressive(buf);
+    const d = isJpeg ? await pictureFrame(buf) : isStack ? await stackFrame(buf) : await frameProgressive(/** @type {ArrayBuffer} */ (buf));
     const { copyKept: _k, ...meta } = d.meta || {}, s = /** @type {Said} */ ({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings, fuji: d.fuji || meta.fuji || null } });
-    if (!said && !isStack) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
-    if (!kept) o.heard?.(s, false);
+    if (!said && !isStack && !isJpeg) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
+    if (!kept && !isJpeg) o.heard?.(s, false);
     return d;
   };
   if (kept) o.heard?.({ meta: kept.meta, width: kept.width, height: kept.height, preview: /** @type {any} */ (kept.preview) }, true);
-  const source = { id, kind: isStack ? 'stack' : 'raf', raw, decode, pick: o.pick, onCopy: (/** @type {Uint16Array} */ copy) => { if (!isStack) void saveCopy(id, copy, said || undefined); o.copied?.(); },
-    ...(kept ? { kept: { l1: kept.proxy, meta: metaOf(/** @type {any} */ (kept)) } } : {}) };
+  const source = {
+    id, kind: isJpeg ? 'jpeg' : isStack ? 'stack' : 'raf', raw, decode, pick: o.pick,
+    onCopy: (/** @type {Uint16Array} */ copy) => { if (!isStack && !isJpeg) void saveCopy(id, copy, said || undefined); o.copied?.(); },
+    ...(kept ? { kept: { l1: kept.proxy, meta: metaOf(/** @type {any} */ (kept)) } } : {}),
+  };
   remember(id, source);
   return source;
 }

@@ -22,7 +22,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 async function tools() {
   const ed = await openEditor(browser, base, { query: '?readback' });
-  const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
+  const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1260, h: 840 }]);
   await openPhoto(ed.page, id);
   await ed.page.waitForSelector('.t2-ed .t2-sl');
   return ed;

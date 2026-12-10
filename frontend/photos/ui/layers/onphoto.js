@@ -12,7 +12,6 @@ import * as deps from './deps.js';
 import * as store from './store.js';
 import { maskShown, view } from './view.js';
 import { overlay, handle, line, ring, hit } from './overlay.js';
-import { paint } from './maskview.js';
 import { h } from './dom.js';
 import { pinOf, drawn } from './model.js';
 import { startOf } from './add.js';
@@ -38,7 +37,7 @@ function draw(o) {
   // Route Red Overlay, Greyscale Mask, and Edges directly to the GPU shader (supports AI masks, feather, density, invert & combined items at 60 fps)
   const mode = view.display === 'grey' || view.display === 'edges' ? view.display : 'red';
   deps.engine.showMask(shown && view.display !== 'off' ? store.engineIndex(/** @type {any} */ (l).id) : -1, mode);
-  paint(o.canvas, null, 'grey', { left: 0, top: 0, width: 0, height: 0 });
+  if (o.canvas.width > 0 && o.canvas.height > 0) o.canvas.getContext('2d')?.clearRect(0, 0, o.canvas.width, o.canvas.height);
   o.el.dataset.tool = drawing ? 'draw' : l && m ? m.kind : 'none';
   o.clear();
   if (drawing) { sketch(o); return; }

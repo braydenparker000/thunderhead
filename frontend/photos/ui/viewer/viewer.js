@@ -70,10 +70,11 @@ export function overlay(name, el) {
   requestAnimationFrame(told);
   return () => { el.remove(); if (layers.get(name) === el) layers.delete(name); };
 }
+let released = false, pauseDrawer = /** @type {null | ((paused: boolean) => void)} */ (null);
 /** The photo back in the window after a tab laid it in its own slot (Crop's uncropped picture). */
-export function reclaim() { if (!slot) return; slot.dataset.keep = 'photo'; document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot })); }
+export function reclaim() { if (!slot) { released = false; return; } slot.dataset.keep = 'photo'; document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot })); released = false; pauseDrawer?.(false); }
 /** The window lets the photo go to a tab's own slot (session.js puts it in the first [data-keep="photo"] it finds). */
-export function release() { if (slot) slot.dataset.keep = 'photo-away'; }
+export function release() { released = true; pauseDrawer?.(true); if (slot) slot.dataset.keep = 'photo-away'; }
 /** A CSS filter on the photo (Retouch's dust view): zoom.js lays its window's filter on the photo. @param {string} css */
 export function filter(css) { if (slot) slot.style.filter = css; }
 
@@ -160,10 +161,21 @@ export async function mount(el) {
   aidsNow = aids;
   // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
   // itself only for classic; the graph's viewport is told the view once it rests
-  let dr = deps.drawer(), detach = dr.attach({ root, view }), restT = 0;
-  const swap = () => { const n = deps.drawer(); if (n === dr) return; detach(); dr = n; detach = dr.attach({ root: /** @type {HTMLElement} */ (root), view }); options(); };
-  deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); detach(); });
-  const drawMoved = () => { dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
+  let dr = deps.drawer(), attached = false, detach = () => {}, restT = 0;
+  const bindDrawer = (/** @type {boolean} */ on) => {
+    if (!on) { clearTimeout(restT); restT = 0; if (attached) { attached = false; const d = detach; detach = () => {}; d(); } return; }
+    if (attached || !root) return;
+    dr = deps.drawer(); attached = true; detach = dr.attach({ root, view }); options();
+  };
+  pauseDrawer = (paused) => {
+    if (paused) { if (attached && dr.pause) dr.pause(true); else bindDrawer(false); return; }
+    const n = deps.drawer();
+    if (attached && n === dr && dr.pause) { dr.pause(false); return; }
+    bindDrawer(false); dr = n; bindDrawer(true);
+  };
+  const swap = () => { if (released) return; const n = deps.drawer(); if (n === dr && attached) return; bindDrawer(false); dr = n; bindDrawer(true); };
+  deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); pauseDrawer = null; bindDrawer(false); });
+  const drawMoved = () => { if (!attached || released) return; dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (!attached || released) return; if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
   const options = () => {
     const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto'), top = q === 'best' && sf !== 'off' && !cmp.active();
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
@@ -176,7 +188,7 @@ export async function mount(el) {
       m.setStarfishAt(at); dr.cap(top ? 'best' : 'full');
     }, () => {});
   };
-  options();
+  if (!released) bindDrawer(true); else options();
   offs = [
     ...offs,
     deps.Z.onView(() => { moved(); drawMoved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),

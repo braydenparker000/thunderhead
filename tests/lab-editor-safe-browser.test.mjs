@@ -48,7 +48,7 @@ test('a deleted photo comes back with its edit for seven days, then goes; picked
     const db = await (await import('/photos/app/db.js')).open();
     await new Promise((res, rej) => { const t = db.transaction('edits', 'readwrite'); t.objectStore('edits').put({ Exposure: 0.5, v: 2 }, a); t.oncomplete = res; t.onabort = rej; });
     await photo.open(a);
-    for (let i = 0; i < 400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));
+    for (let i = 0; i < 400 && !(photo.ready && (photo.pipeline() === 'graph' || !!photo.whole())); i++) await new Promise((res) => setTimeout(res, 50));
     photo.setValues({ Exposure: 0.7 }, 'Exposure', 'Exposure');
     await photo.saveNow(); await photo.shut();
     await store.remove([a]);
@@ -123,7 +123,7 @@ test('an edit is written the moment the page is hidden; after the graphics chip 
     const D = await import('/photos/app/doc/store.js'), photo = await import('/photos/app/session.js'), out = {};
     const kept = async () => { const d = await D.loadDoc(a); return d?.variants.find((v) => v.id === d.current)?.edit?.light?.exposure ?? null; };
     await photo.open(a);
-    for (let i = 0; i < 400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));
+    for (let i = 0; i < 400 && !(photo.ready && (photo.pipeline() === 'graph' || !!photo.whole())); i++) await new Promise((res) => setTimeout(res, 50));
     const before = await kept();
     photo.setValues({ Exposure: 0.8 }, 'Exposure', 'Exposure');
     out.atOnce = (await kept()) === before;   // the timer has not run yet
@@ -133,10 +133,10 @@ test('an edit is written the moment the page is hidden; after the graphics chip 
     out.hidden = await kept();
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
     // the graphics chip is reset: the photo opens again by itself, with its edit
-    const was = photo.whole();
+    const handle = () => photo.photo() || photo.whole(), was = handle();
     dispatchEvent(new Event('th-gpu-lost'));
-    for (let i = 0; i < 600 && (!photo.whole() || photo.whole() === was); i++) await new Promise((res) => setTimeout(res, 50));
-    out.again = { open: photo.current()?.id === a, anew: !!photo.whole() && photo.whole() !== was, exposure: photo.value('Exposure'), status: photo.current()?.status };
+    for (let i = 0; i < 600 && (!handle() || handle() === was); i++) await new Promise((res) => setTimeout(res, 50));
+    out.again = { open: photo.current()?.id === a, anew: !!handle() && handle() !== was, exposure: photo.value('Exposure'), status: photo.current()?.status };
     return out;
   }, ids);
   assert.equal(r.atOnce, true, 'a change waits a moment before it is written');

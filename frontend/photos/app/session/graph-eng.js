@@ -25,11 +25,12 @@ export const imageOf = (r) => new ImageData(new Uint8ClampedArray(r.words.buffer
 
 /** The fitted frame of an edit as the classic engine's own canvas has it (L1: the editing copy's pixels).
  * @param {any} photo @param {any} edit @param {number} [level]
- * @param {{ tier?: 'draft' | 'preview' | 'full' | 'best', priority?: number, owner?: string, light?: boolean }} [opts] */
+ * @param {{ tier?: 'draft' | 'preview' | 'full' | 'best', priority?: number, owner?: string, generation?: number, light?: boolean }} [opts] */
 export async function fittedOf(photo, edit, level = 1, opts = {}) {
   const r = await photo.render({
     edit, region: 'all', level, tier: opts.tier || 'full', purpose: opts.owner === 'tile' ? 'look' : 'view',
     output: SRGB8, owner: opts.owner || 'session',
+    ...(opts.generation != null ? { generation: opts.generation } : {}),
     ...(opts.priority != null ? { priority: opts.priority } : {}),
     ...(opts.light ? { light: true } : {}),
   });
@@ -54,6 +55,7 @@ export function graphEngine(photo, edit, pick) {
   const size = () => /** @type {[number, number]} */ (fitted(meta, geo()));
   const prof = () => /** @type {any} */ (pick(edit())?.profile || fallbackOf(meta));
   const colour = () => meta.colour(edit());
+  let histGen = 0, histEdit = /** @type {any} */ (null), histP = /** @type {Promise<ReturnType<typeof binsOf>> | null} */ (null);
   return {
     graph: true, photo,
     /** The picture's size in editing-copy pixels under the edit's geometry (gpu.js `size`). @returns {[number, number]} */
@@ -86,7 +88,18 @@ export function graphEngine(photo, edit, pick) {
     /** @param {number} ev */ auto: (ev) => { const st = colour().state; return autoTone(/** @type {any} */ (img()), st.m, ev + st.u.offset); },
     autoWb: () => autoWhite(samples(/** @type {any} */ (img())), asShotOf(meta), prof()),
     /** The fitted frame as drawn (the edit shown). */ snapshot: () => fittedOf(photo, edit()),
-    /** Its histogram (a quarter-size frame: what the scope shows needs no more). */ histogram: async () => binsOf(await fittedOf(photo, edit(), 2)),
-    dispose() {},
+    /** Its histogram (a quarter-size frame: shared per edit and cancelled when superseded). */
+    histogram() {
+      const e = edit();
+      if (histP && histEdit === e) return histP;
+      const g = ++histGen;
+      photo.cancel?.('hist', g);
+      histEdit = e;
+      const p = fittedOf(photo, e, 2, { owner: 'hist', generation: g, priority: 20 }).then(binsOf);
+      p.catch(() => { if (histP === p) { histP = null; histEdit = null; } });
+      histP = p;
+      return p;
+    },
+    dispose() { photo.cancel?.('hist', ++histGen); histP = null; histEdit = null; },
   };
 }

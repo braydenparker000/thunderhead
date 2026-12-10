@@ -153,3 +153,14 @@ export const stackFrame = (stack) => new Promise((res, rej) => {
     return false;
   });
 });
+/** A finished RGB picture (JPEG/PNG) decoded on the shared decoder thread for the render graph (`picture.js still()`).
+ * @param {Blob | ArrayBuffer} blob
+ * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: null, picture: ImageBitmap, dr: number, settings: string, fuji: null }>} */
+export const pictureFrame = (blob) => new Promise((res, rej) => {
+  const file = blob instanceof Blob ? blob : new Blob([blob]);
+  ask({ picture: file }, [], (d) => {
+    if (d.error) { rej(new Error(d.error)); return true; }
+    res({ ...d, mosaic: null, dr: 100, settings: '', fuji: null });
+    return true;
+  }, 'open');
+});

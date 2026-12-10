@@ -162,7 +162,7 @@ export async function openPhoto(page, id, tool = 'light') {
     for (let i = 0; i < 600 && photo.current()?.id !== id; i++) await new Promise((r) => setTimeout(r, 50));
     if (tool === 'export') router.go({ screen: 'export', photos: 'open', from: 'editor' });
     else if (tool !== 'light') router.replace({ tool });
-    for (let i = 0; i < 2400 && !(photo.ready && photo.whole() && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 2400 && !(photo.ready && (photo.pipeline() === 'graph' || photo.whole()) && !photo.busy()); i++) await new Promise((r) => setTimeout(r, 50));
   }, [SESSION, EDITOR_URL, id, tool]);
 }
 

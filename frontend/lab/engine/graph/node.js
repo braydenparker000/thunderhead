@@ -72,6 +72,7 @@ import { checkVariants } from './process.js';
  *   run?: (job: Job) => Promise<void> | void, cpu?: (job: Job) => Promise<void> | void,
  *   open?: (source: any, photo: any) => Promise<Record<string, any> | void>,   // a source node: decodes and says the meta
  *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource', Function>>,   // what PhotoGraph delegates to it
+ *   warm?: (device: GPUDevice, pipeline: (name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline) => Promise<GPUComputePipeline>) => void,
  * }} NodeDef */
 
 const nodes = /** @type {Map<string, NodeDef>} */ (new Map());

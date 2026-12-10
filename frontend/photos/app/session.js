@@ -48,11 +48,33 @@ canvas.setAttribute('aria-label', 'The photo being edited'); img.alt = 'The phot
 for (const el of [canvas, img]) el.style.cssText = 'max-width: 100%; max-height: 100%; display: block';
 // boards mark where the photo goes with data-keep="photo" (dc.js leaves its insides alone); a slot that is also
 // data-zoom is filled by zoom.js, which puts itself here
-export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null) };   // busy: the graph's viewport making a layer (graph-draw.js)
+export const hooks = { fill: /** @type {null | ((slot: HTMLElement, el: HTMLElement) => void)} */ (null), away: /** @type {null | (() => void)} */ (null), busy: /** @type {null | (() => boolean)} */ (null), pixels: /** @type {null | ((edit: any) => Promise<ImageData | null>)} */ (null) };   // busy/pixels: the graph's viewport state & settled L1 readback (graph-draw.js)
+let baseSlot = /** @type {HTMLElement | null} */ (null), basePaintGen = 0, basePainted = /** @type {[any, any]} */ ([null, null]);
+function paintBaseGraph() {
+  if (!G || !base || !baseSlot?.isConnected || !cur) return;
+  const me = cur, ph = G, s = baseSlot, se = shownEdit();
+  if (basePainted[0] === ph && basePainted[1] === se && canvas.width > 0) {
+    if (canvas.parentElement !== s) s.replaceChildren(canvas);
+    return;
+  }
+  const myGen = ++basePaintGen, lv = (ph.meta?.fullWidth || 0) > 2400 ? 2 : 1;
+  ph.cancel?.('crop-base', myGen);
+  void fittedOf(ph, se, lv, { tier: 'preview', owner: 'crop-base', generation: myGen, light: true }).then((im) => {
+    if (myGen !== basePaintGen || cur !== me || !base || G !== ph || !s.isConnected) return;
+    canvas.width = im.width; canvas.height = im.height;
+    /** @type {CanvasRenderingContext2D | null} */ (canvas.getContext('2d', space))?.putImageData(im, 0, 0);
+    basePainted = [ph, se];
+    if (canvas.parentElement !== s) s.replaceChildren(canvas);
+  }).catch(() => {});
+}
 const fill = (/** @type {HTMLElement} */ s) => {
-  const el = ready && !G ? canvas : img, b = s.dataset.base !== undefined;
+  const b = s.dataset.base !== undefined;
+  const el = ready && (!G || (b && canvas.width > 0 && baseSlot === s)) ? canvas : img;
+  baseSlot = b ? s : null;
+  if (!b && base) G?.cancel?.('crop-base', ++basePaintGen);
   if (s.dataset.zoom !== undefined && hooks.fill) hooks.fill(s, el); else { hooks.away?.(); s.replaceChildren(el); }
   if (b !== base) { base = b; if (ready) draw(); }   // the Crop board's slot (data-base) shows the picture before its crop
+  if (G && b && ready) paintBaseGraph();
 };
 document.addEventListener('dc:keep', (e) => { const s = /** @type {HTMLElement} */ (/** @type {CustomEvent} */ (e).detail); if (s.dataset.keep === 'photo') fill(s); });
 
@@ -199,13 +221,13 @@ function shotFrom(me, d) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr
  * @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: 'done' | 'failed' | 'left') => void} done */
 async function viaGraph(me, p, began, fresh, done) {
   let fromCopy = false;
-  const kind = p.kind || 'raf', rawFn = () => (kind === 'stack' ? store.rawFile(me.id) : store.raw(me.id));
-  const heard = (/** @type {any} */ said, /** @type {boolean} */ k) => { fromCopy = k; if (cur === me) { shotFrom(me, { ...(said.preview || {}), fuji: said.preview?.fuji || said.meta?.fuji || null }); changed(); } };
+  const kind = p.kind || 'raf', rawFn = () => (kind === 'stack' || kind === 'jpeg' ? store.rawFile(me.id) : store.raw(me.id));
+  const heard = (/** @type {any} */ said, /** @type {boolean} */ k) => { fromCopy = k; if (cur === me && !me.plain) { shotFrom(me, { ...(said.preview || {}), fuji: said.preview?.fuji || said.meta?.fuji || null }); changed(); } };
   try {
     const ph = await GP.openGraph(me.id, rawFn, { kind, pick: pickOf, heard, shotEv: () => me.shotEv, copied: () => { if (cur === me) { watchKept = true; changed(); } } });
-    const m = ph.meta, l = cur === me ? (await Promise.all([profilesFor(`${m.make} ${m.model}`), kept.ready]))[0] : [];
+    const m = ph.meta, l = cur === me ? (await Promise.all([me.plain ? Promise.resolve([]) : profilesFor(`${m.make} ${m.model}`), kept.ready]))[0] : [];
     if (cur !== me) { ph.close(); return true; }
-    G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy; whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
+    G = ph; list = l; eng = /** @type {any} */ (graphEngine(ph, () => shownEdit(), pickOf)); watchKept = fromCopy || me.plain; whole0 = /Rotate(90|270)/.test(m.orientation) ? [m.fullHeight, m.fullWidth] : [m.fullWidth, m.fullHeight];
     if (m.fuji && !me.fuji) me.fuji = m.fuji;
     look(/** @type {any} */ (E.edit())); E.begin({ fresh, kind, iso: m.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
     done('done'); ready = true; was.live.add(me); place(); say(doc.readOnly() ? doc.READ_ONLY_NOTE : ''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err));
@@ -321,9 +343,11 @@ export const cover = (/** @type {() => boolean} */ f) => { covered = f; }, atFit
 export async function draw(fit = true, all = false) {
   if (!eng || !cur) return;
   if (G) {
+    gen++;
     look(/** @type {any} */ (E.edit()));
     const sz = `${eng.size()}`;
     if (graphSz && sz !== graphSz) { graphSz = sz; place(); changed(); } else graphSz = sz;
+    if (base) paintBaseGraph();
     events.dispatchEvent(new Event('draw'));
     return;
   }   // the graph's viewport draws (ui/viewer/graph-draw.js hears this and the document)
@@ -381,7 +405,7 @@ export const photo = () => {
   if (G) return ready ? G : null;
   if (!cur || !ready) return null;
   const id = cur.id, kind = cur.plain ? 'jpeg' : store.photos().find((x) => x.id === id)?.kind || 'raf';
-  return GP.graphPhoto(id, kind, () => (kind === 'stack' ? store.rawFile(id) : store.raw(id)), () => changed(), { pick: pickOf, shotEv: () => cur?.shotEv ?? 0 });
+  return GP.graphPhoto(id, kind, () => (kind === 'stack' || kind === 'jpeg' ? store.rawFile(id) : store.raw(id)), () => changed(), { pick: pickOf, shotEv: () => cur?.shotEv ?? 0 });
 };
 /** 3 KB GPU compute histogram of the photo as it is now (replaces 17.7 MB readback in scope.js). */
 export async function histogram() {

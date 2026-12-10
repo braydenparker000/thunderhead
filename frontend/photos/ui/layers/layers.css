@@ -100,21 +100,8 @@
 .ly-mode.base{color:var(--ed-ink-3);background:none}
 .ly-none>*{opacity:.9}
 
-/* ---- the slider until WP7's (slider.js) ---- */
+/* ---- rows ---- */
 .ly-rows{display:flex;flex-direction:column}
-.ly-slider{position:relative;display:flex;flex-direction:column;justify-content:center;gap:6px;height:52px;padding:0 16px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.ly-sl-head{display:flex;align-items:center;justify-content:space-between;min-height:22px}
-.ly-sl-label{display:flex;align-items:center;gap:6px;font-size:var(--ed-fs-small);color:var(--ed-ink);padding:4px 8px 4px 0}
-.ly-sl-dot{width:6px;height:6px;border-radius:3px;background:transparent}
-.ly-slider.edited .ly-sl-dot{background:var(--ed-red)}
-.ly-slider.fine .ly-sl-name::after{content:' · Fine';color:var(--ed-red-ink)}
-.ly-sl-value{min-width:56px;min-height:28px;text-align:right;font-size:var(--ed-fs-small);font-weight:var(--ed-w-value);font-variant-numeric:tabular-nums;color:var(--ed-ink-on);padding:0 0 0 8px}
-.ly-sl-input{width:72px;font:inherit;font-size:var(--ed-fs-input);text-align:right;color:var(--ed-ink-on);background:var(--ed-surface-0);border:1px solid var(--ed-red);border-radius:6px;padding:2px 6px}
-.ly-sl-track{position:relative;height:4px;border-radius:2px;background:var(--ed-surface-3)}
-.ly-sl-track.centred::before{content:'';position:absolute;left:50%;top:-3px;width:1px;height:10px;background:var(--ed-ink-off)}
-.ly-sl-fill{position:absolute;top:0;bottom:0;border-radius:2px;background:var(--ed-red)}
-.ly-sl-thumb{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--ed-ink-on);box-shadow:0 1px 3px rgba(0,0,0,.6)}
-.ly-slider.dragging .ly-sl-thumb{box-shadow:0 0 0 6px rgba(232,32,42,.25),0 1px 3px rgba(0,0,0,.6)}
 
 /* ---- over the photo ---- */
 .ly-overlay{position:absolute;inset:0;z-index:3}

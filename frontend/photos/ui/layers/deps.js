@@ -174,15 +174,10 @@ export async function registerTool(tabId, def) {
 }
 /** A tool registered here. @param {string} tabId */
 export const tool = (tabId) => tools.get(tabId) || null;
-/** The slider factory: WP7's (`slider({ control, value, onInput, onCommit })`), else this package's own. */
+/** The slider factory: shared ui/controls/slider.js. */
 export const sliderFn = once(async () => {
-  const m = await maybe(at('ui/controls/slider.js'));
-  // WP7's, once its styles are on the page too (a slider with no styles would be worse than this package's own)
-  const styled = () => { try { return [...document.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /t2-sl/.test(r.cssText) || (r instanceof CSSImportRule && !!r.styleSheet && [...r.styleSheet.cssRules].some((q) => /t2-sl/.test(q.cssText)))); } catch { return false; } }); } catch { return false; } };
-  const own = (await import('./slider.js')).slider;
-  // (WP7's is being built beside this: one that fails to make itself gives way to this package's, row by row)
-  if (m && typeof m.slider === 'function' && styled()) return /** @type {(o: any) => any} */ ((/** @type {any} */ o) => { try { return m.slider({ ...o, onCompare: o.onCompare || o.onHold }); } catch (e) { console.warn('slider', e); return own(o); } });
-  return own;
+  const m = await load(at('ui/controls/slider.js'));
+  return /** @type {(o: any) => any} */ ((/** @type {any} */ o) => m.slider({ ...o, onCompare: o.onCompare || o.onHold }));
 });
 
 // ---- WP10: the viewer, or a stand-in that hosts today's photo ----
@@ -224,7 +219,7 @@ const mock = (() => {
   };
 })();
 const real = once(async () => { const m = await maybe(at('ui/viewer/viewer.js')); return m && typeof m.overlay === 'function' && typeof m.toPicture === 'function' ? m : null; });
-let V = /** @type {any} */ (null);
+let V = /** @type {any} */ (null), releasedWant = false;
 void real().then((m) => { V = m; });
 /** The viewer: WP10's while it is mounted (the editor screen hosts it), else the stand-in. */
 const Vm = () => (V && (typeof V.elements !== 'function' || V.elements().layer) ? V : null);
@@ -243,8 +238,16 @@ export const viewer = {
   },
   /** @returns {Transform} */ transform: () => (Vm() ? { scale: 1, ...V.transform() } : mock.transform()),
   /** @param {number} x @param {number} y @returns {{ u: number, v: number }} */ toPicture: (x, y) => (Vm() ? V.toPicture(x, y) : mock.toPicture(x, y)),
-  reclaim: () => (Vm() && typeof V.reclaim === 'function' ? V.reclaim() : mock.reclaim()),
-  release: () => (Vm() && typeof V.release === 'function' ? V.release() : mock.release()),
+  reclaim: () => {
+    releasedWant = false;
+    if (V && typeof V.reclaim === 'function') V.reclaim();
+    else { mock.reclaim(); void real().then((m) => { if (!releasedWant && typeof m?.reclaim === 'function') m.reclaim(); }); }
+  },
+  release: () => {
+    releasedWant = true;
+    if (V && typeof V.release === 'function') V.release();
+    else { mock.release(); void real().then((m) => { if (releasedWant && typeof m?.release === 'function') m.release(); }); }
+  },
   /** @param {string} css */ filter: (css) => (Vm() && typeof V.filter === 'function' ? V.filter(css) : mock.filter(css)),
   /** @param {() => void} fn */
   on: (fn) => { if (V && typeof V.on === 'function') return V.on(fn); const a = mock.on(fn); const z = () => fn(); addEventListener('viewer:zoom', z); return () => { a(); removeEventListener('viewer:zoom', z); }; },

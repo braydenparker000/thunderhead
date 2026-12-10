@@ -31,8 +31,8 @@ let inRow = 0, sessionClassic = false;
 
 /** The pipeline asked for: Settings', unless three fallbacks in a row put this session on classic. @returns {'graph' | 'classic'} */
 export const asked = () => (sessionClassic || String(setting('render.pipeline') ?? 'graph') === 'classic' ? 'classic' : 'graph');
-/** The pipeline a photo is drawn by (RAFs and merged .stk stacks use the render graph; plain JPEGs use classic). @param {string} id @param {string} kind @returns {'graph' | 'classic'} */
-export const pipelineFor = (id, kind) => (asked() === 'classic' || (kind !== 'raf' && kind !== 'stack') || fell.has(id) ? 'classic' : 'graph');
+/** The pipeline a photo is drawn by (RAFs, merged .stk stacks, and JPEGs all use the render graph by default). @param {string} id @param {string} kind @returns {'graph' | 'classic'} */
+export const pipelineFor = (id, kind) => (asked() === 'classic' || (kind !== 'raf' && kind !== 'stack' && kind !== 'jpeg') || fell.has(id) ? 'classic' : 'graph');
 /** Why a photo fell back to classic this session ('' when it did not). @param {string} id */
 export const fallbackWhy = (id) => fell.get(id) || '';
 /** Whether three fallbacks in a row put this session on classic. */
@@ -78,7 +78,8 @@ export function prewarmGraph() {
     .then(async (mods) => {
       await keepStarfish();
       const G = /** @type {any} */ (mods[mods.length - 1]);
-      await G?.engineFor?.();
+      const eng = await G?.engineFor?.();
+      if (eng) G?.warmPipelines?.(eng);
     })
     .catch(() => {});
 }
@@ -111,7 +112,7 @@ export async function openGraph(id, raw, o) {
  * is there). Never for a photo that fell back. @param {string} id @param {string} kind @param {() => Promise<ArrayBuffer | Blob>} raw @param {() => void} ready
  * @param {{ pick?: (edit: any) => any, shotEv?: () => number }} [o] */
 export function graphPhoto(id, kind, raw, ready, o = {}) {
-  if (!id || (kind !== 'raf' && kind !== 'stack') || fell.has(id)) return null;
+  if (!id || (kind !== 'raf' && kind !== 'stack' && kind !== 'jpeg') || fell.has(id)) return null;
   if (made?.id === id) return made.photo;
   close();
   const me = /** @type {{ id: string, p: Promise<any>, photo: any }} */ ({ id, photo: null, p: Promise.resolve() });

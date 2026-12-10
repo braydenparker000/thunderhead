@@ -80,6 +80,22 @@ export function engineFor() {
 /** The first registered node offering a service. @param {string} name */
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
+/** Starts compiling core graph compute pipelines in parallel once per GPU engine so cold open overlaps shader compile with decode. @param {Engine} eng */
+export function warmPipelines(eng) {
+  const device = eng.backend?.device;
+  if (!device || eng.backend.kind === 'cpu' || /** @type {any} */ (eng).warmed) return;
+  /** @type {any} */ (eng).warmed = true;
+  const pipe = (/** @type {string} */ name, /** @type {(d: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline} */ make) => {
+    let p = eng.pipes.get(name);
+    if (!p) {
+      p = Promise.resolve(make(device)).catch((e) => { if (eng.pipes.get(name) === p) eng.pipes.delete(name); throw e; });
+      eng.pipes.set(name, p);
+    }
+    return p;
+  };
+  for (const d of allNodes()) try { d.warm?.(device, pipe); } catch {}
+}
+
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
  * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick, shotEv?: number | (() => number) }} source
  *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix;
@@ -87,6 +103,7 @@ const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {
  * @param {{ engine?: Engine, sink?: string, manifest?: Record<number, Record<string, string>> }} [o] `engine`: a test's (default the page's GPU engine); `sink`: the node pictures end in */
 export async function openPhoto(source, o = {}) {
   let eng = o.engine || await engineFor();
+  warmPipelines(eng);
   const opener = allNodes().find((d) => d.open);
   const opened = (opener && !source.kept?.meta ? await opener.open?.(source, { id: source.id }) : null) || {};
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });

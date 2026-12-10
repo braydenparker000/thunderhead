@@ -14,11 +14,11 @@ import { radiusOf } from '../../deconv.js';
 import { grainShare } from '../../neural.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
- * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null, mosaicPromise?: Promise<Uint16Array | null> }} Decoded   the decoder's answer (decode-worker.js)
- * @typedef {{ id?: string, raw?: () => Promise<ArrayBuffer | Blob>, kind?: string, decode?: (buf: ArrayBuffer) => Promise<Decoded>, decoded?: Decoded,
+ * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null, picture?: ImageBitmap | null, mosaicPromise?: Promise<Uint16Array | null> }} Decoded   the decoder's answer (decode-worker.js)
+ * @typedef {{ id?: string, raw?: () => Promise<ArrayBuffer | Blob>, kind?: string, decode?: (buf: ArrayBuffer | Blob) => Promise<Decoded>, decoded?: Decoded,
  *   kept?: { l1?: Uint16Array, meta?: Record<string, any> }, onCopy?: (copy: Uint16Array) => void }} Source   what openPhoto was given, and the sensor nodes' own hooks:
  *   `decode` the editor's decoder thread (editor/app/decoder.js `decodeFull`; else a thread of our own), `decoded` an answer in hand, `onCopy` told the better copy once made (copy-kept.js keeps it)
- * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null }} Side */
+ * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, picture: ImageBitmap | null, picTex: { device: GPUDevice, tex: GPUTexture } | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null }} Side */
 
 /** The decoder's version: part of the mosaic's key (§1.2 R1). */
 export const DECODER = 1;
@@ -26,55 +26,72 @@ const photos = /** @type {Map<string, Side>} */ (new Map());
 
 /** Remembers a photo's source (its open, or a kept copy's reopen that skips the open: copy-kept.js `graphSource`). @param {string} id @param {Source} source */
 export function remember(id, source) {
-  const s = photos.get(id) || /** @type {Side} */ ({ source, mosaic: null, mosaicPending: null, meta: null, bin: null, told: null, decoding: null });
+  const s = photos.get(id) || /** @type {Side} */ ({ source, mosaic: null, mosaicPending: null, picture: null, picTex: null, meta: null, bin: null, told: null, decoding: null });
   s.source = { ...s.source, ...source };
   photos.set(id, s);
   return s;
 }
 /** A photo's side data. @param {string} id */
 export const sideOf = (id) => photos.get(id) || remember(id, {});
-/** Lets a photo's side data go (its last view closed). @param {string} id */
-export const forgetPhoto = (id) => { photos.delete(id); };
+/** Lets a photo's side data go (its last view closed), releasing any uploaded RGB picture texture and ImageBitmap. @param {string} id */
+export const forgetPhoto = (id) => {
+  const s = photos.get(id);
+  if (s) {
+    if (s.picTex) { try { s.picTex.tex.destroy(); } catch {} s.picTex = null; }
+    if (s.picture) { try { s.picture.close?.(); } catch {} s.picture = null; }
+    photos.delete(id);
+  }
+};
 
-/** Decodes a photo's RAF in full (meta, the decoder's copy, the mosaic): the editor's thread where the source gives it, else
- * a thread of our own (tests, the self-test page), let go once it has answered. @param {Source} source @returns {Promise<Decoded>} */
+/** Decodes a photo's RAF, stack, or RGB picture in full (meta, the decoder's copy, the mosaic or ImageBitmap):
+ * the editor's thread where the source gives it, else a thread of our own (tests, the self-test page).
+ * @param {Source} source @returns {Promise<Decoded>} */
 export async function decode(source) {
   if (source.decoded) return source.decoded;
   if (!source.raw) throw new Error('the photo cannot be read again: its source gave no raw()');
-  const bytes = await source.raw(), buf = bytes instanceof ArrayBuffer ? bytes : await bytes.arrayBuffer();
-  if (source.decode) return source.decode(buf);
+  const bytes = await source.raw();
+  if (source.decode) {
+    const arg = bytes instanceof ArrayBuffer || source.kind === 'jpeg' || source.kind === 'stack' ? bytes : await bytes.arrayBuffer();
+    return source.decode(arg);
+  }
+  const isJpeg = source.kind === 'jpeg';
+  const buf = isJpeg ? null : bytes instanceof ArrayBuffer ? bytes : await bytes.arrayBuffer();
   const w = new Worker(new URL('../../decode-worker.js', import.meta.url), { type: 'module' });
   try {
     return await new Promise((done, fail) => {
-      const out = /** @type {any} */ ({ mosaic: null });
+      const out = /** @type {any} */ ({ mosaic: null, picture: null });
       w.onerror = (e) => fail(new Error(e.message));
       w.onmessage = (e) => {
         const d = e.data || {};
         if (d.error) fail(new Error(d.error));
+        if (d.picture) { Object.assign(out, { meta: d.meta, width: d.width, height: d.height, proxy: d.proxy, picture: d.picture }); done(out); return; }
         if (d.proxy) { Object.assign(out, { meta: d.meta, width: d.width, height: d.height, proxy: d.proxy }); if (d.meta?.cfaWidth !== 6) done(out); }
         if (d.mosaic) { out.mosaic = d.mosaic; done(out); }
       };
-      w.postMessage({ buf, full: true, tag: 'graph' }, [buf]);
+      if (isJpeg) w.postMessage({ picture: bytes instanceof Blob ? bytes : new Blob([bytes]), tag: 'graph' });
+      else w.postMessage({ buf, full: true, tag: 'graph' }, [/** @type {ArrayBuffer} */ (buf)]);
     });
   } finally { w.terminate(); }
 }
 /** The decoder's answer for a photo now, awaiting an in-flight progressive mosaic first and decoding again only when let go. @param {string} id */
 export async function decoded(id) {
   const s = sideOf(id);
-  if (s.mosaic) return { mosaic: s.mosaic, proxy: s.bin };
+  if (s.mosaic) return { mosaic: s.mosaic, proxy: s.bin, picture: s.picture };
+  if (s.meta?.picture && (s.bin || s.picture)) return { mosaic: null, proxy: s.bin, picture: s.picture };
   if (s.mosaicPending) {
     const m = await s.mosaicPending;
     if (m) {
       if (s.meta && !s.told) s.told = toldOf(s.meta, m);
-      return { mosaic: m, proxy: s.bin };
+      return { mosaic: m, proxy: s.bin, picture: s.picture };
     }
   }
   s.decoding ??= decode(s.source).finally(() => { s.decoding = null; });
   const d = await s.decoding;
   s.meta ||= d.meta; s.bin ||= d.proxy;
+  if (d.picture && !s.picture) s.picture = d.picture;
   const mosaic = d.mosaic || (d.mosaicPromise ? await d.mosaicPromise : null);
   s.told ||= mosaic ? toldOf(d.meta, mosaic) : null;
-  return { mosaic, proxy: s.bin };
+  return { mosaic, proxy: s.bin, picture: s.picture };
 }
 
 /** The graph's meta from the decoder's: `width`/`height` the sensor's (the graph's L0 frame), the decoder's copy's size as
@@ -115,9 +132,10 @@ export function asked(dial, meta) {
   return [d.smooth, d.keep * grainShare(meta.iso), d.quiet];   // (less grain put back at high ISO: neural.js `grainShare`)
 }
 
-/** The scene's producer at a tier (§1.4): preview the first look, full the second, best Starfish (the request's
- * `produce.scene` overrides: Diagnostics). A sensor that is not X-Trans has none. @param {import('../node.js').Tier} tier @param {Ctx} ctx */
+/** The scene's producer at a tier (§1.4): `picture` for RGB JPEGs/PNGs, else preview/full/best for X-Trans RAWs.
+ * @param {import('../node.js').Tier} tier @param {Ctx} ctx */
 export function sceneProducer(tier, ctx) {
+  if (ctx.photo.meta.picture) return 'picture';
   if (!ctx.photo.meta.xtrans) return 'none';
   const forced = ctx.produce?.scene;
   if (forced === 'classic1' || forced === 'classic2' || forced === 'starfish') return forced;

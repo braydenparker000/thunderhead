@@ -125,7 +125,7 @@ export const lookDiffers = (st) => { const c = S?.current(); return !!c && drawe
  *   attach: (o: { root: HTMLElement, view: () => any }) => () => void, moved: (resting: boolean) => void, cap: (tier: 'full' | 'best') => void,
  *   altFit: (st: any, o?: { light?: boolean }) => Promise<ImageData | null>, altRegion: (st: any, X: number, Y: number, w: number, h: number, stop?: () => boolean, o?: { light?: boolean }) => Promise<Region | null>,
  *   exportRegion: (X: number, Y: number, w: number, h: number) => Promise<ImageData | null>, shown: () => Promise<(Region & { stage: string }) | null>,
- *   pixels: () => Promise<ImageData | null>, release: () => void }} Drawer */
+ *   pixels: () => Promise<ImageData | null>, release: () => void, pause?: (on: boolean) => void }} Drawer */
 let graphMod = /** @type {any} */ (null), classicMod = /** @type {any} */ (null), injected = /** @type {any} */ (null), graphWhy = '';
 const drawers = /** @type {Promise<void>} */ (ready.then(async () => { [classicMod, graphMod] = await Promise.all([load('./classic-draw.js'), opt('./graph-draw.js')]); }));
 /** Resolves once both drawers are loaded. */ export const drawReady = drawers;

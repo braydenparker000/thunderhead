@@ -56,7 +56,7 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
   const marginFrac = typeof opts.margin === 'number' && opts.margin > 0 ? Math.min(0.5, opts.margin) : 0;
-  let gen = 0, drafting = false, moving = false, disposed = false;
+  let gen = 0, drafting = false, moving = false, disposed = false, pending = false;
   let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
   let placed = /** @type {{ rect: Rect, level: number } | null} */ (null);   // what the canvas holds while Starfish's parts come over a spread picture (not yet `shown`)
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
@@ -126,9 +126,11 @@ export function createViewport(photo, canvas, opts = {}) {
       : wide ? { rect: region, fill: (/** @type {any} */ b) => spread(eng, ticket, b, wide.back, wide.level) } : null;
     const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
     const cells = under ? centreOut(tilesOf(region, { size: PART, ox, oy }), region) : undefined;
+    const reqCtx = photo.graph.ctxOf(req);
+    const hitTiles = !cut && !under && tier !== 'draft' && ev.cached(photo.sink, reqCtx, region, false);
     let parts = 0;
     try {
-      await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region, ticket, order: 'centre', cells, whole: !cut && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+      await ev.evaluate({ node: photo.sink, ctx: reqCtx, region, ticket, order: 'centre', cells, whole: !cut && !hitTiles && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
         async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => {
           await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
           if (!under || g !== gen || disposed || !sameRect(/** @type {any} */ (at), under.rect)) return;
@@ -206,40 +208,46 @@ export function createViewport(photo, canvas, opts = {}) {
     if (drafting) {
       if (draftBusy) { draftAgain = true; return; }   // the newest edit waits for the draft being made
       const g = ++gen; photo.cancel(owner, g);
-      draftBusy = true;
-      try { await layer('draft', g); } finally { draftBusy = false; }
+      draftBusy = true; pending = true;
+      try { await layer('draft', g); } finally { draftBusy = false; if (g === gen) pending = false; }
       if (draftAgain && drafting) { draftAgain = false; await frame(); if (drafting) void start(); }
       return;
     }
     const g = ++gen; photo.cancel(owner, g);
     const { region, level } = visible(want.edit, want.view, true);
     if (!region) return;
-    const steps = ladderFor(level, want.cap);
-    let from = 0;
+    pending = true;
     try {
-      const { ev } = await photo.graph.current();
-      for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region, asOne())) { from = k; break; }
-    } catch { /* no plan yet: from preview */ }
-    // straight to Starfish at 100 % where a picture already covers the view (the fitted one): no standard layers first
-    const straight = from === 0 && level === 0 && steps[steps.length - 1] === 'best' && !!spreadable(want.edit, region, (await photo.graph.current()).eng.backend);
-    // and without Starfish, no preview at 100 % under a picture that covers the view: the sensor's chain runs once a settle (full's), not twice
-    if (!straight && from === 0 && level === 0 && steps[0] === 'preview' && steps.includes('full') && covers(region)) from = steps.indexOf('full');
-    if (straight) {
-      from = steps.length - 1; fell = null;
-      if (!await layer('best', g, 0, false, true)) {   // Starfish not to be had now: the standard detail, as before, the badge still saying why
-        const said = why;
-        if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
-        return;
+      const steps = ladderFor(level, photo.meta?.picture && want.cap === 'best' ? 'full' : want.cap);
+      let from = 0;
+      try {
+        const { ev } = await photo.graph.current();
+        for (let k = steps.length - 1; k > 0; k--) if (ev.cached(photo.sink, photo.graph.ctxOf({ edit: want.edit, level, tier: steps[k], purpose: 'view', aids: want.aids }), region, asOne())) { from = k; break; }
+      } catch { /* no plan yet: from preview */ }
+      if (g !== gen || disposed) return;
+      // straight to Starfish at 100 % where a picture already covers the view (the fitted one): no standard layers first
+      const straight = from === 0 && level === 0 && steps[steps.length - 1] === 'best' && !!spreadable(want.edit, region, (await photo.graph.current()).eng.backend);
+      // an RGB picture (JPEG/PNG) has one source producer at every tier: skip baking a 65³ preview LUT only to overwrite it with exact `full`
+      if (!straight && from === 0 && photo.meta?.picture && steps[0] === 'preview' && steps.includes('full')) from = steps.indexOf('full');
+      // and without Starfish, no preview at 100 % under a picture that covers the view: the sensor's chain runs once a settle (full's), not twice
+      if (!straight && from === 0 && level === 0 && steps[0] === 'preview' && steps.includes('full') && covers(region)) from = steps.indexOf('full');
+      if (straight) {
+        from = steps.length - 1; fell = null;
+        if (!await layer('best', g, 0, false, true)) {   // Starfish not to be had now: the standard detail, as before, the badge still saying why
+          const said = why;
+          if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
+          return;
+        }
       }
-    }
-    for (let k = from + (straight ? 1 : 0); k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
-    if (g === gen && level === 0 && steps[steps.length - 1] === 'best' && opts.around !== false) void ahead(g);
+      for (let k = from + (straight ? 1 : 0); k < steps.length; k++) { if (g !== gen) return; if (!await layer(steps[k], g)) return; }
+      if (g === gen && level === 0 && steps[steps.length - 1] === 'best' && !photo.meta?.picture && opts.around !== false) void ahead(g);
+    } finally { if (g === gen) pending = false; }
   }
 
   /** The Starfish blocks around a settled 100 % view (AROUND), made from the view outward with nothing shown; any newer
    * view, a draft or a finger on the photo ends it. @param {number} g */
   async function ahead(g) {
-    const w = want; if (!w || g !== gen || disposed) return;
+    const w = want; if (!w || g !== gen || disposed || photo.meta?.picture) return;
     const seen = visible(w.edit, w.view, false), r = seen.region; if (!r || seen.level !== 0) return;
     const [pw, ph] = photo.size(w.edit, 0), big = intersect({ x: r.x - AROUND, y: r.y - AROUND, w: r.w + 2 * AROUND, h: r.h + 2 * AROUND }, { x: 0, y: 0, w: pw, h: ph });
     const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
@@ -271,8 +279,10 @@ export function createViewport(photo, canvas, opts = {}) {
      * classic's whole frame is); the next `draft(true)` ends it. */
     still() { held = true; this.draft(false); },
     /** A finger moves the photo: nothing is asked while on; on lift the view of now is asked. @param {boolean} on */
-    moving(on) { if (moving === on) return; moving = on; if (on && around) { around = false; photo.cancel(owner, ++gen); } if (!on) { sig = ''; if (want) this.show(want.edit, want.view, want.cap, want.aids); } },
+    moving(on) { if (moving === on) return; moving = on; if (on && around) { around = false; photo.cancel(owner, ++gen); } if (!on && want) this.show(want.edit, want.view, want.cap, want.aids); },
     /** @returns {StageInfo} */ stage: () => ({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level }),
+    /** True from the instant `show()` queues work until the active ladder settles or is cancelled. */
+    busy: () => pending || !!making,
     /** The shown layer's pixels. */
     async readback() {
       if (!shown) throw new Error('nothing is shown yet');
@@ -281,7 +291,7 @@ export function createViewport(photo, canvas, opts = {}) {
       return typeof ImageData === 'function' ? new ImageData(/** @type {any} */ (bytes), shown.rect.w, shown.rect.h) : { data: bytes, width: shown.rect.w, height: shown.rect.h };
     },
     /** The layer on screen now (tests, overlays). */ get layer() { return shown; },
-    dispose() { disposed = true; gen++; photo.cancel(owner, gen); unLost(); shown?.pins?.release(); shown = null; },
+    dispose() { disposed = true; pending = false; gen++; photo.cancel(owner, gen); unLost(); shown?.pins?.release(); shown = null; },
   };
 }
 

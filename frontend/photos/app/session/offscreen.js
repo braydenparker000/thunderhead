@@ -4,7 +4,7 @@
 // (`pixels`), the lean of its lines (`level`). On the render graph each is the graph photo's own request; on the classic
 // engine a frame drawn between the dial's frames (`alone`), then the photo's own look put back (session.js `unseen`).
 // Moved out of app/session.js (2026-12-02), which hands these on as its own.
-import { alone, cur, eng, graphNow, settle, shownEdit, unseen, whole } from '../session.js';
+import { alone, cur, eng, graphNow, hooks, settle, shownEdit, unseen, whole } from '../session.js';
 import * as E from './edit.js';
 import { fittedOf, imageOf } from './graph-eng.js';
 import { tilt } from '/lab/engine/level.js';
@@ -65,7 +65,13 @@ export async function render(edit, o = {}) {
 /** The fitted photo's pixels as it is now (for clipping overlay); null if the photo closes first. */
 export async function pixels() {
   const me = cur; let im = /** @type {ImageData | null} */ (null);
-  if (graphNow()) { const f = await fittedOf(graphNow(), shownEdit()); return cur === me ? f : null; }
+  if (graphNow()) {
+    const e = E.edit() || shownEdit();
+    const cached = await hooks.pixels?.(e).catch(() => null);
+    if (cached && cur === me) return cached;
+    const f = await fittedOf(graphNow(), e);
+    return cur === me ? f : null;
+  }
   await alone(async () => { if (cur === me && eng && me) { await unseen(null); im = await eng.snapshot(); } });
   return im;
 }

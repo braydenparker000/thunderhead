@@ -45,4 +45,5 @@ registerNode({
       job.keep(m, () => { m?.destroy(); uni.destroy(); }, mapBytes(w, h));
     } catch (err) { m?.destroy(); uni.destroy(); throw err; }
   },
+  warm: (device) => { if (!pipesOf.has(device)) { const p = maskPipes(device); pipesOf.set(device, p); p.catch(() => { if (pipesOf.get(device) === p) pipesOf.delete(device); }); } },
 });

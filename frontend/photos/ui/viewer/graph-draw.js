@@ -227,15 +227,24 @@ function make(P, editNow, own) {
     errBar.hidden = false;
   };
   const offs = /** @type {(() => void)[]} */ ([]);
+  let paused = false;
   /** @type {Drawer} */
   const d = {
     kind: 'graph', why: '',
+    pause(on) {
+      const next = !!on;
+      if (next === paused) return;
+      paused = next;
+      if (paused) { clearTimeout(dog); dog = 0; clearTimeout(warmT); warmT = 0; if (box) box.hidden = true; tell(); return; }
+      if (box) box.hidden = false;
+      d.moved(true);
+    },
     attach(o) {
       view = o.view;
       baseCvs = document.createElement('canvas'); baseCvs.className = 'vw-graph-base'; baseCvs.hidden = true; baseCvs.setAttribute('aria-hidden', 'true');
       cvs = document.createElement('canvas'); cvs.className = 'vw-graph-canvas'; cvs.hidden = true; cvs.setAttribute('aria-hidden', 'true');
       wrap = document.createElement('div'); wrap.className = 'vw-graph-wrap'; wrap.append(baseCvs, cvs);
-      box = document.createElement('div'); box.className = 'vw-graph'; box.append(wrap);
+      box = document.createElement('div'); box.className = 'vw-graph'; box.hidden = paused; box.append(wrap);
       o.root.insertBefore(box, o.root.children[1] || null);
       const present = !READBACK && P.graph?.engine?.backend?.kind !== 'cpu';
       if (present) { box.append(cvs); }   // wrap holds the fitted backdrop; viewport places its live canvas over it
@@ -252,31 +261,43 @@ function make(P, editNow, own) {
           tell();
           if (!retried) {
             retried = true;
-            retryT = window.setTimeout(() => { retryT = 0; if (vp && view) d.moved(true); }, 400);
+            retryT = window.setTimeout(() => { retryT = 0; if (vp && view && !paused) d.moved(true); }, 400);
           } else {
             showErr(whyMsg);
           }
         },
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
-      if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
+      if (own) {
+        S.hooks.busy = () => !paused && (!!info.making || !!vp?.busy?.());
+        S.hooks.pixels = async (/** @type {any} */ e) => {
+          if (paused || !vp || vp.busy?.() || aids()) return null;
+          if (present && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr()) return null;
+          const l = vp.layer;
+          if (!l || l.level !== 1 || (l.tier !== 'full' && l.tier !== 'best') || l.edit !== e) return null;
+          const [w1, h1] = P.size(e, 1);
+          if (l.rect.x !== 0 || l.rect.y !== 0 || l.rect.w !== w1 || l.rect.h !== h1) return null;
+          return /** @type {ImageData} */ (await vp.readback());
+        };
+        if (!paused) watch(S.watchMs?.() || 25000);
+      }
       if (present) cvs.hidden = false;
       const docEvents = D.docEvents();
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
-      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view) d.moved(true); };
+      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view && !paused) d.moved(true); };
       const onOom = () => { if (seen) showErr('Low GPU memory — couldn’t update the picture.'); };
       addEventListener('th-graph-lost', onLost); offs.push(() => removeEventListener('th-graph-lost', onLost));
       addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
-      const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });
+      const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });
       if (typeof offLift === 'function') offs.push(offLift);
       if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
-      d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearErr(); if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; if (made?.d === d) made = null; };
+      if (!paused) d.moved(true);
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
     },
     moved(resting) {
-      if (!vp || !view) return;
+      if (paused || !vp || !view) return;
       follow();
       if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
       const down = drafting(), e = editNow();
@@ -289,7 +310,7 @@ function make(P, editNow, own) {
       if (resting && !down) rested(e, gv);
       vp.show(e, gv, tier, aids());
     },
-    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier, aids()); },
+    cap(t) { tier = t; if (!paused && vp && view) vp.show(editNow(), graphView(), tier, aids()); },
     stage: () => {
       const copy = info.making === 'full' && info.level > 0 && own && S?.copyComing?.(), at = copy ? copyAt() : null;
       return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: at ?? info.progress, why: info.why,

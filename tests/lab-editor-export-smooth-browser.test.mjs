@@ -41,7 +41,8 @@ async function opened(W, H) {
     g.strokeStyle = '#fff'; g.lineWidth = 1.5;
     for (let i = 0; i < 200; i++) { g.beginPath(); g.moveTo(i * W / 200, H / 2); g.lineTo(i * W / 200 + W / 10, H); g.stroke(); }
     const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
-    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), S = await import('/photos/app/settings.js');
+    await S.set('render.pipeline', 'classic');
     await store.add([new File([blob], 'IMG_0007.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await photo.open(store.photos()[0].id);
     for (let i = 0; i < 2400 && !photo.whole(); i++) await new Promise((res) => setTimeout(res, 50));

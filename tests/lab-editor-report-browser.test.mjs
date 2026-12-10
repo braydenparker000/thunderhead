@@ -35,7 +35,8 @@ test('a visit is recorded as it goes: the open and the full-size pixels begun an
   await page.evaluate(async () => {
     const c = new OffscreenCanvas(1500, 1000), g = c.getContext('2d');
     for (let y = 0; y < 1000; y += 25) for (let x = 0; x < 1500; x += 25) { g.fillStyle = `hsl(${(x / 1500) * 360} 40% ${30 + ((x + y) % 50)}%)`; g.fillRect(x, y, 25, 25); }
-    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js'), S = await import('/photos/app/settings.js');
+    await S.set('render.pipeline', 'classic');
     await store.add([new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })], 'IMG_0071.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
     await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });
