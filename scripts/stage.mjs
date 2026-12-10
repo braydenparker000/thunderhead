@@ -328,7 +328,12 @@ const budgets = [
   // (2026-12-08, Photos Part 4) f16 bias flag (gpu.js), consumer-checked Relu folding (onnx.js), ORT tensor disposal
   // (ortrun.js), job serialization (worker.js), crop clamp + BiRefNet release-in-finally + strided LaMa scan (bestrun.js):
   // 186,323 measured, ~3.6 KB of room.
-  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 190_000],
+  // (2026-12-09, PR 4 AI seg memory & session hygiene) Always release ORT sessions in finally (bestrun.js), evict stale
+  // sessions & revoke Blob URLs (ortrun.js), terminate crashed worker + transfer SAM embeddings + shrink graph GPU budget
+  // before heavy seg runs (index.js), dispose worker runners/device on config reset (worker.js), pre-allocate model read
+  // buffers (files.js), guard async raster load against photo switch (rasters.js), and Biome 120-char formatting:
+  // 192,766 measured, ~3.2 KB of room.
+  ['seg code bytes', sum(/^lab\/engine\/seg\/[^/]+\.js$/), 196_000],
   ['engine lab wasm bytes', sum(/^lab\/engine\/.*\.wasm$/), 8_450_000],
   // (2026-11-10) libmedia as shipped: the player's chunks and 25 decoder builds, measured. Eleven were added that
   // day (MPEG-1/2, MPEG-4 ASP, MS-MPEG4, WMV, WMA, Motion JPEG, Theora, H.263, Speex, ADPCM, VVC): 7,055,442 bytes.

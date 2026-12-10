@@ -132,7 +132,7 @@ export async function open(id, quick = false, again = false) {
   const fresh0 = !!r0?.fresh;
   took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.failed = was.lost = false;
   view.mask = -1; view.range = -1;
-  E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forPhoto?.(id) ?? m?.forget?.()); made = lit = ''; holding = false;
+  E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forPhoto?.(id) ?? m?.forget?.()); void segObj().then((m) => m?.forget?.()); made = lit = ''; holding = false;
   const me = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: false, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', fuji: null, count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   cur = me;
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
@@ -438,8 +438,9 @@ async function keepTile(/** @type {typeof cur} */ me) {
 }
 /** Closes the open photo (it was deleted). */
 const rasters = () => import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);   // (AI masks: the pixels of a mask loaded draw the photo again; the photo's own let go when it closes)
+const segObj = () => import(['/lab/engine/seg', 'object.js'].join('/')).catch(() => null);
 void rasters().then((m) => m?.onLoaded?.(() => void draw()));
-export function shut() { view.mask = -1; view.range = -1; void rasters().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
+export function shut() { view.mask = -1; view.range = -1; void rasters().then((m) => m?.forget?.()); void segObj().then((m) => m?.forget?.()); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; GP.close(); cur = null; ready = false; opening.id = ''; img.removeAttribute('src'); place(); changed(); }
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 addEventListener('th-gpu-lost', () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); });
 /** The photo's history and versions: the document's own (session/edit.js). */
