@@ -76,7 +76,7 @@ export async function full(e, img, mosaic) {
   // (not while they go over, nor in the photo's first frames): read, compiled and proved once for the device, so the
   // first rest at 100 % only has to run it
   // (a while after a reset, later: gentle.js)
-  if (sensor && img.meta.net) setTimeout(async () => { await wait('prep'); await turn(); if (gone) return; const done = doing('Preparing Starfish'); compileNet(device).then((n) => (n.wino ? null : autoWays(device))).catch(() => {}).finally(done); }, 1500);   // Winograd needs no direct-way tuning; autoWays runs only as fallback
+  if (sensor && img.meta.net) setTimeout(async () => { await wait('prep'); await turn(); if (gone) return; const done = doing('Preparing Starfish'); compileNet(device).then((n) => (n.wino || n.v3 || n.v4 ? null : autoWays(device))).catch(() => {}).finally(done); }, 1500);   // Winograd/V3/Anvil need no direct-way tuning; autoWays runs only as fallback
   // How noisy a raw site is, for the network: as the photo says where it says (a made-up one), else read from the
   // photo's own flat places (noise-fit.js), held to within what this sensor can be; else the sensor's own figure.
   const told = (() => {

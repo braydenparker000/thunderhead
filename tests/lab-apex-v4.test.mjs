@@ -3,10 +3,12 @@
 // registration, sqrt(N) noise reduction, and local Tukey ghost rejection).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { blendWeightsCpu, decodeWeightsCpu, inspectV4Arch, isApexV4Manifest, isDeltaManifest, winoTransformCpu } from '../frontend/lab/engine/net-delta.js';
 import { CFA_V4, planV4Convs } from '../frontend/lab/engine/net-wino-v4.js';
-import { V4_HALO, V4_WIN, v4ModelName } from '../frontend/lab/engine/net-v4-bridge.js';
+import { APEX_V4_DEPLOYED, V4_HALO, V4_WIN, v4ModelName } from '../frontend/lab/engine/net-v4-bridge.js';
 import { fuseBurst, ghostWeight, snapXTransLattice } from '../frontend/lab/engine/burst.js';
+import { keptLab, precached } from '../scripts/site-config.mjs';
 
 /** Deterministic PRNG for repeatable synthetic weights and sensor noise. */
 function rng(seed = 1337) {
@@ -204,4 +206,55 @@ test('burst.js: X-Trans centered 6x6 lattice preserves every CFA site, 4-frame f
   ghostBias /= nGhost;
   assert.ok(Math.abs(ghostBias) < 120, `ghost leaked into fused raw: mean bias ${ghostBias.toFixed(1)} DN (unrejected would be ~1375 DN)`);
   assert.ok(fused.meta.iso < 6400 / 2, `effective ISO should drop sharply, got ${fused.meta.iso}`);
+});
+
+test('shipped Anvil (apex-v4) pure_f16, pure_f32 and xd_delta_int8 bundles are valid, finite, arch v2, and staged cleanly offline', () => {
+  assert.equal(APEX_V4_DEPLOYED, true);
+  const root = new URL('../frontend/lab/engine/nets/apex-v4/', import.meta.url);
+  const dm = JSON.parse(readFileSync(new URL('xd_delta_int8/xd_delta_manifest.json', root), 'utf8'));
+  const db = readFileSync(new URL('xd_delta_int8/xd_delta_int8.bin', root));
+  assert.equal(isDeltaManifest(dm), true);
+  assert.equal(db.byteLength, dm.delta_bytes);
+  const deltaI8 = new Int8Array(db.buffer, db.byteOffset, db.byteLength);
+
+  for (const kind of /** @type {const} */ (['f16', 'f32'])) {
+    const m = JSON.parse(readFileSync(new URL(`pure_${kind}/manifest.json`, root), 'utf8'));
+    const wb = readFileSync(new URL(`pure_${kind}/weights.bin`, root));
+    const ab = wb.buffer.slice(wb.byteOffset, wb.byteOffset + wb.byteLength);
+    assert.equal(isApexV4Manifest(m), true);
+    assert.equal(m.kind, kind);
+    assert.equal(ab.byteLength, m.weights_bytes);
+    assert.equal(v4ModelName(m), 'Anvil');
+    const arch = inspectV4Arch(m);
+    assert.equal(arch.archVersion, 2);
+    assert.equal(arch.headEdgeSpan, 'luminance');
+    assert.equal(arch.c1, 64); assert.equal(arch.c2, 96); assert.equal(arch.c3, 160);
+    assert.equal(arch.headHidden, 48);
+    const plan = planV4Convs(m);
+    assert.equal(plan.downPlans.length, 2);
+    assert.ok(plan.winoVec4Count > 0);
+
+    const w = decodeWeightsCpu(ab, kind);
+    assert.equal(w.length, m.total_params);
+    let maxAbs = 0;
+    for (let i = 0; i < w.length; i++) {
+      assert.ok(Number.isFinite(w[i]), `non-finite weight in pure_${kind} at ${i}`);
+      maxAbs = Math.max(maxAbs, Math.abs(w[i]));
+    }
+    assert.ok(maxAbs > 0.1 && maxAbs < 25, `sane pure_${kind} weight peak (${maxAbs})`);
+    const blended = blendWeightsCpu(w, deltaI8, dm, 1.0);
+    let diff = 0;
+    for (let i = 0; i < w.length; i++) {
+      assert.ok(Number.isFinite(blended[i]), `non-finite blended weight at ${i}`);
+      diff = Math.max(diff, Math.abs(blended[i] - w[i]));
+    }
+    assert.ok(diff > 1e-4, `XD delta must move weights (maxDiff=${diff})`);
+  }
+
+  assert.equal(keptLab('lab/engine/nets/apex-v4/pure_f16/weights.bin'), true);
+  assert.equal(keptLab('lab/engine/nets/apex-v4/xd_delta_int8/xd_delta_int8.bin'), true);
+  assert.equal(keptLab('lab/engine/nets/apex-v4/pure_f32/weights.bin'), false);
+  assert.equal(keptLab('lab/engine/nets/apex-v4/pure_f32/manifest.json'), false);
+  assert.equal(precached('lab/engine/nets/apex-v4/pure_f16/weights.bin'), false);
+  assert.equal(precached('lab/engine/nets/apex-v4/xd_delta_int8/xd_delta_int8.bin'), false);
 });

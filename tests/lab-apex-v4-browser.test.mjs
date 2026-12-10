@@ -398,3 +398,65 @@ test('Apex V4.3 (arch_version 2): non-12-multiple wrap6 padding, proofApexV4 96x
   assert.ok(res.mosSafeLum < 0.13, `luminance-edge guard failed to damp +30σ hot pixel on flat red: ${res.mosSafeLum}`);
   assert.ok(res.mosSafeCfa > 0.39, `expected legacy cfa-edge guard to leak spike on flat red: ${res.mosSafeCfa}`);
 });
+
+test('shipped Anvil (apex-v4) compiles via neural.js, passes 96x96 PROOF at XD 0/50/100%, and XD shifts output', opts, async () => {
+  const res = await page.evaluate(async () => {
+    const { compile } = await import('/lab/engine/neural.js');
+    const { proofApexV4 } = await import('/lab/engine/net-v4-bridge.js');
+    const adapter = await navigator.gpu.requestAdapter();
+    const feats = [];
+    if (adapter.features.has('shader-f16')) feats.push('shader-f16');
+    const device = await adapter.requestDevice({ requiredFeatures: feats });
+    const net = await compile(device);
+    const r = net.v4?.runner;
+    const off0 = r ? await proofApexV4(device, r, 12, 0.02) : -1;
+    let off50 = -1, off100 = -1, xdMaxDiff = 0;
+    if (r) {
+      r.setXd(0.5);
+      off50 = await proofApexV4(device, r, 12, 0.02);
+      r.setXd(1.0);
+      off100 = await proofApexV4(device, r, 12, 0.02);
+      // Compare XD=0 vs XD=1 on a textured 96x96 synthetic patch to prove int8 delta visibly changes output
+      const N = 96, WIN = r.win, wide = r.f16 ? 2 : 4, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+      const runOne = async (xd) => {
+        r.setXd(xd);
+        const mos = device.createBuffer({ size: WIN * WIN * wide, usage: S });
+        const sig = device.createBuffer({ size: WIN * WIN * wide, usage: S });
+        const clp = device.createBuffer({ size: WIN * WIN * wide, usage: S });
+        const out = device.createBuffer({ size: 3 * WIN * WIN * wide, usage: S });
+        const valid = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        const rb = device.createBuffer({ size: 3 * N * wide, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const half = (v) => { const f = new Float32Array([v]), x = new Uint32Array(f.buffer)[0], e = ((x >> 23) & 255) - 112, m = (x >> 13) & 1023; return e <= 0 ? 0 : e >= 31 ? 31744 : (e << 10) | m; };
+        const unhalf = (h) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? (m ? NaN : Infinity) : (1 + m / 1024) * 2 ** (e - 15); return h & 32768 ? -v : v; };
+        const mkRow = (fn, y) => (wide === 2 ? Uint16Array.from({ length: N }, (_, x) => half(fn(x, y))) : Float32Array.from({ length: N }, (_, x) => fn(x, y)));
+        for (let y = 0; y < N; y++) {
+          device.queue.writeBuffer(mos, y * WIN * wide, mkRow((x, yy) => 0.3 + 0.15 * Math.sin(x * 0.7) * Math.cos(yy * 0.6), y));
+          device.queue.writeBuffer(sig, y * WIN * wide, mkRow(() => 0.03, y));
+          device.queue.writeBuffer(clp, y * WIN * wide, mkRow(() => 0, y));
+        }
+        device.queue.writeBuffer(valid, 0, new Uint32Array([N, N, 0, 0]));
+        const built = r.buildPasses({ mos, sig, clp, out, valid }, N, N);
+        const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+        for (const [p, b, x, y, z] of built.passes) { pass.setPipeline(p); pass.setBindGroup(0, b); pass.dispatchWorkgroups(x, y, z); }
+        pass.end();
+        const Y = N / 2;
+        for (let c = 0; c < 3; c++) enc.copyBufferToBuffer(out, (c * WIN * WIN + Y * WIN) * wide, rb, c * N * wide, N * wide);
+        device.queue.submit([enc.finish()]);
+        await rb.mapAsync(GPUMapMode.READ);
+        const got = wide === 2 ? Array.from(new Uint16Array(rb.getMappedRange()), unhalf) : Array.from(new Float32Array(rb.getMappedRange()));
+        rb.unmap(); built.destroy(); mos.destroy(); sig.destroy(); clp.destroy(); out.destroy(); valid.destroy(); rb.destroy();
+        return got;
+      };
+      const a0 = await runOne(0), a1 = await runOne(1);
+      for (let i = 0; i < a0.length; i++) xdMaxDiff = Math.max(xdMaxDiff, Math.abs(a1[i] - a0[i]));
+      r.setXd(0);
+    }
+    return { isV4: net.isV4, modelName: net.modelName, kind: net.g.kind, hasDelta: !!net.v4?.hasDelta, off: net.off, off0, off50, off100, xdMaxDiff };
+  });
+  console.log('Shipped Anvil WebGPU PROOF:', res);
+  assert.equal(res.isV4, true, 'neural.js must select Anvil (V4)');
+  assert.equal(res.modelName, 'Anvil');
+  assert.equal(res.hasDelta, true, 'xd_delta_int8 must load');
+  assert.ok(res.off <= 0.01 && res.off0 <= 0.01 && res.off50 <= 0.01 && res.off100 <= 0.01, `PROOF must stay <= 0.01 across XD 0..100%: ${JSON.stringify(res)}`);
+  assert.ok(res.xdMaxDiff > 1e-4, `XD=1.0 must shift textured output (xdMaxDiff=${res.xdMaxDiff})`);
+});
