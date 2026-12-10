@@ -17,6 +17,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 async function controlled() {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (r) => r.fulfill({ status: 204, body: '' }));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
