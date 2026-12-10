@@ -25,6 +25,11 @@
 // Fixing `f[83]` → `f[87]` in finish.js and removing the `/ p.noise.zw * p.noise.zw` round-trip in wgsl.js/grade.js
 // restored Grain Size at 100 % and export and made Classic vs Graph develop bit-identical; all 10 other hashes (plain,
 // edited, exact, draft, wide, masks, maskShown, thumb, crop, points) stayed bit-for-bit identical.
+// Re-pinned 2026-12-10, the 6 combined global+mask hashes (masks, thumb, region, band, crop, cropRegion) only: Process 4
+// smoothly widens Shadows (+3.0 stops) and Highlights (−2.8 stops) past ±50 while keeping [-50, +50] bit-identical.
+// EDITED alone stays inside ±50, so all 7 other hashes (plain, edited, exact, draft, wide, maskShown, points) stayed
+// bit-for-bit identical; the Linear mask pushes combined Highlights/Shadows past ±50 into the new knee (verified bit-exact
+// between GitHub's runner and local SwiftShader).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';

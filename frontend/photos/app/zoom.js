@@ -186,7 +186,7 @@ photo.hooks.fill = (s, el) => {
   if (!fr) return;
   if (home.parentElement !== fr) {   // the layer goes under the boards (or into the viewer), and its frame hears the gestures
     fr.insertBefore(home, fr.firstChild); if (!home.firstChild) { home.replaceChildren(wrap, badge, map); watch.observe(home); }
-    if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
+    if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) fr.addEventListener(t, (e) => { if (fr === frame() && (e.type !== 'lostpointercapture' || e.target === fr)) touch(/** @type {PointerEvent} */ (e)); }); }
   }
   if (photo.current() !== shown) { shown = photo.current(); z = 1; tx = ty = 0; job++; hide(); forget(); }   // another photo: fitted again, its kept tiles let go
   if (s !== win) {   // another board's window: the layer glides to it, zoomed as it was

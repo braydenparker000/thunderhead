@@ -5,6 +5,7 @@
 
 import { kv, sealed } from './idb.js';
 import { keepsFor, keepUnsent, settle, sweep } from './kept.js';
+import { wipeAstra } from './astra/wipe.js';
 
 /** @typedef {import('./flow.js').Session} Session */
 
@@ -93,6 +94,8 @@ export function signingOut() {
 /** The wipe in flight, and whether it is one by hand: one at a time. */
 let inflight = /** @type {Promise<void> | null} */ (null);
 let inflightHand = false;
+/** Returns the in-flight sign-out wipe promise, if any, so auth guards can wait for it before redirecting. */
+export const wiping = () => inflight;
 
 /** Removes every private thing this device holds; app code and `th.ui.` choices stay (§11.3). With a `reason`
  * it is a sign-out the server reported (the /signin/ reason): for `expired` and `unauthorized` only, the owner's
@@ -147,11 +150,19 @@ async function wipeNow(reason) {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry('study', { recursive: true });
   } catch {}
-  // 7. Personal localStorage keys, the ported apps' synced ones, and Astra's (astra/wipe.js).
+  // 7. Personal localStorage keys, the ported apps' synced ones, and Astra's (astra/wipe.js) last, after other tabs
+  // have had time to act on `signed_out` and leave; each store is isolated so a QuotaExceededError in one cannot skip
+  // the rest.
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('th.p.') || SYNCED_KEYS.includes(key)) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('th.p.') || SYNCED_KEYS.includes(key)) localStorage.removeItem(key);
+    }
+  } catch {}
+  try {
     wipeGuitar();
-    (await import('./astra/wipe.js')).wipeAstra();
+  } catch {}
+  try {
+    wipeAstra();
   } catch {}
 }
 

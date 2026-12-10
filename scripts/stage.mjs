@@ -169,8 +169,10 @@ const budgets = [
   // page applied a release (the editor's pages do as they open, lab/engine/fresh.js: a phone that went straight
   // to them ran the release before's code for days).
   // (2026-11-25) +162 measured (96,868 → 97,030): th/session.js keeps Music's catalogue at a sign-out.
-  // (2026-12-10, foundation reset PR 8) +340 measured (96,876 → 97,216): th/session.js race-free sign-out order (drop th-auth before cross-tab broadcast & post signed_out to reg.active/controller after push unsubscribe).
-  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 97_500], // (2026-11-21) the ceiling round: th/layers.js (Android Back), safer releases, the push re-send; this and the island, attach, briefing and commands limits moved with it
+  // (2026-12-10, foundation reset PR 8) +941 measured (96,876 → 97,817): th/session.js race-free sign-out order
+  // (static wipeAstra import, isolated try blocks, wiping() handle) and th/client.js draining in-flight wipes before
+  // redirecting to /signin/ and setting leaving=true in signOutHere().
+  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 98_000], // (2026-12-10) raised 97,500 → 98,000 (measured 97,817) for race-free sign-out wipe drain
   // Replies render rich text (th/chat/rich.js, 2026-10-30), which took over the menu's prose.js;
   // then follow-ups, the time over a turn, folded long replies and the tap for a reply's actions;
   // then (2026-10-30) sending a message's files and drawing a message's attachments.

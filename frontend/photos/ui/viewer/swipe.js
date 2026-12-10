@@ -50,7 +50,7 @@ function may(e, view) {
   if (t?.closest('.vw-chrome, .vw-overlay, .vw-divider, .ly-touch, button, input')) return false;
   const r = deps.route();
   if (r?.screen === 'editor' && ((r.mode || 'edit') !== 'edit' || OWN.has(r.tool))) return false;
-  if (deps.S?.armed?.() || deps.S?.drafting?.() || document.querySelector('.t2-pick-layer, .t2-pop, .ly-pop, .vw-menu, .ed-layer, .t2-sheet[data-height="full"]')) return false;
+  if (deps.S?.armed?.() || deps.S?.dialing?.() || document.querySelector('.t2-pick-layer, .t2-pop, .ly-pop, .vw-menu, .ed-layer, .t2-sheet[data-height="full"]')) return false;
   return true;
 }
 
@@ -78,6 +78,7 @@ export function swipe(root, slot, view) {
     dx = mx; slot.style.transform = `translateX(${dx}px)`;
   };
   const up = (/** @type {PointerEvent} */ e) => {
+    if (e.type === 'lostpointercapture' && e.target !== root) return;
     if (e.pointerId !== id) return;
     id = -1;
     if (!on || dead) { on = false; return; }

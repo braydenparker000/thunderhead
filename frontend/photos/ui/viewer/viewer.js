@@ -162,10 +162,11 @@ export async function mount(el) {
   // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
   // itself only for classic; the graph's viewport is told the view once it rests
   let dr = deps.drawer(), attached = false, detach = () => {}, restT = 0;
+  const topTier = () => (deps.setting('render.zoomQuality', 'best') === 'best' && deps.setting('render.starfish', 'auto') !== 'off' && !cmp.active() ? 'best' : 'full');
   const bindDrawer = (/** @type {boolean} */ on) => {
     if (!on) { clearTimeout(restT); restT = 0; if (attached) { attached = false; const d = detach; detach = () => {}; d(); } return; }
     if (attached || !root) return;
-    dr = deps.drawer(); attached = true; detach = dr.attach({ root, view }); options();
+    dr = deps.drawer(); attached = true; dr.cap(topTier()); detach = dr.attach({ root, view }); options();
   };
   pauseDrawer = (paused) => {
     if (paused) { if (attached && dr.pause) dr.pause(true); else bindDrawer(false); return; }
@@ -281,7 +282,7 @@ function longPress(el, fn) {
   const up = (/** @type {PointerEvent} */ e) => { active.delete(e.pointerId); if (e.pointerId === id) cancel(e); };
   const onBlur = () => { active.clear(); cancel(null); };
   el.addEventListener('pointerdown', down, { passive: true }); el.addEventListener('pointermove', move, { passive: true });
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   addEventListener('blur', onBlur);
-  return () => { active.clear(); cancel(null); removeEventListener('blur', onBlur); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('lostpointercapture', up); };
+  return () => { active.clear(); cancel(null); removeEventListener('blur', onBlur); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
 }

@@ -140,7 +140,7 @@ test('on the RAF on the graph: a double tap (touch, and a mouse double-click) go
   await until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'); return d.drawer().kind === 'graph' && ['preview', 'full'].includes(d.stage().stage); }), { timeout: 120_000, message: 'the graph draws the photo' });
   /** The page at rest: the viewport making nothing and the zoom resting (the software GPU holds the page's thread while it
    * draws, and Playwright sends a tap's second touch only once the first is heard: taps sent mid-draw arrive seconds apart). */
-  const idle = () => until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'), Z = await import('/photos/app/zoom.js'), s = d.stage(); return !s.label && s.progress === 1 && Z.info().rest; }), { timeout: 120_000, message: 'the view at rest' });
+  const idle = () => until(() => page.evaluate(async () => { const d = await import('/photos/ui/viewer/deps.js'), Z = await import('/photos/app/zoom.js'), s = d.stage(); return !s.label && s.progress === 1 && Z.info().rest; }), { timeout: 240_000, message: 'the view at rest' });
   await idle();
   const [x, y] = await at(0.3, 0.4);
   // a double tap of the finger (Playwright's touchscreen: touch → pointer events), then again: 100 % with the spot kept under the finger, then fit

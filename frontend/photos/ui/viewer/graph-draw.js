@@ -318,7 +318,7 @@ function make(P, editNow, own) {
     },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st, o) {
-      const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
+      const e = st ? D.editOf(st) : editNow(), level = Math.max(1, grid && view ? grid.levelFor(graphView().zoom) : 2);
       const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8, light: !!o?.light });
       return /** @type {ImageData} */ (r.pixels);
     },
@@ -343,7 +343,16 @@ function make(P, editNow, own) {
       const im = /** @type {ImageData} */ (await vp.readback()), q = scaleOf();
       return { im, X: l.region.x * q, Y: l.region.y * q, w: l.region.w * q, h: l.region.h * q, stage: STAGE[l.tier] || 'full' };
     },
-    pixels: () => d.altFit(null),
+    async pixels() {
+      const l = vp?.layer, e = editNow();
+      if (l && l.tier !== 'draft' && l.edit === e) {
+        const [lw, lh] = P.size(e, l.level);
+        if (l.rect.x === 0 && l.rect.y === 0 && l.rect.w === lw && l.rect.h === lh) {
+          try { return /** @type {ImageData} */ (await vp.readback()); } catch { /* fall back to altFit */ }
+        }
+      }
+      return d.altFit(null);
+    },
     release: () => {},
   };
   /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)

@@ -100,7 +100,7 @@ void ready.then(() => settingsMod?.events?.addEventListener?.('change', (/** @ty
 
 // ---- the photo ------------------------------------------------------------------------------------------------------
 /** The open photo: id, kind, and whether its full-size pixels are on the GPU; null with none. */
-export function photo() { const c = S?.current(); return c ? { id: c.id, name: c.name, plain: !!c.plain, whole: !!S.whole(), ready: !!S.ready } : null; }
+export function photo() { const c = S?.current(); return c ? { id: c.id, name: c.name, plain: !!c.plain, whole: !!(S.whole() || (S.ready && S.graphNow?.())), ready: !!S.ready } : null; }
 /** The edit as it stands (the session's State). */
 export const stateNow = () => S.state();
 /** The engine's making line (engine/work.js `making`: "Loading full detail", "Loading Starfish"…). */

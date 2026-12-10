@@ -217,11 +217,11 @@ export function createSheet(host, o) {
  * Keyboard: held Space or Enter. @param {HTMLElement} el @param {(on: boolean) => void} fn */
 export function holdKey(el, fn) {
   let t = 0, on = false;
-  const end = () => { clearTimeout(t); if (on) { on = false; fn(false); } };
+  const end = (/** @type {Event} */ e) => { if (e?.type === 'lostpointercapture' && e.target !== el) return; clearTimeout(t); if (on) { on = false; fn(false); } };
   el.addEventListener('pointerdown', (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* fine */ } t = window.setTimeout(() => { on = true; fn(true); }, 120); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, end);
   el.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !on && !e.repeat) { e.preventDefault(); on = true; fn(true); } });
-  el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') end(); });
+  el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') end(e); });
   el.addEventListener('blur', end);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }

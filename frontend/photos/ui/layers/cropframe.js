@@ -160,6 +160,7 @@ function mv(e) {
 }
 /** @param {PointerEvent} e */
 function up(e) {
+  if (e.type === 'lostpointercapture' && e.target !== root) return;
   e.stopPropagation();
   cpts.delete(e.pointerId);
   if (cpinch) {

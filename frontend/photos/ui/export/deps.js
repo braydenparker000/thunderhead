@@ -261,7 +261,7 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
   /** @type {any} */
   const source = { id: graphId, kind: isJpeg ? 'jpeg' : isStack ? 'stack' : 'raf', raw: rawFn, decode, pick, shotEv: () => shotEv };
   if (existing.source?.decoded) source.decoded = { ...existing.source.decoded, mosaic: existing.source.decoded.mosaic?.slice() || null };
-  if (existing.source?.kept) source.kept = existing.source.kept;
+  if (existing.source?.kept && !existing.source?.decoded) source.kept = existing.source.kept;
   else if (keptCopy) source.kept = { l1: keptCopy.proxy, meta: sp.metaOf(/** @type {any} */ (keptCopy)) };
   sp.remember(graphId, source);
   let ph = /** @type {any} */ (null);

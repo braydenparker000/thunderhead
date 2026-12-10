@@ -136,7 +136,7 @@ export function asked(dial, meta) {
  * @param {import('../node.js').Tier} tier @param {Ctx} ctx */
 export function sceneProducer(tier, ctx) {
   if (ctx.photo.meta.picture) return 'picture';
-  if (!ctx.photo.meta.xtrans) return 'none';
+  if (ctx.photo.meta.xtrans === false || (!ctx.photo.meta.xtrans && !phaseOf(ctx.photo.meta))) return 'none';
   const forced = ctx.produce?.scene;
   if (forced === 'classic1' || forced === 'classic2' || forced === 'starfish') return forced;
   // the photo's own Method (detail.noise.method): Classic keeps Starfish off it at every tier; Auto (and a stored 'starfish',

@@ -123,7 +123,12 @@ test('compare at 100 %: synced, one stage, variant and snapshot sources, divider
     // the single view at 100 %, with Starfish off as compare has it, read
     await call(page, async (V) => { const v = await import(V + 'viewer.js'); v.zoomTo('100'); }, V);
     await stageIs(page, 'full 1');
-    const single = await call(page, async () => { const z = await import('/photos/app/zoom.js'), d = z.shownDetail(), c = d.canvas, im = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { X: d.X, Y: d.Y, w: c.width, h: c.height, data: Array.from(im.data) }; });
+    const single = await call(page, async (V) => {
+      const z = await import('/photos/app/zoom.js'), d = z.shownDetail();
+      if (d) { const c = d.canvas, im = c.getContext('2d').getImageData(0, 0, c.width, c.height); return { X: d.X, Y: d.Y, w: c.width, h: c.height, data: Array.from(im.data) }; }
+      const r = await (await import(V + 'deps.js')).shownRegion();
+      return { X: r.X, Y: r.Y, w: r.im.width, h: r.im.height, data: Array.from(r.im.data) };
+    }, V);
     // compare: A = the current edit too
     await call(page, async (V) => { const c = await import(V + 'compare.js'); c.toggle(); }, V);
     await page.waitForSelector('.vw-cmp-bar');

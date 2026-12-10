@@ -103,8 +103,9 @@ export function warmPipelines(eng) {
  * @param {{ engine?: Engine, sink?: string, manifest?: Record<number, Record<string, string>> }} [o] `engine`: a test's (default the page's GPU engine); `sink`: the node pictures end in */
 export async function openPhoto(source, o = {}) {
   let eng = o.engine || await engineFor();
-  warmPipelines(eng);
-  const opener = allNodes().find((d) => d.open);
+  const sink = o.sink || 'output', isTest = sink.startsWith('t.');
+  const match = (/** @type {any} */ d) => (isTest ? d.id.startsWith('t.') : !d.id.startsWith('t.'));
+  const opener = allNodes().find((d) => d.open && match(d)) || allNodes().find((d) => d.open);
   const opened = (opener && !source.kept?.meta ? await opener.open?.(source, { id: source.id }) : null) || {};
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });
   if (!(meta.width > 0 && meta.height > 0)) throw new Error('openPhoto: the source said no size (meta.width, meta.height)');
@@ -116,9 +117,10 @@ export async function openPhoto(source, o = {}) {
     const copy = meta.copy?.proxy ? meta.copy : source.kept?.l1 ? { proxy: source.kept.l1, width: meta.copyWidth, height: meta.copyHeight } : null;
     meta.colour = colourFor({ proxy: copy?.proxy || null, width: copy?.width || 0, height: copy?.height || 0, meta }, source.pick);
   }
-  const sink = o.sink || 'output', lostHeard = /** @type {Set<() => void>} */ (new Set());
+  const lostHeard = /** @type {Set<() => void>} */ (new Set());
+  const svc = (/** @type {string} */ name) => /** @type {any} */ (allNodes().find((d) => match(d) && /** @type {any} */ (d.services)?.[name]))?.services[name];
   /** The picture's L0 size under an edit's geometry (a geometry node's `size` service; the sensor's without one). @param {any} edit @param {number} [level] @returns {[number, number]} */
-  const size = (edit, level = 0) => { const s = service('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
+  const size = (edit, level = 0) => { const s = svc('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
   let ev = evaluator(eng, { id: source.id, meta }, size, o.manifest);
   const tell = () => { for (const f of [...lostHeard]) f(); };
   let unhear = eng.onLost(tell);
