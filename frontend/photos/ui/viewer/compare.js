@@ -103,7 +103,7 @@ function layout() {
   if (L === 'split-v') A.clip(`inset(0 ${((1 - at) * 100).toFixed(3)}% 0 0)`);
   else if (L === 'split-h') A.clip(`inset(0 0 ${((1 - at) * 100).toFixed(3)}% 0)`);
   else A.clip('');
-  if (divider) { divider.hidden = !L.startsWith('split'); divider.dataset.dir = L === 'split-h' ? 'h' : 'v'; divider.style.transform = L === 'split-h' ? `translateY(${at * 100}cqh)` : `translateX(${at * 100}cqw)`; }
+  if (divider) { divider.hidden = !L.startsWith('split'); divider.dataset.dir = L === 'split-h' ? 'h' : 'v'; divider.style.transform = ''; divider.style.left = L === 'split-h' ? '0' : `${at * 100}%`; divider.style.top = L === 'split-h' ? `${at * 100}%` : '0'; }
   deps.setSetting('viewer.compareLayout', L);
   requestAnimationFrame(() => { ctx?.measure(); moved(); });
 }

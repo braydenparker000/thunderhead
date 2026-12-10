@@ -25,26 +25,45 @@ export async function openEditor(browser, base, o = {}) {
   const context = await browser.newContext({ viewport: o.viewport || { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', ...(o.context || {}) });
   await context.addInitScript(() => { /** @type {any} */ (window).BUZZ = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (/** @type {any} */ p) => { /** @type {any} */ (window).BUZZ.push(p); return true; } }); });
   if (o.init) await context.addInitScript(o.init);
-  const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('crash', () => { console.error('editor page crashed:', page.url()); errors.push('page crashed'); });
+  const page = await context.newPage(), errors = /** @type {string[]} */ ([]), trace = /** @type {string[]} */ ([]);
+  const t0 = Date.now(), log = (/** @type {string} */ s) => { trace.push(`+${Date.now() - t0}ms ${s}`); if (trace.length > 30) trace.shift(); };
+  page.on('pageerror', (e) => { log(`pageerror:${e.message}`); errors.push(e.message); });
+  page.on('crash', () => { log(`crash:${page.url()}`); errors.push('page crashed'); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`console.${m.type()}:${m.text().slice(0, 140)}`); });
+  try {
+    const cdp = await context.newCDPSession(page);
+    await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable')]);
+    cdp.on('Page.frameRequestedNavigation', (e) => log(`cdp.reqNav:${e.reason}:${e.url}`));
+    cdp.on('Page.frameStartedLoading', (e) => log(`cdp.loadStart:${e.frameId}`));
+    cdp.on('Page.frameNavigated', (e) => log(`cdp.nav:${e.frame?.url}`));
+    cdp.on('Page.navigatedWithinDocument', (e) => log(`cdp.sameDoc:${e.url}`));
+    cdp.on('Runtime.executionContextDestroyed', (e) => log(`cdp.ctxDestroyed:${e.executionContextId}`));
+    cdp.on('Runtime.executionContextsCleared', () => log('cdp.ctxCleared'));
+    cdp.on('Inspector.targetCrashed', () => log('cdp.targetCrashed'));
+    cdp.on('Log.entryAdded', (e) => { if (e.entry?.level === 'error' || e.entry?.level === 'warning') log(`cdp.log.${e.entry.level}:${String(e.entry.text || '').slice(0, 140)}`); });
+  } catch { /* non-chromium or cdp unavailable */ }
   await page.goto(`${base}${EDITOR_URL}${o.query ?? '?readback'}`, { waitUntil: 'load' });
   const startUrl = new URL(page.url());
   page.on('request', (req) => {
-    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-      console.error(`unexpected document navigation request: ${req.url()}`);
-    }
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) log(`reqNav:${req.url()}`);
   });
-  page.on('load', () => { console.error(`unexpected document reload: ${page.url()}`); });
+  page.on('load', () => log(`reload:${page.url()}`));
   page.on('framenavigated', (f) => {
     if (f !== page.mainFrame()) return;
+    log(`frameNav:${f.url()}`);
     const u = new URL(f.url());
-    if (u.origin !== startUrl.origin || !u.pathname.startsWith(EDITOR_URL)) {
-      const msg = `unexpected navigation: ${f.url()}`;
-      console.error(msg);
-      errors.push(msg);
-    }
+    if (u.origin !== startUrl.origin || !u.pathname.startsWith(EDITOR_URL)) errors.push(`unexpected navigation: ${f.url()}`);
   });
+  const rawEval = page.evaluate.bind(page);
+  /** @type {any} */ (page).evaluate = async (/** @type {any[]} */ ...args) => {
+    try { return await rawEval(.../** @type {[any, any]} */ (args)); } catch (err) {
+      if (err instanceof Error && /Execution context was destroyed/.test(err.message)) {
+        await new Promise((r) => setTimeout(r, 80));
+        err.message += ` | url=${page.url()} trace=${JSON.stringify(trace)} errors=${JSON.stringify(errors)}`;
+      }
+      throw err;
+    }
+  };
   await shellReady(page);
   return { context, page, errors };
 }

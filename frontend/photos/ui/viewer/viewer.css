@@ -1,7 +1,7 @@
 /* WP10 the viewer: zoom, badges, minimap, compare, survey, scopes, overlays (EDITOR-ARCHITECTURE.md §4.7–4.10, §7.1).
    Over the photo everything is small dark glass with the editor's inks; Fuji red marks what is live (the making dot, the
    divider's grip, a chosen pane). Only transform and opacity move. */
-.vw{position:absolute;inset:0;overflow:hidden;background:#000;container-type:size;touch-action:none;user-select:none;-webkit-user-select:none}
+.vw{position:absolute;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
 .vw-slot{position:absolute;inset:0;overflow:hidden}
 .vw-slot>canvas,.vw-slot>img{display:block;max-width:100%;max-height:100%}
 .vw-layers{position:absolute;inset:0;pointer-events:none;z-index:3}
@@ -42,7 +42,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 @keyframes vw-beat{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.45;transform:scale(0.8)}}
 
 /* menus over the photo (zoom stops, View, compare's pickers) */
-.vw-menu{position:absolute;z-index:9;min-width:176px;max-width:280px;max-height:min(70cqh,420px);overflow:auto;padding:5px;border-radius:12px;display:flex;flex-direction:column;transform-origin:top right;overscroll-behavior:contain}
+.vw-menu{position:absolute;z-index:9;min-width:176px;max-width:280px;max-height:min(70%,420px);overflow:auto;padding:5px;border-radius:12px;display:flex;flex-direction:column;transform-origin:top right;overscroll-behavior:contain}
 .vw-badge .vw-menu{right:0;top:calc(100% + 6px)}
 .vw-menu-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px;padding:0 10px;border-radius:8px;text-align:left;font-size:14px;color:var(--ed-ink)}
 .vw-menu-row small{color:var(--ed-ink-3);font-size:11px}
@@ -144,7 +144,7 @@ html[data-drafting] .vw-chrome *{backdrop-filter:none;-webkit-backdrop-filter:no
 .vw-cmp-menu{bottom:64px;transform-origin:bottom left}
 .vw-cmp-hist{position:absolute;top:52px;width:128px;height:40px;border-radius:7px;background:rgba(0,0,0,0.55);pointer-events:none}
 .vw-cmp-hist-a{left:10px}.vw-cmp-hist-b{right:10px}
-@container (max-width:400px){.vw-cmp-src{max-width:30%}.vw-cmp-src span{max-width:64px}.vw-aids-head{max-width:calc(100% - 170px)}}
+@media (max-width:400px){.vw-cmp-src{max-width:30%}.vw-cmp-src span{max-width:64px}.vw-aids-head{max-width:calc(100% - 170px)}}
 
 /* survey: over the whole editor screen */
 .vw-survey{position:absolute;inset:0;z-index:40;background:#050506;display:flex;flex-direction:column;font:500 13px/1.3 var(--ed-font);color:var(--ed-ink)}

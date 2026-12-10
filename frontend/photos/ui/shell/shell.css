@@ -34,8 +34,6 @@
 .ed-key-text::before{content:'';position:absolute;inset:-4px -2px}
 .ed-primary{background:var(--ed-primary);color:#fff}
 
-}
-
 /* ---- sheets and the layer root (sheet.js) ---- */
 .ed-layers{position:fixed;inset:0;z-index:var(--ed-z-sheet);pointer-events:none;font:400 var(--ed-fs-body)/var(--ed-lh-body) var(--ed-font);color:var(--ed-ink)}
 .ed-layer{position:absolute;inset:0;pointer-events:auto}
