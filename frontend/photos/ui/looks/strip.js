@@ -8,24 +8,33 @@ import { icon } from '../controls/icons.js';
 
 /** @typedef {{ id: string, tileKey?: string, name: string, tag?: string, on?: boolean, fav?: boolean, src: () => string, pick: () => void, star?: () => void }} Tile */
 
-/** A strip of tiles. `refresh()` asks each seen tile for its picture again; `update(key, url)` updates only the single
- * matching tile in place when a background tile finishes.
- * @param {{ label: string, empty?: string, onScroll?: (active: boolean) => void }} o */
+/** A strip (or grid when `o.grid`) of tiles. `refresh()` asks each seen tile for its picture again; `update(key, url)`
+ * updates only the single matching tile in place when a background tile finishes.
+ * @param {{ label: string, empty?: string, grid?: boolean, onScroll?: (active: boolean) => void }} o */
 export function strip(o) {
-  const row = h('div', { class: 't2-strip', role: 'listbox', 'aria-label': o.label });
+  const row = h('div', { class: o.grid ? 't2-strip t2-strip-grid' : 't2-strip', role: 'listbox', 'aria-label': o.label });
   const seen = /** @type {Set<Element>} */ (new Set());
-  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { seen.add(e.target); paint(/** @type {HTMLElement} */ (e.target)); } else seen.delete(e.target); } }, { root: row, rootMargin: '0px 120px' }) : null;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { seen.add(e.target); paint(/** @type {HTMLElement} */ (e.target)); } else seen.delete(e.target); } }, o.grid ? { root: null, rootMargin: '120px 0px' } : { root: row, rootMargin: '0px 120px' }) : null;
   /** @type {Map<Element, Tile>} */
   const byEl = new Map();
   /** @type {Map<string, HTMLImageElement>} */
   const byKey = new Map();
   let scrollT = 0;
   if (o.onScroll) {
-    row.addEventListener('scroll', () => {
+    const bump = () => {
       if (!scrollT) o.onScroll?.(true);
       clearTimeout(scrollT);
       scrollT = window.setTimeout(() => { scrollT = 0; o.onScroll?.(false); }, 140);
-    }, { passive: true });
+    };
+    row.addEventListener('scroll', bump, { passive: true });
+    if (o.grid) {
+      let host = /** @type {Element | null} */ (null);
+      const bindHost = () => {
+        const next = row.closest('.t2-sheet-body');
+        if (next && next !== host) { host?.removeEventListener('scroll', bump); host = next; host.addEventListener('scroll', bump, { passive: true }); }
+      };
+      requestAnimationFrame(bindHost);
+    }
   }
   const paint = (/** @type {HTMLElement} */ el) => {
     const t = byEl.get(el), img = /** @type {HTMLImageElement} */ (el.querySelector('img'));

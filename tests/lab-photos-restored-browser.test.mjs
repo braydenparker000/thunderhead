@@ -63,6 +63,7 @@ test('Match: the Library’s Edit › Match to the first, and the editor’s ⋯
   // the editor: this photo (shot a stop darker) matched to the reference from ⋯
   await openPhoto(page, ids[2]);
   await shown(page, '.t2-bar [aria-label="More"]').tap();
+  await page.locator('.t2-prow', { hasText: 'Copy & match' }).tap();
   await page.locator('.t2-prow', { hasText: 'Match to…' }).tap();
   await page.locator('.t2-prow', { hasText: 'DSCF0001.JPG' }).tap();
   await until(page, async () => (await import('/photos/app/doc/open.js')).current()?.edit.light.exposure === 1.5);
@@ -88,7 +89,7 @@ test('White balance: Auto and the eyedropper in Color', opts, async () => {
   assert.equal(await page.locator('.t2-pick-layer').count(), 0, 'the picker is put away after its tap');
 });
 
-test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XMP sidecar downloads the edit', opts, async () => {
+test('XMP: ⋯ › Presets & XMP › Import XMP settings… lays a sidecar on as one step; Save XMP sidecar downloads the edit', opts, async () => {
   const { page } = ed;
   await inEditor(page, ids[2]);
   const xml = await page.evaluate(async () => {
@@ -96,6 +97,7 @@ test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XM
     return X.editToXmp({ ...e, light: { ...e.light, exposure: 1.25, contrast: 20 } }, { doc: false });   // (crs: values only, as Lightroom writes them)
   });
   await shown(page, '.t2-bar [aria-label="More"]').tap();
+  await page.locator('.t2-prow', { hasText: 'Presets & XMP' }).tap();
   const chooser = page.waitForEvent('filechooser');
   await page.locator('.t2-prow', { hasText: 'Import XMP settings…' }).tap();
   await (await chooser).setFiles({ name: 'DSCF0003.xmp', mimeType: 'application/rdf+xml', buffer: Buffer.from(xml) });
@@ -104,6 +106,7 @@ test('XMP: ⋯ › Import XMP settings… lays a sidecar on as one step; Save XM
   assert.equal((await lastStep(page)).label, 'XMP · DSCF0003');
   // and out again: the edit as a file other editors read, with our exact copy inside
   await shown(page, '.t2-bar [aria-label="More"]').tap();
+  await page.locator('.t2-prow', { hasText: 'Presets & XMP' }).tap();
   const dl = page.waitForEvent('download');
   await page.locator('.t2-prow', { hasText: 'Save XMP sidecar' }).tap();
   const file = await dl, text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));

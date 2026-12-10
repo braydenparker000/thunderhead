@@ -114,13 +114,15 @@
 .ly-draw-hint .ly-text-key{min-height:36px}
 .ly-touch[data-tool="brush"],.ly-touch[data-tool="luma"],.ly-touch[data-tool="color"]{cursor:crosshair}
 .ly-svg,.ly-maskcanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.ly-line,.ly-line-under{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.ly-line{stroke:rgba(255,255,255,.95);stroke-width:1.5}
-.ly-line-under{stroke:rgba(0,0,0,.45);stroke-width:3.5}
+.ly-line,.ly-line-under{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.ly-line{stroke:rgba(255,255,255,.98);stroke-width:2}
+.ly-line-under{stroke:rgba(0,0,0,.85);stroke-width:4}
 .ly-line.mid{stroke-dasharray:6 5}
-.ly-line.none{stroke:rgba(255,255,255,.6)}
-.ly-line.inner{stroke-dasharray:4 4;stroke:rgba(255,255,255,.7)}
-.ly-line.join{stroke:rgba(255,255,255,.6);stroke-dasharray:2 4}
+.ly-line.none{stroke:rgba(255,255,255,.72)}
+.ly-line.inner{stroke-dasharray:4 4;stroke:rgba(255,255,255,.82)}
+.ly-line.brush-path{stroke:rgba(255,255,255,.95);stroke-width:2}
+.ly-line.brush-path.erase{stroke:var(--ed-red-ink);stroke-dasharray:5 4}
+.ly-line.join{stroke:rgba(255,255,255,.7);stroke-dasharray:2 4}
 .ly-line.join.on{stroke:var(--ed-red-ink)}
 .ly-hit{fill:transparent}
 .ly-knob{fill:var(--ed-surface-0);stroke:#fff;stroke-width:2}

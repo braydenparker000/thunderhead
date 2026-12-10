@@ -24,9 +24,14 @@ const bad = (path: string, issue: string): never => {
 
 /** `export`'s answer, as JSON text. */
 export async function exportText(env: Env, input: Body): Promise<string> {
+  return (await exportAnswer(env, input)).text();
+}
+
+/** `export`'s answer as a streamed Response so large catalogs never exceed Cloudflare's 32 MiB DO RPC string limit. */
+export async function exportAnswer(env: Env, input: Body): Promise<Response> {
   const { limit, after, waveforms } = input;
   const music = musicObject(env);
-  if (limit == null && after == null && waveforms == null) return fresh(music.exportCatalog());
+  if (limit == null && after == null && waveforms == null) return fresh(music.exportCatalogAnswer());
   const n = limit as number;
   if (limit != null && !(Number.isInteger(n) && n >= 1 && n <= EXPORT_PAGE_MAX)) bad('limit', `1 to ${PAGE}`);
   let from: number | string | null = null;
@@ -35,8 +40,8 @@ export async function exportText(env: Env, input: Body): Promise<string> {
   else if (typeof after === 'string' && SONG_ID.test(after)) from = after;
   else if (after != null) bad('after', "the last answer's next, or a track id");
   if (waveforms != null && typeof waveforms !== 'boolean') bad('waveforms', 'true or false');
-  const text = await fresh(music.exportPage(limit == null ? null : n, from, waveforms !== false));
-  return text ?? bad('after', 'no track has this id');
+  const res = await fresh(music.exportPageAnswer(limit == null ? null : n, from, waveforms !== false));
+  return res ?? bad('after', 'no track has this id');
 }
 
 /** `track`'s answer, as JSON text: `{ "track": … }`. */

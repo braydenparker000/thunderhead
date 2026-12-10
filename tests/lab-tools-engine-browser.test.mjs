@@ -132,6 +132,7 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   assert.ok(sat > 40 && sat < 70, `moved by its travel (${sat})`);
   // copy (Color only) → reset → paste
   await page.locator('.t2-bar-k[aria-label="More"]').click();
+  await page.getByRole('button', { name: /Copy & match/ }).click();
   await page.getByRole('button', { name: 'Copy settings…' }).click();
   await page.getByRole('button', { name: 'None' }).click();
   await page.locator('.t2-checkrow', { hasText: /^Color$/ }).locator('input').check();
@@ -141,10 +142,10 @@ test('a grading wheel, copy with the group picker, paste, and the History list',
   await page.keyboard.press('Control+v');
   await waitUntil(async () => (await deps(`deps.doc().get('color.grading.shadows.s')`)) === sat, { message: 'the paste landed' });
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), sat, 'pasted');
-  // the History list: back to as opened
+  // the History list: back to as opened (inside Versions sheet, History tab active by default)
   await page.locator('.t2-bar-k[aria-label="More"]').click();
-  await page.getByRole('button', { name: 'History', exact: true }).click();
-  await page.locator('.t2-prow').first().click();
+  await page.getByRole('button', { name: /Versions/ }).click();
+  await page.locator('.t2-ver-slot .t2-prow').first().click();
   assert.equal(await deps(`deps.doc().get('color.grading.shadows.s')`), 0);
   assert.equal(await hash(), base);
   await context.close();

@@ -113,41 +113,45 @@ export function wipe(opts = {}) {
 async function wipeNow(reason) {
   sealed.add('th-data'); // an outbox write still in flight in this page must not make it again
   if (!byHand && keepsFor(reason)) await keepUnsent(await store.read()).catch(() => {});
-  // 1. Audio, capture and Media Session belong to the apps; they listen for `signed_out` below.
-  // 2. Push subscription.
+  // 1. Drop th-auth first so other tabs navigating to /signin/ or flushing pagehide requests cannot see a valid token.
+  await auth.drop();
+  // 2. Tell other tabs to close audio/MediaSession/persistent IndexedDB handles before dropping the remaining databases.
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    tabs()?.postMessage('signed_out');
+  } catch {}
+  await new Promise((r) => setTimeout(r, 80));
+  // 3. Push subscription, then notify the service worker (after auth.drop + unsubscribe so no late push slips past).
+  /** @type {ServiceWorkerRegistration | undefined} */
+  let reg;
+  try {
+    reg = await navigator.serviceWorker?.getRegistration();
     const sub = await reg?.pushManager?.getSubscription();
     await sub?.unsubscribe();
   } catch {}
-  // 3. IndexedDB.
+  try {
+    (reg?.active ?? navigator.serviceWorker?.controller)?.postMessage({ k: 'signed_out' });
+  } catch {}
+  // 4. Remaining IndexedDB databases.
   // `th-study`: Study's covers, places and uploads (STUDY.md §2.1); `th-photos`: the old Photos app's;
   // `jarvis-podcasts`: Podcasts' feeds.
   // `th-kept`: the unsent work a reported sign-out kept (th/kept.js), dropped by a sign-out by hand; a reported one
   // leaves it (one in another tab, which reads no session or no outbox, must not drop what the first kept).
   const dbs = ['th-data', 'th-study', 'th-photos', 'jarvis-podcasts', ...(byHand ? ['th-kept'] : [])];
-  await Promise.all([auth.drop(), ...dbs.map((n) => kv(n).drop())]);
-  // 4. Cache Storage, except the kept caches.
+  await Promise.all(dbs.map((n) => kv(n).drop()));
+  // 5. Cache Storage, except the kept caches.
   try {
     for (const name of await caches.keys()) if (!KEPT_CACHE.test(name)) await caches.delete(name);
   } catch {}
-  // 5. OPFS: only Study's synced `study/`; phone-only Photos files (`raw/`, `masks/`, …) stay.
+  // 6. OPFS: only Study's synced `study/`; phone-only Photos files (`raw/`, `masks/`, …) stay.
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry('study', { recursive: true });
   } catch {}
-  // 6. Personal localStorage keys, the ported apps' synced ones, and Astra's (astra/wipe.js).
+  // 7. Personal localStorage keys, the ported apps' synced ones, and Astra's (astra/wipe.js).
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith('th.p.') || SYNCED_KEYS.includes(key)) localStorage.removeItem(key);
     wipeGuitar();
     (await import('./astra/wipe.js')).wipeAstra();
-  } catch {}
-  // 7. Other tabs and the service worker.
-  try {
-    tabs()?.postMessage('signed_out');
-  } catch {}
-  try {
-    navigator.serviceWorker?.controller?.postMessage({ k: 'signed_out' });
   } catch {}
 }
 

@@ -74,6 +74,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     // Only older releases go; th-vendor and the caches apps make (offline audio, PDFs) stay.
     for (const name of await caches.keys()) if (/^th-\d+$/.test(name) && name !== CACHE) await caches.delete(name);
+    // Prune superseded /look/<10-hex>/ bundles from th-vendor (never /look/pictures/ or /vendor/).
+    try {
+      const theme = await caches.match('/ui/theme.js', { cacheName: CACHE });
+      const activeLook = theme ? /const LOOK = '(\/look\/[0-9a-f]{10}\/)';/.exec(await theme.text())?.[1] || '' : '';
+      if (activeLook && (await caches.has(VENDOR))) {
+        const vc = await caches.open(VENDOR);
+        for (const req of await vc.keys()) {
+          const p = new URL(req.url).pathname;
+          if (/^\/look\/[0-9a-f]{10}\//.test(p) && !p.startsWith(activeLook)) await vc.delete(req);
+        }
+      }
+    } catch {}
     await self.clients.claim();
   })());
 });
@@ -81,6 +93,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'skipWaiting') self.skipWaiting();
   if (event.data?.type === 'report-send') event.waitUntil(report().catch(() => null));
+  // Sign-out: close any personal notifications left in the tray and forget per-client fallback state.
+  if (event.data?.k === 'signed_out') {
+    fellByClient.clear();
+    event.waitUntil(self.registration.getNotifications?.().then((list) => list.forEach((n) => n.close())).catch(() => {}));
+  }
   // The editor asks, each time it opens with a signal, to be kept for when there is none.
   if (event.data?.type === 'keepEditor') event.waitUntil(keepEditor().then((r) => r, (e) => ({ kept: false, fetched: 0, why: String(e?.message || e) })).then((r) => event.source?.postMessage({ type: 'editorKept', build: BUILD, ...r })));
 });
@@ -343,9 +360,10 @@ async function session() {
   return typeof s?.token === 'string' ? s.token : null;
 }
 
-/** The API's address from this site's config.js (written at deploy), or ''. */
+/** The API's address from this site's config.js (cached release first so push alerts survive a site outage), or ''. */
 async function apiOrigin() {
-  const text = await (await fetch('/config.js', { cache: 'no-cache' })).text();
+  const res = (await caches.match('/config.js', { cacheName: CACHE })) ?? (await fetch('/config.js', { cache: 'no-cache' }));
+  const text = await res.text();
   const m = /CONFIG = (\{.*\});/.exec(text);
   return m ? String(JSON.parse(m[1]).api || '') : '';
 }

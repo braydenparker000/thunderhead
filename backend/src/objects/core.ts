@@ -50,6 +50,7 @@ import { dropUnasked } from '../areas/verbs/follow';
 import * as verbs from '../areas/verbs/ops';
 import * as placed from '../areas/work/placed';
 import { coreInstance } from '../http/sandbox';
+import { scrubMessage } from '../http/scrub';
 import { attempt } from '../lib/result';
 import { dayBefore } from '../lib/time';
 import type { Caller } from './caller';
@@ -201,28 +202,60 @@ export class Core extends CoreDiag {
   }
 
   /** Wake retries, give-ups, requeues (RUNTIME.md §4.4–4.5), then due reminders (after any wake) and
-   * scheduled verbs, then jobs, then watches. */
+   * scheduled verbs, then jobs, then watches. Always re-schedules in finally so one failure never halts alarms. */
   override async alarm(): Promise<void> {
     this.alarmAt = null;
-    const fires = this.write((w) => wake.onAlarm(w, this.configured(), this.tz()));
-    const cfg = this.sandboxed ? null : fireConfig(this.env, 'chat');
-    if (cfg) for (const f of fires) this.recordFire(f.id, await fire(cfg));
-    await this.deliverReminders(Date.now());
-    this.fireVerbs(Date.now());
-    await runJobs({ env: this.env, db: this.db, write: (fn, at) => this.write(fn, at) }, JOB_HANDLERS);
-    // Only while a watch waits: an alarm with none does no more than before.
-    if (this.watchesWaiting()) await this.watchesTick(Date.now());
-    this.schedule();
+    const step = async (name: string, fn: () => unknown) => {
+      try {
+        await fn();
+      } catch (e) {
+        console.error(
+          JSON.stringify({
+            evt: 'core_alarm_error',
+            step: name,
+            err: scrubMessage((e as Error)?.message ?? e),
+          }),
+        );
+      }
+    };
+    try {
+      await step('wakes', async () => {
+        const fires = this.write((w) => wake.onAlarm(w, this.configured(), this.tz()));
+        const cfg = this.sandboxed ? null : fireConfig(this.env, 'chat');
+        if (cfg) for (const f of fires) this.recordFire(f.id, await fire(cfg));
+      });
+      await step('reminders', () => this.deliverReminders(Date.now()));
+      await step('verbs', () => this.fireVerbs(Date.now()));
+      await step('jobs', () =>
+        runJobs({ env: this.env, db: this.db, write: (fn, at) => this.write(fn, at) }, JOB_HANDLERS),
+      );
+      // Only while a watch waits: an alarm with none does no more than before.
+      await step('watches', async () => {
+        if (this.watchesWaiting()) await this.watchesTick(Date.now());
+      });
+    } finally {
+      this.schedule();
+    }
   }
 
   /** The 15-minute cron: the day roll after 60 quiet minutes (then what lands, counted, and the
    * night shift fired for the day it closed, after the roll's commit), verbs, the prune pass (held conversations each tick, then
    * DATA.md §10 daily, core-held.ts), each area's pass, and reminders and scheduled verbs the
-   * alarm missed. */
+   * alarm missed. Independent passes are isolated so one failure never blocks the rest. */
   async tick(
     now = Date.now(),
     fetchImpl: typeof fetch = fetch,
   ): Promise<Record<'rolled' | 'night' | 'reflex' | 'watch', string | null> & { pruned: number }> {
+    const run = async <T>(name: string, fallback: T, fn: () => T | Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } catch (e) {
+        console.error(
+          JSON.stringify({ evt: 'core_tick_error', step: name, err: scrubMessage((e as Error)?.message ?? e) }),
+        );
+        return fallback;
+      }
+    };
     const tz = this.tz();
     const d = day.currentDay(this.db, tz, now);
     const due = day.rollDue(d, now, tz, this.lastSpokeAt(cstore.dailyThread(this.db, d)?.id ?? null));
@@ -234,29 +267,33 @@ export class Core extends CoreDiag {
       : null;
     // What lands, counted on the roll, so the night arranges the new day knowing what rests; the
     // recall index catches up on the day closed.
-    if (due) await this.landsTick(now).then(() => this.queueRecall(now));
-    this.write((w) => {
-      verbs.settle(w);
-      settleProposals(w);
-      // The verbs' follow-ups the mind never asked about, 3 days on (verbs/follow.ts).
-      dropUnasked(w);
-    }, now);
-    const pruned = await this.pruneDaily(now, day.logicalDay(now, tz));
+    if (due) await run('lands', undefined, () => this.landsTick(now).then(() => this.queueRecall(now)));
+    await run('settle', undefined, () => {
+      this.write((w) => {
+        verbs.settle(w);
+        settleProposals(w);
+        // The verbs' follow-ups the mind never asked about, 3 days on (verbs/follow.ts).
+        dropUnasked(w);
+      }, now);
+    });
+    const pruned = await run('prune', 0, () => this.pruneDaily(now, day.logicalDay(now, tz)));
     const cfg = wakeNight && !this.sandboxed ? fireConfig(this.env, 'night') : null;
     // Recorded without the chat back-off (wake.fired): a 429 on the night fire must not hold the
     // owner's chat wakes for an hour; a chat fire that meets the same limit sets it itself.
     if (wakeNight && cfg) {
-      const r = await fire(cfg, fetchImpl);
-      this.write((w) => mstore.recordFire(w.db, wakeNight.id, r.status, r.session_id, r.error));
-      this.schedule();
+      await run('night', undefined, async () => {
+        const r = await fire(cfg, fetchImpl);
+        this.write((w) => mstore.recordFire(w.db, wakeNight.id, r.status, r.session_id, r.error));
+        this.schedule();
+      });
     }
-    const reflex = await this.watchdogTick(now, fetchImpl);
-    await this.backupsTick(now);
-    this.workTick(now);
-    await this.predictionsTick(now, tz, due ?? d);
-    await this.deliverReminders(now);
-    this.fireVerbs(now);
-    const watch = await this.watchesTick(now, fetchImpl);
+    const reflex = await run('watchdog', null, () => this.watchdogTick(now, fetchImpl));
+    await run('backups', undefined, () => this.backupsTick(now));
+    await run('work', undefined, () => this.workTick(now));
+    await run('predictions', undefined, () => this.predictionsTick(now, tz, due ?? d));
+    await run('reminders', undefined, () => this.deliverReminders(now));
+    await run('verbs', undefined, () => this.fireVerbs(now));
+    const watch = await run('watches', null, () => this.watchesTick(now, fetchImpl));
     return { rolled: due, pruned, night: wakeNight?.id ?? null, reflex, watch };
   }
 

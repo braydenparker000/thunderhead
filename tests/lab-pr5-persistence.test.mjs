@@ -162,7 +162,7 @@ test('process.js: Process 2 -> 3 history migration keeps replay from base and ch
     const fromBase = H.editAt(noCheckpoints, i);
     const withCp = H.editAt(migrated, i);
     assert.deepEqual(fromBase, withCp, `step ${i}: replay from base matches checkpoint jump`);
-    assert.equal(fromBase.process.v, 3);
+    assert.equal(fromBase.process.v, 4);
     assert.equal(fromBase.detail.noise.starfish, fromBase.detail.noise.luma, `step ${i}: starfish tracks luma`);
     assert.equal(fromBase.detail.sharpen.masking, 0, `step ${i}: masking stays 0`);
   }

@@ -35,7 +35,8 @@ export function editSummary() {
   return out;
 }
 
-export function openInfo() {
+/** @param {{ openKeys?: () => void }} [o] */
+export function openInfo(o = {}) {
   pop({
     title: 'Info',
     body: (el, close) => {
@@ -63,6 +64,7 @@ export function openInfo() {
       const sum = editSummary();
       el.append(h('h3', { class: 't2-sub' }, `Edit${sum.length ? ` · ${sum.length} changed` : ''}`));
       el.append(sum.length ? h('dl', { class: 't2-facts' }, ...sum.flatMap(([tab, what, v]) => [h('dt', {}, `${tab} · ${what}`), h('dd', {}, v)])) : h('p', { class: 't2-empty' }, 'Nothing changed yet'));
+      if (o.openKeys) el.append(row({ label: 'Keyboard shortcuts', icon: 'keyboard', run: () => { close(); o.openKeys?.(); } }));
     },
   });
 }

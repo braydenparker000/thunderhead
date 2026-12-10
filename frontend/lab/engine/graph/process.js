@@ -13,13 +13,12 @@
  * app/doc/process.js `toLatest` moves an older edit's numbers to their nearest equivalent when it opens). A later
  * process adds a row and the variants it names; a shipped row never changes. */
 export const PROCESSES = Object.freeze(/** @type {Record<number, Readonly<ProcessRow>>} */ ({
-  // §9.2: the hue-keeping highlight shoulder, grading's tint held by headroom, Highlights/Shadows' second scale, the
-  // vignette's Highlights by the picture's own brightness, coarse colour noise by ISO (n2), Sharpening's Radius over
-  // its whole travel (rl2), the local white balance by the camera's colours (camera-v2)
-  3: Object.freeze({ label: '2 Dec 2026', localWb: 'camera-v2', develop: 'd3', demosaic: 'm2', denoise: 'n2', sharpen: 'rl2', proxy: 'hq1', grain: 'g1' }),
+  // Process 4 (10 Dec 2026): widens Shadows (+3.0 stops) and Highlights (−2.8 stops) smoothly past ±50 while keeping
+  // Process 3's exact response within ±50 and strict tonal monotonicity across the full travel.
+  4: Object.freeze({ label: '10 Dec 2026', localWb: 'camera-v2', develop: 'd4', demosaic: 'm2', denoise: 'n2', sharpen: 'rl2', proxy: 'hq1', grain: 'g1' }),
 }));
 /** What every edit renders with. */
-export const LATEST = 3;
+export const LATEST = 4;
 
 /** The process an edit renders with: the one it names where the manifest has it, else the latest (an edit naming an
  * older one is moved up when its document is read, app/doc/schema.js; until then it renders the latest way, as it will

@@ -45,14 +45,14 @@ function applyStyle(style, groups, amount = styleAmount, gesture = '') {
   deps.doc().replace(next, style.edit ? deps.styles.labelOf(style, { groups, amount }) : `Style · ${style.name}`, gesture || undefined);
 }
 
-/** A section listing tiles. @param {string} id @param {string} title @param {(el: HTMLElement, s: ReturnType<typeof strip>) => () => void} fill @param {{ open?: boolean, paths?: string[], hidden?: () => boolean }} [o]
+/** A section listing tiles. @param {string} id @param {string} title @param {(el: HTMLElement, s: ReturnType<typeof strip>) => () => void} fill @param {{ open?: boolean, grid?: boolean, paths?: string[], hidden?: () => boolean }} [o]
  * @returns {import('../editor/sheet.js').Section} */
 function tileSection(id, title, fill, o = {}) {
   return {
     id, title, open: o.open,
     hidden: o.hidden,
     render(el) {
-      const s = strip({ label: title, empty: 'None here yet', onScroll: (on) => deps.tilesScrolling(on) });
+      const s = strip({ label: title, empty: 'None here yet', grid: o.grid, onScroll: (on) => deps.tilesScrolling(on) });
       el.append(s.el);
       const draw = fill(el, s);
       lists.add(draw); draw();
@@ -172,7 +172,7 @@ registerTool('looks', {
       };
       deps.recipes().then((m) => m.load().then(() => { R = m; draw(); })).catch(() => s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')));
       return draw;
-    }, { hidden: () => deps.photo()?.kind === 'jpeg' }),
+    }, { grid: true, hidden: () => deps.photo()?.kind === 'jpeg' }),
   ],
   peek: (el) => {
     const s = strip({ label: 'Profiles', empty: 'No profiles for this photo', onScroll: (on) => deps.tilesScrolling(on) });
