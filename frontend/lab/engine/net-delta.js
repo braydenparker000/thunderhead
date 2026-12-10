@@ -238,7 +238,7 @@ fn main(@builtin(global_invocation_id) g: vec3u) {
       for (var q = 0u; q < 4u; q++) { let h = h4 * 4u + q; if (h < c.hid) { wv[q] = eff[c.w1Off + ch * c.hid + h]; } }
       U[w1Base + ch * c.nv + h4] = vec4<T>(wv);
     }
-    if (h4 == 0u) { U[w1Base + 3u * c.nv] = vec4<T>(eff[c.b1Off], eff[c.b1Off + 1u], eff[c.b1Off + 2u], 0.0); }
+    if (h4 == 0u) { U[w1Base + 3u * c.nv] = vec4<T>(vec4f(eff[c.b1Off], eff[c.b1Off + 1u], eff[c.b1Off + 2u], 0.0)); }   // (built as f32, then converted: WGSL has no vec4<f16>(f32, …) constructor)
   }
 }`;
 

@@ -194,11 +194,20 @@ export async function proofApexV4(device, runner, halo = 12, limit = 0.02) {
   } finally { built.destroy(); mos.destroy(); sig.destroy(); clp.destroy(); out.destroy(); valid.destroy(); back.destroy(); }
 }
 
+let lastFailure = /** @type {unknown} */ (null);
+/** Why Anvil last failed to compile or prove on a device (null: it has not failed). neural.js says it in the phone's reports. */
+export const v4Failure = () => lastFailure;
+
 /** Compiles Apex V4 if deployed under `nets/apex-v4/pure_<kind>/`, returning a neural.js-compatible state or null.
+ * A shader that does not compile is caught here (the pipeline made from it rejects), so the caller can fall back; the
+ * reason is kept (`v4Failure`).
  * @param {GPUDevice} device @param {'f16' | 'f32'} kind */
 export async function tryCompileApexV4(device, kind) {
   const fetched = await fetchApexV4(kind);
-  if (!fetched) return null;
+  if (!fetched) {
+    if (APEX_V4_DEPLOYED) lastFailure = new Error('the Anvil weights did not load');
+    return null;
+  }
   let runner = /** @type {Awaited<ReturnType<typeof createApexV4Runner>> | null} */ (null);
   try {
     runner = await createApexV4Runner(device, fetched.manifest, fetched.weightsBin, {
@@ -218,9 +227,11 @@ export async function tryCompileApexV4(device, kind) {
       if (!q) { const mm = device.createShaderModule({ code: mosaicCode(v4Ours(effKind, V4_WIN), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); q.catch(() => ourKinds.delete(k)); ourKinds.set(k, q); }
       return q;
     };
+    lastFailure = null;
     return { g, runner, cut, place, oursFor, off, hasDelta: !!fetched.deltaBin, modelName: v4ModelName(fetched.manifest) };
   } catch (err) {
-    console.warn('Apex V4 fallback to Starfish v0.2:', err);
+    lastFailure = err;
+    console.warn('Anvil did not compile or prove on this GPU; falling back to X-Trans V3:', err);
     runner?.destroy();
     return null;
   }
