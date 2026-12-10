@@ -9,7 +9,7 @@ import { SCALE } from '../grid.js';
 import { finishBlock } from '../../finish.js';
 import { GLOW_HALO, glowHalo } from '../../halation.js';
 import { FINISH, FINISH16 } from '../wgsl/frame.js';
-import { blockOf, halfOf, jobUniform } from './develop.js';
+import { blockOf, halfOf, jobUniform, HALF } from './develop.js';
 
 export const HALO = 4;
 const hasKernel = (/** @type {any} */ edit) => {
@@ -52,4 +52,5 @@ registerNode({
     const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: fu } }, { binding: 2, resource: { buffer: /** @type {GPUBuffer} */ (o.store.buffer) } }, { binding: 10, resource: { buffer: ju } }] });
     await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(src.rect.w / 8), Math.ceil(src.rect.h / 8)); p.end(); });
   },
+  warm: (_d, pipeline, draft) => { if (draft && !HALF.on) return; void pipeline(draft ? 'finish.l016' : 'finish.l0', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: draft ? FINISH16 : FINISH }), entryPoint: 'finish' } })).catch(() => {}); },
 });

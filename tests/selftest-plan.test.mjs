@@ -47,6 +47,13 @@ test('judged: a pass says nothing failed; the shipped network not running, a res
   let j = P.judge(run);
   assert.deepEqual([j.verdict, j.failed], ['pass', []], 'V3 asked for and run is no fall-back');
   assert.ok(j.notes.some((n) => /engine-auto: an export piece 4200 ms.*about 200 s/.test(n)));
+  // the editor's own times and its slowest program, in words
+  run.results['editor-kept'] = { ...ok, timings: [{ kind: 'settle', stage: 'preview', ms: 9698 }, { kind: 'fine', first: 1, ms: 8402 }, { kind: 'fine', ms: 17814 }], shaders: { slow: [{ entry: 'warp', kb: 22.1, at: 3400, ms: 5406 }], devices: 3, ended: [{ at: 21252, why: 'destroyed' }, { at: 42370, why: 'destroyed' }] } };
+  j = P.judge(run);
+  assert.ok(j.notes.includes('editor-kept: 3 graphics devices were made; one ended 21.3 s in (destroyed), 2 in all'), j.notes.join(' | '));
+  assert.ok(j.notes.includes("editor-kept: the first fitted picture 9.7 s after it was asked; Starfish's first part 8.4 s after the zoom, all of the view 17.8 s"), j.notes.join(' | '));
+  assert.ok(j.notes.includes('editor-kept: the slowest program to compile, warp (22.1 kB), took 5.4 s, asked 3.4 s in'), j.notes.join(' | '));
+  run.results['editor-kept'] = ok;
   run.results['engine-auto'].model = { shipped: 'Anvil', ran: 'V3', fell: true, why: 'proof failed' };
   run.results['editor-fresh'] = { ...ok, losses: [{ t: 1 }, { t: 2 }] };
   run.results['editor-fresh-oldbackdrop'] = { ...ok, losses: [{ t: 1 }] };

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { openPhoto, createEngine } from '../frontend/lab/engine/graph/index.js';
 import { createBudget } from '../frontend/lab/engine/graph/budget.js';
 import { SCALE } from '../frontend/lab/engine/graph/grid.js';
+import { soonest } from '../frontend/lab/engine/graph/present.js';
 import { registerTestNodes } from '../frontend/lab/engine/graph/nodes/_test-nodes.js';
 
 const MB = 1 << 20, OUT = { space: 'srgb', depth: 8, dither: true };
@@ -81,11 +82,69 @@ test('no straight Starfish for a cap of full (Starfish off), a photo that is not
     assert.deepEqual(drawn.slice(n).map((l) => `${l.tier}@${l.level}`), c.want, JSON.stringify(c));
     vp.dispose();
   }
-  const { vp, drawn } = await rig();
+  // nothing shown yet and Starfish not to be had part by part (not X-Trans): the whole ladder, as ever
+  const { vp, drawn } = await rig({ xtrans: false });
   vp.show({ gain: 1 }, ONE, 'best');
   await until(() => drawn.at(-1)?.tier === 'best');
   assert.deepEqual(drawn.map((l) => l.tier), ['preview', 'full', 'best'], 'nothing shown yet: the ladder');
   vp.dispose();
+});
+
+test('a 100 % view no picture covers (a pan, a jump): the preview, then Starfish over it part by part; no standard full layer between', async () => {
+  const { engine, vp, drawn, parts, render } = await rig({ nodes: { producers: true } });
+  const edit = { gain: 2 };
+  vp.show(edit, ONE, 'best');   // (nothing shown yet)
+  await until(() => drawn.at(-1)?.tier === 'best' && vp.stage().making === null);
+  assert.deepEqual(drawn.map((l) => `${l.tier}@${l.level}`), ['preview@0', 'best@0']);
+  const pre = drawn[0], best = drawn[1], W = best.rect.w, last = parts.at(-1).cell;
+  assert.ok(same(best.words, await render(edit, best.region, 0, 'best')), 'the whole is a render of the view');
+  assert.ok(parts.length >= 4, `parts (${parts.length})`); assert.ok(parts.every((p) => p.after === 1), 'between the preview and the whole Starfish layer');
+  for (const [k, p] of parts.entries()) {
+    const c = p.cell, at = (x, y) => (y - p.rect.y) * W + (x - p.rect.x);
+    for (const [x, y] of [[c.x, c.y], [c.x + c.w - 1, c.y + c.h - 1], [c.x + (c.w >> 1), c.y + (c.h >> 1)]]) assert.equal(p.words[at(x, y)], best.words[at(x, y)], `part ${k} is the finished picture`);
+    if (k === 0) assert.equal(p.words[at(last.x, last.y)], pre.words[at(last.x, last.y)], 'not made yet: the preview there');
+  }
+  // a pan: never a full layer (this small photo's caches hold most of the panned view: Starfish at once, or over a preview)
+  const n = drawn.length;
+  vp.moving(true); vp.show(edit, { ...ONE, cx: 400, cy: 380 }, 'best'); vp.moving(false);
+  await until(() => drawn.length > n && drawn.at(-1).tier === 'best' && vp.stage().making === null);
+  assert.ok(!drawn.slice(n).some((l) => l.tier === 'full'), `after a pan: ${drawn.slice(n).map((l) => l.tier)}`);
+  assert.ok(same(drawn.at(-1).words, await render(edit, drawn.at(-1).region, 0, 'best')), 'the panned view is a render of it');
+  assert.ok((engine.timing['t.block']?.runs ?? 0) > 0);
+  vp.dispose();
+});
+
+test('the preview, then Starfish not to be had (its memory): the standard full layer after all, the badge saying why', async () => {
+  const { vp, drawn, stages, render } = await rig({ nodes: { reserve: 600 * MB } });
+  const edit = { gain: 1 };
+  vp.show(edit, ONE, 'best');
+  await until(() => drawn.at(-1)?.tier === 'full' && vp.stage().making === null);
+  assert.deepEqual(drawn.map((l) => `${l.tier}@${l.level}`), ['preview@0', 'full@0']);
+  assert.ok(same(drawn.at(-1).words, await render(edit, drawn.at(-1).region, 0, 'full')));
+  assert.match(String(vp.stage().why || stages.at(-1)?.why || ''), /memory|fit|room/i, 'the badge says why');
+  vp.dispose();
+});
+
+test('blocksFor: the blocks a part still needs (a dry walk: nothing made); none once they are in the caches', async () => {
+  const { engine, photo } = await rig();
+  const { ev } = await photo.graph.current(), edit = { gain: 2 }, cell = { x: 480, y: 480, w: 480, h: 480 };
+  const ctx = photo.graph.ctxOf({ edit, region: cell, level: 0, tier: 'best', purpose: 'view', output: OUT });
+  const runs = () => Object.values(engine.timing).reduce((a, t) => a + t.runs, 0), r0 = runs();
+  const [before, whole, outside] = ev.blocksFor(photo.sink, ctx, [cell, { x: 0, y: 0, w: 1500, h: 1100 }, { x: 5000, y: 5000, w: 10, h: 10 }]);
+  assert.ok(before.length >= 1 && before.every((b) => /^t\.\w+:-?\d+,-?\d+$/.test(b)), JSON.stringify(before));
+  assert.equal(runs(), r0, 'nothing was made');
+  assert.ok(whole.length >= before.length, 'the whole picture needs at least as many');
+  assert.deepEqual(outside, [], 'outside the picture: none');
+  await photo.render({ edit, region: cell, level: 0, tier: 'best', purpose: 'view', output: OUT });
+  assert.deepEqual(ev.blocksFor(photo.sink, ctx, [cell]), [[]], 'made: none left');
+});
+
+test('soonest: the part needing the fewest blocks not yet made comes first, the nearest the middle among equals; nothing to make: the order as given', () => {
+  const cells = ['a', 'b', 'c', 'd'].map((id, k) => ({ id, x: k, y: 0, w: 1, h: 1 }));
+  const need = { a: ['1', '2', '3', '4'], b: ['2'], c: ['2', '5'], d: ['9'] };
+  assert.deepEqual(soonest(cells, (c) => need[c.id]).map((c) => c.id), ['b', 'c', 'd', 'a'], 'b needs one; then c one more (2 is counted); d one; a two');
+  assert.deepEqual(soonest(cells, () => []).map((c) => c.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(soonest(cells, (c) => (c.id === 'c' ? [] : ['7'])).map((c) => c.id), ['c', 'a', 'b', 'd'], 'what needs nothing is shown at once');
 });
 
 test('one settle at 100 % runs the sensor chain once (item D): under the fitted picture no preview, so the scene is made at one tier; and the settle stays under a stated count of node runs', async () => {

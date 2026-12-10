@@ -50,6 +50,7 @@ export function scheduler(backend, o = {}) {
   const floor = /** @type {Map<string, number>} */ (new Map());
   const idleWaiters = /** @type {(() => void)[]} */ ([]);
   let seq = 0, gen = 0, pumping = false, since = now(), longest = 0, yields = 0, granted = 0, held = 0;
+  let yieldMs = 0, waitMs = 0;   // where the stream's own waiting went (the phone's reports): given to the page, and behind the GPU's queue
   let frontOk = false, asking = /** @type {Promise<void> | null} */ (null);   // background may go: the editor's front was clear when last asked
   let fingerWake = /** @type {(() => void) | null} */ (null), retryT = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
   const clearRetry = () => { if (retryT) { clearTimeout(retryT); retryT = null; } };
@@ -70,8 +71,8 @@ export function scheduler(backend, o = {}) {
     pumping = true;
     try {
       while (waiting.length) {
-        if (now() - since >= mainMs) { longest = Math.max(longest, now() - since); await pause(); yields++; since = now(); }
-        while (inflight.length > aheadNow()) await inflight.shift();
+        if (now() - since >= mainMs) { longest = Math.max(longest, now() - since); const t = now(); await pause(); yields++; since = now(); yieldMs += since - t; }
+        if (inflight.length > aheadNow()) { const t = now(); while (inflight.length > aheadNow()) await inflight.shift(); waitMs += now() - t; }
         for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } }
         if (!waiting.length) break;
         const fingers = isBusy(), back = (/** @type {Waiter} */ w) => (w.ticket.priority ?? 0) < 50;
@@ -153,7 +154,7 @@ export function scheduler(backend, o = {}) {
     lost() { gen++; inflight.length = 0; out = 0; clearRetry(); for (const w of waiting.splice(0)) w.reject(new DeviceLost()); wakePump(); flushIdle(); },
     /** Whether work of at least `priority` waits (a long job's slices let it in: net-pace.js `busy`). @param {number} priority */
     wanted: (priority) => waiting.some((w) => (w.ticket.priority ?? 0) > priority),
-    get stats() { return { waiting: waiting.length, inflight: inflight.length, granted, yields, held, longest, ahead: aheadNow(), gap, deepest }; },
+    get stats() { return { waiting: waiting.length, inflight: inflight.length, granted, yields, held, longest, ahead: aheadNow(), gap, deepest, yieldMs, waitMs }; },
     get gen() { return gen; },
   };
   return s;

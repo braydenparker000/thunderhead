@@ -13,7 +13,7 @@
 // slider moved and stepped back crisp on lift; one 3 x 3 pass, within the draft's frame time).
 import { registerNode } from '../node.js';
 import { FIT, OUTPUT, OUTPUT16 } from '../wgsl/frame.js';
-import { halfOf } from './develop.js';
+import { halfOf, HALF } from './develop.js';
 import { fitParams } from '../../fit-sharp.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx */
@@ -54,5 +54,5 @@ registerNode({
       p.end();
     });
   },
-  warm: (_d, pipeline) => { void pipeline('output', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: OUTPUT }), entryPoint: 'main' } })).catch(() => {}); },
+  warm: (_d, pipeline, draft) => { if (draft && !HALF.on) return; void pipeline(draft ? 'output16' : 'output', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: draft ? OUTPUT16 : OUTPUT }), entryPoint: 'main' } })).catch(() => {}); },
 });

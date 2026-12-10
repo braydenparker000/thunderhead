@@ -77,6 +77,15 @@ export function judge(run) {
       const dr = r.steps?.drag100 || r.steps?.dragfit;
       if (dr?.frames) notes.push(`${s.key}: while dragging, a frame every ${dr.gap50} ms (worst ${dr.gapWorst} ms)`);
       if (r.steps?.export?.made) notes.push(`${s.key}: an export piece with the editor showing ${r.steps.export.meanMs} ms (first ${r.steps.export.firstMs} ms)`);
+      // the editor's own times (app/timings.js): the first fitted picture, and Starfish at 100 % (its first part, then all of the view)
+      const T = /** @type {any[]} */ (r.timings || []), sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1);
+      const pre = T.find((t) => t.kind === 'settle' && t.stage === 'preview'), f1 = T.find((t) => t.kind === 'fine' && t.first), fAll = T.find((t) => t.kind === 'fine' && !t.first);
+      if (pre || f1) notes.push(`${s.key}: ${[pre ? `the first fitted picture ${sec(pre.ms)} s after it was asked` : '', f1 ? `Starfish's first part ${sec(f1.ms)} s after the zoom${fAll ? `, all of the view ${sec(fAll.ms)} s` : ''}` : ''].filter(Boolean).join('; ')}`);
+      const slow = r.shaders?.slow?.[0];
+      if (slow && slow.ms >= 1000) notes.push(`${s.key}: the slowest program to compile, ${slow.entry || 'unnamed'} (${slow.kb} kB), took ${sec(slow.ms)} s, asked ${sec(slow.at)} s in`);
+      // a device ended that no fault told of (the browser's own doing): every program is then compiled again on the next one
+      const gone = r.shaders?.ended || [];
+      if (gone.length) notes.push(`${s.key}: ${r.shaders.devices} graphics devices were made; one ended ${sec(gone[0].at)} s in (${gone[0].why || 'no reason said'})${gone.length > 1 ? `, ${gone.length} in all` : ''}`);
     } else if (s.kind === 'engine') {
       if (lost) failed.push(`${s.key}: the graphics chip reset ${lost} time${lost === 1 ? '' : 's'}`);
       if (r.openErr) failed.push(`${s.key}: the photo did not open (${r.openErr})`);

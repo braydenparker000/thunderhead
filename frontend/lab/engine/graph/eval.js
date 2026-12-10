@@ -364,7 +364,45 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     return have(plan, rect, below);   // (`below`: the node's own tiles not asked: a view made as one piece keeps none, only what it reads)
   }
 
-  return { planOf, evaluate, cached, compute, sources, phase };
+  /** The rectangle of each node that making `rect` of `plan` reads by rectangle (a cached node's whole tiles, as they are
+   * made), gathered into `into` by node id. @param {Plan} plan @param {Rect} rect @param {Map<Plan, Rect>} into */
+  function footprint(plan, rect, into) {
+    if (plan.keep === 'resident') return;
+    const fb = foldedBounds(rect, plan.frame.w, plan.frame.h, plan.frame.r);
+    let at = fb;
+    if (plan.keep === 'tiles') {   // (as `warm`: only the tiles still to be made read anything)
+      const g = /** @type {NonNullable<Plan['grid']>} */ (plan.grid), pool = eng.poolOf(plan.def.cache || 'picture', g.size, plan.words);
+      const want = tilesOf(fb, g).filter((t) => !pool.has(tileKey(plan.key, t.i, t.j)) && !eng.inflight.has(tileKey(plan.key, t.i, t.j)));
+      if (!want.length) return;
+      at = bbox(want);
+    }
+    const had = into.get(plan);
+    into.set(plan, had ? bbox([had, at]) : at);
+    const need = needOf(plan.def, at, plan.ctx);
+    for (const q of plan.parents) { const n = need[q.id]; if (n && n !== 'all') footprint(q, n, into); }
+  }
+  /** The blocks still to be made for `rect` of a request's node: those of every cached node below it made a block of
+   * tiles at a time (`group`: the scene at L0, a block of the network's), with a tile neither in its pool nor being made.
+   * A dry walk, as `cached`, planned once for all the rectangles. Names, one a block, for each rectangle.
+   * @param {string} node @param {Ctx} ctx @param {Rect[]} rects @returns {string[][]} */
+  function blocksFor(node, ctx, rects) {
+    const memo = /** @type {Map<string, Plan>} */ (new Map()), plan = planOf(node, ctx.level, ctx, memo);
+    return rects.map((rect) => {
+      const part = intersect(rect, { x: 0, y: 0, w: plan.frame.w, h: plan.frame.h });
+      if (!part) return [];
+      const read = /** @type {Map<Plan, Rect>} */ (new Map()), out = /** @type {Set<string>} */ (new Set());
+      footprint(plan, part, read);
+      for (const [p, r] of read) {
+        const n = p.def.group || 1;
+        if (n < 2 || p.keep !== 'tiles') continue;
+        const g = /** @type {NonNullable<Plan['grid']>} */ (p.grid), pool = eng.poolOf(p.def.cache || 'picture', g.size, p.words);
+        for (const t of tilesOf(r, g)) { const key = tileKey(p.key, t.i, t.j); if (!pool.has(key) && !eng.inflight.has(key)) { const b = blockOf(t, n); out.add(`${p.id}:${b.bi},${b.bj}`); } }
+      }
+      return [...out];
+    });
+  }
+
+  return { planOf, evaluate, cached, compute, sources, blocksFor, phase };
 }
 /** @typedef {ReturnType<typeof evaluator>} Evaluator */
 

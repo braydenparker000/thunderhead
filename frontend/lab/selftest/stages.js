@@ -13,30 +13,57 @@ const MB = 1048576;
 const img = (x) => (x instanceof ImageData ? x : new ImageData(x.data, x.width, x.height));
 const plain = (/** @type {unknown} */ s) => String(s ?? '').replace(/[^A-Za-z0-9 .,:;()\[\]\/_=+#<>~-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 
-/** Counts what the page asks the graphics chip to compile, from now on: shader modules (and what the compiler said of
- * each), pipelines and how long they took to make. Set before the engine loads. */
-export function watchGpu() {
-  const w = { modules: 0, errors: /** @type {string[]} */ ([]), warnings: 0, pipelines: 0, pipeMs: 0, pipeWorst: 0, lost: /** @type {string[]} */ ([]), faults: /** @type {Record<string, unknown>[]} */ ([]), ooms: 0 };
-  const proto = /** @type {any} */ (globalThis).GPUDevice?.prototype;
+/** The programs the page asks the graphics chip to compile, from now on (the editor's frame watches its own too:
+ * inside.js): how many, how long each took from asked to ready, and the slowest by name (the entry point and the size of
+ * its code: the code itself never leaves the phone). `at`: ms since the page began when it was asked. Programs asked
+ * together compile side by side, so the times overlap: `pipeMs` is their sum, not a wait. `devices`: the graphics devices
+ * the page made; `ended`: when and why each one ended. */
+export function watchPrograms() {
+  const w = { modules: 0, errors: /** @type {string[]} */ ([]), warnings: 0, pipelines: 0, pipeMs: 0, pipeWorst: 0, slow: /** @type {{ entry: string, kb: number, at: number, ms: number }[]} */ ([]),
+    devices: 0, ended: /** @type {{ at: number, why: string }[]} */ ([]) };
+  const proto = /** @type {any} */ (globalThis).GPUDevice?.prototype, sizes = new WeakMap();
   if (proto && !proto.thWatched) {
     proto.thWatched = true;
     const mod = proto.createShaderModule;
     proto.createShaderModule = function (/** @type {any} */ d) {
       const m = mod.call(this, d); w.modules++;
+      try { sizes.set(m, String(d?.code || '').length); } catch { /* not counted */ }
       m.getCompilationInfo?.().then((/** @type {any} */ info) => { for (const x of info.messages || []) { if (x.type === 'error') { if (w.errors.length < 8) w.errors.push(plain(`${x.lineNum}:${x.linePos} ${x.message}`)); } else if (x.type === 'warning') w.warnings++; } }, () => {});
       return m;
     };
     for (const name of ['createComputePipelineAsync', 'createRenderPipelineAsync']) {
       const make = proto[name];
-      proto[name] = function (/** @type {any} */ d) { const t = performance.now(); w.pipelines++; const p = make.call(this, d); p.then(() => { const ms = performance.now() - t; w.pipeMs += ms; w.pipeWorst = Math.max(w.pipeWorst, ms); }, () => {}); return p; };
+      proto[name] = function (/** @type {any} */ d) {
+        const t = performance.now(); w.pipelines++; const p = make.call(this, d);
+        p.then(() => {
+          const ms = performance.now() - t; w.pipeMs += ms; w.pipeWorst = Math.max(w.pipeWorst, ms);
+          const st = d?.compute || d?.vertex || {};
+          w.slow.push({ entry: plain(st.entryPoint || '').slice(0, 24), kb: +((sizes.get(st.module) || 0) / 1024).toFixed(1), at: Math.round(t), ms: Math.round(ms) });
+          w.slow.sort((a, b) => b.ms - a.ms); w.slow.length = Math.min(w.slow.length, 8);
+        }, () => {});
+        return p;
+      };
     }
+    // every graphics device made, and each one's end (a device the browser itself ends says 'destroyed' and no fault is told)
+    const ad = /** @type {any} */ (globalThis).GPUAdapter?.prototype, ask = ad?.requestDevice;
+    if (ask) ad.requestDevice = function (/** @type {any[]} */ ...a) {
+      const p = ask.apply(this, a);
+      p.then((/** @type {any} */ d) => { w.devices++; d?.lost?.then((/** @type {any} */ l) => { if (w.ended.length < 8) w.ended.push({ at: Math.round(performance.now()), why: plain(l?.reason) }); }, () => {}); }, () => {});
+      return p;
+    };
   }
+  return w;
+}
+/** Counts what the page asks the graphics chip to compile, from now on: shader modules (and what the compiler said of
+ * each), pipelines and how long they took to make. Set before the engine loads. */
+export function watchGpu() {
+  const w = Object.assign(watchPrograms(), { lost: /** @type {string[]} */ ([]), faults: /** @type {Record<string, unknown>[]} */ ([]), ooms: 0 });   // (the one object: its counts go on counting)
   addEventListener('th-graph-lost', (e) => { w.lost.push(plain(/** @type {CustomEvent} */ (e).detail?.message)); });
   addEventListener('th-gpu-oom', () => { w.ooms++; });
   addEventListener('th-fault', (e) => { const d = /** @type {CustomEvent} */ (e).detail || {}; if (w.faults.length < 16) w.faults.push({ where: plain(d.where), type: plain(d.err?.name), err: plain(d.err?.message), step: plain(d.more?.step) }); });
   return w;
 }
-const snap = (/** @type {ReturnType<typeof watchGpu>} */ w) => ({ modules: w.modules, errors: [...w.errors], warnings: w.warnings, pipelines: w.pipelines, pipeMs: Math.round(w.pipeMs), pipeWorst: Math.round(w.pipeWorst) });
+export const snap = (/** @type {ReturnType<typeof watchPrograms>} */ w) => ({ modules: w.modules, errors: [...w.errors], warnings: w.warnings, pipelines: w.pipelines, pipeMs: Math.round(w.pipeMs), pipeWorst: Math.round(w.pipeWorst), slow: w.slow.map((x) => ({ ...x })), devices: w.devices, ended: w.ended.map((x) => ({ ...x })) });
 
 // squares kept from the first network's stage, for the later ones to be set against (this phone's private files; cleared when a run begins)
 const refDir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('selftest', { create: true });

@@ -173,3 +173,17 @@ test('front() rejection retries background work and lost() ignores stale GPU com
   await s.idle();
   assert.ok(s.stats.deepest >= 1 && s.stats.ahead >= AHEAD);
 });
+
+test('the stream counts its own waiting (the phone\'s reports): ms behind the GPU\'s queue, apart from ms given to the page', async () => {
+  // a GPU of 5 ms a submission, one queued behind the one running: eight submissions wait behind its queue, never on the page
+  const { s, job } = rig({ gpuMs: 5, ahead: 1, mainMs: 1e9 });
+  for (let k = 0; k < 8; k++) await job(`j${k}`, { priority: 100 });
+  await s.idle();
+  assert.ok(s.stats.waitMs >= 20, `behind the GPU: ${s.stats.waitMs} ms`);
+  assert.equal(s.stats.yieldMs, 0); assert.equal(s.stats.yields, 0);
+  // and a stream that never waits for the GPU counts none
+  const free = rig({ gpuMs: 0, ahead: 64, mainMs: 1e9 });
+  for (let k = 0; k < 8; k++) await free.job(`f${k}`, { priority: 100 });
+  await free.s.idle();
+  assert.equal(free.s.stats.waitMs, 0);
+});
