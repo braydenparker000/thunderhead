@@ -30,12 +30,14 @@ async function tools() {
 /** In the page: the picture's hash once the engine rests. */
 const HASH = `async () => { const s = await import('${SESSION}'); for (let i = 0; i < 400 && s.busy(); i++) await new Promise((r) => setTimeout(r, 25)); const im = await s.pixels(); let h = 0x811c9dc5; for (let i = 0; i < im.data.length; i += 7) h = Math.imul(h ^ im.data[i], 0x01000193); return (h >>> 0).toString(36); }`;
 
-/** What a control needs on before it shows (a hue with no saturation, sharpening's radius at amount 0: a JPEG starts so). */
+/** What a control needs on before it shows (a hue with no saturation, sharpening's radius at amount 0, or halation/bloom on addDrawn's 55%-lightness midtone checkerboard whose pixels sit below the default highlight threshold 70/75). */
 const PRE = { 'color.grading.shadows.h': ['color.grading.shadows.s', 60], 'color.grading.blending': ['color.grading.shadows.s', 60], 'color.grading.balance': ['color.grading.shadows.s', 60],
   'detail.sharpen.radius': ['detail.sharpen.amount', 120], 'detail.sharpen.detail': ['detail.sharpen.amount', 120], 'effects.grain.size': ['effects.grain.amount', 60],
   // (shown since the switch-over: the vignette's shape and the grain's roughness act on a vignette or grain there)
   'effects.vignette.midpoint': ['effects.vignette.amount', -60], 'effects.vignette.roundness': ['effects.vignette.amount', -60], 'effects.vignette.feather': ['effects.vignette.amount', -60],
-  'effects.vignette.highlights': ['effects.vignette.amount', -60], 'effects.grain.roughness': ['effects.grain.amount', 60] };
+  'effects.vignette.highlights': ['effects.vignette.amount', -60], 'effects.grain.roughness': ['effects.grain.amount', 60],
+  'effects.halation.amount': ['effects.halation.threshold', 15], 'effects.halation.threshold': ['effects.halation.amount', 80], 'effects.halation.radius': [['effects.halation.amount', 80], ['effects.halation.threshold', 15]],
+  'effects.bloom.amount': ['effects.bloom.threshold', 15], 'effects.bloom.threshold': ['effects.bloom.amount', 80], 'effects.bloom.radius': [['effects.bloom.amount', 80], ['effects.bloom.threshold', 15]] };
 /** Drawn at 100 % and in export only (the fitted view is made smaller than the noise and the fringes): checked by the engine's own tests. */
 const AT_FULL = ['detail.noise.luma', 'detail.noise.color', 'optics.defringe.amount', 'detail.sharpen.radius',
   'optics.defringe.purpleHue.0', 'optics.defringe.purpleHue.1', 'optics.defringe.greenAmount', 'optics.defringe.greenHue.0', 'optics.defringe.greenHue.1'];   // (the defringe hues, shown since the switch-over, with defringe)
@@ -54,8 +56,9 @@ test('every slider on every tab moves the picture, and its reset puts it back', 
       for (const p of paths) {
         if (AT_FULL.includes(p)) continue;
         const d = deps.doc(), c = deps.controlAt(p), start = Number(d.startOf(p));
-        const pre = PRE[p];
-        if (pre) d.commit(pre[0], pre[1], 'test pre');
+        const rawPre = PRE[p];
+        const pres = rawPre ? (Array.isArray(rawPre[0]) ? rawPre : [rawPre]) : [];
+        for (const [pp, pv] of pres) d.commit(pp, pv, 'test pre');
         const base = await hash();
         const to = start + (c.max - start > start - c.min ? 1 : -1) * Math.max(c.step, (c.max - c.min) * 0.6);
         d.commit(p, Math.max(c.min, Math.min(c.max, to)), 'test');
@@ -63,7 +66,7 @@ test('every slider on every tab moves the picture, and its reset puts it back', 
         (moved !== base ? out.moved : out.still).push(p);
         d.reset([p], 'test reset');
         (await hash()) === base ? out.back.push(p) : out.notBack.push(p);
-        if (pre) d.reset([pre[0]], 'test pre reset');
+        if (pres.length) d.reset(pres.map(([pp]) => pp), 'test pre reset');
       }
     }
     return out;

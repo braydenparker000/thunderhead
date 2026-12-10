@@ -114,11 +114,11 @@ let lost = /** @type {((spot: any) => void)[]} */ ([]);
 export const onMissing = (fn) => { lost.push(fn); return () => { lost = lost.filter((f) => f !== fn); }; };
 const dirOf = async (/** @type {string} */ photo, create = false) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('masks', { create })).getDirectoryHandle(photo, { create });
 /** A patch's blob name: its pixels' SHA-256. @param {Pixels} p */
-export async function blobOf(p) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength))); return `rm-${Array.from(h.subarray(0, 10), (b) => b.toString(16).padStart(2, '0')).join('')}`; }
+export async function blobOf(p) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', /** @type {BufferSource} */ (new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength)))); return `rm-${Array.from(h.subarray(0, 10), (b) => b.toString(16).padStart(2, '0')).join('')}`; }
 /** Keeps a patch beside a photo (and holds it for the warp); its blob name. @param {string} photo @param {Pixels} p @param {string} [name] */
 export async function save(photo, p, name) {
   const id = name || (await blobOf(p)), head = new Uint32Array([0x31504854, p.w, p.h]);   // 'THP1'
-  try { const f = await (await dirOf(photo, true)).getFileHandle(`${id}.patch`, { create: true }), wr = await f.createWritable(); await wr.write(new Blob([head, p.data])); await wr.close(); } catch { /* no OPFS: held for this session */ }
+  try { const f = await (await dirOf(photo, true)).getFileHandle(`${id}.patch`, { create: true }), wr = await f.createWritable(); await wr.write(new Blob(/** @type {BlobPart[]} */ ([head, p.data]))); await wr.close(); } catch { /* no OPFS: held for this session */ }
   hold(id, p);
   return id;
 }

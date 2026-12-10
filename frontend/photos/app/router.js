@@ -43,6 +43,7 @@ const st = {
   owed: /** @type {any[]} */ ([]),   // states to put under the current entry at the next activation, bottom first
   layers: /** @type {{ depth: number, overlay: Overlay, entry: boolean, late?: boolean, close: (why: string) => void }[]} */ ([]),
   backs: 0,   // a layer's close went Back (history.back()) and its popstate has not come yet
+  pendingGo: /** @type {{ route: Route, o: { replace?: boolean } } | null} */ (null),
 };
 
 /** Whether the page is inside a user activation now (a tap or key within the last few seconds). */
@@ -142,6 +143,7 @@ function tell(route, dir, from) {
  * @param {Route} route @param {{ replace?: boolean }} [o] */
 export function go(route, o = {}) {
   settle();
+  if (st.backs > 0) { st.pendingGo = { route: clone(route), o: { ...o } }; return; }
   const cur = st.live, depth = st.entry?.depth ?? 0;
   if (JSON.stringify(route) === JSON.stringify(cur)) return;
   if (place(route) === place(cur) || o.replace) { replace(route); return; }
@@ -254,7 +256,10 @@ function popped(e) {
   const ours = st.backs > 0;
   if (ours) st.backs--;
   landBack(e);
-  if (ours && !st.backs && st.layers.some((l) => l.late)) promote();
+  if (ours && !st.backs) {
+    if (st.pendingGo) { const next = st.pendingGo; st.pendingGo = null; go(next.route, next.o); return; }
+    if (st.layers.some((l) => l.late)) promote();
+  }
 }
 /** @param {PopStateEvent} e */
 function landBack(e) {

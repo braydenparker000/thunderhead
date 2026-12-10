@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { EDITOR_URL, launchOptions } from './helpers/editor.mjs';
+import { until } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only', timeout: 300_000 };
 const SET = `${EDITOR_URL}app/settings.js`;
@@ -116,7 +117,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await page.waitForSelector('.ed-set-page[data-page=interface]');
   await page.locator('.ed-set-page .ed-btn', { hasText: 'Reset this page' }).tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Reset' }).tap();
-  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('ui.grid') === 'none');
+  await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('ui.grid') === 'none'), { message: 'ui.grid reset' });
   await page.goBack();
   // recipes
   await page.waitForSelector('.ed-set-page[data-page=home]');
@@ -130,7 +131,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   assert.deepEqual(await names(), ['Small', 'Full', 'Small copy']);
   await page.locator('.ed-recipe[data-id=full] [role=switch]').tap();
   await page.locator('.ed-recipe[data-id=small] [role=switch]').tap();
-  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small');
+  await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('export.recipes').filter((r) => r.on).map((r) => r.id).join() === 'small'), { message: 'only small recipe on' });
   await page.locator('.ed-recipe').last().locator('[aria-label=Delete]').tap();
   await page.locator('.ed-layer .ed-btn', { hasText: 'Delete' }).tap();
   await page.waitForFunction(() => document.querySelectorAll('.ed-recipe').length === 2);
@@ -141,7 +142,7 @@ test('the Settings screen draws every key of the catalogue; search; Reset this p
   await nameInput.fill('Print');
   await nameInput.press('Enter');
   await nameInput.blur();
-  await page.waitForFunction(async () => (await import('/photos/app/settings.js')).setting('export.recipes').find((r) => r.id === 'full')?.name === 'Print');
+  await until(() => page.evaluate(async () => (await import('/photos/app/settings.js')).setting('export.recipes').find((r) => r.id === 'full')?.name === 'Print'), { message: 'recipe renamed to Print' });
   assert.equal(await page.textContent('.ed-bar-name'), 'Full', 'the bar named the recipe as the page opened');
   assert.deepEqual(errors, []);
   await context.close();

@@ -65,8 +65,8 @@ export const ALL = /** @type {(Net | import('./best.js').Best)[]} */ ([...NETS, 
 export const TIERS = /** @type {Record<'standard' | 'high', Net[]>} */ ({ standard: [SUBJECT, SKY], high: [SUBJECT, SKY, ISNET, PEOPLE, SKYHIGH] });
 /** The people network's classes each kind of mask is made of (the softmax of its six, summed). */
 export const PARTS = /** @type {Record<string, number[]>} */ ({ people: [1, 2, 3, 4, 5], hair: [1], skin: [2, 3], face: [3], body: [2], clothes: [4] });
-/** Which network makes a kind of mask, best first (people and their parts by the people network alone: no fallback). @type {Record<string, Net[]>} */
-export const MAKERS = /** @type {Record<string, (Net | import('./best.js').Best)[]>} */ ({ subject: [BIREFNET, BIREFNET512, ISNET, SUBJECT], background: [BIREFNET, BIREFNET512, ISNET, SUBJECT], sky: [SKYHIGH, SKY], object: [SAM], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) });
+/** Which network makes a kind of mask, best first (people and their parts by the people network alone: no fallback). @type {Record<string, (Net | import('./best.js').Best)[]>} */
+export const MAKERS = { subject: [BIREFNET, BIREFNET512, ISNET, SUBJECT], background: [BIREFNET, BIREFNET512, ISNET, SUBJECT], sky: [SKYHIGH, SKY], object: [SAM], ...Object.fromEntries(Object.keys(PARTS).map((k) => [k, [PEOPLE]])) };
 /** The face's parts (the face parser, best.js FACE, on each person's face; worker.js FACE_PARTS says which classes). */
 export const FACE_KINDS = ['brows', 'eyes', 'iris', 'sclera', 'lips', 'teeth'];
 /** The sky's class among the 32 (0 is "other"; ADE20K's own order after it: wall, building, sky, …). */

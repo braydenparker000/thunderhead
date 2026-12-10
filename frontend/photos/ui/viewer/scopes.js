@@ -28,19 +28,26 @@ export function stale() {
   clearTimeout(timer);
   timer = window.setTimeout(read, 280);
 }
-let lifted = false;
+let liftBound = false, stageBound = false;
 async function read() {
   if (!want) return;
-  if (deps.fingers() > 0 || deps.S?.drafting?.()) { if (!lifted) { lifted = true; deps.onLift(() => { lifted = false; stale(); }); } return; }   // never while a finger is down: on lift
+  if (deps.fingers() > 0 || deps.S?.drafting?.()) {
+    if (!liftBound) { liftBound = true; deps.onLift(() => { stale(); }); }
+    if (deps.fingers() === 0) { clearTimeout(timer); timer = window.setTimeout(read, 120); }
+    return;
+  }
+  if (!stageBound) {
+    stageBound = true;
+    deps.stageEvents?.addEventListener?.('stage', () => { if (want && deps.stage().progress >= 1 && (deps.Z?.state?.()?.z || 1) > 1.02) stale(); });
+  }
   if (busy) { again = true; return; }
   busy = true;
   try {
     const v = /** @type {M.View} */ (deps.Z.state()), p = M.percent(v);
     let got = /** @type {Source | null} */ (null);
     if (p >= 0.37 && v.z > 1.02 && deps.photo()?.whole) {
-      const r = M.region(v), w = Math.min(r.w, 2600), hh = Math.min(r.h, 2600);
-      const x = await deps.altRegion(null, r.X + (r.w - w) / 2, r.Y + (r.h - hh) / 2, w, hh, () => deps.fingers() > 0);
-      if (x) got = { im: x.im, at: 'region', X: x.X, Y: x.Y, scale: 1 };
+      const cur = await deps.shownRegion().catch(() => null);
+      if (cur?.im) got = { im: cur.im, at: 'region', X: cur.X, Y: cur.Y, scale: cur.w / cur.im.width };
     }
     if (!got && deps.photo()) {
       const im = await deps.pixels();

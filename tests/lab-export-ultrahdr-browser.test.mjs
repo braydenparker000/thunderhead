@@ -78,7 +78,7 @@ test('an export JPEG made Ultra HDR: the highlights lifted, the file two images'
   // decoded from where the header says it is
   const py = `import sys, io\nfrom PIL import Image\nim = Image.open(sys.argv[1])\nmp = im._getmp()\nprint(mp[45057], mp[45058][0]['Attribute']['MPType'])\ne = mp[45058][1]\nd = open(sys.argv[1], 'rb').read()\ng = Image.open(io.BytesIO(d[im.info['mpoffset'] + e['DataOffset']:][:e['Size']]))\nprint(g.size)`;
   let out = '';
-  try { out = execFileSync('python3', ['-c', py, file], { encoding: 'utf8' }); } catch (e) { if (/No module named/.test(String(/** @type {any} */ (e).stderr))) return; throw e; }
+  try { out = execFileSync('python3', ['-c', py, file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { if (/No module named/.test(String(/** @type {any} */ (e).stderr))) return; throw e; }
   const [first, second] = out.trim().split('\n');
   assert.equal(first, '2 Baseline MP Primary Image', `two images, the first the primary: ${first}`);
   assert.equal(second, `(${r.w}, ${r.h})`, 'the gain map at the primary\'s shape');

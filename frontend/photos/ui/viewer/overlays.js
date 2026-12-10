@@ -85,7 +85,7 @@ export function aids(o) {
     marks.width = im.width; marks.height = im.height;
     /** @type {CanvasRenderingContext2D} */ (marks.getContext('2d')).putImageData(out, 0, 0);
     const v = o.view();
-    marks.style.transform = s.at === 'region' ? M.placed(v.f, im.width, im.height, s.X, s.Y, im.width, im.height) : `scale(${v.f.w / im.width}, ${v.f.h / im.height})`;
+    marks.style.transform = s.at === 'region' ? M.placed(v.f, im.width, im.height, s.X, s.Y, im.width * (s.scale || 1), im.height * (s.scale || 1)) : `scale(${v.f.w / im.width}, ${v.f.h / im.height})`;
     marks.hidden = false;
   }
   // ---- soft proof: the photo as an sRGB file shows it (the fitted frame drawn in sRGB, shown as sRGB) -----------------

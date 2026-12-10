@@ -82,7 +82,7 @@ test('sync and paste take the groups chosen; export saves each photo’s files a
   await page.waitForSelector('.ed-screen[data-screen="export"]:not([hidden]) .xp-go');
   assert.match(await page.locator('.ed-screen[data-screen="export"] .xp-go').innerText(), /^Export 2 files$/);
   await page.tap('.ed-screen[data-screen="export"] .xp-go');
-  await page.waitForFunction(async () => (await import('/photos/ui/export/runner.js')).run.status === 'done', null, { timeout: 200_000 });
+  await waitUntil(() => page.evaluate(async () => (await import('/photos/ui/export/runner.js')).run.status === 'done'), { timeout: 200_000, message: 'export finished' });
   await waitUntil(async () => (await page.evaluate(async (b) => (await import('/photos/app/store.js')).photos().find((p) => p.id === b).exported, b)) > 0, { message: 'B marked exported' });
   await waitUntil(() => downloads.length >= 2, { message: 'two files downloaded' });
   assert.deepEqual(downloads.sort(), ['B.jpg', 'B_small.jpg']);

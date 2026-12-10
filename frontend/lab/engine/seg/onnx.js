@@ -87,7 +87,7 @@ export function onnxGraph(u8, shape) {
   const alias = new Map(), at = (/** @type {string} */ n) => alias.get(n) || n;
   for (const raw of gr.get(1) || []) {
     const f = fields(/** @type {Uint8Array} */ (raw)), ins = (f.get(1) || []).map(text), outs = (f.get(2) || []).map(text), op = text(f.get(4)?.[0]), a = attrs(f.get(5) || []);
-    const y = outs[0], x = at(ins[0]), xs = g.shapes.get(x);
+    const y = outs[0], x = at(ins[0]), xs = /** @type {number[]} */ (g.shapes.get(x));
     const num = (/** @type {string} */ n) => small.get(n) ?? (g.shapes.has(at(n)) ? null : null);
     if (op === 'Constant') { const t = a.value; if (isW(t)) weights.set(y, t); else small.set(y, t.data); continue; }
     if (op === 'Shape') { small.set(y, [1, .../** @type {number[]} */ (xs)]); continue; }

@@ -27,10 +27,12 @@ export function start(o) {
     /** The photos on this phone are known: a deep link opens its photo, or lands on the Library when it is not here
      * (§3.6). @param {{ id: string }[]} all */
     async ready(all) {
+      if (first.screen !== 'editor' && !(first.screen === 'export' && Array.isArray(first.photos))) return;
+      const firstId = first.screen === 'editor' ? first.photo : /** @type {string[]} */ (first.photos)[0];
       await settingsReady;
       const r = current();
-      if (r.screen !== 'editor' && !(r.screen === 'export' && Array.isArray(r.photos))) return;
-      const id = r.screen === 'editor' ? r.photo : /** @type {string[]} */ (r.photos)[0];
+      const id = r.screen === 'editor' ? r.photo : r.screen === 'export' && Array.isArray(r.photos) ? r.photos[0] : '';
+      if (r.screen !== first.screen || id !== firstId) return;
       if (all.some((p) => p.id === id)) { void o.open(id); return; }
       go({ screen: 'library' });
       toast('That photo is not on this phone');

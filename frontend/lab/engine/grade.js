@@ -42,7 +42,7 @@ const SAMPLES = 128;
 /** Fritsch-Carlson monotone cubic tangents (strict alpha^2 + beta^2 <= 9 clamping prevents overshoot/inversions).
  * @param {number[][]} pts @returns {number[]} */
 export function tangents(pts) {
-  const n = pts.length, dk = [], m = [];
+  const n = pts.length, dk = /** @type {number[]} */ ([]), m = /** @type {number[]} */ ([]);
   for (let i = 0; i < n - 1; i++) dk.push((pts[i + 1][1] - pts[i][1]) / Math.max(1e-6, pts[i + 1][0] - pts[i][0]));
   for (let i = 0; i < n; i++) m.push(i === 0 ? dk[0] : i === n - 1 ? dk[n - 2] : dk[i - 1] * dk[i] <= 0 ? 0 : (dk[i - 1] + dk[i]) / 2);
   for (let i = 0; i < n - 1; i++) {
@@ -181,9 +181,9 @@ fn applyGrain(o: vec3f, at: vec2f, size: f32, scale: f32, amt: f32, r: vec3f) ->
   return vec3f(gEnc(w.r), gEnc(w.g), gEnc(w.b));
 }`;
 export const TOOLS = `${TOOLS_BODY}${GRAIN_HELPERS}
-fn grain(o: vec3f, spot: vec2f) -> vec3f {
+fn grain(o: vec3f, pos: vec2f) -> vec3f {
   var r = vec3f(0.72, 0.28, 1.0); if ((p.size.w & 1073741824u) != 0u) { r = p.xa[31].xyz; }
-  return applyGrain(o, spot * p.noise.zw, p.chroma.w, p.f.w, p.sharp.w, r);
+  return applyGrain(o, pos, p.chroma.w, p.f.w, p.sharp.w, r);
 }
 fn point(x: f32, k: u32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.crv[i][k], p.crv[j][k], f - f32(i)); }
 fn lumaPoint(x: f32) -> f32 { let f = clamp(x, 0.0, 1.0) * 127.0; let i = u32(f); let j = min(i + 1u, 127u); return mix(p.luma[i >> 2u][i & 3u], p.luma[j >> 2u][j & 3u], f - f32(i)); }`;

@@ -87,9 +87,9 @@ export async function start(plan) {
   if (pausing) { run.status = 'paused'; await awake(false); tell(); return; }
   for (const r of leftOver()) r.state = 'stopped';
   const cancelledNow = run.rows.some((r) => r.state === 'stopped');
-  run.status = cancelledNow ? 'cancelled' : 'done';
   const exported = run.photos.filter((id) => run.rows.some((r) => r.job.photo === id && r.state === 'done' && r.where !== 'before' || r.made && r.job.photo === id));
   await deps.markExported(exported);
+  run.status = cancelledNow ? 'cancelled' : 'done';
   forget(); await awake(false);
   if (!cancelledNow) deps.tick('done');
   const f = figures(); deps.progress(f.done, f.of, 0);

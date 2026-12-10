@@ -22,7 +22,7 @@ const ENGINE_PAGE = /** @type {Record<string, string>} */ ({ 'lightcraft-web': '
  * worker's list, so a change to it runs every suite (audit 2026-11-20). */
 export const WITH = /** @type {Record<string, string[]>} */ ({ 'scripts/test-durations.json': ['tests/test-part.test.mjs'] });
 /** Lab pages that load another's files. */
-const USED_BY = /** @type {Record<string, string[]>} */ ({ engine: ['editor'] });
+const USED_BY = /** @type {Record<string, string[]>} */ ({ engine: ['editor', 'selftest'] });
 /** The editor's page moved from /lab/editor/ to /photos/ (docs/design/EDITOR-ARCHITECTURE.md §3.8): it still counts as the lab page `editor`. */
 const PHOTOS = /(?<![\w-])(?:frontend)?\/photos\//;
 const named = (/** @type {string} */ text) => [...text.matchAll(/\/lab\/([a-z0-9-]+)\//g)].map((m) => m[1]).concat(PHOTOS.test(text) ? ['editor'] : []);
@@ -46,10 +46,10 @@ export function labPages(paths, sources = {}) {
   return pages.size ? pages : null;
 }
 
-/** The tests for those pages: ALWAYS, every test file that names /lab/<page>/ in its source, and the tests that read
+/** The tests for those pages: ALWAYS, every test file that names /lab/<page>/ in its source (or via tests/helpers/), and the tests that read
  * a changed file of `WITH`. @param {Set<string>} pages @param {Record<string, string>} sources file → text @param {string[]} [paths] what changed */
 export function labTests(pages, sources, paths = []) {
-  const own = Object.entries(sources).filter(([, text]) => [...pages].some((p) => text.includes(`/lab/${p}/`) || (p === 'editor' && PHOTOS.test(text)))).map(([f]) => f);
+  const own = Object.entries(sources).filter(([f, text]) => !f.startsWith('tests/helpers/') && [...pages].some((p) => text.includes(`/lab/${p}/`) || (p === 'editor' && PHOTOS.test(text)))).map(([f]) => f);
   return [...new Set([...ALWAYS, ...own, ...paths.flatMap((p) => WITH[p] || [])])].sort();
 }
 
@@ -66,7 +66,7 @@ export const astraChange = (paths) => paths.length > 0 && paths.every((p) => AST
  * records, the service worker's lists, the shell's checks of it), and those that read a changed file of `WITH_ASTRA`.
  * @param {Record<string, string>} sources test file → text @param {string[]} [paths] what changed */
 export function astraTests(sources, paths = []) {
-  const own = Object.entries(sources).filter(([f, text]) => /^tests\/astra-/.test(f) || text.includes('/astra/')).map(([f]) => f);
+  const own = Object.entries(sources).filter(([f, text]) => !f.startsWith('tests/helpers/') && (/^tests\/astra-/.test(f) || text.includes('/astra/'))).map(([f]) => f);
   return [...new Set([...ALWAYS, ...own, ...paths.flatMap((p) => WITH_ASTRA[p] || [])])].sort();
 }
 
@@ -82,8 +82,13 @@ export function labVerdict(lines, sources = readSources()) {
   return 'all';
 }
 function readSources() {
+  const helpers = Object.fromEntries(readdirSync(`${ROOT}tests/helpers`).filter((f) => f.endsWith('.mjs')).map((f) => [f, readFileSync(`${ROOT}tests/helpers/${f}`, 'utf8')]));
   const files = readdirSync(`${ROOT}tests`).filter((f) => f.endsWith('.test.mjs')).map((f) => `tests/${f}`);
-  return Object.fromEntries(files.filter((f) => !ALWAYS.includes(f)).map((f) => [f, readFileSync(`${ROOT}${f}`, 'utf8')]));
+  return Object.fromEntries(files.filter((f) => !ALWAYS.includes(f)).map((f) => {
+    let text = readFileSync(`${ROOT}${f}`, 'utf8');
+    for (const [h, ht] of Object.entries(helpers)) if (text.includes(`helpers/${h}`)) text += `\n${ht}`;
+    return [f, text];
+  }));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

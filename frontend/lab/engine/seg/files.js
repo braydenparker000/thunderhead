@@ -82,7 +82,7 @@ export async function drop(n) { try { const c = await caches.open(CACHE); for (c
 /** Fetches what is missing of a set (the standard one by default), checking each file's hash, and keeps it.
  * `onProgress(done, total)` in bytes. @param {{ onProgress?: (done: number, total: number) => void, signal?: AbortSignal, nets?: Net[] }} [o] */
 export async function download(o = {}) {
-  const c = await caches.open(CACHE), nets = all(o.nets || TIERS.standard), TOTAL = bytesOf(nets);
+  const c = await caches.open(CACHE), list = o.nets || TIERS.standard, nets = all(list), TOTAL = bytesOf(list);
   let done = 0;
   const tell = () => o.onProgress?.(done, TOTAL);
   for (const n of nets) {

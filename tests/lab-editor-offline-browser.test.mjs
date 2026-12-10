@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { shellReady } from './helpers/editor.mjs';
+import { until } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (its own releases)', timeout: 180_000 };
 let server, browser, base;
@@ -79,7 +80,7 @@ test('a later release fetches only what changed, and with no signal the release 
   await page.evaluate(async () => { (await navigator.serviceWorker.getRegistration()).update(); });
   await applied;
   await page.waitForLoadState('load');
-  await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
+  await until(() => page.evaluate(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }), { timeout: 30000, message: 'th-2 cache active' });
   // With no signal before the editor was opened under release 2, release 1's editor opens.
   server.signal(false);   // no signal, for the page and the worker alike
   await page.goto(`${base}/photos/`, { waitUntil: 'load' });
@@ -113,7 +114,7 @@ test('just after a release the editor\'s unchanged files come from what is kept,
   await page.evaluate(async () => { (await navigator.serviceWorker.getRegistration()).update(); });
   await applied;
   await page.waitForLoadState('load');
-  await page.waitForFunction(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }, null, { timeout: 30000 });
+  await until(() => page.evaluate(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }), { timeout: 30000, message: 'th-2 cache active' });
   server.asked.length = 0;
   await page.goto(`${base}/photos/`, { waitUntil: 'load' });
   await shellReady(page);
@@ -163,10 +164,10 @@ test('after a release the editor\'s pages take it when they are opened, say whic
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);
   // the shell, open on another page, was not asked: it reloads into the release too, at its own safe moment
   await home.waitForFunction(() => !window.__before && navigator.serviceWorker.controller, null, { timeout: 30000 });
-  await home.waitForFunction(async () => (await caches.keys()).includes('th-2') && !(await caches.keys()).includes('th-1'), null, { timeout: 15000 });
+  await until(() => home.evaluate(async () => { const k = await caches.keys(); return k.includes('th-2') && !k.includes('th-1'); }), { timeout: 15000, message: 'shell switched to th-2' });
   // release 3: the editor, opened, takes it at once (nothing is open yet that a reload would lose)
   server.release(3);
   await page.goto(`${base}/photos/`, { waitUntil: 'load' });
-  await page.waitForFunction(async () => document.querySelector('.lib .lib-top') && (await import('/lab/engine/build.js')).BUILD === 'b3', null, { timeout: 60000 });
+  await until(() => page.evaluate(async () => !!document.querySelector('.lib .lib-top') && (await import('/lab/engine/build.js')).BUILD === 'b3'), { timeout: 60000, message: 'editor updated to b3' });
   await context.close();
 });

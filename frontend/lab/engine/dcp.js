@@ -20,7 +20,7 @@ const KELVIN = /** @type {Record<number, number>} */ ({ 1: 5500, 2: 4200, 3: 285
 /** Reads the tags of a DCP's single IFD. @param {ArrayBuffer} buf @returns {Profile} */
 export function parseDcp(buf) {
   const v = new DataView(buf), le = v.getUint16(0) === 0x4949;
-  const u16 = (o) => v.getUint16(o, le), u32 = (o) => v.getUint32(o, le);
+  const u16 = (/** @type {number} */ o) => v.getUint16(o, le), u32 = (/** @type {number} */ o) => v.getUint32(o, le);
   const ifd = u32(4), n = u16(ifd), tags = /** @type {Map<number, any>} */ (new Map());
   for (let i = 0; i < n; i++) {
     const e = ifd + 2 + i * 12, tag = u16(e), type = u16(e + 2), count = u32(e + 4);
@@ -35,7 +35,7 @@ export function parseDcp(buf) {
     else continue;
     tags.set(tag, val);
   }
-  const num = (t, d) => (tags.has(t) ? tags.get(t)[0] : d);
+  const num = (/** @type {number} */ t, /** @type {number} */ d) => (tags.has(t) ? tags.get(t)[0] : d);
   const hsmDims = tags.get(T.hsmDims), lookDims = tags.get(T.lookDims);
   return {
     name: tags.get(T.name) || 'Profile', model: tags.get(T.model) || '',
@@ -81,9 +81,6 @@ const D50 = [0.9642, 1, 0.8249];
 const BRADFORD = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296];
 const adapt = (/** @type {number[]} */ white) => { const a = apply(BRADFORD, white), b = apply(BRADFORD, [0.96422, 1, 0.82521]); return mul(inv(BRADFORD), mul([b[0] / a[0], 0, 0, 0, b[1] / a[1], 0, 0, 0, b[2] / a[2]], BRADFORD)); };
 
-/** The shot's colour temperature from its camera neutral (DNG spec: iterate on the interpolated ColorMatrix),
- * then the weight that blends the two calibrations, and the matrix from white-balanced camera RGB to linear
- * ProPhoto. @param {Profile} p @param {number[]} neutral camera RGB of a white object (1/WB multipliers, G = 1) */
 /* White balance as Temp and Tint (DNG SDK's convention): a colour temperature on the Planckian locus (CIE 1960
    uv, Krystek's fit) and Tint as the offset across it, −3000 per unit of uv distance. */
 const planck = (/** @type {number} */ t) => [(0.860117757 + 1.54118254e-4 * t + 1.28641212e-7 * t * t) / (1 + 8.42420235e-4 * t + 7.08145163e-7 * t * t),
@@ -109,6 +106,9 @@ const xyzToKelvin = (/** @type {number[]} */ xyz) => {
 };
 const blend = (/** @type {number[]} */ a, /** @type {number[] | null} */ b, /** @type {number} */ w) => (b ? a.map((x, k) => x * w + b[k] * (1 - w)) : a);
 const weightOf = (/** @type {Profile} */ p, /** @type {number} */ t) => (p.cm2 && p.t1 !== p.t2 ? Math.min(1, Math.max(0, (1 / t - 1 / p.t2) / (1 / p.t1 - 1 / p.t2))) : 1);
+/** The shot's colour temperature from its camera neutral (DNG spec: iterate on the interpolated ColorMatrix),
+ * then the weight that blends the two calibrations, and the matrix from white-balanced camera RGB to linear
+ * ProPhoto. @param {Profile} p @param {number[]} neutral camera RGB of a white object (1/WB multipliers, G = 1) */
 export function cameraToProPhoto(p, neutral) {
   const weight = (/** @type {number} */ t) => weightOf(p, t);
   let t = 5000;

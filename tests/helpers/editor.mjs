@@ -25,9 +25,109 @@ export async function openEditor(browser, base, o = {}) {
   const context = await browser.newContext({ viewport: o.viewport || { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', ...(o.context || {}) });
   await context.addInitScript(() => { /** @type {any} */ (window).BUZZ = []; Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (/** @type {any} */ p) => { /** @type {any} */ (window).BUZZ.push(p); return true; } }); });
   if (o.init) await context.addInitScript(o.init);
-  const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
-  page.on('pageerror', (e) => errors.push(e.message));
+  const page = await context.newPage(), errors = /** @type {string[]} */ ([]), trace = /** @type {string[]} */ ([]);
+  const t0 = Date.now(), log = (/** @type {string} */ s) => { trace.push(`+${Date.now() - t0}ms ${s}`); if (trace.length > 30) trace.shift(); };
+  page.on('pageerror', (e) => { log(`pageerror:${e.message}`); errors.push(e.message); });
+  page.on('crash', () => { log(`crash:${page.url()}`); errors.push('page crashed'); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log(`console.${m.type()}:${m.text().slice(0, 140)}`); });
+  try {
+    const cdp = await context.newCDPSession(page);
+    await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Log.enable')]);
+    cdp.on('Page.frameRequestedNavigation', (e) => log(`cdp.reqNav:${e.reason}:${e.url}`));
+    cdp.on('Page.frameStartedLoading', (e) => log(`cdp.loadStart:${e.frameId}`));
+    cdp.on('Page.frameNavigated', (e) => log(`cdp.nav:${e.frame?.url}`));
+    cdp.on('Page.navigatedWithinDocument', (e) => log(`cdp.sameDoc:${e.url}`));
+    cdp.on('Runtime.executionContextDestroyed', (e) => log(`cdp.ctxDestroyed:${e.executionContextId}`));
+    cdp.on('Runtime.executionContextsCleared', () => log('cdp.ctxCleared'));
+    cdp.on('Inspector.targetCrashed', () => log('cdp.targetCrashed'));
+    cdp.on('Log.entryAdded', (e) => { if (e.entry?.level === 'error' || e.entry?.level === 'warning') log(`cdp.log.${e.entry.level}:${String(e.entry.text || '').slice(0, 140)}`); });
+  } catch { /* non-chromium or cdp unavailable */ }
   await page.goto(`${base}${EDITOR_URL}${o.query ?? '?readback'}`, { waitUntil: 'load' });
+  const startUrl = new URL(page.url());
+  page.on('request', (req) => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) log(`reqNav:${req.url()}`);
+  });
+  page.on('load', () => log(`reload:${page.url()}`));
+  page.on('framenavigated', (f) => {
+    if (f !== page.mainFrame()) return;
+    log(`frameNav:${f.url()}`);
+    const u = new URL(f.url());
+    if (u.origin !== startUrl.origin || !u.pathname.startsWith(EDITOR_URL)) errors.push(`unexpected navigation: ${f.url()}`);
+  });
+  const rawEval = page.evaluate.bind(page);
+  let evalSeq = 0;
+  // Chromium 141's V8 inspector holds only a weak reference to Promises awaited across CDP's
+  // Runtime.callFunctionOn({ awaitPromise: true }). Under heavy WebGPU/WASM memory pressure, GC can
+  // collect an in-flight Promise (e.g. dynamic import() right after openPhoto), returning CDP -32000
+  // "Promise was collected" which Playwright rewrites to "Execution context was destroyed, most likely
+  // because of a navigation." Anchor async eval Promises on globalThis.__thEval and poll synchronously
+  // so no pending Promise ever crosses the CDP awaitPromise boundary.
+  /** @type {any} */ (page).evaluate = async (/** @type {any} */ fn, /** @type {any[]} */ ...rest) => {
+    const hasArg = rest.length > 0, arg = rest[0];
+    const isFn = typeof fn === 'function', src = isFn ? fn.toString().trim() : '';
+    const canWrapFn = isFn && /^(?:async\s+)?(?:\(|[A-Za-z_$][\w$]*\s*=>|function\b)/.test(src);
+    const isAsyncFn = canWrapFn && (/^async\b/.test(src) || /\bPromise\b|\bimport\s*\(|\bthen\s*\(/.test(src));
+    const isAsyncStr = typeof fn === 'string' && /^\s*\(\s*async\b/.test(fn);
+    try {
+      if (!isAsyncFn && !isAsyncStr) return hasArg ? await rawEval(fn, arg) : await rawEval(fn);
+      const id = ++evalSeq;
+      const kicked = isAsyncFn
+        ? await rawEval(
+            /** @type {any} */ (new Function('__p', `
+              const __fn = (${src});
+              const __r = __p.h ? __fn(__p.a) : __fn();
+              if (!__r || typeof __r.then !== 'function') return { sync: true, ok: true, value: __r };
+              const __m = (globalThis.__thEval ||= new Map());
+              const __slot = { done: false, ok: false, value: undefined, err: '', p: __r };
+              __m.set(__p.id, __slot);
+              __r.then(
+                (v) => { __slot.done = true; __slot.ok = true; __slot.value = v; __slot.p = null; },
+                (e) => { __slot.done = true; __slot.ok = false; __slot.err = e instanceof Error ? (e.stack || e.message) : String(e); __slot.p = null; }
+              );
+              return { sync: false };
+            `)),
+            { id, h: hasArg, a: arg },
+          )
+        : await rawEval(`(() => {
+            const __r = (${fn});
+            if (!__r || typeof __r.then !== 'function') return { sync: true, ok: true, value: __r };
+            const __m = (globalThis.__thEval ||= new Map());
+            const __slot = { done: false, ok: false, value: undefined, err: '', p: __r };
+            __m.set(${id}, __slot);
+            __r.then(
+              (v) => { __slot.done = true; __slot.ok = true; __slot.value = v; __slot.p = null; },
+              (e) => { __slot.done = true; __slot.ok = false; __slot.err = e instanceof Error ? (e.stack || e.message) : String(e); __slot.p = null; }
+            );
+            return { sync: false };
+          })()`);
+      if (!kicked) return undefined;
+      if (kicked.sync) return kicked.value;
+      for (let step = 0; ; step++) {
+        const res = await rawEval((/** @type {number} */ k) => {
+          const m = /** @type {any} */ (globalThis).__thEval;
+          const slot = m?.get(k);
+          if (!slot) return { done: true, ok: false, err: 'eval slot lost (page navigated or reloaded)' };
+          if (!slot.done) return { done: false };
+          m.delete(k);
+          return { done: true, ok: slot.ok, value: slot.value, err: slot.err };
+        }, id);
+        if (!res) return undefined;
+        if (res.done) {
+          if (!res.ok) throw new Error(res.err || 'page.evaluate rejected');
+          return res.value;
+        }
+        await new Promise((r) => setTimeout(r, step < 6 ? 5 : step < 20 ? 15 : 30));
+      }
+    } catch (err) {
+      if (err instanceof Error && /Execution context was destroyed/.test(err.message)) {
+        await new Promise((r) => setTimeout(r, 80));
+        const detail = `${err.message} | url=${page.url()} trace=${JSON.stringify(trace)} errors=${JSON.stringify(errors)}`;
+        console.error(`editor.mjs evaluate failed: ${detail}`);
+        throw new Error(detail, { cause: err });
+      }
+      throw err;
+    }
+  };
   await shellReady(page);
   return { context, page, errors };
 }

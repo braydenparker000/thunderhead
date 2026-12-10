@@ -127,7 +127,7 @@ const local = (cx, cy) => { if (!box0) { const r = slot.getBoundingClientRect();
 /** The viewer's zoom (ui/viewer): to `to` times fitted, about the page's point (cx, cy) or the window's middle; eased, the
  * detail made once it rests. @param {number} to @param {number} [cx] @param {number} [cy] @param {boolean} [ease] */
 export function zoomTo(to, cx, cy, ease = true) {
-  if (!win) return;
+  if (!win) { if (to <= 1.01) { z = 1; tx = ty = 0; apply(false); } return; }
   const at = cx === undefined || cy === undefined ? { x: f.W / 2, y: f.H / 2 } : local(cx, cy);
   zoomAt(to, at.x, at.y, ease); settle(ease ? 300 : 120);
 }
@@ -207,7 +207,7 @@ export function host(el) {
   if (!el && home.parentElement && home.parentElement !== frame()) { home.remove(); win = null; }
 }
 /** The photo's element went into a board's own slot (Crop, Export): the layer is put away until a window asks again. */
-photo.hooks.away = () => { halt(); if (win) seen.unobserve(win); styled.disconnect(); wrap.style.filter = 'none'; win = null; pts.clear(); g = null; home.style.display = 'none'; };
+photo.hooks.away = () => { halt(); if (z > 1.001 || tx || ty) { z = 1; tx = ty = 0; apply(false); } if (win) seen.unobserve(win); styled.disconnect(); wrap.style.filter = 'none'; win = null; pts.clear(); g = null; home.style.display = 'none'; };
 /** The clipping overlay to lay over the photo ('' for none): it zooms with it. @param {string} url */
 export function clip(url) { if (over.getAttribute('src') !== url) over.src = url; over.style.display = url ? 'block' : 'none'; if (url) Object.assign(over.style, { width: '100%', height: '100%' }); }
 
@@ -304,7 +304,7 @@ function place(/** @type {HTMLCanvasElement} */ c, /** @type {number} */ X, /** 
 let own = false;   // a frame the detail asked for itself
 /** A full-size view is made for the screen a part at a time (engine/full.js `region`) and left undone the moment fingers move the photo, it glides, a newer job has begun or an edit's frame waits; `took` gathers each part's time. */
 let making2 = 0; const pace = (/** @type {number} */ mine, /** @type {number[]} */ took) => { let of = 0; return { stop: () => mine !== job || (!!g && !tool()) || gliding() || dialing() || photo.wanted(), total: (/** @type {number} */ n) => { of = n; }, note: (/** @type {number} */ ms) => { took.push(ms); performance.mark('th:part'); if (of && mine === job) setStage(stage(), Math.min(0.99, took.length / of)); } }; };   // (the parts done: the next stage's progress)
-const parts = (/** @type {number[]} */ took) => (took.length ? { parts: took.length, part: Math.round(Math.max(...took)) } : {});
+const parts = (/** @type {number[]} */ took) => /** @type {Record<string, number>} */ (took.length ? { parts: took.length, part: Math.round(Math.max(...took)) } : {});
 const again1 = (/** @type {number} */ mine) => { if (mine === job && !g && !gliding()) settle(400); };   // a view left for an edit's waiting frame (no finger, no newer job) is made again once the frames stop
 const sf = starfish({ closer, place, pace, parts, again: again1, drop: () => { view?.dispose(); view = null; cap = 0; }, busy: (n) => { making2 += n; } }), letFine = sf.letFine;   // Starfish's view (zoom-fine.js)
 const laidAt = /** @type {WeakMap<HTMLCanvasElement, { X: number, Y: number, w: number, h: number }>} */ (new WeakMap());

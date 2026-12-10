@@ -133,9 +133,10 @@ export async function open(id, quick = false, again = false) {
   took.open = took.detail = took.save = 0; again = againWhole = drafted = false; opened = began; was.failed = was.lost = false;
   view.mask = -1; view.range = -1;
   E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forPhoto?.(id) ?? m?.forget?.()); made = lit = ''; holding = false;
-  cur = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', fuji: null, count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
+  const me = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: false, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', fuji: null, count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
+  cur = me;
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
-  const me = cur, stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
+  const stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
   if (unread) { fail(unread); return; }
   if (!quick && GP.pipelineFor(id, p.kind || 'raf') === 'graph' && (await viaGraph(me, p, began, fresh0, opened1) || cur !== me)) return;   // (failed: the classic way, below)
   // Opened before, with its better copy kept (copy-kept.js): developed from that at once; the RAF is read and decoded
@@ -195,7 +196,7 @@ export async function open(id, quick = false, again = false) {
 function shotFrom(me, d) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; if (d.fuji) me.fuji = d.fuji; }
 /** Opens the photo on the render graph (session/graph.js). True when it opened (or another photo was asked meanwhile);
  * false when the graph failed: the photo is then on the classic pipeline, noted and said, and `open` goes on that way.
- * @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: string) => void} done */
+ * @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: 'done' | 'failed' | 'left') => void} done */
 async function viaGraph(me, p, began, fresh, done) {
   let fromCopy = false;
   const kind = p.kind || 'raf', rawFn = () => (kind === 'stack' ? store.rawFile(me.id) : store.raw(me.id));

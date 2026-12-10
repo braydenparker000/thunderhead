@@ -149,6 +149,7 @@ test('a reload mid-song keeps the place, and the clock shows it at once', opts, 
   const was = await page.evaluate(() => window.__cp.player.positionMs());
   await page.reload();
   await until(() => page.evaluate(() => window.__cp?.player?.track?.title === 'Song 2'), { message: 'the song came back' });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const now = await page.evaluate(() => ({ pos: window.__cp.player.positionMs(), clock: document.body.innerText.match(/\d+:\d\d/)?.[0] }));
   assert.ok(Math.abs(now.pos - was) <= 2000, `the place within 2 s (${was} then ${now.pos})`);
   const [m, s] = now.clock.split(':').map(Number);

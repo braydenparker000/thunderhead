@@ -89,7 +89,7 @@ async function lutOf(job, b, uni, tab) {
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: uni } }, { binding: 3, resource: { buffer: tab } }, { binding: 4, resource: t.createView() }] });
   await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(n / 4), Math.ceil(n / 4), Math.ceil(n / 4)); p.end(); });
   s.luts.set(key, /** @type {GPUTexture} */ (t));
-  if (s.luts.size > 4) { const [k0, old] = s.luts.entries().next().value; s.luts.delete(k0); old.destroy(); }
+  if (s.luts.size > 4) { const first = s.luts.entries().next().value; if (first) { s.luts.delete(first[0]); first[1].destroy(); } }
   return t;
 }
 /** The job's place: gathered origin, core within it, offsets in words, output stride. @param {Job} job @param {import('../node.js').Input} src @param {number} words */

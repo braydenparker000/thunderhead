@@ -21,7 +21,7 @@ function surface(w, h, want, read = false) {
   let g = /** @type {OffscreenCanvasRenderingContext2D | null} */ (null);
   if (want === 'display-p3') try { g = /** @type {OffscreenCanvasRenderingContext2D | null} */ (c.getContext('2d', { willReadFrequently: read, colorSpace: 'display-p3' })); } catch {}
   if (!g) g = /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d', { willReadFrequently: read }));
-  const cs = g.getContextAttributes?.().colorSpace === 'display-p3' ? 'display-p3' : 'srgb';
+  const cs = /** @type {any} */ (g).getContextAttributes?.().colorSpace === 'display-p3' ? 'display-p3' : 'srgb';
   return { c, g, cs };
 }
 /** Probes whether an ImageBitmap actually carries colours outside sRGB so sRGB files avoid unnecessary 8-bit P3 re-quantization.

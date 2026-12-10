@@ -18,7 +18,6 @@
 // chose for itself, so a block of two views met a block of four along a straight line, the pixels on one side not the
 // picture the other side's way gives (an export seam). `views` and `runExport`'s adaptive way are kept for diagnostics.
 
-/** @param {GPUDevice} device @param {import('./neural.js').Graph} g */
 /** Below this the relative step is read against FLOOR (the network's units: 1 is the white point). */
 const FLOOR = '0.02';
 /** A pixel the two views disagree on: a relative difference of at least 2^(LOOSE_BIN − 9) (the histogram's bin). */
@@ -26,6 +25,7 @@ export const LOOSE_BIN = 3;   // 2^-6 = 1.6 %: well past the f16 output's roundi
 /** The share of a window's pixels past LOOSE that asks for all four views. */
 export const SPLIT = 0.02;   // measured on the X-E5 sample at ISO 250: two 978-pixel windows of detail, 3.4 % and 4.9 % past LOOSE (both four views)
 
+/** @param {GPUDevice} device @param {import('./neural.js').Graph} g */
 export async function compileTta(device, g) {
   const f16 = g.kind === 'f16', hdr = f16 ? 'enable f16;\nalias T = f16;\n' : 'alias T = f32;\n';
   const W = g.win, P = W * W;
@@ -172,14 +172,14 @@ export function ttaRunner(device, g, pipes, bufs) {
   // two pieces side by side in an export are ensembled alike (the 90-degree view [0, 1, 1] fitted square windows only,
   // and the export's pieces at the photo's right and bottom are not square). The shaders still take `tr`.
   const FLIPS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
-  /** Wraps `netPasses` into per-orientation pass groups (one GPU submit per orientation so Ultra 4x never locks mobile GPUs).
-   * @param {GPUBuffer} key @param {number} vw @param {number} vh @param {number} tta
-   * @param {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} netPasses */
   const write = (/** @type {GPUBuffer} */ b, /** @type {number} */ vw, /** @type {number} */ vh, /** @type {number} */ fx, /** @type {number} */ fy, /** @type {number} */ tr, /** @type {number} */ clear, w = 1, measure = 0) => {
     const ab = new ArrayBuffer(32), u = new Uint32Array(ab), f = new Float32Array(ab);
     u[0] = vw; u[1] = vh; u[2] = fx; u[3] = fy; f[4] = w; u[5] = clear; u[6] = tr; u[7] = measure;
     device.queue.writeBuffer(b, 0, ab);
   };
+  /** Wraps `netPasses` into per-orientation pass groups (one GPU submit per orientation so Ultra 4x never locks mobile GPUs).
+   * @param {GPUBuffer} key @param {number} vw @param {number} vh @param {number} tta
+   * @param {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean?, number?][]} netPasses */
   const wrapGroups = (key, vw, vh, tta, netPasses) => {
     const n = tta >= 4 ? 4 : 2, s = ensure(key), gx = Math.ceil(vw / 8), gy = Math.ceil(vh / 8);
     const modes = FLIPS;

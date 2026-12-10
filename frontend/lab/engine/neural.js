@@ -405,7 +405,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     }
   };
   /** @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
-   * @param {number} [keep] @param {number} [quiet] @param {{ stop?: () => boolean, note?: (ms: number) => void, aim?: number, tta?: number, xd?: number }} [o] */
+   * @param {number} [keep] @param {number} [quiet] @param {{ stop?: () => boolean, turn?: () => Promise<void>, busy?: () => boolean, note?: (ms: number) => void, aim?: number, tta?: number, xd?: number }} [o] */
   const pace = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, o = {}) => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(o.tta);

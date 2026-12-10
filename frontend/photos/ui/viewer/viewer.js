@@ -98,7 +98,7 @@ function rung() {
     if (!root?.isConnected || !deps.shellOn()) return;
     const r = deps.route();
     if (r?.screen === 'editor' && (r.mode || 'edit') !== 'edit') return;
-    const on = view().z > 1.02;
+    const on = r?.tool !== 'crop' && view().z > 1.02;
     if (on && !zoomRung) zoomRung = deps.overlay('zoom', 'photo', (why) => { zoomRung = null; if (why === 'navigate') { setTimeout(navigated, 0); return; } if (why !== 'fit' && view().z > 1.02) zoomTo('fit'); });
     else if (!on && zoomRung) { const c = zoomRung; zoomRung = null; c(); }
   }, 380);
@@ -120,17 +120,18 @@ function moved() {
 }
 
 // ---- before/after (§4.4): the photo as it was, while held ----------------------------------------------------------------
-let beforePane = /** @type {ReturnType<typeof cmp.pane> | null} */ (null);
+let beforePane = /** @type {ReturnType<typeof cmp.pane> | null} */ (null), beforeHeld = false;
 /** Shows the edit before (the original; with a layer selected, WP8 says what "before" is: `setBefore`) while `on`.
  * @param {boolean} on */
 export function holdBefore(on) {
   if (!root) return;
+  beforeHeld = on;
   if (!on) { beforePane?.show(false); return; }
   const st = before();
   if (!st) return;
   beforePane ||= cmp.pane(/** @type {HTMLElement} */ (root), 'before');
   beforePane.label('Before');
-  void beforePane.set({ kind: 'original', id: 'before', name: 'Before' }, st).then(() => beforePane?.show(true));
+  void beforePane.set({ kind: 'original', id: 'before', name: 'Before' }, st).then(() => { if (beforeHeld) beforePane?.show(true); });
 }
 /** WP8's hook: what before/after compares with (the edit without the selected layer); null puts back the original.
  * @param {(() => any) | null} fn */

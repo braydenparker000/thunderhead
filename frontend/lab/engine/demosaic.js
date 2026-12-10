@@ -312,7 +312,7 @@ export const compile = (device, mosaic) => pipes(device, mosaic);
  * to a frame's commands (one rectangle a submit: its place is written when `run` is called); the result
  * is in `out`, rw pixels a row.
  * @param {GPUDevice} device @param {Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
- * @param {{ phase: number[], black: number, white: number, wb: number[], quick?: boolean, chroma?: number[] | null, opposed?: boolean, fringe?: null | { centre: number[], reach: number, table: Float32Array } }} info
+ * @param {{ phase: number[], black: number, white: number, wb: number[], quick?: boolean, iso?: number, chroma?: number[] | null, opposed?: boolean, fringe?: null | { centre: number[], reach: number, table: Float32Array } }} info
  *   `wb`: the shot's white balance (red, green, blue); `fringe`: the lens's colour fringing (lens.js `fringeOf`), undone here;
  *   `quick`: the first look alone, about half the work (the owner's "Full-size detail: Faster");
  *   `chroma`: the photo's chroma offsets for the blown highlights' rebuild (raw's metadata; oppose.js), `opposed: false` leaves the sites as they are

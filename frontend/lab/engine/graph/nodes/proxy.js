@@ -139,7 +139,7 @@ export const PROXY = registerNode({
   held: (ctx) => ctx.level === 1,   // (the L1 copy every fitted view and slider picture reads: made again is a 'copy' job; L2 and up are a halving each)
   // (the mosaic only where the better copy is made from it: `bin` and a kept copy need nothing on the GPU first)
   inputs: (ctx) => (ctx.level > 1 ? [{ id: 'proxy', level: ctx.level - 1 }] : madeHere(ctx) ? [{ id: 'raw', level: 0 }] : []),
-  need: (_r, ctx) => (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
+  need: (_r, ctx) => /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ (ctx.level > 1 ? { proxy: 'all' } : madeHere(ctx) ? { raw: 'all' } : {}),
   producer: proxyProducer, note: 'Building a sharper copy',
   keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null,
     ...(ctx.level === 1 && proxyProducer(ctx.tier, ctx) === 'starfish' ? { starfish: asked(sensorArgs(_e).dial, ctx.photo.meta), hand: 2 } : {}) }),

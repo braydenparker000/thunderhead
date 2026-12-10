@@ -21,7 +21,7 @@ function inverse(/** @type {number[]} */ m) {
   return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((v) => v / det);
 }
 /** Where a point of the box comes from in the upright picture, as a 3 × 3 (both in the picture's pixels), for
- * an enlargement m. @param {Crop} c @param {number} w @param {number} h the upright picture's size */
+ * an enlargement m. @param {Crop} c @param {number} w @param {number} h the upright picture's size @param {number} m */
 function back(c, w, h, m) {
   const odd = c.quarter % 2 === 1, bw = odd ? h : w, bh = odd ? w : h, eye = EYE / Math.min(STAGE[0] / bw, STAGE[1] / bh), rad = Math.PI / 180;
   const ax = c.vertical * TILT * rad, ay = -c.horizontal * TILT * rad, az = (c.quarter * 90 + c.angle) * rad;
