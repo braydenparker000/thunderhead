@@ -11,6 +11,7 @@ import { fresh } from '/lab/engine/fresh.js';
 import { HOME } from './app/where.js';
 import { start } from './ui/shell/start.js';
 import { current } from './app/router.js';
+if (/** @type {any} */ (globalThis).name === 'th-selftest') void import(/* the self-test's frame only (lab/selftest/inside.js): it drives this editor and measures it */ ['/lab/selftest', 'inside.js'].join('/'));
 
 // the app decodes RAFs on every core once the page is cross-origin isolated
 isolate(HOME);

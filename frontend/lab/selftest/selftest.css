@@ -22,3 +22,11 @@ pre { width: 100%; overflow-x: auto; font-size: 11px; color: var(--dim); backgro
 .confirm { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; margin: 10px 0; }
 button.quiet { background: #222; color: var(--fg); }
 [hidden] { display: none !important; }
+h2 { width: 100%; font-size: 15px; margin: 12px 0 2px; }
+ul { width: 100%; margin: 0; padding-left: 20px; color: var(--dim); font-size: 13px; }
+figure img { width: 100%; height: auto; display: block; image-rendering: pixelated; background: #111; }
+#progress { font-weight: 600; }
+/* the editor under test fills the screen, as the owner has it; one line above it says where the run is */
+iframe.editor { position: fixed; left: 0; top: 28px; width: 100vw; height: calc(100dvh - 28px); border: 0; background: #000; z-index: 5; }
+body.framing main > :not(#status) { display: none; }
+body.framing #status { position: fixed; left: 0; top: 0; right: 0; height: 28px; margin: 0; padding: 5px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #000; z-index: 6; }

@@ -48,14 +48,14 @@ export class Grid {
   /** A new view (filter, sort, stacks changed): laid out again, the tiles that stay keep their element. @param {View} view */
   setView(view) { this.view = view; this.at = new Map(view.rows.map((r, i) => [r.id, i])); this.layout(); this.draw(true); }
   /** @param {number} cols */
-  setCols(cols) { if (cols === this.cols) return; const a = this.anchor(); this.cols = cols; this.layout(); if (a) this.scrollTo(a.id, a.offset); this.draw(true); }
+  setCols(cols) { if (cols === this.cols) return; const a = this.anchor(); this.cols = cols; this.layout(); if (!(a && this.scrollTo(a.id, a.offset, true))) this.draw(true); }   // (drawn once: a second draw read the scroll place over the tiles just laid, a layout of them all)
   /** The size changed (a turn of the phone, the screen shown again): laid out again, the same photo at the top. A screen
    * hidden (kept alive by the shell) has no size and loses its scroll: the place kept before is used when it shows. */
   measure() {
     const w = this.scroll.clientWidth, hh = this.scroll.clientHeight;
     if (!w || !hh) { this.away = true; return; }
     if (w === this.w && hh === this.hgt && !this.away) return;
-    const a = this.away ? this.kept : this.anchor(); this.away = false; this.w = w; this.hgt = hh; this.layout(); if (a) this.scrollTo(a.id, a.offset); this.draw(true);
+    const a = this.away ? this.kept : this.anchor(); this.away = false; this.w = w; this.hgt = hh; this.layout(); if (!(a && this.scrollTo(a.id, a.offset, true))) this.draw(true);
   }
   layout() {
     const w = this.w || this.scroll.clientWidth || 360;
@@ -98,7 +98,7 @@ export class Grid {
     for (const [id, el] of this.live) if (!want.has(id)) { this.live.delete(id); el.remove(); el.dataset.id = ''; if (this.pool.length < 64) this.pool.push(el); }
     for (const [k, el] of this.heads) if (!heads.has(k)) { this.heads.delete(k); el.remove(); this.headPool.push(el); }
     this.pinAt(top);
-    if (this.w && !this.away) this.kept = this.anchor();
+    if (this.w && !this.away) this.kept = this.anchor(top);   // (with the scroll place read before the tiles were laid: reading it again here was a forced layout of every tile, each draw; the phone's reports of 2026-12, 544 ms)
   }
   /** @param {number} i @param {boolean} all */
   tileAt(i, all) {
@@ -180,19 +180,19 @@ export class Grid {
   /** The tile element of a photo when it is on screen (the shared element of §3.5). @param {string} id */
   tile(id) { return this.live.get(id) || null; }
   /** The first photo at the top and how far down it is, to come back to (§3.4). */
-  anchor() {
-    const top = this.scroll.scrollTop, i = this.hit(0, Math.max(top, 0) + HEAD + 1);
+  anchor(top = this.scroll.scrollTop) {
+    const i = this.hit(0, Math.max(top, 0) + HEAD + 1);
     const at = i >= 0 ? i : this.view.sections.length ? this.view.sections[this.secAt(top)].start : -1;
     if (at < 0 || !this.view.rows[at]) return null;
     return { id: this.view.rows[at].id, offset: this.place(at).y - top };
   }
-  /** Scrolls so that the photo is `offset` below the top (its tile in view when it is not there). @param {string} id @param {number} [offset] */
-  scrollTo(id, offset) {
+  /** Scrolls so that the photo is `offset` below the top (its tile in view when it is not there); `all` repaints the tiles already there. @param {string} id @param {number} [offset] @param {boolean} [all] */
+  scrollTo(id, offset, all = false) {
     const i = this.at.get(id);
     if (i == null) return false;
     const y = this.place(i).y, vh = this.hgt || this.scroll.clientHeight;
     this.scroll.scrollTop = offset != null ? y - offset : Math.max(0, y - vh / 3);
-    this.draw();
+    this.draw(all);
     return true;
   }
 

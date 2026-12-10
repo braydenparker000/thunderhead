@@ -10,7 +10,8 @@
 // left the A15 with no full-size pixels at all. Kept in localStorage, so a reset is remembered for every photo and
 // past a reload.
 
-const KEY = 'th.editor.gentle.4', MOST = 4, BACK = 3, MS = 120_000, DAY = 86_400_000;   // (.3: Starfish v0.2.0 + Winograd + shared VRAM; old v0.1 resets cleared)
+const KEY = 'th.editor.gentle.5', MOST = 4, BACK = 3, MS = 120_000, DAY = 86_400_000;   // (.5: the resets of 2026-12 were a loop that blamed every job twice a reset; what they left is cleared)
+try { for (const old of ['th.editor.gentle.3', 'th.editor.gentle.4']) localStorage.removeItem(old); } catch { /* a private window */ }
 /** Ms after a reset during which work that can wait waits (`?calm=` sets it, the checks' way). */
 export const CALM = Number(new URLSearchParams(globalThis.location?.search || '').get('calm')) || MS;
 /** The badge's notes (work.js) and the job each names. */

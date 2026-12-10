@@ -81,3 +81,45 @@ test('a whole\'s own textures (the brush layers, the analysis maps: `job.keep`\'
   pins.release(); res.drop('masks');
   assert.equal(b.usedBy('resident'), 0, 'given back with the whole');
 });
+
+test('lending (the page\'s budget): past its share a part uses what the others leave unused, within twice its share and the shares\' sum; what is borrowed is the first to go', () => {
+  // (the phone, 2026-12: 76 MB refused the residents at 239 of 280 MB with 345 of 900 MB held in all)
+  const b = createBudget({ limit: 900 * MB, lend: true }), hard = createBudget({ limit: 900 * MB });
+  for (const x of [b, hard]) { assert.ok(x.take('resident', 239 * MB)); assert.ok(x.take('n1', 106 * MB)); }
+  assert.equal(hard.take('resident', 76 * MB), false, 'without lending: refused beside 555 MB of idle room');
+  assert.equal(b.short('resident', 76 * MB), 0);
+  assert.ok(b.take('resident', 76 * MB), 'lent');
+  assert.deepEqual([b.stats.lent, b.stats.lentMost.resident / MB, b.stats.refused], [1, 35, 0]);
+  // never past the shares' sum (the limit less Starfish's 210 MB): the most the graph holds is what it always could
+  assert.ok(b.take('picture', 64 * MB)); assert.ok(b.take('scratch', 136 * MB)); assert.ok(b.take('n2', 60 * MB));
+  assert.equal(b.stats.taken, 681 * MB);
+  assert.equal(b.take('picture', 12 * MB), false, '693 MB would pass 690');
+  assert.ok(b.take('picture', 8 * MB), '689 MB');
+  // never more than twice its share
+  const c = createBudget({ limit: 900 * MB, lend: true });
+  assert.ok(c.take('picture', 128 * MB)); assert.equal(c.take('picture', 4 * MB), false);
+  // a part's own share is kept for it: a borrower's unpinned bytes go first, before anything else is asked
+  const d = createBudget({ limit: 280 * MB, caps: { resident: 100 * MB, n1: 100 * MB, n2: 50 * MB, picture: 25 * MB, scratch: 25 * MB, starfish: 0 }, lend: true });
+  const asked = [];
+  let n1 = 0;
+  d.shrinker('n1', (bytes, why) => { asked.push(['n1', bytes / MB, why]); const f = Math.min(bytes, n1); n1 -= f; d.give('n1', f); return f; });
+  d.shrinker('resident', (bytes, why) => { asked.push(['resident', bytes / MB, why]); return 0; });
+  assert.ok(d.take('n1', 200 * MB)); n1 = 200 * MB;
+  assert.ok(d.take('resident', 60 * MB));
+  assert.ok(d.take('resident', 40 * MB), 'its own share: the borrower gives it back, with no `evict` asked');
+  assert.deepEqual(asked, [['n1', 20, "resident's own share"]]);
+  assert.deepEqual([d.usedBy('n1') / MB, d.usedBy('resident') / MB, d.stats.taken / MB], [180, 100, 280]);
+  // and Starfish's room is made from what was borrowed first
+  asked.length = 0;
+  const e = createBudget({ limit: 300 * MB, caps: { resident: 100 * MB, n1: 50 * MB, n2: 50 * MB, picture: 25 * MB, scratch: 25 * MB, starfish: 50 * MB }, lend: true });
+  let held = 0;
+  e.shrinker('resident', (bytes) => { asked.push(['resident', bytes / MB]); return 0; });
+  e.shrinker('n1', (bytes) => { asked.push(['n1', bytes / MB]); const f = Math.min(bytes, held); held -= f; e.give('n1', f); return f; });
+  assert.ok(e.take('resident', 100 * MB)); assert.ok(e.take('n1', 100 * MB)); held = 100 * MB; assert.ok(e.take('scratch', 25 * MB)); assert.ok(e.take('picture', 25 * MB));
+  assert.equal(e.take('n1', 4 * MB), false, 'the shares\' sum (250 MB) is held');
+  return e.reserve(60 * MB, 'Starfish').then((free) => {
+    assert.deepEqual(asked[0], ['n1', 10], 'the borrower first, for what it holds past its share');
+    assert.equal(e.stats.total, 300 * MB); free();
+    e.lending(false); assert.equal(e.take('n1', 1), false, 'switched off (the phone test): the caps hard again');
+  });
+});

@@ -1,9 +1,11 @@
 // @ts-check
 // Starfish's blocks kept on the phone (scene.js `keepBlocks`): one file a block in the origin's private files
-// (`starfish-1/`, the 1 the network's version: another network's blocks are another folder's), read back by a later view
-// or export of the same photo and Noise reduction. They are the phone's and go nowhere. The newest are kept up to CAP;
-// past it the oldest go. No store where the browser has no private files (then nothing is kept and nothing changes).
-const DIR = 'starfish-1', CAP = 640 * 1048576;
+// (`starfish-2/`: the number moves when what a block's name means does, and the folders before it are removed), read
+// back by a later view or export of the same photo and Noise reduction. They are the phone's and go nowhere. The newest
+// are kept up to CAP; past it the oldest go. No store where the browser has no private files (then nothing is kept and
+// nothing changes). 2 (2026-12-10): until then a block's name said which network was SHIPPED, not which ran, so on a
+// phone where Anvil did not compile, X-Trans V3's blocks were filed as Anvil's (scene.js `probeModel`).
+const DIR = 'starfish-2', OLD = ['starfish-1'], CAP = 640 * 1048576;
 const nameOf = (/** @type {string} */ key) => `${key.replace(/[^A-Za-z0-9,-]/g, '_').slice(0, 180)}.bin`;
 
 /** @returns {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void> } | null} */
@@ -15,6 +17,7 @@ export function blockStore() {
   const pending = new Map();
   const open = () => (ready ||= (async () => {
     const r = await navigator.storage.getDirectory(), d = await r.getDirectoryHandle(DIR, { create: true });
+    for (const name of OLD) { try { void r.removeEntry(name, { recursive: true }).catch(() => {}); } catch { /* a store that cannot remove: the blocks are kept all the same */ } }   // (not there, or in use: tried again next visit)
     const known = /** @type {Map<string, { size: number, at: number }>} */ (new Map());
     let total = 0;
     for await (const [name, h] of /** @type {any} */ (d).entries()) {

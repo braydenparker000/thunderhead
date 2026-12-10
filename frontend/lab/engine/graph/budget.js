@@ -41,10 +41,17 @@ export function plan(limit = memory.budget) {
  * `hard`: what it keeps longest goes too (the residents' held wholes: an open photo's mosaic and copy). @typedef {(bytes: number, why: string, hard?: boolean) => number} Shrinker */
 
 /** One ledger of what the graph holds. `limit` the graph may hold at most; parts' caps from `plan(limit)`.
- * @param {{ limit?: number, caps?: Partial<Plan>, global?: boolean }} [o] `global`: also keep the device-wide count of
+ * `lend` (the page's budget): a part's cap is its own share, kept for it, not the most it may hold. Past it a part may
+ * use what the other parts are not using (the phone's reports, 2026-12: 76 MB were refused the residents at 239 of
+ * their 280 MB while 345 of 900 MB were held in all, and the open photo's copy was evicted and made again for it; the
+ * picture tiles were refused thousands of times beside idle room), within two bounds: never more than twice its share,
+ * and never while all the parts together would pass their shares' sum (the limit less Starfish's room), so the most
+ * the graph holds is what it always could. What is borrowed is the first to go when a part wants its own share back.
+ * @param {{ limit?: number, caps?: Partial<Plan>, global?: boolean, lend?: boolean }} [o] `global`: also keep the device-wide count of
  *   gpu-memory.js under the phone's budget (the graph's device is not counted there until it is the only one) */
 export function createBudget(o = {}) {
-  let limit = o.limit ?? memory.budget, caps = { ...plan(limit), ...(o.caps || {}) };
+  let limit = o.limit ?? memory.budget, caps = { ...plan(limit), ...(o.caps || {}) }, lend = o.lend ?? false, lent = 0;
+  const lentMost = /** @type {Record<string, number>} */ ({});   // the most a part held past its share
   const used = /** @type {Record<string, number>} */ ({}), peaks = /** @type {Record<string, number>} */ ({}), shrinkers = /** @type {Map<string, Set<Shrinker>>} */ (new Map());
   let total = 0, peak = 0, reserved = 0, refused = 0;
   const refusedBy = /** @type {Record<string, number>} */ ({});   // which part was told no (the phone's reports name the one told most)
@@ -54,22 +61,38 @@ export function createBudget(o = {}) {
   const order = () => [...shrinkers].sort((a, b) => (a[0] === 'resident' ? 1 : 0) - (b[0] === 'resident' ? 1 : 0));
   const global = o.global ?? false;
   const fits = (/** @type {number} */ bytes) => total + reserved + bytes <= limit && (!global || memory.used + total + reserved + bytes <= memory.budget);
+  /** Whether `part` may hold `bytes` more past its share (`lend`). @param {string} part @param {number} bytes */
+  const mayBorrow = (part, bytes) => lend && Number.isFinite(caps[part]) && (used[part] || 0) + bytes <= 2 * (caps[part] || 0) && total + reserved + bytes <= Math.max(0, limit - (caps.starfish || 0));
+  /** Asks the parts holding more than their share (all but `except`) to give back up to `bytes` of it. @param {number} bytes @param {string} why @param {string} [except] */
+  const reclaim = (bytes, why, except) => {
+    let freed = 0;
+    for (const [part, set] of shrinkers) {
+      if (part === except) continue;
+      for (const s of set) { const over = (used[part] || 0) - (caps[part] ?? Infinity); if (freed >= bytes || over <= 0) break; freed += s(Math.min(bytes - freed, over), why); }
+    }
+    return freed;
+  };
 
   const b = {
     /** The parts' caps now. */ get caps() { return caps; },
     /** Bytes the graph may hold. */ get limit() { return limit; },
     /** Bytes held now (taken + reserved), the most ever held (in all, and by each part), and refusals. */
-    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, refusedBy: { ...refusedBy }, refusedMost: { ...refusedMost }, used: { ...used }, peaks: { ...peaks } }; },
+    get stats() { return { total: total + reserved, taken: total, reserved, peak, refused, refusedBy: { ...refusedBy }, refusedMost: { ...refusedMost }, used: { ...used }, peaks: { ...peaks }, lent, lentMost: { ...lentMost } }; },
     /** Bytes a part holds. @param {Part} part */ usedBy: (part) => used[part] || 0,
+    /** Whether parts lend what they are not using (the phone test's switch). @param {boolean} [on] */
+    lending(on) { if (on !== undefined) lend = !!on; return lend; },
     /** Bytes `part` must free (of its own, or others under the limit) before `bytes` more fit: 0 when they fit. @param {Part} part @param {number} bytes */
-    short: (part, bytes) => Math.max(0, (used[part] || 0) + bytes - (caps[part] ?? Infinity), total + reserved + bytes - limit),
-    /** Takes `bytes` for `part` if its cap and the limit allow; false (and nothing taken) if not.
+    short: (part, bytes) => { const own = (used[part] || 0) + bytes - (caps[part] ?? Infinity); return Math.max(0, own > 0 && mayBorrow(part, bytes) ? 0 : own, total + reserved + bytes - limit); },
+    /** Takes `bytes` for `part` if its cap (or, lending, what the others leave unused) and the limit allow; false (and nothing taken) if not.
      * @param {Part} part @param {number} bytes @param {{ evict?: boolean }} [o2] evict: let other parts' shrinkers make room under the limit */
     take(part, bytes, o2 = {}) {
-      if ((used[part] || 0) + bytes > (caps[part] ?? Infinity)) return no(part, bytes);
+      const over = (used[part] || 0) + bytes - (caps[part] ?? Infinity);
+      if (over > 0 && !mayBorrow(part, bytes)) return no(part, bytes);
+      if (lend && over <= 0 && !fits(bytes)) reclaim(total + reserved + bytes - limit, `${part}'s own share`, part);   // (its own share, held by a borrower: given back first)
       if (!fits(bytes) && o2.evict) b.shrink(total + reserved + bytes - limit, `room for ${part}`, part);
       if (!fits(bytes)) return no(part, bytes, 'limit');
       used[part] = (used[part] || 0) + bytes; total += bytes; peak = Math.max(peak, total + reserved); peaks[part] = Math.max(peaks[part] || 0, used[part]);
+      if (over > 0) { lent++; lentMost[part] = Math.max(lentMost[part] || 0, over); }
       return true;
     },
     /** Gives back what a part took. @param {Part} part @param {number} bytes */
@@ -79,7 +102,7 @@ export function createBudget(o = {}) {
     /** Asks the parts (all but `except`) to free `bytes`: cold and warm tiles go, pinned ones never; the residents last,
      * and what they hold longest (held wholes) only when everything else freed too little. @param {number} bytes @param {string} why @param {Part} [except] */
     shrink(bytes, why, except) {
-      let freed = 0;
+      let freed = lend ? reclaim(bytes, why, except) : 0;   // (what was borrowed goes first)
       for (const hard of [false, true]) {
         for (const [part, set] of order()) {
           if (part === except) continue;
@@ -126,7 +149,7 @@ export class NoRoom extends Error { constructor(/** @type {string} */ m) { super
 /** The page's one budget, following the phone's (gpu-memory.js lowers it after an OOM; `th-gpu-oom` tells). */
 let mine = /** @type {Budget | null} */ (null);
 export const budget = () => (mine ||= (() => {
-  const b = createBudget();
+  const b = createBudget({ lend: /** @type {any} */ (globalThis).thFlip?.lend !== false });   // (`thFlip.lend = false`: the phone test's switch, the parts' caps hard as they were)
   globalThis.addEventListener?.('th-gpu-oom', () => b.setLimit(memory.budget));
   return b;
 })());

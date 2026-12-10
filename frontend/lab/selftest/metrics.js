@@ -185,3 +185,23 @@ export function agreesWithFitted(im, X, Y, fit, sensorW) {
   diffs.sort((a, b) => a - b);
   return { mean: +(diffs.reduce((a, b) => a + b, 0) / diffs.length).toFixed(2), p99: +diffs[Math.floor(diffs.length * 0.99)].toFixed(2), cells: diffs.length / 3 };
 }
+
+/** Looks for a line the picture steps across harder than across the lines beside it, down and across a wide square
+ * (wider than one of the network's 960 px blocks, so a block border is in it wherever the blocks lie): for every
+ * column and row, its mean step against the mean of the steps three to six lines to each side. Gives the strongest
+ * line, where it is, and what the picture's own detail reads (the 95th percentile): a border that shows stands well
+ * above that, at one place. @param {{ data: Uint8ClampedArray | Uint8Array, width: number, height: number }} im */
+export function seamScan(im) {
+  const { width: w, height: h, data: d } = im, L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2];
+  const one = (/** @type {boolean} */ down) => {
+    const n = down ? h : w, m = down ? w : h, step = new Float32Array(n);
+    for (let k = 1; k < n; k++) { let t = 0; for (let j = 0; j < m; j++) t += down ? Math.abs(L[k * w + j] - L[(k - 1) * w + j]) : Math.abs(L[j * w + k] - L[j * w + k - 1]); step[k] = t / m; }
+    const ratios = /** @type {number[]} */ ([]); let max = 0, at = 0;
+    for (let k = 8; k < n - 8; k++) { let b = 0; for (const o of [-6, -5, -4, -3, 3, 4, 5, 6]) b += step[k + o]; const r = step[k] / Math.max(0.05, b / 8); ratios.push(r); if (r > max) { max = r; at = k; } }
+    ratios.sort((a, c) => a - c);
+    const p95 = ratios[Math.floor(ratios.length * 0.95)] || 0;
+    return { max: +max.toFixed(3), at, p95: +p95.toFixed(3), over: +(max / Math.max(0.2, p95)).toFixed(3) };
+  };
+  return { cols: one(false), rows: one(true) };
+}

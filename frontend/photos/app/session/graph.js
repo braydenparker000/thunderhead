@@ -24,6 +24,9 @@ const OPEN_MS = 45_000;   // (120 s until 2026-12-04: nobody waits two minutes f
 /** Tests' handle (tests/lab-flip-browser.test.mjs): `failOpen` opens to fail, `stall` viewports that never show, `watch` another watchdog bound (ms), `forget()`
  * the photos that fell back (the run of failures and the session's switch are kept). */
 export const flags = /** @type {{ failOpen: number, stall: boolean, watch?: number, forget: () => void }} */ (/** @type {any} */ (globalThis).thFlip ||= { failOpen: 0, stall: false });
+// The phone's self-test (/lab/selftest) frames the editor itself and sets its switches for that frame alone: a frame
+// named `th-selftest` reads them from the tab's session storage (backdrop, warm, lend, noKept, net). No other page does.
+try { if (/** @type {any} */ (globalThis).name === 'th-selftest') Object.assign(flags, JSON.parse(sessionStorage.getItem('th.selftest.flip') || '{}')); } catch { /* none set */ }
 const NODES = ['sensor-all', 'proxy', 'scene', 'detail', 'warp', 'masks', 'develop', 'finish', 'analysis', 'output'];
 const fell = /** @type {Map<string, string>} */ (new Map());
 flags.forget = () => fell.clear();

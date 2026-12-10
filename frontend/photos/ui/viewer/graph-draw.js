@@ -157,7 +157,7 @@ function make(P, editNow, own) {
    * behind everything else and one at a time, so their programs are ready (and the middle's Starfish block kept). */
   let warmT = 0, warmed = false;
   const scheduleWarm = () => {
-    if (warmed || !own || !vp) return;
+    if (warmed || !own || !vp || flip.warm === false) return;   // (`thFlip.warm = false`: the phone test's switch)
     clearTimeout(warmT);
     warmT = window.setTimeout(() => {
       warmT = 0;
@@ -175,21 +175,46 @@ function make(P, editNow, own) {
       try { await P.render({ edit: e, region: mid(n), level, tier: t, purpose: 'view', output: SRGB8, owner: 'warm', priority: 1, degrade: false }); } catch { /* not had: the view makes its own when it asks */ }
     }
   };
-  let baseCvs = /** @type {HTMLCanvasElement | null} */ (null);
-  const captureBackdrop = (/** @type {any} */ l) => {
-    if (!baseCvs || !cvs || !l || l.level <= 0) return;
+  /** The backdrop: the fitted picture under the live canvas, seen where a pan at a zoom runs past what the canvas holds.
+   * It was the WebGPU canvas copied into a 2D one in the instant every fitted layer was shown, each draft of a drag
+   * and each step of a fresh photo's ladder among them (a copy of the chip's picture through the browser while the
+   * chip is at its busiest; a suspect in the phone's resets of 2026-12). Now it is the settled layer's own pixels read
+   * back once the view rests (BACKDROP_MS, nothing being made, no finger down). `thFlip.backdrop` is the phone test's
+   * switch: 'canvas' the old way, 'off' none. */
+  const BACKDROP_MS = 300;
+  let baseCvs = /** @type {HTMLCanvasElement | null} */ (null), baseT = 0, baseOf = /** @type {any} */ (null);
+  const fitted = (/** @type {any} */ l) => {
+    if (!l || l.level <= 0) return false;
     const [pw, ph] = P.size(l.edit || editNow(), 0);
-    if (l.region.x > 4 || l.region.y > 4 || l.region.w < pw - 8 || l.region.h < ph - 8) return;
+    return !(l.region.x > 4 || l.region.y > 4 || l.region.w < pw - 8 || l.region.h < ph - 8);
+  };
+  const putBackdrop = (/** @type {Uint8ClampedArray} */ bytes, /** @type {number} */ w, /** @type {number} */ h) => {
+    if (!baseCvs) return;
+    baseCvs.width = w; baseCvs.height = h;
+    /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (bytes), w, h), 0, 0);
+    baseCvs.hidden = false;
+  };
+  const captureBackdrop = (/** @type {any} */ l) => {
+    const mode = flip.backdrop || 'read';
+    if (!baseCvs || !cvs || mode === 'off' || !fitted(l)) return;
     try {
-      if (l.words) {
-        baseCvs.width = l.rect.w; baseCvs.height = l.rect.h;
-        /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
-      } else if (cvs.width > 0 && cvs.height > 0) {
-        baseCvs.width = cvs.width; baseCvs.height = cvs.height;
-        /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).drawImage(cvs, 0, 0);
+      if (l.words) { putBackdrop(new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength), l.rect.w, l.rect.h); return; }   // (?readback, the CPU: the layer's own words, already here)
+      if (mode === 'canvas') {
+        if (cvs.width > 0 && cvs.height > 0) { baseCvs.width = cvs.width; baseCvs.height = cvs.height; /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).drawImage(cvs, 0, 0); baseCvs.hidden = false; }
+        return;
       }
-      baseCvs.hidden = false;
-    } catch { /* unreadable canvas */ }
+    } catch { return; /* an unreadable canvas */ }
+    if (l.tier === 'draft' || l === baseOf) return;
+    clearTimeout(baseT);
+    const again = () => {
+      baseT = 0;
+      if (!vp || !baseCvs || paused) return;
+      const now = vp.layer;
+      if (!now || now.tier === 'draft' || !fitted(now) || now === baseOf) return;
+      if (vp.busy?.() || drafting() || D.fingers() > 0) { baseT = window.setTimeout(again, BACKDROP_MS); return; }   // (still climbing, or a finger down: once it rests)
+      vp.readback().then((/** @type {any} */ im) => { if (vp && vp.layer === now && baseCvs) { baseOf = now; putBackdrop(im.data, im.width, im.height); } }, () => {});
+    };
+    baseT = window.setTimeout(again, BACKDROP_MS);
   };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
   const sink = {
@@ -266,6 +291,7 @@ function make(P, editNow, own) {
             showErr(whyMsg);
           }
         },
+        onReset: (/** @type {any} */ r) => { if (own) S?.graphReset?.(r); },   // (a reset under the view: how long the ladder waits, present.js AGAIN_MS; the session's timings say it)
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
       if (own) {
@@ -286,7 +312,8 @@ function make(P, editNow, own) {
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
-      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view && !paused) d.moved(true); };
+      // (the viewport hears the reset itself and asks again in its own time: present.js AGAIN_MS; nothing is asked from here)
+      const onLost = () => { clearErr(); if (!info.why) info = { ...info, why: 'Graphics reset — redrawing…' }; tell(); };
       const onOom = () => { if (seen) showErr('Low GPU memory — couldn’t update the picture.'); };
       addEventListener('th-graph-lost', onLost); offs.push(() => removeEventListener('th-graph-lost', onLost));
       addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
@@ -294,7 +321,7 @@ function make(P, editNow, own) {
       if (typeof offLift === 'function') offs.push(offLift);
       if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
       if (!paused) d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
     },
     moved(resting) {
       if (paused || !vp || !view) return;

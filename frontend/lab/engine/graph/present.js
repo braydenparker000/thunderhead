@@ -44,6 +44,16 @@ const AROUND = 640;
 const sameRect = (/** @type {Rect} */ a, /** @type {Rect} */ b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 const within = (/** @type {Rect} */ a, /** @type {Rect} */ b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 let ids = 0;
+/** After the graphics chip resets under a view it is made again, always (the owner, 2026-11-17: "It should just keep
+ * trying"), with sense. The first reset in a while starts the ladder again at once. One within FORGET_MS of the last is
+ * the ladder's own work taking the chip down, and asking for it again at once is a loop that locks the phone (2026-12:
+ * a fresh RAF reset the chip again and again, each reset answered in the same instant). Then only the easy picture is
+ * made (the preview, a level coarser at 100 %: the copy's pixels, none of the sensor's work) and the whole ladder waits
+ * AGAIN_MS[n], longer each time, the badge saying so; a reset under the easy picture waits that whole while before
+ * anything is asked. A hidden page asks nothing: a phone takes the chip from a page in the background, which is not
+ * the view's doing (not counted), and the view is asked again when the page is seen. */
+export const AGAIN_MS = [0, 4_000, 15_000, 60_000, 240_000, 600_000], FORGET_MS = 120_000;
+const inWords = (/** @type {number} */ ms) => (ms < 90_000 ? `${Math.max(1, Math.ceil(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 
 /** The steps a view climbs at a level up to a cap: best only at L0 (at L1 and up `best` makes what `full` does), unless
  * Starfish is set to reach every level (reach.js: then L1's copy is the network's). @param {number} level @param {Tier} cap */
@@ -51,7 +61,7 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
- * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, margin?: number, space?: 'srgb' | 'display-p3' | (() => 'srgb' | 'display-p3'), hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, again?: number[], onReset?: (r: { losses: number, wait: number, easy: boolean, quiet: boolean, hidden: boolean }) => void, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, margin?: number, space?: 'srgb' | 'display-p3' | (() => 'srgb' | 'display-p3'), hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
  *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null; `margin`: fraction of viewport to pad zoomed non-draft layers (default 0) */
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
@@ -63,6 +73,10 @@ export function createViewport(photo, canvas, opts = {}) {
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
   let around = false;   // the blocks around a settled view are being made (nothing shown)
   let retries = 0;   // asked again after a shortage, since the owner last asked for something
+  // after a reset (AGAIN_MS): resets counted, when the last was, the easy picture only (`easy`), nothing at all (`quiet`), a hidden page (`asleep`)
+  const waits = opts.again || AGAIN_MS, hiddenNow = () => !!(/** @type {any} */ (globalThis).document?.hidden);
+  let losses = 0, lostAt = -Infinity, easy = false, quiet = false, asleep = false, easyTill = 0, againT = /** @type {any} */ (0);
+  const resetWhy = () => `The graphics chip reset: full detail is tried again in ${inWords(easyTill - performance.now())}`;
   const cs = canvasState();   // the WebGPU canvas's configuration (present-hdr.js)
   let lastHdr = /** @type {{ level: number, rect: Rect, words: Uint32Array } | null} */ (null);   // the HDR preview's last rendition
   const frame = opts.frame || (() => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r(0)) : setTimeout(r, 16))));
@@ -112,7 +126,7 @@ export function createViewport(photo, canvas, opts = {}) {
   async function layer(tier, g, up = 0, cut = false, straight = false) {
     const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view, tier !== 'draft'), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
-    const { eng, ev } = await photo.graph.current(), backend = eng.backend;
+    const { eng, ev } = await photo.graph.current(), backend = eng.backend;   // (rejects where no device is to be had: `go` hears it)
     const hdrNow = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;
     const sp = hdrNow ? 'srgb' : spaceOf();
     const req = { edit: w.edit, region, level, tier, purpose: 'view', output: { space: sp, depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: tier === 'preview' || tier === 'draft' ? 100 : 50 };
@@ -170,7 +184,7 @@ export function createViewport(photo, canvas, opts = {}) {
       why = /** @type {Error} */ (e).message; making = null; say();
       if (name === 'Degrade') fell = /** @type {any} */ (e).tier || 'full';
       // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
-      if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) void start(); }, 250); }
+      if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) go(); }, 250); }
       else if (name !== 'Degrade') opts.onError?.(/** @type {Error} */ (e));   // a node's error, or memory not had after the retries: the owner decides (the editor's safety net)
       if (name !== 'NoRoom' && name !== 'Degrade') console.error(e);
       return false;
@@ -205,12 +219,13 @@ export function createViewport(photo, canvas, opts = {}) {
   /** Starts making what is wanted now: a draft, or the ladder from the highest step already whole in the caches. */
   async function start() {
     if (!want || disposed) return;
+    if (quiet || asleep) { say(); return; }   // after a reset: nothing is asked until its while has gone by, or the page is seen again
     if (drafting) {
       if (draftBusy) { draftAgain = true; return; }   // the newest edit waits for the draft being made
       const g = ++gen; photo.cancel(owner, g);
       draftBusy = true; pending = true;
-      try { await layer('draft', g); } finally { draftBusy = false; if (g === gen) pending = false; }
-      if (draftAgain && drafting) { draftAgain = false; await frame(); if (drafting) void start(); }
+      try { await layer('draft', g, easy && visible(want.edit, want.view, false).level === 0 ? 1 : 0); } finally { draftBusy = false; if (g === gen) pending = false; }   // (after resets: a level coarser at 100 %, as the easy picture)
+      if (draftAgain && drafting) { draftAgain = false; await frame(); if (drafting) go(); }
       return;
     }
     const g = ++gen; photo.cancel(owner, g);
@@ -218,6 +233,11 @@ export function createViewport(photo, canvas, opts = {}) {
     if (!region) return;
     pending = true;
     try {
+      if (easy) {   // after a reset that followed a reset: the easy picture only, the badge saying when the rest is tried
+        await layer('preview', g, level === 0 ? 1 : 0);
+        if (g === gen && easy && !disposed) { why = resetWhy(); say(); }
+        return;
+      }
       const steps = ladderFor(level, photo.meta?.picture && want.cap === 'best' ? 'full' : want.cap);
       let from = 0;
       try {
@@ -261,7 +281,44 @@ export function createViewport(photo, canvas, opts = {}) {
     } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { if (g === gen) around = false; }
   }
 
-  const unLost = photo.onLost(() => { shown?.pins?.release(); shown = null; placed = null; making = null; say(); void start(); });
+  /** Starts, and hears a start that could not begin (no device to be had): after a reset that is one more reset, waited
+   * out as any; otherwise the owner's to decide (the editor's safety net). */
+  const go = () => {
+    start().catch((e) => {
+      if (disposed) return;
+      pending = false; making = null;
+      if (/** @type {Error} */ (e)?.name === 'AbortError') return;
+      if (losses && performance.now() - lostAt < FORGET_MS + waits[Math.min(losses, waits.length - 1)]) { lostNow(true); return; }
+      why = /** @type {Error} */ (e)?.message; say(); opts.onError?.(/** @type {Error} */ (e));
+    });
+  };
+  /** The device under the view is gone (AGAIN_MS). @param {boolean} [dead] no device was to be had after a reset */
+  function lostNow(dead = false) {
+    shown?.pins?.release(); shown = null; placed = null; making = null; lastHdr = null;
+    clearTimeout(againT); againT = 0;
+    if (disposed) return;
+    if (!dead && hiddenNow()) {   // taken from a page in the background: asked again when the page is seen (not counted)
+      asleep = true; easy = quiet = false; why = undefined; say();
+      opts.onReset?.({ losses, wait: 0, easy, quiet, hidden: true });
+      return;
+    }
+    const now = performance.now(), under = easy || dead;
+    if (losses && now - lostAt > FORGET_MS + waits[Math.min(losses - 1, waits.length - 1)]) losses = 0;   // (the ladder ran a good while since: as the first)
+    lostAt = now;
+    const wait = waits[Math.min(losses++, waits.length - 1)] || (dead ? waits[1] : 0);
+    if (!wait) { easy = quiet = false; say(); opts.onReset?.({ losses, wait, easy, quiet, hidden: false }); go(); return; }
+    easy = true; quiet = under; easyTill = now + wait;
+    why = resetWhy(); say();
+    opts.onReset?.({ losses, wait, easy, quiet, hidden: false });
+    againT = setTimeout(() => {
+      againT = 0; easy = quiet = false; why = undefined; say();
+      if (hiddenNow()) asleep = true; else go();
+    }, wait);
+    if (!quiet) go();
+  }
+  const seenAgain = () => { if (!asleep || disposed || hiddenNow()) return; asleep = false; go(); };
+  /** @type {any} */ (globalThis).document?.addEventListener?.('visibilitychange', seenAgain);
+  const unLost = photo.onLost(() => lostNow());
 
   return {
     /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.
@@ -271,10 +328,10 @@ export function createViewport(photo, canvas, opts = {}) {
       if (moving) { place(); return; }
       const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
       if (s === sig && edit === asked) { place(); return; }
-      sig = s; asked = edit; retries = 0; place(); void start();
+      sig = s; asked = edit; retries = 0; place(); go();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
-    draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) void start(); },
+    draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) go(); },
     /** A finger held still on a control: the ladder climbs now, finger down, its work let past the scheduler's hold (as
      * classic's whole frame is); the next `draft(true)` ends it. */
     still() { held = true; this.draft(false); },
@@ -291,7 +348,9 @@ export function createViewport(photo, canvas, opts = {}) {
       return typeof ImageData === 'function' ? new ImageData(/** @type {any} */ (bytes), shown.rect.w, shown.rect.h) : { data: bytes, width: shown.rect.w, height: shown.rect.h };
     },
     /** The layer on screen now (tests, overlays). */ get layer() { return shown; },
-    dispose() { disposed = true; pending = false; gen++; photo.cancel(owner, gen); unLost(); shown?.pins?.release(); shown = null; },
+    /** After a reset (tests, the phone's reports): resets counted, and what is held back now. */
+    get reset() { return { losses, easy, quiet, asleep, till: easyTill }; },
+    dispose() { disposed = true; pending = false; gen++; photo.cancel(owner, gen); unLost(); clearTimeout(againT); againT = 0; /** @type {any} */ (globalThis).document?.removeEventListener?.('visibilitychange', seenAgain); shown?.pins?.release(); shown = null; },
   };
 }
 

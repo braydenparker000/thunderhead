@@ -22,7 +22,7 @@ async function rig(o = {}) {
   const refEngine = createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) });
   const ref = await openPhoto({ id: 'pp', kind: 'raf', w: o.w ?? 900, h: o.h ?? 700, phase: [2, 3] }, { engine: refEngine, sink: 't.output' });
   const drawn = [], stages = [];
-  const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { onStage: (s) => stages.push({ ...s }), frame: () => new Promise((r) => setTimeout(r, 1)) });
+  const vp = photo.viewport({ draw: (l) => { drawn.push(l); } }, { onStage: (s) => stages.push({ ...s }), frame: () => new Promise((r) => setTimeout(r, 1)), ...(o.vp || {}) });
   /** The same view rendered by another engine: what a complete layer must equal. */
   const expect = async (l) => (await ref.render({ edit: l.edit, region: l.region, level: l.level, tier: l.tier, purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } })).words;
   return { engine, photo, vp, drawn, stages, expect };
@@ -126,6 +126,68 @@ test('a device loss mid-ladder: nothing half-made is drawn; the view climbs agai
   assert.equal(tiers[0], 'preview'); assert.ok(tiers.lastIndexOf('preview') > 0, 'preview again after the loss');
   for (const l of drawn) assert.ok(same(l.words, await expect(l)));
   vp.dispose();
+});
+
+test('resets close together are not answered in a loop: the first climbs again at once; the next shows only the easy picture and the ladder waits; one under the easy picture asks nothing until its while has gone', async () => {
+  const resets = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { engine, vp, drawn, expect } = await rig({ vp: { again: [0, 2500, 3500], onReset: (r) => resets.push({ ...r }) } });
+  vp.show({ gain: 5 }, view(450, 350), 'best');
+  await until(() => drawn.at(-1)?.tier === 'best');
+  engine.lose();   // the first: again at once, the whole ladder
+  await until(() => drawn.filter((l) => l.tier === 'best').length === 2);
+  assert.deepEqual(resets.at(-1), { losses: 1, wait: 0, easy: false, quiet: false, hidden: false });
+  assert.equal(vp.stage().why, undefined);
+  let n = drawn.length;
+  engine.lose();   // the second, soon after: the easy picture only, the ladder after its while
+  await until(() => drawn.length === n + 1);
+  assert.deepEqual([drawn.at(-1).tier, drawn.at(-1).level], ['preview', 1], 'the preview a level coarser: none of the sensor\'s work');
+  assert.ok(same(drawn.at(-1).words, await expect(drawn.at(-1))), 'and it is the picture');
+  assert.deepEqual(resets.at(-1), { losses: 2, wait: 2500, easy: true, quiet: false, hidden: false });
+  await until(() => /graphics chip reset/.test(vp.stage().why || ''));
+  assert.deepEqual([vp.reset.easy, vp.reset.quiet], [true, false]);
+  vp.show({ gain: 6 }, view(450, 350), 'best');   // an edit meanwhile: still the easy picture, of the new edit
+  await until(() => drawn.length === n + 2);
+  assert.deepEqual([drawn.at(-1).tier, drawn.at(-1).level, drawn.at(-1).edit.gain], ['preview', 1, 6]);
+  await until(() => drawn.at(-1)?.tier === 'best');   // its while gone by: the whole ladder
+  assert.equal(vp.stage().why, undefined, 'and the badge says no more of it');
+  assert.equal(vp.reset.easy, false);
+  n = drawn.length;
+  engine.lose();   // a third: easy again, a longer while
+  await until(() => drawn.length === n + 1);
+  assert.deepEqual(resets.at(-1), { losses: 3, wait: 3500, easy: true, quiet: false, hidden: false });
+  engine.lose();   // and one under the easy picture: nothing at all is asked until the while has gone by
+  assert.deepEqual(resets.at(-1), { losses: 4, wait: 3500, easy: true, quiet: true, hidden: false });
+  n = drawn.length;
+  vp.show({ gain: 7 }, view(450, 350), 'best');
+  await sleep(1500);
+  assert.equal(drawn.length, n, 'nothing asked, whatever the owner does');
+  assert.match(vp.stage().why || '', /graphics chip reset/);
+  await until(() => drawn.at(-1)?.tier === 'best');   // never left off: the whole ladder once the while has gone by
+  assert.equal(drawn.at(-1).edit.gain, 7);
+  for (const l of drawn.slice(n)) assert.ok(same(l.words, await expect(l)));
+  vp.dispose();
+});
+
+test('a reset while the page is hidden (the phone took the chip) asks nothing and is not counted; the view is asked when the page is seen again', async () => {
+  const heard = new Set(), doc = { hidden: false, addEventListener: (t, f) => { if (t === 'visibilitychange') heard.add(f); }, removeEventListener: (t, f) => { heard.delete(f); } };
+  globalThis.document = doc;
+  try {
+    const resets = [];
+    const { engine, vp, drawn } = await rig({ vp: { again: [0, 5_000], onReset: (r) => resets.push({ ...r }) } });
+    vp.show({ gain: 5 }, view(450, 350), 'best');
+    await until(() => drawn.at(-1)?.tier === 'best');
+    const n = drawn.length;
+    doc.hidden = true; engine.lose(); engine.lose();
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(drawn.length, n, 'nothing asked of a hidden page');
+    assert.deepEqual(resets.at(-1), { losses: 0, wait: 0, easy: false, quiet: false, hidden: true });
+    assert.equal(vp.reset.asleep, true);
+    doc.hidden = false; for (const f of heard) f();
+    await until(() => drawn.at(-1)?.tier === 'best' && drawn.length > n);
+    assert.deepEqual(drawn.slice(n).map((l) => l.tier), ['preview', 'full', 'best'], 'the whole ladder, at once: not the view\'s doing');
+    vp.dispose();
+    assert.equal(heard.size, 0, 'and the viewport lets go of the page');
+  } finally { delete globalThis.document; }
 });
 
 test('Starfish short of memory: the view stays at full and the badge says why', async () => {

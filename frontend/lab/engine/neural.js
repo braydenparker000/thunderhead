@@ -19,7 +19,8 @@ import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
 import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
 import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
-import { probeApexV4Name, tryCompileApexV4 } from './net-v4-bridge.js';
+import { APEX_V4_DEPLOYED, probeApexV4Name, tryCompileApexV4, v4Failure } from './net-v4-bridge.js';
+import { BUILD } from './build.js';
 import { hasV3Unet, tryCompileV3Unet, v3Runner } from './net-wino-v3.js';
 
 export { phaseOf };
@@ -29,26 +30,73 @@ const CLIP = 0.97;   // demosaic.js's: a site this near the sensor's white has c
 
 let modelLabel = 'Starfish', compiledLabel = '';
 let probedLabel = /** @type {Promise<string> | null} */ (null);
+/** Which network last compiled and proved on this phone, kept per release (`BUILD`): what a page knows before it has
+ * compiled anything. The manifests only say which network was shipped; a phone whose chip cannot run it (a shader that
+ * does not compile there, a proof that fails) runs the next one down, and keys, labels and reports must name that one. */
+const RAN = 'th.editor.net.ran';
+function remembered() {
+  try {
+    const r = JSON.parse(globalThis.localStorage?.getItem(RAN) || 'null');
+    return r && r.build === BUILD && typeof r.model === 'string' ? r.model : '';
+  } catch {
+    return '';
+  }
+}
+function remember(/** @type {string} */ model) {
+  try {
+    globalThis.localStorage?.setItem(RAN, JSON.stringify({ build: BUILD, model }));
+  } catch {
+    /* a private window: nothing kept */
+  }
+}
+/** The phone test's switch (lab/selftest): `thFlip.net = 'v3'` passes Anvil over and 'starfish' passes V3 over too, so
+ * each network is timed and measured on the phone's own chip. Nothing of such a run is remembered or said as a fall-back. */
+const forced = () => { const n = /** @type {any} */ (globalThis).thFlip?.net; return n === 'v3' || n === 'starfish' ? n : ''; };
 const setModelLabel = (/** @type {string} */ name, compiled = false) => {
-  if (compiled && name) compiledLabel = name;
+  if (compiled && name) {
+    if (compiledLabel !== name && !forced()) remember(name);
+    compiledLabel = name;
+  }
   if (!name || name === modelLabel) return;
   modelLabel = name;
   globalThis.dispatchEvent?.(new CustomEvent('th-model', { detail: { name } }));
 };
 /** Current display name of the active neural demosaic model ('Anvil', 'Anvil Pro', 'V3', or 'Starfish'). */
 export const activeModelName = () => compiledLabel || modelLabel;
-/** Lightweight memoized probe resolving the deployed neural model display name and firing `th-model` on change. */
+/** The network that compiled and proved on this page's device ('' until one has). */
+export const compiledModelName = () => compiledLabel;
+/** Lightweight memoized probe resolving the neural model this phone runs and firing `th-model` on change: what compiled
+ * here, else what compiled on this release before, else what the shipped manifests name. */
 export function probeModelName() {
   if (compiledLabel) return Promise.resolve(compiledLabel);
   probedLabel ||= (async () => {
     const v4Name = await probeApexV4Name().catch(() => null);
-    const name = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
+    const shipped = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
+    const name = remembered() || shipped;
     if (compiledLabel) return compiledLabel;
     setModelLabel(name);
     return name;
   })();
   return probedLabel.then((n) => compiledLabel || n);
 }
+let fellWhy = '';
+/** The network shipped as the default against the one this phone ran, for the self-test and the reports: `shipped` what
+ * the release means every phone to run, `ran` what compiled here ('' so far), `fell` true when they differ, and `why`
+ * the reason the shipped one was passed over (its compile or proof error), as far as it is known. */
+export async function modelStatus() {
+  const v4Name = await probeApexV4Name().catch(() => null);
+  const shipped = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
+  const ran = compiledLabel;
+  return { shipped, ran, remembered: remembered(), fell: !!ran && ran !== shipped, why: ran && ran !== shipped ? fellWhy : '' };
+}
+/** The shipped network did not run here: said once a device in the phone's reports (a fault, th/report/watch.js), never
+ * silently (2026-12-10: a shader that did not compile on a Mali left every phone on the older network for a week). */
+const fellBack = (/** @type {string} */ to, /** @type {unknown} */ err) => {
+  fellWhy = String(/** @type {any} */ (err)?.message || err || 'unknown').split('\n')[0].slice(0, 300);
+  globalThis.dispatchEvent?.(new CustomEvent('th-fault', {
+    detail: { where: 'node', err: { name: 'NetFallback', message: `network fell back to ${to}: ${fellWhy}` }, more: { step: 'net-fallback' } },
+  }));
+};
 
 /** @typedef {{ kind: 'f16' | 'f32', win: number, halo: number, headroom?: boolean, cfa: number[], sizes: number[], files: (string | null)[], mosaic: number, sigma: number, output: number, clip?: number,
  *   ops: { code: string, binds: number[], groups: number[] }[], weights: Map<number, ArrayBuffer> }} Graph */
@@ -222,9 +270,9 @@ async function proof(device, g, pipes, wino, held) {
 
 /** Made once, the first time it is asked for (and asked again after a failure). @template T @param {() => Promise<T>} make */
 const later = (make) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= make().catch((err) => { p = null; throw err; })); };
-const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') ? 'f16' : 'f32');
+const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') && /** @type {any} */ (globalThis).thFlip?.f32 !== true ? 'f16' : 'f32');   // (`thFlip.f32`: the phone test runs the full-float network on a chip that has half floats, to set the two side by side)
 /** Whether the network has been asked for on a device (compiled or on its way). @param {GPUDevice} device */
-export const begun = (device) => !!made.get(device)?.has(`${kindOf(device)}:1`);
+export const begun = (device) => { const only = forced(); return !!made.get(device)?.has(`${kindOf(device)}:1${only ? `:${only}` : ''}`); };
 const v4Locks = /** @type {WeakMap<object, Promise<void>>} */ (new WeakMap());
 /** Serializes async executions sharing a compiled Anvil V4 runner so concurrent viewport + export never race on activation buffers or `setXd()`.
  * @template T @param {object | null} key @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -255,7 +303,7 @@ export const forget = (device) => {
 /** The network on a device: read, compiled and proved once. @param {GPUDevice} device
  * @param {'f16' | 'f32'} [kind] @param {boolean | number[]} [kept] @returns {Promise<Net>} */
 export function compile(device, kind = kindOf(device), kept = true) {
-  const mine = made.get(device) || new Map(), key = `${kind}:${Array.isArray(kept) ? kept.join('') : kept ? 1 : 0}`;
+  const only = forced(), mine = made.get(device) || new Map(), key = `${kind}:${Array.isArray(kept) ? kept.join('') : kept ? 1 : 0}${only ? `:${only}` : ''}`;
   made.set(device, mine);
   let p = mine.get(key);
   if (!p) {
@@ -273,13 +321,14 @@ export function compile(device, kind = kindOf(device), kept = true) {
         return { cut, place, oursFor };
       };
       // Auto-detect Anvil / Anvil Pro (`nets/apex-v4/pure_<kind>/`), then V3 (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
-      if (kept === true) {
-        const v4 = await tryCompileApexV4(device, kind);
+      if (kept === true && only !== 'starfish') {
+        const v4 = only ? null : await tryCompileApexV4(device, kind);
         if (v4) {
           setModelLabel(v4.modelName, true);
           const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
           return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
         }
+        if (APEX_V4_DEPLOYED && !only) fellBack('V3', v4Failure() || 'Anvil did not compile');
         const v3 = await tryCompileV3Unet(device, kind, PROOF);
         if (v3) {
           setModelLabel('V3', true);

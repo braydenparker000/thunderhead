@@ -49,8 +49,53 @@ export async function blobId(r) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', all));
   return `ai-${Array.from(h.subarray(0, 10), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
-/** An r8 raster as a grey PNG. @param {Raster} r */
+// The PNG work is done off the page's own thread (rasters-worker.js: a mask of the editing copy's size held the page
+// over a second, the phone's reports of 2026-12); here only where a worker is not to be had (a test, an old browser).
+let worker = /** @type {Worker | null} */ (null),
+  noWorker = typeof Worker !== 'function' || typeof location === 'undefined',
+  asks = 0;
+const waiting = /** @type {Map<number, { ok: (v: any) => void, no: (e: Error) => void }>} */ (new Map());
+/** Asks the worker; rejects where there is none (the caller does the work here). @param {Record<string, unknown>} msg */
+function away(msg) {
+  return new Promise((ok, no) => {
+    if (noWorker) {
+      no(new Error('no worker'));
+      return;
+    }
+    try {
+      if (!worker) {
+        const w = new Worker(new URL('./rasters-worker.js', import.meta.url), { type: 'module', name: 'rasters' });
+        w.onmessage = (e) => {
+          const p = waiting.get(e.data?.id);
+          if (!p) return;
+          waiting.delete(e.data.id);
+          if (e.data.err) p.no(new Error(e.data.err));
+          else p.ok(e.data);
+        };
+        w.onerror = () => {
+          noWorker = true;
+          worker = null;
+          for (const p of waiting.values()) p.no(new Error('the rasters worker failed'));
+          waiting.clear();
+        };
+        worker = w;
+      }
+      const id = ++asks;
+      waiting.set(id, { ok, no });
+      worker.postMessage({ id, ...msg });
+    } catch (err) {
+      noWorker = true;
+      no(/** @type {Error} */ (err));
+    }
+  });
+}
+/** An r8 raster as a grey PNG. @param {Raster} r @returns {Promise<Blob>} */
 export async function png(r) {
+  try {
+    return (await away({ op: 'png', width: r.width, height: r.height, data: r.data })).blob;
+  } catch {
+    /* here, below */
+  }
   const c = new OffscreenCanvas(r.width, r.height),
     x = /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d')),
     im = x.createImageData(r.width, r.height);
@@ -66,6 +111,12 @@ export async function png(r) {
 }
 /** A grey PNG back as an r8 raster, exactly (no colour conversion, no premultiplying). @param {Blob} b @returns {Promise<Raster>} */
 export async function unpng(b) {
+  try {
+    const r = await away({ op: 'unpng', blob: b });
+    return { width: r.width, height: r.height, data: r.data };
+  } catch {
+    /* here, below */
+  }
   const bm = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }),
     c = new OffscreenCanvas(bm.width, bm.height),
     x = /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d'));

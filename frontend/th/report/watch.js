@@ -24,7 +24,7 @@ export async function about() {
 /** An element as the report names it: its tag and its first class. @param {Element} el */
 const nameOf = (el) => `${el.localName.replace(/[^a-z0-9]/g, '').slice(0, 12) || 'el'}${el.classList[0] ? `.${el.classList[0].replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)}` : ''}`;
 /** Whether any of an element's own middle or corners is what a tap there would reach (2026-12-04: the first report named
- * forty pairs, most of them a screen lying under another). @param {Element} el @param {DOMRect} r */
+ * forty pairs, most of them a screen lying under another). @param {Element} el @param {{ left: number, top: number, width: number, height: number }} r */
 const hit = (el, r) => [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].some(([u, v]) => {
   const at = document.elementFromPoint(r.left + r.width * u, r.top + r.height * v);
   return !!at && (at === el || el.contains(at));
@@ -34,9 +34,22 @@ const CONTROLS = 'button, [role="button"], [role="status"], a[href], summary, [c
 /** The controls drawn over each other now: pairs that share a quarter or more of the smaller one, neither inside the
  * other, both to be seen. @param {ParentNode} [root] @returns {{ el1: string, el2: string, area: number, x: number, y: number, w: number, h: number }[]} */
 export function overlaps(root = document) {
-  const seen = /** @type {{ el: Element, r: DOMRect }[]} */ ([]);
+  const seen = /** @type {{ el: Element, r: { left: number, top: number, right: number, bottom: number, width: number, height: number } }[]} */ ([]);
+  // what of a control is to be seen: its box cut to every box it scrolls in (2026-12: a chip scrolled half under the
+  // Export sheet's foot was told as drawn over the key in the foot; it is cut off at the foot, as the eye has it)
+  const cuts = /** @type {Map<Element, { left: number, top: number, right: number, bottom: number } | null>} */ (new Map());
+  const cutOf = (/** @type {Element} */ p) => {
+    let c = cuts.get(p);
+    if (c === undefined) { const st = getComputedStyle(p); c = /(auto|scroll|hidden|clip)/.test(`${st.overflowX} ${st.overflowY}`) ? p.getBoundingClientRect() : null; cuts.set(p, c); }
+    return c;
+  };
+  const shown = (/** @type {Element} */ el) => {
+    const b = el.getBoundingClientRect(); let left = b.left, top = b.top, right = b.right, bottom = b.bottom;
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) { const c = cutOf(p); if (c) { left = Math.max(left, c.left); top = Math.max(top, c.top); right = Math.min(right, c.right); bottom = Math.min(bottom, c.bottom); } }
+    return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+  };
   for (const el of root.querySelectorAll(CONTROLS)) {
-    const r = el.getBoundingClientRect();
+    const r = shown(el);
     if (r.width < 8 || r.height < 8 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) continue;
     if (/** @type {any} */ (el).checkVisibility && !/** @type {any} */ (el).checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
     if (el.closest('[inert], [aria-hidden="true"]')) continue;
@@ -50,6 +63,7 @@ export function overlaps(root = document) {
     const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
     if (w <= 2 || h <= 2 || a.el.contains(b.el) || b.el.contains(a.el)) continue;
     if (a.el.closest(FLOATING) !== b.el.closest(FLOATING)) continue;   // a menu, a sheet or a toast lies over what is under it on purpose
+    if (a.el.parentElement === b.el.parentElement && (a.el.hasAttribute('data-over') || b.el.hasAttribute('data-over'))) continue;   // a key laid on its own tile's corner on purpose (a look's star)
     const area = w * h, small = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
     if (area < small / 4) continue;
     out.push({ el1: nameOf(a.el), el2: nameOf(b.el), area, x: Math.max(a.r.left, b.r.left) / innerWidth, y: Math.max(a.r.top, b.r.top) / innerHeight, w: Math.round(small ** 0.5), h: Math.round(area ** 0.5) });

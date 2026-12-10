@@ -30,6 +30,7 @@ export async function open(id, say) {
   // each step goes to the phone's reports as it happens (numbers and fixed words), so a run given up on still says where it stood
   const state = () => ({ ready: photo.ready ? 1 : 0, whole: (onGraph() ? photo.photo() : photo.whole()) ? 1 : 0, busy: photo.busy() ? 1 : 0, graph: photo.pipeline() === 'graph' ? 1 : 0 });
   note('self', 0, { step: 'open' });
+  await (read ||= store.init());   // (a stage's page has read nothing yet: the Library first, or there is no such photo to open)
   await photo.open(id);
   note('self', performance.now() - t, { step: 'opened', ...state() });
   // on the render graph the photo is whole once the graph has it (it has no classic full-size view: until 2026-12-04 this
@@ -46,10 +47,10 @@ export async function open(id, say) {
 }
 
 /** Whether the open photo is drawn by the render graph (the squares are then asked of the graph itself: `P.render`). */
-const onGraph = () => photo.pipeline() === 'graph';
+export const onGraph = () => photo.pipeline() === 'graph';
 const SRGB8 = { space: /** @type {'srgb'} */ ('srgb'), depth: /** @type {8} */ (8), dither: true };
 /** The open photo's size in sensor pixels. */
-const sizeOf = () => (onGraph() ? /** @type {any} */ (photo.photo()).size(photo.shownEdit(), 0) : photo.shape());
+export const sizeOf = () => (onGraph() ? /** @type {any} */ (photo.photo()).size(photo.shownEdit(), 0) : photo.shape());
 /** The asked square cut from a graph result (its rectangle may be wider than asked). @param {any} r @param {number} X @param {number} Y @param {number} div 1, or 257 for 16-bit codes */
 function cut(r, X, Y, div) {
   const px = r.pixels.data || r.pixels, d = new Uint8ClampedArray(SIDE * SIDE * 4), ox = X - r.rect.x, oy = Y - r.rect.y;
@@ -57,7 +58,7 @@ function cut(r, X, Y, div) {
   return new ImageData(d, SIDE, SIDE);
 }
 /** One square on the render graph: as the 100 % view asks for it, or as an export does (16-bit, undithered). @param {number} X @param {number} Y @param {{ best?: boolean, deep?: boolean }} o */
-async function graphSquare(X, Y, o) {
+export async function graphSquare(X, Y, o) {
   const P = /** @type {any} */ (photo.photo()), t = performance.now(), tier = o.best ? 'best' : 'full';
   // Evict idle tile pools before the export check so export renders its own path rather than reading back zoom's cached L0 tiles.
   if (o.deep) for (const pool of P.graph?.engine?.pools?.values?.() || []) pool.shrink(Infinity);
@@ -74,7 +75,8 @@ export function graphCounts() {
   if (!eng) return null;
   const runs = Object.fromEntries(['raw', 'proxy', 'scene.l0', 'detail.l0'].map((k) => [k, eng.timing?.[k]?.runs ?? 0])), b = eng.budget?.stats || {}, r = eng.residents?.stats || {};
   return { runs, rebuilds: { mosaic: Math.max(0, runs.raw - 1) }, residents: { entries: r.entries ?? 0, held: r.held ?? 0, evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 },
-    refused: b.refused ?? 0, refusedBy: { ...(b.refusedBy || {}) }, refusedMost: { ...(b.refusedMost || {}) } };
+    refused: b.refused ?? 0, refusedBy: { ...(b.refusedBy || {}) }, refusedMost: { ...(b.refusedMost || {}) }, lent: b.lent ?? 0, lentMost: { ...(b.lentMost || {}) },
+    limitMb: Math.round((eng.budget?.limit || 0) / 1048576), peakMb: Math.round((b.peak || 0) / 1048576), peaksMb: Object.fromEntries(Object.entries(b.peaks || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])) };
 }
 /** The sensor chain's runs (the scene and the detail at L0) a request made. @param {ReturnType<typeof graphCounts>} a @param {ReturnType<typeof graphCounts>} b */
 const chainOf = (a, b) => (a && b ? (b.runs['scene.l0'] - a.runs['scene.l0']) + (b.runs['detail.l0'] - a.runs['detail.l0']) : null);
@@ -161,4 +163,26 @@ export async function device() {
     gpu: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '', f16: !!a?.features.has('shader-f16'), subgroups: !!a?.features.has(/** @type {any} */ ('subgroups')), subgroupMin: info.subgroupMinSize || null, subgroupMax: info.subgroupMaxSize || null, timestamps: !!a?.features.has('timestamp-query'), maxBuffer: a?.limits.maxBufferSize || 0, maxStorage: a?.limits.maxStorageBufferBindingSize || 0 },
     model, memoryGB: /** @type {any} */ (navigator).deviceMemory || null, cores: navigator.hardwareConcurrency || null, ua: navigator.userAgent, build: BUILD, dpr: devicePixelRatio, screen: [screen.width, screen.height], stage, gentle, timings,
   };
+}
+
+/** An export's pieces made as the export asks for them (engine/graph/export.js: 960 px squares from the picture's corner,
+ * each alone, 16-bit, Starfish's), timed one by one until `most` ms have gone by or `count` are made; nothing is encoded
+ * or kept. `tta` 4: Ultra's four views. Gives each piece's ms and the network's block runs it took, and the whole
+ * export's time at that rate. @param {{ most: number, count?: number, tta?: number, from?: number }} o @param {(s: string) => void} say */
+export async function exportPieces(o, say) {
+  const P = /** @type {any} */ (photo.photo()), edit = photo.shownEdit(), [sw, sh] = P.size(edit, 0), CORE = 960, cols = Math.ceil(sw / CORE), rows = Math.ceil(sh / CORE), total = cols * rows;
+  const eng = P.graph.engine, runsOf = () => Object.values(eng.timing || {}).reduce((s, v) => s + (/** @type {any} */ (v).runs || 0), 0), netOf = () => eng.timing?.['scene.l0']?.runs || 0;
+  const pieces = /** @type {{ i: number, ms: number, net: number, runs: number, tier: string }[]} */ ([]), t0 = performance.now(), from = o.from ?? Math.max(0, Math.floor(rows / 2) * cols + Math.floor(cols / 2) - 1);
+  let err = '';
+  for (let k = 0; k < (o.count ?? total) && performance.now() - t0 < o.most; k++) {
+    const i = (from + k) % total, x = (i % cols) * CORE, y = Math.floor(i / cols) * CORE, region = { x, y, w: Math.min(CORE, sw - x), h: Math.min(CORE, sh - y) };
+    say(`Export piece ${k + 1}${o.tta === 4 ? ' (Ultra)' : ''}…`);
+    const n0 = netOf(), r0 = runsOf(), t = performance.now();
+    try {
+      const r = await P.render({ edit, region, level: 0, tier: 'best', purpose: 'export', output: { space: 'srgb', depth: 16, dither: false }, produce: { tta: o.tta === 4 ? 4 : 1 }, degrade: false, owner: 'selftest' });
+      pieces.push({ i, ms: Math.round(performance.now() - t), net: netOf() - n0, runs: runsOf() - r0, tier: r.tier });
+    } catch (e) { err = String(/** @type {any} */ (e)?.message || e).slice(0, 160); break; }
+  }
+  const later = pieces.slice(1), mean = later.length ? later.reduce((s, p) => s + p.ms, 0) / later.length : pieces[0]?.ms || 0;
+  return { total, cols, rows, pieces: pieces.slice(0, 40), made: pieces.length, firstMs: pieces[0]?.ms ?? null, meanMs: Math.round(mean), wholeS: Math.round((mean * total) / 1000), ...(err ? { err } : {}) };
 }
