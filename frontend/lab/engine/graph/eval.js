@@ -21,10 +21,18 @@ import { jobOf, share, went } from '../gentle.js';
  * @typedef {{ def: NodeDef, id: string, level: number, ctx: Ctx, key: string, base: string, fields: any, producer: string, variant: string,
  *   parents: Plan[], frame: { w: number, h: number, r: [number, number] }, grid: { size: number, ox: number, oy: number } | null,
  *   keep: 'tiles' | 'resident' | 'none', words: number, precision: string, light: boolean }} Plan
- * @typedef {{ ticket: Ticket, draft: boolean, fresh: boolean, light?: boolean, done: number, of: number, onProgress?: (done: number, of: number) => void }} Run */
+ * @typedef {{ ticket: Ticket, draft: boolean, fresh: boolean, light?: boolean, done: number, of: number, onProgress?: (done: number, of: number) => void }} Run
+ * @typedef {{ key: string, rect: Rect, made: number, surface: Surface, own: Pins, uses: number, dead: boolean }} Kept   a draft's steady input, kept between a drag's frames (`steady`) */
 
 /** A node's tier fell short of memory and it names a lower one (§1.6: Starfish → full). */
 export class Degrade extends NoRoom { constructor(/** @type {string} */ m, /** @type {import('./node.js').Tier} */ tier) { super(m); this.name = 'Degrade'; this.tier = tier; } }
+
+/** The work a picture is spared (`steady`, `through`, `dest` below): `on` false makes every picture the long way, pixel
+ * for pixel the same (the phone test's comparison: a control dragged both ways, lab/selftest/inside.js). */
+export const SPARE = { on: true };
+
+/** Lets an engine's kept draft input go (its scratch back once no job reads it). @param {{ kept: Kept | null }} eng */
+export function letGo(eng) { const k = eng.kept; eng.kept = null; if (k) { k.dead = true; if (!k.uses) k.own.release(); } }
 
 /** The shared state of one device: pools, residents, scratch, the stream. Photos share it (keys hold the photo's id).
  * @param {{ backend: import('./backend.js').Backend, sched: import('./schedule.js').Scheduler, budget: import('./budget.js').Budget }} env */
@@ -37,13 +45,15 @@ export function engineOn(env) {
     /** Per node: runs, ms (its own run, inputs made before it not counted, nested fused readers' included) and pixels made. */
     timing: /** @type {Record<string, { runs: number, ms: number, px: number }>} */ ({}),
     residents: makeResidents(backend, budget), arena: makeArena(backend, budget),
+    /** A drag's steady input (the geometry, while a tone control moves), and how often the caches have been given something new. */
+    kept: /** @type {Kept | null} */ (null), made: 0,
     /** The pool for a cache name and tile shape. @param {string} name @param {number} size @param {number} words */
     poolOf(name, size, words) { const k = `${name}/${size}/${words}`; let p = pools.get(k); if (!p) pools.set(k, (p = makePool(backend, name, { size, words }, budget))); return p; },
     pools,
     /** Everything dropped (lost: the device took it; else destroyed). @param {boolean} lost */
-    clear(lost) { for (const p of pools.values()) p.clear(lost); this.residents.clear(lost); this.arena.clear(lost); pipes.clear(); this.inflight.clear(); },
+    clear(lost) { letGo(this); this.made++; for (const p of pools.values()) p.clear(lost); this.residents.clear(lost); this.arena.clear(lost); pipes.clear(); this.inflight.clear(); },
     /** Drops everything and unregisters shrinkers from the shared budget. @param {boolean} [lost] */
-    close(lost = false) { for (const p of pools.values()) p.close(lost); pools.clear(); this.residents.close(lost); this.arena.close(lost); pipes.clear(); this.inflight.clear(); },
+    close(lost = false) { letGo(this); this.made++; for (const p of pools.values()) p.close(lost); pools.clear(); this.residents.close(lost); this.arena.close(lost); pipes.clear(); this.inflight.clear(); },
   };
 }
 /** @typedef {ReturnType<typeof engineOn>} Engine */
@@ -179,7 +189,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       const box = { p: /** @type {Promise<void> | null} */ (null) };
       const p = box.p = (async () => {
         await null;   // (registered as in flight before any of it runs: a throw before the first await must still clear it)
-        try { await compute(plan, rect, made.surface, run, (value, destroy, bytes) => { made.keep = { value, destroy }; if (bytes) res.extra(made, bytes); }); res.ready(made); }
+        try { await compute(plan, rect, made.surface, run, (value, destroy, bytes) => { made.keep = { value, destroy }; if (bytes) res.extra(made, bytes); }); res.ready(made); eng.made++; }
         catch (err) { res.abandon(made); throw err; }
         finally { if (eng.inflight.get(plan.key) === box.p) eng.inflight.delete(plan.key); }
       })();
@@ -200,10 +210,40 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       await compute(plan, fb, s, run);
       return [s];
     };
+    if (plan.keep === 'none' && SPARE.on) {
+      // a fused node with nothing to do for this edit (`through`: the finishing pass without an effect on) is its input: no copy of it is made
+      const t = plan.def.through?.(plan.ctx), by = t ? plan.parents.find((q) => q.id === t && q.keep === 'none' && q.level === plan.level && q.words === plan.words) : null;
+      if (by) return sources(by, rect, run, pins);
+      if (run.draft && !run.fresh && plan.def.steady) { const s = await steady(plan, fb, run, pins); if (s) return [s]; }
+    }
     if (plan.keep === 'none' || run.fresh) return loose();
     const want = tilesOf(fb, /** @type {NonNullable<Plan['grid']>} */ (plan.grid));
     if (run.draft) return held(plan, want, pins) || loose();   // a draft: the tiles there are (fresh or last made), else made loose
     return [...new Set(await tiles(plan, want, run, pins))];
+  }
+
+  /** A fused node a drag's drafts read unchanged (`steady`: the geometry, while a tone control moves) over `fb`: made once
+   * and kept from one draft to the next, where it was made over the whole view again for every frame (the phone's run of
+   * 2026-12-10: a dragged control drew 5 pictures a second, each of seven submissions, two of them this node and the
+   * gather under it). Kept while its key and rectangle are the same and the caches hold nothing new (`eng.made`: a tile
+   * or a whole made since would be read by a draft made afresh); let go when a settled view is asked for. One at a time,
+   * a sixth of scratch at most (null where it is more: made loose, as before). @param {Plan} plan @param {Rect} fb @param {Run} run @param {Pins} pins */
+  async function steady(plan, fb, run, pins) {
+    let k = eng.kept;
+    if (k && !(k.key === plan.key && k.made === eng.made && k.rect.x === fb.x && k.rect.y === fb.y && k.rect.w === fb.w && k.rect.h === fb.h)) { letGo(eng); k = null; }
+    if (!k) {
+      const bytes = fb.w * fb.h * plan.words * 4;
+      if (bytes > (eng.budget.caps.scratch ?? Infinity) / 6) return null;
+      const own = new Pins(), made = eng.made;
+      /** @type {Surface} */ let s;
+      try { s = { store: eng.arena.get(bytes, own), offset: 0, rect: fb, stride: fb.w, words: plan.words }; await compute(plan, fb, s, run); }
+      catch (e) { own.release(); throw e; }
+      if (eng.kept || made !== eng.made) { pins.on(() => own.release()); return s; }   // (another kept meanwhile, or the caches moved on: this reader's only)
+      k = eng.kept = { key: plan.key, rect: fb, made, surface: s, own, uses: 0, dead: false };
+    }
+    const e = k; e.uses++;
+    pins.on(() => { if (!--e.uses && e.dead) e.own.release(); });
+    return e.surface;
   }
 
   /** A cached node's tiles if every one is there, fresh or (a B–D node in a draft) the last made at its place; else null. @param {Plan} plan @param {import('./grid.js').Tile[]} want @param {Pins} pins */
@@ -282,6 +322,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
           } finally { jp.release(); }
         }
         for (const e of entries) pool.ready(e);
+        eng.made++;
       } catch (err) { for (const e of entries) pool.abandon(e); throw err; }
       finally { for (const e of entries) if (eng.inflight.get(e.key) === box.p) eng.inflight.delete(e.key); }
     })();
@@ -292,7 +333,8 @@ export function evaluator(eng, photo, pictureSize, manifest) {
 
   /** Evaluates `node` for a request, cell by cell: each cell's surfaces are handed to `into` (which gathers them where
    * it keeps the result) and let go. Cells are the node's own grid's (a cached node) or the picture/sensor grid's.
-   * @param {{ node: string, ctx: Ctx, region: Rect | 'all', ticket: Ticket, order?: 'centre' | 'rows', cells?: Rect[], whole?: boolean, fresh?: boolean, onProgress?: (done: number, of: number) => void }} o
+   * @param {{ node: string, ctx: Ctx, region: Rect | 'all', ticket: Ticket, order?: 'centre' | 'rows', cells?: Rect[], whole?: boolean, fresh?: boolean, onProgress?: (done: number, of: number) => void,
+   *   dest?: (plan: Plan, rect: Rect) => Surface | null | undefined }} o `dest`: where a request made as one piece (`whole`) is written, the asker's own surface (rows of its stride): no copy of it is gathered after
    * @param {(cell: Rect, srcs: Surface[], plan: Plan) => Promise<void>} into
    * @param {(plan: Plan, rect: Rect) => Promise<void> | void} [start] told the plan and the level rectangle before any work */
   async function evaluate(o, into, start) {
@@ -306,6 +348,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     const own = /** @type {Rect[]} */ (o.cells || (one ? [rect] : tilesOf(rect, grid)));
     const cells = o.order === 'rows' || o.cells || one ? own : centreOut(own, rect);
     const run = /** @type {Run} */ ({ ticket: o.ticket, draft: o.ctx.tier === 'draft', fresh: !!o.fresh, done: 0, of: cells.length, onProgress: o.onProgress });
+    if (!run.draft && o.ctx.purpose === 'view') letGo(eng);   // (the drag is over, or the finger rests: its kept geometry's scratch goes back)
     for (const [k, cell] of cells.entries()) {
       sched.check(o.ticket);
       const part = intersect(cell, rect);
@@ -314,7 +357,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       try {
         run.ticket = { ...o.ticket, rank: k };
         if (!run.draft) await warm(plan, part, run, false);   // cached tiles below first, each with nothing above it holding scratch
-        const srcs = (o.cells || one) && plan.keep !== 'resident' ? [await cellOf(plan, part, run, pins)] : await sources(plan, part, run, pins);
+        const srcs = (o.cells || one) && plan.keep !== 'resident' ? [await cellOf(plan, part, run, pins, one ? o.dest : undefined)] : await sources(plan, part, run, pins);
         await into(part, srcs, plan);
       } finally { pins.release(); }
       run.done++; run.onProgress?.(run.done, run.of);
@@ -341,8 +384,11 @@ export function evaluator(eng, photo, pictureSize, manifest) {
     for (const q of plan.parents) { const n = need[q.id]; if (n && n !== 'all') await warm(q, n, run, true); }
     if (self && want.length) { const pins = new Pins(); try { await tiles(plan, want, run, pins); } finally { pins.release(); } }
   }
-  /** A cell made as one rectangle by the node itself (seamCheck's other cuts). @param {Plan} plan @param {Rect} part @param {Run} run @param {Pins} pins */
-  async function cellOf(plan, part, run, pins) {
+  /** A cell made as one rectangle by the node itself (seamCheck's other cuts), into the asker's surface where it gave one that holds it.
+   * @param {Plan} plan @param {Rect} part @param {Run} run @param {Pins} pins @param {(plan: Plan, rect: Rect) => Surface | null | undefined} [dest] */
+  async function cellOf(plan, part, run, pins, dest) {
+    const d = SPARE.on ? dest?.(plan, part) : null;
+    if (d && d.words === plan.words && d.stride >= d.rect.w && part.x >= d.rect.x && part.y >= d.rect.y && part.x + part.w <= d.rect.x + d.rect.w && part.y + part.h <= d.rect.y + d.rect.h) { await compute(plan, part, d, run); return d; }
     const s = { store: eng.arena.get(part.w * part.h * plan.words * 4, pins), offset: 0, rect: part, stride: part.w, words: plan.words };
     await compute(plan, part, s, run);
     return s;

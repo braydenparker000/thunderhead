@@ -69,7 +69,7 @@ async function main() {
       if (!e || e !== eng0 || !s1) return {};
       const nodes = /** @type {Record<string, number[]>} */ ({});
       for (const [k, v] of Object.entries(e.timing || {})) { const runs = /** @type {any} */ (v).runs - (n0[k]?.[0] || 0); if (runs > 0) nodes[k] = [runs, Math.round(/** @type {any} */ (v).ms - (n0[k]?.[1] || 0))]; }
-      return { sched: { ms: Math.round(performance.now() - at0), granted: s1.granted - (s0.granted || 0), yields: s1.yields - (s0.yields || 0), yieldMs: Math.round((s1.yieldMs || 0) - (s0.yieldMs || 0)), waitMs: Math.round((s1.waitMs || 0) - (s0.waitMs || 0)), held: s1.held - (s0.held || 0) }, nodes };
+      return { sched: { ms: Math.round(performance.now() - at0), granted: s1.granted - (s0.granted || 0), yields: s1.yields - (s0.yields || 0), yieldMs: Math.round((s1.yieldMs || 0) - (s0.yieldMs || 0)), waitMs: Math.round((s1.waitMs || 0) - (s0.waitMs || 0)), held: s1.held - (s0.held || 0), longest: Math.round(s1.longest || 0), gap: Math.round(s1.gap || 0), ahead: s1.ahead }, nodes };
     };
     let work = /** @type {Record<string, unknown>} */ ({});
     finger('pointerdown');
@@ -113,6 +113,9 @@ async function main() {
     if (cfg.script !== 'short' && !lostMany()) {
       for (let k = 0; k < 2; k++) await step(`pan${k + 1}`, async () => { Z.panBy(-Math.round(innerWidth * 0.7), k ? -Math.round(innerHeight * 0.4) : 0, true); await sleep(500); return quiet(90_000); });
       await step('drag100', () => drag(36));
+      // the same drag with every picture made the long way (eval.js `SPARE` off: the geometry for every draft, the idle
+      // finishing pass copied, the layer gathered): what the spared work is worth on this phone, in one run
+      if (!lostMany()) { const E = /** @type {any} */ (await import('/lab/engine/graph/eval.js')); E.SPARE.on = false; try { await step('drag100long', () => drag(36)); } finally { E.SPARE.on = true; } }
     }
     if (!lostMany()) await step('unzoom', async () => { Z.toggle(); await sleep(400); return quiet(60_000); });
     if (cfg.script !== 'short' && !lostMany()) await step('dragfit', () => drag(36));

@@ -9,7 +9,7 @@ import { budget as pageBudget, NoRoom } from './budget.js';
 import { cpuBackend } from './cpu.js';
 import { gpuBackend } from './backend.js';
 import { scheduler, PRIORITY } from './schedule.js';
-import { Degrade, engineOn, evaluator } from './eval.js';
+import { Degrade, engineOn, evaluator, letGo } from './eval.js';
 import { Pins } from './cache.js';
 import { allNodes } from './node.js';
 import { processOf } from './process.js';
@@ -217,7 +217,7 @@ export async function openPhoto(source, o = {}) {
     graph: { current, ctxOf, ticketOf, once, get engine() { return eng; } },
     /** Cancels this photo's work of `owner` below a generation. @param {string} owner @param {number} below */
     cancel(owner, below) { eng.sched.cancel(owner, below); },
-    close() { lostHeard.clear(); unhear(); eng.residents.drop(`${source.id}/`); },
+    close() { lostHeard.clear(); unhear(); letGo(eng); eng.residents.drop(`${source.id}/`); },   // (a drag's kept geometry goes with the photo)
   };
   return photo;
 }

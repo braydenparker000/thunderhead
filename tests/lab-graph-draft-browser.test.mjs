@@ -11,6 +11,9 @@
 //    f32 draft's. Exposure is not in the colour table's key, so those drafts read the settled frame's 65-point table
 //    (graph/params.js `settledKey`). A draft made while Contrast itself moves bakes a 33-point table: its trilinear
 //    steps are larger (2.7 levels at +2 EV here, the same in f32: the table's, not the words'; logged, held under 3.5).
+// 3. the work a drag's drafts are spared (graph/eval.js `SPARE`: the geometry kept from one draft to the next, a
+//    finishing pass with no effect on handing its input on) changes no pixel: the same photo's settled picture and
+//    drafts, made the long way and spared, are equal to the bit; the geometry is made once for the drag, not a draft.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -42,7 +45,7 @@ before(async () => {
     // it (known.js: white fills 0.2 of the range), so +2 EV and −2 EV both leave a long stretch of it in the mid-tones
     const W = 480, H = 64, sky = new Uint16Array(W * H * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = 0.04 * 2 ** ((6.5 * x) / (W - 1)); [0.42, 0.6, 0.95].forEach((c, i) => { sky[(y * W + x) * 4 + i] = Math.round(((c * t * 0.2) / CAMERA.wb[i]) * 65535); }); }
-    Object.assign(window, { T: { known: await open('known', k.proxy, 160, 160), sky: await open('sky', sky, W, H) } });
+    Object.assign(window, { T: { known: await open('known', k.proxy, 160, 160), sky: await open('sky', sky, W, H), longWay: await open('long', k.proxy, 160, 160), spared: await open('spared', k.proxy, 160, 160) } });
   });
 });
 after(async () => { await browser?.close(); server?.close(); });
@@ -112,4 +115,47 @@ test('a draft is made in half floats, and a smooth gradient pushed ±2 EV with s
     assert.ok(v.half <= v.f32 + 0.25, `${ev} EV: the half-float draft steps ${v.half.toFixed(2)}, the f32 draft ${v.f32.toFixed(2)}`);
     assert.ok(v.contrastMoving <= 3.5, `${ev} EV: a draft while Contrast moves steps ${v.contrastMoving.toFixed(2)} levels`);
   }
+});
+
+test('a drag spared its repeated work draws the same pictures to the bit: the geometry once for the drag, the idle finishing pass never', opts, async () => {
+  const r = await run(async () => {
+    const S = await import('/photos/app/doc/schema.js'), P = await import('/photos/app/doc/paths.js'), E = await import('/lab/engine/graph/eval.js'), O = { space: 'srgb', depth: 8, dither: true }, T = /** @type {any} */ (window).T;
+    const base = S.emptyEdit(), edits = [0, 0.5, 1, -1].map((ev) => P.setAt(base, 'light.exposure', ev, () => ({})));
+    const grain = P.setAt(edits[2], 'effects.grain.amount', 30, () => ({}));   // (an effect on: the finishing pass has work)
+    const eng = (await T.spared.graph.current()).eng, runs = (/** @type {string} */ id) => eng.timing[id]?.runs ?? 0;
+    /** The settled picture, then a drag's drafts (three of Exposure, one with the grain on), and what ran for the drafts. @param {any} photo */
+    const drag = async (photo) => {
+      const words = [(await photo.render({ edit: edits[0], region: 'all', level: 1, tier: 'full', purpose: 'view', output: O })).words];
+      const w0 = runs('warp'), f0 = runs('finish');
+      for (const e of [...edits.slice(1), grain]) words.push((await photo.render({ edit: e, region: 'all', level: 1, tier: 'draft', purpose: 'view', output: O })).words);
+      return { words, warp: runs('warp') - w0, finish: runs('finish') - f0, kept: !!eng.kept };
+    };
+    E.SPARE.on = false;
+    let long; try { long = await drag(T.longWay); } finally { E.SPARE.on = true; }
+    const spared = await drag(T.spared);
+    const same = long.words.map((a, i) => a.length === spared.words[i].length && a.every((/** @type {number} */ v, /** @type {number} */ k) => v === spared.words[i][k]));
+    const differ = !long.words[1].every((/** @type {number} */ v, /** @type {number} */ k) => v === long.words[2][k]);   // (the drafts are different pictures: the check is not of one picture four times)
+    // and as the editor draws it: a viewport's settled layer, then drafts with a finger down, each written straight into its
+    // back buffer (rows of 192 for a picture 160 wide), against renders of the same made the long way
+    const drawn = /** @type {any[]} */ ([]), vp = T.spared.viewport({ draw: (/** @type {any} */ l) => { drawn.push(l); } }, { around: false });
+    const view = { zoom: 1 / 3, cx: 240, cy: 240, w: 160, h: 160 };
+    const wait = async (/** @type {() => boolean} */ ok) => { for (let k = 0; k < 9000 && !ok(); k++) await new Promise((res) => setTimeout(res, 10)); if (!ok()) throw new Error('the viewport did not get there'); };
+    vp.show(edits[1], view, 'full'); await wait(() => drawn.at(-1)?.tier === 'full' && !vp.busy());
+    const shown = [drawn.at(-1)];
+    vp.draft(true);
+    for (const e of [edits[3], edits[0], grain]) { vp.show(e, view, 'full'); await wait(() => drawn.at(-1)?.tier === 'draft' && drawn.at(-1).edit === e); shown.push(drawn.at(-1)); }
+    vp.dispose();
+    const refs = [];
+    E.SPARE.on = false;
+    try { for (const l of shown) refs.push((await T.longWay.render({ edit: l.edit, region: l.region, level: l.level, tier: l.tier, purpose: 'view', output: O })).words); } finally { E.SPARE.on = true; }
+    const viewSame = shown.map((l, i) => l.words.length === refs[i].length && l.words.every((/** @type {number} */ v, /** @type {number} */ k) => v === refs[i][k]));
+    return { same, differ, long: { warp: long.warp, finish: long.finish, kept: long.kept }, spared: { warp: spared.warp, finish: spared.finish, kept: spared.kept }, viewSame, layers: shown.map((l) => `${l.tier}@${l.level} ${l.rect.w}x${l.rect.h}`) };
+  });
+  console.log(JSON.stringify(r));
+  assert.deepEqual(r.same, [true, true, true, true, true], 'the settled picture and every draft, to the bit');
+  assert.ok(r.differ, 'the drafts differ from one another');
+  assert.deepEqual(r.long, { warp: 4, finish: 4, kept: false }, 'the long way: the geometry and the finishing pass for every draft');
+  assert.deepEqual(r.spared, { warp: 1, finish: 1, kept: true }, 'spared: the geometry once, the finishing pass only with its effect on');
+  assert.deepEqual(r.layers, ['full@1 160x160', 'draft@1 160x160', 'draft@1 160x160', 'draft@1 160x160']);
+  assert.deepEqual(r.viewSame, [true, true, true, true], 'a viewport\'s settled layer and its drafts, to the bit');
 });

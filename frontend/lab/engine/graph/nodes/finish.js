@@ -34,6 +34,7 @@ const blockFor = (/** @type {import('../node.js').Ctx} */ ctx, /** @type {number
 registerNode({
   id: 'finish', domain: 'picture', cache: null, cost: 'B', words: (ctx) => (halfOf(ctx) ? 2 : 4), precision: (ctx) => (halfOf(ctx) ? 'f16' : 'f32'), halo: GLOW_HALO, stage: 'finish',
   inputs: () => ['develop'],
+  through: (ctx) => (active(ctx) ? null : 'develop'),   // (no effect on: its readers are given the developed picture itself, where a copy of it was made for every picture)
   need: (rect, ctx) => { const h = haloOf(ctx); return { develop: h ? { x: rect.x - h, y: rect.y - h, w: rect.w + 2 * h, h: rect.h + 2 * h } : rect }; },
   keyFields: (edit, ctx) => { if (!active({ ...ctx, edit })) return {}; return { s: Array.from(new Float32Array(blockFor({ ...ctx, edit }, 0, 0)).subarray(4)) }; },
   run: async (job) => {

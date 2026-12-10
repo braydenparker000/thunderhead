@@ -68,7 +68,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
 }
 
 registerNode({
-  id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
+  id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp', steady: true,
   inputs: (ctx) => [canReuseAnalysis(ctx) ? { id: 'analysis', level: 1 } : sceneOf(ctx.photo.meta, ctx.level, ctx)],
   // at L0 the sensor rectangle the picture's rectangle draws on (warp.js `reach`: every colour's place through the lens,
   // the crop, straighten, keystone and quarter turns, with REACH_PAD round it for the cubic's four taps and the clip bits'

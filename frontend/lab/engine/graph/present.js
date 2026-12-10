@@ -165,9 +165,10 @@ export function createViewport(photo, canvas, opts = {}) {
     const hitTiles = !cut && !under && tier !== 'draft' && ev.cached(photo.sink, reqCtx, region, false);
     let parts = 0;
     try {
-      await ev.evaluate({ node: photo.sink, ctx: reqCtx, region, ticket, order: 'centre', cells, whole: !cut && !hitTiles && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } } },
+      await ev.evaluate({ node: photo.sink, ctx: reqCtx, region, ticket, order: 'centre', cells, whole: !cut && !hitTiles && asOne(), onProgress: (/** @type {number} */ d, /** @type {number} */ n) => { if (g === gen) { progress = d / n; say(); } },
+        dest: () => back },   // (a layer made as one piece is written straight into its back buffer: no copy of it is gathered)
         async (/** @type {Rect} */ cell, /** @type {any[]} */ srcs) => {
-          await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
+          if (srcs[0] !== back) await eng.sched.submit(ticket, (/** @type {any} */ enc) => backend.gather(enc, /** @type {any} */ (back), cell, srcs, null));
           if (!under || g !== gen || disposed || !sameRect(/** @type {any} */ (at), under.rect)) return;
           const part = { tier, level, rect: /** @type {Rect} */ (/** @type {any} */ (at)), region, cell, back: /** @type {any} */ (back) };
           if (wide && !placed) { placed = { rect: part.rect, level }; place(); }   // (the canvas holds the 100 % rectangle from now)

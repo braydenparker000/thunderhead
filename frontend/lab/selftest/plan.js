@@ -76,6 +76,9 @@ export function judge(run) {
       if (said.length) notes.push(`${s.key}: ${said.join(', ')}`);
       const dr = r.steps?.drag100 || r.steps?.dragfit;
       if (dr?.frames) notes.push(`${s.key}: while dragging, a frame every ${dr.gap50} ms (worst ${dr.gapWorst} ms)`);
+      // a control dragged at 100 %: the pictures drawn a second, and the same drag with every picture made the long way
+      const rate = (/** @type {any} */ d) => (d?.nodes?.output?.[0] && d.sched?.ms ? d.nodes.output[0] / (d.sched.ms / 1000) : 0), d1 = r.steps?.drag100, d0 = r.steps?.drag100long;
+      if (rate(d1)) notes.push(`${s.key}: a control dragged at 100 % drew ${rate(d1).toFixed(1)} pictures a second${rate(d0) ? `; made the long way ${rate(d0).toFixed(1)}` : ''} (${d1.sched.granted} submissions, ${d1.sched.waitMs} ms behind the chip, ${d1.sched.yieldMs} ms given to the page)`);
       if (r.steps?.export?.made) notes.push(`${s.key}: an export piece with the editor showing ${r.steps.export.meanMs} ms (first ${r.steps.export.firstMs} ms)`);
       // the editor's own times (app/timings.js): the first fitted picture, and Starfish at 100 % (its first part, then all of the view)
       const T = /** @type {any[]} */ (r.timings || []), sec = (/** @type {number} */ ms) => (ms / 1000).toFixed(1);
