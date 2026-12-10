@@ -118,6 +118,8 @@ export function close() {
   if (!m) return;
   try { m.photo?.close?.(); } catch { /* gone with its device */ }
   const id = m.id;
-  void import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')).then((sp) => { if (made?.id !== id) sp.forgetPhoto?.(id); }, () => {});
+  void import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')).then((sp) => {
+    if (made?.id !== id && !sp.sideOf?.(id)?.source?.decoded) sp.forgetPhoto?.(id);
+  }, () => {});
   void import(['/lab/engine/graph/nodes', 'scene.js'].join('/')).then((sc) => { if (!made || made.id !== id) sc.forgetBlocks?.(); }, () => {});
 }
