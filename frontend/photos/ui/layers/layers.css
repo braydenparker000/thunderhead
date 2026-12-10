@@ -119,7 +119,7 @@
 /* ---- over the photo ---- */
 .ly-overlay{position:absolute;inset:0;z-index:3}
 .ly-touch{position:absolute;inset:0;touch-action:none}
-.ly-touch[data-tool="none"]{pointer-events:none}
+.vw-layers>.vw-overlay.ly-touch[data-tool="none"],.ly-touch[data-tool="none"]{pointer-events:none}
 .ly-touch[data-tool="none"] .ly-handle.other{pointer-events:auto}   /* (another layer's pin still takes a tap with no layer chosen) */
 .ly-touch[data-tool="draw"]{cursor:crosshair}
 .ly-handle.other .ly-knob{fill:var(--ed-surface-0);stroke:rgba(255,255,255,.75)}

@@ -58,11 +58,11 @@ export async function saveCopy(id, copy, said) {
  * @param {{ kind?: string, said?: string, pick?: (edit: any) => any, heard?: (said: Said, fromCopy: boolean) => void, copied?: () => void }} [o] */
 export async function graphSource(id, raw, o = {}) {
   const isStack = o.kind === 'stack';
-  const [{ frame, stackFrame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), isStack ? null : loadKept(id)]);
+  const [{ frameProgressive, stackFrame }, { remember, metaOf }, kept] = await Promise.all([import('./decoder.js'), import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')), isStack ? null : loadKept(id)]);
   let said = o.said || '';
   /** The decoder's answer, its push, film and recipe heard, and what it said kept as JSON for the copy. @param {ArrayBuffer} buf */
   const decode = async (buf) => {
-    const d = isStack ? await stackFrame(buf) : await frame(buf);
+    const d = isStack ? await stackFrame(buf) : await frameProgressive(buf);
     const { copyKept: _k, ...meta } = d.meta || {}, s = /** @type {Said} */ ({ meta, width: d.width, height: d.height, preview: { dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings, fuji: d.fuji || meta.fuji || null } });
     if (!said && !isStack) { try { said = JSON.stringify(s, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { said = ''; } }
     if (!kept) o.heard?.(s, false);

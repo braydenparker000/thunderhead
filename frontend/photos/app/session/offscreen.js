@@ -28,7 +28,13 @@ async function smallDirect(im) {
  * pixels wide; '' if the photo closes first. @param {any} st an Edit or a State (null: the photo's own) @param {number} w @param {Parameters<typeof unseen>[1]} [more] */
 export async function picture(st, w, more) {
   const me = cur; let im = /** @type {ImageData | null} */ (null), thumb = false;
-  if (graphNow()) { const ph = graphNow(), e = st ? E.asEdit(st) || E.edit() : E.edit(), [pw] = ph.size(e, 0), lv = [4, 3, 2, 1, 0].find((l) => !w || pw / [1, 3, 6, 12, 24][l] >= w) ?? 0, got = await fittedOf(ph, e, lv); return cur === me ? URL.createObjectURL(await small(got, w && got.width > w ? w : 0)) : ''; }
+  if (graphNow()) {
+    const ph = graphNow(), e = st ? E.asEdit(st) || E.edit() : E.edit(), [pw] = ph.size(e, 0);
+    const lv = [4, 3, 2, 1, 0].find((l) => !w || pw / [1, 3, 6, 12, 24][l] >= w) ?? 0;
+    const tileOpts = w > 0 && w <= 320 ? { tier: /** @type {'preview'} */ ('preview'), priority: 5, owner: 'tile' } : {};
+    const got = await fittedOf(ph, e, lv, tileOpts);
+    return cur === me ? URL.createObjectURL(await small(got, w && got.width > w ? w : 0)) : '';
+  }
   await alone(async () => {
     if (cur !== me || !eng || !me) return;
     thumb = w > 0 && w <= 320 && eng.size()[0] > w;
@@ -40,12 +46,13 @@ export async function picture(st, w, more) {
 }
 /** Another edit drawn without touching the open one (compare, a look's tile): the fitted frame's pixels, or a full-size
  * region (`region: [X, Y, w, h]`, sensor pixels: on the graph its L0 picture pixels) as `{ im, X, Y, w, h }`, its pixels and
- * where they lie (engine/full.js `region`, or the graph's request). Null when the photo closes first. @param {any} edit @param {{ fit?: boolean, region?: number[] }} [o] */
+ * where they lie (engine/full.js `region`, or the graph's request). Null when the photo closes first. @param {any} edit @param {{ fit?: boolean, region?: number[], light?: boolean }} [o] */
 export async function render(edit, o = {}) {
   const me = cur; let im = /** @type {ImageData | null} */ (null), reg = /** @type {{ im: ImageData, X: number, Y: number, w: number, h: number } | null} */ (null);
   if (graphNow()) {
-    const ph = graphNow(), e = edit ? E.asEdit(edit) || edit : shownEdit(); if (!o.region) { const f = await fittedOf(ph, e); return cur === me ? f : null; }
-    const [X, Y, w, h] = o.region, r = await ph.render({ edit: e, region: { x: X, y: Y, w, h }, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner: 'session' });
+    const ph = graphNow(), e = edit ? E.asEdit(edit) || edit : shownEdit();
+    if (!o.region) { const f = await fittedOf(ph, e, 1, o.light ? { light: true } : {}); return cur === me ? f : null; }
+    const [X, Y, w, h] = o.region, r = await ph.render({ edit: e, region: { x: X, y: Y, w, h }, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, owner: 'session', ...(o.light ? { light: true } : {}) });
     return cur === me ? { im: imageOf(r), X: r.rect.x, Y: r.rect.y, w: r.rect.w, h: r.rect.h } : null;
   }
   await alone(async () => {

@@ -9,7 +9,14 @@ import { idle } from './pace.js';
 import { gliding } from './fling.js';
 import { flying } from './flip.js';
 
-const drafting = () => photo.drafting() || gliding() || flying();   // (a finger works a control, or the photo moves on its own)
+const MAX_TILES = 48;
+let scrollHold = false;
+const drafting = () => photo.drafting() || gliding() || flying() || scrollHold;   // (a finger works a control, the photo moves, or a tile strip scrolls)
+
+/** Dedicated event bus for tile completions (`tile` CustomEvent `{ key, url }`) so finishing a thumbnail never re-renders the whole editor. */
+export const tileEvents = new EventTarget();
+/** Pauses/resumes background tile generation while a look or recipe strip is actively scrolling. @param {boolean} on */
+export function scrolling(on) { scrollHold = !!on; if (!scrollHold) pump(); }
 
 let of = /** @type {unknown} */ (null);   // the photo these were made from
 const made = /** @type {Map<string, string>} */ (new Map()), asked = /** @type {Set<string>} */ (new Set());
@@ -57,7 +64,19 @@ function pump() {
   }, 500);
 }
 
-/** A picture's URL: '' until it is made (a change follows, so the board draws again).
+/** Keeps the in-memory tile blob URL cache bounded (LRU) so long recipe lists never accumulate unbounded blobs. */
+function trimCache() {
+  while (made.size > MAX_TILES) {
+    const oldest = made.keys().next().value;
+    if (oldest === undefined) break;
+    const u = made.get(oldest);
+    if (u) URL.revokeObjectURL(u);
+    made.delete(oldest);
+    asked.delete(oldest);
+  }
+}
+
+/** A picture's URL: '' until it is made (`tileEvents` fires `{ key, url }` when ready).
  * @param {string} key its name; a key that starts the same up to ':' as an older one replaces it when `only`
  * @param {import('./past.js').State | null | (() => import('./past.js').State)} st the edit to draw (or what makes it, asked only when the
  *   picture has to be made); null: the photo as it is now
@@ -76,13 +95,18 @@ export function tile(key, st, w, more, only = false) {
         if (of !== now || !url || (full !== name && latest.get(name) !== full)) { if (url) URL.revokeObjectURL(url); if (of === now) asked.delete(full); return; }   // (an older mark's, made after a newer was asked for: let go)
         const kind = key.slice(0, key.indexOf(':') + 1);
         for (const [k, u] of made) if (k !== full && (base(k) === name || (only && k.startsWith(kind)))) { URL.revokeObjectURL(u); made.delete(k); asked.delete(k); }   // the one it replaces goes
-        made.set(full, url); photo.events.dispatchEvent(new Event('change'));
+        made.set(full, url);
+        trimCache();
+        gave.set(name, url);
+        tileEvents.dispatchEvent(new CustomEvent('tile', { detail: { key: name, url } }));
       }, () => { asked.delete(full); });
     });
     pump();
   }
   const kind = key.slice(0, key.indexOf(':') + 1);   // the one it replaces stands in meanwhile
-  const url = made.get(full) || [...made].find(([k]) => k !== full && base(k) === name)?.[1] || (only && [...made].find(([k]) => k.startsWith(kind))?.[1]) || '';
+  const hit = made.get(full);
+  if (hit) { made.delete(full); made.set(full, hit); }   // refresh LRU order
+  const url = hit || [...made].find(([k]) => k !== full && base(k) === name)?.[1] || (only && [...made].find(([k]) => k.startsWith(kind))?.[1]) || '';
   gave.set(key, url);
   return url;
 }

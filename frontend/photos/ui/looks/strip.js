@@ -6,15 +6,27 @@
 import { h } from '../controls/h.js';
 import { icon } from '../controls/icons.js';
 
-/** @typedef {{ id: string, name: string, tag?: string, on?: boolean, fav?: boolean, src: () => string, pick: () => void, star?: () => void }} Tile */
+/** @typedef {{ id: string, tileKey?: string, name: string, tag?: string, on?: boolean, fav?: boolean, src: () => string, pick: () => void, star?: () => void }} Tile */
 
-/** A strip of tiles. `refresh()` asks each seen tile for its picture again (one made since). @param {{ label: string, empty?: string }} o */
+/** A strip of tiles. `refresh()` asks each seen tile for its picture again; `update(key, url)` updates only the single
+ * matching tile in place when a background tile finishes.
+ * @param {{ label: string, empty?: string, onScroll?: (active: boolean) => void }} o */
 export function strip(o) {
   const row = h('div', { class: 't2-strip', role: 'listbox', 'aria-label': o.label });
   const seen = /** @type {Set<Element>} */ (new Set());
-  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { seen.add(e.target); paint(/** @type {HTMLElement} */ (e.target)); } else seen.delete(e.target); } }, { root: row, rootMargin: '0px 200px' }) : null;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { seen.add(e.target); paint(/** @type {HTMLElement} */ (e.target)); } else seen.delete(e.target); } }, { root: row, rootMargin: '0px 120px' }) : null;
   /** @type {Map<Element, Tile>} */
   const byEl = new Map();
+  /** @type {Map<string, HTMLImageElement>} */
+  const byKey = new Map();
+  let scrollT = 0;
+  if (o.onScroll) {
+    row.addEventListener('scroll', () => {
+      if (!scrollT) o.onScroll?.(true);
+      clearTimeout(scrollT);
+      scrollT = window.setTimeout(() => { scrollT = 0; o.onScroll?.(false); }, 140);
+    }, { passive: true });
+  }
   const paint = (/** @type {HTMLElement} */ el) => {
     const t = byEl.get(el), img = /** @type {HTMLImageElement} */ (el.querySelector('img'));
     if (!t || !img) return;
@@ -25,7 +37,7 @@ export function strip(o) {
     el: row,
     /** @param {Tile[]} tiles */
     set(tiles) {
-      io?.disconnect(); byEl.clear(); seen.clear();
+      io?.disconnect(); byEl.clear(); byKey.clear(); seen.clear();
       if (!tiles.length) { row.replaceChildren(h('p', { class: 't2-empty' }, o.empty || 'None yet')); return; }
       row.replaceChildren(...tiles.map((t) => {
         const img = h('img', { alt: '', class: 't2-tile-img', decoding: 'async' });
@@ -39,10 +51,16 @@ export function strip(o) {
           wrap.append(s);
         }
         byEl.set(b, t);
+        if (t.tileKey) byKey.set(t.tileKey, img);
         if (io) io.observe(b); else paint(b);
         return wrap;
       }));
       if (!io) for (const b of byEl.keys()) paint(/** @type {HTMLElement} */ (b));
+    },
+    /** Updates a single tile image in place without refreshing other tiles or re-rendering panels. @param {string} key @param {string} url */
+    update(key, url) {
+      const img = byKey.get(key);
+      if (img && url && img.getAttribute('src') !== url) img.src = url;
     },
     refresh() { for (const el of seen) paint(/** @type {HTMLElement} */ (el)); },
   };

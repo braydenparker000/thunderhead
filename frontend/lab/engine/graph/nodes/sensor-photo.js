@@ -14,11 +14,11 @@ import { radiusOf } from '../../deconv.js';
 import { grainShare } from '../../neural.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
- * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null }} Decoded   the decoder's answer (decode-worker.js)
+ * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null, mosaicPromise?: Promise<Uint16Array | null> }} Decoded   the decoder's answer (decode-worker.js)
  * @typedef {{ id?: string, raw?: () => Promise<ArrayBuffer | Blob>, kind?: string, decode?: (buf: ArrayBuffer) => Promise<Decoded>, decoded?: Decoded,
  *   kept?: { l1?: Uint16Array, meta?: Record<string, any> }, onCopy?: (copy: Uint16Array) => void }} Source   what openPhoto was given, and the sensor nodes' own hooks:
  *   `decode` the editor's decoder thread (editor/app/decoder.js `decodeFull`; else a thread of our own), `decoded` an answer in hand, `onCopy` told the better copy once made (copy-kept.js keeps it)
- * @typedef {{ source: Source, mosaic: Uint16Array | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null }} Side */
+ * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null }} Side */
 
 /** The decoder's version: part of the mosaic's key (§1.2 R1). */
 export const DECODER = 1;
@@ -26,7 +26,7 @@ const photos = /** @type {Map<string, Side>} */ (new Map());
 
 /** Remembers a photo's source (its open, or a kept copy's reopen that skips the open: copy-kept.js `graphSource`). @param {string} id @param {Source} source */
 export function remember(id, source) {
-  const s = photos.get(id) || /** @type {Side} */ ({ source, mosaic: null, bin: null, told: null, decoding: null });
+  const s = photos.get(id) || /** @type {Side} */ ({ source, mosaic: null, mosaicPending: null, meta: null, bin: null, told: null, decoding: null });
   s.source = { ...s.source, ...source };
   photos.set(id, s);
   return s;
@@ -58,14 +58,23 @@ export async function decode(source) {
     });
   } finally { w.terminate(); }
 }
-/** The decoder's answer for a photo now, decoded again where it was let go (after an upload, or a lost device). @param {string} id */
+/** The decoder's answer for a photo now, awaiting an in-flight progressive mosaic first and decoding again only when let go. @param {string} id */
 export async function decoded(id) {
   const s = sideOf(id);
   if (s.mosaic) return { mosaic: s.mosaic, proxy: s.bin };
+  if (s.mosaicPending) {
+    const m = await s.mosaicPending;
+    if (m) {
+      if (s.meta && !s.told) s.told = toldOf(s.meta, m);
+      return { mosaic: m, proxy: s.bin };
+    }
+  }
   s.decoding ??= decode(s.source).finally(() => { s.decoding = null; });
   const d = await s.decoding;
-  s.bin ||= d.proxy; s.told ||= d.mosaic ? toldOf(d.meta, d.mosaic) : null;
-  return { mosaic: d.mosaic, proxy: s.bin };
+  s.meta ||= d.meta; s.bin ||= d.proxy;
+  const mosaic = d.mosaic || (d.mosaicPromise ? await d.mosaicPromise : null);
+  s.told ||= mosaic ? toldOf(d.meta, mosaic) : null;
+  return { mosaic, proxy: s.bin };
 }
 
 /** The graph's meta from the decoder's: `width`/`height` the sensor's (the graph's L0 frame), the decoder's copy's size as

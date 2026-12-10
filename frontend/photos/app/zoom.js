@@ -24,7 +24,7 @@ import * as photo from './session.js';
 import { tile } from './tiles.js';
 import { note } from './timings.js';
 import { fling, gliding, halt, heard, speed, trail } from './fling.js';
-import { hear } from './taps.js';
+import { hear, spoil } from './taps.js';
 import { tell } from './told.js';
 import { moved } from './moved.js';
 import { flip, flying } from './flip.js';
@@ -186,7 +186,7 @@ photo.hooks.fill = (s, el) => {
   if (!fr) return;
   if (home.parentElement !== fr) {   // the layer goes under the boards (or into the viewer), and its frame hears the gestures
     fr.insertBefore(home, fr.firstChild); if (!home.firstChild) { home.replaceChildren(wrap, badge, map); watch.observe(home); }
-    if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
+    if (!listened.has(fr)) { listened.add(fr); for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) fr.addEventListener(t, (e) => { if (fr === frame()) touch(/** @type {PointerEvent} */ (e)); }); }
   }
   if (photo.current() !== shown) { shown = photo.current(); z = 1; tx = ty = 0; job++; hide(); forget(); }   // another photo: fitted again, its kept tiles let go
   if (s !== win) {   // another board's window: the layer glides to it, zoomed as it was
@@ -217,8 +217,10 @@ let g = /** @type {null | { pinch: boolean, two: boolean, x: number, y: number, 
 addEventListener('blur', () => { if (pts.size || g) { pts.clear(); g = null; fingers?.(); fingers = null; if (win) { z = Math.max(1, Math.min(most(), z)); hold(); apply(true); settle(120); } } });
 function touch(/** @type {PointerEvent} */ e) {
   if (!win?.isConnected) return;
+  const el = e.target instanceof Element ? e.target : null;
+  const blocked = !!el?.closest('.vw-chrome, .vw-menu, .t2-pop, .ly-pop, .ly-crop, button, input');
   // a gesture starts in the photo's window; on a tool board anywhere in the photo's room (the board's own layers lie over the window)
-  const mine = !!(tool() ? win.parentElement : win)?.contains(/** @type {Node} */ (e.target));
+  const mine = !blocked && !!(tool() ? win.parentElement : win)?.contains(/** @type {Node} */ (e.target));
   hear(e, mine);
   if (e.type === 'pointerdown' && halt()) { hold(); apply(); settle(60); }   // a touch stops a glide where it is
   if (e.type === 'pointerdown' && !mine) return;
@@ -235,7 +237,10 @@ function touch(/** @type {PointerEvent} */ e) {
     pts.set(e.pointerId, at);
     const m = mid();
     g.far = Math.max(g.far, Math.hypot(m.x - g.x, m.y - g.y));
-    if (g.pinch) { const px = (g.x - f.ox - g.tx) / g.z, py = (g.y - f.oy - g.ty) / g.z, raw = (g.z * m.d) / g.d; z = raw < 1 ? 1 - (1 - Math.max(0.2, raw)) * 0.4 : Math.min(raw, most() * (1 + 0.25 * Math.log(raw / most()) * (raw > most() ? 1 : 0))); tx = m.x - f.ox - px * z; ty = m.y - f.oy - py * z; }   // past fit or past the most: it gives, and springs back on lift
+    if (g.pinch) {
+      if (Math.abs(m.d - g.d) > 6 || g.far > 6) spoil();
+      const px = (g.x - f.ox - g.tx) / g.z, py = (g.y - f.oy - g.ty) / g.z, raw = (g.z * m.d) / g.d; z = raw < 1 ? 1 - (1 - Math.max(0.2, raw)) * 0.4 : Math.min(raw, most() * (1 + 0.25 * Math.log(raw / most()) * (raw > most() ? 1 : 0))); tx = m.x - f.ox - px * z; ty = m.y - f.oy - py * z;
+    }   // past fit or past the most: it gives, and springs back on lift
     else if (!tool() && z > 1.02 && g.far > 6) { try { if (!ear().hasPointerCapture(e.pointerId)) ear().setPointerCapture(e.pointerId); } catch { /* pointer lifted */ } tx = g.tx + m.x - g.x; ty = g.ty + m.y - g.y; heard(e.timeStamp, m.x, m.y); }
     else return;
     soft(); apply();
@@ -243,14 +248,14 @@ function touch(/** @type {PointerEvent} */ e) {
     if (pts.size) { begin(); return; } fingers?.(); fingers = null;   // one finger of a pinch lifted: the other drags on
     const was = g, now = e.timeStamp; g = null;   // when the finger lifted, not when the page got round to it: a busy moment must not turn a double tap into two taps
     if (tool() && !was?.two) return;   // one finger on a tool board is the board's
-    if (was && was.far < 8 && !was.pinch) {   // a tap: the second of two quick ones zooms
+    if (was && was.far < 8 && !was.pinch && e.type === 'pointerup') {   // a tap: the second of two quick ones zooms
       const u = (at.x - f.ox - tx) / (f.w * z), v = (at.y - f.oy - ty) / (f.h * z);   // where on the picture, in shares of it
       if (photo.armed()) { if (u >= 0 && u <= 1 && v >= 0 && v <= 1) photo.pickAt(u, v); tap.t = 0; return; }   // the eyedropper's tap (adjust.js)
       if (now - tap.t < 320 && Math.hypot(at.x - tap.x, at.y - tap.y) < 36) { tap.t = 0; zoomAt(z > 1.02 ? 1 : tapTo(), at.x, at.y, true); settle(300); } else tap = { t: now, x: at.x, y: at.y };
       return;
     }
     const [ix, iy] = inside(tx, ty), out = Math.abs(ix - tx) > 0.5 || Math.abs(iy - ty) > 0.5;
-    if (was && !was.two && !tool() && z > 1.02 && !out && launch(e.timeStamp)) return;   // let go while moving: it glides on
+    if (was && !was.two && !tool() && z > 1.02 && !out && e.type === 'pointerup' && launch(e.timeStamp)) return;   // let go while moving: it glides on
     const p = z / full();
     if (z < 1.04) zoomAt(1, f.W / 2, f.H / 2, true); else if (Math.abs(p - 1) < 0.07) zoomAt(full(), f.W / 2, f.H / 2, true);   // near fitted or near 100 %: exactly that
     else if (z > most()) zoomAt(most(), f.W / 2, f.H / 2, true); else if (out) { hold(); apply(true); }   // pulled past an edge or past the most: back

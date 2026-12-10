@@ -38,6 +38,10 @@ export function minimap(parent, o) {
   el.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) { e.stopPropagation(); go(e); } });
   const up = (/** @type {PointerEvent} */ e) => { if (drag && e.pointerId === drag.id) { e.stopPropagation(); drag = null; } };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  const offTile = deps.onTile?.((key, url) => {
+    const s = deps.S?.stamp?.() ?? 0;
+    if (key === `map:${s}` && url && url !== src) { src = url; img.src = url; }
+  }) || (() => {});
   draw();
-  return { el, draw, remove: () => el.remove() };
+  return { el, draw, remove: () => { offTile(); el.remove(); } };
 }

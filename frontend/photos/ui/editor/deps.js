@@ -157,6 +157,16 @@ export function photo() {
 }
 /** The session's own changes (a photo opened, a frame, a status line): `fn` hears each. @param {() => void} fn */
 export function onSession(fn) { const f = () => fn(); S?.events.addEventListener('change', f); return () => S?.events.removeEventListener('change', f); }
+/** Hears individual look/recipe tile completions without global editor re-renders. @param {(key: string, url: string) => void} fn */
+export function onTile(fn) {
+  const ev = tilesMod?.tileEvents;
+  if (!ev) return () => {};
+  const f = (/** @type {Event} */ e) => { const d = /** @type {CustomEvent} */ (e).detail; if (d?.key) fn(d.key, d.url); };
+  ev.addEventListener('tile', f);
+  return () => ev.removeEventListener('tile', f);
+}
+/** Pauses/resumes background tile generation while a look or recipe strip is actively scrolling. @param {boolean} on */
+export function tilesScrolling(on) { tilesMod?.scrolling?.(on); }
 
 // ---- the viewer (WP10) ------------------------------------------------------------------------------------------------
 /** @type {any} */ let viewerMod = null;

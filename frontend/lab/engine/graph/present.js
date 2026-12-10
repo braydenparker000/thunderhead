@@ -51,10 +51,11 @@ export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.inde
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
- * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, space?: 'srgb' | 'display-p3' | (() => 'srgb' | 'display-p3'), hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
- *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null */
+ * @param {{ onStage?: (s: StageInfo) => void, onLayer?: (l: Layer) => void, onError?: (e: Error) => void, frame?: () => Promise<unknown>, onPart?: (p: { tier: Tier, level: number }) => void, around?: boolean, margin?: number, space?: 'srgb' | 'display-p3' | (() => 'srgb' | 'display-p3'), hdr?: () => ({ map: (sdr: Uint32Array, hdr: Uint32Array | null, w: number, h: number) => Float32Array } | null) }} [opts] `frame`: resolves at the next display frame (drafts at most once a frame);
+ *   `onError`: a layer could not be made (not a cancel, not a shortage it retries); `hdr`: the HDR preview's mapping while it is on, else null; `margin`: fraction of viewport to pad zoomed non-draft layers (default 0) */
 export function createViewport(photo, canvas, opts = {}) {
   const owner = `viewport#${++ids}`, sink = typeof canvas?.draw === 'function' ? canvas : null;
+  const marginFrac = typeof opts.margin === 'number' && opts.margin > 0 ? Math.min(0.5, opts.margin) : 0;
   let gen = 0, drafting = false, moving = false, disposed = false;
   let want = /** @type {{ edit: any, view: View, cap: Tier, aids: Record<string, unknown> | null } | null} */ (null), sig = '';
   let placed = /** @type {{ rect: Rect, level: number } | null} */ (null);   // what the canvas holds while Starfish's parts come over a spread picture (not yet `shown`)
@@ -68,17 +69,23 @@ export function createViewport(photo, canvas, opts = {}) {
   const spaceOf = () => { const s = typeof opts.space === 'function' ? opts.space() : opts.space; return s === 'display-p3' && !cs.noP3 ? 'display-p3' : 'srgb'; };
   const say = () => opts.onStage?.({ shown: shown?.tier ?? null, making, progress, why, level: shown?.level });
 
-  /** The visible L0 rectangle and the level for a view. @param {any} edit @param {View} v */
-  const visible = (edit, v) => {
+  /** The visible L0 rectangle and the level for a view. When `pad` is true and `opts.margin > 0`, zoomed views pad by
+   * `marginFrac` of the visible box (clamped to photo bounds) so short pans stay inside rendered pixels.
+   * @param {any} edit @param {View} v @param {boolean} [pad] */
+  const visible = (edit, v, pad = false) => {
     const [pw, ph] = photo.size(edit, 0), w = v.w ?? (canvas?.parentElement?.clientWidth || 1) * (globalThis.devicePixelRatio || 1), h = v.h ?? (canvas?.parentElement?.clientHeight || 1) * (globalThis.devicePixelRatio || 1);
-    const r = { x: Math.floor(v.cx - w / (2 * v.zoom)), y: Math.floor(v.cy - h / (2 * v.zoom)), w: Math.ceil(w / v.zoom) + 1, h: Math.ceil(h / v.zoom) + 1 };
+    let r = { x: Math.floor(v.cx - w / (2 * v.zoom)), y: Math.floor(v.cy - h / (2 * v.zoom)), w: Math.ceil(w / v.zoom) + 1, h: Math.ceil(h / v.zoom) + 1 };
+    if (pad && marginFrac > 0 && !drafting && (r.w < pw || r.h < ph)) {
+      const mx = Math.round(r.w * marginFrac), my = Math.round(r.h * marginFrac);
+      r = { x: r.x - mx, y: r.y - my, w: r.w + 2 * mx, h: r.h + 2 * my };
+    }
     return { region: intersect(r, { x: 0, y: 0, w: pw, h: ph }), level: levelFor(v.zoom), w, h };
   };
   /** Places the shown layer for the view of now (CSS; the canvas holds the layer's own pixels). */
   const place = () => {
     const on = placed || shown;
     if (!on || !want || !canvas?.style) return;
-    const v = want.view, { w, h } = visible(want.edit, v), dpr = globalThis.devicePixelRatio || 1, s = SCALE[on.level];
+    const v = want.view, { w, h } = visible(want.edit, v, false), dpr = globalThis.devicePixelRatio || 1, s = SCALE[on.level];
     const left = (on.rect.x * s - (v.cx - w / (2 * v.zoom))) * v.zoom / dpr, top = (on.rect.y * s - (v.cy - h / (2 * v.zoom))) * v.zoom / dpr;
     Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', width: `${on.rect.w * s * v.zoom / dpr}px`, height: `${on.rect.h * s * v.zoom / dpr}px`, transform: `translate(${left}px, ${top}px)` });
   };
@@ -103,7 +110,7 @@ export function createViewport(photo, canvas, opts = {}) {
 
   /** Makes one layer whole, then shows it. Resolves false when it was superseded or failed. @param {Tier} tier @param {number} g */
   async function layer(tier, g, up = 0, cut = false, straight = false) {
-    const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view), region = seen.region, level = Math.min(4, seen.level + up);
+    const w = /** @type {NonNullable<typeof want>} */ (want), seen = visible(w.edit, w.view, tier !== 'draft'), region = seen.region, level = Math.min(4, seen.level + up);
     if (!region) return false;
     const { eng, ev } = await photo.graph.current(), backend = eng.backend;
     const hdrNow = !sink && backend.kind !== 'cpu' && !cs.broken ? opts.hdr?.() || null : null;
@@ -205,7 +212,7 @@ export function createViewport(photo, canvas, opts = {}) {
       return;
     }
     const g = ++gen; photo.cancel(owner, g);
-    const { region, level } = visible(want.edit, want.view);
+    const { region, level } = visible(want.edit, want.view, true);
     if (!region) return;
     const steps = ladderFor(level, want.cap);
     let from = 0;
@@ -233,7 +240,7 @@ export function createViewport(photo, canvas, opts = {}) {
    * view, a draft or a finger on the photo ends it. @param {number} g */
   async function ahead(g) {
     const w = want; if (!w || g !== gen || disposed) return;
-    const seen = visible(w.edit, w.view), r = seen.region; if (!r || seen.level !== 0) return;
+    const seen = visible(w.edit, w.view, false), r = seen.region; if (!r || seen.level !== 0) return;
     const [pw, ph] = photo.size(w.edit, 0), big = intersect({ x: r.x - AROUND, y: r.y - AROUND, w: r.w + 2 * AROUND, h: r.h + 2 * AROUND }, { x: 0, y: 0, w: pw, h: ph });
     const [ox, oy] = photo.meta?.phase ? sensorOrigin(photo.meta.phase) : [0, 0];
     const cells = big ? centreOut(tilesOf(big, { size: PART, ox, oy }), r).filter((c) => !within(c, r)) : [];
@@ -254,7 +261,7 @@ export function createViewport(photo, canvas, opts = {}) {
     show(edit, view, tierCap, aids = null) {
       want = { edit, view, cap: tierCap, aids };
       if (moving) { place(); return; }
-      const { region, level } = visible(edit, view), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
+      const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
       if (s === sig && edit === asked) { place(); return; }
       sig = s; asked = edit; retries = 0; place(); void start();
     },

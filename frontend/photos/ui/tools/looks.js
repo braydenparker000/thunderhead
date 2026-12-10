@@ -52,7 +52,7 @@ function tileSection(id, title, fill, o = {}) {
     id, title, open: o.open,
     hidden: o.hidden,
     render(el) {
-      const s = strip({ label: title, empty: 'None here yet' });
+      const s = strip({ label: title, empty: 'None here yet', onScroll: (on) => deps.tilesScrolling(on) });
       el.append(s.el);
       const draw = fill(el, s);
       lists.add(draw); draw();
@@ -62,11 +62,15 @@ function tileSection(id, title, fill, o = {}) {
         const curPid = deps.photo()?.id || '';
         if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); } else s.refresh();
       });
+      const offTile = deps.onTile((key, url) => {
+        if (!el.isConnected) { offTile(); return; }
+        s.update(key, url);
+      });
       const off = deps.onSession(() => {
-        if (!el.isConnected) { off(); lists.delete(draw); return; }
+        if (!el.isConnected) { off(); offTile(); lists.delete(draw); return; }
         const curPid = deps.photo()?.id || '';
         if (curPid !== pid) { pid = curPid; syncStylePhoto(); draw(); return; }
-        if (!deps.drafting()) { s.refresh(); if (deps.engine.stamp() !== made) { made = deps.engine.stamp(); } }
+        if (!deps.drafting() && deps.engine.stamp() !== made) { made = deps.engine.stamp(); s.refresh(); }
       });
     },
     edited: () => (o.paths || []).filter((p) => deps.doc().edited(p)).length,
@@ -111,7 +115,7 @@ registerTool('looks', {
         jpegNote.hidden = !isJpegEmpty;
         s.el.hidden = isJpegEmpty;
         if (!isJpegEmpty) {
-          s.set(all.map((l) => ({ id: l.id, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+          s.set(all.map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, tag: l.asShot ? 'As shot' : '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
             src: () => deps.engine.tile(`look:${l.id}`, st ? { ...deps.engine.state(), profile: l.id } : null, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); lists.forEach((x) => x()); } })));
         }
       };
@@ -145,7 +149,7 @@ registerTool('looks', {
         syncStylePhoto();
         strength.set(styleAmount);
         const shown = styleList.filter((l) => match(l.name, l.id) && (kind !== 'bw' || !!l.edit?.color?.bw?.on));
-        s.set(shown.map((l) => ({ id: l.id, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
+        s.set(shown.map((l) => ({ id: l.id, tileKey: `mine:${l.id}`, name: l.name, tag: l.pack || l.group || '', on: l.id === lastStyle, fav: favs().has(l.id), star: () => star(l.id),
           src: () => deps.engine.tile(`mine:${l.id}`, () => deps.stylePreviewState(l, 100), 168) || deps.engine.jpeg(),
           pick: () => { syncStylePhoto(); lastStyle = l.id; styleAmount = 100; strength.set(100); applyStyle(l, l.groups?.length ? l.groups : STYLE_GROUPS, 100); paint(); } })));
       };
@@ -153,7 +157,7 @@ registerTool('looks', {
     }),
     tileSection('luts', 'LUTs', (el, s) => {
       const amount = h('div', {}); el.append(amount); sliders(amount, ['look.lut.amount'], { tab: 'looks', labels: { 'look.lut.amount': 'Amount' } });
-      return () => { const on = deps.engine.cubeOn(); amount.hidden = !on; s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
+      return () => { const on = deps.engine.cubeOn(); amount.hidden = !on; s.set(deps.engine.kept('cube').filter((l) => match(l.name, l.id) && kind !== 'bw').map((l) => ({ id: l.id, tileKey: `cube:${l.id}`, name: l.name, tag: l.pack || '', on: l.id === on, fav: favs().has(l.id), star: () => star(l.id),
         src: () => deps.engine.tile(`cube:${l.id}`, { ...deps.engine.state(), cube: l.id }, 168, { cube: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickCube(l.id); lists.forEach((x) => x()); } }))); };
     }, { paths: ['look.lut.id', 'look.lut.amount'] }),
     tileSection('recipes', 'Fuji recipes', (el, s) => {
@@ -163,7 +167,7 @@ registerTool('looks', {
         if (!R) { s.set([]); return; }
         const gs = R.groups(); group ||= gs[0]?.sensor || '';
         groupsRow.replaceChildren(...gs.map((/** @type {any} */ g) => { const b = h('button', { type: 'button', class: `t2-chip${g.sensor === group ? ' on' : ''}` }, h('span', { class: 't2-chip-l' }, g.sensor), h('span', { class: 't2-chip-v' }, String(g.count))); b.addEventListener('click', () => { group = g.sensor; draw(); }); return b; }));
-        s.set(R.list().filter((/** @type {any} */ r) => r.sensor === group && match(r.name, r.id)).map((/** @type {any} */ r) => ({ id: r.id, name: r.name, fav: favs().has(r.id), star: () => star(r.id),
+        s.set(R.list().filter((/** @type {any} */ r) => r.sensor === group && match(r.name, r.id)).map((/** @type {any} */ r) => ({ id: r.id, tileKey: `fxw:${r.id}`, name: r.name, fav: favs().has(r.id), star: () => star(r.id),
           src: () => deps.engine.tile(`fxw:${r.id}`, () => { const w = R.worn(r); return w.edit || w.st; }, 168) || deps.engine.jpeg(), pick: () => deps.say(wornLine(r, R.wear(r))) })));
       };
       deps.recipes().then((m) => m.load().then(() => { R = m; draw(); })).catch(() => s.el.replaceChildren(note('The recipes could not be read: try again with a signal.')));
@@ -171,11 +175,13 @@ registerTool('looks', {
     }, { hidden: () => deps.photo()?.kind === 'jpeg' }),
   ],
   peek: (el) => {
-    const s = strip({ label: 'Profiles', empty: 'No profiles for this photo' });
+    const s = strip({ label: 'Profiles', empty: 'No profiles for this photo', onScroll: (on) => deps.tilesScrolling(on) });
     el.append(s.el);
-    const draw = () => { const on = deps.engine.look(); s.set(deps.engine.looks().map((l) => ({ id: l.id, name: l.label, on: l.id === on, src: () => deps.engine.tile(`look:${l.id}`, { ...deps.engine.state(), profile: l.id }, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); draw(); } }))); };
+    const draw = () => { const on = deps.engine.look(); s.set(deps.engine.looks().map((l) => ({ id: l.id, tileKey: `look:${l.id}`, name: l.label, on: l.id === on, src: () => deps.engine.tile(`look:${l.id}`, { ...deps.engine.state(), profile: l.id }, 168, { amount: 1 }) || deps.engine.jpeg(), pick: () => { deps.engine.pickLook(l.id); draw(); } }))); };
     draw();
-    const off = deps.onSession(() => { if (!deps.drafting()) s.refresh(); });
-    return () => off();
+    let made = deps.engine.stamp();
+    const offTile = deps.onTile((key, url) => s.update(key, url));
+    const off = deps.onSession(() => { if (!deps.drafting() && deps.engine.stamp() !== made) { made = deps.engine.stamp(); s.refresh(); } });
+    return () => { off(); offTile(); };
   },
 });

@@ -23,9 +23,16 @@ const asShotOf = (meta) => { const w = meta.wb; return w?.[0] > 0 && w?.[1] > 0 
 /** An ImageData of a graph result's 8-bit words. @param {any} r */
 export const imageOf = (r) => new ImageData(new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength).slice(), r.rect.w, r.rect.h);
 
-/** The fitted frame of an edit as the classic engine's own canvas has it (L1: the editing copy's pixels). @param {any} photo @param {any} edit @param {number} [level] */
-export async function fittedOf(photo, edit, level = 1) {
-  const r = await photo.render({ edit, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8, owner: 'session' });
+/** The fitted frame of an edit as the classic engine's own canvas has it (L1: the editing copy's pixels).
+ * @param {any} photo @param {any} edit @param {number} [level]
+ * @param {{ tier?: 'draft' | 'preview' | 'full' | 'best', priority?: number, owner?: string, light?: boolean }} [opts] */
+export async function fittedOf(photo, edit, level = 1, opts = {}) {
+  const r = await photo.render({
+    edit, region: 'all', level, tier: opts.tier || 'full', purpose: opts.owner === 'tile' ? 'look' : 'view',
+    output: SRGB8, owner: opts.owner || 'session',
+    ...(opts.priority != null ? { priority: opts.priority } : {}),
+    ...(opts.light ? { light: true } : {}),
+  });
   return imageOf(r);
 }
 /** R, G, B counts of a frame and its clipping, as gpu-aux.js `histogram` gives them. @param {ImageData} im */

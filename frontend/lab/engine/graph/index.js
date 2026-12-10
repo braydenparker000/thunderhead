@@ -30,7 +30,7 @@ export { Degrade };
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./node.js').Purpose} Purpose @typedef {import('./node.js').Level} Level @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ photo?: PhotoGraph, edit: any, region: Rect | 'all', level: Level, tier: Tier, purpose: Purpose,
  *   output?: { space: 'srgb' | 'display-p3' | 'linear-prophoto', depth: 8 | 16 | 32, dither: boolean, hdr?: boolean | number },
- *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, signal?: AbortSignal,
+ *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, light?: boolean, signal?: AbortSignal,
  *   node?: string, owner?: string, generation?: number, degrade?: boolean, onProgress?: (done: number, of: number) => void }} Request
  *   §1.3's request; `node` (the node to make, default the photo's sink 'output'), `owner`/`generation` (a newer generation cancels an older), `degrade` (false: reject rather than drop a tier or level) are the graph's additions
  * @typedef {{ pixels: ImageData | Uint8ClampedArray | Uint16Array | Float32Array | Uint32Array, words: Uint32Array, rect: Rect, region: Rect | 'all',
@@ -112,7 +112,7 @@ export async function openPhoto(source, o = {}) {
   };
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
-  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, signal: r.signal || null });
+  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {

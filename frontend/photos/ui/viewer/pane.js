@@ -55,27 +55,28 @@ export function pane(parent, name) {
   /** Draws what the pane's place now needs, once nothing moves: the fitted picture, then from 100 % the region. */
   async function draw() {
     const mine = ++job;
-    if (!src || el.hidden) return;
+    if (!src || (!isBefore && el.hidden)) return;
     if (!isBefore && deps.fingers() > 0) { timer = window.setTimeout(draw, 160); return; }
     if (src.kind === 'photo') { say('preview', 1, 'Another photo shows its kept picture'); return; }
     if (!st) return;
     if (fitFor !== key) {
       say('preview', 0);
-      const im = await deps.altFit(st);
+      const im = await deps.altFit(st, isBefore ? { light: true } : undefined);
       if (mine !== job || !im) return;
       fitC.width = im.width; fitC.height = im.height;
       /** @type {CanvasRenderingContext2D} */ (fitC.getContext('2d', { colorSpace: im.colorSpace })).putImageData(im, 0, 0);
       ratio = deps.Z.state().f.fw / im.width;   // (the picture's pixels a pixel of what was drawn: a third for the classic copy)
-      fitFor = key; refit(); if (mainView) sync(mainView);
+      fitFor = key; refit(); if (mainView && !el.hidden) sync(mainView);
       say('preview', 1, deps.lookDiffers(st) ? 'Its look is shown as the photo’s own' : '');
       return;   // (sync drew it again: the region, if wanted, follows)
     }
+    if (el.hidden) return;
     const v = cur;
     if (!v || M.percent(v) < 0.999 || !deps.photo()?.whole) { detail.hidden = true; say('preview', 1, stage.why); return; }
     const r = M.region(v), want = `${key}|${r.X},${r.Y},${r.w},${r.h}`;
     if (detailFor === want && !detail.hidden) { say('full', 1, stage.why); return; }
     say(stage.stage, 0);
-    const got = await deps.altRegion(src.kind === 'current' ? null : st, r.X - 1, r.Y - 1, r.w + 2, r.h + 2, () => mine !== job || (!isBefore && deps.fingers() > 0));
+    const got = await deps.altRegion(src.kind === 'current' ? null : st, r.X - 1, r.Y - 1, r.w + 2, r.h + 2, () => mine !== job || (!isBefore && deps.fingers() > 0), isBefore ? { light: true } : undefined);
     if (mine !== job) return;
     if (!got) { say('preview', 1, 'Full detail: not enough memory now'); return; }
     detail.width = got.im.width; detail.height = got.im.height;
@@ -107,7 +108,8 @@ export function pane(parent, name) {
       }
       img.hidden = true; fitC.hidden = false; fitFor = '';
       if (!fitC.width) { const c = /** @type {HTMLCanvasElement} */ (deps.S.canvas); fitC.width = c.width || 1; fitC.height = c.height || 1; refit(); }
-      if (mainView) sync(mainView); else void draw();
+      if (isBefore) await draw();
+      else if (mainView) sync(mainView); else void draw();
     },
     /** @param {M.View} v */ sync,
     /** Shows or hides it. @param {boolean} on */

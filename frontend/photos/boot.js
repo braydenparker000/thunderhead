@@ -32,6 +32,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 addEventListener('pagehide', keepNow);
 init().catch((e) => console.warn('photos:', e)).then((all) => {
   if (all?.length) warm();   // the decoder starts while the Library is looked at (decoder.js)
+  if (all?.length) setTimeout(() => { if (atLibrary()) void import('./app/session/graph.js').then((g) => g.prewarmGraph()).catch(() => {}); }, 2000);
   // the legacy edit records this phone still has, made documents in the background, 20 at a time, when the page is idle (doc/store.js)
   if (all?.length) setTimeout(() => { void Promise.all([import('./app/doc/store.js'), import('./app/pace.js')]).then(([d, p]) => d.migrateAll({ pause: () => new Promise((r) => { p.idle(() => r(undefined)); }) })).catch((e) => console.warn('edits not migrated', e)); }, 4000);
   void nav.ready(all || []);   // the router shows what the address asks (a deep link included)

@@ -28,8 +28,24 @@ export const tools = { line: '', lines: /** @type {number[][][]} */ ([]), held: 
 
 let root = /** @type {HTMLElement | null} */ (null), remove = () => {}, off = () => {};
 let L = /** @type {any} */ (null);   // the last layout: box place and scale, for pointer maths
+let cz = 1, ctx = 0, cty = 0;   // Crop-internal zoom/pan (1..4x) so inspecting crop edges never escapes to outer viewer/swipe
+const cpts = /** @type {Map<number, { x: number, y: number }>} */ (new Map());
+let cpinch = /** @type {null | { x: number, y: number, d: number, z: number, tx: number, ty: number }} */ (null);
+let lastTap = { t: 0, x: 0, y: 0 };
+
+function clampCropView(W = root?.clientWidth || 0, H = root?.clientHeight || 0) {
+  cz = Math.max(1, Math.min(4, cz));
+  if (cz <= 1.01) { cz = 1; ctx = 0; cty = 0; return; }
+  const maxX = (W * (cz - 1)) / 2 + 24, maxY = (H * (cz - 1)) / 2 + 24;
+  ctx = Math.max(-maxX, Math.min(maxX, ctx));
+  cty = Math.max(-maxY, Math.min(maxY, cty));
+}
+/** Resets Crop-internal zoom/pan (used on unmount and double-tap). */
+export function resetView() { cz = 1; ctx = 0; cty = 0; draw(); }
+
 export function mount() {
   if (root) return;
+  cz = 1; ctx = 0; cty = 0; cpts.clear(); cpinch = null;
   const slot = h('div', { class: 'ly-crop-pic fillphoto', 'data-keep': 'photo', 'data-base': '' });
   const box = h('div', { class: 'ly-crop-box' }, slot), frameEl = h('div', { class: 'ly-crop-frame' }), svg = s('svg', { class: 'ly-crop-svg', 'aria-hidden': 'true' });
   root = h('div', { class: 'ly-crop', role: 'application', 'aria-label': 'Crop: drag the frame’s corners or sides, or move it with a finger inside' }, box, frameEl, svg);
@@ -37,20 +53,25 @@ export function mount() {
   deps.viewer.release();
   document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot }));   // the photo comes here, uncropped (session.js `fill`)
   const r = root;
-  r.addEventListener('pointerdown', down); r.addEventListener('pointermove', mv); r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
+  const onBlur = () => { cpts.clear(); cpinch = null; drag = null; draw(); };
+  r.addEventListener('pointerdown', down); r.addEventListener('pointermove', mv);
+  r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up); r.addEventListener('lostpointercapture', up);
+  addEventListener('blur', onBlur);
   const ro = new ResizeObserver(() => draw()); ro.observe(r);
   const stop = deps.engine.onChange(() => requestAnimationFrame(draw));
-  off = () => { ro.disconnect(); stop(); };
+  off = () => { removeEventListener('blur', onBlur); ro.disconnect(); stop(); };
   requestAnimationFrame(draw);
 }
-export function unmount() { off(); remove(); root = null; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
+export function unmount() { off(); remove(); root = null; drag = null; cpts.clear(); cpinch = null; cz = 1; ctx = 0; cty = 0; tools.line = ''; tools.lines = []; deps.viewer.reclaim(); }
 
 /** Lays the picture and the frame out in the overlay. */
 export function draw() {
   if (!root) return;
   const c = geo(), [uw, uh] = deps.engine.uncropped(), [bw, bh] = boxOf(c, uw, uh), W = root.clientWidth, H = root.clientHeight, pad = 28;
   if (!(W > 0 && H > 0)) return;
-  const k = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh), bx = (W - bw * k) / 2, by = (H - bh * k) / 2, f = laid(c, uw, uh);
+  clampCropView(W, H);
+  const k0 = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh), k = k0 * cz;
+  const bx = (W - bw * k) / 2 + ctx, by = (H - bh * k) / 2 + cty, f = laid(c, uw, uh);
   const rect = drag?.rect || rectOf(c, bw, bh);
   L = { c, uw, uh, bw, bh, k, bx, by, rect, f };
   const [box, frameEl, svg] = /** @type {HTMLElement[]} */ ([...root.children]), pic = /** @type {HTMLElement} */ (box.firstElementChild);
@@ -59,7 +80,7 @@ export function draw() {
   Object.assign(pic.style, { width: `${uw * k}px`, height: `${uh * k}px`, marginLeft: `${(-uw * k) / 2}px`, marginTop: `${(-uh * k) / 2}px`,
     transform: `rotateX(${(c.vertical * 0.18).toFixed(3)}deg) rotateY(${(-c.horizontal * 0.18).toFixed(3)}deg) rotate(${c.quarter * 90 + c.angle}deg) scale(${((c.flipH ? -1 : 1) * f.mag * ka).toFixed(5)}, ${((c.flipV ? -1 : 1) * (f.mag / ka)).toFixed(5)})` });
   Object.assign(frameEl.style, { left: `${bx + rect.x * k}px`, top: `${by + rect.y * k}px`, width: `${rect.w * k}px`, height: `${rect.h * k}px` });
-  frameEl.classList.toggle('held', !!drag);
+  frameEl.classList.toggle('held', !!drag || !!cpinch);
   // the frame's handles and overlay, and the lines being drawn
   svg.replaceChildren();
   const fx = bx + rect.x * k, fy = by + rect.y * k, fw = rect.w * k, fh = rect.h * k, add = (/** @type {string} */ t, /** @type {any} */ a) => { const e = s(t, a); svg.append(e); return e; };
@@ -84,24 +105,54 @@ export function draw() {
 /** A point of the overlay (its own pixels) as the upright picture's pixels, through the crop as now laid out. @param {number} x @param {number} y */
 function toPicture(x, y) { return through(L.f.h, (x - L.bx) / L.k, (y - L.by) / L.k); }
 let drag = /** @type {any} */ (null);
+const cmid = () => { const [a, b = a] = [...cpts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
 /** @param {PointerEvent} e */
 function down(e) {
-  if (!root || !L || drag) return;
+  e.stopPropagation();
+  if (!root || !L) return;
   const b = root.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-  root.setPointerCapture?.(e.pointerId);
+  cpts.set(e.pointerId, { x, y });
+  try { root.setPointerCapture?.(e.pointerId); } catch { /* synthetic or detached */ }
+  if (cpts.size >= 2) {
+    drag = null;
+    const m = cmid();
+    cpinch = { x: m.x, y: m.y, d: m.d, z: cz, tx: ctx, ty: cty };
+    draw();
+    return;
+  }
+  if (drag) return;
   if (tools.line) { drag = { id: e.pointerId, line: [[x, y], [x, y]] }; return; }
   const fx = L.bx + L.rect.x * L.k, fy = L.by + L.rect.y * L.k, fw = L.rect.w * L.k, fh = L.rect.h * L.k, near = 24;
   const hx = Math.abs(x - fx) < near ? 0 : Math.abs(x - fx - fw) < near ? 1 : x > fx && x < fx + fw ? 0.5 : -1;
   const hy = Math.abs(y - fy) < near ? 0 : Math.abs(y - fy - fh) < near ? 1 : y > fy && y < fy + fh ? 0.5 : -1;
-  if (hx < 0 || hy < 0) return;
-  drag = { id: e.pointerId, x, y, hx, hy, r0: { ...L.rect }, rect: null, g: `crop:${Date.now()}` };
+  if (hx < 0 || hy < 0) {
+    if (cz > 1.02 && e.timeStamp - lastTap.t < 320 && Math.hypot(x - lastTap.x, y - lastTap.y) < 36) { lastTap.t = 0; resetView(); }
+    else lastTap = { t: e.timeStamp, x, y };
+    return;
+  }
+  drag = { id: e.pointerId, x, y, hx, hy, r0: { ...L.rect }, rect: null, moved: false, g: `crop:${Date.now()}` };
 }
 /** @param {PointerEvent} e */
 function mv(e) {
-  if (!drag || e.pointerId !== drag.id || !root || !L) return;
-  if (deps.engine.pinching()) { drag = null; draw(); return; }
+  e.stopPropagation();
+  if (!root || !L || !cpts.has(e.pointerId)) return;
   const b = root.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+  cpts.set(e.pointerId, { x, y });
+  if (cpinch && cpts.size >= 2) {
+    const m = cmid(), W = root.clientWidth, H = root.clientHeight;
+    const nz = Math.max(1, Math.min(4, (cpinch.z * m.d) / cpinch.d));
+    const scaleRatio = nz / cpinch.z;
+    const px = cpinch.x - W / 2 - cpinch.tx, py = cpinch.y - H / 2 - cpinch.ty;
+    cz = nz;
+    ctx = m.x - W / 2 - px * scaleRatio;
+    cty = m.y - H / 2 - py * scaleRatio;
+    clampCropView(W, H);
+    draw();
+    return;
+  }
+  if (!drag || e.pointerId !== drag.id) return;
   if (drag.line) { drag.line[1] = [x, y]; draw(); return; }
+  if (Math.hypot(x - drag.x, y - drag.y) > 4) drag.moved = true;
   const dx = (x - drag.x) / L.k, dy = (y - drag.y) / L.k, c = L.c, ratio = view.cropLocked === false ? null : ratioOf(c.aspect || 'Original', !!c.portrait, L.bw, L.bh);
   drag.rect = drag.hx === 0.5 && drag.hy === 0.5 ? moveRect(drag.r0, dx, dy, L.bw, L.bh) : resize(drag.r0, drag.hx, drag.hy, dx, dy, ratio, L.bw, L.bh, Math.min(L.bw, L.bh) * 0.05);
   setGeo({ ...c, rect: shares(drag.rect, L.bw, L.bh) }, drag.hx === 0.5 && drag.hy === 0.5 ? 'moved' : 'resized', drag.g);
@@ -109,6 +160,13 @@ function mv(e) {
 }
 /** @param {PointerEvent} e */
 function up(e) {
+  e.stopPropagation();
+  cpts.delete(e.pointerId);
+  if (cpinch) {
+    if (cpts.size < 2) cpinch = null;
+    draw();
+    return;
+  }
   if (!drag || e.pointerId !== drag.id) return;
   const was = drag; drag = null;
   if (was.line && e.type === 'pointerup' && Math.hypot(was.line[1][0] - was.line[0][0], was.line[1][1] - was.line[0][1]) > 12) {
@@ -122,6 +180,9 @@ function up(e) {
         tools.line = ''; tools.lines = []; tools.onDone();
       }
     }
+  } else if (!was.line && !was.moved && e.type === 'pointerup' && cz > 1.02) {
+    if (e.timeStamp - lastTap.t < 320 && Math.hypot(was.x - lastTap.x, was.y - lastTap.y) < 36) { lastTap.t = 0; resetView(); return; }
+    lastTap = { t: e.timeStamp, x: was.x, y: was.y };
   }
   draw();
 }

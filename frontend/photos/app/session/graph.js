@@ -66,6 +66,22 @@ async function keepStarfish() {
     S.keepBlocks(B.blockStore());
   } catch (e) { console.error(e); }
 }
+let prewarmed = false;
+/** Gently pre-imports graph modules and initializes the GPU device while the owner is browsing the Library, so opening
+ * the first photo skips module-import and WebGPU adapter acquisition latency. Skipped under automation or low memory. */
+export function prewarmGraph() {
+  if (prewarmed || asked() === 'classic' || navigator.webdriver) return;
+  const mem = /** @type {any} */ (navigator).deviceMemory;
+  if (typeof mem === 'number' && mem <= 3) return;
+  prewarmed = true;
+  void Promise.all([...NODES.map((n) => import(`/lab/engine/graph/nodes/${n}.js`)), import(['/lab/engine/graph', 'index.js'].join('/'))])
+    .then(async (mods) => {
+      await keepStarfish();
+      const G = /** @type {any} */ (mods[mods.length - 1]);
+      await G?.engineFor?.();
+    })
+    .catch(() => {});
+}
 /** Opens a photo on the graph for the screen; rejects on any failure (session.js then opens it the classic way).
  * @param {string} id @param {() => Promise<ArrayBuffer | Blob>} raw
  * @param {{ kind?: string, pick: (edit: any) => any, heard: (said: import('../copy-kept.js').Said, fromCopy: boolean) => void, shotEv: () => number, copied?: () => void }} o */

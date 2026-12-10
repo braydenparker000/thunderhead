@@ -50,7 +50,7 @@ function may(e, view) {
   if (t?.closest('.vw-chrome, .vw-overlay, .vw-divider, .ly-touch, button, input')) return false;
   const r = deps.route();
   if (r?.screen === 'editor' && ((r.mode || 'edit') !== 'edit' || OWN.has(r.tool))) return false;
-  if (deps.S?.armed?.() || document.querySelector('.t2-pick-layer')) return false;   // the eyedroppers (a control in the sheet never starts here)
+  if (deps.S?.armed?.() || deps.S?.drafting?.() || document.querySelector('.t2-pick-layer, .t2-pop, .ly-pop, .vw-menu, .ed-layer, .t2-sheet[data-height="full"]')) return false;
   return true;
 }
 
@@ -83,7 +83,7 @@ export function swipe(root, slot, view) {
     if (!on || dead) { on = false; return; }
     on = false;
     const fast = Math.abs(dx) / Math.max(1, e.timeStamp - t0) > 0.5 && Math.abs(dx) > 48;
-    if (e.type === 'pointercancel' || (Math.abs(dx) < width / 4 && !fast)) { reset(true); return; }
+    if (e.type === 'pointercancel' || e.type === 'lostpointercapture' || (Math.abs(dx) < width / 4 && !fast)) { reset(true); return; }
     const step = dx < 0 ? 1 : -1;
     busy = true;
     void neighbour(step).then(async (next) => {
@@ -97,6 +97,6 @@ export function swipe(root, slot, view) {
     }).finally(() => { busy = false; });
   };
   root.addEventListener('pointerdown', down, { passive: true }); root.addEventListener('pointermove', move, { passive: true });
-  root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
-  return () => { root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', up); root.removeEventListener('pointercancel', up); reset(false); };
+  root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('lostpointercapture', up);
+  return () => { root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', up); root.removeEventListener('pointercancel', up); root.removeEventListener('lostpointercapture', up); reset(false); };
 }

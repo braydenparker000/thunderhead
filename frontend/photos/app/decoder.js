@@ -114,6 +114,31 @@ export const frame = (buf) => new Promise((res, rej) => {
     return false;
   });
 });
+/** Progressive RAF decode: resolves as soon as the one-third linear editing copy and metadata arrive, carrying a
+ * `mosaicPromise` that resolves when the full 40 MP sensor mosaic follows on the same decode job (no double decode).
+ * @param {ArrayBuffer} buf the RAF; it is given away
+ * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, mosaicPromise?: Promise<Uint16Array | null>, dr: number, dr0?: number, settings: string, fuji: any }>} */
+export const frameProgressive = (buf) => new Promise((res, rej) => {
+  let settled = false, dr = 100, dr0 = /** @type {number | undefined} */ (undefined), settings = '', fuji = /** @type {any} */ (null);
+  let resMos = /** @type {(m: Uint16Array | null) => void} */ (() => {}), rejMos = /** @type {(e: Error) => void} */ (() => {});
+  const mosaicPromise = new Promise((r, j) => { resMos = r; rejMos = j; });
+  ask({ buf, full: true }, [buf], (d) => {
+    if (d.error) {
+      const err = new Error(d.error);
+      if (!settled) { settled = true; rej(err); resMos(null); } else rejMos(err);
+      return true;
+    }
+    if (d.preview) { dr = d.dr || 100; dr0 = d.dr0; settings = d.settings || ''; fuji = d.fuji || null; return false; }
+    if (d.mosaic) { resMos(d.mosaic); return true; }
+    const xtrans = d.meta?.cfaWidth === 6;
+    if (!xtrans) resMos(null);
+    if (!settled) {
+      settled = true;
+      res({ ...d, mosaic: null, mosaicPromise: xtrans ? mosaicPromise : undefined, dr, dr0, settings, fuji });
+    }
+    return !xtrans;
+  }, 'open');
+});
 /** A stacked/burst-fused `.stk` sensor file decoded whole on the shared decoder thread for the render graph.
  * @param {ArrayBuffer | Blob} stack the `.stk` bytes (ArrayBuffer is transferred zero-copy)
  * @returns {Promise<{ meta: any, width: number, height: number, proxy: Uint16Array, mosaic: Uint16Array | null, dr: number, settings: string, fuji: any }>} */

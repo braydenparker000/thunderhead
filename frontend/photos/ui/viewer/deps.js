@@ -68,6 +68,14 @@ export const onRoute = (fn) => (routerMod?.on ? routerMod.on('route', fn) : () =
 export const screenEl = (name) => hostMod?.screenEl?.(name) || null;
 /** A small picture of the photo as edited (app/tiles.js), '' until made. @param {string} key @param {number} w */
 export const tile = (key, w) => { try { return S?.current() && tiles ? tiles.tile(key, null, w, {}, true) || '' : ''; } catch { return ''; } };
+/** Hears individual tile completions without re-rendering the entire editor. @param {(key: string, url: string) => void} fn */
+export function onTile(fn) {
+  const ev = tiles?.tileEvents;
+  if (!ev) return () => {};
+  const f = (/** @type {Event} */ e) => { const d = /** @type {CustomEvent} */ (e).detail; if (d?.key) fn(d.key, d.url); };
+  ev.addEventListener('tile', f);
+  return () => ev.removeEventListener('tile', f);
+}
 /** The fingers on the page now (app/pace.js counts them before anyone hears them). */
 export const fingers = () => pace?.fingers?.() || 0;
 /** Calls `fn` when the last finger lifts. @param {() => void} fn */
@@ -115,7 +123,7 @@ export const lookDiffers = (st) => { const c = S?.current(); return !!c && drawe
  * @typedef {{ im: ImageData, X: number, Y: number, w: number, h: number }} Region
  * @typedef {{ kind: 'classic' | 'graph', why: string, stage: () => Stage, onStage: (fn: () => void) => () => void,
  *   attach: (o: { root: HTMLElement, view: () => any }) => () => void, moved: (resting: boolean) => void, cap: (tier: 'full' | 'best') => void,
- *   altFit: (st: any) => Promise<ImageData | null>, altRegion: (st: any, X: number, Y: number, w: number, h: number, stop?: () => boolean) => Promise<Region | null>,
+ *   altFit: (st: any, o?: { light?: boolean }) => Promise<ImageData | null>, altRegion: (st: any, X: number, Y: number, w: number, h: number, stop?: () => boolean, o?: { light?: boolean }) => Promise<Region | null>,
  *   exportRegion: (X: number, Y: number, w: number, h: number) => Promise<ImageData | null>, shown: () => Promise<(Region & { stage: string }) | null>,
  *   pixels: () => Promise<ImageData | null>, release: () => void }} Drawer */
 let graphMod = /** @type {any} */ (null), classicMod = /** @type {any} */ (null), injected = /** @type {any} */ (null), graphWhy = '';
@@ -149,9 +157,9 @@ let lastDrawer = /** @type {any} */ (null);
 void drawers.then(() => { lastDrawer = drawer(); S.events.addEventListener('change', () => { const d = drawer(); if (d !== lastDrawer) { lastDrawer = d; drawerEvents.dispatchEvent(new Event('change')); } }); });
 /** The open document's events (doc/open.js), for the graph drawer to follow the edit. */
 export const docEvents = () => O?.events || null;
-/** @param {any} st */ export const altFit = (st) => drawer().altFit(st);
-/** @param {any} st @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop] */
-export const altRegion = (st, X, Y, w, h, stop) => drawer().altRegion(st, X, Y, w, h, stop);
+/** @param {any} st @param {{ light?: boolean }} [o] */ export const altFit = (st, o) => drawer().altFit(st, o);
+/** @param {any} st @param {number} X @param {number} Y @param {number} w @param {number} h @param {() => boolean} [stop] @param {{ light?: boolean }} [o] */
+export const altRegion = (st, X, Y, w, h, stop, o) => drawer().altRegion(st, X, Y, w, h, stop, o);
 /** @param {number} X @param {number} Y @param {number} w @param {number} h */ export const exportRegion = (X, Y, w, h) => drawer().exportRegion(X, Y, w, h);
 /** What the main view shows at full size now, readable. */ export const shownRegion = () => drawer().shown();
 /** The stage of the main view, whoever draws it. */ export const stage = () => drawer().stage();
@@ -204,7 +212,10 @@ export function sources() {
 export function stateOf(s) {
   if (!S?.current()) return null;
   if (s.kind === 'current') return S.state();
-  if (s.kind === 'original') return S.versions()[0]?.st || null;
+  if (s.kind === 'original') {
+    if (docOn()) { const e0 = O.editAtStep(0); if (e0) return withEditOf(legacy.toState(e0), e0); }
+    return S.versions()[0]?.st || null;
+  }
   if (s.kind === 'version') return S.versions()[Number(s.id)]?.st || null;
   if (s.kind === 'photo') return { photo: s.photo || s.id };
   if (docOn()) {
