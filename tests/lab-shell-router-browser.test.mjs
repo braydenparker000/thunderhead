@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { EDITOR_URL, launchOptions, addDrawn } from './helpers/editor.mjs';
+import { outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 400_000 };
 const Q = '?readback&cold';   // (another address than the one the photos were added on: a cold start's own entry)
@@ -78,7 +79,7 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   await page.evaluate(async () => { (await import('/photos/app/zoom.js')).toggle(); });
   await page.locator('.t2-ed .vw-slot').dispatchEvent('pointerup');
   await until(page, () => window.Z.info().on);
-  await page.waitForTimeout(450);
+  await outlast(page, 450);
   assert.deepEqual((await where(page)).layers, [], 'zooming does not push a history overlay rung');
   await page.evaluate(async () => { (await import('/photos/ui/viewer/viewer.js')).zoomTo('fit'); });
   await until(page, () => !window.Z.info().on);
