@@ -141,8 +141,9 @@ export function popover(from, label, items) {
   box.style.left = `${Math.max(8, Math.min(innerWidth - b.width - 8, r.right - b.width))}px`;
   box.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - b.height)}px`;
   const outside = (/** @type {Event} */ e) => { if (!box.contains(/** @type {Node} */ (e.target))) close(); };
-  const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-  setTimeout(() => { addEventListener('pointerdown', outside, true); addEventListener('keydown', key, true); });
+  const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  addEventListener('keydown', key, true);
+  setTimeout(() => { if (box.isConnected) addEventListener('pointerdown', outside, true); });
   /** @type {HTMLElement | null} */ (box.querySelector('button:not([disabled])'))?.focus({ preventScroll: true });
   return close;
 }

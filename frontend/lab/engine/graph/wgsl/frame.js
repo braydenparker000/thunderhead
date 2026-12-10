@@ -45,7 +45,7 @@ fn put(q: vec2u, v: vec4f) {
   ['coarseArea(id.xy, l)', 'coarseArea(gxy, l)'],
   ['areaOf(fine, 4.0, id.xy, l)', 'areaOf(fine, 4.0, gxy, l)', 2],
   ['areaOf(haze, f32(CELL), id.xy, l)', 'areaOf(haze, f32(CELL), gxy, l)'],
-  ['if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, spot); }', ''],
+  ['if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, (vec2f(id.xy) + 0.5) * p.f.w + p.k.zw); }', ''],
   ['  let at = id.xy;\n', '  let at = gxy;\n'],
   ['textureStore(dst, vec2i(at), vec4f(o, select(1.0, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0)), (fl & 524288u) != 0u)));', 'put(id.xy, vec4f(o, clamp(1.0 + lo.fx.w, 0.0, 2.0) + 3.0 * round(20.0 * clamp(lo.v.w, 0.0, 1.0))));'],
 ]);

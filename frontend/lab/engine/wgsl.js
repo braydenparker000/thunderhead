@@ -456,7 +456,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   if (view == 1u && p.mi.y > 0.0) { o = vec3f(lo.show); }   // the mask being worked on, as grey (Layers' view), or in red, or its edges in red
   else if (view == 3u) { o = vec3f(rangeW(u32(p.xa[${XA.view}u].y), lab(c))); }   // a colour range's reach (the colour editor's view)
   else { o = mix(o, vec3f(0.91, 0.13, 0.16), select(0.55, 1.0, view == 2u) * lo.show); }
-  if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, spot); }
+  if (p.sharp.w > 0.0 && (fl & 524288u) == 0u && !((view == 1u && p.mi.y > 0.0) || view == 3u)) { o = grain(o, (vec2f(id.xy) + 0.5) * p.f.w + p.k.zw); }
   let at = id.xy;
   if ((fl & 1024u) == 0u) { o = dither(o, at); }
   // a full-size view's last pass (finish.js) reads the masks' sharpness here (0..2) and, in steps of 5 %, their noise

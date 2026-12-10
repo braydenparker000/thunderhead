@@ -27,9 +27,15 @@ export async function openEditor(browser, base, o = {}) {
   if (o.init) await context.addInitScript(o.init);
   const page = await context.newPage(), errors = /** @type {string[]} */ ([]);
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('crash', () => errors.push('page crashed'));
+  page.on('crash', () => { console.error('editor page crashed:', page.url()); errors.push('page crashed'); });
   await page.goto(`${base}${EDITOR_URL}${o.query ?? '?readback'}`, { waitUntil: 'load' });
   const startUrl = new URL(page.url());
+  page.on('request', (req) => {
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      console.error(`unexpected document navigation request: ${req.url()}`);
+    }
+  });
+  page.on('load', () => { console.error(`unexpected document reload: ${page.url()}`); });
   page.on('framenavigated', (f) => {
     if (f !== page.mainFrame()) return;
     const u = new URL(f.url());

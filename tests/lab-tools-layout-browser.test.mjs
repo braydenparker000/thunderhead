@@ -75,7 +75,7 @@ test('landscape docks the sections on the right, the photo fills the left', opts
 });
 
 test('desktop: the keys of §4.5', opts, async () => {
-  const { context, page } = await tools({ viewport: { width: 1280, height: 800 }, context: { hasTouch: false } });
+  const { context, page, errors } = await tools({ viewport: { width: 1280, height: 800 }, context: { hasTouch: false } });
   const tab = () => screen(page, '(s) => s.tab()');
   await page.locator('.t2-bar-name').click();
   await page.keyboard.press('2'); assert.equal(await tab(), 'color');
@@ -90,10 +90,29 @@ test('desktop: the keys of §4.5', opts, async () => {
   await waitUntil(async () => (await val()) === 0, { message: 'Contrast went back to 0' });
   assert.equal(await val(), 0, 'Ctrl Z undid it');
   await page.keyboard.press('h');
-  await waitUntil(() => page.locator('.vw-scope, .t2-hist').first().isVisible(), { message: 'H: the scopes panel' });
+  try {
+    await waitUntil(() => page.locator('.vw-scope, .t2-hist').first().isVisible(), { message: 'H: the scopes panel' });
+  } catch (e) {
+    const info = await page.evaluate(async () => {
+      const vw = await import('/photos/ui/viewer/viewer.js').catch(() => null);
+      const pop = await import('/photos/ui/editor/pop.js').catch(() => null);
+      const r = await import('/photos/app/router.js').catch(() => null);
+      const sc = document.querySelector('.vw-scope'), hist = document.querySelector('.t2-hist');
+      return {
+        route: r?.current?.(), vwCount: document.querySelectorAll('.vw').length,
+        edCount: document.querySelectorAll('.t2-ed').length, edHidden: !!document.querySelector('.t2-ed')?.closest('[hidden]'),
+        photoChildren: [...(document.querySelector('.t2-photo')?.children || [])].map((c) => c.className),
+        scopeCount: document.querySelectorAll('.vw-scope').length, scopeRect: sc?.getBoundingClientRect(),
+        histHidden: hist?.hasAttribute('hidden'), aidState: vw?.aidState?.(), popOpen: pop?.popOpen?.(),
+        active: `${document.activeElement?.tagName}.${document.activeElement?.className}`,
+      };
+    });
+    throw new Error(`${e.message} | diag=${JSON.stringify({ ...info, errors })}`);
+  }
   await page.keyboard.press('h'); assert.equal(await page.locator('.vw-scope').count(), 0, 'H again: closes scopes');
   await page.keyboard.press('\\'); assert.ok(await page.locator('.t2-ed.comparing').count() === 1, '\\: before/after');
   await page.keyboard.press('\\'); assert.equal(await page.locator('.t2-ed.comparing').count(), 0);
+  assert.deepEqual(errors, []);
   await context.close();
 });
 
