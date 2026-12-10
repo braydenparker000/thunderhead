@@ -156,21 +156,40 @@ change of the picture: render the public sample on the new reference build with 
 
 ## The phone as the instrument
 
-`/lab/selftest/` runs on the phone itself, on the GPU the owner has (a Mali on the Galaxy A15 and A35). Pick a photo
-from the editor's Library (or a RAF from the phone): the page opens it with the editor's own session, then at three
-places (the two most detailed, the centre) makes a 512 × 512 square four ways through the engine's real full-size paths:
-the 100 % view (as zoom.js asks), Starfish's view (as zoom-fine.js asks) and the export's path for each. It measures them
-on the phone (the same metrics.js): seams, sharpness, false colour, and 100 % against export. A plain verdict says pass
-or fail and why, with the squares.
+`/lab/selftest/` runs on the phone itself, on the GPU the owner has (a Mali on the Galaxy A15 and A35). It is run once
+and measures everything the editor's tuning needs (2026-12-10; about 15 to 20 minutes for the full run, 3 for the quick
+one). Pick a photo from the editor's Library and press Run. A run is a list of stages (`plan.js`), each in a page of
+its own: the page reloads between them, so each starts with a chip nothing else holds and with its own switches set
+before the engine loads. What is done is kept in localStorage, so a stage that kills the page is itself a finding: open
+the page again and the run marks that stage `died` and goes on with the next (a stage is never tried twice).
 
-**Send to Thunderhead** puts the report (GPU adapter, memory, cores, build, timings, every measure, zoom.js's stage when
-it says one) and the 12 squares as PNGs into the private bucket (`PUT /v1/selftest/:id/:name`, the owner's sign-in
+| Stage | What it is | What it measures |
+|---|---|---|
+| `editor-kept` | the real editor in a frame (`/photos/?open=<id>`, driven from inside by `inside.js`): opened from its kept copy, fitted, the warm-up, 100 %, two pans, a control dragged at 100 % and fitted (a finger as app/pace.js counts them; a preview, nothing saved), an export's pieces with the viewer up | each step's time to rest, long tasks, frames' pace while dragging, resets of the chip and how the viewport waited, faults, the budget's peaks, loans and refusals, the editor's own timings, the network that ran |
+| `editor-fresh` | the same, the photo as if for the first time (`thFlip.noKept`, `noBlocks`): decoded, its copy made | the same; this is the open that reset the chip in a loop in 2026-12 |
+| `editor-fresh-nowarm`, `-hardcaps`, `-oldbackdrop` | a fresh open with one suspect switched: no warm-up (`warm: false`), the budget's parts not lending (`lend: false`), the backdrop copied from the canvas on every layer as before (`backdrop: 'canvas'`) | which of them, if any, brings the resets back (a reset here is a note, not a failure) |
+| `engine-auto` | the engine alone (`stages.js`, `run.js`), the shipped network | the network compiled and proved and its first 1024 px square; that square searched for a block border (`seamScan`); three places made by the 100 % view and by the export, classic and the network's, and whether they agree (metrics.js); an export's pieces timed one by one and the whole export at that rate; a piece asked again (its blocks kept?); Ultra's pieces |
+| `engine-f32` | the same network with full floats (`thFlip.f32`), where the chip has half floats | half floats against full: time, and the picture's difference from the shipped square |
+| `engine-v3`, `engine-starfish` | X-Trans V3, then Starfish, in Anvil's place (`thFlip.net`) | each network's time and its picture against Anvil's, on the same square |
+| `shaders` | every network compiled and run on a made-up 960 px block, half floats and full, no photo | compile and pipeline times, a block's time, compile errors, a silent fall-back |
+
+The verdict is plain words: what failed (the shipped network not running, a reset in the editor as shipped, a stage
+that killed the page, squares that disagree) and what was measured. The switches are test switches on `globalThis.thFlip`
+(app/session/graph.js); a frame named `th-selftest` reads its own from the tab's session storage, and photos/boot.js
+loads `inside.js` in that frame only. A RAF picked from the phone runs the engine's stage alone (it lives in one page).
+
+**Send to Thunderhead** puts the report (`v: 2`: the device, the plan, every stage's numbers, the verdict) and up to 12
+squares as PNGs into the private bucket (`PUT /v1/selftest/:id/:name`, the owner's sign-in
 only; `GET /v1/selftest` lists them and `GET /v1/selftest/:id/:name` reads one, for the owner's
 phone or a read-only `ci` key). Nothing is logged; the daily prune removes reports after 14 days.
 An agent reads them via a `ci` key or with the account's storage, as scripts/workshop.mjs reads the
 workshop: `node scripts/truth/selftest-fetch.mjs list`, then `get latest` (into `/home/user/th-truth/selftest/`; it
 refuses a folder inside the repository). The report also carries gentle.js's levels (how many resets each job is
-blamed for) and the editor's last `detail` and `fine` timings.
+blamed for), the GPU budget the phone has settled on, and the editor's own timings made during each editor stage.
+
+The network's shaders are also compiled with no GPU at all in CI (tests/lab-net-shaders.test.mjs: Dawn's null backend
+from the `webgpu` dev package, with `shader-f16` on, every network and float kind), since the software GPU has no half
+floats and a half-float compile error once left every phone on the older network unseen.
 
 The page needs the editor's isolation for its threads: `/lab/selftest/` in sw.js's isolated pages (`EDITOR`), and the
 API's address in its CSP at stage time (`OWN_PAGES` in scripts/site-config.mjs).

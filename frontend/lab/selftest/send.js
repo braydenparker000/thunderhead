@@ -18,19 +18,19 @@ export function uuid7() {
 /** A crop as a PNG. @param {ImageData} im */
 export async function pngOf(im) { const c = new OffscreenCanvas(im.width, im.height); /** @type {OffscreenCanvasRenderingContext2D} */ (c.getContext('2d')).putImageData(im, 0, 0); return c.convertToBlob({ type: 'image/png' }); }
 
-/** Sends the report and up to 12 crops; gives the report's id. @param {any} report @param {{ name: string, im: ImageData }[]} crops @param {(s: string) => void} say */
+/** Sends the report and up to 12 crops (each its pixels, or a PNG already made); gives the report's id. @param {any} report @param {{ name: string, im?: ImageData, blob?: Blob }[]} crops @param {(s: string) => void} say */
 export async function send(report, crops, say) {
   const base = String(CONFIG.api || '').replace(/\/+$/, '');
   if (!base) throw new Error('this copy of the site has no Thunderhead address');
   const id = uuid7(), files = /** @type {[string, Blob][]} */ ([]);
   const list = crops.slice(0, 12);
-  for (let i = 0; i < list.length; i++) files.push([`crop-${String(i + 1).padStart(2, '0')}.png`, await pngOf(list[i].im)]);
+  for (let i = 0; i < list.length; i++) files.push([`crop-${String(i + 1).padStart(2, '0')}.png`, list[i].blob || await pngOf(/** @type {ImageData} */ (list[i].im))]);
   const named = { ...report, crops: list.map((c, i) => ({ file: files[i][0], what: c.name })) };
   files.unshift(['report.json', new Blob([JSON.stringify(named)], { type: 'application/json' })]);
   await signedIn(async (token) => {
     for (const [k, [name, blob]] of files.entries()) {
       say(`Sending ${k + 1} of ${files.length}…`);
-      const r = await fetch(`${base}/v1/selftest/${id}/${name}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'TH-Client': 'selftest.1', 'Content-Type': blob.type }, body: blob });
+      const r = await fetch(`${base}/v1/selftest/${id}/${name}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'TH-Client': 'selftest.1', 'Content-Type': blob.type || 'image/png' }, body: blob });
       if (!r.ok) { const e = /** @type {any} */ (new Error(`${name}: ${r.status}`)); e.status = r.status; throw e; }
     }
   });

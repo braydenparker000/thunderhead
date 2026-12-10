@@ -30,7 +30,7 @@ import { begin as job, fault } from './timings.js';
 import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../lab/engine/work.js';
 import { inMB } from '../../lab/engine/gpu-memory.js';
-import { reset } from './reset.js';
+import { lost as lostNoted, reset } from './reset.js';
 import { count, fingers, onLift, running, runningOn } from './pace.js';
 
 import { BASELINE_EV, STILL, STILL_MS, ZERO } from './session/values.js';
@@ -157,7 +157,7 @@ export async function open(id, quick = false, again = false) {
   E.opened(unread ? null : doc.current()?.edit || null); GP.close(); void rasters().then((m) => m?.forPhoto?.(id) ?? m?.forget?.()); void segObj().then((m) => m?.forget?.()); made = lit = ''; holding = false;
   const me = { id, name: p.name, plain, values: { ...zero }, wb: 'As shot', profile: '', geo: null, curve: null, cube: '', masks: [], spots: [], shotEv: plain ? 0 : BASELINE_EV, shotK: 5500, shotTint: 0, oldTint: false, push: unread ? 1 : E.pushOf(), status: 'Opening…', shot: '', fuji: null, count: `${store.photos().indexOf(p) + 1} / ${store.photos().length}` };
   cur = me;
-  ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); img.src = url; opening.id = ''; place(); onScreen(); changed();
+  ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); if (url) img.src = url; else img.removeAttribute('src'); opening.id = ''; place(); onScreen(); changed();   // (no picture kept yet: no source, never '' — that is the page's own address, fetched and failed as an image on every open)
   const stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
   if (unread) { fail(unread); return; }
   if (!quick && GP.pipelineFor(id, p.kind || 'raf') === 'graph' && (await viaGraph(me, p, began, fresh0, opened1) || cur !== me)) return;   // (failed: the classic way, below)
@@ -474,7 +474,19 @@ export function shut() { view.mask = -1; view.range = -1; graphSz = ''; void ras
 // The graphics chip was reset under the photo: the edit kept and the photo opened again, gentler (reset.js, engine/gentle.js)
 const onGpuLost = () => { const me = cur; if (me) reset({ id: me.id, began: opened, keep: async () => { if (was.live.has(me)) await flushNow(); }, open: () => open(me.id, false, true), say: (s) => { if (cur === me) say(s); }, still: () => cur === me }); };
 addEventListener('th-gpu-lost', onGpuLost);
-addEventListener('th-graph-lost', onGpuLost);
+// The graph's device reset: nothing is opened again for it. The graph makes a new device at its next request, its
+// viewport asks again in its own time (graph/present.js AGAIN_MS) and the engine has blamed what was being made
+// (graph/index.js); opening the photo again from here as well was a second blame and a second restart in the instant
+// of every reset (2026-12: a fresh RAF's resets came in a loop). Here it goes in the timings, once, and the edit is kept.
+let graphWait = /** @type {{ losses: number, wait: number, quiet: boolean, hidden: boolean } | null} */ (null);
+/** The open photo's viewport says how it waits after a reset (ui/viewer/graph-draw.js: it hears first). @param {NonNullable<typeof graphWait>} r */
+export const graphReset = (r) => { graphWait = r; };
+addEventListener('th-graph-lost', () => {
+  const me = cur, w = graphWait; graphWait = null;
+  if (!me) return;
+  lostNoted({ began: opened, wait: w?.wait || 0, losses: w?.losses || 0, hidden: !!w?.hidden });
+  if (was.live.has(me)) flushNow().catch(() => {});
+});
 /** The photo's history and versions: the document's own (session/edit.js). */
 export { history, goto, undo, versions, keep, version, lay, put, edit as currentEdit, preview } from './session/edit.js';
 

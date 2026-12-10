@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#000000">
 <title>Photos self-test</title>
@@ -13,16 +13,26 @@
 <body>
 <main>
 <h1>Photos self-test</h1>
-<p class="lead">Makes a few squares of a photo the way the editor shows it at 100&nbsp;% and the way it exports it, on this phone's graphics chip, and checks they agree with no seams.</p>
+<p class="lead">Measures the editor on this phone's own graphics chip, once, so it can be tuned from real numbers: the editor itself opened and driven, each network timed, the 100&nbsp;% view checked against the export.</p>
+<div id="setup">
 <label>Photo <select id="photo"></select></label>
-<label class="file">Or a RAF from the phone (opened for this test only, not added to the Library) <input id="file" type="file" accept=".raf,.RAF,image/*"></label>
-<label class="check"><input id="neural" type="checkbox" checked> Starfish too (slower)</label>
-<div class="row"><button id="run" type="button">Run</button><button id="send" type="button" disabled>Send to Thunderhead</button></div>
-<p class="note" id="sends">Sending puts 12 small squares of this photo, plus the numbers measured, in your private storage on Thunderhead. The assistant working on the editor reads them. They are deleted after 14 days.</p>
-<div class="confirm" id="confirm" hidden><p id="ask"></p><div class="row"><button id="yes" type="button">Yes, send</button><button id="no" type="button" class="quiet">Cancel</button></div></div>
-<div class="row" id="sent" hidden><button id="unsend" type="button" class="quiet">Delete what I sent</button></div>
+<div class="row"><button id="run" type="button">Run the full test (15 to 20 minutes)</button></div>
+<div class="row"><button id="quick" type="button" class="quiet">Quick check (about 3 minutes)</button></div>
+<p class="note">Keep the phone awake and this page in front. The page reloads itself between stages. If it ever dies or goes blank, open it again: the run carries on from where it was, and what killed it is part of the result.</p>
+<label class="file">Or a RAF from the phone (the engine's stage only; opened for this test, not added to the Library) <input id="file" type="file" accept=".raf,.RAF"></label>
+</div>
+<div id="going" hidden>
+<p id="progress"></p>
+<div class="row"><button id="stop" type="button" class="quiet">Stop after this stage</button></div>
+</div>
 <p id="status" role="status" aria-live="polite">Reading the Library…</p>
 <p id="verdict"></p>
+<div id="again" hidden>
+<div class="row"><button id="send" type="button" disabled>Send to Thunderhead</button></div>
+<p class="note" id="sends">Sending puts the numbers measured and up to 12 small squares of this photo in your private storage on Thunderhead. The assistant working on the editor reads them. They are deleted after 14 days.</p>
+<div class="confirm" id="confirm" hidden><p id="ask"></p><div class="row"><button id="yes" type="button">Yes, send</button><button id="no" type="button" class="quiet">Cancel</button></div></div>
+<div class="row" id="sent" hidden><button id="unsend" type="button" class="quiet">Delete what I sent</button></div>
+</div>
 <section id="out"></section>
 </main>
 </body>

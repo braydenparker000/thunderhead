@@ -9,7 +9,7 @@
 // past that it is said, and opening it again is the owner's. Each reset is in the timings (`lost`): what it blamed,
 // how long after the photo opened, the GPU memory held, and whether and when the photo was opened again.
 import { allMaking } from '/lab/engine/work.js';
-import { blame, calmIn, jobOf } from '/lab/engine/gentle.js';
+import { blame, calmIn, jobOf, level } from '/lab/engine/gentle.js';
 import { memory } from '/lab/engine/gpu-memory.js';
 import { note } from './timings.js';
 
@@ -33,4 +33,15 @@ export function reset(o) {
     if (o.still()) o.say(`The graphics chip reset again, so the photo opens again in ${Math.ceil(wait / 1000)} s, more gently. Your edit is kept.`);
     setTimeout(() => { if (o.still()) o.open(); }, wait);
   });
+}
+
+/** A reset of the render graph's device under the open photo, for the timings only: the graph's engine has blamed what
+ * was being made (engine/graph/index.js) and its viewport asks again in its own time (graph/present.js AGAIN_MS), so
+ * nothing is blamed or opened again here. `wait`: how long the viewport holds the full ladder back, `losses`: its
+ * count of resets close together, `hidden`: the page was in the background (the phone took the chip).
+ * @param {{ began: number, wait: number, losses: number, hidden: boolean }} o */
+export function lost(o) {
+  const jobs = allMaking().map(jobOf).filter((j) => j !== 'none').sort((a, b) => HEAVY.indexOf(a) - HEAVY.indexOf(b));
+  note('lost', 0, { job: jobs[0] || 'none', since: Math.round(performance.now() - o.began), mb: Math.round(memory.lost / MB), peakMb: Math.round(memory.peak / MB), budgetMb: Math.round(memory.budget / MB),
+    level: jobs.length ? level(jobs[0]) : 0, again: 0, calm: Math.round(o.wait), count: o.losses, graph: 1, ...(o.hidden ? { hidden: 1 } : {}) });
 }

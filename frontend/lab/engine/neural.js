@@ -49,9 +49,12 @@ function remember(/** @type {string} */ model) {
     /* a private window: nothing kept */
   }
 }
+/** The phone test's switch (lab/selftest): `thFlip.net = 'v3'` passes Anvil over and 'starfish' passes V3 over too, so
+ * each network is timed and measured on the phone's own chip. Nothing of such a run is remembered or said as a fall-back. */
+const forced = () => { const n = /** @type {any} */ (globalThis).thFlip?.net; return n === 'v3' || n === 'starfish' ? n : ''; };
 const setModelLabel = (/** @type {string} */ name, compiled = false) => {
   if (compiled && name) {
-    if (compiledLabel !== name) remember(name);
+    if (compiledLabel !== name && !forced()) remember(name);
     compiledLabel = name;
   }
   if (!name || name === modelLabel) return;
@@ -267,9 +270,9 @@ async function proof(device, g, pipes, wino, held) {
 
 /** Made once, the first time it is asked for (and asked again after a failure). @template T @param {() => Promise<T>} make */
 const later = (make) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= make().catch((err) => { p = null; throw err; })); };
-const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') ? 'f16' : 'f32');
+const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') && /** @type {any} */ (globalThis).thFlip?.f32 !== true ? 'f16' : 'f32');   // (`thFlip.f32`: the phone test runs the full-float network on a chip that has half floats, to set the two side by side)
 /** Whether the network has been asked for on a device (compiled or on its way). @param {GPUDevice} device */
-export const begun = (device) => !!made.get(device)?.has(`${kindOf(device)}:1`);
+export const begun = (device) => { const only = forced(); return !!made.get(device)?.has(`${kindOf(device)}:1${only ? `:${only}` : ''}`); };
 const v4Locks = /** @type {WeakMap<object, Promise<void>>} */ (new WeakMap());
 /** Serializes async executions sharing a compiled Anvil V4 runner so concurrent viewport + export never race on activation buffers or `setXd()`.
  * @template T @param {object | null} key @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -300,7 +303,7 @@ export const forget = (device) => {
 /** The network on a device: read, compiled and proved once. @param {GPUDevice} device
  * @param {'f16' | 'f32'} [kind] @param {boolean | number[]} [kept] @returns {Promise<Net>} */
 export function compile(device, kind = kindOf(device), kept = true) {
-  const mine = made.get(device) || new Map(), key = `${kind}:${Array.isArray(kept) ? kept.join('') : kept ? 1 : 0}`;
+  const only = forced(), mine = made.get(device) || new Map(), key = `${kind}:${Array.isArray(kept) ? kept.join('') : kept ? 1 : 0}${only ? `:${only}` : ''}`;
   made.set(device, mine);
   let p = mine.get(key);
   if (!p) {
@@ -318,14 +321,14 @@ export function compile(device, kind = kindOf(device), kept = true) {
         return { cut, place, oursFor };
       };
       // Auto-detect Anvil / Anvil Pro (`nets/apex-v4/pure_<kind>/`), then V3 (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
-      if (kept === true) {
-        const v4 = await tryCompileApexV4(device, kind);
+      if (kept === true && only !== 'starfish') {
+        const v4 = only ? null : await tryCompileApexV4(device, kind);
         if (v4) {
           setModelLabel(v4.modelName, true);
           const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
           return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
         }
-        if (APEX_V4_DEPLOYED) fellBack('V3', v4Failure() || 'Anvil did not compile');
+        if (APEX_V4_DEPLOYED && !only) fellBack('V3', v4Failure() || 'Anvil did not compile');
         const v3 = await tryCompileV3Unet(device, kind, PROOF);
         if (v3) {
           setModelLabel('V3', true);

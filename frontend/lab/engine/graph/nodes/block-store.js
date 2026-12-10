@@ -17,7 +17,7 @@ export function blockStore() {
   const pending = new Map();
   const open = () => (ready ||= (async () => {
     const r = await navigator.storage.getDirectory(), d = await r.getDirectoryHandle(DIR, { create: true });
-    for (const name of OLD) void r.removeEntry(name, { recursive: true }).catch(() => {});   // (not there, or in use: tried again next visit)
+    for (const name of OLD) { try { void r.removeEntry(name, { recursive: true }).catch(() => {}); } catch { /* a store that cannot remove: the blocks are kept all the same */ } }   // (not there, or in use: tried again next visit)
     const known = /** @type {Map<string, { size: number, at: number }>} */ (new Map());
     let total = 0;
     for await (const [name, h] of /** @type {any} */ (d).entries()) {

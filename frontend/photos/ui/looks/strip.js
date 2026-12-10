@@ -55,7 +55,7 @@ export function strip(o) {
         b.addEventListener('click', t.pick);
         const wrap = h('div', { class: 't2-tile-wrap' }, b);
         if (t.star) {
-          const s = h('button', { type: 'button', class: `t2-tile-star${t.fav ? ' on' : ''}`, 'aria-label': `${t.fav ? 'Remove' : 'Add'} ${t.name} ${t.fav ? 'from' : 'to'} favourites`, 'aria-pressed': String(!!t.fav) }, icon(t.fav ? 'star-fill' : 'star', 16));
+          const s = h('button', { type: 'button', class: `t2-tile-star${t.fav ? ' on' : ''}`, 'aria-label': `${t.fav ? 'Remove' : 'Add'} ${t.name} ${t.fav ? 'from' : 'to'} favourites`, 'aria-pressed': String(!!t.fav), 'data-over': '' }, icon(t.fav ? 'star-fill' : 'star', 16));   // (data-over: laid on the tile's corner on purpose, th/report/watch.js)
           s.addEventListener('click', (e) => { e.stopPropagation(); t.star?.(); });
           wrap.append(s);
         }
