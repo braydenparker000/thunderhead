@@ -50,6 +50,14 @@ test('an event keeps its known fields only, and names the ones it dropped', () =
     if (prevLoc === undefined) delete globalThis.location;
     else Object.defineProperty(globalThis, 'location', { value: prevLoc, configurable: true });
   }
+  // WebGPU/DOM API names stay readable while user text is still redacted; 320-char messages and .mjs/blob frames keep context
+  assert.equal(F.tidy(`Failed to execute 'createBuffer' on 'GPUDevice': size for "Holiday.RAF"`), 'Failed to execute <createBuffer> on <GPUDevice>: size for ~');
+  assert.equal(F.tidy('x'.repeat(350)).length, 320);
+  const longClean = F.clean({ kind: 'fault', where: 'gpu', err: 'a'.repeat(250) });
+  assert.equal(longClean.ok.err.length, 250);
+  assert.deepEqual(longClean.dropped, []);
+  const we = Object.assign(new Error('worker err'), { stack: 'Error: worker err\n    at run (blob:https://th.example/lab/engine/worker.mjs:77:9)' });
+  assert.deepEqual(F.say(we), { type: 'Error', err: 'worker err', src: '/lab/engine/worker.mjs', line: 77, col: 9 });
 });
 
 test('every field the editor and the engine record is on the list', async () => {

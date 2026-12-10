@@ -36,6 +36,3 @@ init().catch((e) => console.warn('photos:', e)).then((all) => {
   if (all?.length) setTimeout(() => { void Promise.all([import('./app/doc/store.js'), import('./app/pace.js')]).then(([d, p]) => d.migrateAll({ pause: () => new Promise((r) => { p.idle(() => r(undefined)); }) })).catch((e) => console.warn('edits not migrated', e)); }, 4000);
   void nav.ready(all || []);   // the router shows what the address asks (a deep link included)
 });
-// Once for each release: the known photo developed on this phone's own graphics chip and held against the
-// reference (engine/checked.js), a while after the Library shows and only if it is still what shows.
-setTimeout(() => { if (atLibrary()) import('/lab/engine/checked.js').then((m) => m.onceForBuild()).catch((e) => console.warn('the picture check:', e)); }, 12_000);

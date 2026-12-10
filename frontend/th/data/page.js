@@ -17,7 +17,7 @@ const DOCS = /** @type {const} */ ([
   [/^\/podcasts\//, 'podcasts'],
   [/^\/astra\//, 'astra'],
   [/^\/guitar\//, 'guitar'],
-  [/^\/(photos|apps\/photos|lab\/(editor|engine|lightcraft))\//, 'photos'],
+  [/^\/(photos|apps\/photos|lab\/(editor|engine))\//, 'photos'],
   [/^\/(study|apps\/study|vendor\/pdfjs[^/]*)\//, 'study'],
 ]);
 /** A release's own files. */

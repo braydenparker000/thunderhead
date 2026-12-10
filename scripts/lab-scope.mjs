@@ -15,7 +15,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** Always run for a lab change: the static checks every page must pass (outside hosts, CSP, imports, credentials). */
 export const ALWAYS = ['tests/site.test.mjs'];
 /** engine/<folder> builds a lab page's files. */
-const ENGINE_PAGE = /** @type {Record<string, string>} */ ({ 'lightcraft-web': 'lightcraft', raw: 'engine' });
+const ENGINE_PAGE = /** @type {Record<string, string>} */ ({ raw: 'engine' });
 
 /** Files that go with a lab change without being a page's own, and the tests that read them: the table CI deals
  * its parts by. Not the staging (scripts/stage.mjs, scripts/site-config.mjs): it builds every page and the service

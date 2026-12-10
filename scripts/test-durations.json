@@ -166,7 +166,6 @@
     "tests/lab-engine-raw-build.test.mjs": 1000,
     "tests/lab-engine-stack.test.mjs": 2400,
     "tests/lab-scope.test.mjs": 1000,
-    "tests/lightcraft-lab.test.mjs": 128000,
     "tests/live-api.test.mjs": 1000,
     "tests/live-browser.test.mjs": 1000,
     "tests/live.test.mjs": 1000,

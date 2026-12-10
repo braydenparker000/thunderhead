@@ -93,10 +93,10 @@ export function start(build = '') {
     const ua = await nav.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']).catch(() => null);
     log('phone', { model: ua?.model || '', android: ua?.platformVersion || '', cores: me.cores, memory: me.memory, dpr: Math.round(devicePixelRatio * 100), w: screen.width, h: screen.height, ...await about().catch(() => ({})) });
   })();
+  try { watch(log); } catch { /* a page without a window's events */ }   // before sendSoon so life/jank flush lands before the send
   const mark = (/** @type {Partial<typeof me>} */ m) => { Object.assign(me, m); void put('sessions', { ...me }); };
   addEventListener('visibilitychange', () => { mark({ hidden: document.hidden ? 1 : 0 }); if (document.hidden) sendSoon(); });
   addEventListener('pagehide', () => { shut(session); mark({ closed: 1 }); sendSoon(); });
-  try { watch(log); } catch { /* a page without a window's events */ }   // the errors nothing caught, the page's comings and goings, what held it, controls over each other (watch.js)
   return session;
 }
 /** The visits closed as their pages went, by id: written at once (a write to IndexedDB as a page goes may land after
@@ -111,6 +111,7 @@ async function found() {
   /** @type {any[]} */ const open = await new Promise((resolve) => { const r = d.transaction('sessions').objectStore('sessions').getAll(); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); });
   const HEAVY = ['copy-maker', 'copy-compile', 'copy-tile', 'copy-read', 'copy', 'prep', 'starfish', 'detail', 'export', 'full', 'open'];
   const shutIds = new Set(closedIds()), alive = await liveIds();
+  let foundDied = false;
   for (const s of open.filter((x) => !x.closed && x.id !== session && shutIds.has(x.id))) await put('sessions', { ...s, closed: 1 });
   for (const s of open.filter((x) => !x.closed && x.id !== session && !shutIds.has(x.id) && !alive.has(x.id))) {
     /** @type {any[]} */ const evs = await new Promise((resolve) => { const r = d.transaction('events').objectStore('events').index('s').getAll(s.id); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); });
@@ -121,7 +122,9 @@ async function found() {
       t.objectStore('events').add({ s: s.id, n: (last?.n || 0) + 1, at: Date.now(), t: (last?.t || 0) + 1, kind: 'died', job: left[0] || 'none', hidden: s.hidden ? 1 : 0 });
       t.objectStore('sessions').put({ ...s, closed: 1, died: 1 });
     });
+    foundDied = true;
   }
+  if (foundDied) sendSoon();
   const old = Date.now() - KEEP_MS;   // and what is older than two weeks goes
   await tx(['events', 'sessions'], 'readwrite', (t) => {
     const c = t.objectStore('events').openCursor();

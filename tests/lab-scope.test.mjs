@@ -7,7 +7,7 @@ import { ALWAYS, astraChange, astraTests, labPages, labTests, labVerdict } from 
 test('only lab pages and their engine builds count as a lab change', () => {
   assert.deepEqual([...(labPages(['frontend/lab/engine/engine.js', 'engine/raw/src/lib.rs']) ?? [])], ['engine', 'editor', 'selftest'], 'the editor and selftest use the engine, so their tests run too');
   assert.deepEqual([...(labPages(['frontend/photos/boot.js']) ?? [])], ['editor']);
-  assert.deepEqual([...(labPages(['engine/lightcraft-web/README.md', 'frontend/photos/index.html']) ?? [])].sort(), ['editor', 'lightcraft']);
+  assert.deepEqual([...(labPages(['frontend/lab/island/index.html', 'frontend/photos/index.html']) ?? [])].sort(), ['editor', 'island']);
   assert.equal(labPages(['frontend/lab/engine/engine.js', 'frontend/sw.js']), null, 'the service worker serves every page');
   assert.equal(labPages(['frontend/lab/index.html']), null, 'the labs index is not one page');
   assert.equal(labPages(['engine/other/x.rs']), null, 'an engine folder no lab page loads');
@@ -29,7 +29,7 @@ test('only lab pages and their engine builds count as a lab change', () => {
 
 test("a lab change runs the static checks and each changed page's own tests", () => {
   const sources = {
-    'tests/lightcraft-lab.test.mjs': "goto(`${base}/lab/lightcraft/`)",
+    'tests/island-lab.test.mjs': "goto(`${base}/lab/island/`)",
     'tests/sw-browser.test.mjs': "'/lab/engine/'",
     'tests/photos.test.mjs': '/photos/',
     'tests/lab-doc-schema.test.mjs': "import { emptyEdit } from '../frontend/photos/app/doc/schema.js';",
@@ -38,7 +38,7 @@ test("a lab change runs the static checks and each changed page's own tests", ()
   assert.deepEqual(labTests(new Set(['engine']), sources), [...ALWAYS, 'tests/sw-browser.test.mjs'].sort());
   assert.deepEqual(labTests(new Set(['editor']), sources), [...ALWAYS, 'tests/lab-doc-schema.test.mjs', 'tests/photos.test.mjs'].sort(), 'unit tests importing ../frontend/photos/ run for editor changes, while /settings/photos/ does not');
   assert.deepEqual([...(labPages(['tests/lab-doc-schema.test.mjs'], sources) ?? [])], ['editor'], 'a Photos unit test changed alone counts as an editor change');
-  assert.deepEqual(labTests(new Set(['lightcraft', 'engine']), sources), [...ALWAYS, 'tests/lightcraft-lab.test.mjs', 'tests/sw-browser.test.mjs'].sort());
+  assert.deepEqual(labTests(new Set(['island', 'engine']), sources), [...ALWAYS, 'tests/island-lab.test.mjs', 'tests/sw-browser.test.mjs'].sort());
   assert.deepEqual(labTests(new Set(['engine']), sources, ['frontend/lab/engine/x.js', 'scripts/test-durations.json']), [...ALWAYS, 'tests/sw-browser.test.mjs', 'tests/test-part.test.mjs'].sort(), 'a changed table runs the test that reads it');
 });
 

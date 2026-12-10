@@ -119,9 +119,8 @@ const portedRoots = [...Object.keys(ported.folders), 'assets', 'drawercast'];
 const shellFile = f => !portedRoots.some(r => f.path.startsWith(r + '/'));
 const budgets = [
   ['files', list.length, 2000],
-  // (2026-11-08) Less the LightCraft test page (lab/lightcraft/, ~31 MB, its own budget below): it loads
-  // only when that page is opened, never with the shell or offline. (2026-11-09) Less the engine test
-  // page's wasm too (lab/engine/, its own budget below), for the same reason.
+  // (2026-12-09) Dead LightCraft prototype (lab/lightcraft/, 62.2 MB) removed. Less the engine test page's wasm
+  // (lab/engine/, its own budget below): loaded only when the editor/engine opens, never with the shell.
   // (2026-11-10) Less Astra's software decoders too (assets/libmedia/, their own budget below): each is fetched
   // only when a film needs that decoder, never with the shell or offline.
   // (2026-11-20) Less Ink and Lamp's daily pictures (look/pictures/): fetched only with that look on, with their own limit (look picture bytes).
@@ -131,7 +130,7 @@ const budgets = [
   // (2026-12-09) Anvil (Apex V4, lab/engine/nets/apex-v4/{pure_f16,pure_f32,xd_delta_int8}/: 5,059,369 + 10,111,387 +
   // 2,535,009 B + README), keeping V3 and Starfish v0.2 intact as automatic fallbacks: 58,128,083 measured (~872 KB room).
   // Nothing under nets/ is precached; phones cache pure_f16 + xd_delta_int8 (~7.6 MB) in lab/offline.json once Photos opens.
-  ['total bytes', total - sum(/^lab\/lightcraft\//) - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_000_000],
+  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_000_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().
@@ -303,10 +302,6 @@ const budgets = [
   // (2026-11-04, Photos' editor) +2,000 measured (32,722): sun, triangle, magic-wand and circle-half.
   // (2026-11-05, Photos: the shelf's stacks and culling, then Looks) 36,043 measured: heart, heart-fill, swatches.
   ['icon sprite bytes', sum(/^ui\/icons\.svg$/), 38_400],   // (2026-12-02) five icons the viewer's compare and menus use (eye, rows, swap, caret-down, x-circle)
-  // (2026-11-08) The LightCraft test page's builds (engine/lightcraft-web/build.json): the whole editor with our
-  // patches, loaded only by /lab/lightcraft/: the page's own and threads/, for the render workers of a page the
-  // service worker isolates (a phone loads one of the two), 62,190,406 bytes together. A rebuild changes them.
-  ['lightcraft lab wasm bytes', sum(/^lab\/lightcraft\/.*\.wasm$/), 62_190_406],
   // (2026-11-09) The new engine's test page (lab/engine/): rawler in wasm, loaded only by that page.
   // (2026-11-09) Two builds of the RAW stage: pkg/ (one thread) and pkg-threads/ (a rayon pool, on the isolated page).
   // (2026-11-30) The decoder rebuilt and pinned (scripts/engine-raw-build.mjs): 8,386,674 measured for both builds, so the

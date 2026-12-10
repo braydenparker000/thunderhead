@@ -51,12 +51,16 @@ export function itemOf(e) {
   if (!text || /^(Uncaught )?Script error\.?$/i.test(text) || harmless(text)) return null;
   const at = where(String(err?.stack ?? ''), e.origin);
   const words = cleanText(text, MESSAGE_MAX);
+  const suffix = at ? ` @ /${at}` : '';
+  const message = suffix && words.length + suffix.length > MESSAGE_MAX
+    ? `${words.slice(0, Math.max(0, MESSAGE_MAX - suffix.length))}${suffix}`
+    : `${words}${suffix}`;
   return {
     fingerprint: `${e.app}:${hash(`${e.kind}|${words}|${at ?? ''}`)}`,
     source: /** @type {const} */ ('client'),
     code: `${e.app}.${e.kind}`,
     route: e.path.slice(0, 200),
-    message: (at ? `${words} @ /${at}` : words).slice(0, MESSAGE_MAX),
+    message: message.slice(0, MESSAGE_MAX),
     build: e.build,
     at: e.at,
   };

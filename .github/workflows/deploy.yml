@@ -298,30 +298,42 @@ jobs:
           persist-credentials: false
       - name: Only commits on main go live
         run: git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Note what is live now
+        id: before
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          prev="$(curl -fsS --max-time 20 --retry 2 "${SITE_URL%/}/release.json" | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p' || true)"
+          mode=deploy
+          if [[ "$EVENT" == push && -n "$prev" ]] && git cat-file -e "$prev^{commit}" 2>/dev/null \
+            && git diff --quiet "$prev" HEAD -- frontend shared scripts package-lock.json; then mode=skip; fi
+          echo "commit=$prev" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "live before: ${prev:-nothing} (plan: $mode)"
+      - if: ${{ steps.before.outputs.mode != 'skip' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm ci --ignore-scripts
+      - if: ${{ steps.before.outputs.mode != 'skip' }}
+        run: npm ci --ignore-scripts
       # For the live check's browser test.
-      - run: npx playwright install --with-deps --only-shell chromium
-      - name: Note what is live now
-        id: before
-        run: |
-          prev="$(curl -fsS --max-time 20 --retry 2 "${SITE_URL%/}/release.json" | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p' || true)"
-          echo "commit=$prev" >> "$GITHUB_OUTPUT"
-          echo "live before: ${prev:-nothing}"
+      - if: ${{ steps.before.outputs.mode != 'skip' }}
+        run: npx playwright install --with-deps --only-shell chromium
       # Switzer is fetched from Fontshare and checked byte for byte (its licence keeps it out of this
       # public repository; scripts/fonts.mjs); stage refuses to publish without it.
       - name: Fetch the face
+        if: ${{ steps.before.outputs.mode != 'skip' }}
         run: node scripts/fonts.mjs
       # The AI masks' networks are not fetched here: they live in the site's model store (/seg-models/<sha256>.<ext>),
       # and the step before Publish uploads only those the store lacks (scripts/deploy-models.sh).
       - name: Stage
+        if: ${{ steps.before.outputs.mode != 'skip' }}
         env:
           TH_FONTS: required
         run: node scripts/stage.mjs "$(git rev-parse HEAD)"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - if: ${{ steps.before.outputs.mode != 'skip' }}
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         id: login
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -338,15 +350,18 @@ jobs:
       # rollback. The first release fills the store: about 1.9 GB, a few minutes.
       - name: Fill the model store
         id: models
+        if: ${{ steps.before.outputs.mode != 'skip' }}
         timeout-minutes: 25
         run: scripts/deploy-models.sh
       # Step limits stay well under the job's, so a slow publish fails the step and the rollback
       # below still runs; a job timeout would cancel the rollback too.
       - name: Publish
         id: publish
+        if: ${{ steps.before.outputs.mode != 'skip' }}
         timeout-minutes: 15
         run: scripts/deploy.sh "$(git rev-parse HEAD)"
       - name: Check the live site (read-only)
+        if: ${{ steps.before.outputs.mode != 'skip' }}
         timeout-minutes: 10
         env:
           DRILL: ${{ inputs.rollback_drill == true }}
@@ -366,10 +381,16 @@ jobs:
           # its pages, its packages, its staging and publishing (scripts/) and the contract (shared/). A newer
           # stage.mjs can expect files an older release does not have, so nothing of this checkout is used.
           git cat-file -e "$PREV:frontend" 2>/dev/null || { echo "::error::$PREV has no frontend/ to put back"; exit 1; }
+          orig="$PWD"
           wt="${RUNNER_TEMP:?}/previous-release"
           rm -rf "$wt"
           git worktree prune
           git worktree add --detach "$wt" "$PREV"
+          # Reuse fonts already fetched and hash-checked by this run so rollback never fails if Fontshare is down.
+          if [[ -d "$orig/frontend/ui/fonts" ]]; then
+            mkdir -p "$wt/frontend/ui/fonts"
+            cp -f "$orig/frontend/ui/fonts/"*.woff2 "$wt/frontend/ui/fonts/" 2>/dev/null || true
+          fi
           cd "$wt"
           [[ -f package-lock.json ]] && npm ci --ignore-scripts --no-audit --no-fund
           node scripts/fonts.mjs

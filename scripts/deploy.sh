@@ -29,25 +29,51 @@ fi
 
 [[ -f .deploy/types.txt ]] || { echo "run scripts/stage.mjs first (no types.txt)" >&2; exit 1; }
 # Only files whose bytes or content type differ from the live copy go up (scripts/changed.mjs
-# compares Content-MD5). If the listing fails, everything goes up, as before.
-src="$out"
-if az_blob list --container-name '$web' --num-results '*' \
+# compares Content-MD5). --split keeps release manifests out of the mid-batch upload, separates
+# content-hashed immutable assets, and lists files >= 4 MiB for single uploads with --content-md5
+# so Azure stores their Content-MD5 permanently and later deploys skip them.
+if ! az_blob list --container-name '$web' --num-results '*' \
     --query '[].{n:name,m:properties.contentSettings.contentMd5,t:properties.contentSettings.contentType}' \
-    --output json > .deploy/live.json && node scripts/changed.mjs .deploy/live.json "$out" .deploy/changed; then
-  src=.deploy/changed
-else
+    --output json > .deploy/live.json; then
   echo "::warning::could not compare with the live site; uploading every file"
+  echo '[]' > .deploy/live.json
 fi
+node scripts/changed.mjs .deploy/live.json "$out" .deploy/changed --split
+
 # One kind of file at a time, each with its exact content type (stage.mjs wrote the list, pages
 # last), so pages never point at assets that are not up yet and nothing relies on type guessing.
-while IFS=$'\t' read -r ext type; do
-  [[ -n "$ext" ]] || continue
-  [[ -n "$(find "$src" -type f -name "*.$ext" -print -quit)" ]] || continue
-  az_blob upload-batch --destination '$web' --source "$src" --pattern "*.$ext" \
-    --overwrite --content-type "$type" --content-cache-control 'no-cache' --output none
-done < .deploy/types.txt
-# The service worker's list and the worker go up again once everything they name is there, so
-# a phone that installs the new worker finds the whole release (it also checks build and sizes).
+upload_dir() {
+  local dir="$1" cc="$2"
+  [[ -d "$dir" ]] || return 0
+  while IFS=$'\t' read -r ext type; do
+    [[ -n "$ext" ]] || continue
+    [[ -n "$(find "$dir" -type f -name "*.$ext" -print -quit)" ]] || continue
+    az_blob upload-batch --destination '$web' --source "$dir" --pattern "*.$ext" \
+      --overwrite --content-type "$type" --content-cache-control "$cc" --output none
+  done < .deploy/types.txt
+}
+upload_dir .deploy/changed 'no-cache'
+upload_dir .deploy/changed-immutable 'public, max-age=31536000, immutable'
+
+# Multi-block blobs (>= 4 MiB): single-blob upload with --content-md5 so Azure stores Content-MD5.
+if [[ -s .deploy/changed-large.tsv ]]; then
+  while IFS=$'\t' read -r path type cc md5; do
+    [[ -n "$path" ]] || continue
+    az_blob upload --container-name '$web' --name "$path" --file "$out/$path" \
+      --overwrite --content-type "$type" --content-cache-control "$cc" --content-md5 "$md5" --output none
+  done < .deploy/changed-large.tsv
+fi
+
+# Release manifests and the service worker go up strictly LAST once every asset and page they name is live,
+# so a phone never observes a torn release mid-deploy.
+if [[ -f "$out/config.js" ]]; then
+  az_blob upload --container-name '$web' --name config.js --file "$out/config.js" \
+    --overwrite --content-type 'text/javascript; charset=utf-8' --content-cache-control 'no-cache' --output none
+fi
+if [[ -f "$out/lab/offline.json" ]]; then
+  az_blob upload --container-name '$web' --name lab/offline.json --file "$out/lab/offline.json" \
+    --overwrite --content-type 'application/json' --content-cache-control 'no-cache' --output none
+fi
 az_blob upload --container-name '$web' --name precache.json --file "$out/precache.json" \
   --overwrite --content-type 'application/json' --content-cache-control 'no-cache' --output none
 az_blob upload --container-name '$web' --name sw.js --file "$out/sw.js" \
@@ -71,10 +97,12 @@ echo "live: $sha"
 if az_blob list --container-name '$web' --num-results '*' --query '[].name' --output tsv | LC_ALL=C sort > .deploy/live.txt; then
   LC_ALL=C comm -23 .deploy/live.txt .deploy/keep.txt | { grep -v '^seg-models/' || true; } > .deploy/stale.txt
   count="$(wc -l < .deploy/stale.txt)"
-  if (( count > 50 )); then
-    echo "::warning::not removing $count stale files; check the \$web container by hand"
+  live_count="$(wc -l < .deploy/live.txt)"
+  if (( count > 500 || (live_count > 100 && count * 2 > live_count) )); then
+    echo "::warning::not removing $count of $live_count live files (safety limit: >500 or >50%); check the \$web container by hand"
   else
     while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
       echo "remove: $name"
       az_blob delete --container-name '$web' --name "$name" --output none || echo "::warning::could not remove $name"
     done < .deploy/stale.txt

@@ -24,9 +24,20 @@
     const s = await tx(d, ['kv'], 'readonly', (t) => t.objectStore('kv').get('session')); d.close();
     return typeof s?.token === 'string' ? s.token : null;
   }
-  /** The API's address from this site's config.js (written at deploy), or ''. */
+  const MAX_DAY_BYTES = 7_500_000;   // stay cleanly under Worker's 8 MiB single-part workshop cap
+  const PERMANENT_4XX = new Set([400, 404, 413, 422]);
+  /** The API's address from this site's config.js (Cache Storage first so offline never mimics signed-out), or ''. */
   async function api() {
-    try { const m = /CONFIG = (\{.*\});/.exec(await (await fetch('/config.js', { cache: 'no-cache' })).text()); return m ? String(JSON.parse(m[1]).api || '').replace(/\/+$/, '') : ''; } catch { return ''; }
+    const parse = async (/** @type {Response | null | undefined} */ r) => {
+      if (!r?.ok) return '';
+      const m = /CONFIG = (\{.*\});/.exec(await r.text());
+      return m ? String(JSON.parse(m[1]).api || '').replace(/\/+$/, '') : '';
+    };
+    try {
+      const cached = typeof caches !== 'undefined' ? await parse(await caches.match('/config.js')) : '';
+      if (cached) return cached;
+    } catch { /* fall through to network */ }
+    try { return await parse(await fetch('/config.js', { cache: 'no-cache' })); } catch { return ''; }
   }
   const hex = async (/** @type {Blob} */ b) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer())), (x) => x.toString(16).padStart(2, '0')).join('');
   /** A UUIDv7, as the Worker asks for a file's id. */
@@ -41,10 +52,30 @@
   const S = /^[0-9a-z]{6,24}$/;
   /** A session as it goes: its known fields only. @param {any} s */
   const session = (s) => ({ id: String(s.id), at: Number(s.at) || 0, build: /^[0-9a-f]{0,12}$/.test(s.build || '') ? s.build : '', cores: Number(s.cores) || 0, memory: Number(s.memory) || 0, closed: s.closed ? 1 : 0, died: s.died ? 1 : 0 });
+  /** Serializes a day's payload, trimming oldest non-meta events if it exceeds MAX_DAY_BYTES.
+   * @param {string} dd @param {any} phone @param {any[]} sessions @param {any[]} evs */
+  function packDay(dd, phone, sessions, evs) {
+    const mk = (/** @type {any[]} */ list) => {
+      const ids = new Set(list.map((e) => e.s));
+      return new Blob([JSON.stringify({ v: 2, day: dd, phone: phone ? { model: phone.model || '', android: phone.android || '', cores: phone.cores || 0, memory: phone.memory || 0 } : null, sessions: sessions.filter((s) => ids.has(s.id)).map(session), events: list })], { type: 'application/json' });
+    };
+    let body = mk(evs);
+    if (body.size <= MAX_DAY_BYTES) return body;
+    const head = evs.filter((e) => e.kind === 'phone' || e.kind === 'gpu').slice(-2);
+    let tail = evs;
+    while (body.size > MAX_DAY_BYTES && tail.length > 16) {
+      tail = tail.slice(Math.ceil(tail.length / 3));
+      const seen = new Set(tail);
+      body = mk([...head.filter((e) => !seen.has(e)), ...tail]);
+    }
+    return body;
+  }
   let going = /** @type {Promise<{ sent: number, files: number, why?: string }> | null} */ (null);
+  /** @param {() => Promise<{ sent: number, files: number, why?: string }>} fn @returns {Promise<{ sent: number, files: number, why?: string }>} */
+  const withLock = async (fn) => (navigator.locks?.request ? await navigator.locks.request('th-report-send', fn) : await fn());
 
   /** Sends what is new. `o.force`: whatever the last send, the day's files go again. Gives how many events went, in how many files, or why none. @param {{ force?: boolean }} [o] */
-  G.thReportSend = (o = {}) => (going ||= (async () => {
+  G.thReportSend = (o = {}) => (going ||= withLock(async () => {
     const F = G.thReportFields;
     const d = await open(DB);
     if (!d || !F) return { sent: 0, files: 0, why: 'nothing kept' };
@@ -52,7 +83,8 @@
       const [send, cursor, files] = await tx(d, ['meta'], 'readonly', (t) => { const m = t.objectStore('meta'), r = [m.get('send'), m.get('cursor'), m.get('files')]; return { get result() { return r.map((x) => x.result); } }; });
       if (send === false) return { sent: 0, files: 0, why: 'switched off' };
       const [tok, base] = await Promise.all([token(), api()]);
-      if (!tok || !base) return { sent: 0, files: 0, why: 'signed out' };
+      if (!tok) return { sent: 0, files: 0, why: 'signed out' };
+      if (!base) return { sent: 0, files: 0, why: navigator.onLine === false ? 'not sent' : 'signed out' };
       const fresh = (await tx(d, ['events'], 'readonly', (t) => t.objectStore('events').getAll(IDBKeyRange.lowerBound(o.force ? 0 : cursor || 0, true)))) || [];
       if (!fresh.length) return { sent: 0, files: 0, why: 'nothing new' };
       const days = [...new Set(fresh.map((/** @type {any} */ e) => day(e.at)))], kept = /** @type {Record<string, string>} */ ({ ...(files || {}) });
@@ -61,20 +93,28 @@
       let sent = 0, made = 0, top = cursor || 0;
       for (const dd of days) {
         const evs = all.filter((e) => day(e.at) === dd && S.test(e.s)).map((e) => { const { ok } = F.clean(e); return ok && { s: e.s, n: Number(e.n) || 0, at: Number(e.at) || 0, ...ok }; }).filter(Boolean);
-        const ids = new Set(evs.map((e) => e.s)), phone = evs.filter((e) => e.kind === 'phone').at(-1), model = String(phone?.model || 'phone').replace(/[^A-Za-z0-9-]/g, '') || 'phone';
-        const body = new Blob([JSON.stringify({ v: 2, day: dd, phone: phone ? { model: phone.model || '', android: phone.android || '', cores: phone.cores || 0, memory: phone.memory || 0 } : null, sessions: sessions.filter((s) => ids.has(s.id)).map(session), events: evs })], { type: 'application/json' });
+        const phone = evs.filter((e) => e.kind === 'phone').at(-1), model = String(phone?.model || 'phone').replace(/[^A-Za-z0-9-]/g, '') || 'phone';
+        const body = packDay(dd, phone, sessions, evs);
         const id = uuid7(), name = `report-${model}-${dd}.json`;
         const put = await fetch(`${base}/v1/workshop/${id}/parts/1?bytes=${body.size}`, { method: 'PUT', body, headers: { ...headers, 'Content-Type': 'application/octet-stream', 'TH-File-Name': encodeURIComponent(name), 'TH-Sha256': await hex(body) } }).catch(() => null);
-        if (!put?.ok) return { sent, files: made, why: 'not sent' };
+        if (!put?.ok) {
+          if (put && PERMANENT_4XX.has(put.status)) {
+            console.warn(`th-report: skipping ${dd} (HTTP ${put.status}, ${body.size} bytes)`);
+            for (const e of fresh) if (day(e.at) === dd && e.k > top) top = e.k;
+            await tx(d, ['meta'], 'readwrite', (t) => t.objectStore('meta').put(top, 'cursor'));
+            continue;
+          }
+          return { sent, files: made, why: 'not sent' };
+        }
         if (kept[dd]) await fetch(`${base}/v1/workshop/${kept[dd]}`, { method: 'DELETE', headers }).catch(() => null);   // the day's file before this one
         kept[dd] = id; made++;
         for (const e of fresh) if (day(e.at) === dd) { sent++; if (e.k > top) top = e.k; }
-        await tx(d, ['meta'], 'readwrite', (t) => t.objectStore('meta').put(kept, 'files'));
+        await tx(d, ['meta'], 'readwrite', (t) => { const m = t.objectStore('meta'); m.put(top, 'cursor'); m.put(kept, 'files'); });
       }
       const old = day(Date.now() - KEEP_DAYS * 86_400_000);   // a month on, a day's file goes
       for (const [dd, id] of Object.entries(kept)) if (dd < old) { await fetch(`${base}/v1/workshop/${id}`, { method: 'DELETE', headers }).catch(() => null); delete kept[dd]; }
       await tx(d, ['meta'], 'readwrite', (t) => { const m = t.objectStore('meta'); m.put(top, 'cursor'); m.put(kept, 'files'); m.put(Date.now(), 'sentAt'); });
       return { sent, files: made };
     } finally { d.close(); }
-  })().finally(() => { going = null; }));
+  }).finally(() => { going = null; }));
 })();
