@@ -98,4 +98,46 @@ test('seg gpu.js, bestrun.js, and worker.js preserve f16 bias, release-in-finall
 
   const worker = readFileSync(new URL('../frontend/lab/engine/seg/worker.js', import.meta.url), 'utf8');
   assert.match(worker, /chain\s*=\s*chain\.then/, 'worker serializes inference jobs on a promise chain');
+  assert.match(worker, /oldDev\)\?\.destroy\?\.\(\)/, 'worker config reset destroys old GPUDevice');
+  assert.match(worker, /oldReady[\s\S]*dispose\?\.\(\)/, 'worker config reset disposes old runners');
+
+  assert.match(best, /finally\s*\{\s*await\s+release\(SAM\);?\s*\}/, 'samEncode releases SAM encoder in finally');
+  assert.match(best, /finally\s*\{\s*await\s+release\(DETECT\);?\s*\}/, 'people releases RF-DETR in finally');
+  assert.match(best, /finally\s*\{\s*await\s+release\(FACE\);?\s*\}/, 'faceClasses releases face parser in finally');
+  assert.match(best, /finally\s*\{\s*await\s+release\(LAMA\);?\s*\}/, 'fill releases LaMa in finally');
+
+  const ort = readFileSync(new URL('../frontend/lab/engine/seg/ortrun.js', import.meta.url), 'utf8');
+  assert.match(ort, /if\s*\(k\s*!==\s*key\)/, 'ortrun evicts any different graph session including SAM encoder->decoder');
+  assert.match(ort, /URL\.revokeObjectURL\(mod\)/, 'ortrun revokes runtime module blob URL');
+
+  const idx = readFileSync(new URL('../frontend/lab/engine/seg/index.js', import.meta.url), 'utf8');
+  assert.match(idx, /w\.terminate\(\)/, 'seg index terminates failed worker in onerror');
+  assert.match(idx, /extra\.emb\?\.e0\?\.buffer/, 'seg index transfers SAM embedding buffers');
+  assert.match(idx, /extra\.hole\?\.buffer/, 'seg index transfers LaMa hole buffer');
+  assert.match(idx, /budget\(\)\.shrink\(/, 'seg index shrinks graph budget before heavy seg jobs');
+
+  const sess = readFileSync(new URL('../frontend/photos/app/session.js', import.meta.url), 'utf8');
+  assert.match(sess, /segObj\(\)\.then\(\(m\)\s*=>\s*m\?\.forget\?\.\(\)\)/, 'session releases SAM embedding on photo switch/shut');
+});
+
+test('files.js read() pre-allocates and reassembles multi-piece cache entries accurately', async () => {
+  const { read } = await import('../frontend/lab/engine/seg/files.js');
+  const p0 = new Uint8Array([1, 2, 3, 4]), p1 = new Uint8Array([5, 6, 7]);
+  const map = new Map([
+    ['/m/x', new Response('', { headers: { 'x-th-pieces': '2', 'x-th-bytes': '7' } })],
+    ['/m/x?piece=0', new Response(p0)],
+    ['/m/x?piece=1', new Response(p1)],
+  ]);
+  const fakeCache = /** @type {any} */ ({ match: async (u) => map.get(u)?.clone() });
+  const got = await read(fakeCache, '/m/x');
+  assert.deepEqual(Array.from(got), [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test('rasters.js attach() ignores async load completion after photo switch', async () => {
+  const rasters = await import('../frontend/lab/engine/seg/rasters.js');
+  const src = readFileSync(new URL('../frontend/lab/engine/seg/rasters.js', import.meta.url), 'utf8');
+  assert.match(src, /const\s+expected\s*=\s*active[\s\S]*if\s*\(active\s*!==\s*expected\)\s*return;/, 'rasters guards async load against photo switch');
+  rasters.forPhoto('p1');
+  assert.equal(rasters.isLoaded('nonexistent'), false);
+  rasters.forget();
 });
