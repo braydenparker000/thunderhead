@@ -137,13 +137,13 @@ export function createViewport(photo, canvas, opts = {}) {
           back = { store: backOf(eng, stride * r.h * 4, pins), offset: 0, rect: r, stride, words: 1 };
           if (under && sameRect(r, under.rect)) await under.fill(back, r);
         });
-      if (g !== gen || disposed) { pins.release(); return false; }
+      if (g !== gen || disposed) { pins.release(); if (parts) { placed = null; place(); } return false; }
       const rect = /** @type {Rect} */ (/** @type {any} */ (at)), surface = /** @type {import('./cache.js').Surface} */ (/** @type {any} */ (back));
       const words = backend.kind === 'cpu' || sink ? await backend.read(surface) : null;
-      if (g !== gen || disposed) { pins.release(); return false; }
+      if (g !== gen || disposed) { pins.release(); if (parts) { placed = null; place(); } return false; }
       const hdr = hdrNow && !cs.broken ? hdrNow : null;   // (the HDR preview: a WebGPU canvas that takes extended range)
       const extended = hdr ? await hdrOf(hdr, req, rect, surface, backend) : null;
-      if (g !== gen || disposed) { pins.release(); return false; }
+      if (g !== gen || disposed) { pins.release(); if (parts) { placed = null; place(); } return false; }
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
       await draw(extended ? { ...next, extended } : next, ticket, eng, sp);
       shown?.pins?.release();
@@ -152,6 +152,7 @@ export function createViewport(photo, canvas, opts = {}) {
       return true;
     } catch (e) {
       pins.release();
+      if (parts) { placed = null; place(); }
       const name = /** @type {Error} */ (e).name;
       if (name === 'AbortError' || g !== gen) return false;
       if (name === 'DeviceLost') return false;   // the photo says lost; the view starts again
@@ -245,7 +246,7 @@ export function createViewport(photo, canvas, opts = {}) {
     } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { if (g === gen) around = false; }
   }
 
-  const unLost = photo.onLost(() => { shown = null; placed = null; making = null; say(); void start(); });
+  const unLost = photo.onLost(() => { shown?.pins?.release(); shown = null; placed = null; making = null; say(); void start(); });
 
   return {
     /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.
@@ -281,7 +282,8 @@ export function createViewport(photo, canvas, opts = {}) {
  * the one being made), let go with `pins`. @param {any} eng @param {number} bytes @param {Pins} pins */
 function backOf(eng, bytes, pins) {
   if (!eng.budget.take('present', bytes, { evict: true })) throw new NoRoom(`present: ${Math.round(bytes / 1048576)} MB for a layer do not fit`);
-  const store = eng.backend.alloc(bytes);
+  let store;
+  try { store = eng.backend.alloc(bytes); } catch (err) { eng.budget.give('present', bytes); throw err; }
   pins.on(() => { store.destroy(); eng.budget.give('present', bytes); });
   return store;
 }

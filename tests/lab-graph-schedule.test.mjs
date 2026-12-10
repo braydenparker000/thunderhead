@@ -136,3 +136,40 @@ test('turn: respects priority, finger pause, cancellation and device loss withou
   r.s.lost();
   await assert.rejects(lostTurn, DeviceLost);
 });
+
+test('light work wakes a finger-held pump immediately instead of waiting a full 16 ms frame', async () => {
+  let finger = true;
+  const log = [];
+  const s = scheduler({ submit(build) { const rec = []; build(rec); log.push(...rec); return { done: Promise.resolve() }; } }, { busy: () => finger });
+  const heavy = s.submit({ priority: 100 }, (r) => r.push('heavy'));
+  await new Promise((r) => setTimeout(r, 2));   // pump is now sleeping in the 16 ms finger wait
+  const t0 = performance.now();
+  for (let i = 0; i < 6; i++) await s.submit({ priority: 100, light: true }, (r) => r.push(`d${i}`));
+  const elapsed = performance.now() - t0;
+  assert.ok(elapsed < 45, `6 light submits should not hit 6x16ms lock-out (took ${elapsed.toFixed(1)} ms)`);
+  assert.deepEqual(log, ['d0', 'd1', 'd2', 'd3', 'd4', 'd5']);
+  finger = false;
+  await heavy;
+  assert.equal(log[6], 'heavy');
+});
+
+test('front() rejection retries background work and lost() ignores stale GPU completions', async () => {
+  let calls = 0;
+  let resolveOld = /** @type {() => void} */ (() => {});
+  const s = scheduler({
+    submit(build) {
+      build({});
+      if (calls === 0) { calls++; return { done: new Promise((r) => { resolveOld = () => r(undefined); }) }; }
+      return { done: Promise.resolve() };
+    },
+  }, { front: () => (calls++ < 2 ? Promise.reject(new Error('transient')) : Promise.resolve()) });
+  await s.submit({ priority: 100 }, () => {});
+  s.lost();
+  resolveOld();   // stale pre-loss completion arrives after lost()
+  await new Promise((r) => setTimeout(r, 10));
+  await s.submit({ priority: 100 }, () => {});
+  const bg = s.submit({ priority: 5 }, () => {});
+  await bg;
+  await s.idle();
+  assert.ok(s.stats.deepest >= 1 && s.stats.ahead >= AHEAD);
+});

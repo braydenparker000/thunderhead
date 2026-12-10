@@ -12,6 +12,7 @@ import { develop, EDGE, NoBest } from '../export.js';
 import { NoRoom } from './budget.js';
 import { STARFISH_CORE } from './grid.js';
 import { hashOf } from './keys.js';
+import { PRIORITY } from './schedule.js';
 
 /** @typedef {import('./index.js').PhotoGraph} PhotoGraph @typedef {import('../export.js').Keep} Keep
  * @typedef {{ tier?: 'full' | 'best', tta?: 1 | 4, space?: 'srgb' | 'display-p3', signal?: AbortSignal, keep?: Keep | ((key: string) => Keep | null | Promise<Keep | null>) | null,
@@ -22,7 +23,7 @@ import { hashOf } from './keys.js';
 /** The request a piece of an export is. @param {any} edit @param {import('./grid.js').Rect | 'all'} region @param {How} how */
 const requestOf = (edit, region, how) => /** @type {import('./index.js').Request} */ ({
   edit, region, level: 0, tier: how.tier || 'full', purpose: 'export', output: { space: how.space || 'srgb', depth: 16, dither: false },
-  produce: { tta: how.tta === 4 ? 4 : 1 }, signal: how.signal, degrade: false, owner: how.owner || 'export', priority: 40,
+  produce: { tta: how.tta === 4 ? 4 : 1 }, signal: how.signal, degrade: false, owner: how.owner || 'export', priority: PRIORITY.export,
 });
 /** The graph's key of an export (the output node's plan at L0 for the whole picture: every node's key under it, the
  * edit, tier, space and Starfish's views), what its kept bands are filed under. @param {PhotoGraph} photo @param {any} edit @param {How} [how] */

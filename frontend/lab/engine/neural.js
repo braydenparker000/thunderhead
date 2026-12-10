@@ -225,8 +225,33 @@ const later = (make) => { let p = /** @type {Promise<T> | null} */ (null); retur
 const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') ? 'f16' : 'f32');
 /** Whether the network has been asked for on a device (compiled or on its way). @param {GPUDevice} device */
 export const begun = (device) => !!made.get(device)?.has(`${kindOf(device)}:1`);
-/** The network as this phone keeps it is compiled afresh the next time it is asked for. @param {GPUDevice} device */
-export const forget = (device) => { const m = made.get(device); for (const k of m ? [...m.keys()] : []) if (k.endsWith(':1')) m?.delete(k); };
+const v4Locks = /** @type {WeakMap<object, Promise<void>>} */ (new WeakMap());
+/** Serializes async executions sharing a compiled Anvil V4 runner so concurrent viewport + export never race on activation buffers or `setXd()`.
+ * @template T @param {object | null} key @param {() => Promise<T>} fn @returns {Promise<T>} */
+async function withV4Lock(key, fn) {
+  if (!key) return fn();
+  const prev = v4Locks.get(key) || Promise.resolve();
+  let release = /** @type {() => void} */ (() => {});
+  const mine = new Promise((r) => { release = () => r(undefined); });
+  v4Locks.set(key, prev.then(() => mine, () => mine));
+  await prev.catch(() => {});
+  try { return await fn(); } finally { release(); }
+}
+/** The network as this phone keeps it is compiled afresh the next time it is asked for (releasing GPU weights/buffers). @param {GPUDevice} device */
+export const forget = (device) => {
+  const m = made.get(device);
+  for (const k of m ? [...m.keys()] : []) {
+    if (!k.endsWith(':1')) continue;
+    const p = m?.get(k);
+    m?.delete(k);
+    void p?.then((net) => device.queue.onSubmittedWorkDone().catch(() => {}).finally(() => {
+      net.v4?.runner?.destroy();
+      net.wino?.wBuf?.destroy();
+      net.v3?.wBuf?.destroy();
+      net.held?.forEach((b) => { b?.destroy(); });
+    }), () => {});
+  }
+};
 /** The network on a device: read, compiled and proved once. @param {GPUDevice} device
  * @param {'f16' | 'f32'} [kind] @param {boolean | number[]} [kept] @returns {Promise<Net>} */
 export function compile(device, kind = kindOf(device), kept = true) {
@@ -317,7 +342,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   if (!lead) throw new Error('the network is for another pattern');
   const [lx, ly] = lead, snap = (/** @type {number} */ v, /** @type {number} */ l) => v - ((((v - l) % 6) + 6) % 6);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage) => device.createBuffer({ size, usage });
-  const bufs = g.sizes.map((size, id) => held[id] || buf(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST));
+  const bufs = g.sizes.map((size, id) => held[id] || (v4 && !info.fringe && (id === 3 || id === 4) ? /** @type {any} */ (null) : buf(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST)));
   const out = buf(maxW * maxH * 8, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST);
   const winoRun = wino ? winoRunner(device, g, wino, bufs) : null;
   const v3Run = v3 ? v3Runner(device, g, v3, bufs) : null;
@@ -406,7 +431,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   };
   /** @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
    * @param {number} [keep] @param {number} [quiet] @param {{ stop?: () => boolean, turn?: () => Promise<void>, busy?: () => boolean, note?: (ms: number) => void, aim?: number, tta?: number, xd?: number }} [o] */
-  const pace = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, o = {}) => {
+  const pace = (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, o = {}) => withV4Lock(v4?.runner || null, async () => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(o.tta);
     for (let y0 = ry; y0 < ry + rh; y0 += CORE) for (let x0 = rx; x0 < rx + rw; x0 += CORE) {
@@ -414,12 +439,12 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
       if (!(await paced(device, passes, slot(0).valid, o))) return false;
     }
     return true;
-  };
+  });
   /** Runs an export piece cleanly one TTA orientation per GPU submit so Ultra 4x never locks mobile GPUs or stalls Cancel.
    * @param {number} rx @param {number} ry @param {number} rw @param {number} rh @param {Float32Array | null} [spots] @param {number} [smooth]
    * @param {number} [keep] @param {number} [quiet] @param {number} [tta] @param {{ signal?: AbortSignal, onStep?: (frac: number) => void, all?: boolean, xd?: number, onWindow?: (w: { x0: number, y0: number, loose: number, views: number }) => void }} [o]
    * `all`: every window all four views (Ultra before 2 Dec 2026); else Ultra is content-adaptive, `onWindow` told each window's choice */
-  const runExport = async (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, o = {}) => {
+  const runExport = (rx, ry, rw, rh, spots, smooth, keep = 0, quiet = 0, tta = 1, o = {}) => withV4Lock(v4?.runner || null, async () => {
     const k = Math.max(0, smooth ?? info.smooth ?? 1) ** 2;
     await ttaReady(tta);
     const wins = [];
@@ -460,11 +485,11 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
         if (groups.length > 1) await new Promise((r) => setTimeout(r, 0));
       }
     }
-  };
+  });
   /** Ultra's content-adaptive choice so far: windows made, views run. */
   const adapted = { windows: 0, views: 0 };
   /** @type {Parts} */
   const parts = { device, g, exported, pipes, bufs, unhalf, wino: !!(wino || v3 || v4), get valid() { return slot(0).valid; }, lay: (side = CORE) => lay(0, [0, 0, Math.min(CORE, maxW, side), Math.min(CORE, maxH, side)], 0, 0, null, 1), at: lay };
   const spare = [bufs[3], bufs[4], ...(winoRun ? winoRun.spare : []), ...(v3Run ? v3Run.spare : [])].filter(Boolean);
-  return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id]) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
+  return { out, spare, isV3: !!v3, isV4: !!v4, modelName: net.modelName, run, runExport, pace, parts, adapted, core: CORE, get laid() { return laid; }, destroy: () => { winoRun?.destroy(); v3Run?.destroy(); ttaRun?.destroy(); staleV4.forEach((b) => b.destroy()); out.destroy(); bufs.forEach((b, id) => { if (!held[id] && b) b.destroy(); }); slots.forEach((s) => { s.v4Built?.built.destroy(); s.uni.destroy(); s.valid.destroy(); }); } };
 }

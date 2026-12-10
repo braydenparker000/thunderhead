@@ -64,11 +64,11 @@ export const HALF = { on: true };
  * never cached, exported or compared, so view = export is untouched). @param {Ctx} ctx */
 export const halfOf = (ctx) => HALF.on && ctx.tier === 'draft';
 
-/** Per device: the profile's tables as a buffer, and colour tables baked by key. */
-const perDevice = /** @type {WeakMap<GPUDevice, { tabs: WeakMap<Float32Array, GPUBuffer>, luts: Map<string, GPUTexture>, dummy: GPUTexture }>} */ (new WeakMap());
+/** Per device: the profile's tables as a buffer, and colour tables baked by key (with inflight dedup). */
+const perDevice = /** @type {WeakMap<GPUDevice, { tabs: WeakMap<Float32Array, GPUBuffer>, luts: Map<string, GPUTexture>, baking: Map<string, Promise<GPUTexture>>, dummy: GPUTexture }>} */ (new WeakMap());
 function stash(/** @type {GPUDevice} */ device) {
   let s = perDevice.get(device);
-  if (!s) { s = { tabs: new WeakMap(), luts: new Map(), dummy: device.createTexture({ size: [2, 2, 2], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING }) }; perDevice.set(device, s); }
+  if (!s) { s = { tabs: new WeakMap(), luts: new Map(), baking: new Map(), dummy: device.createTexture({ size: [2, 2, 2], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING }) }; perDevice.set(device, s); }
   return s;
 }
 /** The tables buffer for a colour state. @param {GPUDevice} device @param {Float32Array} t */
@@ -77,20 +77,38 @@ export function tablesOf(device, t) {
   if (!b) { b = device.createBuffer({ size: Math.max(16, t.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, t); s.tabs.set(t, b); }
   return b;
 }
-/** The colour table a block reads (baked once per key, the last four kept), or a placeholder for the exact path. @param {Job} job @param {ReturnType<typeof blockOf>} b @param {GPUBuffer} uni @param {GPUBuffer} tab */
+const LUT_CAP = 16;
+/** The colour table a block reads (baked once per key, last 16 kept in LRU order), or a placeholder for the exact path. @param {Job} job @param {ReturnType<typeof blockOf>} b @param {GPUBuffer} uni @param {GPUBuffer} tab */
 async function lutOf(job, b, uni, tab) {
   const device = /** @type {GPUDevice} */ (job.device), s = stash(device);
   if (b.flags & 64) return s.dummy;
-  const key = `${b.lutKey}|${b.colour.tabV ?? ''}`; let t = s.luts.get(key);
-  if (t) return t;
+  const key = `${b.lutKey}|${b.colour.tabV ?? ''}`;
+  const hit = s.luts.get(key);
+  if (hit) { s.luts.delete(key); s.luts.set(key, hit); return hit; }
+  const inflight = s.baking.get(key);
+  if (inflight) {
+    try { return await inflight; } catch { /* retry below on our own job */ }
+  }
   const n = b.draftLut ? 33 : N;
-  t = device.createTexture({ size: [n, n, n], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
-  const pipe = await job.pipeline('develop.bake', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: WGSL }), entryPoint: 'bake' } }));
-  const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: uni } }, { binding: 3, resource: { buffer: tab } }, { binding: 4, resource: t.createView() }] });
-  await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(n / 4), Math.ceil(n / 4), Math.ceil(n / 4)); p.end(); });
-  s.luts.set(key, /** @type {GPUTexture} */ (t));
-  if (s.luts.size > 4) { const first = s.luts.entries().next().value; if (first) { s.luts.delete(first[0]); first[1].destroy(); } }
-  return t;
+  const make = (async () => {
+    const t = device.createTexture({ size: [n, n, n], dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
+    try {
+      const pipe = await job.pipeline('develop.bake', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: WGSL }), entryPoint: 'bake' } }));
+      const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 1, resource: { buffer: uni } }, { binding: 3, resource: { buffer: tab } }, { binding: 4, resource: t.createView() }] });
+      await job.submit((enc) => { const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(n / 4), Math.ceil(n / 4), Math.ceil(n / 4)); p.end(); });
+      s.luts.set(key, t);
+      while (s.luts.size > LUT_CAP) {
+        const first = s.luts.entries().next().value;
+        if (!first) break;
+        s.luts.delete(first[0]);
+        const ev = first[1];
+        void device.queue.onSubmittedWorkDone().finally(() => ev.destroy());
+      }
+      return t;
+    } catch (err) { t.destroy(); throw err; }
+  })();
+  s.baking.set(key, make);
+  try { return await make; } finally { if (s.baking.get(key) === make) s.baking.delete(key); }
 }
 /** The job's place: gathered origin, core within it, offsets in words, output stride. @param {Job} job @param {import('../node.js').Input} src @param {number} words */
 export function jobUniform(job, src, words) {

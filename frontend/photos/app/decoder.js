@@ -9,10 +9,11 @@
 // the page has been hidden a while, so the WebAssembly's high-water mark (some 170 MB) is not held for the page's life.
 
 /** How long a thread may go without a word while it has work (ms); how long one that has worked is kept resting;
+ * how long a thread stays warm between export JPEG bands so slow neural blocks don't respawn the Rayon pool;
  * how long the page is hidden before a resting thread goes. (Tests make them short.) */
-export const limits = { watch: 60_000, idle: 2_000, away: 30_000 };
+export const limits = { watch: 60_000, idle: 2_000, jpegIdle: 15_000, away: 30_000 };
 /** @typedef {{ tag: string, msg: Record<string, any>, give: Transferable[], hear: (answer: any) => boolean, kind: string }} Ask */
-/** @typedef {{ w: Worker, up: boolean, posted: Map<string, Ask>, opens: number, used: boolean, spent: boolean, dog: number, rest: number }} Thread */
+/** @typedef {{ w: Worker, up: boolean, posted: Map<string, Ask>, opens: number, used: boolean, lastJpeg: boolean, spent: boolean, dog: number, rest: number }} Thread */
 let now = /** @type {Thread | null} */ (null), asked = 0, one = false;
 const held = /** @type {Ask[]} */ ([]);   // not yet given to a thread
 const STOPPED = 'The decoder stopped. Try again.', SILENT = 'The decoder stopped answering. Try again.';
@@ -35,7 +36,7 @@ function pump() {
   if (t.up) for (const a of [...held]) {
     if (a.kind === 'open' && t.opens) continue;
     held.splice(held.indexOf(a), 1);
-    t.posted.set(a.tag, a); t.used = true; if (a.kind === 'open') t.opens++;
+    t.posted.set(a.tag, a); t.used = true; t.lastJpeg = 'jpeg' in a.msg; if (a.kind === 'open') t.opens++;
     t.w.postMessage({ ...a.msg, tag: a.tag }, a.give);
   }
   watch(t);
@@ -60,7 +61,7 @@ function done(t, a, bad) {
   // a decode that failed inside the thread (a trap in its WebAssembly: out of memory, a file it chokes on) may have left it
   // holding what it had: the next photo goes to a new thread, and this one is let go once what else it is doing is done (AUDIT.md 2.1)
   if (bad && now === t) { now = null; t.spent = true; }
-  if (!t.posted.size) { if (t.spent) { clearTimeout(t.dog); t.w.terminate(); } else if (t.used) rest(t, limits.idle); }
+  if (!t.posted.size) { if (t.spent) { clearTimeout(t.dog); t.w.terminate(); } else if (t.used) rest(t, t.lastJpeg ? limits.jpegIdle : limits.idle); }
   watch(t); pump();
 }
 /** A thread that has worked goes once it has rested `ms` with nothing in hand; it is started again when next asked. @param {Thread} t @param {number} ms */
@@ -75,12 +76,12 @@ export const warm = () => {
   // a thread whose pool did not start (engine/decode-worker.js) asks to be started again as one thread: its
   // half-started pool goes with it, and every thread after it is a one-thread one
   const w = new Worker(new URL('/lab/engine/decode-worker.js', import.meta.url), { type: 'module', name: one ? 'one-thread' : 'decoder' });
-  const t = now = /** @type {Thread} */ ({ w, up: false, posted: new Map(), opens: 0, used: false, spent: false, dog: 0, rest: 0 });
+  const t = now = /** @type {Thread} */ ({ w, up: false, posted: new Map(), opens: 0, used: false, lastJpeg: false, spent: false, dog: 0, rest: 0 });
   w.addEventListener('message', (m) => {
     const d = m.data || {};
     watch(t);
     if (d.restart) { one = true; kill(t, STOPPED, true); return; }   // (nothing is in hand on it yet: requests wait for `up`)
-    if ('up' in d) { t.up = true; pump(); return; }
+    if ('up' in d) { if (!d.up) { kill(t, d.error || STOPPED); return; } t.up = true; pump(); return; }
     const a = t.posted.get(d.tag);
     if (a && a.hear(d)) done(t, a, !!d.error && !('jpeg' in a.msg));
   });

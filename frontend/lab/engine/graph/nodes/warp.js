@@ -6,18 +6,18 @@
 // cut anywhere: no halo of its own. Also the photo's geometry services: the picture's size, picture ↔ mask units, heal sources.
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
-import { WARP, reach, warpUniform, patchTexture } from '../../warp.js';
+import { WARP, OFF_U32, reach, warpUniform, patchTexture } from '../../warp.js';
 import { patchKey } from '../../patch.js';
 import { through, toMask, fromMask } from '../../local.js';
 import { findSource } from '../../heal.js';
 import { edit as replace } from '../wgsl/frame.js';
 import { copyWidth, geoOf, fitted } from './develop.js';
 
-/** The warp pass reading its source from a word offset and writing rows of a stride (both in the uniform's spare slots). */
+/** The warp pass reading its source from a word offset and writing rows of a stride (native u32 `g.off`). */
 const CODE = replace(WARP, [
-  ['return src[(u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }', 'return src[bitcast<u32>(g.sen.z) + (u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }'],
-  ['let i = (u32(c.y) * g.dims.z + u32(c.x)) * 2u;', 'let i = bitcast<u32>(g.sen.z) + (u32(c.y) * g.dims.z + u32(c.x)) * 2u;'],
-  ['let i = (id.y * g.dims.x + id.x) * 2u;', 'let i = bitcast<u32>(g.sen.w) + (id.y * bitcast<u32>(g.out.w) + id.x) * 2u;'],
+  ['return src[(u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }', 'return src[g.off.x + (u32(c.y) * g.dims.z + u32(c.x)) * 2u + k]; }'],
+  ['let i = (u32(c.y) * g.dims.z + u32(c.x)) * 2u;', 'let i = g.off.x + (u32(c.y) * g.dims.z + u32(c.x)) * 2u;'],
+  ['let i = (id.y * g.dims.x + id.x) * 2u;', 'let i = g.off.y + (id.y * g.off.z + id.x) * 2u;'],
 ]);
 /** Sensor pixels read round what `reach` finds: the cubic's 2 (and the clip bits' 1), the 16 places a side it looks at
  * missing a bulge of the lens between them, and a margin. */
@@ -39,7 +39,7 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
   // straightened or keystoned picture; the classic pipeline's warper keeps the cubic)
   const b = warpUniform(g, { x: r.x * scale, y: r.y * scale, scale, w: r.w, h: r.h }, { x: level === 0 ? src.rect.x : 0, y: level === 0 ? src.rect.y : 0, scale: cell, w: src.rect.w, h: src.rect.h }, job.tier !== 'draft', level > 0, level === 0 && !!meta.fringeAligned, true);   // (at L0 the demosaic laid red and blue on green's places already where the lens has a fringe table: sensor-photo.js `fringeAligned`, as full.js `bend.run(…, !!info.fringe)`)
   const u = new Uint32Array(b);
-  u[30] = src.offset / 4; u[31] = off; u[3] = stride;   // (sen.z, sen.w, out.w: spare slots, read as bits)
+  u.set([src.offset / 4, off, stride, 0], OFF_U32);
   const uni = /** @type {GPUBuffer} */ (job.uniform(b));
   const pipe = await job.pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } }));
   const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: /** @type {GPUBuffer} */ (src.store.buffer) } }, { binding: 1, resource: { buffer: uni } }, { binding: 2, resource: { buffer: dst } }, { binding: 3, resource: patchTexture(device, g).createView() }] });

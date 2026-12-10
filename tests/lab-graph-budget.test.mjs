@@ -13,22 +13,22 @@ const MB = 1 << 20;
 
 test('the parts: the 4 GB row at 480 MB, the 8 GB row from 900 MB; Starfish fits beside the pools on both', () => {
   const s = plan(480 * MB), l = plan(900 * MB);
-  assert.deepEqual([s.resident, s.n1, s.n2, s.picture, s.scratch].map((b) => b / MB), [177, 40, 26, 12, 12], 'scratch 12 MB, 4 of them from N2 (the owner\'s ruling, 2026-12-02)');
+  assert.deepEqual([s.resident, s.n1, s.n2, s.picture, s.scratch].map((b) => b / MB), [177, 32, 18, 20, 20], 'rebalanced 2026-12-10: scratch 20 MB holds a 17.7 MB L1 Fit view whole, picture 20 MB holds 5x 4 MB tiles, 477 MB total <= 480 MB');
   assert.deepEqual([l.resident, l.n1, l.n2, l.picture, l.scratch].map((b) => b / MB), [280, 130, 80, 64, 136], 'the 8 GB row as rebalanced 2026-12-09 (the A35\'s report: picture 16 MB refused 46 times in selftest and 1,074 in editing; moved 48 MB from scratch 184 -> 136)');
   assert.equal(plan(720 * MB).resident, 177 * MB, 'below 900 MB (a phone that learnt less): the 4 GB row');
-  assert.ok(s.scratch - LEAST.scratch >= 4 * MB, 'room above a Starfish block\'s 7.4 MB output'); assert.equal(Math.floor(s.n2 / 460_800), 59, 'N2: 59 tiles of 460 KB');
+  assert.ok(s.scratch - LEAST.scratch >= 12 * MB, 'room above a Starfish block\'s 7.4 MB output and a 17.7 MB settled Fit view'); assert.equal(Math.floor(s.n2 / 460_800), 40, 'N2: 40 tiles of 460 KB');
   for (const p of [s, l]) assert.ok(p.resident + p.starfish + p.n1 + p.n2 + p.picture + p.scratch <= p.limit, 'resident + Starfish + pools within the limit');
   assert.equal(s.starfish, 210 * MB);
-  assert.equal(Math.floor(s.n1 / 460_800), 91, '§1.6 says 87 tiles of 460 KB (decimal); 91 by MB');
+  assert.equal(Math.floor(s.n1 / 460_800), 72, 'N1: 72 tiles of 460 KB (4.5x LEAST)');
   // the page's own: from gpu-memory.js (4 GB by default where the phone says nothing)
   assert.equal(plan().limit, memory.budget);
 });
 
 test('below the 4 GB row the pools shrink together, never under one job\'s working set', () => {
-  assert.equal(plan(300 * MB).n1, 40 * MB, 'room for the pools beside the resident: as the row');
+  assert.equal(plan(300 * MB).n1, 32 * MB, 'room for the pools beside the resident: as the row');
   const p = plan(220 * MB);
-  assert.ok(p.n1 < 40 * MB && p.n1 >= LEAST.n1); assert.ok(p.resident + p.n1 + p.n2 + p.picture + p.scratch <= 220 * MB);
-  assert.ok(p.n1 < 40 * MB && p.n2 < 26 * MB && p.picture < 12 * MB && p.scratch < 12 * MB, 'together');
+  assert.ok(p.n1 < 32 * MB && p.n1 >= LEAST.n1); assert.ok(p.resident + p.n1 + p.n2 + p.picture + p.scratch <= 220 * MB);
+  assert.ok(p.n1 < 32 * MB && p.n2 < 18 * MB && p.picture < 20 * MB && p.scratch < 20 * MB, 'together');
   const tiny = plan(24 * MB);
   for (const k of ['n1', 'n2', 'picture', 'scratch']) assert.equal(tiny[k], LEAST[k]);
   assert.ok(tiny.resident <= 24 * MB - LEAST.n1 - LEAST.n2 - LEAST.picture - LEAST.scratch);

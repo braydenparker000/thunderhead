@@ -69,7 +69,7 @@ export function arena(backend, budget) {
     },
     /** Everything idle goes (and what is in use is forgotten when let go). @param {boolean} [lost] */
     clear(lost = false) { gen++; for (const [size, list] of free) for (const s of list.splice(0)) { if (!lost) s.destroy(); budget.give('scratch', size); } budget.give('scratch', out); idle = 0; out = 0; },
-    close() { this.clear(); stop(); },
+    /** @param {boolean} [lost] */ close(lost = false) { this.clear(lost); stop(); },
     get idle() { return idle; },
   };
 }
@@ -170,7 +170,7 @@ export function pool(backend, name, tile, budget) {
       for (const c of chunks) { if (!lost) c.store.destroy(); budget.give(name, chunkBytes); }
       chunks.clear();
     },
-    close() { p.clear(); stop(); },
+    /** @param {boolean} [lost] */ close(lost = false) { p.clear(lost); stop(); },
     get stats() {
       let pinned = 0, warm = 0; for (const e of entries.values()) { if (e.pins) pinned++; if (e.warm) warm++; }
       return { entries: entries.size, pinned, warm, chunks: chunks.size, bytes: chunks.size * chunkBytes, slots: chunks.size * perChunk, hits, misses, evicted };
@@ -220,6 +220,11 @@ export function residents(backend, budget) {
     /** Room and a store for a whole result of `bytes`, pinned in `pins`; `o.held`: an open photo cannot work without it.
      * @param {string} key @param {string} base @param {Rect} rect @param {number} words @param {Pins} pins @param {{ held?: boolean }} [o] @returns {Whole} */
     make(key, base, rect, words, pins, o = {}) {
+      const old = entries.get(key);
+      if (old) {
+        if (old.pins || old.state === 'making') throw new Error(`resident: ${key} is being made twice [${old.state} g${old.gen}/${gen} p${old.pins}]`);
+        forget(old);
+      }
       const bytes = Math.max(ALIGN, Math.ceil((rect.w * rect.h * words * 4) / ALIGN) * ALIGN);
       if (!room(bytes)) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`);
       let store;
@@ -236,15 +241,15 @@ export function residents(backend, budget) {
       if (!room(bytes)) throw new NoRoom(`resident: ${(bytes / MB).toFixed(1)} MB of textures do not fit`);
       e.bytes += bytes;
     },
-    /** @param {Whole} e */ ready(e) { if (e.gen === gen) { e.state = 'ready'; latest.set(e.base, e.key); } },
-    /** @param {Whole} e */ abandon(e) { if (entries.get(e.key) === e && e.state === 'making') forget(e); },
+    /** @param {Whole} e */ ready(e) { if (e.gen === gen && entries.get(e.key) === e) { e.state = 'ready'; latest.set(e.base, e.key); } },
+    /** @param {Whole} e */ abandon(e) { if (e.gen === gen && entries.get(e.key) === e && e.state === 'making') forget(e); },
     /** @param {Whole} e @param {Pins} pins */ pin(e, pins) { pins.add(r, /** @type {any} */ (e)); },
     /** @param {Whole} e */ unpin(e) { e.pins = Math.max(0, e.pins - 1); },
     shrink,
     /** Lets go of one photo's wholes (its key base starts `prefix`) that nothing pins, held ones too. @param {string} prefix */
     drop(prefix) { for (const e of [...entries.values()]) if (e.base.startsWith(prefix) && !e.pins && e.state === 'ready') forget(e); },
     /** @param {boolean} [lost] */ clear(lost = false) { gen++; for (const e of [...entries.values()]) forget(e, lost); latest.clear(); },
-    close() { r.clear(); stop(); },
+    /** @param {boolean} [lost] */ close(lost = false) { r.clear(lost); stop(); },
     /** Wholes held now and their bytes; `evicted` let go under pressure, `evictedHeld` of them held ones (the open photo's mosaic or copy, to be made again). */
     get stats() { let bytes = 0, held = 0; for (const e of entries.values()) { bytes += e.bytes; if (isHeld(e)) held++; } return { entries: entries.size, bytes, held, evicted, evictedHeld }; },
   };

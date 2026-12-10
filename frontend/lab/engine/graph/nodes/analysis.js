@@ -10,6 +10,7 @@ import { registerNode } from '../node.js';
 import { hashOf } from '../keys.js';
 import { USIZE } from '../../wgsl.js';
 import { maskBytes, maskPipes, masks } from '../../mask.js';
+import { patchKey } from '../../patch.js';
 import { blockOf, fitted, geoOf } from './develop.js';
 import { sceneOf, warpInto } from './warp.js';
 
@@ -26,9 +27,9 @@ registerNode({
   // whole L1 picture gathered as scratch would not fit the phone's (8 MB, budget.js), and G1@L1 is this copy
   inputs: (ctx) => [sceneOf(ctx.photo.meta, 1)],
   need: (_r, ctx) => ({ [sceneOf(ctx.photo.meta, 1).id]: 'all' }),
-  // what the maps are made of: the picture's geometry and what pixel() reads (matrix, white gains, highlight rebuild), the haze's colour
+  // what the maps are made of: the picture's geometry and what pixel() reads (matrix, white gains, highlight rebuild, chroma — excluding f[87] grainSize), the haze's colour
   keyFields: (edit, ctx) => { const b = blockOf({ ...ctx, edit, level: 1 }), f = new Float32Array(b.buffer), n = new Uint32Array(b.buffer);
-    return { geometry: [edit?.geometry || null, edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false, edit?.retouch?.length ? hashOf(edit.retouch) : 0], at: hashOf([Array.from(f.subarray(0, 12)), Array.from(f.subarray(80, 88)), Array.from(f.subarray(92, 95)), n[55] & 512]) }; },
+    return { geometry: [edit?.geometry || null, edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false, edit?.retouch?.length ? hashOf(edit.retouch) : 0, patchKey(edit?.retouch)], at: hashOf([Array.from(f.subarray(0, 12)), Array.from(f.subarray(80, 87)), Array.from(f.subarray(92, 95)), n[55] & 512]) }; },
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), b = blockOf({ ...job.ctx, edit: job.edit, level: 1 }), [w, h] = fitted(job.meta, geoOf(job.meta, job.edit));
     const n = new Uint32Array(b.buffer); n[52] = w; n[53] = h;

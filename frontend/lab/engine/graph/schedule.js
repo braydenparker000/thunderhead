@@ -41,15 +41,20 @@ export function scheduler(backend, o = {}) {
   let gap = SPAN_MS / AHEAD, lastDone = now(), out = 0, deepest = 0;   // ms between the GPU's completions while it had more queued (smoothed); submissions not yet done
   /** How many may be queued behind the one the GPU runs now (a test's `ahead` is kept as given). */
   const aheadNow = () => o.ahead ?? Math.max(AHEAD, Math.min(MOST, Math.round(SPAN_MS / Math.max(1, gap))));
-  const doneOne = () => { const t = now(); out--; if (out > 0) gap += (Math.min(t - lastDone, 250) - gap) * 0.25; lastDone = t; };
+  const doneOne = (/** @type {number} */ g) => { if (g !== gen) return; const t = now(); out = Math.max(0, out - 1); if (out > 0) gap += (Math.min(t - lastDone, 250) - gap) * 0.25; lastDone = t; };
   const pause = o.pause || (() => new Promise((r) => {
     const y = /** @type {any} */ (globalThis).scheduler?.yield;
     if (typeof y === 'function') y.call(/** @type {any} */ (globalThis).scheduler).then(r); else setTimeout(r, 0);
   }));
   const waiting = /** @type {Waiter[]} */ ([]), inflight = /** @type {Promise<unknown>[]} */ ([]);
   const floor = /** @type {Map<string, number>} */ (new Map());
+  const idleWaiters = /** @type {(() => void)[]} */ ([]);
   let seq = 0, gen = 0, pumping = false, since = now(), longest = 0, yields = 0, granted = 0, held = 0;
   let frontOk = false, asking = /** @type {Promise<void> | null} */ (null);   // background may go: the editor's front was clear when last asked
+  let fingerWake = /** @type {(() => void) | null} */ (null), retryT = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+  const clearRetry = () => { if (retryT) { clearTimeout(retryT); retryT = null; } };
+  const wakePump = () => { if (fingerWake) { const w = fingerWake; fingerWake = null; w(); } void pump(); };
+  const flushIdle = () => { if (!pumping && !waiting.length) for (const r of idleWaiters.splice(0)) r(); };
 
   /** Why a ticket may not run any more, or null. @param {Ticket} t @param {number} g */
   const dead = (t, g) => {
@@ -73,10 +78,25 @@ export function scheduler(backend, o = {}) {
         const ok = waiting.filter((w) => (!fingers || w.ticket.light) && (frontOk || !back(w))).sort(better);
         if (!frontOk && !asking && waiting.some((w) => back(w) && (!fingers || w.ticket.light))) {
           // background waits for work.js's front (the editor's own frames) without holding the stream for the rest
-          asking = front().then(() => { frontOk = true; asking = null; void pump(); }, () => { asking = null; });
+          clearRetry();
+          asking = front().then(
+            () => { frontOk = true; asking = null; clearRetry(); wakePump(); },
+            () => { asking = null; clearRetry(); if (waiting.length) retryT = setTimeout(() => { retryT = null; if (waiting.length) wakePump(); }, 50); },
+          );
         }
         if (!ok.length) {
-          if (fingers) { held++; await (o.pause ? pause() : new Promise((r) => setTimeout(r, 16))); yields++; since = now(); continue; }   // a finger is down: only light work, so wait for the lift, a frame at a time (a yield's continuation runs before the page's own tasks: spun on, it froze the page)
+          if (fingers) {
+            held++;
+            // a finger is down: only light work runs, so wait up to one frame for the lift — but wake immediately if light work arrives
+            if (o.pause) await pause();
+            else await new Promise((r) => {
+              let done = false;
+              const finish = () => { if (done) return; done = true; clearTimeout(t); if (fingerWake === finish) fingerWake = null; r(undefined); };
+              const t = setTimeout(finish, 16);
+              fingerWake = finish;
+            });
+            yields++; since = now(); continue;
+          }
           break;   // only background is left, and the front is asked: it pumps again when clear
         }
         const w = ok[0];
@@ -84,11 +104,11 @@ export function scheduler(backend, o = {}) {
         waiting.splice(waiting.indexOf(w), 1);
         try {
           if (w.build) {
-            const s = backend.submit(w.build);
+            const s = backend.submit(w.build), g = gen;
             granted++;
             if (!out) lastDone = now();
             out++; deepest = Math.max(deepest, out);
-            inflight.push(s.done.catch(() => {}).then(doneOne));
+            inflight.push(s.done.catch(() => {}).then(() => doneOne(g)));
           }
           w.resolve();
         } catch (e) { w.reject(/** @type {Error} */ (e)); }
@@ -96,6 +116,7 @@ export function scheduler(backend, o = {}) {
     } finally {
       longest = Math.max(longest, now() - since);
       pumping = false;
+      flushIdle();
     }
   }
 
@@ -105,7 +126,7 @@ export function scheduler(backend, o = {}) {
     submit(ticket, build) {
       const why = dead(ticket, gen);
       if (why) return Promise.reject(why);
-      return new Promise((resolve, reject) => { waiting.push({ ticket, build, resolve, reject, seq: seq++, gen }); void pump(); });
+      return new Promise((resolve, reject) => { waiting.push({ ticket, build, resolve, reject, seq: seq++, gen }); if (ticket.light) wakePump(); else void pump(); });
     },
     /** Waits its scheduler turn (priority, finger-busy pause, main-thread yield, cancellation, device loss) without
      * recording or submitting an empty GPU command buffer (used by paced multi-submission loops like Starfish and HQ copy).
@@ -113,19 +134,23 @@ export function scheduler(backend, o = {}) {
     turn(ticket) {
       const why = dead(ticket, gen);
       if (why) return Promise.reject(why);
-      return new Promise((resolve, reject) => { waiting.push({ ticket, build: null, resolve, reject, seq: seq++, gen }); void pump(); });
+      return new Promise((resolve, reject) => { waiting.push({ ticket, build: null, resolve, reject, seq: seq++, gen }); if (ticket.light) wakePump(); else void pump(); });
     },
     /** Waits for everything queued so far to be done on the GPU (a readback, a test). */
-    async idle() { while (pumping || waiting.length) await pause(); await Promise.all(inflight.splice(0)); },
+    async idle() {
+      while (pumping || waiting.length) await new Promise((r) => idleWaiters.push(() => r(undefined)));
+      await Promise.all(inflight.splice(0));
+    },
     /** Cancels `owner`'s work of generations below `below` at its next submission. @param {string} owner @param {number} below */
     cancel(owner, below) {
       floor.set(owner, Math.max(floor.get(owner) ?? -Infinity, below));
       for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } }
+      if (!waiting.length) { clearRetry(); wakePump(); }
     },
     /** Whether a ticket may still run. @param {Ticket} t */ alive: (t) => !dead(t, gen),
     /** Throws if a ticket may not run any more. @param {Ticket} t */ check(t) { const why = dead(t, gen); if (why) throw why; },
     /** The device is gone: everything waiting rejects, and everything after is a new generation. */
-    lost() { gen++; inflight.length = 0; out = 0; for (const w of waiting.splice(0)) w.reject(new DeviceLost()); },
+    lost() { gen++; inflight.length = 0; out = 0; clearRetry(); for (const w of waiting.splice(0)) w.reject(new DeviceLost()); wakePump(); flushIdle(); },
     /** Whether work of at least `priority` waits (a long job's slices let it in: net-pace.js `busy`). @param {number} priority */
     wanted: (priority) => waiting.some((w) => (w.ticket.priority ?? 0) > priority),
     get stats() { return { waiting: waiting.length, inflight: inflight.length, granted, yields, held, longest, ahead: aheadNow(), gap, deepest }; },

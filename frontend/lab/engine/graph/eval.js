@@ -42,7 +42,8 @@ export function engineOn(env) {
     pools,
     /** Everything dropped (lost: the device took it; else destroyed). @param {boolean} lost */
     clear(lost) { for (const p of pools.values()) p.clear(lost); this.residents.clear(lost); this.arena.clear(lost); pipes.clear(); this.inflight.clear(); },
-    close() { for (const p of pools.values()) p.close(); pools.clear(); this.residents.close(); this.arena.close(); },
+    /** Drops everything and unregisters shrinkers from the shared budget. @param {boolean} [lost] */
+    close(lost = false) { for (const p of pools.values()) p.close(lost); pools.clear(); this.residents.close(lost); this.arena.close(lost); pipes.clear(); this.inflight.clear(); },
   };
 }
 /** @typedef {ReturnType<typeof engineOn>} Engine */
@@ -160,7 +161,11 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       if (wait) { await wait.catch(() => {}); continue; }
       // a draft that finds no whole at all (the first view at a level) makes it properly, once, and keeps it: a whole
       // made loose for every draft would cost its size in scratch each frame (its work still runs while a finger is down)
-      if (run.draft && plan.keep === 'resident') run = { ...run, draft: false, light: true };
+      if (run.draft && plan.keep === 'resident') {
+        run = { ...run, draft: false, light: true };
+        const wait2 = run.fresh ? null : eng.inflight.get(plan.key);
+        if (wait2) { await wait2.catch(() => {}); continue; }
+      }
       if (run.draft || plan.keep !== 'resident' || run.fresh) {   // made for this reader only
         const s = { store: eng.arena.get(rect.w * rect.h * plan.words * 4, pins), offset: 0, rect, stride: rect.w, words: plan.words };
         /** @type {{ value: unknown } | null} */ let k = null;
@@ -180,6 +185,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       })();
       eng.inflight.set(plan.key, p);
       await p;
+      if (made.gen !== res.gen) continue;
       return as(made);
     }
   }
