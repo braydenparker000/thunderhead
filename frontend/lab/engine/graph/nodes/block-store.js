@@ -37,7 +37,7 @@ export function blockStore() {
   return {
     async get(key) {
       const fname = nameOf(key), hit = pending.get(fname);
-      if (hit) return hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength);
+      if (hit) return /** @type {ArrayBuffer} */ (hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength));
       try {
         const st = await open();
         const meta = st.known.get(fname);

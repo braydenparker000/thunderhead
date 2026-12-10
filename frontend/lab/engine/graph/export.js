@@ -19,7 +19,7 @@ import { hashOf } from './keys.js';
  *   `keep`: the kept bands, or a function given the export's graph key (`exportKey`) that returns the store for it, so a
  *   band kept for one edit, tier or space is never taken for another's */
 
-/** The request a piece of an export is. @param {any} edit @param {import('./grid.js').Rect} region @param {How} how */
+/** The request a piece of an export is. @param {any} edit @param {import('./grid.js').Rect | 'all'} region @param {How} how */
 const requestOf = (edit, region, how) => /** @type {import('./index.js').Request} */ ({
   edit, region, level: 0, tier: how.tier || 'full', purpose: 'export', output: { space: how.space || 'srgb', depth: 16, dither: false },
   produce: { tta: how.tta === 4 ? 4 : 1 }, signal: how.signal, degrade: false, owner: how.owner || 'export', priority: 40,

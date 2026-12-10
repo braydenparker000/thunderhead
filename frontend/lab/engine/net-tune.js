@@ -76,7 +76,7 @@ export async function tune(parts, o = {}) {
         const w = can ? others[k] : null;
         if (!w) { row.push({ ms: -1 }); continue; }
         // compiled here, with whatever the GPU's compiler says of it kept
-        const t0 = performance.now(), module = device.createShaderModule({ code: w.code }), info = await module.getCompilationInfo(), bad = info.messages.filter((m) => m.type === 'error').map((m) => `line ${m.lineNum}: ${m.message}`);
+        const t0 = performance.now(), module = device.createShaderModule({ code: w.code }), info = await module.getCompilationInfo?.(), bad = (info?.messages || []).filter((m) => m.type === 'error').map((m) => `line ${m.lineNum}: ${m.message}`);
         device.pushErrorScope('validation');
         const pipe = bad.length ? null : await device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'main' } }).catch((err) => { bad.push(String(err?.message || err)); return null; });
         const fault = await device.popErrorScope();

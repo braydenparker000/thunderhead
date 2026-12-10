@@ -109,7 +109,7 @@ export function tfliteGraph(u8, stopAt) {
     const out = o.outputs[0], [lo, hi] = range(T[out]), x = o.inputs[0];
     if (o.op === 'DEQUANTIZE' && T[out].data) continue;   // (a constant: read where it is used)
     if (stopAt && T[out].name && stopAt(T[out].name)) { g.output = at(x); break; }
-    const xs = g.shapes.get(at(x)), v = views.get(x);
+    const xs = /** @type {number[]} */ (g.shapes.get(at(x))), v = views.get(x);
     made = out;
     if (o.op === 'QUANTIZE' || o.op === 'DEQUANTIZE') { alias.set(name(out), at(x)); continue; }
     if (o.op === 'RESHAPE' || o.op === 'TRANSPOSE') {
@@ -165,14 +165,14 @@ export function tfliteGraph(u8, stopAt) {
     } else if (o.op === 'ADD' || o.op === 'MUL' || o.op === 'SUB') {
       const [l2, h2] = fused([lo, hi], o.s(0, 0, 'i8')), v1 = views.get(o.inputs[1]), s1 = /** @type {number[]} */ (g.shapes.get(at(o.inputs[1])));
       const bc = v1?.k === 'ctx' ? 'tile' : s1[0] === 1 && xs[0] > 1 ? 'chan' : undefined;
-      g.add(node(o.op.toLowerCase(), [at(o.inputs[0]), at(o.inputs[1])], name(out), xs, { lo: l2, hi: h2, ...(bc ? { bc } : {}) }));
+      g.add(node(/** @type {import('./ir.js').Op} */ (o.op.toLowerCase()), [at(o.inputs[0]), at(o.inputs[1])], name(out), xs, { lo: l2, hi: h2, ...(bc ? { bc } : {}) }));
       if (v) views.set(out, v);
     } else if (o.op === 'CONCATENATION') {
       const axis = o.s(0, 0), rank = T[out].shape.length;
       if ((axis + rank) % rank !== rank - 1) throw new Error('a concatenation not along channels');
       g.add(node('concat', o.inputs.map(at), name(out), chw(out), { lo, hi }));
     } else if (o.op === 'SPLIT') {
-      const src = at(o.inputs[1]), s = g.shapes.get(src), n = o.outputs.length, c = s[0] / n;
+      const src = at(o.inputs[1]), s = /** @type {number[]} */ (g.shapes.get(src)), n = o.outputs.length, c = s[0] / n;
       o.outputs.forEach((y, k) => g.add(node('slice', [src], name(y), [c, s[1], s[2]], { c0: k * c })));
     } else if (o.op === 'RESIZE_NEAREST_NEIGHBOR') {
       const [oh, ow] = Array.from(values(T[o.inputs[1]])), align = !!o.s(0, 0, 'u8'), half = !!o.s(1, 0, 'u8');

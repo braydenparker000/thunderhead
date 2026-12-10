@@ -301,6 +301,7 @@
     "tests/lab-switch-session-browser.test.mjs": 8500,
     "tests/lab-tools-engine-browser.test.mjs": 104200,
     "tests/lab-tools-slider-browser.test.mjs": 35700,
+    "tests/lab-touch-smoke-browser.test.mjs": 173000,
     "tests/lab-viewer-browser.test.mjs": 147100,
     "tests/lab-viewer-verify-browser.test.mjs": 6500,
     "tests/lab-zoom-quality-browser.test.mjs": 600000

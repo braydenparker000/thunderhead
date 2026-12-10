@@ -196,10 +196,11 @@ test('V3 Model B WebGPU Winograd U-Net matches independent direct CPU MobileUNet
   await page.close();
 });
 
-test('neural.js selects V3 Model B by default (headroom=false, core=960), runs pace/CA/4x-TTA, and falls back on kept=false', opts, async () => {
+test('neural.js falls back to V3 Model B when Anvil V4 is absent (headroom=false, core=960), runs pace/CA/4x-TTA, and falls back to v0.2 on kept=false', opts, async () => {
   const page = await browser.newPage({ serviceWorkers: 'block' }), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.route('**/nets/apex-v4/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.goto(`${base}/lab/engine/?readback`, { waitUntil: 'load' });
   await page.waitForSelector('html[data-bench=ready]');
 

@@ -27,7 +27,9 @@ export function pane(parent, name) {
   ro.observe(el);
 
   /** The pane's picture fitted in its own box (its picture: the other edit's size, a crop of its own; another photo's). */
+  const isBefore = name === 'before';
   const refit = () => {
+    if (!size.W && el.offsetWidth) { const r = el.getBoundingClientRect(); size = { W: el.offsetWidth, H: el.offsetHeight, left: r.left, top: r.top }; }
     const pw = src?.kind === 'photo' ? img.naturalWidth * pScale : fitC.width * ratio, ph = src?.kind === 'photo' ? img.naturalHeight * pScale : fitC.height * ratio;
     f = size.W && pw && ph ? M.fit(size.W, size.H, pw, ph) : null;
     if (f) Object.assign(wrap.style, { left: `${f.ox}px`, top: `${f.oy}px`, width: `${f.w}px`, height: `${f.h}px` });
@@ -45,7 +47,8 @@ export function pane(parent, name) {
     wrap.style.transform = `translate(${tx}px, ${ty}px) scale(${t.z})`;
     wrap.toggleAttribute('data-px', t.z / full > 1.001);
     cur = { z: t.z, tx, ty, f, full };
-    clearTimeout(timer); timer = window.setTimeout(draw, 220);
+    clearTimeout(timer);
+    if (isBefore) void draw(); else timer = window.setTimeout(draw, 220);
   }
   let cur = /** @type {M.View | null} */ (null);
 
@@ -53,7 +56,7 @@ export function pane(parent, name) {
   async function draw() {
     const mine = ++job;
     if (!src || el.hidden) return;
-    if (deps.fingers() > 0) { timer = window.setTimeout(draw, 160); return; }
+    if (!isBefore && deps.fingers() > 0) { timer = window.setTimeout(draw, 160); return; }
     if (src.kind === 'photo') { say('preview', 1, 'Another photo shows its kept picture'); return; }
     if (!st) return;
     if (fitFor !== key) {
@@ -72,7 +75,7 @@ export function pane(parent, name) {
     const r = M.region(v), want = `${key}|${r.X},${r.Y},${r.w},${r.h}`;
     if (detailFor === want && !detail.hidden) { say('full', 1, stage.why); return; }
     say(stage.stage, 0);
-    const got = await deps.altRegion(src.kind === 'current' ? null : st, r.X - 1, r.Y - 1, r.w + 2, r.h + 2, () => mine !== job || deps.fingers() > 0);
+    const got = await deps.altRegion(src.kind === 'current' ? null : st, r.X - 1, r.Y - 1, r.w + 2, r.h + 2, () => mine !== job || (!isBefore && deps.fingers() > 0));
     if (mine !== job) return;
     if (!got) { say('preview', 1, 'Full detail: not enough memory now'); return; }
     detail.width = got.im.width; detail.height = got.im.height;

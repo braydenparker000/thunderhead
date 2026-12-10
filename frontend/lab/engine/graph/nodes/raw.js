@@ -73,6 +73,7 @@ export const RAW = registerNode({
   },
   cpu: async (job) => {   // (the CPU backend's tests: the same words)
     const { mosaic } = await decoded(job.ctx.photo.id), d = /** @type {Uint32Array} */ (job.out.store.data);
+    if (!mosaic) throw new Error('the mosaic is gone');
     await job.submit(() => { const words = new Uint32Array(Math.ceil(mosaic.length / 2)), u = new Uint16Array(words.buffer); u.set(mosaic); patch(u, 0, mosaic.length, impulseList(job.meta, mosaic, hotOf(job.edit))); d.set(words, job.out.offset / 4); });
   },
 });

@@ -19,9 +19,9 @@ export const ABOUT = {
 
 /** Resolves true once a quality's networks are on this phone (asking first, with the size and licences), false when
  * the owner says not now; for the high quality, Not now still resolves true when the standard networks are here (the
- * mask is then made by them, and says so). @param {{ parent?: HTMLElement, tier?: 'standard' | 'high' }} [o] */
+ * mask is then made by them, and says so). @param {{ parent?: HTMLElement, tier?: 'standard' | 'high', nets?: import('./files.js').Net[], why?: string }} [o] */
 export async function prepare(o = {}) {
-  const t = o.tier || chosen(), nets = /** @type {import('./files.js').Net[]} */ (o.nets || TIERS[t]);
+  const t = o.tier || chosen(), nets = o.nets || TIERS[t];
   if (await kept(nets)) return true;
   const missing = /** @type {typeof nets} */ ([]);
   for (const n of nets) if (!(await has(n))) missing.push(n);

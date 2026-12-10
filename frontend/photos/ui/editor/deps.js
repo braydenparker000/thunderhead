@@ -77,6 +77,7 @@ const UNDRAWN = new Set(/** @type {string[]} */ ([]));
  * full.js, graph/nodes/detail.js). A JPEG has none of these passes, so on one they would be dead controls (§6). */
 const SENSOR_ONLY = new Set(['detail.noise.starfish', 'detail.noise.xd', 'detail.noise.method', 'detail.noise.hot', 'detail.noise.detail', 'detail.noise.contrast', 'detail.sharpen.masking']);
 
+let openHeld = false;
 /** doc/open.js seen through the tools' face. The white's numbers under "As shot" are the shot's (the session knows
  * them); where a value starts is the document's (`startOf`: its camera start, its ISO noise, a JPEG's own); before/after
  * draws an edit for a moment through the session (`preview`), nothing saved. @returns {DocLike} */
@@ -87,7 +88,6 @@ function docOfOpen() {
   /** @param {string} p @param {any} v @param {string} g @param {string} [label] */
   const put = (p, v, g, label) => { O.set(p, v, { gesture: g || undefined, label }); };
   const startOf = (/** @type {string} */ p) => shot(p) ?? O.startOf(p);
-  let held = false;
   return {
     ...fb,
     mode: 'doc', ready: () => true,
@@ -102,10 +102,10 @@ function docOfOpen() {
       return O.batch(pairs, label);
     },
     compare: (paths, on) => {
-      if (on) { held = true; const e = O.current()?.edit; if (!e) return; if (paths === '*') { S.hold(true); S.preview(O.editAtStep(0)); } else S.preview((/** @type {any} */ x) => paths.reduce((y, p) => (p === 'wb.temp' || p === 'wb.tint' ? { ...y, wb: { ...y.wb, mode: 'shot' } } : setPath(y, p, O.startOf(p))), x)); void S.draw(); }
-      else if (held) { held = false; if (paths === '*') S.hold(false); S.preview(null); void S.draw(); }
+      if (on) { openHeld = true; const e = O.current()?.edit; if (!e) return; if (paths === '*') { S.hold(true); S.preview(O.editAtStep(0)); } else S.preview((/** @type {any} */ x) => paths.reduce((y, p) => (p === 'wb.temp' || p === 'wb.tint' ? { ...y, wb: { ...y.wb, mode: 'shot' } } : setPath(y, p, O.startOf(p))), x)); void S.draw(); }
+      else if (openHeld) { openHeld = false; if (paths === '*') S.hold(false); S.preview(null); void S.draw(); }
     },
-    comparing: () => held,
+    comparing: () => openHeld,
     replace: (e, label, g) => O.replace(e, label, 'ui', g ? { gesture: g } : {}), edit: () => O.current()?.edit || null,
     undo: () => { const h = O.history(), it = h.items[h.at - 1]; return O.undo() ? it?.label || 'a change' : ''; },
     redo: () => { const h = O.history(), it = h.items[h.at]; return O.redo() ? it?.label || 'a change' : ''; },

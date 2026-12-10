@@ -16,9 +16,23 @@
     // The site's own root-absolute imports (Study's modules import /th/… as the browser does).
     "paths": { "/th/*": ["./frontend/th/*"], "/lab/*": ["./frontend/lab/*"], "/config.js": ["./frontend/config.js"] }
   },
-  "include": ["frontend/th/**/*.js", "frontend/apps/study/**/*.js", "frontend/photos/app/xmp-read.js", "frontend/photos/app/db.js", "frontend/photos/app/where.js", "frontend/photos/app/bus.js", "frontend/photos/app/router.js", "frontend/photos/app/settings.js", "frontend/photos/ui/motion/*.js", "frontend/photos/ui/shell/host.js", "frontend/photos/ui/settings/recipes.js", "frontend/photos/app/doc/**/*.js", "frontend/photos/ui/library/*.js", "frontend/photos/ui/survey-pick.js", "frontend/photos/ui/layers/*.js", "frontend/photos/ui/tools/layers.js", "frontend/photos/ui/tools/retouch.js", "frontend/photos/ui/tools/crop.js", "frontend/lab/stream/*.js", "shared/**/*.ts", "frontend/photos/ui/editor/*.js", "frontend/photos/ui/controls/*.js", "frontend/photos/ui/looks/*.js", "frontend/photos/ui/tools/kit.js", "frontend/photos/ui/tools/light.js", "frontend/photos/ui/tools/color.js", "frontend/photos/ui/tools/color-editor.js", "frontend/photos/ui/tools/color-math.js", "frontend/photos/ui/tools/grading.js", "frontend/photos/ui/tools/curves.js", "frontend/photos/ui/tools/detail.js", "frontend/photos/ui/tools/looks.js", "frontend/photos/ui/viewer/*.js"],
+  "include": [
+    "types/**/*.d.ts",
+    "frontend/th/**/*.js",
+    "frontend/apps/study/**/*.js",
+    "frontend/photos/**/*.js",
+    "frontend/lab/engine/**/*.js",
+    "frontend/lab/stream/*.js",
+    "shared/**/*.ts"
+  ],
   // The music player's worker script runs in a classic service worker (worker globals, no DOM) and
   // is no API client; tests/music-bridge*.test.mjs check it. th/astra/ imports Astra's own untyped
-  // modules; tests/astra-open*.test.mjs check it. Music's streaming path (th/music/stream/) is checked.
-  "exclude": ["frontend/th/music/*.js", "frontend/th/astra/**"]
+  // modules; tests/astra-open*.test.mjs check it. Generated wasm-bindgen glue under pkg*/ is excluded.
+  "exclude": [
+    "frontend/th/music/*.js",
+    "frontend/th/astra/**",
+    "frontend/lab/engine/decode-worker.js",
+    "frontend/lab/engine/pkg/**",
+    "frontend/lab/engine/pkg-threads/**"
+  ]
 }

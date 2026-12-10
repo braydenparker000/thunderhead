@@ -67,7 +67,7 @@ export async function ensure(o = {}) {
  * (a mask made again from what its item recorded), when it is here @returns {Promise<{ net: Net, fallback: string }>} */
 export async function pick(kind, o = {}) {
   const t = o.tier || tier(), makers = MAKERS[kind] || [SUBJECT];
-  if (o.model) { const want = ALL.find((n) => label(n) === o.model || n.id === o.model.split('@')[0]); if (want && (await files.has(want))) return { net: want, fallback: '' }; }
+  if (o.model) { const model = o.model, want = ALL.find((n) => label(n) === model || n.id === model.split('@')[0]); if (want && (await files.has(want))) return { net: want, fallback: '' }; }
   let why = '';
   for (const n of makers) {
     if (n.tier === 'high' && t !== 'high' && !(await files.has(n))) continue;   // (a best-quality network is used wherever it is kept)
@@ -128,7 +128,7 @@ function job(net, pic, o, fallback = '', extra = /** @type {Record<string, any>}
  * @param {Picture} photo the picture as shown, upright and uncropped @param {{ point?: number[], signal?: AbortSignal, long?: number, model?: string, tier?: 'standard' | 'high' }} [o] */
 export async function subject(photo, o = {}) { const p = await pick('subject', o); return job(p.net, photo, o, p.fallback); }
 /** The sky's mask. @param {Picture} photo @param {{ signal?: AbortSignal, long?: number }} [o] */
-export async function sky(photo, o = {}) { const p = await pick('sky', o); return job(p.net, photo, o, p.fallback); }
+export async function sky(photo, o = {}) { const p = await pick('sky'); return job(p.net, photo, o, p.fallback); }
 /** People, or a part of them (nets.js PARTS: people, hair, skin, face, body, clothes), by the people network; null when
  * it is not on this phone at the chosen quality (`pick` says why in `fallback`). @param {Picture} photo
  * @param {{ part?: string, signal?: AbortSignal, long?: number, point?: number[] }} [o] @returns {Promise<Result | null>} */

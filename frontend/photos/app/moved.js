@@ -43,7 +43,7 @@ export function moved(active, busy, kind = 'move', more = {}) {
     idle = active() ? 0 : idle + 1;
     if (idle < 3) { run = requestAnimationFrame(tick); return; }   // over once nothing has moved it for three frames
     run = 0;
-    if (frames > 6) note(kind, now - began, { frames, worst: Math.round(worst), ran: within(wa, wb), slow, busy: wasBusy ? 1 : 0, ...more, ...took() });   // (a tap is no gesture)
+    if (frames > 6) note(kind, now - began, /** @type {Record<string, string | number | boolean>} */ ({ frames, worst: Math.round(worst), ran: within(wa, wb), slow, busy: wasBusy ? 1 : 0, ...more, ...took() }));   // (a tap is no gesture)
     wasBusy = false;
   };
   run = requestAnimationFrame(tick);

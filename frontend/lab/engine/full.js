@@ -193,11 +193,11 @@ export async function full(e, img, mosaic) {
     const ctx = canvas && !readback ? /** @type {GPUCanvasContext} */ (canvas.getContext('webgpu')) : null;
     ctx?.configure({ device, format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque', ...e.space });   // the screen's colours, as the fitted photo's (gpu.js)
     /** @typedef {{ X: number, Y: number, cw: number, ch: number, rx: number, ry: number, rw: number, rh: number, DX: number, DY: number, dw: number, dh: number }} Rect `D…`: what is laid out and finished (the shown rectangle and `EDGE` round it, inside the picture) */
-    /** @typedef {{ stop?: () => boolean, note?: (ms: number) => void, total?: (n: number) => void }} Pace `stop`: asked after each part; `note`: told how long each took on the GPU; `total`: how many parts there are */
+    /** @typedef {{ stop?: () => boolean, note?: (ms: number) => void, total?: (n: number) => void, aim?: number }} Pace `stop`: asked after each part; `note`: told how long each took on the GPU; `total`: how many parts there are */
     let bind = /** @type {GPUBindGroup | null} */ (null);
     let at = /** @type {Rect | null} */ (null), made = at, fresh = false;   // asked for; drawn; its colours are made
     /** A rectangle's colours made on the CPU while the GPU is at others: what `region` is then given (null where the CPU cannot). @param {number} X @param {number} Y @param {number} cw @param {number} ch */
-    const ahead = async (X, Y, cw, ch) => { const r = shape(X, Y, cw, ch), f = new Float32Array(e.gpu.settings()); return /** @type {NonNullable<typeof help>} */ (help)(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots, ...asked(dialOf(f)), tta); };
+    const ahead = async (X, Y, cw, ch) => { const r = shape(X, Y, cw, ch), f = new Float32Array(e.gpu.settings()); return /** @type {NonNullable<typeof help>} */ (help)(r.rx, r.ry, r.rw, r.rh, e.gpu.geo().spots || null, ...asked(dialOf(f)), tta); };
     const self = { place, rest: () => { at = null; }, region, ahead: help ? ahead : null, helpers: team ? team.n : 0, read, halves, dispose, room: () => fit, at: () => at, net: !!net, lost, laid: () => (net ? net.laid : 0), ops: net ? (/** @type {number} */ side) => timed(net, side || undefined) : null, stats, onframe: /** @type {null | ((at: Rect) => void)} */ (null) };
     /** The view's pixels as last drawn, four values each: bytes, or a deep view's 32-bit floats. */
     async function bytes() {

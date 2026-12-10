@@ -81,3 +81,60 @@ fn applyGlow(at: vec2i, o: vec3f, hl: vec4f, bl: vec4f) -> vec3f {
   let lin = lin0 + room * (vec3f(1.0) - exp(-added / max(room, vec3f(1e-4))));
   return enc3(lin);
 }`;
+
+const FIT_GLOW_WGSL = /* wgsl */ `
+struct G { size: vec4u, hl: vec4f, bl: vec4f }
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(2) var<uniform> g: G;
+const W = vec3f(0.2126, 0.7152, 0.0722);
+fn rgbAt(q: vec2i) -> vec3f { return textureLoad(src, clamp(q, vec2i(0), vec2i(g.size.xy) - 1), 0).rgb; }
+${GLOW_WGSL}
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= g.size.x || id.y >= g.size.y) { return; }
+  let q = vec2i(id.xy);
+  let c = textureLoad(src, q, 0);
+  textureStore(dst, q, vec4f(applyGlow(q, c.rgb, g.hl, g.bl), c.a));
+}`;
+
+/** Lazy optical Halation & Bloom pass for the fitted frame (gpu.js, matching finish.js): compiles on first non-zero use.
+ * @param {GPUDevice} device */
+export function fitGlow(device) {
+  let pipe = /** @type {GPUComputePipeline | null} */ (null);
+  let uni = /** @type {GPUBuffer | null} */ (null);
+  let tmp = /** @type {GPUTexture | null} */ (null);
+  let bg = /** @type {GPUBindGroup | null} */ (null);
+  let bgSrc = /** @type {GPUTexture | null} */ (null);
+  let bgTmp = /** @type {GPUTexture | null} */ (null);
+  const u = new ArrayBuffer(48);
+  return {
+    /** @param {GPUCommandEncoder} enc @param {GPUTexture} src @param {number} w @param {number} h
+     * @param {{ amount?: number, threshold?: number, radius?: number } | null | undefined} hl
+     * @param {{ amount?: number, threshold?: number, radius?: number } | null | undefined} bl @param {number} scale */
+    run(enc, src, w, h, hl, bl, scale = 1) {
+      if (!pipe) pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: FIT_GLOW_WGSL }), entryPoint: 'main' } });
+      if (!uni) uni = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      if (!tmp || tmp.width !== w || tmp.height !== h) {
+        tmp?.destroy();
+        tmp = device.createTexture({ size: [w, h], format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING });
+      }
+      if (!bg || bgSrc !== src || bgTmp !== tmp) {
+        bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: src.createView() }, { binding: 1, resource: tmp.createView() }, { binding: 2, resource: { buffer: uni } }] });
+        bgSrc = src; bgTmp = tmp;
+      }
+      const sc = Math.max(1, scale);
+      new Uint32Array(u, 0, 4).set([w, h, 0, 0]);
+      new Float32Array(u, 16, 8).set([
+        (hl?.amount || 0) / 100, 0.25 + 0.72 * ((hl?.threshold ?? 70) / 100), Math.max(1, glowRadiusL0(hl?.radius ?? 40) / sc), 0,
+        (bl?.amount || 0) / 100, 0.25 + 0.72 * ((bl?.threshold ?? 75) / 100), Math.max(1, glowRadiusL0(bl?.radius ?? 45) / sc), 0,
+      ]);
+      device.queue.writeBuffer(uni, 0, u);
+      const pass = enc.beginComputePass();
+      pass.setPipeline(pipe); pass.setBindGroup(0, bg);
+      pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); pass.end();
+      return tmp;
+    },
+    destroy() { tmp?.destroy(); uni?.destroy(); tmp = null; uni = null; bg = bgSrc = bgTmp = null; },
+  };
+}

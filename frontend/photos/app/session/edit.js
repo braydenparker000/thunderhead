@@ -89,7 +89,7 @@ export const setWb = (mode, temp, tint, label) => put((e) => ({ ...e, wb: { ...e
 export const setGeo = (g, val = '') => put((e) => ({ ...e, geometry: { .../** @type {any} */ (e.geometry), ...g } }), `Crop${val ? ` ${val}` : ''}`, 'crop');   // (what the old board does not know, keystone's aspect, stays)
 const CURVE = /** @type {Record<string, string>} */ ({ RGB: 'rgb', Luma: 'luma', R: 'r', G: 'g', B: 'b' });
 /** One channel's points (RGB, R, G or B); none, with no channel, straightens them all. @param {string} [ch] @param {number[][] | null} [pts] */
-export const setCurve = (ch, pts) => put((e) => ({ ...e, curves: ch ? (() => { const c = { ...(e.curves || {}) }; if (pts) c[CURVE[ch] || ch] = pts; else delete c[CURVE[ch] || ch]; return Object.keys(c).length ? c : null; })() : null }), ch ? `Curve · ${ch}` : 'Curve reset', 'curve');
+export const setCurve = (ch, pts) => put((e) => ({ ...e, curves: ch ? (() => { const c = /** @type {Record<string, any>} */ ({ ...(e.curves || {}) }); if (pts) c[CURVE[ch] || ch] = pts; else delete c[CURVE[ch] || ch]; return Object.keys(c).length ? c : null; })() : null }), ch ? `Curve · ${ch}` : 'Curve reset', 'curve');
 /** The look (camera profile) by id. @param {string} id @param {string} label */
 export const setLook = (id, label) => put((e) => ({ ...e, look: { ...e.look, profile: id } }), `Look · ${label}`, 'look');
 /** A `.cube` look on (its amount kept), or off ('' or the one on). @param {string} id @param {string} label */

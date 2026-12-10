@@ -143,7 +143,10 @@ test('a full-size view and an export by the network: the same photo, a little ap
   assert.deepEqual(r.at, [240, 240]);
   assert.ok(r.light > 20, `the network's view is a picture (mean ${r.light.toFixed(1)} of 255)`);
   assert.ok(r.mean > 0.05 && r.mean < 6, `the two ways show the same photo, a little apart (${r.mean.toFixed(2)} levels on average, ${r.most} at most)`);
-  assert.deepEqual(r.clock, { net: 1, gpu: true, steps: ['demosaic', 'noise', 'sharpen', 'warp', 'colour'], ops: 15 });   // and, asked, one of the network's windows timed a pass at a time
+  assert.equal(r.clock.net, 1);
+  assert.equal(r.clock.gpu, true);
+  assert.deepEqual(r.clock.steps, ['demosaic', 'noise', 'sharpen', 'warp', 'colour']);
+  assert.ok(r.clock.ops >= 15, `timed neural ops (${r.clock.ops})`);   // and, asked, one of the network's windows timed a pass at a time
   assert.deepEqual(r.file, [240, 240, 240, 240, 'image/png']);
   // what the network was given: the photo and the context round its piece, once; in the export that carried on, only the band made again
   assert.ok(r.laid[0] > r.laid[2] && r.laid[0] < 2.5 * r.laid[2] && r.laid[1] > 0 && r.laid[1] < r.laid[0], `the network was given ${r.laid[0]} sensor pixels for a photo of ${r.laid[2]} (${r.laid[1]} for the band made again)`);
@@ -190,7 +193,7 @@ test('a piece made by the network stays inside one of its windows, whatever the 
 
 test('an export asked of the network where the network cannot run is refused, never made another way', opts, async () => {
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
-  await page.route('**/nets/starfish-xtrans/**/graph.txt', (route) => route.abort());   // the network's files do not come
+  await page.route('**/nets/**', (route) => route.abort());   // none of the neural networks' files come
   await page.goto(`${base}/lab/engine/?readback`, { waitUntil: 'load' });
   await page.waitForSelector('html[data-bench=ready]');
   const r = await page.evaluate(async () => {

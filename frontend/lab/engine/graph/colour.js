@@ -105,7 +105,7 @@ export function colourFor(img, pick = () => null) {
     if (!had) { layouts.push(want.L); if (layouts.length > 4) layouts.shift(); }
     const mk = want.state.m.join();
     let air = airs.get(mk);
-    if (!air) { air = img.proxy ? airOf(img, want.state.m) : [1, 1, 1]; airs.set(mk, air); if (airs.size > 8) airs.delete(/** @type {string} */ (airs.keys().next().value)); }
+    if (!air) { air = img.proxy ? airOf({ proxy: img.proxy, width: img.width, height: img.height }, want.state.m) : [1, 1, 1]; airs.set(mk, air); if (airs.size > 8) airs.delete(/** @type {string} */ (airs.keys().next().value)); }
     c = { state: want.state, tables: blended(want), air: air.slice(), stops: stopsOf(prof, neutral), picture: !!meta.picture, tabV: ++versions };
     done.set(key, c); if (done.size > 32) done.delete(/** @type {string} */ (done.keys().next().value));
     return c;

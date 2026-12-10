@@ -80,8 +80,8 @@ export function jpeg(w, h, quality, band, exif, note, icc = null, xmp = '') {
       const said = note ? ascii(note).subarray(0, 65000) : null;
       if (said) app.push(bytes(0xff, 0xfe, (said.length + 2) >> 8, (said.length + 2) & 255), said);
       const first = head[0]?.[1] === 0xe0 ? 1 : 0, every = across * (deep / cell);
-      blob = new Blob([bytes(0xff, 0xd8), ...head.slice(0, first), ...app, ...head.slice(first), bytes(0xff, 0xdd, 0, 4, every >> 8, every & 255), j.subarray(p, p + len()), scan]);
-    } else blob = new Blob([blob, bytes(0xff, 0xd0 + ((k - 1) & 7)), scan]);
+      blob = new Blob(/** @type {BlobPart[]} */ ([bytes(0xff, 0xd8), ...head.slice(0, first), ...app, ...head.slice(first), bytes(0xff, 0xdd, 0, 4, every >> 8, every & 255), j.subarray(p, p + len()), scan]));
+    } else blob = new Blob(/** @type {BlobPart[]} */ ([blob, bytes(0xff, 0xd0 + ((k - 1) & 7)), scan]));
     k++;
   };
   return {

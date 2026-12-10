@@ -68,12 +68,12 @@ when it helps, update it when you change what it describes, but it is not law.
 - **The Worker** (`backend/`, Cloudflare, Hono, SQLite Durable Objects) is on the Free plan: 5,000,000
   rows read and 100,000 written a day. Anything that reads or writes in bulk is chunked, measured
   (`backend/tests/cost`) and held by the rows guard from 85 %.
-- **Every source file stays under 500 lines** (`backend/tests/unit/static.test.ts` counts a trailing
-  newline, so 499 by `wc -l`, for the Worker and `shared/`; the editor's files keep to it too): a
-  change that adds to a file near the cap moves the new piece to its own module in the same area, since the mind's,
-  the conversation's and the contract's files sit at it. **Budgets** (the byte limits in `scripts/stage.mjs`, the
-  Worker's row budgets) can be raised, never quietly: change the number and, beside it, write why and the measured
-  size, in the same commit.
+- **File caps & formatting:** the Worker (`backend/`) and `shared/` keep source files under 500 lines
+  (`backend/tests/unit/static.test.ts` counts a trailing newline, so 499 by `wc -l`). `frontend/` has no line-count
+  cap: write readable, normal-width JS formatted and linted with Biome (`biome.json`, 120-char line width; never crush
+  statements onto one line to save lines). **Budgets** (the byte limits in `scripts/stage.mjs`, the Worker's row
+  budgets) can be raised, never quietly: change the number and, beside it, write why and the measured size, in the same
+  commit.
 - **Schema steps** only ever add, and run in number order. Every step an object has not applied runs
   at its next start, also one numbered below a step already applied (since 2026-11-21), and health
   lists any still missing; two branches with new steps should still ship in number order.

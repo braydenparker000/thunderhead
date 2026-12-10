@@ -25,6 +25,7 @@ async function tools(o = {}) {
   const [id] = await addDrawn(ed.page, [{ name: 'DSCF0412.jpg', w: 1200, h: 800 }]);
   await openPhoto(ed.page, id);
   await ed.page.waitForSelector('.t2-ed .t2-sheet-body .t2-sl', { state: 'attached' });
+  await ed.page.waitForSelector('.t2-ed .vw', { state: 'attached' });
   await ed.page.waitForTimeout(300);
   return ed;
 }
@@ -88,7 +89,8 @@ test('desktop: the keys of §4.5', opts, async () => {
   await page.keyboard.press('Control+z');
   await waitUntil(async () => (await val()) === 0, { message: 'Contrast went back to 0' });
   assert.equal(await val(), 0, 'Ctrl Z undid it');
-  await page.keyboard.press('h'); assert.ok(await page.locator('.vw-scope, .t2-hist').first().isVisible(), 'H: the scopes panel');
+  await page.keyboard.press('h');
+  await waitUntil(() => page.locator('.vw-scope, .t2-hist').first().isVisible(), { message: 'H: the scopes panel' });
   await page.keyboard.press('h'); assert.equal(await page.locator('.vw-scope').count(), 0, 'H again: closes scopes');
   await page.keyboard.press('\\'); assert.ok(await page.locator('.t2-ed.comparing').count() === 1, '\\: before/after');
   await page.keyboard.press('\\'); assert.equal(await page.locator('.t2-ed.comparing').count(), 0);

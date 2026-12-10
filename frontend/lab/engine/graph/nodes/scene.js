@@ -66,8 +66,8 @@ const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
-  return { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null,
-    ...(p === 'starfish' ? { ...netFields(edit, ctx, spots), hand: v4Active ? 0 : v3Active ? 3 : 2, nr: standardNoise(edit, meta) } : {}) };   // (hand: 2 = Starfish clip+SNR, 3 = V3 clip-only, 0 = Anvil V4 native)
+  const base = { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null };
+  return p === 'starfish' ? { ...base, ...netFields(edit, ctx, spots), hand: v4Active ? 0 : v3Active ? 3 : 2, nr: standardNoise(edit, meta) } : base;   // (hand: 2 = Starfish clip+SNR, 3 = V3 clip-only, 0 = Anvil V4 native)
 }
 
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id @param {number} [xd] */

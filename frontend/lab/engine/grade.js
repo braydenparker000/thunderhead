@@ -42,7 +42,7 @@ const SAMPLES = 128;
 /** Fritsch-Carlson monotone cubic tangents (strict alpha^2 + beta^2 <= 9 clamping prevents overshoot/inversions).
  * @param {number[][]} pts @returns {number[]} */
 export function tangents(pts) {
-  const n = pts.length, dk = [], m = [];
+  const n = pts.length, dk = /** @type {number[]} */ ([]), m = /** @type {number[]} */ ([]);
   for (let i = 0; i < n - 1; i++) dk.push((pts[i + 1][1] - pts[i][1]) / Math.max(1e-6, pts[i + 1][0] - pts[i][0]));
   for (let i = 0; i < n; i++) m.push(i === 0 ? dk[0] : i === n - 1 ? dk[n - 2] : dk[i - 1] * dk[i] <= 0 ? 0 : (dk[i - 1] + dk[i]) / 2);
   for (let i = 0; i < n - 1; i++) {

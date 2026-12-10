@@ -21,7 +21,7 @@ export const mapBytes = (w, h) => maskBytes(w, h) + USIZE;
 const pipesOf = /** @type {WeakMap<GPUDevice, ReturnType<typeof maskPipes>>} */ (new WeakMap());
 registerNode({
   id: 'analysis', domain: 'whole', cache: 'resident', cost: 'B', words: 2, precision: 'packed', stage: 'analysis',
-  extent: (ctx) => fitted(ctx.photo.meta, geoOf(ctx.photo.meta, ctx.edit)),
+  extent: (ctx) => /** @type {[number, number]} */ (fitted(ctx.photo.meta, geoOf(ctx.photo.meta, ctx.edit))),
   // the scene at L1 (resident), laid out as the picture here into this node's own resident (the classic frame's `flat`): a
   // whole L1 picture gathered as scratch would not fit the phone's (8 MB, budget.js), and G1@L1 is this copy
   inputs: (ctx) => [sceneOf(ctx.photo.meta, 1)],

@@ -17,6 +17,7 @@ export const popOpen = () => open.size > 0;
 /** Closes every sheet. */
 export const closeAll = () => { for (const c of [...open]) c(); };
 
+let savedInert = /** @type {HTMLElement[] | null} */ (null);
 /** Opens a sheet. @param {{ title: string, body: (el: HTMLElement, close: () => void) => void, onClose?: () => void, wide?: boolean }} o @returns {() => void} */
 export function pop(o) {
   const was = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -27,15 +28,17 @@ export function pop(o) {
   const dim = h('div', { class: 't2-pop-dim' });
   const layer = h('div', { class: 't2-pop-layer' }, dim, box);
   const host = root || document.body;
-  const quiet = [...host.children].filter((c) => !(/** @type {HTMLElement} */ (c)).inert && !c.classList.contains('t2-pop-layer'));
-  for (const c of quiet) /** @type {HTMLElement} */ (c).inert = true;   // (what is under a sheet is out of reach: aria-modal is true)
+  if (!savedInert) {
+    savedInert = /** @type {HTMLElement[]} */ ([...host.children].filter((c) => !(/** @type {HTMLElement} */ (c)).inert && !c.classList.contains('t2-pop-layer')));
+    for (const c of savedInert) c.inert = true;   // (what is under a sheet is out of reach: aria-modal is true)
+  }
   host.append(layer);
   let gone = false, dropRoute = /** @type {null | (() => void)} */ (null);
   const close = () => {
     if (gone) return; gone = true; open.delete(close);
     const d = dropRoute; dropRoute = null; try { d?.(); } catch { /* router already popped */ }
     layer.remove(); document.removeEventListener('keydown', esc, true);
-    if (!open.size) for (const c of quiet) /** @type {HTMLElement} */ (c).inert = false;
+    if (!open.size && savedInert) { const q = savedInert; savedInert = null; for (const c of q) c.inert = false; }
     o.onClose?.();
     if (was?.isConnected) was.focus({ preventScroll: true });
   };

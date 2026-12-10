@@ -167,7 +167,7 @@ export async function denoiser(device, raw, edges = false) {
   const room = edges ? (Math.ceil(Math.sqrt(raw.size / 8)) + 2 * WAVE_REACH) ** 2 : raw.size / 8, plane = Math.max(raw.size / 2, room * 4);
   const uni = buf(UNI, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST), y = [0, 1].map(() => buf(plane, GPUBufferUsage.STORAGE)), c = [0, 1].map(() => buf(plane, GPUBufferUsage.STORAGE));
   const cells = Math.ceil(raw.size / 8 / 64) + 4096, s = [0, 1].map(() => buf(cells * 32, GPUBufferUsage.STORAGE));   // a rectangle's cells, whatever its shape
-  const group = (/** @type {string} */ name, /** @type {Record<number, GPUBuffer>} */ at) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: [[1, uni], ...Object.entries(at)].map(([binding, buffer]) => ({ binding: +binding, resource: { buffer: /** @type {GPUBuffer} */ (buffer) } })) }) });
+  const group = (/** @type {string} */ name, /** @type {Record<number, GPUBuffer | undefined>} */ at) => ({ pipe: P[name], bind: device.createBindGroup({ layout: P[name].getBindGroupLayout(0), entries: [[1, uni], ...Object.entries(at).filter(([, b]) => b)].map(([binding, buffer]) => ({ binding: +binding, resource: { buffer: /** @type {GPUBuffer} */ (buffer) } })) }) });
   const init = group('lum', { 0: raw, 6: y[0], 8: c[0] });
   const small = [group('stat', { 4: s[0], 5: y[0], 7: c[0] }), group('across', { 3: s[0], 4: s[1] }), group('fitted', { 3: s[1], 4: s[0] }), group('across', { 3: s[0], 4: s[1] }), group('down', { 3: s[1], 4: s[0] })];
   const big = [group('first', { 3: s[0], 5: y[0], 6: y[1], 7: c[0], 8: c[1] }), group('second', { 2: raw, 5: y[1], 7: c[1] })];

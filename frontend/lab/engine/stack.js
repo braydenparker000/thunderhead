@@ -113,7 +113,7 @@ export function stackMeta(meta, n, more = {}) {
  * how long that is. @param {Uint16Array} mosaic @param {any} meta @returns {BlobPart[]} */
 export function pack(mosaic, meta) {
   const text = new TextEncoder().encode(JSON.stringify(meta));
-  return [new Uint8Array(mosaic.buffer, mosaic.byteOffset, mosaic.byteLength), text, new Uint8Array(Uint32Array.of(text.length).buffer)];
+  return /** @type {BlobPart[]} */ ([new Uint8Array(mosaic.buffer, mosaic.byteOffset, mosaic.byteLength), text, new Uint8Array(Uint32Array.of(text.length).buffer)]);
 }
 /** @param {ArrayBuffer} buf a stack's file @returns {{ meta: any, mosaic: Uint16Array }} */
 export function unpack(buf) {

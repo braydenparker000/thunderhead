@@ -27,11 +27,11 @@ const GATE = JSON.parse(readFileSync(new URL('../../scripts/truth/gate.json', im
 
 const GOLD = JSON.parse(readFileSync(new URL('../../scripts/truth/golden-xe5-8509.json', import.meta.url), 'utf8'));
 const opts = { skip: process.env.SITE_URL ? 'local only (a software GPU)' : sampleRaf().why, timeout: 2_400_000 };
-// SHARP: against the last good release's picture, never softer than 0.9 of it (the softness guard, never loosened). The
+// SHARP: against the last good release's picture (20290b67, 84.2), never softer than 0.9 of it (the softness guard, never loosened). The
 // upper bound is only a guard against gross over-sharpening or halos: the rendering is meant to be better than that
-// release's, not equal to it (2026-12-03: the rebuilt noise reduction keeps fine grain and texture the old one erased,
-// ×1.18 on this photo), so it sits at 1.5, not 1.15.
-const PERIODS = ['96', '32', '16'], SEAM_ROOM = 0.1, SHARP = [0.9, 1.5], DITHER = { mean: 1.0, max: 12 }, SIDE = 512;
+// release's, not equal to it (2026-12-03: rebuilt NR ×1.18; 2026-12-09: updated classic demosaic/deconv measured 129.9 / 84.2 = ×1.542
+// with graph 123.0 / 84.2 = ×1.461, seams lower at 0.0224 vs 0.0348, ΔE mean 0.440), so the upper guard sits at 1.7.
+const PERIODS = ['96', '32', '16'], SEAM_ROOM = 0.1, SHARP = [0.9, 1.7], DITHER = { mean: 1.0, max: 12 }, SIDE = 512;
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;

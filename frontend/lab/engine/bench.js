@@ -39,7 +39,7 @@ async function developed(device, k, o = {}) {
     const phase = phaseOf(k.meta);
     if (!phase) throw new Error('the pattern was not recognised');
     const info = { phase, black: CAMERA.black, white: CAMERA.white, wb: CAMERA.wb, quick: o.quick, iso: o.iso || 100, fringe: o.fringe === false ? null : k.fringe };
-    const dm = o.net ? await network(device, tex, info, n, n) : await demosaicer(device, tex, info, n, n), enc = device.createCommandEncoder(), made = [dm];
+    const dm = o.net ? await network(device, tex, info, n, n) : await demosaicer(device, tex, info, n, n), enc = device.createCommandEncoder(), made = /** @type {{ destroy: () => void }[]} */ ([dm]);
     dm.run(enc, 0, 0, n, n, null);
     if (o.noise || o.colour) { const dn = await denoiser(device, dm.out); made.push(dn); dn.run(enc, n, n, noiseAt(o.iso || 160), (2.5 * (o.noise || 0)) / 100, (4 * (o.colour || 0)) / 100); }
     if (o.sharp) { const sh = await sharpener(device, dm.out); made.push(sh); sh.run(enc, n, n, CAMERA.wb, o.sharp[0] / 40, o.sharp[1], o.sharp[2] / 100); }

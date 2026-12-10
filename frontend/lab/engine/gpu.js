@@ -24,6 +24,7 @@ import { autoWhite, samples } from './autowhite.js';
 import { geometry, toSensor, warpPipe, warper } from './warp.js';
 import { count } from './gpu-memory.js';
 import { fitSharpener } from './fit-sharp.js';
+import { fitGlow } from './halation.js';
 import { auxHelper, auxPipes } from './gpu-aux.js';
 
 /** @type {null | Promise<{ adapter: GPUAdapter, device: GPUDevice, pipe: GPUComputePipeline, bakePipe: GPUComputePipeline, maskP: Awaited<ReturnType<typeof maskPipes>>, bendP: Awaited<ReturnType<typeof warpPipe>>, auxP: Awaited<ReturnType<typeof auxPipes>> }>} */
@@ -76,7 +77,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   // the masks' settings: the frame's, but always at the picture's own size (a thumbnail's frame says its own, and the
   // masks read `flat`, the picture's, by it: rows of the wrong length made them of scrambled pixels)
   const mUni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), crisp = fitSharpener(device), aux = auxHelper(device, auxP);
+  const uni = device.createBuffer({ size: USIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), crisp = fitSharpener(device), glow = fitGlow(device), aux = auxHelper(device, auxP);
   // The photo laid out as the picture (warp.js) is what the tone mask and every frame read. It, the frame's
   // output, the canvas and the mask are the picture's size, so a crop makes them anew (`lay`).
   let geo = geometry(img.meta), bent = false, bentGen = 0, fine = true, ow = 0, oh = 0, row = 0, gone = false, inFlight = /** @type {Promise<void>} */ (Promise.resolve());   // gone: disposed, perhaps while a frame was on its way
@@ -97,7 +98,7 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   await device.queue.onSubmittedWorkDone();
   const uploadMs = performance.now() - t0;
   const asShot = asShotOf(img.meta);
-  let neutral = asShot, white = /** @type {null | { kelvin: number, tint: number }} */ (null), picked = /** @type {null | { profile: import('./dcp.js').Profile, table: any }} */ (null);
+  let neutral = asShot, white = /** @type {null | { kelvin: number, tint: number }} */ (null), picked = /** @type {null | { profile?: import('./dcp.js').Profile, table?: any, cube?: import('./cube.js').Cube | null }} */ (null);
   // a picture (picture.js) has its tones already: its curve is straight, where a sensor's data with no profile gets a filmic one
   const fallback = fallbackOf(img.meta);   // (graph/colour.js: the same maths the graph's photos use without an engine)
   // The profile's tables (`tab`) and the bind groups that read them are made again only when the tables' size changes; a white
@@ -153,11 +154,11 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const setWhite = (wb) => { white = wb; setProfile(picked); return whiteOf(/** @type {any} */ (picked?.profile || fallback), neutral); };
   /** The shot's own white as Temp and Tint, under the current profile. */
   /** What a mask's Temp and Tint do on this photo: the stops its own profile and white give (local.js `wbStops`), made again only when either changes; none for a picture with no camera profile, which keeps local.js's own. */
-  let stopsFor = /** @type {null | [unknown, unknown, ReturnType<typeof wbStops>]} */ (null);
+  let stopsFor = /** @type {null | [unknown, unknown, ReturnType<typeof stopsOf>]} */ (null);
   const maskStops = () => {
     const p = /** @type {any} */ (picked?.profile || fallback);
     if (!p?.cm1) return undefined;
-    if (stopsFor?.[0] !== p || stopsFor[1] !== neutral) stopsFor = [p, neutral, stopsOf(p, neutral)];
+    if (!stopsFor || stopsFor[0] !== p || stopsFor[1] !== neutral) stopsFor = [p, neutral, stopsOf(p, neutral)];
     return stopsFor[2];
   };
   const shotWhite = () => whiteOf(/** @type {any} */ (picked?.profile || fallback), asShot);
@@ -241,7 +242,8 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
       const pass = enc.beginComputePass();
       pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(ow / 8), Math.ceil(oh / 8)); pass.end();
       shownSpace = more.wide ? P3 : SRGB;   // the colours the frame was made in: P3's only where it was asked `wide`
-      shownTex = more.fitSharpen && (more.sharpen || 0) > 0 ? crisp.run(enc, out, ow, oh, /** @type {number} */ (more.sharpen), more.detail ?? 0.25) : out;   // direct present without extra 18 MB copy back to out
+      shownTex = (more.halation?.amount || 0) > 0 || (more.bloom?.amount || 0) > 0 ? glow.run(enc, out, ow, oh, more.halation, more.bloom, cell) : out;
+      if (more.fitSharpen && (more.sharpen || 0) > 0) shownTex = crisp.run(enc, shownTex, ow, oh, /** @type {number} */ (more.sharpen), more.detail ?? 0.25);   // direct present without extra 18 MB copy back to out
       if (ctx && shown) enc.copyTextureToTexture({ texture: shownTex }, { texture: ctx.getCurrentTexture() }, [ow, oh]);
       if (back && shown) enc.copyTextureToBuffer({ texture: shownTex }, { buffer: back, bytesPerRow: row }, [ow, oh]);
     }
@@ -285,14 +287,14 @@ export async function engine(canvas, img, readback = false, wideScreen = false) 
   const histogram = async () => { await inFlight; return aux.histogram(shownTex, ow, oh); };
   const readThumb = () => aux.readThumb(thumbSpace);
   /** Frees this photo's GPU memory (the device and pipelines stay for the next). */
-  const dispose = () => { gone = true; for (const b of [src, flat, uni, mUni, tab, back]) b?.destroy(); out.destroy(); lut.destroy(); tLut.destroy(); mask.destroy(); bend.destroy(); painted.destroy(); crisp.destroy(); aux.destroy(); };
+  const dispose = () => { gone = true; for (const b of [src, flat, uni, mUni, tab, back]) b?.destroy(); out.destroy(); lut.destroy(); tLut.destroy(); mask.destroy(); bend.destroy(); painted.destroy(); crisp.destroy(); glow.destroy(); aux.destroy(); };
   /** The editing copy was made again in `src` (proxy-hq.js): laid out and its masks made anew at the next render, and the page's copy is `proxy`. @param {Uint16Array} proxy */
   const refresh = (proxy) => { img.proxy = proxy; bent = false; masked = fined = hazed = ''; airFor = null; };
+  let geoAsked = /** @type {any} */ (null), geoPatches = '';   // (Remove's patches load after: the geometry is laid again when they do)
   /** The lens corrections added by hand (each −1..1): the picture is laid out again at the next render.
    * and the crop (crop.js). A crop that changes the picture's size makes its surfaces anew. `draft` lays it out
    * the quick way (two taps, no fringing pass), for while a control moves.
    * @param {{ distortion?: number, vignetting?: number, crop?: import('./crop.js').Crop | null, draft?: boolean, spots?: import('./heal.js').Spot[] | null }} o */
-  let geoAsked = /** @type {any} */ (null), geoPatches = '';   // (Remove's patches load after: the geometry is laid again when they do)
   const setGeometry = (o) => { geoAsked = o; geoPatches = patchKey(o.spots); geo = geometry(img.meta, o); geo.spots = spotRows(o.spots, geo, img); geo.patches = patchRows(o.spots); fine = !o.draft; bent = false; if (lay()) bindAll(); for (const v of views) v.bent(); };
   /** Auto's values for the Light controls (auto.js). @param {number} ev the exposure the photo shows at with Exposure at 0 */
   const auto = (ev) => autoTone(img, want.state.m, ev + want.state.u.offset);

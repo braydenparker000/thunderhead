@@ -27,7 +27,7 @@ export function fitOf(ctx) {
 registerNode({
   id: 'output', domain: 'picture', cache: 'picture', cost: 'A', stage: 'output', inputs: () => ['finish'],
   words: (ctx) => (ctx.output?.depth === 16 ? 2 : 1), precision: (ctx) => (ctx.output?.depth === 16 ? 'rgba16' : 'rgba8'),
-  need: (rect, ctx) => (fitOf(ctx) ? { finish: { x: rect.x - 1, y: rect.y - 1, w: rect.w + 2, h: rect.h + 2 } } : {}),
+  need: (rect, ctx) => /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ (fitOf(ctx) ? { finish: { x: rect.x - 1, y: rect.y - 1, w: rect.w + 2, h: rect.h + 2 } } : {}),
   keyFields: (_e, ctx) => ({ depth: ctx.output?.depth ?? 8, dither: ctx.output?.dither ?? true, fit: fitOf(ctx) || 0 }),
   run: async (job) => {
     const device = /** @type {GPUDevice} */ (job.device), src = job.inputs.finish, o = job.out, r = job.rect, deep = job.ctx.output?.depth === 16, words = deep ? 2 : 1;

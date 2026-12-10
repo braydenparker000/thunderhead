@@ -79,7 +79,7 @@ self.onmessage = async (e) => {
   try {
     if (d.halo) { const w = wake; wake = null; w?.(d); return; }
     if (d.module) {
-      mem = null; x = (await WebAssembly.instantiate(d.module, {})).exports; mem = x.memory;
+      mem = null; x = (await WebAssembly.instantiate(/** @type {WebAssembly.Module} */ (d.module), {})).exports; mem = x.memory;
       const rows = d.rows, win = d.win, L = d.layers.map((/** @type {Layer} */ l) => ({ ...l, wp: put(l.w), bp: put(l.b) }));
       const big = Math.max(...L.map((/** @type {Layer} */ l) => Math.max(l.cin, l.cout)));
       const room = (/** @type {number} */ n) => { const p = x.room(n * 4 + 16); if (!p) throw new Error('no room for a strip'); return p; };
@@ -87,6 +87,6 @@ self.onmessage = async (e) => {
       self.postMessage({ ready: true }); return;
     }
     const out = await strip(d);
-    self.postMessage({ done: true, out }, [out.buffer]);
+    /** @type {any} */ (self).postMessage({ done: true, out }, [out.buffer]);
   } catch (err) { self.postMessage({ error: String(/** @type {any} */ (err)?.message || err) }); }
 };

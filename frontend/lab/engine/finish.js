@@ -12,6 +12,7 @@
 import { DITHER } from './wgsl.js';
 import { GRAIN_HELPERS } from './grade.js';
 import { XA } from './graph/wgsl/extras.js';
+import { LAYOUT } from './graph/params.js';
 import { GLOW_WGSL } from './halation.js';
 
 /** Size in bytes of struct F uniform block. */
@@ -22,16 +23,22 @@ export const FINISH_USIZE = 144;
  * Defringe (and WP3 hue ranges/green amount), resolution-referred film grain, and optical film Halation & Bloom.
  * @param {Float32Array} f the frame's block @param {number} w @param {number} h @param {boolean} dither @param {number} [scale] */
 export function finishBlock(f, w, h, dither, scale = 1) {
-  const fu = new ArrayBuffer(FINISH_USIZE), X = 684 + XA.fringe * 4, n = new Uint32Array(f.buffer, f.byteOffset, 64);
-  const fl = n[55] || 0, rough = (fl & 1073741824) !== 0, gx = 684 + XA.grain * 4, hx = 684 + XA.halo * 4;
-  const view = f[684 + XA.view * 4] || 0, skipGrain = (view === 1 && f[681] > 0) || view === 3 ? 1 : 0;
+  const fu = new ArrayBuffer(FINISH_USIZE);
+  const X = LAYOUT.xa + XA.fringe * 4;
+  const n = new Uint32Array(f.buffer, f.byteOffset, 64);
+  const fl = n[LAYOUT.size + 3] || 0;
+  const rough = (fl & 1073741824) !== 0;
+  const gx = LAYOUT.xa + XA.grain * 4;
+  const hx = LAYOUT.xa + XA.halo * 4;
+  const view = f[LAYOUT.xa + XA.view * 4] || 0;
+  const skipGrain = (view === 1 && f[LAYOUT.mi + 1] > 0) || view === 3 ? 1 : 0;
   const sc = Math.max(1, scale);
   new Uint32Array(fu).set([w, h, dither ? 1 : 0, 0]);
   new Float32Array(fu).set([
-    0, Math.max(0.5, (f[97] || 1) / sc), f[98], f[683], ...f.subarray(X, X + 8),
-    f[99], f[83], f[51] || scale / 3, skipGrain,
+    0, Math.max(0.5, (f[LAYOUT.sharp + 1] || 1) / sc), f[LAYOUT.sharp + 2], f[LAYOUT.mi + 3], ...f.subarray(X, X + 8),
+    f[LAYOUT.sharp + 3], f[LAYOUT.chroma + 3] || 1, f[LAYOUT.f + 3] || scale / 3, skipGrain,
     rough ? f[gx] : 0.72, rough ? f[gx + 1] : 0.28, rough ? f[gx + 2] : 1.0, 0,
-    f[74], f[75], 0, 0,
+    f[LAYOUT.k + 2], f[LAYOUT.k + 3], 0, 0,
     f[hx], f[hx + 1], Math.max(1, f[hx + 2] / sc), 0,
     f[hx + 4], f[hx + 5], Math.max(1, f[hx + 6] / sc), 0,
   ], 4);
