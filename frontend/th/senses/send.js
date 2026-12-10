@@ -213,9 +213,10 @@ async function send() {
       setTimeout(flush, s * 1000 + 1000);
       return;
     }
-    // Taken, or refused in a way no retry fixes (a malformed batch, or the Worker failing it five
-    // times): it leaves the phone. Offline or signed out: it waits as it is.
-    const done = r && (r.ok || r.status === 409 || r.status === 422 || (r.status >= 500 && batch.tries >= 4));
+    // Taken, or refused in a way no retry fixes (bad request / forbidden / too large / malformed / already taken,
+    // or the Worker failing it five times): it leaves the phone. Offline, 401, 426 (update skew) or 429: waits.
+    const terminal4xx = r && [400, 403, 409, 413, 422].includes(r.status);
+    const done = r && (r.ok || terminal4xx || (r.status >= 500 && batch.tries >= 4));
     if (!r || !done) {
       if (r && r.status >= 500) seal({ ...batch, tries: batch.tries + 1 });
       return;

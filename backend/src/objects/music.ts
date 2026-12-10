@@ -25,6 +25,7 @@ import { ANALYSIS_OPS } from '../areas/music/writer-analysis';
 import { EDIT_OPS } from '../areas/music/writer-edit';
 import type { Migration } from './base';
 import { MusicDelta } from './music-delta';
+import { streamTracks } from './music-export';
 
 export const MUSIC_MIGRATIONS: Migration[] = [
   {
@@ -295,5 +296,20 @@ export class Music extends MusicDelta {
     const head = { version: 1, kind: 'r2-library', complete: true, count: tracks.length };
     const generatedAt = new Date(v.changed_at || Date.now()).toISOString();
     return `${JSON.stringify({ ...head, generatedAt }).slice(0, -1)},"tracks":[${tracks.join(',')}]}`;
+  }
+
+  /** Streaming form of exportCatalog(), avoiding Cloudflare's 32 MiB DO RPC string limit and double-buffering. */
+  exportCatalogAnswer(): Response {
+    const v = store.version(this.db);
+    const rows = store.exportRows(this.db);
+    const head = { version: 1, kind: 'r2-library', complete: true, count: rows.length };
+    const generatedAt = new Date(v.changed_at || Date.now()).toISOString();
+    const prefix = `${JSON.stringify({ ...head, generatedAt }).slice(0, -1)},"tracks":[`;
+    return streamTracks(prefix, rows, (r) => {
+      if (!r.waveform) return withAlbumId(r.record_json);
+      const t = JSON.parse(withAlbumId(r.record_json)) as { metadata: Record<string, unknown> };
+      t.metadata.waveform = r.waveform;
+      return JSON.stringify(t);
+    });
   }
 }

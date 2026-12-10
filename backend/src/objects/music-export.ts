@@ -27,6 +27,45 @@ export function bare(r: store.BriefRow): string {
   return JSON.stringify(t);
 }
 
+const ENC = new TextEncoder();
+const CHUNK_TRACKS = 128;
+
+/** Streams `prefix + encodedRows.join(',') + ']}'` as UTF-8 chunks inside a Response so DO RPC never hits
+ * Cloudflare's 32 MiB string return limit or double-buffers the entire JSON payload in Worker memory. */
+export function streamTracks<T>(prefix: string, rows: T[], encode: (row: T) => string): Response {
+  let i = 0;
+  let sentPrefix = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(ctrl) {
+      if (!sentPrefix) {
+        sentPrefix = true;
+        ctrl.enqueue(ENC.encode(prefix));
+        if (rows.length === 0) {
+          ctrl.enqueue(ENC.encode(']}'));
+          ctrl.close();
+        }
+        return;
+      }
+      if (i >= rows.length) {
+        ctrl.enqueue(ENC.encode(']}'));
+        ctrl.close();
+        return;
+      }
+      const end = Math.min(i + CHUNK_TRACKS, rows.length);
+      let chunk = '';
+      for (let k = i; k < end; k++) chunk += (k > 0 ? ',' : '') + encode(rows[k]);
+      i = end;
+      if (i >= rows.length) {
+        ctrl.enqueue(ENC.encode(`${chunk}]}`));
+        ctrl.close();
+      } else {
+        ctrl.enqueue(ENC.encode(chunk));
+      }
+    },
+  });
+  return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+}
+
 export abstract class MusicExport extends MusicPicks {
   /** Up to `limit` tracks (all, without one) after place `after` or after the track with that id, as
    * the whole export's file with `next` (the last place, for the next page; null on the last page);
@@ -43,6 +82,21 @@ export abstract class MusicExport extends MusicPicks {
     const head = { version: 1, kind: 'r2-library', complete: !more, count: tracks.length, next };
     const generatedAt = new Date(store.version(this.db).changed_at || Date.now()).toISOString();
     return `${JSON.stringify({ ...head, generatedAt }).slice(0, -1)},"tracks":[${tracks.join(',')}]}`;
+  }
+
+  /** Streaming form of exportPage(), safe above Cloudflare's 32 MiB DO RPC string limit. */
+  exportPageAnswer(limit: number | null, after: number | string | null, waveforms: boolean): Response | null {
+    const from = typeof after === 'string' ? store.ordOf(this.db, after) : (after ?? 0);
+    if (from === null) return null;
+    const max = limit ?? MAX_TRACKS;
+    const rows = store.exportPage(this.db, from, max + 1, waveforms);
+    const page = rows.slice(0, max);
+    const more = rows.length > max;
+    const next = more ? String(page[page.length - 1].ord) : null;
+    const head = { version: 1, kind: 'r2-library', complete: !more, count: page.length, next };
+    const generatedAt = new Date(store.version(this.db).changed_at || Date.now()).toISOString();
+    const prefix = `${JSON.stringify({ ...head, generatedAt }).slice(0, -1)},"tracks":[`;
+    return streamTracks(prefix, page, waveforms ? full : bare);
   }
 
   /** One track's record without its waveform (`bare`), by id or by its audio; null when none. */

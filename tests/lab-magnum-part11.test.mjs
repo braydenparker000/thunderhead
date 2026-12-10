@@ -291,7 +291,7 @@ test('Render Graph handles .stk RAW stacks, export recipes support PNG 16 / HDR 
   const graphSrc = readFileSync(new URL('../frontend/photos/app/session/graph.js', import.meta.url), 'utf8');
   assert.match(graphSrc, /kind !== 'raf' && kind !== 'stack'/, 'pipelineFor & graphPhoto allow RAW stacks on Render Graph');
   const sessionSrc = readFileSync(new URL('../frontend/photos/app/session.js', import.meta.url), 'utf8');
-  assert.match(sessionSrc, /kind === 'stack' \? store\.rawFile\(/, 'session reads .stk via store.rawFile');
+  assert.match(sessionSrc, /kind === 'stack'(?: \|\| kind === 'jpeg')? \? store\.rawFile\(/, 'session reads .stk via store.rawFile');
   const copySrc = readFileSync(new URL('../frontend/photos/app/copy-kept.js', import.meta.url), 'utf8');
   assert.match(copySrc, /isStack \? await stackFrame\(buf\)/, 'copy-kept decodes .stk stacks for Render Graph');
 

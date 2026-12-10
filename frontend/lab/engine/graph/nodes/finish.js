@@ -19,9 +19,9 @@ const hasKernel = (/** @type {any} */ edit) => {
 };
 const hasGlow = (/** @type {any} */ edit) => (edit?.effects?.halation?.amount || 0) > 0 || (edit?.effects?.bloom?.amount || 0) > 0;
 const hasGrain = (/** @type {any} */ edit) => (edit?.effects?.grain?.amount || 0) > 0;
-const active = (/** @type {import('../node.js').Ctx} */ ctx) => ctx.level === 0 || hasKernel(ctx.edit) || hasGlow(ctx.edit) || hasGrain(ctx.edit);
+const active = (/** @type {import('../node.js').Ctx} */ ctx) => hasKernel(ctx.edit) || hasGlow(ctx.edit) || hasGrain(ctx.edit);
 const haloOf = (/** @type {import('../node.js').Ctx} */ ctx) => {
-  const base = ctx.level === 0 || hasKernel(ctx.edit) ? HALO : 0;
+  const base = hasKernel(ctx.edit) ? HALO : 0;
   return Math.max(base, glowHalo(ctx.edit, SCALE[ctx.level] || 1));
 };
 

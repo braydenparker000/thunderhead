@@ -42,11 +42,11 @@ const fns = /** @type {Set<() => void>} */ (new Set());
 export const tell = () => { for (const f of [...fns]) f(); };
 /** Hears the tabs' own changes and the photo's (a frame drawn, an undo, another photo): `fn` runs at most once a frame. @param {() => void} fn */
 export function listen(fn) {
-  let raf = 0;
-  const due = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; fn(); }); };
+  let pending = false, dead = false;
+  const due = () => { if (pending || dead) return; pending = true; queueMicrotask(() => { pending = false; if (!dead) fn(); }); };
   fns.add(due);
   const off = deps.engine.onChange(due);
-  return () => { fns.delete(due); off(); cancelAnimationFrame(raf); };
+  return () => { dead = true; fns.delete(due); off(); };
 }
 /** The chosen layer, or null for the Background (or a layer that went: Undo took it back). */
 export function chosen() { const l = layers().find((x) => x.id === sel) || null; if (!l && sel !== 'bg') sel = 'bg'; return l; }

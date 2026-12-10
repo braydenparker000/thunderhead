@@ -54,4 +54,5 @@ registerNode({
       p.end();
     });
   },
+  warm: (_d, pipeline) => { void pipeline('output', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: OUTPUT }), entryPoint: 'main' } })).catch(() => {}); },
 });

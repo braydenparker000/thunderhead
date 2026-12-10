@@ -7,9 +7,12 @@
 import { redo, undo } from './told.js';
 import { setting } from './settings.js';
 
-const QUICK = 250, STILL = 10, TOGETHER = 120;   // ms from the first finger down to the last up; pixels a finger may move; ms within which every finger lands
+const QUICK = 200, STILL = 8, TOGETHER = 90;   // ms from the first finger down to the last up; pixels a finger may move; ms within which every finger lands
 const down = /** @type {Map<number, { x: number, y: number }>} */ (new Map());
 let t0 = 0, most = 0, spoiled = false;
+
+/** Marks the current multi-finger touch as a pinch/pan so lifting never triggers an accidental Undo. */
+export function spoil() { spoiled = true; }
 
 /** What the frame heard. `photo`: a finger landing there lands on the photo (not on a board's control).
  * @param {PointerEvent} e @param {boolean} photo */
@@ -23,7 +26,7 @@ export function hear(e, photo) {
     return;
   }
   if (!p) return;
-  if (e.type === 'pointercancel' || Math.hypot(e.clientX - p.x, e.clientY - p.y) >= STILL) spoiled = true;
+  if (e.type === 'pointercancel' || e.type === 'lostpointercapture' || Math.hypot(e.clientX - p.x, e.clientY - p.y) >= STILL) spoiled = true;
   if (e.type === 'pointermove') return;
   down.delete(e.pointerId);
   if (down.size || spoiled || now - t0 > QUICK) return;

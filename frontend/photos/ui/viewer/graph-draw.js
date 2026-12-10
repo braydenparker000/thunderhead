@@ -155,15 +155,41 @@ function make(P, editNow, own) {
    * block thirty: the phone's reports, 2026-12-04). Once the first picture is up, a small piece of the middle is made at
    * each step a view will ask (a draft where it stands, 100 % preview and full, Starfish where the view goes that far),
    * behind everything else and one at a time, so their programs are ready (and the middle's Starfish block kept). */
-  let warmed = false;
+  let warmT = 0, warmed = false;
+  const scheduleWarm = () => {
+    if (warmed || !own || !vp) return;
+    clearTimeout(warmT);
+    warmT = window.setTimeout(() => {
+      warmT = 0;
+      if (warmed || !vp) return;
+      if (drafting() || info.making || D.fingers() > 0) { scheduleWarm(); return; }
+      void warmUp();
+    }, 1800);
+  };
   const warmUp = async () => {
     if (warmed || !own || !view) return; warmed = true;
     const e = editNow(), [pw, ph] = P.size(e, 0), lv = grid ? grid.levelFor(graphView().zoom) : 2, mid = (/** @type {number} */ n) => ({ x: Math.max(0, Math.floor(pw / 2 - n / 2)), y: Math.max(0, Math.floor(ph / 2 - n / 2)), w: Math.min(n, pw), h: Math.min(n, ph) });
     const steps = /** @type {[string, number, number][]} */ ([['draft', lv, 256 * 2 ** lv], ['preview', 0, 256], ['full', 0, 256], ...(tier === 'best' ? [/** @type {[string, number, number]} */ (['best', 0, 256])] : [])]);
     for (const [t, level, n] of steps) {
       if (!vp) return;
-      try { await P.render({ edit: e, region: mid(n), level, tier: t, purpose: 'view', output: SRGB8, owner: 'warm', priority: 5, degrade: false }); } catch { /* not had: the view makes its own when it asks */ }
+      try { await P.render({ edit: e, region: mid(n), level, tier: t, purpose: 'view', output: SRGB8, owner: 'warm', priority: 1, degrade: false }); } catch { /* not had: the view makes its own when it asks */ }
     }
+  };
+  let baseCvs = /** @type {HTMLCanvasElement | null} */ (null);
+  const captureBackdrop = (/** @type {any} */ l) => {
+    if (!baseCvs || !cvs || !l || l.level <= 0) return;
+    const [pw, ph] = P.size(l.edit || editNow(), 0);
+    if (l.region.x > 4 || l.region.y > 4 || l.region.w < pw - 8 || l.region.h < ph - 8) return;
+    try {
+      if (l.words) {
+        baseCvs.width = l.rect.w; baseCvs.height = l.rect.h;
+        /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).putImageData(new ImageData(/** @type {any} */ (new Uint8ClampedArray(l.words.buffer, l.words.byteOffset, l.words.byteLength)), l.rect.w, l.rect.h), 0, 0);
+      } else if (cvs.width > 0 && cvs.height > 0) {
+        baseCvs.width = cvs.width; baseCvs.height = cvs.height;
+        /** @type {CanvasRenderingContext2D} */ (baseCvs.getContext('2d')).drawImage(cvs, 0, 0);
+      }
+      baseCvs.hidden = false;
+    } catch { /* unreadable canvas */ }
   };
   // a layer read back (?readback, the CPU): laid in the zoom's space, by its L0 rectangle
   const sink = {
@@ -201,21 +227,32 @@ function make(P, editNow, own) {
     errBar.hidden = false;
   };
   const offs = /** @type {(() => void)[]} */ ([]);
+  let paused = false;
   /** @type {Drawer} */
   const d = {
     kind: 'graph', why: '',
+    pause(on) {
+      const next = !!on;
+      if (next === paused) return;
+      paused = next;
+      if (paused) { clearTimeout(dog); dog = 0; clearTimeout(warmT); warmT = 0; if (box) box.hidden = true; tell(); return; }
+      if (box) box.hidden = false;
+      d.moved(true);
+    },
     attach(o) {
       view = o.view;
+      baseCvs = document.createElement('canvas'); baseCvs.className = 'vw-graph-base'; baseCvs.hidden = true; baseCvs.setAttribute('aria-hidden', 'true');
       cvs = document.createElement('canvas'); cvs.className = 'vw-graph-canvas'; cvs.hidden = true; cvs.setAttribute('aria-hidden', 'true');
-      wrap = document.createElement('div'); wrap.className = 'vw-graph-wrap'; wrap.append(cvs);
-      box = document.createElement('div'); box.className = 'vw-graph'; box.append(wrap);
+      wrap = document.createElement('div'); wrap.className = 'vw-graph-wrap'; wrap.append(baseCvs, cvs);
+      box = document.createElement('div'); box.className = 'vw-graph'; box.hidden = paused; box.append(wrap);
       o.root.insertBefore(box, o.root.children[1] || null);
       const present = !READBACK && P.graph?.engine?.backend?.kind !== 'cpu';
-      if (present) { wrap.style.transform = 'none'; box.append(cvs); }   // the viewport places its own canvas in the window
+      if (present) { box.append(cvs); }   // wrap holds the fitted backdrop; viewport places its live canvas over it
       vp = P.viewport(present ? cvs : sink, {
+        margin: 0.1,
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
         onPart: (/** @type {any} */ p) => { if (own && p.level === 0 && !clock.told.has('part')) { clock.told.add('part'); note('fine', performance.now() - clock.at, { stage: 'starfish', first: 1, graph: 1, ...held() }); } },   // (the first part of Starfish up: the whole is timed as before)
-        onLayer: (/** @type {any} */ l) => { clearErr(); timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) setTimeout(() => void warmUp(), 400); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onLayer: (/** @type {any} */ l) => { clearErr(); captureBackdrop(l); timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) scheduleWarm(); if (l.tier === 'draft' && drafting()) still(l.edit); },
         onError: (/** @type {any} */ e) => {
           if (!seen) { fail(codeOf(e), e); return; }
           if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 });
@@ -224,31 +261,43 @@ function make(P, editNow, own) {
           tell();
           if (!retried) {
             retried = true;
-            retryT = window.setTimeout(() => { retryT = 0; if (vp && view) d.moved(true); }, 400);
+            retryT = window.setTimeout(() => { retryT = 0; if (vp && view && !paused) d.moved(true); }, 400);
           } else {
             showErr(whyMsg);
           }
         },
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
-      if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
+      if (own) {
+        S.hooks.busy = () => !paused && (!!info.making || !!vp?.busy?.());
+        S.hooks.pixels = async (/** @type {any} */ e) => {
+          if (paused || !vp || vp.busy?.() || aids()) return null;
+          if (present && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr()) return null;
+          const l = vp.layer;
+          if (!l || l.level !== 1 || (l.tier !== 'full' && l.tier !== 'best') || l.edit !== e) return null;
+          const [w1, h1] = P.size(e, 1);
+          if (l.rect.x !== 0 || l.rect.y !== 0 || l.rect.w !== w1 || l.rect.h !== h1) return null;
+          return /** @type {ImageData} */ (await vp.readback());
+        };
+        if (!paused) watch(S.watchMs?.() || 25000);
+      }
       if (present) cvs.hidden = false;
       const docEvents = D.docEvents();
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
-      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view) d.moved(true); };
+      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view && !paused) d.moved(true); };
       const onOom = () => { if (seen) showErr('Low GPU memory — couldn’t update the picture.'); };
       addEventListener('th-graph-lost', onLost); offs.push(() => removeEventListener('th-graph-lost', onLost));
       addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
-      const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });
+      const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });
       if (typeof offLift === 'function') offs.push(offLift);
       if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
-      d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearErr(); if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = errBar = null; view = null; if (made?.d === d) made = null; };
+      if (!paused) d.moved(true);
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
     },
     moved(resting) {
-      if (!vp || !view) return;
+      if (paused || !vp || !view) return;
       follow();
       if (flip.stall && own) return;   // (a test: a viewport that never shows, for the watchdog)
       const down = drafting(), e = editNow();
@@ -261,25 +310,25 @@ function make(P, editNow, own) {
       if (resting && !down) rested(e, gv);
       vp.show(e, gv, tier, aids());
     },
-    cap(t) { tier = t; if (vp && view) vp.show(editNow(), graphView(), tier, aids()); },
+    cap(t) { tier = t; if (!paused && vp && view) vp.show(editNow(), graphView(), tier, aids()); },
     stage: () => {
       const copy = info.making === 'full' && info.level > 0 && own && S?.copyComing?.(), at = copy ? copyAt() : null;
       return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: at ?? info.progress, why: info.why,
         ...(info.making ? { label: copy ? 'Making the better copy' : MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
     },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
-    async altFit(st) {
-      const e = st ? D.editOf(st) : editNow(), level = grid && view ? grid.levelFor(graphView().zoom) : 2;
-      const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8 });
+    async altFit(st, o) {
+      const e = st ? D.editOf(st) : editNow(), level = Math.max(1, grid && view ? grid.levelFor(graphView().zoom) : 2);
+      const r = await P.render({ edit: e, region: 'all', level, tier: 'full', purpose: 'view', output: SRGB8, light: !!o?.light });
       return /** @type {ImageData} */ (r.pixels);
     },
-    async altRegion(st, X, Y, w, h) {
+    async altRegion(st, X, Y, w, h, _stop, o) {
       const e = st ? D.editOf(st) : editNow(), q = scaleOf(), rect = { x: Math.round(X / q), y: Math.round(Y / q), w: Math.round(w / q), h: Math.round(h / q) };
       if (own && typeof S?.render === 'function') {   // the session's `render(edit, { region })`: the one door another edit is drawn by
-        const r = await S.render(e, { region: [rect.x, rect.y, rect.w, rect.h] });
+        const r = await S.render(e, { region: [rect.x, rect.y, rect.w, rect.h], light: !!o?.light });
         return r ? { im: r.im, X: r.X * q, Y: r.Y * q, w: r.w * q, h: r.h * q } : null;
       }
-      const r = await P.render({ edit: e, region: rect, level: 0, tier: tier === 'best' ? 'full' : tier, purpose: 'view', output: SRGB8 });
+      const r = await P.render({ edit: e, region: rect, level: 0, tier: tier === 'best' ? 'full' : tier, purpose: 'view', output: SRGB8, light: !!o?.light });
       return { im: /** @type {ImageData} */ (r.pixels), X: r.rect.x * q, Y: r.rect.y * q, w: r.rect.w * q, h: r.rect.h * q };
     },
     async exportRegion(X, Y, w, h) {
@@ -294,7 +343,16 @@ function make(P, editNow, own) {
       const im = /** @type {ImageData} */ (await vp.readback()), q = scaleOf();
       return { im, X: l.region.x * q, Y: l.region.y * q, w: l.region.w * q, h: l.region.h * q, stage: STAGE[l.tier] || 'full' };
     },
-    pixels: () => d.altFit(null),
+    async pixels() {
+      const l = vp?.layer, e = editNow();
+      if (l && l.tier !== 'draft' && l.edit === e) {
+        const [lw, lh] = P.size(e, l.level);
+        if (l.rect.x === 0 && l.rect.y === 0 && l.rect.w === lw && l.rect.h === lh) {
+          try { return /** @type {ImageData} */ (await vp.readback()); } catch { /* fall back to altFit */ }
+        }
+      }
+      return d.altFit(null);
+    },
     release: () => {},
   };
   /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)

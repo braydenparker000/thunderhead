@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { EDITOR_URL, launchOptions, addDrawn } from './helpers/editor.mjs';
+import { outlast } from './fixtures/waits.mjs';
 
 const opts = { skip: Boolean(process.env.SITE_URL) && 'local only (a software GPU)', timeout: 400_000 };
 const Q = '?readback&cold';   // (another address than the one the photos were added on: a cold start's own entry)
@@ -73,14 +74,15 @@ test('the back ladder (§3.3), every rung with the browser\'s Back; no document 
   assert.deepEqual((await where(page)).layers, ['sub:curves'], 'the sub-panel is still there');
   await page.goBack();
   await until(page, () => !document.querySelector('.ed-layer'));
-  // zoom: past fit is a rung; Back brings it to fit
+  // zoom stays local viewer state (never pushes a history rung or traps Back)
   await shown(page, '.t2-bar-name').tap();
-  await page.evaluate(async () => { (await import('/photos/app/zoom.js')).toggle(); });
+  await page.evaluate(() => { window.Z.toggle(); });
   await page.locator('.t2-ed .vw-slot').dispatchEvent('pointerup');
-  await until(page, () => ((r) => r.layers().some((l) => l.kind === 'zoom'))(window.R));
-  await page.goBack();
+  await until(page, () => window.Z.info().on);
+  await outlast(page, 450);
+  assert.deepEqual((await where(page)).layers, [], 'zooming does not push a history overlay rung');
+  await page.evaluate(() => { window.Z.toggle(); });
   await until(page, () => !window.Z.info().on);
-  assert.deepEqual((await where(page)).layers, []);
   // compare mode (Y), then Back: edit mode on the same photo
   await page.keyboard.press('y');
   await until(page, () => ((r) => r.current().mode === 'compare')(window.R));

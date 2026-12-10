@@ -148,6 +148,9 @@
 .t2-tile-tag{position:absolute;left:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(0,0,0,0.65);font-size:8.5px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase}
 .t2-tile-star{position:absolute;right:0;top:0;width:44px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;padding:5px;color:rgba(255,255,255,0.7)}
 .t2-tile-star.on{color:#ffc53d}
+.t2-strip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;overflow-x:visible;padding:8px 12px 10px}
+.t2-strip-grid .t2-tile{width:100%}
+.t2-strip-grid .t2-tile-pic{width:100%;height:auto;aspect-ratio:1}
 .t2-peek .t2-strip{padding-top:2px}
 
 /* ---- the dial (input mode) ---- */

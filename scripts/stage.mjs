@@ -169,7 +169,10 @@ const budgets = [
   // page applied a release (the editor's pages do as they open, lab/engine/fresh.js: a phone that went straight
   // to them ran the release before's code for days).
   // (2026-11-25) +162 measured (96,868 → 97,030): th/session.js keeps Music's catalogue at a sign-out.
-  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 97_030], // (2026-11-21) the ceiling round: th/layers.js (Android Back), safer releases, the push re-send; this and the island, attach, briefing and commands limits moved with it
+  // (2026-12-10, foundation reset PR 8) +941 measured (96,876 → 97,817): th/session.js race-free sign-out order
+  // (static wipeAstra import, isolated try blocks, wiping() handle) and th/client.js draining in-flight wipes before
+  // redirecting to /signin/ and setting leaving=true in signOutHere().
+  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 98_000], // (2026-12-10) raised 97,500 → 98,000 (measured 97,817) for race-free sign-out wipe drain
   // Replies render rich text (th/chat/rich.js, 2026-10-30), which took over the menu's prose.js;
   // then follow-ups, the time over a turn, folded long replies and the tap for a reply's actions;
   // then (2026-10-30) sending a message's files and drawing a message's attachments.
@@ -211,7 +214,8 @@ const budgets = [
   // (2026-11-24) +4,145 measured (121,179 → 125,324): a reply's code block (th/chat/code.js: its box, Copy
   // and the fallbacks) and the fence parser's CommonMark cases.
   // (2026-11-25) +2,485 measured (125,324 → 127,809): a pick in a reply, its Play button (th/chat/pick.js).
-  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 128_260], // (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
+  // (2026-12-10, foundation reset PR 8) +583 measured (128,213 → 128,796): live.js PONG_MS dead-socket watchdog.
+  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 129_000], // (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
   // A reply's actions and Find in today, loaded on the first tap or pull.
   ['reply tools JS bytes', sum(/^th\/reply\/.*\.js$/), 12_000],
   // The phone's own commands (th/commands, loaded once the chat starts) and dictation (th/dictate:

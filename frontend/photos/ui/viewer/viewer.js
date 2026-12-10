@@ -30,8 +30,8 @@ let host = /** @type {HTMLElement | null} */ (null), offs = /** @type {(() => vo
 let box = { left: 0, top: 0, s: 1 }, measured = 0;
 const fns = /** @type {Set<() => void>} */ (new Set()), layers = /** @type {Map<string, HTMLElement>} */ (new Map()), aidFns = /** @type {Set<(a: any) => void>} */ (new Set());
 let aidsNow = /** @type {ReturnType<typeof makeAids> | null} */ (null);
-let zoomRung = /** @type {null | (() => void)} */ (null), emitT = 0;
-let before = /** @type {() => any} */ (() => deps.S?.versions?.()[0]?.st || null);
+let emitT = 0;
+let before = /** @type {() => any} */ (() => deps.stateOf({ kind: 'original', id: 'original', name: 'Original' }) || deps.S?.versions?.()[0]?.st || null);
 
 /** The window's place on the page, measured when no finger is down (and at layout): a move reads the last one. */
 function measure(force = false) {
@@ -70,10 +70,11 @@ export function overlay(name, el) {
   requestAnimationFrame(told);
   return () => { el.remove(); if (layers.get(name) === el) layers.delete(name); };
 }
+let released = false, pauseDrawer = /** @type {null | ((paused: boolean) => void)} */ (null);
 /** The photo back in the window after a tab laid it in its own slot (Crop's uncropped picture). */
-export function reclaim() { if (!slot) return; slot.dataset.keep = 'photo'; document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot })); }
+export function reclaim() { if (!slot) { released = false; return; } slot.dataset.keep = 'photo'; document.dispatchEvent(new CustomEvent('dc:keep', { detail: slot })); released = false; pauseDrawer?.(false); }
 /** The window lets the photo go to a tab's own slot (session.js puts it in the first [data-keep="photo"] it finds). */
-export function release() { if (slot) slot.dataset.keep = 'photo-away'; }
+export function release() { released = true; pauseDrawer?.(true); if (slot) slot.dataset.keep = 'photo-away'; }
 /** A CSS filter on the photo (Retouch's dust view): zoom.js lays its window's filter on the photo. @param {string} css */
 export function filter(css) { if (slot) slot.style.filter = css; }
 
@@ -83,30 +84,14 @@ export function filter(css) { if (slot) slot.style.filter = css; }
 export function zoomTo(to, cx, cy) {
   if (!deps.Z) return;
   const v = view(), z = typeof to === 'number' ? to : to === 'fit' ? 1 : to === 'fill' ? Math.max(v.f.W / v.f.w, v.f.H / v.f.h) : (Number(to) / 100) * v.full;
-  deps.Z.zoomTo(z, cx, cy, true); rung();
+  deps.Z.zoomTo(z, cx, cy, true);
 }
 /** Fit ⇄ 100 % (the Z key, the tools' 100 % key). */
 export function toggleZoom() { zoomTo(view().z > 1.02 ? 'fit' : '100'); }
 /** Whether the photo is zoomed past fit, and to what per cent of 100 %. */
 export const zoomed = () => { const v = view(); return { on: v.z > 1.02, pct: Math.round(M.percent(v) * 100), label: M.label(v) }; };
 
-/** The zoom is a rung of the back ladder (§3.3): once a gesture leaves the photo past fit, Back brings it to fit. Pushed
- * inside the gesture's own activation (its end), as the router asks. While editing only: in compare and survey Back (and
- * Done) leave the mode, the zoom kept. */
-function rung() {
-  setTimeout(() => {
-    if (!root?.isConnected || !deps.shellOn()) return;
-    const r = deps.route();
-    if (r?.screen === 'editor' && (r.mode || 'edit') !== 'edit') return;
-    const on = r?.tool !== 'crop' && view().z > 1.02;
-    if (on && !zoomRung) zoomRung = deps.overlay('zoom', 'photo', (why) => { zoomRung = null; if (why === 'navigate') { setTimeout(navigated, 0); return; } if (why !== 'fit' && view().z > 1.02) zoomTo('fit'); });
-    else if (!on && zoomRung) { const c = zoomRung; zoomRung = null; c(); }
-  }, 380);
-}
-
-/** The zoom's rung went with its place (the router's `go`): into compare or survey the editor still shows, so the zoom
- * stays (compare at 100 % is both sides at 100 %; there Back and Done leave the mode, and editing again makes the zoom a
- * rung once more: `mount`'s route listener); anywhere else, fit. */
+/** Leaving the editor resets local viewer zoom to fit (zoom stays local state and never pushes history entries). */
 function navigated() { if (deps.route()?.screen !== 'editor' && view().z > 1.02) zoomTo('fit'); }
 
 /** What the viewer tells the other packages as the photo moves: `viewer:zoom`, at most once a display frame. */
@@ -135,7 +120,7 @@ export function holdBefore(on) {
 }
 /** WP8's hook: what before/after compares with (the edit without the selected layer); null puts back the original.
  * @param {(() => any) | null} fn */
-export function setBefore(fn) { before = fn || (() => deps.S?.versions?.()[0]?.st || null); }
+export function setBefore(fn) { before = fn || (() => deps.stateOf({ kind: 'original', id: 'original', name: 'Original' }) || deps.S?.versions?.()[0]?.st || null); }
 
 /** The Library's loupe (§4.6): a photo at 100 % without opening the editor. @param {HTMLElement} el @param {string} id @param {{ zoom?: number }} [o] */
 export const loupe = (el, id, o = {}) => openLoupe(el, id, o);
@@ -176,10 +161,22 @@ export async function mount(el) {
   aidsNow = aids;
   // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
   // itself only for classic; the graph's viewport is told the view once it rests
-  let dr = deps.drawer(), detach = dr.attach({ root, view }), restT = 0;
-  const swap = () => { const n = deps.drawer(); if (n === dr) return; detach(); dr = n; detach = dr.attach({ root: /** @type {HTMLElement} */ (root), view }); options(); };
-  deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); detach(); });
-  const drawMoved = () => { dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
+  let dr = deps.drawer(), attached = false, detach = () => {}, restT = 0;
+  const topTier = () => (deps.setting('render.zoomQuality', 'best') === 'best' && deps.setting('render.starfish', 'auto') !== 'off' && !cmp.active() ? 'best' : 'full');
+  const bindDrawer = (/** @type {boolean} */ on) => {
+    if (!on) { clearTimeout(restT); restT = 0; if (attached) { attached = false; const d = detach; detach = () => {}; d(); } return; }
+    if (attached || !root) return;
+    dr = deps.drawer(); attached = true; dr.cap(topTier()); detach = dr.attach({ root, view }); options();
+  };
+  pauseDrawer = (paused) => {
+    if (paused) { if (attached && dr.pause) dr.pause(true); else bindDrawer(false); return; }
+    const n = deps.drawer();
+    if (attached && n === dr && dr.pause) { dr.pause(false); return; }
+    bindDrawer(false); dr = n; bindDrawer(true);
+  };
+  const swap = () => { if (released) return; const n = deps.drawer(); if (n === dr && attached) return; bindDrawer(false); dr = n; bindDrawer(true); };
+  deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); pauseDrawer = null; bindDrawer(false); });
+  const drawMoved = () => { if (!attached || released) return; dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (!attached || released) return; if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
   const options = () => {
     const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto'), top = q === 'best' && sf !== 'off' && !cmp.active();
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
@@ -192,29 +189,26 @@ export async function mount(el) {
       m.setStarfishAt(at); dr.cap(top ? 'best' : 'full');
     }, () => {});
   };
-  options();
+  if (!released) bindDrawer(true); else options();
   offs = [
     ...offs,
     deps.Z.onView(() => { moved(); drawMoved(); map.draw(); b.draw(); aids.moved(); cmp.moved(); }),
     deps.settingEvents.addEventListener ? (() => { const f = (/** @type {Event} */ e) => { options(); aids.settings(/** @type {CustomEvent} */ (e).detail?.key); }; deps.settingEvents.addEventListener('change', f); return () => deps.settingEvents.removeEventListener('change', f); })() : () => {},
-    deps.onRoute((e) => { cmp.route(e.route); if (e.route?.screen === 'editor' && (e.route.mode || 'edit') === 'edit') rung(); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
+    deps.onRoute((e) => { cmp.route(e.route); if (e.route?.screen !== 'editor') navigated(); options(); requestAnimationFrame(() => { measure(true); told(); }); }),
     deps.on('viewer:mode', () => options()),
   ];
   const ro = new ResizeObserver(() => { measure(true); told(); map.draw(); aids.moved(); });
   ro.observe(root); offs.push(() => ro.disconnect());
-  // gestures the zoom does not hear itself: the wheel and a trackpad's pinch, keys, a long press, the end of a gesture (the rung)
+  // gestures the zoom does not hear itself: the wheel and a trackpad's pinch, keys, a long press
   const wheel = (/** @type {WheelEvent} */ e) => {
     if (cmp.surveying()) return;
     e.preventDefault();
     const v = view(), mouse = e.deltaMode !== 0 || (Math.abs(e.deltaY) >= 40 && !e.deltaX && Number.isInteger(e.deltaY));
     if (e.ctrlKey || mouse) { measure(true); deps.Z.zoomTo(v.z * M.wheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), e.clientX, e.clientY, false); }
     else if (v.z > 1.02) deps.Z.panBy(-e.deltaX, -e.deltaY);
-    clearTimeout(wheelT); wheelT = window.setTimeout(rung, 200);
   };
-  let wheelT = 0;
   root.addEventListener('wheel', wheel, { passive: false });
   root.addEventListener('pointerdown', () => measure(true), { capture: true, passive: true });
-  for (const t of ['pointerup', 'dblclick']) root.addEventListener(t, rung, { passive: true });
   offs.push(swipe(root, slot, view));   // one finger across the photo at fit: the next or previous photo (swipe.js)
   offs.push(quietTap(root, () => { for (const f of taps) f(); }));   // one tap: the editor hides or shows its controls
   const press = longPress(root, (on, e) => { if (aids.probing()) aids.probe(on ? e : null); else if (!cmp.hold(on) && !cmp.active()) holdBefore(on); });
@@ -227,7 +221,7 @@ export async function mount(el) {
       '+': () => zoomTo(M.nextStop(v, 1).z), '=': () => zoomTo(M.nextStop(v, 1).z), '-': () => zoomTo(M.nextStop(v, -1).z),
       j: () => aids.toggle('clip'), ...(v.z > 1.02 ? { arrowleft: () => deps.Z.panBy(step, 0, true), arrowright: () => deps.Z.panBy(-step, 0, true), arrowup: () => deps.Z.panBy(0, step, true), arrowdown: () => deps.Z.panBy(0, -step, true) } : {}),
     })[e.key.toLowerCase()];
-    if (act) { e.preventDefault(); act(); rung(); }
+    if (act) { e.preventDefault(); act(); }
   };
   document.addEventListener('keydown', keys); offs.push(() => document.removeEventListener('keydown', keys));
   // the stage, for the other packages (bus `viewer:stage`)
@@ -263,7 +257,7 @@ export async function mount(el) {
 export function unmount() {
   if (!root) return;
   for (const f of offs) { try { f(); } catch (e) { console.error(e); } }
-  offs = []; cmp.leave(true); beforePane?.remove(); beforePane = null; zoomRung = null; aidsNow = null;
+  offs = []; cmp.leave(true); beforePane?.remove(); beforePane = null; aidsNow = null;
   deps.Z.host(null); deps.releaseExtra();
   root.remove(); root = slot = layer = host = null;
   delete document.documentElement.dataset.viewer;
@@ -274,16 +268,21 @@ export const elements = () => ({ host, root, slot, layer });
 /** A long press on the photo (350 ms, still, one finger): `fn(true, e)` then `fn(false)` on lift. Two fingers, a move or a
  * pinch cancel it. @param {HTMLElement} el @param {(on: boolean, e: PointerEvent) => void} fn */
 function longPress(el, fn) {
-  let t = 0, on = false, id = -1, x = 0, y = 0, n = 0;
+  let t = 0, on = false, id = -1, x = 0, y = 0;
+  const active = /** @type {Set<number>} */ (new Set());
+  const cancel = (/** @type {PointerEvent | null} */ e) => { clearTimeout(t); t = 0; id = -1; if (on) { on = false; fn(false, /** @type {any} */ (e)); } };
   const down = (/** @type {PointerEvent} */ e) => {
-    n++;
-    if (n > 1 || (e.target instanceof Element && e.target.closest('.vw-chrome button, .vw-overlay, .vw-divider'))) { clearTimeout(t); return; }
+    active.add(e.pointerId);
+    if (active.size > 1 || (e.target instanceof Element && e.target.closest('.vw-chrome button, .vw-overlay:not([data-tool="none"]), .vw-divider, .t2-pop, .ly-pop, .vw-menu, .t2-sheet, button, input'))) { cancel(e); return; }
     id = e.pointerId; x = e.clientX; y = e.clientY;
-    t = window.setTimeout(() => { on = true; fn(true, e); }, 350);
+    clearTimeout(t);
+    t = window.setTimeout(() => { t = 0; if (active.size === 1 && id === e.pointerId) { on = true; fn(true, e); } }, 350);
   };
-  const move = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== id) return; if (on) { fn(true, e); return; } if (Math.hypot(e.clientX - x, e.clientY - y) > 8) clearTimeout(t); };
-  const up = (/** @type {PointerEvent} */ e) => { n = Math.max(0, n - 1); if (e.pointerId !== id) return; clearTimeout(t); id = -1; if (on) { on = false; fn(false, e); } };
+  const move = (/** @type {PointerEvent} */ e) => { if (e.pointerId !== id) return; if (on) { fn(true, e); return; } if (Math.hypot(e.clientX - x, e.clientY - y) > 8) { clearTimeout(t); t = 0; } };
+  const up = (/** @type {PointerEvent} */ e) => { active.delete(e.pointerId); if (e.pointerId === id) cancel(e); };
+  const onBlur = () => { active.clear(); cancel(null); };
   el.addEventListener('pointerdown', down, { passive: true }); el.addEventListener('pointermove', move, { passive: true });
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+  addEventListener('blur', onBlur);
+  return () => { active.clear(); cancel(null); removeEventListener('blur', onBlur); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
 }

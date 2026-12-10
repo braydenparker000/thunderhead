@@ -40,8 +40,13 @@ export function spread(img, m, ev, at) {
 const clamp = (/** @type {number} */ x, /** @type {number} */ a, /** @type {number} */ b) => Math.min(b, Math.max(a, x));
 const step = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** The stops Highlights at `hl` and Shadows at `sh` (−1..1) add where the photo is `x` stops from middle grey
- * (wgsl.js relight()). @param {number} x @param {number} hl @param {number} sh */
-const relight = (x, hl, sh) => hl * (hl > 0 ? 1 : 2) * step(0, 3.5, x) + sh * (sh > 0 ? 2 : 1) * step(0, 4, -x) * (1 - 0.5 * step(6, 10, -x));
+ * (wgsl.js relight(), Process 4). @param {number} x @param {number} hl @param {number} sh */
+const relight = (x, hl, sh) => {
+  const ehi = Math.max(0, (-hl - 0.5) * 2), esh = Math.max(0, (sh - 0.5) * 2);
+  const hGain = hl > 0 ? hl : hl * 2 - 0.8 * ehi * ehi;
+  const sGain = sh > 0 ? sh * 2 + esh * esh : sh;
+  return hGain * step(0, 3.5 + 1.1 * ehi, x) + sGain * step(0, 4 + esh, -x) * (1 - 0.5 * step(6, 10, -x));
+};
 
 /** Auto's values for the Light controls, as the editor's sliders count them.
  * @param {{ width: number, height: number, proxy: Uint16Array }} img @param {number[]} m @param {number} ev as spread()'s */

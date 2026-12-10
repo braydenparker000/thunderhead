@@ -19,6 +19,8 @@ import { CLOSE_CODES, FRAME_TYPES } from '../contract.js';
 export const BACKOFF_S = Object.freeze([1, 2, 5, 10, 30]);
 /** The client pings this often while open; the Worker answers without waking Core. */
 export const PING_MS = 30_000;
+/** How long we wait for a pong (or any frame) after sending ping before declaring the socket dead. */
+export const PONG_MS = 10_000;
 /** How long a socket must stay up before the back-off starts over. */
 export const HEALTHY_MS = 30_000;
 
@@ -49,6 +51,8 @@ export function createLive({
   /** @type {unknown} */
   let ping = null;
   /** @type {unknown} */
+  let pong = null;
+  /** @type {unknown} */
   let healthy = null;
   let attempt = 0;
   let connecting = false;
@@ -72,9 +76,22 @@ export function createLive({
     ping = schedule(() => {
       ping = null;
       if (!ws || state !== 'open' || hidden()) return; // wake() starts them again
+      const sock = ws;
       try {
-        ws.send('ping');
+        sock.send('ping');
       } catch {}
+      cancel(pong);
+      pong = schedule(() => {
+        pong = null;
+        if (ws !== sock) return;
+        ws = null;
+        cancel(ping);
+        cancel(healthy);
+        try {
+          sock.close(1000);
+        } catch {}
+        retry();
+      }, PONG_MS);
       keepAlive();
     }, PING_MS);
   }
@@ -97,6 +114,8 @@ export function createLive({
     if (!running || ws) return sock.close(1000);
     ws = sock;
     sock.onmessage = (e) => {
+      cancel(pong);
+      pong = null;
       if (e.data === 'pong') return;
       /** @type {any} */
       let f = null;
@@ -121,6 +140,8 @@ export function createLive({
       if (ws !== sock) return;
       ws = null;
       cancel(ping);
+      cancel(pong);
+      pong = null;
       cancel(healthy);
       if (e.code === CLOSE_CODES.revoked) return stop('signed_out');
       if (e.code === CLOSE_CODES.outdated) return stop('outdated');
@@ -133,6 +154,8 @@ export function createLive({
     running = false;
     cancel(timer);
     cancel(ping);
+    cancel(pong);
+    pong = null;
     cancel(healthy);
     const s = ws;
     ws = null;

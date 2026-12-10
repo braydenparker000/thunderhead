@@ -9,6 +9,7 @@
 // cron's heartbeat (Core's `ops.cron`: when it ran, which steps failed), which deep health and the
 // Briefing read (OPERATIONS.md §8.5); a cron not seen for 45 minutes is itself a line there.
 
+import { scrubMessage } from '../../http/scrub';
 import { authObject } from '../../objects/auth';
 import { coreObject } from '../../objects/core';
 import { missingMethod } from '../../objects/rpc';
@@ -23,7 +24,14 @@ export async function runCron(env: Env, now = Date.now()): Promise<string[]> {
   const step = async (name: string, fn: () => Promise<unknown>) => {
     try {
       await fn();
-    } catch {
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          evt: 'cron_step_error',
+          step: name,
+          err: scrubMessage((err as Error)?.message ?? err),
+        }),
+      );
       failed.push(name);
     }
   };

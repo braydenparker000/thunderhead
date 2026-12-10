@@ -64,7 +64,7 @@ for (const [name, f] of Object.entries(FIXTURES)) {
 
 test('the quirks session.js resolves at open are kept as the photo\'s; the edit moves to the one process, its values kept', () => {
   const m = (r, kind = 'raf') => fromLegacy(r, kind, { photo: 'p', now: NOW }).doc.variants[0].edit;
-  assert.deepEqual(m(FIXTURES['v absent, Custom (Tint kept relative to the shot)'].r).process, { v: 3, compat: { push: 'raf', tintRelative: true } });
+  assert.deepEqual(m(FIXTURES['v absent, Custom (Tint kept relative to the shot)'].r).process, { v: 4, compat: { push: 'raf', tintRelative: true } });
   assert.deepEqual(m(FIXTURES['push 0 with a history (brightness from the DR setting)'].r).process.compat, { push: 'dr' });
   assert.deepEqual(m(FIXTURES['push 0 without a history'].r).process.compat, { push: 'raf' });
   assert.deepEqual(m(FIXTURES['no noise0 and no Noise (oldest)'].r).process.compat, { push: 'raf', noiseByIso: true });
@@ -107,34 +107,45 @@ test('the document\'s legacy names are values.js ZERO, in its order; stateOf rea
   assert.deepEqual(stateOf({ Exposure: 'x', Contrast: 5, wb: 0, geo: 'no' }, 'raf'), { ...state({ Contrast: 5 }), cube: '' });
 });
 
-test('an edit of an older process opens as the one process: every value kept, those process 3 rescaled at their nearest', async () => {
+test('an edit of an older process opens as the one process: every value kept, those process 3/4 rescaled at their nearest', async () => {
   const { validateEdit, emptyEdit } = await import(`${DOC}schema.js`), PR = await import(`${DOC}process.js`), { setAt, getAt } = await import(`${DOC}paths.js`);
   const set = (e, o) => Object.entries(o).reduce((x, [p, v]) => setAt(x, p, v, () => ({})), e);
   const old = { 'light.contrast': 100, 'light.exposure': 0.5, 'detail.sharpen.radius': 2, 'color.mixer.red.h': 100, 'color.mixer.red.l': -25, 'color.mixer.red.s': 40, 'color.grading.global.s': 50,
-    'detail.noise.luma': 20, 'detail.noise.starfish': 35, 'detail.sharpen.masking': 40, 'light.highlights': -60 };
+    'detail.noise.luma': 20, 'detail.noise.starfish': 35, 'detail.sharpen.masking': 40, 'light.highlights': -60, 'light.shadows': 100 };
   const e2 = set({ ...emptyEdit(), process: { v: 2, compat: { push: 'raf' } } }, old), r = validateEdit(e2);
   assert.deepEqual(r.errors, [], 'moving up is not an error (an XMP th:Doc of process 2 still reads exactly)');
-  const want = { 'light.contrast': 74, 'detail.sharpen.radius': 2.6, 'color.mixer.red.h': 67, 'color.mixer.red.l': -15, 'color.grading.global.s': 45, 'detail.noise.starfish': 20, 'detail.sharpen.masking': 0 };
+  const want = { 'light.contrast': 74, 'detail.sharpen.radius': 2.6, 'color.mixer.red.h': 67, 'color.mixer.red.l': -15, 'color.grading.global.s': 45, 'detail.noise.starfish': 20, 'detail.sharpen.masking': 0, 'light.highlights': -59, 'light.shadows': 81 };
   for (const [p, v] of Object.entries(old)) assert.equal(getAt(r.edit, p), p in want ? want[p] : v, p);
-  assert.deepEqual(r.edit.process, { v: 3, compat: { push: 'raf' } }, 'its quirks kept');
-  assert.deepEqual(validateEdit(r.edit).edit, r.edit, 'once moved it stays: a process-3 edit is read as it is');
+  assert.deepEqual(r.edit.process, { v: 4, compat: { push: 'raf' } }, 'its quirks kept');
+  // process 3 → process 4 keeps v3 controls untouched and only rescales Shadows > 50 and Highlights < -50
+  const e3 = set({ ...emptyEdit(), process: { v: 3, compat: { push: 'raf' } } }, old), r3 = validateEdit(e3);
+  assert.deepEqual(r3.errors, []);
+  assert.equal(getAt(r3.edit, 'light.contrast'), 100, 'v3 contrast stays 100');
+  assert.equal(getAt(r3.edit, 'detail.noise.starfish'), 35, 'v3 starfish strength preserved');
+  assert.equal(getAt(r3.edit, 'detail.sharpen.masking'), 40, 'v3 masking preserved');
+  assert.equal(getAt(r3.edit, 'light.shadows'), 81, 'v3 Shadows +100 maps to +81 (+2.0 EV)');
+  assert.equal(getAt(r3.edit, 'light.highlights'), -59, 'v3 Highlights -60 maps to -59');
+  assert.deepEqual(validateEdit(r.edit).edit, r.edit, 'once moved it stays: a process-4 edit is read as it is');
   assert.deepEqual(validateEdit(set(emptyEdit(), old)).edit, validateEdit(set(emptyEdit(), old)).edit);
-  assert.equal(getAt(validateEdit(set(emptyEdit(), old)).edit, 'light.contrast'), 100, 'a process-3 edit is never rescaled');
+  assert.equal(getAt(validateEdit(set(emptyEdit(), old)).edit, 'light.contrast'), 100, 'a process-4 edit is never rescaled');
+  assert.equal(getAt(validateEdit(set(emptyEdit(), old)).edit, 'light.shadows'), 100, 'a process-4 edit is never rescaled');
   assert.ok(validateEdit({ ...emptyEdit(), process: { v: 9 } }).errors.some((x) => x.startsWith('process.v: 9')), 'a process no build made is an error, the latest used');
-  // the rescaling's ends and its middle (the engine's maths, graph/params.js and deconv.js, inverted)
+  // the rescaling's ends and its middle (the engine's maths, graph/params.js, deconv.js and wgsl.js, inverted)
   assert.equal(PR.rescaled('light.contrast', -100), -74); assert.equal(PR.rescaled('light.contrast', 10), 10);
   assert.equal(PR.rescaled('detail.sharpen.radius', 3), 3); assert.equal(PR.rescaled('detail.sharpen.radius', 0.7), 0.7);
   assert.equal(PR.rescaled('color.grading.shadows.s', 100), 77); assert.equal(PR.rescaled('color.grading.shadows.h', 200), 200);
-  // a history: its base and ops while the edit was older moved; after an op that made it process 3, left as they are
+  assert.equal(PR.rescaled('light.shadows', 50, 3), 50); assert.equal(PR.rescaled('light.shadows', 100, 3), 81);
+  assert.equal(PR.rescaled('light.highlights', -50, 3), -50); assert.equal(PR.rescaled('light.highlights', -100, 3), -83);
+  // a history: its base and ops while the edit was older moved; after an op that made it process 4, left as they are
   const base = { ...emptyEdit(), process: { v: 2 } }, up = { ...validateEdit(set(base, { 'light.contrast': 100 })).edit };
   const h = PR.historyToLatest({ base, at: 3, checkpoints: {}, ops: [
     { k: 'set', p: 'light.contrast', v: 100, was: 0, t: 1, label: 'Contrast' },
-    { k: 'replace', edit: { ...set(base, { 'light.contrast': 100 }), process: { v: 3 } }, was: set(base, { 'light.contrast': 100 }), t: 2, label: 'Process: 2 Dec 2026' },
+    { k: 'replace', edit: { ...set(base, { 'light.contrast': 100 }), process: { v: 4 } }, was: set(base, { 'light.contrast': 100 }), t: 2, label: 'Process: 10 Dec 2026' },
     { k: 'set', p: 'light.contrast', v: 90, was: 100, t: 3, label: 'Contrast' }] });
-  assert.equal(h.base.process.v, 3); assert.deepEqual([h.ops[0].v, h.ops[0].was], [74, 0]);
-  assert.equal(h.ops[1].was.light.contrast, 74); assert.equal(h.ops[1].edit.light.contrast, 100, 'the owner\'s own move to 3 kept');
+  assert.equal(h.base.process.v, 4); assert.deepEqual([h.ops[0].v, h.ops[0].was], [74, 0]);
+  assert.equal(h.ops[1].was.light.contrast, 74); assert.equal(h.ops[1].edit.light.contrast, 100, 'the owner\'s own move to 4 kept');
   assert.deepEqual([h.ops[2].v, h.ops[2].was], [90, 100]);
   assert.equal(up.light.contrast, 74);
   const same = { base: emptyEdit(), at: 0, ops: [], checkpoints: {} };
-  assert.equal(PR.historyToLatest(same), same, 'a process-3 history is itself');
+  assert.equal(PR.historyToLatest(same), same, 'a process-4 history is itself');
 });

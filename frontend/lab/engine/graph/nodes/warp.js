@@ -4,14 +4,16 @@
 // retouch spots read at k ≥ 1), run with offsets so it reads the resident scene and writes the graph's surface. A pure
 // function of picture coordinates (each output pixel samples the whole resident scene by its own global place), so it is
 // cut anywhere: no halo of its own. Also the photo's geometry services: the picture's size, picture ↔ mask units, heal sources.
-import { registerNode } from '../node.js';
-import { SCALE } from '../grid.js';
+import { registerNode, nodeOf } from '../node.js';
+import { SCALE, levelSize } from '../grid.js';
 import { WARP, OFF_U32, reach, warpUniform, patchTexture } from '../../warp.js';
 import { patchKey } from '../../patch.js';
 import { through, toMask, fromMask } from '../../local.js';
 import { findSource } from '../../heal.js';
 import { edit as replace } from '../wgsl/frame.js';
 import { copyWidth, geoOf, fitted } from './develop.js';
+import { detailOf } from './detail.js';
+import { copyRect } from './sensor-photo.js';
 
 /** The warp pass reading its source from a word offset and writing rows of a stride (native u32 `g.off`). */
 const CODE = replace(WARP, [
@@ -22,8 +24,27 @@ const CODE = replace(WARP, [
 /** Sensor pixels read round what `reach` finds: the cubic's 2 (and the clip bits' 1), the 16 places a side it looks at
  * missing a bulge of the lens between them, and a margin. */
 export const REACH_PAD = 8;
-/** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). @param {Record<string, any>} meta @param {number} level */
-export const sceneOf = (meta, level) => meta.scene?.(level) ?? (level === 0 ? { id: 'detail.l0', level: 0 } : { id: 'proxy', level });
+/** The scene node a level's picture is laid out from (WP2's; the photo may say otherwise). When L0 detail has neither
+ * noise reduction nor sharpening active, read `scene.l0` directly instead of copying 240² tiles through N2.
+ * @param {Record<string, any>} meta @param {number} level @param {import('../node.js').Ctx} [ctx] */
+export const sceneOf = (meta, level, ctx) => {
+  const custom = meta.scene?.(level);
+  if (custom) return custom;
+  if (level !== 0) return { id: 'proxy', level };
+  if (ctx?.photo) {
+    const d = detailOf(ctx.edit, ctx);
+    if (!d.noise && !d.sharp) return { id: 'scene.l0', level: 0 };
+  }
+  return { id: 'detail.l0', level: 0 };
+};
+/** Whether settled L1 warp can copy directly from `analysis`'s resident G1@L1 buffer (bit-exact `warpInto(..., 1)`). @param {import('../node.js').Ctx} ctx */
+function canReuseAnalysis(ctx) {
+  if (ctx.level !== 1 || ctx.tier === 'draft' || ctx.photo.meta.scene || typeof ctx.photo.meta.colour !== 'function') return false;
+  try { nodeOf('analysis'); } catch { return false; }
+  const g = geoOf(ctx.photo.meta, ctx.edit), [fw, fh] = fitted(ctx.photo.meta, g), cell = ctx.photo.meta.fullWidth / copyWidth(ctx.photo.meta);
+  const [pw, ph] = levelSize(Math.round(fw * cell), Math.round(fh * cell), 1);
+  return fw === pw && fh === ph;
+}
 
 /** The picture's rectangle `r` at `level` laid out from the resident scene `src` into `dst` (from word `off`, rows of
  * `stride` pixels): the warp node's run, and the analysis node's whole-picture copy. @param {import('../node.js').Job} job
@@ -48,18 +69,31 @@ export async function warpInto(job, src, dst, off, stride, r, level) {
 
 registerNode({
   id: 'warp', domain: 'picture', cache: null, cost: 'B', words: 2, precision: 'packed', stage: 'warp',
-  inputs: (ctx) => [sceneOf(ctx.photo.meta, ctx.level)],
+  inputs: (ctx) => [canReuseAnalysis(ctx) ? { id: 'analysis', level: 1 } : sceneOf(ctx.photo.meta, ctx.level, ctx)],
   // at L0 the sensor rectangle the picture's rectangle draws on (warp.js `reach`: every colour's place through the lens,
   // the crop, straighten, keystone and quarter turns, with REACH_PAD round it for the cubic's four taps and the clip bits'
-  // two, and a margin), never the whole 40 MP layer; above it the resident scene of that level, whole
+  // two, and a margin), never the whole 40 MP layer; above it the resident scene (or G1@L1 analysis buffer) whole
   need: (rect, ctx) => {
-    const s = sceneOf(ctx.photo.meta, ctx.level);
-    if (ctx.level !== 0) return { [s.id]: 'all' };
+    if (canReuseAnalysis(ctx)) return /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ ({ analysis: 'all' });
+    const s = sceneOf(ctx.photo.meta, ctx.level, ctx);
+    if (ctx.level !== 0) return /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ ({ [s.id]: 'all' });
     const [x, y, w, h] = reach(geoOf(ctx.photo.meta, ctx.edit), rect.x, rect.y, rect.w, rect.h, REACH_PAD);
-    return { [s.id]: { x, y, w, h } };
+    return /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ ({ [s.id]: { x, y, w, h } });
   },
   keyFields: (edit) => ({ optics: [edit?.optics?.distortion || 0, edit?.optics?.vignetting || 0, edit?.optics?.profile !== false, edit?.optics?.ca !== false], geometry: edit?.geometry || null, retouch: edit?.retouch || [], patches: patchKey(edit?.retouch) }),
-  run: (job) => { const o = job.out, r = job.rect; return warpInto(job, job.inputs[sceneOf(job.meta, job.level).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level); },
+  run: (job) => {
+    const o = job.out, r = job.rect, a = job.inputs.analysis;
+    if (a) {
+      return job.submit((enc) => {
+        if (r.x === 0 && r.w === a.rect.w && o.stride === r.w && r.x === o.rect.x && r.y === o.rect.y) {
+          enc.copyBufferToBuffer(/** @type {GPUBuffer} */ (a.store.buffer), a.offset + (r.y - a.rect.y) * a.rect.w * 8, /** @type {GPUBuffer} */ (o.store.buffer), o.offset, r.w * r.h * 8);
+          return;
+        }
+        copyRect(enc, /** @type {GPUBuffer} */ (a.store.buffer), a.rect, o, r, a.offset);
+      });
+    }
+    return warpInto(job, job.inputs[sceneOf(job.meta, job.level, job.ctx).id], /** @type {GPUBuffer} */ (o.store.buffer), o.offset / 4 + ((r.y - o.rect.y) * o.stride + (r.x - o.rect.x)) * 2, o.stride, r, job.level);
+  },
   services: {
     /** The picture's L0 size under an edit (the classic frame's, three times its editing-copy pixels). */
     size: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta) => { const [w, h] = fitted(meta, geoOf(meta, edit)), cell = meta.fullWidth / copyWidth(meta); return [Math.round(w * cell), Math.round(h * cell)]; },
@@ -68,4 +102,5 @@ registerNode({
     fromMask: (/** @type {any} */ edit, /** @type {Record<string, any>} */ meta, /** @type {number} */ x, /** @type {number} */ y) => { const g = geoOf(meta, edit), [u, v] = through(fromMask(g), x, y); return [u * g.ow, v * g.oh]; },
     healSource: (/** @type {any} */ photo, /** @type {any} */ edit, /** @type {any} */ spot, /** @type {boolean} */ wide) => findSource(spot, geoOf(photo.meta, edit), photo.meta.copy, wide, edit?.retouch || []),   // (the photo's other spots: no source twice)
   },
+  warm: (_d, pipeline) => { void pipeline('warp', (d) => d.createComputePipelineAsync({ layout: 'auto', compute: { module: d.createShaderModule({ code: CODE }), entryPoint: 'warp' } })).catch(() => {}); },
 });

@@ -30,7 +30,7 @@ export function s(tag, attrs = {}) {
 
 /** A short line at the foot of the screen for a moment, read by a screen reader, with one action (Undo). The last one
  * replaces any still showing. @param {string} text @param {{ label: string, run: () => void }} [act] @param {number} [ms] */
-export function toast(text, act, ms = 4000) {
+export function toast(text, act, ms = act ? 6000 : 4000) {
   document.querySelector('.ly-toast')?.remove();
   const t = h('div', { class: 'ly-toast', role: 'status', 'aria-live': 'polite' }, h('span', {}, text),
     act ? h('button', { type: 'button', class: 'ly-toast-act', onclick: () => { act.run(); t.remove(); } }, act.label) : null);

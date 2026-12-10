@@ -14,7 +14,7 @@ import { serve } from '../scripts/serve.mjs';
 import { sampleRaf } from './fixtures/sample-raf.mjs';
 
 const sample = process.env.SITE_URL ? { why: 'local only (a software GPU)' } : sampleRaf();
-const opts = { skip: sample.why || false, timeout: 420_000 };
+const opts = { skip: sample.why || false, timeout: 600_000 };
 let server, browser, base;
 before(async () => {
   if (opts.skip) return;

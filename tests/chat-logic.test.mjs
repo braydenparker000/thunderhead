@@ -308,3 +308,35 @@ test('live: pings pause while the page is hidden and start again on wake', async
   timers.at(-1).fn();
   assert.deepEqual(sock.sent, ['ping']);
 });
+
+test('live: an unanswered ping closes the zombie socket after PONG_MS and reconnects', async () => {
+  const timers = [];
+  const cancelled = new Set();
+  const sockets = [];
+  const live = createLive({
+    connect: async () => { const s = fakeSocket(); sockets.push(s); return s; },
+    onFrame: () => {},
+    schedule: (fn, ms) => { const id = timers.length + 1; timers.push({ id, fn, ms }); return id; },
+    cancel: (id) => { if (id) cancelled.add(id); },
+    random: () => 0.5,
+  });
+  live.start();
+  await new Promise((r) => setImmediate(r));
+  sockets[0].onmessage({ data: JSON.stringify({ t: 'hello', v: 1, seq: 1, min_client: 0 }) });
+  const ping = timers.find((t) => t.ms === 30_000 && !cancelled.has(t.id));
+  ping.fn();
+  assert.deepEqual(sockets[0].sent, ['ping']);
+  const pong = timers.find((t) => t.ms === 10_000 && !cancelled.has(t.id));
+  assert.ok(pong, 'pong timeout scheduled after ping');
+  // A pong clears the timeout and leaves the socket open
+  sockets[0].onmessage({ data: 'pong' });
+  assert.ok(cancelled.has(pong.id), 'pong cancelled the timeout');
+  assert.equal(sockets[0].closed, null);
+  // Next ping with no pong closes and schedules reconnect
+  const ping2 = timers.findLast((t) => t.ms === 30_000 && !cancelled.has(t.id));
+  ping2.fn();
+  const pong2 = timers.findLast((t) => t.ms === 10_000 && !cancelled.has(t.id));
+  pong2.fn();
+  assert.equal(sockets[0].closed, 1000, 'zombie socket closed');
+  assert.equal(live.state, 'waiting');
+});

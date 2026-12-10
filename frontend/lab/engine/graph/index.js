@@ -30,7 +30,7 @@ export { Degrade };
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./node.js').Purpose} Purpose @typedef {import('./node.js').Level} Level @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ photo?: PhotoGraph, edit: any, region: Rect | 'all', level: Level, tier: Tier, purpose: Purpose,
  *   output?: { space: 'srgb' | 'display-p3' | 'linear-prophoto', depth: 8 | 16 | 32, dither: boolean, hdr?: boolean | number },
- *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, signal?: AbortSignal,
+ *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, light?: boolean, signal?: AbortSignal,
  *   node?: string, owner?: string, generation?: number, degrade?: boolean, onProgress?: (done: number, of: number) => void }} Request
  *   §1.3's request; `node` (the node to make, default the photo's sink 'output'), `owner`/`generation` (a newer generation cancels an older), `degrade` (false: reject rather than drop a tier or level) are the graph's additions
  * @typedef {{ pixels: ImageData | Uint8ClampedArray | Uint16Array | Float32Array | Uint32Array, words: Uint32Array, rect: Rect, region: Rect | 'all',
@@ -80,6 +80,22 @@ export function engineFor() {
 /** The first registered node offering a service. @param {string} name */
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
 
+/** Starts compiling core graph compute pipelines in parallel once per GPU engine so cold open overlaps shader compile with decode. @param {Engine} eng */
+export function warmPipelines(eng) {
+  const device = eng.backend?.device;
+  if (!device || eng.backend.kind === 'cpu' || /** @type {any} */ (eng).warmed) return;
+  /** @type {any} */ (eng).warmed = true;
+  const pipe = (/** @type {string} */ name, /** @type {(d: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline} */ make) => {
+    let p = eng.pipes.get(name);
+    if (!p) {
+      p = Promise.resolve(make(device)).catch((e) => { if (eng.pipes.get(name) === p) eng.pipes.delete(name); throw e; });
+      eng.pipes.set(name, p);
+    }
+    return p;
+  };
+  for (const d of allNodes()) try { d.warm?.(device, pipe); } catch {}
+}
+
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
  * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick, shotEv?: number | (() => number) }} source
  *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix;
@@ -87,7 +103,9 @@ const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {
  * @param {{ engine?: Engine, sink?: string, manifest?: Record<number, Record<string, string>> }} [o] `engine`: a test's (default the page's GPU engine); `sink`: the node pictures end in */
 export async function openPhoto(source, o = {}) {
   let eng = o.engine || await engineFor();
-  const opener = allNodes().find((d) => d.open);
+  const sink = o.sink || 'output', isTest = sink.startsWith('t.');
+  const match = (/** @type {any} */ d) => (isTest ? d.id.startsWith('t.') : !d.id.startsWith('t.'));
+  const opener = allNodes().find((d) => d.open && match(d)) || allNodes().find((d) => d.open);
   const opened = (opener && !source.kept?.meta ? await opener.open?.(source, { id: source.id }) : null) || {};
   const meta = /** @type {Record<string, any>} */ ({ ...(source.kept?.meta || {}), ...(opened.meta || opened) });
   if (!(meta.width > 0 && meta.height > 0)) throw new Error('openPhoto: the source said no size (meta.width, meta.height)');
@@ -99,9 +117,10 @@ export async function openPhoto(source, o = {}) {
     const copy = meta.copy?.proxy ? meta.copy : source.kept?.l1 ? { proxy: source.kept.l1, width: meta.copyWidth, height: meta.copyHeight } : null;
     meta.colour = colourFor({ proxy: copy?.proxy || null, width: copy?.width || 0, height: copy?.height || 0, meta }, source.pick);
   }
-  const sink = o.sink || 'output', lostHeard = /** @type {Set<() => void>} */ (new Set());
+  const lostHeard = /** @type {Set<() => void>} */ (new Set());
+  const svc = (/** @type {string} */ name) => /** @type {any} */ (allNodes().find((d) => match(d) && /** @type {any} */ (d.services)?.[name]))?.services[name];
   /** The picture's L0 size under an edit's geometry (a geometry node's `size` service; the sensor's without one). @param {any} edit @param {number} [level] @returns {[number, number]} */
-  const size = (edit, level = 0) => { const s = service('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
+  const size = (edit, level = 0) => { const s = svc('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
   let ev = evaluator(eng, { id: source.id, meta }, size, o.manifest);
   const tell = () => { for (const f of [...lostHeard]) f(); };
   let unhear = eng.onLost(tell);
@@ -112,7 +131,7 @@ export async function openPhoto(source, o = {}) {
   };
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
-  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, signal: r.signal || null });
+  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {

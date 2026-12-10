@@ -6,7 +6,7 @@
 import { CONFIG } from '../config.js';
 import { createApi } from './api.js';
 import { failure, signedOutReason } from './flow.js';
-import { pending, signingOut, store, wipe } from './session.js';
+import { pending, signingOut, store, wipe, wiping } from './session.js';
 
 /** True once the site has an API address; until then every page behaves as before sign-in. */
 export const configured = Boolean(CONFIG.api);
@@ -44,6 +44,7 @@ export function toSignin(reason = '') {
 export async function signedIn(fn) {
   const s = await store.read();
   if (!s) {
+    while (wiping()) await wiping()?.catch(() => {});
     toSignin();
     return new Promise(() => {});
   }
@@ -56,6 +57,7 @@ export async function signedIn(fn) {
       knownReason = knownReason || reason;
       // A revocation without its reason is no `unauthorized`: it keeps nothing (th/kept.js).
       await wipe({ reason: f.code === 'session_revoked' ? f.reason ?? 'revoked' : reason });
+      while (wiping()) await wiping()?.catch(() => {});
       toSignin(reason);
       return new Promise(() => {});
     }
@@ -77,6 +79,7 @@ export async function flushPendingSignout() {
 
 /** Signs this device out: the server first if it can be reached, then the wipe (§11.3). */
 export async function signOutHere() {
+  leaving = true; // no concurrent signedIn() / 401 may navigate away before wipe + offline pending.set finish
   signingOut(); // before the request: whatever 401 its revocation brings keeps nothing
   const s = await store.read();
   let reached = true;

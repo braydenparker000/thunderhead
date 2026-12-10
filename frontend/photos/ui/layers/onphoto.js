@@ -12,7 +12,6 @@ import * as deps from './deps.js';
 import * as store from './store.js';
 import { maskShown, view } from './view.js';
 import { overlay, handle, line, ring, hit } from './overlay.js';
-import { paint } from './maskview.js';
 import { h } from './dom.js';
 import { pinOf, drawn } from './model.js';
 import { startOf } from './add.js';
@@ -29,7 +28,7 @@ export function mount() {
   o = overlay('layers', { draw, down, move, up, hover, label: 'Photo: one finger works the chosen layer’s mask, two zoom' });
   off = store.listen(() => o?.redraw());
 }
-export function unmount() { stopDrawing(); off(); o?.remove(); o = null; deps.engine.showMask(-1); void import('./pick.js').then((p) => p.stop()); }   // (an object being picked, too)
+export function unmount() { if (g?.kind === 'brush') flushStroke(g); g = null; stopDrawing(); off(); o?.remove(); o = null; deps.engine.showMask(-1); void import('./pick.js').then((p) => p.stop()); }   // (an object being picked, too)
 
 const unit = (/** @type {number[]} */ v) => { const n = Math.hypot(v[0], v[1]) || 1; return [v[0] / n, v[1] / n]; };
 /** @param {O} o */
@@ -38,7 +37,7 @@ function draw(o) {
   // Route Red Overlay, Greyscale Mask, and Edges directly to the GPU shader (supports AI masks, feather, density, invert & combined items at 60 fps)
   const mode = view.display === 'grey' || view.display === 'edges' ? view.display : 'red';
   deps.engine.showMask(shown && view.display !== 'off' ? store.engineIndex(/** @type {any} */ (l).id) : -1, mode);
-  paint(o.canvas, null, 'grey', { left: 0, top: 0, width: 0, height: 0 });
+  if (o.canvas.width > 0 && o.canvas.height > 0) o.canvas.getContext('2d')?.clearRect(0, 0, o.canvas.width, o.canvas.height);
   o.el.dataset.tool = drawing ? 'draw' : l && m ? m.kind : 'none';
   o.clear();
   if (drawing) { sketch(o); return; }
@@ -73,10 +72,30 @@ function draw(o) {
       handle(o, top[0] + u[0] * 28, top[1] + u[1] * 28, 'turn', 'turn');
     }
   }
-  if (m.kind === 'brush' && cursor) {
-    const rr = view.brush.size / 2, inner = rr * (view.brush.hardness / 100);
-    o.add('circle', { cx: cursor[0], cy: cursor[1], r: rr, class: `ly-brush${view.brush.erase ? ' erase' : ''}` });
-    if (inner > 1) o.add('circle', { cx: cursor[0], cy: cursor[1], r: inner, class: 'ly-brush inner' });
+  if (m.kind === 'brush') {
+    const strokes = [...(m.strokes || []), ...(g?.kind === 'brush' && g.stroke ? [g.stroke] : [])];
+    const seenIds = new Set();
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      const st = strokes[i];
+      if (!st?.pts?.length || seenIds.has(st.id)) continue;
+      seenIds.add(st.id);
+      const pts = [];
+      for (let k = 0; k + 1 < st.pts.length; k += 2) pts.push(o.at(st.pts[k], st.pts[k + 1]));
+      const cls = st.erase ? 'brush-path erase' : 'brush-path';
+      if (pts.length >= 2) {
+        const d = pts.map(([x, y], idx) => `${idx ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        o.add('path', { d, class: `ly-line-under ${cls}` });
+        o.add('path', { d, class: `ly-line ${cls}` });
+      } else if (pts.length === 1) {
+        o.add('circle', { cx: pts[0][0], cy: pts[0][1], r: 3, class: `ly-line-under ${cls}` });
+        o.add('circle', { cx: pts[0][0], cy: pts[0][1], r: 3, class: `ly-line ${cls}` });
+      }
+    }
+    if (cursor) {
+      const rr = view.brush.size / 2, inner = rr * (view.brush.hardness / 100);
+      o.add('circle', { cx: cursor[0], cy: cursor[1], r: rr, class: `ly-brush${view.brush.erase ? ' erase' : ''}` });
+      if (inner > 1) o.add('circle', { cx: cursor[0], cy: cursor[1], r: inner, class: 'ly-brush inner' });
+    }
   }
 }
 /** @param {PointerEvent} e @param {O} o */
@@ -95,7 +114,7 @@ function down(e, o) {
   const l = store.chosen(), m = store.chosenItem(); if (!l || !m) return;
   o.el.setPointerCapture?.(e.pointerId);
   const p = o.where(e), [ox, oy] = o.origin();
-  g = { id: e.pointerId, l: l.id, m: m.id, kind: m.kind, x: e.clientX, y: e.clientY, p, a0: m.a ? m.a.slice() : null, f0: (m.feather ?? 50) / 100, on: hit(o, e), began: false, key: `drag:${l.id}:${Date.now()}` };
+  g = { id: e.pointerId, l: l.id, m: m.id, kind: m.kind, x: e.clientX, y: e.clientY, p, a0: m.a ? m.a.slice() : null, f0: (m.feather ?? 50) / 100, on: hit(o, e), began: false, key: `drag:${l.id}:${Date.now()}`, flushT: 0, dirty: false };
   if (m.kind === 'brush') { cursor = [e.clientX - ox, e.clientY - oy]; o.redraw(); }
   if (m.kind === 'radial' && !g.on && m.a) {
     const a = m.a, q = p.q, th = a[4] || 0, co = Math.cos(th), si = Math.sin(th), vx = q[0] - a[0], vy = q[1] - a[1];
@@ -113,7 +132,7 @@ function move(e, o) {
   if (!g.began && moved < 4) return;   // still a tap (or the first finger of a pinch)
   g.began = true;
   const p = o.where(e), q = p.q, [ox, oy] = o.origin();
-  if (g.kind === 'brush') { cursor = [e.clientX - ox, e.clientY - oy]; dab(q, !g.stroke); return; }
+  if (g.kind === 'brush') { cursor = [e.clientX - ox, e.clientY - oy]; dab(q, !g.stroke); o.redraw(); return; }
   if (!g.a0 || !g.on) return;
   const a = g.a0.slice(), dq = [q[0] - g.p.q[0], q[1] - g.p.q[1]];
   if (g.kind === 'linear') {
@@ -140,13 +159,20 @@ function move(e, o) {
     store.setItem(g.l, g.m, { a: a.map((/** @type {number} */ v) => +v.toFixed(5)) }, 'moved', g.key);
   }
 }
+/** Flushes any pending batched brush stroke points to the store immediately. @param {any} gg */
+function flushStroke(gg) {
+  if (!gg) return;
+  if (gg.flushT) { clearTimeout(gg.flushT); gg.flushT = 0; }
+  if (gg.dirty && gg.stroke) { gg.dirty = false; store.stroke(gg.l, gg.m, gg.stroke); }
+}
 /** @param {PointerEvent} e @param {O} o */
 function up(e, o) {
   if (drawing) { if (e.pointerId === drawing.id) finish(e.type === 'pointerup' && !deps.engine.pinching()); return; }
   const was = g; g = null;
   if (!was) return;
   if (was.kind === 'brush') {
-    if (e.type === 'pointerup' && !was.began && !deps.engine.pinching()) { dab(was.p.q, true, was); }   // a tap leaves one dab
+    if (e.type === 'pointerup' && !was.began && !deps.engine.pinching()) { dab(was.p.q, true, was, true); }   // a tap leaves one dab
+    else flushStroke(was);
     if (e.pointerType !== 'mouse') cursor = null;
     o.redraw(); return;
   }
@@ -156,8 +182,10 @@ function up(e, o) {
     if (t) store.setItem(was.l, was.m, { pick: was.kind === 'color' ? [+t[1].toFixed(5), +t[2].toFixed(5)] : [+t[0].toFixed(5)] }, 'picked');
   }
 }
-/** Lays the brush at `q` (mask units): a new stroke, or the next point of this one. @param {number[]} q @param {boolean} start @param {any} [gg] */
-function dab(q, start, gg = g) {
+/** Lays the brush at `q` (mask units): a new stroke, or the next point of this one. Commits to store every 100 ms while
+ * dragging (or immediately when `now` is true), keeping live SVG feedback at 60 fps.
+ * @param {number[]} q @param {boolean} start @param {any} [gg] @param {boolean} [now] */
+function dab(q, start, gg = g, now = false) {
   if (!gg) return;
   const at = q.map((v) => Math.round(v * 1e5) / 1e5);
   if (start) {
@@ -168,7 +196,9 @@ function dab(q, start, gg = g) {
     if (Math.hypot(at[0] - s.pts[n - 2], at[1] - s.pts[n - 1]) < s.r / 6) return;
     gg.stroke = { ...s, pts: [...s.pts, ...at] };
   }
-  store.stroke(gg.l, gg.m, gg.stroke);
+  gg.dirty = true;
+  if (now || start) { flushStroke(gg); return; }
+  if (!gg.flushT) gg.flushT = window.setTimeout(() => flushStroke(gg), 100);
 }
 
 // ---- a new gradient, drawn with one drag ------------------------------------------------------------------------------

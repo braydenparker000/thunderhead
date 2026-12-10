@@ -255,7 +255,7 @@ const MOCK_EXPORTS = {
   \`,
   'session/graph.js': \`
     const M = globalThis.__TH_EXPORT_MOCKS__;
-    export const pipelineFor = (_id, kind) => M.settings.get('render.pipeline') === 'classic' || kind === 'jpeg' ? 'classic' : 'graph';
+    export const pipelineFor = (_id, _kind) => M.settings.get('render.pipeline') === 'classic' ? 'classic' : 'graph';
   \`,
   'store.js': \`
     const M = globalThis.__TH_EXPORT_MOCKS__;
@@ -276,7 +276,7 @@ const MOCK_EXPORTS = {
   \`,
   'router.js': \`export const go = () => {}; export const back = () => {}; export const overlay = () => () => {}; export const registerScreen = () => {}; export const current = () => null;\`,
   'bus.js': \`export const emit = () => {}; export const on = () => () => {};\`,
-  'decoder.js': \`export const jpegBand = async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]); export const frame = async () => ({ meta: { fullWidth: 6000, fullHeight: 4000, make: 'FUJIFILM', model: 'X-E5', iso: 160 }, width: 2000, height: 1333, proxy: new Uint16Array(4), mosaic: new Uint16Array(4), dr: 100, settings: '' }); export const stackFrame = frame; export const ask = () => {};\`,
+  'decoder.js': \`export const jpegBand = async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]); export const frame = async () => ({ meta: { fullWidth: 6000, fullHeight: 4000, make: 'FUJIFILM', model: 'X-E5', iso: 160 }, width: 2000, height: 1333, proxy: new Uint16Array(4), mosaic: new Uint16Array(4), dr: 100, settings: '' }); export const stackFrame = frame; export const pictureFrame = async () => ({ meta: { fullWidth: 3000, fullHeight: 2000, picture: true, colorSpace: 'srgb', orientation: 'Normal', wb: [1, 1, 1, 0], iso: 0 }, width: 1000, height: 666, proxy: new Uint16Array(4), picture: null }); export const ask = () => {};\`,
   'eta.js': \`export const estimate = () => null; export const countdown = () => () => 0; export const about = () => ''; export const left = () => '';\`,
   'timings.js': \`export const kept = () => []; export const note = () => {}; export const begin = () => () => {};\`,
   'haptic.js': \`export const tick = () => {};\`,

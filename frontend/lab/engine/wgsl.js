@@ -373,11 +373,16 @@ fn areas2(mf: f32, mc: f32) -> f32 {
 }
 // The stops they add for an area x stops from middle grey. Highlights: above it, in full from 3.5 stops up.
 // Shadows: below it, in full from 4 stops down, easing back to half in the deepest blacks (lifting those shows
-// noise, not detail). Recovering (darker highlights, lighter shadows) reaches 2 stops, the other way 1. The
-// slope stays above −1 a stop, so a brighter area never comes out darker than a dimmer one.
+// noise, not detail). Process 4: within ±50 (|sh|, |hi| <= 0.5) matches Process 3 bit-for-bit; pushing recovery
+// further smoothly opens Shadows to +3.0 stops and Highlights to −2.8 stops while widening the reach so the
+// slope stays strictly above −1 a stop everywhere (a brighter area never comes out darker than a dimmer one).
 fn relight(x: f32, hi: f32, sh: f32) -> f32 {
-  return hi * select(2.0, 1.0, hi > 0.0) * smoothstep(0.0, 3.5, x)
-    + sh * select(1.0, 2.0, sh > 0.0) * smoothstep(0.0, 4.0, -x) * (1.0 - 0.5 * smoothstep(6.0, 10.0, -x));
+  let ehi = max(0.0, (-hi - 0.5) * 2.0);
+  let esh = max(0.0, (sh - 0.5) * 2.0);
+  let hGain = select(hi * 2.0 - 0.8 * ehi * ehi, hi, hi > 0.0);
+  let sGain = select(sh, sh * 2.0 + esh * esh, sh > 0.0);
+  return hGain * smoothstep(0.0, 3.5 + 1.1 * ehi, x)
+    + sGain * smoothstep(0.0, 4.0 + esh, -x) * (1.0 - 0.5 * smoothstep(6.0, 10.0, -x));
 }
 ${LOCAL}
 // How bright a pixel is, in stops, for the tools that work by areas (Highlights, Shadows, Clarity, Texture, Dehaze).

@@ -26,7 +26,7 @@ import { sha256 } from '../import/vault';
 import { refuseWhileHeld } from '../meter/hold';
 import { SONG_ID } from './shapes';
 import { signKey, signR2 } from './sign';
-import { exportText, quotaOf, trackText } from './upload-reads';
+import { exportAnswer, quotaOf, trackText } from './upload-reads';
 import { HEX, signatureMessage } from './validate';
 import { proof, verifiedBlob } from './writer';
 
@@ -184,7 +184,10 @@ export const uploadRoutes = new Hono<AppEnv>()
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new ApiError('validation', [{ path: 'body', issue: 'a JSON object' }]);
     const json = { 'Content-Type': 'application/json; charset=utf-8' };
-    if (op === 'export') return c.body(await exportText(c.env, input as Record<string, unknown>), 200, json);
+    if (op === 'export') {
+      const res = await exportAnswer(c.env, input as Record<string, unknown>);
+      return c.body(res.body ?? '', 200, json);
+    }
     if (op === 'track') return c.body(await trackText(c.env, input as Record<string, unknown>), 200, json);
     if (op === 'quota') return c.json(await quotaOf(c.env));
     const music = musicObject(c.env);

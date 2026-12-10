@@ -38,8 +38,12 @@ test('a legacy record with every mask kind opens to the frame it always had; an 
   await page.goto(`${base}${EDITOR_URL}?readback`, { waitUntil: 'load' });
   await shellReady(page);
   const [id] = await addDrawn(page, [{ name: 'MASKS.jpg' }]);
-  // the record as the old session wrote it, straight into the legacy store
-  await page.evaluate(async ([id, rec]) => { const d = await (await import('/photos/app/db.js')).open(); await new Promise((res, rej) => { const t = d.transaction('edits', 'readwrite'); t.objectStore('edits').put(rec, id); t.oncomplete = res; t.onabort = rej; }); }, [id, RECORD]);
+  // the record as the old session wrote it, straight into the legacy store (explicitly on the classic pipeline since JPEG now defaults to the render graph)
+  await page.evaluate(async ([id, rec]) => {
+    const S = await import('/photos/app/settings.js'); await S.ready; await S.set('render.pipeline', 'classic');
+    const d = await (await import('/photos/app/db.js')).open();
+    await new Promise((res, rej) => { const t = d.transaction('edits', 'readwrite'); t.objectStore('edits').put(rec, id); t.oncomplete = res; t.onabort = rej; });
+  }, [id, RECORD]);
   await page.evaluate(async ([S, id]) => (await import(S)).open(id), [SESSION, id]);
   assert.ok(await rest(page), 'it opens');
   const r = await page.evaluate(async (S) => {

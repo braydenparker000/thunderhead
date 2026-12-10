@@ -56,7 +56,7 @@ export async function graphExport() {
 /** The open photo on the graph and its edit document, waited for a little, or null where there is none. */
 async function graphTarget() {
   const s = /** @type {any} */ (await session()), E = /** @type {any} */ (await import('../../app/session/edit.js').catch(() => null));
-  if (typeof s.photo !== 'function' || typeof E?.edit !== 'function' || s.current()?.plain || s.pipeline?.() === 'classic') return null;
+  if (typeof s.photo !== 'function' || typeof E?.edit !== 'function' || s.pipeline?.() === 'classic') return null;
   for (let i = 0; i < 300; i++) { const p = s.photo(), e = E.edit(); if (p && e) return { photo: p, edit: e }; await new Promise((r) => setTimeout(r, 100)); }
   return null;
 }
@@ -66,7 +66,7 @@ export async function way() {
   if (scopeIds?.length) {
     const GP = await import('../../app/session/graph.js').catch(() => null);
     const all = store.photos();
-    if (scopeIds.some((id) => { const k = all.find((x) => x.id === id)?.kind || 'raf'; return k !== 'jpeg' && GP?.pipelineFor(id, k) !== 'classic'; })) return 'graph';
+    if (scopeIds.some((id) => { const k = all.find((x) => x.id === id)?.kind || 'raf'; return GP?.pipelineFor(id, k) !== 'classic'; })) return 'graph';
     return 'today';
   }
   return (await graphTarget()) ? 'graph' : 'today';
@@ -222,7 +222,7 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
     await Promise.all([import(['/lab/engine/graph/nodes', 'scene.js'].join('/')), import(['/lab/engine/graph/nodes', 'block-store.js'].join('/'))])
       .then(([S, B]) => S.keepBlocks(B.blockStore())).catch(() => {});
   }
-  const [G, sp, { loadKept }, { frame, stackFrame }, keptLooks, { profileFor }, sess] = await Promise.all([
+  const [G, sp, { loadKept }, { frame, stackFrame, pictureFrame }, keptLooks, { profileFor }, sess] = await Promise.all([
     import(['/lab/engine/graph', 'index.js'].join('/')),
     import(['/lab/engine/graph/nodes', 'sensor-photo.js'].join('/')),
     import('../../app/copy-kept.js'),
@@ -232,11 +232,11 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
     session(),
   ]);
   signal?.throwIfAborted();
-  const isStack = rec?.kind === 'stack', graphId = `export:${id}`;
+  const isStack = rec?.kind === 'stack', isJpeg = rec?.kind === 'jpeg', graphId = `export:${id}`;
   const push = edit?.process?.compat?.push === 'dr' ? 0 : 1;
-  let shotEv = BASELINE_EV, film = '';
+  let shotEv = isJpeg ? 0 : BASELINE_EV, film = '';
   const applyShot = (/** @type {any} */ prev) => {
-    if (!prev) return;
+    if (!prev || isJpeg) return;
     const dr = (!push ? prev.dr0 ?? prev.dr : prev.dr) || 100;
     shotEv = BASELINE_EV + Math.log2(dr / 100);
     if (prev.settings) film = String(prev.settings).split(' · ')[0] || '';
@@ -244,24 +244,24 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
   let profList = /** @type {any[]} */ ([]);
   const asShot = () => profList[profileFor(film, profList.map((e) => e.label))] || profList.find((e) => e.label === 'Adobe Color') || profList.find((e) => /Adobe Standard/.test(e.label)) || null;
   const pick = (/** @type {any} */ e) => { const l = profList.find((x) => x.id === e?.look?.profile) || asShot(); return { .../** @type {any} */ (l || {}), cube: keptLooks.get(e?.look?.lut?.id || '')?.cube || null }; };
-  const rawFn = () => (isStack ? store.rawFile(id) : store.raw(id));
-  const decode = async (/** @type {ArrayBuffer} */ buf) => {
-    const d = isStack ? await stackFrame(buf) : await frame(buf);
+  const rawFn = () => (isStack || isJpeg ? store.rawFile(id) : store.raw(id));
+  const decode = async (/** @type {ArrayBuffer | Blob} */ buf) => {
+    const d = isJpeg ? await pictureFrame(buf) : isStack ? await stackFrame(buf) : await frame(/** @type {ArrayBuffer} */ (buf));
     applyShot({ dr: d.dr, dr0: /** @type {any} */ (d).dr0, settings: d.settings });
     return d;
   };
   const existing = sp.sideOf(id), hadInjected = !!(existing.source?.decoded || existing.source?.kept);
   if (!hadInjected && sess.current?.()?.id !== id) sp.forgetPhoto(id);
-  const keptCopy = !hadInjected && !isStack ? await loadKept(id) : null;
+  const keptCopy = !hadInjected && !isStack && !isJpeg ? await loadKept(id) : null;
   if (keptCopy) applyShot(keptCopy.preview);
   else if (hadInjected && sess.current?.()?.id === id) {
     const activeShotEv = sess.photo?.()?.meta?.shotEv;
     if (typeof activeShotEv === 'number') shotEv = activeShotEv;
   }
   /** @type {any} */
-  const source = { id: graphId, kind: isStack ? 'stack' : 'raf', raw: rawFn, decode, pick, shotEv: () => shotEv };
+  const source = { id: graphId, kind: isJpeg ? 'jpeg' : isStack ? 'stack' : 'raf', raw: rawFn, decode, pick, shotEv: () => shotEv };
   if (existing.source?.decoded) source.decoded = { ...existing.source.decoded, mosaic: existing.source.decoded.mosaic?.slice() || null };
-  if (existing.source?.kept) source.kept = existing.source.kept;
+  if (existing.source?.kept && !existing.source?.decoded) source.kept = existing.source.kept;
   else if (keptCopy) source.kept = { l1: keptCopy.proxy, meta: sp.metaOf(/** @type {any} */ (keptCopy)) };
   sp.remember(graphId, source);
   let ph = /** @type {any} */ (null);
@@ -269,7 +269,7 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
     ph = await G.openPhoto(source);
     signal?.throwIfAborted();
     await keptLooks.ready;
-    profList = await save.profilesFor(`${ph.meta.make || ''} ${ph.meta.model || ''}`.trim());
+    profList = isJpeg ? [] : await save.profilesFor(`${ph.meta.make || ''} ${ph.meta.model || ''}`.trim());
     signal?.throwIfAborted();
     const finalEdit = save.applyFreshDefaults(edit, { fresh, kind: rec?.kind || 'raf', iso: ph.meta.iso || rec?.shot?.iso || 0, shot: rec?.shot || null, looks: profList });
     const picked = profList.find((x) => x.id === finalEdit.look?.profile) || asShot();
@@ -294,14 +294,14 @@ export async function exportOne(id, jobs, how = {}) {
   how.signal?.throwIfAborted();
   const metaCtx = save.metaContext(id);
   const GP = await import('../../app/session/graph.js').catch(() => null);
-  const tryGraph = !plain && !!(await graphExport()) && GP?.pipelineFor(id, kind) !== 'classic';
+  const tryGraph = !!(await graphExport()) && GP?.pipelineFor(id, kind) !== 'classic';
   if (tryGraph) {
     let iso = /** @type {Awaited<ReturnType<typeof openIsolatedGraph>> | null} */ (null);
     try { iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
     catch (err) { if (save.cancelled(err)) throw err; iso = null; }
     if (iso) {
       try {
-        return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain: false, profileLabel: iso.profileLabel } });
+        return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain, profileLabel: iso.profileLabel } });
       } finally { iso.close(); }
     }
   }

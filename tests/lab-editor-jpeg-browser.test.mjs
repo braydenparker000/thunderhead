@@ -39,7 +39,8 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
     const truth = t.getImageData(0, 0, W, H).data, at = (x, y) => [...truth.subarray((y * W + x) * 4, (y * W + x) * 4 + 3)];
     /** Mean and largest difference, in levels of 255, between a result and the truth's rectangle at (X, Y). */
     const off = (px, w, h, X, Y) => { let s = 0, m = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) { const d = Math.abs(px[(y * w + x) * 4 + k] - truth[((Y + y) * W + X + x) * 4 + k]); s += d; m = Math.max(m, d); } return { mean: s / (w * h * 3), most: m }; };
-    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), save = await import('/photos/app/save.js');
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), save = await import('/photos/app/save.js'), S = await import('/photos/app/settings.js');
+    await S.set('render.pipeline', 'classic');
     const added = await store.add([new File([blob], 'IMG_0042.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 }), new File(['not a picture'], 'broken.jpg', { type: 'image/jpeg' })], () => {});
     const p = store.photos()[0];
     await photo.open(p.id);
@@ -125,3 +126,60 @@ test('a JPEG opens as it is, then edits, retouches and exports like any photo', 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('a JPEG defaults to the render graph, preserves pixels at 100 % and export, and edits/retouches cleanly', opts, async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, serviceWorkers: 'block', acceptDownloads: true });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}/photos/?readback`, { waitUntil: 'load' });
+  await shellReady(page);
+  const r = await page.evaluate(async () => {
+    const W = 996, H = 660, c = new OffscreenCanvas(W, H), g = c.getContext('2d');
+    const sky = g.createLinearGradient(0, 0, W, H);
+    sky.addColorStop(0, '#102040'); sky.addColorStop(0.5, '#c08040'); sky.addColorStop(1, '#f0f0e0'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    ['#d02020', '#20a040', '#2040d0', '#e0d020'].forEach((col, i) => { g.fillStyle = col; g.fillRect(40 + i * 130, 60, 100, 100); });
+    const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+    const bm = await createImageBitmap(blob), t = new OffscreenCanvas(W, H).getContext('2d'); t.drawImage(bm, 0, 0);
+    const truth = t.getImageData(0, 0, W, H).data, at = (x, y) => [...truth.subarray((y * W + x) * 4, (y * W + x) * 4 + 3)];
+    const off = (px, w, h, X, Y) => { let s = 0, m = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) { const d = Math.abs(px[(y * w + x) * 4 + k] - truth[((Y + y) * W + X + x) * 4 + k]); s += d; m = Math.max(m, d); } return { mean: s / (w * h * 3), most: m }; };
+    const store = await import('/photos/app/store.js'), photo = await import('/photos/app/session.js'), exp = await import('/photos/ui/export/deps.js'), rec = await import('/photos/ui/export/recipes.js');
+    await store.add([new File([blob], 'IMG_0099.jpg', { type: 'image/jpeg', lastModified: 1_700_000_000_000 })], () => {});
+    const p = store.photos()[0];
+    await photo.open(p.id);
+    for (let i = 0; i < 400 && !(photo.ready && photo.photo() && !photo.busy()); i++) await new Promise((res) => setTimeout(res, 50));
+    const gph = photo.photo();
+    const renderL0 = async () => {
+      const res = await gph.render({ edit: photo.currentEdit(), region: { x: 100, y: 40, w: 600, h: 400 }, level: 0, tier: 'full', purpose: 'view', output: { space: 'srgb', depth: 8, dither: true } });
+      return new ImageData(new Uint8ClampedArray(res.words.buffer, res.words.byteOffset, res.words.byteLength).slice(), res.rect.w, res.rect.h);
+    };
+    const plain = await renderL0();
+    const pngRecipe = { ...rec.STARTERS().find((x) => x.recipe.format === 'png').recipe, on: true, metadata: 'none' };
+    const jobs = rec.recipesToJobs([pngRecipe], { id: p.id, name: p.name, w: W, h: H });
+    const [file] = await exp.exportOne(p.id, jobs, { best: false });
+    const ex = await createImageBitmap(file.blob), e2 = new OffscreenCanvas(ex.width, ex.height).getContext('2d'); e2.drawImage(ex, 0, 0);
+    const exData = e2.getImageData(0, 0, ex.width, ex.height).data;
+    const mean = (im) => { let s = 0; for (let i = 0; i < im.data.length; i += 4) s += im.data[i + 1]; return s / (im.data.length / 4); };
+    photo.setValues({ Exposure: 1 }, 'Exposure', 'Exposure'); await photo.draw();
+    const lit = await renderL0();
+    photo.resetAll(['Exposure'], 'Reset'); await photo.draw();
+    photo.lay({ ...photo.state(), spots: [{ x: 510 / W, y: 230 / W, r: 12 / W, sx: 90 / W, sy: 110 / W, tool: 'Clone', feather: 0, opacity: 1 }] }, 'Spot'); await photo.draw();
+    const healed = await renderL0(), px = (im, x, y) => [...im.data.subarray(((y - 40) * im.width + x - 100) * 4, ((y - 40) * im.width + x - 100) * 4 + 3)];
+    return {
+      pipeline: photo.pipeline(),
+      shape: photo.shape(),
+      view: { w: plain.width, h: plain.height, ...off(plain.data, plain.width, plain.height, 100, 40) },
+      export: { w: ex.width, h: ex.height, ...off(exData, ex.width, ex.height, 0, 0) },
+      lit: [mean(plain), mean(lit)],
+      spot: { was: px(plain, 510, 230), now: px(healed, 510, 230), source: at(90, 110) },
+    };
+  });
+  assert.equal(r.pipeline, 'graph', 'JPEG opens on the render graph by default');
+  assert.deepEqual(r.shape, [996, 660]);
+  assert.ok(r.view.mean < 0.5 && r.view.most <= 1, `graph L0 JPEG matches source (${r.view.mean}, max ${r.view.most})`);
+  assert.ok(r.export.mean < 0.2 && r.export.most <= 1, `graph PNG export matches source (${r.export.mean}, max ${r.export.most})`);
+  assert.ok(r.lit[1] > r.lit[0] + 25, 'Exposure brightens JPEG on graph');
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(r.spot.now[k] - r.spot.source[k]) <= 3, `graph Clone spot matches source (${r.spot.now} vs ${r.spot.source})`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+

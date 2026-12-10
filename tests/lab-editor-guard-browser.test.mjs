@@ -31,7 +31,8 @@ const editor = async (more = '') => {
   await shellReady(page);
   await page.evaluate(async () => {
     const mk = async (name, hue) => { const c = new OffscreenCanvas(900, 600), g = c.getContext('2d'); for (let y = 0; y < 600; y += 6) for (let x = 0; x < 900; x += 6) { g.fillStyle = `hsl(${(hue + x / 5) % 360} 40% ${30 + ((x ^ y) & 12) * 3}%)`; g.fillRect(x, y, 6, 6); } return new File([await c.convertToBlob({ type: 'image/jpeg', quality: 0.92 })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };
-    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
+    const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js'), S = await import('/photos/app/settings.js');
+    await S.set('render.pipeline', 'classic');
     await store.add([await mk('IMG_0081.jpg', 10), await mk('IMG_0082.jpg', 200)], () => {});
     await p.open(store.photos()[0].id); (await import('/photos/app/bus.js')).emit('library:open', { id: (await import('/photos/app/session.js')).current().id });   // the shell goes to the editor (ui/shell/start.js)
   });

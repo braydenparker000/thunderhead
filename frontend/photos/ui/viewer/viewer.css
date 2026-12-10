@@ -5,12 +5,14 @@
 .vw-slot{position:absolute;inset:0;overflow:hidden}
 .vw-slot>canvas,.vw-slot>img{display:block;max-width:100%;max-height:100%}
 .vw-layers{position:absolute;inset:0;pointer-events:none;z-index:3}
-.vw-layers>.vw-overlay{position:absolute;inset:0;pointer-events:auto}
+.vw-layers>.vw-overlay:not([data-tool="none"]){position:absolute;inset:0;pointer-events:auto}
+.vw-layers>.vw-overlay[data-tool="none"]{position:absolute;inset:0;pointer-events:none}
 .vw-chrome{position:absolute;inset:0;pointer-events:none;z-index:6;font:500 var(--ed-fs-label,12px)/1.2 var(--ed-font);color:var(--ed-ink)}
 .vw-chrome>*{pointer-events:auto}
 .vw-graph{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 .vw-graph-wrap{position:absolute;transform-origin:0 0;will-change:transform}
-.vw-graph-canvas{position:absolute;left:0;top:0;transform-origin:0 0}
+.vw-graph-base{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.vw-graph-canvas{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity 120ms ease-out}
 .vw[data-mode] [data-px] canvas,.vw-graph-wrap canvas{image-rendering:auto}
 .vw [data-px] .vw-pane-detail,.vw [data-px] .vw-pane-fit,.vw-sv-img.px{image-rendering:pixelated}
 .zl{will-change:opacity}

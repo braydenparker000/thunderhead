@@ -71,8 +71,8 @@ test('radial, linear, opacity, on/off, reorder and undo on the real engine', opt
   await undo(page);
   assert.deepEqual((await layersNow(page)).map((l) => l.name), ['Radial gradient', 'Linear gradient'], 'undo puts the order back');
 
-  // delete with undo
-  await page.locator('.ly-row:not(.bg) .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Delete")'); await settled(page);
+  // delete with undo (click the Undo toast before waiting for the software GPU render so its timer never expires)
+  await page.locator('.ly-row:not(.bg) .ly-more').first().click(); await page.click('.ly-pop-item:has-text("Delete")');
   assert.equal((await layersNow(page)).length, 1);
   await page.click('.ly-toast-act'); await settled(page);
   assert.equal((await layersNow(page)).length, 2, 'Undo in the line brings it back');

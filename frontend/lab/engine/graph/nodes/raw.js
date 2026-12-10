@@ -39,7 +39,17 @@ export const RAW = registerNode({
   /** Decodes and says the meta (the kept copy's reopen skips this: copy-kept.js `graphSource` remembers its source). @param {any} source @param {{ id: string }} photo */
   open: async (source, photo) => {
     const side = remember(photo.id, source), d = await decode(side.source);
-    side.mosaic = d.mosaic; side.bin = d.proxy; side.told = d.mosaic ? toldOf(d.meta, d.mosaic) : null;
+    side.meta = d.meta; side.mosaic = d.mosaic; side.bin = d.proxy; side.picture = d.picture || null;
+    side.told = d.mosaic ? toldOf(d.meta, d.mosaic) : null;
+    if (!d.mosaic && d.mosaicPromise) {
+      side.mosaicPending = d.mosaicPromise.then((m) => {
+        if (sideOf(photo.id) !== side) return null;
+        side.mosaic = m;
+        if (m && !side.told) side.told = toldOf(d.meta, m);
+        side.mosaicPending = null;
+        return m;
+      }, () => { side.mosaicPending = null; return null; });
+    }
     return { meta: metaOf(d) };
   },
   run: async (job) => {

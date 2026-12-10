@@ -10,12 +10,12 @@
 import { setAt } from './paths.js';
 
 /** The process every edit renders with. */
-export const LATEST = 3;
+export const LATEST = 4;
 /** What the Info panel says of each process. */
-export const PROCESSES = /** @type {Record<number, { label: string }>} */ ({ 3: { label: '2 Dec 2026' } });
+export const PROCESSES = /** @type {Record<number, { label: string }>} */ ({ 4: { label: '10 Dec 2026' } });
 /** Whether a number names a process this build can render. @param {unknown} v */
 export const known = (v) => typeof v === 'number' && Object.hasOwn(PROCESSES, v);
-/** Whether a number names a process an older build rendered (1 and 2: read, then moved up). @param {unknown} v */
+/** Whether a number names a process an older build rendered (1, 2 and 3: read, then moved up). @param {unknown} v */
 export const older = (v) => Number.isInteger(v) && /** @type {number} */ (v) >= 1 && /** @type {number} */ (v) < LATEST;
 /** The owner's words for a process. @param {number} v */
 export const label = (v) => PROCESSES[v]?.label || `Process ${v}`;
@@ -34,35 +34,49 @@ const whole = (/** @type {number} */ x) => Math.round(x) + 0;   // (+ 0: no −0
  * - Sharpening Radius: σ above 1 spread over the whole slider (1 + (r − 1)·0.643), so 2 is 2.6 and 2.3 and up is 3;
  * - the mixer's Hue: the turn a·0.5 became a·(0.5 + 0.55·a²), so ±100 is ±67; its Luminance: 0.6 of a stop became 1, so ±100 is ±60;
  * - grading's Saturation: a chroma step 0.08·s became 0.08·s·(1 + 0.5·s²), so 100 is 77. */
-const RESCALED = /** @type {[RegExp, (v: number) => number][]} */ ([
+const RESCALED_V3 = /** @type {[RegExp, (v: number) => number][]} */ ([
   [/^light\.contrast$/, (v) => whole(100 * uncube(v / 100, 2 / 3))],
   [/^detail\.sharpen\.radius$/, (v) => (v > 1 ? Math.min(3, Math.round(10 * (1 + (v - 1) * 2 / (1.6 / 0.7 - 1))) / 10) : v)],
   [/^color\.mixer\.[a-z]+\.h$/, (v) => whole(100 * uncube(v / 100, 1.1))],
   [/^color\.mixer\.[a-z]+\.l$/, (v) => whole(0.6 * v)],
   [/^color\.grading\.(shadows|midtones|highlights|global)\.s$/, (v) => whole(100 * uncube(v / 100, 0.5))],
 ]);
-/** A process-2 value at `path` (a control, or an object holding controls) as process 3's nearest. @param {string} path @param {any} v @returns {any} */
-export function rescaled(path, v) {
-  if (typeof v === 'number') { const r = RESCALED.find(([re]) => re.test(path)); return r && Number.isFinite(v) ? r[1](v) : v; }
+/** What process 4 rescaled (wgsl.js relight()): within ±50 matches process 3 bit-for-bit; above +50 Shadows (2s + (2s−1)²)
+ * and below −50 Highlights (−2h − 0.8(2h−1)²) map back to their exact process-3 EV equivalent (+100 → +81, −100 → −83). */
+const RESCALED_V4 = /** @type {[RegExp, (v: number) => number][]} */ ([
+  [/^light\.shadows$/, (v) => (v > 50 ? whole(100 * (1 + Math.sqrt(Math.max(0, 8 * (v / 100) - 3))) / 4) : v)],
+  [/^light\.highlights$/, (v) => (v < -50 ? -whole(100 * (1.2 + Math.sqrt(Math.max(0, 1.44 - 12.8 * (0.8 - 2 * (-v / 100))))) / 6.4) : v)],
+]);
+/** An older process value at `path` (a control, or an object holding controls) as Process 4's nearest.
+ * @param {string} path @param {any} v @param {number} [fromV] @returns {any} */
+export function rescaled(path, v, fromV = 2) {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return v;
+    let out = v;
+    if (fromV < 3) { const r3 = RESCALED_V3.find(([re]) => re.test(path)); if (r3) out = r3[1](out); }
+    if (fromV < 4) { const r4 = RESCALED_V4.find(([re]) => re.test(path)); if (r4) out = r4[1](out); }
+    return out;
+  }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
   /** @type {Record<string, any>} */
   const out = {};
-  for (const [k, x] of Object.entries(v)) out[k] = rescaled(path ? `${path}.${k}` : k, x);
+  for (const [k, x] of Object.entries(v)) out[k] = rescaled(path ? `${path}.${k}` : k, x, fromV);
   return out;
 }
 /** An edit moved to the latest process (itself when it is there, or names a process no build made). Every value is kept
- * but those `rescaled` names; besides, what process 3 reads that before it did not: Starfish's own strength is
- * Luminance's (as it was told before), Sharpening's Masking none. Pure. @template {{ process: { v: number } }} E @param {E} edit @returns {E} */
+ * but those `rescaled` names; besides, for pre-3 edits: Starfish's own strength is Luminance's and Sharpening's Masking none.
+ * Pure. @template {{ process: { v: number } }} E @param {E} edit @returns {E} */
 export function toLatest(edit) {
   if (!edit || typeof edit !== 'object' || !older(edit.process?.v)) return edit;
-  const e = /** @type {any} */ (rescaled('', edit)), N = e.detail?.noise, S = e.detail?.sharpen, st = e.start?.values;
-  if (st && typeof st === 'object') e.start = { ...e.start, values: Object.fromEntries(Object.entries(st).map(([p, x]) => [p, rescaled(p, x)])) };   // (a camera's start, by path)
-  if (N && typeof N.luma === 'number') e.detail = { ...e.detail, noise: { ...N, starfish: N.luma } };
-  if (S && typeof S.masking === 'number') e.detail = { ...e.detail, sharpen: { ...S, masking: 0 } };
+  const fromV = edit.process.v;
+  const e = /** @type {any} */ (rescaled('', edit, fromV)), N = e.detail?.noise, S = e.detail?.sharpen, st = e.start?.values;
+  if (st && typeof st === 'object') e.start = { ...e.start, values: Object.fromEntries(Object.entries(st).map(([p, x]) => [p, rescaled(p, x, fromV)])) };   // (a camera's start, by path)
+  if (fromV < 3 && N && typeof N.luma === 'number') e.detail = { ...e.detail, noise: { ...N, starfish: N.luma } };
+  if (fromV < 3 && S && typeof S.masking === 'number') e.detail = { ...e.detail, sharpen: { ...S, masking: 0 } };
   e.process = { ...e.process, v: LATEST };
   return e;
 }
-/** Applies an unmigrated op to a pre-migration edit snapshot so `historyToLatest` tracks exact process-2 state across steps.
+/** Applies an unmigrated op to a pre-migration edit snapshot so `historyToLatest` tracks exact older-process state across steps.
  * @param {any} e @param {any} o @returns {any} */
 function stepRaw(e, o) {
   if (!e || typeof e !== 'object') return e;
@@ -80,32 +94,32 @@ function stepRaw(e, o) {
   } catch { /* corrupt op path: leave state as-is */ }
   return e;
 }
-/** Transforms a value at `path` for a `set` op recorded under an older process so replay matches `toLatest`. @param {string} path @param {any} val */
-function migrateAt(path, val) {
-  if (path === 'detail.noise' && val && typeof val === 'object') {
-    const r = rescaled(path, val);
+/** Transforms a value at `path` for a `set` op recorded under an older process so replay matches `toLatest`. @param {string} path @param {any} val @param {number} fromV */
+function migrateAt(path, val, fromV) {
+  if (fromV < 3 && path === 'detail.noise' && val && typeof val === 'object') {
+    const r = rescaled(path, val, fromV);
     return typeof r.luma === 'number' ? { ...r, starfish: r.luma } : r;
   }
-  if (path === 'detail.sharpen' && val && typeof val === 'object') {
-    const r = rescaled(path, val);
+  if (fromV < 3 && path === 'detail.sharpen' && val && typeof val === 'object') {
+    const r = rescaled(path, val, fromV);
     return typeof r.masking === 'number' ? { ...r, masking: 0 } : r;
   }
-  if (path === 'detail' && val && typeof val === 'object') {
-    const r = rescaled(path, val);
+  if (fromV < 3 && path === 'detail' && val && typeof val === 'object') {
+    const r = rescaled(path, val, fromV);
     if (r.noise && typeof r.noise.luma === 'number') r.noise = { ...r.noise, starfish: r.noise.luma };
     if (r.sharpen && typeof r.sharpen.masking === 'number') r.sharpen = { ...r.sharpen, masking: 0 };
     return r;
   }
-  if (path === 'start.values' && val && typeof val === 'object') return Object.fromEntries(Object.entries(val).map(([p, x]) => [p, rescaled(p, x)]));
-  if (path.startsWith('start.values.')) return rescaled(path.slice(13), val);
+  if (path === 'start.values' && val && typeof val === 'object') return Object.fromEntries(Object.entries(val).map(([p, x]) => [p, rescaled(p, x, fromV)]));
+  if (path.startsWith('start.values.')) return rescaled(path.slice(13), val, fromV);
   if (path === 'start' && val && typeof val === 'object' && val.values && typeof val.values === 'object') {
-    return { ...val, values: Object.fromEntries(Object.entries(val.values).map(([p, x]) => [p, rescaled(p, x)])) };
+    return { ...val, values: Object.fromEntries(Object.entries(val.values).map(([p, x]) => [p, rescaled(p, x, fromV)])) };
   }
-  return rescaled(path, val);
+  return rescaled(path, val, fromV);
 }
 /** A history whose edits may be of an older process, moved to the latest: its base, checkpoints and whole-edit ops, and
- * each `set` made while the edit was older given its exact process-3 transition (so replay from base and jumps from
- * checkpoints produce the identical process-3 edit). Pure.
+ * each `set` made while the edit was older given its exact transition (so replay from base and jumps from
+ * checkpoints produce the identical latest-process edit). Pure.
  * @template {{ base: any, ops: any[], checkpoints: Record<number, any> }} H @param {H} h @returns {H} */
 export function historyToLatest(h) {
   const hasOlder = older(h.base?.process?.v)
@@ -124,7 +138,7 @@ export function historyToLatest(h) {
       if (o.p === 'process.v' || o.p === 'process') {
         const wasV = v, nextV = o.p === 'process.v' ? o.v : o.v?.v;
         cur = after; v = nextV;
-        if (older(wasV) !== older(nextV)) {
+        if (wasV !== nextV && (older(wasV) || older(nextV))) {
           const { p: _p, v: _v, was: _w, ...meta } = o;
           return { ...meta, k: 'replace', edit: toLatest(after), was: toLatest(before) };
         }
@@ -136,17 +150,17 @@ export function historyToLatest(h) {
       }
       cur = after;
       if (!older(v)) return o;
-      if (o.p === 'detail.noise.luma' && before?.detail?.noise && after?.detail?.noise) {
+      if (v < 3 && o.p === 'detail.noise.luma' && before?.detail?.noise && after?.detail?.noise) {
         return { ...o, p: 'detail.noise', v: toLatest(after).detail.noise, was: toLatest(before).detail.noise };
       }
-      if (o.p === 'detail.noise.starfish' && typeof before?.detail?.noise?.luma === 'number') {
+      if (v < 3 && o.p === 'detail.noise.starfish' && typeof before?.detail?.noise?.luma === 'number') {
         const luma = before.detail.noise.luma;
         return { ...o, v: luma, was: luma };
       }
-      if (o.p === 'detail.sharpen.masking') {
+      if (v < 3 && o.p === 'detail.sharpen.masking') {
         return { ...o, v: typeof o.v === 'number' ? 0 : o.v, was: typeof o.was === 'number' ? 0 : o.was };
       }
-      return { ...o, v: migrateAt(o.p, o.v), was: migrateAt(o.p, o.was) };
+      return { ...o, v: migrateAt(o.p, o.v, v), was: migrateAt(o.p, o.was, v) };
     }
     cur = after;
     return o;

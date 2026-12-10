@@ -31,9 +31,10 @@ import { APEX_V4_DEPLOYED, hasApexV4 } from '../../net-v4-bridge.js';
 import { hasV3Unet } from '../../net-wino-v3.js';
 import { SLICE_MS } from '../../net-pace.js';
 import { clipBlend } from '../../net-clip.js';
+import { upload as uploadPicture, copier as pictureCopier } from '../../picture.js';
 import { doing } from '../../work.js';
 import { share, went } from '../../gentle.js';
-import { asked, copyRect, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
+import { asked, copyRect, decoded, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect */
 const MB = 1 << 20;
@@ -66,6 +67,7 @@ const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
   const p = sceneProducer(ctx.tier, ctx), meta = ctx.photo.meta, spots = spotsOf(edit, ctx);
+  if (p === 'picture') return { picture: 1, spots: spots ? hashOf(Array.from(spots)) : null };
   const base = { highlight: meta.opposed === false ? 'off' : 'opposed', fringe: !!fringe(meta), spots: spots ? hashOf(Array.from(spots)) : null };
   return p === 'starfish' ? { ...base, ...netFields(edit, ctx, spots), hand: v4Active ? 0 : v3Active ? 3 : 2, nr: standardNoise(edit, meta) } : base;   // (hand: 2 = Starfish clip+SNR, 3 = V3 clip-only, 0 = Anvil V4 native)
 }
@@ -73,6 +75,26 @@ export function sceneFields(edit, ctx) {
 /** What a demosaic is told of the photo (full.js `info`). @param {Record<string, any>} meta @param {string} producer @param {string} id @param {number} [xd] */
 const infoOf = (meta, producer, id, xd = 0) => ({ phase: meta.phase, black: meta.black, white: meta.white, wb: meta.wb, chroma: meta.chroma || null, opposed: meta.opposed !== false,
   quick: producer === 'classic1', iso: meta.iso || 100, noise: sideOf(id).told, fringe: fringe(meta), xd });
+
+// ── picture (JPEG/PNG RGB source) ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Linearizes a rectangle of an RGB picture (`picture.js`) into packed scene words, applying retouch spots at L0. @param {Job} job */
+async function pictureScene(job) {
+  const device = /** @type {GPUDevice} */ (job.device), id = job.ctx.photo.id, side = sideOf(id), meta = job.meta;
+  if (!side.picTex || side.picTex.device !== device) {
+    if (side.picTex) { try { side.picTex.tex.destroy(); } catch {} side.picTex = null; }
+    const pic = side.picture || (await decoded(id)).picture;
+    if (!pic) throw new Error('the picture pixels are gone');
+    side.picTex = { device, tex: uploadPicture(device, pic, meta.width, meta.height, meta.colorSpace || 'srgb') };
+  }
+  const spots = spotsOf(job.edit, job.ctx), cp = await pictureCopier(device, side.picTex.tex, job.rect.w, job.rect.h);
+  try {
+    await job.submit((enc) => {
+      cp.run(enc, job.rect.x, job.rect.y, job.rect.w, job.rect.h, spots);
+      copyRect(enc, cp.out, job.rect, job.out, job.rect);
+    });
+  } finally { cp.destroy(); }
+}
 
 // ── classic ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -317,13 +339,16 @@ async function starfish(job) {
 /** The scene node. */
 export const SCENE = registerNode({
   id: 'scene.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
-  inputs: () => [{ id: 'raw', level: 0 }], need: () => ({ raw: 'all' }),
+  inputs: (ctx) => (ctx.photo.meta.picture ? [] : [{ id: 'raw', level: 0 }]),
+  need: (_rect, ctx) => /** @type {Record<string, 'all'>} */ (ctx.photo.meta.picture ? {} : { raw: 'all' }),
   producer: sceneProducer, keyFields: sceneFields, fallback: 'full', note: 'Loading full detail',
   reserve: (rect, ctx) => {
+    if (ctx.photo.meta.picture) return rect.w * rect.h * 8 + 64 * 1024;
     if (sceneProducer(ctx.tier, ctx) !== 'starfish') { const m = fringeMargin(ctx.photo.meta); return demosaicBytes(rect.w + 2 * m, rect.h + 2 * m); }
     return blocksOf(rect, ctx.photo.meta).every((b) => memo.has(memoKey(ctx, b.bi, b.bj))) ? 0 : STARFISH_BYTES;   // (a block held: nothing to make)
   },
   run: async (job) => {
+    if (job.producer === 'picture') return pictureScene(job);
     if (job.producer === 'none') throw new Error('this sensor is not X-Trans: the scene at L0 is not made (the L1 copy is the photo)');
     return job.producer === 'starfish' ? starfish(job) : classic(job);
   },

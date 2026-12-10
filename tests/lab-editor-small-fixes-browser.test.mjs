@@ -49,7 +49,7 @@ test('a frame that starts while the next photo opens is waited for before the ph
     const mk = async (name, hue) => { const c = new OffscreenCanvas(600, 400), g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 50% 50%)`; g.fillRect(0, 0, 600, 400); return new File([await c.convertToBlob({ type: 'image/jpeg' })], name, { type: 'image/jpeg', lastModified: 1_700_000_000_000 + hue }); };
     const store = await import('/photos/app/store.js'), p = await import('/photos/app/session.js');
     await store.add([await mk('IMG_0021.jpg', 10), await mk('IMG_0022.jpg', 200)], () => {});
-    const ids = store.photos().map((x) => x.id), calm = async () => { for (let i = 0; i < 2400 && !(p.ready && p.whole() && !p.busy()); i++) await new Promise((r) => setTimeout(r, 50)); };
+    const ids = store.photos().map((x) => x.id), calm = async () => { for (let i = 0; i < 2400 && !(p.ready && (p.pipeline() === 'graph' || p.whole()) && !p.busy()); i++) await new Promise((r) => setTimeout(r, 50)); };
     await p.open(ids[0]); await calm();
     for (let k = 1; k <= 3; k++) { const o = p.open(ids[k % 2]); p.draw(); await o; await calm(); }   // (before: each of these read a freed buffer)
     return 3;
