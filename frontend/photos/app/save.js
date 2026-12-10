@@ -4,7 +4,9 @@
 import { OUTPUT, develop } from '/lab/engine/export.js';
 import { carry, taken } from '/lab/engine/exif.js';
 import { buildMetaXmp, iptcMetaFor } from '/lab/engine/xmp-meta.js';
+import { isNone } from '/lab/engine/crop.js';
 import * as photo from './session.js';
+import { BASELINE_EV, STILL, ZERO, noiseStart } from './session/values.js';
 import { outSize } from './shown.js';
 import { begin, note } from './timings.js';
 import * as store from './store.js';
@@ -12,9 +14,12 @@ import { pref, prefOn } from '/th/pref.js';
 import { CONFIG } from '/config.js';
 import { tick } from './haptic.js';
 import { noteLine } from './export-note.js';
-import { keep, keyOf, rowsKept, sweep } from './export-kept.js';
+import { keyOf, rowsKept, sweep } from './export-kept.js';
 import { releaseViews } from './zoom.js';
 import { setting as settingOf, isReady } from './settings.js';
+import { fromState, startToNames, startToPaths, toState } from './doc/legacy.js';
+import { hashOf } from './doc/paths.js';
+import { startFor } from './starts.js';
 
 /** @typedef {{ fmt: string, long: number, q: number, meta: 'All' | 'Copyright only' | 'None', gps: boolean, file: string, sharpen?: string, amt?: string, space?: string, ultra?: boolean, hdr?: boolean, watermark?: import('/lab/engine/watermark.js').WatermarkSpec | null }} Preset
  * `sharpen`: output sharpening for Screen or Print (anything else: none), `amt` how much (Low, Standard, High) */
@@ -56,6 +61,59 @@ const ultraPick = () => presets().some((x) => x.on && x.ultra);
 export function netWhy() { try { return prefOn('photos.neural', true) ? 'on' : 'off-setting'; } catch { return 'off-setting'; } }
 const netOn = () => netWhy() === 'on';
 const BANDS = 'v2-';
+const GRAPH_KEPT = 'th.editor.export.graph';
+/** @typedef {{ dir: string, photoId: string, space: string, tier: string, tta: number, height: number, editHash: string }} GraphBandMeta */
+let graphKeptMem = /** @type {Record<string, GraphBandMeta>} */ ({});
+function readGraphKept() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GRAPH_KEPT) || 'null');
+    if (raw && typeof raw === 'object') graphKeptMem = { ...raw, ...graphKeptMem };
+  } catch { /* no localStorage */ }
+  return graphKeptMem;
+}
+/** @param {Record<string, GraphBandMeta>} map */
+function writeGraphKept(map) {
+  graphKeptMem = map;
+  try {
+    if (Object.keys(map).length) localStorage.setItem(GRAPH_KEPT, JSON.stringify(map));
+    else localStorage.removeItem(GRAPH_KEPT);
+  } catch { /* full or private */ }
+}
+/** Directory name in OPFS `export/` for a graph export key and optional group scope. @param {string} key @param {string} [scope] */
+export const graphBandDir = (key, scope = '') => `${BANDS}g${String(key).replace(/\W/g, '').slice(0, 24)}${scope ? `_${String(scope).replace(/\W/g, '').slice(0, 12)}` : ''}`;
+/** Scoped OPFS kept-band store for one export job/group: opening or clearing one group never wipes another group's bands.
+ * @param {string} dirName @returns {Promise<import('/lab/engine/export.js').Keep>} */
+export async function keepScoped(dirName) {
+  const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('export', { create: true });
+  const d = await root.getDirectoryHandle(dirName, { create: true }).catch(() => null);
+  const name = (/** @type {number} */ y, /** @type {number} */ n, /** @type {number} */ w) => `${y}-${n}-${w}`;
+  return {
+    get: async (y, n, w) => {
+      try {
+        const f = await (await /** @type {FileSystemDirectoryHandle} */ (d).getFileHandle(name(y, n, w))).getFile();
+        return f.size === n * w * 8 ? new Uint16Array(await f.arrayBuffer()) : null;
+      } catch { return null; }
+    },
+    put: async (y, n, w, band) => {
+      try {
+        const out = await (await /** @type {FileSystemDirectoryHandle} */ (d).getFileHandle(name(y, n, w), { create: true })).createWritable();
+        await out.write(/** @type {any} */ (band)); await out.close();
+      } catch { await d?.removeEntry(name(y, n, w)).catch(() => {}); }
+    },
+    clear: async () => {
+      const m = { ...readGraphKept() };
+      let changed = false;
+      for (const [k, v] of Object.entries(m)) if (v.dir === dirName) { delete m[k]; changed = true; }
+      if (changed) writeGraphKept(m);
+      await root.removeEntry(dirName, { recursive: true }).catch(() => {});
+    },
+  };
+}
+/** Clears all kept OPFS export scratch bands and tracked graph band state (used on cancel, discard, or completion). */
+export async function clearKept() {
+  writeGraphKept({});
+  await sweep();
+}
 /** What an export of the open photo is made from, as a short name (export-kept.js). @param {boolean} best @param {boolean} [wide] @param {boolean} [ultra] */
 const keyNow = async (best, wide = widePick(), ultra = ultraPick()) => { const p = photo.current(), big = photo.whole(); return BANDS + await keyOf({ bands: BANDS, id: p?.id, edit: photo.state(), size: [big?.width, big?.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }); };
 async function staleBands() {
@@ -65,11 +123,66 @@ async function staleBands() {
     await Promise.all(old.map((name) => root.removeEntry(name, { recursive: true }).catch(() => {})));
   } catch { /* no file system here, or nothing kept */ }
 }
-/** How much of the open photo's export is made already and kept (0 to 1). @param {{ wide?: boolean, ultra?: boolean }} [o] */
-export async function madeAlready(o = {}) { try { await staleBands(); const big = photo.whole(); return big && netOn() && !photo.current()?.plain ? Math.min(1, (await rowsKept(await keyNow(true, o.wide, o.ultra))) / big.height) : 0; } catch { return 0; } }
-/** What an export of the open photo says of how it was made, written into each file that carries metadata.
- * @param {'network' | 'classic' | 'faster'} way @param {number} q the board's quality */
-function made(way, q) {
+/** How much of a photo's export is made already and kept (0 to 1), supporting both the render graph and classic paths.
+ * @param {{ wide?: boolean, ultra?: boolean, best?: boolean, photoId?: string, edit?: any, graphPhoto?: any }} [o] */
+export async function madeAlready(o = {}) {
+  try {
+    await staleBands();
+    const curP = photo.current(), pId = o.photoId || curP?.id || '', isOpen = !!pId && curP?.id === pId;
+    const rec = pId ? store.photos().find((x) => x.id === pId) : null;
+    const isPlain = rec ? rec.kind === 'jpeg' : !!curP?.plain;
+    if (!pId || isPlain) return 0;
+    const space = o.wide ? 'display-p3' : 'srgb';
+    const wantBest = o.best !== undefined ? o.best : netOn();
+    const tier = wantBest ? 'best' : 'full';
+    const tta = o.ultra && wantBest ? 4 : 1;
+    const useGraph = !!o.graphPhoto || (isOpen ? photo.pipeline() === 'graph' || !photo.whole() : true);
+    if (useGraph) {
+      const edit = o.edit
+        || (isOpen ? (await import('./session/edit.js').catch(() => null))?.edit?.() : null)
+        || (await (await import('./doc/match.js').catch(() => null))?.editOf?.(pId).catch(() => null));
+      const editHash = edit ? hashOf(edit) : '';
+      const tracked = readGraphKept();
+      const slot = tracked[`${pId}|${space}|${tier}|${tta}`]
+        || Object.values(tracked).find((x) => x.photoId === pId && x.space === space && x.tta === tta && (!editHash || !x.editHash || x.editHash === editHash));
+      if (slot && slot.height > 0 && (!editHash || !slot.editHash || slot.editHash === editHash)) {
+        const rows = await rowsKept(slot.dir);
+        if (rows > 0) return Math.min(1, rows / slot.height);
+      }
+      const gp = o.graphPhoto || (isOpen ? photo.photo() : null);
+      if (gp && edit) {
+        const g = await import(['/lab/engine/graph', 'export.js'].join('/')).catch(() => null);
+        if (g && typeof g.exportKey === 'function') {
+          const k = await g.exportKey(gp, edit, { tier, tta, space });
+          const [, sh] = gp.size(edit, 0);
+          if (sh > 0) {
+            const rows = await rowsKept(graphBandDir(k));
+            if (rows > 0) return Math.min(1, rows / sh);
+          }
+        }
+      }
+    }
+    const big = isOpen ? photo.whole() : null;
+    return big && netOn() ? Math.min(1, (await rowsKept(await keyNow(true, o.wide, o.ultra))) / big.height) : 0;
+  } catch { return 0; }
+}
+/** What an export says of how it was made, written into each file that carries metadata. Uses `snap.edit` when given so
+ * background exports never read the active editor photo's state.
+ * @param {'network' | 'classic' | 'faster'} way @param {number} q the board's quality
+ * @param {Record<string, any>} [snap] */
+function made(way, q, snap) {
+  if (snap?.edit) {
+    const e = snap.edit, st = toState(e), starts = startToNames(e.start?.values || {}), noise0 = e.start?.noise || 0;
+    const values = /** @type {Record<string, number>} */ ({});
+    for (const [k, v] of Object.entries(st.values)) {
+      if (typeof v !== 'number') continue;
+      if ((k === 'Temp' || k === 'Tint') && e.wb?.mode === 'shot') continue;
+      const d0 = k === 'Noise' ? noise0 : k in starts ? starts[k] : snap.plain && k in STILL ? STILL[k] : ZERO[k] ?? 0;
+      if (v !== d0) values[k] = v;
+    }
+    return noteLine({ build: `${CONFIG.build}.${String(CONFIG.commit).slice(0, 7)}`, way, values, wb: st.wb, profile: snap.profileLabel || st.profile || '',
+      crop: !!st.geo, masks: e.layers?.length || st.masks?.length || 0, spots: e.retouch?.length || st.spots?.length || 0, q });
+  }
   const st = photo.state(), values = /** @type {Record<string, number>} */ ({});
   for (const [k, v] of Object.entries(st.values)) if (typeof v === 'number' && photo.edited(k)) values[k] = v;
   return noteLine({ build: `${CONFIG.build}.${String(CONFIG.commit).slice(0, 7)}`, way, values, wb: st.wb, profile: photo.looks().find((l) => l.id === photo.look())?.label || '',
@@ -88,7 +201,7 @@ export function cutOff() {
     return m && store.photos().some((p) => p.id === m.id) ? /** @type {{ id: string, name: string }} */ (m) : null;
   } catch { return null; }
 }
-/** Default IPTC author/copyright from Settings › Export, plus the open photo's Library record for XMP embedding.
+/** Default IPTC author/copyright from Settings › Export, plus the photo's Library record for XMP embedding.
  * @param {string} [photoId] */
 export function metaContext(photoId) {
   const id = photoId || photo.current()?.id || '';
@@ -101,7 +214,7 @@ export function metaContext(photoId) {
 /** The engine's jobs for presets (engine/export.js `Job`): each file's long edge, output sharpening, Exif, IPTC/XMP
  * metadata packet, optional text watermark, and colour profile.
  * @param {Preset[]} presets @param {boolean} wide @param {any} head @param {() => 'network' | 'classic' | 'faster'} way
- * @param {{ photo?: any, defaults?: { author?: string, copyright?: string } }} [metaCtx] */
+ * @param {{ photo?: any, defaults?: { author?: string, copyright?: string }, edit?: any, plain?: boolean, profileLabel?: string }} [metaCtx] */
 export function engineJobs(presets, wide, head, way, metaCtx) {
   const ctx = metaCtx || metaContext();
   return presets.map((x) => {
@@ -109,19 +222,171 @@ export function engineJobs(presets, wide, head, way, metaCtx) {
     return { long: x.long, sharpen: OUTPUT[x.sharpen || '']?.[x.amt || 'Standard'] || 0,
       file: (/** @type {number} */ w, /** @type {number} */ h) => ({
         fmt: x.fmt, q: x.q, wide, kept: carry(head, x.meta, x.gps, w, h, wide),
-        ...(x.meta === 'None' ? {} : { note: made(way(), x.q) }),
+        ...(x.meta === 'None' ? {} : { note: made(way(), x.q, ctx) }),
         ...(xmp ? { xmp } : {}),
         ...(x.watermark?.text?.trim() ? { watermark: x.watermark } : {}),
       }) };
   });
 }
-/** The open photo's camera JPEG head (its Exif, carried into the files), for `engineJobs`. */
-export const headNow = async () => { const p = photo.current(); return p ? store.jpegHead(p.id) : null; };
-/** The render graph's kept bands for an export it names by `key` (export-kept.js; every other export's cleared). @param {string} key */
-export const keepGraph = (/** @type {string} */ key) => keep(`${BANDS}g${String(key).replace(/\W/g, '').slice(0, 24)}`);
+/** Camera JPEG head (Exif) for `photoId` (or the open photo when omitted), for `engineJobs`. @param {string} [photoId] */
+export const headNow = async (photoId = '') => { const id = photoId || photo.current()?.id || ''; return id ? store.jpegHead(id) : null; };
+/** The render graph's kept bands for an export named by `key` (scoped to this job/group; other groups' bands stay intact).
+ * @param {string} key @param {{ photoId?: string, space?: string, tier?: string, tta?: number, height?: number, editHash?: string, scope?: string }} [info] */
+export async function keepGraph(key, info) {
+  const dirName = graphBandDir(key, info?.scope || '');
+  if (info?.photoId) {
+    const space = info.space || 'srgb', tier = info.tier || 'full', tta = info.tta || 1;
+    const m = { ...readGraphKept(), [`${info.photoId}|${space}|${tier}|${tta}`]: { dir: dirName, photoId: info.photoId, space, tier, tta, height: info.height || 0, editHash: info.editHash || '' } };
+    writeGraphKept(m);
+  }
+  return keepScoped(dirName);
+}
 
 /** An export given up by the owner (Cancel), told apart from one that failed. @param {any} err */
 export const cancelled = (err) => err?.name === 'AbortError';
+
+const profCache = /** @type {Map<string, Promise<any[]>>} */ (new Map());
+/** Loads camera profiles for `model` independently of session.js, cached by zip size and model. @param {string} model */
+export async function profilesFor(model) {
+  const { catalogue, storedSet, unzip } = await import('/lab/engine/profiles.js');
+  const z = await storedSet().catch(() => undefined);
+  if (!z) return [];
+  const k = `${z.byteLength}|${model}`;
+  if (!profCache.has(k)) profCache.set(k, unzip(z).then((files) => catalogue(files, model), () => []));
+  return /** @type {Promise<any[]>} */ (profCache.get(k));
+}
+/** Clones `edit` and pre-loads any AI mask rasters and Remove patches for `id` directly from OPFS so rendering never depends on the Editor's active photo. @param {string} id @param {any} edit */
+export async function hydrateEdit(id, edit) {
+  const snap = structuredClone(edit);
+  if (Array.isArray(snap?.layers) && snap.layers.some((/** @type {any} */ l) => l?.mask?.items?.some((/** @type {any} */ m) => m?.raster?.blob && !m.raster.data))) {
+    const rasters = await import(['/lab/engine/seg', 'rasters.js'].join('/')).catch(() => null);
+    if (rasters?.load) {
+      for (const l of snap.layers) {
+        for (const m of l?.mask?.items || []) {
+          if (m?.raster?.blob && !m.raster.data) {
+            const r = await rasters.load(id, m.raster.blob).catch(() => null);
+            if (r) m.raster = { ...m.raster, w: r.width, h: r.height, data: r.data };
+          }
+        }
+      }
+    }
+  }
+  if (Array.isArray(snap?.retouch) && snap.retouch.some((/** @type {any} */ s) => s?.tool === 'Remove' && s.patch?.blob)) {
+    const patch = await import(['/lab/engine', 'patch.js'].join('/')).catch(() => null);
+    if (patch?.load && patch?.hold) {
+      for (const s of snap.retouch) {
+        if (s?.tool === 'Remove' && s.patch?.blob) {
+          const p = await patch.load(id, s.patch.blob).catch(() => null);
+          if (p) patch.hold(s.patch.blob, p);
+        }
+      }
+    }
+  }
+  return snap;
+}
+/** Applies default start values (ISO noise, default profile, optics, camera start) in-memory to an unopened photo's edit snapshot.
+ * @param {any} edit @param {{ fresh: boolean, kind: string, iso: number, shot: any, looks: { id: string, label: string }[] }} o */
+export function applyFreshDefaults(edit, o) {
+  const n = prefOn('photos.new_noise', true) ? noiseStart(o.iso || 0) : 0;
+  if (!o.fresh) {
+    if (!edit?.process?.compat?.noiseByIso) return edit;
+    const c = { ...edit.process.compat }; delete c.noiseByIso;
+    return { ...edit, start: { values: edit.start?.values || {}, noise: n }, detail: { ...edit.detail, noise: { ...edit.detail.noise, luma: n, starfish: n } }, process: { ...edit.process, compat: c } };
+  }
+  const sget = (/** @type {string} */ k, /** @type {any} */ d) => { try { const v = isReady() ? settingOf(k) : undefined; return v ?? d; } catch { return d; } };
+  const color = pref('photos.new_profile') !== 'shot' ? o.looks.find((x) => x.label === 'Adobe Color') : null;
+  let e = { ...edit,
+    detail: { ...edit.detail, noise: { ...edit.detail.noise, luma: n, starfish: n } },
+    look: color && !edit.look?.profile ? { ...edit.look, profile: color.id } : edit.look,
+    optics: { ...edit.optics, ...(sget('defaults.lensProfile', true) === false ? { profile: false } : {}), ...(sget('defaults.ca', true) === false ? { ca: false } : {}) },
+  };
+  const s = sget('defaults.cameraStarts', true) !== false && o.shot ? startFor(o.shot) : null;
+  if (s) {
+    const st = toState(e); Object.assign(st.values, s.values);
+    if (s.profile) st.profile = s.profile; st.curve = s.curve || null; st.cube = s.cube || '';
+    e = fromState(st, e);
+  }
+  return { ...e, start: { values: startToPaths(s?.values || {}), noise: n } };
+}
+
+/** Opens an isolated classic GPU engine + full-res source for photo `id` without touching `session.js`.
+ * Caller must invoke `close()` in a `finally` block.
+ * @param {string} id @param {any} edit @param {{ signal?: AbortSignal, head?: Uint8Array | null, metaCtx?: any, fresh?: boolean }} [opts] */
+export async function openClassicExport(id, edit, opts = {}) {
+  opts.signal?.throwIfAborted();
+  const rec = store.photos().find((x) => x.id === id);
+  if (!rec) throw new Error('not opened');
+  const plain = rec.kind === 'jpeg', stack = rec.kind === 'stack';
+  const head = opts.head !== undefined ? opts.head : await store.jpegHead(id);
+  const { ask, frame, stackFrame, jpegBand } = await import('./decoder.js');
+  const rawData = plain || stack ? await store.rawFile(id) : await store.raw(id);
+  opts.signal?.throwIfAborted();
+  const d = plain
+    ? await new Promise((res, rej) => ask({ picture: rawData }, [], (m) => { if (m.error) rej(new Error(m.error)); else res(m); return true; }, 'export'))
+    : stack ? await stackFrame(rawData) : await frame(/** @type {ArrayBuffer} */ (rawData));
+  let picToClose = /** @type {ImageBitmap | null} */ (d.picture || null);
+  let eng = /** @type {any} */ (null), big = /** @type {any} */ (null);
+  try {
+    opts.signal?.throwIfAborted();
+    const push = edit?.process?.compat?.push === 'dr' ? 0 : 1;
+    const shotEv = plain ? 0 : BASELINE_EV + Math.log2(((!push ? d.dr0 ?? d.dr : d.dr) || 100) / 100);
+    const film = (d.settings || '').split(' · ')[0] || '';
+    d.meta.copyKept = true; d.meta.net = false; d.meta.quick = pref('photos.demosaic') === 'faster';
+    const [{ engine }, { full }, { frameArgs }, keptLooks, { profileFor }] = await Promise.all([
+      import('/lab/engine/gpu.js'), import('/lab/engine/full.js'), import('/lab/engine/graph/params.js'), import('./looks.js'), import('./recipe-map.js'),
+    ]);
+    await keptLooks.ready;
+    const looks = plain ? [] : await profilesFor(`${d.meta.make || ''} ${d.meta.model || ''}`.trim());
+    opts.signal?.throwIfAborted();
+    const finalEdit = applyFreshDefaults(edit, { fresh: !!opts.fresh, kind: rec.kind || 'raf', iso: d.meta.iso || rec.shot?.iso || 0, shot: rec.shot || null, looks });
+    const asShot = looks[profileFor(film, looks.map((x) => x.label))] || looks.find((x) => x.label === 'Adobe Color') || looks.find((x) => /Adobe Standard/.test(x.label)) || null;
+    const picked = looks.find((x) => x.id === finalEdit.look?.profile) || asShot;
+    const profileLabel = picked?.label || '';
+    const offCanvas = /** @type {any} */ ({ width: 0, height: 0, getContext: () => null });
+    eng = await engine(offCanvas, d, false, false);
+    eng.setProfile({ ...(picked || {}), cube: keptLooks.get(finalEdit.look?.lut?.id || '')?.cube || null });
+    eng.setWhite(finalEdit.wb?.mode === 'shot' ? null : { kelvin: finalEdit.wb.temp, tint: finalEdit.wb.tint });
+    const a = frameArgs(finalEdit, { shotEv });
+    const crop = isNone(finalEdit.geometry) ? null : finalEdit.geometry;
+    eng.setGeometry({ distortion: a.geometry.distortion, vignetting: a.geometry.vignetting, crop, spots: finalEdit.retouch, draft: false });
+    await eng.render(a.ev, a.contrast, { ...a.more, fit: false, views: false, wide: false });
+    big = await full(eng, d, plain ? d.picture : d.mosaic);
+    if (d.mosaic instanceof Uint16Array) /** @type {any} */ (d.mosaic.buffer).transfer?.(0);
+    if (picToClose) { picToClose.close(); picToClose = null; }
+    if (!big) throw new Error('The full-size photo could not be made.');
+    const metaCtx = { ...(opts.metaCtx || metaContext(id)), edit: finalEdit, plain, profileLabel };
+    const close = () => { try { big?.dispose(); } catch {} try { eng?.dispose(); } catch {} big = null; eng = null; };
+    /** @param {Preset[]} presets @param {(done: number) => void} progress @param {{ signal?: AbortSignal, worker?: boolean, best?: boolean, tta?: 1 | 4, keepOnAbort?: boolean }} [partHow] */
+    const runPart = async (presets, progress, partHow = {}) => {
+      const began = performance.now(), clock = /** @type {Record<string, any>} */ ({});
+      const wide = presets.some((x) => x.space === 'Display P3');
+      const best = !plain && netOn() && partHow.best !== false;
+      const ultra = best && (partHow.tta ? partHow.tta === 4 : presets.some((x) => x.ultra));
+      await eng.render(a.ev, a.contrast, { ...a.more, fit: false, views: false, wide });
+      const way = () => (clock.net ? 'network' : !plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
+      const classicKey = best && !plain ? BANDS + await keyOf({ bands: BANDS, id, edit: toState(finalEdit), size: [big.width, big.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }) : '';
+      const held = classicKey ? await keepScoped(classicKey).catch(() => null) : null;
+      let files;
+      try {
+        files = await develop(big, engineJobs(presets, wide, head, way, metaCtx), progress, clock, best, { signal: partHow.signal, worker: partHow.worker, encode: jpegBand, tta: ultra ? 4 : 1, keep: held });
+      } catch (err) {
+        if (!(cancelled(err) && partHow.keepOnAbort)) await held?.clear();
+        throw err;
+      }
+      await held?.clear();
+      const saved = files.map((r, k) => ({ file: presets[k].file, width: r.width, height: r.height, bytes: r.blob.size, blob: r.blob }));
+      const savedPx = saved.reduce((n, f) => n + f.width * f.height, 0);
+      note('save', performance.now() - began, { files: saved.length, px: clock.net ? Math.max(savedPx, big.width * big.height) : savedPx, bytes: saved.reduce((n, f) => n + f.bytes, 0), kinds: presets.map((x) => x.fmt.split(' ')[0]).join(' '), ...(clock.net ? { tta: ultra ? 4 : 1, wino: 2 } : {}), ...spent(clock), ...(clock.laid ? { laid: Math.round((100 * clock.laid) / (big.width * big.height)) } : {}) });
+      return saved;
+    };
+    return { kind: /** @type {const} */ ('classic'), id, plain, width: big.width, height: big.height, edit: finalEdit, head, metaCtx, runPart, close };
+  } catch (err) {
+    try { big?.dispose(); } catch {}
+    try { eng?.dispose(); } catch {}
+    try { picToClose?.close(); } catch {}
+    throw err;
+  }
+}
 
 /** Saves the open photo for each preset: developed once, each file taking its own size from it.
  * @param {Preset[]} presets @param {(done: number) => void} progress
@@ -136,11 +401,11 @@ export async function save(presets, progress, how = {}) {
     try { releaseViews(); } catch { /* never drawn here */ }
     const wide = presets.some((x) => x.space === 'Display P3'), ultra = best && !p.plain && (how.tta ? how.tta === 4 : presets.some((x) => x.ultra));
     await photo.settle({ wide });
-    const way = () => (clock.net ? 'network' : !photo.current()?.plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
+    const way = () => (clock.net ? 'network' : !p.plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
     const jobsOf = () => engineJobs(presets, wide, head, way, metaContext(p.id));
     const run = { signal: how.signal, worker: how.worker, encode: photo.jpegBand, tta: ultra ? 4 : 1, ops: best && Date.now() - (Number(localStorage.getItem(OPS)) || 0) > 7 * 86_400_000 };
     const step = (/** @type {number} */ d) => { if (photo.whole() !== big) throw new Error('The photo was closed.'); progress(d); };
-    const held = best && !p.plain ? await keyNow(true, wide, ultra).then(keep).catch(() => null) : null;
+    const held = best && !p.plain ? await keyNow(true, wide, ultra).then(keepScoped).catch(() => null) : null;
     let files;
     try { for (let tries = 0; ; tries++) {
       try { files = await develop(big, jobsOf(), step, clock, best, { ...run, keep: held }); break; }

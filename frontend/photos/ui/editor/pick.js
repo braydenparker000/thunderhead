@@ -5,7 +5,7 @@
 // the tool's key again puts it away. The colour is read from the fitted picture's pixels (deps.engine.pixels()), averaged
 // over a 5 × 5 patch so a single noisy pixel does not decide it.
 import { h } from '../controls/h.js';
-import { engine, say } from './deps.js';
+import { engine, photo, say, viewer } from './deps.js';
 
 let area = /** @type {HTMLElement | null} */ (null), layer = /** @type {HTMLElement | null} */ (null), cancel = () => {};
 /** The editor screen tells where the photo is. @param {HTMLElement | null} el */
@@ -30,7 +30,7 @@ export function colourAt(im, u, v) {
 export function pickFromPhoto(ask) {
   cancel();
   if (!area) return Promise.resolve(null);
-  const host = area;
+  const host = area, pid = photo()?.id || '';
   return new Promise((res) => {
     const l = h('div', { class: 't2-pick-layer', role: 'button', 'aria-label': ask, tabindex: '0' });
     host.append(l); layer = l; say(ask); l.focus({ preventScroll: true });
@@ -39,10 +39,19 @@ export function pickFromPhoto(ask) {
     document.addEventListener('keydown', esc, true);
     cancel = () => done(null);
     l.addEventListener('click', async (e) => {
-      const pic = /** @type {HTMLElement | null} */ (host.querySelector('canvas, img'));
-      const r = (pic || host).getBoundingClientRect(), u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
-      if (u < 0 || u > 1 || v < 0 || v > 1) return;
+      const vw = viewer();
+      let u = NaN, v = NaN;
+      if (vw && typeof vw.toPicture === 'function') {
+        const pt = vw.toPicture(e.clientX, e.clientY);
+        u = pt.u; v = pt.v;
+      } else {
+        const pic = /** @type {HTMLElement | null} */ (host.querySelector('canvas, img'));
+        const r = (pic || host).getBoundingClientRect();
+        u = (e.clientX - r.left) / r.width; v = (e.clientY - r.top) / r.height;
+      }
+      if (!Number.isFinite(u) || !Number.isFinite(v) || u < 0 || u > 1 || v < 0 || v > 1) return;
       const im = await engine.pixels();
+      if ((photo()?.id || '') !== pid) { done(null); return; }
       done(im ? { rgb: colourAt(im, u, v), u, v } : null);
     });
   });

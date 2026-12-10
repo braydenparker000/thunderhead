@@ -108,10 +108,14 @@ export function writeAll(doc, histories) {
 }
 /** @param {PhotoDoc} doc */
 export const saveDoc = (doc) => (isVisit(doc.photo) ? Promise.resolve() : tx(['docs'], 'readwrite', (t) => { t.objectStore('docs').put(doc); return () => undefined; }));
-/** A variant's history (read back into its shape), or null. @param {string} photo @param {string} variant @returns {Promise<History | null>} */
-export async function loadHistory(photo, variant) {
+const validBase = (/** @type {any} */ b) => !!b && typeof b === 'object' && !Array.isArray(b) && !!b.light && typeof b.light === 'object' && !!b.wb && typeof b.wb === 'object';
+/** A variant's history (read back into its shape), or null (or fresh history over `fallback` when stored base is corrupt).
+ * @param {string} photo @param {string} variant @param {import('./types.js').Edit} [fallback] @returns {Promise<History | null>} */
+export async function loadHistory(photo, variant, fallback) {
   const h = await tx(['history'], 'readonly', (t) => { const r = t.objectStore('history').get(historyKey(photo, variant)); return () => r.result; });
-  return h ? sound(h, h.base) : null;
+  if (!h || typeof h !== 'object') return null;
+  if (!validBase(h.base)) return fallback ? sound(null, fallback) : null;
+  return sound(h, h.base);
 }
 /** @param {string} photo @param {string} variant @param {History} h */
 export const saveHistory = (photo, variant, h) => (isVisit(photo) ? Promise.resolve() : tx(['history'], 'readwrite', (t) => { t.objectStore('history').put(h, historyKey(photo, variant)); return () => undefined; }));
@@ -142,7 +146,8 @@ export async function updateDoc(photo, fn) {
       else base = fromLegacy(legacy, kind, { photo }) || { doc: emptyDoc(photo, emptyEdit(kind)), histories: {} };
       const key = historyKey(photo, base.doc.current), hr = hs.get(key);
       hr.onsuccess = () => {
-        const h0 = hr.result ? sound(hr.result, hr.result.base) : base.histories[base.doc.current] || null, out = fn(base.doc, h0, kind);
+        const curV = base.doc.variants.find((x) => x.id === base.doc.current) || base.doc.variants[0];
+        const h0 = hr.result && validBase(hr.result.base) ? sound(hr.result, curV.edit) : base.histories[base.doc.current] || null, out = fn(base.doc, h0, kind);
         if (!out) return;
         docs.put(out.doc); hs.put(out.history, key); wrote = true;
         for (const [id, h] of Object.entries(base.histories)) if (id !== base.doc.current) hs.put(h, historyKey(photo, id));   // (a migration's other variants)

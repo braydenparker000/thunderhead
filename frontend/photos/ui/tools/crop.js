@@ -20,14 +20,20 @@ function shaped(c, aspect, portrait) {
   return { ...c, aspect, portrait, rect: r ? shares(fit(r, bw, bh), bw, bh) : c.rect };
 }
 const sizeText = () => { const c = geo(), [uw, uh] = deps.engine.uncropped(), [w, hh] = outSize(c, uw, uh, deps.engine.cell()); return `${w.toLocaleString('en-US')} × ${hh.toLocaleString('en-US')} px · ${((w * hh) / 1e6).toFixed(1)} MP`; };
-/** A section that draws itself again on every change (small: a few keys). @param {string} id @param {string} title @param {() => (Node | null)[]} body @param {Partial<import('../layers/deps.js').Section>} [more] */
+/** A section that updates only when its key changes (never rebuilding under a finger or while typing). @param {string} id @param {string} title @param {() => (Node | null)[]} body @param {Partial<import('../layers/deps.js').Section> & { keyOf?: () => string }} [more] */
 function section(id, title, body, more = {}) {
+  const { keyOf, ...rest } = more;
   return /** @type {import('../layers/deps.js').Section} */ ({
-    id, title, edited: () => 0, reset: () => {}, beforeAfter: () => {}, ...more,
+    id, title, edited: () => 0, reset: () => {}, beforeAfter: () => {}, ...rest,
     render(el) {
-      // drawn again on every change, but never under a finger (the ruler keeps its drag) nor while a field is typed in
-      let busy = false;
-      const draw = () => { if (!busy && !(document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement))) el.replaceChildren(.../** @type {Node[]} */ (body().filter(Boolean))); };
+      let busy = false, lastKey = '';
+      const draw = () => {
+        if (busy || (document.activeElement instanceof HTMLInputElement && el.contains(document.activeElement))) return;
+        const k = keyOf ? keyOf() : '';
+        if (keyOf && k === lastKey) return;
+        lastKey = k;
+        el.replaceChildren(.../** @type {Node[]} */ (body().filter(Boolean)));
+      };
       el.addEventListener('pointerdown', () => { busy = true; });
       for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { busy = false; requestAnimationFrame(draw); });
       draw(); const off = store.listen(() => { if (el.isConnected) draw(); else off(); });
@@ -56,8 +62,11 @@ const aspect = section('aspect', 'Crop', () => {
     h('div', { class: 'ly-size' }, icon('crop', 16), h('span', { 'aria-live': 'polite' }, sizeText()),
       h('button', { type: 'button', class: 'ly-text-key', onclick: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false, angle: 0, vertical: 0, horizontal: 0, scale: 0, keystoneAspect: 0, rect: null, aspect: 'Original', portrait: false }, 'reset') }, icon('arrow-counter-clockwise', 16), 'Reset crop')),
   ];
-}, { edited: () => Number(!!geo().rect), reset: () => setGeo({ ...geo(), rect: null, aspect: 'Original', portrait: false }, 'frame reset'),
-  beforeAfter: (on) => document.querySelector('.ly-crop')?.classList.toggle('noframe', on) });
+}, {
+  keyOf: () => { const c = geo(); return `${c.aspect}|${!!c.portrait}|${view.cropLocked}|${view.cropGrid}|${sizeText()}`; },
+  edited: () => Number(!!geo().rect), reset: () => setGeo({ ...geo(), rect: null, aspect: 'Original', portrait: false }, 'frame reset'),
+  beforeAfter: (on) => document.querySelector('.ly-crop')?.classList.toggle('noframe', on),
+});
 
 /** The straighten ruler: ticks every degree (long every 5°), the angle under the red mark; a drag moves it by the finger's
  * travel (0.1° a px; held still first, 0.01°), two taps reset, arrows step a tenth. */
@@ -65,7 +74,7 @@ function ruler() {
   const c = geo(), track = h('div', { class: 'ly-ruler-ticks' }), el = h('div', { class: 'ly-ruler', role: 'slider', tabindex: '0', 'aria-label': 'Straighten', 'aria-valuemin': '-45', 'aria-valuemax': '45', 'aria-valuenow': String(c.angle), 'aria-valuetext': `${c.angle.toFixed(2)}°` },
     track, h('span', { class: 'ly-ruler-mark', 'aria-hidden': 'true' }));
   for (let d = -45; d <= 45; d++) track.append(h('span', { class: `ly-tick${d % 5 ? '' : ' long'}${d === 0 ? ' zero' : ''}` }, d % 15 ? '' : `${d}°`));
-  const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; };
+  const place = (/** @type {number} */ a) => { track.style.transform = `translateX(${-(a + 45) * 12}px)`; el.setAttribute('aria-valuenow', String(a)); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); };
   place(c.angle);
   let g = /** @type {any} */ (null), last = 0;
   el.addEventListener('pointerdown', (e) => { g = { id: e.pointerId, x: e.clientX, a: geo().angle, fine: false, moved: false, gest: `angle:${Date.now()}`, t: setTimeout(() => { if (g && !g.moved) { g.fine = true; el.classList.add('fine'); } }, 350) }; el.setPointerCapture?.(e.pointerId); });
@@ -74,24 +83,45 @@ function ruler() {
     const dx = e.clientX - g.x; if (!g.moved && Math.abs(dx) < 4) return;
     g.moved = true; clearTimeout(g.t);
     const a = Math.max(-45, Math.min(45, Math.round((g.a - dx * (g.fine ? 0.01 : 0.1)) * 100) / 100));
-    place(a); el.setAttribute('aria-valuetext', `${a.toFixed(2)}°`); setGeo({ ...geo(), angle: a }, `straightened ${a.toFixed(2)}°`, g.gest);
+    place(a); setGeo({ ...geo(), angle: a }, `straightened ${a.toFixed(2)}°`, g.gest);
   });
   const end = (/** @type {PointerEvent} */ e) => { if (!g || e.pointerId !== g.id) return; clearTimeout(g.t); el.classList.remove('fine'); if (!g.moved && e.type === 'pointerup') { const t = performance.now(); if (t - last < 320) setGeo({ ...geo(), angle: 0 }, 'straighten reset'); last = t; } g = null; };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   el.addEventListener('keydown', (e) => { const s = e.key === 'ArrowRight' ? 0.1 : e.key === 'ArrowLeft' ? -0.1 : 0; if (!s) return; e.preventDefault(); const a = Math.max(-45, Math.min(45, Math.round((geo().angle + s * (e.shiftKey ? 10 : 1)) * 100) / 100)); setGeo({ ...geo(), angle: a }, `straightened ${a.toFixed(2)}°`); });
-  return el;
+  return { el, place, dragging: () => !!g };
 }
-const straighten = section('straighten', 'Straighten', () => {
-  const c = geo();
-  return [
-    h('div', { class: 'ly-angle' }, h('span', { class: 'ly-angle-value', 'aria-hidden': 'true' }, `${c.angle > 0 ? '+' : c.angle < 0 ? '−' : ''}${Math.abs(c.angle).toFixed(2)}°`)),
-    ruler(),
-    h('div', { class: 'ly-chips' },
-      key('Auto', false, () => { void deps.engine.level().then((/** @type {number} */ t) => { const g = geo(), a = Math.max(-45, Math.min(45, +((g.flipH !== g.flipV ? t : -t)).toFixed(2))); setGeo({ ...g, angle: a }, `auto level ${a.toFixed(2)}°`); }); }, 'magic-wand', 'Straighten from the photo’s own lines'),
-      key('Draw horizon', tools.line === 'horizon', () => { tools.line = tools.line === 'horizon' ? '' : 'horizon'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); }, 'ruler')),
-    tools.line === 'horizon' ? h('p', { class: 'ly-hint' }, icon('line-segment', 16), 'Draw along something level: the photo turns to match') : null,
-  ];
-}, { edited: () => Number(geo().angle !== 0), reset: () => setGeo({ ...geo(), angle: 0 }, 'straighten reset') });
+/** @type {import('../layers/deps.js').Section} */
+const straighten = {
+  id: 'straighten', title: 'Straighten',
+  render(el) {
+    const val = h('span', { class: 'ly-angle-value', 'aria-hidden': 'true' }, '');
+    const rl = ruler();
+    const autoBtn = key('Auto', false, () => {
+      const pid = deps.engine.id();
+      void deps.engine.level().then((/** @type {number} */ t) => {
+        if (deps.engine.id() !== pid) return;
+        const g = geo(), a = Math.max(-45, Math.min(45, +((g.flipH !== g.flipV ? t : -t)).toFixed(2)));
+        setGeo({ ...g, angle: a }, `auto level ${a.toFixed(2)}°`);
+      });
+    }, 'magic-wand', 'Straighten from the photo’s own lines');
+    const horizonBtn = key('Draw horizon', tools.line === 'horizon', () => { tools.line = tools.line === 'horizon' ? '' : 'horizon'; tools.lines = []; tools.onDone = () => store.tell(); store.tell(); redraw(); }, 'ruler');
+    const hint = h('p', { class: 'ly-hint' }, icon('line-segment', 16), 'Draw along something level: the photo turns to match');
+    el.replaceChildren(h('div', { class: 'ly-angle' }, val), rl.el, h('div', { class: 'ly-chips' }, autoBtn, horizonBtn), hint);
+    const sync = () => {
+      const c = geo();
+      val.textContent = `${c.angle > 0 ? '+' : c.angle < 0 ? '−' : ''}${Math.abs(c.angle).toFixed(2)}°`;
+      if (!rl.dragging()) rl.place(c.angle);
+      const on = tools.line === 'horizon';
+      horizonBtn.classList.toggle('on', on); horizonBtn.setAttribute('aria-pressed', String(on));
+      hint.hidden = !on;
+    };
+    sync();
+    const off = store.listen(() => { if (el.isConnected) sync(); else off(); });
+  },
+  edited: () => Number(geo().angle !== 0),
+  reset: () => setGeo({ ...geo(), angle: 0 }, 'straighten reset'),
+  beforeAfter: () => {},
+};
 
 const rotate = section('rotate', 'Rotate & flip', () => {
   const c = geo(), turn = (/** @type {number} */ d) => { const g = geo(); setGeo(shaped({ ...g, quarter: (g.quarter + d + 4) % 4 }, g.aspect || 'Original', g.aspect && g.aspect !== 'Original' && g.aspect !== 'Free' ? !g.portrait : !!g.portrait), d > 0 ? 'rotated right' : 'rotated left'); };
@@ -99,7 +129,7 @@ const rotate = section('rotate', 'Rotate & flip', () => {
     key('Left', false, () => turn(-1), 'arrow-counter-clockwise', 'Rotate left 90°'), key('Right', false, () => turn(1), 'arrow-clockwise', 'Rotate right 90°'),
     key('Flip', c.flipH, () => setGeo({ ...geo(), flipH: !geo().flipH }, 'flipped across'), 'flip-horizontal', 'Flip horizontally'),
     key('Flip', c.flipV, () => setGeo({ ...geo(), flipV: !geo().flipV }, 'flipped down'), 'flip-vertical', 'Flip vertically'))];
-}, { edited: () => Number(!!geo().quarter) + Number(geo().flipH) + Number(geo().flipV), reset: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false }, 'rotation reset') });
+}, { keyOf: () => { const c = geo(); return `${c.quarter}|${!!c.flipH}|${!!c.flipV}`; }, edited: () => Number(!!geo().quarter) + Number(geo().flipH) + Number(geo().flipV), reset: () => setGeo({ ...geo(), quarter: 0, flipH: false, flipV: false }, 'rotation reset') });
 
 /** @type {import('../layers/deps.js').Section} */
 const keystone = {

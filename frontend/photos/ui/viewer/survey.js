@@ -138,8 +138,11 @@ function gestures(grid) {
   };
   grid.addEventListener('pointerup', up); grid.addEventListener('pointercancel', up);
   grid.addEventListener('wheel', (e) => { e.preventDefault(); z = Math.max(1, Math.min(8, z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)))); sync(); }, { passive: false });
-  new ResizeObserver(measure).observe(grid);
+  surveyRo?.disconnect();
+  surveyRo = new ResizeObserver(measure);
+  surveyRo.observe(grid);
 }
+let surveyRo = /** @type {ResizeObserver | null} */ (null);
 /** @param {KeyboardEvent} e */
 function keys(e) {
   if (!el || e.ctrlKey || e.metaKey || e.altKey || /** @type {HTMLElement} */ (e.target).closest?.('input, textarea')) return;
@@ -155,6 +158,7 @@ function keys(e) {
 /** Leaves the survey: Back with the new frame (it is a rung), else the layer goes. */
 function leave() { if (!local && deps.route()?.mode === 'survey') deps.back(); else close(); }
 function close() {
+  surveyRo?.disconnect(); surveyRo = null;
   removeEventListener('keydown', keys, true);
   for (const p of panes.values()) deps.dropPicture(p.url);
   panes.clear(); el?.remove(); el = null; ids = []; chosen = 0; z = 1; cu = cv = 0.5; local = false;

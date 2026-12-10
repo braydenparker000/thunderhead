@@ -10,7 +10,7 @@ import { registerTool } from '../editor/sheet.js';
 import * as deps from '../editor/deps.js';
 import { pickFromPhoto, picking, stopPicking } from '../editor/pick.js';
 import { controlSection, peekFor, key, onRefresh } from './kit.js';
-import { basicSection, advancedSection, skinSection } from './color-editor.js';
+import { basicSection, advancedSection, skinSection, clearRangeView } from './color-editor.js';
 import { gradingSection } from './grading.js';
 import { bwSection, bwOn } from './bw.js';
 
@@ -44,6 +44,7 @@ function wbRow(el) {
 
 registerTool('color', {
   title: 'Color', icon: 'palette',
+  unmount: () => clearRangeView(),
   sections: [
     controlSection({ id: 'wb', title: 'White balance', tab: 'color', paths: WB, also: ['wb.mode'], open: true, before: wbRow, keys: wbKeys }),
     controlSection({ id: 'presence', title: 'Vibrance & Saturation', tab: 'color', paths: PRESENCE, open: true }),

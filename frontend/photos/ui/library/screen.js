@@ -115,28 +115,58 @@ export function resize(d, cycle = false) {
 const colsFor = (/** @type {number} */ w) => Math.max(2, Math.min(12, Math.round(w / TARGET[S.size])));
 function colsNow() { const g = ui.grid; if (g) g.setCols(colsFor(g.scroll.clientWidth || innerWidth)); }
 
+let chipsSig = '', quickSig = '', emptySig = '';
 /** The bars' words and counts. */
 export function bars() {
   const v = ui.view, n = v.total, shown = v.rows.reduce((s, r) => s + Math.max(1, r.count), 0), c = S.filter.collection ? cols.get(S.filter.collection) : null;
-  els.title.textContent = c ? c.name : 'Photos';
+  const titleText = c ? c.name : 'Photos';
+  if (els.title.textContent !== titleText) els.title.textContent = titleText;
   ui.root?.classList.toggle('none', !n);
-  els.sub.textContent = !n ? 'Kept on this phone' : S.selecting ? `${count(S.sel.size, 'photo')} selected` : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
-  els.selBtn.setAttribute('aria-pressed', String(S.selecting));
-  // chips: the filter sheet, sort, the collection, and each part of the filter with its ×
-  const parts = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
-  const sortName = { taken: 'Capture time', added: 'Import time', name: 'Name', rating: 'Rating' }[S.sort.by];
-  els.chips.replaceChildren(
-    h('button.lib-chip.lead', { onclick: () => filterSheet(), 'aria-label': `Filters${parts.length ? `, ${parts.length} on` : ''}` }, icon('filter', 16), 'Filter', parts.length ? h('b.lib-chip-n', null, String(parts.length)) : null),
-    h('button.lib-chip', { onclick: () => sortSheet() }, icon('sort', 16), `${sortName} ${S.sort.dir === 'desc' ? '↓' : '↑'}`),
-    h(`button.lib-chip${c ? '.on' : ''}`, { onclick: () => collectionSheet() }, icon('album', 16), c ? c.name : 'All photos'),
-    ...parts.map((p) => h('button.lib-chip.on', { onclick: () => setFilter(p.without), 'aria-label': `${p.text}: remove` }, p.text, icon('x', 14))));
-  // the quick row's counts: each of them over what the rest of the filter lets through
-  const base = quickOf(S.filter), rows = S.selecting ? [] : [...index.rows.values()];   // (hidden in select mode: not counted)
-  els.quick.replaceChildren(...QUICK.map(([name, f]) => {
-    const want = { ...base, ...f }, on = JSON.stringify(want) === JSON.stringify(S.filter) || (name === 'ALL' && JSON.stringify(base) === JSON.stringify(S.filter)), t = compile(want, ctx);
-    let k = 0; for (const r of rows) if (t(r)) k++;
-    return h(`button.eng.lib-q${on ? '.on' : ''}`, { 'aria-current': String(on), onclick: () => setFilter(want) }, h('i.lib-q-dot'), h('span.lib-q-name', null, name), h('span.lib-q-n', null, k.toLocaleString('en-US')));
-  }));
+  const subText = !n ? 'Kept on this phone' : S.selecting ? `${count(S.sel.size, 'photo')} selected` : isEmpty(S.filter) ? count(n, 'photo') : `${shown.toLocaleString('en-US')} of ${count(n, 'photo')}`;
+  if (els.sub.textContent !== subText) els.sub.textContent = subText;
+  const selStr = String(S.selecting);
+  if (els.selBtn.getAttribute('aria-pressed') !== selStr) els.selBtn.setAttribute('aria-pressed', selStr);
+  // chips: the filter sheet, sort, the collection, and each part of the filter with its × (rebuilt only when changed)
+  const chipsKey = JSON.stringify([S.sort.by, S.sort.dir, c?.name || '', S.filter]);
+  if (chipsKey !== chipsSig) {
+    chipsSig = chipsKey;
+    const parts = chips(S.filter, (id) => cols.get(id)?.name || 'Collection').filter((p) => p.key !== 'text' && p.key !== 'collection');
+    const sortName = { taken: 'Capture time', added: 'Import time', name: 'Name', rating: 'Rating' }[S.sort.by];
+    els.chips.replaceChildren(
+      h('button.lib-chip.lead', { onclick: () => filterSheet(), 'aria-label': `Filters${parts.length ? `, ${parts.length} on` : ''}` }, icon('filter', 16), 'Filter', parts.length ? h('b.lib-chip-n', null, String(parts.length)) : null),
+      h('button.lib-chip', { onclick: () => sortSheet() }, icon('sort', 16), `${sortName} ${S.sort.dir === 'desc' ? '↓' : '↑'}`),
+      h(`button.lib-chip${c ? '.on' : ''}`, { onclick: () => collectionSheet() }, icon('album', 16), c ? c.name : 'All photos'),
+      ...parts.map((p) => h('button.lib-chip.on', { onclick: () => setFilter(p.without), 'aria-label': `${p.text}: remove` }, p.text, icon('x', 14))));
+  }
+  // the quick row's counts: skipped while hidden in select mode, updated in place when changed
+  if (!S.selecting) {
+    const base = quickOf(S.filter), rows = [...index.rows.values()], curFilter = JSON.stringify(S.filter), baseStr = JSON.stringify(base);
+    const items = QUICK.map(([name, f]) => {
+      const want = { ...base, ...f }, on = JSON.stringify(want) === curFilter || (name === 'ALL' && baseStr === curFilter), t = compile(want, ctx);
+      let k = 0; for (const r of rows) if (t(r)) k++;
+      return { name, want, on, k };
+    });
+    const quickKey = JSON.stringify([baseStr, items.map((q) => [q.on, q.k])]);
+    if (quickKey !== quickSig) {
+      quickSig = quickKey;
+      if (els.quick.children.length === items.length) {
+        items.forEach((q, idx) => {
+          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (els.quick.children[idx]);
+          btn._want = q.want;
+          btn.classList.toggle('on', q.on);
+          btn.setAttribute('aria-current', String(q.on));
+          const cnt = /** @type {HTMLElement} */ (btn.lastChild), txt = q.k.toLocaleString('en-US');
+          if (cnt.textContent !== txt) cnt.textContent = txt;
+        });
+      } else {
+        els.quick.replaceChildren(...items.map((q) => {
+          const btn = /** @type {HTMLElement & { _want?: Filter }} */ (h(`button.eng.lib-q${q.on ? '.on' : ''}`, { 'aria-current': String(q.on), onclick: () => setFilter(btn._want || q.want) }, h('i.lib-q-dot'), h('span.lib-q-name', null, q.name), h('span.lib-q-n', null, q.k.toLocaleString('en-US'))));
+          btn._want = q.want;
+          return btn;
+        }));
+      }
+    }
+  }
   // select mode: the batch keys in the plate
   els.quick.hidden = S.selecting; els.keys.hidden = S.selecting; els.batch.hidden = !S.selecting;
   if (S.selecting) batchKeys(els.batch);
@@ -146,6 +176,9 @@ function empty() {
   const v = ui.view, none = !v.total, nothing = !none && !v.rows.length;
   els.empty.hidden = !(none || nothing) || !!els.blocked && !els.blocked.hidden;
   if (els.empty.hidden) return;
+  const key = `${none ? 1 : 0}|${S.filter.text || ''}|${S.filter.collection || ''}`;
+  if (key === emptySig) return;
+  emptySig = key;
   els.empty.replaceChildren(
     h('p.lib-empty-title', { role: 'status' }, none ? 'No photos yet' : 'No photos match'),
     h('p.lib-empty-note', null, none ? 'Import brings RAFs and JPEGs from the phone’s files or a card. They stay on this phone.' : S.filter.text ? `Nothing for “${S.filter.text}” with these filters.` : 'Nothing with these filters.'),
@@ -155,6 +188,7 @@ function empty() {
 // ---- mount ----
 /** Puts the Library into `el` (the router's screen). @param {HTMLElement} el @param {any} [route] */
 export async function mount(el, route = {}) {
+  chipsSig = quickSig = emptySig = '';
   await deps.ready();
   if (!revived) { revive(); revived = true; }
   if (route?.filter) S.filter = route.filter;
@@ -188,7 +222,8 @@ export async function mount(el, route = {}) {
   addEventListener('keydown', keys, { signal: ui.stop.signal });
   // photos and collections changing elsewhere (the editor saving an edit's tile, the old boards, another part of this screen)
   addEventListener('th-editor-photo', (e) => {
-    const ids = /** @type {string[]} */ (/** @type {CustomEvent} */ (e).detail?.ids || []), by = ids.length > 8 ? new Map(store.photos().map((p) => [p.id, p])) : null;
+    const d = /** @type {CustomEvent} */ (e).detail || {}, ids = /** @type {string[]} */ (d.ids || []), by = ids.length > 8 ? new Map(store.photos().map((p) => [p.id, p])) : null;
+    if (d.stale) thumbs.invalidate(ids);
     index.touch(ids, by ? (id) => by.get(id) : photo); redraw(ids);
   }, { signal: ui.stop.signal });
   addEventListener('th-editor-photos', () => { index.setAll(store.photos()); redraw(); }, { signal: ui.stop.signal });
@@ -243,8 +278,9 @@ function restore() {
   if (S.anchor) g.scrollTo(S.anchor.id, S.anchor.offset);
 }
 export function unmount() {
-  if (ui.grid) S.anchor = ui.grid.anchor() || S.anchor;
+  if (ui.grid) { S.anchor = ui.grid.anchor() || S.anchor; ui.grid.destroy(); }
   persist();
+  chipsSig = quickSig = emptySig = '';
   ui.stop.abort(); ui.root?.remove(); ui.root = null; ui.grid = null; layer.el = null;
   thumbs.drop();
 }

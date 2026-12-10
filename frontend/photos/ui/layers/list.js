@@ -16,18 +16,39 @@ export const kindIcon = (kind) => ({ brush: 'paint-brush', linear: 'gradient', r
 
 /** @param {HTMLElement} el */
 export function renderList(el) {
-  let slider = /** @type {any} */ (null), sliderFor = '', gesture = '', drag = /** @type {any} */ (null);
+  let slider = /** @type {any} */ (null), sliderFor = '', gesture = '', drag = /** @type {any} */ (null), lastListKey = '', lastHeadKey = '';
   const rows = h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Layers' });
   const head = h('div', { class: 'ly-list-head' });
   const foot = h('div', { class: 'ly-list-foot' });
   el.replaceChildren(head, rows, foot);
 
+  const subTextOf = (/** @type {M.Layer} */ l) => {
+    const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
+    if (why.length) return 'Shows after the engine update';
+    const done = Object.entries(l.adjust).filter(([, v]) => typeof v === 'number' && v !== 0).sort((a, b) => Math.abs(Number(b[1])) / (b[0] === 'exposure' ? 1 : 100) - Math.abs(Number(a[1])) / (a[0] === 'exposure' ? 1 : 100))
+      .slice(0, 2).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${Number(v) > 0 ? '+' : '−'}${k === 'exposure' ? Math.abs(Number(v)).toFixed(2) : Math.abs(Math.round(Number(v)))}`);
+    return [`${M.NAMES[kind]}${l.mask.items.length > 1 ? ` + ${l.mask.items.length - 1}` : ''}`, ...(done.length ? done : ['no adjustments yet']), ...(l.opacity < 100 ? [`${l.opacity}%`] : [])].join(' · ');
+  };
+
   const draw = async () => {
     if (drag || rows.querySelector('.ly-rename')) return;   // a row is being moved or renamed: the list stays as it is until it lands
     const ls = store.layers(), sel = store.chosenId(), c = deps.caps(), full = ls.length >= c.layers;
-    const add = h('button', { type: 'button', class: 'ly-add', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => openAdd(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus', 18), 'Add');
-    head.replaceChildren(...[h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add].filter((x) => !!x).map((x) => /** @type {Node} */ (x)));
-    rows.replaceChildren(...[...ls].reverse().map((l, k) => row(l, ls.length - 1 - k, l.id === sel)), bgRow(sel === 'bg'));
+    const headKey = `${ls.length}|${c.layers}|${full}`;
+    if (headKey !== lastHeadKey) {
+      lastHeadKey = headKey;
+      const add = h('button', { type: 'button', class: 'ly-add', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => openAdd(/** @type {HTMLElement} */ (e.currentTarget)) }, icon('plus', 18), 'Add');
+      head.replaceChildren(...[h('span', { class: 'ly-count' }, `${ls.length} of ${c.layers}`), full ? h('span', { class: 'ly-note' }, `${c.layers} layers is the most for now`) : null, add].filter((x) => !!x).map((x) => /** @type {Node} */ (x)));
+    }
+    const listKey = `${sel}|${ls.map((l) => `${l.id}:${l.name}:${l.on}:${l.mask.items[0]?.kind || ''}:${l.mask.items.length}:${M.renders(l, c, store.segmentation()).length}`).join('|')}`;
+    if (listKey !== lastListKey) {
+      lastListKey = listKey;
+      rows.replaceChildren(...[...ls].reverse().map((l, k) => row(l, ls.length - 1 - k, l.id === sel)), bgRow(sel === 'bg'));
+    } else {
+      for (const l of ls) {
+        const sub = rows.querySelector(`.ly-row[data-id="${l.id}"] .ly-row-sub`);
+        if (sub) { const next = subTextOf(l); if (sub.textContent !== next) sub.textContent = next; }
+      }
+    }
     // the chosen layer's opacity, under the list
     const l = store.chosen();
     if (!l) { foot.replaceChildren(); slider = null; sliderFor = ''; return; }
@@ -46,10 +67,7 @@ export function renderList(el) {
   const row = (l, at, on) => {
     const kind = l.mask.items[0]?.kind || 'linear', why = M.renders(l, deps.caps(), store.segmentation());
     const name = h('span', { class: 'ly-row-name' }, l.name);
-    // what it does, at a glance: its strongest adjustments (Capture One lists a layer's changes the same way)
-    const done = Object.entries(l.adjust).filter(([, v]) => typeof v === 'number' && v !== 0).sort((a, b) => Math.abs(Number(b[1])) / (b[0] === 'exposure' ? 1 : 100) - Math.abs(Number(a[1])) / (a[0] === 'exposure' ? 1 : 100))
-      .slice(0, 2).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${Number(v) > 0 ? '+' : '−'}${k === 'exposure' ? Math.abs(Number(v)).toFixed(2) : Math.abs(Math.round(Number(v)))}`);
-    const sub = h('span', { class: 'ly-row-sub' }, why.length ? 'Shows after the engine update' : [`${M.NAMES[kind]}${l.mask.items.length > 1 ? ` + ${l.mask.items.length - 1}` : ''}`, ...(done.length ? done : ['no adjustments yet']), ...(l.opacity < 100 ? [`${l.opacity}%`] : [])].join(' · '));
+    const sub = h('span', { class: 'ly-row-sub' }, subTextOf(l));
     const grip = h('span', { class: 'ly-grip', role: 'button', 'aria-label': `Move ${l.name}: hold and drag`, tabindex: '-1' }, icon('dots-six-vertical', 18));
     const eye = h('button', { type: 'button', class: `ly-eye${l.on ? '' : ' off'}`, 'aria-pressed': String(l.on), 'aria-label': `${l.name} ${l.on ? 'shown' : 'hidden'}`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); store.toggle(l.id); } }, icon(l.on ? 'eye' : 'eye-slash', 20));
     const more = h('button', { type: 'button', class: 'ly-more', 'aria-label': `${l.name} actions`, 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => { e.stopPropagation(); menu(l, /** @type {HTMLElement} */ (e.currentTarget)); } }, icon('dots-three', 20));
@@ -122,14 +140,23 @@ export async function copyLayer(l) {
   toast(`${l.name} copied · paste it on another photo`);
 }
 
+let closeActivePop = /** @type {(() => void) | null} */ (null);
 /** A small menu under a key: rows of icon and words, a string among them an engraved caption over the rows after it,
  * null a thin rule; a tap outside or Escape closes it. Returns its close.
  * @param {HTMLElement} from @param {string} label @param {([string, string, () => void, boolean?] | string | null)[]} items */
 export function popover(from, label, items) {
+  closeActivePop?.();
   document.querySelector('.ly-pop')?.remove();
   const r = from.getBoundingClientRect();
   const box = h('div', { class: 'ly-pop', role: 'menu', 'aria-label': label });
-  const close = () => { box.remove(); removeEventListener('pointerdown', outside, true); removeEventListener('keydown', key, true); from.focus?.({ preventScroll: true }); };
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    if (closeActivePop === close) closeActivePop = null;
+    box.remove(); removeEventListener('pointerdown', outside, true); removeEventListener('keydown', key, true); from.focus?.({ preventScroll: true });
+  };
+  closeActivePop = close;
   for (const it of items) {
     if (it === null) { box.append(h('div', { class: 'ly-pop-rule', role: 'separator' })); continue; }
     if (typeof it === 'string') { box.append(h('div', { class: 'ly-pop-cap', role: 'presentation' }, it)); continue; }
@@ -143,7 +170,7 @@ export function popover(from, label, items) {
   const outside = (/** @type {Event} */ e) => { if (!box.contains(/** @type {Node} */ (e.target))) close(); };
   const key = (/** @type {KeyboardEvent} */ e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
   addEventListener('keydown', key, true);
-  setTimeout(() => { if (box.isConnected) addEventListener('pointerdown', outside, true); });
+  setTimeout(() => { if (!closed && box.isConnected) addEventListener('pointerdown', outside, true); });
   /** @type {HTMLElement | null} */ (box.querySelector('button:not([disabled])'))?.focus({ preventScroll: true });
   return close;
 }

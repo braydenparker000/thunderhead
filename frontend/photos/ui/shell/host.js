@@ -16,7 +16,9 @@ import { edgeDrag } from '../motion/edge.js';
 /** @typedef {{ src: string, from: any, to: any, aspect?: number, until?: Promise<any> }} Shared */
 
 const els = /** @type {Map<string, HTMLElement>} */ (new Map());
-const mounted = /** @type {Set<string>} */ (new Set());
+const mounted = /** @type {Map<string, Screen>} */ (new Map());
+const mounting = /** @type {Map<string, { id: number, screen: Screen, promise: Promise<boolean> }>} */ (new Map());
+let mountSeq = 0;
 let root = /** @type {HTMLElement | null} */ (null), shown = '', shownRoute = /** @type {Route | null} */ (null);
 /** One-shot: the photo to fly on the next change of screen (the Library's tile, the editor's photo). */
 let sharedNext = /** @type {null | ((from: Route | null, to: Route, dir: string) => Shared | null)} */ (null);
@@ -48,21 +50,69 @@ export function frame(parent) {
   onShow(show);
   hostHooks.replaced = (name, was) => {
     // a package's real screen over the stub: the stub goes; the new one mounts when (or as) it is shown
-    if (!was || !mounted.has(name)) return;
-    const el = els.get(name);
-    try { was.unmount?.(/** @type {HTMLElement} */ (el)); } catch (e) { console.error(e); }
-    mounted.delete(name);
-    if (el) { el.replaceChildren(); if (shown === name && shownRoute) { const s = screenOf(name), r = shownRoute; void mountIn(name, el, r).then(() => { s?.restore?.(uiState(stateKey(r)), r); s?.route?.(r, { dir: 'forward' }); }); } }
+    if (!was) return;
+    const el = els.get(name), wasMounted = mounted.get(name) === was, inFlight = mounting.get(name);
+    if (inFlight?.screen === was) mounting.delete(name);
+    if (!wasMounted && !inFlight) return;
+    if (wasMounted) {
+      try { was.unmount?.(/** @type {HTMLElement} */ (el)); } catch (e) { console.error(e); }
+      mounted.delete(name);
+      el?.replaceChildren();
+    }
+    if (el && shown === name && shownRoute) {
+      const my = ++gen, r = shownRoute;
+      void (inFlight ? inFlight.promise.catch(() => {}) : Promise.resolve()).then(async () => {
+        if (my !== gen || shown !== name) return;
+        const ok = await mountIn(name, el, r, my).catch(() => false);
+        if (!ok || my !== gen || shown !== name) return;
+        const s = screenOf(name), now = shownRoute || r;
+        s?.restore?.(uiState(stateKey(now)), now);
+        s?.route?.(now, { dir: 'forward' });
+      });
+    }
   };
   return root;
 }
 
-/** @param {string} name @param {HTMLElement} el @param {Route} r */
-async function mountIn(name, el, r) {
+/** Mounts `name` into `el`, marking it mounted only after `await s.mount()` completes; tears down cleanly if a
+ * re-entrant route change or screen replacement superseded it while awaiting.
+ * @param {string} name @param {HTMLElement} el @param {Route} r @param {number} showGen @returns {Promise<boolean>} */
+async function mountIn(name, el, r, showGen) {
+  const prior = mounting.get(name);
+  if (prior) await prior.promise.catch(() => {});
+  if (showGen !== gen || shown !== name) return false;
   const s = screenOf(name) || stubScreen(name);
   if (!screenOf(name)) registerScreen(name, s);
-  mounted.add(name);
-  await s.mount(el, r);
+  if (mounted.get(name) === s) return true;
+  const id = ++mountSeq;
+  el.replaceChildren();
+  const run = (async () => {
+    try {
+      await s.mount(el, r);
+    } catch (err) {
+      if (mounting.get(name)?.id === id) mounting.delete(name);
+      try { s.unmount?.(el); } catch (e) { console.error(e); }
+      el.replaceChildren();
+      throw err;
+    }
+    const active = mounting.get(name)?.id === id;
+    if (active) mounting.delete(name);
+    const stale = !active || showGen !== gen || shown !== name || screenOf(name) !== s;
+    if (stale) {
+      if (!s.keep || screenOf(name) !== s) {
+        try { s.unmount?.(el); } catch (e) { console.error(e); }
+        el.replaceChildren();
+      } else {
+        mounted.set(name, s);
+      }
+      el.hidden = true; el.inert = true;
+      return false;
+    }
+    mounted.set(name, s);
+    return true;
+  })();
+  mounting.set(name, { id, screen: s, promise: run });
+  return run;
 }
 /** The element of a screen, made the first time. @param {string} name */
 function elOf(name) {
@@ -79,6 +129,7 @@ async function show(r, how) {
   const name = r.screen, prevName = shown, prevRoute = shownRoute;
   if (prevName === name && prevRoute) {   // (the same screen, another place on it: the change of screen under way, if any, is not superseded)
     shownRoute = r;
+    if (!mounted.has(name)) return;   // still mounting: mountIn's continuation delivers the latest shownRoute once mounted
     const s = screenOf(name);
     if (place(r) !== place(prevRoute) && s?.save) keepUiState(stateKey(prevRoute), s.save());
     if (place(r) !== place(prevRoute) && s?.restore) s.restore(uiState(stateKey(r)), r);
@@ -86,7 +137,7 @@ async function show(r, how) {
     return;
   }
   const my = ++gen, from = prevName ? screenOf(prevName) : null;
-  if (from?.save && prevRoute) keepUiState(stateKey(prevRoute), from.save());
+  if (prevName && mounted.has(prevName) && from?.save && prevRoute) keepUiState(stateKey(prevRoute), from.save());
   const shared = sharedNext?.(prevRoute, r, how.dir) || from?.shared?.(prevRoute, r, how.dir) || screenOf(name)?.shared?.(prevRoute, r, how.dir) || null;
   sharedNext = null;
   shown = name; shownRoute = r; changedAt = performance.now();
@@ -94,7 +145,10 @@ async function show(r, how) {
   el.hidden = false; el.inert = false;
   el.style.zIndex = how.dir === 'back' ? '0' : '1';
   if (prevEl) prevEl.style.zIndex = how.dir === 'back' ? '1' : '0';
-  if (!mounted.has(name)) await mountIn(name, el, r);
+  if (!mounted.has(name)) {
+    const ok = await mountIn(name, el, r, my).catch((e) => { console.error('screen mount failed', name, e); return false; });
+    if (!ok) return;
+  }
   if (my !== gen) return;
   // (a change on the same screen while it mounted, a tab, moved `shownRoute` on: the screen is given the latest)
   const s = screenOf(name), now = shownRoute || r;
@@ -112,14 +166,16 @@ async function show(r, how) {
 }
 /** Draws the first route of this page load (no move: nothing was there before it). @param {Route} r */
 export const showFirst = (r) => show(r, { dir: 'replace', from: null });
-/** A screen left: hidden and kept, or unmounted. @param {string} name @param {HTMLElement} el */
+/** A screen left: hidden and kept, or unmounted (a screen still awaiting mount tears itself down when mount finishes). @param {string} name @param {HTMLElement} el */
 function hide(name, el) {
-  const s = screenOf(name);
+  const s = mounted.get(name) || screenOf(name);
   el.inert = true;
-  if (s?.keep) { el.hidden = true; return; }
+  el.hidden = true;
+  if (!mounted.has(name)) return;
+  if (s?.keep) return;
   try { s?.unmount?.(el); } catch (e) { console.error(e); }
   mounted.delete(name);
-  el.replaceChildren(); el.hidden = true;
+  el.replaceChildren();
 }
 
 /** Whose each screen is, for its stub (§7.1). */

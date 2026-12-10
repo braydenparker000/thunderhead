@@ -7,6 +7,8 @@
 // the engine never imports the editor, and the doc stays plain data); tests/lab-doc-schema.test.mjs checks the two
 // agree with engine/graph/process.js.
 
+import { setAt } from './paths.js';
+
 /** The process every edit renders with. */
 export const LATEST = 3;
 /** What the Info panel says of each process. */
@@ -60,17 +62,95 @@ export function toLatest(edit) {
   e.process = { ...e.process, v: LATEST };
   return e;
 }
+/** Applies an unmigrated op to a pre-migration edit snapshot so `historyToLatest` tracks exact process-2 state across steps.
+ * @param {any} e @param {any} o @returns {any} */
+function stepRaw(e, o) {
+  if (!e || typeof e !== 'object') return e;
+  try {
+    if (o.k === 'replace') return o.edit;
+    if (o.k === 'set' && typeof o.p === 'string') return setAt(e, o.p, o.v);
+    if (o.k === 'layer.add' && Array.isArray(e.layers)) { const a = e.layers.slice(); a.splice(Math.max(0, Math.min(a.length, o.at)), 0, o.layer); return { ...e, layers: a }; }
+    if (o.k === 'layer.remove' && Array.isArray(e.layers)) return { ...e, layers: e.layers.filter((/** @type {any} */ l) => l.id !== o.id) };
+    if (o.k === 'layer.move' && Array.isArray(e.layers)) { const i = e.layers.findIndex((/** @type {any} */ l) => l.id === o.id); if (i < 0) return e; const a = e.layers.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i); a.splice(Math.max(0, Math.min(a.length, o.to)), 0, e.layers[i]); return { ...e, layers: a }; }
+    if (o.k === 'item.add' && Array.isArray(e.layers)) return { ...e, layers: e.layers.map((/** @type {any} */ l) => (l.id === o.layer ? { ...l, mask: { ...l.mask, items: (() => { const a = l.mask.items.slice(); a.splice(Math.max(0, Math.min(a.length, o.at ?? a.length)), 0, o.item); return a; })() } } : l)) };
+    if (o.k === 'item.remove' && Array.isArray(e.layers)) return { ...e, layers: e.layers.map((/** @type {any} */ l) => (l.id === o.layer ? { ...l, mask: { ...l.mask, items: l.mask.items.filter((/** @type {any} */ m) => m.id !== o.id) } } : l)) };
+    if (o.k === 'stroke' && Array.isArray(e.layers)) return { ...e, layers: e.layers.map((/** @type {any} */ l) => (l.id === o.layer ? { ...l, mask: { ...l.mask, items: l.mask.items.map((/** @type {any} */ m) => (m.id === o.item ? { ...m, strokes: [...(m.strokes || []), o.stroke] } : m)) } } : l)) };
+    if (o.k === 'spot.add' && Array.isArray(e.retouch)) return { ...e, retouch: [...e.retouch, o.spot] };
+    if (o.k === 'spot.remove' && Array.isArray(e.retouch)) return { ...e, retouch: e.retouch.filter((/** @type {any} */ _, /** @type {number} */ i) => i !== o.i) };
+  } catch { /* corrupt op path: leave state as-is */ }
+  return e;
+}
+/** Transforms a value at `path` for a `set` op recorded under an older process so replay matches `toLatest`. @param {string} path @param {any} val */
+function migrateAt(path, val) {
+  if (path === 'detail.noise' && val && typeof val === 'object') {
+    const r = rescaled(path, val);
+    return typeof r.luma === 'number' ? { ...r, starfish: r.luma } : r;
+  }
+  if (path === 'detail.sharpen' && val && typeof val === 'object') {
+    const r = rescaled(path, val);
+    return typeof r.masking === 'number' ? { ...r, masking: 0 } : r;
+  }
+  if (path === 'detail' && val && typeof val === 'object') {
+    const r = rescaled(path, val);
+    if (r.noise && typeof r.noise.luma === 'number') r.noise = { ...r.noise, starfish: r.noise.luma };
+    if (r.sharpen && typeof r.sharpen.masking === 'number') r.sharpen = { ...r.sharpen, masking: 0 };
+    return r;
+  }
+  if (path === 'start.values' && val && typeof val === 'object') return Object.fromEntries(Object.entries(val).map(([p, x]) => [p, rescaled(p, x)]));
+  if (path.startsWith('start.values.')) return rescaled(path.slice(13), val);
+  if (path === 'start' && val && typeof val === 'object' && val.values && typeof val.values === 'object') {
+    return { ...val, values: Object.fromEntries(Object.entries(val.values).map(([p, x]) => [p, rescaled(p, x)])) };
+  }
+  return rescaled(path, val);
+}
 /** A history whose edits may be of an older process, moved to the latest: its base, checkpoints and whole-edit ops, and
- * each `set` made while the edit was older given its rescaled value (the history replays to the edits `toLatest` gives).
- * Pure. @template {{ base: any, ops: any[], checkpoints: Record<number, any> }} H @param {H} h @returns {H} */
+ * each `set` made while the edit was older given its exact process-3 transition (so replay from base and jumps from
+ * checkpoints produce the identical process-3 edit). Pure.
+ * @template {{ base: any, ops: any[], checkpoints: Record<number, any> }} H @param {H} h @returns {H} */
 export function historyToLatest(h) {
-  let v = h.base?.process?.v, moved = older(v);
+  const hasOlder = older(h.base?.process?.v)
+    || h.ops.some((o) => (o.k === 'replace' && (older(o.edit?.process?.v) || older(o.was?.process?.v)))
+      || (o.k === 'set' && (o.p === 'process.v' ? older(o.v) || older(o.was) : o.p === 'process' ? older(o.v?.v) || older(o.was?.v) : false)))
+    || Object.values(h.checkpoints || {}).some((e) => older(e?.process?.v));
+  if (!hasOlder) return h;
+  let cur = h.base, v = cur?.process?.v;
   const ops = h.ops.map((o) => {
-    if (o.k === 'replace') { const r = { ...o, edit: toLatest(o.edit), was: toLatest(o.was) }; v = o.edit?.process?.v; moved ||= r.edit !== o.edit || r.was !== o.was; return r; }
-    if (o.k === 'set' && older(v) && typeof o.p === 'string') { moved = true; return { ...o, v: rescaled(o.p, o.v), was: rescaled(o.p, o.was) }; }
+    const before = cur, after = stepRaw(cur, o);
+    if (o.k === 'replace') {
+      cur = after; v = cur?.process?.v;
+      return { ...o, edit: toLatest(o.edit), was: toLatest(o.was) };
+    }
+    if (o.k === 'set' && typeof o.p === 'string') {
+      if (o.p === 'process.v' || o.p === 'process') {
+        const wasV = v, nextV = o.p === 'process.v' ? o.v : o.v?.v;
+        cur = after; v = nextV;
+        if (older(wasV) !== older(nextV)) {
+          const { p: _p, v: _v, was: _w, ...meta } = o;
+          return { ...meta, k: 'replace', edit: toLatest(after), was: toLatest(before) };
+        }
+        if (older(wasV)) {
+          if (o.p === 'process.v') return { ...o, v: LATEST, was: LATEST };
+          return { ...o, v: o.v && typeof o.v === 'object' ? { ...o.v, v: LATEST } : o.v, was: o.was && typeof o.was === 'object' ? { ...o.was, v: LATEST } : o.was };
+        }
+        return o;
+      }
+      cur = after;
+      if (!older(v)) return o;
+      if (o.p === 'detail.noise.luma' && before?.detail?.noise && after?.detail?.noise) {
+        return { ...o, p: 'detail.noise', v: toLatest(after).detail.noise, was: toLatest(before).detail.noise };
+      }
+      if (o.p === 'detail.noise.starfish' && typeof before?.detail?.noise?.luma === 'number') {
+        const luma = before.detail.noise.luma;
+        return { ...o, v: luma, was: luma };
+      }
+      if (o.p === 'detail.sharpen.masking') {
+        return { ...o, v: typeof o.v === 'number' ? 0 : o.v, was: typeof o.was === 'number' ? 0 : o.was };
+      }
+      return { ...o, v: migrateAt(o.p, o.v), was: migrateAt(o.p, o.was) };
+    }
+    cur = after;
     return o;
   });
   const cps = Object.fromEntries(Object.entries(h.checkpoints || {}).map(([k, e]) => [k, toLatest(e)]));
-  if (!moved && Object.entries(cps).every(([k, e]) => e === h.checkpoints[/** @type {any} */ (k)])) return h;
   return { ...h, base: toLatest(h.base), ops, checkpoints: cps };
 }

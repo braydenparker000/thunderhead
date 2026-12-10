@@ -32,7 +32,11 @@ export function startOf(kind) {
 /** Adds a layer of `kind`, chosen (store.js says why not at a limit). @param {string} kind */
 export function addKind(kind) {
   if (kind === 'object') { void import('./pick.js').then((p) => p.start()); return; }   // taps first (pick.js), then the layer
-  if (AI.includes(kind)) { void deps.addAi(/** @type {any} */ (kind), (/** @type {any} */ o) => store.addLayer(kind === 'sky' ? 'sky' : 'subject', o), toast, (id, name) => store.rename(id, name)); return; }   // WP11: made by the networks, then frozen
+  if (AI.includes(kind)) {
+    const pid = deps.engine.id();
+    void deps.addAi(/** @type {any} */ (kind), (/** @type {any} */ o) => (deps.engine.id() === pid ? store.addLayer(kind === 'sky' ? 'sky' : 'subject', o) : ''), toast, (id, name) => { if (deps.engine.id() === pid) store.rename(id, name); });
+    return;
+  }   // WP11: made by the networks, then frozen
   if (kind === 'linear' || kind === 'radial') { drawNew(kind); return; }   // drawn on the photo with one drag
   store.addLayer(kind, startOf(kind));
 }

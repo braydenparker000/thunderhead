@@ -178,6 +178,28 @@ function make(P, editNow, own) {
     },
   };
   const follow = () => { if (!wrap || !view) return; const v = view(); Object.assign(wrap.style, { left: `${v.f.ox}px`, top: `${v.f.oy}px`, width: `${v.f.w}px`, height: `${v.f.h}px`, transform: `translate(${v.tx}px, ${v.ty}px) scale(${v.z})` }); };
+  let errBar = /** @type {HTMLElement | null} */ (null), retryT = 0, retried = false;
+  const clearErr = () => { clearTimeout(retryT); retryT = 0; retried = false; if (errBar) { errBar.hidden = true; } };
+  const showErr = (/** @type {string} */ msg) => {
+    if (!box) return;
+    if (!errBar) {
+      errBar = document.createElement('div');
+      errBar.className = 'vw-graph-err';
+      errBar.setAttribute('role', 'alert');
+      errBar.style.cssText = 'position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:rgba(18,18,22,0.92);color:#f2efe8;font-size:13px;border:1px solid rgba(255,255,255,0.16);pointer-events:auto';
+      const txt = document.createElement('span');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Retry';
+      btn.style.cssText = 'padding:4px 10px;border-radius:6px;border:none;background:#e8202a;color:#fff;font-weight:600;cursor:pointer';
+      btn.addEventListener('click', () => { clearErr(); d.moved(true); });
+      errBar.append(txt, btn);
+      box.append(errBar);
+    }
+    const txt = errBar.firstElementChild;
+    if (txt) txt.textContent = msg;
+    errBar.hidden = false;
+  };
   const offs = /** @type {(() => void)[]} */ ([]);
   /** @type {Drawer} */
   const d = {
@@ -193,8 +215,20 @@ function make(P, editNow, own) {
       vp = P.viewport(present ? cvs : sink, {
         onStage: (/** @type {any} */ s) => { info = { shown: s.shown, making: s.making, progress: s.making ? s.progress : 1, why: s.why || '', level: s.level ?? 0 }; tell(); },
         onPart: (/** @type {any} */ p) => { if (own && p.level === 0 && !clock.told.has('part')) { clock.told.add('part'); note('fine', performance.now() - clock.at, { stage: 'starfish', first: 1, graph: 1, ...held() }); } },   // (the first part of Starfish up: the whole is timed as before)
-        onLayer: (/** @type {any} */ l) => { timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) setTimeout(() => void warmUp(), 400); if (l.tier === 'draft' && drafting()) still(l.edit); },
-        onError: (/** @type {any} */ e) => { if (!seen) fail(codeOf(e), e); else if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 }); },   // (once a picture is up, a later failure leaves it up and the next change asks again)
+        onLayer: (/** @type {any} */ l) => { clearErr(); timed(l); if (l.tier === 'draft') drafted(l.edit); afterLift(); seen = true; clearTimeout(dog); dog = 0; if (own) S?.graphShown?.(); if (present || flip.warm) setTimeout(() => void warmUp(), 400); if (l.tier === 'draft' && drafting()) still(l.edit); },
+        onError: (/** @type {any} */ e) => {
+          if (!seen) { fail(codeOf(e), e); return; }
+          if (own) D.fault?.('draw', e, { step: `draw-${info.making || 'none'}`.slice(0, 24), level: info.level, seen: 1 });
+          const whyMsg = e?.name === 'NoRoom' ? 'Low GPU memory — couldn’t update the picture.' : e?.name === 'DeviceLost' ? 'Graphics reset — couldn’t update the picture.' : 'Couldn’t update the picture.';
+          info = { ...info, making: null, progress: 1, why: whyMsg };
+          tell();
+          if (!retried) {
+            retried = true;
+            retryT = window.setTimeout(() => { retryT = 0; if (vp && view) d.moved(true); }, 400);
+          } else {
+            showErr(whyMsg);
+          }
+        },
         hdr: () => (present && own && hdrView && D.setting('render.hdrPreview', false) === true && hdrView.screenIsHdr() ? hdrView.mapper : null),   // (off: the SDR view, unchanged)
       });
       if (own) { S.hooks.busy = () => !!info.making; watch(S.watchMs?.() || 25000); }
@@ -203,9 +237,15 @@ function make(P, editNow, own) {
       const changed = () => d.moved(true);
       docEvents?.addEventListener('change', changed); offs.push(() => docEvents?.removeEventListener('change', changed));
       S?.events?.addEventListener('draw', changed); offs.push(() => S?.events?.removeEventListener('draw', changed));   // (the session's own: the Crop board's uncropped picture, "as shot" held)
+      const onLost = () => { clearErr(); info = { ...info, making: null, progress: 1, why: 'Graphics reset — redrawing…' }; tell(); if (vp && view) d.moved(true); };
+      const onOom = () => { if (seen) showErr('Low GPU memory — couldn’t update the picture.'); };
+      addEventListener('th-graph-lost', onLost); offs.push(() => removeEventListener('th-graph-lost', onLost));
+      addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
+      const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });
+      if (typeof offLift === 'function') offs.push(offLift);
       if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
       d.moved(true);
-      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = null; view = null; };
+      return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearErr(); if (own && S?.hooks) S.hooks.busy = null; for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = errBar = null; view = null; if (made?.d === d) made = null; };
     },
     moved(resting) {
       if (!vp || !view) return;
@@ -216,7 +256,7 @@ function make(P, editNow, own) {
       if (!down || e !== lastEdit) { settled = false; clearTimeout(stillT); stillT = 0; }   // (a change drafts again; its draft shown arms the wait)
       lastEdit = e;
       if (down && settled) vp.still(); else vp.draft(down);
-      vp.moving(!resting && !down);
+      vp.moving(!resting);
       const gv = graphView();
       if (resting && !down) rested(e, gv);
       vp.show(e, gv, tier, aids());
@@ -257,7 +297,6 @@ function make(P, editNow, own) {
     pixels: () => d.altFit(null),
     release: () => {},
   };
-  D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; vp?.draft(false); });   // (once a drawer: pace.js keeps what it is given)
   /** @type {any} */ (d).viewport = () => vp;   // (tests: the viewport itself, its layer and readback)
   /** The zoom's sensor pixels a graph picture pixel (1 when both say the same size). */
   const scaleOf = () => { const v = D.Z.state(), [pw] = P.size(editNow(), 0); return v.f.fw / pw || 1; };

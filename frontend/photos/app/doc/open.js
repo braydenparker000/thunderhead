@@ -12,7 +12,8 @@ import { editAt, forward, goto as gotoAt, items, newHistory, record, redo as red
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').PhotoDoc} PhotoDoc @typedef {import('./types.js').History} History
  * @typedef {import('./types.js').Op} Op @typedef {import('./types.js').OpBody} OpBody @typedef {import('./types.js').Change} Change */
 /** Where the open document is written: store.js's functions, or a test's. @typedef {{ saveDoc(doc: PhotoDoc): Promise<unknown>,
- *   saveHistory(photo: string, variant: string, h: History): Promise<unknown>, dropHistory?(photo: string, variant: string): Promise<unknown>,
+ *   saveHistory(photo: string, variant: string, h: History): Promise<unknown>, writeAll?(doc: PhotoDoc, histories: Record<string, History>): Promise<unknown>,
+ *   dropHistory?(photo: string, variant: string): Promise<unknown>,
  *   hold?(): boolean }} Sink `hold` true: nothing is written now (the photo is not opened whole, a finger is down); what is
  *   owed stays owed for the next `flush` */
 
@@ -23,6 +24,7 @@ let s = null;
 let clock = () => Date.now();
 /** Tests give the time. @param {() => number} fn */
 export const useClock = (fn) => { clock = fn; };
+const validBase = (/** @type {any} */ b) => !!b && typeof b === 'object' && !Array.isArray(b) && !!b.light && typeof b.light === 'object' && !!b.wb && typeof b.wb === 'object';
 
 /** Makes `doc` the open document (its edits frozen), with its histories (a variant without one starts a new one).
  * `sink` is where changes are written (none: kept in memory only). @param {PhotoDoc} doc @param {Record<string, History>} [histories]
@@ -32,7 +34,10 @@ export function adopt(doc, histories = {}, o = {}) {
   const d = { ...doc, variants: doc.variants.map((v) => ({ ...v, edit: freeze(v.edit), snapshots: v.snapshots.map((x) => ({ ...x, edit: freeze(x.edit) })) })) };
   /** @type {Record<string, History>} */
   const hs = {};
-  for (const v of d.variants) hs[v.id] = histories[v.id] && histories[v.id].ops ? histories[v.id] : newHistory(v.edit);
+  for (const v of d.variants) {
+    const h = histories[v.id];
+    hs[v.id] = h && Array.isArray(h.ops) && validBase(h.base) ? h : newHistory(v.edit);
+  }
   s = { doc: d, histories: hs, kind: o.kind || 'raf', sink: o.sink ?? null, dirty: new Set(), docDirty: false };
   tell(['*'], null, 'open');
 }
@@ -44,8 +49,9 @@ export function adopt(doc, histories = {}, o = {}) {
 export async function open(photo, o = {}) {
   const store = await import('./store.js');
   const { doc, kind, fresh, readOnly: ro } = await store.loadDocAndKind(photo);
-  const pairs = ro ? [] : await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id)])));
-  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink: ro ? null : o.sink || store });
+  const pairs = ro ? [] : await Promise.all(doc.variants.map(async (v) => /** @type {[string, History | null]} */ ([v.id, await store.loadHistory(photo, v.id, v.edit)])));
+  const sink = ro ? null : o.sink ? (o.sink.writeAll || o.sink.saveDoc !== store.saveDoc ? o.sink : { ...o.sink, writeAll: store.writeAll }) : store;
+  adopt(doc, /** @type {Record<string, History>} */ (Object.fromEntries(pairs.filter(([, h]) => h))), { kind, sink });
   if (s) s.readOnly = !!ro;
   return { fresh: !!fresh, readOnly: !!ro };
 }
@@ -67,6 +73,14 @@ export function rebase(e) {
 }
 /** Closes the open document, writing what is owed first. */
 export async function close() { if (!s) return; await flush(); s = null; tell(['*'], null, 'open'); }
+/** Drops the open document without flushing owed changes (used before reopening after a backup restore). */
+export function discard() {
+  clearTimeout(timer); timer = 0;
+  if (!s) return;
+  const prev = s; s = null;
+  prev.docDirty = false; prev.dirty.clear(); prev.sink = null;
+  tell(['*'], null, 'open');
+}
 
 const variant = () => { const d = /** @type {NonNullable<typeof s>} */ (s).doc; return d.variants.find((v) => v.id === d.current) || d.variants[0]; };
 /** The open photo, its current variant's id and its Edit (frozen), or null. */
@@ -159,7 +173,10 @@ export const canRedo = () => !!s && s.histories[variant().id].at < s.histories[v
 /** To the point after the first `i` ops of the History list (0: as opened). @param {number} i */
 export function goto(i) {
   if (!s) return false;
-  const v = variant(), r = gotoAt(s.histories[v.id], i);
+  const v = variant(), h = s.histories[v.id];
+  if (!h || !validBase(h.base)) { s.histories[v.id] = newHistory(v.edit); return false; }
+  const r = gotoAt(h, i);
+  if (!validBase(r.edit)) return false;
   s.histories[v.id] = r.history; const before = v.edit; put(r.edit); tell(diff(before, r.edit), null, 'undo');
   return true;
 }
@@ -240,32 +257,52 @@ export const edited = (path) => !!s && !Object.is(get(path), startOf(path));
 export function reset(paths, label = 'Reset') { return batch(paths.map((p) => [p, startOf(p)]), label); }
 
 /** The History as it stands at op `i` (for a preview of a History row without going there). @param {number} i */
-export const editAtStep = (i) => (s ? editAt(s.histories[variant().id], i) : null);
+export const editAtStep = (i) => {
+  if (!s) return null;
+  const v = variant(), h = s.histories[v.id];
+  if (!h || !validBase(h.base)) return v.edit;
+  const e = editAt(h, i);
+  return validBase(e) ? e : v.edit;
+};
 
 let timer = /** @type {any} */ (0);
 const later = () => { if (!timer && s?.sink) timer = setTimeout(() => { timer = 0; flush().catch((err) => events.dispatchEvent(new CustomEvent('unsaved', { detail: err }))); }, 400); };   // 'unsaved': the phone would not keep it (session.js says so on the photo)
 /** Whether a change of the open document is owed to the phone. */
 export const owed = () => !!s && (s.docDirty || s.dirty.size > 0);
 let inFlight = /** @type {Promise<void> | null} */ (null);
-/** Writes what is owed now (the document, then each changed variant's history), serialized so concurrent flushes
- * never overlap and edits arriving mid-flush are persisted before resolving. */
-export async function flush() {
+/** Writes what is owed now (document + changed variant histories in one atomic transaction via `writeAll` when
+ * supported), serialized so concurrent flushes never overlap and edits arriving mid-flush are persisted before
+ * resolving. Pass `{ force: true }` (used on `pagehide` / `visibilitychange` hidden) to flush regardless of `hold()`.
+ * @param {{ force?: boolean }} [o] */
+export async function flush(o = {}) {
+  const force = !!o?.force;
   clearTimeout(timer); timer = 0;
-  if (inFlight) { await inFlight.catch(() => {}); return flush(); }
+  if (inFlight) { await inFlight.catch(() => {}); return flush(o); }
   const st = s;
-  if (!st?.sink || st.sink.hold?.() || (!st.docDirty && !st.dirty.size)) return;
+  if (!st?.sink || (!force && st.sink.hold?.()) || (!st.docDirty && !st.dirty.size)) return;
   const run = (async () => {
-    while (st.sink && (st !== s || !st.sink.hold?.()) && (st.docDirty || st.dirty.size > 0)) {
+    while (st.sink && (force || st !== s || !st.sink.hold?.()) && (st.docDirty || st.dirty.size > 0)) {
       clearTimeout(timer); timer = 0;
       const ids = [...st.dirty]; st.dirty.clear();
       const wroteDoc = st.docDirty; st.docDirty = false;
       try {
-        if (wroteDoc) await st.sink.saveDoc(st.doc);
-        for (const id of ids) if (st.histories[id]) await st.sink.saveHistory(st.doc.photo, id, st.histories[id]);
+        if (wroteDoc && st.sink.writeAll) {
+          /** @type {Record<string, History>} */
+          const hs = {};
+          for (const id of ids) if (st.histories[id]) hs[id] = st.histories[id];
+          await st.sink.writeAll(st.doc, hs);
+        } else {
+          if (wroteDoc) await st.sink.saveDoc(st.doc);
+          for (const id of ids) if (st.histories[id]) await st.sink.saveHistory(st.doc.photo, id, st.histories[id]);
+        }
       } catch (err) { if (wroteDoc) st.docDirty = true; for (const id of ids) st.dirty.add(id); throw err; }
     }
   })();
   inFlight = run;
   try { await run; } finally { if (inFlight === run) inFlight = null; }
 }
-if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flush().catch(() => {}); });
+const flushLeaving = () => { void flush({ force: true }).catch(() => {}); };
+if (typeof addEventListener === 'function') addEventListener('pagehide', flushLeaving);
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushLeaving(); });
+}

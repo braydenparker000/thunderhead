@@ -21,17 +21,19 @@ const opt = { capture: true, passive: true };
 addEventListener('pointerdown', (e) => { down.add(e.pointerId); mark(); }, opt);
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (down.delete(/** @type {PointerEvent} */ (e).pointerId) && !down.size) { mark(); for (const f of [...lifts]) f(); } }, opt);
 // (a page hidden or blurred with a finger down never hears it lift)
-const releaseAll = () => { if (down.size) { down.clear(); mark(); for (const f of [...lifts]) f(); } };
+const releaseAll = () => { if (down.size || runOn) { down.clear(); runOn = false; mark(); for (const f of [...lifts]) f(); } };
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') releaseAll(); });
 addEventListener('blur', releaseAll);
 sayBusy(() => down.size > 0 || runOn);
 
 /** How many fingers are on the page now. */
 export const fingers = () => down.size;
+/** Whether the dial is currently running on. */
+export const running = () => runOn;
 /** The tone dial runs on after the finger (session.js `setDraft`), or has stopped. @param {boolean} on */
 export function runningOn(on) { runOn = on; mark(); }
-/** `f` hears the last finger lift. @param {() => void} f */
-export const onLift = (f) => { lifts.add(f); };
+/** `f` hears the last finger lift; returns an unsubscribe function. @param {() => void} f */
+export const onLift = (f) => { lifts.add(f); return () => lifts.delete(f); };
 
 /** This drag's counts (reset as a gesture begins: moved.js). */
 export const count = { asked: 0, drawn: 0, worstWait: 0 };

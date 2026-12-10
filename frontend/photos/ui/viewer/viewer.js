@@ -221,7 +221,7 @@ export async function mount(el) {
   offs.push(press);
   const keys = (/** @type {KeyboardEvent} */ e) => {
     const t = /** @type {HTMLElement} */ (e.target);
-    if (e.defaultPrevented || !root?.isConnected || root.closest('[hidden]') || e.ctrlKey || e.metaKey || e.altKey || t.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.ed-layer')) return;
+    if (e.defaultPrevented || !root?.isConnected || root.closest('[hidden]') || e.ctrlKey || e.metaKey || e.altKey || t.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.ed-layer, .t2-pop, .ly-pop, .vw-menu')) return;
     const v = view(), step = 80;
     const act = /** @type {Record<string, () => void>} */ ({
       '+': () => zoomTo(M.nextStop(v, 1).z), '=': () => zoomTo(M.nextStop(v, 1).z), '-': () => zoomTo(M.nextStop(v, -1).z),

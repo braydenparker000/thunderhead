@@ -54,7 +54,14 @@ export function basicSection() {
 /** @typedef {{ id: string, center: number[], width: number, smooth: number, lWidth?: number, cWidth?: number, h: number, s: number, l: number }} Range */
 const ranges = () => /** @type {Range[]} */ (deps.doc().get('color.ranges') || []);
 const RANGE_CONTROLS = /** @type {const} */ ([['width', 'Hue range', 0, 100, 30], ['lWidth', 'Lightness range', 0, 100, 100], ['cWidth', 'Saturation range', 0, 100, 100], ['smooth', 'Smoothness', 0, 100, 50], ['h', 'Hue', -100, 100, 0], ['s', 'Saturation', -100, 100, 0], ['l', 'Lightness', -100, 100, 0]]);
-let viewing = false, overlay = /** @type {HTMLCanvasElement | null} */ (null);
+let viewing = false, overlay = /** @type {HTMLCanvasElement | null} */ (null), rangePhoto = '';
+
+/** Clears any active range overlay (called on tab leave or photo switch). */
+export function clearRangeView() {
+  if (!viewing && !overlay) return;
+  viewing = false;
+  void showRange(null);
+}
 
 /** Shows the selected range's 3D OkLCh reach directly on the GPU (extras.js view == 3u; falls back to CPU canvas if engine lacks showRange). @param {Range | null} r */
 async function showRange(r) {
@@ -86,8 +93,9 @@ export function advancedSection() {
       const list = h('div', {});
       const add = key('Pick a color from the photo for a new range', async () => {
         if (ranges().length >= 8) { deps.say('Eight ranges at most'); return; }
+        const pid = deps.photo()?.id || '';
         const got = await pickFromPhoto('Tap the color to change');
-        if (!got) return;
+        if (!got || (deps.photo()?.id || '') !== pid) return;
         const id = `R${Date.now().toString(36).slice(-5)}`, r = rangeFor(got.rgb, id);
         deps.doc().commit('color.ranges', [...ranges(), r], '', 'Color range added');
         rangeSel = id; draw();
@@ -95,18 +103,29 @@ export function advancedSection() {
       const viewKey = key('View the selected range on the photo', () => { viewing = !viewing; viewKey.setAttribute('aria-pressed', String(viewing)); void showRange(viewing ? ranges().find((r) => r.id === rangeSel) || null : null); }, { icon: 'eye', text: 'View range', pressed: false });
       const del = key('Delete the selected range', () => { deps.doc().commit('color.ranges', ranges().filter((r) => r.id !== rangeSel), '', 'Color range removed'); rangeSel = ranges()[0]?.id || ''; draw(); void showRange(null); }, { icon: 'trash' });
       el.append(h('div', { class: 't2-row' }, add, viewKey, del), chips, list);
+      let drawnKey = '', drawnSliders = /** @type {Record<string, any>} */ ({});
       const draw = () => {
+        const pid = deps.photo()?.id || '';
+        if (pid !== rangePhoto) { rangePhoto = pid; rangeSel = ''; if (viewing) { viewing = false; viewKey.setAttribute('aria-pressed', 'false'); void showRange(null); } }
         const rs = ranges();
         if (!rs.some((r) => r.id === rangeSel)) rangeSel = rs[0]?.id || '';
-        chips.replaceChildren(...rs.map((r, i) => {
-          const c = h('button', { type: 'button', role: 'tab', class: `t2-band${r.id === rangeSel ? ' on' : ''}`, 'aria-selected': String(r.id === rangeSel), 'aria-label': `Range ${i + 1}` }, h('span', { class: 't2-band-sw' }));
-          /** @type {HTMLElement} */ (c.firstChild).style.background = swatchOf(r.center);
-          c.addEventListener('click', () => { rangeSel = r.id; draw(); if (viewing) void showRange(r); });
+        const r = rs.find((x) => x.id === rangeSel);
+        const keySig = `${pid}|${rangeSel}|${rs.map((x) => `${x.id}:${x.center.join(',')}`).join(';')}`;
+        if (keySig === drawnKey && r) {
+          for (const [k, , , , def] of RANGE_CONTROLS) drawnSliders[k]?.set?.(r[k] ?? def);
+          viewKey.setAttribute('aria-pressed', String(viewing));
+          return;
+        }
+        drawnKey = keySig; drawnSliders = {};
+        viewKey.setAttribute('aria-pressed', String(viewing));
+        chips.replaceChildren(...rs.map((x, i) => {
+          const c = h('button', { type: 'button', role: 'tab', class: `t2-band${x.id === rangeSel ? ' on' : ''}`, 'aria-selected': String(x.id === rangeSel), 'aria-label': `Range ${i + 1}` }, h('span', { class: 't2-band-sw' }));
+          /** @type {HTMLElement} */ (c.firstChild).style.background = swatchOf(x.center);
+          c.addEventListener('click', () => { rangeSel = x.id; draw(); if (viewing) void showRange(x); });
           return c;
         }));
         del.disabled = !rangeSel;
         list.replaceChildren();
-        const r = rs.find((x) => x.id === rangeSel);
         if (!r) { list.append(note('Pick a color in the photo: its range is shifted on its own, as many as eight.')); return; }
         for (const [k, label, min, max, def] of RANGE_CONTROLS) {
           let gest = '';
@@ -115,6 +134,7 @@ export function advancedSection() {
             onInput: (v) => { gest ||= `cr:${rangeSel}:${k}:${Date.now()}`; put(k, v, gest, false); },
             onCommit: (v) => { put(k, v, gest || `cr:${rangeSel}:${k}:${Date.now()}`, true); gest = ''; },
           });
+          drawnSliders[k] = s;
           list.append(s.el);
         }
       };
@@ -126,9 +146,13 @@ export function advancedSection() {
         if (viewing && (k === 'width' || k === 'smooth' || k === 'lWidth' || k === 'cWidth')) void showRange(next.find((x) => x.id === rangeSel) || null);
       };
       draw();
+      onRefresh(() => {
+        if (!el.isConnected) { clearRangeView(); return; }
+        draw();
+      });
     },
     edited: () => ranges().length,
-    reset: () => { deps.doc().commit('color.ranges', [], '', 'Color ranges reset'); void showRange(null); },
+    reset: () => { deps.doc().commit('color.ranges', [], '', 'Color ranges reset'); clearRangeView(); },
     beforeAfter: (on) => deps.doc().compare(['color.ranges'], on),
   };
 }
@@ -142,18 +166,23 @@ export function skinSection() {
     render(el) {
       const w = wip(SKIN); if (w) el.append(w);
       const sw = h('span', { class: 't2-band-sw t2-skin-sw' });
+      const syncSw = () => {
+        const p = deps.doc().get('color.skin.pick');
+        sw.style.background = Array.isArray(p) ? swatchOf(p) : 'transparent';
+      };
       const pickKey = key('Pick the skin color from the photo', async () => {
+        const pid = deps.photo()?.id || '';
         const got = await pickFromPhoto('Tap the skin to even out');
-        if (!got) return;
+        if (!got || (deps.photo()?.id || '') !== pid) return;
         const [L, a, b] = toOklab(got.rgb);
         deps.doc().commit('color.skin.pick', [+a.toFixed(5), +b.toFixed(5), +L.toFixed(5)], '', 'Skin tone picked');
-        sw.style.background = swatchOf([a, b]);
+        syncSw();
       }, { icon: 'eyedropper', text: 'Pick skin' });
       el.append(h('div', { class: 't2-row' }, pickKey, sw));
       sliders(el, SKIN.slice(0, 3), { tab: 'color', sub: 'Shift', labels: { 'color.skin.hue': 'Hue', 'color.skin.sat': 'Saturation', 'color.skin.lum': 'Lightness' } });
       sliders(el, SKIN.slice(3), { tab: 'color', sub: 'Uniformity', labels: { 'color.skin.uniformity.hue': 'Hue', 'color.skin.uniformity.sat': 'Saturation', 'color.skin.uniformity.lum': 'Lightness' } });
-      const p = deps.doc().get('color.skin.pick');
-      if (Array.isArray(p)) sw.style.background = swatchOf(p);
+      syncSw();
+      onRefresh(() => { if (el.isConnected) syncSw(); });
     },
     edited: () => SKIN.filter((p) => deps.doc().edited(p)).length,
     reset: () => deps.doc().reset(SKIN, 'Skin tone reset'),

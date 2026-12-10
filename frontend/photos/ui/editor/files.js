@@ -25,12 +25,15 @@ export function chooseFile(accept) {
 
 /** Lays an XMP file's develop settings on the open photo, one step; says what came of it. @param {File} [file] */
 export async function importXmp(file) {
-  const e = deps.doc().edit();
-  if (!e) { deps.say('Open a photo first'); return; }
+  const e = deps.doc().edit(), pid = deps.photo()?.id || '';
+  if (!e || !pid) { deps.say('Open a photo first'); return; }
   const f = file || (await chooseFile('.xmp,application/rdf+xml'));
-  if (!f) return;
+  if (!f || (deps.photo()?.id || '') !== pid) return;
   if (f.size > XMP_MAX) { deps.say(`${f.name} is too big for an XMP file`); return; }
-  const r = (await xmpMap()).xmpToEdit(await f.text(), e, { crop: true });   // (a sidecar is this photo's: its crop comes too)
+  const text = await f.text(), mod = await xmpMap();
+  if ((deps.photo()?.id || '') !== pid) return;
+  const latest = deps.doc().edit() || e;
+  const r = mod.xmpToEdit(text, latest, { crop: true });   // (a sidecar is this photo's: its crop comes too)
   if (!r) { deps.say(`${f.name} holds no develop settings`); return; }
   if (!r.exact && !r.used) { deps.say(`Nothing in ${f.name} has a control here`); return; }
   deps.doc().replace(r.edit, `XMP · ${r.name || stem(f.name)}`);
@@ -70,7 +73,11 @@ export function openMatch() {
 async function matchTo(ref) {
   const e = deps.doc().edit(), me = deps.photo();
   if (!e || !me) return;
-  const M = await matchMod(), base = await M.editOf(ref.id), m = M.matched(e, base, ref.shot, me.shot || undefined);
+  const pid = me.id;
+  const M = await matchMod(), base = await M.editOf(ref.id);
+  if ((deps.photo()?.id || '') !== pid) return;
+  const latest = deps.doc().edit() || e;
+  const m = M.matched(latest, base, ref.shot, me.shot || undefined);
   deps.doc().replace(m.edit, `Matched · ${stem(ref.name)}`);
   deps.say(m.full ? `Matched to ${stem(ref.name)}` : `Matched ${stem(ref.name)}’s white balance (no shooting data for the exposure)`);
 }

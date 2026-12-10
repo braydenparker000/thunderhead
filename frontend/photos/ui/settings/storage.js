@@ -69,11 +69,20 @@ export function storagePart() {
     h('div', { class: 'ed-set-card' }, backupRows()));
 }
 
-/** After a restore: the open photo is opened anew (its restored edit shows), or with none open the Library reads the roll again. */
-async function refresh() {
+/** After a restore: discards stale dirty in-memory doc state and shuts the open photo cleanly without flushing so
+ * `S.open()` reads the freshly restored IndexedDB document rather than clobbering it; also refreshes the Library roll. */
+export async function refresh() {
   try {
-    const S = await import('../../app/session.js'), c = S.current();
-    if (c) await S.open(c.id, false, true); else dispatchEvent(new Event('th-editor-photos'));
+    const [S, O] = await Promise.all([import('../../app/session.js'), import('../../app/doc/open.js')]);
+    const c = S.current();
+    if (c) {
+      const id = c.id;
+      O.discard();
+      S.shut();
+      await store.invalidateTiles?.([id]).catch(() => {});
+      await S.open(id, false, true);
+    }
+    dispatchEvent(new Event('th-editor-photos'));
   } catch (e) { console.warn('restore: reload', e); }
 }
 

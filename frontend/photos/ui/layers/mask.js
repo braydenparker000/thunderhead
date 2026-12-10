@@ -39,7 +39,8 @@ export function maskSection() {
         const l = store.chosen(), m = store.chosenItem();
         el.classList.toggle('ly-none', !l);
         if (!l || !m) { el.replaceChildren(h('p', { class: 'ly-empty' }, 'Choose a layer to see its mask.')); made = ''; return; }
-        const key = `${l.id}|${m.id}|${m.kind}|${l.mask.items.length}|${!!l.mask.invert}|${!!m.invert}|${view.display}|${view.whileAdjusting}|${view.brush.erase}|${!!view.brush.auto}|${!!m.pick}`;
+        const opsKey = l.mask.items.map((x) => `${x.id}:${x.kind}:${x.op}`).join(',');
+        const key = `${l.id}|${m.id}|${m.kind}|${opsKey}|${!!l.mask.invert}|${!!m.invert}|${view.display}|${view.whileAdjusting}|${view.brush.erase}|${!!view.brush.auto}|${!!m.pick}|${m.strokes?.length || 0}|${(m.amount ?? 100) !== 100}`;
         if (key === made) {
           for (const [k, s] of Object.entries(sliders)) {
             if (k === 'size' || k === 'hardness' || k === 'flow') s?.set?.(/** @type {any} */ (view.brush)[k]);
@@ -118,8 +119,8 @@ function itemsRow(l, m) {
     k ? h('button', { type: 'button', class: 'ly-iconkey', 'aria-label': `Remove ${M.NAMES[x.kind]} from the mask`, onclick: (/** @type {Event} */ e) => { e.stopPropagation(); store.removeItem(l.id, x.id); } }, icon('x', 16)) : null));
   /** Adds an AI mask item (Subject, Background, Sky) to this layer in mode `op`. @param {'subject' | 'background' | 'sky'} aiKind @param {'add' | 'subtract' | 'intersect'} op */
   const addAiItem = (aiKind, op) => {
-    const itemKind = aiKind === 'sky' ? 'sky' : 'subject';
-    void deps.addAi(aiKind, (/** @type {any} */ o) => store.addItem(l.id, M.newItem(itemKind, { ...o, op })), toast);
+    const itemKind = aiKind === 'sky' ? 'sky' : 'subject', pid = deps.engine.id();
+    void deps.addAi(aiKind, (/** @type {any} */ o) => (deps.engine.id() === pid ? store.addItem(l.id, M.newItem(itemKind, { ...o, op })) : ''), toast);
   };
   const more = h('button', { type: 'button', class: 'ly-text-key', 'aria-haspopup': 'menu', onclick: (/** @type {MouseEvent} */ e) => {
     const kinds = M.KINDS.filter((k) => deps.caps().kinds.includes(k) && k !== 'all' && k !== 'subject' && k !== 'sky');
