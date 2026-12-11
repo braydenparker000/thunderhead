@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {parseArgs} from './args.mjs';
 import {EXIT, invalid, jsonFlag, need, out, textArg, toMs} from './io.mjs';
 import {CONTRACT, checkProposal, checkVerb} from './contract.mjs';
-import {permitOut, proposalHeaders, request} from './http.mjs';
+import {permitOut, proposalHeaders, request, sleep} from './http.mjs';
 import {getState, setState} from './state.mjs';
 import {uuidv7} from './ids.mjs';
 import {WORDS_MAX, missingSongs, waveforms} from './muse-orders.mjs';
@@ -101,14 +101,54 @@ function why(flags) {
   return text;
 }
 
-/** `th verb <app.action> [<args json>] --why <t> [--at <time>]`: any verb in the contract, checked
- * before sending; with --at it waits for that time (plan.mjs). `th verb cancel <id>` takes a scheduled
- * one back before it runs. */
+/** How long `th verb --await` waits for a phone's answer, and how often it looks (TH_AWAIT_MS and
+ * TH_AWAIT_POLL_MS shorten them in tests only). */
+const AWAIT_MS = 120_000;
+const AWAIT_POLL_MS = 3_000;
+const envMs = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+/** Still waiting for a phone (or an app) to run it. */
+const OPEN = ['pending', 'claimed'];
+export const STILL_QUEUED = 'still queued for your phone';
+
+/** What `--await` saw, in the words the mind may repeat: `done`, `failed (<code>)`, `expired`,
+ * `cancelled`, or still queued. Only `done` means it was made. */
+export function awaited(v) {
+  if (v.status === 'done') return 'done';
+  if (v.status === 'failed') return `failed (${v.error?.code ?? 'failed'})`;
+  if (v.status === 'expired' || v.status === 'cancelled') return v.status;
+  return STILL_QUEUED;
+}
+
+/** Follows a queued phone verb (GET /v1/verbs/:id) until it is no longer open, at most `AWAIT_MS`. */
+async function follow(id, first) {
+  const end = Date.now() + envMs('TH_AWAIT_MS', AWAIT_MS);
+  const every = envMs('TH_AWAIT_POLL_MS', AWAIT_POLL_MS);
+  let v = first;
+  while (OPEN.includes(v.status) && Date.now() < end) {
+    await sleep(Math.min(every, Math.max(0, end - Date.now())));
+    try {
+      v = (await request('GET', `/v1/verbs/${seg(id)}`)).data;
+    } catch (e) {
+      // It was queued; only the look failed: say so, never that it was made.
+      return {...v, awaited: STILL_QUEUED, await_error: e?.code ?? 'unexpected'};
+    }
+  }
+  return {...v, awaited: awaited(v)};
+}
+
+/** `th verb <app.action> [<args json>] --why <t> [--at <time>] [--await]`: any verb in the contract,
+ * checked before sending; with --at it waits for that time (plan.mjs); with --await a phone verb is
+ * followed until the phone has answered (up to 2 minutes), so "made" is said only when it was.
+ * `th verb cancel <id>` takes a scheduled one back before it runs. */
 export async function verb(argv) {
-  const {flags, rest} = parseArgs(argv);
+  const {flags, rest} = parseArgs(argv, {bool: ['await']});
   const [name, argsJson] = rest;
   if (name === 'cancel' && rest.length === 2) return cancel(rest[1]);
-  if (!name || !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/.test(name)) throw invalid('usage: th verb <app>.<action> [<args json>] --why <text> [--at <time>] [--schema <n>] [--device <id>] [--ref <ref>] | cancel <id>');
+  if (!name || !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/.test(name)) throw invalid('usage: th verb <app>.<action> [<args json>] --why <text> [--at <time>] [--await] [--schema <n>] [--device <id>] [--ref <ref>] | cancel <id>');
+  if (flags.await && flags.at !== undefined) throw invalid('--await follows a verb that runs now; one with --at runs later (th verbs scheduled)');
   // `-`: the args JSON on stdin, so text from elsewhere (a song's title in a mix's name) is never
   // inside a quoted shell argument.
   const raw = argsJson ?? flags.args;
@@ -123,8 +163,12 @@ export async function verb(argv) {
     proposal_id: typeof flags.proposal === 'string' ? flags.proposal : undefined,
     fire_at: flags.at === undefined ? undefined : fireAt(flags.at),
   }});
-  out({verb_id: data.id || id, status: data.status ?? null, ledger_id: data.ledger_id ?? null,
-    ...(flags.at === undefined ? {} : {fire_at: data.fire_at ?? null, shifted: Boolean(data.shifted)}), ...permitOut(data)});
+  const seen = flags.await ? await follow(data.id || id, data) : null;
+  out({verb_id: data.id || id, status: (seen ?? data).status ?? null, ledger_id: (seen ?? data).ledger_id ?? null,
+    ...(flags.at === undefined ? {} : {fire_at: data.fire_at ?? null, shifted: Boolean(data.shifted)}),
+    ...(seen ? {awaited: seen.awaited, result: seen.result ?? null, error: seen.error ?? null,
+      ...(seen.await_error ? {await_error: seen.await_error} : {})} : {}),
+    ...permitOut(data)});
 }
 
 /** Work orders for Muse (API.md §11.19, MUSE-PROTOCOL.md): new | list | get | cancel | missing-songs |

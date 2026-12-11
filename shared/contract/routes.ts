@@ -114,6 +114,7 @@ export const ROUTES = {
   'POST /v1/verbs/:id/result': { who: D, phase: 'P2' },
   'POST /v1/verbs/plan': { who: ['C', 'N'], phase: 'P2', note: '2–8 verbs, one why, one undo; the strictest step decides its permit; fire_at runs it later' },
   'GET /v1/verbs/scheduled': { who: ['D', 'C', 'N'], phase: 'P2', note: 'what waits for its fire_at, soonest first (≤ 20)' },
+  'GET /v1/verbs/:id': { who: ['C', 'N'], phase: 'P2', note: "one verb as it stands (status, result, error): `th verb --await` reads a phone's answer" },
   ...ROUTINE_ROUTES,
   'POST /v1/verbs/:id/cancel': { who: ['D', 'C', 'N'], phase: 'P2', note: 'a scheduled verb or plan before it runs (its undo until then); the mind cancels its own' },
   'GET /v1/surfaces': { who: AGENTS_READ, phase: 'P2' },

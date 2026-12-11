@@ -309,6 +309,13 @@ export function extraRoutes(ctl) {
     }],
     ['GET', /^\/v1\/verbs\/scheduled$/, CN, () => ({items: [...s.verbs.values()].map(v => v.value).filter(v => v.status === 'scheduled')
       .sort((a, b) => a.fire_at - b.fire_at).map(v => ({id: v.id, verb: v.verb, args: v.args, fire_at: v.fire_at, status: v.status, created_at: 0}))})],
+    // One verb as it stands (after `scheduled`, which is not an id); `ctl.onVerbRead` lets a test move it on.
+    ['GET', /^\/v1\/verbs\/([^/]+)$/, CN, ({params}) => {
+      const v = s.verbs.get(params[0])?.value;
+      if (!v) throw new HttpError(404, 'not_found');
+      ctl.onVerbRead?.(v);
+      return {result: null, error: null, ...v};
+    }],
     ['POST', /^\/v1\/verbs\/([^/]+)\/cancel$/, CN, ({params, role}) => {
       const v = s.verbs.get(params[0])?.value;
       if (!v) throw new HttpError(404, 'not_found');

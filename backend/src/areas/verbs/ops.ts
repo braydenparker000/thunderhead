@@ -126,6 +126,14 @@ export function settle(w: Writer): void {
     w.change('verb', `verb:${id}`);
 }
 
+/** One verb as it stands (GET /v1/verbs/:id): a read of its row, so `th verb --await` can follow a
+ * phone verb to its result. A stale claim is settled by the next write, not here. */
+export function get(db: Db, id: string): Verb {
+  const v = store.byId(db, id);
+  if (!v) throw new Fail('not_found');
+  return store.toVerb(v);
+}
+
 /** The intents (verbs.ts `intent`), by the app that applies them. */
 const INTENTS: Record<string, string[]> = {};
 for (const [name, v] of Object.entries(VERBS) as [string, VerbSpec][])

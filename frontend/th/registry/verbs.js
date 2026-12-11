@@ -8,7 +8,7 @@ import { launch } from '../../ui/launch.js';
 import { appFor, deepLink, landing } from './apps.js';
 
 /** @typedef {{ ok: true, result: Record<string, unknown>, undo?: { verb: string, schema: number, args: Record<string, unknown> } } | { ok: false, error: { code: string, message?: string } }} Outcome */
-/** @typedef {(args: any) => Promise<Outcome>} Executor */
+/** @typedef {(args: any, verb: { id?: string }) => Promise<Outcome>} Executor */
 
 const MODES = /** @type {const} */ ({ auto: 'auto', day: 'light', night: 'dark' });
 
@@ -37,9 +37,10 @@ export const EXECUTORS = {
       return { ok: true, result: {} };
     },
   },
-  // The Music player's playlists, in its own storage (th/music/playlists.js, loaded when needed).
+  // The Music player's playlists, in its own storage (th/music/playlists.js, loaded when needed); one
+  // playlist a job, keyed on the verb's id, however often the job is handed out.
   'music.create_playlist': {
-    1: async (args) => (await import('../music/playlists.js')).createPlaylist(args),
+    1: async (args, verb) => (await import('../music/playlists.js')).createPlaylist(args, verb),
   },
   'music.delete_playlist': {
     1: async (args) => (await import('../music/playlists.js')).deletePlaylist(args),
@@ -67,11 +68,11 @@ export const EXECUTORS = {
 export const canRun = (verb, schema) => Boolean(Object.hasOwn(VERBS, verb) && EXECUTORS[verb]?.[schema]);
 
 /** Runs a verb; anything this phone lacks is `unsupported_verb`.
- * @param {{ verb: string, schema: number, args: any }} v @returns {Promise<Outcome>} */
+ * @param {{ id?: string, verb: string, schema: number, args: any }} v @returns {Promise<Outcome>} */
 export async function run(v) {
   if (!canRun(v.verb, v.schema)) return { ok: false, error: { code: 'unsupported_verb' } };
   try {
-    return await EXECUTORS[v.verb][v.schema](v.args);
+    return await EXECUTORS[v.verb][v.schema](v.args, v);
   } catch (e) {
     return { ok: false, error: { code: 'failed', message: String(/** @type {Error} */ (e)?.message ?? e).slice(0, 200) } };
   }

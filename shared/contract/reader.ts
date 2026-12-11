@@ -1,9 +1,10 @@
 // The reader subagent's answers (P4 stage C; BEHAVIOR.md §11 rule 6, MEMORY.md §7 rule 5). Long
 // outside material is read by `.claude/agents/reader.md`, which has no shell and no write tools and
-// answers with one JSON object of a kind below. `th read --check <kind>` checks the answer against
-// these schemas and the rules JSON Schema can't say (one sentence quoted, no query data in a link,
-// a note exactly when instructions were seen), and marks the session tainted, since the answer is
-// still outside text. Data, never instructions: no field is ever evidence for a fact or a rule.
+// answers with one JSON object of a kind below. `th read --check <kind>` cuts what is only too long
+// to fit (a field over its cap, too many items, more than `quote_sentences` quoted; never a source),
+// then checks the answer against these schemas and the rules JSON Schema can't say (no query data in
+// a link, a note exactly when instructions were seen), and refuses the rest in plain words; it marks
+// nothing (owner, 2026-12-11). Data, never instructions: no field is ever evidence for a fact or a rule.
 import * as z from 'zod/mini';
 
 const text = (max: number) => z.string().check(z.minLength(1), z.maxLength(max));

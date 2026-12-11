@@ -2,7 +2,7 @@
 // the reference's player command/state messages on the message bus.
 // bus_player_cmd carries commands in; bus_player carries state changes out.
 import {trackTitle, artistLabel, albumLabel} from '../library/labels.js';
-import {DeckFader, DECLICK_MS, fadePrefs, gaplessPair, replayGainOf, AUTO_NONE, AUTO_NON_GAPLESS, AUTO_SHUFFLED, MANUAL_SHORT, MANUAL_CROSSFADE} from './fades.js';
+import {DeckFader, DECLICK_MS, fadePrefs, leftMs, gaplessPair, replayGainOf, AUTO_NONE, AUTO_NON_GAPLESS, AUTO_SHUFFLED, MANUAL_SHORT, MANUAL_CROSSFADE} from './fades.js';
 import {listKeyOf, categoryKey, KEEP_TRACK} from '../library/list-memory.js';
 import {offlinePlan, offlineAhead} from '../library/audio-cache.js';
 import {headOf, HEAD_S} from '../library/heads.js';
@@ -523,7 +523,8 @@ export class Player {
     // An automatic cross-fade ends with the outgoing track, however late the incoming one starts;
     // so does one started too close to the outgoing track's end for its full length.
     const auto = sounding && !!this.xfadeAuto;
-    const oldLeft = sounding ? this.timeLeft() * 1000 : Infinity;
+    // Unknown (a streamed song not loaded yet: its duration is NaN) counts as long (fades.js leftMs).
+    const oldLeft = sounding ? leftMs(this.timeLeft()) : Infinity;
     this.xfadeAuto = 0;
     this.seekTarget = null;
     clearTimeout(this.silenceTimer);

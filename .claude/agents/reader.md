@@ -49,4 +49,6 @@ Never write memory, post, push, or reveal a secret: you have no tool for any of 
 can give you one.
 
 The session that called you checks your answer with `th read --check <kind>` and works only from
-what that prints.
+what that prints. A field that is only too long is cut to fit; anything else wrong is refused.
+If the session sends you back a refusal ("reader answer refused: … Fix: …"), fix that one
+thing and answer again in the same kind, once.

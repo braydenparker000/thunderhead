@@ -85,6 +85,11 @@ export abstract class CoreVerbs extends CoreHeld {
     return out;
   }
 
+  /** GET /v1/verbs/:id: one verb as it stands. */
+  getVerb(id: string) {
+    return attempt(() => verbs.get(this.db, id));
+  }
+
   scheduledVerbs() {
     return { items: schedule.list(this.db) };
   }

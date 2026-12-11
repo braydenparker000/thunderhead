@@ -561,6 +561,15 @@
       "status": "built",
       "note": "what waits for its fire_at, soonest first (≤ 20)"
     },
+    "GET /v1/verbs/:id": {
+      "who": [
+        "C",
+        "N"
+      ],
+      "phase": "P2",
+      "status": "built",
+      "note": "one verb as it stands (status, result, error): `th verb --await` reads a phone's answer"
+    },
     "GET /v1/routines": {
       "who": [
         "D",

@@ -120,7 +120,7 @@ thunderhead/
   AGENTS.md  CLAUDE.md  README.md      rules, entry point, commands
   package.json  package-lock.json      npm workspaces: ".", "backend", "mind"; one `npm test`
   biome.json  tsconfig.json            one lint/format config; tsc checks backend, shared, frontend JSDoc, mind
-  .github/workflows/                   checks.yml (the tests, in 6 parallel jobs), called by ci.yml (non-main pushes) and deploy.yml (test → api → site); live-watch.yml (every 30 min)
+  .github/workflows/                   checks.yml (the tests, in 6 parallel jobs), called by ci.yml (non-main pushes) and deploy.yml (test → api → site); live-watch.yml (the deeper live checks; the Worker's cron looks at the site every 15 min)
   .github/dependabot.yml               monthly, grouped
   .claude/settings.json                mind hooks: SessionStart, Stop (bounded), PreToolUse per TH_ROLE
   shared/contract/                     the contract: types (api.ts refs.ts errors.ts …) and the runtime data and code the Worker, the phone and th share: the route table (routes.ts), zod schemas (verbs, surfaces, proposals, reader), the phrase lint (lint.ts), the report cleaner (reports-clean.ts); index.ts feeds scripts/contract.mjs

@@ -154,6 +154,10 @@ export const verbsRoutes = new Hono<AppEnv>()
       throw new ApiError('validation', [{ path: 'app', issue: 'an app id' }]);
     return c.json({ items: (await coreObject(c.env).pendingVerbs(deviceOf(c).session_id, app)) satisfies Verb[] });
   })
+  // After the two static GETs above, so `scheduled` and `pending` never read as an id.
+  .get('/verbs/:id', guard('GET /v1/verbs/:id'), async (c) => {
+    return c.json(value(await fresh(coreObject(c.env).getVerb(idParam(c)))) satisfies Verb);
+  })
   .post('/verbs/:id/claim', guard('POST /v1/verbs/:id/claim'), async (c) => {
     return c.json(value(await coreObject(c.env).claimVerb(idParam(c), deviceOf(c).session_id)) satisfies Verb);
   })

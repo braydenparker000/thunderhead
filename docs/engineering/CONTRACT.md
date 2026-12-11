@@ -77,6 +77,7 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `POST /v1/verbs/:id/result` | D | P2 | built |  |
 | `POST /v1/verbs/plan` | C N | P2 | built | 2–8 verbs, one why, one undo; the strictest step decides its permit; fire_at runs it later |
 | `GET /v1/verbs/scheduled` | D C N | P2 | built | what waits for its fire_at, soonest first (≤ 20) |
+| `GET /v1/verbs/:id` | C N | P2 | built | one verb as it stands (status, result, error): `th verb --await` reads a phone's answer |
 | `GET /v1/routines` | D C N | P2 | built | the approved routines (at most 12), on and off, each with its condition in words and its last run |
 | `POST /v1/routines/:id/switch` | D C N | P2 | built | {on}: the owner switches one on or off; the mind only off (th routine cancel) |
 | `DELETE /v1/routines/:id` | D | P2 | built | removes one that is off (409 while it is on) |

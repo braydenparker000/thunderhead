@@ -53,6 +53,11 @@ describe('verbs', () => {
     const put = await queue(appearance('night'), id);
     expect(put.status).toBe(201);
     expect((await queue(appearance('night'), id)).status).toBe(200);
+    // The mind reads it back as it stands (`th verb --await`): queued for a phone, then done.
+    const read = (token = C) => apiJson<Verb>('GET', `/v1/verbs/${id}`, { token });
+    expect((await read()).body).toMatchObject({ id, status: 'pending', result: null });
+    expect((await read(N)).body.status).toBe('pending');
+    expect((await apiJson('GET', `/v1/verbs/${uuidv7()}`, { token: C })).status).toBe(404);
     const pending = await apiJson<{ items: Verb[] }>('GET', '/v1/verbs/pending', { token: D });
     expect(pending.body.items.map((v) => v.id)).toContain(id);
     expect((await apiJson<Verb>('POST', `/v1/verbs/${id}/claim`, { token: D })).body.status).toBe('claimed');
@@ -72,6 +77,7 @@ describe('verbs', () => {
     });
     expect(done.body.status).toBe('done');
     expect(done.body.ledger_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await read()).body).toMatchObject({ status: 'done', result: { previous: 'day' } });
     const rows = (await apiJson<{ items: LedgerEntry[] }>('GET', '/v1/ledger?limit=10', { token: D })).body.items;
     const ran = rows.find((r) => r.kind === 'verb' && r.undoable) as LedgerEntry;
     expect(ran.what).toBe('shell.appearance done');

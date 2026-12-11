@@ -59,6 +59,7 @@ const STEPS: Record<string, string> = {
   tick: "the day's work",
   calendars: 'your calendar links',
   approvals: 'approved changes',
+  site: 'its look at the site',
   pushes: 'pushes',
 };
 

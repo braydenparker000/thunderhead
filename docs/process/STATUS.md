@@ -47,8 +47,9 @@ Left: the picks rated by the owner (under about 70 % worth it means tuning), Lis
   the weekly backup and monthly restore drill; Export; playback reports; the rows-read guard.
 - **Delivery:** every merge to `main` runs Deploy (checks in six parallel jobs: five site-and-mind
   parts and the Worker's suite; then the Worker, then the model store, then the site) with automatic
-  rollback; Slow runs the editor's software-GPU tests on each live commit; the live checks also run every
-  30 minutes (`live-watch.yml`). No preview deploys (AGENTS.md).
+  rollback; Slow runs the editor's software-GPU tests on each live commit; the Worker's cron looks at the
+  site's `release.json` every 15 minutes and the deeper live checks run when GitHub runs `live-watch.yml`
+  (asked for every 30 minutes, 1 to 4 times a day in practice). No preview deploys (AGENTS.md).
 
 ## Next three tasks
 

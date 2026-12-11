@@ -311,6 +311,14 @@
     "rows_read_max": 1,
     "rows_written_max": 0
   },
+  "cron: the site check, the site loads (Core)": {
+    "rows_read_max": 0,
+    "rows_written_max": 0
+  },
+  "cron: the site check, a first miss (Core)": {
+    "rows_read_max": 0,
+    "rows_written_max": 1
+  },
   "PUT /v1/library/books/:id/pages (one page, 300 words, 2 refs)": {
     "rows_read_max": 5,
     "rows_written_max": 10

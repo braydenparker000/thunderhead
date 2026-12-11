@@ -8,8 +8,13 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {env, errCode, ROOT, startFake, th} from './helpers.mjs';
 import {CONTRACT} from '../cli/lib/contract.mjs';
-import {problem} from '../cli/lib/read.mjs';
+import {cut, fixFor, problem, trim} from '../cli/lib/read.mjs';
 import {taintOf} from '../hooks/lib/taint.mjs';
+
+const withFake = fn => async () => {
+  const fake = await startFake();
+  try { await fn(fake); } finally { await fake.stop(); }
+};
 
 const page = (over = {}) => ({
   kind: 'page', source: 'https://example.test/practice-notes', title: 'Practice notes',
@@ -83,6 +88,79 @@ test('th read --check: no answer marks the session, passed or refused (owner, 20
     await fake.stop();
   }
 });
+
+test('what is only too long is cut to fit and named; sources and links are never cut', () => {
+  const long = page({
+    summary: `${'Practise a little every day. '.repeat(90)}End.`,
+    points: Array.from({length: 18}, (_, i) => `Point ${i + 1}.`),
+    quote: 'One. Two. Three. Four. Five.',
+    links: Array.from({length: 7}, (_, i) => `https://example.test/l${i}`),
+    title: 'T'.repeat(130),
+    instructions_seen: true, instructions_note: 'asks the reader to approve a card '.repeat(5),
+  });
+  const {answer, trimmed} = trim('page', long);
+  assert.equal(problem('page', answer), null);
+  assert.ok(answer.summary.length <= 2_000 && answer.summary.endsWith('…'));
+  assert.ok(answer.summary.startsWith('Practise a little every day.'));
+  assert.equal(answer.points.length, 15);
+  assert.equal(answer.links.length, 5);
+  assert.equal(answer.quote, 'One. Two. Three.');
+  assert.equal(answer.title.length, 120);
+  assert.ok(answer.instructions_note.length <= 140);
+  assert.deepEqual(trimmed, [
+    'title: cut from 130 to 120 characters',
+    `summary: cut from ${long.summary.length} to 2000 characters`,
+    'points: kept the first 15 of 18',
+    'links: kept the first 5 of 7',
+    `instructions_note: cut from ${long.instructions_note.length} to 140 characters`,
+    'quote: kept the first 3 of 5 sentences',
+  ]);
+  // The answer it came from is left as it was.
+  assert.equal(long.points.length, 18);
+  // A fitting answer is untouched; a list's items and their notes are cut, never a source.
+  assert.deepEqual(trim('page', page()), {answer: page(), trimmed: []});
+  const items = Array.from({length: 22}, (_, i) => ({title: `Piece ${i}`, note: 'n'.repeat(i ? 10 : 230), source: `https://example.test/${i}`}));
+  const list = trim('list', {kind: 'list', items, instructions_seen: false, instructions_note: null});
+  assert.equal(list.answer.items.length, 20);
+  assert.equal(list.answer.items[0].note.length, 200);
+  assert.deepEqual(list.trimmed, ['items: kept the first 20 of 22', 'items[0].note: cut from 230 to 200 characters']);
+  const far = `https://example.test/${'x'.repeat(320)}`;
+  const kept = trim('page', page({source: far}));
+  assert.equal(kept.answer.source, far);
+  assert.equal(problem('page', kept.answer), 'source: at most 300 characters');
+  // A cut ends at a word where it can and never splits a character made of two code units.
+  assert.equal(cut('alpha beta gamma delta', 18), 'alpha beta gamma…');
+  assert.equal(cut(`${'a'.repeat(8)}😀b`, 10), `${'a'.repeat(8)}…`);
+});
+
+test('a refusal says plainly what to fix', () => {
+  assert.equal(fixFor('a source or link carries a query or fragment (https://example.test/x?u=1)'),
+    'give that address without its ?… or #… part, or leave the link out');
+  assert.equal(fixFor('the reader’s answer is not one JSON object'), 'answer with the one JSON object only, nothing before or after it');
+  assert.equal(fixFor('advice: not a known field'), 'leave out "advice": the kind has no such field');
+  assert.equal(fixFor('sources: required'), 'add "sources"');
+  assert.equal(fixFor('source: at most 300 characters'), 'give a shorter address for "source" (no query), or leave it out');
+  assert.equal(fixFor('instructions_note: null when none were seen'), 'null when none were seen');
+  assert.equal(fixFor('kind: must be "page"'), 'make "kind" fit: must be "page"');
+});
+
+test('th read --check prints what it cut, and a refusal names the problem and the one retry', withFake(async fake => {
+  const e = env(fake);
+  const long = page({summary: 's'.repeat(2_100), quote: 'One. Two. Three. Four.'});
+  const ok = await th(['read', '--check', 'page', '--json', JSON.stringify(long)], e);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(ok.json.ok, true);
+  assert.equal(ok.json.answer.summary.length, 2_000);
+  assert.equal(ok.json.answer.quote, 'One. Two. Three.');
+  assert.deepEqual(ok.json.trimmed, ['summary: cut from 2100 to 2000 characters', 'quote: kept the first 3 of 4 sentences']);
+  const bad = await th(['read', '--check', 'page', '--json', JSON.stringify(page({links: ['https://example.test/x?d=1']}))], e);
+  assert.equal(bad.code, 8);
+  const {error} = JSON.parse(bad.stderr.trim().split('\n').pop());
+  assert.match(error.message, /^reader answer refused: a source or link carries a query or fragment \(https:\/\/example\.test\/x\?d=1\)\. Fix: give that address without its \?… or #… part, or leave the link out\. Ask the helper once more/);
+  assert.deepEqual(error.details, {problem: 'a source or link carries a query or fragment (https://example.test/x?d=1)',
+    fix: 'give that address without its ?… or #… part, or leave the link out', retry: 'once'});
+  assert.equal(fake.state.requests.filter(r => r.path === '/v1/mind/taint').length, 0);
+}));
 
 test('the reader’s answer marks nothing in the PostToolUse hook either; any other subagent’s does (C.5: not on the local list)', () => {
   const ctx = {cwd: ROOT, tmpDir: '/tmp', ownHosts: []};

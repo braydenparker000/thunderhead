@@ -19,7 +19,7 @@ import { knowState } from '../areas/music/know-state';
 import { LISTEN_SQL, LISTEN_TABLES } from '../areas/music/listen-store';
 import { NOTES_SQL, NOTES_TABLES } from '../areas/music/notes-sql';
 import * as store from '../areas/music/store';
-import { lowerCursor } from '../areas/music/store-notes';
+import { clearStale, lowerCursor, staleMark } from '../areas/music/store-notes';
 import { SYNC_SQL, SYNC_TABLES } from '../areas/music/sync-sql';
 import { type Ctx, MusicError, OPS, type Op } from '../areas/music/writer';
 import { ANALYSIS_OPS } from '../areas/music/writer-analysis';
@@ -290,6 +290,18 @@ export class Music extends MusicDelta {
   page(table: string, after: unknown[] | null, limit: number): { rows: Row[]; last: unknown[] | null } {
     if (!(MUSIC_TABLES as readonly string[]).includes(table)) throw new Error('not a Music table');
     return page(this.db, table, after, limit);
+  }
+
+  /** The drill's restore of a table (base.ts; refused anywhere but a drill scratch). Restoring
+   * `track_notes` fires its triggers (notes-sql.ts), which mark find's packs stale in `music_state`:
+   * that mark is the restore's, not the backup's, so it goes again unless one was there before (the
+   * backup's own, a failed rebuild's). Without this the drill counts one `music_state` row too many. */
+  override async drillPut(table: string, rows: Row[]): Promise<number> {
+    if (table !== 'track_notes') return super.drillPut(table, rows);
+    const marked = staleMark(this.db) !== null;
+    const written = await super.drillPut(table, rows);
+    if (!marked) clearStale(this.db);
+    return written;
   }
 
   /** The whole catalog with each waveform inline, for the tools (the old writer's `export`). */

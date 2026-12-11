@@ -11,6 +11,7 @@ import type {
   TodayResponse,
 } from '../../../shared/contract/api';
 import { uuidv7 } from '../../src/lib/ids';
+import type { Core } from '../../src/objects/core';
 import {
   api,
   apiJson,
@@ -265,6 +266,14 @@ describe('rows per endpoint', () => {
       await cost('cron tick, the daily prune pass (Core)', tick, 204, k);
       await cost('cron tick, nothing due (Core)', tick, 204, k);
     });
+    // The cron's own look at the site (areas/watchdogs/site-check.ts): Core's state, unwritten while it loads.
+    const look = (ok: boolean) => async () => {
+      await (k as unknown as DurableObjectStub<Core>).siteLook(ok);
+      return new Response(null, { status: 204 });
+    };
+    await cost('cron: the site check, the site loads (Core)', look(true), 204, k);
+    await cost('cron: the site check, a first miss (Core)', look(false), 204, k);
+    await look(true)();
     // The stored meter (DATA.md §3): Core gathers the others' days, then reads a row per class and day.
     await cost('GET /v1/ops/meter (Core)', () => api('GET', '/v1/ops/meter', d), 200, k);
     await cost('GET /v1/ops/meter?days=30 (Core)', () => api('GET', '/v1/ops/meter?days=30', d), 200, k);
