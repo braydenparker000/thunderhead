@@ -42,16 +42,25 @@ export const AGENTS = {
 /** The claude.ai connectors the mail agent reads (owner, 2026-11-22): a second account's server
  * carries a suffix after `_`, so a server is one of these or starts with one and `_`. */
 const MAIL_SERVERS = ['Gmail', 'Google_Drive', 'Google_Docs', 'Google_Sheets', 'Google_Slides'];
-/** A connector tool that only reads, by its name after the server. */
+/** A connector tool that only reads, by its name after the server: a read verb first… */
 const MAIL_READS = /^(search_|get_|list_|read_|download_)/;
+/** …and no write verb as any later word of it (`get_or_create_x`, `list_and_send`), split on `_`, `-`,
+ * `.` and camelCase. Plurals are nouns (`list_labels`), so only the bare verb counts. */
+const WRITE_VERBS = new Set(['send', 'create', 'update', 'delete', 'remove', 'share', 'trash', 'move', 'modify', 'reply',
+  'forward', 'post', 'write', 'label', 'mark', 'apply', 'upload', 'archive']);
+const readName = name => {
+  if (!MAIL_READS.test(name)) return false;
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  return !words.slice(1).some(w => WRITE_VERBS.has(w));
+};
 const connectorParts = tool => /^mcp__(.+?)__(.+)$/.exec(tool)?.slice(1) ?? null;
 /** A read tool of one of the mail and file connectors. */
 export function mailRead(tool) {
   const [server, name] = connectorParts(tool) ?? [];
-  return !!server && MAIL_SERVERS.some(s => server === s || server.startsWith(`${s}_`)) && MAIL_READS.test(name);
+  return !!server && MAIL_SERVERS.some(s => server === s || server.startsWith(`${s}_`)) && readName(name);
 }
 /** A connector tool that only reads, of any server. */
-export const connectorRead = tool => MAIL_READS.test(connectorParts(tool)?.[1] ?? '');
+export const connectorRead = tool => readName(connectorParts(tool)?.[1] ?? '');
 const NOT_BUILT = 'Sending or changing mail and files is not built. Give the owner the text.';
 /** A connector tool that writes (sends, shares, changes, deletes): closed, said as itself. */
 const CONNECTOR_CLOSED = 'Only connector tools that read (search, get, list, read, download) are open; for GitHub use gh (see the code skill).';
@@ -331,11 +340,66 @@ const protectedReason = path => `${path} is a protected path (mind/CONSTITUTION.
 
 const PIPE_TO_SHELL = 'Running downloaded code straight from curl or wget is not allowed: save it, read it, then run it.';
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'python', 'python3', 'node', 'perl', 'ruby']);
-/** A download and an interpreter that reads its program from stdin, in one command line. */
-function pipesDownloadIntoShell(segs) {
+const SH_FAMILY = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+/** Options that take the next word as their value, per interpreter (the value is not the program). */
+const VALUE_OPTS = {
+  sh: ['-o', '+o', '-O', '+O', '--rcfile', '--init-file'],
+  python: ['-W', '-X', '--check-hash-based-pycs'],
+  node: ['-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions', '--input-type'],
+  perl: ['-I', '-M', '-m', '-x'],
+  ruby: ['-r', '-I', '-C', '-E', '--encoding'],
+};
+/** Inline-program options: the next word is the program (a missing one comes from stdin, `xargs bash -c`). */
+const INLINE = {
+  sh: a => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a),
+  python: a => /^-[a-zA-Z]*c$/.test(a),
+  node: a => ['-e', '--eval', '-p', '--print', '-pe'].includes(a),
+  perl: a => /^-[a-zA-Z]*[eE]$/.test(a),
+  ruby: a => /^-[a-zA-Z]*e$/.test(a),
+};
+const familyOf = cmd => (SH_FAMILY.has(cmd) ? 'sh' : cmd === 'python3' ? 'python' : cmd);
+/** A device that is the interpreter's own stdin, or a pipe from a process substitution. */
+const STDIN_FILE = /^(-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/self\/fd\/\d+)$/;
+/** Text that holds a command or process substitution (an empty word is a quoted `…` the parser dropped). */
+const SUBSTITUTED = text => text === '' || /\$\(|`|<\(/.test(text);
+/** A curl or wget inside $(…), `…` or <(…) in the raw command line. */
+const DOWNLOAD_SUBST = /(\$\(|<\(|`)(?:[^)`]*?[\s/;|&(])?(?:curl|wget)\b/;
+
+/** Where an interpreter takes its program from: stdin, inline text, a file, or a module. */
+function programOf(cmd, args) {
+  const fam = familyOf(cmd);
+  if (fam === 'eval') return {from: 'inline', text: args.join(' ')};
+  if (fam === 'source' || fam === '.') return args.length ? {from: 'file', text: args[0]} : {from: 'stdin'};
+  const takesValue = VALUE_OPTS[fam] ?? [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') return args[i + 1] === undefined ? {from: 'stdin'} : {from: 'file', text: args[i + 1]};
+    if (a === '-') return {from: 'stdin'};
+    if (INLINE[fam]?.(a)) return args[i + 1] === undefined ? {from: 'stdin'} : {from: 'inline', text: args[i + 1]};
+    if (fam === 'sh' && /^-[a-zA-Z]*s[a-zA-Z]*$/.test(a)) return {from: 'stdin'};
+    if (fam === 'python' && a === '-m') return {from: 'module'};
+    if (takesValue.includes(a)) { i++; continue; }
+    if (/^[-+]./.test(a)) continue;
+    return {from: 'file', text: a};
+  }
+  return {from: 'stdin'};
+}
+/** A download and an interpreter that runs it as code, in one command line: the interpreter reads its
+ * program from stdin (no program, `-s`, `-`, /dev/stdin, `xargs bash -c`), or its program, inline or
+ * as a file, is a command or process substitution with curl or wget in it (`bash -c "$(curl …)"`,
+ * `bash <(curl …)`, `eval "$(wget -O- …)"`). A program given inline (`python3 -c '…'`) or a file
+ * (`node script.mjs`) reads the download as data. */
+function pipesDownloadIntoShell(segs, command) {
   const cmds = segs.map(seg => unwrap(seg.words));
   if (!cmds.some(c => c.cmd === 'curl' || c.cmd === 'wget')) return false;
-  return cmds.some(c => SHELLS.has(c.cmd) && !c.args.some(a => !a.startsWith('-') || a === '-c' || a === '-e'));
+  const substituted = DOWNLOAD_SUBST.test(command);
+  return cmds.some(c => {
+    if (!SHELLS.has(c.cmd) && !['eval', 'source', '.'].includes(c.cmd)) return false;
+    const p = programOf(c.cmd, c.args);
+    if (p.from === 'stdin') return true;
+    if (p.from === 'file' && STDIN_FILE.test(p.text)) return true;
+    return substituted && (p.from === 'file' || p.from === 'inline') && SUBSTITUTED(p.text);
+  });
 }
 /**
  * @param {{tool_name?: string, tool_input?: Record<string, any>}} input
@@ -364,7 +428,7 @@ export function decide(input, ctx) {
       if (reason) return reason;
     }
     // Kept with full capability (2026-12-11): downloaded code is never run straight from the pipe.
-    if (pipesDownloadIntoShell(segs)) return PIPE_TO_SHELL;
+    if (pipesDownloadIntoShell(segs, String(ti.command ?? ''))) return PIPE_TO_SHELL;
     return null;
   }
   const path = ti.file_path ?? ti.notebook_path ?? ti.path;

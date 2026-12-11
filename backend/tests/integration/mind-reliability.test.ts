@@ -174,6 +174,68 @@ describe('a busy session', () => {
     expect(await presence()).toMatchObject({ state: 'working', note: 'on the new one' });
   });
 
+  // A takeover wake for `session`, which holds the lease and left message `id` untaken 15 minutes.
+  async function takeoverFor(session: string, id: string) {
+    await coreSql('UPDATE messages SET created_at = created_at - ? WHERE id = ?', wake.TAKEOVER_MS + 1000, id);
+    await coreSql('UPDATE wakes SET at = at - ?', 2 * HOUR);
+    expect(await inCore((w) => wake.onAlarm(w, true, 'UTC'))).toHaveLength(1);
+    await status(session, { state: 'working', note: 'still busy' }); // the lease stays live
+  }
+  const acked = async (id: string) =>
+    (await coreSql<{ acked_at: number | null }>('SELECT acked_at FROM messages WHERE id = ?', id))[0].acked_at;
+
+  it('a session that was taken over acknowledges nothing; the one that took over does', async () => {
+    await say('Start on the list.');
+    const c = await claim('cse_ack_old');
+    await status('cse_ack_old', { state: 'working', ack: c.body.waiting });
+    const m = await say('Also this.');
+    await takeoverFor('cse_ack_old', m.id);
+    const fresh = await claim('cse_ack_new');
+    expect(fresh.status).toBe(200);
+    expect(fresh.body.waiting).toContain(m.id);
+    // The old session names the message it never had: nothing is acknowledged for it.
+    await status('cse_ack_old', { state: 'working', ack: [m.id] });
+    expect(await acked(m.id)).toBeNull();
+    await status('cse_ack_new', { state: 'working', ack: [m.id] });
+    expect(await acked(m.id)).not.toBeNull();
+  });
+
+  it('a takeover wake no longer ends the busy session once it took the message: the claim is refused', async () => {
+    await say('Start on the plan.');
+    const c = await claim('cse_late_old');
+    await status('cse_late_old', { state: 'working', ack: c.body.waiting });
+    const { body: start } = await apiJson<LiveWaitResponse>(
+      'GET',
+      '/v1/live/wait?after=0&timeout=1',
+      as('cse_late_old'),
+    );
+    const m = await say('One more thing.');
+    await takeoverFor('cse_late_old', m.id);
+    // The busy session takes the message after all, before the fresh one claims.
+    const { body } = await apiJson<LiveWaitResponse>(
+      'GET',
+      `/v1/live/wait?after=${start.seq}&timeout=1`,
+      as('cse_late_old'),
+    );
+    expect(body.messages.map((x) => x.id)).toContain(m.id);
+    const fresh = await claim('cse_late_new');
+    expect(fresh.status).toBe(409);
+    expect(fresh.body.error?.code).toBe('already_live');
+    const [lease] = await coreSql<{ session_id: string }>('SELECT session_id FROM leases');
+    expect(lease.session_id).toBe('cse_late_old');
+    const [old] = await coreSql<{ ended_at: number | null }>(
+      'SELECT ended_at FROM mind_sessions WHERE session_id = ?',
+      'cse_late_old',
+    );
+    expect(old.ended_at).toBeNull();
+    // The alarm settles the takeover's wake to the busy session: no retry, no give-up.
+    expect(await inCore((w) => wake.onAlarm(w, true, 'UTC'))).toEqual([]);
+    const [tw] = await coreSql<{ status: string; session_id: string }>(
+      "SELECT status, session_id FROM wakes WHERE reason = 'takeover'",
+    );
+    expect(tw).toEqual({ status: 'claimed', session_id: 'cse_late_old' });
+  });
+
   it('without a takeover wake a second session is still refused while the lease is live', async () => {
     await say('Hello again.');
     expect((await claim('cse_busy_a')).status).toBe(200);

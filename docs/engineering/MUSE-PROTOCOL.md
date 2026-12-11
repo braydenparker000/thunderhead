@@ -90,7 +90,8 @@ sequence. History: [archive/MUSE.md](../archive/MUSE.md); routes:
 | `open` | Optional. Where to look: `app` one of the apps above, `path` inside that app's folder (`/music/…`, `/guitar/…`). Without it, the chip opens the spec's `app`, if any. |
 
 No other field is accepted in `result`. Beside it, `files` (optional, at most 10) names which of the
-files you uploaded to this order (§3a) go on the done line; without it, all of them do. The owner
+files you uploaded to this order (§3a) go first on the done line; the rest you uploaded follow them
+(a file is never left on no line), and without it all of them go in upload order. The owner
 sees **"Muse added 41 songs from 3 artists. Three catalogs, tagged by year."** with an **Open in
 Music** chip and the files under it (pictures drawn, the rest as files to open). An order the mind
 placed has its title before each line: **"“Calm piano albums”: Muse added …"**.

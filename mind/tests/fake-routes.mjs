@@ -273,8 +273,11 @@ export function extraRoutes(ctl) {
       if (p.status !== 'waiting') throw new HttpError(409, 'already_decided');
       if (body.spec_hash !== p.spec_hash) throw new HttpError(409, 'spec_mismatch');
       const m = s.messages.find(x => x.id === body.by_message);
-      // Any of the owner's device messages after the card counts, not only the latest (2026-12-11).
       if (!m || m.origin !== 'owner_device' || m.seq < p.seq) throw new HttpError(403, 'not_owner_words');
+      // An ask-first card or a repo.change takes only the owner's newest message (decide.ts needsLatest);
+      // a card outside the ask-first classes takes any of the owner's device messages after it.
+      const newest = s.messages.filter(x => x.author === 'owner').reduce((a, x) => (!a || x.seq > a.seq ? x : a), null);
+      if ((p.class !== 'memory_big' || p.spec?.op === 'repo.change') && newest?.id !== m.id) throw new HttpError(403, 'not_owner_words');
       // The laws take a tap only: the laws pin, and a repo.change that touches mind/CONSTITUTION.md.
       if (p.spec?.op === 'laws.pin' || (p.spec?.op === 'repo.change' && p.spec.args?.paths?.includes('mind/CONSTITUTION.md'))) throw new HttpError(403, 'not_owner_words');
       // A repo.change runs in Core at approval, so it comes back executed (decide.ts).

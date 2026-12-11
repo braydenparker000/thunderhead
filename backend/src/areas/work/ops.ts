@@ -185,13 +185,15 @@ function kindProblems(value: unknown): string[] {
 }
 
 /** The refs of Muse's files its done line shows: those the result names (each one uploaded to this
- * order), else every one it uploaded. */
+ * order) first, then the rest it uploaded; every one when it names none. */
 function shown(o: store.OrderRow, refs: string[] | undefined): string[] {
   const have = store.filesOf(o).map((f) => f.ref);
   if (refs === undefined) return have;
   const wrong = refs.flatMap((r, i) => (have.includes(r) && refs.indexOf(r) === i ? [] : [`files[${i}]`]));
   if (wrong.length) throw invalid(wrong[0], 'a file:<id> uploaded to this order, once');
-  return refs;
+  // The ones it names first, then every other file of the order: a file Muse uploaded is never left
+  // on no message (a file is on one message, and only the done line carries Muse's).
+  return [...refs, ...have.filter((r) => !refs.includes(r))];
 }
 
 /** PUT /v1/work/orders/:id/result: valid → done (and its conversation hears it, with the files);

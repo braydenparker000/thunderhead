@@ -1,7 +1,7 @@
 // A small, deterministic shell parser for the PreToolUse rules. It is not a full POSIX parser:
 // it splits a command line into simple commands (on ; && || | & newlines and parentheses), keeps
 // quoting, records output-redirect targets, skips heredoc bodies, and also parses the insides of
-// $(…), `…`, `bash -c '…'` and `eval …`, so a denied command can't hide in a substitution.
+// $(…), `…`, <(…), >(…), `bash -c '…'` and `eval …`, so a denied command can't hide in a substitution.
 
 /** @typedef {{words: string[], redirects: string[], inputs: string[]}} Segment */
 
@@ -73,6 +73,8 @@ export function parseShell(src, depth = 0) {
     }
     if (c === '$' && src[i + 1] === '(') { const end = matchParen(src, i + 1); subs.push(src.slice(i + 2, end)); cur = (cur ?? '') + src.slice(i, end + 1); i = end; continue; }
     if (c === '`') { const j = src.indexOf('`', i + 1); const end = j < 0 ? src.length : j; subs.push(src.slice(i + 1, end)); cur = (cur ?? '') + '``'; i = end; continue; }
+    // Process substitution, <(…) or >(…): a word whose command is parsed like $(…), never a redirect.
+    if ((c === '<' || c === '>') && src[i + 1] === '(') { const end = matchParen(src, i + 1); subs.push(src.slice(i + 2, end)); cur = (cur ?? '') + src.slice(i, end + 1); i = end; continue; }
     if (c === '#' && cur === null) { const j = src.indexOf('\n', i); i = (j < 0 ? src.length : j) - 1; continue; }
     if (c === ' ' || c === '\t') { pushWord(); continue; }
     if (c === '\n') {

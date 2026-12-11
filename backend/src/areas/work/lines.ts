@@ -83,8 +83,9 @@ function post(
   extra: { chip?: Chip | null; muse?: boolean; files?: string[] } = {},
 ) {
   const id = uuidv7(w.at);
+  // In the order given (the ones the result names first, ops.ts `shown`).
   const all = extra.files?.length ? filesOf(o) : [];
-  const attachments = all.filter((f) => extra.files?.includes(f.ref));
+  const attachments = (extra.files ?? []).flatMap((ref) => all.filter((f) => f.ref === ref));
   convo.insertMessage(w.db, {
     id,
     thread_id: today(w, ownerTz(w.db, 'UTC')).id,

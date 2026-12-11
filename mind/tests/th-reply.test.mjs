@@ -208,6 +208,28 @@ test('a replaced listener\'s take reaches the newer one through the inbox', with
   assert.equal(mark(e, 'inbox'), null);
 }));
 
+test('a listener replaced while it acknowledges a take passes the messages on instead of printing them', withFake({}, async fake => {
+  const e = env(fake);
+  await th(['brief', '--claim'], e);
+  const {writeFileSync} = await import('node:fs');
+  const listener = join(e.TMPDIR, 'th', 'state', 'listener.json');
+  // A newer listener starts while the older's acknowledgement (th status working) is on its way.
+  fake.state.onStatus = body => { if (body.state === 'working' && body.ack) writeFileSync(listener, JSON.stringify('a-newer-one')); };
+  later(100, () => fake.addOwnerMessage('still there?'));
+  const old = await th(['wait', '--minutes', '0.2'], e);
+  fake.state.onStatus = null;
+  assert.equal(old.code, 3, old.stdout);
+  assert.ok(old.json.replaced, old.stdout);
+  assert.equal(old.json.messages, undefined, 'not printed by the replaced listener');
+  assert.equal(mark(e, 'inbox')?.messages?.[0]?.body, 'still there?');
+  // The newer listener returns it, once.
+  const newer = await th(['listen', '--minutes', '0.05'], e);
+  assert.equal(newer.code, 0, newer.stderr);
+  assert.equal(newer.json.messages[0].body, 'still there?');
+  const again = await th(['listen', '--minutes', '0.02'], e);
+  assert.equal(again.json.messages, undefined);
+}));
+
 test('a take that fails at the end of a listen is retried for a short grace, not given up', withFake({}, async fake => {
   const e = env(fake, {TH_FINAL_GRACE_MS: '5000'});
   await th(['brief', '--claim'], e);

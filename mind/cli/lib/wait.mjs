@@ -14,7 +14,7 @@
 // One listener at a time: each loop marks itself the session's listener (state `listener`). A newer
 // one replaces it: the older passes on whatever its last take brought (state `inbox`, which the newer
 // returns), prints {"replaced":{…}} and ends with exit 3, so a message is never shown to a listener
-// nobody reads any more. A take that fails when the time is up is retried for a short grace
+// nobody reads any more; it looks again after acknowledging a take, just before printing it. A take that fails when the time is up is retried for a short grace
 // (FINAL_GRACE_MS) before th gives up, so a passing network fault doesn't end the listening.
 //
 // Exit 0 messages/events · 3 timeout/quiet/replaced · 4 Stop · 5 day closed · 12 closed · 2/6/11 at
@@ -203,6 +203,15 @@ export async function listenLoop({minutes, cutoff = false, quiet = false, after:
     if (messages.length) noteOwnerMessages(messages);
     // The session's own acknowledgement of exactly these, and the lease kept while the mind works (keepalive.mjs).
     if (messages.length) await handedOver(messages.map(m => m.id));
+    // A newer listener may have started while the acknowledgement was on its way: it gets these
+    // through the inbox (no longer counted as shown here), since nobody reads this one's output.
+    if (replaced()) {
+      const ids = new Set(messages.map(m => m.id));
+      if (ids.size) setState('shown', shown().filter(id => !ids.has(id)));
+      if (messages.length || events.length) passOn(messages, events, offRecord);
+      out({replaced: {seq: after, note: 'a newer th listen or reply listens now; nothing to do here'}});
+      return EXIT.timeout;
+    }
     const held = offRecord.length ? {off_record: {threads: offRecord, note: OFF_RECORD_NOTE}} : {};
     const extra = {...(messages.length ? {messages} : {}), ...(events.length ? {events} : {}), ...held};
     if (signals.includes('day_closed')) {

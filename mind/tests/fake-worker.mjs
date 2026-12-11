@@ -147,6 +147,7 @@ export function createFake(options = {}) {
     ['POST', /^\/v1\/mind\/status$/, ['chat', 'night', 'reflex'], ({body, session, role}) => {
       if (!['working', 'listening', 'stopping', 'limited'].includes(body.state)) throw new HttpError(422, 'validation');
       s.statuses.push({...body, session, at: now()});
+      s.onStatus?.(body); // a test's hook: something that happens while th waits for this answer
       // As the Worker: only what the report names is acknowledged; `limited` lets the lease go.
       const ack = new Set(Array.isArray(body.ack) ? body.ack : []);
       if (body.state === 'working') for (const m of s.messages) if (ack.has(m.id) && m.author === 'owner' && m.delivered_at && !m.acked_at) m.acked_at = now();

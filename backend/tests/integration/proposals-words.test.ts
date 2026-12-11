@@ -50,14 +50,17 @@ describe("deciding in the owner's own words (DEC-2)", () => {
     expect(ledger.body.items.some((l) => l.ref === `msg:${yes}` && l.proposal_id === p.id)).toBe(true);
   });
 
-  it('any of the owner’s device messages today after the card counts, not only the latest', async () => {
+  it('an ask-first card takes only the owner’s newest message: an earlier “yes” no longer counts', async () => {
     const p = await card();
     await later();
     const yes = await ownerSays(P.D, 'yes, forget it');
     await ownerSays(P.D, 'and play something calm');
     const r = await decide(p.id, by(p, yes), chat());
-    expect(r.status).toBe(200);
-    expect(r.body.status).toBe('executed');
+    expect(r.status).toBe(403);
+    expect(r.body.error.code).toBe('not_owner_words');
+    // Saying it again, as the newest message, decides it.
+    const again = await ownerSays(P.D, 'yes, forget that fact');
+    expect((await decide(p.id, by(p, again), chat())).body.status).toBe('executed');
   });
 
   it('refuses words that are not the owner’s device message today after the card', async () => {
@@ -74,6 +77,7 @@ describe("deciding in the owner's own words (DEC-2)", () => {
     await refused(await mindSays(P.C, 'Shall I forget it?')); // the mind's own words
     const first = await ownerSays(P.D, 'yes');
     await ownerSays(P.D, 'wait, which one?');
+    await refused(first); // the owner wrote again after it
     await refused(uuidv7()); // no such message
     // An imported old chat line and a system line look like the owner's but are not.
     const [{ thread_id }] = await coreSql<{ thread_id: string }>('SELECT thread_id FROM messages WHERE id = ?', first);

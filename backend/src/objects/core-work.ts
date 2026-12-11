@@ -19,6 +19,7 @@ import * as calendar from '../areas/briefing/calendar-store';
 import { type Forecast, type Place, weatherTile } from '../areas/briefing/weather';
 import { logicalDay } from '../areas/conversation/day';
 import type { NewFile } from '../areas/files/ops';
+import { byId as fileById } from '../areas/files/store';
 import { deleteSetting, getSetting, putSetting } from '../areas/settings/store';
 import { uploaded } from '../areas/work/batch';
 import * as museFiles from '../areas/work/files';
@@ -79,6 +80,10 @@ export abstract class CoreWork extends CoreBackups {
   /** Before Muse's file goes up (reads only): its order and id are good; the same file again is that file. */
   workFileCheck(orderId: string, fileId: string, sha: string, type: string): Out<Attachment | null> {
     return attempt(() => museFiles.check(this.db, orderId, fileId, sha, type));
+  }
+  /** Whether a file row has this id (reads only): an upload whose row failed keeps its bytes then. */
+  workFileKnown(fileId: string): boolean {
+    return fileById(this.db, fileId) !== null;
   }
   /** Muse's file, its bytes already in the bucket: its row, and the order lists it. */
   workFile(orderId: string, f: NewFile): Out<{ file: Attachment; created: boolean }> {

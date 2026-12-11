@@ -2,8 +2,10 @@
 // PDF, CSV or text for an order it holds, as raw bytes (≤ 25 MiB, `TH-File-Name`, `TH-Sha256`), kept
 // as a chat file is (areas/files): Core checks the order and the file first, then the bytes go into
 // the private bucket, then the row and the order's list (files.ts), so a row never names missing
-// bytes. The same id with the same bytes again answers 200 with the file. Nothing here logs a name,
-// a type or a byte.
+// bytes. If that last step fails, the bytes this request put are taken out again (never bytes that
+// were there before, nor any a row names by then), so a refused upload leaves nothing behind. The
+// same id with the same bytes again answers 200 with the file. Nothing here logs a name, a type or a
+// byte.
 import type { Context } from 'hono';
 import type { FileResponse } from '../../../../shared/contract/files.ts';
 import { FILE_LIMITS } from '../../../../shared/contract/files.ts';
@@ -14,7 +16,7 @@ import { value } from '../../lib/result';
 import { coreObject } from '../../objects/core';
 import { fresh } from '../../objects/rpc';
 import { fileKey, mediaType, safeName } from '../files/wire';
-import { putOnce, sha256 } from '../import/vault';
+import { putNew, sha256 } from '../import/vault';
 
 const SHA = /^[0-9a-f]{64}$/;
 const bad = (path: string, issue: string) => new ApiError('validation', [{ path, issue }]);
@@ -38,14 +40,30 @@ export async function museFile(c: Context<AppEnv>) {
   if (bytes.byteLength === 0) throw bad('body', 'the file is empty');
   if ((await sha256(bytes)) !== sha) throw bad('TH-Sha256', 'does not match the body');
   const key = fileKey(id, type);
-  let stored: 'stored' | 'conflict';
+  let stored: 'new' | 'had' | 'conflict';
   try {
-    stored = await putOnce(vault, key, bytes, sha, type);
+    stored = await putNew(vault, key, bytes, sha, type);
   } catch {
     throw new ApiError('upstream');
   }
   if (stored === 'conflict') throw new ApiError('conflict');
   const f = { id, key, name, type, bytes: bytes.byteLength, sha256: sha, seconds: null, text: null };
-  const out = value(await fresh(core.workFile(orderId, f)));
-  return c.json(out.file satisfies FileResponse, out.created ? 201 : 200);
+  try {
+    const out = value(await fresh(core.workFile(orderId, f)));
+    return c.json(out.file satisfies FileResponse, out.created ? 201 : 200);
+  } catch (e) {
+    if (stored === 'new') await dropOrphan(vault, key, () => fresh(core.workFileKnown(id)));
+    throw e;
+  }
+}
+
+/** Takes out bytes this request put when their row was not made: only once Core says no row names
+ * the id (a racing upload of the same bytes may have made it), and never when that can't be asked. */
+async function dropOrphan(vault: R2Bucket, key: string, known: () => Promise<boolean>): Promise<void> {
+  try {
+    if (await known()) return;
+    await vault.delete(key);
+  } catch {
+    // Left in the bucket: an object no row names is never served (downloads go by the row).
+  }
 }

@@ -29,15 +29,28 @@ export async function putOnce(
   type: string,
   meta: Record<string, string> = {},
 ): Promise<'stored' | 'conflict'> {
+  return (await putNew(vault, key, bytes, sha, type, meta)) === 'conflict' ? 'conflict' : 'stored';
+}
+
+/** putOnce, telling apart bytes this call wrote (`new`) from the same bytes already there (`had`),
+ * so a caller whose next step fails removes only what it put itself. */
+export async function putNew(
+  vault: R2Bucket,
+  key: string,
+  bytes: ArrayBuffer,
+  sha: string,
+  type: string,
+  meta: Record<string, string> = {},
+): Promise<'new' | 'had' | 'conflict'> {
   const put = await vault.put(key, bytes, {
     onlyIf: new Headers({ 'If-None-Match': '*' }),
     sha256: sha,
     httpMetadata: { contentType: type },
     customMetadata: { ...meta, sha256: sha },
   });
-  if (put) return 'stored';
+  if (put) return 'new';
   const had = await vault.head(key);
-  return had?.customMetadata?.sha256 === sha ? 'stored' : 'conflict';
+  return had?.customMetadata?.sha256 === sha ? 'had' : 'conflict';
 }
 
 /** Every object stored under a run's prefix, with the SHA-256 it was stored with: one list call

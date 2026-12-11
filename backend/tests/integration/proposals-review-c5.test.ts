@@ -37,6 +37,17 @@ describe('who decides a repo.change card', () => {
     expect((await waiting()).find((x) => x.id === p.id)).toBeUndefined();
   });
 
+  it('an earlier “yes” no longer approves it once the owner wrote again', async () => {
+    await clearAgentCards();
+    const p = (await raise(repoChange('c'.repeat(40)))).body as Proposal;
+    await later();
+    const yes = await ownerSays(P.D, 'yes, allow it');
+    await ownerSays(P.D, 'actually, hold on');
+    const words = { decision: 'approve', spec_hash: p.spec_hash, by_message: yes };
+    expect(outcome(await decide(p.id, words, chat()))).toBe('403 not_owner_words');
+    expect((await waiting()).find((x) => x.id === p.id)?.status).toBe('waiting');
+  });
+
   it('a change to mind/CONSTITUTION.md takes a tap only: words are refused, and the card still waits', async () => {
     await clearAgentCards();
     const raised = await raise(repoChange('b'.repeat(40), ['mind/CONSTITUTION.md', 'mind/hooks/stop.mjs']));

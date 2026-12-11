@@ -176,17 +176,19 @@ export function onAlarm(w: Writer, configured: boolean, tz: string): ToFire[] {
   }
   let open = store.openWakes(db, 'chat');
   // A live session already answers: no retry, no give-up, no honest line. Its holder takes them,
-  // except a takeover's, which is for a fresh session and is retried and given up as any other.
+  // except a takeover's, which is for a fresh session and is retried and given up as any other
+  // while a message is still untaken (once the busy session took it, the holder takes that too).
   const lease = store.lease(db, 'chat');
   if (lease && at - lease.renewed_at < LEASE_MS) {
+    const untaken = convo.untakenSince(db) !== null;
     for (const wk of open)
-      if (wk.reason !== 'takeover')
+      if (wk.reason !== 'takeover' || !untaken)
         store.setWakeStatus(db, wk.id, 'claimed', {
           claimed_at: at,
           claim_match: 'loose',
           session_id: lease.session_id,
         });
-    open = open.filter((wk) => wk.reason === 'takeover');
+    open = untaken ? open.filter((wk) => wk.reason === 'takeover') : [];
   }
   const retried = new Set(open.map((wk) => wk.retry_of));
   for (const wk of open) {

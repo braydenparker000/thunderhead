@@ -53,8 +53,10 @@ export function claim(w: Writer, r: BriefRequest, tz: string): Claimed {
   if (r.role === 'chat') {
     const l = store.lease(db, 'chat');
     // A takeover wake (wake.ts: a busy session left a message untaken 15 minutes) lets a fresh
-    // session claim over a live lease; the busy one ends here like any older one.
-    const over = openWakes.some((o) => o.reason === 'takeover');
+    // session claim over a live lease; the busy one ends here like any older one. Only while a
+    // message is still untaken: once the busy session took it, the claim is refused like any other
+    // over a live lease, and the busy session goes on (the alarm settles the wake to it).
+    const over = openWakes.some((o) => o.reason === 'takeover') && convo.untakenSince(db) !== null;
     if (l && l.session_id !== r.session_id && at - l.renewed_at < LEASE_MS && !over) throw new Fail('already_live');
   }
   // The fire whose session id matches, else the newest; every other open wake of the role is
@@ -141,11 +143,6 @@ export function status(
   if (role !== 'chat') return { typing: false, waiting: 0, counts: false };
   const l = store.lease(db, 'chat');
   const other = sessionId !== null && l !== null && l.session_id !== sessionId && at - l.renewed_at < LEASE_MS;
-  // An acknowledgement is the session's own step, and names what th handed the model (RUNTIME.md
-  // §4.5): the handout's presence (no session, feed/handout.ts) acknowledges nothing, so a session
-  // that dies before its own `th status` is owned up to (onLapse), and a hand-out lost on the way is
-  // handed out again.
-  if (r.state === 'working' && sessionId && r.ack?.length) convo.ackIds(db, r.ack, at);
   if (r.state === 'stopping' && sessionId) {
     reported.delete(sessionId);
     store.dropLease(db, 'chat', sessionId);
@@ -156,8 +153,14 @@ export function status(
     if (!other) setPresence(w, 'asleep');
     return { typing: false, waiting: 0, counts: !other };
   }
-  // A session another one has taken over changes nothing the phone sees, nor the backoff.
+  // A session another one has taken over changes nothing the phone sees, nor the backoff, and
+  // acknowledges nothing: what it names was handed out again to the session that took over.
   if (other) return { typing: false, waiting: 0, counts: false };
+  // An acknowledgement is the session's own step, and names what th handed the model (RUNTIME.md
+  // §4.5): the handout's presence (no session, feed/handout.ts) acknowledges nothing, so a session
+  // that dies before its own `th status` is owned up to (onLapse), and a hand-out lost on the way is
+  // handed out again.
+  if (r.state === 'working' && sessionId && r.ack?.length) convo.ackIds(db, r.ack, at);
   if (r.state === 'limited') {
     if (sessionId) {
       store.dropLease(db, 'chat', sessionId);

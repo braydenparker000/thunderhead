@@ -145,7 +145,7 @@ test('the mail agent: the mail and file connectors\' read tools (any account\'s 
     'mcp__Gmail__trash_thread', 'mcp__Gmail__label_message', 'mcp__Google_Drive__share_file', 'mcp__Google_Drive__update_file',
     'mcp__Google_Drive__create_file', 'mcp__Google_Docs__update_doc', 'mcp__Google_Sheets__update_values', 'mcp__Google_Chat__list_messages',
     'mcp__Google_Chat__send_message', 'mcp__GmailEvil__get_x', 'mcp__github__get_file_contents', 'mcp__Phone__phone_list_apps',
-    'mcp__x__y', 'WebFetch', 'WebSearch', 'Bash', 'Write', 'Edit', 'Agent'])
+    'mcp__x__y', 'mcp__Gmail__get_and_send_message', 'mcp__Google_Drive__list_then_delete', 'WebFetch', 'WebSearch', 'Bash', 'Write', 'Edit', 'Agent'])
     assert.ok(mail(t, {url: 'https://example.com/', query: 'q', command: 'ls', file_path: '/tmp/sess/th/ext/x', content: ''}), t);
   assert.equal(mail('Read', {file_path: '/tmp/sess/th/brief.md'}), null);
   // The session itself, chat and night (owner, 2026-12-11): any connector's read tools; nothing that writes.
@@ -156,6 +156,14 @@ test('the mail agent: the mail and file connectors\' read tools (any account\'s 
       assert.match(decide({tool_name: t, tool_input: {}}, ctx(role)) ?? '', /Only connector tools that read/, `${role} ${t}`);
     for (const t of ['mcp__Gmail__send_message', 'mcp__Google_Drive__share_file'])
       assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Sending or changing mail and files is not built. Give the owner the text.', `${role} ${t}`);
+    // The read verb is only the first word: a write verb anywhere after it closes the tool.
+    for (const t of ['mcp__github__get_or_create_issue', 'mcp__x__list_and_send_messages', 'mcp__x__search-and-delete', 'mcp__x__getAndShareFile',
+      'mcp__x__read_mark_read', 'mcp__x__download_then_upload', 'mcp__x__list_archive', 'mcp__x__get_reply'])
+      assert.match(decide({tool_name: t, tool_input: {}}, ctx(role)) ?? '', /Only connector tools that read/, `${role} ${t}`);
+    for (const t of ['mcp__Gmail__get_thread_trash', 'mcp__Google_Drive__search_files_to_move'])
+      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Sending or changing mail and files is not built. Give the owner the text.', `${role} ${t}`);
+    for (const t of ['mcp__Gmail__list_labels', 'mcp__x__get_bookmarks', 'mcp__x__list_posts', 'mcp__x__get_message_updates'])
+      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), null, `${role} ${t}`);
   }
   assert.equal(decide({tool_name: 'mcp__Gmail__search_threads', tool_input: {}}, ctx('reflex')), 'The reflex role uses no connectors.');
   // A subagent with its own tool list has no connector; one without a list reads like the session.

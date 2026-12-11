@@ -103,7 +103,8 @@ export function lastPass(db: Db, now: number, tz: string): TopicLands[] {
 /** POST /v1/surfaces/topics/:key/reopen: a tap on a device, or the owner's own words recorded by the
  * chat session that holds the lease (never a tainted one), checked as a card's (proposals/decide.ts):
  * the owner's message from a device, in the open day's thread, after the topic went quiet (any
- * such message today, not only the latest, since 2026-12-11). */
+ * such message today, not only the latest, since 2026-12-11: reopening a resting topic is no
+ * ask-first card, so it keeps the looser rule of decide.ts's ordinary cards). */
 export function reopen(w: Writer, c: Caller, key: string, byMessage: string | undefined, tz: string) {
   const t = store.topicState(w.db, key);
   if (!t) throw new Fail('not_found');
