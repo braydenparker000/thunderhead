@@ -24,8 +24,6 @@ export const BRIDGE = /** @type {{ key: string, shell: string, def: string, out:
   { key: 'ui.haptics', shell: 'photos.haptics', def: 'true', out: String, in: (s) => s !== 'false' },
   { key: 'ui.doubleTap', shell: 'photos.double_tap', def: '100', out: (v) => (v === '200' ? '200' : '100'), in: (s) => (s === '200' ? '200' : '100') },
   { key: 'storage.offline', shell: 'photos.offline', def: 'true', out: String, in: (s) => s !== 'false' },
-  { key: 'render.starfish', shell: 'photos.neural', def: 'true', out: (v) => String(v !== 'off'), in: (s) => (s === 'false' ? 'off' : 'auto') },
-  { key: 'render.zoomQuality', shell: 'photos.demosaic', def: 'best', out: (v) => (v === 'fast' ? 'faster' : 'best'), in: (s) => (s === 'faster' ? 'fast' : 'best') },
 ]);
 
 /** The steps from each stored version to the next; step i takes version i to i + 1. Each gets the stored keys (a Map

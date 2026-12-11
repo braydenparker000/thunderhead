@@ -260,7 +260,7 @@ async function acquireNet(job, minW, minH) {
   const allocH = canHold ? Math.max(minH, Math.min(STARFISH_CORE, meta.height || minH)) : minH;
   let net;
   try { net = await network(device, mosaic, info, allocW, allocH); }
-  catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Starfish: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
+  catch (e) { if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Anvil: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
   if (!canHold) return { net, owned: true, entry: null };
   bindShrink();
   const entry = { device, mosaicBuf: mosaic.buffer, sig, maxW: allocW, maxH: allocH, net, timer: null, busy: true };

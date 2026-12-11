@@ -58,7 +58,7 @@ const MARK = 'th.editor.export';
 const OPS = 'th.editor.nettune';
 const widePick = () => presets().some((x) => x.on && x.space === 'Display P3');
 const ultraPick = () => presets().some((x) => x.on && x.ultra);
-export function netWhy() { try { return prefOn('photos.neural', true) ? 'on' : 'off-setting'; } catch { return 'off-setting'; } }
+export function netWhy() { return 'on'; }   // (Anvil makes every export: no setting turns it off)
 const netOn = () => netWhy() === 'on';
 const BANDS = 'v2-';
 const GRAPH_KEPT = 'th.editor.export.graph';

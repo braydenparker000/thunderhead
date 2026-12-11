@@ -43,7 +43,9 @@ export function coarseOf(edit, ctx) {
 /** What the node does for an edit. @param {any} edit @param {Ctx} ctx */
 export function detailOf(edit, ctx) {
   const a = sensorArgs(edit), net = sceneProducer(ctx.tier, ctx) === 'starfish';
-  const noise = !net && (a.luma > 0 || a.color > 0), sharp = a.amount > 0;
+  // Noise is Anvil's alone (the owner, 2026-12-11: the wavelet denoiser goes): the quick demosaic shown until Anvil's
+  // blocks are there is not denoised another way meanwhile
+  const noise = false, sharp = a.amount > 0;
   // the wavelet chain (denoise-wave.js: brightness and colour) whenever noise reduction is on; the guided colour fit and its
   // coarse steps (denoise-coarse.js) are the classic pipeline's (full.js) only. And Sharpening's Masking (deconv.js)
   const wave = noise ? { detail: a.noiseDetail, contrast: a.noiseContrast, wb: ctx.photo?.meta?.wb?.slice(0, 3) || null } : null, share = 0, coarse = false;

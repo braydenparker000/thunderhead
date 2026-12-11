@@ -82,7 +82,14 @@ export function createBudget(o = {}) {
     /** Whether parts lend what they are not using (the phone test's switch). @param {boolean} [on] */
     lending(on) { if (on !== undefined) lend = !!on; return lend; },
     /** Bytes `part` must free (of its own, or others under the limit) before `bytes` more fit: 0 when they fit. @param {Part} part @param {number} bytes */
-    short: (part, bytes) => { const own = (used[part] || 0) + bytes - (caps[part] ?? Infinity); return Math.max(0, own > 0 && mayBorrow(part, bytes) ? 0 : own, total + reserved + bytes - limit); },
+    short: (part, bytes) => {
+      const own = (used[part] || 0) + bytes - (caps[part] ?? Infinity);
+      // lending: a part past its share need only come back inside what it may borrow (twice its share, and the parts'
+      // sum), not all the way to its share (2026-12-11: at the bound it was asked for 229 MB at once to fit 34)
+      const back = own > 0 && lend && Number.isFinite(caps[part])
+        ? Math.min(own, Math.max(0, (used[part] || 0) + bytes - 2 * (caps[part] || 0), total + reserved + bytes - Math.max(0, limit - (caps.starfish || 0)))) : own;
+      return Math.max(0, back, total + reserved + bytes - limit);
+    },
     /** Takes `bytes` for `part` if its cap (or, lending, what the others leave unused) and the limit allow; false (and nothing taken) if not.
      * @param {Part} part @param {number} bytes @param {{ evict?: boolean }} [o2] evict: let other parts' shrinkers make room under the limit */
     take(part, bytes, o2 = {}) {

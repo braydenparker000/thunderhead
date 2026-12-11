@@ -41,8 +41,9 @@ const LIFT = 2;
 
 /** The sites to change: [index, value] pairs (whole-mosaic, read before any is changed, so the result never depends on
  * how it is cut). @param {Uint16Array} m @param {number} W @param {number} H @param {string} cfa 36 digits (0 red, 1 green, 2 blue) from the mosaic's first site
- * @param {number} black @param {number} white @param {{ a: number, b: number }} noise @param {number} k @returns {Uint32Array} */
-export function impulses(m, W, H, cfa, black, white, noise, k) {
+ * @param {number} black @param {number} white @param {{ a: number, b: number }} noise @param {number} k
+ * @param {number} [y0] @param {number} [y1] only the sites of rows [y0, y1) (a band as it is uploaded: graph/nodes/raw.js) @returns {Uint32Array} */
+export function impulses(m, W, H, cfa, black, white, noise, k, y0 = 0, y1 = H) {
   if (!(k > 0) || cfa?.length !== 36 || W < 6 || H < 6) return new Uint32Array(0);
   const range = Math.max(1, white - black);
   // k × the noise's spread at each recorded value, in the mosaic's own units
@@ -56,7 +57,7 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
     return { at: Int32Array.from(out), two: out.length - ring1Count(px, py, p) };   // two away first (X-Trans has at least two of each colour there), then touching
   });
   const out = /** @type {number[]} */ ([]);
-  for (let y = 2; y < H - 2; y++) {
+  for (let y = Math.max(2, y0), yn = Math.min(H - 2, y1); y < yn; y++) {
     const row = (y % 6) * 6;
     for (let x = 2; x < W - 2; x++) {
       const i = y * W + x, v = m[i], { at: s, two } = same[row + (x % 6)], n0 = m[i + s[0]];
@@ -120,80 +121,4 @@ export function impulses(m, W, H, cfa, black, white, noise, k) {
 /** Lays the changes that fall in sites [from, to) onto `band` (a copy of those sites). @param {Uint16Array} band @param {number} from @param {number} to @param {Uint32Array} list */
 export function patch(band, from, to, list) {
   for (let q = 0; q < list.length; q += 2) { const i = list[q]; if (i >= from && i < to) band[i - from] = list[q + 1]; }
-}
-
-/** The same test on the GPU (graph/nodes/raw.js: a band of the sensor at a time as it is uploaded): `tmp` holds the band's
- * sites and two rows round them as decoded, two a word from site `s0` (even); each word of sites [from, to) of the resident
- * mosaic (`raw`, from word `off`) is written cleaned. Same rule, same numbers as `impulses` (tests/lab-impulse-units). */
-export const IMPULSE = /* wgsl */ `
-struct U { a: vec4u,      // width, height, s0, from
-           b: vec4u,      // to, word offset of the mosaic in raw, unused, unused
-           n: vec4f,      // black, range, noise a, noise b
-           k: vec4f,      // k, unused
-           cfa: array<vec4u, 9> };
-@group(0) @binding(0) var<storage, read> tmp: array<u32>;
-@group(0) @binding(1) var<uniform> u: U;
-@group(0) @binding(2) var<storage, read_write> raw: array<u32>;
-fn site(i: i32) -> f32 { let j = u32(i) - u.a.z; return f32((tmp[j >> 1u] >> ((j & 1u) * 16u)) & 0xffffu); }
-fn col(x: i32, y: i32) -> u32 { let q = u32(((y % 6) + 6) % 6 * 6 + ((x % 6) + 6) % 6); return u.cfa[q >> 2u][q & 3u]; }
-fn ks(v: f32) -> f32 { let x = max(0.0, (v - u.n.x) / u.n.y); return max(${FLOOR} * u.n.y, u.k.x * sqrt(max(0.0, u.n.z * x + u.n.w)) * u.n.y); }
-fn clean(i: i32) -> f32 {
-  let W = i32(u.a.x); let x = i % W; let y = i / W; let v = site(i);
-  if (x < 2 || y < 2 || x >= W - 2 || y >= i32(u.a.y) - 2) { return v; }
-  let me = col(x, y); var hi = 0.0; var lo = 65535.0;
-  for (var j = -2; j <= 2; j++) { for (var k = -2; k <= 2; k++) {
-    if (max(abs(j), abs(k)) == 2 && col(x + k, y + j) == me) { let n = site(i + j * W + k); hi = max(hi, n); lo = min(lo, n); }
-  } }
-  var h1 = hi; var l1 = lo;   // a touching one of its own colour, unless it too is past those two away (the same cluster)
-  for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
-    if ((j != 0 || k != 0) && col(x + k, y + j) == me) { let n = site(i + j * W + k); if (n - hi <= ks(hi)) { h1 = max(h1, n); } if (lo - n <= ks(lo)) { l1 = min(l1, n); } }
-  } }
-  let up = v - h1 > ks(h1); let down = !up && l1 - v > ks(l1);
-  if (!up && !down) { return v; }
-  // light the lens spread (impulse.js \`light\`): the cluster (it and its own colour touching it past those two away), the
-  // sites touching the cluster, and the other colours round the cluster's brightest (darkest) against the rest
-  let rv = select(lo, hi, up);
-  var near: array<u32, 25>; for (var p = 0; p < 25; p++) { near[p] = 0u; }
-  near[12] = 2u; var peak = 12; var pk = v;
-  for (var j = -1; j <= 1; j++) { for (var k = -1; k <= 1; k++) {
-    if ((j != 0 || k != 0) && col(x + k, y + j) == me) {
-      let n = site(i + j * W + k);
-      if (select(rv - n, n - rv, up) > ks(rv)) { let p = (j + 2) * 5 + k + 2; near[p] = 2u; if (select((n < pk), (n > pk), up)) { peak = p; pk = n; } }
-    }
-  } }
-  for (var p = 0; p < 25; p++) { if (near[p] == 2u) {
-    let py = p / 5 - 2; let px = p % 5 - 2;
-    for (var j = -1; j <= 1; j++) { for (var e = -1; e <= 1; e++) {
-      let qy = py + j; let qx = px + e; if (abs(qy) <= 2 && abs(qx) <= 2 && near[(qy + 2) * 5 + qx + 2] == 0u) { near[(qy + 2) * 5 + qx + 2] = 1u; }
-    } }
-  } }
-  let ky = peak / 5 - 2; let kx = peak % 5 - 2;
-  var f = 0.0; var nf = 0.0; var c = 0.0; var nc = 0.0; var t1 = select(65535.0, 0.0, up); var t2 = t1;
-  for (var p = 0; p < 25; p++) {
-    let dy = p / 5 - 2; let dx = p % 5 - 2; let n = site(i + dy * W + dx);
-    if (near[p] == 0u) { f += n; nf += 1.0; continue; }
-    if (p != 12 && abs(dy) <= 1 && abs(dx) <= 1) { c += n; nc += 1.0; }
-    if (near[p] == 2u || max(abs(dy - ky), abs(dx - kx)) != 1 || col(x + dx, y + dy) == me) { continue; }
-    if (select((n < t1), (n > t1), up)) { t2 = t1; t1 = n; } else if (select((n < t2), (n > t2), up)) { t2 = n; }
-  }
-  if (nf == 0.0 || nc == 0.0 || t2 == select(65535.0, 0.0, up)) { return v; }
-  f /= nf; c /= nc;
-  let spread = ks(round(f)) / max(u.k.x, 1e-6); let t = 0.5 * (t1 + t2);
-  if (select(f - c, c - f, up) > 2.0 * spread && select(f - t, t - f, up) > ${LIFT.toFixed(2)} * spread) { return v; }
-  return select(l1, h1, up);
-}
-@compute @workgroup_size(64)
-fn impulse(@builtin(global_invocation_id) id: vec3u) {
-  let w = u.a.w / 2u + id.x; if (2u * w >= u.b.x) { return; }
-  let i0 = i32(2u * w); let a = u32(clean(i0));
-  var b = 0u; if (2u * w + 1u < u.b.x) { b = u32(clean(i0 + 1)); } else { b = raw[u.b.y + w] >> 16u; }
-  raw[u.b.y + w] = a | (b << 16u);
-}`;
-/** The pass's settings. @param {number} W @param {number} H @param {number} s0 @param {number} from @param {number} to @param {number} off
- * @param {number} black @param {number} white @param {{ a: number, b: number }} noise @param {number} k @param {string} cfa */
-export function impulseUniform(W, H, s0, from, to, off, black, white, noise, k, cfa) {
-  const b = new ArrayBuffer(64 + 144), n = new Uint32Array(b), f = new Float32Array(b);
-  n.set([W, H, s0, from, to, off, 0, 0]); f.set([black, Math.max(1, white - black), noise.a, noise.b, k, 0, 0, 0], 8);
-  for (let q = 0; q < 36; q++) n[16 + q] = Number(cfa[q]);
-  return b;
 }

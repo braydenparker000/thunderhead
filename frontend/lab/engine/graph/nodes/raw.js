@@ -8,7 +8,8 @@
 // copy is let go (as full.js does); a lost device or an eviction decodes the photo again from its source.
 import { registerNode } from '../node.js';
 import { DECODER, decode, decoded, metaOf, remember, sideOf, toldOf } from './sensor-photo.js';
-import { impulses, impulseK, patch, IMPULSE, impulseUniform } from '../../impulse.js';
+import { impulses, impulseK, patch } from '../../impulse.js';
+import { mark } from '../../work.js';
 import { photoNoise } from '../../noise-fit.js';
 
 /** Detail › Hot pixels: 'off', 'auto' (the default) or 'strong'. @param {any} edit */
@@ -24,8 +25,11 @@ function impulseOf(meta, mode) {
   return { noise: { a: n.a[1], b: n.b[1] }, k: meta.cfa?.length === 36 ? impulseK(mode, iso) : 0 };
 }
 
-/** Rows of the sensor a turn uploads (15 MB at 7725 wide): an even number, so each band starts on a whole word. */
-const BAND = 1024;
+/** Rows of the sensor a turn uploads: 512 (8 MB at 7725 wide) where there is no hot-pixel pass, 64 where there is one
+ * (the pass runs on the page: about a hundredth of a second a turn on a phone, so a control dragged meanwhile stays
+ * smooth). Even numbers, so each band starts on a whole word. The GPU is waited for every `PACE` bytes sent, so the
+ * browser's staging copies never pile up. */
+const BAND = 512, BAND_HOT = 64, PACE = 8 << 20;
 
 /** The raw node. */
 export const RAW = registerNode({
@@ -33,8 +37,6 @@ export const RAW = registerNode({
   held: () => true,   // (the open photo's mosaic: decoded again from the file when let go, seconds on a phone)
   extent: (ctx) => [Math.ceil(ctx.photo.meta.width / 2), ctx.photo.meta.height],
   keyFields: (edit) => ({ decoder: DECODER, hot: hotOf(edit) }),   // (a change of Hot pixels decodes the photo again: the page's copy is let go once uploaded)
-  // the hot-pixel pass's scratch band while the mosaic goes up (impulse.js), on the ledger
-  reserve: (_rect, ctx) => Math.ceil(((BAND + 6) * ctx.photo.meta.width + 8) / 2) * 4 + 4096,
   note: 'Loading full detail',
   /** Decodes and says the meta (the kept copy's reopen skips this: copy-kept.js `graphSource` remembers its source). @param {any} source @param {{ id: string }} photo */
   open: async (source, photo) => {
@@ -56,29 +58,27 @@ export const RAW = registerNode({
     const id = job.ctx.photo.id, W = job.meta.width, H = job.meta.height, { mosaic } = await decoded(id);
     if (!mosaic || mosaic.length !== W * H) throw new Error('the decoder gave no mosaic of the sensor\'s size (not X-Trans?)');
     const device = /** @type {GPUDevice} */ (job.device), buf = /** @type {GPUBuffer} */ (job.out.store.buffer), off = job.out.offset;
-    // Hot pixels (impulse.js): each band goes up with two rows round it as decoded, to a scratch buffer of its own (16 MB at
-    // 7725 wide, let go after: `reserve`), and the pass writes it cleaned into the mosaic; off, the band goes straight in
+    // Hot pixels (impulse.js `impulses`) are taken out on the page, a band at a time as it goes up. Until 2026-12-11 a
+    // compute pass did it on the GPU, with a local array and a vector indexed by numbers known only as it runs: the
+    // construct that reset the A35's chip before (proxy-hq.js, 2026-11-17). The phone's reports of 2026-12-10/11 show
+    // every reset of a freshly opened photo inside this job, a tenth of a second in, again at each retry, and only for
+    // some photos (the pass runs from ISO 1600): the photo then fell back to the old pipeline. The page's pass is the
+    // reference the GPU's was tested against, nearly every site leaves it after two reads, and no driver is involved.
     const { noise, k } = impulseOf(job.meta, hotOf(job.edit)), m = job.meta;
-    const pipe = k > 0 ? await job.pipeline('impulse', (dv) => dv.createComputePipelineAsync({ layout: 'auto', compute: { module: dv.createShaderModule({ code: IMPULSE }), entryPoint: 'impulse' } })) : null;
-    const tmp = pipe ? device.createBuffer({ size: Math.ceil(((BAND + 6) * W + 8) / 2) * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }) : null;
-    const u = pipe ? device.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) : null;
+    const ended = mark(k > 0 ? 'raw-hot' : 'raw');   // (the reports say which step a reset came in)
     try {
-      for (let y = 0; y < H; y += BAND) {
-        const rows = Math.min(BAND, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
-        await job.submit((enc) => {
-          if (!pipe || !tmp || !u) {
-            const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n));   // (an odd count at the end: padded to a word)
-            device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2); return;
-          }
-          const s0 = Math.max(0, from - 2 * W - 2) & ~1, s1 = Math.min(W * H, from + n + 2 * W + 2), t = new Uint16Array((s1 - s0) + ((s1 - s0) % 2));
-          t.set(mosaic.subarray(s0, s1)); device.queue.writeBuffer(tmp, 0, t.buffer, 0, t.length * 2);
-          device.queue.writeBuffer(u, 0, impulseUniform(W, H, s0, from, from + n, off / 4, m.black, m.white, noise, k, m.cfa));
-          const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: tmp } }, { binding: 1, resource: { buffer: u } }, { binding: 2, resource: { buffer: buf } }] });
-          const p = enc.beginComputePass(); p.setPipeline(pipe); p.setBindGroup(0, bind); p.dispatchWorkgroups(Math.ceil(Math.ceil(n / 2) / 64)); p.end();
+      const band = k > 0 ? BAND_HOT : BAND;
+      for (let y = 0, sent = 0; y < H; y += band) {
+        const rows = Math.min(band, H - y), from = y * W, n = rows * W;   // (y even: from · 2 bytes is a whole word)
+        await job.submit(() => {
+          const t = new Uint16Array(n + (n % 2)); t.set(mosaic.subarray(from, from + n));   // (an odd count at the end: padded to a word)
+          if (k > 0) patch(t, from, from + n, impulses(mosaic, W, H, m.cfa, m.black, m.white, noise, k, y, y + rows));
+          device.queue.writeBuffer(buf, off + from * 2, t.buffer, 0, t.length * 2);
         });
-        await device.queue.onSubmittedWorkDone();   // (the scratch buffer is written again by the next band)
+        if ((sent += n * 2) >= PACE) { sent = 0; await device.queue.onSubmittedWorkDone(); }
       }
-    } finally { tmp?.destroy(); u?.destroy(); }
+      await device.queue.onSubmittedWorkDone();
+    } finally { ended(); }
     sideOf(id).mosaic = null;   // the GPU holds it now
   },
   cpu: async (job) => {   // (the CPU backend's tests: the same words)

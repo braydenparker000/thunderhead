@@ -27,7 +27,7 @@ test('the L1 copy: the network\'s at best when set, keyed by the dial; classic o
   assert.equal(proxyProducer('best', ctx()), 'starfish');
   assert.equal(proxyProducer('full', ctx()), 'hq', 'full is still the classic copy');
   assert.equal(proxyProducer('preview', ctx()), 'bin');
-  assert.equal(proxyProducer('best', ctx({ edit: { detail: { noise: { method: 'classic' } } } })), 'hq', "the photo's Method Classic keeps Starfish off it");
+  assert.equal(proxyProducer('best', ctx({ edit: { detail: { noise: { method: 'classic' } } } })), 'starfish', 'a stored Method Classic no longer keeps the network off it (2026-12-11)');
   assert.equal(proxyProducer('best', ctx({ meta: { xtrans: false } })), 'bin', 'no network for a Bayer sensor');
   assert.equal(proxyProducer('best', ctx({ meta: { copyKept: true } })), 'starfish', 'a kept classic copy does not stand in for the network\'s');
   const a = ctx(), k1 = PROXY.keyFields?.(a.edit, a), k2 = PROXY.keyFields?.({ process: { v: 3 }, detail: { noise: { starfish: 20 } } }, a);

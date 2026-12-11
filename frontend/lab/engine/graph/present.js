@@ -94,7 +94,7 @@ export function createViewport(photo, canvas, opts = {}) {
   let shown = /** @type {(Layer & { pins?: Pins, back?: any }) | null} */ (null), making = /** @type {Tier | null} */ (null), progress = 0, why = /** @type {string | undefined} */ (undefined);
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
   let around = false;   // the blocks around a settled view are being made (nothing shown)
-  let retries = 0;   // asked again after a shortage, since the owner last asked for something
+  let retries = 0, degraded = 0;   // asked again after a shortage (and after the network was not to be had), since the owner last asked for something
   // after a reset (AGAIN_MS): resets counted, when the last was, the easy picture only (`easy`), nothing at all (`quiet`), a hidden page (`asleep`)
   const waits = opts.again || AGAIN_MS, hiddenNow = () => !!(/** @type {any} */ (globalThis).document?.hidden);
   let losses = 0, lostAt = -Infinity, easy = false, quiet = false, asleep = false, easyTill = 0, againT = /** @type {any} */ (0);
@@ -133,7 +133,7 @@ export function createViewport(photo, canvas, opts = {}) {
    * @param {any} edit @param {Rect} region @param {any} backend */
   const spreadable = (edit, region, backend) => (shown && shown.back && toBeHad(edit, backend) && covers(region) ? shown : null);
   /** Whether Starfish is to be had for this photo and edit, its parts shown as they come. @param {any} edit @param {any} backend */
-  const toBeHad = (edit, backend) => parts0(backend) && !!photo.meta?.xtrans && edit?.detail?.noise?.method !== 'classic' && !(gentler('starfish') > 0) && !(gentler('detail') > 0);
+  const toBeHad = (edit, backend) => parts0(backend) && !!photo.meta?.xtrans && !(gentler('starfish') > 0) && !(gentler('detail') > 0);
   /** Whether the shown picture covers an L0 rectangle (the canvas keeps it, CSS-scaled, until a new layer is whole). @param {Rect} region */
   const covers = (region) => {
     if (!shown) return false;
@@ -204,7 +204,12 @@ export function createViewport(photo, canvas, opts = {}) {
       if (name === 'NoRoom' && !cut && g === gen) return layer(tier, g, up, true);   // no room for the view as one piece: cell by cell, as before
       if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1, true);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
-      if (name === 'Degrade') fell = /** @type {any} */ (e).tier || 'full';
+      if (name === 'Degrade') {   // the network not to be had now: the standard detail meanwhile, and asked again, each time a longer wait, for as long as the view stands (never left there)
+        fell = /** @type {any} */ (e).tier || 'full';
+        const wait = AGAIN_MS[Math.min(++degraded, AGAIN_MS.length - 1)];
+        const t = setTimeout(() => { if (g === gen && !disposed) go(); }, wait);
+        /** @type {any} */ (t)?.unref?.();
+      }
       // short of memory even at L4: other work holds it now; asked again a little later, a few times (never part of a picture meanwhile)
       if (name === 'NoRoom' && retries < 3) { retries++; setTimeout(() => { if (g === gen && !disposed) go(); }, 250); }
       else if (name !== 'Degrade') opts.onError?.(/** @type {Error} */ (e));   // a node's error, or memory not had after the retries: the owner decides (the editor's safety net)
@@ -368,7 +373,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (moving) { place(); return; }
       const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
       if (s === sig && edit === asked) { place(); return; }
-      sig = s; asked = edit; retries = 0; place(); go();
+      sig = s; asked = edit; retries = 0; degraded = 0; place(); go();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
     draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) go(); },

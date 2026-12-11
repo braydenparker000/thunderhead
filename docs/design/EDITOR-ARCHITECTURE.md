@@ -1129,8 +1129,6 @@ removed at the move (§3.8 #10).
 | Key | Type | Default | Applies | Adv. |
 |---|---|---|---|---|
 | **Rendering** | | | | |
-| `render.zoomQuality` | `fast` \| `full` \| `best` | `best` | top tier the viewport climbs to at L0 | |
-| `render.starfish` | `off` \| `auto` | `auto` (on where proved and memory allows) | the `best` producer (an `on` that forced it was never built: one stored is kept and read as `auto`, 2026-12-03) | |
 | `render.starfishAt` | `100` \| `always` | `100` (Starfish at 100 % and above) | the viewport ladder at L1 and up (graph/reach.js), proxy.js producer `starfish` | 2026-12-02 |
 | `render.hdrPreview` | boolean | false | on an HDR screen (`(dynamic-range: high)`) the viewport shows the Ultra HDR export's picture in extended range (`photos/app/hdr-view.js`, `graph/present-hdr.js`: canvas `rgba16float`, `toneMapping` extended; SDR where unsupported) | 2026-12-03 |
 | **Defaults** | | | | |

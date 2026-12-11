@@ -142,13 +142,13 @@ export async function shaderStage(cfg, gpu, say) {
     } catch (e) { one.err = plain(/** @type {any} */ (e)?.message || e); }
     const after = snap(gpu);
     one.modules = after.modules - before.modules; one.pipelines = after.pipelines - before.pipelines; one.pipeMs = after.pipeMs - before.pipeMs; one.errors = after.errors.slice(before.errors.length);
-    one.fell = gpu.faults.slice(nf).filter((f) => f.step === 'net-fallback').map((f) => f.err);
+    one.fell = gpu.faults.slice(nf).filter((f) => f.step === 'net-failed').map((f) => f.err);
     out.nets.push(one);
     if (gpu.lost.length) break;
   }
   flip.net = undefined;
   mosaic.buffer.destroy();
-  out.lost = gpu.lost; out.faults = gpu.faults.filter((f) => f.step !== 'net-fallback').slice(0, 8); out.all = +((performance.now() - t0) / 1000).toFixed(1);
+  out.lost = gpu.lost; out.faults = gpu.faults.filter((f) => f.step !== 'net-failed').slice(0, 8); out.all = +((performance.now() - t0) / 1000).toFixed(1);
   return { out, crops: [] };
 }
 

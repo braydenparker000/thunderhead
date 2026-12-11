@@ -12,8 +12,8 @@ import * as deps from '../editor/deps.js';
 import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
 
 const SHARPEN_MAIN = ['detail.sharpen.amount'];
-const NOISE_MAIN = ['detail.noise.luma', 'detail.noise.starfish'];
-const DETAIL_MORE = ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking', 'detail.noise.color', 'detail.noise.detail', 'detail.noise.contrast', 'detail.noise.xd'];
+const NOISE_MAIN = ['detail.noise.starfish'];   // (Anvil's strength: the one noise control that reaches the picture since the wavelet denoiser went, 2026-12-11)
+const DETAIL_MORE = ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking', 'detail.noise.xd'];
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
 const HALATION = ['effects.halation.amount', 'effects.halation.threshold', 'effects.halation.radius'];
@@ -68,17 +68,13 @@ registerTool('detail', {
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN_MAIN, open: true,
       keys: () => [loupe()] }),
-    controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE_MAIN, also: ['detail.noise.method'], open: true,
-      labels: { 'detail.noise.luma': 'Luminance', get 'detail.noise.starfish'() { return `${netName} strength`; } },
-      // Method: active neural model (Anvil / Anvil Pro / V3 / Starfish; stored 'starfish' reads as 'auto') or
-      // Classic (the patch-weighted blur and the wavelet levels, never the network): graph/nodes/sensor-photo.js `sceneProducer`
-      before: (el) => { choiceRow(el, 'detail.noise.method', 'Method', [['auto', netName], ['classic', 'Classic']]); } }),
+    controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE_MAIN, open: true,
+      labels: { get 'detail.noise.starfish'() { return `${netName} strength`; } } }),
     controlSection({ id: 'detail-more', title: 'More', tab: 'detail', paths: DETAIL_MORE, also: ['detail.noise.hot'], open: wipOn(),
-      labels: { 'detail.noise.detail': 'Noise detail', 'detail.noise.contrast': 'Noise contrast' },
       after: (el) => { choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
   ],
-  peek: peekFor('detail', ['detail.sharpen.amount', 'detail.noise.luma', 'detail.noise.starfish', 'detail.noise.color'],
-    { 'detail.sharpen.amount': 'Sharpening', 'detail.noise.luma': 'Luminance noise', get 'detail.noise.starfish'() { return `${netName} strength`; }, 'detail.noise.color': 'Color noise' }),
+  peek: peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'],
+    { 'detail.sharpen.amount': 'Sharpening', get 'detail.noise.starfish'() { return `${netName} strength`; } }),
 });
 
 registerTool('effects', {

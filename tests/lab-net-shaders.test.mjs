@@ -34,12 +34,9 @@ async function block(device, kind, fringe) {
   return dm;
 }
 
-// which network a phone ends on: the proofs that pass, in the order neural.js tries them (Anvil, V3, Starfish's Winograd path, Starfish as exported)
+// Anvil is the one network (2026-12-11): where its proof passes it runs; where it does not, nothing else does (below)
 const LADDER = /** @type {[string, boolean[], string][]} */ ([
   ['Anvil', [true], 'Anvil'],
-  ['X-Trans V3 (Anvil does not prove)', [false, true], 'V3'],
-  ['Starfish, Winograd (neither proves)', [false, false, true], 'Starfish'],
-  ['Starfish as exported (its Winograd path does not prove either)', [false, false, false, true], 'Starfish'],
 ]);
 for (const f16 of [true, false]) for (const subgroups of [true, false]) {
   for (const [label, proofs, model] of LADDER) {
@@ -62,18 +59,14 @@ for (const f16 of [true, false]) for (const subgroups of [true, false]) {
   }
 }
 
-test('the shipped network passed over is said, with why (never a silent fall-back)', opts, async () => {
+test('Anvil that does not prove is said, with why, and no other network runs in its place', opts, async () => {
   const g = /** @type {NonNullable<Awaited<ReturnType<typeof nullDevice>>>} */ (await nullDevice({ proofs: [false, true] }));
   const faults = /** @type {any[]} */ ([]), warn = console.warn, was = globalThis.dispatchEvent;
   console.warn = () => {};
   globalThis.dispatchEvent = (/** @type {any} */ e) => { if (e.type === 'th-fault') faults.push(e.detail); return true; };
   try {
-    const net = await N.compile(g.device, 'f16');
-    assert.equal(net.modelName, 'V3');
-    const st = await N.modelStatus();
-    assert.equal(st.shipped, 'Anvil'); assert.equal(st.ran, 'V3'); assert.equal(st.fell, true);
-    assert.match(st.why, /proof failed/);
+    await assert.rejects(N.compile(g.device, 'f16'), /Anvil did not start/);
     assert.equal(faults.length, 1);
-    assert.equal(faults[0].more.step, 'net-fallback'); assert.match(faults[0].err.message, /fell back to V3/);
+    assert.equal(faults[0].more.step, 'net-failed'); assert.match(faults[0].err.message, /Anvil did not start: .*proof failed/);
   } finally { console.warn = warn; globalThis.dispatchEvent = was; g.device.destroy(); }
 });

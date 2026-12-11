@@ -38,16 +38,16 @@ test('sensor settings read as the frame holds them; producers by tier; detail re
   assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 20, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0 });
   const e3 = { detail: { sharpen: { amount: 40, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30, xd: 65 } } }, a3 = sensorArgs(e3);
   assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking, a3.xd], [35, 0.1, 0.3, 0.5, 0.65], 'Starfish its own dial; Detail, Contrast, Masking, XD read');
-  assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'classic2', 'Method Classic: never the network');
+  assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'starfish', 'a stored Method Classic: the network all the same (2026-12-11: no other finished picture)');
   const ctx = (/** @type {any} */ tier, /** @type {any} */ o = {}) => ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151 } }, edit: e, level: 0, tier, purpose: 'view', process: 3, output: null, produce: null, aids: null, ...o });
   assert.deepEqual(['draft', 'preview', 'full', 'best'].map((t) => sceneProducer(/** @type {any} */ (t), /** @type {any} */ (ctx(t)))), ['classic1', 'classic1', 'classic2', 'starfish']);
   assert.equal(sceneProducer('best', /** @type {any} */ (ctx('best', { produce: { scene: 'classic2' } }))), 'classic2');
   assert.equal(ttaOf(/** @type {any} */ (ctx('best', { purpose: 'export', produce: { tta: 4 } }))), 4);
   assert.equal(ttaOf(/** @type {any} */ (ctx('best', { produce: { tta: 4 } }))), 1, 'TTA only for an export');
-  assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), WAVE_REACH + 36, 'the wavelet chain, then sharpening');
+  assert.equal(reachOf(e, /** @type {any} */ (ctx('full'))), 36, 'sharpening alone: the wavelet denoiser is gone (2026-12-11)');
   assert.equal(reachOf(e, /** @type {any} */ (ctx('best'))), 36, 'Starfish: no noise reduction');
   assert.equal(reachOf({}, /** @type {any} */ (ctx('full'))), 0);
-  assert.equal(reachOf({ detail: { noise: { color: 25 } } }, /** @type {any} */ (ctx('full'))), WAVE_REACH, 'colour alone: the same chain');
+  assert.equal(reachOf({ detail: { noise: { color: 25 } } }, /** @type {any} */ (ctx('full'))), 0, 'noise sliders alone: nothing to do here');
 });
 
 test('the nodes as declared', () => {

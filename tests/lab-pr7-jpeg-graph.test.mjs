@@ -40,7 +40,7 @@ test('PR 7: warp bypasses no-op detail.l0 when sharpening and noise reduction ar
   const sharp = { ...idle, edit: { detail: { sharpen: { amount: 25 }, noise: { luma: 0, color: 0 } } } };
   assert.deepEqual(sceneOf(meta, 0, sharp), { id: 'detail.l0', level: 0 });
   const nr = { ...idle, edit: { detail: { sharpen: { amount: 0 }, noise: { luma: 20, color: 0 } } } };
-  assert.deepEqual(sceneOf(meta, 0, nr), { id: 'detail.l0', level: 0 });
+  assert.deepEqual(sceneOf(meta, 0, nr), { id: 'scene.l0', level: 0 }, 'noise sliders alone do nothing here since the wavelet denoiser went');
   assert.deepEqual(sceneOf(meta, 1, idle), { id: 'proxy', level: 1 });
 });
 
@@ -79,5 +79,5 @@ test('PR 7: dead maskview.js and duplicate layers/slider.js are removed and unre
 
 test('PR 7: session/graph.js routes jpeg onto render graph unless classic is explicitly forced', () => {
   const src = fs.readFileSync(path.join(ROOT, 'frontend/photos/app/session/graph.js'), 'utf8');
-  assert.match(src, /kind !== 'raf' && kind !== 'stack' && kind !== 'jpeg'/);
+  assert.match(src, /pipelineFor = \(_id, _kind\) => 'graph'/);
 });
