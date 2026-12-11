@@ -37,7 +37,7 @@ export function problem(kind, a) {
   const leak = sourcesOf(a).find(s => /[?#]/.test(s));
   if (leak) return `a source or link carries a query or fragment (${leak.slice(0, 80)})`;
   if (typeof a.quote === 'string' && sentences(a.quote) > READER.limits.quote_sentences)
-    return `quote: at most ${READER.limits.quote_sentences} sentence`;
+    return `quote: at most ${READER.limits.quote_sentences} sentence${READER.limits.quote_sentences === 1 ? '' : 's'}`;
   if ('instructions_seen' in a && a.instructions_seen !== (a.instructions_note !== null))
     return a.instructions_seen ? 'instructions_note: say in a few words what they asked for' : 'instructions_note: null when none were seen';
   return null;

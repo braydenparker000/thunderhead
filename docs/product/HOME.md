@@ -59,7 +59,7 @@ The owner's own order comes first (it shows at once, even offline); offline outr
 
 ### 2.2 The mind's lines as cards
 
-A `line` surface in app `home` (slots `line.1`–`line.4`, ≤ 44 characters, ending in a full stop, `lang` for a second-language line) is a card in today's chat, among the messages in time order (`th/registry/surfaces.js` `homeLines()`, `th/chat/model.js` `withLines()`):
+A `line` surface in app `home` (slots `line.1`–`line.4`, ≤ 80 characters, ending in a full stop, `lang` for a second-language line) is a card in today's chat, among the messages in time order (`th/registry/surfaces.js` `homeLines()`, `th/chat/model.js` `withLines()`):
 
 - **The night's lines** (placed after the day began at 04:00 and before the quiet hours end) are **one card** headed **Overnight** (moon icon), its lines in slot order with a hairline between them, held until the quiet hours end (06:30, or the owner's later `quiet.end`, never earlier; Law 13) and placed in the chat as of then.
 - **A line placed later in the day** (by a chat session) is its own card, at its time, with no heading.
@@ -179,7 +179,11 @@ Acceptance: with two mocked proposals, the first card shows "1 of 2"; tapping Ye
 | ≥ 3 s, the mind not live yet | The working card says **Waking up**, its dot pulsing, until the mind's own title replaces it | think |
 | ≥ 60 s, still unclaimed | The card's line: "This can take a minute." | think |
 | 240 s, still unclaimed | The Worker posts a system line: "The mind isn't waking (likely a usage limit or an outage). I'll answer when it's back." While that line stands in the thread with no reply after it, the status chip stays hidden: home never says the same thing twice. The chip's *Can't wake just now* shows when the mind can't wake and the thread doesn't say so (opening home during the back-off, §2.1). | error (§7) |
+| ≥ 2 min, the mind live but busy (it hasn't taken the message) | The line under the message: "Finishing up, your message is next" | think |
+| ≥ 3 min with no sign of life (no new note or title) | The working card goes; the line under the message: "Still working on it" | think |
 | Reply arrives | Text reveals (§4.4.1); then any action chip fades in (400 ms) | back to calm |
+
+**Why no reply yet (built 2026-12-11).** While the Worker holds a reply (presence `failed` or `limited`), one line under the waiting message says why, when it tries again and which try that is: "Usage limit · trying again at 15:40 (try 2)" (`model.whyLine`; the causes: *Usage limit*, *Service error*, *Wake refused*, *Didn't wake*, *Hourly limit*, *Didn't finish*; "(try N)" from the second try; with no time known, "will try again"). The status chip names the same cause in place of *Can't wake just now*. The time is the Worker's (`retry_at`), which it keeps current, so the line never promises a time that has passed.
 
 The wake timings come from the mind's loop: the page fires a pre-warm on the first keystroke, the Worker retries an unclaimed fire once at 120 s and gives up at 240 s ([RUNTIME](../mind/RUNTIME.md)). Cold replies are expected to take 20–60 s and are not yet measured.
 
@@ -587,7 +591,7 @@ picture-in-picture. The old `/lab/island/` prototype does not demonstrate this v
 
 | # | Check |
 |---|---|
-| H1 | The status chip's words fit one line at 360 px beside the date; a 44-character home line fits its card in ≤ 2 lines |
+| H1 | The status chip's words fit one line at 360 px beside the date; an 80-character home line wraps in its card (≤ 3 lines at 360 px) |
 | H2 | Voice line text matches §2.1 for each mocked state |
 | H3 | Decision: yes / not yet / no / error / offline / expiry flows as §3.2 |
 | H4 | Reply lifecycle: the working card at once for the mind's title, at 1.5 s for a live mind, "Waking up" at 3 s for one still waking, folded by the reply; the honest line at 240 s |

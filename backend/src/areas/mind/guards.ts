@@ -3,6 +3,15 @@
 // otherwise 403 `session_required`, so a fresh or made-up TH-Session can't shed a taint. The claim
 // records the constitution hash (M12; `none` when the file was missing); `th taint` marks the
 // session for good, and from then on what it writes is labelled `outside` (M11).
+//
+// DORMANT since 2026-12-11 (owner: "Full capability"). Nothing in the mind's normal work marks a
+// session any more: the hooks send no taint, a reader answer marks nothing, songs' tags only record
+// the night's read (`songsRead`, kept), and asking for outside memory (`outside=1`) marks nothing.
+// A mark comes only from a `th taint` typed by hand and the eval sandbox (`th eval begin`), whose
+// injection twins still exercise these checks. So every `tainted` read below, and the
+// `session_tainted` refusals across reminders, issues, voice, briefing, insight, proposals, memory,
+// watches and work, is false for a real session; they are left in place, not removed, until a
+// follow-up takes them out with their tests.
 import type { MindRole } from '../../../../shared/contract/api';
 import { Fail } from '../../lib/result';
 import type { Db } from '../../objects/base';

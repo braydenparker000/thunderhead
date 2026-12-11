@@ -1,7 +1,7 @@
 // Surfaces (API.md §11.12): the mind places a versioned kind in an app's slot, validated against
 // the contract (shared/contract/surfaces.ts); every write and delete is a ledger row whose undo
-// restores what was there. A topic the owner dismissed stays quiet for 14 days (409 nudge_repeat), a
-// topic passed over three times in a row rests for 30 (422 topic_quiet, insight/topics.ts), the
+// restores what was there. A topic the owner dismissed stays quiet for `mind.nudge_wait` days, 14 by default (409 nudge_repeat), a
+// topic passed over twice in a row rests for 90 days (422 topic_quiet, insight/topics.ts), the
 // owner's speech setting may hold a line or a tile back (422 speech_budget, mind/speech.ts), and a
 // surface may not draw on a fact the owner muted (422 muted_fact), nor on one labelled outside
 // that the owner has not kept (422 outside_fact, MEMORY.md §6 M11b). The mind places one under
@@ -148,7 +148,7 @@ export function clearCiting(w: Writer, c: Caller, factIds: string[], why: 'muted
   scrubUndo(w.db, factIds, w.at - UNDO_WINDOW_MS);
 }
 
-/** DELETE: the owner dismissing a surface also quiets its topic for 14 days. */
+/** DELETE: the owner dismissing a surface also quiets its topic for `mind.nudge_wait` days. */
 export function remove(w: Writer, c: Caller, app: string, slot: string): void {
   const before = store.get(w.db, app, slot);
   if (!before) return;

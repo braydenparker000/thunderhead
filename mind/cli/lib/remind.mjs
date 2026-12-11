@@ -1,8 +1,8 @@
 // th remind: the reminders the owner asks for in words (HOME.md §6.2, BEHAVIOR.md §3.4). The
 // Worker delivers each once at its time, as a line in today's conversation and a push, and moves a
 // time inside the owner's quiet hours to their end. Only the owner's own words make one: `--from`
-// names the owner's message that asked (sent in the last 48 hours, at most 3 reminders from it; at
-// most 5 from the mind in any 24 hours). One the owner set on the phone is taken back only with
+// names the owner's message that asked (sent in the last 31 days, at most 3 reminders from it; at
+// most 20 from the mind in any 24 hours). One the owner set on the phone is taken back only with
 // `--from` naming the owner's message that asked; the mind's own need none.
 //
 //   th remind <when> <text|-> --from <owner message id>   → {"id","fire_at","shifted","permit"}

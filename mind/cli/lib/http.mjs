@@ -94,8 +94,31 @@ export async function request(method, path, opts = {}) {
   throw last;
 }
 
+/** `TH-Waiting` on a chat session's status or say: owner messages sent while it works, not yet
+ * handed to it (state `waiting`). th tells the session once per count (waitingNotice). */
+export function noteWaiting(res) {
+  const raw = res?.headers?.get?.('th-waiting');
+  if (raw === null || raw === undefined) return;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) return;
+  const was = getState('waiting');
+  if (!n) { if (was) setState('waiting', null); return; }
+  if (was?.n !== n) setState('waiting', {n, told: was?.told ?? 0});
+}
+
+/** Once per count: tells the session on stderr that the owner wrote while it works. */
+export function waitingNotice() {
+  const w = getState('waiting');
+  if (!w || !(w.n > 0) || w.told >= w.n) return false;
+  setState('waiting', {n: w.n, told: w.n});
+  process.stderr.write(`th: WAITING: the owner sent ${w.n} new message${w.n === 1 ? '' : 's'} while you work. ` +
+    'Finish this step and answer; th reply (or th listen) then hands it to you.\n');
+  return true;
+}
+
 /** RUNTIME.md §5.1: when the owner has tapped Stop, say/status responses say so; th prints `th: STOP` on stderr. */
 export function stopNotice(res) {
+  noteWaiting(res);
   if (res.headers.get('th-stop') === '1' || res.data?.stop) {
     process.stderr.write('th: STOP: the owner tapped Stop. Finish the current step, reply "Stopped. Done: … Not done: …", and stop that work.\n');
     return true;

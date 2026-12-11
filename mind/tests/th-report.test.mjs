@@ -1,5 +1,5 @@
 // th report against the fake Worker (night step 12, BRIEFING.md "The report card"): the headline,
-// the morning note on stdin (2026-11-22: 1 to 1,200 characters, paragraphs kept, never refused for
+// the morning note on stdin (2026-11-22: 1 to 3,000 characters, paragraphs kept, never refused for
 // style; an unknown kind becomes note, a long line is cut at a word with an ellipsis) and the lines, each line's kind and ref (`<kind>[@ledger:<id>|@app:<id>]:<text>`),
 // PUT to the run's day; the same report again answers the stored one; refusals (exit 8) before the
 // network, as the Worker's own check.
@@ -38,7 +38,7 @@ test('reportBody: the note kept with its paragraphs; an unknown kind is a note; 
   assert.deepEqual(body.lines.map(l => l.kind), ['note', 'note', 'memory', 'note']);
   assert.equal(body.lines[1].text, 'no kind at all');
   assert.ok(body.lines[2].text.length <= 100 && body.lines[2].text.endsWith('…') && !/\s…$/.test(body.lines[2].text), body.lines[2].text);
-  assert.throws(() => reportBody({headline: 'Fine'}, 'x'.repeat(1201)), /1200/);
+  assert.throws(() => reportBody({headline: 'Fine'}, 'x'.repeat(3001)), /3000/);
   assert.throws(() => reportBody({headline: 'Fine'}, ' \n '), /empty/);
   assert.equal('note' in reportBody({headline: 'Fine'}), false, 'no note given: none sent');
 });

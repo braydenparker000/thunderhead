@@ -20,8 +20,9 @@ export const ISSUE_LIMITS = {
   note: 1_000,
   /** Notes on one item. */
   notes: 50,
-  /** How recent the owner's message the mind cites must be, in hours. */
-  from_hours: 48,
+  /** How recent the owner's message the mind cites must be, in hours (7 days; 48 hours until
+   * 2026-12-11, owner). */
+  from_hours: 168,
   /** Items one list answers, newest first. */
   list: 200,
 } as const;

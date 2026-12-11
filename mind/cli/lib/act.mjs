@@ -8,6 +8,7 @@ import {CONTRACT, checkProposal, checkVerb} from './contract.mjs';
 import {permitOut, proposalHeaders, request} from './http.mjs';
 import {getState, setState} from './state.mjs';
 import {uuidv7} from './ids.mjs';
+import {WORDS_MAX, missingSongs, waveforms} from './muse-orders.mjs';
 import {cancel, fireAt, laterOk} from './plan.mjs';
 import {placeBody} from './surface-place.mjs';
 import {nightPlan} from './night-flow.mjs';
@@ -56,8 +57,8 @@ export async function propose(argv) {
 
 /**
  * Records the owner's own words as the decision (API.md §11.10: `{decision, spec_hash, by_message}`); the
- * Worker verifies the message and who records it (exit 6: not_owner_words, also for the laws card, which
- * takes a tap only; session_required unless this session holds the chat lease; session_tainted for an
+ * Worker verifies the message and who records it (exit 6: not_owner_words, also for the laws card and a
+ * repo.change that touches mind/CONSTITUTION.md, which take a tap only; session_required unless this session holds the chat lease; session_tainted for an
  * approval from a tainted session). `spec_hash` is the hash of the spec the card showed
  * the owner: taken from --spec-hash (what `th propose` printed) or read from the waiting proposal.
  */
@@ -126,27 +127,34 @@ export async function verb(argv) {
     ...(flags.at === undefined ? {} : {fire_at: data.fire_at ?? null, shifted: Boolean(data.shifted)}), ...permitOut(data)});
 }
 
-/** Work orders for Muse (API.md §11.19, MUSE-PROTOCOL.md): new | list | get | cancel. An order is a
- * `muse.request`: words (at most 500 characters) and, optionally, the app it belongs in. Placing one
- * is the standing permission `muse.order` (ask by default: `--proposal <card>` once approved). */
+/** Work orders for Muse (API.md §11.19, MUSE-PROTOCOL.md): new | list | get | cancel | missing-songs |
+ * waveforms. An order is a `muse.request`: words (at most 4,000 characters), optionally the app it
+ * belongs in and a time limit for one claim. Placing one is the standing permission `muse.order`
+ * (Tell by default; `--proposal <card>` once approved where it asks). The last two are muse-orders.mjs. */
 export async function order(argv) {
   const {flags, rest} = parseArgs(argv, {bool: ['personal']});
   const [sub, id] = rest;
+  if (sub === 'missing-songs') return missingSongs(flags);
+  if (sub === 'waveforms') return waveforms(flags);
   if (sub === 'new') {
     if (flags.kind !== undefined && flags.kind !== 'muse.request') throw invalid('--kind: muse.request is the one kind an order is placed of');
     // No order kind carries the owner's data: one that would needs a reach_people card first.
     if (flags.personal) throw invalid('no personal order kinds are built: the owner\'s data never goes to Muse without a reach_people card');
     // `--words -` reads them from stdin: text from elsewhere (an album's title) never goes in a quoted argument.
     const words = flags.words === '-' ? textArg(['-']) : need(flags, 'words');
-    if (words.length > 500) throw invalid('--words is over 500 characters');
+    if (words.length > WORDS_MAX) throw invalid(`--words is over ${WORDS_MAX} characters`);
     const title = typeof flags.title === 'string' ? flags.title : words.replace(/\s+/g, ' ').slice(0, 60);
     if (title.length > 80) throw invalid('--title is over 80 characters');
     const app = typeof flags.app === 'string' ? flags.app : undefined;
     const deadline = flags.deadline === undefined ? Date.now() + 3 * 86_400_000 : toMs(flags.deadline, 'deadline');
+    // `--time-limit <minutes>`: how long one claim may run before the order expires (default 24 hours).
+    const limit = flags['time-limit'] === undefined ? undefined : Number(flags['time-limit']);
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 10)) throw invalid('--time-limit is whole minutes, at least 10');
     const orderId = uuidv7();
     const {data} = await request('PUT', `/v1/work/orders/${seg(orderId)}`, {headers: proposalHeaders(flags), body: {kind: 'muse.request', title,
-      spec: {v: 1, words, ...(app ? {app} : {})}, deadline_at: deadline, ...(typeof flags.from === 'string' ? {source_message_id: flags.from} : {})}});
-    return out({id: orderId, state: data.state ?? null, ...permitOut(data)});
+      spec: {v: 1, words, ...(app ? {app} : {})}, deadline_at: deadline, ...(limit === undefined ? {} : {time_limit_min: limit}),
+      ...(typeof flags.from === 'string' ? {source_message_id: flags.from} : {})}});
+    return out({id: orderId, state: data.state ?? null, queue_position: data.queue_position ?? null, ...permitOut(data)});
   }
   if (sub === 'list') {
     const {data} = await request('GET', '/v1/work/orders', {query: {status: 'all', limit: 100}});
@@ -159,7 +167,7 @@ export async function order(argv) {
     const {data} = await request('POST', `/v1/work/orders/${seg(id)}/cancel`, {body: {why}});
     return out({id, status: data.status ?? 'cancelled'});
   }
-  throw invalid('usage: th order new --words <text> [--from <owner message id>] [--app <app>] [--title <t>] [--deadline <iso>] [--proposal <id>] | list | get <id> | cancel <id> --why <t>');
+  throw invalid('usage: th order new --words <text> [--from <owner message id>] [--app <app>] [--title <t>] [--deadline <iso>] [--time-limit <min>] [--proposal <id>] | list | get <id> | cancel <id> --why <t> | missing-songs --why <t> [--proposal <id>] | waveforms --from <owner message id>');
 }
 
 /** `th muse notes [--after <seq>] [--order <id>] | note <text>`: Muse's own thread, or one order's

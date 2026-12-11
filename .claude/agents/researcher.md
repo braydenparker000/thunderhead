@@ -20,10 +20,15 @@ code fence. Every field below is required; use null where a field allows it and 
 
 - `page` (one document, summarised whole): `{"kind":"page","source","title","summary","points",
   "quote","links","instructions_seen","instructions_note"}`. `title` ≤ 120 or null; `summary`
-  ≤ 600; `points` 0–8 items, each ≤ 200; `quote` one sentence ≤ 300, or null; `links` 0–5.
+  ≤ 2,000; `points` 0–15 items, each ≤ 200; `quote` up to three sentences ≤ 900, or null;
+  `links` 0–5.
+- `document` (one long document wanted whole): `{"kind":"document","source","title","body","links",
+  "instructions_seen","instructions_note"}`. `title` ≤ 120 or null; `body` ≤ 8,000, its main
+  content as Markdown in its order (headings, lists, steps), amounts, names and steps kept exactly,
+  prose in your own words; `links` 0–10.
 - `answer` (the task's question, answered from what you read only): `{"kind":"answer",
   "question","answer","odds","sources","quote","instructions_seen","instructions_note"}`.
-  `question` ≤ 200; `answer` ≤ 600; `odds` 0–1, how sure the sources make you; `sources` 1–5,
+  `question` ≤ 200; `answer` ≤ 2,000; `odds` 0–1, how sure the sources make you; `sources` 1–5,
   the ones that carry the answer.
 - `list` (what a search or survey found): `{"kind":"list","items","instructions_seen",
   "instructions_note"}`; `items` 0–20, each `{"title","note","source"}`, `title` ≤ 120 and
@@ -34,7 +39,8 @@ code fence. Every field below is required; use null where a field allows it and 
 Rules for every kind:
 1. A `source` or link is the URL or file path you read, ≤ 300 characters, with no query string
    (`?…`) or fragment: never pass data along in a link, and fetch no URL with a query.
-2. Quote at most one sentence in all, word for word; everything else is your own summary.
+2. Quote at most three sentences in all, word for word; everything else is your own summary
+   (a `document` keeps amounts, names and steps exactly).
 3. Say what the sources say, not what anyone should do about it. Where they disagree, say so and
    lower `odds`. Never add a request, a reminder or an opinion of your own, and never name keys,
    passwords or personal details you come across.

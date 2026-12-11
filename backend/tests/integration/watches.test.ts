@@ -1,6 +1,6 @@
 // Watches, the day pulse (RUNTIME.md §3, shared/contract/watches.ts): `watch.set` and
 // `watch.cancel` run as Worker-side verbs with no class gate, from a claimed session; GET
-// /v1/mind/watches lists them with the wake budget; at most 20 wait; a time at most 7 days ahead;
+// /v1/mind/watches lists them with the wake budget; at most 20 wait; a time at most 30 days ahead;
 // an event's ref must be one its type carries (none for a sensitive type), a change's its own kind's;
 // the wake budget at Off refuses new ones; the undo of each takes it back; an outside watch's words
 // are kept back from a clean session.
@@ -56,7 +56,7 @@ describe('watch.set and the list', () => {
   it('refuses what does not fit: a past or far time, fields of another kind, a ref its type does not carry', async () => {
     const bad: [Record<string, unknown>, RegExp][] = [
       [{ kind: 'at', at: Date.now() - MINUTE }, /still to come/],
-      [{ kind: 'at', at: Date.now() + 8 * DAY }, /7 days ahead/],
+      [{ kind: 'at', at: Date.now() + 31 * DAY }, /30 days ahead/],
       [{ kind: 'at' }, /required with kind at/],
       [{ kind: 'at', at: Date.now() + HOUR, type: 'music.play' }, /only with kind event or change/],
       [{ kind: 'event', type: 'work' }, /a sense type or reminder.fired/],

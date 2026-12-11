@@ -1,6 +1,6 @@
 // The list for the builder (shared/contract/issues.ts), inside a commit. An item is the owner's
 // complaint, never the mind's own idea: the owner adds one in Settings, or the chat mind files one
-// naming the owner-device message of the last 48 hours it came from, from its claimed session that
+// naming the owner-device message of the last 7 days it came from, from its claimed session that
 // read no outside text (a building session reads this list, so outside text never reaches it). The
 // owner edits, marks done and reopens; the owner and the chat mind add notes. Nothing is deleted.
 import {
@@ -73,7 +73,7 @@ export function put(
     if (m?.author !== 'owner' || m.origin !== 'owner_device')
       throw invalid('from_message_id', "not one of the owner's messages");
     if (m.created_at < w.at - ISSUE_LIMITS.from_hours * HOUR)
-      throw invalid('from_message_id', `older than ${ISSUE_LIMITS.from_hours} hours`);
+      throw invalid('from_message_id', `older than ${ISSUE_LIMITS.from_hours / 24} days`);
     cleanChat(w, c);
   }
   store.insert(w.db, {

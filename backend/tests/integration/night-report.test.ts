@@ -75,7 +75,7 @@ describe('the night’s report', () => {
       { headline: 'Fine', lines: [{ kind: 'note', text: '**Bold** words' }] },
       { headline: 'Fine', lines: [{ kind: 'gossip', text: 'Plain words' }] },
       { headline: 'Fine', lines: [{ kind: 'predictions', text: 'Plain words' }] },
-      { ...report('Fine'), note: 'x'.repeat(1201) },
+      { ...report('Fine'), note: 'x'.repeat(3001) },
       { ...report('Fine'), note: '  ' },
       { headline: 'Fine', lines: [{ kind: 'note', text: 'Plain words', ref: 'song:abc' }] },
       ...(owner[0] ? [report('Fine', `ledger:${owner[0].id}`)] : []),

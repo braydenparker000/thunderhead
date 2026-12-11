@@ -1,8 +1,8 @@
 // Rule M5's `rollup:` refs (MEMORY.md §4, §6): an `observed` fact may rest on one routine of the
-// senses that counts at least 10 of the owner's events. The memory route has the Senses object count
+// senses that counts at least 3 of the owner's events. The memory route has the Senses object count
 // each cited ref again (`routineRef`, objects/senses.ts) before Core's transaction, once Core has
 // said the caller may write memory at all (areas/memory/rollups.ts); here a stub stands in for it. A
-// ref it confirms at n ≥ 10 is evidence; a thin or unknown one is `bad_evidence`, and so is every
+// ref it confirms at n ≥ 3 is evidence; a thin or unknown one is `bad_evidence`, and so is every
 // ref when the count throws or runs out of time.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ROLLUPS, type Rollups, rollupRefs, sensesRollups } from '../../src/areas/memory/rollups';
@@ -18,7 +18,7 @@ const asked: { ref: string; tz: string }[] = [];
 const stub: Rollups = {
   async routineRef(ref, tz) {
     asked.push({ ref, tz });
-    return ref === GOOD ? { n: 12 } : ref === THIN ? { n: 4 } : null;
+    return ref === GOOD ? { n: 12 } : ref === THIN ? { n: 2 } : null;
   },
 };
 const night = () => as(P.N, NIGHT_SESSION);
@@ -39,7 +39,7 @@ afterAll(() => {
 });
 
 describe('M5: a rollup ref the senses count again', () => {
-  it('one counted at n ≥ 10 is evidence for an observed fact, labelled observed', async () => {
+  it('one counted at n ≥ 3 is evidence for an observed fact, labelled observed', async () => {
     expect(await labelled(night(), habit([GOOD]))).toBe('observed');
     expect(asked.at(-1)).toEqual({ ref: GOOD, tz: 'UTC' });
   });

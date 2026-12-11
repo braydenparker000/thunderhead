@@ -1,8 +1,8 @@
 // Memory's pure parts (MEMORY.md §5, §8): the decay formula per kind, the deterministic profile
-// render (byte-identical for the same rows, ≤ 6,000 characters, caps, order, line format), and the
+// render (byte-identical for the same rows, ≤ 12,000 characters, caps, order, line format), and the
 // deploy-transition wrapper. The briefing's are in brief.test.ts and brief-layer.test.ts.
 import { describe, expect, it } from 'vitest';
-import { decayed, FACT_KINDS, type FactKind } from '../../../shared/contract/memory.ts';
+import { decayed, FACT_KINDS, type FactKind, MEMORY_LIMITS } from '../../../shared/contract/memory.ts';
 import { renderProfile, shortId } from '../../src/areas/memory/profile';
 import type { FactRow } from '../../src/areas/memory/store';
 import { fresh } from '../../src/objects/rpc';
@@ -118,18 +118,19 @@ describe('the profile (MEMORY.md §8)', () => {
     expect(new Set(ids.map(shortId)).size).toBe(2);
   });
 
-  it('200 synthetic facts stay within 6,000 characters with the "more" marker, and caps hold', () => {
-    const rows = Array.from({ length: 200 }, (_, i) =>
+  it('400 synthetic facts stay within 12,000 characters with the "more" marker, and caps hold', () => {
+    const rows = Array.from({ length: 400 }, (_, i) =>
       fact({
         kind: (['state', 'goal', 'preference', 'routine', 'fact'] as const)[i % 5],
         text: `Synthetic fact ${i} `.repeat(6).trim(),
       }),
     );
     const p = renderProfile(rows, NOW, 'UTC');
-    expect(p.text.length).toBeLessThanOrEqual(6_000);
+    expect(p.text.length).toBeLessThanOrEqual(MEMORY_LIMITS.profile_chars);
+    expect(MEMORY_LIMITS.profile_chars).toBe(12_000);
     expect(p.text).toMatch(/\n\(\+\d+ more: th recall --kind facts\)$/);
     const kinds = p.fact_ids.map((id) => rows.find((r) => r.id === id)?.kind);
-    expect(kinds.filter((k) => k === 'state').length).toBeLessThanOrEqual(10);
+    expect(kinds.filter((k) => k === 'state').length).toBeLessThanOrEqual(20);
     expect(renderProfile(rows, NOW, 'UTC').text).toBe(p.text);
   });
 

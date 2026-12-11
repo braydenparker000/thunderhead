@@ -363,10 +363,10 @@ chat. It never writes into the score itself. See [BEHAVIOR](../../mind/BEHAVIOR.
 
 - Built by `mind-night` on the first night of the owner's week (Monday 04:00 roll) and adjustable
   by asking in chat.
-- Shape: 5 practice days, each 20–60 minutes (never over 75), made of blocks:
+- Shape: 5 practice days, each 20–60 minutes (never over the owner's `mind.guitar_block`, 75 by default; a setting since 2026-12-11), made of blocks:
   `{song_ref, section_ref, minutes, start_bpm, target_bpm, focus: 'timing'|'evenness'|'notes'|'memory'|'run-through'}`.
 - Each day ends with one slow full run-through of the current piece **[proposal]**.
-- Targets rise at most 6 BPM per section per week **[proposal]**.
+- Targets rise at most `mind.guitar_bpm_step` BPM per section per week (6 by default; a setting since 2026-12-11), and night step 13's plan names `mind.guitar_sections` sections (2 by default).
 - Shown on Today (§2.1) and as the Briefing's practice line ([BRIEFING](../BRIEFING.md)).
 
 **Acceptance:** an eval in [EVALS](../../mind/EVALS.md) feeds a week of synthetic practice senses

@@ -1,5 +1,5 @@
-// NEXT-BATCH.md part 7, the night's side of Podcasts (RUNTIME.md §12.1, API.md §11.25). The night
-// never receives podcast text: its follows come without titles and taint nothing, and a feed comes
+// NEXT-BATCH.md part 7, the night's side of Podcasts (RUNTIME.md §12.1, API.md §11.25). The night's
+// follows come with each show's title (owner, 2026-12-11) and taint nothing, and a feed comes
 // as numbers only (counts mode: new episodes after a time that no phone has started, and the newest
 // time), for a followed show, at most 40 a UTC day, counted in a stored row; the raw feed is the
 // device's. The positions (the owner's own shows) are served to a mind and mark nothing (owner,
@@ -78,8 +78,8 @@ const counts = (since = 0, url = FEED) => `show=${episodeID(url)}&since=${since}
 const reasonOf = async (r: Response) =>
   ((await r.json()) as { error: { details: { reason: string } } }).error.details.reason;
 
-describe('the night never receives podcast text', () => {
-  it('its follows come as show ids only (no address, title, author or artwork, no cursor), and mark nothing; the device’s are whole', async () => {
+describe("the night's podcast reads", () => {
+  it('its follows come as show ids and titles (no address, author or artwork, no cursor), and mark nothing; the device’s are whole', async () => {
     const r = await apiJson<{ items: Record<string, unknown>[]; next: unknown }>(
       'GET',
       '/v1/podcasts/follows?since=0',
@@ -90,11 +90,12 @@ describe('the night never receives podcast text', () => {
     );
     expect(r.status).toBe(200);
     expect(Object.keys(r.body.items[0]).sort()).toEqual(
-      ['checked_at', 'fails', 'followed', 'latest_at', 'new_n', 'show_id', 'updated_at'].sort(),
+      ['checked_at', 'fails', 'followed', 'latest_at', 'new_n', 'show_id', 'title', 'updated_at'].sort(),
     );
     expect(r.body.items.map((f) => f.show_id).sort()).toEqual([episodeID(FEED), episodeID(OTHER)].sort());
     expect(r.body.next).toBeNull();
-    expect(JSON.stringify(r.body)).not.toMatch(/Invented|img\.example|example\.org|https?:/);
+    expect(r.body.items.map((f) => f.title)).toContain('Invented Show');
+    expect(JSON.stringify(r.body)).not.toMatch(/img\.example|example\.org|https?:/);
     expect((await taintOf(SESSION)).tainted_at).toBeNull();
     const device = await apiJson<{ items: { title: string }[] }>('GET', '/v1/podcasts/follows?since=0', { token: D });
     expect(device.body.items[0].title).toBe('Invented Show');

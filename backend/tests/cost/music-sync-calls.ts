@@ -2,10 +2,11 @@
 // §1.4), with the 12,000-song catalog of music-calls.ts: a phone's push after a change (a rating, a
 // like newer, a stale one, a play: each changed record its rows), a first sync of 200 songs, the reads
 // on open (nothing new, then 3 new: each reads the rows it returns), a playlist made, renamed and
-// deleted, and the catalog's revalidation afterwards, still a 304 (this data never moves its ETag).
-// Invented songs only.
+// deleted, and the catalog's revalidation afterwards, still a 304 (this data never moves its ETag);
+// then the songs the playlists name that the library lacks (GET /v1/music/playlists/missing, the
+// mind's route, as the operation alone): one list of 50 imported paths. Invented songs only.
 import { api } from '../helpers';
-import { songId } from '../music-helpers';
+import { music, songId } from '../music-helpers';
 
 type Cost = (name: string, fn: () => Promise<Response>, status: number, stub?: never) => Promise<void>;
 
@@ -87,6 +88,14 @@ export async function musicSyncCalls(cost: Cost, token: string, m: never) {
     'GET /v1/music/catalog, 304 after the marks and playlists synced (Music)',
     () => api('GET', '/v1/music/catalog', { token, headers: { 'If-None-Match': tag } }),
     304,
+    m,
+  );
+  const paths = Array.from({ length: 50 }, (_, i) => `path:Invented Artist/Album ${i % 5}/Song ${i}.mp3`);
+  await lists([list('costpl02', { ids: paths, updated_at: at + 3 })])();
+  await cost(
+    'GET /v1/music/playlists/missing (2 lists, 50 imported paths) (Music, the operation alone)',
+    async () => new Response(null, { status: (await music().playlistsMissing()).total === 50 ? 200 : 500 }),
+    200,
     m,
   );
 }

@@ -9,7 +9,6 @@
 import {invalid, jsonFlag, need, out} from './io.mjs';
 import {parseArgs} from './args.mjs';
 import {request} from './http.mjs';
-import {lintText} from './lint.mjs';
 
 const USAGE = 'usage: th daynote <YYYY-MM-DD> --summary "<≤ 150 words>" [--decisions \'["…"]\' | --decision "<text>" …] --importance <1-10> [--voice "<≤ 200>"] [--title "<≤ 80>"]';
 const VOICE_MAX = 200;
@@ -40,7 +39,7 @@ export function decisionsOf(flags) {
   return all;
 }
 
-/** A one-line text within `max`, through the phrase lint (the voice line), or the reason not. */
+/** A one-line text within `max`, or the reason not. Nothing is refused for its words (owner, 2026-12-11). */
 function line(flag, value, max) {
   const text = String(value).replace(/\s+/g, ' ').trim();
   if (!text) throw invalid(`--${flag} is empty. ${USAGE}`);
@@ -56,7 +55,6 @@ export async function daynote(argv) {
   if (!(importance >= 1 && importance <= 10)) throw invalid('--importance must be 1-10');
   const decisions = decisionsOf(flags);
   const voice = flags.voice === undefined ? null : line('voice', flags.voice, VOICE_MAX);
-  if (voice && lintText(voice)) throw invalid(`--voice: the phrase lint refuses it (${lintText(voice)})`);
   const title = flags.title === undefined ? null : line('title', flags.title, TITLE_MAX);
   const {data} = await request('PUT', `/v1/memory/day-notes/${d}`, {body: {summary: need(flags, 'summary'), decisions, importance}});
   // The owner edited this day: their note stands and this one was not written.

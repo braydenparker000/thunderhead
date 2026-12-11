@@ -2,22 +2,20 @@
 // the shows the owner follows (the phone syncs the follows to the Worker). At most 20 shows a night
 // (`night_feeds`), each at most once in 20 hours (`check_gap_ms`; a show whose feed failed waits
 // 20 h × 2^fails, up to about a week), the longest unchecked first; the rest wait for the next
-// night. The night never receives podcast text, so nothing here taints it: its follows come without
-// titles (GET /v1/podcasts/follows), and each feed comes as numbers only (GET /v1/podcasts/feed in
-// counts mode, `&since=&count=1`: the Worker reads the feed, takes only followed shows and counts the
-// night's reads). An episode is new when it was published after the newest one seen at the show's
-// last check (the first time: in the last day, and after the follow) and no phone has started it
-// (the Worker leaves those out). The checks go back to the Worker (POST
-// /v1/podcasts/follows/checked), a failed feed's too.
+// night. Its follows come with each show's title as the phone sent it (GET /v1/podcasts/follows), and
+// each feed as numbers only (GET /v1/podcasts/feed in counts mode, `&since=&count=1`: the Worker reads
+// the feed, takes only followed shows and counts the night's reads). An episode is new when it was
+// published after the newest one seen at the show's last check (the first time: in the last day, and
+// after the follow) and no phone has started it (the Worker leaves those out). The checks go back to
+// the Worker (POST /v1/podcasts/follows/checked), a failed feed's too.
 //
-// The home line is counts only, "2 new episodes in Podcasts." (one: "1 new episode in Podcasts."),
-// never a show's name: titles are their publishers' words (outside text), and a surface is read
-// back by any session (`th surface ls`). This command places it itself (PUT
-// /v1/surfaces/home/line.4, ref app:podcasts, so a tap opens Podcasts) and prints counts only, as
-// mind/jobs/study-ingest.mjs does for books. The line counts every show checked in the last 20
+// The home line names the shows (owner, 2026-12-11: the title ban is cut): "2 new episodes of Show."
+// for one show, "3 new episodes: Show, Other Show." for more, cut to a home line's length. This
+// command places it itself (PUT /v1/surfaces/home/line.4, ref app:podcasts, so a tap opens Podcasts)
+// and prints the counts with each show's title. The line counts every show checked in the last 20
 // hours, so a refired night still places it.
 //
-//   → {"checked","failed","waiting","shows_with_new","new_episodes","placed","slot","reason"}
+//   → {"checked","failed","waiting","shows_with_new","new_episodes","shows","placed","slot","reason"}
 import {parseArgs} from './args.mjs';
 import {CONTRACT} from './contract.mjs';
 import {request} from './http.mjs';
@@ -60,10 +58,37 @@ export function due(follows, now) {
  * the last day (and after the follow). @param {{latest_at: number|null, updated_at: number}} f @param {number} now */
 export const sinceOf = (f, now) => f.latest_at ?? Math.max(f.updated_at ?? 0, now - DAY);
 
-/** The home line for this many new episodes, counts only (a home line ends with a full stop), or
- * null for none. @param {number} total */
-export const lineFor = total =>
-  total > 0 ? `${total} new episode${total === 1 ? '' : 's'} in Podcasts.` : null;
+/** A home line's longest text (shared/contract/surfaces.ts). */
+export const LINE_MAX = 80;
+
+const episodes = n => `${n} new episode${n === 1 ? '' : 's'}`;
+const plain = t => String(t ?? '').replace(/\s+/g, ' ').trim().replace(/[.!?…]+$/, '');
+
+/** The home line for the shows with new episodes ({title, new}), ending with a full stop and within
+ * LINE_MAX, or null for none. With no title known, or titles too long to fit, the counts alone.
+ * @param {{title?: string, new: number}[] | number} shows */
+export function lineFor(shows) {
+  const list = typeof shows === 'number' ? (shows > 0 ? [{title: '', new: shows}] : []) : shows.filter(s => s.new > 0);
+  const total = list.reduce((a, s) => a + s.new, 0);
+  if (total <= 0) return null;
+  const counts = `${episodes(total)} in Podcasts.`;
+  const titles = list.map(s => plain(s.title)).filter(Boolean);
+  if (titles.length !== list.length) return counts;
+  if (list.length === 1) {
+    const one = `${episodes(total)} of ${titles[0]}.`;
+    return one.length <= LINE_MAX ? one : counts;
+  }
+  const head = `${episodes(total)}: `;
+  let named = '';
+  for (let i = 0; i < titles.length; i++) {
+    const more = titles.length - i - 1;
+    const next = named ? `${named}, ${titles[i]}` : titles[i];
+    const tail = more ? ` and ${more} more.` : '.';
+    if ((head + next + tail).length > LINE_MAX) return named ? `${head}${named} and ${titles.length - i} more.` : counts;
+    named = next;
+  }
+  return `${head}${named}.`;
+}
 
 /** Places the line on home (line.4) through the Worker; why it couldn't, as an error code, or null.
  * @param {string} text */
@@ -86,7 +111,7 @@ export async function podcasts(argv) {
   const {rest} = parseArgs(argv);
   if (rest[0] !== 'new' || rest.length !== 1) throw invalid('usage: th podcasts new');
   const now = Date.now();
-  // The shows by their ids only: the night never sees a feed's address (sync-routes.ts).
+  // The shows by their ids and titles: the night never sees a feed's address (sync-routes.ts).
   const follows = await rows('/v1/podcasts/follows', 0);
   const todo = due(follows, now);
   const checked = [];
@@ -113,20 +138,21 @@ export async function podcasts(argv) {
   }
   if (checked.length) await request('POST', '/v1/podcasts/follows/checked', {body: {items: checked}});
   const found = new Map(checked.map(c => [c.show_id, c.new_n]));
-  const counts = follows
+  const shows = follows
     .filter(f => f.followed)
-    .map(f => (found.has(f.show_id) ? found.get(f.show_id) : f.checked_at > now - L.check_gap_ms ? f.new_n : 0))
-    .filter(n => n > 0);
-  const total = counts.reduce((a, n) => a + n, 0);
-  const line = lineFor(total);
+    .map(f => ({title: typeof f.title === 'string' ? f.title : '', new: found.has(f.show_id) ? found.get(f.show_id) : f.checked_at > now - L.check_gap_ms ? f.new_n : 0}))
+    .filter(s => s.new > 0)
+    .sort((a, b) => b.new - a.new);
+  const total = shows.reduce((a, s) => a + s.new, 0);
+  const line = lineFor(shows);
   const reason = line ? await place(line) : 'nothing_new';
-  // Counts only: no show's title reaches the session or the surface (outside text).
   out({
     checked: checked.length - failed,
     failed,
     waiting: Math.max(0, todo.length - checked.length),
-    shows_with_new: counts.length,
+    shows_with_new: shows.length,
     new_episodes: total,
+    shows,
     placed: reason === null,
     slot: reason === null ? SLOT : null,
     reason,

@@ -4,7 +4,7 @@
 // wait is taken at the first claim after it.
 import { runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkOrder } from '../../../shared/contract/work.ts';
+import type { WorkClaim } from '../../../shared/contract/work.ts';
 import { forgetPolls } from '../../src/areas/work/poll';
 import { uuidv7 } from '../../src/lib/ids';
 import { HOUR, MINUTE } from '../../src/lib/time';
@@ -16,7 +16,7 @@ import { as, CHAT_SESSION, type Principals, principals } from '../memory-helpers
 let p: Principals;
 let M = '';
 const stub = () => core() as unknown as DurableObjectStub<Core>;
-const claim = () => apiJson<{ order: WorkOrder }>('POST', '/v1/work/claim', { token: M, body: {} });
+const claim = () => apiJson<WorkClaim>('POST', '/v1/work/claim', { token: M, body: {} });
 const place = async () => {
   const id = uuidv7();
   const body = {
@@ -33,7 +33,7 @@ const claimInCore = () =>
   runInDurableObject(stub(), (o: Core, state) => {
     const spy = vi.spyOn(state.storage, 'transactionSync');
     try {
-      return { order: o.workClaim(), writes: spy.mock.calls.length };
+      return { order: o.workClaim()?.order ?? null, writes: spy.mock.calls.length };
     } finally {
       spy.mockRestore();
     }
@@ -46,7 +46,7 @@ const claimCost = () =>
     const run = vi.spyOn(Db.prototype, 'run');
     const before = o.meter.rowsRead;
     try {
-      const order = o.workClaim();
+      const order = o.workClaim()?.order ?? null;
       return { order, calls: all.mock.calls.length + run.mock.calls.length, rows: o.meter.rowsRead - before };
     } finally {
       all.mockRestore();

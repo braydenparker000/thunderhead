@@ -146,13 +146,28 @@ export const SETTINGS = [
     options: hours(18, 19, 20, 21, 22, 23), detail: 'From this hour Auto shows the night theme, and I count it as your evening.' },
   { ...MIND, section: 'Nights', key: 'mind.night_scope', label: 'Night scope', kind: 'choice', default: 'full',
     options: o('bookkeeping:Bookkeeping', 'arrange:Arrange', 'full:Full'), detail: 'Only the bookkeeping, also arranging tomorrow, or all of the night shift.' },
-  { ...MIND, section: 'Nights', key: 'mind.night_budget', label: 'Night budget', kind: 'range', unit: 'min', default: 30,
-    options: stops('min', 5, 15, 30), detail: 'How long the night shift may run.' },
+  { ...MIND, section: 'Nights', key: 'mind.night_budget', label: 'Night budget', kind: 'range', unit: 'min', default: 60,
+    options: stops('min', 15, 30, 60, 90), detail: 'How long the night shift may run.' },
   { ...MIND, section: 'Reaching you', key: 'mind.idle', label: 'Awake in a quiet chat', kind: 'range', unit: 'min', default: 45,
     options: stops('min', 15, 45, 120), detail: 'How long I stay awake after your last message. After that the next first reply takes up to a minute.' },
-  // Check-ins (areas/mind/checkin.ts, 2026-11-22): 1 is 15:00, 2 are 12:30 and 18:30, in the owner's zone, on the night routine.
+  // Check-ins (areas/mind/checkin.ts, 2026-11-22; up to 4 since 2026-12-11): 1 is 15:00, 2 are 12:30 and
+  // 18:30, 3 are 10:30, 14:30 and 18:30, 4 are 10:00, 13:00, 16:00 and 19:00, in the owner's zone, on the night routine.
   { ...MIND, section: 'Reaching you', key: 'mind.checkins', label: 'Check-ins a day', kind: 'choice', default: '2',
-    options: o('0:None', '1:One', '2:Two'), detail: 'Times I wake by myself to leave you a note in the chat or a line on home. No notification.' },
+    options: o('0:None', '1:One', '2:Two', '3:Three', '4:Four'), detail: 'Times I wake by myself to leave you a note in the chat or a line on home. No notification.' },
+  // A check-in skips its slot when the owner wrote this recently (checkin.ts `owner_recent`; 60 until 2026-12-11, fixed).
+  { ...MIND, section: 'Reaching you', key: 'mind.checkin_gap', label: 'Check-in waits after your message', kind: 'range', unit: 'min', default: 60,
+    options: [{ value: 0, label: 'No wait' }, ...stops('min', 15, 30, 60, 120)], detail: 'A check-in is skipped when you wrote to me this recently.' },
+  // A topic the owner dismissed waits this many days before the mind places it again (surfaces/arrange.ts
+  // 409 nudge_repeat; 14 until 2026-12-11, fixed).
+  { ...MIND, section: 'Reaching you', key: 'mind.nudge_wait', label: 'After you dismiss something', kind: 'range', unit: 'days', default: 14,
+    options: [{ value: 0, label: 'No wait' }, ...stops('days', 1, 3, 7, 14, 30)], detail: 'How long I wait before suggesting the same thing again.' },
+  // Guitar coaching (mind/skills/guitar.md, growth-words.ts): fixed until 2026-12-11, the owner's since.
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_sections', label: "Sections in a day's plan", kind: 'range', unit: 'sections', default: 2,
+    options: stops('sections', 1, 2, 3, 4), detail: 'How many sections I set for the next practice.' },
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_block', label: 'Longest practice block', kind: 'range', unit: 'min', default: 75,
+    options: stops('min', 30, 45, 60, 75, 90, 120), detail: 'I never plan a practice block longer than this.' },
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_bpm_step', label: 'Tempo raise a week', kind: 'range', unit: 'bpm', default: 6,
+    options: stops('bpm', 3, 6, 10, 15), detail: "The most I raise a section's target tempo in a week." },
   // On the Notifications page (2026-11-21). The Worker holds the mind's nudges to it (push/rules.ts):
   // urgent is one the owner asked to be told of. Reminders, sign-in notices and the usage alarm are apart.
   // Never by default since 2026-11-22: the mind's words wait in the chat and on home.

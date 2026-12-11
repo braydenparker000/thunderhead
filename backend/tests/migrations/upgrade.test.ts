@@ -224,6 +224,9 @@ describe('upgrade to provenance (Core step 32, MEMORY.md §6 M11)', () => {
       sql.exec('DROP INDEX IF EXISTS watchdogs_tripped');
       // And step 50's (the parts a drill covered).
       sql.exec('ALTER TABLE drills DROP COLUMN classes');
+      // And step 56's (Muse's orders: several at once, files, time limits).
+      for (const col of ['not_before', 'slow_at', 'files_json', 'time_limit_ms'])
+        sql.exec(`ALTER TABLE work_orders DROP COLUMN ${col}`);
       sql.exec('DELETE FROM _migrations WHERE version > 31');
       for (const t of ['facts', 'day_notes', 'open_threads']) sql.exec(`DELETE FROM ${t}`);
       for (const source of ['user', 'observed', 'inferred'])

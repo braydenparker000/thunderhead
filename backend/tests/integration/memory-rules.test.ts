@@ -71,7 +71,7 @@ describe('M4, M5, M6, M7, M13, M14', () => {
     );
   });
 
-  it('M5: observed needs 10 owner-device events (none exist before Senses)', async () => {
+  it('M5: observed needs 3 owner-device events (none exist before Senses)', async () => {
     expect(await reason(night(), addOp([`msg:${owner}`], { source: 'observed' }))).toBe('too_little_evidence');
   });
 

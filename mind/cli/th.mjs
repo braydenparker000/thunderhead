@@ -19,6 +19,7 @@ import {skill} from './lib/skill.mjs';
 import {wait} from './lib/wait.mjs';
 import {listen, reply} from './lib/reply.mjs';
 import {keepalive} from './lib/keepalive.mjs';
+import {waitingNotice} from './lib/http.mjs';
 import {helpText} from './lib/help.mjs';
 import * as conv from './lib/conv.mjs';
 import * as memory from './lib/memory.mjs';
@@ -63,6 +64,9 @@ export const COMMANDS = {
   help: async argv => { out(helpText(argv[0])); },
 };
 
+/** Commands that hand messages over themselves, so a waiting notice beside them would only confuse. */
+const LISTENERS = new Set(['wait', 'listen', 'reply', 'brief']);
+
 /** @param {string[]} argv @returns {Promise<number>} */
 export async function main(argv) {
   const [command, ...tail] = argv;
@@ -72,6 +76,8 @@ export async function main(argv) {
     const run = COMMANDS[command];
     if (!run) throw invalid(`unknown command ${command ? `"${command}"` : '(none)'}; run th help`);
     const code = await run(tail);
+    // The owner wrote while the session works (`TH-Waiting`): say so once, beside any other command.
+    if (process.env.TH_ROLE === 'chat' && !LISTENERS.has(command)) waitingNotice();
     if (typeof code !== 'number' || code === EXIT.ok) await autoClose(command, tail);
     return typeof code === 'number' ? code : EXIT.ok;
   } catch (error) {

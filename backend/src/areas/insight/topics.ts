@@ -1,6 +1,6 @@
 // What lands inside Core (BEHAVIOR.md §3.6, API.md §11.12): the pass that counts each topic's last
 // 30 days from the ledger and the Senses object's rollups (lands.ts), keeps the counts on the topic's
-// row for the briefing and sends a topic passed over twice in a row to rest for 30 days, silently (a
+// row for the briefing and sends a topic passed over twice in a row to rest for 90 days, silently (a
 // ledger row says so; it counts as said at once, so no briefing asks the mind to say it); the owner reopening one (a tap, or their own words, checked as a card's); the
 // mind recording that it said so, once. The pass runs on the day roll (before the night's wake) and
 // whenever GET /v1/insight/topics is read.
@@ -11,7 +11,6 @@ import type { Db } from '../../objects/base';
 import type { Caller } from '../../objects/caller';
 import type { Writer } from '../../objects/commit';
 import { currentDay } from '../conversation/day';
-import { latestOwnerMessage } from '../conversation/stats';
 import * as convo from '../conversation/store';
 import { topicArrangements } from '../ledger/store';
 import { claimedSession } from '../mind/guards';
@@ -103,8 +102,8 @@ export function lastPass(db: Db, now: number, tz: string): TopicLands[] {
 
 /** POST /v1/surfaces/topics/:key/reopen: a tap on a device, or the owner's own words recorded by the
  * chat session that holds the lease (never a tainted one), checked as a card's (proposals/decide.ts):
- * the owner's message from a device, in the open day's thread, after the topic went quiet, and still
- * their latest there. */
+ * the owner's message from a device, in the open day's thread, after the topic went quiet (any
+ * such message today, not only the latest, since 2026-12-11). */
 export function reopen(w: Writer, c: Caller, key: string, byMessage: string | undefined, tz: string) {
   const t = store.topicState(w.db, key);
   if (!t) throw new Fail('not_found');
@@ -119,7 +118,6 @@ export function reopen(w: Writer, c: Caller, key: string, byMessage: string | un
     if (m?.author !== 'owner' || m.origin !== 'owner_device') throw new Fail('not_owner_words');
     if (m.thread_id !== convo.dailyThread(w.db, currentDay(w.db, tz, w.at))?.id) throw new Fail('not_owner_words');
     if (m.created_at <= (t.quiet_from ?? 0) || m.created_at > w.at) throw new Fail('not_owner_words');
-    if (latestOwnerMessage(w.db, m.thread_id)?.id !== m.id) throw new Fail('not_owner_words');
   }
   // Its streak starts again from here: the briefing's counts say so at once.
   let lands: string | null = t.lands_json;

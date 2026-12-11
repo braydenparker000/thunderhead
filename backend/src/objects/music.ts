@@ -15,6 +15,7 @@ import { withAlbumId } from '../areas/music/album-id';
 import { catalogTrack } from '../areas/music/catalog-delta';
 import { HISTORY_SQL, HISTORY_TABLES } from '../areas/music/history-store';
 import { KNOW_SQL, KNOW_TABLES } from '../areas/music/know-sql';
+import { knowState } from '../areas/music/know-state';
 import { LISTEN_SQL, LISTEN_TABLES } from '../areas/music/listen-store';
 import { NOTES_SQL, NOTES_TABLES } from '../areas/music/notes-sql';
 import * as store from '../areas/music/store';
@@ -227,6 +228,13 @@ export class Music extends MusicDelta {
   /** Songs added since `since`, counted to 100 (GET /v1/briefing's line of the day). */
   addedSince(since: number): number {
     return store.addedSince(this.db, since);
+  }
+
+  /** Songs whose waveform Muse still has to measure (MUSE-WAVEFORMS.md: none, or not `rms`), as the
+   * knowledge's seed last counted them (one row read), or null before it has (the Briefing's line). */
+  wavesToDo(): number | null {
+    const w = knowState(this.db).waveforms;
+    return w ? w.none + w.peak : null;
   }
 
   /** One upload-tool operation. Its R2 checks run first; its writes are one transaction. */

@@ -1,7 +1,7 @@
 // @ts-check
 // "What lands" at the end of Settings › The mind (BEHAVIOR.md §3.6, MENU-AND-SETTINGS.md §6.6): each
 // topic the mind placed in the last 30 days, with what you did with it, counts only: used, taken
-// back, left, never seen. A topic you passed over three times in a row rests for 30 days; Reopen
+// back, left, never seen. A topic you passed over twice in a row rests for 90 days; Reopen
 // brings it back now. Read when the fold opens (GET /v1/insight/topics). Never a score for you (law 16).
 import { api, signedIn } from '/th/client.js';
 import { lineFor } from '/th/copy.js';
@@ -50,7 +50,7 @@ export function landsRow(t, reopen) {
  * @param {TopicsResponse} r @param {(t: TopicLands) => Promise<void>} reopen */
 export function landsParts(r, reopen) {
   return [
-    el('p', { class: 'shelp', text: 'What I placed in the last 30 days, and what you did with it. When you pass a topic over three times in a row, I stop suggesting it for 30 days.' }),
+    el('p', { class: 'shelp', text: 'What I placed in the last 30 days, and what you did with it. When you pass a topic over twice in a row, I stop suggesting it for 90 days.' }),
     ...(r.items.length ? [el('div', { class: 'group' }, r.items.map((t) => landsRow(t, reopen)))] : [el('p', { class: 'sempty', text: 'Nothing placed in the last 30 days.' })]),
     el('p', { class: 'st2', text: 'Counts only, never a score for you.' }),
   ];
@@ -80,7 +80,7 @@ export function landsFold() {
       toast(`${words(t.topic_key)} can come back now.`);
       await load();
     } catch (e) {
-      // Reopened elsewhere, or its 30 days ran out: say so, and show it as it is now.
+      // Reopened elsewhere, or its 90 days ran out: say so, and show it as it is now.
       toast(lineFor(failure(e)));
       await load();
     }

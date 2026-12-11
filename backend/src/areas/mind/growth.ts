@@ -19,11 +19,12 @@ import { invalid, type Out } from '../../lib/result';
 import type { Caller } from '../../objects/caller';
 import type { Writer } from '../../objects/commit';
 import { currentOf } from '../memory/subject';
+import { getSetting } from '../settings/store';
 import * as surfaces from '../surfaces/ops';
 import { get as slotOf } from '../surfaces/store';
 import { PACE_SUBJECT } from '../verbs/apps';
 import * as verbs from '../verbs/ops';
-import { guitarWords, type Part, studyWords } from './growth-words';
+import { guitarWords, type Part, planSections, studyWords } from './growth-words';
 import { claimedSession } from './guards';
 import { nightRun } from './night';
 
@@ -100,7 +101,7 @@ export function growth(
     claimedSession(w.db, c.session_id, 'night');
     if (!nightRun(w.db, day)) throw invalid('day', 'the day of a night run');
     const goal = /(\d+) pages a week/.exec(currentOf(w.db, 'goal', PACE_SUBJECT, w.at)?.text ?? '');
-    return goal ? Number(goal[1]) : null;
+    return { goal: goal ? Number(goal[1]) : null, sections: planSections(getSetting(w.db, 'mind.guitar_sections')) };
   });
   if (!ok.ok) return ok;
   return {
@@ -108,8 +109,24 @@ export function growth(
     value: {
       day,
       from: x.guitar.from,
-      guitar: part(run, c, guitarWords(x.guitar), 'practice', 'guitar.set_plan', 'guitar/today', ctx.tz),
-      study: part(run, c, studyWords(x.study, x.places, ok.value), 'study', 'study.mark_next', 'study/next', ctx.tz),
+      guitar: part(
+        run,
+        c,
+        guitarWords(x.guitar, ok.value.sections),
+        'practice',
+        'guitar.set_plan',
+        'guitar/today',
+        ctx.tz,
+      ),
+      study: part(
+        run,
+        c,
+        studyWords(x.study, x.places, ok.value.goal),
+        'study',
+        'study.mark_next',
+        'study/next',
+        ctx.tz,
+      ),
       rows_read: x.rows_read,
     },
   };

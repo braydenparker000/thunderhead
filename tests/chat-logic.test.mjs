@@ -81,6 +81,37 @@ test('the working card: at once for a title, at 1.5 s for a live mind, "Waking u
   assert.equal(m.topic('Are you there?'), 'Thinking');
 });
 
+test('the line under the waiting message says why no reply has come: the cause, the next try and which try', () => {
+  const asked = msg({ id: 'q', created_at: 10_000, delivered_at: 10_100 });
+  const held = (state, o) => ({ ...presence(state), ...o });
+  const retry = 10_000 + 60 * 60_000;
+  assert.equal(m.whyLine({ waiting: asked, presence: held('limited', { why: 'usage', retry_at: retry, attempt: 2 }), now: 20_000 }),
+    `Usage limit · trying again at ${m.clockOf(retry)} (try 2)`);
+  assert.equal(m.whyLine({ waiting: asked, presence: held('failed', { why: 'unclaimed', retry_at: retry, attempt: 1 }), now: 20_000 }),
+    `Didn’t wake · trying again at ${m.clockOf(retry)}`, 'the first try is not counted aloud');
+  assert.equal(m.whyLine({ waiting: asked, presence: held('limited', { why: 'error', retry_at: null, attempt: 3 }), now: 20_000 }), 'Service error · will try again (try 3)');
+  assert.equal(m.whyLine({ waiting: asked, presence: held('failed', { why: 'retries', retry_at: 15_000, attempt: 2 }), now: 20_000 }), 'Didn’t finish · will try again (try 2)', 'a time gone by is never shown');
+  assert.equal(m.whyLine({ waiting: asked, presence: held('limited', {}), now: 20_000 }), 'Usage limit · will try again', 'an older Worker gives no cause');
+  for (const why of ['refused', 'cap']) assert.ok(m.whyLine({ waiting: asked, presence: held('failed', { why }), now: 20_000 })?.startsWith(m.WHY[why]));
+  // A busy session that hasn't taken the message: after 2 minutes, it says the message is next.
+  const untaken = msg({ id: 'u', created_at: 10_000 });
+  assert.equal(m.whyLine({ waiting: untaken, presence: held('working', { since: 10_500 }), now: 10_000 + m.BUSY_AFTER_MS - 1 }), null);
+  assert.equal(m.whyLine({ waiting: untaken, presence: held('working', { since: 10_500 }), now: 10_000 + m.BUSY_AFTER_MS }), 'Finishing up, your message is next');
+  assert.equal(m.whyLine({ waiting: untaken, presence: presence('asleep'), now: 10_000 + m.BUSY_AFTER_MS }), null, 'not while it wakes');
+  // A working mind silent for 3 minutes loses its card, and the line says it is still at it.
+  const quiet = held('working', { since: 11_000 });
+  assert.equal(m.whyLine({ waiting: asked, presence: quiet, now: 11_000 + m.SILENT_CARD_MS }), 'Still working on it');
+  assert.equal(m.work({ shown: [asked], waiting: asked, now: 11_000 + m.SILENT_CARD_MS, presence: quiet }), null);
+  assert.ok(m.work({ shown: [asked], waiting: asked, now: 11_000 + m.SILENT_CARD_MS - 1, presence: quiet }));
+  const fresh = held('working', { since: 11_000, title: 'Reading your notes', title_at: 11_000 + m.SILENT_CARD_MS });
+  assert.equal(m.work({ shown: [asked], waiting: asked, now: 12_000 + m.SILENT_CARD_MS, presence: fresh })?.title, 'Reading your notes', 'a new title is a sign of life');
+  assert.equal(m.whyLine({ waiting: asked, presence: presence('listening'), now: 20_000 }), null);
+  assert.equal(m.whyLine({ waiting: { ...asked, local: true }, presence: held('limited', { why: 'usage' }), now: 20_000 }), null, 'not before the Worker has it');
+  // The chip names the cause too.
+  assert.deepEqual(m.status({ presence: held('limited', { why: 'usage' }) }), { kind: 'wake', text: 'Usage limit' });
+  assert.deepEqual(m.status({ presence: held('failed', { why: 'error' }) }), { kind: 'wake', text: 'Service error' });
+});
+
 test('the status chip says something only when something is off: quiet, then offline, then not waking', () => {
   // Owner, 2026-10-31: no standing line saying all is well.
   assert.equal(m.status({ presence: null }), null);

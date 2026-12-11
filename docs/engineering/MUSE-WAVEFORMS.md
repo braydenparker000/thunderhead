@@ -3,20 +3,25 @@
 Music's seek bar draws each song's waveform from bytes you send. The phone's drawing has been checked
 against its own rule (MUSIC.md §2.4) and is right; what it is given is not. This page says exactly
 what to measure, how to send it, how to redo the songs already uploaded without using up the
-Worker's day, and how to check one song before the rest. Uploads and their signing stay as in
-[archive/MUSE-UPLOADS.md](../archive/MUSE-UPLOADS.md); work orders as in
-[MUSE-PROTOCOL.md](MUSE-PROTOCOL.md).
+Worker's day, and how to check one song before the rest. One order (`muse.request`, app `music`)
+carries the whole run: hold it for its 30 days, with a progress line at least every 10 minutes
+while you work and a heartbeat at least every 20 while you wait for the next day's budget. Uploads
+and their signing stay as in [archive/MUSE-UPLOADS.md](../archive/MUSE-UPLOADS.md); work orders as
+in [MUSE-PROTOCOL.md](MUSE-PROTOCOL.md).
 
 ## 1. Why
 
-- The recipe was never written down here: the phone expects "rms" bytes made by a `waveform.py`
-  that is not in this repository, and the upload tool (`scripts/music/upload.py`) sends none.
+- The recipe was never written down until this page: the phone expects "rms" bytes made by a
+  `waveform.py` that is not in this repository, and the upload tool (`scripts/music/upload.py`)
+  sends none.
 - The Worker takes any 16 to 1,000 bytes, with no length of time beside them, so a waveform measured
   from a decode cut short, or from a file longer or shorter than the one uploaded, is stretched over
   the whole song. The phone already finds some: bytes with fewer than 100 changes, which it draws
   but does not keep (`MIN_WAVE_STEPS` in `frontend/music/src/library/waveform.js`).
-- `register` without `waveformKind` stores the waveform as `"peak"`. The phone then draws "rms"
-  bytes as peaks: low and flat, with quiet passages hardly lower than loud ones.
+- Until 2026-11-25, `register` without `waveformKind` stored the waveform as `"peak"`, so songs
+  from then are marked wrongly and drawn low and flat, with quiet passages hardly lower than loud
+  ones. A waveform without a kind is now taken as `"rms"` (MUSE-SOP.md step 3); the old rows stay
+  as they were until this redo.
 - Older songs still carry the old catalog's peak bars, which measure something else.
 
 So every song is measured again, one way, from the very file the phone plays.
@@ -84,8 +89,8 @@ in archive/MUSE-UPLOADS.md, your upload key, no `Origin`, no bearer token):
 
 The phone keeps a waveform it has already drawn, tagged with the catalog's `waveformAt` for it (the
 track row's last change, MUSIC.md §1.4): a waveform registered again moves it, so every redone song,
-`"rms"` before or not, is fetched again and shows the new one. This is in once the release with
-`waveformAt` is live; wait for the owner's word that it is before §4.
+`"rms"` before or not, is fetched again and shows the new one. That release is live: nothing to
+wait for.
 
 ## 6. Check one song before the rest
 
@@ -98,8 +103,11 @@ track row's last change, MUSIC.md §1.4): a waveform registered again moves it, 
    send it.
 3. Send that one song alone (`items` of one). The answer must say `"updated": 1` and an empty
    `notFound`.
-4. Tell the owner the song's id only, and wait for their word that it looks right on the phone
-   before you start §4.
+4. Put the song's id in a progress line on the order. When the order says the owner asked for the
+   whole run (the mind places it on the owner's word: `th order waveforms`, 30 days), go straight on
+   to §4 without waiting for another word: the owner can cancel the order from Tasks if the song
+   looks wrong. Otherwise wait for their word that it looks right on the phone before you start §4.
+   The Briefing counts the songs still without a waveform each morning while you work.
 
 ## 6a. Requested addition: each song's true peak (2026-11-21)
 

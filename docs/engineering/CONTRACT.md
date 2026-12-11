@@ -134,11 +134,11 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/work/orders` | D C N R | P4 | built |  |
 | `GET /v1/work/orders/:id` | D C N R | P4 | built |  |
 | `GET /v1/work/hello` | M | P4 | built |  |
-| `POST /v1/work/claim` | M | P4 | built | the order Muse holds, else the oldest queued one; 204 when none |
+| `POST /v1/work/claim` | M | P4 | built | the oldest queued one while Muse holds fewer than 3, else the oldest it holds, with every one it holds; 204 when none |
 | `POST /v1/work/orders/:id/heartbeat` | M | P4 | built | a 30-minute lease from now |
-| `PUT /v1/work/orders/:id/result` | M | P4 | built | checked against the kind's schema; 422 names each problem |
+| `PUT /v1/work/orders/:id/result` | M | P4 | built | checked against the kind's schema; 422 names each problem; taken late while nobody took the order again |
 | `POST /v1/work/orders/:id/fail` | M | P4 | built |  |
-| `POST /v1/work/orders/:id/files` | M | P4 | deferred: an order kind with files (music.ingest, P5) |  |
+| `PUT /v1/work/orders/:id/files/:file` | M | P4 | built | raw bytes ≤ 25 MiB to an order Muse holds: a picture, PDF, CSV or text; TH-File-Name, TH-Sha256 |
 | `GET /v1/work/thread` | M D C N | P4 | built | Muse's own thread, never the owner's conversation |
 | `POST /v1/work/thread/messages` | M D C N | P4 | built |  |
 | `GET /v1/briefing` | D | P4 | built |  |
@@ -154,6 +154,7 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/music/mixes` | D C N | P5 | built | the mixes music.mix_save kept, newest first, ≤ 50: id (for music.play_mix), name, tracks, recipe |
 | `PUT /v1/music/history` | D | P5 | built | raw bytes ≤ 32 MiB (zip, json or csv); TH-File-Name, TH-Sha256; 200 done before, 202 queued |
 | `GET /v1/music/history` | D C N | P5 | built | the imported files and the artists resolved: counts only |
+| `GET /v1/music/playlists/missing` | C N | P5 | built | the songs the owner's playlists name that the library lacks (imported entries never matched), for one Muse order |
 | `GET /v1/music/taste/weights` | D | P5 | built | the DJ shuffle's history weights by song id, none while music.history is off |
 | `GET /v1/music/taste` | C N | P5 | built | ?limit=1-50: top artists (MusicBrainz ids, canonical names) and years by plays |
 | `GET /v1/music/similar/:mbid` | C N | P5 | built | ListenBrainz's similar artists, kept a week; plays and catalog songs of each |
@@ -261,7 +262,7 @@ Side `worker`: run inside the commit that queues it, `done` at once, its inverse
 
 | Verb | App | Class | Permit | Side | Queueable | Undo | Versions | Args (newest) | What it does |
 |---|---|---|---|---|---|---|---|---|---|
-| `app.open` | shell | reversible | tiles | phone | no (owner tap or undo) | none | 1 | `{ app: 'music' \| 'guitar' \| 'podcasts' \| 'astra' \| 'media' \| 'study' \| 'photos', path: string }` | Opens an app at a place. Runs only when the owner taps a reply's action chip; the mind never opens an app by itself (BEHAVIOR.md §2.2). |
+| `app.open` | shell | reversible | tiles | phone | yes | none | 1 | `{ app: 'music' \| 'guitar' \| 'podcasts' \| 'astra' \| 'media' \| 'study' \| 'photos', path: string }` | Opens an app at a place on the owner's phone: from a reply's action chip when the owner taps it, or queued by the mind when the owner asked it to open something (the next phone with home open runs it). Nothing to undo: the owner leaves the app as any other. |
 | `music.create_playlist` | music | reversible | music | phone | yes | reported | 1 | `{ name: string, refs: array }` | Makes a playlist in the Music player from tracks (`music:<id>`), on this phone. Open it with a reply chip to `/music/#pl=<list_id>`. Its undo removes it while the owner hasn't changed it. |
 | `music.delete_playlist` | music | reversible | music | phone | no (owner tap or undo) | none | 1 | `{ list_id: string }` | Only the undo of music.create_playlist: removes a playlist the Thunderhead made, while the owner hasn't changed it (else `owner_edited`). Deleting the owner's own playlists is ask-first and no verb. |
 | `music.queue` | music | reversible | music | phone (intent) | yes | reported | 1 | `{ refs: array, at: 'next' \| 'end' }` | Adds songs (`music:<id>`) to the player's queue, next or at the end. The play queue lives in the player, so Music applies it when it next opens (an intent); songs not in that phone's library are counted as `missing`. Its undo (`music.unqueue`) takes them back out. |
@@ -291,7 +292,7 @@ Side `worker`: run inside the commit that queues it, `done` at once, its inverse
 | `guitar.start_practice` | guitar | reversible | practice | phone (intent) | yes | none | 1 | `{ tab: string, section: string, bpm?: integer }` | Opens Guitar's reader at a section of a song (`tab:<id>`, `<first bar>-<last bar>` as guitar.set_plan names it), looped, at its tempo when given, the next time the owner opens Guitar (an intent): it never opens the app or plays by itself. A song this phone has never opened is `song_unknown`. Nothing to undo: the owner closes it. |
 | `island.show` | shell | reversible | tiles | phone | yes | reported | 1 | `{ text: string }` | Shows one sentence (at most 80 characters, never a question) in the island's capsule while Music or Podcasts plays there; the next one replaces it, and it goes when that app leaves the island (opened full screen, or another app takes the capsule). Nothing playing in the island is `not_playing`. The phone reports `island.clear` as its undo. |
 | `island.clear` | shell | reversible | tiles | phone | no (owner tap or undo) | none | 1 | `{ line: string }` | Takes away the island line that `island.show` put up, if it still stands; a later line stays (`cleared: false`). |
-| `watch.set` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ kind: 'at' \| 'event' \| 'change', at?: integer, type?: 'player.open' \| 'music.play' \| 'music.skip' \| 'music.finish' \| 'music.rate' \| 'podcasts.open' \| 'podcast.play' \| 'podcast.finish' \| 'podcast.skip' \| 'podcast.follow' \| 'podcast.unfollow' \| 'guitar.open' \| 'guitar.piece_opened' \| 'guitar.pass' \| 'guitar.bpm' \| 'guitar.session' \| 'study.open' \| 'study.read' \| 'study.search' \| 'study.highlight' \| 'astra.open' \| 'mymedia.open' \| 'media.watch' \| 'media.finish' \| 'media.drop' \| 'app.open' \| 'app.close' \| 'ring.choice' \| 'island.tap' \| 'briefing.open' \| 'settings.change' \| 'briefing.tile' \| 'line.seen' \| 'line.dismiss' \| 'arrangement.seen' \| 'arrangement.tap' \| 'arrangement.dismiss' \| 'card.decide' \| 'reply.open_chip' \| 'reminder.fired' \| 'work' \| 'verb' \| 'proposal' \| 'prediction', ref?: string, why: string, note?: string }` | Sets a watch: `at` (a time, at most 7 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it. |
+| `watch.set` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ kind: 'at' \| 'event' \| 'change', at?: integer, type?: 'player.open' \| 'music.play' \| 'music.skip' \| 'music.finish' \| 'music.rate' \| 'podcasts.open' \| 'podcast.play' \| 'podcast.finish' \| 'podcast.skip' \| 'podcast.follow' \| 'podcast.unfollow' \| 'guitar.open' \| 'guitar.piece_opened' \| 'guitar.pass' \| 'guitar.bpm' \| 'guitar.session' \| 'study.open' \| 'study.read' \| 'study.search' \| 'study.highlight' \| 'astra.open' \| 'mymedia.open' \| 'media.watch' \| 'media.finish' \| 'media.drop' \| 'app.open' \| 'app.close' \| 'ring.choice' \| 'island.tap' \| 'briefing.open' \| 'settings.change' \| 'briefing.tile' \| 'line.seen' \| 'line.dismiss' \| 'arrangement.seen' \| 'arrangement.tap' \| 'arrangement.dismiss' \| 'card.decide' \| 'reply.open_chip' \| 'reminder.fired' \| 'work' \| 'verb' \| 'proposal' \| 'prediction', ref?: string, why: string, note?: string }` | Sets a watch: `at` (a time, at most 30 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it. |
 | `watch.cancel` | shell | reversible | none (the owner's words) | worker | yes | stored | 1 | `{ id: string }` | Cancels a live or queued watch. Its undo sets it waiting again while its time has not passed and fewer than 20 wait. |
 | `thread.title` | shell | reversible | titles | worker | yes | stored | 1 | `{ thread_id: string, title: string }` | Names a conversation (≤ 80 characters, one line), as `PATCH /v1/threads/:id` does; never one the owner named, one held off the record or deleted, or a title on law 8's topics. Its undo puts back the title before (or none), while it still holds this one. |
 | `memory.outside_keep` | shell | reversible | outside | worker | yes (now only) | stored | 1 | `{ fact_id: string }` | The owner's Keep of a current `outside` fact, asked in the chat: it always waits for an approved card (no position loosens it), and then lifts the fact into an `owner` version as Keep under "Learned from outside" in Settings › Memory does. Only from a session that read no outside text. Its undo puts back the outside version, while the kept one is still current. |
@@ -324,7 +325,7 @@ How the mind may take each class of action, the owner's `mind.permit.<class>` se
 
 ## Scheduled actions and plans
 
-A verb or a plan with `fire_at` (ISO, owner-local or with its offset) waits as a `scheduled` row: at most 20 at once (429 `too_many_scheduled`), at most 7 days ahead; its permit is checked when it is queued. Classes that wait out quiet hours (fired at their end, `shifted`): `music`, `podcasts`. A plan is 2–8 verbs with one why, one undo and a line of at most 80 characters, gated and carded as `plan.run` under its strictest step's position (API.md §11.11).
+A verb or a plan with `fire_at` (ISO, owner-local or with its offset) waits as a `scheduled` row: at most 50 at once (429 `too_many_scheduled`), at most 30 days ahead; its permit is checked when it is queued. Classes that wait out quiet hours (fired at their end, `shifted`): `music`, `podcasts`. A plan is 2–8 verbs with one why, one undo and a line of at most 80 characters, gated and carded as `plan.run` under its strictest step's position (API.md §11.11).
 
 ## Surface kinds
 
@@ -417,12 +418,12 @@ Every event type the phone may send (`PUT /v1/senses/batches/:id`, API.md §11.1
 
 | Fact kind | Half-life (days) | Profile cap |
 |---|---|---|
-| `state` | 3 | 10 |
-| `goal` | 90 | 10 |
-| `preference` | 180 | 25 |
-| `routine` | 60 | 15 |
-| `habit` | 28 | 10 |
-| `fact` | 1825 | 30 |
+| `state` | 3 | 20 |
+| `goal` | 90 | 20 |
+| `preference` | 180 | 50 |
+| `routine` | 60 | 30 |
+| `habit` | 28 | 20 |
+| `fact` | 1825 | 60 |
 | `rule` | never decays | not in the profile (briefing section 4) |
 
 | Source | Starts at | Cap | Profile letter |
@@ -439,7 +440,7 @@ Every event type the phone may send (`PUT /v1/senses/batches/:id`, API.md §11.1
 | `not_owner_evidence` | A 'user' fact needs evidence that is all the owner's own words. |
 | `rule_needs_owner` | A rule needs source 'user'. |
 | `rule_not_owner_words` | A rule is kept in the owner's own words: cite the message they wrote it in and keep their wording (three of every four words). |
-| `too_little_evidence` | An 'observed' fact needs at least 10 owner-device events. |
+| `too_little_evidence` | An 'observed' fact needs at least 3 owner-device events. |
 | `tainted_evidence` | Muse or outside text is never evidence. |
 | `needs_owner_words` | Faith and facts about people come only from the owner's words. |
 | `too_long` | One claim, at most 280 characters. |
@@ -471,7 +472,7 @@ What the mind knows of each song (`PUT /v1/music/notes`, `th music note`), forma
 
 ## Night shift
 
-The steps in order (`POST /v1/mind/night`, `th night`). The run: target 30 min, hard stop 45 (Sunday 60). A step of a phase not built yet, the Sunday step on another night, and the weekly step once a night of its week did it (the night into Sunday, or the first after it that runs), are skipped on the way.
+The steps in order (`POST /v1/mind/night`, `th night`). The run: target 60 min, hard stop 90 (Sunday 120). A step of a phase not built yet, the Sunday step on another night, and the weekly step once a night of its week did it (the night into Sunday, or the first after it that runs), are skipped on the way.
 
 | Step | Name | Budget (min) | Phase | Cursor | Runs again without harm because |
 |---|---|---|---|---|---|
@@ -491,7 +492,7 @@ The steps in order (`POST /v1/mind/night`, `th night`). The run: target 30 min, 
 
 ## Proposals
 
-Decision cards (`PUT /v1/proposals/:id`, `th propose`). A card: question ≤ 80, why ≤ 140, if ignored ≤ 140, two options ≤ 20 each; at most 3 raised by agents wait at once; each expires after 7 days; "Not yet" brings it back the next morning at most 3 times; the canonical spec ≤ 8192 bytes; odds, when given, 0.05–0.95, and required on a card of class `permit`, `routine` (an arrangement): the card words them as "a guess", "fairly sure", "sure" (below .4, .4 to .75, above .75). Only the owner decides: a tap on a device, or their own words recorded by mind:chat (`by_message`).
+Decision cards (`PUT /v1/proposals/:id`, `th propose`). A card: question ≤ 80, why ≤ 140, if ignored ≤ 140, two options ≤ 20 each; at most 10 raised by agents wait at once; each expires after 7 days; "Not yet" brings it back the next morning at most 3 times; the canonical spec ≤ 8192 bytes; odds, when given, 0.05–0.95, and required on a card of class `permit`, `routine` (an arrangement): the card words them as "a guess", "fairly sure", "sure" (below .4, .4 to .75, above .75). Only the owner decides: a tap on a device, or their own words recorded by mind:chat (`by_message`).
 
 | Class | Ask first | Card label |
 |---|---|---|
@@ -507,25 +508,26 @@ Decision cards (`PUT /v1/proposals/:id`, `th propose`). A card: question ≤ 80,
 |---|---|---|---|---|---|---|
 | `memory.forget` | delete | C | core | `fact:<id>` | `{ id: string }` | Forget a fact and every version of it for good (the owner's hard delete, MEMORY.md §3). |
 | `agents.revoke` | access | C N R | auth | `agent:<agent_id>` | `{ agent_id: string }` | Revoke one agent key; it stops working within 60 s (SECURITY.md §14.2). |
-| `repo.change` | access | C | core | `repo:<base>` | `{ paths: array, base: string }` | Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap on a signed-in device only. |
+| `repo.change` | access | C | core | `repo:<base>` | `{ paths: array, base: string }` | Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap, or by the owner's own message approving it; a change to mind/CONSTITUTION.md by a tap only. |
 | `laws.pin` | access | worker | core | `laws:<sha256>` | `{ sha256: string, previous: string \| null }` | Pin mind/CONSTITUTION.md at this SHA-256; any other version is then reported in every briefing and its rule writes are refused (the constitution pin). Decided by a tap on a signed-in device only. |
 | `permit.allow` | permit, money, delete, access, reach_people | C N | core | `call:<call>` | `{ action: string, call: string }` | Let the mind take one action its standing permission (Ask) or a floor keeps behind a card: exactly the call its refusal named (`call`, the SHA-256 of the action and its canonical body), once, within 7 days of the yes. The refusal's details carry this spec ready to raise (API.md §11.11). |
 | `routine.propose` | routine | C N | core | `routine:<id>` | `{ id: string, name: string, why: string, what: string, steps: array, condition: object \| object \| object }` | Store a routine the owner approves once (routines.ts): a plan of 1-8 verbs (one why, one line on home) and a condition, `at` HH:MM on some weekdays, `after` a sense type (at most once a day) or `fact` an observed routine fact's usual time. The card's target is the steps and the condition in words, written by the Worker; the yes stores it on, under the permit as it stands then, and it runs without a session until switched off. |
 
 ## Reader kinds
 
-What the reader subagent (`.claude/agents/reader.md`) answers with, checked by `th read --check <kind>`: at most 1 sentence quoted, no query or fragment in a source or link, a note exactly when instructions were seen, at most 10 fetches.
+What the reader subagent (`.claude/agents/reader.md`) answers with, checked by `th read --check <kind>`: at most 3 sentences quoted, no query or fragment in a source or link, a note exactly when instructions were seen, at most 10 fetches.
 
 | Kind | Fields | What it holds |
 |---|---|---|
 | `page` | `{ kind: 'page', source: string, title: string \| null, summary: string, points: array, quote: string \| null, links: array, instructions_seen: boolean, instructions_note: string \| null }` | One page, file or document: what it says, in the reader’s own words. |
+| `document` | `{ kind: 'document', source: string, title: string \| null, body: string, links: array, instructions_seen: boolean, instructions_note: string \| null }` | One page whole, for what needs it all (a recipe, an article, instructions): its main content as Markdown, in its order. |
 | `answer` | `{ kind: 'answer', question: string, answer: string, odds: number, sources: array, quote: string \| null, instructions_seen: boolean, instructions_note: string \| null }` | The question the task asked, answered from the material only, with odds. |
 | `list` | `{ kind: 'list', items: array, instructions_seen: boolean, instructions_note: string \| null }` | Items found (search results, a setlist, a table), each with a short note and its source. |
 | `unreadable` | `{ kind: 'unreadable', source: string, why: string }` | The source could not be read (blocked, empty, not text, too large). |
 
 ## Skills
 
-Role knowledge the mind reads on demand (`th skill <name>`, the briefing's section 8): one file per app and area at `mind/skills/<name>.md`, at most 2500 characters, with the headings "What it is", "What you can read", "What you can do", "What you must not do" in that order.
+Role knowledge the mind reads on demand (`th skill <name>`, the briefing's section 8): one file per app and area at `mind/skills/<name>.md`, at most 5000 characters, with the headings "What it is", "What you can read", "What you can do", "What you must not do" in that order.
 
 `music` · `podcasts` · `guitar` · `study` · `astra` · `media` · `briefing` · `calendar` · `memory` · `verbs` · `muse` · `night` · `code` · `issues`
 
@@ -552,7 +554,7 @@ Each 15-minute tick runs every built watchdog; a trip writes one ledger note and
 
 ## Watches
 
-The day pulse (RUNTIME.md §3): `watch.set` stores a condition (`at`, `event`, `change`) that, met once, wakes the chat with its why and note, within the owner's wake budget (`mind.wake_budget`). At most 20 wait at once; an `at` watch is at most 7 days ahead, and an event or change watch lapses unmet after as long; a met watch that cannot wake the mind yet waits 12 hours. States: `live` · `queued` · `fired` · `over_budget` · `cancelled` · `expired`. The meter counts wakes by cause: `owner` · `watch` · `roll` · `schedule` · `watchdog` · `checkin`.
+The day pulse (RUNTIME.md §3): `watch.set` stores a condition (`at`, `event`, `change`) that, met once, wakes the chat with its why and note, within the owner's wake budget (`mind.wake_budget`). At most 20 wait at once; an `at` watch is at most 30 days ahead, and an event or change watch lapses unmet after as long; a met watch that cannot wake the mind yet waits 12 hours. States: `live` · `queued` · `fired` · `over_budget` · `cancelled` · `expired`. The meter counts wakes by cause: `owner` · `watch` · `roll` · `schedule` · `watchdog` · `checkin`.
 
 | Event watch (beside every sense type) | When |
 |---|---|
@@ -592,8 +594,8 @@ The day pulse (RUNTIME.md §3): `watch.set` stores a condition (`at`, `event`, `
 | `already_undone` | 409 | Already undone. |
 | `already_claimed` | 409 | Already claimed. |
 | `already_live` | 409 | Another chat session holds the lease. |
-| `decision_budget` | 409 | Three proposals are already waiting. |
-| `nudge_repeat` | 409 | This topic was ignored in the last 14 days. |
+| `decision_budget` | 409 | Ten proposals are already waiting. |
+| `nudge_repeat` | 409 | This topic was dismissed too recently (mind.nudge_wait, 14 days by default). |
 | `push_budget` | 409 | Push budget used up. |
 | `push_gap` | 409 | Too soon after the last push. |
 | `quiet_hours` | 409 | Quiet hours. |
@@ -623,7 +625,7 @@ The day pulse (RUNTIME.md §3): `watch.set` stores a condition (`at`, `event`, `
 | `invalid_result` | 422 | The result fails its schema. |
 | `too_sensitive` | 422 | This points at sensitive data. |
 | `username_invalid` | 422 | Use 3–32 letters, numbers, dots, dashes or underscores. |
-| `topic_quiet` | 422 | This topic rests: the owner passed it over three times in a row. |
+| `topic_quiet` | 422 | This topic rests: the owner passed it over twice in a row. |
 | `speech_budget` | 422 | The owner's speech setting holds this back today. |
 | `reset_not_ready` | 425 | The reset ticket is not usable yet. |
 | `client_outdated` | 426 | A newer client is required for writes. |

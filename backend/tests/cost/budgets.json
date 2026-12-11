@@ -84,7 +84,7 @@
     "rows_written_max": 2
   },
   "PUT /v1/messages/:id (owner, no session) (Core)": {
-    "rows_read_max": 11,
+    "rows_read_max": 13,
     "rows_written_max": 8
   },
   "GET /v1/threads/today (20 messages) (Core)": {
@@ -104,31 +104,31 @@
     "rows_written_max": 0
   },
   "POST /v1/mind/brief (claim, 20 messages) (Core)": {
-    "rows_read_max": 224,
+    "rows_read_max": 226,
     "rows_written_max": 51
   },
   "POST /v1/mind/brief (no claim, no setting stored) (Core)": {
     "rows_read_max": 280,
     "rows_written_max": 0
   },
-  "POST /v1/mind/brief (no claim, 24 settings stored) (Core)": {
-    "rows_read_max": 309,
+  "POST /v1/mind/brief (no claim, 29 settings stored) (Core)": {
+    "rows_read_max": 312,
     "rows_written_max": 0
   },
   "PATCH /v1/settings, 1 catalogue key (Core)": {
     "rows_read_max": 0,
     "rows_written_max": 2
   },
-  "PATCH /v1/settings, every mind setting (24 keys) (Core)": {
+  "PATCH /v1/settings, every mind setting (29 keys) (Core)": {
     "rows_read_max": 0,
-    "rows_written_max": 50
+    "rows_written_max": 58
   },
   "GET /v1/live/wait (1 owner message handed out, recall and presence) (Core)": {
     "rows_read_max": 28,
     "rows_written_max": 4
   },
   "GET /v1/live/wait (nothing new, 1 s) (Core)": {
-    "rows_read_max": 30,
+    "rows_read_max": 32,
     "rows_written_max": 0
   },
   "POST /v1/mind/status working (Core)": {
@@ -136,8 +136,8 @@
     "rows_written_max": 20
   },
   "PUT /v1/messages/:id (mind reply) (Core)": {
-    "rows_read_max": 81,
-    "rows_written_max": 30
+    "rows_read_max": 88,
+    "rows_written_max": 31
   },
   "GET /v1/search (messages) (Core)": {
     "rows_read_max": 60,
@@ -176,7 +176,7 @@
     "rows_written_max": 12
   },
   "cron tick, running a routine of 2 steps (Core)": {
-    "rows_read_max": 91,
+    "rows_read_max": 97,
     "rows_written_max": 37
   },
   "PUT /v1/surfaces/home/:slot (Core)": {
@@ -188,7 +188,7 @@
     "rows_written_max": 0
   },
   "cron tick, the daily prune pass (Core)": {
-    "rows_read_max": 148,
+    "rows_read_max": 150,
     "rows_written_max": 18
   },
   "cron tick, nothing due (Core)": {
@@ -204,7 +204,7 @@
     "rows_written_max": 5
   },
   "POST /v1/memory/ops (1 add) (Core)": {
-    "rows_read_max": 6,
+    "rows_read_max": 7,
     "rows_written_max": 11
   },
   "GET /v1/memory/facts (4 facts) (Core)": {
@@ -299,7 +299,7 @@
     "rows_read_max": 50,
     "rows_written_max": 21
   },
-  "POST /v1/proposals/:id/decide (the owner’s words; the forget runs) (Core)": {
+  "POST /v1/proposals/:id/decide (the owner\u2019s words; the forget runs) (Core)": {
     "rows_read_max": 59,
     "rows_written_max": 22
   },
@@ -312,15 +312,15 @@
     "rows_written_max": 0
   },
   "PUT /v1/library/books/:id/pages (one page, 300 words, 2 refs)": {
-    "rows_read_max": 4,
-    "rows_written_max": 9
+    "rows_read_max": 5,
+    "rows_written_max": 10
   },
   "GET /v1/library/books (1 book)": {
     "rows_read_max": 2,
     "rows_written_max": 0
   },
   "GET /v1/library/search (1 hit of 3 pages)": {
-    "rows_read_max": 6,
+    "rows_read_max": 7,
     "rows_written_max": 0
   },
   "PUT /v1/library/positions/:book_id (first)": {
@@ -541,7 +541,7 @@
   },
   "PUT /v1/senses/batches/:id, the catch-up: 100 ratings of 1 (Senses)": {
     "rows_read_max": 0,
-    "rows_written_max": 401
+    "rows_written_max": 402
   },
   "GET /v1/music/find (Senses, cold: 40 early skips among 200 events)": {
     "rows_read_max": 113,
@@ -580,23 +580,23 @@
     "rows_written_max": 8
   },
   "cron tick, purging a deleted day of 20 messages (Core)": {
-    "rows_read_max": 163,
+    "rows_read_max": 164,
     "rows_written_max": 110
   },
   "cron tick, purging 500 messages off the record (Core)": {
-    "rows_read_max": 1066,
+    "rows_read_max": 1067,
     "rows_written_max": 511
   },
   "cron tick, the day's pass marking 3 conversations past Keep conversations (Core)": {
-    "rows_read_max": 2228,
+    "rows_read_max": 2276,
     "rows_written_max": 11
   },
   "cron tick, purging 3 conversations past Keep conversations (Core)": {
-    "rows_read_max": 115,
+    "rows_read_max": 117,
     "rows_written_max": 55
   },
   "GET /v1/briefing (Core)": {
-    "rows_read_max": 37,
+    "rows_read_max": 38,
     "rows_written_max": 0
   },
   "GET /v1/briefing (Music: 40 songs added today)": {
@@ -627,16 +627,16 @@
     "rows_read_max": 55,
     "rows_written_max": 6
   },
-  "GET /v1/briefing (Core, with the night’s report)": {
-    "rows_read_max": 41,
+  "GET /v1/briefing (Core, with the night\u2019s report)": {
+    "rows_read_max": 42,
     "rows_written_max": 0
   },
   "PUT /v1/mind/growth/:day (Core, first: 2 tiles, 1 plan)": {
-    "rows_read_max": 10,
+    "rows_read_max": 11,
     "rows_written_max": 26
   },
   "PUT /v1/mind/growth/:day (Core, the same again)": {
-    "rows_read_max": 8,
+    "rows_read_max": 9,
     "rows_written_max": 0
   },
   "PUT /v1/mind/growth/:day (Senses, a week: 3 sessions, 60 passes, 4 bests, 3 reads)": {
@@ -668,7 +668,7 @@
     "rows_written_max": 2
   },
   "music.history: the file's whole import in one alarm, 5,000 rows (Music)": {
-    "rows_read_max": 12030,
+    "rows_read_max": 12051,
     "rows_written_max": 8884
   },
   "PUT /v1/music/history, the same file again (Music)": {
@@ -696,7 +696,7 @@
     "rows_written_max": 0
   },
   "music.history: the file's whole import in one alarm, 5,000 rows (Core)": {
-    "rows_read_max": 98,
+    "rows_read_max": 108,
     "rows_written_max": 19
   },
   "PUT /v1/music/marks (1 rating, new) (Music)": {
@@ -741,6 +741,10 @@
   },
   "GET /v1/music/playlists (1 changed) (Music)": {
     "rows_read_max": 1,
+    "rows_written_max": 0
+  },
+  "GET /v1/music/playlists/missing (2 lists, 50 imported paths) (Music, the operation alone)": {
+    "rows_read_max": 2,
     "rows_written_max": 0
   },
   "GET /v1/music/catalog, 304 after the marks and playlists synced (Music)": {

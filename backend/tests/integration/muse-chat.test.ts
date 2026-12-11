@@ -3,8 +3,9 @@
 // still needs no card), linked to the message, which a system line answers with the order's id; each
 // state the order reaches is one line in the conversation, done is Muse's own message with an Open
 // chip, a failure says Muse's reason, and the owner's cancel says so. Refused: a mention from the
-// mind, off the record, with files or over 500 characters; words holding a password make no order.
-// An order the mind places says nothing in the chat. Muse's signed uploads gather into one task.
+// mind, off the record, with files or over 4,000 characters; words holding a password make no order.
+// An order the mind places gets the same lines, naming its title; one asked behind others says its
+// place in the queue. Muse's signed uploads gather into one task.
 import { runInDurableObject } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Message, TodayResponse } from '../../../shared/contract/api';
@@ -128,7 +129,7 @@ describe('@muse in the chat', () => {
     ]);
   });
 
-  it('an order the mind places says nothing in the chat', async () => {
+  it('an order the mind places gets its lines too, each naming its title', async () => {
     await api('PATCH', '/v1/settings', { token: p.D, body: { 'mind.permit.muse': 'tell' } });
     const id = uuidv7();
     const body = {
@@ -138,24 +139,27 @@ describe('@muse in the chat', () => {
       deadline_at: Date.now() + DAY,
     };
     expect((await api('PUT', `/v1/work/orders/${id}`, { ...as(p.C, CHAT_SESSION), body })).status).toBe(201);
-    const count = async () => (await coreSql<{ n: number }>('SELECT count(*) AS n FROM messages'))[0].n;
-    const before = await count();
+    // Placing it says nothing: the mind tells the owner in its own words.
+    expect(await lines(id)).toEqual([]);
     await claim();
     await api('PUT', `/v1/work/orders/${id}/result`, {
       token: M,
       body: { result: { added: { files: 1 }, ids: [], note: '' } },
     });
     expect((await apiJson<WorkOrder>('GET', `/v1/work/orders/${id}`, { token: p.D })).body.state).toBe('done');
-    expect(await count()).toBe(before);
+    expect(await lines(id)).toEqual([
+      ['system', '“Subtitles”: Muse picked it up.', 'picked_up'],
+      ['muse', '“Subtitles”: Muse added 1 file.', 'done'],
+    ]);
   });
-  it('is refused from the mind, off the record, with files or past 500 characters; a password makes no order', async () => {
+  it('is refused from the mind, off the record, with files or past 4,000 characters; a password makes no order', async () => {
     const mind = await apiJson<{ error: { details: { path: string }[] } }>('PUT', `/v1/messages/${uuidv7()}`, {
       ...as(p.C, CHAT_SESSION),
       body: { body: '@muse grab a catalog', mention: 'muse' },
     });
     expect([mind.status, mind.body.error.details[0].path]).toEqual([422, 'mention']);
-    const long = await ask(`@muse ${'x'.repeat(501)}`);
-    expect([long.status, long.body.error?.details[0].issue]).toEqual([422, 'at most 500 characters for Muse']);
+    const long = await ask(`@muse ${'x'.repeat(4001)}`);
+    expect([long.status, long.body.error?.details[0].issue]).toEqual([422, 'at most 4,000 characters for Muse']);
     const otr = await offRecord(p.D);
     const hidden = await ask('@muse grab a catalog', { thread_id: otr.id });
     expect([hidden.status, hidden.body.error?.details[0].issue]).toEqual([422, 'not off the record']);

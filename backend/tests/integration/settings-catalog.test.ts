@@ -150,7 +150,7 @@ describe('the settings catalogue', () => {
     expect(section).toContain(
       'mind.night_scope: full — Only the bookkeeping, also arranging tomorrow, or all of the night shift.\n',
     );
-    expect(section).toContain('mind.night_budget: 30 min — How long the night shift may run.\n');
+    expect(section).toContain('mind.night_budget: 60 min — How long the night shift may run.\n');
     expect(section).toContain('mind.home_lines: 4 lines — How many of my lines');
     expect(section).toContain('mind.ask_outside: off\n');
     expect(section).toContain('mind.permit.muse: tell\n');

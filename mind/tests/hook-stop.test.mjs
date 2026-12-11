@@ -136,6 +136,29 @@ test('StopFailure passes the limit\'s reset time when the error gives one, and n
   assert.equal(fake.state.statuses.at(-1).resets_at, undefined);
 }));
 
+test('a usage-limit mark lasts until its reset time when it has one, else 6 hours; another error 5 minutes', withFake({}, async fake => {
+  const {mkdirSync, writeFileSync} = await import('node:fs');
+  const {join} = await import('node:path');
+  const e = env(fake);
+  fake.addOwnerMessage('unanswered');
+  const mark = value => {
+    mkdirSync(join(e.TMPDIR, 'th', 'state'), {recursive: true});
+    writeFileSync(join(e.TMPDIR, 'th', 'state', 'limited.json'), JSON.stringify(value));
+  };
+  const allowed = async () => decision(await hook('stop', input(), e)) === null;
+  const now = Date.now();
+  mark({error: 'rate_limit', at: now - 7 * 3_600_000, until: now + 3_600_000});
+  assert.equal(await allowed(), true, 'past 6 h, still before its reset time');
+  mark({error: 'rate_limit', at: now - 60_000, until: now - 1_000});
+  assert.equal(await allowed(), false, 'its reset time has passed');
+  mark({error: 'rate_limit', at: now - 3_600_000});
+  assert.equal(await allowed(), true, 'no reset time: 6 hours');
+  mark({error: 'rate_limit', at: now - 7 * 3_600_000});
+  assert.equal(await allowed(), false, 'no reset time, past 6 hours');
+  mark({error: 'overloaded', at: now - 10 * 60_000, until: now + 3_600_000});
+  assert.equal(await allowed(), false, 'another error: 5 minutes, whatever it says');
+}));
+
 test('resetAt reads an epoch, an ISO time and a clock time with its zone, only within 7 days', async () => {
   const {resetAt} = await import('../hooks/lib/reset.mjs');
   const now = Date.UTC(2026, 10, 22, 10, 0);

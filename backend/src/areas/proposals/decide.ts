@@ -10,12 +10,11 @@ import type {
   ProposalDecision,
   ProposalResult,
 } from '../../../../shared/contract/api';
-import { PROPOSAL_LIMITS, proposalOp } from '../../../../shared/contract/proposals.ts';
+import { PROPOSAL_LIMITS, tapOnly } from '../../../../shared/contract/proposals.ts';
 import { Fail, invalid } from '../../lib/result';
 import type { Caller } from '../../objects/caller';
 import type { Writer } from '../../objects/commit';
 import { currentDay } from '../conversation/day';
-import { latestOwnerMessage } from '../conversation/stats';
 import * as convo from '../conversation/store';
 import { Reject } from '../memory/validate';
 import { claimedSession } from '../mind/guards';
@@ -40,14 +39,14 @@ export interface Decided {
 
 /** DEC-2: the cited message is the owner's own, typed on a signed-in device, in the open day's
  * thread (a "yes" left in yesterday's thread is overtaken by whatever the owner wrote today), sent
- * after the card could first be seen, still the owner's latest in that thread, and not already
- * used to answer a card (a snooze in words uses it up too). Who records it is checked first. */
+ * after the card could first be seen, and not already used to answer a card (a snooze in words uses
+ * it up too). Any such message today counts, not only the latest (owner, 2026-12-11): the session
+ * reads what came after it. Who records it is checked first. */
 function ownerWords(w: Writer, messageId: string, p: store.ProposalRow, tz: string): void {
   const m = convo.messageById(w.db, messageId);
   if (m?.author !== 'owner' || m.origin !== 'owner_device') throw new Fail('not_owner_words');
   if (m.thread_id !== convo.dailyThread(w.db, currentDay(w.db, tz, w.at))?.id) throw new Fail('not_owner_words');
   if (m.created_at <= p.visible_from || m.created_at > w.at) throw new Fail('not_owner_words');
-  if (latestOwnerMessage(w.db, m.thread_id)?.id !== m.id) throw new Fail('not_owner_words');
   if (store.messageUsed(w.db, messageId)) throw new Fail('not_owner_words');
 }
 
@@ -75,9 +74,11 @@ export function decide(w: Writer, c: Caller, id: string, r: DecideProposalReques
     // session that holds the lease, and a tainted one may not record a yes (SECURITY.md §5.3).
     const s = claimedSession(w.db, c.session_id, 'chat');
     if (s.tainted && r.decision === 'approve') throw new Fail('session_tainted');
-    // Some cards only a tap decides: the laws pin, so the mind never moves its own laws; and a card
-    // asked after outside text (ops.ts OUTSIDE_WHY), so no session's record of words decides it.
-    if (proposalOp(p.op)?.decide === 'tap' || p.why.startsWith(OUTSIDE_WHY)) throw new Fail('not_owner_words');
+    // Some cards only a tap decides: the laws pin and a repo.change to the laws, so the mind never
+    // moves its own laws (tapOnly); and a card asked after outside text (ops.ts OUTSIDE_WHY), so no
+    // session's record of words decides it. Any other repo.change the owner's words may approve.
+    const args = (JSON.parse(p.spec_json) as { args?: unknown }).args;
+    if (tapOnly(p.op, args) || p.why.startsWith(OUTSIDE_WHY)) throw new Fail('not_owner_words');
     ownerWords(w, r.by_message, p, tz);
   }
   const via = device ? 'tap' : 'words';

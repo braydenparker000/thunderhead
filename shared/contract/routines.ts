@@ -17,8 +17,9 @@ export const ROUTINE_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as
 export type Weekday = (typeof ROUTINE_DAYS)[number];
 
 export const ROUTINE_LIMITS = {
-  /** Routines kept at once, on or off: an approval past it fails (`too_many`). */
-  max: 12,
+  /** Routines kept at once, on or off: an approval past it fails (`too_many`). 30 (12 until
+   * 2026-12-11, owner). */
+  max: 30,
   name: 40,
   min_steps: 1,
   max_steps: 8,

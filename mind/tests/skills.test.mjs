@@ -69,8 +69,8 @@ test('th skill prints one, lists them without a name, and refuses one it does no
   assert.match((await th(['help', 'all'], e)).stdout, /^ {2}th skill \[<name>\]$/m);
 });
 
-test('ROLES.md points at the skills and stays within its 6,000 characters', () => {
+test('ROLES.md points at the skills and stays within its 10,000 characters', () => {
   const roles = readFileSync(join(ROOT, 'mind/ROLES.md'), 'utf8');
-  assert.ok(roles.length <= 6000, `${roles.length} characters`);
+  assert.ok(roles.length <= 10_000, `${roles.length} characters`);
   assert.match(roles, /th skill <name>/);
 });

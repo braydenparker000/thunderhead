@@ -3,19 +3,29 @@
 // uploads, the tick's leases, deadlines and upload batches, and what the Briefing page shows. A
 // code layer of the one Core class. (The Daily Board, its brief and approval were cut on 2026-10-31.)
 
+import type { Attachment } from '../../../shared/contract/api';
 import type { BriefingResponse, CalendarEvent, CalendarResponse } from '../../../shared/contract/briefing.ts';
 import type { Permit } from '../../../shared/contract/permits.ts';
-import type { MuseNote, WorkHello, WorkOrder, WorkOrderPut, WorkStatus } from '../../../shared/contract/work.ts';
+import type {
+  MuseNote,
+  WorkClaim,
+  WorkHello,
+  WorkOrder,
+  WorkOrderPut,
+  WorkStatus,
+} from '../../../shared/contract/work.ts';
 import { briefing } from '../areas/briefing/assemble';
 import * as calendar from '../areas/briefing/calendar-store';
 import { type Forecast, type Place, weatherTile } from '../areas/briefing/weather';
 import { logicalDay } from '../areas/conversation/day';
+import type { NewFile } from '../areas/files/ops';
 import { deleteSetting, getSetting, putSetting } from '../areas/settings/store';
 import { uploaded } from '../areas/work/batch';
+import * as museFiles from '../areas/work/files';
 import * as work from '../areas/work/ops';
 import { create } from '../areas/work/placed';
 import * as wstore from '../areas/work/store';
-import { Fail, invalid, type Out } from '../lib/result';
+import { attempt, Fail, invalid, type Out } from '../lib/result';
 import type { Caller } from './caller';
 import { CoreBackups } from './core-backups';
 
@@ -32,18 +42,25 @@ export abstract class CoreWork extends CoreBackups {
   workCancel(_c: Caller, id: string): Out<{ status: 'cancelled' }> {
     return this.run((w) => work.cancel(w, id));
   }
+  /** Newest first, each queued one with its place (from the open orders: ≤ 100 rows read more). */
   workList(limit: number, status?: WorkStatus): WorkOrder[] {
-    return wstore.list(this.db, limit, status).map(wstore.toOrder);
+    const rows = wstore.list(this.db, limit, status);
+    const places = rows.some((r) => r.status === 'queued')
+      ? wstore.queuePlaces(wstore.open(this.db), Date.now())
+      : null;
+    return rows.map((r) => wstore.toOrder(r, places?.get(r.id) ?? null));
   }
   workOrder(id: string): WorkOrder | null {
     const o = wstore.order(this.db, id);
-    return o ? wstore.toOrder(o) : null;
+    if (!o) return null;
+    const place = o.status === 'queued' ? (wstore.queuePlaces(wstore.open(this.db), Date.now()).get(id) ?? null) : null;
+    return wstore.toOrder(o, place);
   }
 
   workHello(): WorkHello {
     return this.write((w) => work.hello(w));
   }
-  workClaim(): WorkOrder | null {
+  workClaim(): WorkClaim | null {
     // Read first: a claim with nothing to take opens no write (MUSE-PROTOCOL.md §2).
     const now = Date.now();
     if (work.nothingToClaim(this.db, now)) return null;
@@ -52,8 +69,20 @@ export abstract class CoreWork extends CoreBackups {
   workHeartbeat(id: string, note: string | null): Out<{ lease_until: number }> {
     return this.run((w) => work.heartbeat(w, id, note));
   }
-  workResult(id: string, result: unknown): Out<{ ok: true } | { ok: false; problems: string[]; left: number }> {
-    return this.run((w) => work.result(w, id, result));
+  workResult(
+    id: string,
+    result: unknown,
+    files?: string[],
+  ): Out<{ ok: true } | { ok: false; problems: string[]; left: number }> {
+    return this.run((w) => work.result(w, id, result, files));
+  }
+  /** Before Muse's file goes up (reads only): its order and id are good; the same file again is that file. */
+  workFileCheck(orderId: string, fileId: string, sha: string, type: string): Out<Attachment | null> {
+    return attempt(() => museFiles.check(this.db, orderId, fileId, sha, type));
+  }
+  /** Muse's file, its bytes already in the bucket: its row, and the order lists it. */
+  workFile(orderId: string, f: NewFile): Out<{ file: Attachment; created: boolean }> {
+    return this.run((w) => museFiles.add(w, orderId, f));
   }
   workFail(id: string, reason: string, retry: boolean): Out<{ status: string }> {
     return this.run((w) => work.fail(w, id, reason, retry));
@@ -81,8 +110,9 @@ export abstract class CoreWork extends CoreBackups {
     });
   }
 
-  /** GET /v1/briefing: what the Briefing page shows now; `songsAdded` from the Music object. */
-  briefingNow(songsAdded: number | null = null): BriefingResponse {
+  /** GET /v1/briefing: what the Briefing page shows now; `songsAdded` and the songs still waiting
+   * for a waveform (`waves`) from the Music object. */
+  briefingNow(songsAdded: number | null = null, waves: number | null = null): BriefingResponse {
     const now = Date.now();
     const tz = this.tz();
     const day = logicalDay(now, tz);
@@ -93,6 +123,7 @@ export abstract class CoreWork extends CoreBackups {
       day,
       weather: weatherTile(place, forecast, now, tz, getSetting(this.db, 'briefing.units')),
       songsAdded,
+      waves,
       nightConfigured: this.nightConfigured(),
     });
   }

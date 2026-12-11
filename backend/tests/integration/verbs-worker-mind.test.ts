@@ -122,8 +122,8 @@ describe('muse.order_personal', () => {
   });
 
   it('law 8 holds over its words, before any card; never-stored words make no order', async () => {
-    const law = await verb('muse.order_personal', { ...args, words: 'Find songs about my health this year.' });
-    expect([law.status, (law.body.error.details as { topic: string }).topic]).toEqual([422, 'health']);
+    const law = await verb('muse.order_personal', { ...args, words: 'Find songs about prayer this year.' });
+    expect([law.status, (law.body.error.details as { topic: string }).topic]).toEqual([422, 'faith']);
     const { again } = await withCard('muse.order_personal', { ...args, words: 'My password is Summer2026, use it.' });
     expect(again.status).toBe(422);
     expect((await verb('muse.order_personal', { ...args, words: '' })).status).toBe(422);

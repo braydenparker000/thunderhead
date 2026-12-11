@@ -65,6 +65,7 @@ export const conversationRoutes = new Hono<AppEnv>()
     const out = value(await coreObject(c.env).putMessage(callerOf(c), { ...checked, id, req_sha256: reqHash(body) }));
     if (out.wake) c.executionCtx.waitUntil(fireWake(c.env, out.wake));
     if (out.stop) c.header('TH-Stop', '1');
+    if ('waiting' in out && out.waiting > 0) c.header('TH-Waiting', String(out.waiting));
     return c.json(out.message satisfies Message, out.created ? 201 : 200);
   })
   .patch('/messages/:id', guard('PATCH /v1/messages/:id'), async (c) => {

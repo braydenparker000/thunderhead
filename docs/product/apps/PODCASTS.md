@@ -205,12 +205,11 @@ the show appears in Shows; Unfollow → gone, Undo → back with its settings.
 **Built instead, 2026-11-01 (NEXT-BATCH.md part 7):** the night's check ([RUNTIME.md §12.1](../../mind/RUNTIME.md)).
 In step 7 the night reads the followed shows due a check (each at most once a day, at most 20 a night,
 the longest unchecked first) and gets from the Worker, as numbers only (`GET /v1/podcasts/feed` in
-counts mode, by the show's opaque id: the night never receives a feed's address or words, or a
-title), the episodes published since the
-show's last check that no phone has started; it places "2 new
-episodes in Podcasts." as one of its home lines, which home shows in the Overnight card; a tap
-opens Podcasts. The line is counts only, never a show's name: titles are their publishers' words,
-and a surface is read back by any of the mind's sessions.
+counts mode, by the show's opaque id: the night never receives a feed's address or words; it gets
+each show's title with the follows), the episodes published since the
+show's last check that no phone has started; it places "2 new episodes of Show." as one of its home
+lines, which home shows in the Overnight card; a tap opens Podcasts. The line names the shows (owner,
+2026-12-11), or gives the counts alone when the names don't fit.
 The Worker lets the night read only followed shows' feeds, counts its reads (at most 40 a UTC day, in a stored row) and keeps each show's last check (and failed checks in a row, which make it wait longer) on
 its follow row. The cron check below stays a proposal.
 

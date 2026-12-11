@@ -3,7 +3,8 @@
 // (1–20), and a Settings → Reset stats (`reset_at`), and asks what changed since it last asked
 // (`?since=`, then `cursor` while there is more), oldest first. A PUT's items are checked one by one: one that can't be taken (malformed, too big, or
 // a time more than an hour ahead of the Worker's clock) is reported by its place in `refused` and the
-// rest are kept. The owner's device only; nothing here writes the change feed or the catalog. The
+// rest are kept. The owner's device only (but `missing`, the mind's read of the songs the playlists
+// name that the library lacks); nothing here writes the change feed or the catalog. The
 // rows guard's hold never refuses these writes (about 130 rows a day, 2026-11-25): only the
 // platform's own refusal, once the day's quota is truly spent, stops them.
 import { Hono } from 'hono';
@@ -116,6 +117,10 @@ export const musicSyncRoutes = new Hono<AppEnv>()
     const { ok, refused } = sorted(playlistItem, raw, Date.now(), (p) => [p.updated_at], L.playlist_chars);
     return c.json(await fresh(musicObject(c.env).putPlaylists(ok, refused)));
   })
+  // The mind's: the songs the playlists name that the library lacks, for one Muse order.
+  .get('/music/playlists/missing', guard('GET /v1/music/playlists/missing'), async (c) =>
+    c.json(await fresh(musicObject(c.env).playlistsMissing())),
+  )
   .get('/music/playlists', guard('GET /v1/music/playlists'), async (c) => {
     const { after, limit } = startOf('music/playlists', c.req.query());
     const p = await fresh(musicObject(c.env).playlists(after, limit));

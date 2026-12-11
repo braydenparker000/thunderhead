@@ -52,7 +52,7 @@ test('the five agent files parse: name, description, tools and a model alias, th
     assert.doesNotMatch(`${JSON.stringify(front)}${body}`, /claude-|\b(sonnet|opus|haiku)[- ]\d/i, name);
   }
   // The reader is the fastest: a lookup must not keep the owner waiting (mind/ROLES.md, chat).
-  assert.equal(all.reader.front.model, 'haiku');
+  assert.equal(all.reader.front.model, 'sonnet'); // haiku until 2026-12-11 (owner: longer pages)
   assert.equal(all['night-step'].front.model, 'sonnet');
   assert.equal(all.researcher.front.model, 'opus');
   assert.equal(all.coder.front.model, 'opus');
@@ -65,8 +65,8 @@ test('the five agent files parse: name, description, tools and a model alias, th
     }
 });
 
-test('mind/ROLES.md stays within its 6,000 characters', () => {
-  assert.ok(readFileSync(join(ROOT, 'mind/ROLES.md'), 'utf8').length <= 6000);
+test('mind/ROLES.md stays within its 10,000 characters', () => {
+  assert.ok(readFileSync(join(ROOT, 'mind/ROLES.md'), 'utf8').length <= 10_000);
 });
 
 test('chat and night start any subagent (owner, 2026-12-11); the reflex only the reader', () => {

@@ -69,6 +69,7 @@ const statusBody = z.strictObject({
   using: z.optional(z.array(useItem).check(z.maxLength(L.using))),
   error: z.optional(text(60)),
   resets_at: z.optional(z.number().check(z.int(), z.positive())),
+  ack: z.optional(z.array(z.string().check(z.minLength(1), z.maxLength(40))).check(z.maxLength(50))),
 }) satisfies z.ZodMiniType<LimitedStatusRequest>;
 const noteBody = z.strictObject({
   id: z.string().check(z.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)),
@@ -146,6 +147,7 @@ export const mindRoutes = new Hono<AppEnv>()
   .post('/mind/status', guard('POST /v1/mind/status'), async (c) => {
     const out = await coreObject(c.env).mindStatus(callerOf(c), await json(c, statusBody));
     if (out.stop) c.header('TH-Stop', '1');
+    if (out.waiting > 0) c.header('TH-Waiting', String(out.waiting));
     return c.body(null, 204);
   })
   .post('/mind/stop', guard('POST /v1/mind/stop'), async (c) => {

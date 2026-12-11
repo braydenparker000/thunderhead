@@ -162,7 +162,7 @@ export interface LiveWaitResponse {
   seq: number;
   changed: boolean;
   kinds: ChangeKind[];
-  /** Each with up to 5 memories that match it (`recall`, mind-brief.ts), when the search was back in time. */
+  /** Each with up to 10 memories that match it (`recall`, mind-brief.ts), when the search was back in time. */
   messages: (Message & { recall?: RecallItem[] })[];
   events: LiveEvent[];
   signals: LiveSignal[];
@@ -185,6 +185,10 @@ export interface MindStatusRequest {
   title?: string;
   using?: MindUse[];
   error?: string;
+  /** `working`: the owner messages th got for this session and handed to the model (a take's or a
+   * claimed briefing's). Only these count as acknowledged; a report without them acknowledges
+   * nothing, so a hand-out lost on the way is handed out again (RUNTIME.md §4.5). */
+  ack?: Id[];
 }
 
 export interface MindNoteRequest {
@@ -258,6 +262,12 @@ export interface PendingResponse {
   songs: boolean;
 }
 
+/** Why a reply hasn't come (MindPresence.why, RUNTIME.md §9): the plan's usage limit (`usage`),
+ * another API error in a turn (`error`), the platform refused the wake (`refused`, a 429), no
+ * session took the wake (`unclaimed`), the chat's 20 wakes an hour (`cap`), or a session took the
+ * message and stopped before answering, its retries used (`retries`). */
+export type MindWhy = 'usage' | 'error' | 'refused' | 'unclaimed' | 'cap' | 'retries';
+
 /** What the phone shows about the mind (setting `mind.status` + the open wake). `unconfigured`
  * = the mind-chat task is not connected yet (ROUTINE_CHAT_URL is `none`). */
 export interface MindPresence {
@@ -267,6 +277,11 @@ export interface MindPresence {
   title?: string | null;
   using?: MindUse[];
   title_at?: Ms | null;
+  /** `limited` and `failed`: why, when the Worker tries again (null: not known), and which try that
+   * will be for the owner's waiting message (1 = the first; null when none waits). */
+  why?: MindWhy | null;
+  retry_at?: Ms | null;
+  attempt?: number | null;
 }
 
 export interface WakeItem {

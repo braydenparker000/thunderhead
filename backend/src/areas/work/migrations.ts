@@ -61,6 +61,20 @@ export const WORK_MIGRATIONS: Migration[] = [
       'CREATE INDEX muse_notes_order ON muse_notes (order_id, seq)',
     ],
   },
+  {
+    // Muse holds up to three orders (2026-12-11): a retry's earliest hand-out, when the "on this 2
+    // hours" line was said, the files Muse uploaded to the order (their records, as a message
+    // carries them) and how long one claim may run (null: the default, WORK_LIMITS.time_limit_h).
+    version: 56,
+    name: 'work orders: several at once, files, time limits',
+    kind: 'expand',
+    sql: [
+      'ALTER TABLE work_orders ADD COLUMN not_before INTEGER',
+      'ALTER TABLE work_orders ADD COLUMN slow_at INTEGER',
+      'ALTER TABLE work_orders ADD COLUMN files_json TEXT',
+      'ALTER TABLE work_orders ADD COLUMN time_limit_ms INTEGER',
+    ],
+  },
 ];
 
 export const WORK_TABLES: Record<string, TableInfo> = {

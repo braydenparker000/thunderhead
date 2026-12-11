@@ -191,11 +191,11 @@ describe('thread.file and reminder.snooze_rule', () => {
   });
 });
 
-describe('law 8: no verb reaches prayer, revelation, leaders, health or people', () => {
+describe('law 8: no verb reaches prayer, revelation or leaders (faith only since 2026-12-11)', () => {
   it('refused by its why or what it is about, for a verb and a plan step alike; nothing placed', async () => {
     const cases: [string, object, string?][] = [
       ['study.mark_next', { book: 'book:b2', left_off: 'Chapter 1', next: 'The chapter on revelation' }],
-      ['astra.shortlist', { titles: two }, 'you seemed worried about your health'],
+      ['astra.shortlist', { titles: two }, 'something calm after what the bishop said'],
       ['reminder.snooze_rule', { during: 'meals', from: '12:00', to: '12:30' }, 'so prayer is never interrupted'],
     ];
     for (const [name, args, why] of cases) {

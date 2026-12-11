@@ -1,5 +1,5 @@
 // The night's report (BRIEFING.md "The report card"): night step 12 puts it with `th report`.
-// Since 2026-11-22 it is a morning note: plain text in the mind's voice (1 to 1,200 characters,
+// Since 2026-11-22 it is a morning note: plain text in the mind's voice (1 to 3,000 characters since 2026-12-11,
 // paragraphs kept, never refused for style), shown under the headline before any lines.
 // (PUT /v1/briefing/report/:day). The Briefing shows it as its first tile after the weather, folded
 // to the headline, and the Worker posts it as the first message of the open day's chat. One per
@@ -18,7 +18,7 @@ export const NIGHT_REPORT_KINDS = [
 ] as const;
 export type NightReportKind = (typeof NIGHT_REPORT_KINDS)[number];
 
-export const NIGHT_REPORT_LIMITS = { headline: 60, lines: 6, line: 100, total: 800, note: 1200, keep_days: 30 } as const;
+export const NIGHT_REPORT_LIMITS = { headline: 60, lines: 6, line: 100, total: 800, note: 3000, keep_days: 30 } as const;
 
 /** A line's ref: an app to open (`app:<id>`) or what the night did (`ledger:<id>`, its Undo). */
 export const NIGHT_REPORT_REF = /^(app:[a-z]{2,16}|ledger:[0-9a-f-]{36})$/;

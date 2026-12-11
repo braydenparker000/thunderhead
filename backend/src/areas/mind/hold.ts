@@ -2,6 +2,8 @@
 // wake go, the words the chat gets for a message held until then, and the plan's
 // limit hits the usage meter counts (Settings › The mind). Pure helpers and two settings rows; the
 // wake path (wake.ts) decides when they apply.
+
+import type { MindWhy } from '../../../../shared/contract/api';
 import { DAY, HOUR } from '../../lib/time';
 import type { Db } from '../../objects/base';
 import { getSetting, putSetting } from '../settings/store';
@@ -19,19 +21,23 @@ export function capFreeAt(db: Db, at: number, cap: number): number | null {
   return t.length >= cap ? t[t.length - cap] + HOUR : null;
 }
 
-/** Why a message waits: the plan's limit with the reset time the platform gave (`reset`), without
- * one (`retry`: the Worker's own back-off end), or the chat's 20 fires an hour (`cap`). */
-export type HeldWhy = 'reset' | 'retry' | 'cap';
-
-/** The chat's line for a held message, with its time in the owner's zone (and the day, when not
- * within the next 20 hours). */
-export function heldText(why: HeldWhy, until: number, now: number, tz: string): string {
+/** The chat's line for a held message (RUNTIME.md §9), by why it waits (MindWhy), with the time it
+ * tries again in the owner's zone (and the day, when not within the next 20 hours). `reset`: that
+ * time is the reset the platform gave, not one the Worker chose. Each kind of trouble says its own
+ * name: an API error is never called a usage limit. */
+export function heldText(why: MindWhy, reset: boolean, until: number, now: number, tz: string): string {
   const when = until - now > 20 * HOUR ? `${weekday(until, tz)} ${clock(until, tz)}` : clock(until, tz);
-  if (why === 'reset')
-    return `The mind hit your plan's usage limit. Your message is saved; it answers it first when the limit resets at ${when}.`;
-  if (why === 'retry')
-    return `The mind isn't waking (likely your plan's usage limit or an outage). Your message is saved; it tries again at ${when} and answers it first.`;
-  return `The mind is holding back to fit your plan's limits. Your message is saved; it answers it first at ${when}.`;
+  const saved = 'Your message is saved;';
+  const again = reset
+    ? `it answers it first when the limit resets at ${when}.`
+    : `it tries again at ${when} and answers it first.`;
+  if (why === 'cap')
+    return `The mind is holding back to fit your plan's limits. ${saved} it answers it first at ${when}.`;
+  if (why === 'usage') return `The mind hit your plan's usage limit. ${saved} ${again}`;
+  if (why === 'refused') return `The platform turned the wake down (your plan's limits). ${saved} ${again}`;
+  if (why === 'error') return `The mind ran into a service error (not a usage limit). ${saved} ${again}`;
+  if (why === 'retries') return `The mind stopped before it answered. ${saved} ${again}`;
+  return `The mind isn't waking (likely your plan's usage limit or an outage). ${saved} ${again}`;
 }
 
 const HITS = 'mind.limit_hits';

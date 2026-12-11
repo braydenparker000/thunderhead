@@ -1,5 +1,5 @@
 // What comes with owner messages handed out by GET /v1/live/wait (feed/handout.ts): the presence set
-// to working by the Worker itself, and `recall`, up to 5 memories from the search `th recall` runs:
+// to working by the Worker itself, and `recall`, up to 10 memories from the search `th recall` runs:
 // words matched and hits by meaning, never today's own conversation, never a memory labelled
 // outside; none for a short message; the words alone when the meaning search is late; none on an
 // error. And the briefing's part 1, where each waiting message carries up to 3. Invented text only.
@@ -73,8 +73,8 @@ describe('the handout', () => {
     expect(refs).toContain('msg:old-fence-1');
     expect(refs).toContain('fact:by-meaning');
     expect(refs.every((r) => !r.startsWith(`msg:${m.id}`))).toBe(true);
-    expect(m.recall?.length).toBeLessThanOrEqual(5);
-    for (const r of m.recall ?? []) expect(r.text.length).toBeLessThanOrEqual(200);
+    expect(m.recall?.length).toBeLessThanOrEqual(10);
+    for (const r of m.recall ?? []) expect(r.text.length).toBeLessThanOrEqual(500);
   });
 
   it('a meaning search that is late leaves the words alone; the handout does not wait for it', async () => {

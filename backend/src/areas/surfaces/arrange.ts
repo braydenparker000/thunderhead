@@ -1,5 +1,6 @@
 // An app's arrangement placed by a verb (verbs/apps.ts; BEHAVIOR.md §3.1, rung 0): the slot's kind
-// and payload checked against the contract, the topic's 14-day quiet and 30-day rest honoured as
+// and payload checked against the contract, the topic's quiet after a dismissal (`mind.nudge_wait`
+// days, 14 by default) and its rest after two passed over honoured as
 // for `th surface` (ops.ts), and the slot written with its own ledger row (kind `arrangement`, the
 // verb's row: run.ts links it), whose undo puts back what was there. The verb's gate decided the
 // permit; a silent arrangement is no speech, so the speech setting holds none back.
@@ -8,14 +9,23 @@ import { Fail, invalid } from '../../lib/result';
 import { ownerDay } from '../../lib/time';
 import type { Caller } from '../../objects/caller';
 import type { Writer } from '../../objects/commit';
+import { getSetting } from '../settings/store';
 import * as store from './store';
 
-const QUIET_MS = 14 * 86_400_000;
+const DAY_MS = 86_400_000;
+/** The wait after a dismissal when the owner set none (14 days, fixed until 2026-12-11). */
+const NUDGE_WAIT_DAYS = 14;
 
-/** A topic the owner dismissed in the last 14 days (409 nudge_repeat), or one at rest (422 topic_quiet). */
+/** How long a dismissed topic waits: the owner's `mind.nudge_wait`, in days. */
+export function nudgeWaitMs(db: Writer['db']): number {
+  const v = Number(getSetting(db, 'mind.nudge_wait'));
+  return (Number.isFinite(v) && v >= 0 ? v : NUDGE_WAIT_DAYS) * DAY_MS;
+}
+
+/** A topic the owner dismissed within `mind.nudge_wait` days (409 nudge_repeat), or one at rest (422 topic_quiet). */
 export function topicOpen(w: Writer, topicKey: string, tz: () => string): void {
   const topic = store.topicState(w.db, topicKey);
-  if (topic?.ignored_at != null && w.at - topic.ignored_at < QUIET_MS) throw new Fail('nudge_repeat');
+  if (topic?.ignored_at != null && w.at - topic.ignored_at < nudgeWaitMs(w.db)) throw new Fail('nudge_repeat');
   if (topic?.quiet_until != null && topic.quiet_until > w.at)
     throw new Fail('topic_quiet', { until: topic.quiet_until, reopens: ownerDay(topic.quiet_until, tz()) });
 }

@@ -4,8 +4,8 @@
 One memory for every role: facts (kinds state, goal, preference, routine, habit, fact, rule), loose
 ends, day notes and session notes, each pointing back to its evidence. The Worker sets every write's
 provenance: `owner` (their own words or taps), `observed` (their own events, or what you worked out:
-kept at once at lower confidence; mention it once in chat), `outside` (a sensitive guess; what you
-write after asking for outside memory; older writes from marked sessions). Confidence decays at read time by kind; rules
+kept at once at lower confidence; mention it once in chat), `outside` (a sensitive guess; older writes
+from marked sessions); asking for outside memory (`--outside`) marks nothing. Confidence decays at read time by kind; rules
 never decay. The owner sees, fixes, pins, mutes and forgets every fact on the Memory page.
 
 ## What you can read

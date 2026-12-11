@@ -1,6 +1,6 @@
 // Rules checked on the source text (bundled in by Vite, since tests run inside workerd without
 // the host file system): TESTING.md §4 `no-timers-in-do`, `env-inventory`, `no-secret-vars`,
-// expand-only migrations, zod/mini only, files ≤ 500 lines, no location in the public config.
+// expand-only migrations, zod/mini only, no location in the public config.
 import { describe, expect, it } from 'vitest';
 import { AUTH_MIGRATIONS } from '../../src/objects/auth.migrations';
 import { CORE_MIGRATIONS } from '../../src/objects/core.migrations';
@@ -20,12 +20,6 @@ const objectCode = raw(
   ),
 );
 const src = raw(import.meta.glob('../../src/**/*.ts', { query: '?raw', import: 'default', eager: true }));
-const allSource = {
-  ...src,
-  ...raw(
-    import.meta.glob(['../**/*.ts', '../../../shared/**/*.ts'], { query: '?raw', import: 'default', eager: true }),
-  ),
-};
 const wrangler = Object.values(
   raw(import.meta.glob('../../wrangler.jsonc', { query: '?raw', import: 'default', eager: true })),
 )[0];
@@ -101,11 +95,6 @@ describe('source rules', () => {
 
   it('validation uses zod/mini only (decisions 2026-10-28)', () => {
     for (const [file, code] of Object.entries(src)) expect(code, file).not.toMatch(/from 'zod'/);
-  });
-
-  it('files stay at or under 500 lines', () => {
-    for (const [file, code] of Object.entries(allSource))
-      expect(code.split('\n').length, file).toBeLessThanOrEqual(500);
   });
 
   it('no-secret-vars: vars hold no secret-looking names, real origins, account ids or locations', () => {

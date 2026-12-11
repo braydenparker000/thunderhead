@@ -892,7 +892,7 @@ CREATE TABLE work_orders (
   result_valid INTEGER,
   result_errors_json TEXT,
   finished_at INTEGER
-  , message_id TEXT, said TEXT, invalid INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+  , message_id TEXT, said TEXT, invalid INTEGER NOT NULL DEFAULT 0, not_before INTEGER, slow_at INTEGER, files_json TEXT, time_limit_ms INTEGER) WITHOUT ROWID;
 
 CREATE INDEX work_orders_kind_day ON work_orders (kind, day);
 

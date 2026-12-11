@@ -14,6 +14,10 @@ export const THINK_AFTER_MS = 1200;
 export const WAKING_AFTER_MS = 8000;
 export const WAKING_LONG_AFTER_MS = 60_000;
 export const WORKING_MAX_MS = 30 * 60_000;
+/** The working card goes once a working mind has given no sign of life (a new note or title) this long. */
+export const SILENT_CARD_MS = 3 * 60_000;
+/** A message a live session hasn't taken this long waits behind its current work (HOME.md §4.4). */
+export const BUSY_AFTER_MS = 2 * 60_000;
 export const SENDING_AFTER_MS = 2000;
 export const RETRY_MS = Object.freeze([2000, 5000, 15000]);
 export const MAX_CHARS = 8000;
@@ -139,9 +143,52 @@ export function work({ shown, waiting, now, presence }) {
   const t = now - waiting.created_at;
   const live = !!state && LIVE.has(state);
   if (!title && !using.length && t < (live ? CARD_AFTER_MS : WAKING_CARD_MS)) return null;
+  // No sign of life for a while: the card would only pretend; the line under the message says it.
+  if (working && silent(waiting, presence, now)) return null;
   const note = working && (presence?.since ?? 0) >= start ? plain(presence?.note) : '';
   if (!live) return { title: 'Waking up', note: t >= WAKING_LONG_AFTER_MS ? 'This can take a minute.' : '', using: [], waking: true };
   return title ? { title, note, using, waking: false } : { title: note || topic(waiting.body), note: '', using, waking: false };
+}
+
+/** Whether a working mind has said nothing new (note, title) for SILENT_CARD_MS since the message.
+ * @param {Shown} waiting @param {MindPresence | null} presence @param {number} now */
+const silent = (waiting, presence, now) =>
+  now - Math.max(waiting.created_at, presence?.since ?? 0, presence?.title_at ?? 0) >= SILENT_CARD_MS;
+
+/** Why the Worker holds a reply, in two or three words (the chip and the line under the message). */
+export const WHY = Object.freeze({
+  usage: 'Usage limit',
+  error: 'Service error',
+  refused: 'Wake refused',
+  unclaimed: 'Didn’t wake',
+  cap: 'Hourly limit',
+  retries: 'Didn’t finish',
+});
+
+/** A time of day as the phone shows times. @param {number} at */
+export const clockOf = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** The one line under the waiting message that says why no reply has come yet (HOME.md §4.4), or
+ * null: a held mind's cause, its next try and which try ("Usage limit · trying again at 15:40
+ * (try 2)"); a busy session that hasn't taken the message ("Finishing up, your message is next");
+ * a working mind gone quiet ("Still working on it").
+ * @param {{ waiting: Shown | null, presence: MindPresence | null, now: number }} s @returns {string | null} */
+export function whyLine({ waiting, presence, now }) {
+  if (!waiting || waiting.local) return null;
+  const state = presence?.state;
+  if (state === 'failed' || state === 'limited') {
+    const named = WHY[/** @type {keyof typeof WHY} */ (presence?.why ?? '')];
+    const cause = named ?? (state === 'limited' ? WHY.usage : WHY.unclaimed);
+    const at = presence?.retry_at;
+    const when = at && at > now ? `trying again at ${clockOf(at)}` : 'will try again';
+    const attempt = presence?.attempt ?? 0;
+    return `${cause} · ${when}${attempt >= 2 ? ` (try ${attempt})` : ''}`;
+  }
+  if (!state || !LIVE.has(state)) return null;
+  if (waiting.delivered_at === null && now - waiting.created_at >= BUSY_AFTER_MS)
+    return 'Finishing up, your message is next';
+  if (state === 'working' && silent(waiting, presence, now)) return 'Still working on it';
+  return null;
 }
 
 /** The status chip at the top of home, or null while all is well (owner, 2026-10-31: no standing
@@ -152,7 +199,8 @@ export function work({ shown, waiting, now, presence }) {
 export function status({ presence, noWake = false, quiet = null, offline = false }) {
   if (quiet) return { kind: 'quiet', text: quiet.replace(/\.$/, '') };
   if (offline) return { kind: 'offline', text: 'Offline' };
-  if ((presence?.state === 'failed' || presence?.state === 'limited') && !noWake) return { kind: 'wake', text: 'Can’t wake just now' };
+  if ((presence?.state === 'failed' || presence?.state === 'limited') && !noWake)
+    return { kind: 'wake', text: WHY[/** @type {keyof typeof WHY} */ (presence?.why ?? '')] ?? 'Can’t wake just now' };
   return null;
 }
 

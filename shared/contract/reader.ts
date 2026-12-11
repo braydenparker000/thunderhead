@@ -11,7 +11,9 @@ const text = (max: number) => z.string().check(z.minLength(1), z.maxLength(max))
 const source = text(300);
 const seen = { instructions_seen: z.boolean(), instructions_note: z.nullable(text(140)) };
 
-export const READER_LIMITS = { quote_sentences: 1, fetches: 10 } as const;
+/** Raised 2026-12-11 (owner): a summary of 2,000, 15 points, three quoted sentences, the `document`
+ * kind (until then 600, 8 and one). */
+export const READER_LIMITS = { quote_sentences: 3, fetches: 10 } as const;
 
 export const READER_KINDS = {
   page: {
@@ -20,10 +22,21 @@ export const READER_KINDS = {
       kind: z.literal('page'),
       source,
       title: z.nullable(text(120)),
-      summary: text(600),
-      points: z.array(text(200)).check(z.maxLength(8)),
-      quote: z.nullable(text(300)),
+      summary: text(2_000),
+      points: z.array(text(200)).check(z.maxLength(15)),
+      quote: z.nullable(text(900)),
       links: z.array(source).check(z.maxLength(5)),
+      ...seen,
+    }),
+  },
+  document: {
+    doc: 'One page whole, for what needs it all (a recipe, an article, instructions): its main content as Markdown, in its order.',
+    schema: z.strictObject({
+      kind: z.literal('document'),
+      source,
+      title: z.nullable(text(120)),
+      body: text(8_000),
+      links: z.array(source).check(z.maxLength(10)),
       ...seen,
     }),
   },
@@ -32,10 +45,10 @@ export const READER_KINDS = {
     schema: z.strictObject({
       kind: z.literal('answer'),
       question: text(200),
-      answer: text(600),
+      answer: text(2_000),
       odds: z.number().check(z.gte(0), z.lte(1)),
       sources: z.array(source).check(z.minLength(1), z.maxLength(5)),
-      quote: z.nullable(text(300)),
+      quote: z.nullable(text(900)),
       ...seen,
     }),
   },

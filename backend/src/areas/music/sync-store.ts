@@ -161,3 +161,51 @@ export function pruneGone(db: Db, now: number, max: number): number {
     max,
   );
 }
+
+/** What `GET /v1/music/playlists/missing` lists: each entry a playlist names that the library lacks
+ * (an imported file's `path:<path>` that never matched a song), as a short label, with how many
+ * playlists name it; the first `max` by that count. */
+export interface MissingSongs {
+  items: { label: string; playlists: number }[];
+  total: number;
+  playlists: number;
+}
+
+/** A file path as the song it names: its last three parts (artist, album, file) without the
+ * extension, `/` between them; at most 200 characters. */
+export function missingLabel(path: string): string {
+  const parts = path
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const last = parts.slice(-3);
+  if (last.length) last[last.length - 1] = (last.at(-1) as string).replace(/\.[A-Za-z0-9]{1,5}$/, '');
+  return last.join(' / ').replace(/\s+/g, ' ').slice(0, 200);
+}
+
+/** The missing songs of these playlists (deleted ones left out), most-named first; a song two
+ * entries name the same way (case aside) is one. */
+export function missingOf(rows: PlaylistRow[], max: number): MissingSongs {
+  const songs = new Map<string, { label: string; playlists: number }>();
+  let playlists = 0;
+  for (const r of rows) {
+    if (r.deleted) continue;
+    const here = new Set<string>();
+    for (const id of toPlaylist(r).ids) {
+      if (!id.startsWith('path:')) continue;
+      const label = missingLabel(id.slice('path:'.length));
+      const key = label.toLowerCase();
+      if (!label || here.has(key)) continue;
+      here.add(key);
+      const had = songs.get(key);
+      if (had) had.playlists++;
+      else songs.set(key, { label, playlists: 1 });
+    }
+    if (here.size) playlists++;
+  }
+  const items = [...songs.values()]
+    .sort((a, b) => b.playlists - a.playlists || a.label.localeCompare(b.label))
+    .slice(0, max);
+  return { items, total: songs.size, playlists };
+}

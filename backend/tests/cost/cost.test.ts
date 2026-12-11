@@ -220,7 +220,10 @@ describe('rows per endpoint', () => {
       200,
       k,
     );
-    const status = { state: 'working', thread_id: 'x' };
+    // th acknowledges what the claim handed over by naming it (RUNTIME.md §4.5).
+    const today = (await apiJson<TodayResponse>('GET', '/v1/threads/today', d)).body.messages;
+    const ack = today.filter((x) => x.author === 'owner' && x.answered_at === null).map((x) => x.id);
+    const status = { state: 'working', thread_id: 'x', ack: ack.slice(-50) };
     await cost(
       'POST /v1/mind/status working (Core)',
       () => api('POST', '/v1/mind/status', { ...m, body: status }),

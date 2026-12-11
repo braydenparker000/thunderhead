@@ -7,7 +7,7 @@
 // last 28 days, by category and for the cards, in its route and the briefing. Synthetic.
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BriefResponse, ErrorBody, LedgerEntry } from '../../../shared/contract/api';
-import type { TopicsResponse } from '../../../shared/contract/lands.ts';
+import { LANDS, type TopicsResponse } from '../../../shared/contract/lands.ts';
 import type { CalibrationResponse } from '../../../shared/contract/predictions.ts';
 import { uuidv7 } from '../../src/lib/ids';
 import { DAY } from '../../src/lib/time';
@@ -60,7 +60,7 @@ beforeAll(async () => {
 });
 
 describe('the quiet rule', () => {
-  it('two passed over in a row: the topic rests 30 days, silently, reopened by a tap', async () => {
+  it('two passed over in a row: the topic rests 90 days, silently, reopened by a tap', async () => {
     for (const [slot, ago] of [
       ['home/line.1', 9],
       ['home/line.2', 6],
@@ -81,7 +81,8 @@ describe('the quiet rule', () => {
       streak: 2,
       said: true,
     });
-    expect(ep.quiet_until).toBeGreaterThanOrEqual(before + 30 * DAY);
+    expect(ep.quiet_until).toBeGreaterThanOrEqual(before + LANDS.quiet_days * DAY);
+    expect(LANDS.quiet_days).toBe(90);
     expect(ep.reopens).toBe(new Date(ep.quiet_until as number).toISOString().slice(0, 10));
     // The Worker's own ledger row says so.
     const rows = (await apiJson<{ items: LedgerEntry[] }>('GET', '/v1/ledger?limit=20', { token: p.D })).body.items;

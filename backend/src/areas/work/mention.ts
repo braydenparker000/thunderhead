@@ -12,12 +12,13 @@ export const mentionWords = (body: string) => MENTION.exec(body.trim())?.[1].tri
 
 /** Refuses a mention that can't become an order: from anyone but the owner, off the record (a
  * conversation never remembered sends nothing on), with files (Muse gets words only), or with no
- * words or more than 500 of them for Muse. */
+ * words or more than WORK_LIMITS.words (4,000) of them for Muse. */
 export function checkMention(p: { body: string; files: number; owner: boolean; offRecord: boolean }): void {
   if (!p.owner) throw invalid('mention', 'only the owner asks Muse');
   if (p.offRecord) throw invalid('mention', 'not off the record');
   if (p.files) throw invalid('mention', 'words only: Muse gets no files');
   const words = mentionWords(p.body) ?? p.body.trim();
   if (!words) throw invalid('body', 'what to ask Muse');
-  if (words.length > WORK_LIMITS.words) throw invalid('body', `at most ${WORK_LIMITS.words} characters for Muse`);
+  if (words.length > WORK_LIMITS.words)
+    throw invalid('body', `at most ${WORK_LIMITS.words.toLocaleString('en-US')} characters for Muse`);
 }

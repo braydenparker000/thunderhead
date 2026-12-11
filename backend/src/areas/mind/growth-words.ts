@@ -2,7 +2,7 @@
 // the Briefing tile (one sentence of what grew, from counts, never the owner's words), and the plan
 // it sets through the C1 verbs, guitar.set_plan (the song practised most, its sections where the
 // clean passes reached, at that tempo: never past what the owner played, so never more than the
-// 6 BPM a week the skill allows) and study.mark_next (the book moved most, ties to the one with
+// owner's `mind.guitar_bpm_step` a week; as many sections as their `mind.guitar_sections`) and study.mark_next (the book moved most, ties to the one with
 // more highlights, from where the owner left off, a day of the pace they set with study.pace_goal,
 // else of this week's, to the book's end: their own plan as they set it, BEHAVIOR.md §9). Under
 // GROWTH.min_sessions it is silent: no tile, no plan, no word about it (law 4). Pure.
@@ -44,19 +44,24 @@ function sentence(first: string, rest: (string | null)[], max = 60): string {
 const quiet = (sessions: number): Part => ({ sessions, tile: null, plan: null, reason: 'quiet' });
 
 /** Tomorrow's sections: those with a clean pass this week, the ones still short of full tempo
- * first, then those that gained least, at the best clean tempo they reached. */
-function sections(xs: GuitarSection[]): { key: string; bpm: number; bars: string }[] {
+ * first, then those that gained least, at the best clean tempo they reached; `n` of them (the
+ * owner's `mind.guitar_sections`, GROWTH.plan_sections by default). */
+function sections(xs: GuitarSection[], n: number): { key: string; bpm: number; bars: string }[] {
   return xs
     .filter((x) => x.best_bpm !== null && x.best_bpm >= 20)
     .sort((a, b) => Number(a.cleared) - Number(b.cleared) || a.gained - b.gained || (a.key < b.key ? -1 : 1))
-    .slice(0, GROWTH.plan_sections)
+    .slice(0, n)
     .map((x) => ({ key: x.key, bpm: Math.min(300, x.best_bpm as number), bars: x.bars }));
 }
 
-export function guitarWords(g: GuitarWeek): Part {
+/** The sections a plan names at most: guitar.set_plan takes 1 to 4. */
+export const planSections = (v: unknown): number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 4 ? v : GROWTH.plan_sections;
+
+export function guitarWords(g: GuitarWeek, plan: number = GROWTH.plan_sections): Part {
   if (g.sessions < GROWTH.min_sessions) return quiet(g.sessions);
   const song = g.songs[0];
-  const picks = song ? sections(song.sections) : [];
+  const picks = song ? sections(song.sections, planSections(plan)) : [];
   const top = g.songs
     .flatMap((s) => s.sections)
     .filter((x) => x.gained > 0)

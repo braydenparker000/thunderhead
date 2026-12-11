@@ -7,8 +7,8 @@
 // as `legacy` and is never handed out. The owner's `@muse` and the lines in the chat are in
 // muse-chat.test.ts; Muse's thread in muse.test.ts.
 import { runInDurableObject } from 'cloudflare:test';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { MuseNote, WorkHello, WorkOrder } from '../../../shared/contract/work.ts';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MuseNote, WorkClaim, WorkHello, WorkOrder } from '../../../shared/contract/work.ts';
 import { forgetPolls } from '../../src/areas/work/poll';
 import { uuidv7 } from '../../src/lib/ids';
 import { HOUR, MINUTE } from '../../src/lib/time';
@@ -55,6 +55,7 @@ beforeAll(async () => {
 });
 // Each case claims as if Muse's 5-minute wait after an empty claim had passed (poll.ts).
 beforeEach(() => forgetPolls());
+afterEach(() => vi.useRealTimers());
 
 describe('work orders', () => {
   it('the mind places one; Muse says hello, claims, posts progress and returns a valid result', async () => {
@@ -74,7 +75,10 @@ describe('work orders', () => {
       (await apiJson<WorkOrder>('PUT', `/v1/work/orders/${id}`, { ...as(p.C, CHAT_SESSION), body: request() })).status,
     ).toBe(200);
     const hello = await apiJson<WorkHello>('GET', '/v1/work/hello', { token: M });
-    expect(hello.body).toMatchObject({ agent: 'muse', scopes: ['work.claim', 'work.result', 'work.thread'] });
+    expect(hello.body).toMatchObject({
+      agent: 'muse',
+      scopes: ['work.claim', 'work.result', 'work.thread', 'work.files'],
+    });
     const first = await coreSql<{ what: string }>("SELECT what FROM ledger WHERE ref = 'work:hello'");
     expect(first).toEqual([{ what: 'Muse called the new Worker for the first time' }]);
     const c = await claim();
@@ -84,8 +88,12 @@ describe('work orders', () => {
       words: 'Find three calm piano albums from the seventies.',
       app: 'music',
     });
-    // One at a time: claiming again answers the same order.
-    expect((await claim()).body.order.id).toBe(id);
+    // With nothing more queued, claiming again answers the order it holds: not new, and the list
+    // of what it holds (up to three).
+    const again = await apiJson<WorkClaim>('POST', '/v1/work/claim', { token: M, body: {} });
+    expect([again.body.order.id, again.body.new, again.body.held.map((o) => o.id)]).toEqual([id, false, [id]]);
+    // The instructions come with it: the first progress line restates the plan with its counts.
+    expect(again.body.order.instructions).toMatch(/counts multiplied out/);
     // A progress line names the order: it is working, and the line is in its thread.
     const line = { id: uuidv7(), body: 'Found the albums; uploading.', order_id: id };
     expect((await api('POST', '/v1/work/thread/messages', { token: M, body: line })).status).toBe(201);
@@ -145,8 +153,15 @@ describe('work orders', () => {
       body: { reason: 'The store was down.', retry: true },
     });
     expect(retry.body.status).toBe('queued');
-    expect((await order(id)).body).toMatchObject({ state: 'asked', heartbeat_note: 'The store was down.' });
-    await claim();
+    const back = (await order(id)).body;
+    expect(back).toMatchObject({ state: 'asked', heartbeat_note: 'The store was down.' });
+    // A retry waits 15 minutes before it is handed out again.
+    expect(back.not_before).toBeGreaterThan(Date.now() + 14 * MINUTE);
+    expect((await claim()).status).toBe(204);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 16 * MINUTE });
+    forgetPolls();
+    expect((await claim()).body.order).toMatchObject({ id, attempts: 2, not_before: null });
+    vi.useRealTimers();
     const final = await apiJson<{ status: string }>('POST', `/v1/work/orders/${id}/fail`, {
       token: M,
       body: { reason: 'No such albums exist.' },
@@ -205,7 +220,7 @@ describe('what reaches Muse', () => {
     expect((await api('PUT', `/v1/work/orders/${uuidv7()}`, { ...as(p.C, CHAT_SESSION), body: leak })).status).toBe(
       422,
     );
-    const long = request(undefined, 'x'.repeat(501));
+    const long = request(undefined, 'x'.repeat(4001));
     expect((await api('PUT', `/v1/work/orders/${uuidv7()}`, { ...as(p.C, CHAT_SESSION), body: long })).status).toBe(
       422,
     );

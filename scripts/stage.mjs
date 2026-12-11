@@ -215,14 +215,14 @@ const budgets = [
   // and the fallbacks) and the fence parser's CommonMark cases.
   // (2026-11-25) +2,485 measured (125,324 → 127,809): a pick in a reply, its Play button (th/chat/pick.js).
   // (2026-12-10, foundation reset PR 8) +583 measured (128,213 → 128,796): live.js PONG_MS dead-socket watchdog.
-  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 129_000], // (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
+  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 132_000], // (2026-12-11) why a reply is late under the waiting message, the working card's 3 minutes, Muse's attachments: +3,930 measured (128,038 → 131,968). Earlier: (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
   // A reply's actions and Find in today, loaded on the first tap or pull.
   ['reply tools JS bytes', sum(/^th\/reply\/.*\.js$/), 12_000],
   // The phone's own commands (th/commands, loaded once the chat starts) and dictation (th/dictate:
   // the mic's wiring with the chat, the recorder on the first press of the mic), 2026-10-31.
   // (2026-11-01) + "off the record" and "back on the record".
   // (2026-11-11, settings) +227 measured (21,000 → 21,227): the Dictation language goes with each piece.
-  ['commands and dictation JS bytes', sum(/^th\/(commands|dictate)\/.*\.js$/), 21_261],
+  ['commands and dictation JS bytes', sum(/^th\/(commands|dictate)\/.*\.js$/), 21_270], // (2026-12-11) @muse words up to 4,000: +3 measured (21,261 → 21,264)
   // Apps as layers inside home and the island (th/island, loaded when Music or Podcasts opens), 2026-11-01;
   // 24 KB with the sleep timer on it and room for Guitar's.
   // Task C: +8,120 measured bytes (22,958 → 31,078) for one capsule, readiness and retained frames.

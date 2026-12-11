@@ -10,6 +10,7 @@ import { IMPORT_PART_BYTES } from '../../shared/contract/imports.ts';
 import { LIBRARY_LIMITS } from '../../shared/contract/library.ts';
 import { SELFTEST_LIMITS } from '../../shared/contract/selftest.ts';
 import { TASTE_LIMITS } from '../../shared/contract/taste.ts';
+import { WORK_LIMITS } from '../../shared/contract/work.ts';
 import { WORKSHOP_LIMITS } from '../../shared/contract/workshop.ts';
 import { astraRoutes } from './areas/astra/routes';
 import { authRoutes } from './areas/auth/routes';
@@ -86,6 +87,10 @@ const BOOK_PAGES = /^\/v1\/library\/books\/[^/]+\/pages$/;
 const scripture = bodyLimit({ maxSize: LIBRARY_LIMITS.text_bytes, onError: tooLarge });
 // A chat file (HOME.md §4.6), one upload; GET has no body.
 const chatFile = bodyLimit({ maxSize: FILE_LIMITS.bytes, onError: tooLarge });
+// Muse's file for an order (areas/work/file-route.ts), as a chat file; and its result (≤ 256 KB).
+const MUSE_FILE = /^\/v1\/work\/orders\/[^/]+\/files\/[^/]+$/;
+const MUSE_RESULT = /^\/v1\/work\/orders\/[^/]+\/result$/;
+const museResult = bodyLimit({ maxSize: WORK_LIMITS.result_bytes + 1_024, onError: tooLarge });
 // A listening-history export (MUSIC.md §16.1), one upload.
 const historyFile = bodyLimit({ maxSize: TASTE_LIMITS.file_bytes, onError: tooLarge });
 // One piece of a file for the workshop (streamed, its exact size checked in the route).
@@ -101,37 +106,39 @@ const astraSave = bodyLimit({ maxSize: ASTRA_BACKUP.max_bytes, onError: tooLarge
 const musicPlaylists = bodyLimit({ maxSize: 512 * 1024, onError: tooLarge });
 const astraCopy: typeof small = (c, next) => (c.req.method === 'PUT' ? astraSave : small)(c, next);
 const limitFor = (path: string) =>
-  path.startsWith('/v1/files/')
+  path.startsWith('/v1/files/') || MUSE_FILE.test(path)
     ? chatFile
-    : path === '/v1/music/history'
-      ? historyFile
-      : path === '/v1/ops/import/parts'
-        ? part
-        : path.startsWith('/v1/ops/import/manifest/')
-          ? manifest
-          : path.startsWith(`${UPLOADS}audio/`)
-            ? audio
-            : path.startsWith(`${UPLOADS}art/`)
-              ? art
-              : path.startsWith(UPLOADS) && BIG_OPS.has(path.slice(UPLOADS.length))
-                ? batch
-                : path.startsWith('/v1/senses/batches/')
-                  ? batchOfEvents
-                  : BOOK_PART.test(path)
-                    ? bookPart
-                    : BOOK_PAGES.test(path)
-                      ? pages
-                      : path.startsWith('/v1/library/scripture')
-                        ? scripture
-                        : WORKSHOP_PART.test(path)
-                          ? workshopPart
-                          : SELFTEST_FILE.test(path)
-                            ? selftestFile
-                            : path === '/v1/astra/backup'
-                              ? astraCopy
-                              : path === '/v1/music/playlists'
-                                ? musicPlaylists
-                                : small;
+    : MUSE_RESULT.test(path)
+      ? museResult
+      : path === '/v1/music/history'
+        ? historyFile
+        : path === '/v1/ops/import/parts'
+          ? part
+          : path.startsWith('/v1/ops/import/manifest/')
+            ? manifest
+            : path.startsWith(`${UPLOADS}audio/`)
+              ? audio
+              : path.startsWith(`${UPLOADS}art/`)
+                ? art
+                : path.startsWith(UPLOADS) && BIG_OPS.has(path.slice(UPLOADS.length))
+                  ? batch
+                  : path.startsWith('/v1/senses/batches/')
+                    ? batchOfEvents
+                    : BOOK_PART.test(path)
+                      ? bookPart
+                      : BOOK_PAGES.test(path)
+                        ? pages
+                        : path.startsWith('/v1/library/scripture')
+                          ? scripture
+                          : WORKSHOP_PART.test(path)
+                            ? workshopPart
+                            : SELFTEST_FILE.test(path)
+                              ? selftestFile
+                              : path === '/v1/astra/backup'
+                                ? astraCopy
+                                : path === '/v1/music/playlists'
+                                  ? musicPlaylists
+                                  : small;
 
 export const app = new Hono<AppEnv>()
   .use(async (c, next) => {

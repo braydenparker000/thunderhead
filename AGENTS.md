@@ -10,8 +10,10 @@ when it helps, update it when you change what it describes, but it is not law.
 - **The owner decides scope, in chat.** What they say there outranks this file. The agent decides everything
   technical, builds it as well as it can be built, and keeps the owner's time free: short, plain updates; no
   questions it can answer itself. Talk to the owner in plain words; address them as "you"; otherwise use they/them.
-- **One pull request per piece of work.** The owner reads it and merges what they like. Merging to `main` is what
-  makes something live; agents never push to `main` or deploy unless the owner says so for that change. **No preview
+- **One pull request per piece of work.** The owner reads it and merges what they like, or tells an agent, in their
+  own words, to merge that one: the agent (a mind session too) then merges it once its checks pass (2026-12-11).
+  Merging to `main` is what makes something live; agents never push to `main` or deploy unless the owner says so for
+  that change. **No preview
   deploys:** do not run the Preview workflow (it reads and writes the owner's real data); a release that goes wrong is
   rolled back (README.md).
 - **An orchestrator may use sub-agents**, at most three heavy workers at once. Give each its own files. Machines
@@ -68,10 +70,9 @@ when it helps, update it when you change what it describes, but it is not law.
 - **The Worker** (`backend/`, Cloudflare, Hono, SQLite Durable Objects) is on the Free plan: 5,000,000
   rows read and 100,000 written a day. Anything that reads or writes in bulk is chunked, measured
   (`backend/tests/cost`) and held by the rows guard from 85 %.
-- **File caps & formatting:** the Worker (`backend/`) and `shared/` keep source files under 500 lines
-  (`backend/tests/unit/static.test.ts` counts a trailing newline, so 499 by `wc -l`). `frontend/` has no line-count
-  cap: write readable, normal-width JS formatted and linted with Biome (`biome.json`, 120-char line width; never crush
-  statements onto one line to save lines). **Budgets** (the byte limits in `scripts/stage.mjs`, the Worker's row
+- **Formatting:** no line-count cap on source files (the Worker's 500-line cap was cut, owner 2026-12-11). Write
+  readable, normal-width TypeScript and JS formatted and linted with Biome (`biome.json`, 120-char line width; never
+  crush statements onto one line), and split a file when it stops reading as one thing. **Budgets** (the byte limits in `scripts/stage.mjs`, the Worker's row
   budgets) can be raised, never quietly: change the number and, beside it, write why and the measured size, in the same
   commit.
 - **Schema steps** only ever add, and run in number order. Every step an object has not applied runs
@@ -94,8 +95,9 @@ when it helps, update it when you change what it describes, but it is not law.
   a deploy or a rollback (README.md). The fonts are fetched at build time (`scripts/fonts.mjs`) and never committed.
   The RAW decoder's wasm is committed: after a change in `engine/raw/`, rebuild it with
   `node scripts/engine-raw-build.mjs` (pinned toolchains; `tests/lab-engine-raw-build.test.mjs` fails until you do).
-- **The mind** (`mind/`): the `th` CLI, the roles and the skills (`mind/skills/`, each ≤ 2,500 characters). Its laws are `mind/CONSTITUTION.md`; keep
-  `mind/ROLES.md` under its 6,000-character cap (it is the mind's own prompt).
+- **The mind** (`mind/`): the `th` CLI, the roles and the skills (`mind/skills/`, each ≤ 5,000 characters). Its laws are `mind/CONSTITUTION.md`; keep
+  `mind/ROLES.md` under its 10,000-character cap (it is the mind's own prompt; each role section stays ≤ 5,300, so it
+  prints with the voice page in one hook piece).
 
 ## Before a pull request
 
@@ -108,7 +110,7 @@ when it helps, update it when you change what it describes, but it is not law.
 
 `npm run preflight` is the one command before you push, and again after merging `origin/main` into a
 branch (about a minute): it rewrites the contract copies, then runs the type check, the contract check,
-the site budgets, the Worker's static and line-cap tests and the mind's tests, the checks a merge most
+the site budgets, the Worker's static tests and the mind's tests, the checks a merge most
 often breaks. Merging to `main` runs Deploy: checks (skipped when Test already passed on exactly the
 merged files, `scripts/tree-tested.mjs`), the Worker, then the site (which first adds any AI-mask model file the
 live site lacks, then publishes). Confirm the live `release.json` names the commit. Rollback: Actions → Deploy → Run workflow with the previous commit. A line in `frontend/whats-new.json`

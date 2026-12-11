@@ -72,7 +72,8 @@ test('wait exits 4 on Stop and 5 on day close, and returns events with exit 0', 
 }));
 
 test('a hung take is aborted by the client and retried; a dead Worker ends with exit 9', withFake({holdUnitMs: 60_000}, async fake => {
-  const e = {...env(fake), TH_TAKE_ABORT_MS: '300'};
+  // A take failing at the deadline is retried for FINAL_GRACE_MS first (here 0.3 s, not 2 minutes).
+  const e = {...env(fake), TH_TAKE_ABORT_MS: '300', TH_FINAL_GRACE_MS: '300'};
   const r = await th(['wait', '--minutes', '0.025'], e); // 1.5 s, takes cut at 0.3 s
   assert.equal(r.code, 9);
   assert.equal(errCode(r), 'timeout');
@@ -122,16 +123,13 @@ test('requeue: a take nobody acknowledged goes to the next session; th acknowled
   assert.match(brief.stdout, /fix the podcast search/);
   assert.equal(fake.state.messages.find(x => x.id === m.id).requeues, 1);
   assert.ok(fake.state.fires.some(f => f.reason === 'requeue' && f.message === m.id), 'requeue with no lease fires a wake');
-  // B does not acknowledge the briefing's hand-out: after the ack window it is requeued again, and
-  // B's th wait hands it out and acknowledges it itself (th reports working at hand-over).
-  const again = await th(['wait', '--minutes', '0.1'], b);
-  assert.equal(again.code, 0, again.stderr);
-  assert.equal(again.json.messages[0].id, m.id);
-  assert.equal(fake.state.messages.find(x => x.id === m.id).requeues, 2);
-  assert.ok(fake.state.requests.some(r => r.method === 'POST' && r.path === '/v1/mind/status' && r.body?.state === 'working'),
-    'th acknowledged the hand-over');
+  // B's th brief acknowledged the briefing's hand-out itself, naming it (th reports working with
+  // `ack` once it has the briefing): it is not requeued again.
+  assert.ok(fake.state.requests.some(r => r.method === 'POST' && r.path === '/v1/mind/status' && r.body?.state === 'working' &&
+    r.body?.ack?.includes(m.id)), 'th acknowledged the hand-over');
+  assert.ok(fake.state.messages.find(x => x.id === m.id).acked_at);
   // Nothing is requeued afterwards, with no th status from the mind.
   await new Promise(r => setTimeout(r, 1600));
   assert.equal((await th(['wait', '--minutes', '0.01'], b)).code, 3);
-  assert.equal(fake.state.messages.find(x => x.id === m.id).requeues, 2);
+  assert.equal(fake.state.messages.find(x => x.id === m.id).requeues, 1);
 }));

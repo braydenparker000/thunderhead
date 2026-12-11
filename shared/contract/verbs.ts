@@ -35,11 +35,11 @@ export const VERBS = {
   'app.open': {
     app: 'shell',
     class: 'reversible',
-    // Owner taps only (never queued), so its class decides nothing; filed with what the mind puts
-    // in front of the owner.
+    // The owner's tap on a reply chip, or the mind's own call when the owner asked it to open
+    // something (owner, 2026-12-11); filed with what the mind puts in front of the owner.
     permit: 'tiles',
     side: 'phone',
-    queueable: false,
+    queueable: true,
     undo: 'none',
     versions: {
       1: {
@@ -47,8 +47,8 @@ export const VERBS = {
         result: z.object({}),
       },
     },
-    what: 'open an app at a place (owner tap only)',
-    doc: "Opens an app at a place. Runs only when the owner taps a reply's action chip; the mind never opens an app by itself (BEHAVIOR.md §2.2).",
+    what: 'open an app at a place',
+    doc: "Opens an app at a place on the owner's phone: from a reply's action chip when the owner taps it, or queued by the mind when the owner asked it to open something (the next phone with home open runs it). Nothing to undo: the owner leaves the app as any other.",
   },
   ...MUSIC_VERBS,
   ...PODCAST_VERBS,

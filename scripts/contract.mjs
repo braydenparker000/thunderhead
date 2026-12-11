@@ -444,7 +444,7 @@ function docs() {
     '',
     '## Reader kinds',
     '',
-    `What the reader subagent (\`.claude/agents/reader.md\`) answers with, checked by \`th read --check <kind>\`: at most ${c.READER_LIMITS.quote_sentences} sentence quoted, no query or fragment in a source or link, a note exactly when instructions were seen, at most ${c.READER_LIMITS.fetches} fetches.`,
+    `What the reader subagent (\`.claude/agents/reader.md\`) answers with, checked by \`th read --check <kind>\`: at most ${c.READER_LIMITS.quote_sentences} sentence${c.READER_LIMITS.quote_sentences === 1 ? '' : 's'} quoted, no query or fragment in a source or link, a note exactly when instructions were seen, at most ${c.READER_LIMITS.fetches} fetches.`,
     '',
     '| Kind | Fields | What it holds |',
     '|---|---|---|',

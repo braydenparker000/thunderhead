@@ -16,6 +16,7 @@ import * as ops from '../areas/ops/store';
 import type { PushContext } from '../areas/push/rules';
 import { quietUntil, quietWindow } from '../areas/settings/quiet';
 import * as settings from '../areas/settings/store';
+import { nudgeWaitMs } from '../areas/surfaces/arrange';
 import { attempt, Fail, type Out } from '../lib/result';
 import { HOUR } from '../lib/time';
 import { type ClassHealth, OwnerObject } from './base';
@@ -207,6 +208,7 @@ export abstract class CoreBase extends OwnerObject {
       looking: this.hub.looking(now),
       owner_at: last?.at ?? null,
       pushes: String(settings.getSetting(this.db, 'mind.pushes') ?? 'never'),
+      nudge_wait_ms: nudgeWaitMs(this.db),
     };
   }
 

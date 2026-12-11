@@ -9,7 +9,7 @@ export const BRIEF_PARTS = { max: 3, chars: 9_400, waiting_recall: 3 } as const;
 
 /** Memories handed out with an owner message: at most `items`, each `text` at most `text`
  * characters; none for a message under `min_chars`; the whole search gets `ms` before the handout. */
-export const RECALL_LIMITS = { items: 5, text: 200, min_chars: 12, ms: 400 } as const;
+export const RECALL_LIMITS = { items: 10, text: 500, min_chars: 12, ms: 400 } as const;
 
 /** One memory that matches an owner message (the same search `th recall` runs): its ref
  * (`fact:…`, `day:…`, `msg:…`), its kind (the search source) and its words. */
@@ -40,6 +40,9 @@ export interface BriefResponse {
   /** The voice page (shared/contract/voice.ts): the session's start prints it beside its role. */
   voice?: string;
   night_done: boolean;
+  /** Chat: the owner messages this briefing shows as waiting, which th acknowledges once it has the
+   * briefing (`POST /v1/mind/status` `ack`). */
+  waiting?: Id[];
   provenance: 'owner' | 'outside'; // what its memory writes are labelled (MEMORY.md §7, M11)
   tainted: boolean; // `provenance === 'outside'` by its old name, kept one release (from 2026-11-02)
 }

@@ -14,7 +14,7 @@ import { appFor } from '../registry/apps.js';
 /** The words after "@muse " or "@Muse,", else null (as work/mention.ts). @param {string} text */
 export const mentionOf = (text) => /^@muse(?:\s*[,:]\s*|\s+)(\S[\s\S]*)$/i.exec(text.trim())?.[1].trim() ?? null;
 /** @param {string} words */
-export const musePreview = (words) => (words.length > 500 ? 'Too long for Muse: 500 characters at most.' : 'Asks Muse. It shows in the menu under Tasks.');
+export const musePreview = (words) => (words.length > 4000 ? 'Too long for Muse: 4,000 characters at most.' : 'Asks Muse. It shows in the menu under Tasks.');
 
 /** The names the owner calls each app, to the app's id. */
 const APP_NAMES = /** @type {Record<string, string>} */ ({

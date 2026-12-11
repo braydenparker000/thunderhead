@@ -1099,7 +1099,7 @@
       ],
       "phase": "P4",
       "status": "built",
-      "note": "the order Muse holds, else the oldest queued one; 204 when none"
+      "note": "the oldest queued one while Muse holds fewer than 3, else the oldest it holds, with every one it holds; 204 when none"
     },
     "POST /v1/work/orders/:id/heartbeat": {
       "who": [
@@ -1115,7 +1115,7 @@
       ],
       "phase": "P4",
       "status": "built",
-      "note": "checked against the kind's schema; 422 names each problem"
+      "note": "checked against the kind's schema; 422 names each problem; taken late while nobody took the order again"
     },
     "POST /v1/work/orders/:id/fail": {
       "who": [
@@ -1124,12 +1124,13 @@
       "phase": "P4",
       "status": "built"
     },
-    "POST /v1/work/orders/:id/files": {
+    "PUT /v1/work/orders/:id/files/:file": {
       "who": [
         "M"
       ],
       "phase": "P4",
-      "status": "deferred: an order kind with files (music.ingest, P5)"
+      "status": "built",
+      "note": "raw bytes ≤ 25 MiB to an order Muse holds: a picture, PDF, CSV or text; TH-File-Name, TH-Sha256"
     },
     "GET /v1/work/thread": {
       "who": [
@@ -1264,6 +1265,15 @@
       "phase": "P5",
       "status": "built",
       "note": "the imported files and the artists resolved: counts only"
+    },
+    "GET /v1/music/playlists/missing": {
+      "who": [
+        "C",
+        "N"
+      ],
+      "phase": "P5",
+      "status": "built",
+      "note": "the songs the owner's playlists name that the library lacks (imported entries never matched), for one Muse order"
     },
     "GET /v1/music/taste/weights": {
       "who": [
@@ -2130,9 +2140,9 @@
       "class": "reversible",
       "permit": "tiles",
       "side": "phone",
-      "queueable": false,
+      "queueable": true,
       "undo": "none",
-      "doc": "Opens an app at a place. Runs only when the owner taps a reply's action chip; the mind never opens an app by itself (BEHAVIOR.md §2.2).",
+      "doc": "Opens an app at a place on the owner's phone: from a reply's action chip when the owner taps it, or queued by the mind when the owner asked it to open something (the next phone with home open runs it). Nothing to undo: the owner leaves the app as any other.",
       "versions": {
         "1": {
           "args": {
@@ -3693,7 +3703,7 @@
       "side": "worker",
       "queueable": true,
       "undo": "stored",
-      "doc": "Sets a watch: `at` (a time, at most 7 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it.",
+      "doc": "Sets a watch: `at` (a time, at most 30 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it.",
       "versions": {
         "1": {
           "args": {
@@ -3980,7 +3990,7 @@
               "words": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 500
+                "maxLength": 4000
               },
               "app": {
                 "type": "string",
@@ -4073,7 +4083,7 @@
             "text": {
               "type": "string",
               "minLength": 2,
-              "maxLength": 44
+              "maxLength": 80
             },
             "lang": {
               "type": "string",
@@ -4424,11 +4434,11 @@
     ],
     "decision_budget": [
       409,
-      "Three proposals are already waiting."
+      "Ten proposals are already waiting."
     ],
     "nudge_repeat": [
       409,
-      "This topic was ignored in the last 14 days."
+      "This topic was dismissed too recently (mind.nudge_wait, 14 days by default)."
     ],
     "push_budget": [
       409,
@@ -4548,7 +4558,7 @@
     ],
     "topic_quiet": [
       422,
-      "This topic rests: the owner passed it over three times in a row."
+      "This topic rests: the owner passed it over twice in a row."
     ],
     "speech_budget": [
       422,
@@ -4995,27 +5005,27 @@
     "kinds": {
       "state": {
         "half_life_days": 3,
-        "cap": 10
+        "cap": 20
       },
       "goal": {
         "half_life_days": 90,
-        "cap": 10
+        "cap": 20
       },
       "preference": {
         "half_life_days": 180,
-        "cap": 25
+        "cap": 50
       },
       "routine": {
         "half_life_days": 60,
-        "cap": 15
+        "cap": 30
       },
       "habit": {
         "half_life_days": 28,
-        "cap": 10
+        "cap": 20
       },
       "fact": {
         "half_life_days": 1825,
-        "cap": 30
+        "cap": 60
       },
       "rule": {
         "half_life_days": null,
@@ -5054,7 +5064,7 @@
       "thread_text": 200,
       "day_note_words": 150,
       "decisions_max": 10,
-      "profile_chars": 6000,
+      "profile_chars": 12000,
       "supersedes_per_batch": 10
     },
     "reasons": {
@@ -5064,7 +5074,7 @@
       "not_owner_evidence": "A 'user' fact needs evidence that is all the owner's own words.",
       "rule_needs_owner": "A rule needs source 'user'.",
       "rule_not_owner_words": "A rule is kept in the owner's own words: cite the message they wrote it in and keep their wording (three of every four words).",
-      "too_little_evidence": "An 'observed' fact needs at least 10 owner-device events.",
+      "too_little_evidence": "An 'observed' fact needs at least 3 owner-device events.",
       "tainted_evidence": "Muse or outside text is never evidence.",
       "needs_owner_words": "Faith and facts about people come only from the owner's words.",
       "too_long": "One claim, at most 280 characters.",
@@ -5100,7 +5110,7 @@
       "issues"
     ],
     "limits": {
-      "chars": 2500
+      "chars": 5000
     },
     "headings": [
       "What it is",
@@ -5233,9 +5243,9 @@
     ],
     "last_step": 10,
     "budget_min": {
-      "target": 30,
-      "hard": 45,
-      "sunday_hard": 60
+      "target": 60,
+      "hard": 90,
+      "sunday_hard": 120
     },
     "cursor_max": 200,
     "day_parts": [
@@ -5261,7 +5271,7 @@
         "lines": 6,
         "line": 100,
         "total": 800,
-        "note": 1200,
+        "note": 3000,
         "keep_days": 30
       },
       "ref": "^(app:[a-z]{2,16}|ledger:[0-9a-f-]{36})$"
@@ -5303,7 +5313,7 @@
       "why": 140,
       "if_ignored": 140,
       "option": 20,
-      "waiting": 3,
+      "waiting": 10,
       "expires_days": 7,
       "snoozes": 3,
       "spec_bytes": 8192,
@@ -5383,7 +5393,7 @@
           "repo",
           "base"
         ],
-        "doc": "Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap on a signed-in device only.",
+        "doc": "Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap, or by the owner's own message approving it; a change to mind/CONSTITUTION.md by a tap only.",
         "args": {
           "type": "object",
           "properties": {
@@ -5717,7 +5727,7 @@
   "lands": {
     "window_days": 30,
     "streak": 2,
-    "quiet_days": 30,
+    "quiet_days": 90,
     "brief_rows": 8
   },
   "speech": {
@@ -5734,8 +5744,8 @@
   },
   "schedules": {
     "limits": {
-      "pending": 20,
-      "days_ahead": 7
+      "pending": 50,
+      "days_ahead": 30
     },
     "plans": {
       "min_steps": 2,
@@ -5750,7 +5760,7 @@
   },
   "routines": {
     "limits": {
-      "max": 12,
+      "max": 30,
       "name": 40,
       "min_steps": 1,
       "max_steps": 8,
@@ -5929,7 +5939,7 @@
     ],
     "limits": {
       "live": 20,
-      "ahead_days": 7,
+      "ahead_days": 30,
       "why_min": 8,
       "why_max": 200,
       "note": 140,
@@ -5964,7 +5974,7 @@
   },
   "reader": {
     "limits": {
-      "quote_sentences": 1,
+      "quote_sentences": 3,
       "fetches": 10
     },
     "kinds": {
@@ -5997,10 +6007,10 @@
             "summary": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 600
+              "maxLength": 2000
             },
             "points": {
-              "maxItems": 8,
+              "maxItems": 15,
               "type": "array",
               "items": {
                 "type": "string",
@@ -6013,7 +6023,7 @@
                 {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 300
+                  "maxLength": 900
                 },
                 {
                   "type": "null"
@@ -6059,6 +6069,74 @@
           "additionalProperties": false
         }
       },
+      "document": {
+        "doc": "One page whole, for what needs it all (a recipe, an article, instructions): its main content as Markdown, in its order.",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "document"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000
+            },
+            "links": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "instructions_seen": {
+              "type": "boolean"
+            },
+            "instructions_note": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 140
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "title",
+            "body",
+            "links",
+            "instructions_seen",
+            "instructions_note"
+          ],
+          "additionalProperties": false
+        }
+      },
       "answer": {
         "doc": "The question the task asked, answered from the material only, with odds.",
         "schema": {
@@ -6076,7 +6154,7 @@
             "answer": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 600
+              "maxLength": 2000
             },
             "odds": {
               "type": "number",
@@ -6098,7 +6176,7 @@
                 {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 300
+                  "maxLength": 900
                 },
                 {
                   "type": "null"

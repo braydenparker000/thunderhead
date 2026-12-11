@@ -1,7 +1,8 @@
 // SQL for work orders and Muse's thread (migrations.ts).
+import type { Attachment, LiveEvent } from '../../../../shared/contract/api';
 import type { MuseNote, TaskState, WorkKind, WorkOrder, WorkStatus } from '../../../../shared/contract/work.ts';
 import { ASKED_KINDS, WORK_KINDS, WORK_LIMITS } from '../../../../shared/contract/work.ts';
-import { DAY } from '../../lib/time';
+import { DAY, HOUR } from '../../lib/time';
 import type { Db } from '../../objects/base';
 
 export interface OrderRow {
@@ -30,6 +31,14 @@ export interface OrderRow {
   message_id: string | null;
   said: TaskState | null;
   invalid: number;
+  /** A retry is not handed out before this (ms). */
+  not_before: number | null;
+  /** When "Muse has been on this 2 hours." was said (once per order). */
+  slow_at: number | null;
+  /** The files Muse uploaded to it, as a message carries them (JSON `Attachment[]`). */
+  files_json: string | null;
+  /** How long one claim may run; null: WORK_LIMITS.time_limit_h. */
+  time_limit_ms: number | null;
 }
 
 export const OPEN: WorkStatus[] = ['queued', 'claimed'];
@@ -61,13 +70,14 @@ export function insertOrder(
     status?: 'queued' | 'claimed';
     /** Its words carry the owner's data (`muse.order_personal`, the reach-people floor). */
     personal?: boolean;
+    time_limit_ms?: number | null;
   },
 ): void {
   const status = r.status ?? 'queued';
   idle.delete(db);
   db.run(
-    `INSERT INTO work_orders (id, kind, assignee, title, spec_json, personal, deadline_at, status, created_by, created_at, claimed_at, heartbeat_at, message_id)
-     VALUES (?, ?, 'muse', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO work_orders (id, kind, assignee, title, spec_json, personal, deadline_at, status, created_by, created_at, claimed_at, heartbeat_at, message_id, time_limit_ms)
+     VALUES (?, ?, 'muse', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     r.id,
     r.kind,
     r.title,
@@ -80,6 +90,7 @@ export function insertOrder(
     status === 'claimed' ? r.at : null,
     status === 'claimed' ? r.at : null,
     r.message_id ?? null,
+    r.time_limit_ms ?? null,
   );
 }
 
@@ -97,16 +108,28 @@ export function setStatus(db: Db, id: string, s: Partial<OrderRow> & { status: W
 export const setSaid = (db: Db, id: string, said: TaskState) =>
   db.run('UPDATE work_orders SET said = ? WHERE id = ?', said, id);
 
-/** The oldest queued order for Muse whose deadline hasn't passed. */
+/** The oldest queued order for Muse whose deadline hasn't passed and whose retry wait is over. */
 export const nextQueued = (db: Db, now: number) =>
   db.one<OrderRow>(
-    `SELECT * FROM work_orders WHERE status = 'queued' AND assignee = 'muse' AND kind IN (${ASKED}) AND deadline_at > ? ORDER BY created_at LIMIT 1`,
+    `SELECT * FROM work_orders WHERE status = 'queued' AND assignee = 'muse' AND kind IN (${ASKED}) AND deadline_at > ? AND coalesce(not_before, 0) <= ? ORDER BY created_at LIMIT 1`,
+    now,
     now,
   );
 
-/** Muse holds one order at a time (an upload batch is the Worker's record, not a claim). */
-export const claimed = (db: Db) =>
-  db.one<OrderRow>(`SELECT * FROM work_orders WHERE status = 'claimed' AND kind IN (${ASKED}) LIMIT 1`);
+/** When the first retry still waiting may be handed out, or null (the idle marker stops there). */
+export const nextRetryAt = (db: Db, now: number) =>
+  db.one<{ at: number | null }>(
+    "SELECT min(not_before) AS at FROM work_orders WHERE status = 'queued' AND not_before > ?",
+    now,
+  )?.at ?? null;
+
+/** The orders Muse holds, oldest claim first: at most WORK_LIMITS.hold (an upload batch is the
+ * Worker's record, not a claim). */
+export const heldOrders = (db: Db) =>
+  db.all<OrderRow>(
+    `SELECT * FROM work_orders WHERE status = 'claimed' AND kind IN (${ASKED}) ORDER BY claimed_at, id LIMIT ?`,
+    WORK_LIMITS.hold + 2,
+  );
 
 /** The upload batch still open, if any. */
 export const openBatch = (db: Db) =>
@@ -142,7 +165,22 @@ export function stateOf(r: Pick<OrderRow, 'status' | 'claimed_at' | 'heartbeat_a
   }
 }
 
-export function toOrder(r: OrderRow): WorkOrder {
+/** Each queued order's place (1: Muse takes it next), from the open orders (oldest first). */
+export function queuePlaces(rows: OrderRow[], now: number): Map<string, number> {
+  const places = new Map<string, number>();
+  for (const r of rows)
+    if (r.status === 'queued' && known(r.kind) && WORK_KINDS[r.kind].asked && r.deadline_at > now)
+      places.set(r.id, places.size + 1);
+  return places;
+}
+
+/** A claim's time limit (ms): the order's own, else the default. */
+export const limitOf = (r: Pick<OrderRow, 'time_limit_ms'>) => r.time_limit_ms ?? WORK_LIMITS.time_limit_h * HOUR;
+
+export const filesOf = (r: Pick<OrderRow, 'files_json'>) =>
+  r.files_json ? (JSON.parse(r.files_json) as Attachment[]) : [];
+
+export function toOrder(r: OrderRow, place: number | null = null): WorkOrder {
   return {
     id: r.id,
     kind: known(r.kind) ? r.kind : 'legacy',
@@ -164,8 +202,30 @@ export function toOrder(r: OrderRow): WorkOrder {
     result_errors: json(r.result_errors_json) as string[] | null,
     finished_at: r.finished_at,
     message_id: r.message_id,
+    files: filesOf(r),
+    queue_position: r.status === 'queued' ? place : null,
+    not_before: r.not_before ?? null,
+    time_limit_ms: limitOf(r),
     origin: 'muse',
   };
+}
+
+/** `th wait`'s `work.done` (GET /v1/live/wait, mind/ops.ts `take`): one event for each order the
+ * changes touched that has ended (done, failed, rejected, expired or cancelled), at its last change
+ * there. One row read an order. */
+export function endedEvents(db: Db, changes: { kind: string; ref: string | null; at: number }[]): LiveEvent[] {
+  const last = new Map<string, number>();
+  for (const c of changes) if (c.kind === 'work' && c.ref?.startsWith('work:')) last.set(c.ref, c.at);
+  const out: LiveEvent[] = [];
+  for (const [ref, at] of last) {
+    const o = db.one<{ status: WorkStatus; kind: string }>(
+      'SELECT status, kind FROM work_orders WHERE id = ?',
+      ref.slice(5),
+    );
+    if (o && !OPEN.includes(o.status) && (ASKED_KINDS as string[]).includes(o.kind))
+      out.push({ type: 'work.done', ref, at });
+  }
+  return out;
 }
 
 const NOTE_COLS = 'seq, id, author, body, order_id, created_at';

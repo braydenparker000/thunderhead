@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { ErrorBody } from '../../../shared/contract/api';
 import type { Reminder, ReminderResponse, RemindersResponse } from '../../../shared/contract/reminders.ts';
 import { uuidv7 } from '../../src/lib/ids';
-import { DAY, HOUR, MINUTE, ownerDay, zonedMinute } from '../../src/lib/time';
+import { DAY, MINUTE, ownerDay, zonedMinute } from '../../src/lib/time';
 import { api, apiJson, core, coreSql, rowsDuring } from '../helpers';
 import { as, CHAT_SESSION, freshSession, mindSays, ownerSays, principals } from '../memory-helpers';
 
@@ -150,9 +150,12 @@ describe('set by the chat mind', () => {
     const fourth = await put({ text: 'Call the bank again', at, source_message_id: asked }, C, uuidv7(), chat());
     expect([fourth.status, issue(fourth)?.issue]).toEqual([422, 'at most 3 reminders from one message']);
     const old = await ownerSays(D, 'remind me tomorrow');
-    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 49 * HOUR, old);
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 30 * DAY, old);
+    expect((await put({ text: 'Tomorrow', at, source_message_id: old }, C, uuidv7(), chat())).status).toBe(201);
+    await coreSql('DELETE FROM reminders WHERE text = ?', 'Tomorrow'); // the counts below start without it
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 32 * DAY, old);
     const stale = await put({ text: 'Tomorrow', at, source_message_id: old }, C, uuidv7(), chat());
-    expect([stale.status, issue(stale)?.issue]).toEqual([422, 'older than 48 hours']);
+    expect([stale.status, issue(stale)?.issue]).toEqual([422, 'older than 31 days']);
   });
 
   it("only from its claimed session; after outside text, only the owner's own words", async () => {
@@ -184,7 +187,7 @@ describe('set by the chat mind', () => {
     expect((await apiJson('GET', '/v1/reminders', { token: N })).status).toBe(200);
   });
 
-  it('its words are not refused for style, and it sets at most 5 in any 24 hours', async () => {
+  it('its words are not refused for style, and it sets at most 20 in any 24 hours', async () => {
     const session = chat('cse_reminders_clean_2');
     const asked = await ownerSays(D, 'remind me about the car');
     const at = local(1, 17);
@@ -192,8 +195,10 @@ describe('set by the chat mind', () => {
     const set = Number((await coreSql("SELECT count(*) AS n FROM reminders WHERE origin = 'mind'"))[0]?.n);
     expect(set).toBe(4); // 3 for the bank and one stretch
     expect((await say('The car! \u{1F697}')).status).toBe(201);
-    const sixth = await say('The car again', await ownerSays(D, 'and the tyres'));
-    expect([sixth.status, issue(sixth)?.issue]).toEqual([422, 'at most 5 reminders from the mind in 24 hours']);
+    for (let i = 6; i <= 20; i++)
+      expect((await say(`The car, part ${i}`, await ownerSays(D, `and part ${i}`))).status).toBe(201);
+    const extra = await say('The car again', await ownerSays(D, 'and the tyres'));
+    expect([extra.status, issue(extra)?.issue]).toEqual([422, 'at most 20 reminders from the mind in 24 hours']);
     await coreSql("UPDATE reminders SET created_at = ? WHERE origin = 'mind' AND text LIKE 'Call%'", Date.now() - DAY);
     expect((await say('The tyres', await ownerSays(D, 'and the tyres'))).status).toBe(201);
   });
@@ -260,7 +265,7 @@ describe('listed and taken back', () => {
     expect((await take(`?source_message_id=${mine}`)).status).toBe(422);
     expect((await take('?source_message_id=not-an-id')).status).toBe(422);
     const old = await ownerSays(D, 'forget the plants');
-    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 49 * HOUR, old);
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 32 * DAY, old);
     expect((await take(`?source_message_id=${old}`)).status).toBe(422);
     expect(await coreSql('SELECT state FROM reminders WHERE id = ?', owners.id)).toEqual([{ state: 'set' }]);
     const asked = await ownerSays(D, 'forget the plants');

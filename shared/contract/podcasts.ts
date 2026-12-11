@@ -88,15 +88,15 @@ export interface PodcastFollowRow extends PodcastFollow {
   new_n: number;
   /** Checks in a row whose feed failed (0 after one that worked): the show waits longer each time. */
   fails: number;
-  /** The show's opaque id (16 hex digits): the night's only name for it. */
+  /** The show's opaque id (16 hex digits): how the night names it to the Worker. */
   show_id: string;
 }
 
-/** A follow as the night reads it: no address, title, author or artwork (their publishers' words),
- * only the show's opaque id and what the new-episode check needs. */
+/** A follow as the night reads it: the show's opaque id, its title (so a home line can name it;
+ * owner, 2026-12-11) and what the new-episode check needs; no address, author or artwork. */
 export type PodcastNightFollowRow = Pick<
   PodcastFollowRow,
-  'show_id' | 'followed' | 'updated_at' | 'checked_at' | 'latest_at' | 'new_n' | 'fails'
+  'show_id' | 'title' | 'followed' | 'updated_at' | 'checked_at' | 'latest_at' | 'new_n' | 'fails'
 >;
 
 /** Counts mode (`GET /v1/podcasts/feed?show=&since=&count=1`, the night's only mode): numbers only.
