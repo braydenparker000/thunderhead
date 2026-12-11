@@ -98,6 +98,9 @@ export function createViewport(photo, canvas, opts = {}) {
   let draftBusy = false, draftAgain = false, asked = /** @type {any} */ (null), held = false;   // held: a finger held still, the ladder climbs with it down
   let around = false;   // the blocks around a settled view are being made (nothing shown)
   let retries = 0, degraded = 0;   // asked again after a shortage (and after the network was not to be had), since the owner last asked for something
+  // why the network was not to be had for what the owner last asked: it stands while a standard layer is shown in its
+  // place, through each asking again (which shows that layer anew), until the network's own layer is there
+  let stood = /** @type {string | undefined} */ (undefined);
   // after a reset (AGAIN_MS): resets counted, when the last was, the easy picture only (`easy`), nothing at all (`quiet`), a hidden page (`asleep`)
   const waits = opts.again || AGAIN_MS, hiddenNow = () => !!(/** @type {any} */ (globalThis).document?.hidden);
   let losses = 0, lostAt = -Infinity, easy = false, quiet = false, asleep = false, easyTill = 0, againT = /** @type {any} */ (0);
@@ -195,7 +198,8 @@ export function createViewport(photo, canvas, opts = {}) {
       const next = { tier, level, rect, region, key: plan.key, edit: w.edit, words, pins, back: surface };
       await draw(extended ? { ...next, extended } : next, ticket, eng, sp);
       shown?.pins?.release();
-      shown = next; placed = null; making = null; why = undefined; progress = 1;
+      if (tier === 'best') stood = undefined;
+      shown = next; placed = null; making = null; why = stood; progress = 1;
       place(); opts.onLayer?.(next); say();
       return true;
     } catch (e) {
@@ -208,8 +212,8 @@ export function createViewport(photo, canvas, opts = {}) {
       if (name === 'NoRoom' && level < 4 && g === gen) return layer(tier, g, up + 1, true);   // too little memory for this level even alone: a coarser one, scaled (never part of one)
       why = /** @type {Error} */ (e).message; making = null; say();
       if (name === 'Degrade') {   // the network not to be had now: the standard detail meanwhile, and asked again, each time a longer wait, for as long as the view stands (never left there)
-        fell = /** @type {any} */ (e).tier || 'full';
-        const wait = AGAIN_MS[Math.min(++degraded, AGAIN_MS.length - 1)];
+        fell = /** @type {any} */ (e).tier || 'full'; stood = why;
+        const wait = waits[Math.min(++degraded, waits.length - 1)];
         const t = setTimeout(() => { if (g === gen && !disposed) go(); }, wait);
         /** @type {any} */ (t)?.unref?.();
       }
@@ -388,7 +392,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (moving) { place(); return; }
       const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
       if (s === sig && edit === asked) { place(); return; }
-      sig = s; asked = edit; retries = 0; degraded = 0; place(); go();
+      sig = s; asked = edit; retries = 0; degraded = 0; stood = undefined; place(); go();
     },
     /** A finger works a control: drafts while on; on lift the ladder from preview for the newest edit. @param {boolean} on */
     draft(on) { if (on) held = false; if (drafting === on) return; drafting = on; sig = ''; if (!on) go(); },

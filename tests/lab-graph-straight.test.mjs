@@ -24,7 +24,7 @@ async function rig(o = {}) {
   const ref = await openPhoto(src, { engine: createEngine({ backend: 'cpu', budget: createBudget({ limit: 480 * MB }) }), sink: 't.output' });
   const drawn = [], parts = [], stages = [];
   const vp = photo.viewport({ draw: (l) => { drawn.push(l); }, part: async (p) => { parts.push({ cell: p.cell, rect: p.rect, words: await engine.backend.read(p.back), after: drawn.length }); } },
-    { onStage: (s) => stages.push({ ...s }), frame: () => new Promise((r) => setTimeout(r, 1)), around: false });
+    { onStage: (s) => stages.push({ ...s }), frame: () => new Promise((r) => setTimeout(r, 1)), around: false, ...(o.again ? { again: o.again } : {}) });
   const render = async (edit, region, level, tier) => (await ref.render({ edit, region, level, tier, purpose: 'view', output: OUT })).words;
   return { engine, photo, vp, drawn, parts, stages, render };
 }
@@ -115,13 +115,27 @@ test('a 100 % view no picture covers (a pan, a jump): the preview, then Starfish
 });
 
 test('the preview, then Starfish not to be had (its memory): the standard full layer after all, the badge saying why', async () => {
-  const { vp, drawn, stages, render } = await rig({ nodes: { reserve: 600 * MB } });
+  const { vp, drawn, render } = await rig({ nodes: { reserve: 600 * MB } });
   const edit = { gain: 1 };
   vp.show(edit, ONE, 'best');
-  await until(() => drawn.at(-1)?.tier === 'full' && vp.stage().making === null);
+  await until(() => drawn.at(-1)?.tier === 'full' && vp.stage().making === null && !!vp.stage().why);
   assert.deepEqual(drawn.map((l) => `${l.tier}@${l.level}`), ['preview@0', 'full@0']);
   assert.ok(same(drawn.at(-1).words, await render(edit, drawn.at(-1).region, 0, 'full')));
-  assert.match(String(vp.stage().why || stages.at(-1)?.why || ''), /memory|fit|room/i, 'the badge says why');
+  assert.match(String(vp.stage().why || ''), /memory|fit|room/i, 'the badge says why (and goes on saying it, however long this took: the next test)');
+  vp.dispose();
+});
+
+test('asked again while Starfish is not to be had: the standard layer shown anew, the badge saying why throughout', async () => {
+  // The network is never given up on: it is asked for again after a wait, and each asking shows the standard layer
+  // anew before it tries. The reason went blank from that layer until the network failed again (most of a second),
+  // which the test above read as no reason on a slow machine (CI, 2026-12-11). A small view, so each layer is quick.
+  const { vp, drawn, stages } = await rig({ nodes: { reserve: 600 * MB }, again: [0, 1500, 3000, 100_000] });
+  vp.show({ gain: 1 }, { zoom: 1, cx: 750, cy: 550, w: 240, h: 160 }, 'best');
+  await until(() => drawn.at(-1)?.tier === 'full' && vp.stage().making === null && !!vp.stage().why);
+  const said = stages.findIndex((s) => s.why), n = stages.length, layers = drawn.length;
+  await until(() => stages.slice(n).some((s) => s.making === 'best') && vp.stage().making === null);
+  assert.ok(drawn.length > layers && drawn.at(-1).tier === 'full', 'asked again: the standard layer shown anew');
+  assert.ok(stages.slice(said).every((s) => /memory|fit|room/i.test(String(s.why || ''))), `once said, the reason stands: ${JSON.stringify(stages.slice(said).map((s) => [s.shown, s.making, s.why ? 1 : 0]))}`);
   vp.dispose();
 });
 
