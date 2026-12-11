@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { seams } from '../frontend/lab/selftest/metrics.js';
+import { diff, rough, seams, shrink3 } from '../frontend/lab/selftest/metrics.js';
 import { colour } from '../scripts/truth/camera.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
@@ -51,4 +51,18 @@ test('camera.mjs colour() reports highlight ceiling gap when ours caps at 239 wh
   assert.equal(c.hiCamMax, 255);
   assert.ok(c.hiMean > 1, `highlight delta is reported (got ${c.hiMean})`);
   assert.ok(c.p95 > 1, `p95 includes highlight mismatch (got ${c.p95})`);
+});
+
+test('shrink3 is the mean of each 3 x 3 square in linear light, and rough the luminance left after a 3 x 3 mean', () => {
+  const flat = { data: new Uint8ClampedArray(9 * 9 * 4).fill(120), width: 9, height: 9 };
+  const s = shrink3(flat);
+  assert.equal(s.width, 3); assert.equal(s.height, 3); assert.equal(s.data[0], 120); assert.equal(s.data[3], 255);
+  assert.equal(rough(flat), 0);
+  assert.equal(diff(s, { data: new Uint8ClampedArray(3 * 3 * 4).fill(120), width: 3, height: 3 }).mean, 0);
+  // a checker of black and white is brighter than their mid value when averaged as light
+  const chk = { data: new Uint8ClampedArray(6 * 6 * 4), width: 6, height: 6 };
+  for (let p = 0; p < 36; p++) chk.data.fill(((p % 6) + Math.floor(p / 6)) % 2 ? 255 : 0, p * 4, p * 4 + 4);
+  const c = shrink3(chk);
+  assert.ok(c.data[0] > 160 && c.data[0] < 200, `a 4:5 or 5:4 mix of black and white, as light: ${c.data[0]}`);
+  assert.ok(rough(chk) > 50);
 });

@@ -240,7 +240,11 @@ export function blocksOf(rect, meta) {
   return out;
 }
 const memoKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(sceneFields(ctx.edit, ctx))}|${bi},${bj}`;
-const madeKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}|${bi},${bj}`;
+/** Whose blocks these are: the photo's own name. An export opens the photo a second time under `export:<id>` (the Photos
+ * app's export/deps.js), and until 2026-12-12 its blocks were filed under that name: an export never found the blocks the
+ * editor had made (the phone's reports: all 54 of a 40 MP photo run again, 60 s of an 88 s export), nor the editor an export's. */
+const ownerOf = (/** @type {Ctx} */ ctx) => String(ctx.photo.id).replace(/^export:/, '');
+const madeKey = (/** @type {Ctx} */ ctx, /** @type {number} */ bi, /** @type {number} */ bj) => `${ownerOf(ctx)}|${hashOf(netFields(ctx.edit, ctx))}|${bi},${bj}`;
 /** Forgets the held blocks and any cached neural runner (a photo closed, a lost device, a test). */
 export const forgetBlocks = () => { dropHeldNet(); ultraRow.clear(); for (const m of [memo, made]) { for (const v of m.values()) deferDestroy(v.device, v.buffer); m.clear(); } };
 
@@ -422,7 +426,7 @@ export async function blocksToMake(ctx, at = null) {
 }
 
 /** What the blocks to make depend on, as `blocksToMake` names it (the network that runs here as far as it is known now). @param {Ctx} ctx */
-blocksToMake.key = (ctx) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}`;
+blocksToMake.key = (ctx) => `${ownerOf(ctx)}|${hashOf(netFields(ctx.edit, ctx))}`;
 
 /** The scene node. */
 export const SCENE = registerNode({

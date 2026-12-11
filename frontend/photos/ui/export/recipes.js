@@ -171,7 +171,7 @@ export function toPreset(j) {
 export function groups(jobs, d) {
   const out = /** @type {Map<string, { space: string, best: boolean, tta: 1 | 4, jobs: Job[] }>} */ (new Map());
   for (const j of jobs) {
-    const best = j.method ? j.method === 'best' : d.best, tta = best ? (j.tta || d.tta) : 1, k = `${j.space}|${best}|${tta}`;
+    const best = d.best, tta = best ? (j.tta || d.tta) : 1, k = `${j.space}|${best}|${tta}`;   // (a recipe's own `method: 'classic'`, from before 2026-12-12, is not read)
     if (!out.has(k)) out.set(k, { space: j.space, best, tta: /** @type {1 | 4} */ (tta), jobs: [] });
     /** @type {any} */ (out.get(k)).jobs.push(j);
   }

@@ -24,8 +24,9 @@ void import(/* computed path: keeps export package isolated */ ['/lab/engine', '
   return m.probeModelName?.();
 }).then((n) => { if (n) syncModel(n); }, () => {});
 globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
+// (Until 2026-12-12 a first row offered 'Classic (Fast)', an export without the network. The owner tried it: "It wasn't
+// fast at all. Super noisy." It is gone; a photo is exported the way it is shown.)
 const detailRows = () => /** @type {['full' | 'starfish' | 'ultra', string, string][]} */ ([
-  ['full', 'Classic (Fast)', 'Hybrid Markesteijn + vkdt demosaic. Quickest export (a few seconds); great at low ISO.'],
   ['starfish', netName, 'The neural network: the finest detail and the least noise. Best.'],
   ['ultra', 'Ultra', `${netName} looking four ways and keeping what agrees: cleaner still, about four times as long.`],
 ]);
@@ -179,7 +180,7 @@ export function registerExport() {
       el.append(S.bar.el, S.body, S.foot);
       stopDrag = deps.edgeDrag(el, { header: S.bar.el, leave: () => deps.back() }) || (() => {});
       const re = () => { if (runner.run.status === 'idle') soon(); };
-      S.stops = [deps.watch('export.recipes', re), deps.watch('export.extra', re), deps.watch('export.method', re), deps.watch('export.tta', re)];
+      S.stops = [deps.watch('export.recipes', re), deps.watch('export.extra', re), deps.watch('export.tta', re)];
       runner.events.addEventListener('change', soon);
       await deps.ready;
       await load(r);

@@ -57,11 +57,18 @@ The top bar has back, the photo's name, undo, redo, before/after, the histogram,
 fills the middle. Under it is a row of nine tabs and a sheet that rises to three heights; the photo shrinks to fit
 above the sheet and is never covered by it. Tabs change by tap only.
 
+The picture below 100 % is Anvil's as well (2026-12-11). An X-Trans raw's small copy (each pixel the mean of one 3 × 3
+cell of the sensor) is laid back on the X-Trans pattern, Anvil is run on it in six blocks, the middle first, a few
+seconds after the photo opens, and the picture clears as each lands. Anvil's answer is then held to what the copy
+measured: no colour may end further from the measurement than twice its noise. The cleaned copy is kept on the phone
+in place of the plain one, so a photo opened again is clean from its first frame. A zoom to 100 % during it goes first.
+JPEGs and stacks are as before.
+
 | Tab | What is in it |
 |---|---|
 | Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
 | Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
-| Detail | Sharpening and Noise, one slider each from 0 to 100 with its ends said under it (Sharpening: 0 none, 35 where a photo starts, 100 unmistakable; Noise: 0 all of the photo's grain, 100 clean, a mark where this photo started by its ISO). The photo is shown at 100 % while either is dragged. Moving Noise never runs Anvil again: the grain Anvil took is kept beside each pixel and a share of it put back. Under More: Radius, Detail, Masking, XD Detail, Hot pixels |
+| Detail | Sharpening and Noise, one slider each from 0 to 100 (Sharpening: 0 none, 35 where a photo starts, 100 unmistakable; Noise: 0 all of the photo's grain, 100 clean, a mark where this photo started by its ISO). The photo is shown at 100 % while either of these two is dragged, and no other slider zooms it. Moving Noise never runs Anvil again: the grain Anvil took is kept beside each pixel and a share of it put back. Noise works the same zoomed out: the picture below 100 % is made by Anvil too (see below). Under More: Radius, Detail, Masking, XD Detail, Hot pixels |
 | Effects | Vignette and grain |
 | Optics | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
@@ -118,6 +125,8 @@ Export is a screen of its own. Settings › Export recipes holds the recipes (si
 space, sharpening for screen or print, metadata, file name). A photo smaller than a recipe asks stays its own size. Turn on several to make several files at once. Export works for the open
 photo or the Library's selection, keeps the screen awake while it runs (a setting), and offers to carry on if it was cut off.
 Starfish, the neural X-Trans demosaic (v0.2.0, open source, the network unchanged), is used where this phone can run it.
+There is no export without the network to choose (the "Classic (Fast)" choice went on 2026-12-11: it was neither fast
+nor clean). An export of a photo whose blocks the editor has already made reads them from the phone and runs no network.
 Settings › Export › Starfish Ultra looks at each part of the picture four ways and keeps what agrees; it checks two
 first and runs the other two only where those two disagree, so flat parts cost half as much. Settings › Export ›
 HDR (Ultra HDR JPEG) adds a gain map to each JPEG, so an HDR screen shows the bright parts brighter and every other

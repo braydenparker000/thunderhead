@@ -31,6 +31,32 @@ export function diff(a, b) {
   return { mean: s / n, max: m, psnr: mse ? 10 * Math.log10((255 * 255) / mse) : 99 };
 }
 
+/** `im` a third the size: each pixel the mean of a 3 × 3 square, taken in linear light (as a screen shows a picture
+ * shrunk), whole squares only. What a 100 % picture looks like seen at a third. @param {Img} im @returns {Img} */
+export function shrink3(im) {
+  const w = Math.floor(im.width / 3), h = Math.floor(im.height / 3), d = new Uint8ClampedArray(w * h * 4);
+  const lin = new Float32Array(256); for (let v = 0; v < 256; v++) { const x = v / 255; lin[v] = x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
+  const enc = (/** @type {number} */ x) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+    let t = 0;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) t += lin[im.data[((3 * y + j) * im.width + 3 * x + i) * 4 + c]];
+    d[(y * w + x) * 4 + c] = Math.round(enc(t / 9)); d[(y * w + x) * 4 + 3] = 255;
+  }
+  return { data: d, width: w, height: h };
+}
+/** How rough a picture is: the RMS of its luminance less the mean of the 3 × 3 round each pixel (noise and the finest
+ * texture alike; two pictures of one scene compare by it). @param {Img} im */
+export function rough(im) {
+  const L = luma(im), w = im.width, h = im.height;
+  let s = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    let m = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) m += L[(y + j) * w + x + i];
+    const d = L[y * w + x] - m / 9; s += d * d; n++;
+  }
+  return n ? Math.sqrt(s / n) : 0;
+}
+
 /** SSIM of the luminance, over 8 × 8 windows every 4 pixels (Wang et al.'s constants for 8-bit values). @param {Img} a @param {Img} b */
 export function ssim(a, b) {
   const A = luma(a), B = luma(b), w = a.width, h = a.height, C1 = (0.01 * 255) ** 2, C2 = (0.03 * 255) ** 2;

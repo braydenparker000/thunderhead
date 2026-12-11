@@ -1,7 +1,7 @@
 // @ts-check
 // The Detail, Effects and Optics tabs (docs/design/EDITOR-ARCHITECTURE.md §4.2 rows 3–5; from boards/EditPlate.js's
-// Detail, Effects and Optics faces). Detail: Sharpening and Noise, each one slider from 0 to 100 whose ends are said
-// under it, the photo shown at 100 % while either is dragged (detail is judged there; a 100 % key goes back), and the
+// Detail, Effects and Optics faces). Detail: Sharpening and Noise, each one slider from 0 to 100 (a mark shows where the
+// photo started), the photo shown at 100 % while either is dragged (detail is judged there; a 100 % key goes back), and the
 // rest (Radius, Detail, Masking, XD Detail, Hot pixels) under More. Effects:
 // Vignette (Amount, Midpoint, Roundness, Feather, Highlights) and Grain (Amount, Size, Roughness). Optics: Lens profile,
 // Distortion, Lens vignetting, Chromatic aberration, Defringe (purple and green, each an amount and a hue range).
@@ -25,16 +25,16 @@ const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'opti
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
 const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
-/** The ends of a Detail slider, said under it. @param {string} text */
-const ends = (text) => h('p', { class: 't2-note' }, text);
 /** While a slider of this section is dragged the photo is shown at 100 % (once a drag: a photo the owner zoomed or moved
- * since is left alone). @param {HTMLElement} el */
+ * since is left alone). Gives back how to stop: the strip of quick sliders is one element every tab draws into, and
+ * until 2026-12-12 a listener left on it zoomed the photo under Exposure's and Highlights' drags too, once Detail had
+ * been shown. @param {HTMLElement} el @returns {() => void} */
 function closeUp(el) {
-  if (el.dataset.closeUp) return;
-  el.dataset.closeUp = '1';
+  const stop = new AbortController();
   let armed = false;
-  el.addEventListener('pointerdown', () => { armed = true; }, { passive: true });
-  el.addEventListener('pointermove', () => { if (armed && el.querySelector('.dragging')) { armed = false; void deps.zoomClose(); } }, { passive: true });
+  el.addEventListener('pointerdown', () => { armed = true; }, { passive: true, signal: stop.signal });
+  el.addEventListener('pointermove', () => { if (armed && el.querySelector('.dragging')) { armed = false; void deps.zoomClose(); } }, { passive: true, signal: stop.signal });
+  return () => stop.abort();
 }
 
 /** What a choice row shows: the method's stored 'starfish' (an older choice) is the same as 'auto'. @param {string} path */
@@ -61,13 +61,13 @@ registerTool('detail', {
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN_MAIN, open: true,
       labels: { 'detail.sharpen.amount': 'Sharpening' }, keys: () => [loupe()],
-      after: (el) => { el.append(ends('0 is none. The mark is where this photo started (35 for a raw photo). 100 is as sharp as it goes.')); closeUp(el); } }),
+      after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
     controlSection({ id: 'noise', title: 'Noise', tab: 'detail', paths: NOISE_MAIN, open: true,
-      after: (el) => { el.append(ends('0 keeps all of the photo\u2019s grain. 100 is clean, no grain left. The mark is where this photo started, by its ISO.')); closeUp(el); } }),
+      after: (el) => { if (!el.dataset.closeUp) { el.dataset.closeUp = '1'; closeUp(el); } } }),
     controlSection({ id: 'detail-more', title: 'More', tab: 'detail', paths: DETAIL_MORE, also: ['detail.noise.hot'], open: wipOn(),
       after: (el) => { choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
   ],
-  peek: (el) => { closeUp(el); return peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'], { 'detail.sharpen.amount': 'Sharpening' })(el); },
+  peek: (el) => { const stop = closeUp(el), un = peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'], { 'detail.sharpen.amount': 'Sharpening' })(el); return () => { stop(); if (typeof un === 'function') un(); }; },
 });
 
 registerTool('effects', {

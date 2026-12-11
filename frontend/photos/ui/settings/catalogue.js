@@ -137,8 +137,6 @@ export const CATALOGUE = [
   // Export
   { key: 'export.recipes', group: 'export', kind: 'recipes', def: startRecipes(),
     label: 'Recipes', help: 'Each recipe makes one file. Turn on several to export them all at once.', reads: 'WP4 (Export screen, recipesToJobs)' },
-  { key: 'export.method', group: 'export', kind: 'choice', def: 'best', options: [['best', 'Best'], ['classic', 'Classic']],
-    label: 'How exports are made', help: 'Best uses Starfish where this phone can; Classic is quicker and never uses it.', reads: 'WP4' },
   { key: 'export.tta', group: 'export', kind: 'choice', def: 1, options: [[1, 'Off'], [4, 'Ultra 4×']], adv: true,
     label: 'Starfish Ultra', help: 'Looks four times and keeps what agrees: cleaner, about four times as long.', reads: 'WP4' },
   { key: 'export.hdr', group: 'export', kind: 'bool', def: false,

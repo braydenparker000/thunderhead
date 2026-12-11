@@ -13,13 +13,18 @@
 // before the picture the owner edits on was settled. The fitted photo is now the decoder's copy at every tier: it is up
 // at once and never waits for the sensor's full-size work, which belongs to the 100 % view (scene.js) and to the pass
 // that runs the network over the whole photo behind it (graph/fill.js).
+//
+// From 2026-12-11 the copy of an X-Trans raw is cleaned by Anvil where it lies (small.js: the network run on the copy
+// itself, six blocks, then held to what was measured). L1 takes it up again as each block lands (its key counts them),
+// and puts back the share of the grain Noise asks for (`GRAIN1`), so Noise means below 100 % what it means at 100 %.
 import { registerNode } from '../node.js';
 import { SCALE } from '../grid.js';
-import { decoded, sideOf } from './sensor-photo.js';
+import { decoded, grainOf, sensorArgs, sideOf } from './sensor-photo.js';
+import { smallKey, smallOf, smallWanted } from './small.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 /** The kept copy's way (copy-kept.js `V`): a copy kept another way is never taken. */
-export const COPY_V = 2;
+export const COPY_V = 3;
 
 const L2 = (/** @type {number} */ x) => (x === 0 ? 1 : Math.abs(x) >= 2 ? 0 : (2 * Math.sin(Math.PI * x) * Math.sin((Math.PI * x) / 2)) / (Math.PI * Math.PI * x * x));
 const TAPS = Array.from({ length: 8 }, (_, i) => L2((i - 3.5) / 2)), TSUM = TAPS.reduce((s, w) => s + w, 0);
@@ -60,15 +65,63 @@ async function upload(job, copy) {
   for (let o = 0; o < copy.byteLength; o += band) await job.submit(() => device.queue.writeBuffer(buf, job.out.offset + o, copy.buffer, copy.byteOffset + o, Math.min(band, copy.byteLength - o)));
 }
 
+/** The grain put back into the copy Anvil cleaned (small.js): as detail.js `GRAIN` does at 100 %, brightness only, less
+ * of it where the photo is dark, the byte read from the plane beside the copy (four a word). In place; a pixel not made
+ * yet (0) or with nothing taken (128) is left. */
+const GRAIN1 = /* wgsl */ `
+struct G { size: vec4u,    // w, h
+           k: vec4f,       // keep (0..1), quiet, the noise's a and b (variance a·x + b of a pixel's brightness at x)
+           gain: vec4f }   // red, green and blue balanced (green 1)
+@group(0) @binding(0) var<uniform> g: G;
+@group(0) @binding(1) var<storage, read_write> px: array<u32>;
+@group(0) @binding(2) var<storage, read> zs: array<u32>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= g.size.x || id.y >= g.size.y) { return; }
+  let p = id.y * g.size.x + id.x; let zq = (zs[p >> 2u] >> ((p & 3u) << 3u)) & 0xffu;
+  if (zq == 0u || zq == 128u) { return; }
+  let i = p * 2u; let a = px[i]; let b = px[i + 1u];
+  let z = (f32(zq) - 128.0) / 42.0;
+  let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) / 65535.0;
+  let lum = max(dot(c * g.gain.xyz, vec3f(0.25, 0.5, 0.25)), 1e-6);
+  let sl = sqrt(max(g.k.z * lum + g.k.w, 0.0)); let snr = lum / max(sl, 1e-9);
+  let f = max(1.0 + g.k.x * snr * snr / (snr * snr + g.k.y * g.k.y) * z * sl / lum, 0.0);
+  let u = vec3u(clamp(c * f, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
+  px[i] = u.x | (u.y << 16u); px[i + 1u] = u.z | (b & 0xffff0000u);
+}`;
+/** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */
+const grains = new WeakMap();
+/** @param {Job} job @param {import('./small.js').Small} S @param {{ keep: number, quiet: number }} grain */
+async function putGrain(job, S, grain) {
+  const device = /** @type {GPUDevice} */ (job.device), { w, h } = job.frame, meta = job.meta, g1 = meta.wb?.[1] || 1;
+  let pipe = grains.get(device);
+  if (!pipe) { pipe = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: GRAIN1 }), entryPoint: 'main' } }); grains.set(device, pipe); pipe.catch(() => { if (grains.get(device) === pipe) grains.delete(device); }); }
+  // (the plane is 4 MB for 40 MP: more than a phone's scratch has to spare, so it is the pass's own, gone once it has run)
+  const P = await pipe, zs = device.createBuffer({ size: S.z.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const u = new ArrayBuffer(48); new Uint32Array(u, 0, 4).set([w, h, 0, 0]);
+  new Float32Array(u, 16, 8).set([grain.keep, grain.quiet, S.unit[0], S.unit[1], (meta.wb?.[0] || g1) / g1, 1, (meta.wb?.[2] || g1) / g1, 0]);
+  const uni = /** @type {GPUBuffer} */ (job.uniform(new Uint32Array(u)));
+  const bind = device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uni } }, { binding: 1, resource: { buffer: /** @type {GPUBuffer} */ (job.out.store.buffer), offset: job.out.offset } }, { binding: 2, resource: { buffer: zs } }] });
+  try {
+    device.queue.writeBuffer(zs, 0, S.z.buffer, S.z.byteOffset, S.z.byteLength);
+    await job.submit((enc) => { const pass = enc.beginComputePass(); pass.setPipeline(P); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(w / 8), Math.ceil(h / 8)); pass.end(); });
+  } finally { void device.queue.onSubmittedWorkDone().catch(() => {}).then(() => zs.destroy()); }
+}
+
 /** @param {Job} job */
 async function level1(job) {
   const id = job.ctx.photo.id, side = sideOf(id), kept = side.source.kept?.l1;
   // (the copy the page still holds goes up again as it is: asking the decoder would read and decode the whole RAF again)
   const copy = kept || side.bin || /** @type {Uint16Array} */ ((await decoded(id)).proxy);
   await upload(job, copy);
-  if (!kept && !side.copyTold && job.meta.xtrans && side.source.onCopy) {   // kept for the next open, once, a little after the first picture (35 MB to the phone's files)
+  // what Anvil has cleaned of it so far (small.js): the share of the grain Noise asks for goes back
+  const S = smallOf(id), grain = S && S.rev ? grainOf(sensorArgs(job.edit).dial) : null;
+  if (S && grain && grain.keep > 0 && S.z.length >= job.frame.w * job.frame.h) await putGrain(job, S, grain);
+  // kept for the next open, once, a little after the first picture (35 MB to the phone's files); a copy Anvil is to
+  // clean is kept once that is done instead (small.js tells the source then)
+  if (!kept && !side.copyTold && job.meta.xtrans && side.source.onCopy) {
     side.copyTold = true;
-    const t = setTimeout(() => { try { sideOf(id).source.onCopy?.(copy); } catch (e) { console.error(e); } }, 2500);
+    const t = setTimeout(() => { try { if (!smallWanted(job.ctx) && !smallOf(id)) sideOf(id).source.onCopy?.(copy); } catch (e) { console.error(e); } }, 2500);
     /** @type {any} */ (t)?.unref?.();
   }
 }
@@ -92,6 +145,6 @@ export const PROXY = registerNode({
   inputs: (ctx) => (ctx.level > 1 ? [{ id: 'proxy', level: ctx.level - 1 }] : []),
   need: (_r, ctx) => /** @type {Record<string, 'all' | import('../grid.js').Rect>} */ (ctx.level > 1 ? { proxy: 'all' } : {}),
   producer: proxyProducer,
-  keyFields: (_e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null }),
+  keyFields: (e, ctx) => ({ level: ctx.level, by: ctx.level > 1 ? SCALE[ctx.level] / SCALE[ctx.level - 1] : 3, copy: ctx.level === 1 ? COPY_V : null, ...(ctx.level === 1 && smallKey(e, ctx) ? { small: smallKey(e, ctx) } : {}) }),
   run: (job) => (job.level <= 1 ? level1(job) : coarser(job)),
 });

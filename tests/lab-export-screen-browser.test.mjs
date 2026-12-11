@@ -30,7 +30,7 @@ async function exportScreen(page, id, first = true) {
   await page.waitForSelector('#ed-shell');
   await page.evaluate(async ([id, recipes, first]) => {
     const settings = await import('/photos/app/settings.js'); await settings.ready;
-    if (first) { await settings.set('export.recipes', recipes); await settings.set('export.extra', {}); await settings.set('export.method', 'best'); }
+    if (first) { await settings.set('export.recipes', recipes); await settings.set('export.extra', {}); }
     if (id) { const s = await import('/photos/app/save.js'); await s.openFor(id); }
     await import('/photos/ui/export/index.js');   // (as boards/ExportPlate.js loads it with the new frame)
     window.XR = await import('/photos/ui/export/runner.js');

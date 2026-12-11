@@ -16,7 +16,7 @@ import { grainShare } from '../../neural.js';
 /** @typedef {import('../node.js').Ctx} Ctx @typedef {import('../node.js').Job} Job @typedef {import('../grid.js').Rect} Rect
  * @typedef {{ meta: Record<string, any>, width: number, height: number, proxy: Uint16Array | null, mosaic: Uint16Array | null, picture?: ImageBitmap | null, mosaicPromise?: Promise<Uint16Array | null> }} Decoded   the decoder's answer (decode-worker.js)
  * @typedef {{ id?: string, raw?: () => Promise<ArrayBuffer | Blob>, kind?: string, decode?: (buf: ArrayBuffer | Blob) => Promise<Decoded>, decoded?: Decoded,
- *   kept?: { l1?: Uint16Array, meta?: Record<string, any> }, onCopy?: (copy: Uint16Array) => void }} Source   what openPhoto was given, and the sensor nodes' own hooks:
+ *   kept?: { l1?: Uint16Array, grain?: { z: Uint8Array, a: number, b: number } | null, meta?: Record<string, any> }, onCopy?: (copy: Uint16Array, grain?: { z: Uint8Array, a: number, b: number } | null) => void }} Source   what openPhoto was given, and the sensor nodes' own hooks (`grain`: the kept copy is Anvil's, small.js):
  *   `decode` the editor's decoder thread (editor/app/decoder.js `decodeFull`; else a thread of our own), `decoded` an answer in hand, `onCopy` told the better copy once made (copy-kept.js keeps it)
  * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, picture: ImageBitmap | null, picTex: { device: GPUDevice, tex: GPUTexture } | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null, copyTold?: boolean }} Side   (`copyTold`: the source was told the decoder's copy, proxy.js) */
 
