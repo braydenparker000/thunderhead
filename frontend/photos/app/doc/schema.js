@@ -93,7 +93,10 @@ export function validateEdit(input, kind = 'raf') {
     if (d?.options && !d.options.includes(have) && path !== 'geometry.aspect' && path !== 'wb.mode') { errors.push(`${path}: '${have}' is not one of its choices`); return want; }
     return have;
   };
-  const e = /** @type {any} */ (fit(input, tpl, ''));
+  // (an older process's edit is moved up before it is held to the controls' ranges: a range a later process narrowed, as
+  // Sharpening's 300 to 100, would hold the old number first and rescale what was left of it)
+  const raw = /** @type {any} */ (input);
+  const e = /** @type {any} */ (fit(isObj(raw) && isObj(raw.process) && older(raw.process.v) ? toLatest(raw) : raw, tpl, ''));
   if (older(e.process.v)) Object.assign(e, toLatest(e));   // (an older process's edit: moved up, process.js `toLatest`; not an error)
   else if (!known(e.process.v)) { errors.push(`process.v: ${e.process.v} is not a process this build renders, ${LATEST} used`); e.process = { ...e.process, v: LATEST }; }
   if (!WB_MODES.includes(e.wb.mode)) { errors.push(`wb.mode: '${e.wb.mode}' unknown, custom used`); e.wb = { ...e.wb, mode: 'custom' }; }

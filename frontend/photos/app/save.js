@@ -6,7 +6,7 @@ import { carry, taken } from '/lab/engine/exif.js';
 import { buildMetaXmp, iptcMetaFor } from '/lab/engine/xmp-meta.js';
 import { isNone } from '/lab/engine/crop.js';
 import * as photo from './session.js';
-import { BASELINE_EV, STILL, ZERO, noiseStart } from './session/values.js';
+import { BASELINE_EV, NOISE_PLAIN, STILL, ZERO, noiseStart } from './session/values.js';
 import { outSize } from './shown.js';
 import { begin, note } from './timings.js';
 import * as store from './store.js';
@@ -287,7 +287,7 @@ export async function hydrateEdit(id, edit) {
 /** Applies default start values (ISO noise, default profile, optics, camera start) in-memory to an unopened photo's edit snapshot.
  * @param {any} edit @param {{ fresh: boolean, kind: string, iso: number, shot: any, looks: { id: string, label: string }[] }} o */
 export function applyFreshDefaults(edit, o) {
-  const n = prefOn('photos.new_noise', true) ? noiseStart(o.iso || 0) : 0;
+  const n = prefOn('photos.new_noise', true) ? noiseStart(o.iso || 0) : NOISE_PLAIN;
   if (!o.fresh) {
     if (!edit?.process?.compat?.noiseByIso) return edit;
     const c = { ...edit.process.compat }; delete c.noiseByIso;

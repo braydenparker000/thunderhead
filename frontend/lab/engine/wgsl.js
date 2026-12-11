@@ -371,18 +371,24 @@ fn coarseArea(at: vec2u, l: f32) -> f32 {
 fn areas2(mf: f32, mc: f32) -> f32 {
   let d = mc - mf; return mf + 0.5 * exp(-0.5 * d * d) * d;
 }
-// The stops they add for an area x stops from middle grey. Highlights: above it, in full from 3.5 stops up.
-// Shadows: below it, in full from 4 stops down, easing back to half in the deepest blacks (lifting those shows
-// noise, not detail). Process 4: within ±50 (|sh|, |hi| <= 0.5) matches Process 3 bit-for-bit; pushing recovery
-// further smoothly opens Shadows to +3.0 stops and Highlights to −2.8 stops while widening the reach so the
-// slope stays strictly above −1 a stop everywhere (a brighter area never comes out darker than a dimmer one).
-fn relight(x: f32, hi: f32, sh: f32) -> f32 {
-  let ehi = max(0.0, (-hi - 0.5) * 2.0);
-  let esh = max(0.0, (sh - 0.5) * 2.0);
-  let hGain = select(hi * 2.0 - 0.8 * ehi * ehi, hi, hi > 0.0);
-  let sGain = select(sh, sh * 2.0 + esh * esh, sh > 0.0);
-  return hGain * smoothstep(0.0, 3.5 + 1.1 * ehi, x)
-    + sGain * smoothstep(0.0, 4.0 + esh, -x) * (1.0 - 0.5 * smoothstep(6.0, 10.0, -x));
+// The stops they add for an area x stops from middle grey (Process 5, 2026-12-11). Each is a hinge: nothing at middle
+// grey, a short bend, then straight, so at ±100 every stop past the bend is squeezed to a tenth of a stop (Highlights
+// −100: −1.9 stops at white, −3.5 at the top of what the sensor holds; Shadows +100: +2.4 stops three stops under grey,
+// +3.5 in full from 4.7 stops under, easing back to half in the deepest blacks, where lifting shows noise, not detail).
+// The other way each opens by a third as much. The slope of what comes out never falls under a tenth: a brighter area
+// never comes out darker than a dimmer one, at any setting. Until Process 5 both were a slow S over 3.5 to 5 stops:
+// at −100 a bright sky 1.5 stops over grey came down 0.7 stops (now 1.0), and Shadows took 3 stops to reach +1.9.
+const HINGE_AT = 0.35;    // stops from middle grey to the middle of the bend
+const HINGE_BEND = 0.7;   // the bend's width: it begins at middle grey
+const HINGE_FULL = 3.85;  // Shadows' lift ends this many stops past its hinge
+fn hinge(u: f32) -> f32 { let t = clamp(u / HINGE_BEND + 0.5, 0.0, 1.0); return 0.5 * HINGE_BEND * t * t + max(u - 0.5 * HINGE_BEND, 0.0); }
+fn relight(x: f32, hi0: f32, sh0: f32) -> f32 {
+  let hi = clamp(hi0, -1.0, 1.0); let sh = clamp(sh0, -1.0, 1.0);
+  let hGain = hi * select(0.9, 0.35, hi > 0.0);
+  let sGain = sh * select(0.35, 0.9, sh > 0.0);
+  let d = -x - HINGE_AT;
+  return hGain * hinge(x - HINGE_AT)
+    + sGain * (hinge(d) - hinge(d - HINGE_FULL)) * (1.0 - 0.5 * smoothstep(6.0, 10.0, -x));
 }
 ${LOCAL}
 // How bright a pixel is, in stops, for the tools that work by areas (Highlights, Shadows, Clarity, Texture, Dehaze).

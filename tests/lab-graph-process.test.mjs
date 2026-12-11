@@ -15,15 +15,15 @@ import { cpuRun } from '../frontend/lab/engine/graph/nodes/_test-kit.js';
 /** A later build's manifest, as a test makes one: process 4 changes the masks' white balance only. */
 const LATER = { 3: { label: 'a', localWb: 'camera-v2', develop: 'd3' }, 4: { label: 'b', localWb: 'camera-v3', develop: 'd3' } };
 
-test('the manifest: one process, 4 (10 Dec 2026); whatever an edit names, it renders as it', () => {
-  assert.equal(LATEST, 4); assert.deepEqual(Object.keys(PROCESSES), ['4']);
-  assert.deepEqual(['localWb', 'develop', 'demosaic', 'denoise', 'sharpen', 'proxy', 'grain'].map((s) => variantOf(s, 4)), ['camera-v2', 'd4', 'm2', 'n2', 'rl2', 'hq1', 'g1']);
-  assert.equal(variantOf(undefined, 4), 'v0', 'an unversioned node'); assert.equal(variantOf('label', 4), 'v0');
-  assert.throws(() => variantOf('develop', 3), RangeError, 'process 3 is gone'); assert.throws(() => variantOf('develop', 99), RangeError);
+test('the manifest: one process, 5 (11 Dec 2026); whatever an edit names, it renders as it', () => {
+  assert.equal(LATEST, 5); assert.deepEqual(Object.keys(PROCESSES), ['5']);
+  assert.deepEqual(['localWb', 'develop', 'demosaic', 'denoise', 'sharpen', 'proxy', 'grain'].map((s) => variantOf(s, 5)), ['camera-v2', 'd5', 'm2', 'n2', 'rl2', 'hq1', 'g1']);
+  assert.equal(variantOf(undefined, 5), 'v0', 'an unversioned node'); assert.equal(variantOf('label', 5), 'v0');
+  assert.throws(() => variantOf('develop', 4), RangeError, 'process 4 is gone'); assert.throws(() => variantOf('develop', 99), RangeError);
   assert.deepEqual(variantsOf('denoise'), ['n2']); assert.deepEqual(variantsOf('localWb'), ['camera-v2']);
-  assert.ok(Object.isFrozen(PROCESSES) && Object.isFrozen(PROCESSES[4]), 'a shipped row never changes');
-  for (const e of [{}, { process: { v: 1 } }, { process: { v: 2 } }, { process: { v: 3 } }, { process: { v: 4 } }, null]) assert.equal(processOf(e), 4, JSON.stringify(e));
-  assert.equal(processOf({ process: { v: 5 } }), 5, 'a newer build\'s edit is passed on, for variantOf to refuse');
+  assert.ok(Object.isFrozen(PROCESSES) && Object.isFrozen(PROCESSES[5]), 'a shipped row never changes');
+  for (const e of [{}, { process: { v: 1 } }, { process: { v: 2 } }, { process: { v: 3 } }, { process: { v: 4 } }, { process: { v: 5 } }, null]) assert.equal(processOf(e), 5, JSON.stringify(e));
+  assert.equal(processOf({ process: { v: 6 } }), 6, 'a newer build\'s edit is passed on, for variantOf to refuse');
   assert.equal(processOf({ process: { v: 4 } }, LATER), 4); assert.equal(processOf({ process: { v: 2 } }, LATER), 4, 'under a later manifest an older edit is its latest');
   assert.deepEqual(variantsOf('localWb', LATER), ['camera-v2', 'camera-v3']);
 });

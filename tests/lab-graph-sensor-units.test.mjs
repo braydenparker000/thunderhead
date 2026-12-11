@@ -4,6 +4,7 @@
 // reach follows its settings; the nodes register with the keys, halos and caches the report states.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/doc.mjs';   // (resolves the site's root-absolute imports, for the editor's own values.js below)
 
 const { mosaicCode } = await import('../frontend/lab/engine/demosaic.js');
 await import('../frontend/lab/engine/graph/nodes/sensor-all.js');
@@ -11,7 +12,10 @@ const { nodeOf } = await import('../frontend/lab/engine/graph/node.js');
 const { blocksOf, demosaicBytes } = await import('../frontend/lab/engine/graph/nodes/scene.js');
 const { reachOf, DETAIL_HALO, DENOISE_REACH } = await import('../frontend/lab/engine/graph/nodes/detail.js');
 const { WAVE_REACH } = await import('../frontend/lab/engine/denoise-wave.js');
-const { sensorArgs, sceneProducer, ttaOf } = await import('../frontend/lab/engine/graph/nodes/sensor-photo.js');
+const { sensorArgs, sceneProducer, ttaOf, sharpOf, grainOf, noiseStartAt, asked } = await import('../frontend/lab/engine/graph/nodes/sensor-photo.js');
+const { detailFields } = await import('../frontend/lab/engine/graph/nodes/detail.js');
+const { sceneFields } = await import('../frontend/lab/engine/graph/nodes/scene.js');
+const { noiseStart } = await import('../frontend/photos/app/session/values.js');
 
 test('the mosaic from a buffer: every read swapped, the rest as it was', () => {
   const m = { buffer: /** @type {any} */ ({}), width: 7725, height: 5151 };
@@ -34,10 +38,10 @@ test('Starfish blocks: anchored on the grid (960, from the pattern origin), clip
 });
 
 test('sensor settings read as the frame holds them; producers by tier; detail reach by settings', () => {
-  const e = { detail: { sharpen: { amount: 40, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
-  assert.deepEqual(sensorArgs(e), { amount: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 20, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0 });
-  const e3 = { detail: { sharpen: { amount: 40, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30, xd: 65 } } }, a3 = sensorArgs(e3);
-  assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking, a3.xd], [35, 0.1, 0.3, 0.5, 0.65], 'Starfish its own dial; Detail, Contrast, Masking, XD read');
+  const e = { detail: { sharpen: { amount: 35, radius: 1.2, detail: 25 }, noise: { luma: 20, color: 25 } } };
+  assert.deepEqual(sensorArgs(e), { amount: 1, wide: 1, radius: 1 + 0.2 * (1.6 / 0.7 - 1) / 2, detail: 0.25, luma: 0.5, color: 1, dial: 25, noiseDetail: 0.5, noiseContrast: 0, masking: 0, xd: 0 });
+  const e3 = { detail: { sharpen: { amount: 35, masking: 50 }, noise: { luma: 20, starfish: 35, detail: 10, contrast: 30, xd: 65 } } }, a3 = sensorArgs(e3);
+  assert.deepEqual([a3.dial, a3.noiseDetail, a3.noiseContrast, a3.masking, a3.xd], [35, 0.1, 0.3, 0.5, 0.65], 'Noise its own dial; Detail, Contrast, Masking, XD read');
   assert.equal(sceneProducer('best', /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true } }, edit: { detail: { noise: { method: 'classic' } } }, tier: 'best' })), 'starfish', 'a stored Method Classic: the network all the same (2026-12-11: no other finished picture)');
   const ctx = (/** @type {any} */ tier, /** @type {any} */ o = {}) => ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151 } }, edit: e, level: 0, tier, purpose: 'view', process: 3, output: null, produce: null, aids: null, ...o });
   assert.deepEqual(['draft', 'preview', 'full', 'best'].map((t) => sceneProducer(/** @type {any} */ (t), /** @type {any} */ (ctx(t)))), ['classic1', 'classic1', 'classic2', 'starfish']);
@@ -48,6 +52,29 @@ test('sensor settings read as the frame holds them; producers by tier; detail re
   assert.equal(reachOf(e, /** @type {any} */ (ctx('best'))), 36, 'Starfish: no noise reduction');
   assert.equal(reachOf({}, /** @type {any} */ (ctx('full'))), 0);
   assert.equal(reachOf({ detail: { noise: { color: 25 } } }, /** @type {any} */ (ctx('full'))), 0, 'noise sliders alone: nothing to do here');
+});
+
+test('Sharpening 0 to 100: none, where a photo starts, unmistakable; each step more than the last', () => {
+  assert.deepEqual(sharpOf(0), { amount: 0, wide: 1 }); assert.deepEqual(sharpOf(35), { amount: 1, wide: 1 }, 'where a photo starts: the deconvolution as measured, its halo clamp as it was');
+  assert.deepEqual(sharpOf(100), { amount: 9.25, wide: 5 }, 'the top: over nine times the step, the clamp five times as wide (it was what made 20 and 200 look alike)');
+  assert.deepEqual(sharpOf(250), sharpOf(100)); assert.deepEqual(sharpOf(-5), sharpOf(0)); assert.deepEqual(sharpOf(NaN), sharpOf(0));
+  let last = sharpOf(0);
+  for (let v = 1; v <= 100; v++) { const now = sharpOf(v); assert.ok(now.amount > last.amount && now.wide >= last.wide, `Sharpening ${v}`); last = now; }
+});
+
+test('Noise 0 to 100: all the grain to none of it, the network never asked again; where a photo starts by its ISO', () => {
+  assert.deepEqual(grainOf(0), { keep: 1, quiet: 0 }, '0: every bit of the grain the network took is put back, in the shadows too');
+  assert.deepEqual(grainOf(25), { keep: 0.75, quiet: 8 }, '25, where a low-ISO photo starts: three quarters, less of it in the dark');
+  assert.deepEqual(grainOf(100), { keep: 0, quiet: 8 }); assert.deepEqual(grainOf(NaN), grainOf(25)); assert.deepEqual(grainOf(400), grainOf(100));
+  for (let v = 1; v <= 100; v++) assert.ok(grainOf(v).keep < grainOf(v - 1).keep, `Noise ${v} keeps less grain than ${v - 1}`);
+  assert.deepEqual([100, 400, 800, 1600, 3200, 6400, 12800, 51200].map(noiseStartAt), [25, 25, 25, 38, 50, 63, 63, 63]);
+  for (const iso of [0, 80, 100, 160, 400, 640, 800, 1000, 1600, 2500, 3200, 5000, 6400, 12800, 25600]) assert.equal(noiseStart(iso), noiseStartAt(iso), `the editor's start and the engine's agree at ISO ${iso}`);
+  // the network is told the same whatever Noise says, and Noise is no part of what its blocks are made from: only the detail node's key moves
+  assert.deepEqual(asked(0, { iso: 6400 }), asked(100, { iso: 200 })); assert.deepEqual(asked(60, {}), [1, 0, 0]);
+  const ctx = (/** @type {number} */ noise) => /** @type {any} */ ({ photo: { id: 'p', meta: { xtrans: true, phase: [0, 0], width: 7725, height: 5151, iso: 3200 } }, edit: { detail: { sharpen: { amount: 35 }, noise: { starfish: noise } } }, level: 0, tier: 'best', purpose: 'view', process: 5, output: null, produce: null, aids: null });
+  assert.deepEqual(sceneFields(ctx(10).edit, ctx(10)), sceneFields(ctx(90).edit, ctx(90)), 'the scene (the network\'s blocks) is the same at Noise 10 and 90');
+  assert.notDeepEqual(detailFields(ctx(10).edit, ctx(10)), detailFields(ctx(90).edit, ctx(90)), 'the detail node is what Noise moves');
+  assert.deepEqual(detailFields(ctx(10).edit, ctx(10)).grain, [0.9, 3.2]); assert.equal(detailFields(ctx(100).edit, ctx(100)).grain, undefined, '100: nothing put back, no grain pass');
 });
 
 test('the nodes as declared', () => {

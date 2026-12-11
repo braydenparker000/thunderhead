@@ -15,7 +15,7 @@ const X = await import(`${DOC}xmp-map.js`);
 const P = await import(`${DOC}paths.js`);
 const C = await import(`${DOC}controls.js`);
 
-const warm = { id: 'st-warm', name: 'Warm film', created: 1, from: 'mine', groups: ['light', 'color', 'effects'], amount: true,
+const warm = { id: 'st-warm', name: 'Warm film', created: 1, from: 'mine', groups: ['light', 'color', 'effects'], amount: true, p: 5,
   edit: { light: { contrast: 20, highlights: -40 }, color: { grading: { highlights: { h: 40, s: 30, l: 0 } } }, effects: { grain: { amount: 20 } } } };
 
 test('a style: its groups laid leaf by leaf, or only those ticked; at an amount; its name kept; one Undo', () => {
@@ -82,7 +82,7 @@ test('XMP: out and back exactly through th:Doc; by Lightroom\'s names alone ever
   at('geometry', { ...e.geometry, angle: 2.5, vertical: 12, rect: { x: 0.1, y: 0.05, w: 0.8, h: 0.9 } });
   at('look.profile', 'classic-chrome');
   const xml = X.editToXmp(e, { name: 'Invented & warm' });
-  assert.match(xml, /crs:ProcessVersion="11.0"/); assert.match(xml, /th:Process="4"/); assert.match(xml, /crs:Exposure2012="/); assert.match(xml, /crs:AutoLateralCA="False"/);
+  assert.match(xml, /crs:ProcessVersion="11.0"/); assert.match(xml, /th:Process="5"/); assert.match(xml, /crs:Exposure2012="/); assert.match(xml, /crs:AutoLateralCA="False"/);
   const exact = X.xmpToEdit(xml, S.emptyEdit());
   assert.ok(exact.exact); assert.deepEqual(exact.edit, e); assert.equal(exact.name, 'Invented & warm');
   const plain = X.xmpToEdit(X.editToXmp(e, { doc: false }), S.emptyEdit(), { crop: true });
@@ -99,4 +99,18 @@ test('XMP: out and back exactly through th:Doc; by Lightroom\'s names alone ever
   const broken = X.xmpToEdit(xml.replace(/th:Doc="[^"]{20}/, 'th:Doc="AAAAAAAAAAAAAAAAAAAA'), S.emptyEdit());
   assert.equal(broken.exact, false); assert.equal(broken.edit.light.exposure, e.light.exposure);
   assert.equal(X.xmpToEdit('<html></html>', S.emptyEdit()), null);
+});
+
+test('a style or a camera start kept before process 5 is laid in today\'s numbers; one kept since is as it is', async () => {
+  const old = { id: 'st-old', name: 'Old', created: 1, from: 'mine', groups: ['light', 'sharpen', 'noise'], amount: true,
+    edit: { light: { contrast: 20, highlights: -50, shadows: 50 }, detail: { sharpen: { amount: 40, radius: 1 }, noise: { starfish: 20 } } } };
+  assert.deepEqual(ST.partOf(old), { light: { contrast: 20, highlights: -41, shadows: 35 }, detail: { sharpen: { amount: 35, radius: 1 }, noise: { starfish: 25 } } },
+    'Highlights and Shadows as far as they reached, Sharpening 40 of 300 as 35 of 100, Noise read as where a photo started');
+  assert.equal(ST.partOf({ ...old, p: 5 }), old.edit); assert.equal(ST.fromEdit(S.emptyEdit(), 'x').p, 5, 'a style kept today says its process');
+  O.adopt(S.emptyDoc('p-9', S.emptyEdit()), {});
+  assert.ok(ST.applyStyle(old)); assert.equal(O.current().edit.detail.sharpen.amount, 35, 'nothing moves where the old style was at its start'); assert.equal(O.current().edit.light.highlights, -41);
+  const { moved } = await import('../frontend/photos/app/starts.js');
+  assert.deepEqual(moved({ values: { Sharpening: 40, Highlights: -50, Contrast: 10, Cube: 80 }, profile: '', curve: null, cube: '' }).values, { Sharpening: 35, Highlights: -41, Contrast: 10, Cube: 80 });
+  const kept = { values: { Sharpening: 40 }, profile: '', curve: null, cube: '', p: 5 };
+  assert.equal(moved(kept), kept, 'a start kept under process 5 is read as it is');
 });

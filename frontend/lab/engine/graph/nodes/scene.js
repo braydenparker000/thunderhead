@@ -62,7 +62,7 @@ export function standardNoise(edit, meta) {
 /** The network's own fields (what its block depends on before the hand-over, including CA fringe, retouch spots & Apex V4/V3 model tag). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
 const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
   const a = sensorArgs(edit);
-  return { asked: asked(a.dial, ctx.photo.meta), xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {}) };
+  return { asked: asked(a.dial, ctx.photo.meta), z: 1, xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {}) };
 };
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {

@@ -7,7 +7,7 @@
 // here through its `keyFields`, so equal keys make equal pixels.
 import { phaseOf } from '../../demosaic.js';
 import { fringeOf } from '../../lens.js';
-import { dialled, fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
+import { fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
@@ -116,21 +116,43 @@ export const detailNoise = (meta) => photoNoise(meta);
 /** The lens's colour fringing on this sensor, undone in the demosaic (lens.js `fringeOf`). @param {Record<string, any>} meta */
 export const fringe = (meta) => fringeOf(meta.lens, meta.fullWidth ?? meta.width, meta.fullHeight ?? meta.height);
 
+/** Sharpening's Amount, 0 to 100 (Process 5), as the deconvolution takes it: `amount` its strength (1 at 35, where a
+ * photo starts and where it has always been; none at 0; from there to 100 four times as strong) and `wide` how far past
+ * its neighbours a pixel may go (deconv.js's halo clamp: as it always was up to 35, five times as wide at 100). Until
+ * Process 5 the slider ran to 300 against a clamp that never moved, so 20 and 200 looked alike.
+ * @param {number} v @returns {{ amount: number, wide: number }} */
+export function sharpOf(v) {
+  const s = Math.max(0, Math.min(100, v || 0)), t = Math.max(0, (s - 35) / 65);
+  return { amount: s <= 35 ? s / 35 : 1 + 8.25 * t, wide: 1 + 4 * t * t };   // (deconv.js `run` bends an amount over 1: 1 + 8.25 t there is 1 + 3 t in the picture)
+}
 /** The edit's sensor settings, as the frame block holds them (graph/params.js frameArgs → frameBlock f[96..101]). @param {any} e */
 export function sensorArgs(e) {
   const S = e?.detail?.sharpen || {}, N = e?.detail?.noise || {};
-  return { amount: (S.amount || 0) / 40, radius: radiusOf(S.radius ?? 1), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100),
-    // what Starfish is told: its own Strength dial (the session starts it where Luminance starts; none set: Luminance)
-    dial: N.starfish ?? N.luma ?? 0,
+  const sharp = sharpOf(S.amount || 0);
+  return { amount: sharp.amount, wide: sharp.wide, radius: radiusOf(S.radius ?? 1), detail: (S.detail ?? 25) / 100, luma: 2.5 * ((N.luma || 0) / 100), color: 4 * ((N.color || 0) / 100),
+    // Noise (Process 5): how much of the grain Anvil took is left out, 0 none of it (all the photo's grain) to 100 all
+    // of it (Anvil alone); none set: where a photo shot at a low ISO starts
+    dial: N.starfish ?? 25,
     // denoise n2's Luminance Detail and Contrast, sharpen rl2's Masking, Apex V4 XD Detail, each 0..1
     noiseDetail: (N.detail ?? 50) / 100, noiseContrast: (N.contrast || 0) / 100, masking: (S.masking || 0) / 100,
     xd: Math.max(0, Math.min(1, (N.xd || 0) / 100)) };
 }
-/** What the Noise dial asks of the network (full.js `asked`): smooth, keep, quiet. @param {number} dial @param {Record<string, any>} meta @returns {[number, number, number]} */
-export function asked(dial, meta) {
-  const start = Math.max(0, Math.min(40, 20 * Math.log2((meta.iso || 100) / 400))), d = dialled(dial, start);
-  return [d.smooth, d.keep * grainShare(meta.iso), d.quiet];   // (less grain put back at high ISO: neural.js `grainShare`)
+/** What the network is told (smooth, keep, quiet), whatever Noise says: the photo's own noise and no grain put back.
+ * The grain it takes is kept beside each pixel (net-v4-bridge.js `place`) and put back by the detail node as Noise asks
+ * (`grainOf`), so the blocks depend on the photo alone and moving Noise never runs the network again (until Process 5
+ * the dial went into the network and every step of it made the whole view again).
+ * @param {number} [_dial] @param {Record<string, any>} [_meta] @returns {[number, number, number]} */
+export function asked(_dial, _meta) { return [1, 0, 0]; }
+/** The grain put back for a Noise setting: `keep` its share (1 at 0: all of it, the photo as the sensor's noise left
+ * it less its colour speckle; 0 at 100: none, Anvil alone), `quiet` how far it is held out of the shadows (not at all
+ * at 0, in full from 25). @param {number} dial 0 to 100 @returns {{ keep: number, quiet: number }} */
+export function grainOf(dial) {
+  const v = Math.max(0, Math.min(100, Number.isFinite(dial) ? dial : 25));
+  return { keep: 1 - v / 100, quiet: 8 * Math.min(1, v / 25) };
 }
+/** Where Noise starts for a photo shot at an ISO: three quarters of the grain kept up to ISO 800, less of it the higher
+ * the ISO (neural.js `grainShare`: half of that from ISO 6400), so 25 to 63. @param {number} iso */
+export const noiseStartAt = (iso) => Math.round(100 * (1 - 0.75 * grainShare(iso)));
 
 /** The scene's producer at a tier (§1.4): `picture` for RGB JPEGs/PNGs, else preview/full/best for X-Trans RAWs.
  * @param {import('../node.js').Tier} tier @param {Ctx} ctx */

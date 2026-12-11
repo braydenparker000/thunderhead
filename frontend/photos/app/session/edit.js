@@ -13,7 +13,7 @@ import { fromState, pathsOf, startToNames, startToPaths, toState } from '../doc/
 import { pref, prefOn } from '/th/pref.js';
 import { setting as settingOf, isReady } from '../settings.js';
 import { startFor } from '../starts.js';
-import { noiseStart } from './values.js';
+import { NOISE_PLAIN, noiseStart } from './values.js';
 import { cur, shotWb } from '../session.js';
 
 /** @typedef {import('../doc/types.js').Edit} Edit @typedef {import('../doc/legacy.js').State} State */
@@ -132,7 +132,7 @@ let startEdit = /** @type {Edit | null} */ (null);
 export function begin(o) {
   const d = doc.current();
   if (!d || !live()) return;
-  const n = prefOn('photos.new_noise', true) ? noiseStart(o.iso || 0) : 0;
+  const n = prefOn('photos.new_noise', true) ? noiseStart(o.iso || 0) : NOISE_PLAIN;
   if (o.fresh) {
     const [k, t] = shotWb(), at = /** @type {Record<string, any>} */ ({ 'wb.temp': k, 'wb.tint': t, 'detail.noise.luma': n, 'detail.noise.starfish': n });
     const color = pref('photos.new_profile') !== 'shot' ? o.looks.find((x) => x.label === 'Adobe Color') : null;

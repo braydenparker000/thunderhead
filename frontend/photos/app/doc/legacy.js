@@ -23,7 +23,7 @@ export const ORDER = ['Amount', 'Cube', 'Exposure', 'Contrast', 'Highlights', 'S
   'Blending', 'Balance', 'Chrome', 'Chrome Blue', ...COLOURS.flatMap((c) => ['Hue', 'Sat', 'Lum'].map((a) => `Mix ${c} ${a}`)), ...ZONES.flatMap((z) => ['Hue', 'Sat', 'Lum'].map((a) => `Grade ${z} ${a}`))];
 /** The few values whose path is not their control's alone: Noise feeds both the classic and the Starfish strength (one
  * dial served both, STATUS "The network"); Defringe both colours (finish.js has one amount); Cube is the LUT's. */
-const PATHS = /** @type {Record<string, string[]>} */ ({ Noise: ['detail.noise.luma', 'detail.noise.starfish'], Defringe: ['optics.defringe.amount', 'optics.defringe.greenAmount'], Temp: ['wb.temp'], Tint: ['wb.tint'] });
+const PATHS = /** @type {Record<string, string[]>} */ ({ Noise: ['detail.noise.starfish', 'detail.noise.luma'], Defringe: ['optics.defringe.amount', 'optics.defringe.greenAmount'], Temp: ['wb.temp'], Tint: ['wb.tint'] });
 /** Each value's paths in an Edit. @param {string} name */
 export const pathsOf = (name) => PATHS[name] || (legacyControl(name) ? [/** @type {any} */ (legacyControl(name)).path] : []);
 /** The name a path has in a record, for `start` values ('optics.distortion' → 'Distortion'). @param {string} path */
@@ -93,7 +93,6 @@ export function unheld(e) {
     if (l.mask.items.some((m) => (m.strokes || []).some((/** @type {any} */ st) => st && st.auto))) out.push(`Layer ${l.name}: auto brush`);
   }
   for (const p of ['detail.sharpen.masking', 'detail.noise.method']) if (getAt(e, p) !== getAt(base, p)) out.push(p);
-  if (e.detail.noise.starfish !== e.detail.noise.luma) out.push('detail.noise.starfish');
   if (!e.optics.profile || !e.optics.ca) out.push('optics');
   return out;
 }
@@ -151,7 +150,7 @@ export function toLegacy(doc, histories = {}) {
   const start = e.start;
   return {
     ...values, ...(c.noiseByIso ? {} : { noise0: start?.noise || 0 }), ...(start && Object.keys(start.values).length ? { start0: startToNames(start.values) } : {}),
-    wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, ...(c.tintRelative ? {} : { v: 2 }), push: c.push === 'dr' ? 0 : 1,
+    wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, ...(c.tintRelative ? {} : { v: 2 }), p: e.process.v, push: c.push === 'dr' ? 0 : 1,
     steps, at, versions: doc.variants.filter((x) => x !== v).map((x) => ({ name: x.name, st: toState(x.edit) })),
   };
 }

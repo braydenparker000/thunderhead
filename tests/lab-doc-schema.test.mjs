@@ -57,7 +57,7 @@ test('the document\'s copies of the engine\'s and the editor\'s numbers are thei
   for (const k of ORDER) if (k !== 'Temp') assert.equal(v[k], ZERO[k], k);
   const j = toState(S.emptyEdit('jpeg')).values;
   for (const [k, x] of Object.entries(LEGACY_STILL)) assert.equal(j[k], x, `a JPEG's ${k}`);
-  assert.equal(PR.LATEST, 4); assert.equal(PR.label(4), '10 Dec 2026'); assert.ok(PR.known(4) && !PR.known(3) && !PR.known(2) && PR.older(3) && PR.older(2) && PR.older(1) && !PR.older(4));
+  assert.equal(PR.LATEST, 5); assert.equal(PR.label(5), '11 Dec 2026'); assert.ok(PR.known(5) && !PR.known(4) && !PR.known(3) && !PR.known(2) && PR.older(4) && PR.older(3) && PR.older(2) && PR.older(1) && !PR.older(5));
 });
 
 test('the empty edit is valid as it is; a document of it too', () => {
@@ -76,7 +76,7 @@ test('the validator repairs what it can, says why, and never changes what it was
   const given = structuredClone(bad), r = S.validateEdit(Object.freeze(bad));
   assert.deepEqual(bad, given, 'what it was given is untouched');
   assert.equal(r.edit.light.exposure, 5); assert.equal(r.edit.light.contrast, 0);
-  assert.equal(r.edit.wb.mode, 'custom'); assert.equal(r.edit.process.v, 4); assert.equal(r.edit.curves, null);
+  assert.equal(r.edit.wb.mode, 'custom'); assert.equal(r.edit.process.v, 5); assert.equal(r.edit.curves, null);
   assert.equal(r.edit.layers.length, 2);
   assert.deepEqual(r.edit.layers[0].mask.items.map((m) => [m.id, m.op, m.feather]), [['I1', 'add', 100]], 'an AI item without its raster is left out');
   assert.equal(r.edit.layers[0].adjust.exposure, 4);
@@ -136,8 +136,8 @@ test('groups: every path of the Edit but the photo\'s own is in one; pick and la
 test('process: one, the engine\'s and the document\'s the same', async () => {
   const EP = await import('../frontend/lab/engine/graph/process.js');
   assert.deepEqual(Object.keys(EP.PROCESSES).map(Number), Object.keys(PR.PROCESSES).map(Number), 'the same processes');
-  assert.equal(EP.LATEST, PR.LATEST); assert.equal(EP.PROCESSES[4].label, PR.label(4));
-  assert.equal(EP.processOf({ process: { v: 2 } }), 4, 'whatever an edit names, it renders as the one process');
+  assert.equal(EP.LATEST, PR.LATEST); assert.equal(EP.PROCESSES[5].label, PR.label(5));
+  assert.equal(EP.processOf({ process: { v: 2 } }), 5, 'whatever an edit names, it renders as the one process');
   assert.throws(() => EP.variantOf('denoise', 2), /not known/, 'an older process has no variants left');
-  assert.equal(S.emptyEdit().process.v, 4);
+  assert.equal(S.emptyEdit().process.v, 5);
 });

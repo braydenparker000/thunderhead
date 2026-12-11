@@ -134,7 +134,9 @@ test('the legacy adapter as the old engine sees an Edit; what it cannot show yet
   O.set('levels.gamma', 1.2); O.set('detail.noise.starfish', 60);
   const st = toState(O.current().edit);
   assert.deepEqual(st.masks, [{ kind: 'Radial', n: 1, vals: { Exposure: 0.5, Feather: 70 }, invert: false, a: [0.5, 0.4, 0.2, 0.2], pick: null }]);
-  // (switch-over: the engine draws a half-opaque layer and levels from the document; only the starfish strength apart is left)
-  assert.deepEqual(unheld(O.current().edit), ['detail.noise.starfish']);
+  // (switch-over: the engine draws a half-opaque layer and levels from the document; Noise is the one control the picture
+  // has, so the old names hold it too: a State made of the edit and put back keeps where the owner set it)
+  assert.deepEqual(unheld(O.current().edit), []);
+  assert.equal(st.values.Noise, 60);
 });
 

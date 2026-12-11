@@ -61,7 +61,7 @@ above the sheet and is never covered by it. Tabs change by tap only.
 |---|---|
 | Light | Exposure, Brightness, contrast, highlights, shadows, whites, blacks, Auto; Texture, Clarity, Dehaze; curves |
 | Color | White balance, vibrance and saturation, the colour editor, colour grading, Black & white (a mix for each colour, and Auto) |
-| Detail | Sharpening (Amount, Radius, Detail, Masking) and noise reduction (Luminance, Detail, Contrast, Color, Starfish strength, Method, Hot pixels). Where Starfish makes the picture only Starfish strength acts; Luminance, Color, Detail and Contrast act where it hands over to the standard demosaic (clipped and very dark, low-signal parts) |
+| Detail | Sharpening and Noise, one slider each from 0 to 100 with its ends said under it (Sharpening: 0 none, 35 where a photo starts, 100 unmistakable; Noise: 0 all of the photo's grain, 100 clean, a mark where this photo started by its ISO). The photo is shown at 100 % while either is dragged. Moving Noise never runs Anvil again: the grain Anvil took is kept beside each pixel and a share of it put back. Under More: Radius, Detail, Masking, XD Detail, Hot pixels |
 | Effects | Vignette and grain |
 | Optics | Lens corrections (the lens profile and chromatic aberration each on or off), distortion, lens vignetting, defringe |
 | Crop | Aspect, straighten, Auto level, rotate and flip, keystone |
@@ -158,7 +158,7 @@ hidden for it.
   bright sky nears white, and a second, wider scale for Highlights and Shadows; grain that keeps its size as the
   picture does.
 - **Detail.** Noise reduction rebuilt from the sensor's own noise, read from the photo (and, for a sensor of a
-  different size, scaled to it); Hot pixels (Off, Auto, Strong); Sharpening Amount to 300, Radius over its whole travel
+  different size, scaled to it); Hot pixels (Off, Auto, Strong); Sharpening from 0 to 100 (its halo guard widening past 35, so the top is plainly sharp), Radius over its whole travel
   and Masking; the demosaic's second look and a noise-aware floor for red and blue, which take out the single coloured
   dots at high ISO; Lanczos-3 resampling when a picture is straightened or corrected; the lens profile and chromatic
   aberration can each be switched off; Noise reduction on a layer.

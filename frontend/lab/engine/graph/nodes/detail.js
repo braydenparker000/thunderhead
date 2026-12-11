@@ -18,7 +18,8 @@ import { denoiser } from '../../denoise.js';
 import { coarseAt } from '../../denoise-coarse.js';
 import { WAVE_REACH } from '../../denoise-wave.js';
 import { sharpener, gateLeft } from '../../deconv.js';
-import { detailNoise, copyRect, grow, sceneProducer, sensorArgs } from './sensor-photo.js';
+import { detailNoise, copyRect, grainOf, grow, sceneProducer, sensorArgs, sideOf } from './sensor-photo.js';
+import { noiseAt } from '../../noise.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 /** How far a pixel's noise reduction reads, in sensor pixels (multiples of the pattern): the guided fit's cells reach four
@@ -50,7 +51,9 @@ export function detailOf(edit, ctx) {
   // coarse steps (denoise-coarse.js) are the classic pipeline's (full.js) only. And Sharpening's Masking (deconv.js)
   const wave = noise ? { detail: a.noiseDetail, contrast: a.noiseContrast, wb: ctx.photo?.meta?.wb?.slice(0, 3) || null } : null, share = 0, coarse = false;
   const masking = sharp ? a.masking : 0;
-  return { noise, coarse, share, sharp, a, wave, masking, net };
+  // Noise (Process 5): the share of the grain Anvil took that is put back (`GRAIN`); none where no network made the scene
+  const g = net ? grainOf(a.dial) : null, grain = g && g.keep > 0 ? g : null;
+  return { noise, coarse, share, sharp, a, wave, masking, net, grain };
 }
 /** The pixels read round the core. @param {any} edit @param {Ctx} ctx */
 export function reachOf(edit, ctx) {
@@ -64,7 +67,8 @@ export function reachOf(edit, ctx) {
 export function detailFields(edit, ctx) {
   const d = detailOf(edit, ctx), meta = ctx.photo.meta;
   return { noise: d.noise ? { luma: d.a.luma, color: d.a.color, coarse: d.share, model: detailNoise(meta), ...(d.wave ? { wave: d.wave } : {}) } : null,
-    sharpen: d.sharp ? { amount: d.a.amount, radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}), gate: sharpNoise(meta, d) } : null };
+    ...(d.grain ? { grain: [d.grain.keep, d.grain.quiet] } : {}),
+    sharpen: d.sharp ? { amount: d.a.amount, ...(d.a.wide > 1 ? { wide: d.a.wide } : {}), radius: d.a.radius, detail: d.a.detail, fNumber: meta.fNumber || 0, wb: meta.wb || null, variant: variantOf('sharpen', ctx.process), ...(d.masking ? { masking: d.masking } : {}), gate: sharpNoise(meta, d) } : null };
 }
 
 /** The noise sharpening is told (deconv.js `noise`: it leaves alone a 3 × 3 span the noise makes by itself): the photo's, and
@@ -76,6 +80,44 @@ export function sharpNoise(meta, d) {
   const n = detailNoise(meta), s = d.net ? 1 : d.noise ? Math.min(1, Math.max(0, d.a.luma)) : 0;   // (Starfish took the noise out: as Luminance's start)
   return { a: n.a[1], b: n.b[1], left: gateLeft(s) };
 }
+/** Noise's grain, put back (Process 5): each pixel a network made carries, in its spare byte, what the network took from
+ * its sensor site in the noise's own spread (net-v4-bridge.js `place`); a share of it goes back as brightness only, less
+ * of it where the photo is dark (`quiet`), exactly as the network's own last step did when the dial went into it. In
+ * place, a pixel at a time, nothing read round it. A pixel no network made (byte 0) is left as it is. */
+const GRAIN = /* wgsl */ `
+struct G { size: vec4u,    // w, h
+           k: vec4f,       // keep (0..1), quiet, the noise's a and b (variance a·x + b of green at x)
+           gain: vec4f }   // red, green and blue as the network balanced them (green 1)
+@group(0) @binding(0) var<uniform> g: G;
+@group(0) @binding(1) var<storage, read_write> px: array<u32>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= g.size.x || id.y >= g.size.y) { return; }
+  let i = (id.y * g.size.x + id.x) * 2u; let a = px[i]; let b = px[i + 1u]; let zq = b >> 24u;
+  if (zq == 0u || zq == 128u) { return; }
+  let z = (f32(zq) - 128.0) / 42.0;
+  let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) / 65535.0;
+  let lum = max(dot(c * g.gain.xyz, vec3f(0.25, 0.5, 0.25)), 1e-6);
+  let sl = sqrt(max(g.k.z * lum + g.k.w, 0.0)); let snr = lum / max(sl, 1e-9);
+  let f = max(1.0 + g.k.x * snr * snr / (snr * snr + g.k.y * g.k.y) * z * sl / lum, 0.0);
+  let u = vec3u(clamp(c * f, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
+  px[i] = u.x | (u.y << 16u); px[i + 1u] = u.z | (b & 0xffff0000u);
+}`;
+/** @type {WeakMap<GPUDevice, Promise<GPUComputePipeline>>} */
+const grainPipes = new WeakMap();
+/** The grain pass over the gathered scene. @param {Job} job @param {GPUBuffer} buf @param {{ w: number, h: number }} n @param {{ keep: number, quiet: number }} grain */
+async function putGrain(job, buf, n, grain) {
+  const device = /** @type {GPUDevice} */ (job.device), meta = job.meta;
+  let pipe = grainPipes.get(device);
+  if (!pipe) { pipe = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: GRAIN }), entryPoint: 'main' } }); grainPipes.set(device, pipe); pipe.catch(() => { if (grainPipes.get(device) === pipe) grainPipes.delete(device); }); }
+  const P = await pipe, told = sideOf(job.ctx.photo.id).told || noiseAt(meta.iso || 100), g1 = meta.wb?.[1] || 1;
+  const u = new ArrayBuffer(48); new Uint32Array(u, 0, 4).set([n.w, n.h, 0, 0]);
+  new Float32Array(u, 16, 8).set([grain.keep, grain.quiet, told.a[1], told.b[1], (meta.wb?.[0] || g1) / g1, 1, (meta.wb?.[2] || g1) / g1, 0]);
+  const uni = /** @type {GPUBuffer} */ (job.uniform(new Uint32Array(u)));
+  const bind = device.createBindGroup({ layout: P.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uni } }, { binding: 1, resource: { buffer: buf } }] });
+  await job.submit((enc) => { const pass = enc.beginComputePass(); pass.setPipeline(P); pass.setBindGroup(0, bind); pass.dispatchWorkgroups(Math.ceil(n.w / 8), Math.ceil(n.h / 8)); pass.end(); });
+}
+
 /** @param {Job} job */
 async function run(job) {
   const device = /** @type {GPUDevice} */ (job.device), s = job.inputs['scene.l0'], n = s.rect, meta = job.meta, d = detailOf(job.edit, job.ctx);
@@ -83,6 +125,7 @@ async function run(job) {
   const raw = /** @type {GPUBuffer} */ (s.store.buffer);   // (worked in place: the gather is this job's own)
   let dn = /** @type {Awaited<ReturnType<typeof denoiser>> | null} */ (null), crisp = /** @type {Awaited<ReturnType<typeof sharpener>> | null} */ (null);
   try {
+    if (d.grain) await putGrain(job, raw, n, d.grain);
     if (d.noise) {
       dn = await denoiser(device, raw);
       const D = /** @type {NonNullable<typeof dn>} */ (dn);
@@ -90,7 +133,7 @@ async function run(job) {
     }
     if (d.sharp) {
       crisp = await sharpener(device, raw, dn ? dn.spare : []);
-      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: d.masking, noise: sharpNoise(meta, d) };
+      const C = /** @type {NonNullable<typeof crisp>} */ (crisp), opt = { rx: n.x, ry: n.y, W: meta.width, H: meta.height, fNumber: meta.fNumber || 0, masking: d.masking, wide: d.a.wide, noise: sharpNoise(meta, d) };
       if (n.w * n.h <= 250_000) {
         // A 312x312 tile takes ~2 ms on Mali-G68: fuse all 10 RL passes + copyRect into one submit (176 -> 16 Vulkan drains per zoom).
         await job.submit((enc) => { C.run(enc, n.w, n.h, meta.wb, d.a.amount, d.a.radius, d.a.detail, undefined, opt); copyRect(enc, raw, n, job.out, job.rect); });

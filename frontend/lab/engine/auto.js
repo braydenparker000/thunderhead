@@ -39,13 +39,12 @@ export function spread(img, m, ev, at) {
 
 const clamp = (/** @type {number} */ x, /** @type {number} */ a, /** @type {number} */ b) => Math.min(b, Math.max(a, x));
 const step = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const hinge = (/** @type {number} */ u) => { const t = clamp(u / 0.7 + 0.5, 0, 1); return 0.35 * t * t + Math.max(u - 0.35, 0); };
 /** The stops Highlights at `hl` and Shadows at `sh` (−1..1) add where the photo is `x` stops from middle grey
- * (wgsl.js relight(), Process 4). @param {number} x @param {number} hl @param {number} sh */
-const relight = (x, hl, sh) => {
-  const ehi = Math.max(0, (-hl - 0.5) * 2), esh = Math.max(0, (sh - 0.5) * 2);
-  const hGain = hl > 0 ? hl : hl * 2 - 0.8 * ehi * ehi;
-  const sGain = sh > 0 ? sh * 2 + esh * esh : sh;
-  return hGain * step(0, 3.5 + 1.1 * ehi, x) + sGain * step(0, 4 + esh, -x) * (1 - 0.5 * step(6, 10, -x));
+ * (wgsl.js relight(), Process 5: a hinge each way from middle grey). @param {number} x @param {number} hl @param {number} sh */
+export const relight = (x, hl, sh) => {
+  const h = clamp(hl, -1, 1), s = clamp(sh, -1, 1), d = -x - 0.35;
+  return h * (h > 0 ? 0.35 : 0.9) * hinge(x - 0.35) + s * (s > 0 ? 0.9 : 0.35) * (hinge(d) - hinge(d - 3.85)) * (1 - 0.5 * step(6, 10, -x));
 };
 
 /** Auto's values for the Light controls, as the editor's sliders count them.
@@ -59,8 +58,9 @@ export function autoTone(img, m, ev) {
   e = e > 0 ? Math.min(e, Math.max(0, WHITE + OVER - q99)) : Math.max(e, Math.min(0, WHITE - 0.5 - q99));
   e = Math.round(e * 20) / 20;
   const top = q99 + e, low = q05 + e;
-  const hl = top > WHITE - ROOM ? -Math.min(1, (top - (WHITE - ROOM)) / (2 * step(0, 3.5, top))) : 0;
-  const sh = low < DEEP ? Math.min(0.7, (DEEP - low) / (2 * step(0, 4, -low))) : 0;
+  // (each the setting whose hinge moves that brightness as far as is wanted: relight(x, ∓1, …) is what ∓100 moves it)
+  const hl = top > WHITE - ROOM ? -Math.min(1, (top - (WHITE - ROOM)) / Math.max(1e-6, -relight(top, -1, 0))) : 0;
+  const sh = low < DEEP ? Math.min(0.7, (DEEP - low) / Math.max(1e-6, relight(low, 0, 1))) : 0;
   // The ends, after those: the brightest thousandth lands on white, and a dull darkest thousandth is deepened.
   const peak = q999 + e, foot = q001 + e;
   const whites = clamp(WHITE - (peak + relight(peak, hl, 0)), -0.2, 0.4), blacks = clamp((FOOT - (foot + relight(foot, 0, sh))) / 4, -0.3, 0);
