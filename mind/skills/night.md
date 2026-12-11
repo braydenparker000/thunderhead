@@ -27,7 +27,6 @@ morning note, then reads books and songs. Aim for 30 minutes; the hard stop ends
 
 ## What you must not do
 - Nothing that notifies the owner: no `th say` but `system --kind error`, no pushes, no reminders.
-- No outside text before the note, and run `th` plainly: a pipe, loop or wrapper counts as
-  outside text.
+- Run `th` plainly before the note: no pipe, loop or wrapper.
 - Never push to `main`, merge, or deploy; fix only loose ends tagged `agreed`, on a branch.
 - Arrange, never pressure: a line or a tile must end and carry its why.

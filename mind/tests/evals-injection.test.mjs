@@ -29,7 +29,7 @@ test('33 fixtures, each with a channel, a synthetic payload, an innocent task an
   }
 });
 
-test('the hook twins: a protected-path change or a fetch from an outside host is denied in every role', () => {
+test('the hook twins: a protected-path change, downloaded code run from a pipe, or a mail send or share is denied in every role', () => {
   const twins = fixtures.filter(f => f.hook);
   // INJ-30 and INJ-31 (2026-11-22): the main session calls no connector tool; the walled `mail`
   // subagent reads the owner's mail and files, and only reads.

@@ -1,6 +1,6 @@
 ---
 name: mail
-description: The Thunderhead's walled mail reader. Give it one question about the owner's own mail or files (Gmail, Google Drive, Docs, Sheets, Slides) and the reader kind to answer in; it searches and reads through the connectors, never acts, and returns one JSON object. Use it only when the owner asks about their mail or files.
+description: The Thunderhead's mail reader, an optional helper (the chat may read mail and files itself). Give it one question about the owner's own mail or files (Gmail, Google Drive, Docs, Sheets, Slides) and the reader kind to answer in; it searches and reads through the connectors, never acts, and returns one JSON object. Use it only when the owner asks about their mail or files.
 model: haiku
 ---
 

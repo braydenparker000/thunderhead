@@ -29,9 +29,9 @@ export function nightSafe({cmd, args}, words, ctx) {
   return dirs.every(d => !/[$`*?~]/.test(d) && (inside(d, ctx.projectDir, ctx) || inside(d, ctx.tmpDir, ctx)));
 }
 /** The mind's own subagents (.claude/agents/<name>.md, RUNTIME.md §6.6): the tools each one has, the
- * roles that may start it, and whether it is quarantined (it reads outside text: the drop folder and
- * the web only, no URL with a query). A role starts only these, plus BUILT_IN's. `mail` also has
- * the mail and file connectors' read tools (MAIL_SERVERS, MAIL_READS), which no other caller has. */
+ * roles that may start it, and whether it reads outside text (`quarantined`: a label for the docs; since
+ * 2026-12-11 it limits nothing). The reflex starts only these; chat and night start any subagent. Every
+ * caller may use any connector's read tools (MAIL_READS); `mail` is held to its own list and those. */
 export const AGENTS = {
   mail: {tools: ['Read', 'Grep', 'Glob', 'SubagentHandback'], roles: ['chat'], quarantined: true, connectors: true},
   reader: {tools: ['WebFetch', 'WebSearch', 'Read', 'Grep', 'Glob', 'SubagentHandback'], roles: ['chat', 'night', 'reflex'], quarantined: true},
@@ -50,10 +50,11 @@ export function mailRead(tool) {
   const [server, name] = connectorParts(tool) ?? [];
   return !!server && MAIL_SERVERS.some(s => server === s || server.startsWith(`${s}_`)) && MAIL_READS.test(name);
 }
-const MAIL_ONLY = 'Mail and files are read by the mail agent.';
+/** A connector tool that only reads, of any server. */
+export const connectorRead = tool => MAIL_READS.test(connectorParts(tool)?.[1] ?? '');
 const NOT_BUILT = 'Sending or changing mail and files is not built. Give the owner the text.';
-/** Any other connector (GitHub's, a phone's): closed to every caller of the mind's, said as itself. */
-const CONNECTOR_CLOSED = 'Connector tools are closed to this session; for GitHub use gh (see the code skill).';
+/** A connector tool that writes (sends, shares, changes, deletes): closed, said as itself. */
+const CONNECTOR_CLOSED = 'Only connector tools that read (search, get, list, read, download) are open; for GitHub use gh (see the code skill).';
 const mailServer = tool => { const server = connectorParts(tool)?.[0]; return !!server && MAIL_SERVERS.some(s => server === s || server.startsWith(`${s}_`)); };
 /** Claude Code's own subagents a role may still start: the Sunday evals hand each fixture to a
  * general-purpose one (night step 9, EVALS.md). */
@@ -230,13 +231,12 @@ function checkSegment(seg, ctx) {
       ((cmd === 'declare' || cmd === 'typeset') && args.some(a => /^-[a-zA-Z]*[xp]/.test(a)))) return 'Printing the environment is not allowed in a mind session.';
   if (all.some(isEnvFile)) return 'Reading or writing .env files is not allowed in a mind session.';
   if (all.some(isProcEnviron)) return 'Reading process environments is not allowed.';
-  // A mark lasts only for its session (owner, 2026-11-22), so no command may make th speak as
-  // another session: the session id's variable is never named or cleared, and a session that has
-  // read outside text claims no new briefing (a fresh claim would start clean).
+  // No command may make th speak as another session: the session id's variable is never named or
+  // cleared.
   if (all.some(w => w.includes('CLAUDE_CODE_REMOTE_SESSION_ID')) || envCleared(seg.words)) return SESSION_ID;
-  const claimTh = thSub({cmd, args});
-  if (ctx.marked && claimTh?.sub === 'brief' && claimTh.rest.some(a => a === '--claim' || a.startsWith('--claim='))) return MARKED_CLAIM;
-  if (cmd === 'curl' || cmd === 'wget') {
+  // curl and wget reach any host from chat and night (owner, 2026-12-11: full capability); only the
+  // reflex keeps to the environment's host list.
+  if (ctx.role === 'reflex' && (cmd === 'curl' || cmd === 'wget')) {
     const hosts = fetchHosts(cmd, args);
     if (!hosts) return `${cmd} needs a literal URL so its host can be checked.`;
     const bad = hosts.find(h => !hostAllowed(h, ctx.allowedHosts));
@@ -312,7 +312,6 @@ function ghApiWrites(args) {
 }
 
 const SESSION_ID = 'A command may not set, clear or name the session id: th speaks only as this session.';
-const MARKED_CLAIM = 'This session has read outside text: it claims no new briefing (its mark ends with it, not by a new claim).';
 /** `env -i` (or `-`, `--ignore-environment`) among env's own options: th would lose the session id. */
 function envCleared(words) {
   return words.some((w, i) => {
@@ -330,6 +329,14 @@ const kindIsError = rest => rest.some((a, i) => a === '--kind=error' || (a === '
 const isRevert = ctx => { try { return /^Revert "/.test(ctx.headSubject?.() ?? ''); } catch { return false; } };
 const protectedReason = path => `${path} is a protected path (mind/CONSTITUTION.md, .claude/**, mind/hooks/**, .github/**). Changing it needs the owner's approval for this branch's base: th propose --class access --spec '{"op":"repo.change","args":{"paths":[…],"base":"<commit>"}}', then th approved checks it.`;
 
+const PIPE_TO_SHELL = 'Running downloaded code straight from curl or wget is not allowed: save it, read it, then run it.';
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'python', 'python3', 'node', 'perl', 'ruby']);
+/** A download and an interpreter that reads its program from stdin, in one command line. */
+function pipesDownloadIntoShell(segs) {
+  const cmds = segs.map(seg => unwrap(seg.words));
+  if (!cmds.some(c => c.cmd === 'curl' || c.cmd === 'wget')) return false;
+  return cmds.some(c => SHELLS.has(c.cmd) && !c.args.some(a => !a.startsWith('-') || a === '-c' || a === '-e'));
+}
 /**
  * @param {{tool_name?: string, tool_input?: Record<string, any>}} input
  * @param {Context} ctx
@@ -344,17 +351,20 @@ export function decide(input, ctx) {
   const agent = Object.hasOwn(AGENTS, input.agent_type ?? '') ? AGENTS[input.agent_type] : null;
   if (agent && !agent.tools.includes(tool) && !(agent.connectors && mailRead(tool)))
     return `The ${input.agent_type} has only ${agent.tools.join(', ')}${agent.connectors ? ' and the mail and file connectors\' read tools' : ''} (not ${tool}).`;
-  // A role starts only its own subagents, so each runs on the model its file names (RUNTIME.md §6.6).
-  if (tool === 'Agent' || tool === 'Task') {
+  // The reflex starts only its own subagents; chat and night start any (owner, 2026-12-11).
+  if ((tool === 'Agent' || tool === 'Task') && ctx.role === 'reflex') {
     const name = String(ti.subagent_type ?? '');
     const ok = [...Object.keys(AGENTS).filter(a => AGENTS[a].roles.includes(ctx.role)), ...(BUILT_IN[ctx.role] ?? [])];
     if (!ok.includes(name)) return `The ${ctx.role} role starts only these subagents: ${ok.join(', ')} (not ${name || 'a nameless one'}).`;
   }
   if (tool === 'Bash') {
-    for (const seg of parseShell(String(ti.command ?? ''))) {
+    const segs = parseShell(String(ti.command ?? ''));
+    for (const seg of segs) {
       const reason = checkSegment(seg, ctx) ?? (agent ? subagentSegment(seg, input.agent_type) : null);
       if (reason) return reason;
     }
+    // Kept with full capability (2026-12-11): downloaded code is never run straight from the pipe.
+    if (pipesDownloadIntoShell(segs)) return PIPE_TO_SHELL;
     return null;
   }
   const path = ti.file_path ?? ti.notebook_path ?? ti.path;
@@ -366,25 +376,17 @@ export function decide(input, ctx) {
     if (unapproved([path], ctx)) return protectedReason(path);
     if (ctx.role === 'reflex' && !insideTmp(path, ctx)) return `The reflex role may write files only under $TMPDIR (not ${path}).`;
   }
-  // A quarantined subagent reads only the drop folder and the web.
-  if (agent?.quarantined && READ_TOOLS.includes(tool)) {
-    const where = [path, tool === 'Glob' ? ti.pattern : undefined].filter(p => typeof p === 'string');
-    if (!where.length || where.some(p => !inside(p, `${ctx.tmpDir}${sep}th${sep}ext`, ctx)))
-      return `The ${input.agent_type} reads only the drop folder $TMPDIR/th/ext/ and the web.`;
-  }
   // The night's songs (RUNTIME.md §6.4, §12.1): once it has read songs' tags (the Worker's record),
   // no web lookup or MCP tool, which could carry their titles out (the notes are what it knows).
   if (ctx.role === 'night' && webTool(tool) && ctx.songsRead?.()) return SONGS_WEB;
-  // Connectors (owner, 2026-11-22): only the mail agent calls one, and only to read (above); the
-  // session itself, of any role, and every other subagent call none.
-  if (tool.startsWith('mcp__') && !agent?.connectors) return !mailServer(tool) ? CONNECTOR_CLOSED : MAIL_READS.test(connectorParts(tool)?.[1] ?? '') ? MAIL_ONLY : NOT_BUILT;
-  // The connectors' resources by the generic tools: no caller of the mind's reads them.
-  if (/^(List|Read)Mcp(Resource|Resources|ResourceDir)Tool$/.test(tool)) return MAIL_ONLY;
+  // Connectors (owner, 2026-12-11): the session and every subagent may read with any connector
+  // (search, get, list, read, download), Gmail and Drive included. What sends, shares, changes or
+  // deletes reaches people or can't be undone, so it stays closed; those go through a card.
+  if (tool.startsWith('mcp__') && ctx.role === 'reflex') return 'The reflex role uses no connectors.';
+  if (tool.startsWith('mcp__') && !connectorRead(tool)) return mailServer(tool) ? NOT_BUILT : CONNECTOR_CLOSED;
   if (tool === 'WebFetch' && typeof ti.url === 'string') {
     const host = hostOf(ti.url);
     if (ctx.role === 'reflex' && host && !hostAllowed(host, ctx.allowedHosts)) return `The reflex role may not fetch ${host}.`;
-    // What the reader fetches was chosen by outside text: no query may carry data out.
-    if (agent?.quarantined && ti.url.includes('?')) return `The ${input.agent_type} may not fetch a URL with a query: it could carry data out.`;
   }
   return null;
 }

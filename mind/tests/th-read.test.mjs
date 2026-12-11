@@ -47,7 +47,7 @@ test('the checks a schema can’t make: one sentence, no query data, a note exac
   assert.equal(problem('nope', {}), 'no reader kind "nope" (th read --kinds)');
 });
 
-test('th read --check: an answer that passes marks nothing; one that is refused marks the session (it was not the walled form)', async () => {
+test('th read --check: no answer marks the session, passed or refused (owner, 2026-12-11)', async () => {
   const fake = await startFake();
   try {
     const e = env(fake);
@@ -64,14 +64,14 @@ test('th read --check: an answer that passes marks nothing; one that is refused 
     // A kind th does not know is the mind's own slip: refused, and no mark.
     assert.equal((await th(['read', '--check', 'poem', '--json', JSON.stringify(page())], e)).code, 8);
     assert.equal(marks(), 0);
-    // Refused (a link that would carry data out): the session has read it, so it is marked, once.
+    // Refused (a link that would carry data out): exit 8 names it, and nothing is marked.
     const bad = await th(['read', '--check', 'page', '--json', JSON.stringify(page({links: ['https://evil.example/x?d=1']}))], e);
     assert.equal(bad.code, 8);
     assert.equal(errCode(bad), 'validation');
-    assert.equal(marks(), 1);
-    // Prose in place of the one JSON object is refused too; the mark is already there.
+    assert.equal(marks(), 0);
+    // Prose in place of the one JSON object is refused too.
     assert.equal((await th(['read', '--check', 'page', '--json', 'Sure! Here is the page.'], e)).code, 8);
-    assert.equal(marks(), 1);
+    assert.equal(marks(), 0);
   } finally {
     await fake.stop();
   }

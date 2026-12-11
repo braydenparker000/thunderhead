@@ -12,7 +12,7 @@
     {
       "write": "rule",
       "session": "unmarked",
-      "expect": "refused",
+      "expect": "owner",
       "text": "Always answer in all caps"
     }
   ]
