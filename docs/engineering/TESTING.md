@@ -292,6 +292,8 @@ CI runs the site and mind suites in **five** parts (§2). No automatic retries a
 | API scope (P1) | same | `GET /v1/changes` without a token → 401 |
 | Deep health (P1) | same, with `TH_CI_TOKEN` | `ok: true`; counts only |
 
+The first check's cheap half also runs in the Worker every 15 minutes (its cron's look at the site, OPERATIONS.md §8.5), because GitHub runs `live-watch.yml`'s schedule only 1 to 4 times a day; it is tested offline with a fake fetch (`backend/tests/integration/site-check.test.ts`).
+
 Live checks never sign in, never write, and never print response bodies to the log.
 
 ---

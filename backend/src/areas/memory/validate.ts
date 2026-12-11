@@ -52,8 +52,8 @@ export interface OpContext {
   rollups?: Record<string, number>;
 }
 
-/** M5: an `observed` fact rests on at least this many of the owner's own events. */
-export const OBSERVED_EVENTS = 10;
+/** M5: an `observed` fact rests on at least this many of the owner's own events (10 until 2026-12-11). */
+export const OBSERVED_EVENTS = 3;
 
 const id = z.string().check(z.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/));
 const ref = z.string().check(z.maxLength(240));

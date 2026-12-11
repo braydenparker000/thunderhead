@@ -1,7 +1,7 @@
 // "@muse" in the chat and the menu's Tasks, in Chromium at 390×844 against the mocked Worker
 // (tests/fixtures/mock-api.mjs, mock-work.mjs): typed in the ask bar, the hint says what it will do
 // and the message goes marked for Muse, answered by the Worker's line, with no working card; one past
-// 500 characters stays in the bar. The Tasks group draws
+// 4,000 characters stays in the bar. The Tasks group draws
 // from the orders (hidden while there are none), its sheet shows Muse's progress lines, and Cancel
 // cancels. Muse's done line is reply-style, plain words, with its Open chip. Every step waits on what
 // the page shows or the mock saw, or on the page's own clock run forward. CSP violations are console errors, so
@@ -96,9 +96,9 @@ test('"@muse …" says what it will do, goes marked for Muse and is answered by 
     await page.clock.runFor(2500);
     assert.equal(await page.$('#working .work:not(.fold)'), null, 'no working card for Muse');
     await shot(page, 'muse-asked', theme);
-    // Past 500 characters it stays in the bar, with the reason.
-    await type(page, `@Muse, ${'x'.repeat(501)}`);
-    await eventually(() => page.textContent('#cmdhint'), 'Too long for Muse: 500 characters at most.');
+    // Past 4,000 characters it stays in the bar, with the reason.
+    await type(page, `@Muse, ${'x'.repeat(4001)}`);
+    await eventually(() => page.textContent('#cmdhint'), 'Too long for Muse: 4,000 characters at most.');
     await page.press('#q', 'Enter');
     await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Too long for Muse'));
     assert.equal(puts(api).length, 1, 'nothing more was sent');

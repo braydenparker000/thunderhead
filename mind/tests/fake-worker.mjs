@@ -140,13 +140,21 @@ export function createFake(options = {}) {
         // The briefing in parts (null: a Worker on the release before them) and the role section.
         ...(o.parts === null ? {} : {parts: o.parts ?? [core, "## Today's conversation\nNo messages yet today.", '## 8. On demand\nth brief --section <n>']}),
         ...(o.roleSection ? {role_section: o.roleSection} : {}),
+        // The messages the briefing shows as waiting (th acknowledges them once it has it).
+        ...(body.claim && role === 'chat' ? {waiting: s.messages.filter(m => m.author === 'owner' && !m.answered_at).map(m => m.id)} : {}),
         provenance: s.tainted.has(body.session_id) ? 'outside' : 'owner', tainted: s.tainted.has(body.session_id)};
     }],
-    ['POST', /^\/v1\/mind\/status$/, ['chat', 'night', 'reflex'], ({body, session}) => {
+    ['POST', /^\/v1\/mind\/status$/, ['chat', 'night', 'reflex'], ({body, session, role}) => {
       if (!['working', 'listening', 'stopping', 'limited'].includes(body.state)) throw new HttpError(422, 'validation');
       s.statuses.push({...body, session, at: now()});
-      if (body.state === 'working') for (const m of s.messages) if (m.author === 'owner' && m.delivered_at && !m.acked_at) m.acked_at = now();
-      return null;
+      s.onStatus?.(body); // a test's hook: something that happens while th waits for this answer
+      // As the Worker: only what the report names is acknowledged; `limited` lets the lease go.
+      const ack = new Set(Array.isArray(body.ack) ? body.ack : []);
+      if (body.state === 'working') for (const m of s.messages) if (ack.has(m.id) && m.author === 'owner' && m.delivered_at && !m.acked_at) m.acked_at = now();
+      if (body.state === 'limited' && s.lease?.session === session) s.lease = null;
+      const holds = role === 'chat' && s.lease?.session === session && leaseLive();
+      const untaken = s.messages.filter(m => m.author === 'owner' && !m.answered_at && !m.delivered_at).length;
+      return [204, null, holds && untaken ? {'TH-Waiting': String(untaken)} : {}];
     }],
     ['GET', /^\/v1\/mind\/pending$/, ['chat', 'night', 'reflex'], ({session, role}) => {
       const lastOwner = s.messages.filter(m => m.author === 'owner' && m.thread_id === today.id).at(-1);
@@ -171,11 +179,11 @@ export function createFake(options = {}) {
       const m = {seq: ++s.seq, id: params[0], thread_id: thread.id, author: 'mind', origin: 'mind', kind: body.kind || 'text', body: body.body,
         meta: body.meta ?? null, attachments: body.attachments || [], reply_to: body.reply_to ?? null, created_at: now(), body_hash: hash(body), session};
       s.messages.push(m);
+      // A reply settles its message and every earlier one the mind confirmed it got (acknowledged).
+      const target = s.messages.find(y => y.id === m.reply_to);
       for (const x of s.messages) {
-        if (x.author !== 'owner' || role !== 'chat') continue;
-        if (x.delivered_at && !x.acked_at) x.acked_at = now();
-        const target = s.messages.find(y => y.id === m.reply_to);
-        if (target && x.seq <= target.seq && !x.answered_at) x.answered_at = now();
+        if (x.author !== 'owner' || role !== 'chat' || !target || x.answered_at) continue;
+        if (x.id === target.id || (x.acked_at && x.seq < target.seq)) { x.answered_at = now(); x.acked_at ??= now(); }
       }
       if (s.stop && !s.stop.cleared && m.kind === 'text') ctl.clearStopAfterReply = true; // the reply clears the Stop
       notify();
@@ -245,9 +253,9 @@ export function createFake(options = {}) {
       if (failure && failure.after) { failure.times--; return send(failure.status, {error: {code: failure.code, message: 'injected after handling'}}); }
       // A file's bytes (GET /v1/files/:id): not JSON.
       if (result?.raw) { res.writeHead(200, {'TH-Request-Id': `req-${s.requests.length}`, ...result.headers}); return res.end(result.raw); }
-      const [status, data] = Array.isArray(result) ? result : [result === null ? 204 : 200, result];
+      const [status, data, headers = {}] = Array.isArray(result) ? result : [result === null ? 204 : 200, result];
       if (req.headers['th-sandbox'] === 'eval') ctl.noteSandbox?.(req.method, url.pathname, status);
-      send(status, data);
+      send(status, data, headers);
     } catch (error) {
       if (error instanceof HttpError && req.headers['th-sandbox'] === 'eval') ctl.noteSandbox?.(req.method, url.pathname, error.status);
       if (error instanceof HttpError) return send(error.status, {error: {code: error.code, message: error.message, request_id: `req-${s.requests.length}`, details: error.details}});

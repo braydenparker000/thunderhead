@@ -140,7 +140,9 @@ export async function startChat() {
     // slot under the newest turn is left only for a mind that isn't connected yet.
     const card = model.work({ shown, waiting, now, presence: state.presence });
     workCard.render(card && { ...card, stop });
-    view.render({ shown: all, slot: slot === 'unconnected' ? slot : 'none', cards: fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' })), fresh: state.fresh, now });
+    // Why no reply has come yet, in one line under the waiting message (HOME.md §4.4).
+    const why = waiting ? model.whyLine({ waiting, presence: state.presence, now }) : null;
+    view.render({ shown: all, slot: slot === 'unconnected' ? slot : 'none', cards: fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' })), fresh: state.fresh, now, why: why && waiting ? { id: waiting.id, text: why } : null });
     const quiet = quietUntil(now);
     setStatus(model.status({ presence: state.presence, noWake: model.noWakeShown(shown), quiet: quiet ? quietLine(quiet, now) : null, offline: state.offline }));
     const failedAt = Math.max(0, ...state.local.map((m) => (m.state === 'failed' ? m.failed_at ?? 0 : 0)));
@@ -489,7 +491,7 @@ export async function startChat() {
     }
     // "@muse …": the owner's message, marked so the Worker makes it a task for Muse (never off the record).
     const muse = picked.length || otr || !commands ? null : commands.mentionOf(body);
-    if (muse && muse.length > 500) return toast(commands?.musePreview(muse) ?? '');
+    if (muse && muse.length > 4000) return toast(commands?.musePreview(muse) ?? '');
     // "Ask about this" left a quote over the bar: this message answers that reply.
     const about = $('#about');
     const m = enqueue(body, about?.dataset.id, take(), !!muse);

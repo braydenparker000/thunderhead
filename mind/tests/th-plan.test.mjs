@@ -51,7 +51,7 @@ test('th plan refuses before the network: size, an unknown verb, bad args, the l
     [{what: 'Too many.', steps: Array.from({length: 9}, () => step)}, []],
     [{what: 'Unknown.', steps: [step, {verb: 'music.nothing', args: {}}]}, []],
     [{what: 'Bad args.', steps: [step, {verb: 'music.queue', args: {refs: ['not a song']}}]}, []],
-    [{what: 'An owner tap.', steps: [step, {verb: 'app.open', args: {app: 'music', path: '/music/'}}]}, []],
+    [{what: 'An undo only.', steps: [step, {verb: 'island.clear', args: {}}]}, []],
     [{steps: [step, step]}, []],
     [{what: 'x'.repeat(81), steps: [step, step]}, []],
     [{what: 'Later.', steps: [step, {verb: 'memory.note', args: {text: 'Likes rain', kind: 'preference', evidence: ['msg:m1']}}]}, ['--at', '+2h']],
@@ -86,7 +86,7 @@ test('th verb --at schedules, th verbs scheduled lists, th verb cancel takes it 
   const before = fake.state.requests.length;
   for (const args of [
     ['verb', 'settings.set', '{"key":"briefing.units","value":"f"}', ...why, '--at', 'tomorrow'],
-    ['verb', 'settings.set', '{"key":"briefing.units","value":"f"}', ...why, '--at', '+8d'],
+    ['verb', 'settings.set', '{"key":"briefing.units","value":"f"}', ...why, '--at', '+31d'],
     ['verb', 'reminder.move', '{"id":"0192f0c4-0000-7000-8000-00000000a002","at":1}', ...why, '--at', '+1h'],
     ['verb', 'cancel', 'nope'],
     ['verbs', 'pending'],
@@ -99,11 +99,11 @@ test('th help lists plan, verb cancel and verbs scheduled', withFake(async fake 
   for (const s of ['th plan <file.json|->', 'th verbs scheduled', '| cancel <id>', '--at <time>']) assert.ok(help.includes(s), s);
 }));
 
-test('--at: an ISO time as given, a span as UTC, within 7 days', () => {
+test('--at: an ISO time as given, a span as UTC, within 30 days', () => {
   const now = Date.parse('2026-11-03T12:00:00Z');
   assert.equal(fireAt('+90m', now), '2026-11-03T13:30:00.000Z');
   assert.equal(fireAt('2026-11-04T18:00', now), '2026-11-04T18:00');
   assert.equal(fireAt('2026-11-04T18:00+01:00', now), '2026-11-04T18:00+01:00');
-  assert.throws(() => fireAt('2026-11-20T18:00Z', now), /within the next 7 days/);
+  assert.throws(() => fireAt('2026-12-04T18:00Z', now), /within the next 30 days/);
   assert.throws(() => fireAt('2026-11-04 18:00', now), /ISO time/);
 });

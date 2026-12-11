@@ -23,8 +23,14 @@ const claim = (session: string) =>
     ...as(session),
     body: { claim: true, session_id: session, role: 'chat', constitution_sha256: 'none', th_version: '0.1.0' },
   });
-const working = (session: string) =>
-  apiJson('POST', '/v1/mind/status', { ...as(session), body: { state: 'working', note: 'looking' } });
+/** The session's `working`, naming what th handed the model (the briefing's waiting messages). */
+const working = (session: string, ack: string[] = []) =>
+  apiJson('POST', '/v1/mind/status', { ...as(session), body: { state: 'working', note: 'looking', ack } });
+const claimed = async (session: string) => {
+  const r = await claim(session);
+  expect(r.status).toBe(200);
+  return ((r.body as { waiting?: string[] }).waiting ?? []) as string[];
+};
 const inCore = <T>(fn: (w: Writer) => T) =>
   runInDurableObject(
     core() as unknown as DurableObjectStub<Core>,
@@ -60,11 +66,12 @@ beforeEach(async () => {
 });
 
 describe('a session that dies after acknowledging', () => {
-  it('is refired at its lease end, at most twice per message, then the presence says failed', async () => {
+  it('is refired at its lease end, at most twice per message, then says failed and tries again later', async () => {
     const m = (await say('Is the bridge open today?')).body;
     for (const [n, session] of ['cse_lapse_one', 'cse_lapse_two'].entries()) {
-      expect((await claim(session)).status).toBe(200);
-      await working(session); // acknowledges what the briefing handed out
+      const waiting = await claimed(session);
+      expect(waiting).toContain(m.id);
+      await working(session, waiting); // acknowledges what the briefing handed out
       expect((await row(m.id)).acked_at).not.toBeNull();
       const due = await runInDurableObject(core() as unknown as DurableObjectStub<Core>, (o: Core) =>
         wake.nextAlarmAt((o as unknown as { db: Writer['db'] }).db),
@@ -79,17 +86,30 @@ describe('a session that dies after acknowledging', () => {
       const [w] = await coreSql<{ reason: string }>("SELECT reason FROM wakes WHERE status = 'fired'");
       expect(w.reason).toBe('requeue');
     }
-    expect((await claim('cse_lapse_three')).status).toBe(200);
-    await working('cse_lapse_three');
+    await working('cse_lapse_three', await claimed('cse_lapse_three'));
     await lapse();
     expect(await inCore((w) => wake.onAlarm(w, true, 'UTC'))).toEqual([]);
     expect((await row(m.id)).refires).toBe(2);
-    expect((await presence()).state).toBe('failed');
-    // Nothing more is due for it: the alarm doesn't spin.
+    // No dead end (owner, 2026-12-11): the presence says why and when it tries again, and the alarm
+    // is set for then, not for now (it doesn't spin).
+    const p = await presence();
+    expect(p).toMatchObject({ state: 'failed', why: 'retries' });
+    expect(p.retry_at).toBeGreaterThan(Date.now());
+    expect(p.retry_at).toBeLessThanOrEqual(Date.now() + wake.WAIT_CAP_MS);
     const due = await runInDurableObject(core() as unknown as DurableObjectStub<Core>, (o: Core) =>
       wake.nextAlarmAt((o as unknown as { db: Writer['db'] }).db),
     );
-    expect(due).toBeNull();
+    expect(due).toBe(p.retry_at);
+    const [line] = await coreSql<{ body: string }>(
+      "SELECT body FROM messages WHERE author = 'system' AND json_extract(meta_json, '$.line') = 'not_waking' ORDER BY seq DESC",
+    );
+    expect(line.body).toContain('The mind stopped before it answered');
+    // At that time one wake goes out for it.
+    await coreSql(
+      "UPDATE settings SET value_json = json_set(value_json, '$.until', ?) WHERE key = 'mind.backoff'",
+      Date.now() - 1000,
+    );
+    expect(await inCore((w) => wake.onAlarm(w, true, 'UTC'))).toHaveLength(1);
   });
 
   it('a wait that handed out a message, then a dead session: the presence stops saying working', async () => {

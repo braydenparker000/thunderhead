@@ -8,7 +8,7 @@ its start (the laws and its role) and the skill pages it reads on demand. Spec:
 | Path | What it is |
 |---|---|
 | `CONSTITUTION.md` | The constitution's loaded text, byte for byte from [docs/mind/CONSTITUTION.md](../docs/mind/CONSTITUTION.md) (a test checks). |
-| `ROLES.md` | The mind's own page: `## chat`, `## night`, `## checkin`, `## reflex`; the hook prints the session's section (≤ 6,000 characters in all). |
+| `ROLES.md` | The mind's own page: `## chat`, `## night`, `## checkin`, `## reflex`; the hook prints the session's section (≤ 10,000 characters in all). |
 | `skills/*.md` | How each app or area works, `th skill <name>`, each ≤ 2,500 characters. How the mind talks is not here: it is the voice page stored in the site (`th voice`). |
 | `cli/th.mjs` | Entry point. `th help` lists the commands and what this Worker build offers. Node ≥ 22, no dependencies. |
 | `cli/contract.json` | Generated from `shared/contract` by `scripts/contract.mjs`: routes, verbs and surface kinds with JSON Schemas, error codes, the phrase lint. Never edited by hand. |

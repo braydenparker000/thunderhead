@@ -8,6 +8,7 @@
 // shift runs, the queue waits until it ends; quiet hours change nothing here (the session says
 // nothing that notifies, by the existing rules), but the wake's reason marks them. A claim takes
 // what waits: the watches a wake fired, and the queue (no wake spent) when the night is not running.
+import { NIGHT_BUDGET_MIN } from '../../../../../shared/contract/night.ts';
 import { settingSpec, validSetting } from '../../../../../shared/contract/settings.ts';
 import { WATCH_LIMITS } from '../../../../../shared/contract/watches.ts';
 import { DAY, HOUR, MINUTE, zonedInstant } from '../../../lib/time';
@@ -23,9 +24,9 @@ import * as store from './store';
 export const QUEUED_MS = WATCH_LIMITS.queued_hours * HOUR;
 /** The chat's fires in any 24 hours (RUNTIME.md §1): no watch wakes the mind past them. */
 export const WAKES_A_DAY = 40;
-/** The night's hard stop (decisions 2026-11-03: target 30 min, stop at 60): a night session open
- * longer has crashed, and a night wake fired this recently is still starting its session. */
-const NIGHT_MS = 60 * MINUTE;
+/** The night's longest hard stop (`NIGHT_BUDGET_MIN`, Sunday's: 120 min since 2026-12-11): a night
+ * session open longer has crashed, and a night wake fired this recently is still starting its session. */
+const NIGHT_MS = NIGHT_BUDGET_MIN.sunday_hard * MINUTE;
 const NIGHT_STARTING_MS = 15 * MINUTE;
 
 /** The owner's wake budget (Settings › The mind), the catalogue's default while unset. */

@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ChangesResponse, Message, SearchResponse, Thread, TodayResponse } from '../../../shared/contract/api';
 import { uuidv7 } from '../../src/lib/ids';
-import { apiJson, makeAgent, setupOwner } from '../helpers';
+import { apiJson, coreSql, makeAgent, setupOwner } from '../helpers';
 
 let D = '';
 let C = '';
@@ -47,9 +47,14 @@ describe('the daily thread', () => {
     expect((await say(D, { body: 'x', author: 'mind' })).status).toBe(422);
   });
 
-  it("the mind's reply answers the owner message and earlier unanswered ones", async () => {
+  it("the mind's reply answers the owner message and the earlier ones the mind got", async () => {
     const a = (await say(D, { body: 'first question' })).body;
     const b = (await say(D, { body: 'second question' })).body;
+    // The mind got everything before b (handed over and acknowledged, RUNTIME.md §4.5).
+    await coreSql(
+      "UPDATE messages SET delivered_at = 1, acked_at = 1 WHERE author = 'owner' AND answered_at IS NULL AND id != ?",
+      b.id,
+    );
     const r = await say(C, { body: 'Both answered.', reply_to: b.id }, uuidv7(), mind(C));
     expect(r.status).toBe(201);
     expect(r.body).toMatchObject({ author: 'mind', origin: 'mind', reply_to: b.id });
@@ -61,6 +66,19 @@ describe('the daily thread', () => {
       },
     );
     for (const id of [a.id, b.id]) expect(page.body.items.find((m) => m.id === id)?.answered_at).not.toBeNull();
+  });
+
+  it('a reply never settles an earlier message the mind never confirmed it got (a lost hand-out)', async () => {
+    const lost = (await say(D, { body: 'did you see this one?' })).body;
+    await coreSql('UPDATE messages SET delivered_at = ? WHERE id = ?', Date.now(), lost.id);
+    const later = (await say(D, { body: 'and this one' })).body;
+    await say(C, { body: 'This one, yes.', reply_to: later.id }, uuidv7(), mind(C));
+    const answered = async (id: string) =>
+      (await coreSql<{ at: number | null }>('SELECT answered_at AS at FROM messages WHERE id = ?', id))[0].at;
+    expect(await answered(later.id)).not.toBeNull();
+    expect(await answered(lost.id)).toBeNull();
+    await say(C, { body: 'And that one.', reply_to: lost.id }, uuidv7(), mind(C));
+    expect(await answered(lost.id)).not.toBeNull();
   });
 
   it('once nothing waits, a reply leaves the mind listening (the edge stops pulsing)', async () => {

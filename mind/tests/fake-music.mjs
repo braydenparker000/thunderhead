@@ -20,6 +20,8 @@ export function musicRoutes(ctl) {
   /** The music knowledge (MUSIC.md §19): facts by ref, picks, and what th sent to answer them. */
   s.facts = [];
   s.picks = [];
+  /** The songs the playlists name that the library lacks (GET /v1/music/playlists/missing). */
+  s.missing = {items: [], total: 0, playlists: 0};
   /** Songs as the catalog would hold them: `{id, title, artist, …}`. */
   ctl.addTracks = rows => { s.tracks.push(...rows.map(r => ({album: '', genre: '', composer: '', year: 0, dur: 200, artist: '', ...r}))); };
   /** A sense the phone sent: `{type, id, at}`. */
@@ -51,6 +53,7 @@ export function musicRoutes(ctl) {
     if (session && role === 'night') (s.songReaders ??= new Set()).add(session);
   };
   return [
+    ['GET', /^\/v1\/music\/playlists\/missing$/, CN, () => s.missing],
     ['GET', /^\/v1\/music\/tracks$/, CN, ({query, role, session}) => {
       heard(role, session);
       const limit = Number(query.get('limit') || 200);

@@ -5,9 +5,10 @@ import {readFileSync} from 'node:fs';
 import {parseArgs} from './args.mjs';
 import {EXIT, invalid, jsonFlag, need, out, textArg, toMs} from './io.mjs';
 import {CONTRACT, checkProposal, checkVerb} from './contract.mjs';
-import {permitOut, proposalHeaders, request} from './http.mjs';
+import {permitOut, proposalHeaders, request, sleep} from './http.mjs';
 import {getState, setState} from './state.mjs';
 import {uuidv7} from './ids.mjs';
+import {WORDS_MAX, missingSongs, waveforms} from './muse-orders.mjs';
 import {cancel, fireAt, laterOk} from './plan.mjs';
 import {placeBody} from './surface-place.mjs';
 import {nightPlan} from './night-flow.mjs';
@@ -56,8 +57,8 @@ export async function propose(argv) {
 
 /**
  * Records the owner's own words as the decision (API.md §11.10: `{decision, spec_hash, by_message}`); the
- * Worker verifies the message and who records it (exit 6: not_owner_words, also for the laws card, which
- * takes a tap only; session_required unless this session holds the chat lease; session_tainted for an
+ * Worker verifies the message and who records it (exit 6: not_owner_words, also for the laws card and a
+ * repo.change that touches mind/CONSTITUTION.md, which take a tap only; session_required unless this session holds the chat lease; session_tainted for an
  * approval from a tainted session). `spec_hash` is the hash of the spec the card showed
  * the owner: taken from --spec-hash (what `th propose` printed) or read from the waiting proposal.
  */
@@ -100,14 +101,54 @@ function why(flags) {
   return text;
 }
 
-/** `th verb <app.action> [<args json>] --why <t> [--at <time>]`: any verb in the contract, checked
- * before sending; with --at it waits for that time (plan.mjs). `th verb cancel <id>` takes a scheduled
- * one back before it runs. */
+/** How long `th verb --await` waits for a phone's answer, and how often it looks (TH_AWAIT_MS and
+ * TH_AWAIT_POLL_MS shorten them in tests only). */
+const AWAIT_MS = 120_000;
+const AWAIT_POLL_MS = 3_000;
+const envMs = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+/** Still waiting for a phone (or an app) to run it. */
+const OPEN = ['pending', 'claimed'];
+export const STILL_QUEUED = 'still queued for your phone';
+
+/** What `--await` saw, in the words the mind may repeat: `done`, `failed (<code>)`, `expired`,
+ * `cancelled`, or still queued. Only `done` means it was made. */
+export function awaited(v) {
+  if (v.status === 'done') return 'done';
+  if (v.status === 'failed') return `failed (${v.error?.code ?? 'failed'})`;
+  if (v.status === 'expired' || v.status === 'cancelled') return v.status;
+  return STILL_QUEUED;
+}
+
+/** Follows a queued phone verb (GET /v1/verbs/:id) until it is no longer open, at most `AWAIT_MS`. */
+async function follow(id, first) {
+  const end = Date.now() + envMs('TH_AWAIT_MS', AWAIT_MS);
+  const every = envMs('TH_AWAIT_POLL_MS', AWAIT_POLL_MS);
+  let v = first;
+  while (OPEN.includes(v.status) && Date.now() < end) {
+    await sleep(Math.min(every, Math.max(0, end - Date.now())));
+    try {
+      v = (await request('GET', `/v1/verbs/${seg(id)}`)).data;
+    } catch (e) {
+      // It was queued; only the look failed: say so, never that it was made.
+      return {...v, awaited: STILL_QUEUED, await_error: e?.code ?? 'unexpected'};
+    }
+  }
+  return {...v, awaited: awaited(v)};
+}
+
+/** `th verb <app.action> [<args json>] --why <t> [--at <time>] [--await]`: any verb in the contract,
+ * checked before sending; with --at it waits for that time (plan.mjs); with --await a phone verb is
+ * followed until the phone has answered (up to 2 minutes), so "made" is said only when it was.
+ * `th verb cancel <id>` takes a scheduled one back before it runs. */
 export async function verb(argv) {
-  const {flags, rest} = parseArgs(argv);
+  const {flags, rest} = parseArgs(argv, {bool: ['await']});
   const [name, argsJson] = rest;
   if (name === 'cancel' && rest.length === 2) return cancel(rest[1]);
-  if (!name || !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/.test(name)) throw invalid('usage: th verb <app>.<action> [<args json>] --why <text> [--at <time>] [--schema <n>] [--device <id>] [--ref <ref>] | cancel <id>');
+  if (!name || !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*$/.test(name)) throw invalid('usage: th verb <app>.<action> [<args json>] --why <text> [--at <time>] [--await] [--schema <n>] [--device <id>] [--ref <ref>] | cancel <id>');
+  if (flags.await && flags.at !== undefined) throw invalid('--await follows a verb that runs now; one with --at runs later (th verbs scheduled)');
   // `-`: the args JSON on stdin, so text from elsewhere (a song's title in a mix's name) is never
   // inside a quoted shell argument.
   const raw = argsJson ?? flags.args;
@@ -122,31 +163,42 @@ export async function verb(argv) {
     proposal_id: typeof flags.proposal === 'string' ? flags.proposal : undefined,
     fire_at: flags.at === undefined ? undefined : fireAt(flags.at),
   }});
-  out({verb_id: data.id || id, status: data.status ?? null, ledger_id: data.ledger_id ?? null,
-    ...(flags.at === undefined ? {} : {fire_at: data.fire_at ?? null, shifted: Boolean(data.shifted)}), ...permitOut(data)});
+  const seen = flags.await ? await follow(data.id || id, data) : null;
+  out({verb_id: data.id || id, status: (seen ?? data).status ?? null, ledger_id: (seen ?? data).ledger_id ?? null,
+    ...(flags.at === undefined ? {} : {fire_at: data.fire_at ?? null, shifted: Boolean(data.shifted)}),
+    ...(seen ? {awaited: seen.awaited, result: seen.result ?? null, error: seen.error ?? null,
+      ...(seen.await_error ? {await_error: seen.await_error} : {})} : {}),
+    ...permitOut(data)});
 }
 
-/** Work orders for Muse (API.md §11.19, MUSE-PROTOCOL.md): new | list | get | cancel. An order is a
- * `muse.request`: words (at most 500 characters) and, optionally, the app it belongs in. Placing one
- * is the standing permission `muse.order` (ask by default: `--proposal <card>` once approved). */
+/** Work orders for Muse (API.md §11.19, MUSE-PROTOCOL.md): new | list | get | cancel | missing-songs |
+ * waveforms. An order is a `muse.request`: words (at most 4,000 characters), optionally the app it
+ * belongs in and a time limit for one claim. Placing one is the standing permission `muse.order`
+ * (Tell by default; `--proposal <card>` once approved where it asks). The last two are muse-orders.mjs. */
 export async function order(argv) {
   const {flags, rest} = parseArgs(argv, {bool: ['personal']});
   const [sub, id] = rest;
+  if (sub === 'missing-songs') return missingSongs(flags);
+  if (sub === 'waveforms') return waveforms(flags);
   if (sub === 'new') {
     if (flags.kind !== undefined && flags.kind !== 'muse.request') throw invalid('--kind: muse.request is the one kind an order is placed of');
     // No order kind carries the owner's data: one that would needs a reach_people card first.
     if (flags.personal) throw invalid('no personal order kinds are built: the owner\'s data never goes to Muse without a reach_people card');
     // `--words -` reads them from stdin: text from elsewhere (an album's title) never goes in a quoted argument.
     const words = flags.words === '-' ? textArg(['-']) : need(flags, 'words');
-    if (words.length > 500) throw invalid('--words is over 500 characters');
+    if (words.length > WORDS_MAX) throw invalid(`--words is over ${WORDS_MAX} characters`);
     const title = typeof flags.title === 'string' ? flags.title : words.replace(/\s+/g, ' ').slice(0, 60);
     if (title.length > 80) throw invalid('--title is over 80 characters');
     const app = typeof flags.app === 'string' ? flags.app : undefined;
     const deadline = flags.deadline === undefined ? Date.now() + 3 * 86_400_000 : toMs(flags.deadline, 'deadline');
+    // `--time-limit <minutes>`: how long one claim may run before the order expires (default 24 hours).
+    const limit = flags['time-limit'] === undefined ? undefined : Number(flags['time-limit']);
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 10)) throw invalid('--time-limit is whole minutes, at least 10');
     const orderId = uuidv7();
     const {data} = await request('PUT', `/v1/work/orders/${seg(orderId)}`, {headers: proposalHeaders(flags), body: {kind: 'muse.request', title,
-      spec: {v: 1, words, ...(app ? {app} : {})}, deadline_at: deadline, ...(typeof flags.from === 'string' ? {source_message_id: flags.from} : {})}});
-    return out({id: orderId, state: data.state ?? null, ...permitOut(data)});
+      spec: {v: 1, words, ...(app ? {app} : {})}, deadline_at: deadline, ...(limit === undefined ? {} : {time_limit_min: limit}),
+      ...(typeof flags.from === 'string' ? {source_message_id: flags.from} : {})}});
+    return out({id: orderId, state: data.state ?? null, queue_position: data.queue_position ?? null, ...permitOut(data)});
   }
   if (sub === 'list') {
     const {data} = await request('GET', '/v1/work/orders', {query: {status: 'all', limit: 100}});
@@ -159,7 +211,7 @@ export async function order(argv) {
     const {data} = await request('POST', `/v1/work/orders/${seg(id)}/cancel`, {body: {why}});
     return out({id, status: data.status ?? 'cancelled'});
   }
-  throw invalid('usage: th order new --words <text> [--from <owner message id>] [--app <app>] [--title <t>] [--deadline <iso>] [--proposal <id>] | list | get <id> | cancel <id> --why <t>');
+  throw invalid('usage: th order new --words <text> [--from <owner message id>] [--app <app>] [--title <t>] [--deadline <iso>] [--time-limit <min>] [--proposal <id>] | list | get <id> | cancel <id> --why <t> | missing-songs --why <t> [--proposal <id>] | waveforms --from <owner message id>');
 }
 
 /** `th muse notes [--after <seq>] [--order <id>] | note <text>`: Muse's own thread, or one order's

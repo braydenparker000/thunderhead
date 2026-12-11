@@ -53,10 +53,11 @@ export const briefingRoutes = new Hono<AppEnv>()
   .get('/briefing', guard('GET /v1/briefing'), async (c) => {
     if (inSandbox()) throw new ApiError('validation', [{ path: 'TH-Sandbox', issue: 'the sandbox has no briefing' }]);
     const core = coreObject(c.env);
-    // The day's songs come from the Music object; a Music that can't answer leaves them out.
-    const songs = musicObject(c.env)
-      .addedSince(Date.now() - DAY)
-      .catch(() => null);
+    // The day's songs and the songs still waiting for a waveform come from the Music object; a Music
+    // that can't answer leaves them out.
+    const music = musicObject(c.env);
+    const songs = music.addedSince(Date.now() - DAY).catch(() => null);
+    const waves = music.wavesToDo().catch(() => null);
     const [{ place, forecast }, cal] = await Promise.all([core.weather(), core.calendarPlan()]);
     // What the page must wait for (nothing kept yet), and what may finish after it is answered.
     const now: Promise<unknown>[] = [];
@@ -77,7 +78,7 @@ export const briefingRoutes = new Hono<AppEnv>()
     }
     if (later.length) c.executionCtx.waitUntil(Promise.all(later));
     await Promise.all(now);
-    return c.json((await fresh(core.briefingNow(await songs))) as BriefingResponse);
+    return c.json((await fresh(core.briefingNow(await songs, await waves))) as BriefingResponse);
   })
   .get('/briefing/calendar', guard('GET /v1/briefing/calendar'), async (c) => {
     if (inSandbox()) throw new ApiError('validation', [{ path: 'TH-Sandbox', issue: 'the sandbox has no calendar' }]);

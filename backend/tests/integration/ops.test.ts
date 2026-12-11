@@ -36,12 +36,12 @@ describe('deep health', () => {
       expect(body).toEqual({
         ok: true,
         version: { id: env.VERSION.id, tag: env.VERSION.tag || null },
-        schema: { core: 55, auth: 4, music: 7, senses: 4, library: 4 },
+        schema: { core: 56, auth: 4, music: 7, senses: 4, library: 4 },
         objects: {
           core: {
             ok: true,
-            schema: 55,
-            expected: 55,
+            schema: 56,
+            expected: 56,
             db_bytes: expect.any(Number),
             jobs_backlog: 0,
             last_alarm_at: null,

@@ -32,9 +32,10 @@ export interface DictateResponse {
   text: string;
 }
 
-/** Who uploaded a file: a device is the owner, `mind:chat` the mind. A message takes only files
- * its own kind of author uploaded. */
-export type FileUploader = 'owner' | 'mind';
+/** Who uploaded a file: a device is the owner, `mind:chat` the mind, and Muse to an order it holds
+ * (PUT /v1/work/orders/:id/files/:file, never PUT /v1/files/:id). A message takes only files its own
+ * kind of author uploaded: Muse's go on its done line for that order. */
+export type FileUploader = 'owner' | 'mind' | 'muse';
 
 /** `PUT /v1/files/:id` answers the file as a message carries it (201 new, 200 the same bytes
  * again), and so does `GET /v1/files/:id?meta=1`. */

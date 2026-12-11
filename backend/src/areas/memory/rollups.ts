@@ -1,10 +1,10 @@
 // The senses' half of rule M5 (MEMORY.md §4, §6): an `observed` fact may rest on one `rollup:` ref
-// that counts at least 10 of the owner's events, a routine of the senses
+// that counts at least 3 of the owner's events (OBSERVED_EVENTS), a routine of the senses
 // (`rollup:routines/<type>/<weekdays>/<from>-<to>/<to day>`). Core's transaction can't call another
 // object, so the memory route asks first: once Core has said the caller may write memory at all
 // (core-memory.ts `memoryWriter`, which also gives the owner's zone), each distinct `rollup:` ref the
 // batch cites is counted again by the Senses object's `routineRef` (objects/senses.ts), and the
-// counts go into the batch with it; `cite()` (validate.ts) takes a ref counted at n ≥ 10 and refuses
+// counts go into the batch with it; `cite()` (validate.ts) takes a ref counted at n ≥ 3 and refuses
 // any other as `bad_evidence`. A call that fails, or a count that takes longer than
 // `ROLLUPS_TIMEOUT_MS` in all, counts nothing: the refs are then `bad_evidence`, never a 500.
 import { sensesObject } from '../../objects/senses';

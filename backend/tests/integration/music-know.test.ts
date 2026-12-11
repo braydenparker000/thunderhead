@@ -80,7 +80,7 @@ describe('matching', () => {
     expect(cost.steps).toBeLessThanOrEqual(room(30));
     expect(cost.rows.read).toBeLessThanOrEqual(room(381));
     expect(cost.rows.written).toBeLessThanOrEqual(room(139));
-    expect(cost.core.read).toBeLessThanOrEqual(room(573));
+    expect(cost.core.read).toBeLessThanOrEqual(room(637));
     expect(cost.core.written).toBeLessThanOrEqual(room(124));
     expect(cost.picks.read).toBeLessThanOrEqual(room(18));
     expect(cost.picks.written).toBeLessThanOrEqual(room(1));

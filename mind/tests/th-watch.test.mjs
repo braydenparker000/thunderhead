@@ -1,5 +1,5 @@
 // th watch against the fake Worker (RUNTIME.md §3, §5.3): set at a time (ISO with its offset or
-// +90m/+2h/+1d, at most 7 days ahead), on an event (a sense type or reminder.fired, with an
+// +90m/+2h/+1d, at most 30 days ahead), on an event (a sense type or reminder.fired, with an
 // optional ref) or a change (work, verb, proposal, prediction), each the watch.set verb checked
 // against the contract before the network; cancel and list; the Worker's 20 cap; and a fired
 // watch's reason in `th brief --claim`.
@@ -24,7 +24,7 @@ test('watchArgs: a time, a sense type or a Worker event, a change kind; the cont
   assert.deepEqual(watchArgs('change', 'work', {why: WHY}, now), {kind: 'change', why: WHY, type: 'work'});
   const bad = [
     ['soon', '+1h', {why: WHY}, /a watch is at, event, change/],
-    ['at', '+8d', {why: WHY}, /at most 7 days ahead/],
+    ['at', '+31d', {why: WHY}, /at most 30 days ahead/],
     ['at', 'tomorrow', {why: WHY}, /<when> must be/],
     ['at', '+1h', {why: WHY, ref: 'tab:x'}, /--ref goes with/],
     ['event', 'music.nothing', {why: WHY}, /names one of/],
@@ -74,7 +74,7 @@ test('th watch refuses before the network: a bad time, kind, type, ref, why or i
     ['watch'],
     ['watch', 'set', 'at', '+1h'],
     ['watch', 'set', 'at', 'tomorrow', '--why', WHY],
-    ['watch', 'set', 'at', '+8d', '--why', WHY],
+    ['watch', 'set', 'at', '+31d', '--why', WHY],
     ['watch', 'set', 'event', 'music.nothing', '--why', WHY],
     ['watch', 'set', 'change', 'music', '--why', WHY],
     ['watch', 'set', 'at', '+1h', '--why', 'short'],

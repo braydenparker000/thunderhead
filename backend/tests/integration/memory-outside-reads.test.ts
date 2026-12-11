@@ -1,8 +1,8 @@
 // Outside text kept back from a clean mind session (MEMORY.md §6 M11f, 2026-11-03): a memory row
 // labelled `outside` reaches a session that read no outside text as its id, label and kind only, in
 // recall, in every memory read and in the briefing, so it can't write those words down again as the
-// owner's; the device reads all of it. A session that asks (`outside=1`) is served the words and
-// marked first, so what it writes next is `outside`. A surface may not draw on an outside fact
+// owner's; the device reads all of it. A session that asks (`outside=1`) is served the words, and
+// nothing marks it (owner, 2026-12-11). A surface may not draw on an outside fact
 // either. Storage carries over between the cases, in order: a night session reads outside text and
 // writes, the chat reads, and the chat asks last.
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -24,7 +24,6 @@ import {
   as,
   brief,
   CHAT_SESSION,
-  freshSession,
   labelled,
   ownerSays,
   type Principals,
@@ -145,26 +144,18 @@ describe('kept back from a session that read no outside text', () => {
 });
 
 describe('asking for it', () => {
-  it('needs a named, claimed session; nothing outside in the answer marks nothing', async () => {
-    expect((await search('q=jazz&outside=1', { token: P.C })).status).toBe(422);
-    expect((await search('q=jazz&outside=1', chat('cse_made_up'))).body).toMatchObject({
-      error: { code: 'session_required' },
-    });
-    expect((await search('q=calm&outside=1', chat())).status).toBe(200);
-    expect((await briefOf(chat(), CHAT_SESSION, 'chat')).provenance).toBe('owner');
-  });
-
-  it('serves the words and marks the session: what it writes next is outside (recall, then a fact read)', async () => {
+  it('serves the words and marks nothing: what the session writes next is still its own (owner, 2026-12-11)', async () => {
     const r = (await search('q=jazz&outside=1', chat())).body;
     expect(memoryHits(r).find((h) => h.ref === `fact:${ids.fact}`)?.snippet).toContain('festival');
-    expect((await briefOf(chat(), CHAT_SESSION, 'chat')).provenance).toBe('outside');
-    expect(await labelled(chat(), addOp([`msg:${said}`], { text: 'Plans to go to a jazz festival' }))).toBe('outside');
-    // `th get /v1/memory/facts/:id outside=1`: a fresh, clean session is marked the same way.
-    // The chat session lets go of the lease first (one chat session at a time).
-    await apiJson('POST', '/v1/mind/status', { ...chat(), body: { state: 'stopping' } });
-    const fresh = await freshSession(P.C, 'chat', 'cse_outside_fresh');
-    const one = await apiJson<FactDetail>('GET', `/v1/memory/facts/${ids.fact}?outside=1`, chat(fresh));
+    expect((await briefOf(chat(), CHAT_SESSION, 'chat')).provenance).toBe('owner');
+    expect(await labelled(chat(), addOp([`msg:${said}`], { text: 'Plans to go to a jazz festival' }))).not.toBe(
+      'outside',
+    );
+    // `th get /v1/memory/facts/:id outside=1`: the words whole, and the session stays clean.
+    const one = await apiJson<FactDetail>('GET', `/v1/memory/facts/${ids.fact}?outside=1`, chat());
     expect(one.body.fact.text).toBe('Hates jazz festivals');
-    expect((await briefOf(chat(fresh), fresh, 'chat')).provenance).toBe('outside');
+    expect((await briefOf(chat(), CHAT_SESSION, 'chat')).provenance).toBe('owner');
+    // A mind with no session named may ask too: nothing is marked, so nothing needs naming.
+    expect((await search('q=jazz&outside=1', { token: P.C })).status).toBe(200);
   });
 });

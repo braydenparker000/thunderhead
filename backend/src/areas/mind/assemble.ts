@@ -170,6 +170,8 @@ export function assemble(
     voice: voiceText(db),
     ...(roleSection ? { role_section: roleSection } : {}),
     night_done: night !== null && nightDone(db, night),
+    // The messages it shows as waiting: th acknowledges them once it has the briefing (RUNTIME.md §4.5).
+    ...(role === 'chat' ? { waiting: waiting.map((m) => m.id) } : {}),
     // What its memory writes are labelled (MEMORY.md §7); `tainted` is its old name, kept one release.
     provenance: tainted ? 'outside' : 'owner',
     tainted,

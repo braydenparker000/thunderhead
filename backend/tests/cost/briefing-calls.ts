@@ -4,7 +4,7 @@
 // due ones and stops), the night's surfaces, the follows the night checked (after podcast-calls.ts),
 // the settings it reads (place, forecast, country, zone) and the night's run. In Music: the songs
 // added in the last day, walked back from the newest log row (40 that day, 300 older ones never
-// read). No place is set, so Open-Meteo isn't asked. Then the owner's calendars (2026-11-02): two
+// read), and the songs still without a waveform (one row of the knowledge's state). No place is set, so Open-Meteo isn't asked. Then the owner's calendars (2026-11-02): two
 // links fetched 10 minutes ago with 40 events over 14 days (the page reads the setting, the links'
 // rows and today's and tomorrow's events), the mind's read of 7 days, and a third link never tried,
 // fetched before the page answers with 30 events (each written with its index entry).

@@ -58,16 +58,15 @@ export const ownerWords = z
   .array(z.string().check(z.regex(/^msg:[A-Za-z0-9_-]{1,64}$/)))
   .check(z.minLength(1), z.maxLength(5));
 
-/** Law 8 (mind/CONSTITUTION.md; BEHAVIOR.md §9): the topics the mind may read but never acts on.
- * Memory keeps faith and facts about people to the owner's own words (`needs_owner_words`,
- * OWNER_ONLY_TAGS); the verb gate carries the same list, widened to the constitution's topics, so
- * no verb, plan or scheduled routine reaches them. Each topic with the words that name it. */
+/** Law 8 (mind/CONSTITUTION.md; BEHAVIOR.md §9): the topics the mind may read but never acts on,
+ * the constitution's own: prayer, revelation and the decisions of the owner's leaders, so no verb,
+ * plan or scheduled routine reaches them. Health and people left the gate on 2026-12-11 (owner:
+ * faith only); memory still keeps faith and facts about people to the owner's own words
+ * (`needs_owner_words`, OWNER_ONLY_TAGS). Each topic with the words that name it. */
 export const LAW8_TOPICS = {
   faith: ['faith', 'prayer', 'prayers', 'pray', 'praying'],
   revelation: ['revelation', 'revelations'],
   leaders: ['leader', 'leaders', 'bishop'],
-  health: ['health', 'medical', 'illness', 'diagnosis'],
-  people: ['person', 'people', 'relationship', 'relationships'],
 } as const;
 /** The args a verb says what it is about in (and its why), the only words the gate reads: a
  * title, a song or a mood names content, never a topic the mind decides on. */

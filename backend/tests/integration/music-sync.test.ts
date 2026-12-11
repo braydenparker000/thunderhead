@@ -3,7 +3,9 @@
 // both ways (in the one `track_ratings` the senses also write, so a sense and a sync agree); plays
 // keep the larger count and the later time; a playlist's newer record wins whole, a deleted one is a
 // record marked deleted, kept 30 days and then pruned; a fresh phone asking from 0 gets everything;
-// a time an hour ahead is refused by place; and the catalog's ETag never moves. Synthetic songs only.
+// a time an hour ahead is refused by place; and the catalog's ETag never moves. The songs the lists
+// name that the library lacks (imported `path:` entries) are the mind's to read, once each, most
+// listed first (GET /v1/music/playlists/missing). Synthetic songs only.
 import { runInDurableObject } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type {
@@ -13,10 +15,11 @@ import type {
   MusicPlaylistsPage,
   MusicSyncResponse,
 } from '../../../shared/contract/music-sync.ts';
+import type { MissingSongs } from '../../src/areas/music/sync-store';
 import { uuidv7 } from '../../src/lib/ids';
 import type { Music } from '../../src/objects/music';
 import { api, apiJson } from '../helpers';
-import { type Principals, principals } from '../memory-helpers';
+import { as, CHAT_SESSION, type Principals, principals } from '../memory-helpers';
 import { music, seedCatalog } from '../music-helpers';
 
 let P = {} as Principals;
@@ -240,5 +243,30 @@ describe('playlists: the newer record wins whole; a deleted one stays deleted', 
     const r = await putLists([list('NOT OK', {}), list('pla0004', { ids: long, updated_at: T + 30 })]);
     expect([r.status, r.body.refused.map((x) => x.index), r.body.applied]).toEqual([200, [0], 1]);
     expect((await lists()).items.find((p) => p.id === 'pla0004')?.ids.length).toBe(4000);
+  });
+});
+
+describe('songs the playlists name that the library lacks', () => {
+  it('reads each once, most listed first, for the mind only; a deleted list counts for nothing', async () => {
+    const song = (artist: string, album: string, file: string) => `path:/Music/${artist}/${album}/${file}`;
+    const a = song('Invented Band', 'First Album', '01 Opening.mp3');
+    const b = song('Other Duo', 'Second', 'B-side.flac');
+    expect(
+      (
+        await putLists([
+          list('miss001', { ids: [a, b, ids[0]], updated_at: T + 40 }),
+          list('miss002', { ids: [a, a], updated_at: T + 40 }),
+          list('miss003', { ids: [song('Gone', 'Gone', 'Gone.mp3')], deleted: true, updated_at: T + 40 }),
+        ])
+      ).body.applied,
+    ).toBe(3);
+    expect((await api('GET', '/v1/music/playlists/missing', { token: P.D })).status).toBe(403);
+    const r = await apiJson<MissingSongs>('GET', '/v1/music/playlists/missing', as(P.C, CHAT_SESSION));
+    expect(r.status).toBe(200);
+    expect(r.body.items.slice(0, 2)).toEqual([
+      { label: 'Invented Band / First Album / 01 Opening', playlists: 2 },
+      { label: 'Other Duo / Second / B-side', playlists: 1 },
+    ]);
+    expect(r.body.items.some((i) => i.label.startsWith('Gone'))).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import {VERSION, invalid, out} from './io.mjs';
 import {request} from './http.mjs';
 import {getState, setState, writeThFile} from './state.mjs';
 import {sha256, uuidv7} from './ids.mjs';
+import {handedOver} from './keepalive.mjs';
 import {constitutionText, roleText} from '../../hooks/lib/laws.mjs';
 
 export const CORE_CAP = 9500;
@@ -79,6 +80,15 @@ export async function fetchBrief({claim}) {
   if (claim) {
     setState('wake', data.wake ?? null);
     setState('claimed_at', Date.now());
+  }
+  // A chat claim hands over the briefing's waiting messages: th acknowledges exactly those
+  // (RUNTIME.md §4.5), and a reply then answers them.
+  const shown = claim && role === 'chat' && Array.isArray(data.waiting) ? data.waiting.filter(id => typeof id === 'string') : [];
+  if (shown.length) {
+    const handed = Array.isArray(getState('handed')) ? getState('handed') : [];
+    const known = new Set(handed.map(h => h.id));
+    setState('handed', [...handed, ...shown.filter(id => !known.has(id)).map(id => ({id, seq: 0}))].slice(-20));
+    await handedOver(shown);
   }
   setState('day', data.day ?? null);
   if (typeof data.full === 'string') writeThFile('brief.md', data.full);

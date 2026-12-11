@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { LedgerEntry, Surface, SurfacesResponse, UndoResponse, Verb } from '../../../shared/contract/api';
 import { uuidv7 } from '../../src/lib/ids';
-import { apiJson, makeAgent, setupOwner } from '../helpers';
+import { apiJson, coreSql, makeAgent, setupOwner } from '../helpers';
 
 let D = '';
 let C = '';
@@ -36,10 +36,14 @@ const line = (text: string, topic = 'greeting') => ({
 describe('verbs', () => {
   it('refuses unknown verbs, tap-only verbs, unknown versions and bad args', async () => {
     expect((await queue({ ...appearance('night'), verb: 'shell.nothing' })).status).toBe(422);
+    expect((await queue({ verb: 'island.clear', schema: 1, args: {}, why: 'clear the island line now' })).status).toBe(
+      422,
+    );
+    // app.open: the owner asked the mind to open an app (owner, 2026-12-11).
     expect(
       (await queue({ verb: 'app.open', schema: 1, args: { app: 'music', path: '/music/' }, why: 'open music now' }))
         .status,
-    ).toBe(422);
+    ).toBe(201);
     expect((await queue({ ...appearance('night'), schema: 9 })).status).toBe(422);
     expect((await queue(appearance('purple'))).status).toBe(422);
   });
@@ -49,6 +53,11 @@ describe('verbs', () => {
     const put = await queue(appearance('night'), id);
     expect(put.status).toBe(201);
     expect((await queue(appearance('night'), id)).status).toBe(200);
+    // The mind reads it back as it stands (`th verb --await`): queued for a phone, then done.
+    const read = (token = C) => apiJson<Verb>('GET', `/v1/verbs/${id}`, { token });
+    expect((await read()).body).toMatchObject({ id, status: 'pending', result: null });
+    expect((await read(N)).body.status).toBe('pending');
+    expect((await apiJson('GET', `/v1/verbs/${uuidv7()}`, { token: C })).status).toBe(404);
     const pending = await apiJson<{ items: Verb[] }>('GET', '/v1/verbs/pending', { token: D });
     expect(pending.body.items.map((v) => v.id)).toContain(id);
     expect((await apiJson<Verb>('POST', `/v1/verbs/${id}/claim`, { token: D })).body.status).toBe('claimed');
@@ -68,6 +77,7 @@ describe('verbs', () => {
     });
     expect(done.body.status).toBe('done');
     expect(done.body.ledger_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await read()).body).toMatchObject({ status: 'done', result: { previous: 'day' } });
     const rows = (await apiJson<{ items: LedgerEntry[] }>('GET', '/v1/ledger?limit=10', { token: D })).body.items;
     const ran = rows.find((r) => r.kind === 'verb' && r.undoable) as LedgerEntry;
     expect(ran.what).toBe('shell.appearance done');
@@ -112,7 +122,7 @@ describe('surfaces', () => {
     expect((await put('line.2', line('No full stop'))).status).toBe(422);
     expect((await put('line.1', line('Good morning! ☀️'))).status).toBe(200);
     expect((await put('line.1', line('Good morning.'))).status).toBe(200);
-    expect((await put('line.2', line(`${'x'.repeat(44)}.`))).status).toBe(422);
+    expect((await put('line.2', line(`${'x'.repeat(80)}.`))).status).toBe(422);
     expect((await put('line.2', { ...line('Fine.'), kind: 'banner' })).status).toBe(422);
     expect((await put('line.2', { ...line('Fine.'), schema: 2 })).status).toBe(422);
     const list = await apiJson<SurfacesResponse>('GET', '/v1/surfaces', { token: D });
@@ -122,7 +132,7 @@ describe('surfaces', () => {
     expect(list.body.items[0].payload).toMatchObject({ text: 'Good morning.' });
   });
 
-  it('a dismissed topic stays quiet for 14 days; undo restores what was there', async () => {
+  it('a dismissed topic stays quiet for 14 days by default; undo restores what was there', async () => {
     expect((await apiJson('DELETE', '/v1/surfaces/home/line.1', { token: D })).status).toBe(204);
     const again = await apiJson<{ error: { code: string } }>('PUT', '/v1/surfaces/home/line.1', {
       token: C,
@@ -136,6 +146,27 @@ describe('surfaces', () => {
     );
     expect((await apiJson<SurfacesResponse>('GET', '/v1/surfaces', { token: D })).body.items).toHaveLength(1);
     expect((await apiJson('POST', `/v1/ledger/${cleared.id}/undo`, { token: D })).status).toBe(409);
+  });
+
+  it("the owner's mind.nudge_wait sets that wait (0: none)", async () => {
+    const wait = (days: number) =>
+      coreSql(
+        `INSERT INTO settings (key, value_json, updated_at, actor) VALUES ('mind.nudge_wait', ?, 0, 'test')
+         ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json`,
+        JSON.stringify(days),
+      );
+    expect((await apiJson('DELETE', '/v1/surfaces/home/line.1', { token: D })).status).toBe(204);
+    await wait(0);
+    expect((await apiJson('PUT', '/v1/surfaces/home/line.1', { token: C, body: line('Back again.') })).status).toBe(
+      200,
+    );
+    await wait(14);
+    expect((await apiJson('DELETE', '/v1/surfaces/home/line.1', { token: D })).status).toBe(204);
+    const again = await apiJson<{ error: { code: string } }>('PUT', '/v1/surfaces/home/line.1', {
+      token: C,
+      body: line('Once more.'),
+    });
+    expect(again.body.error.code).toBe('nudge_repeat');
   });
 });
 

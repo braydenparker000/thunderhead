@@ -9,7 +9,7 @@
 //   th watch cancel <id>                                                  → {"id","state","ledger_id"}
 //   th watch list                                                         → GET /v1/mind/watches
 //
-// <when> is an ISO time with its offset or +90m, +2h, +1d (as `th remind`), at most 7 days ahead.
+// <when> is an ISO time with its offset or +90m, +2h, +1d (as `th remind`), at most 30 days ahead.
 // `th undo <ledger_id>` takes either back. The note is what the wake carries back to you.
 import {parseArgs} from './args.mjs';
 import {CONTRACT, checkVerb} from './contract.mjs';

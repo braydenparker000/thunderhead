@@ -4,7 +4,6 @@
 import type { PushKind } from '../../../../shared/contract/push.ts';
 import type { Subscription } from '../../lib/webpush';
 import type { Db } from '../../objects/base';
-import { REPEAT_MS } from './rules';
 
 export interface PushRow {
   id: string;
@@ -86,8 +85,9 @@ export function markDropped(db: Db, id: string, at: number): void {
   db.run('UPDATE pushes SET dropped_at = ? WHERE id = ?', at, id);
 }
 
-/** The nudges that count against a new one: today's, the newest, and the same topic's in 14 days. */
-export function nudgeHistory(db: Db, dayStart: number, topicKey: string, now: number) {
+/** The nudges that count against a new one: today's, the newest, and the same topic's within
+ * `mind.nudge_wait` days (14 by default; fixed until 2026-12-11). */
+export function nudgeHistory(db: Db, dayStart: number, topicKey: string, now: number, waitMs: number) {
   const r = db.one<{ today: number; last_at: number | null; repeat: number }>(
     `SELECT
        sum(CASE WHEN coalesce(sent_at, created_at) >= ? THEN 1 ELSE 0 END) AS today,
@@ -96,7 +96,7 @@ export function nudgeHistory(db: Db, dayStart: number, topicKey: string, now: nu
      FROM pushes WHERE kind = 'nudge' AND dropped_at IS NULL`,
     dayStart,
     topicKey,
-    now - REPEAT_MS,
+    now - waitMs,
   );
   return { today: r?.today ?? 0, last_at: r?.last_at ?? null, repeat: (r?.repeat ?? 0) > 0 };
 }

@@ -40,6 +40,20 @@ export function gaplessPair(a, b) {
 /** A fade short enough to go unheard as a fade: it only keeps a cut or a start from clicking. */
 export const DECLICK_MS = 8;
 
+/** A fade's length as it runs: one that is not a number (a time left read before a stream had loaded)
+ * is a declick, never NaN, which would set the volume to NaN. */
+export const fadeLength = ms => (Number.isFinite(ms) ? Math.max(0, ms) : DECLICK_MS);
+
+/** A deck's time left (seconds) in ms; unknown (NaN: a streamed song's duration before it has
+ * loaded) counts as long, so a skip then fades for its usual length and never by NaN. */
+export const leftMs = s => (Number.isNaN(s) ? Infinity : s * 1000);
+
+/** A gain in 0…1; one that is not a finite number keeps `fallback` (itself held to 0…1, else 1). */
+export function level(v, fallback = 1) {
+  const x = Number.isFinite(v) ? v : Number.isFinite(fallback) ? fallback : 1;
+  return Math.max(0, Math.min(1, x));
+}
+
 /** Gain ramps per deck (media element). */
 export class DeckFader {
   constructor(ctx) {
@@ -71,6 +85,7 @@ export class DeckFader {
 
   set(el, v) {
     this.cancel(el);
+    v = level(v, el.volume);
     const dsp = this.graph(el);
     if (dsp) {
       dsp.fadeSet(el, v);
@@ -88,6 +103,8 @@ export class DeckFader {
   ramp(el, to, ms, done = null, opts = {}) {
     // The new fade takes over from the running one (no hold between them, so the gain turns smoothly).
     this.cancel(el);
+    ms = fadeLength(ms);
+    to = level(to, el.volume);
     const entry = {};
     this.pending.set(el, entry);
     const finish = () => {
@@ -104,7 +121,8 @@ export class DeckFader {
         clearTimeout(entry.timer);
         dsp.fade(el, to, ms, opts, finish);
         // A safety net should the engine stop answering: the longest the fade can take.
-        entry.timer = setTimeout(finish, ms + (opts.gate || opts.after ? opts.timeoutMs ?? 4000 : 0) + 1000);
+        const wait = Number.isFinite(opts.timeoutMs) ? opts.timeoutMs : 4000;
+        entry.timer = setTimeout(finish, ms + (opts.gate || opts.after ? wait : 0) + 1000);
       };
       if (opts.seeked && el.seeking) {
         entry.seeked = () => { if (this.pending.get(el) === entry) send(); };
@@ -113,17 +131,17 @@ export class DeckFader {
       } else send();
       return;
     }
-    const from = el.volume, t0 = performance.now();
+    const from = level(el.volume, to), t0 = performance.now();
     const step = now => {
       const k = Math.min(1, Math.max(0, now - t0) / Math.max(1, ms));
-      el.volume = Math.max(0, Math.min(1, from + (to - from) * k));
+      el.volume = level(from + (to - from) * k, to);
       return k < 1;
     };
     // A hidden page gets no frames: a timer steps the fade then.
     const off = this.ctx.onFrame?.(step), tick = setInterval(() => { if (globalThis.document?.hidden) step(performance.now()); }, 25);
     entry.cancel = () => { off?.(); clearInterval(tick); };
     // At its end the fade's level is set, however few steps it took.
-    entry.timer = setTimeout(() => { if (this.pending.get(el) === entry) el.volume = Math.max(0, Math.min(1, to)); finish(); }, ms);
+    entry.timer = setTimeout(() => { if (this.pending.get(el) === entry) el.volume = to; finish(); }, ms);
   }
 }
 

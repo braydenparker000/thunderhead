@@ -33,7 +33,9 @@ function attachments(list) {
 }
 
 /** @typedef {import('./model.js').Shown} Shown */
-/** @typedef {{ shown: Shown[], slot: 'none' | 'unconnected', cards: { text: string, kind: string }[], fresh: Set<string>, now: number }} ViewState */
+/** `why`: the line under the waiting message saying why no reply has come yet (model.whyLine).
+ * @typedef {{ shown: Shown[], slot: 'none' | 'unconnected', cards: { text: string, kind: string }[], fresh: Set<string>, now: number,
+ *   why?: { id: string, text: string } | null }} ViewState */
 
 /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [cls] @param {string} [text] */
 function el(tag, cls, text) {
@@ -148,7 +150,7 @@ export function createView({ talk, convo, onRetry, onChip, onFollow, onTap, onUn
       const files = m.local ? m.files ?? [] : m.attachments ?? [];
       if (files.length) wrap.append(attachments(files));
       if (m.body) wrap.append(el('div', 'you', m.body));
-      const line = meta(m, s.now);
+      const line = meta(m, s.now) ?? (s.why?.id === m.id ? s.why.text : null);
       if (line) {
         const mt = el('div', `meta${m.local && m.state === 'failed' ? ' bad' : ''}`, line);
         if (m.local && m.state === 'failed') {
@@ -231,7 +233,10 @@ export function createView({ talk, convo, onRetry, onChip, onFollow, onTap, onUn
   }
 
   /** @param {Shown} m @param {ViewState} s */
-  const signature = (m, s) => `${m.body}|${m.local ? `${m.state}|${meta(m, s.now)}` : JSON.stringify(m.meta)}`;
+  const signature = (m, s) => {
+    const why = s.why?.id === m.id ? s.why.text : '';
+    return `${m.body}|${m.local ? `${m.state}|${meta(m, s.now)}` : JSON.stringify(m.meta)}|${why}`;
+  };
 
   /** Turn containers, keyed by their first message, so a re-render never replays their rise. */
   /** @type {Map<string, HTMLElement>} */

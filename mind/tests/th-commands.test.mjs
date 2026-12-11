@@ -233,7 +233,7 @@ test('propose, decide --by-message (owner words verified), decision budget exit 
   assert.deepEqual([decided.decided_via, decided.decided_message_id], ['words', yes.id]);
   assert.equal((await th(['decide', p.json.proposal_id, '--by-message', yes.id, '--spec-hash', p.json.spec_hash], e)).code, 7, 'already decided');
   assert.equal((await th(['decide', p.json.proposal_id, '--by-message', yes.id], e)).code, 8, 'no longer waiting');
-  for (let i = 0; i < 3; i++) assert.equal((await th(args, e)).code, 0);
+  for (let i = 0; i < 10; i++) assert.equal((await th(args, e)).code, 0);
   const over = await th(args, e);
   assert.equal(over.code, 7);
   assert.equal(errCode(over), 'decision_budget');
@@ -304,7 +304,7 @@ test('verb (checked against the contract), undo, ledger', withFake({}, async fak
   assert.equal(fake.state.requests.at(-1).query.kind, 'verb');
   // Refused before the network: unknown verb, owner-tap-only verb, bad args, missing why.
   const before = fake.state.requests.length;
-  for (const args of [['verb', 'NotAVerb'], ['verb', 'music.queue_add', '{}', ...why], ['verb', 'app.open', '{"app":"music","path":"/music/"}', ...why],
+  for (const args of [['verb', 'NotAVerb'], ['verb', 'music.queue_add', '{}', ...why], ['verb', 'island.clear', '{}', ...why],
     ['verb', 'shell.appearance', '{"mode":"purple"}', ...why], ['verb', 'shell.appearance', '{"mode":"day"}']]) {
     const r = await th(args, e);
     assert.equal(r.code, 8, `${args.join(' ')}: ${r.stderr}`);
@@ -326,7 +326,7 @@ test('order new, list, get, cancel; no personal order kinds; Muse\'s thread', wi
   assert.equal((await th(['order', 'cancel', n.json.id, '--why', 'No longer needed today'], e)).json.status, 'cancelled');
   assert.equal((await th(['order', 'get', 'nope'], e)).code, 8);
   const before = fake.state.requests.length;
-  for (const args of [['--words', 'x', '--personal'], ['--kind', 'research.brief', '--words', 'x'], ['--words', 'x'.repeat(501)], []]) {
+  for (const args of [['--words', 'x', '--personal'], ['--kind', 'research.brief', '--words', 'x'], ['--words', 'x'.repeat(4001)], ['--words', 'x', '--time-limit', '5'], []]) {
     assert.equal((await th(['order', 'new', ...args], e)).code, 8, `refused before anything is sent: ${args.join(' ')}`);
   }
   assert.equal(fake.state.requests.length, before);
@@ -414,7 +414,7 @@ test('night steps come from the contract; the day comes from the briefing or --d
   const r = await th(['night', 'steps'], e);
   assert.deepEqual(r.json.steps.map(s => s.step), [1, 2, 3, 4, 7, 13, 5, 12, 6, 8, 9, 11, 10], 'in the run\'s order: 7, arranging, right after memory, then 13, the week\'s growth; 5, health, then 12, the morning note; then 11, the songs, last before 10');
   assert.deepEqual(r.json.steps.filter(s => s.cursor).map(s => s.step), [4]);
-  assert.deepEqual(r.json.budget_min, {target: 30, hard: 45, sunday_hard: 60});
+  assert.deepEqual(r.json.budget_min, {target: 60, hard: 90, sunday_hard: 120});
   assert.equal(fake.state.requests.length, 0, 'listing the steps asks the Worker nothing');
   assert.equal((await th(['night', 'start'], e)).code, 8, 'no briefing day recorded and no --day');
   assert.deepEqual((await th(['night', 'start', '--day', '2026-10-25'], e)).json.resume_from, 1);
@@ -508,6 +508,28 @@ test('approved: an executed repo.change card for these paths and this base (exit
   assert.equal(inEval.code, 0);
   const last = fake.state.requests.filter(r => r.path === '/v1/proposals').pop();
   assert.equal(last.headers['th-sandbox'], undefined);
+}));
+
+test('the mind fixes itself with permission: a repo.change card the owner approves in words, then th approved (laws: tap only)', withFake({}, async fake => {
+  const e = env(fake);
+  const base = 'c'.repeat(40);
+  const card = paths => ['propose', '--class', 'access', '--question', 'May I fix the stop hook?', '--why', 'You asked me to fix it.',
+    '--spec', JSON.stringify({op: 'repo.change', args: {paths, base}}), '--if-ignored', 'Nothing changes.', '--options', 'Allow it|Not now'];
+  const p = await th(card(['mind/hooks/stop.mjs']), e);
+  assert.equal(p.code, 0, p.stderr);
+  assert.equal((await th(['approved', '--paths', 'mind/hooks/stop.mjs', '--sha', base], e)).code, 6, 'not yet approved');
+  const yes = fake.addOwnerMessage('yes, go ahead and fix the stop hook');
+  const d = await th(['decide', p.json.proposal_id, '--by-message', yes.id], e);
+  assert.equal(d.code, 0, d.stderr);
+  assert.equal(d.json.status, 'executed');
+  const ok = await th(['approved', '--paths', 'mind/hooks/stop.mjs', '--sha', base], e);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.equal(ok.json.proposal_id, p.json.proposal_id);
+  // A change to the laws: the owner's words don't decide it.
+  const laws = await th(card(['mind/CONSTITUTION.md']), e);
+  assert.equal(laws.code, 0, laws.stderr);
+  const again = fake.addOwnerMessage('yes, change the constitution');
+  assert.equal((await th(['decide', laws.json.proposal_id, '--by-message', again.id], e)).code, 6);
 }));
 
 // Forgiving commands (owner, 2026-11-22): obvious slips repaired and listed; one refusal, before

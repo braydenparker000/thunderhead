@@ -70,19 +70,28 @@ describe('claim, lease and briefing', () => {
 });
 
 describe('hand-out, acknowledgement and requeue', () => {
-  it('a wait hands out the owner message; status working acknowledges it', async () => {
+  it('a wait hands out the owner message; status working that names it acknowledges it, and only it', async () => {
     const { body: start } = await wait(0);
     const m = (await say('What is on today?')).body;
     const { body } = await wait(start.seq);
     expect(body.changed).toBe(true);
     expect(body.kinds).toContain('message');
     expect(body.messages.map((x) => x.id)).toContain(m.id);
+    const acked = async () =>
+      (await coreSql<{ acked_at: number | null }>('SELECT acked_at FROM messages WHERE id = ?', m.id))[0].acked_at;
+    // A report that names nothing (a live note, a keep-alive) acknowledges nothing: the hand-out may
+    // have been lost on the way, and then the requeue hands it out again.
+    await apiJson('POST', '/v1/mind/status', { ...as(C), body: { state: 'working', note: 'looking' } });
+    expect(await acked()).toBeNull();
     expect(
-      (await apiJson('POST', '/v1/mind/status', { ...as(C), body: { state: 'working', thread_id: m.thread_id } }))
-        .status,
+      (
+        await apiJson('POST', '/v1/mind/status', {
+          ...as(C),
+          body: { state: 'working', thread_id: m.thread_id, ack: [m.id] },
+        })
+      ).status,
     ).toBe(204);
-    const [row] = await coreSql<{ acked_at: number | null }>('SELECT acked_at FROM messages WHERE id = ?', m.id);
-    expect(row.acked_at).not.toBeNull();
+    expect(await acked()).not.toBeNull();
     const settings = (await apiJson<Settings>('GET', '/v1/settings', { token: D })).body as Record<string, unknown>;
     expect((settings['mind.status'] as { state: string }).state).toBe('working');
   });
@@ -221,8 +230,12 @@ describe('waking', () => {
     await inCore((w) => wake.onAlarm(w, true, 'UTC'));
     const rows = await coreSql<{ status: string }>('SELECT status FROM wakes ORDER BY at');
     expect(rows.map((r) => r.status)).toEqual(['failed', 'failed']);
+    // A message waits: the line says why and when it tries again, and so does the presence.
     const lines = await coreSql<{ body: string }>("SELECT body FROM messages WHERE author = 'system'");
-    expect(lines.map((l) => l.body)).toContain(wake.NOT_WAKING);
+    expect(lines.map((l) => l.body).join('\n')).toContain("The mind isn't waking (likely your plan's usage limit");
+    expect(lines.map((l) => l.body).join('\n')).toContain('it tries again at');
+    const [st] = await coreSql<{ value_json: string }>("SELECT value_json FROM settings WHERE key = 'mind.status'");
+    expect(JSON.parse(st.value_json)).toMatchObject({ state: 'failed', why: 'unclaimed', attempt: 3 });
     expect(await inCore((w) => wake.maybeWake(w, 'message', true))).toBeNull(); // backoff
   });
 
@@ -258,6 +271,10 @@ describe('the day roll', () => {
   });
 
   it("a reply after the roll can still answer yesterday's unanswered messages", async () => {
+    // The mind got them all (handed over and acknowledged): a reply to the last settles every one.
+    await coreSql(
+      "UPDATE messages SET delivered_at = coalesce(delivered_at, 1), acked_at = coalesce(acked_at, 1) WHERE author = 'owner' AND answered_at IS NULL",
+    );
     const [last] = await coreSql<{ id: string }>(
       "SELECT id FROM messages WHERE author = 'owner' AND answered_at IS NULL ORDER BY seq DESC LIMIT 1",
     );

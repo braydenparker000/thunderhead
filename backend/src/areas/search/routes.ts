@@ -11,7 +11,7 @@ import type { SearchSource } from '../../../../shared/contract/feed.ts';
 import { type AppEnv, guard, principalOf, whoOf } from '../../http/auth';
 import { ApiError } from '../../http/errors';
 import { parse } from '../../http/validate';
-import { keptHit, outsideHit } from '../memory/kept';
+import { keptHit } from '../memory/kept';
 import { served } from '../memory/outside-read';
 import { ftsMatch, fuse, plain, SEMANTIC, SOURCE_NAMES, SOURCES } from './sources';
 
@@ -53,5 +53,5 @@ export const searchRoutes = new Hono<AppEnv>().get('/search', guard('GET /v1/sea
     // Semantic recall (P8) is one more ranked list over the same sources, fused like the rest.
     ...(SEMANTIC.recall && meant.length ? [SEMANTIC.recall.run(c.env, sq, meant)] : []),
   ]);
-  return c.json({ items: await served(c, fuse(lists, limit), keptHit, outsideHit) } satisfies SearchResponse);
+  return c.json({ items: await served(c, fuse(lists, limit), keptHit) } satisfies SearchResponse);
 });

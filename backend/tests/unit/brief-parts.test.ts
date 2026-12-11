@@ -3,7 +3,7 @@
 // waiting messages carry their memories; today's messages are whole up to 1,200 characters, oldest
 // dropped first; the owner's profile is folded into section 2; every rule the owner gave, newest
 // first; reflex reads no memory. And the recall pick: never the message's own conversation, never
-// a memory labelled outside, at most 5, each ≤ 200 characters. Invented data only.
+// a memory labelled outside, at most 10, each ≤ 500 characters. Invented data only.
 import { describe, expect, it } from 'vitest';
 import { BRIEF_PARTS, RECALL_LIMITS } from '../../../shared/contract/mind-brief';
 import { pickRecall, wantsRecall } from '../../src/areas/feed/recall';
@@ -88,15 +88,15 @@ describe('the recall pick', () => {
     ...over,
   });
 
-  it('keeps out the own conversation and outside memories; at most 5, each ≤ 200 characters', () => {
+  it('keeps out the own conversation and outside memories; at most 10, each ≤ 500 characters', () => {
     const hits = [
       hit('msg:today', { source: 'messages', thread_id: 'today' }),
       hit('fact:out', { provenance: 'outside' }),
       hit('msg:old', { source: 'messages', thread_id: 'old', provenance: 'outside' }),
-      ...Array.from({ length: 8 }, (_, i) => hit(`fact:${i}`, { snippet: 'y'.repeat(400) })),
+      ...Array.from({ length: 12 }, (_, i) => hit(`fact:${i}`, { snippet: 'y'.repeat(800) })),
     ];
     const got = pickRecall(hits, 'today');
-    expect(got.map((r) => r.ref)).toEqual(['msg:old', 'fact:0', 'fact:1', 'fact:2', 'fact:3']);
+    expect(got.map((r) => r.ref)).toEqual(['msg:old', ...Array.from({ length: 9 }, (_, i) => `fact:${i}`)]);
     expect(got[0]).toEqual({ ref: 'msg:old', kind: 'messages', text: 'snippet of msg:old' });
     expect(got[1].text).toHaveLength(RECALL_LIMITS.text);
   });

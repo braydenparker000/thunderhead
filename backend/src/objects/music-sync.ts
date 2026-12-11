@@ -11,6 +11,9 @@ type Refused = MusicSyncResponse['refused'];
 type Page<T> = { rows: T[]; more: boolean; last: [number, string] | null; at: number };
 /** Deleted playlists' old records a PUT prunes at most (the partial index: one row read when none). */
 const PRUNE = 20;
+/** The playlists `missing` reads at most (pages of 200, one row each), and the songs it lists. */
+const MISSING_PLAYLISTS = 1_000;
+const MISSING_SONGS = 400;
 
 export abstract class MusicSync extends MusicMind {
   /** Songs' marks, and a Reset stats (`reset_at`, kept if newer) before them. */
@@ -69,5 +72,20 @@ export abstract class MusicSync extends MusicMind {
       last: end ? [end.synced_at, end.id] : null,
       at,
     };
+  }
+
+  /** GET /v1/music/playlists/missing: the songs the playlists name that the library lacks (one row
+   * read a playlist, 1,000 at most), for the mind's one Muse order (`th order missing-songs`). */
+  playlistsMissing(): sync.MissingSongs {
+    const rows: sync.PlaylistRow[] = [];
+    let after: [number, string] = [0, ''];
+    while (rows.length < MISSING_PLAYLISTS) {
+      const page = sync.playlistsPage(this.db, after, 200);
+      rows.push(...page);
+      const end = page.at(-1);
+      if (page.length < 200 || !end) break;
+      after = [end.synced_at, end.id];
+    }
+    return sync.missingOf(rows, MISSING_SONGS);
   }
 }

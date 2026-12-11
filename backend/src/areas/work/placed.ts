@@ -27,7 +27,7 @@ import { answerOne } from '../conversation/store-threads';
 import { claimedSession } from '../mind/guards';
 import { gate, positionFor, withPermit } from '../mind/permit';
 import { SOURCE_MS } from '../reminders/ops';
-import { LINES, say, sayOnly } from './lines';
+import { LINES, sayAsked, sayOnly } from './lines';
 import { mentionWords } from './mention';
 import * as store from './store';
 
@@ -65,6 +65,11 @@ function ownOrder(w: Writer, said?: { texts: string[]; from?: string }): boolean
  * carries the owner's data, the reach-people floor (marked on the kind, `personal`). */
 const orderAction = (kind: string) => (WORK_KINDS[kind as WorkKind]?.personal ? 'muse.order_personal' : 'muse.order');
 
+/** The order as placed, with its place in the queue (the open orders, oldest first). */
+function placed(w: Writer, id: string): WorkOrder {
+  return store.toOrder(reread(w, id), store.queuePlaces(store.open(w.db), w.at).get(id) ?? null);
+}
+
 /** PUT /v1/work/orders/:id from the mind. The same id with the same order again is fine. */
 export function create(
   w: Writer,
@@ -78,7 +83,7 @@ export function create(
     // No ledger row keeps an order's permit: the position as it stands now.
     const action = orderAction(had.kind);
     const permit: Permit | null = isMind(c) ? { action, class: 'muse', position: positionFor(w.db, action) } : null;
-    return { order: store.toOrder(had), created: false, ...(permit ? { permit } : {}) };
+    return { order: placed(w, id), created: false, ...(permit ? { permit } : {}) };
   }
   if (!(ASKED_KINDS as string[]).includes(r.kind)) throw invalid('kind', `one of ${ASKED_KINDS.join(', ')}`);
   toMuse(w, c, 'spec', [r.title, r.spec], { texts: [r.title, r.spec.words], from: r.source_message_id });
@@ -86,6 +91,9 @@ export function create(
     throw invalid('spec', `at most ${WORK_LIMITS.spec_bytes} bytes`);
   if (r.deadline_at <= w.at + 5 * MINUTE || r.deadline_at > w.at + WORK_LIMITS.deadline_days * DAY)
     throw invalid('deadline_at', `from 5 minutes to ${WORK_LIMITS.deadline_days} days from now`);
+  const limit = r.time_limit_min === undefined ? null : r.time_limit_min * MINUTE;
+  if (limit !== null && (limit < WORK_LIMITS.time_limit_min * MINUTE || limit > r.deadline_at - w.at))
+    throw invalid('time_limit_min', `from ${WORK_LIMITS.time_limit_min} minutes to the deadline`);
   // A card approves the kind, title and spec; the deadline is left out, so an order approved a
   // day later can still be sent with a deadline that is in the future then.
   const g = gate(w, c, orderAction(r.kind), { kind: r.kind, title: r.title, spec: r.spec }, `work:${id}`);
@@ -97,14 +105,15 @@ export function create(
     deadline_at: r.deadline_at,
     created_by: c.session_id ?? c.actor,
     at: w.at,
+    time_limit_ms: limit,
   });
   changed(w, id);
-  return withPermit({ order: store.toOrder(reread(w, id)), created: true }, g);
+  return withPermit({ order: placed(w, id), created: true }, g);
 }
 
 /** `muse.order_personal` (shared/contract/verbs-mind.ts), after its reach-people card: a
  * `muse.request` marked `personal`, by the same rules as the mind's other orders (a clean session,
- * nothing never stored), with the verb's id and the longest deadline. */
+ * nothing never stored), with the verb's id and the owner's deadline (7 days). */
 export function placePersonal(w: Writer, c: Caller, id: string, a: { title: string; words: string; app?: string }) {
   const spec = { v: 1, words: a.words, ...(a.app ? { app: a.app } : {}) };
   toMuse(w, c, 'args', [a.title, spec]);
@@ -114,7 +123,7 @@ export function placePersonal(w: Writer, c: Caller, id: string, a: { title: stri
     kind: 'muse.request',
     title: a.title,
     spec,
-    deadline_at: w.at + WORK_LIMITS.deadline_days * DAY,
+    deadline_at: w.at + WORK_LIMITS.owner_deadline_days * DAY,
     created_by: c.session_id ?? c.actor,
     at: w.at,
     personal: true,
@@ -130,8 +139,9 @@ export function titleOf(words: string): string {
 
 /** The owner's `@muse` (PUT /v1/messages/:id with `mention: 'muse'`, already stored and checked):
  * a `muse.request` with their words, made under their own authority (the owner's writes are never
- * gated), linked to the message, which this answers with the first line (lines.ts). Words holding
- * what never leaves make no order, and a line says why. Returns the message as it now stands. */
+ * gated), linked to the message, which this answers with the first line and its place in the queue
+ * (lines.ts). Words holding what never leaves make no order, and a line says why. Returns the
+ * message as it now stands. */
 export function fromMention(w: Writer, m: Message): Message {
   const words = (mentionWords(m.body) ?? m.body.trim()).slice(0, WORK_LIMITS.words);
   answerOne(w.db, m.id, w.at);
@@ -144,13 +154,14 @@ export function fromMention(w: Writer, m: Message): Message {
       kind: 'muse.request',
       title: titleOf(words),
       spec: { v: 1, words, ...(app ? { app } : {}) },
-      deadline_at: w.at + WORK_LIMITS.deadline_days * DAY,
+      deadline_at: w.at + WORK_LIMITS.owner_deadline_days * DAY,
       created_by: 'owner',
       at: w.at,
       message_id: m.id,
     });
     changed(w, id);
-    say(w, reread(w, id), 'asked');
+    const place = store.queuePlaces(store.open(w.db), w.at).get(id) ?? 1;
+    sayAsked(w, reread(w, id), place - 1);
   }
   const {
     req_sha256: _h,

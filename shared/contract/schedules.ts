@@ -7,10 +7,10 @@ import type { PermitClass } from './permits.ts';
 
 export const SCHEDULE_LIMITS = {
   /** Scheduled actions (verbs and plans) waiting at once; one more is 429 `too_many_scheduled`
-   * (owner, 2026-11-03). */
-  pending: 20,
-  /** How far ahead `fire_at` may be, in days (owner, 2026-11-03). */
-  days_ahead: 7,
+   * (owner, 2026-11-03; 20 until 2026-12-11). */
+  pending: 50,
+  /** How far ahead `fire_at` may be, in days (owner, 2026-11-03; 7 until 2026-12-11). */
+  days_ahead: 30,
 } as const;
 
 export const PLAN_LIMITS = {

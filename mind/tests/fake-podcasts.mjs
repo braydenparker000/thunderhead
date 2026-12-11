@@ -1,8 +1,8 @@
 // The fake Worker's Podcasts routes (API.md §11.25), close enough to drive `th podcasts new`: the
 // follows and positions the test put in (one page each), a feed per address (XML, or a status), and
 // the night's checks, kept as the Worker would (latest_at never back; only followed shows). Like the
-// Worker, the night never receives podcast text: its follows come as show ids (no address, title,
-// author or artwork), a feed only in counts mode by show id (the Worker's own counter,
+// Worker, the night's follows come as show ids and titles (no address, author or artwork; owner,
+// 2026-12-11), a feed only in counts mode by show id (the Worker's own counter,
 // backend/src/areas/podcasts/counts.ts, leaving out what a phone started), and neither marks it; the
 // positions (feed addresses) mark the asking session tainted and refuse a request with no session
 // (422). The checks are clamped as the Worker clamps them. The real rules (newer wins, the 40 reads a
@@ -27,7 +27,7 @@ export function podcastRoutes(ctl) {
   const page = items => ({items, next_since: Date.now(), next: null});
   const started = key => p.progress.some(r => r.key === key && (r.played || r.position_s > 0));
   return [
-    ['GET', /^\/v1\/podcasts\/follows$/, ['night'], () => page(p.follows.map(f => ({show_id: f.show_id, followed: f.followed, updated_at: f.updated_at, checked_at: f.checked_at, latest_at: f.latest_at, new_n: f.new_n, fails: f.fails})))],
+    ['GET', /^\/v1\/podcasts\/follows$/, ['night'], () => page(p.follows.map(f => ({show_id: f.show_id, title: f.title, followed: f.followed, updated_at: f.updated_at, checked_at: f.checked_at, latest_at: f.latest_at, new_n: f.new_n, fails: f.fails})))],
     ['GET', /^\/v1\/podcasts\/progress$/, ['night'], ({query}) => { return page(p.progress.filter(r => r.updated_at >= Number(query.get('since') || 0))); }],
     ['GET', /^\/v1\/podcasts\/feed$/, ['night'], async ({query}) => {
       const show = query.get('show') ?? '';

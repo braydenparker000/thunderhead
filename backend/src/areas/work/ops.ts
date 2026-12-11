@@ -1,29 +1,34 @@
-// Muse's side of work orders (docs/engineering/MUSE-PROTOCOL.md): Muse claims one at a time,
-// posts progress lines (each one keeps its lease) and returns a result the Worker checks against the
-// kind's schema before anyone sees it (a result that fails is named and Muse may send it again,
-// three at most), or a failure; the owner or the mind cancels; each tick lapses a lease with no
-// word for 30 minutes, expires an order past its deadline and closes a quiet upload batch. How an
-// order is placed (the owner's `@muse`, the mind's PUT) is placed.ts; Muse's uploads are batch.ts.
-// Every change writes the feed (`work`), so the chat mind's `th wait`, the menu's Tasks and the
-// Briefing see it; an order asked for with `@muse` also tells its conversation (lines.ts);
+// Muse's side of work orders (docs/engineering/MUSE-PROTOCOL.md): Muse holds up to three at once
+// (one until 2026-12-11), posts progress lines (each one keeps its lease) and returns a result the
+// Worker checks against the kind's schema before anyone sees it (a result that fails is named and
+// Muse may send it again, three at most), or a failure; the owner or the mind cancels; each tick
+// lapses a lease with no word for 30 minutes (the order goes back to the queue, and Muse's late
+// result is still taken while nobody took it again), ends a claim past its time limit, says once
+// that Muse has been on one 2 hours, expires an order past its deadline and closes a quiet upload
+// batch. A retry waits before it is handed out again. How an order is placed (the owner's `@muse`,
+// the mind's PUT) is placed.ts; Muse's song uploads are batch.ts, its files for an order files.ts.
+// Every change writes the feed (`work`), so the chat mind's `th wait` (a `work.done` event when one
+// ends), the menu's Tasks and the Briefing see it; the conversation hears each state (lines.ts);
 // finishing writes one ledger row.
 
 import {
   ASKED_KINDS,
+  MUSE_INSTRUCTIONS,
   type MuseResult,
   WORK_KINDS,
   WORK_LIMITS,
+  type WorkClaim,
   type WorkHello,
   type WorkKind,
 } from '../../../../shared/contract/work.ts';
-import { Fail } from '../../lib/result';
-import { MINUTE } from '../../lib/time';
+import { Fail, invalid } from '../../lib/result';
+import { HOUR, MINUTE } from '../../lib/time';
 import type { Db } from '../../objects/base';
 import type { Writer } from '../../objects/commit';
 import { chipPath } from '../conversation/ops';
 import { getSetting, putSetting } from '../settings/store';
 import { closeBatch } from './batch';
-import { failedLine, LINES, say } from './lines';
+import { failedLine, LINES, say, saySlow } from './lines';
 import * as store from './store';
 import { validate } from './validate';
 
@@ -83,58 +88,86 @@ export function hello(w: Writer): WorkHello {
   touch(w);
   return {
     agent: 'muse',
-    scopes: ['work.claim', 'work.result', 'work.thread'],
+    scopes: ['work.claim', 'work.result', 'work.thread', 'work.files'],
     server_time: w.at,
   };
 }
 
-/** A claim with nothing to take: no order held, none queued, and Muse's last call already noted
- * within the hour (so the Briefing's "hasn't checked in" stays true to it). Reads only: such a
- * claim answers without a write, and the claims after it, until an order changes or the hour is
- * up, without a database call. */
+/** A claim with nothing to take: no order held, none queued that may be handed out, and Muse's
+ * last call already noted within the hour (so the Briefing's "hasn't checked in" stays true to it).
+ * Reads only: such a claim answers without a write, and the claims after it, until an order changes,
+ * a retry's wait ends or the hour is up, without a database call. */
 export function nothingToClaim(db: Db, now: number): boolean {
   // A claim since found nothing and no order changed: no database call (store.ts `idle`).
   if (now < store.idleUntil(db)) return true;
   const s = seen(db);
-  const none = !!s && now - s.last < SEEN_IDLE && !store.claimed(db) && !store.nextQueued(db, now);
-  // It holds until the last call noted needs noting again (the Briefing's "hasn't checked in").
-  if (none && s) store.markIdle(db, s.last + SEEN_IDLE);
+  const none = !!s && now - s.last < SEEN_IDLE && !store.heldOrders(db).length && !store.nextQueued(db, now);
+  // It holds until the last call noted needs noting again (the Briefing's "hasn't checked in"), or
+  // until the first retry waiting may be handed out.
+  if (none && s)
+    store.markIdle(db, Math.min(s.last + SEEN_IDLE, store.nextRetryAt(db, now) ?? Number.MAX_SAFE_INTEGER));
   return none;
 }
 
-/** POST /v1/work/claim: the one Muse holds, else the oldest queued one; null when none. */
-export function claim(w: Writer) {
+/** POST /v1/work/claim: the oldest queued order while Muse holds fewer than three (`new`), else the
+ * oldest it holds, with every one it holds; null when it holds none and none waits. */
+export function claim(w: Writer): WorkClaim | null {
   touch(w);
-  const holding = store.claimed(w.db);
-  if (holding) return store.toOrder(holding);
-  const o = store.nextQueued(w.db, w.at);
-  if (!o) return null;
-  store.setStatus(w.db, o.id, {
-    status: 'claimed',
-    claimed_at: w.at,
-    heartbeat_at: w.at,
-    heartbeat_note: null,
-    attempts: o.attempts + 1,
-    invalid: 0,
-  });
-  changed(w, o.id);
-  say(w, o, 'picked_up');
-  return store.toOrder(reread(w, o.id));
+  const holding = store.heldOrders(w.db);
+  const o = holding.length < WORK_LIMITS.hold ? store.nextQueued(w.db, w.at) : null;
+  if (o) {
+    store.setStatus(w.db, o.id, {
+      status: 'claimed',
+      claimed_at: w.at,
+      heartbeat_at: w.at,
+      heartbeat_note: null,
+      attempts: o.attempts + 1,
+      invalid: 0,
+      not_before: null,
+    });
+    changed(w, o.id);
+    say(w, o, 'picked_up');
+    holding.push(reread(w, o.id));
+  }
+  if (!holding.length) return null;
+  const order = o ? (holding.at(-1) as store.OrderRow) : holding[0];
+  return {
+    order: { ...store.toOrder(order), instructions: MUSE_INSTRUCTIONS },
+    held: holding.map((h) => store.toOrder(h)),
+    new: o !== null,
+  };
 }
 
-/** The order Muse holds: its own, of a kind it claims, and claimed (a cancelled one answers 409). */
-const held = (w: Writer, id: string) => {
-  const o = store.order(w.db, id);
+/** Lapsed back to the queue (or sent back by a retry) and not handed out again since: Muse's late
+ * word on it still counts. */
+const late = (o: store.OrderRow) => o.status === 'queued' && o.attempts > 0;
+
+/** The order Muse holds: its own, of a kind it claims, and claimed, or late (above); a finished one
+ * answers 409. */
+export const held = (db: Db, id: string) => {
+  const o = store.order(db, id);
   if (o?.assignee !== 'muse' || !(ASKED_KINDS as string[]).includes(o.kind)) throw new Fail('not_found');
-  if (o.status !== 'claimed') throw new Fail('conflict', [{ path: 'status', issue: `it is ${o.status}, not claimed` }]);
+  if (o.status !== 'claimed' && !late(o))
+    throw new Fail('conflict', [{ path: 'status', issue: `it is ${o.status}, not claimed` }]);
   return o;
 };
+
+/** A late order Muse speaks of again is its own again, if it has room (else 409: finish one first). */
+function retake(w: Writer, o: store.OrderRow): void {
+  if (!late(o)) return;
+  if (store.heldOrders(w.db).length >= WORK_LIMITS.hold)
+    throw new Fail('conflict', [{ path: 'status', issue: `it went back to the queue; you hold ${WORK_LIMITS.hold}` }]);
+  store.setStatus(w.db, o.id, { status: 'claimed', claimed_at: w.at, heartbeat_at: w.at, not_before: null });
+  o.status = 'claimed';
+  o.claimed_at = w.at;
+}
 
 /** A heartbeat, or a progress line (`note` from Muse's thread): the lease runs 30 minutes from now,
  * and the order is working. */
 export function heartbeat(w: Writer, id: string, note: string | null) {
   touch(w);
-  const o = held(w, id);
+  const o = held(w.db, id);
+  retake(w, o);
   store.setStatus(w.db, id, {
     status: 'claimed',
     heartbeat_at: w.at,
@@ -151,22 +184,36 @@ function kindProblems(value: unknown): string[] {
   return open && chipPath(open.app, open.path) === null ? [`open.path: a path inside ${open.app}'s folder`] : [];
 }
 
-/** PUT /v1/work/orders/:id/result: valid → done (and its conversation hears it); invalid → 422
- * with every problem named, and the order stays Muse's to send again, until the third. */
-export function result(w: Writer, id: string, raw: unknown) {
+/** The refs of Muse's files its done line shows: those the result names (each one uploaded to this
+ * order) first, then the rest it uploaded; every one when it names none. */
+function shown(o: store.OrderRow, refs: string[] | undefined): string[] {
+  const have = store.filesOf(o).map((f) => f.ref);
+  if (refs === undefined) return have;
+  const wrong = refs.flatMap((r, i) => (have.includes(r) && refs.indexOf(r) === i ? [] : [`files[${i}]`]));
+  if (wrong.length) throw invalid(wrong[0], 'a file:<id> uploaded to this order, once');
+  // The ones it names first, then every other file of the order: a file Muse uploaded is never left
+  // on no message (a file is on one message, and only the done line carries Muse's).
+  return [...refs, ...have.filter((r) => !refs.includes(r))];
+}
+
+/** PUT /v1/work/orders/:id/result: valid → done (and its conversation hears it, with the files);
+ * invalid → 422 with every problem named, and the order stays Muse's to send again, until the third.
+ * Taken late too: an order whose lease lapsed and that nobody took again. */
+export function result(w: Writer, id: string, raw: unknown, refs?: string[]) {
   touch(w);
-  const o = held(w, id);
+  const o = held(w.db, id);
+  const files = shown(o, refs);
   const checked = validate(raw, WORK_KINDS[o.kind as WorkKind].schema);
   const problems = checked.problems.length ? checked.problems : kindProblems(checked.value);
   if (problems.length) {
     const tries = o.invalid + 1;
     const last = tries >= WORK_LIMITS.results;
     store.setStatus(w.db, id, {
-      status: last ? 'rejected' : 'claimed',
+      status: last ? 'rejected' : o.status,
       invalid: tries,
       result_valid: 0,
       result_errors_json: JSON.stringify(problems),
-      ...(last ? { finished_at: w.at } : { heartbeat_at: w.at }),
+      ...(last ? { finished_at: w.at } : o.status === 'claimed' ? { heartbeat_at: w.at } : {}),
     });
     changed(w, id);
     if (last) {
@@ -181,10 +228,11 @@ export function result(w: Writer, id: string, raw: unknown) {
     result_valid: 1,
     result_errors_json: null,
     finished_at: w.at,
+    not_before: null,
   });
   changed(w, id);
-  ledger(w, `Muse finished "${o.title}"`, id);
-  say(w, o, 'done', { result: checked.value as MuseResult });
+  ledger(w, `Muse finished "${o.title}"${late(o) ? ' (a late result)' : ''}`, id);
+  say(w, o, 'done', { result: checked.value as MuseResult, files });
   return { ok: true as const };
 }
 
@@ -192,14 +240,17 @@ export function result(w: Writer, id: string, raw: unknown) {
  * (something that may work later) back to the queue while it has tries left. */
 export function fail(w: Writer, id: string, reason: string, retry = false) {
   touch(w);
-  const o = held(w, id);
+  const o = held(w.db, id);
   const status = retry && o.attempts < WORK_LIMITS.attempts ? 'queued' : 'failed';
   store.setStatus(w.db, id, {
     status,
     claimed_at: null,
     heartbeat_at: null,
     heartbeat_note: reason.slice(0, WORK_LIMITS.heartbeat_note),
-    ...(status === 'failed' ? { finished_at: w.at } : {}),
+    // A retry waits 15 minutes for each claim it has had, so a passing trouble can pass.
+    ...(status === 'failed'
+      ? { finished_at: w.at, not_before: null }
+      : { not_before: w.at + WORK_LIMITS.retry_wait_min * MINUTE * Math.max(1, o.attempts) }),
   });
   changed(w, id);
   if (status === 'failed') {
@@ -209,16 +260,23 @@ export function fail(w: Writer, id: string, reason: string, retry = false) {
   return { status };
 }
 
-/** The tick: upload batches 30 minutes quiet close as done; lapsed leases and deadlines. */
+const ended = (w: Writer, o: store.OrderRow, status: 'expired' | 'failed', what: string, line: string) => {
+  store.setStatus(w.db, o.id, { status, finished_at: w.at });
+  changed(w, o.id);
+  ledger(w, `"${o.title}" ${what}`, o.id);
+  say(w, o, 'failed', { detail: line });
+};
+
+/** The tick: upload batches 30 minutes quiet close as done; deadlines; claims past their time
+ * limit; the "2 hours" line; lapsed leases. */
 export function tick(w: Writer): void {
   for (const o of store.open(w.db)) {
     if (o.kind === 'muse.upload_batch') closeBatch(w, o);
-    else if (o.deadline_at <= w.at) {
-      store.setStatus(w.db, o.id, { status: 'expired', finished_at: w.at });
-      changed(w, o.id);
-      ledger(w, `"${o.title}" expired: not finished by its deadline`, o.id);
-      say(w, o, 'failed', { detail: LINES.expired });
-    } else if (o.status === 'claimed' && (o.heartbeat_at ?? 0) + LEASE <= w.at) {
+    else if (o.deadline_at <= w.at) ended(w, o, 'expired', 'expired: not finished by its deadline', LINES.expired);
+    else if (o.status !== 'claimed') continue;
+    else if ((o.claimed_at ?? w.at) + store.limitOf(o) <= w.at)
+      ended(w, o, 'expired', 'ran past its time limit', LINES.timed_out);
+    else if ((o.heartbeat_at ?? 0) + LEASE <= w.at) {
       const status = o.attempts >= WORK_LIMITS.attempts ? 'failed' : 'queued';
       store.setStatus(w.db, o.id, {
         status,
@@ -228,6 +286,9 @@ export function tick(w: Writer): void {
       });
       changed(w, o.id);
       if (status === 'failed') say(w, o, 'failed', { detail: LINES.lapsed });
+    } else if (o.slow_at === null && (o.claimed_at ?? w.at) + WORK_LIMITS.slow_h * HOUR <= w.at) {
+      store.setStatus(w.db, o.id, { status: 'claimed', slow_at: w.at });
+      saySlow(w, o);
     }
   }
 }

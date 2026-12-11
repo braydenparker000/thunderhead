@@ -15,7 +15,7 @@ export const wantsRecall = (body: string, threadId: string, offRecord: readonly 
 /** A memory labelled outside: a fact or a day note written after outside text (memory/kept.ts). */
 const outside = (h: Hit) => h.provenance === 'outside' && (h.source === 'facts' || h.source === 'day_notes');
 
-/** The hits (already ranked) as recall items: at most `limit`, each text ≤ 200 characters. */
+/** The hits (already ranked) as recall items: at most `limit`, each text ≤ 500 characters. */
 export function pickRecall(hits: Hit[], ownThread: string, limit: number = RECALL_LIMITS.items): RecallItem[] {
   const out: RecallItem[] = [];
   const seen = new Set<string>();

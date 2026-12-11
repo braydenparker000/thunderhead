@@ -106,7 +106,7 @@ function choose(rows: FactRow[], now: number) {
   return { chosen, dropped: live.length - chosen.length };
 }
 
-/** MEMORY.md §8: the chosen facts, ≤ 6,000 characters with `(+N more: th recall --kind facts)`. */
+/** MEMORY.md §8: the chosen facts, ≤ 12,000 characters (MEMORY_LIMITS.profile_chars) with `(+N more: th recall --kind facts)`. */
 export function renderProfile(rows: FactRow[], now: number, tz: string): Profile {
   const { chosen, dropped } = choose(rows, now);
   const lines = chosen.map(({ f, c }) => factLine(f, c, tz));
@@ -162,9 +162,8 @@ export const OUTSIDE_MARK = ' (outside)';
 export const KEPT_MARK = ` ${KEPT_BACK}`;
 const mark = (r: { provenance?: Provenance | null }) => (notedBy(r) === 'outside' ? OUTSIDE_MARK : '');
 const kept = (r: { provenance?: Provenance | null }, keep: boolean) => keep && notedBy(r) === 'outside';
-/** Where a session reads what was kept back (and is labelled outside from then on). */
-const READ_IT = (path: string) =>
-  `${KEPT_BACK.slice(1, -1)}: th get ${path} outside=1 reads it; you write outside after`;
+/** Where a session reads what was kept back (asking marks nothing, 2026-12-11). */
+const READ_IT = (path: string) => `${KEPT_BACK.slice(1, -1)}: th get ${path} outside=1 reads it`;
 
 /** Loose ends (sections 2, 8 and 10 of the briefing): mind-owned first, then the owner's; due
  * soonest first, then the oldest; the `outside` ones after all the rest, marked (section 2 is given

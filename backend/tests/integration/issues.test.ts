@@ -1,6 +1,6 @@
 // The list for the builder over HTTP (shared/contract/issues.ts, API.md §11.30): the owner adds,
 // edits, marks done and reopens; the chat mind files an item only citing an owner-device message of
-// the last 48 hours, from a clean claimed session, and adds notes; night, reflex and the ci key read
+// the last 7 days, from a clean claimed session, and adds notes; night, reflex and the ci key read
 // it; nothing is ever deleted. Synthetic data only.
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ErrorBody } from '../../../shared/contract/api';
@@ -105,7 +105,7 @@ describe('who may do what', () => {
 });
 
 describe('the chat mind', () => {
-  it("files the owner's complaint only citing an owner-device message of the last 48 hours", async () => {
+  it("files the owner's complaint only citing an owner-device message of the last 7 days", async () => {
     const body = { title: 'Podcasts forgets my place', what: 'It starts over each time.', where: 'Podcasts' };
     const none = await put(chat(), body);
     expect([none.status, issue(none)?.path]).toEqual([422, 'from_message_id']);
@@ -115,9 +115,9 @@ describe('the chat mind', () => {
     const missing = await put(chat(), { ...body, from_message_id: uuidv7() });
     expect(missing.status).toBe(422);
     const old = await ownerSays(D, 'podcasts keeps forgetting');
-    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 49 * HOUR, old);
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', Date.now() - 8 * 24 * HOUR, old);
     const stale = await put(chat(), { ...body, from_message_id: old });
-    expect([stale.status, issue(stale)?.issue]).toEqual([422, 'older than 48 hours']);
+    expect([stale.status, issue(stale)?.issue]).toEqual([422, 'older than 7 days']);
     const asked = await ownerSays(D, 'podcasts forgets where I was, annoying');
     const bare = await put({ token: C }, { ...body, from_message_id: asked });
     expect([bare.status, bare.body.error.code]).toEqual([403, 'session_required']);

@@ -179,12 +179,15 @@ export async function status(argv) {
   const last = getState('status');
   const gap = last?.state === state ? STATUS.every_ms - (Date.now() - last.at) : 0;
   if ((title || using) && gap > 0) await sleep(gap + 50);
+  // A `working` report carries the acknowledgement th still owes (keepalive.mjs), cleared once it lands.
+  const owed = state === 'working' && Array.isArray(getState('ack')) ? getState('ack') : [];
   const res = await request('POST', '/v1/mind/status', {
-    body: {state, thread_id: typeof flags.thread === 'string' ? flags.thread : undefined, note, title, using,
+    body: {state, ...(owed.length ? {ack: owed} : {}), thread_id: typeof flags.thread === 'string' ? flags.thread : undefined, note, title, using,
       error: typeof flags.error === 'string' ? flags.error : undefined,
       // limited: the reset time the StopFailure hook read from the error (epoch ms).
       resets_at: state === 'limited' && /^\d{13}$/.test(String(flags.until ?? '')) ? Number(flags.until) : undefined},
   });
+  if (owed.length) setState('ack', (getState('ack') || []).filter(id => !owed.includes(id)));
   setState('status', {state, at: Date.now()});
   stopNotice(res);
   out({ok: true});

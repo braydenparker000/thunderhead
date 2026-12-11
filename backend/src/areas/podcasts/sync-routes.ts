@@ -3,9 +3,8 @@
 // 1–100 at a time (the newer `updated_at` wins), and asks what changed since it last asked (`?since=`, then `cursor` while there is more), oldest
 // first. A PUT's items are checked one by one: one that can't be taken (malformed, or its
 // `updated_at` more than an hour ahead of the Worker's clock) is reported by its place in
-// `refused` and the rest are kept. The night reads the follows as show ids with its last check of each
-// (no address, title, author or artwork: publishers' words; one page, no cursor, which would carry an
-// address) and records the shows it read by id, the numbers clamped (sync.ts checked); a mind
+// `refused` and the rest are kept. The night reads the follows as show ids and titles with its last
+// check of each (no address, author or artwork; one page, no cursor, which would carry an address) and records the shows it read by id, the numbers clamped (sync.ts checked); a mind
 // session that reads the positions (the owner's own shows) is marked by nothing (owner,
 // 2026-11-22). Nothing here writes the change feed: the phones ask by time when Podcasts opens.
 import { Hono } from 'hono';
@@ -173,11 +172,12 @@ export const podcastSyncRoutes = new Hono<AppEnv>()
       const { after, limit } = startOf('podcasts/follows', c.req.query());
       return c.json(pageOut('podcasts/follows', await fresh(coreObject(c.env).podcastFollows(after, limit))));
     }
-    // A mind gets every follow (at most 300) on one page, each by its show id only, so this read
-    // taints nothing: no address, title, author or artwork, and no cursor (it would carry an address).
+    // A mind gets every follow (at most 300) on one page, each by its show id and title (owner,
+    // 2026-12-11), with no address, author or artwork, and no cursor (it would carry an address).
     const p = await fresh(coreObject(c.env).podcastFollows([0, ''], L.follows_keep));
     const items: PodcastNightFollowRow[] = p.rows.map((f) => ({
       show_id: f.show_id,
+      title: f.title,
       followed: f.followed,
       updated_at: f.updated_at,
       checked_at: f.checked_at,

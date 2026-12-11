@@ -117,8 +117,8 @@ export function putMessage(w: Writer, c: Caller, p: PutMessage, tz: string): { m
   });
   if (offRecord) held.spoke(w, offRecord);
   if (c.who === 'C') {
-    // Any chat post acknowledges what was handed out; a reply settles it and everything before it.
-    store.ackHandedOut(w.db, w.at);
+    // A reply settles its message and every earlier one the mind confirmed it got (store.answer);
+    // a post acknowledges nothing by itself (th reports what it handed over, RUNTIME.md §4.5).
     if (p.reply_to) store.answer(w.db, p.reply_to, w.at, offRecord, offRecord ? [] : heldIds(w.db));
     // The wake's cold-to-answer time (RUNTIME.md §4.2): the first reply to the owner's words.
     if (p.reply_to && target?.author === 'owner' && c.session_id) recordFirstReply(w.db, c.session_id, w.at);

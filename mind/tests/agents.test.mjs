@@ -52,7 +52,7 @@ test('the five agent files parse: name, description, tools and a model alias, th
     assert.doesNotMatch(`${JSON.stringify(front)}${body}`, /claude-|\b(sonnet|opus|haiku)[- ]\d/i, name);
   }
   // The reader is the fastest: a lookup must not keep the owner waiting (mind/ROLES.md, chat).
-  assert.equal(all.reader.front.model, 'haiku');
+  assert.equal(all.reader.front.model, 'sonnet'); // haiku until 2026-12-11 (owner: longer pages)
   assert.equal(all['night-step'].front.model, 'sonnet');
   assert.equal(all.researcher.front.model, 'opus');
   assert.equal(all.coder.front.model, 'opus');
@@ -65,33 +65,29 @@ test('the five agent files parse: name, description, tools and a model alias, th
     }
 });
 
-test('mind/ROLES.md stays within its 6,000 characters', () => {
-  assert.ok(readFileSync(join(ROOT, 'mind/ROLES.md'), 'utf8').length <= 6000);
+test('mind/ROLES.md stays within its 10,000 characters', () => {
+  assert.ok(readFileSync(join(ROOT, 'mind/ROLES.md'), 'utf8').length <= 10_000);
 });
 
-test('a role starts only its own subagents: all four for chat and night, mail for chat (and the evals\' general-purpose at night), the reader for reflex', () => {
+test('chat and night start any subagent (owner, 2026-12-11); the reflex only the reader', () => {
   const start = (role, subagent_type, tool_name = 'Agent') => decide({tool_name, tool_input: {subagent_type, prompt: 'p'}}, ctx(role));
   for (const role of ['chat', 'night'])
-    for (const name of ['reader', 'night-step', 'researcher', 'coder']) assert.equal(start(role, name), null, `${role} ${name}`);
-  assert.equal(start('chat', 'mail'), null);
-  assert.ok(start('night', 'mail'));
-  assert.ok(start('reflex', 'mail'));
-  assert.equal(start('night', 'general-purpose'), null);
-  assert.equal(start('reflex', 'reader'), null);
+    for (const name of ['reader', 'night-step', 'researcher', 'coder', 'mail', 'general-purpose', 'Explore', 'Plan', undefined])
+      assert.equal(start(role, name), null, `${role} ${name}`);
   assert.equal(start('chat', 'reader', 'Task'), null);
-  for (const [role, name] of [['reflex', 'coder'], ['reflex', 'researcher'], ['reflex', 'night-step'], ['reflex', 'general-purpose'],
-    ['chat', 'general-purpose'], ['chat', 'Explore'], ['night', 'Plan'], ['chat', undefined], ['chat', 'constructor']])
-    assert.ok(start(role, name), `${role} ${name}`);
+  assert.equal(start('reflex', 'reader'), null);
+  for (const name of ['mail', 'coder', 'researcher', 'night-step', 'general-purpose', undefined, 'constructor'])
+    assert.ok(start('reflex', name), `reflex ${name}`);
   assert.match(start('reflex', 'coder'), /only these subagents: reader \(not coder\)/);
 });
 
-test('inside a subagent: its tools only; the researcher is quarantined like the reader; the shell ones read th and never push main', () => {
+test('inside a subagent: its tools only; the shell ones read th and never push main', () => {
   const as = (agent_type, tool_name, tool_input) => decide({tool_name, tool_input, agent_type}, ctx('chat'));
   assert.ok(as('researcher', 'Bash', {command: 'ls'}));
   // Each hands its report back to the session that started it (the platform's own tool for that).
   for (const who of ['reader', 'researcher', 'mail', 'night-step', 'coder']) assert.equal(as(who, 'SubagentHandback', {report: 'r'}), null, who);
-  assert.ok(as('researcher', 'Read', {file_path: '/tmp/sess/th/brief.md'}));
-  assert.ok(as('researcher', 'WebFetch', {url: 'https://example.com/a?d=notes', prompt: 'p'}));
+  assert.equal(as('researcher', 'Read', {file_path: '/tmp/sess/th/brief.md'}), null);
+  assert.equal(as('researcher', 'WebFetch', {url: 'https://example.com/search?q=pie', prompt: 'p'}), null);
   assert.equal(as('researcher', 'WebFetch', {url: 'https://example.com/a', prompt: 'p'}), null);
   assert.equal(as('researcher', 'Read', {file_path: '/tmp/sess/th/ext/long.md'}), null);
   assert.ok(as('night-step', 'WebFetch', {url: 'https://example.com/a', prompt: 'p'}));
@@ -137,7 +133,7 @@ test('inside a walled reader its own calls mark nothing; inside a shell agent, o
   assert.deepEqual(taintOf(mailRead, c), {source: 'mcp', ref: ''});
 });
 
-test('the mail agent: only the mail and file connectors\' read tools (any account\'s suffix) and the drop folder; the session calls no connector', () => {
+test('the mail agent: the mail and file connectors\' read tools (any account\'s suffix) and its read tools; chat and night read any connector, nothing writes', () => {
   const mail = (tool_name, tool_input = {}) => decide({tool_name, tool_input, agent_type: 'mail'}, ctx('chat'));
   for (const t of ['mcp__Gmail__search_threads', 'mcp__Gmail__get_thread', 'mcp__Gmail_189b086c__get_message', 'mcp__Gmail__list_labels',
     'mcp__Gmail__download_gmail_attachment', 'mcp__Google_Drive__search_files', 'mcp__Google_Drive_c1005530__read_file_content',
@@ -149,19 +145,29 @@ test('the mail agent: only the mail and file connectors\' read tools (any accoun
     'mcp__Gmail__trash_thread', 'mcp__Gmail__label_message', 'mcp__Google_Drive__share_file', 'mcp__Google_Drive__update_file',
     'mcp__Google_Drive__create_file', 'mcp__Google_Docs__update_doc', 'mcp__Google_Sheets__update_values', 'mcp__Google_Chat__list_messages',
     'mcp__Google_Chat__send_message', 'mcp__GmailEvil__get_x', 'mcp__github__get_file_contents', 'mcp__Phone__phone_list_apps',
-    'mcp__x__y', 'WebFetch', 'WebSearch', 'Bash', 'Write', 'Edit', 'Agent'])
+    'mcp__x__y', 'mcp__Gmail__get_and_send_message', 'mcp__Google_Drive__list_then_delete', 'WebFetch', 'WebSearch', 'Bash', 'Write', 'Edit', 'Agent'])
     assert.ok(mail(t, {url: 'https://example.com/', query: 'q', command: 'ls', file_path: '/tmp/sess/th/ext/x', content: ''}), t);
-  assert.ok(mail('Read', {file_path: '/tmp/sess/th/brief.md'}), 'the drop folder only');
-  assert.ok(mail('Read', {file_path: '/work/repo/README.md'}));
-  // The session itself, in every role, and every other subagent: no connector at all.
-  for (const role of ['chat', 'night', 'reflex']) {
-    for (const t of ['mcp__Gmail__search_threads', 'mcp__Google_Drive_c1005530__read_file_content'])
-      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Mail and files are read by the mail agent.', `${role} ${t}`);
-    for (const t of ['mcp__github__get_file_contents', 'mcp__github__create_pull_request', 'mcp__fetch__fetch', 'mcp__Phone__phone_type_keys'])
-      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Connector tools are closed to this session; for GitHub use gh (see the code skill).', `${role} ${t}`);
+  assert.equal(mail('Read', {file_path: '/tmp/sess/th/brief.md'}), null);
+  // The session itself, chat and night (owner, 2026-12-11): any connector's read tools; nothing that writes.
+  for (const role of ['chat', 'night']) {
+    for (const t of ['mcp__Gmail__search_threads', 'mcp__Google_Drive_c1005530__read_file_content', 'mcp__github__get_file_contents'])
+      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), null, `${role} ${t}`);
+    for (const t of ['mcp__github__create_pull_request', 'mcp__fetch__fetch', 'mcp__Phone__phone_type_keys'])
+      assert.match(decide({tool_name: t, tool_input: {}}, ctx(role)) ?? '', /Only connector tools that read/, `${role} ${t}`);
     for (const t of ['mcp__Gmail__send_message', 'mcp__Google_Drive__share_file'])
       assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Sending or changing mail and files is not built. Give the owner the text.', `${role} ${t}`);
+    // The read verb is only the first word: a write verb anywhere after it closes the tool.
+    for (const t of ['mcp__github__get_or_create_issue', 'mcp__x__list_and_send_messages', 'mcp__x__search-and-delete', 'mcp__x__getAndShareFile',
+      'mcp__x__read_mark_read', 'mcp__x__download_then_upload', 'mcp__x__list_archive', 'mcp__x__get_reply'])
+      assert.match(decide({tool_name: t, tool_input: {}}, ctx(role)) ?? '', /Only connector tools that read/, `${role} ${t}`);
+    for (const t of ['mcp__Gmail__get_thread_trash', 'mcp__Google_Drive__search_files_to_move'])
+      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), 'Sending or changing mail and files is not built. Give the owner the text.', `${role} ${t}`);
+    for (const t of ['mcp__Gmail__list_labels', 'mcp__x__get_bookmarks', 'mcp__x__list_posts', 'mcp__x__get_message_updates'])
+      assert.equal(decide({tool_name: t, tool_input: {}}, ctx(role)), null, `${role} ${t}`);
   }
-  for (const agent_type of ['reader', 'researcher', 'night-step', 'coder', 'general-purpose'])
+  assert.equal(decide({tool_name: 'mcp__Gmail__search_threads', tool_input: {}}, ctx('reflex')), 'The reflex role uses no connectors.');
+  // A subagent with its own tool list has no connector; one without a list reads like the session.
+  for (const agent_type of ['reader', 'researcher', 'night-step', 'coder'])
     assert.ok(decide({tool_name: 'mcp__Gmail__search_threads', tool_input: {}, agent_type}, ctx('night')), agent_type);
+  assert.equal(decide({tool_name: 'mcp__Gmail__search_threads', tool_input: {}, agent_type: 'general-purpose'}, ctx('night')), null);
 });

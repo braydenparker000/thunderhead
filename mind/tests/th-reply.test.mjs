@@ -134,3 +134,138 @@ test('a message handed over is acknowledged by th itself, and the lease is kept 
   await new Promise(res => setTimeout(res, 300));
   assert.equal(working(), settled, 'no report after the listener started');
 }));
+
+const statusesOf = (fake, state) => fake.state.statuses.filter(s => s.state === state);
+
+test('th acknowledges exactly the messages it hands over: a take names them, a claim names the briefing\'s waiting ones', withFake({}, async fake => {
+  const e = env(fake);
+  const early = fake.addOwnerMessage('sent while asleep');
+  await th(['brief', '--claim'], e);
+  assert.deepEqual(statusesOf(fake, 'working').at(-1)?.ack, [early.id], 'the claim acknowledged the briefing\'s waiting message');
+  assert.ok(fake.state.messages.find(m => m.id === early.id).acked_at);
+  later(100, () => fake.addOwnerMessage('one more thing'));
+  const got = await th(['listen', '--minutes', '0.2'], e);
+  assert.equal(got.code, 0, got.stderr);
+  const taken = got.json.messages[0];
+  assert.deepEqual(statusesOf(fake, 'working').at(-1)?.ack, [taken.id]);
+  // An acknowledgement that didn't get through is owed, and the next working report carries it.
+  later(100, () => fake.addOwnerMessage('and a third'));
+  fake.failNext('POST', '/v1/mind/status', 503, 'unavailable', 1);
+  const third = await th(['listen', '--minutes', '0.2'], e);
+  assert.equal(third.code, 0, third.stderr);
+  const id = third.json.messages[0].id;
+  assert.equal(fake.state.messages.find(m => m.id === id).acked_at, null, 'its report failed');
+  assert.equal((await th(['status', 'working'], e)).code, 0);
+  assert.deepEqual(statusesOf(fake, 'working').at(-1)?.ack, [id]);
+  assert.ok(fake.state.messages.find(m => m.id === id).acked_at);
+}));
+
+test('th reply --keep-working sends without listening and keeps the session at work', withFake({}, async fake => {
+  const e = env(fake);
+  const m = fake.addOwnerMessage('plan my week');
+  await th(['brief', '--claim'], e);
+  const takes = fake.state.takes.length;
+  const r = await th(['reply', '--keep-working'], e, 'On it, back in a few minutes.');
+  assert.equal(r.code, 0, r.stderr);
+  const sent = fake.state.messages.find(x => x.id === r.json.id);
+  assert.deepEqual([sent.reply_to, sent.body], [m.id, 'On it, back in a few minutes.']);
+  assert.equal(fake.state.takes.length, takes, 'no listening');
+  assert.equal(statusesOf(fake, 'working').at(-1)?.session, 'cse_test_session_1');
+  assert.equal(mark(e, 'status')?.state, 'working', 'the keep-alive goes on');
+  const both = await th(['reply', '--keep-working', '--minutes', '2'], e, 'x');
+  assert.equal(both.code, 8);
+  assert.match(both.stderr, /does not listen/);
+}));
+
+test('one listener at a time: a newer one replaces the older, which passes on what it took', withFake({}, async fake => {
+  const e = env(fake);
+  await th(['brief', '--claim'], e);
+  const older = th(['wait', '--minutes', '0.3'], e);
+  await new Promise(r => setTimeout(r, 400));
+  later(300, () => fake.addOwnerMessage('are you there?'));
+  const newer = await th(['listen', '--minutes', '0.3'], e);
+  const old = await older;
+  assert.equal(old.code, 3, old.stderr);
+  assert.ok(old.json.replaced, old.stdout);
+  assert.equal(newer.code, 0, newer.stderr);
+  assert.equal(newer.json.messages[0].body, 'are you there?');
+  // What the older one passed on is never shown twice.
+  const again = await th(['listen', '--minutes', '0.02'], e);
+  assert.equal(again.code, 3, again.stdout);
+  assert.equal(again.json.messages, undefined);
+}));
+
+test('a replaced listener\'s take reaches the newer one through the inbox', withFake({}, async fake => {
+  const e = env(fake);
+  await th(['brief', '--claim'], e);
+  const dir = join(e.TMPDIR, 'th', 'state');
+  const {writeFileSync} = await import('node:fs');
+  const msg = {id: '019a0000-0000-7000-8000-00000000abcd', seq: 99, body: 'passed on', created_at: Date.now()};
+  writeFileSync(join(dir, 'inbox.json'), JSON.stringify({messages: [msg], events: [], off_record: []}));
+  const r = await th(['listen', '--minutes', '0.2'], e);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.messages[0].body, 'passed on');
+  assert.equal(mark(e, 'inbox'), null);
+}));
+
+test('a listener replaced while it acknowledges a take passes the messages on instead of printing them', withFake({}, async fake => {
+  const e = env(fake);
+  await th(['brief', '--claim'], e);
+  const {writeFileSync} = await import('node:fs');
+  const listener = join(e.TMPDIR, 'th', 'state', 'listener.json');
+  // A newer listener starts while the older's acknowledgement (th status working) is on its way.
+  fake.state.onStatus = body => { if (body.state === 'working' && body.ack) writeFileSync(listener, JSON.stringify('a-newer-one')); };
+  later(100, () => fake.addOwnerMessage('still there?'));
+  const old = await th(['wait', '--minutes', '0.2'], e);
+  fake.state.onStatus = null;
+  assert.equal(old.code, 3, old.stdout);
+  assert.ok(old.json.replaced, old.stdout);
+  assert.equal(old.json.messages, undefined, 'not printed by the replaced listener');
+  assert.equal(mark(e, 'inbox')?.messages?.[0]?.body, 'still there?');
+  // The newer listener returns it, once.
+  const newer = await th(['listen', '--minutes', '0.05'], e);
+  assert.equal(newer.code, 0, newer.stderr);
+  assert.equal(newer.json.messages[0].body, 'still there?');
+  const again = await th(['listen', '--minutes', '0.02'], e);
+  assert.equal(again.json.messages, undefined);
+}));
+
+test('a take that fails at the end of a listen is retried for a short grace, not given up', withFake({}, async fake => {
+  const e = env(fake, {TH_FINAL_GRACE_MS: '5000'});
+  await th(['brief', '--claim'], e);
+  fake.failNext('GET', '/v1/live/wait', 503, 'unavailable', 1000);
+  later(900, () => { fake.state.failures.length = 0; });
+  const r = await th(['listen', '--minutes', '0.01'], e);
+  assert.equal(r.code, 3, r.stderr);
+  assert.ok(r.json.quiet, r.stdout);
+  // With no recovery inside the grace it ends with the error, as before.
+  fake.failNext('GET', '/v1/live/wait', 503, 'unavailable', 1000);
+  const bad = await th(['listen', '--minutes', '0.01'], env(fake, {TH_FINAL_GRACE_MS: '300'}));
+  assert.equal(errCode(bad), 'unavailable');
+  fake.state.failures.length = 0;
+}));
+
+test('th reply says the answer went when the listen after it fails', withFake({}, async fake => {
+  const e = env(fake, {TH_FINAL_GRACE_MS: '200'});
+  const m = fake.addOwnerMessage('quick one');
+  fake.failNext('GET', '/v1/live/wait', 503, 'unavailable', 1000);
+  const r = await th(['reply', '--to', m.id, '--minutes', '0.01'], e, 'Done.');
+  fake.state.failures.length = 0;
+  assert.notEqual(r.code, 0);
+  assert.ok(fake.state.messages.some(x => x.reply_to === m.id && x.body === 'Done.'));
+  assert.match(r.stderr, /the answer was sent; listening failed/);
+}));
+
+test('the owner writing while the session works: th says so once, beside its next command', withFake({}, async fake => {
+  const e = env(fake);
+  await th(['brief', '--claim'], e);
+  fake.addOwnerMessage('also, the car');
+  const first = await th(['status', 'working'], e);
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stderr, /th: WAITING: the owner sent 1 new message while you work/);
+  const second = await th(['status', 'working'], e);
+  assert.doesNotMatch(second.stderr, /WAITING/, 'once per count');
+  const got = await th(['listen', '--minutes', '0.2'], e);
+  assert.equal(got.json.messages[0].body, 'also, the car');
+  assert.equal(mark(e, 'waiting'), null, 'taking it clears the note');
+}));

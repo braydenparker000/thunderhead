@@ -15,8 +15,9 @@ export type WatchKind = (typeof WATCH_KINDS)[number];
 export const WATCH_LIMITS = {
   /** Watches waiting at once (live, or met and queued). */
   live: 20,
-  /** An `at` watch is at most this far ahead; an event or change watch lapses unmet after it. */
-  ahead_days: 7,
+  /** An `at` watch is at most this far ahead; an event or change watch lapses unmet after it (30;
+   * 7 until 2026-12-11, owner). */
+  ahead_days: 30,
   why_min: 8,
   why_max: 200,
   /** What the wake carries back to the mind, beside the why. */
@@ -156,7 +157,7 @@ export const WATCH_VERBS = {
       },
     },
     what: 'wake me once when a time, an event or a change comes',
-    doc: 'Sets a watch: `at` (a time, at most 7 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it.',
+    doc: 'Sets a watch: `at` (a time, at most 30 days ahead), `event` (a sense type or `reminder.fired`, optionally its ref) or `change` (`work`, `verb`, `proposal` or `prediction`, met when it settles; optionally its ref). Met once, it wakes the chat with its why and note (a live session hears it in `th wait`), within the wake budget; at most 20 wait at once. From a claimed session that was handed nothing off the record. Its undo cancels it.',
   },
   'watch.cancel': {
     app: 'shell',

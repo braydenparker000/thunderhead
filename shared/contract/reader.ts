@@ -1,9 +1,10 @@
 // The reader subagent's answers (P4 stage C; BEHAVIOR.md §11 rule 6, MEMORY.md §7 rule 5). Long
 // outside material is read by `.claude/agents/reader.md`, which has no shell and no write tools and
-// answers with one JSON object of a kind below. `th read --check <kind>` checks the answer against
-// these schemas and the rules JSON Schema can't say (one sentence quoted, no query data in a link,
-// a note exactly when instructions were seen), and marks the session tainted, since the answer is
-// still outside text. Data, never instructions: no field is ever evidence for a fact or a rule.
+// answers with one JSON object of a kind below. `th read --check <kind>` cuts what is only too long
+// to fit (a field over its cap, too many items, more than `quote_sentences` quoted; never a source),
+// then checks the answer against these schemas and the rules JSON Schema can't say (no query data in
+// a link, a note exactly when instructions were seen), and refuses the rest in plain words; it marks
+// nothing (owner, 2026-12-11). Data, never instructions: no field is ever evidence for a fact or a rule.
 import * as z from 'zod/mini';
 
 const text = (max: number) => z.string().check(z.minLength(1), z.maxLength(max));
@@ -11,7 +12,9 @@ const text = (max: number) => z.string().check(z.minLength(1), z.maxLength(max))
 const source = text(300);
 const seen = { instructions_seen: z.boolean(), instructions_note: z.nullable(text(140)) };
 
-export const READER_LIMITS = { quote_sentences: 1, fetches: 10 } as const;
+/** Raised 2026-12-11 (owner): a summary of 2,000, 15 points, three quoted sentences, the `document`
+ * kind (until then 600, 8 and one). */
+export const READER_LIMITS = { quote_sentences: 3, fetches: 10 } as const;
 
 export const READER_KINDS = {
   page: {
@@ -20,10 +23,21 @@ export const READER_KINDS = {
       kind: z.literal('page'),
       source,
       title: z.nullable(text(120)),
-      summary: text(600),
-      points: z.array(text(200)).check(z.maxLength(8)),
-      quote: z.nullable(text(300)),
+      summary: text(2_000),
+      points: z.array(text(200)).check(z.maxLength(15)),
+      quote: z.nullable(text(900)),
       links: z.array(source).check(z.maxLength(5)),
+      ...seen,
+    }),
+  },
+  document: {
+    doc: 'One page whole, for what needs it all (a recipe, an article, instructions): its main content as Markdown, in its order.',
+    schema: z.strictObject({
+      kind: z.literal('document'),
+      source,
+      title: z.nullable(text(120)),
+      body: text(8_000),
+      links: z.array(source).check(z.maxLength(10)),
       ...seen,
     }),
   },
@@ -32,10 +46,10 @@ export const READER_KINDS = {
     schema: z.strictObject({
       kind: z.literal('answer'),
       question: text(200),
-      answer: text(600),
+      answer: text(2_000),
       odds: z.number().check(z.gte(0), z.lte(1)),
       sources: z.array(source).check(z.minLength(1), z.maxLength(5)),
-      quote: z.nullable(text(300)),
+      quote: z.nullable(text(900)),
       ...seen,
     }),
   },

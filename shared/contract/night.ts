@@ -12,7 +12,7 @@
 export interface NightStep {
   step: number;
   name: string;
-  /** Minutes. The whole run: target 30, hard stop 45 (Sunday 60), `NIGHT_BUDGET_MIN`. */
+  /** Minutes. The whole run: target 60, hard stop 90 (Sunday 120), `NIGHT_BUDGET_MIN`. */
   budget_min: number;
   /** Why running the step twice changes nothing. */
   idempotent: string;
@@ -166,7 +166,8 @@ export const nightPos = (step: number): number => {
   const i = NIGHT_ORDER.indexOf(step);
   return i < 0 ? NIGHT_ORDER.length : i;
 };
-export const NIGHT_BUDGET_MIN = { target: 30, hard: 45, sunday_hard: 60 } as const;
+/** The night's run in minutes (owner, 2026-12-11: twice the 30, 45 and 60 it was). */
+export const NIGHT_BUDGET_MIN = { target: 60, hard: 90, sunday_hard: 120 } as const;
 /** A cursor is opaque to the Worker: at most this many characters. */
 export const NIGHT_CURSOR_MAX = 200;
 /** The night's input, `GET /v1/mind/day/:day?part=…`: the counts, then pages of at most

@@ -2,7 +2,7 @@
 // pinned Briefing tile goes (briefing/pins.ts). Everything is synthetic.
 import { describe, expect, it } from 'vitest';
 import type { BriefingTile } from '../../../shared/contract/briefing.ts';
-import { VERBS } from '../../../shared/contract/verbs.ts';
+import { law8Topic, VERBS } from '../../../shared/contract/verbs.ts';
 import { arrange, withPin } from '../../src/areas/briefing/pins';
 import { VERBS_MAX, verbTable } from '../../src/areas/mind/brief-verbs';
 
@@ -57,5 +57,15 @@ describe('pinned Briefing tiles', () => {
     expect(withPin(['due', 'study', 'built'], 'holidays', true)).toEqual(['holidays', 'due', 'study']);
     expect(withPin(['due', 'study'], 'study', true)).toEqual(['study', 'due']);
     expect(withPin(['due', 'study'], 'due', false)).toEqual(['study']);
+  });
+});
+
+describe('law 8 at the verb gate (faith only, 2026-12-11)', () => {
+  it('names prayer, revelation and leaders; health and people pass', () => {
+    expect(law8Topic('so prayer is never interrupted', {})).toBe('faith');
+    expect(law8Topic('fine', { next: 'The chapter on revelation' })).toBe('revelation');
+    expect(law8Topic('what the bishop decided', {})).toBe('leaders');
+    expect(law8Topic('you seemed worried about your health', {})).toBeNull();
+    expect(law8Topic('a playlist for people coming over', { topic: 'relationship advice' })).toBeNull();
   });
 });

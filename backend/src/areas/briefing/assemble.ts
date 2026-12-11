@@ -198,12 +198,18 @@ function nightTiles(db: Db, now: number): NightTile[] {
     });
 }
 
-function museLine(db: Db, now: number): string | null {
+/** Muse's line, only when it needs the owner's eye: a quiet Muse (no call in 6 hours; 26 until
+ * 2026-12-11), and the songs still waiting for Muse to measure their waveform (MUSE-WAVEFORMS.md: the
+ * Music object's count by kind, as its knowledge last read the catalog; null when it couldn't say).
+ * ("Muse is connected to the new Worker." was plumbing talk, audit fix 6.) */
+function museLine(db: Db, now: number, waves: number | null): string | null {
   const s = work.seen(db);
-  if (!s) return null;
-  // Only when it needs the owner's eye: a quiet Muse. ("Muse is connected to the new Worker." was
-  // plumbing talk, audit fix 6.)
-  return now - s.last > WORK_LIMITS.silent_h * HOUR ? "Muse hasn't checked in since yesterday." : null;
+  const hours = s ? Math.floor((now - s.last) / HOUR) : 0;
+  const since = hours >= 24 ? 'a day or more' : `${hours} hours`;
+  const quiet = s && now - s.last > WORK_LIMITS.silent_h * HOUR ? `Muse hasn't checked in for ${since}.` : null;
+  const songs = waves === 1 ? '1 song still needs its' : `${waves?.toLocaleString('en-US')} songs still need their`;
+  const wave = s && waves ? `${songs} waveform from Muse.` : null;
+  return [quiet, wave].filter(Boolean).join(' ') || null;
 }
 
 /** The night line (RUNTIME.md §9 F14, F15), only while the night shift is connected: the hard
@@ -227,6 +233,8 @@ export function briefing(
     weather: WeatherTile;
     /** Songs added in the last day (the Music object), or null when it couldn't say. */
     songsAdded?: number | null;
+    /** Songs with no waveform, or an old one, to measure again (the Music object), or null. */
+    waves?: number | null;
     nightConfigured?: boolean;
   },
 ): BriefingResponse {
@@ -269,7 +277,7 @@ export function briefing(
     }),
     weather: c.weather,
     tiles,
-    muse: museLine(db, c.now),
+    muse: museLine(db, c.now, c.waves ?? null),
     night: nightNote(db, { now: c.now, tz: c.tz, day: c.day, nightConfigured: c.nightConfigured ?? false }),
     // A meter that can't be read leaves the line out; the page is served all the same.
     quota: quotaLine(safeQuota(db, c.now), c.tz),

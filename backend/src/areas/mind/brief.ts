@@ -11,6 +11,7 @@
 // carries fuller versions of 3–7, so a cut in the core always has more behind `th brief --section
 // <n>`; each section has its own budget.
 import type { LedgerEntry, Message, MindRole, RecallItem } from '../../../../shared/contract/api';
+import { MEMORY_LIMITS } from '../../../../shared/contract/memory';
 import type { DayNoteRow, OpenThreadRow } from '../memory/notes';
 import { renderDayNote, renderDays, renderRules, renderThreads } from '../memory/profile';
 import type { FactRow } from '../memory/store';
@@ -65,7 +66,7 @@ export interface BriefInput {
   threads: OpenThreadRow[];
   /** The current facts, for section 2's lines in the owner's own words (profile.ts renderOwner). */
   facts?: FactRow[];
-  /** The rendered profile (MEMORY.md §8, ≤ 6,000 characters). */
+  /** The rendered profile (MEMORY.md §8, ≤ 12,000 characters). */
   profile: string;
   days: DayNoteRow[];
   /** One line about the night shift's run (P3 stage C), or null. */
@@ -235,7 +236,7 @@ export function fullOnly(i: BriefInput): [number, string][] {
   ].join(' · ');
   const earlier = i.todayEarlier.map((m) => line(m, i.tz, false));
   return [
-    [9, reflex ? NO_MEMORY : i.profile.slice(0, 6_000)],
+    [9, reflex ? NO_MEMORY : i.profile.slice(0, MEMORY_LIMITS.profile_chars)],
     [10, threads],
     [11, reflex ? NO_MEMORY : renderDays(i.days, 1_400, !i.tainted)],
     [

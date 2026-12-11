@@ -35,7 +35,7 @@ SITE_URL=https://<site> node --test tests/home-browser.test.mjs   # check the li
 ## Before you push
 
 `npm run preflight` is the one command (about a minute): it rewrites the contract copies, then runs the
-type check, the contract check, the site budgets (`stage.mjs`), the Worker's static and line-cap tests
+type check, the contract check, the site budgets (`stage.mjs`), the Worker's static tests
 and the mind's tests. Run it again after merging `origin/main`: those are the checks a merge most often
 breaks. `npm test` stays the full suite.
 

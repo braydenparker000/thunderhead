@@ -1,6 +1,6 @@
 // `th report --headline "<…>" --note - <<'EOF' … EOF [--line <kind>[@<ref>]:"<…>" …] [--day <d>]`
 // (night step 12, BRIEFING.md "The report card"): the night's morning note, PUT
-// /v1/briefing/report/:day for the run's day. The note is plain text in your own voice, 1 to 1,200
+// /v1/briefing/report/:day for the run's day. The note is plain text in your own voice, 1 to 3,000
 // characters (what you did overnight, what you noticed, something the owner would enjoy, what is
 // waiting), on stdin (`--note -` or a lone `-`) or as `--note "<text>"`; paragraphs are kept. The
 // Briefing shows it on its first tile under the headline, and the Worker posts it as the open day's
@@ -18,7 +18,7 @@ import {parseArgs} from './args.mjs';
 import {getState} from './state.mjs';
 
 const R = CONTRACT.night.report;
-const NOTE_MAX = R.limits.note ?? 1200;
+const NOTE_MAX = R.limits.note ?? 3000;
 const LINE = /^([a-z_]+)(?:@([a-z]+:[0-9a-z-]+))?:([\s\S]*)$/;
 const USAGE = 'usage: th report --headline "<≤ 60>" --note - <<\'EOF\' <your morning note> EOF [--line <kind>[@ledger:<id>|@app:<id>]:"<…>" …] [--day <YYYY-MM-DD>]';
 

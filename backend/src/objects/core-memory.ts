@@ -24,18 +24,15 @@ import * as memory from '../areas/memory/ops';
 import { renderProfile } from '../areas/memory/profile';
 import * as facts from '../areas/memory/store';
 import { claimedSession } from '../areas/mind/guards';
-import { taint } from '../areas/mind/ops';
 import { queueEmbed } from '../areas/search/embed-job';
 import { liveRefs } from '../areas/search/live';
 import { getSetting } from '../areas/settings/store';
-import { attempt, Fail, invalid, type Out } from '../lib/result';
+import { attempt, Fail, type Out } from '../lib/result';
 import type { Caller } from './caller';
 import { CoreWatches } from './core-watches';
 
 /** How many current facts the profile reads at most (newest first): a bound on its rows read. */
 export const PROFILE_READ = 2_000;
-/** The taint source of a mind read that asked for memory labelled `outside` (MEMORY.md §6 M11f). */
-export const OUTSIDE_READ = 'outside memory';
 
 export abstract class CoreMemory extends CoreWatches {
   facts(filter: facts.FactsFilter, before: number | null, limit: number): { items: Fact[]; last: number | null } {
@@ -60,7 +57,8 @@ export abstract class CoreMemory extends CoreWatches {
   }
 
   /** One fact with its history and evidence. A mind session that did not ask (`asked`) gets what is
-   * labelled `outside` kept back (areas/memory/kept.ts); one that asked is marked first. */
+   * labelled `outside` kept back (areas/memory/kept.ts); one that asked gets it whole, and nothing
+   * marks the session (owner, 2026-12-11). */
   factDetail(c: Caller, id: string, asked = false): Out<FactDetail | null> {
     return attempt(() =>
       this.ctx.storage.transactionSync(() => {
@@ -74,27 +72,9 @@ export abstract class CoreMemory extends CoreWatches {
             .map((e) => e.ref),
         );
         if (!detailHasOutside(d, days)) return d;
-        if (!asked) return keptDetail(d, days);
-        this.markOutside(c);
-        return d;
+        return asked ? d : keptDetail(d, days);
       }),
     );
-  }
-
-  /** A mind session is about to be served memory labelled `outside` (MEMORY.md §6 M11f): the Worker
-   * marks it as having read outside text first, as for songs' tags, so what it writes after is
-   * labelled `outside`. It must be named (422 without TH-Session) and be a claimed, live session of
-   * its role (403 session_required), so a made-up id can't take the mark in its place. */
-  outsideRead(c: Caller): Out<null> {
-    return attempt(() => this.ctx.storage.transactionSync(() => this.markOutside(c)));
-  }
-
-  private markOutside(c: Caller): null {
-    if (!c.session_id) throw invalid('TH-Session', 'required: outside text marks the session that reads it');
-    const role = c.who === 'N' ? 'night' : 'chat';
-    claimedSession(this.db, c.session_id, role);
-    taint(this.db, c.session_id, role, OUTSIDE_READ, Date.now(), this.tz());
-    return null;
   }
 
   profile(): ProfileResponse {

@@ -90,16 +90,16 @@ describe('raising a card (DEC-1)', () => {
     expect(tainted.body.error.code).toBe('session_tainted');
   });
 
-  it('keeps one waiting card per thing and at most 3 agent cards waiting (409 decision_budget)', async () => {
-    const ids = [await fact(), await fact(), await fact(), await fact()];
+  it('keeps one waiting card per thing and at most 10 agent cards waiting (409 decision_budget)', async () => {
+    const ids: string[] = [];
+    for (let k = 0; k < 11; k++) ids.push(await fact());
     expect((await raise(forgetCard(ids[0]))).status).toBe(201);
     const twice = await raise(forgetCard(ids[0]));
     expect(twice.status).toBe(409);
-    expect((await raise(forgetCard(ids[1]))).status).toBe(201);
-    expect((await raise(forgetCard(ids[2]))).status).toBe(201);
-    const fourth = await raise(forgetCard(ids[3]));
-    expect(fourth.status).toBe(409);
-    expect(fourth.body.error.code).toBe('decision_budget');
+    for (let k = 1; k < 10; k++) expect((await raise(forgetCard(ids[k]))).status).toBe(201);
+    const eleventh = await raise(forgetCard(ids[10]));
+    expect(eleventh.status).toBe(409);
+    expect(eleventh.body.error.code).toBe('decision_budget');
     await clearAgentCards();
   });
 });

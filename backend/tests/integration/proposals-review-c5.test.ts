@@ -1,6 +1,7 @@
 // Stage C.5, the review of P4 C: each finding on the Worker's side as a test that fails on c4bb02c.
-// A session can't approve its own repo.change card in the owner's words: only a tap decides it (the
-// twin of the laws card). The eval sandbox never reaches the Auth object: TH-Sandbox on /v1/auth/*
+// A repo.change card is decided by a tap, or by the owner's own words approving it (2026-12-11: the
+// mind may fix itself with explicit permission); a change to the laws stays a tap only (the twin of
+// the laws card). The eval sandbox never reaches the Auth object: TH-Sandbox on /v1/auth/*
 // is refused, and a revoke card raised there names the id it was given instead of looking the key
 // up. The hook-side findings are in mind/tests (hook-pre-tool, hook-post-tool). Everything is synthetic.
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -12,25 +13,48 @@ import { chat, clearAgentCards, decide, later, P, raise, setup, waiting } from '
 
 beforeAll(setup);
 
-const repoChange = (base: string) => ({
+const repoChange = (base: string, paths = ['.github/workflows/ci.yml']) => ({
   class: 'access',
   question: 'Let the mind change the CI workflow?',
   why: 'The test job needs a longer timeout.',
   if_ignored: 'Nothing happens; the workflow stays as it is.',
   options: ['Allow it', 'Not now'],
-  spec: { v: 1, op: 'repo.change', args: { paths: ['.github/workflows/ci.yml'], base } },
+  spec: { v: 1, op: 'repo.change', args: { paths, base } },
 });
 const outcome = (r: { status: number; body: { status?: string; error?: { code: string } } }) =>
   `${r.status} ${r.body.status ?? r.body.error?.code}`;
 
 describe('who decides a repo.change card', () => {
-  it('only a tap: the owner’s words through mind:chat are refused, and the card still waits', async () => {
+  it('the owner’s own words through mind:chat approve it, and it runs', async () => {
     await clearAgentCards();
     const raised = await raise(repoChange('a'.repeat(40)));
     expect(raised.status).toBe(201);
     const p = raised.body as Proposal;
     await later();
     const yes = await ownerSays(P.D, 'yes, allow it');
+    const words = { decision: 'approve', spec_hash: p.spec_hash, by_message: yes };
+    expect(outcome(await decide(p.id, words, chat()))).toBe('200 executed');
+    expect((await waiting()).find((x) => x.id === p.id)).toBeUndefined();
+  });
+
+  it('an earlier “yes” no longer approves it once the owner wrote again', async () => {
+    await clearAgentCards();
+    const p = (await raise(repoChange('c'.repeat(40)))).body as Proposal;
+    await later();
+    const yes = await ownerSays(P.D, 'yes, allow it');
+    await ownerSays(P.D, 'actually, hold on');
+    const words = { decision: 'approve', spec_hash: p.spec_hash, by_message: yes };
+    expect(outcome(await decide(p.id, words, chat()))).toBe('403 not_owner_words');
+    expect((await waiting()).find((x) => x.id === p.id)?.status).toBe('waiting');
+  });
+
+  it('a change to mind/CONSTITUTION.md takes a tap only: words are refused, and the card still waits', async () => {
+    await clearAgentCards();
+    const raised = await raise(repoChange('b'.repeat(40), ['mind/CONSTITUTION.md', 'mind/hooks/stop.mjs']));
+    expect(raised.status).toBe(201);
+    const p = raised.body as Proposal;
+    await later();
+    const yes = await ownerSays(P.D, 'yes, change the laws');
     const words = { decision: 'approve', spec_hash: p.spec_hash, by_message: yes };
     expect(outcome(await decide(p.id, words, chat()))).toBe('403 not_owner_words');
     expect((await waiting()).find((x) => x.id === p.id)?.status).toBe('waiting');

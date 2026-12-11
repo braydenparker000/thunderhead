@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// The live watch (.github/workflows/live-watch.yml): every 30 minutes the read-only live checks run against the
-// site and the Worker, and this decides what the one issue "The live site check is failing" needs. Two failed runs
-// in a row open it (or comment on the open one); a passing run closes it. The issue carries the failing checks'
-// names and the run's link only (no person, never an address with a query, never a response body). It also says
-// what the Worker should be told (`tell=down|up|none` in GITHUB_OUTPUT): the site failing twice running while the
-// Worker answers, or the site passing again after a failed run; the Worker pushes the owner once each way.
+// The live watch (.github/workflows/live-watch.yml): when GitHub runs its schedule (every 30 minutes asked, 1 to 4
+// times a day in practice; the Worker's cron looks at the site every 15 minutes) the read-only live checks run
+// against the site and the Worker, and this decides what the one issue "The live site check is failing" needs. Two
+// failed runs in a row open it (or comment on the open one); a passing run closes it. The issue carries the
+// failing checks' names and the run's link only (no person, never an address with a query, never a response
+// body). It also says what the Worker should be told (`tell=down|up|none` in GITHUB_OUTPUT): the site failing twice
+// running while the Worker answers, or the site passing again after a failed run; the Worker pushes the owner once
+// each way.
 // Usage: GH_TOKEN=… GH_REPO=<owner>/<repo> RUN_ID=… [SITE=… WORKER=…] node scripts/live-watch.mjs <tap file> <passed|failed>
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';

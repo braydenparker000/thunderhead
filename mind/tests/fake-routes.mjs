@@ -5,7 +5,7 @@ import {HttpError, hash} from './fake-worker.mjs';
 
 const ALL = ['chat', 'night', 'reflex'];
 const CN = ['chat', 'night'];
-const EXECUTORS = ['verb', 'memory.forget', 'memory.apply_batch', 'agents.revoke', 'files.delete', 'ops.restore', 'music.delete_from_catalog', 'permit.allow', 'routine.propose'];
+const EXECUTORS = ['verb', 'memory.forget', 'memory.apply_batch', 'agents.revoke', 'files.delete', 'ops.restore', 'music.delete_from_catalog', 'permit.allow', 'routine.propose', 'repo.change'];
 const ASK_FIRST_VERBS = ['music.delete_playlist', 'files.delete'];
 const actorOf = role => `mind:${role}`;
 
@@ -245,7 +245,7 @@ export function extraRoutes(ctl) {
       const ok = ['delete', 'money', 'access', 'reach_people', 'permit', 'routine', 'memory_big'].includes(body.class) && body.question?.length <= 80 &&
         body.why?.length <= 140 && body.if_ignored && Array.isArray(body.options) && body.options.length === 2 && EXECUTORS.includes(body.spec?.op);
       if (!ok) throw new HttpError(422, 'validation', 'card');
-      if (!s.proposals.has(params[0]) && [...s.proposals.values()].filter(p => p.value.status === 'waiting').length >= 3) throw new HttpError(409, 'decision_budget');
+      if (!s.proposals.has(params[0]) && [...s.proposals.values()].filter(p => p.value.status === 'waiting').length >= 10) throw new HttpError(409, 'decision_budget');
       return idem(s.proposals, params[0], body, () => ({id: params[0], ...body, created_by: actorOf(role), created_at: ctl.now(), seq: ++s.seq, spec_hash: hash(body.spec), status: 'waiting'}));
     }],
     ['POST', /^\/v1\/proposals\/([^/]+)\/cancel$/, ALL, ({params}) => {
@@ -273,9 +273,16 @@ export function extraRoutes(ctl) {
       if (p.status !== 'waiting') throw new HttpError(409, 'already_decided');
       if (body.spec_hash !== p.spec_hash) throw new HttpError(409, 'spec_mismatch');
       const m = s.messages.find(x => x.id === body.by_message);
-      const latest = m && s.messages.filter(x => x.thread_id === m.thread_id && x.author === 'owner').at(-1);
-      if (!m || m.origin !== 'owner_device' || m.seq < p.seq || latest !== m) throw new HttpError(403, 'not_owner_words');
-      Object.assign(p, {status: body.decision === 'reject' ? 'rejected' : 'approved', decided_via: 'words', decided_message_id: m.id});
+      if (!m || m.origin !== 'owner_device' || m.seq < p.seq) throw new HttpError(403, 'not_owner_words');
+      // An ask-first card or a repo.change takes only the owner's newest message (decide.ts needsLatest);
+      // a card outside the ask-first classes takes any of the owner's device messages after it.
+      const newest = s.messages.filter(x => x.author === 'owner').reduce((a, x) => (!a || x.seq > a.seq ? x : a), null);
+      if ((p.class !== 'memory_big' || p.spec?.op === 'repo.change') && newest?.id !== m.id) throw new HttpError(403, 'not_owner_words');
+      // The laws take a tap only: the laws pin, and a repo.change that touches mind/CONSTITUTION.md.
+      if (p.spec?.op === 'laws.pin' || (p.spec?.op === 'repo.change' && p.spec.args?.paths?.includes('mind/CONSTITUTION.md'))) throw new HttpError(403, 'not_owner_words');
+      // A repo.change runs in Core at approval, so it comes back executed (decide.ts).
+      const yes = p.spec?.op === 'repo.change' ? 'executed' : 'approved';
+      Object.assign(p, {status: body.decision === 'reject' ? 'rejected' : yes, decided_via: 'words', decided_message_id: m.id});
       return {status: p.status, ledger_id: ctl.addLedger('owner', 'proposal', `decide ${p.id}`, `msg:${m.id}`, {proposal_id: p.id}).id};
     }],
     ['PUT', /^\/v1\/verbs\/([^/]+)$/, CN, ({params, body, role}) => {
@@ -305,6 +312,13 @@ export function extraRoutes(ctl) {
     }],
     ['GET', /^\/v1\/verbs\/scheduled$/, CN, () => ({items: [...s.verbs.values()].map(v => v.value).filter(v => v.status === 'scheduled')
       .sort((a, b) => a.fire_at - b.fire_at).map(v => ({id: v.id, verb: v.verb, args: v.args, fire_at: v.fire_at, status: v.status, created_at: 0}))})],
+    // One verb as it stands (after `scheduled`, which is not an id); `ctl.onVerbRead` lets a test move it on.
+    ['GET', /^\/v1\/verbs\/([^/]+)$/, CN, ({params}) => {
+      const v = s.verbs.get(params[0])?.value;
+      if (!v) throw new HttpError(404, 'not_found');
+      ctl.onVerbRead?.(v);
+      return {result: null, error: null, ...v};
+    }],
     ['POST', /^\/v1\/verbs\/([^/]+)\/cancel$/, CN, ({params, role}) => {
       const v = s.verbs.get(params[0])?.value;
       if (!v) throw new HttpError(404, 'not_found');
@@ -359,9 +373,9 @@ export function extraRoutes(ctl) {
     ['GET', /^\/v1\/predictions$/, ALL, () => ({items: [...s.predictions.values()].map(p => p.value)})],
     ['GET', /^\/v1\/predictions\/skill$/, ALL, () => ({categories: []})],
     ['PUT', /^\/v1\/work\/orders\/([^/]+)$/, CN, ({params, body}) => {
-      const extra = Object.keys(body).filter(k => !['kind', 'title', 'spec', 'deadline_at'].includes(k));
+      const extra = Object.keys(body).filter(k => !['kind', 'title', 'spec', 'deadline_at', 'time_limit_min', 'source_message_id'].includes(k));
       if (extra.length || body.kind !== 'muse.request' || !body.title || body.title.length > 80 || body.spec?.v !== 1 ||
-        typeof body.spec.words !== 'string' || body.spec.words.length > 500 || !Number.isFinite(body.deadline_at)) throw new HttpError(422, 'validation');
+        typeof body.spec.words !== 'string' || body.spec.words.length > 4000 || !Number.isFinite(body.deadline_at)) throw new HttpError(422, 'validation');
       return idem(s.orders, params[0], body, () => ({id: params[0], ...body, assignee: 'muse', status: 'queued', state: 'asked', message_id: null, origin: 'muse'}));
     }],
     ['GET', /^\/v1\/work\/orders$/, ALL, () => ({items: [...s.orders.values()].map(o => o.value), next: null})],

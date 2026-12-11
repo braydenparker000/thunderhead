@@ -31,12 +31,13 @@ import * as store from './store';
 
 /** How far in the past a new reminder's time may be (a slow send of "now"). */
 export const PAST_MS = MINUTE;
-/** The owner's message a mind names: this recent, and at most this many reminders from one. */
-export const SOURCE_MS = 48 * HOUR;
+/** The owner's message a mind names: this recent (31 days; 48 hours until 2026-12-11, owner), and at
+ * most this many reminders from one. */
+export const SOURCE_MS = 31 * DAY;
 export const PER_MESSAGE = 3;
 /** Reminders the mind may set in any 24 hours: each one pushes outside the budget, so even an
  * owner who asks for many gets them through the mind at this pace. */
-export const MIND_PER_DAY = 5;
+export const MIND_PER_DAY = 20;
 /** How long a delivered reminder's push may still go (the outbox drops it after). */
 export const PUSH_MS = HOUR;
 /** Reminders one pass delivers. */
@@ -118,13 +119,13 @@ export function put(
   return withPermit({ reminder: store.shown(store.byId(w.db, id) as store.ReminderRow), created: true }, g);
 }
 
-/** The owner's own words: an owner-device message of the last 48 hours (for a new reminder, not
+/** The owner's own words: an owner-device message of the last 31 days (for a new reminder, not
  * yet used 3 times). */
 function checkSource(w: Writer, id: string, counted = true): void {
   const m = convo.messageOrigin(w.db, id);
   if (m?.author !== 'owner' || m.origin !== 'owner_device')
     throw invalid('source_message_id', "not one of the owner's messages");
-  if (m.created_at < w.at - SOURCE_MS) throw invalid('source_message_id', 'older than 48 hours');
+  if (m.created_at < w.at - SOURCE_MS) throw invalid('source_message_id', 'older than 31 days');
   if (counted && store.fromMessage(w.db, id) >= PER_MESSAGE)
     throw invalid('source_message_id', `at most ${PER_MESSAGE} reminders from one message`);
 }

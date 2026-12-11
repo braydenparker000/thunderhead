@@ -48,12 +48,16 @@ function idleMinutes(pending) {
 }
 const cutoffMinutes = pending => (Number.isFinite(pending.idle_cutoff_min) ? pending.idle_cutoff_min : 45);
 
-/** The StopFailure hook's mark: usage limits count for 6 h, other API errors for 5 min. */
+/** The StopFailure hook's mark: a usage limit counts until its reset time when the error gave one
+ * (`until`, within 7 days of the mark), else for 6 h (a flat 6 h until 2026-12-11); any other API
+ * error for 5 min. */
 function recentlyLimited() {
   const mark = getState('limited');
   if (!mark?.at) return false;
-  const ttl = ['rate_limit', 'billing_error'].includes(mark.error) ? 6 * 3_600_000 : 5 * 60_000;
-  return Date.now() - mark.at < ttl;
+  if (!['rate_limit', 'billing_error'].includes(mark.error)) return Date.now() - mark.at < 5 * 60_000;
+  const until = Number(mark.until);
+  if (Number.isFinite(until) && until > mark.at && until - mark.at <= 7 * 86_400_000) return Date.now() < until;
+  return Date.now() - mark.at < 6 * 3_600_000;
 }
 
 /** Reflex: every tripped watchdog that woke it gets a report before it ends. */

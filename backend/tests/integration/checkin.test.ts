@@ -168,6 +168,29 @@ describe('when a check-in fires', () => {
       expect((await row(day, '15:00')).outcome, why).toBe('fired');
     }
   });
+
+  it('three and four a day name their slots; mind.checkin_gap sets the wait after the owner wrote', async () => {
+    await setting('mind.checkins', '4');
+    const day = '2031-05-01';
+    expect(await tick(at(day, '09:59'))).toBeNull();
+    expect(await tick(at(day, '10:00'))).not.toBeNull();
+    expect(await row(day, '10:00')).toMatchObject({ outcome: 'fired' });
+    await setting('mind.checkins', '3');
+    expect(await tick(at('2031-05-02', '10:30'))).not.toBeNull();
+    await setting('mind.checkins', '1');
+    // The owner wrote 10 minutes ago: skipped under the default hour, fired with a 5-minute wait.
+    const said = await ownerSays(p.D, 'Back soon.');
+    const first = at('2031-05-03', '15:00');
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', first - 10 * MINUTE, said);
+    expect(await tick(first)).toBeNull();
+    expect(await row('2031-05-03', '15:00')).toMatchObject({ outcome: 'skipped', why: 'owner_recent' });
+    await setting('mind.checkin_gap', 5);
+    const next = at('2031-05-04', '15:00');
+    await coreSql('UPDATE messages SET created_at = ? WHERE id = ?', next - 10 * MINUTE, said);
+    expect(await tick(next)).not.toBeNull();
+    await coreSql("UPDATE messages SET created_at = 0 WHERE author = 'owner'");
+    await setting('mind.checkin_gap', 60);
+  });
 });
 
 describe('a check-in session', () => {
@@ -281,10 +304,11 @@ describe('a check-in session', () => {
 });
 
 describe('the settings and the meter', () => {
-  it('mind.checkins: 0, 1 or 2, default 2, on Reaching you; mind.pushes: never by default', () => {
+  it('mind.checkins: 0 to 4, default 2, on Reaching you; mind.checkin_gap: default 60; mind.pushes: never by default', () => {
     const c = SETTINGS.find((s) => s.key === 'mind.checkins');
     expect(c).toMatchObject({ kind: 'choice', default: '2', section: 'Reaching you', label: 'Check-ins a day' });
-    expect(c?.options?.map((o) => o.value)).toEqual(['0', '1', '2']);
+    expect(c?.options?.map((o) => o.value)).toEqual(['0', '1', '2', '3', '4']);
+    expect(SETTINGS.find((s) => s.key === 'mind.checkin_gap')).toMatchObject({ kind: 'range', default: 60 });
     expect(c?.detail).toContain('No notification.');
     expect(SETTINGS.find((s) => s.key === 'mind.pushes')?.default).toBe('never');
   });

@@ -18,7 +18,8 @@ export const GROWTH = {
   /** Songs or books an answer lists at most, and sections a song. */
   items: 10,
   sections: 8,
-  /** Sections tomorrow's plan names at most (guitar.set_plan takes up to 4). */
+  /** Sections tomorrow's plan names at most by default (guitar.set_plan takes up to 4; the owner's
+   * `mind.guitar_sections` since 2026-12-11). */
   plan_sections: 2,
   /** The next passage: a day's pace this week, at least 1 page and at most this many. */
   passage_max: 30,

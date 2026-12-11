@@ -43,7 +43,7 @@ test('surfaces and verbs are checked locally; a line with an emoji and an exclam
   const why = ['--why', 'a short morning greeting'];
   const put = (slot, payload, kind = 'line') => th(['surface', 'home', slot, '--kind', kind, '--payload', JSON.stringify(payload), '--topic', 'greeting', ...why], e);
   const before = fake.state.requests.length;
-  for (const r of [await put('line.9', {text: 'Good morning.'}), await put('line.1', {text: 'x'.repeat(45)}), await put('line.1', {text: 'Hi.'}, 'banner'),
+  for (const r of [await put('line.9', {text: 'Good morning.'}), await put('line.1', {text: 'x'.repeat(81)}), await put('line.1', {text: 'Hi.'}, 'banner'),
     await th(['say', 'general', 'hello'], e)])
     assert.equal(r.code, 8, r.stderr);
   assert.equal(fake.state.requests.length, before, 'nothing reached the Worker');
@@ -88,7 +88,7 @@ test('th get reads any built GET route; th help comes from the contract', withFa
 test('the local JSON Schema check agrees with the contract on the edges', () => {
   const line = CONTRACT.surfaces.line.versions['1'];
   assert.equal(check({text: 'Good morning.'}, line), null);
-  assert.match(check({text: 'x'.repeat(45)}, line), /at most 44/);
+  assert.match(check({text: 'x'.repeat(81)}, line), /at most 80/);
   assert.match(check({}, line), /text: required/);
   assert.match(check({text: 'Hi.', lang: 'english'}, line), /lang: does not match/);
   const mode = CONTRACT.verbs['shell.appearance'].versions['1'].args;

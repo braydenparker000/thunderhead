@@ -259,18 +259,24 @@ export function takeOwnerMessages(db: Db, now: number, requeueMs: number, limit:
   return rows.map((r) => toMessage({ ...r, delivered_at: now }));
 }
 
-/** Handed-out owner messages count as acknowledged once the chat mind works or posts (one chat
- * session holds the lease, so whatever was handed out was handed to it). */
-export function ackHandedOut(db: Db, at: number): number {
+/** The handed-out owner messages th confirms it gave the chat model (`POST /v1/mind/status` `ack`,
+ * RUNTIME.md §4.5): only those count as acknowledged. A hand-out lost on the way is never confirmed,
+ * so the requeue hands it out again. Returns how many. */
+export function ackIds(db: Db, ids: string[], at: number): number {
+  const some = [...new Set(ids)].slice(0, 50);
+  if (!some.length) return 0;
+  // An IN list, so each id is one lookup in the id index (a json_each join scans instead).
   return db.run(
-    `UPDATE messages SET acked_at = ? WHERE author = 'owner' AND answered_at IS NULL AND acked_at IS NULL
-       AND delivered_at IS NOT NULL`,
+    `UPDATE messages SET acked_at = ? WHERE id IN (${some.map(() => '?').join(',')}) AND author = 'owner'
+       AND answered_at IS NULL AND acked_at IS NULL AND delivered_at IS NOT NULL`,
     at,
+    ...some,
   );
 }
 
-/** Marks the replied-to owner message and every earlier unanswered one answered: the chat is one
- * conversation, so a reply to a later message has seen the earlier ones (API.md §11.7 rule 3). A
+/** Marks the replied-to owner message answered, and every earlier unanswered one the mind confirmed
+ * it got (acknowledged): the chat is one conversation, so a reply to a later message has seen those
+ * (API.md §11.7 rule 3). One never handed over (or whose hand-out was lost) still waits. A
  * conversation off the record is its own: a reply there settles only its own messages, and a reply
  * elsewhere never settles one of it. */
 export function answer(db: Db, replyTo: string, at: number, offRecord: string | null, held: string[]): void {
@@ -281,11 +287,67 @@ export function answer(db: Db, replyTo: string, at: number, offRecord: string | 
       : '';
   db.run(
     `UPDATE messages SET answered_at = ?, acked_at = coalesce(acked_at, ?) WHERE author = 'owner'
-       AND answered_at IS NULL AND seq <= (SELECT seq FROM messages WHERE id = ?) ${only}`,
+       AND answered_at IS NULL AND (id = ? OR (acked_at IS NOT NULL AND seq < (SELECT seq FROM messages WHERE id = ?)))
+       ${only}`,
     at,
     at,
     replyTo,
+    replyTo,
     ...(offRecord ? [offRecord] : held.length ? [JSON.stringify(held)] : []),
+  );
+}
+
+type Edge = { at: number; delivered_at: number | null };
+/** The oldest or the newest owner message still waiting (one row each). */
+const edge = (db: Db, order: 'ASC' | 'DESC') =>
+  db.one<Edge>(
+    `SELECT created_at AS at, delivered_at FROM messages WHERE author = 'owner' AND answered_at IS NULL
+       ORDER BY seq ${order} LIMIT 1`,
+  );
+
+/** Since when an owner message waits that no session has been handed (a busy session holds the lease
+ * and isn't listening), or null: what lets a fresh one take over (wake.ts `takeover`). Two rows at
+ * most, never a scan: the oldest waiting message if it is untaken, else the newest if that is (a
+ * message requeued between them counts from the newer one, a little later, never sooner). */
+export function untakenSince(db: Db): number | null {
+  const first = edge(db, 'ASC');
+  if (!first) return null;
+  if (first.delivered_at === null) return first.at;
+  const last = edge(db, 'DESC');
+  return last && last.delivered_at === null ? last.at : null;
+}
+
+/** How many owner messages wait untaken (what a busy session is told, `TH-Waiting`): one row when
+ * none does (the newest waiting one was handed out), the waiting ones only when one does. */
+export function untakenCount(db: Db): number {
+  const last = edge(db, 'DESC');
+  if (!last || last.delivered_at !== null) return 0;
+  return (
+    db.one<{ n: number }>(
+      `SELECT count(*) AS n FROM messages WHERE author = 'owner' AND answered_at IS NULL AND delivered_at IS NULL`,
+    )?.n ?? 0
+  );
+}
+
+/** Whether an owner message still waiting was handed out before (handed, acknowledged or refired). */
+export function anyHadBefore(db: Db): boolean {
+  return (
+    db.one(
+      `SELECT 1 FROM messages WHERE author = 'owner' AND answered_at IS NULL
+         AND (delivered_at IS NOT NULL OR acked_at IS NOT NULL OR refires > 0) LIMIT 1`,
+    ) !== null
+  );
+}
+
+/** The newest system line of a kind (`meta.line`), for amending it in place. */
+export function lastSystemLineRow(
+  db: Db,
+  line: string,
+): { id: string; seq: number; body: string; thread_id: string; created_at: number } | null {
+  return db.one(
+    `SELECT id, seq, body, thread_id, created_at FROM messages WHERE author = 'system'
+       AND json_extract(meta_json, '$.line') = ? ORDER BY seq DESC LIMIT 1`,
+    line,
   );
 }
 

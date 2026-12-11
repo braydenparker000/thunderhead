@@ -90,7 +90,7 @@ describe('the usage meter', () => {
     await sess('chat', at(9), at(9, 45));
     await sess('chat', at(13), null, at(13, 30)); // never ended: to its idle cutoff, 15:30
     await sess('night', at(4, 10), at(4, 40));
-    await sess('night', at(6, 7), null); // to the hard stop: 60
+    await sess('night', at(6, 7), null); // to the longest hard stop: 120 (Sunday's)
     await sess('reflex', at(14), null); // 10
     await sess('chat', at(20, 0, 14), at(20, 20, 14));
     await sess('chat', at(10), null, null, null); // a taint's own row, never a claim
@@ -121,7 +121,7 @@ describe('the usage meter', () => {
     expect(u.today).toEqual({
       day: '2030-01-15',
       wakes: { owner: 7, watch: 2, roll: 1, schedule: 1, watchdog: 1, checkin: 0 },
-      minutes: { chat: 45 + 150, night: 30 + 60, reflex: 10 },
+      minutes: { chat: 45 + 150, night: 30 + 120, reflex: 10 },
       night_min: 26,
       watches: { fired: 1, refused: 1 },
       sessions: 5,
@@ -141,7 +141,7 @@ describe('the usage meter', () => {
       day: '2030-01-14',
       wakes: { owner: 1, watch: 1, roll: 0, schedule: 0, watchdog: 0, checkin: 0 },
       minutes: { chat: 20, night: 0, reflex: 0 },
-      night_min: 60,
+      night_min: 120,
       watches: { fired: 1, refused: 0 },
       sessions: 1,
       limits: 0,

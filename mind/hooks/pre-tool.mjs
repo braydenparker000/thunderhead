@@ -13,16 +13,13 @@
 // It answers within 20 s, inside the 30 s settings.json gives it: a hook Claude Code times out is a
 // non-blocking error, and the call would go ahead.
 //
-// An allowed call that may bring in outside text (lib/taint.mjs) marks the session `taint_pending`
-// before it runs; the PostToolUse hook then sends `th taint`. A call that fails gets no PostToolUse,
-// so without this its output would arrive untainted (RUNTIME.md §6.5).
+// Outside text no longer marks the session (owner, 2026-12-11), so nothing is set before a call.
 import {execFileSync} from 'node:child_process';
 import {realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {decide, protectedRel} from './lib/rules.mjs';
-import {allowedHosts, ownHosts, readInput, runTh} from './lib/hook-io.mjs';
-import {taintOf} from './lib/taint.mjs';
+import {allowedHosts, readInput, runTh} from './lib/hook-io.mjs';
 import {getState, setState} from '../cli/lib/state.mjs';
 
 const DEADLINE = Date.now() + 20_000;
@@ -85,8 +82,6 @@ if (role) {
       reason = decide(input, {
         role, cwd, projectDir, tmpDir,
         allowedHosts: allowedHosts(),
-        // Read outside text: its mark ends with the session, so it claims no new briefing.
-        marked: !!(getState('tainted') || getState('taint_pending')),
         headSubject: () => git(cwd, ['log', '-1', '--format=%s']),
         // A `repo.change` card the owner approved for these paths and that base (this branch's by default).
         approved: (paths, b) => runTh(['approved', '--paths', paths.join(','), '--sha', b ?? base(cwd)], {timeoutMs: left(8_000)}).code === 0,
@@ -111,11 +106,6 @@ if (role) {
       });
     } catch (error) {
       reason = `The pre-tool hook failed (${error?.message || error}), so the call is denied.`;
-    }
-    if (!reason && !getState('tainted') && !getState('taint_pending')) {
-      let taint;
-      try { taint = taintOf(input, {cwd, projectDir, tmpDir, ownHosts: ownHosts()}); } catch { taint = {source: 'hook', ref: ''}; }
-      if (taint) setState('taint_pending', {...taint, at: Date.now()});
     }
   }
 }

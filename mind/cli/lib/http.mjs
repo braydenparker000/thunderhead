@@ -53,15 +53,6 @@ async function readBody(res) {
  */
 export async function request(method, path, opts = {}) {
   checkRoute(method, path);
-  // A taint the hooks marked but couldn't send goes first, to the Core the write goes to: no write
-  // leaves before it, and if it can't be sent the write isn't either (RUNTIME.md §6.5).
-  const pending = method !== 'GET' && path !== '/v1/mind/taint' ? getState('taint_pending') : null;
-  if (pending) {
-    await request('POST', '/v1/mind/taint', {sandbox: opts.sandbox, body: {source: String(pending.source || 'hook').slice(0, 40),
-      ref_kind: /^https?:\/\//.test(String(pending.ref)) ? 'url' : pending.ref === 'comment' ? 'comment' : 'file'}});
-    setState('tainted', true);
-    setState('taint_pending', null);
-  }
   const s = settings();
   if (!s.api) throw new ThError(EXIT.unreachable, 'no_api', 'TH_API is not set');
   const url = new URL(s.api + path);
@@ -103,8 +94,31 @@ export async function request(method, path, opts = {}) {
   throw last;
 }
 
+/** `TH-Waiting` on a chat session's status or say: owner messages sent while it works, not yet
+ * handed to it (state `waiting`). th tells the session once per count (waitingNotice). */
+export function noteWaiting(res) {
+  const raw = res?.headers?.get?.('th-waiting');
+  if (raw === null || raw === undefined) return;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) return;
+  const was = getState('waiting');
+  if (!n) { if (was) setState('waiting', null); return; }
+  if (was?.n !== n) setState('waiting', {n, told: was?.told ?? 0});
+}
+
+/** Once per count: tells the session on stderr that the owner wrote while it works. */
+export function waitingNotice() {
+  const w = getState('waiting');
+  if (!w || !(w.n > 0) || w.told >= w.n) return false;
+  setState('waiting', {n: w.n, told: w.n});
+  process.stderr.write(`th: WAITING: the owner sent ${w.n} new message${w.n === 1 ? '' : 's'} while you work. ` +
+    'Finish this step and answer; th reply (or th listen) then hands it to you.\n');
+  return true;
+}
+
 /** RUNTIME.md §5.1: when the owner has tapped Stop, say/status responses say so; th prints `th: STOP` on stderr. */
 export function stopNotice(res) {
+  noteWaiting(res);
   if (res.headers.get('th-stop') === '1' || res.data?.stop) {
     process.stderr.write('th: STOP: the owner tapped Stop. Finish the current step, reply "Stopped. Done: … Not done: …", and stop that work.\n');
     return true;

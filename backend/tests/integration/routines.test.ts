@@ -182,9 +182,11 @@ describe('a routine', () => {
       return r.body;
     };
     expect(reason(await refused(args({ name: 'Evening prayer' })))).toBe('needs_owner_words');
-    expect(reason(await refused(args({ why: 'to help the owner with their health each noon' })))).toBe(
+    expect(reason(await refused(args({ why: "to follow the owner's church leaders each noon" })))).toBe(
       'needs_owner_words',
     );
+    // Law 8's gate is faith only since 2026-12-11 (owner): health no longer needs their words.
+    expect((await raise(card(args({ why: 'to help the owner with their health each noon' })))).status).toBe(201);
     const note = step('memory.note', { text: 'an invented note', kind: 'fact', evidence: [`msg:${uuidv7()}`] });
     expect(JSON.stringify(await refused(args({ steps: [note] })))).toMatch(/runs only/);
     const find = step('music.play_mix', { find: { moods: ['calm'] } });

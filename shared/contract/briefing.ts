@@ -196,7 +196,8 @@ export interface BriefingResponse {
   weather: WeatherTile;
   /** At most 8, in order: the night's report, "Waiting on you", "Today", "Due", the night's tiles by slot, "Holidays". */
   tiles: BriefingTile[];
-  /** "Muse hasn't checked in since yesterday." / null */
+  /** Muse's line when it needs the owner's eye: "Muse hasn't checked in for 7 hours." (after 6 hours
+   * without a call) and "1,204 songs still need their waveform from Muse."; null otherwise. */
   muse: string | null;
   /** When the connected night shift didn't arrange the page for today: "The night shift hasn't
    * run yet." (from 07:00), "The night shift ran out of time before arranging this page." (the

@@ -107,10 +107,12 @@ describe('a message the plan holds', () => {
 
   it('what a session the limit stopped had taken is handed out again when the backoff ends, first', async () => {
     const m = await say('Book the table for four.');
-    expect((await brief(p.C, 'cse_limit_one', 'chat')).status).toBe(200);
+    const b = await brief(p.C, 'cse_limit_one', 'chat');
+    expect(b.status).toBe(200);
+    expect((b.body as { waiting?: string[] }).waiting).toContain(m.id);
     await apiJson('POST', '/v1/mind/status', {
       ...as(p.C, 'cse_limit_one'),
-      body: { state: 'working', note: 'on it' },
+      body: { state: 'working', note: 'on it', ack: [m.id] },
     });
     await apiJson('POST', '/v1/mind/status', {
       ...as(p.C, 'cse_limit_one'),

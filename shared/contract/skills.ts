@@ -23,8 +23,8 @@ export const SKILLS = [
 export type SkillName = (typeof SKILLS)[number];
 
 export const SKILL_LIMITS = {
-  /** Characters in one skill file, at most. */
-  chars: 2_500,
+  /** Characters in one skill file, at most (2,500 until 2026-12-11, owner). */
+  chars: 5_000,
 } as const;
 
 /** Every skill file's headings (`## <heading>`), in this order. */

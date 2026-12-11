@@ -4,7 +4,7 @@ Where the project is right now. Every agent session reads this first and updates
 At most 80 lines ([RUNTIME.md §14](../mind/RUNTIME.md#14-statusmd-upkeep)): older entries leave for git
 history; October's and the deploy log are in [archive/STATUS-2026-10.md](../archive/STATUS-2026-10.md).
 
-## Now (2026-12-03)
+## Now (2026-12-11)
 
 The owner enjoys the product; the agent leads, and work lands as pull requests the owner merges
 (AGENTS.md). The plan is [PLAN.md](PLAN.md); fixed decisions are [decisions.md](decisions.md). Owner,
@@ -12,18 +12,19 @@ The owner enjoys the product; the agent leads, and work lands as pull requests t
 once its tests and any second read pass, confirms it live, and says what changed in
 `whats-new.json`. History is in [docs/archive/](../archive/README.md).
 
-**Photos rebuilt (2026-11-30 to 12-03, branch not yet merged):** one editor at `/photos/` on a render graph, with the
+**Photos rebuilt (2026-11-30 to 12-03, merged and live):** one editor at `/photos/` on a render graph, with the
 classic pipeline as an automatic per-photo fallback; one process version; edits in `th-editor-doc`; noise reduction,
 demosaic, highlights, sharpening, B&W, Brightness, Auto mask, Ultra HDR and three tiers of AI masks, served from a model
 store the deploy fills and never empties. Nothing is measured on a real phone GPU yet: the owner runs `/lab/selftest/`
 on the A15 and A35. Where it stands: [ENGINE-STATUS.md](../engineering/ENGINE-STATUS.md); tests: TESTING.md §1.
 
+**Full capability (2026-12-11, one PR):** the mind's friction guards cut, section F's limits loosened, the mind changes its own
+hooks and settings on the owner's word (CONSTITUTION still a tap), why a reply is late under the message, Muse files into chat
+and up to three orders, playlists made once, the live check from the Worker's cron (decisions.md, 2026-12-11).
+Left: about 110 merged branches to clear (with the owner's yes), A9's eval cases, files of a failed Muse order.
+
 **Astra finished (2026-11-12 to 19; PRs #206 to #212, live):** TorBox direct play, sealed library
 sync, remembered streams, the look and settings round, a feel report (`docs/product/apps/ASTRA.md`).
-
-**Ink and Lamp (2026-11-20, PR #214 live; the default since PR #215):** the main pages' look, in Settings ›
-Appearance › Look with Classic as the other choice ([INK-AND-LAMP.md](../design/INK-AND-LAMP.md);
-decisions.md), all in `frontend/look/`, kept on the phone after one load; the island shows the artwork.
 
 **Music knowledge and the day's rows (2026-11-23 to 25; PRs #223 to #239):** `music.know` and picks (MUSIC.md §19), a pick's preview, the budget on the old Worker's measured use (90,000 written), the job's true lane count, `GET /v1/ops/diag` for the lead.
 Left: the picks rated by the owner (under about 70 % worth it means tuning), ListenBrainz's token (SETUP.md N6, step 5), the diagnostics key working in a session.
@@ -47,8 +48,9 @@ Left: the picks rated by the owner (under about 70 % worth it means tuning), Lis
   the weekly backup and monthly restore drill; Export; playback reports; the rows-read guard.
 - **Delivery:** every merge to `main` runs Deploy (checks in six parallel jobs: five site-and-mind
   parts and the Worker's suite; then the Worker, then the model store, then the site) with automatic
-  rollback; Slow runs the editor's software-GPU tests on each live commit; the live checks also run every
-  30 minutes (`live-watch.yml`). No preview deploys (AGENTS.md).
+  rollback; Slow runs the editor's software-GPU tests on each live commit; the Worker's cron looks at the
+  site's `release.json` every 15 minutes and the deeper live checks run when GitHub runs `live-watch.yml`
+  (asked for every 30 minutes, 1 to 4 times a day in practice). No preview deploys (AGENTS.md).
 
 ## Next three tasks
 
@@ -75,5 +77,4 @@ Left: the picks rated by the owner (under about 70 % worth it means tuning), Lis
 
 ## Last deploy
 
-- 2026-11-25: the newest merges to `main` are PRs #236 to #239 (code blocks and seeking, previews and the budget,
-  the lane's count, diagnostics). What is live is on `/release.json` and `/v1/health`; earlier ones in git history.
+- What is live is on `/release.json` and `/v1/health`; the merges are in git history.

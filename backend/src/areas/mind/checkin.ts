@@ -1,10 +1,10 @@
 // The check-ins (owner, 2026-11-22): besides the night's morning note, the mind wakes by itself one
 // or two times a day to leave a note in the chat or a line on home, never a notification. The
-// setting `mind.checkins` (0, 1, 2; default 2) names the slots in the owner's zone: one at 15:00,
-// two at 12:30 and 18:30. Each cron tick fires a due slot once, at most 90 minutes late; past that
+// setting `mind.checkins` (0 to 4; default 2) names the slots in the owner's zone: one at 15:00,
+// two at 12:30 and 18:30, three at 10:30, 14:30 and 18:30, four at 10:00, 13:00, 16:00 and 19:00. Each cron tick fires a due slot once, at most 90 minutes late; past that
 // it is skipped for the day. A slot is skipped, with why, in quiet hours or "go quiet", while
 // speech is silent, while the mind is limited or held, while a chat session is live or the owner
-// wrote in the last 60 minutes, while the night is running, or once the hour's or the day's fire
+// wrote in the last `mind.checkin_gap` minutes (default 60), while the night is running, or once the hour's or the day's fire
 // cap is reached; a skip inside the 90 minutes is looked at again on the next tick. A check-in runs
 // on the night routine (the cheaper model): a night wake with the reason `checkin`
 // (checkin-session.ts has what that session may do; its record is Core step 53, migrations.ts). The same tick ends what is over: a claim
@@ -27,9 +27,22 @@ import * as store from './store';
 import { backoff, leaseLive, type ToFire } from './wake';
 
 /** The slots, minutes of the owner's local day, by the setting's value. */
-export const CHECKIN_SLOTS: Record<string, number[]> = { '0': [], '1': [15 * 60], '2': [12 * 60 + 30, 18 * 60 + 30] };
+export const CHECKIN_SLOTS: Record<string, number[]> = {
+  '0': [],
+  '1': [15 * 60],
+  '2': [12 * 60 + 30, 18 * 60 + 30],
+  '3': [10 * 60 + 30, 14 * 60 + 30, 18 * 60 + 30],
+  '4': [10 * 60, 13 * 60, 16 * 60, 19 * 60],
+};
 export const CHECKIN_LATE_MS = 90 * MINUTE;
+/** The default of `mind.checkin_gap`: a slot is skipped when the owner wrote this recently. */
 export const CHECKIN_OWNER_MS = 60 * MINUTE;
+
+/** How recently the owner may have written for a slot to be skipped (`mind.checkin_gap`, minutes). */
+export function ownerGapMs(db: Db): number {
+  const v = Number(getSetting(db, 'mind.checkin_gap'));
+  return Number.isFinite(v) && v >= 0 ? v * MINUTE : CHECKIN_OWNER_MS;
+}
 /** A check-in's claim ends after this; a wake nobody claimed fails after `CHECKIN_UNCLAIMED_MS`. */
 export const CHECKIN_CLAIM_MS = 10 * MINUTE;
 export const CHECKIN_UNCLAIMED_MS = 30 * MINUTE;
@@ -129,7 +142,7 @@ export function skipWhy(db: Db, at: number, tz: string, configured: boolean): Ch
   const today = currentDay(db, tz, at);
   const thread = convo.dailyThread(db, today);
   const owner = thread ? latestOwnerMessage(db, thread.id) : null;
-  if (owner && owner.created_at > at - CHECKIN_OWNER_MS) return 'owner_recent';
+  if (owner && owner.created_at > at - ownerGapMs(db)) return 'owner_recent';
   const nightOpen = store.openWakes(db, 'night').some((w) => w.reason !== 'checkin' && at - w.at < NIGHT_OPEN_MS);
   if (nightOpen || arrangeState(db, today, at) === 'working') return 'night';
   if (capFreeAt(db, at, CHECKIN_CAPS.hour) !== null) return 'cap_hour';

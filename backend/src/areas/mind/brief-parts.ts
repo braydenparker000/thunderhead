@@ -2,7 +2,8 @@
 // Code caps a hook command's plain stdout at 10,000 characters, each command on its own, so the
 // SessionStart hook runs once per part and each part stays ≤ 9,400 characters (BRIEF_PARTS):
 // - part 1: now; waiting (each message with up to 3 memories that match it); the owner (section 2
-//   with the profile folded in, ≤ 6,000); standing rules (every "You told me", newest first, ≤ 2,000).
+//   with the profile folded in, ≤ 6,000); standing rules (every "You told me", newest first,
+//   ≤ 4,000); the profile gives way so part 1 fits.
 // - part 2: today's conversation so far, the messages themselves (each ≤ 1,200 characters, oldest
 //   dropped first to fit), then today so far (the latest session note).
 // - part 3: loose ends; yesterday and the last 7 days; settings and verbs; health; the day; on demand.
@@ -19,7 +20,9 @@ import { budgeted, clock, line } from './brief-text';
 
 export const PART_CUT = '(+cut: th brief --full)';
 const PROFILE_MAX = 6_000;
-const RULES_MAX = 2_000;
+const PROFILE_REST = '(the rest of the profile: th brief --section 9)';
+/** The owner's standing rules in part 1 (2,000 until 2026-12-11, owner). */
+const RULES_MAX = 4_000;
 const WAITING_MAX = 3_000;
 const MESSAGE_MAX = 1_200;
 
@@ -58,14 +61,17 @@ function waitingPart(i: BriefInput, make: ReturnType<typeof middle>): Section {
   return ['3. Waiting', lines.length ? budgeted(lines, WAITING_MAX, 'oldest', more) : 'Nothing is waiting.'];
 }
 
-/** Section 2 as the core has it, then the profile in what is left of 6,000. */
-function ownerPart(i: BriefInput): Section {
+/** Section 2 as the core has it, then the profile in what is left of `max` (6,000 at most); a
+ * profile cut short says where the rest is (the whole profile is up to 12,000, section 9). */
+function ownerPart(i: BriefInput, max: number = PROFILE_MAX): Section {
   if (i.role === 'reflex') return ['2. The owner', NO_MEMORY];
   const own = ownerSection(i, 2_000);
-  const room = PROFILE_MAX - own.length - 10;
+  const room = Math.min(PROFILE_MAX, max) - own.length - 10 - PROFILE_REST.length;
   const at = i.profile.lastIndexOf('\n', room);
-  const profile = i.profile.length > room ? i.profile.slice(0, at > 0 ? at : Math.max(0, room)) : i.profile;
-  return ['2. The owner', profile.trim() ? `${own}\nProfile:\n${profile}` : own];
+  const cut = i.profile.length > room;
+  const profile = cut ? i.profile.slice(0, at > 0 ? at : Math.max(0, room)) : i.profile;
+  if (!profile.trim()) return ['2. The owner', own];
+  return ['2. The owner', `${own}\nProfile:\n${profile}${cut ? `\n${PROFILE_REST}` : ''}`];
 }
 
 /** Every rule the owner gave ("You told me"), newest first; none written after outside text. */
@@ -123,7 +129,10 @@ export const roleSectionFor = (_i: BriefInput): string | undefined => undefined;
 export function briefParts(i: BriefInput): string[] {
   const make = middle(i);
   const full = new Map(fullOnly(i));
-  const one = fitPart([nowPart(i), waitingPart(i, make), ownerPart(i), rulesPart(i)]);
+  // The rules keep their place in part 1: the profile takes what the other three sections leave.
+  const [now, waiting, rules] = [nowPart(i), waitingPart(i, make), rulesPart(i)];
+  const others = [now, waiting, rules].map(section).join('\n\n').length;
+  const one = fitPart([now, waiting, ownerPart(i, BRIEF_PARTS.chars - others - 40), rules]);
   const soFar = todaySoFarPart(i);
   const room = BRIEF_PARTS.chars - section(soFar).length - 60;
   const two = fitPart([conversationPart(i, room), soFar]);

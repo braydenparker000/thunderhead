@@ -90,9 +90,7 @@ describe('a plan', () => {
     ]);
     expect([r.status, r.body.error.details]).toEqual([422, [expect.objectContaining({ path: 'steps.1.args.refs.0' })]]);
     expect((await settings())['mind.day_start']).toBeUndefined();
-    expect((await plan([step('app.open', { app: 'music', path: '/music/' }), step('settings.set', {})])).status).toBe(
-      422,
-    );
+    expect((await plan([step('island.clear', {}), step('settings.set', {})])).status).toBe(422);
     expect((await plan([step('settings.set', { key: 'briefing.units', value: 'c' })])).status).toBe(422);
   });
 

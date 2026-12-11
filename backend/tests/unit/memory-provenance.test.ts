@@ -175,9 +175,7 @@ describe('provenance in the briefing (MEMORY.md §6 M11b)', () => {
     const b = marked(false);
     const eight = linesAfter(section(b.core, 8), 'Loose ends written after outside text:');
     expect(eight[0]).toMatch(/^\[[0-9a-f-]+\] \(outside, kept back\) a loose end \(mind, since /);
-    expect(eight[1]).toBe(
-      'outside, kept back: th get /v1/memory/open-threads outside=1 reads it; you write outside after',
-    );
+    expect(eight[1]).toBe('outside, kept back: th get /v1/memory/open-threads outside=1 reads it');
     expect(linesAfter(section(b.full, 10), '## 10. Open threads')[1]).toMatch(/\(outside, kept back\) a loose end/);
     expect(section(b.core, 6)).toContain('Day note 2026-11-02 (outside, kept back) (importance 4, v1)');
     expect(section(b.full, 11)).toContain('2026-11-02 (outside, kept back) (4)');

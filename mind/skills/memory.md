@@ -4,8 +4,8 @@
 One memory for every role: facts (kinds state, goal, preference, routine, habit, fact, rule), loose
 ends, day notes and session notes, each pointing back to its evidence. The Worker sets every write's
 provenance: `owner` (their own words or taps), `observed` (their own events, or what you worked out:
-kept at once at lower confidence; mention it once in chat), `outside` (written after this session
-read outside text itself, unless in the owner's own words from the message cited; a sensitive guess). Confidence decays at read time by kind; rules
+kept at once at lower confidence; mention it once in chat), `outside` (a sensitive guess; older writes
+from marked sessions); asking for outside memory (`--outside`) marks nothing. Confidence decays at read time by kind; rules
 never decay. The owner sees, fixes, pins, mutes and forgets every fact on the Memory page.
 
 ## What you can read
@@ -14,12 +14,11 @@ never decay. The owner sees, fixes, pins, mutes and forgets every fact on the Me
 - `th recall "<q>"` over messages, facts, day notes and the library, each hit with its provenance;
   `th get /v1/memory/facts`, `th get /v1/memory/facts/<id>` (versions, evidence and why).
 - What is labelled outside comes kept back (its id and kind, not its words) unless you ask with
-  `--outside` or `outside=1`; asking labels what you write after outside too.
+  `--outside` or `outside=1`; asking labels what you write after it outside too.
 
 ## What you can do
 - `th remember --kind <k> --text <t> --evidence <message ids>`, `th confirm`, `th supersede`; a rule
-  needs the owner's own words (`--source user`); after outside text, only their words as typed in
-  the message cited.
+  needs the owner's ask (`--source user`) and their message as evidence; your wording is fine.
 - `th verb memory.note` for one fact from the owner's own message, no card.
 - `th thread add|done|drop` for loose ends; `th note --session` (≤ 120 words) before you end.
 - You may write down anything worth keeping (owner ruling 2026-11-03): a guess about something

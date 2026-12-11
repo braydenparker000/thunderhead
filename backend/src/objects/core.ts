@@ -20,6 +20,7 @@ import type {
   PutSurfaceRequest,
   TodayResponse,
 } from '../../../shared/contract/api';
+import { WATCHDOG_LIMITS } from '../../../shared/contract/watchdogs.ts';
 import { drillJob } from '../areas/backups/drill';
 import { exportJob } from '../areas/backups/export-job';
 import { backupJob } from '../areas/backups/job';
@@ -52,7 +53,7 @@ import * as placed from '../areas/work/placed';
 import { coreInstance } from '../http/sandbox';
 import { scrubMessage } from '../http/scrub';
 import { attempt } from '../lib/result';
-import { dayBefore } from '../lib/time';
+import { dayBefore, MINUTE } from '../lib/time';
 import type { Caller } from './caller';
 import { CoreDiag } from './core-diag';
 import { sensesObject } from './senses';
@@ -94,6 +95,8 @@ export class Core extends CoreDiag {
         ...r,
         wake: ownerNew ? wake.maybeWake(w, 'message', this.configured()) : null,
         stop: c.who === 'C' && stop.standing(w.db) !== null,
+        // Owner messages waiting untaken while the chat mind posts: th tells it (TH-Waiting).
+        waiting: c.who === 'C' && wake.leaseLive(w.db, w.at) ? cstore.untakenCount(w.db) : 0,
       };
     });
     this.schedule();
@@ -157,12 +160,16 @@ export class Core extends CoreDiag {
       .catch(() => null);
   }
 
-  mindStatus(c: Caller, r: MindStatusRequest & { resets_at?: number }): { typing: boolean; stop: boolean } {
+  mindStatus(
+    c: Caller,
+    r: MindStatusRequest & { resets_at?: number },
+  ): { typing: boolean; stop: boolean; waiting: number } {
     const out = this.write((w) => mind.status(w, c.session_id, roleOf(c), r));
-    if (r.state === 'limited' && roleOf(c) === 'chat')
-      this.write((w) => wake.limited(w, r.error ?? null, r.resets_at ?? null));
+    if (r.state === 'limited' && out.counts) this.write((w) => wake.limited(w, r.error ?? null, r.resets_at ?? null));
     if (out.typing) this.hub.typing(Date.now() + 60_000);
-    return { ...out, stop: roleOf(c) === 'chat' && stop.standing(this.db) !== null };
+    // The lease it let go, the backoff's end: the alarm follows.
+    if (r.state === 'limited' && out.counts) this.schedule();
+    return { typing: out.typing, waiting: out.waiting, stop: roleOf(c) === 'chat' && stop.standing(this.db) !== null };
   }
 
   /** The owner tapped Stop (POST /v1/mind/stop). */
@@ -287,6 +294,15 @@ export class Core extends CoreDiag {
         this.schedule();
       });
     }
+    // An owner message unanswered past reply.late's 30 minutes with nothing on its way: one wake.
+    await run('late', undefined, async () => {
+      const lateMs = WATCHDOG_LIMITS.reply_late_min * MINUTE;
+      if (!wake.lateDue(this.db, this.configured(), lateMs, now)) return;
+      const f = this.write((w) => wake.lateWake(w, this.configured(), lateMs, tz), now);
+      const chat = f && !this.sandboxed ? fireConfig(this.env, 'chat') : null;
+      if (f && chat) this.recordFire(f.id, await fire(chat, fetchImpl));
+      else if (f) this.schedule();
+    });
     const reflex = await run('watchdog', null, () => this.watchdogTick(now, fetchImpl));
     await run('backups', undefined, () => this.backupsTick(now));
     await run('work', undefined, () => this.workTick(now));

@@ -129,9 +129,9 @@ describe('cancel', () => {
 });
 
 describe('the limits', () => {
-  it('within the next 7 days, not in the past, never a now-only verb', async () => {
+  it('within the next 30 days, not in the past, never a now-only verb', async () => {
     const units = { key: 'briefing.units', value: 'f' };
-    expect((await verb('settings.set', units, { fire_at: iso(Date.now() + 8 * DAY) })).status).toBe(422);
+    expect((await verb('settings.set', units, { fire_at: iso(Date.now() + 31 * DAY) })).status).toBe(422);
     expect((await verb('settings.set', units, { fire_at: iso(Date.now() - 10 * MINUTE) })).status).toBe(422);
     expect((await verb('settings.set', units, { fire_at: 'tomorrow at six' })).status).toBe(422);
     expect((await verb('settings.set', units, { fire_at: '2026-02-30T10:00' })).status).toBe(422);
@@ -146,10 +146,10 @@ describe('the limits', () => {
     ]);
   });
 
-  it('at most 20 wait at once: the 21st is 429 too_many_scheduled', async () => {
+  it('at most 50 wait at once: the 51st is 429 too_many_scheduled', async () => {
     const ids: string[] = [];
     const waiting = (await scheduled()).length;
-    for (let i = waiting; i < 20; i++) {
+    for (let i = waiting; i < 50; i++) {
       const r = await verb(
         'settings.set',
         { key: 'mind.night_scope', value: 'bookkeeping' },

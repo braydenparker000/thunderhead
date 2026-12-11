@@ -5,17 +5,18 @@
 // functions, importable by Node without a build.
 
 /** Fact kinds in profile order (MEMORY.md §8.3). `half_life_days: null` never decays; `cap` is
- * the profile's per-kind limit (rules have their own briefing section, never the profile). */
+ * the profile's per-kind limit (doubled 2026-12-11, owner; rules have their own briefing section,
+ * never the profile). */
 export const FACT_KINDS = {
-  state: { half_life_days: 3, cap: 10 },
-  goal: { half_life_days: 90, cap: 10 },
-  preference: { half_life_days: 180, cap: 25 },
-  routine: { half_life_days: 60, cap: 15 },
+  state: { half_life_days: 3, cap: 20 },
+  goal: { half_life_days: 90, cap: 20 },
+  preference: { half_life_days: 180, cap: 50 },
+  routine: { half_life_days: 60, cap: 30 },
   // What the Worker counted the owner doing at a time (the senses' `routines`, MEMORY.md §4): the
   // night writes it `observed`, citing the routine's `rollup:` ref, and confirms it while the count
   // holds; one the count no longer shows fades over the window's own four weeks.
-  habit: { half_life_days: 28, cap: 10 },
-  fact: { half_life_days: 5 * 365, cap: 30 },
+  habit: { half_life_days: 28, cap: 20 },
+  fact: { half_life_days: 5 * 365, cap: 60 },
   rule: { half_life_days: null, cap: null },
 } as const;
 export type FactKind = keyof typeof FACT_KINDS;
@@ -67,7 +68,8 @@ export const MEMORY_LIMITS = {
   thread_text: 200,
   day_note_words: 150,
   decisions_max: 10,
-  profile_chars: 6_000,
+  /** The rendered profile (6,000 until 2026-12-11). */
+  profile_chars: 12_000,
   /** M10: supersessions one batch from the mind may apply before the rest wait for the owner. */
   supersedes_per_batch: 10,
 } as const;
@@ -81,7 +83,7 @@ export const MEMORY_REASONS = {
   rule_needs_owner: "A rule needs source 'user'.",
   rule_not_owner_words:
     "A rule is kept in the owner's own words: cite the message they wrote it in and keep their wording (three of every four words).",
-  too_little_evidence: "An 'observed' fact needs at least 10 owner-device events.",
+  too_little_evidence: "An 'observed' fact needs at least 3 owner-device events.",
   tainted_evidence: 'Muse or outside text is never evidence.',
   needs_owner_words: "Faith and facts about people come only from the owner's words.",
   too_long: 'One claim, at most 280 characters.',

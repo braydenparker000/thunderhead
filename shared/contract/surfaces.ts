@@ -16,11 +16,11 @@ export interface SurfaceKind {
   doc: string;
 }
 
-/** Home lines (HOME.md §2.2): ≤ 44 characters, one line, ends with a full stop. No refusal for
+/** Home lines (HOME.md §2.2): ≤ 80 characters (44 until 2026-12-11; the card wraps), one line, ends with a full stop. No refusal for
  * style (owner, 2026-11-22): an emoji or an exclamation mark is fine. */
 const lineText = z.string().check(
   z.minLength(2),
-  z.maxLength(44),
+  z.maxLength(80),
   z.refine((s) => !/\n/.test(s), 'no line breaks'),
   z.refine((s) => /(?:[.!]|\p{Extended_Pictographic}\uFE0F?)$/u.test(s.trimEnd()), 'ends with a full stop'),
 );

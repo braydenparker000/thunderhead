@@ -34,8 +34,8 @@ export const PROPOSAL_LIMITS = {
   /** Each of the two buttons: the action first, then the safe choice. */
   option: 20,
   /** Waiting at once, counting only those an agent raised (409 decision_budget); the Worker's own
-   * cards (the laws pin) are never held back by the budget. */
-  waiting: 3,
+   * cards (the laws pin) are never held back by the budget. 3 until 2026-12-11 (owner). */
+  waiting: 10,
   /** Days a proposal waits before it expires (nothing happens then). */
   expires_days: 7,
   /** "Not yet" brings a card back the next morning at most this many times; then it expires. */
@@ -64,6 +64,16 @@ const commit = z.string().check(z.regex(/^[0-9a-f]{40}$/));
 /** A protected path (RUNTIME.md §6.4), repository-relative, no `..`. */
 export const PROTECTED_PATH = /^(mind\/CONSTITUTION\.md|(\.claude|mind\/hooks|\.github)\/(?!.*\.\.)[A-Za-z0-9._/-]{1,200})$/;
 
+/** Whether only a tap decides a card: an op marked `tap`, or a repo.change that touches the laws
+ * (mind/CONSTITUTION.md), which the owner moves by a tap only. Any other repo.change the owner may
+ * also approve in their own words, so the mind can fix itself with explicit permission. */
+export function tapOnly(op: string, args: unknown): boolean {
+  if (proposalOp(op)?.decide === 'tap') return true;
+  if (op !== 'repo.change') return false;
+  const paths = (args as { paths?: unknown } | null)?.paths;
+  return Array.isArray(paths) && paths.includes('mind/CONSTITUTION.md');
+}
+
 /** Who may raise an op: mind roles by their route letter, or the Worker itself. */
 export type ProposalBy = 'C' | 'N' | 'R' | 'worker';
 
@@ -77,7 +87,8 @@ export interface ProposalOp {
   /** The thing it acts on, as `[ref kind, arg name]`: one waiting card per thing, and the card's
    * words are scrubbed when the owner forgets what it names. */
   ref: readonly [kind: string, arg: string];
-  /** `tap`: only a tap on a signed-in device decides it, never words a mind records (the laws). */
+  /** `tap`: only a tap on a signed-in device decides it, never words a mind records (the laws;
+   * see also tapOnly). */
   decide?: 'tap';
   args: z.ZodMiniType;
   doc: string;
@@ -104,14 +115,14 @@ export const PROPOSAL_OPS = {
     classes: ['access'],
     by: ['C'],
     runs: 'core',
-    // The mind must never approve a change to its own hooks or laws: the owner's tap only.
-    decide: 'tap',
+    // The owner decides by a tap, or by their own message approving the change (2026-12-11: the
+    // mind may fix itself with explicit permission); a change to the laws stays a tap (tapOnly).
     ref: ['repo', 'base'],
     args: z.strictObject({
       paths: z.array(z.string().check(z.regex(PROTECTED_PATH))).check(z.minLength(1), z.maxLength(20)),
       base: commit,
     }),
-    doc: 'Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap on a signed-in device only.',
+    doc: 'Let a mind session change these protected paths on a branch from this commit; the pre-tool hook checks the approval with th approved before an edit or a push. Decided by a tap, or by the owner\'s own message approving it; a change to mind/CONSTITUTION.md by a tap only.',
   },
   'laws.pin': {
     classes: ['access'],

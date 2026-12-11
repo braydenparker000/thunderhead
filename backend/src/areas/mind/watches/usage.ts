@@ -6,11 +6,12 @@
 // median outside read, from the lookup title to the reply, RUNTIME.md §6.6). Counts
 // only. A session that never said it ended counts to its role's limit: the chat's idle cutoff
 // after the owner's last message (its setting's 120 min; a busy day's longer cutoff is not
-// known here), the night's hard stop (60), the reflex's run (10). Reads by time index, about 8
+// known here), the night's longest hard stop (Sunday's, `NIGHT_BUDGET_MIN`), the reflex's run (10). Reads by time index, about 8
 // days of rows. Each day also counts the sessions a wake started (a claim of a fired wake; a
 // session started by hand has no wake to tell it from a taint's row) and the plan's limit hits
 // (hold.ts).
 import type { MindRole } from '../../../../../shared/contract/api';
+import { NIGHT_BUDGET_MIN } from '../../../../../shared/contract/night.ts';
 import {
   type UsageDay,
   type UsageResponse,
@@ -25,7 +26,7 @@ import { wakeBudget } from './pulse';
 import * as store from './store';
 
 const DAYS = 8;
-const LIMIT_MIN: Record<MindRole, number> = { chat: 120, night: 60, reflex: 10 };
+const LIMIT_MIN: Record<MindRole, number> = { chat: 120, night: NIGHT_BUDGET_MIN.sunday_hard, reflex: 10 };
 
 /** Why a wake fired, as the meter counts it (shared/contract/watches.ts WAKE_CAUSES). The night's
  * claim by its 06:07 schedule shows as `manual` (RUNTIME.md §12), so a manual night is `schedule`;

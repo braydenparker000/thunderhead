@@ -11,8 +11,14 @@
 // cut-off is reached. At the cut-off with nothing waiting, th closes the session itself (the model is
 // not asked): th status stopping, the local mark `closed`, {"closed":{"idle_min":n}}, exit 12.
 //
-// Exit 0 messages/events · 3 timeout/quiet · 4 Stop · 5 day closed · 12 closed · 2/6/11 at once on
-// 401/403/already_live. Messages off the record come named (`off_record`), with the rule beside them.
+// One listener at a time: each loop marks itself the session's listener (state `listener`). A newer
+// one replaces it: the older passes on whatever its last take brought (state `inbox`, which the newer
+// returns), prints {"replaced":{…}} and ends with exit 3, so a message is never shown to a listener
+// nobody reads any more; it looks again after acknowledging a take, just before printing it. A take that fails when the time is up is retried for a short grace
+// (FINAL_GRACE_MS) before th gives up, so a passing network fault doesn't end the listening.
+//
+// Exit 0 messages/events · 3 timeout/quiet/replaced · 4 Stop · 5 day closed · 12 closed · 2/6/11 at
+// once on 401/403/already_live. Messages off the record come named (`off_record`), with the rule beside them.
 import {EXIT, ThError, invalid, out, redact} from './io.mjs';
 import {request, sleep} from './http.mjs';
 import {getState, setState} from './state.mjs';
@@ -30,6 +36,8 @@ export const LISTEN_MINUTES = 9;
 export const FALLBACK_CUTOFF_MIN = 45;
 /** How often a quiet listener asks the Worker for the cut-off again. */
 const REFRESH_MS = 5 * 60_000;
+/** How long a take that failed at the deadline is retried before th gives up. */
+export const FINAL_GRACE_MS = 2 * 60_000;
 
 const positive = (value, fallback) => (Number(value) > 0 ? Number(value) : fallback);
 /** One minute in ms; TH_MINUTE_MS shortens it in tests only. */
@@ -50,6 +58,33 @@ function noteOwnerMessages(messages) {
   const known = new Set(handed().map(h => h.id));
   const fresh = messages.filter(m => m?.id && !known.has(m.id)).map(m => ({id: m.id, seq: Number(m.seq) || 0}));
   setState('handed', [...handed(), ...fresh].slice(-20));
+  setState('shown', [...shown(), ...messages.map(m => m.id)].slice(-50));
+  setState('waiting', null);
+}
+
+/** The ids of the owner messages a listener has printed lately: never passed on twice. */
+const shown = () => (Array.isArray(getState('shown')) ? getState('shown') : []);
+
+/** What a replaced listener's take brought, kept for the listener that replaced it. */
+function passOn(messages, events, offRecord) {
+  const box = getState('inbox') || {};
+  const known = new Set([...(box.messages || []).map(m => m.id), ...shown()]);
+  setState('inbox', {
+    messages: [...(box.messages || []), ...messages.filter(m => !known.has(m.id))],
+    events: [...(box.events || []), ...events],
+    off_record: [...new Set([...(box.off_record || []), ...offRecord])],
+  });
+}
+
+/** Takes the passed-on inbox, or null when it is empty. */
+function takeInbox() {
+  const box = getState('inbox');
+  if (!box) return null;
+  setState('inbox', null);
+  const seen = new Set(shown());
+  const messages = (box.messages || []).filter(m => !seen.has(m.id));
+  // Events alone the newer listener's own takes bring too; they come only beside a message.
+  return messages.length ? {...box, messages} : null;
 }
 
 /** A reply to `id` answers it and every message handed before it (the Worker settles them so). */
@@ -97,8 +132,14 @@ export async function listenLoop({minutes, cutoff = false, quiet = false, after:
   const backoffMs = positive(env.TH_RETRY_BASE_MS, 1000);
   let after = from !== undefined ? Number(from) : Number(getState('seq', 0)) || 0;
   if (!Number.isFinite(after) || after < 0) throw invalid('--after must be a sequence number');
+  const graceMs = positive(env.TH_FINAL_GRACE_MS, FINAL_GRACE_MS);
   setState('closed', false);
   listening();
+  const me = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  setState('listener', me);
+  const replaced = () => getState('listener') !== me;
+  /** @type {number|undefined} */
+  let graceEnd;
 
   const startedAt = Date.now();
   const until = minutes === undefined ? Infinity : startedAt + minutes * 60_000;
@@ -111,7 +152,17 @@ export async function listenLoop({minutes, cutoff = false, quiet = false, after:
   /** @type {ThError|null} */
   let lastError = null;
   for (;;) {
-    if (Date.now() >= closeAt) {
+    if (replaced()) {
+      out({replaced: {seq: after, note: 'a newer th listen or reply listens now; nothing to do here'}});
+      return EXIT.timeout;
+    }
+    const passed = takeInbox();
+    let data;
+    const due = Date.now() >= Math.min(until, closeAt);
+    // A take that failed at the deadline: try again for a short grace before giving up.
+    const retrying = due && lastError && Date.now() < (graceEnd ??= Date.now() + graceMs);
+    if (passed) data = {...passed, seq: after, signals: []};
+    else if (!retrying && Date.now() >= closeAt) {
       read = (await readIdle()) ?? read;
       closeAt = Math.max(closeTime(), read ? 0 : closeAt);
       if (Date.now() < closeAt) continue;
@@ -121,30 +172,47 @@ export async function listenLoop({minutes, cutoff = false, quiet = false, after:
         : {timeout: {idle_min: idleNow()}, unanswered: read.unanswered});
       return EXIT.timeout;
     }
-    if (Date.now() >= until) break;
-    const end = Math.min(until, closeAt);
-    const timeout = Math.max(1, Math.min(takeS, Math.ceil((end - Date.now()) / 1000)));
-    let data;
-    try {
-      ({data} = await request('GET', '/v1/live/wait', {query: {after, timeout}, retry: false, timeoutMs: abortMs}));
-    } catch (error) {
-      if (!(error instanceof ThError) || (error.exit !== EXIT.unreachable && error.exit !== EXIT.budget)) throw error;
-      lastError = error;
-      failures++;
-      process.stderr.write(redact(`th: wait: take failed (${error.code}); retrying\n`));
-      await sleep(Math.min(30_000, backoffMs * 2 ** Math.min(failures - 1, 5), Math.max(0, end - Date.now())));
-      continue;
+    if (!passed && !retrying && Date.now() >= until) break;
+    if (!passed) {
+      const end = retrying ? graceEnd : Math.min(until, closeAt);
+      const timeout = Math.max(1, Math.min(takeS, Math.ceil((end - Date.now()) / 1000)));
+      try {
+        ({data} = await request('GET', '/v1/live/wait', {query: {after, timeout}, retry: false, timeoutMs: abortMs}));
+      } catch (error) {
+        if (!(error instanceof ThError) || (error.exit !== EXIT.unreachable && error.exit !== EXIT.budget)) throw error;
+        lastError = error;
+        failures++;
+        process.stderr.write(redact(`th: wait: take failed (${error.code}); retrying\n`));
+        await sleep(Math.min(30_000, backoffMs * 2 ** Math.min(failures - 1, 5), Math.max(0, end - Date.now())));
+        continue;
+      }
+      failures = 0;
+      lastError = null;
+      graceEnd = undefined;
+      if (Number.isFinite(data?.seq)) { after = Math.max(data.seq, Number(getState('seq', 0)) || 0); setState('seq', after); }
     }
-    failures = 0;
-    lastError = null;
-    if (Number.isFinite(data?.seq)) { after = data.seq; setState('seq', after); }
     const messages = Array.isArray(data?.messages) ? data.messages : [];
     const events = Array.isArray(data?.events) ? data.events : [];
     const signals = Array.isArray(data?.signals) ? data.signals : [];
+    const offRecord = Array.isArray(data?.off_record) ? data.off_record : [];
+    if (replaced()) {
+      if (messages.length || events.length) passOn(messages, events, offRecord);
+      out({replaced: {seq: after, note: 'a newer th listen or reply listens now; nothing to do here'}});
+      return EXIT.timeout;
+    }
     if (messages.length) noteOwnerMessages(messages);
-    // The session's own acknowledgement, and the lease kept while the mind works (keepalive.mjs).
-    if (messages.length) await handedOver();
-    const held = Array.isArray(data?.off_record) && data.off_record.length ? {off_record: {threads: data.off_record, note: OFF_RECORD_NOTE}} : {};
+    // The session's own acknowledgement of exactly these, and the lease kept while the mind works (keepalive.mjs).
+    if (messages.length) await handedOver(messages.map(m => m.id));
+    // A newer listener may have started while the acknowledgement was on its way: it gets these
+    // through the inbox (no longer counted as shown here), since nobody reads this one's output.
+    if (replaced()) {
+      const ids = new Set(messages.map(m => m.id));
+      if (ids.size) setState('shown', shown().filter(id => !ids.has(id)));
+      if (messages.length || events.length) passOn(messages, events, offRecord);
+      out({replaced: {seq: after, note: 'a newer th listen or reply listens now; nothing to do here'}});
+      return EXIT.timeout;
+    }
+    const held = offRecord.length ? {off_record: {threads: offRecord, note: OFF_RECORD_NOTE}} : {};
     const extra = {...(messages.length ? {messages} : {}), ...(events.length ? {events} : {}), ...held};
     if (signals.includes('day_closed')) {
       out({day_closed: {day: getState('day'), seq: after}, ...extra});

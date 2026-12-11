@@ -1,6 +1,6 @@
 // When a push may go (BEHAVIOR.md §3.4; owner ruling: nothing before 06:30). A nudge from the mind
 // is refused in quiet hours, past 2 a day (the owner's day), within 2 h of another, and on a topic
-// pushed in the last 14 days; once queued it waits for a natural pause (no phone showing
+// pushed within the owner's `mind.nudge_wait` days (14 by default); once queued it waits for a natural pause (no phone showing
 // Thunderhead in the last 60 s, no message from the owner in the last 5 minutes) until its
 // deadline, then is dropped. While the owner has said "go quiet" (BEHAVIOR.md §8) no nudge is taken
 // or sent. Sign-in notices wait only for quiet hours to end; the owner's own test goes at once. A
@@ -15,12 +15,11 @@
 // Reminders, sign-in notices, the quota push and tests are not the mind's and go whatever it says.
 // Pure: the context comes from Core, the rows from Auth.
 import type { ErrorCode } from '../../../../shared/contract/errors';
-import { DAY, HOUR, MINUTE, ownerDay, zonedMinute } from '../../lib/time';
+import { HOUR, MINUTE, ownerDay, zonedMinute } from '../../lib/time';
 import { inQuiet, type QuietWindow } from '../settings/quiet';
 
 export const PER_DAY = 2;
 export const GAP_MS = 2 * HOUR;
-export const REPEAT_MS = 14 * DAY;
 export const OWNER_PAUSE_MS = 5 * MINUTE;
 export const DEFAULT_DEADLINE_MS = 3 * HOUR;
 
@@ -45,6 +44,9 @@ export interface PushContext {
   alarm?: QuotaPush;
   /** The owner's `mind.pushes`: 'never', 'urgent' or 'normal' (absent or anything else: normal). */
   pushes?: string;
+  /** The owner's `mind.nudge_wait` in ms: how long a topic's nudge counts against another on that
+   * topic. Absent from a Core before 2026-12-11: 14 days. */
+  nudge_wait_ms?: number;
 }
 
 /** The day's quota push: its words, when Core offered it, and its deadline (00:00 UTC). */
@@ -67,7 +69,7 @@ export interface NudgeHistory {
   today: number;
   /** The newest nudge sent or waiting, or null. */
   last_at: number | null;
-  /** A nudge on the same topic in the last 14 days. */
+  /** A nudge on the same topic within `mind.nudge_wait` days. */
   repeat: boolean;
 }
 

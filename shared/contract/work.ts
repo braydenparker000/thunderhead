@@ -3,12 +3,14 @@
 // backend/src/areas/work/validate.ts), the limits, the states the owner sees in the menu's Tasks and
 // the wire types. Plain data, Node-importable; CONTRACT.md lists it. The Board-era kinds
 // (`research.brief`, `media.check`) were removed on 2026-11-02: a row of one reads as `legacy`.
+import type { Attachment } from './conversation.ts';
 import { APP_IDS, type AppId, appBuilt } from './feed.ts';
 
 export const WORK_LIMITS = {
   title: 80,
-  /** The owner's words in a `muse.request` (what Muse is asked), and how many of them make its title. */
-  words: 500,
+  /** The owner's words in a `muse.request` (what Muse is asked), and how many of them make its title
+   * (500 until the owner raised it, 2026-12-11). */
+  words: 4_000,
   title_words: 60,
   spec_bytes: 16_384,
   schema_bytes: 8_192,
@@ -22,18 +24,56 @@ export const WORK_LIMITS = {
   /** Results Muse may send for one claim: each one that fails its checks is named (422) and the
    * order stays Muse's; the third is the last, and the order is rejected. */
   results: 3,
-  /** The longest an order may wait for Muse; the owner's own (`@muse`) get all of it. */
-  deadline_days: 7,
+  /** The longest an order may wait for Muse (7 until the owner raised it, 2026-12-11); `th order new`
+   * asks for 3 days unless told otherwise. */
+  deadline_days: 30,
+  /** What the owner's own `@muse` and a `muse.order_personal` get. */
+  owner_deadline_days: 7,
+  /** Orders Muse holds at once (one until the owner cut that rule, 2026-12-11). */
+  hold: 3,
+  /** A claim's time limit unless the order names one (`time_limit_min`): past it the order ends, so
+   * one stuck order never keeps a place from the others. At least `time_limit_min` minutes. */
+  time_limit_h: 24,
+  time_limit_min: 10,
+  /** A failure Muse marks `retry` waits this long times the claims it has had before it is handed out again. */
+  retry_wait_min: 15,
+  /** "Muse has been on this 2 hours.", said once per order. */
+  slow_h: 2,
+  /** Files Muse may upload to one order (each ≤ FILE_LIMITS.bytes, of MUSE_FILE_TYPES). */
+  files: 10,
   /** Muse's uploads close as one task this long after the last one. */
   batch_gap_min: 30,
-  /** The Briefing's "Muse hasn't checked in" line, after this long without a call (the
-   * `muse.silent` watchdog this once fed was removed on 2026-11-02). */
-  silent_h: 26,
+  /** The Briefing's "Muse hasn't checked in" line, after this long without a call (26 until
+   * 2026-12-11; the `muse.silent` watchdog this once fed was removed on 2026-11-02). */
+  silent_h: 6,
   /** Muse's own thread: notes kept. */
   notes_kept: 500,
   /** The menu's Tasks: the newest orders it lists. */
   tasks: 20,
 } as const;
+
+/** What Muse may upload to an order (PUT /v1/work/orders/:id/files/:file): pictures, PDFs, CSV and
+ * plain text, never anything a browser runs (no SVG, no HTML). */
+export const MUSE_FILE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+  'text/csv',
+  'text/plain',
+  'text/markdown',
+] as const;
+
+/** The Worker's own words handed to Muse with every order it claims (MUSE-PROTOCOL.md §2). */
+export const MUSE_INSTRUCTIONS =
+  'Before you start, post one progress line that says back what you will do, with the counts multiplied out ' +
+  '(for example "6 creators x 10 newest videos = 60 videos"), so a misread order shows at once. Then a line at ' +
+  'least every 10 minutes, and finish with a result or a failure. Upload any picture, PDF, CSV or text for the ' +
+  "owner to this order's files route, and name their refs in the result's `files`.";
 
 /** A JSON Schema subset (validate.ts). */
 export interface Schema {
@@ -98,7 +138,7 @@ export const WORK_KINDS = {
     personal: false,
     asked: true,
     schema: MUSE_RESULT,
-    doc: "Anything the owner hands Muse in words (`spec.words`, ≤ 500 characters; `spec.app` a hint where it belongs): a catalog, a tab, subtitles, a PDF into Study. The result is counts, ids and a note; the Thunderhead turns it into a line with an Open chip.",
+    doc: "Anything the owner hands Muse in words (`spec.words`, ≤ 4,000 characters; `spec.app` a hint where it belongs): a catalog, a tab, subtitles, a PDF into Study, pictures for the chat. The result is counts, ids, a note and the files Muse uploaded to the order; the Thunderhead turns it into a line with an Open chip and those files.",
   },
   'muse.upload_batch': {
     assignee: 'muse',
@@ -158,6 +198,9 @@ export interface WorkOrderPut {
   title: string;
   spec: MuseRequestSpec;
   deadline_at: number;
+  /** How long one claim may run, in minutes (WORK_LIMITS.time_limit_min to the deadline; default
+   * WORK_LIMITS.time_limit_h, or the deadline when that is sooner). */
+  time_limit_min?: number;
   /** The owner's message that asked: after outside text, the order passes only when its title and
    * words are the owner's own from it (owner, 2026-11-22). */
   source_message_id?: string;
@@ -187,10 +230,27 @@ export interface WorkOrder {
   result_valid: boolean | null;
   result_errors: string[] | null;
   finished_at: number | null;
-  /** The owner's message that asked for it (`@muse`), whose conversation hears how it goes. */
+  /** The owner's message that asked for it (`@muse`), whose conversation hears how it goes; null for
+   * the mind's, whose lines go to today's conversation naming the title. */
   message_id: string | null;
+  /** Files Muse uploaded to the order (`th file <ref>` reads one); its done line carries them. */
+  files: Attachment[];
+  /** While queued: 1 for the next Muse takes, else how many wait before it plus one; null otherwise. */
+  queue_position: number | null;
+  /** A retry is not handed out before this (ms), else null. */
+  not_before: number | null;
+  /** How long one claim may run (ms) before the order ends. */
+  time_limit_ms: number;
   /** Everything Muse returns is outside text. */
   origin: 'muse';
+}
+
+/** `POST /v1/work/claim`: `order` is the one handed out now (`new`), else the oldest Muse holds
+ * (a restart picks it up again); `held` every order Muse holds now (≤ WORK_LIMITS.hold). */
+export interface WorkClaim {
+  order: WorkOrder & { instructions: string };
+  held: WorkOrder[];
+  new: boolean;
 }
 
 /** GET /v1/work/hello */

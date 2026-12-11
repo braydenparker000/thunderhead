@@ -96,6 +96,16 @@ describe('the growth note’s words', () => {
     expect(guitarWords(none).tile?.payload).toMatchObject({ value: '1 h 30 min this week', path: '/guitar/' });
   });
 
+  it("names as many sections as the owner's mind.guitar_sections (2 by default, 1 to 4)", () => {
+    const g = guitar(5, 90, 6, false);
+    g.songs[0].sections.push(
+      { key: '8-11', bars: '9-12', best_bpm: 90, before_bpm: 88, gained: 2, cleared: false, clean: 3 },
+      { key: '12-15', bars: '13-16', best_bpm: 70, before_bpm: 70, gained: 0, cleared: false, clean: 2 },
+    );
+    const n = (plan?: number) => ((guitarWords(g, plan).plan?.args ?? {}) as { sections: unknown[] }).sections.length;
+    expect([n(), n(1), n(3), n(9)]).toEqual([2, 1, 3, 2]);
+  });
+
   it('the passage: a day’s pace from where the owner left off, to the book’s end; none without a place', () => {
     expect(studyWords(study(4, 40), [place(10)]).plan?.args).toEqual({
       book: 'book:b1',

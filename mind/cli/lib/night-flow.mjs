@@ -109,12 +109,12 @@ export async function nightPlan(day, run) {
     4: owner.length || habits.length
       ? 'th recall --each - --kind facts <<\'EOF\' <one subject a line> EOF, then th facts --batch - --night <<\'EOF\' {"ops":[{"op":"add","kind":"<state|goal|preference|routine|habit|fact>","subject":"owner","text":"<the fact>","source":"<user|observed|inferred>","evidence":["msg:<message id>"]}, {"op":"confirm","id":"<fact id>","evidence":["msg:<id>"]}]} EOF'
       : null,
-    7: 'th podcasts new · th surface home line.<1-3> --kind line --payload \'{"text":"<2-44 chars>"}\' --why "<≤ 140>" --topic <key> --ref app:<id> · th surface briefing <practice|study|built|note.1|note.2|note.3> --kind tile --payload \'{"label":"<≤ 24>","value":"<≤ 32>","detail":"<≤ 60>"}\' --why "<≤ 140>" --topic <key>',
+    7: 'th podcasts new · th surface home line.<1-3> --kind line --payload \'{"text":"<2-80 chars>"}\' --why "<≤ 140>" --topic <key> --ref app:<id> · th surface briefing <practice|study|built|note.1|note.2|note.3> --kind tile --payload \'{"label":"<≤ 24>","value":"<≤ 32>","detail":"<≤ 60>"}\' --why "<≤ 140>" --topic <key>',
     13: 'th growth',
     5: agreed.length || (errors && errors.length) || (health && !healthOk)
       ? `${agreed.length ? `fix only the loose ends tagged agreed, each on a branch (th skill code): ${agreed.join(', ')}` : 'look at the errors or health above; fix nothing not agreed'}`
       : null,
-    12: 'th report --headline "<≤ 60>" --note - <<\'EOF\' <the morning note in your voice, ≤ 1,200 chars: what you did, what you noticed, something they would enjoy, what is waiting> EOF',
+    12: 'th report --headline "<≤ 60>" --note - <<\'EOF\' <the morning note in your voice, ≤ 3,000 chars: what you did, what you noticed, something they would enjoy, what is waiting> EOF',
     6: queued === 0 ? null : 'node mind/jobs/study-ingest.mjs',
     8: null,
     9: 'th eval begin, then exactly what it prints',
