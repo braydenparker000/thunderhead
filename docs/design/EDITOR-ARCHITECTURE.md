@@ -1129,7 +1129,6 @@ removed at the move (§3.8 #10).
 | Key | Type | Default | Applies | Adv. |
 |---|---|---|---|---|
 | **Rendering** | | | | |
-| `render.starfishAt` | `100` \| `always` | `100` (Starfish at 100 % and above) | the viewport ladder at L1 and up (graph/reach.js), proxy.js producer `starfish` | 2026-12-02 |
 | `render.hdrPreview` | boolean | false | on an HDR screen (`(dynamic-range: high)`) the viewport shows the Ultra HDR export's picture in extended range (`photos/app/hdr-view.js`, `graph/present-hdr.js`: canvas `rgba16float`, `toneMapping` extended; SDR where unsupported) | 2026-12-03 |
 | **Defaults** | | | | |
 | `defaults.look` | `adobe-color` \| `shot` \| profile id | `adobe-color` | new photos' `look.profile` (today `photos.new_profile`) | |
@@ -1543,8 +1542,6 @@ What changed:
 - **Brush Auto mask** (`engine/brush-auto.js`, `brush.js` `lay`, `graph/nodes/masks.js` `guideFor`): a stroke's dabs are
   gated by likeness to where it began on a 1024-px guide of the unedited copy (Oklab L, a/L, b/L): d = hypot(0.2·ln(L/Lr),
   Δa', Δb'), gate = 1 − smoothstep(0.06, 0.14, d). Stored per stroke (`auto`), so an edit never moves it.
-- **Starfish at any zoom** (`render.starfishAt`: `100` | `always`; `graph/reach.js`, `present.js` ladder, `nodes/proxy.js`
-  `proxyProducer`): with `always` the fitted view's copy is built from the Starfish picture too.
 - **Content-adaptive TTA** (`neural.js` `runExport`, `net-tta.js` `views`): at 4-view TTA each window first runs the plain
   and one flipped view and measures their disagreement on the GPU (a histogram of |v1 − v0| / (0.02 + max v0)); only where
   more than `SPLIT` = 2 % of pixels differ by over 1.6 % do the other two views run. On the X-E5 sample at ISO 250 the two

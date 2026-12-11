@@ -59,7 +59,6 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   Starfish Ultra (Settings › Export, four views) runs all four views in every block (and every classic export
   piece) since 2026-12-03: the content-adaptive choice (two views where the first two agree, `net-tta.js`) was made
   per block, so a block of two views could meet a block of four along a straight line in the file.
-  `render.starfishAt` = `always` builds the fitted view from Starfish too.
 
 ## Gate numbers
 

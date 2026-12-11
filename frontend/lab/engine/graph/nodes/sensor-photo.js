@@ -18,7 +18,7 @@ import { grainShare } from '../../neural.js';
  * @typedef {{ id?: string, raw?: () => Promise<ArrayBuffer | Blob>, kind?: string, decode?: (buf: ArrayBuffer | Blob) => Promise<Decoded>, decoded?: Decoded,
  *   kept?: { l1?: Uint16Array, meta?: Record<string, any> }, onCopy?: (copy: Uint16Array) => void }} Source   what openPhoto was given, and the sensor nodes' own hooks:
  *   `decode` the editor's decoder thread (editor/app/decoder.js `decodeFull`; else a thread of our own), `decoded` an answer in hand, `onCopy` told the better copy once made (copy-kept.js keeps it)
- * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, picture: ImageBitmap | null, picTex: { device: GPUDevice, tex: GPUTexture } | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null }} Side */
+ * @typedef {{ source: Source, mosaic: Uint16Array | null, mosaicPending: Promise<Uint16Array | null> | null, picture: ImageBitmap | null, picTex: { device: GPUDevice, tex: GPUTexture } | null, meta: Record<string, any> | null, bin: Uint16Array | null, told: { a: number[], b: number[] } | null, decoding: Promise<Decoded> | null, copyTold?: boolean }} Side   (`copyTold`: the source was told the decoder's copy, proxy.js) */
 
 /** The decoder's version: part of the mosaic's key (§1.2 R1). */
 export const DECODER = 1;

@@ -94,8 +94,6 @@ export function recipeLine(r) {
  * @type {Def[]} */
 export const CATALOGUE = [
   // Rendering
-  { key: 'render.starfishAt', group: 'rendering', kind: 'choice', def: '100', options: [['100', '100 % and above'], ['always', 'Always']],
-    label: 'Starfish at', help: 'Where the neural detail is used. Always also builds the fitted and zoomed-out photo from it: the cleanest look at every size, but slower to settle and heavier on the battery.', reads: 'graph/reach.js (the viewport ladder, proxy.js producer starfish)', wired: 'ui/viewer/viewer.js options → graph/reach.js setStarfishAt' },
   { key: 'render.hdrPreview', group: 'rendering', kind: 'bool', def: false,
     label: 'HDR preview', help: 'On an HDR screen, the bright parts of the photo glow past white as an HDR export shows them. Where the screen or browser cannot, the photo shows as usual.', reads: 'graph/present.js opts.hdr (present-hdr.js), app/hdr-view.js', wired: 'ui/viewer/graph-draw.js viewport hdr' },
   // Defaults

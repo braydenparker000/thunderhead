@@ -127,8 +127,6 @@ function make(P, editNow, own) {
   };
   /** A draft of `e` is up: held still that long with the finger down, the ladder climbs (session.js `STILL_MS`). @param {any} e */
   const still = (e) => { clearTimeout(stillT); stillT = window.setTimeout(() => { stillT = 0; if (vp && view && drafting() && editNow() === e) { settled = true; d.moved(true); } }, S?.STILL_MS ?? 350); };
-  /** How far the better copy is (proxy.js tells the photo's meta), while it is what is being made. */
-  const copyAt = () => { const f = P.meta?.hqProgress; return typeof f === 'number' && f < 1 ? f : null; };
   /** The graph's view for where the zoom stands: device pixels a picture pixel, the middle in picture pixels, the window. */
   const graphView = () => {
     const v = /** @type {() => M.View} */ (view)(), k = D.Z.state().k, [pw, ph] = P.size(editNow(), 0), c = M.centre(v);
@@ -151,10 +149,10 @@ function make(P, editNow, own) {
     if (l.tier === 'best') note('fine', ms, { stage: 'starfish', graph: 1, px, ...held() });
     else note('detail', ms, { stage: l.tier === 'full' ? 'full' : 'preview', graph: 1, px, ...held() });
   };
-  /** The GPU's programs are made on first use, seconds each on a phone (a first 100 % view waited ten, a first Starfish
-   * block thirty: the phone's reports, 2026-12-04). Once the first picture is up, a small piece of the middle is made at
-   * each step a view will ask (a draft where it stands, 100 % preview and full, Starfish where the view goes that far),
-   * behind everything else and one at a time, so their programs are ready (and the middle's Starfish block kept). */
+  /** The GPU's programs are made on first use, seconds each on a phone (a first 100 % view waited ten: the phone's
+   * reports, 2026-12-04). Once the first picture is up, a small piece of the middle is made as a draft where the view
+   * stands and as the 100 % preview, behind everything else and one at a time, so their programs are ready. The
+   * network's are made by the pass that runs it over the whole photo (engine/graph/fill.js), begun by the first picture. */
   let warmT = 0, warmed = false;
   const scheduleWarm = () => {
     if (warmed || !own || !vp || flip.warm === false) return;   // (`thFlip.warm = false`: the phone test's switch)
@@ -169,7 +167,7 @@ function make(P, editNow, own) {
   const warmUp = async () => {
     if (warmed || !own || !view) return; warmed = true;
     const e = editNow(), [pw, ph] = P.size(e, 0), lv = grid ? grid.levelFor(graphView().zoom) : 2, mid = (/** @type {number} */ n) => ({ x: Math.max(0, Math.floor(pw / 2 - n / 2)), y: Math.max(0, Math.floor(ph / 2 - n / 2)), w: Math.min(n, pw), h: Math.min(n, ph) });
-    const steps = /** @type {[string, number, number][]} */ ([['draft', lv, 256 * 2 ** lv], ['preview', 0, 256], ['full', 0, 256], ...(tier === 'best' ? [/** @type {[string, number, number]} */ (['best', 0, 256])] : [])]);
+    const steps = /** @type {[string, number, number][]} */ ([['draft', lv, 256 * 2 ** lv], ['preview', 0, 256]]);
     for (const [t, level, n] of steps) {
       if (!vp) return;
       try { await P.render({ edit: e, region: mid(n), level, tier: t, purpose: 'view', output: SRGB8, owner: 'warm', priority: 1, degrade: false }); } catch { /* not had: the view makes its own when it asks */ }
@@ -319,7 +317,6 @@ function make(P, editNow, own) {
       addEventListener('th-gpu-oom', onOom); offs.push(() => removeEventListener('th-gpu-oom', onOom));
       const offLift = D.onLift(() => { dragOver(); settled = false; clearTimeout(stillT); stillT = 0; if (!paused) vp?.draft(false); });
       if (typeof offLift === 'function') offs.push(offLift);
-      if (P.meta) { (P.meta.hqHeard ||= new Set()).add(tell); offs.push(() => P.meta.hqHeard?.delete(tell)); }
       if (!paused) d.moved(true);
       return () => { clearTimeout(dog); dog = 0; clearTimeout(stillT); stillT = 0; clearTimeout(warmT); warmT = 0; clearTimeout(baseT); baseT = 0; baseOf = null; clearErr(); if (own && S?.hooks) { S.hooks.busy = null; S.hooks.pixels = null; } for (const f of offs.splice(0)) f(); vp?.dispose(); vp = null; box?.remove(); box = wrap = cvs = baseCvs = errBar = null; view = null; paused = false; if (made?.d === d) made = null; };
     },
@@ -339,9 +336,8 @@ function make(P, editNow, own) {
     },
     cap(t) { tier = t; if (!paused && vp && view) vp.show(editNow(), graphView(), tier, aids()); },
     stage: () => {
-      const copy = info.making === 'full' && info.level > 0 && own && S?.copyComing?.(), at = copy ? copyAt() : null;
-      return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: at ?? info.progress, why: info.why,
-        ...(info.making ? { label: copy ? 'Making the better copy' : MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
+      return { stage: STAGE[info.shown || 'preview'] || 'preview', progress: info.progress, why: info.why,
+        ...(info.making ? { label: MAKING[info.making] } : {}) };   // (what is made, not the rung above what shows: a draft over Full is not "Making Starfish")
     },
     onStage: (fn) => { heard.add(fn); return () => heard.delete(fn); },
     async altFit(st, o) {

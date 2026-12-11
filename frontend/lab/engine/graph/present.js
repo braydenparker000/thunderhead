@@ -23,7 +23,7 @@
 import { levelFor, SCALE, intersect, tilesOf, centreOut, sensorOrigin } from './grid.js';
 import { Pins } from './cache.js';
 import { NoRoom } from './budget.js';
-import { reach } from './reach.js';
+import { holdFill } from './fill.js';
 import { canvasState, toCanvas } from './present-hdr.js';
 import { spread } from './present-spread.js';
 import { level as gentler } from '../gentle.js';
@@ -77,9 +77,12 @@ let ids = 0;
 export const AGAIN_MS = [0, 4_000, 15_000, 60_000, 240_000, 600_000], FORGET_MS = 120_000;
 const inWords = (/** @type {number} */ ms) => (ms < 90_000 ? `${Math.max(1, Math.ceil(ms / 1000))} s` : `${Math.round(ms / 60_000)} min`);
 
-/** The steps a view climbs at a level up to a cap: best only at L0 (at L1 and up `best` makes what `full` does), unless
- * Starfish is set to reach every level (reach.js: then L1's copy is the network's). @param {number} level @param {Tier} cap */
-export const ladderFor = (level, cap) => LADDER.slice(0, Math.max(1, LADDER.indexOf(cap === 'draft' ? 'preview' : cap) + 1)).filter((t) => level === 0 || t !== 'best' || reach.starfish === 'always');
+/** The steps a view climbs at a level up to a cap. Below 100 % (L1 and up) there is one: the decoder's copy developed
+ * exactly (`full`; `preview`, its colours from the table, only where the cap asks no more), up at once and never
+ * waiting for the sensor's full-size work (2026-12-11: until then a fitted view climbed preview → full, and full
+ * waited for a better copy to be made from the whole sensor). At 100 % (L0): preview → full → best, as capped.
+ * @param {number} level @param {Tier} cap @returns {Tier[]} */
+export const ladderFor = (level, cap) => (level > 0 ? [cap === 'draft' || cap === 'preview' ? 'preview' : 'full'] : LADDER.slice(0, Math.max(1, LADDER.indexOf(cap === 'draft' ? 'preview' : cap) + 1)));
 
 /** A viewport. `canvas`: an HTMLCanvasElement (WebGPU, or 2D on the CPU backend), or anything with `draw(layer)` (tests).
  * @param {any} photo a PhotoGraph @param {any} canvas
@@ -259,6 +262,7 @@ export function createViewport(photo, canvas, opts = {}) {
     const { region, level } = visible(want.edit, want.view, true);
     if (!region) return;
     pending = true;
+    let hold = /** @type {Promise<() => void> | null} */ (null);
     try {
       if (easy) {   // after a reset that followed a reset: the easy picture only, the badge saying when the rest is tried
         await layer('preview', g, level === 0 ? 1 : 0);
@@ -266,6 +270,11 @@ export function createViewport(photo, canvas, opts = {}) {
         return;
       }
       const steps = ladderFor(level, photo.meta?.picture && want.cap === 'best' ? 'full' : want.cap);
+      // a 100 % view that goes to the network: the pass over the whole photo is held off while it is made (fill.js: one
+      // network job at a time), and carries on, from this view outward, once it is whole. It is stopped now; the block
+      // it was making is waited for only before the network's own step, never before the pictures under it
+      if (level === 0 && steps[steps.length - 1] === 'best') hold = holdFill();
+      const letGo = async () => { if (hold) await hold; return g === gen && !disposed; };
       let from = 0;
       try {
         const { ev } = await photo.graph.current();
@@ -280,6 +289,7 @@ export function createViewport(photo, canvas, opts = {}) {
       if (!straight && from === 0 && level === 0 && steps[0] === 'preview' && steps.includes('full') && covers(region)) from = steps.indexOf('full');
       if (straight) {
         from = steps.length - 1; fell = null;
+        if (!await letGo()) return;
         if (!await layer('best', g, 0, false, true)) {   // Starfish not to be had now: the standard detail, as before, the badge still saying why
           const said = why;
           if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
@@ -296,6 +306,7 @@ export function createViewport(photo, canvas, opts = {}) {
         if (over && steps[k] === 'full') continue;
         if (over && steps[k] === 'best') {
           fell = null;
+          if (!await letGo()) return;
           if (!await layer('best', g, 0, false, false, true)) {   // Starfish not to be had now: the standard full detail, the badge still saying why
             const said = why;
             if (g === gen && fell && steps.includes(fell) && await layer(fell, g) && g === gen) { why = said; say(); }
@@ -303,10 +314,12 @@ export function createViewport(photo, canvas, opts = {}) {
           }
           continue;
         }
+        if (steps[k] === 'best' && !await letGo()) return;
         if (!await layer(steps[k], g)) return;
       }
+      if (g === gen && !disposed) photo.fill?.start(want.edit, region);   // (settled: the network over the rest of the photo, behind everything, from here outward)
       if (g === gen && level === 0 && steps[steps.length - 1] === 'best' && !photo.meta?.picture && opts.around !== false) void ahead(g);
-    } finally { if (g === gen) pending = false; }
+    } finally { void hold?.then((free) => free()); if (g === gen) pending = false; }
   }
 
   /** The Starfish blocks around a settled 100 % view (AROUND), made from the view outward with nothing shown; any newer
@@ -319,11 +332,13 @@ export function createViewport(photo, canvas, opts = {}) {
     const cells = big ? centreOut(tilesOf(big, { size: PART, ox, oy }), r).filter((c) => !within(c, r)) : [];
     if (!big || !cells.length) return;
     around = true;
+    const free = await holdFill();   // (the view's own surroundings first; the pass over the whole photo carries on after)
     try {
+      if (g !== gen || disposed) return;
       const { ev } = await photo.graph.current();
       const req = { edit: w.edit, region: big, level: 0, tier: /** @type {Tier} */ ('best'), purpose: 'view', output: { space: 'srgb', depth: 8, dither: true }, aids: w.aids, owner, generation: g, priority: 10 };
       await ev.evaluate({ node: photo.sink, ctx: photo.graph.ctxOf(req), region: big, ticket: photo.graph.ticketOf(req), cells }, async () => {});
-    } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { if (g === gen) around = false; }
+    } catch { /* ended by a newer view, or no room: nothing is owed */ } finally { free(); if (g === gen) around = false; }
   }
 
   /** Starts, and hears a start that could not begin (no device to be had): after a reset that is one more reset, waited
@@ -371,7 +386,7 @@ export function createViewport(photo, canvas, opts = {}) {
     show(edit, view, tierCap, aids = null) {
       want = { edit, view, cap: tierCap, aids };
       if (moving) { place(); return; }
-      const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${reach.starfish}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
+      const { region, level } = visible(edit, view, !drafting), s = `${level}|${region && [region.x, region.y, region.w, region.h]}|${tierCap}|${drafting}|${aids ? JSON.stringify(aids) : ''}${opts.hdr?.() ? '|hdr' : ''}`;
       if (s === sig && edit === asked) { place(); return; }
       sig = s; asked = edit; retries = 0; degraded = 0; place(); go();
     },

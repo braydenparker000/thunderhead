@@ -17,7 +17,7 @@ import { checkVariants } from './process.js';
 
 /** @typedef {import('./grid.js').Rect} Rect @typedef {import('./grid.js').Domain} Domain @typedef {import('./cache.js').Surface} Surface
  * @typedef {'draft' | 'preview' | 'full' | 'best'} Tier
- * @typedef {'view' | 'thumb' | 'look' | 'export' | 'analysis' | 'compare' | 'proof'} Purpose
+ * @typedef {'view' | 'thumb' | 'look' | 'export' | 'analysis' | 'compare' | 'proof' | 'prefetch'} Purpose   ('prefetch': the network over the whole photo, behind everything else: fill.js)
  * @typedef {0 | 1 | 2 | 3 | 4} Level
  * @typedef {Surface & { value?: unknown }} Input   a gathered input (dense: stride = rect.w), or a resident whole (`value`: what its node kept, e.g. a texture)
  * @typedef {{
@@ -73,7 +73,7 @@ import { checkVariants } from './process.js';
  *   note?: string,                      // what the badge says while it is made (work.js `doing`; gentle.js blames it for a reset)
  *   run?: (job: Job) => Promise<void> | void, cpu?: (job: Job) => Promise<void> | void,
  *   open?: (source: any, photo: any) => Promise<Record<string, any> | void>,   // a source node: decodes and says the meta
- *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource', Function>>,   // what PhotoGraph delegates to it
+ *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource' | 'blocks', Function>>,   // what PhotoGraph delegates to it (`blocks`: the network's blocks still to be made, fill.js)
  *   warm?: (device: GPUDevice, pipeline: (name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline) => Promise<GPUComputePipeline>, draft?: boolean) => void,   // `draft`: the second call, for a draft's own programs, once the settled picture's have compiled
  * }} NodeDef */
 

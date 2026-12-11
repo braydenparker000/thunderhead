@@ -15,6 +15,7 @@ import { allNodes } from './node.js';
 import { processOf } from './process.js';
 import { levelSize } from './grid.js';
 import { createViewport } from './present.js';
+import { filler, holdFill, restFill } from './fill.js';
 import { colourFor } from './colour.js';
 import { jobOf, blame } from '../gentle.js';
 import { allMaking } from '../work.js';
@@ -25,12 +26,12 @@ export { hashOf, nodeKey } from './keys.js';
 export { reserve, plan as budgetPlan, NoRoom } from './budget.js';
 export { Cancelled, DeviceLost, PRIORITY } from './schedule.js';
 export { LATEST, PROCESSES, variantOf } from './process.js';
-export { Degrade };
+export { Degrade, holdFill };
 
 /** @typedef {import('./node.js').Tier} Tier @typedef {import('./node.js').Purpose} Purpose @typedef {import('./node.js').Level} Level @typedef {import('./grid.js').Rect} Rect
  * @typedef {{ photo?: PhotoGraph, edit: any, region: Rect | 'all', level: Level, tier: Tier, purpose: Purpose,
  *   output?: { space: 'srgb' | 'display-p3' | 'linear-prophoto', depth: 8 | 16 | 32, dither: boolean, hdr?: boolean | number },
- *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish' }, priority?: number, light?: boolean, signal?: AbortSignal,
+ *   aids?: Record<string, unknown>, produce?: { scene?: 'classic1' | 'classic2' | 'starfish', tta?: number }, priority?: number, light?: boolean, signal?: AbortSignal,
  *   node?: string, owner?: string, generation?: number, degrade?: boolean, onProgress?: (done: number, of: number) => void }} Request
  *   §1.3's request; `node` (the node to make, default the photo's sink 'output'), `owner`/`generation` (a newer generation cancels an older), `degrade` (false: reject rather than drop a tier or level) are the graph's additions
  * @typedef {{ pixels: ImageData | Uint8ClampedArray | Uint16Array | Float32Array | Uint32Array, words: Uint32Array, rect: Rect, region: Rect | 'all',
@@ -65,9 +66,10 @@ export function engineFor() {
     const eng = createEngine({ backend: gpuBackend(g.device, { onOom: outOfMemory }), budget });   // (gpu-memory.js lowers the phone's budget for good; the page budget follows it)
     eng.gpu = g;
     try { warmPipelines(eng); } catch { /* compiled on first use, as before */ }
+    const unHide = whenHidden(eng);
     const stop = onLost((lost) => {
       if (lost !== g) return;
-      stop(); eng.dead = true; gpuEngine = null;
+      stop(); unHide(); eng.dead = true; gpuEngine = null;
       for (const note of allMaking()) blame(jobOf(note));   // what was being made goes gentler on this phone (gentle.js)
       eng.lose();
       eng.close(true);
@@ -77,6 +79,32 @@ export function engineFor() {
   gpuEngine.catch(() => { gpuEngine = null; });
   return gpuEngine;
 }
+
+/** A page the owner cannot see gives its graphics memory back (Android takes the chip from a background page when it
+ * is short, and the editor then opened to a reset): HIDDEN_MS after the page is hidden, once the work in hand is done,
+ * everything nothing is using goes (the tile pools, scratch, the network's held blocks, the open photo's mosaic and
+ * copy: budget.js `empty`). The picture on the canvas stays; the rest is made again when the page is seen and asks.
+ * Returns the way to stop hearing. @param {Engine} eng */
+function whenHidden(eng) {
+  const doc = /** @type {any} */ (globalThis).document;
+  if (!doc?.addEventListener) return () => {};
+  let t = /** @type {any} */ (0);
+  const heard = () => {
+    clearTimeout(t); t = 0;
+    if (!doc.hidden || eng.dead) return;
+    t = setTimeout(async () => {
+      t = 0;
+      try {
+        await restFill();
+        await eng.sched.idle();
+        if (doc.hidden && !eng.dead) { letGo(eng); eng.budget.empty('the page is hidden'); }
+      } catch (e) { console.error(e); }
+    }, HIDDEN_MS);
+  };
+  doc.addEventListener('visibilitychange', heard);
+  return () => { clearTimeout(t); doc.removeEventListener('visibilitychange', heard); };
+}
+const HIDDEN_MS = 4000;
 
 /** The first registered node offering a service. @param {string} name */
 const service = (name) => /** @type {any} */ (allNodes().find((d) => /** @type {any} */ (d.services)?.[name]))?.services[name];
@@ -142,9 +170,17 @@ export async function openPhoto(source, o = {}) {
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null, gone: gone.signal });
+  // the network over the whole photo, behind everything else (fill.js): begun by a settled view (present.js)
+  const fill = filler({ id: source.id, current: () => current(), ctxOf: (r) => ctxOf(r), ticketOf: (r) => ticketOf(r), cancel: (owner, below) => eng.sched.cancel(owner, below) });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {
+    // a request that may run the network holds the pass over the whole photo off while it is made (one network job at a time)
+    const free = req.level === 0 && req.tier === 'best' ? await holdFill() : null;
+    try { return await once1(req); } finally { free?.(); }
+  }
+  /** @param {Request} req */
+  async function once1(req) {
     const { eng: e, ev: v } = await current();
     const runOnce = async (/** @type {boolean} */ whole) => {
       let out = /** @type {Uint32Array | null} */ (null), at = /** @type {Rect} */ ({ x: 0, y: 0, w: 0, h: 0 }), words = 1;
@@ -197,6 +233,8 @@ export async function openPhoto(source, o = {}) {
     },
     /** A viewport on a canvas (present.js). @param {any} canvas @param {Parameters<typeof createViewport>[2]} [opts] */
     viewport: (canvas, opts) => createViewport(/** @type {any} */ (photo), canvas, opts),
+    /** The network over the whole photo, behind everything else (fill.js). */
+    fill,
     /** @param {any} edit @param {'histogram' | 'waveform' | 'autoTone' | 'autoWhite' | 'level'} what */
     async analyse(edit, what) {
       const s = service('analyse');
@@ -228,7 +266,7 @@ export async function openPhoto(source, o = {}) {
      * the stopped work has let go, unless the photo was opened again meanwhile. */
     close() {
       if (gone.signal.aborted) return;
-      gone.abort(); lostHeard.clear(); unhear(); letGo(eng); eng.sched.sweep();
+      gone.abort(); fill.close(); lostHeard.clear(); unhear(); letGo(eng); eng.sched.sweep();
       const id = source.id, left = (openNow.get(id) || 1) - 1;
       if (left > 0) openNow.set(id, left); else openNow.delete(id);
       const drop = () => { if (!openNow.has(id)) eng.residents.drop(`${id}/`); };

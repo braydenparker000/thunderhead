@@ -24,12 +24,9 @@ export function planFor(mode, f16) {
     { key: 'editor-kept', kind: 'editor', title: 'The editor as you use it: opened, 100 %, a pan, a control dragged', flip: {}, script: 'full', warmWait: 6000, exportMs: 40_000, most: 300_000 },
     { key: 'editor-fresh', kind: 'editor', title: 'The editor, the photo as if for the first time', flip: { ...fresh }, script: 'full', warmWait: 6000, linger: 8000, most: 300_000 },
     { key: 'editor-fresh-nowarm', kind: 'editor', title: 'First time, without the warm-up', flip: { ...fresh, warm: false }, script: 'short', linger: 6000, most: 240_000 },
-    { key: 'editor-fresh-hardcaps', kind: 'editor', title: 'First time, memory parts not lending', flip: { ...fresh, lend: false }, script: 'short', warmWait: 6000, linger: 6000, most: 240_000 },
     { key: 'editor-fresh-oldbackdrop', kind: 'editor', title: 'First time, the backdrop copied the old way', flip: { ...fresh, backdrop: 'canvas' }, script: 'full', warmWait: 6000, linger: 8000, most: 300_000 },
     { key: 'engine-auto', kind: 'engine', title: 'The engine: the shipped network, squares, export pieces, Ultra', flip: { noBlocks: true }, places: 3, exportMs: 110_000, ultra: true, ref: true, most: 600_000 },
     ...(f16 ? [{ key: 'engine-f32', kind: 'engine', title: 'The same network with full floats', flip: { noBlocks: true, f32: true }, places: 0, exportMs: 40_000, exportCount: 3, most: 300_000 }] : []),
-    { key: 'engine-v3', kind: 'engine', title: 'X-Trans V3 in its place', flip: { noBlocks: true, net: 'v3' }, places: 1, exportMs: 40_000, exportCount: 3, most: 360_000 },
-    { key: 'engine-starfish', kind: 'engine', title: 'Starfish in its place', flip: { noBlocks: true, net: 'starfish' }, places: 1, exportMs: 40_000, exportCount: 3, most: 360_000 },
     { key: 'shaders', kind: 'shaders', title: 'Every network compiled and timed on a made-up block', flip: {}, budgetMs: 150_000, most: 300_000 },
   ]);
 }
