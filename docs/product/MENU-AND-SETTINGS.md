@@ -447,7 +447,7 @@ Remove. Each switch, Undo or Remove reads the list again. "No routines yet. I as
 | `mind.day_start` | a sheet picker: 05:00 to 10:00 | worker | `07:00` | `ui/theme.js` (Auto turns day at it, also while the page is open); the mind (briefing section 1's "now": the owner's day or evening, `brief-day.ts` `dayPart`; section 13) |
 | `mind.night_start` | a sheet picker: 18:00 to 23:00 | worker | `22:00` | `ui/theme.js` (Auto turns night at it); the mind (briefing sections 1 and 13) |
 | `mind.night_scope` | segments: bookkeeping / arrange / full | worker | `full` | the mind (briefing section 13); the Worker does not enforce it yet |
-| `mind.night_budget` | range (min): 5 / 15 / 30 | worker | `30` | the mind (briefing section 13); the Worker does not enforce it yet |
+| `mind.night_budget` | range (min): 15 / 30 / 60 / 90 | worker | `60` | the mind (briefing section 13); the Worker does not enforce it yet |
 | `mind.idle` | range (min): 15 / 45 / 120 | worker | `45` | the Worker (`GET /v1/mind/pending` `idle_cutoff_min`, exactly this after the owner's last message); `th`, which closes a quiet chat session at it ([RUNTIME.md §4.6](../mind/RUNTIME.md#46-ending)); the mind (briefing section 13) |
 | `mind.checkins` | segments: none / one / two / three / four | worker | `2` | the Worker's cron (`areas/mind/checkin.ts`): 1 is 15:00, 2 are 12:30 and 18:30, 3 are 10:30, 14:30 and 18:30, 4 are 10:00, 13:00, 16:00 and 19:00 in the owner's zone, on the night routine, skipped with a reason; 0 none; the mind (briefing section 13) |
 | `mind.checkin_gap` | range: no wait / 15 / 30 / 60 / 120 min | worker | `60` | a check-in slot is skipped (`owner_recent`) when the owner wrote this recently (`areas/mind/checkin.ts` `ownerGapMs`); the mind (briefing section 13) |

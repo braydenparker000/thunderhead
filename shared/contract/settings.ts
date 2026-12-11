@@ -161,13 +161,6 @@ export const SETTINGS = [
   // 409 nudge_repeat; 14 until 2026-12-11, fixed).
   { ...MIND, section: 'Reaching you', key: 'mind.nudge_wait', label: 'After you dismiss something', kind: 'range', unit: 'days', default: 14,
     options: [{ value: 0, label: 'No wait' }, ...stops('days', 1, 3, 7, 14, 30)], detail: 'How long I wait before suggesting the same thing again.' },
-  // Guitar coaching (mind/skills/guitar.md, growth-words.ts): fixed until 2026-12-11, the owner's since.
-  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_sections', label: "Sections in a day's plan", kind: 'range', unit: 'sections', default: 2,
-    options: stops('sections', 1, 2, 3, 4), detail: 'How many sections I set for the next practice.' },
-  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_block', label: 'Longest practice block', kind: 'range', unit: 'min', default: 75,
-    options: stops('min', 30, 45, 60, 75, 90, 120), detail: 'I never plan a practice block longer than this.' },
-  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_bpm_step', label: 'Tempo raise a week', kind: 'range', unit: 'bpm', default: 6,
-    options: stops('bpm', 3, 6, 10, 15), detail: "The most I raise a section's target tempo in a week." },
   // On the Notifications page (2026-11-21). The Worker holds the mind's nudges to it (push/rules.ts):
   // urgent is one the owner asked to be told of. Reminders, sign-in notices and the usage alarm are apart.
   // Never by default since 2026-11-22: the mind's words wait in the chat and on home.
@@ -185,6 +178,13 @@ export const SETTINGS = [
   // mind looks up what a look would make right, unasked; on, it asks first.
   { ...MIND, section: 'Reaching you', key: 'mind.ask_outside', label: 'Ask before looking things up', kind: 'switch', default: false,
     detail: 'Off: I look things up on the web whenever that makes the answer right, and say where it came from. On: I ask you first.' },
+  // Guitar coaching (mind/skills/guitar.md, growth-words.ts): fixed until 2026-12-11, the owner's since.
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_sections', label: "Sections in a day's plan", kind: 'range', unit: 'sections', default: 2,
+    options: stops('sections', 1, 2, 3, 4), detail: 'How many sections I set for the next practice.' },
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_block', label: 'Longest practice block', kind: 'range', unit: 'min', default: 75,
+    options: stops('min', 30, 45, 60, 75, 90, 120), detail: 'I never plan a practice block longer than this.' },
+  { ...MIND, section: 'Guitar coaching', key: 'mind.guitar_bpm_step', label: 'Tempo raise a week', kind: 'range', unit: 'bpm', default: 6,
+    options: stops('bpm', 3, 6, 10, 15), detail: "The most I raise a section's target tempo in a week." },
   // The day pulse (watches.ts): how many wakes a day the mind may set itself; the Worker refuses the rest.
   { ...MIND, section: 'Waking', key: 'mind.wake_budget', label: 'Wakes I set myself', kind: 'range', unit: 'a day', default: 12,
     options: [{ value: 0, label: 'Off' }, ...stops('a day', 6, 12, 24, 40)], detail: 'A day, to look at something at a time I chose. Your messages never count. Off: none.' },
