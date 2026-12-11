@@ -53,6 +53,7 @@ export function filler(host) {
   let running = /** @type {{ p: Promise<void>, key: string, edit: any } | null} */ (null);
   let made = 0, left = 0;   // blocks made by this pass, and still to be made when it last looked (tests, the reports)
   let small = 0;            // blocks of the small picture made by this pass
+  let later = false;        // the small picture could not be made in this pass: asked again in a while
   const arm = (/** @type {number} */ ms) => { clearTimeout(timer); timer = setTimeout(begin, ms); timer?.unref?.(); };
   const stop = () => { gen++; host.cancel(owner, gen); };
   const ctxFor = (/** @type {any} */ edit) => host.ctxOf({ edit, region: 'all', level: 0, tier: 'best', purpose: 'prefetch' });
@@ -67,16 +68,25 @@ export function filler(host) {
       if (g !== gen) return;
       if (s.blocks.length) {
         const ticket = host.ticketOf({ purpose: 'prefetch', owner, generation: g }), plan = ev.planOf(s.node, 1, ctx1, new Map());
-        for (const b of s.blocks) {
-          if (g !== gen || hiddenNow()) return;
-          const pins = new Pins();
-          try {
-            const out = { store: eng.arena.get(64 * 1024, pins), offset: 0, rect: b, stride: b.w, words: plan.words };   // (nothing is written to it: the block lands in the copy itself)
-            await ev.compute(plan, b, out, { ticket, draft: false, fresh: false, done: 0, of: 1 });
-          } finally { pins.release(); }
-          small++;
-          try { host.landed?.(); } catch (e) { console.error(e); }
+        try {
+          for (const b of s.blocks) {
+            if (g !== gen || hiddenNow()) return;
+            const pins = new Pins();
+            try {
+              const out = { store: eng.arena.get(64 * 1024, pins), offset: 0, rect: b, stride: b.w, words: plan.words };   // (nothing is written to it: the block lands in the copy itself)
+              await ev.compute(plan, b, out, { ticket, draft: false, fresh: false, done: 0, of: 1 });
+            } finally { pins.release(); }
+            small++;
+            try { host.landed?.(); } catch (e) { console.error(e); }
+          }
+        } catch (e) {
+          // no room now, or the network would not start on the copy: the sensor's blocks are not held up by it, and the
+          // small picture is asked for again by the next pass (a held-off pass, a closed photo, a reset: as below)
+          const name = /** @type {any} */ (e)?.name;
+          if (name !== 'NoRoom' && name !== 'Degrade') throw e;
+          later = true;
         }
+        if (g !== gen) return;
       }
     }
     const svc = blocksOf();
@@ -107,7 +117,12 @@ export function filler(host) {
       if (name === 'AbortError' || name === 'DeviceLost') return;   // held off, closed, or the chip reset: begun again by whoever let go, or by the next settled view
       if (name === 'NoRoom' || name === 'Degrade') { if (!closed && g === gen) arm(AGAIN_MS); return; }   // no room now, or the network would not start: asked again in a while
       fails++; console.error(e);   // a fault of its own: three, and this photo's blocks are made as they are shown, as before
-    }).finally(() => { if (running === cur) running = null; if (again && !closed && !holds) arm(AFTER_MS); });
+    }).finally(() => {
+      if (running === cur) running = null;
+      if (again && !closed && !holds) arm(AFTER_MS);
+      else if (later && !closed && !holds && !timer) arm(AGAIN_MS);
+      later = false;
+    });
     running = cur;
   }
 

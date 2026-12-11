@@ -39,7 +39,7 @@ import { level as gentler, share, waitIn } from '../../gentle.js';
 import { decoded, grainOf, sceneProducer, sensorArgs, sideOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect
- * @typedef {{ z: Uint8Array, unit: [number, number], noise: { a: number[], b: number[] } | null, mosaic: Uint16Array | null, copy: Uint16Array | null, done: Set<string>, rev: number, complete: boolean, off: boolean, w: number, h: number }} Small
+ * @typedef {{ z: Uint8Array, unit: [number, number], noise: { a: number[], b: number[] } | null, mosaic: Uint16Array | null, copy: Uint16Array | null, done: Set<string>, rev: number, complete: boolean, off: boolean, fails?: number, w: number, h: number }} Small
  *   a photo's small picture: `z` what Anvil took of each pixel's brightness (0: not made yet), in spreads of `unit`
  *   (variance unit[0] · x + unit[1] at brightness x); `noise` what each site of the mosaic was told; `mosaic` the copy
  *   laid on the pattern (until whole); `copy` the copy it is made in; `done` the blocks landed; `rev` counts them
@@ -169,7 +169,7 @@ export async function smallToMake(ctx) {
 smallToMake.state = (id) => { const S = smallOf(id); return S ? { blocks: S.done.size, complete: S.complete, off: S.off } : null; };
 
 /** The network on the laid mosaic, held between a photo's blocks and let go a little after the last.
- * @type {{ device: GPUDevice, id: string, buf: GPUBuffer, net: Awaited<ReturnType<typeof network>>, timer: any } | null} */
+ * @type {{ device: GPUDevice, of: Small, buf: GPUBuffer, net: Awaited<ReturnType<typeof network>>, timer: any } | null} */
 let held = null;
 function drop() {
   const h = held; held = null;
@@ -178,10 +178,16 @@ function drop() {
   try { h.net.destroy(); } catch { /* a lost device's */ }
   try { h.buf.destroy(); } catch { /* a lost device's */ }
 }
+/** The small picture is not made for this copy on this page: the copy, untouched so far, is kept as the decoder's, so
+ * the photo still opens from it next time (a copy some blocks have landed in is not kept: it is neither). @param {string} id @param {Small} S */
+function giveUp(id, S) {
+  S.off = true; S.mosaic = null;
+  if (!S.rev && S.copy && !sideOf(id).source.kept?.l1) { try { sideOf(id).source.onCopy?.(S.copy); } catch (e) { console.error(e); } }
+}
 /** @param {Job} job @param {Small} S */
 async function runner(job, S) {
   const device = /** @type {GPUDevice} */ (job.device), id = String(job.ctx.photo.id), meta = job.meta;
-  if (held && held.device === device && held.id === id) { clearTimeout(held.timer); held.timer = null; return held; }
+  if (held && held.device === device && held.of === S) { clearTimeout(held.timer); held.timer = null; return held; }
   drop();
   const m = /** @type {Uint16Array} */ (S.mosaic);
   const buf = device.createBuffer({ size: m.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -190,9 +196,15 @@ async function runner(job, S) {
   const info = { phase: [0, 0], black: 0, white: 65535, wb: meta.wb, iso: meta.iso || 100, noise: S.noise, fringe: null, xd: 0 };
   let net;
   try { net = await network(device, { buffer: buf, width: S.w, height: S.h }, info, STARFISH_CORE, STARFISH_CORE); }
-  catch (e) { buf.destroy(); if (/** @type {any} */ (e)?.name === 'AbortError') throw e; throw new Degrade(`Anvil: ${String(/** @type {any} */ (e)?.message || e)}`, 'full'); }
-  if (!net.isV4 || net.core !== STARFISH_CORE) { net.destroy(); buf.destroy(); S.off = true; throw new Degrade('Anvil is not the network here', 'full'); }
-  held = { device, id, buf, net, timer: null };
+  catch (e) {
+    buf.destroy();
+    const name = /** @type {any} */ (e)?.name;
+    if (name === 'AbortError' || name === 'DeviceLost') throw e;
+    S.fails = (S.fails || 0) + 1; if (S.fails >= 3) giveUp(id, S);   // (three times it would not start on this copy: the copy stays the decoder's)
+    throw new Degrade(`Anvil: ${String(/** @type {any} */ (e)?.message || e)}`, 'full');
+  }
+  if (!net.isV4 || net.core !== STARFISH_CORE) { net.destroy(); buf.destroy(); giveUp(id, S); throw new Degrade('Anvil is not the network here', 'full'); }
+  held = { device, of: S, buf, net, timer: null };
   return held;
 }
 

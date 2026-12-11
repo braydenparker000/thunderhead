@@ -19,11 +19,12 @@ registerNode({ id: 'fake.small', domain: 'sensor', cost: 'D', words: 2, keyField
 
 function rig() {
   const computed = /** @type {any[]} */ ([]), waits = /** @type {{ b: any, go: () => void, fail: (e: any) => void }[]} */ ([]), cancelled = /** @type {number[]} */ ([]);
-  let manual = false, fail = /** @type {any} */ (null);
+  let manual = false, fail = /** @type {any} */ (null), failSmall = /** @type {any} */ (null);
   const ev = {
     planOf: (/** @type {string} */ node) => ({ node, words: 2 }),
-    compute: (/** @type {any} */ _plan, /** @type {any} */ b, /** @type {any} */ out, /** @type {any} */ st) => {
+    compute: (/** @type {any} */ plan, /** @type {any} */ b, /** @type {any} */ out, /** @type {any} */ st) => {
       assert.equal(out.rect, b); assert.equal(st.ticket.purpose, 'prefetch');
+      if (failSmall && plan.node === 'fake.small') return Promise.reject(failSmall);
       if (fail) return Promise.reject(fail);
       computed.push(b);
       if (!manual) return Promise.resolve();
@@ -37,7 +38,7 @@ function rig() {
     landed: () => { landed++; },
     cancel: (/** @type {string} */ _o, /** @type {number} */ g) => { cancelled.push(g); for (const w of waits.splice(0)) w.fail(Object.assign(new Error('cancelled'), { name: 'AbortError' })); },
   };
-  return { f: filler(host), computed, waits, cancelled, get landed() { return landed; }, set manual(v) { manual = v; }, set fail(e) { fail = e; } };
+  return { f: filler(host), computed, waits, cancelled, get landed() { return landed; }, set manual(v) { manual = v; }, set fail(e) { fail = e; }, set failSmall(e) { failSmall = e; } };
 }
 const B = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => ({ x: i * 960, y: 0, w: 960, h: 960 }));
 
@@ -119,5 +120,17 @@ test('held off while the small picture is being made: it stops there, and carrie
   smallTodo = [{ x: 0, y: 0, w: 960, h: 960 }];
   r.manual = false; free(); await tick(1200); await tick();
   assert.equal(r.landed, 1); assert.equal(r.f.state.made, 1);
+  r.f.close();
+});
+
+test('the small picture not to be had now: the sensor\'s blocks are made all the same, and it is asked for again in a while', async () => {
+  const r = rig(); todo = B(2); smallTodo = [{ x: 0, y: 0, w: 960, h: 960 }];
+  r.failSmall = Object.assign(new Error('Anvil: would not start'), { name: 'Degrade' });
+  r.f.start({ net: 1 }); await tick(1200); await tick();
+  assert.deepEqual(r.computed, todo); assert.equal(r.landed, 0); assert.equal(r.f.state.fails, 0);
+  r.failSmall = null; todo = []; smallTodo = [{ x: 0, y: 0, w: 960, h: 960 }];
+  await tick(5000); assert.equal(r.landed, 0, 'not at once');
+  await tick(20_000); await tick();
+  assert.equal(r.landed, 1);
   r.f.close();
 });
