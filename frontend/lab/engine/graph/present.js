@@ -383,8 +383,18 @@ export function createViewport(photo, canvas, opts = {}) {
   const seenAgain = () => { if (!asleep || disposed || hiddenNow()) return; asleep = false; go(); };
   /** @type {any} */ (globalThis).document?.addEventListener?.('visibilitychange', seenAgain);
   const unLost = photo.onLost(() => lostNow());
+  // a block of the small picture landed (nodes/small.js): a view below 100 % is drawn from that copy, so it is asked
+  // again (the picture up stays until the new one is whole); a view at 100 % reads none of it
+  const unSmall = photo.onSmall?.(() => {
+    if (disposed || !want) return;
+    let level = 0;
+    try { level = visible(want.edit, want.view, !drafting).level; } catch { return; }
+    if (level < 1) return;
+    sig = '';
+    if (!moving && !drafting) api.show(want.edit, want.view, want.cap, want.aids);
+  });
 
-  return {
+  const api = {
     /** What to show; cheap, call per frame: asks only when the edit, aids, level or rectangle changed.
      * @param {any} edit @param {View} view @param {Tier} tierCap @param {Record<string, unknown> | null} [aids] */
     show(edit, view, tierCap, aids = null) {
@@ -414,8 +424,9 @@ export function createViewport(photo, canvas, opts = {}) {
     /** The layer on screen now (tests, overlays). */ get layer() { return shown; },
     /** After a reset (tests, the phone's reports): resets counted, and what is held back now. */
     get reset() { return { losses, easy, quiet, asleep, till: easyTill }; },
-    dispose() { disposed = true; pending = false; gen++; photo.cancel(owner, gen); unLost(); clearTimeout(againT); againT = 0; /** @type {any} */ (globalThis).document?.removeEventListener?.('visibilitychange', seenAgain); shown?.pins?.release(); shown = null; },
+    dispose() { disposed = true; pending = false; gen++; photo.cancel(owner, gen); unLost(); unSmall?.(); clearTimeout(againT); againT = 0; /** @type {any} */ (globalThis).document?.removeEventListener?.('visibilitychange', seenAgain); shown?.pins?.release(); shown = null; },
   };
+  return api;
 }
 
 /** A layer's back buffer: its own store under the budget's 'present' part (two at most a viewport: the one shown and

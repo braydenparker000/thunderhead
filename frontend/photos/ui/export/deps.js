@@ -259,7 +259,7 @@ async function openIsolatedGraph(id, rec, edit, fresh, signal) {
   const source = { id: graphId, kind: isJpeg ? 'jpeg' : isStack ? 'stack' : 'raf', raw: rawFn, decode, pick, shotEv: () => shotEv };
   if (existing.source?.decoded) source.decoded = { ...existing.source.decoded, mosaic: existing.source.decoded.mosaic?.slice() || null };
   if (existing.source?.kept && !existing.source?.decoded) source.kept = existing.source.kept;
-  else if (keptCopy) source.kept = { l1: keptCopy.proxy, meta: sp.metaOf(/** @type {any} */ (keptCopy)) };
+  else if (keptCopy) source.kept = { l1: keptCopy.proxy, grain: keptCopy.grain, meta: sp.metaOf(/** @type {any} */ (keptCopy)) };
   sp.remember(graphId, source);
   let ph = /** @type {any} */ (null);
   try {
@@ -354,10 +354,10 @@ export const thumb = (id) => store.urlNow(id);
 /** The Library's `exported` mark on each photo (app/store.js `exported`: when it was last exported). @param {string[]} ids */
 export const markExported = (ids) => (ids.length ? store.updateMany(ids.map((id) => [id, { exported: Date.now() }])).catch(() => {}) : Promise.resolve());
 
-/** The detail an export is made with (§5.2 `export.method`, `export.tta`, `render.starfish`): 'full' | 'starfish' | 'ultra'. */
-export const detail = () => (setting('export.method') === 'classic' ? 'full' : setting('export.tta') === 4 ? 'ultra' : 'starfish');
+/** The detail an export is made with (§5.2 `export.tta`, `render.starfish`): 'full' | 'starfish' | 'ultra'. */
+export const detail = () => /** @type {'full' | 'starfish' | 'ultra'} */ (setting('export.tta') === 4 ? 'ultra' : 'starfish');   // (a stored 'classic' from before 2026-12-12 is not read: there is no export without the network to choose)
 /** @param {'full' | 'starfish' | 'ultra'} d */
-export async function setDetail(d) { await set('export.method', d === 'full' ? 'classic' : 'best'); await set('export.tta', d === 'ultra' ? 4 : 1); }
+export async function setDetail(d) { await set('export.tta', d === 'ultra' ? 4 : 1); }
 /** Whether Starfish can make this export (checked against `photos`, the last `photoInfos` batch, or the open photo),
  * so a JPEG last open in the Editor never disables Starfish/Anvil/Ultra for a Library batch containing RAFs.
  * @param {string[] | PhotoInfo[] | 'open' | null} [photos] */

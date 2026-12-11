@@ -83,9 +83,9 @@ async function rafOnGraph() {
 
 test('the Export screen on a RAF on the render graph: JPEG (pixels as the 100 % view), PNG and 16-bit P3 TIFF come out', opts, async () => {
   const { context, page, errors, downloads } = await rafOnGraph();
-  // the Export screen, the three recipes on, by the classic method (Starfish needs the network: none here)
+  // the Export screen, the three recipes on (the network is not to be had here, so the export is made without it: the screen's own fallback)
   await page.evaluate(async (R) => {
-    const settings = await import('/photos/app/settings.js'); await settings.set('export.recipes', R); await settings.set('export.extra', {}); await settings.set('export.method', 'classic');
+    const settings = await import('/photos/app/settings.js'); await settings.set('export.recipes', R); await settings.set('export.extra', {});
     await import('/photos/ui/export/index.js');
     window.XR = await import('/photos/ui/export/runner.js');
     (await import('/photos/app/router.js')).go({ screen: 'export', photos: 'open', from: 'editor' });

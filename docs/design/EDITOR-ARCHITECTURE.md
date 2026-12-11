@@ -1151,7 +1151,6 @@ removed at the move (§3.8 #10).
 | `ui.sheetStart` | `peek` \| `half` | `peek` | | |
 | **Export recipes** (list) | | | | |
 | `export.recipes` | `Recipe[]` | Full (JPEG 95, full size, sRGB, no sharpening) and Small (JPEG 85, 2048 long, Screen Standard) | the Export screen; several at once | |
-| `export.method` | `best` \| `classic` | `best` | Starfish when available | |
 | `export.tta` | 1 \| 4 | 1 | Starfish Ultra | Adv. |
 | `export.hdr` | boolean | false | JPEGs as Ultra HDR (app/hdr.js gain map, `output.hdr`) | 2026-12-02 |
 | `export.keepScreenOn` | boolean | true | wake lock | Adv. |

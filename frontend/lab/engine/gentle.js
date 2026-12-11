@@ -15,7 +15,7 @@ try { for (const old of ['th.editor.gentle.3', 'th.editor.gentle.4']) localStora
 /** Ms after a reset during which work that can wait waits (`?calm=` sets it, the checks' way). */
 export const CALM = Number(new URLSearchParams(globalThis.location?.search || '').get('calm')) || MS;
 /** The badge's notes (work.js) and the job each names. */
-const JOBS = /** @type {Record<string, string>} */ ({ 'Building a sharper copy': 'copy', 'Preparing Starfish': 'prep', 'Loading Starfish': 'starfish', 'Loading full detail': 'detail' });
+const JOBS = /** @type {Record<string, string>} */ ({ 'Building a sharper copy': 'copy', 'Preparing Starfish': 'prep', 'Loading Starfish': 'starfish', 'Loading full detail': 'detail', 'Cleaning the small picture': 'small' });   // ('small': the network over the copy below 100 %, graph/nodes/small.js; never on the badge)
 /** @typedef {{ last: number, jobs: Record<string, { level: number, ok: number, until?: number }> }} State */
 
 /** @returns {State} */

@@ -73,7 +73,7 @@ import { checkVariants } from './process.js';
  *   note?: string,                      // what the badge says while it is made (work.js `doing`; gentle.js blames it for a reset)
  *   run?: (job: Job) => Promise<void> | void, cpu?: (job: Job) => Promise<void> | void,
  *   open?: (source: any, photo: any) => Promise<Record<string, any> | void>,   // a source node: decodes and says the meta
- *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource' | 'blocks', Function>>,   // what PhotoGraph delegates to it (`blocks`: the network's blocks still to be made, fill.js)
+ *   services?: Partial<Record<'size' | 'analyse' | 'sample' | 'toMask' | 'fromMask' | 'healSource' | 'blocks' | 'small', Function>>,   // what PhotoGraph delegates to it (`blocks`: the network's blocks still to be made, fill.js; `small`: the small picture's, nodes/small.js)
  *   warm?: (device: GPUDevice, pipeline: (name: string, make: (device: GPUDevice) => Promise<GPUComputePipeline> | GPUComputePipeline) => Promise<GPUComputePipeline>, draft?: boolean) => void,   // `draft`: the second call, for a draft's own programs, once the settled picture's have compiled
  * }} NodeDef */
 

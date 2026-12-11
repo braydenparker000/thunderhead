@@ -103,6 +103,27 @@ async function main() {
     const later = times.slice(1);
     return { ok: times.length > 0 && !err, made: times.length, total: cols * rows, firstMs: times[0] ?? null, meanMs: later.length ? Math.round(later.reduce((a, b) => a + b, 0) / later.length) : times[0] ?? null, tier, ...(err ? { why: err } : {}) };
   };
+  /** The small picture (the engine's nodes/small.js: Anvil run on the copy every zoom below 100 % is drawn from): how long
+   * until it was whole, and how near it is to the 100 % picture shrunk to a third, over the middle of the photo. `db`:
+   * the two pictures' PSNR; `rough`: how rough each is (noise and finest texture), the small one first. Numbers only. */
+  const small = async () => {
+    const P = S.photo(); if (!P?.render) return { ok: false, why: 'no graph' };
+    const K = /** @type {any} */ (await import('./metrics.js')), st = () => P.small?.() || null, t = performance.now();
+    if (!st()) await until(() => !!st(), 8000);   // (the pass begins a little after the view settles)
+    if (!st()) return { ok: false, why: 'not made here' };
+    const fresh = !st().complete, whole = await until(() => !!st()?.complete, 90_000), wholeMs = Math.round(performance.now() - t);
+    if (!whole) return { ok: false, why: 'not whole', blocks: st()?.blocks ?? 0, wholeMs };
+    await quiet(30_000);
+    const edit = S.shownEdit(), [sw, sh] = P.size(edit, 0), side = Math.min(960, Math.floor(Math.min(sw, sh) / 3) * 3);
+    const region = { x: Math.floor((sw - side) / 6) * 3, y: Math.floor((sh - side) / 6) * 3, w: side, h: side }, out8 = { space: 'srgb', depth: 8, dither: false };
+    const a = await P.render({ edit, region, level: 1, tier: 'full', purpose: 'analysis', output: out8, degrade: false, owner: 'selftest' });
+    const b = await P.render({ edit, region, level: 0, tier: 'best', purpose: 'export', output: out8, produce: { tta: 1 }, degrade: false, owner: 'selftest' });
+    const im = (/** @type {any} */ r) => ({ data: new Uint8ClampedArray(r.words.buffer, r.words.byteOffset, r.words.byteLength), width: r.rect.w, height: r.rect.h });
+    const big = K.shrink3(im(b)), n = Math.min(big.width, big.height, a.rect.w - (region.x / 3 - a.rect.x), a.rect.h - (region.y / 3 - a.rect.y));
+    if (!(n > 16)) return { ok: false, why: 'too small', wholeMs };
+    const sm = K.crop(im(a), region.x / 3 - a.rect.x, region.y / 3 - a.rect.y, n, n), ref = K.crop(big, 0, 0, n, n), d = K.diff(sm, ref);
+    return { ok: true, fresh: fresh ? 1 : 0, ...(fresh ? { wholeMs } : {}), blocks: st()?.blocks ?? 0, db: +d.psnr.toFixed(2), mean: +d.mean.toFixed(3), rough: [+K.rough(sm).toFixed(3), +K.rough(ref).toFixed(3)], tier: plain(b.tier) };
+  };
   const from = Date.now();
   try {
     await step('open', () => until(() => !!S.ready && !!S.current(), cfg.openMs || 90_000));
@@ -119,6 +140,7 @@ async function main() {
     }
     if (!lostMany()) await step('unzoom', async () => { Z.toggle(); await sleep(400); return quiet(60_000); });
     if (cfg.script !== 'short' && !lostMany()) await step('dragfit', () => drag(36));
+    if (cfg.script !== 'short' && !lostMany()) await step('small', () => small());
     if (cfg.exportMs && !lostMany()) { await step('export', () => pieces(cfg.exportMs)); await step('after', () => quiet(60_000)); }   // (an export with the viewer up: the two share the chip's memory)
     if (cfg.linger) await step('linger', async () => { await sleep(cfg.linger); return true; });   // (a reset comes late: the copy, the blocks around)
   } catch (e) { out.err = plain(/** @type {any} */ (e)?.message || e); }
@@ -132,7 +154,7 @@ async function main() {
     peaksMb: Object.fromEntries(Object.entries(b.peaks || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])) };
   if (eng) { out.runs = Object.fromEntries(Object.entries(eng.timing || {}).map(([k, v]) => [k, [/** @type {any} */ (v).runs, Math.round(/** @type {any} */ (v).ms)]])); const r = eng.residents?.stats || {}; out.residents = { evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 }; out.sched = eng.sched?.stats ? { granted: eng.sched.stats.granted, deepest: eng.sched.stats.deepest } : null; }
   try { out.model = await N.modelStatus(); } catch { /* not asked for */ }
-  try { out.gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, G.level(k)])); } catch { /* none */ }
+  try { out.gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep', 'small'].map((k) => [k, G.level(k)])); } catch { /* none */ }
   out.shaders = snap(programs);
   out.losses = losses; out.faults = faults; out.ooms = ooms; out.took = ms(); out.stage = S.photo?.() ? 'graph' : S.current() ? 'classic' : 'none';
   out.heapMb = Math.round((/** @type {any} */ (performance).memory?.usedJSHeapSize || 0) / 1048576);

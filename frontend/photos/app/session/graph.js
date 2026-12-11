@@ -49,13 +49,16 @@ const within = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() =>
 
 let made = /** @type {{ id: string, p: Promise<any>, photo: any } | null} */ (null);
 let keeping = false;
-/** Starfish's blocks are kept on the phone (the engine's block-store.js), once a page; `thFlip.noBlocks`: a test's page keeps none. */
+/** Starfish's blocks are kept on the phone (the engine's block-store.js), once a page; `thFlip.noBlocks`: a test's page keeps none.
+ * And the copy every zoom below 100 % is drawn from is cleaned by Anvil (the engine's nodes/small.js); `thFlip.noSmall`: not on this page. */
 async function keepStarfish() {
-  if (keeping || /** @type {any} */ (globalThis).thFlip?.noBlocks) return;
+  if (keeping) return;
   keeping = true;
+  const flip = /** @type {any} */ (globalThis).thFlip || {};
   try {
-    const [S, B] = await Promise.all([import(['/lab/engine/graph/nodes', 'scene.js'].join('/')), import(['/lab/engine/graph/nodes', 'block-store.js'].join('/'))]);
-    S.keepBlocks(B.blockStore());
+    const [S, B, M] = await Promise.all([import(['/lab/engine/graph/nodes', 'scene.js'].join('/')), import(['/lab/engine/graph/nodes', 'block-store.js'].join('/')), import(['/lab/engine/graph/nodes', 'small.js'].join('/'))]);
+    if (!flip.noBlocks) S.keepBlocks(B.blockStore());
+    if (!flip.noSmall) M.smallOn(true);
   } catch (e) { console.error(e); }
 }
 let prewarmed = false;

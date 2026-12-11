@@ -14,7 +14,7 @@ import { memory } from '/lab/engine/gpu-memory.js';
 import { note } from './timings.js';
 
 const MOST = 3, MB = 1 << 20;   // a photo opened again on its own at most this often in a page's life
-const HEAVY = ['copy', 'prep', 'starfish', 'detail'];   // all that was running is blamed; the timings name the heaviest
+const HEAVY = ['copy', 'prep', 'starfish', 'small', 'detail'];   // all that was running is blamed; the timings name the heaviest
 const again = /** @type {Map<string, number>} */ (new Map());
 
 /** A reset under the open photo `id`, opened at `began` (performance.now()): `keep` saves its edit, `open` opens it

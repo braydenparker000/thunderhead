@@ -60,6 +60,26 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   piece) since 2026-12-03: the content-adaptive choice (two views where the first two agree, `net-tta.js`) was made
   per block, so a block of two views could meet a block of four along a straight line in the file.
 
+## The picture below 100 % is Anvil's (2026-12-11)
+
+- **What:** `graph/nodes/small.js`. The decoder's copy (L1: each pixel the mean of one 3 × 3 X-Trans cell, colour by
+  colour) is laid back on the X-Trans pattern at phase 0, one colour a pixel, and Anvil is run on that mosaic. Each
+  site is told its own noise: the sensor's variance over the sites averaged (red 2, green 5, blue 2). A 40 MP photo is
+  six blocks where the sensor is fifty-four.
+- **Measurement wins:** `settle` moves each colour of Anvil's answer back to within `K` = 2 spreads of what the copy
+  measured (all three colours are measured at every pixel). A pixel the decoder marked clipped keeps its measurement.
+- **Noise below 100 %:** what was taken of each pixel's brightness is kept as a byte beside the copy, and `proxy.js`
+  `GRAIN1` puts back the share Noise asks for, as `detail.js` `GRAIN` does at 100 %.
+- **Where it runs:** `graph/fill.js` makes these blocks before the sensor's, behind everything else; a 100 % view
+  holds the pass off. Each block cleans the copy where it lies (one copy for every reader), `proxy` L1's key counts
+  the blocks, and the viewport asks again as each lands. Whole, the copy is kept (`copy-kept.js`, `V` = 3: pixels, the
+  byte plane, its unit). If the network cannot run, the copy stays the decoder's and the pass asks again.
+- **Not measured:** Anvil has not been run on a mosaic made this way before this change. The self-test's `small` step
+  gives the time until whole and, over the middle of the photo, the PSNR against the 100 % picture shrunk to a third
+  and how rough each is. Automatic reports time each block as job `small`.
+- **Export:** it opened the photo as `export:<id>` and so never found the editor's kept blocks (`scene.js` `ownerOf`
+  now names the photo itself). The export choice without the network is removed.
+
 ## Gate numbers
 
 From `scripts/truth/gate.json`: ΔE2000 at 100 %, X-E5 sample 8509, three points, no edit, dpr 2, measured

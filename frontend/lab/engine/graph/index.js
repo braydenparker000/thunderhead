@@ -171,7 +171,9 @@ export async function openPhoto(source, o = {}) {
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null, gone: gone.signal });
   // the network over the whole photo, behind everything else (fill.js): begun by a settled view (present.js)
-  const fill = filler({ id: source.id, current: () => current(), ctxOf: (r) => ctxOf(r), ticketOf: (r) => ticketOf(r), cancel: (owner, below) => eng.sched.cancel(owner, below) });
+  const smallHeard = /** @type {Set<() => void>} */ (new Set());
+  const fill = filler({ id: source.id, current: () => current(), ctxOf: (r) => ctxOf(r), ticketOf: (r) => ticketOf(r), cancel: (owner, below) => eng.sched.cancel(owner, below),
+    landed: () => { for (const f of [...smallHeard]) f(); } });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {
@@ -255,6 +257,11 @@ export async function openPhoto(source, o = {}) {
     healSource(edit, spot, wide) { const s = service('healSource'); if (!s) throw new Error('healSource: no node offers it yet'); return s(photo, edit, spot, wide); },
     /** Hears this photo's device being lost (its viewports climb again from preview). @param {() => void} f */
     onLost(f) { lostHeard.add(f); return () => { lostHeard.delete(f); }; },
+    /** How the small picture stands (nodes/small.js `smallToMake.state`): blocks landed, whether whole; null where none is made. */
+    small: () => /** @type {any} */ (svc('small'))?.state?.(source.id) ?? null,
+    /** Told as each block of the small picture lands (nodes/small.js): the copy below 100 % has changed, so a view
+     * drawn from it asks again. @param {() => void} f @returns {() => void} the way to stop hearing */
+    onSmall(f) { smallHeard.add(f); return () => { smallHeard.delete(f); }; },
     /** The graph's insides, for present.js and verify.js. */
     graph: { current, ctxOf, ticketOf, once, get engine() { return eng; } },
     /** Cancels this photo's work of `owner` below a generation. @param {string} owner @param {number} below */
@@ -266,7 +273,7 @@ export async function openPhoto(source, o = {}) {
      * the stopped work has let go, unless the photo was opened again meanwhile. */
     close() {
       if (gone.signal.aborted) return;
-      gone.abort(); fill.close(); lostHeard.clear(); unhear(); letGo(eng); eng.sched.sweep();
+      gone.abort(); fill.close(); lostHeard.clear(); smallHeard.clear(); unhear(); letGo(eng); eng.sched.sweep();
       const id = source.id, left = (openNow.get(id) || 1) - 1;
       if (left > 0) openNow.set(id, left); else openNow.delete(id);
       const drop = () => { if (!openNow.has(id)) eng.residents.drop(`${id}/`); };

@@ -77,7 +77,7 @@ export function pane(parent, name) {
     if (detailFor === want && !detail.hidden) { say('full', 1, stage.why); return; }
     say(stage.stage, 0);
     const got = await deps.altRegion(src.kind === 'current' ? null : st, r.X - 1, r.Y - 1, r.w + 2, r.h + 2, () => mine !== job || (!isBefore && deps.fingers() > 0), isBefore ? { light: true } : undefined);
-    if (mine !== job) return;
+    if (mine !== job || !f) return;   // (its place can go while the detail is made: the pane laid out again, or closed)
     if (!got) { say('preview', 1, 'Full detail: not enough memory now'); return; }
     detail.width = got.im.width; detail.height = got.im.height;
     /** @type {CanvasRenderingContext2D} */ (detail.getContext('2d', { colorSpace: got.im.colorSpace })).putImageData(got.im, 0, 0);

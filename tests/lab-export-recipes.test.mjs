@@ -80,7 +80,7 @@ test('a job as app/save.js takes it, and the developments it needs', () => {
   assert.equal(toPreset(gl).sharpen, 'Print');
   const jobs = recipesToJobs([R({ id: 'a' }), R({ id: 'b', space: 'display-p3' }), R({ id: 'c', method: 'classic' }), R({ id: 'd' })], photo);
   const g = groups(jobs, { best: true, tta: 4 });
-  assert.deepEqual(g.map((x) => [x.space, x.best, x.tta, x.jobs.map((y) => y.recipe).join('')]), [['srgb', true, 4, 'ad'], ['display-p3', true, 4, 'b'], ['srgb', false, 1, 'c']]);
+  assert.deepEqual(g.map((x) => [x.space, x.best, x.tta, x.jobs.map((y) => y.recipe).join('')]), [['srgb', true, 4, 'acd'], ['display-p3', true, 4, 'b']]);   // (a recipe's own 'classic' is no longer read: every export is made the one way)
 });
 
 test('the starters: the five a photographer starts from', () => {
