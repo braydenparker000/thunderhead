@@ -102,6 +102,8 @@ export function warmPipelines(eng) {
   void Promise.allSettled([...eng.pipes.values()]).then(() => { if (eng.dead || eng.backend.device !== device) return; for (const d of allNodes()) try { d.warm?.(device, pipe, true); } catch {} });
 }
 
+/** How many times each photo is open now (a photo closed and opened again at once keeps what it made). */
+const openNow = /** @type {Map<string, number>} */ (new Map());
 /** Opens a photo's graph: its source node decodes (or a kept meta is taken), and requests can be made.
  * @param {{ id: string, raw?: () => Promise<ArrayBuffer | File>, kind: 'raf' | 'jpeg' | 'stack' | string, kept?: { l1?: Uint16Array, meta?: Record<string, any> }, pick?: (edit: any) => import('./colour.js').Pick, shotEv?: number | (() => number) }} source
  *   `pick`: the camera profile, look table and .cube an edit names (`edit.look.profile`, `edit.look.lut.id`), as the editor has them loaded; none: the camera matrix;
@@ -124,6 +126,8 @@ export async function openPhoto(source, o = {}) {
     meta.colour = colourFor({ proxy: copy?.proxy || null, width: copy?.width || 0, height: copy?.height || 0, meta }, source.pick);
   }
   const lostHeard = /** @type {Set<() => void>} */ (new Set());
+  const gone = new AbortController();   // the photo closed: its work stops at its next step (`close`)
+  openNow.set(source.id, (openNow.get(source.id) || 0) + 1);
   const svc = (/** @type {string} */ name) => /** @type {any} */ (allNodes().find((d) => match(d) && /** @type {any} */ (d.services)?.[name]))?.services[name];
   /** The picture's L0 size under an edit's geometry (a geometry node's `size` service; the sensor's without one). @param {any} edit @param {number} [level] @returns {[number, number]} */
   const size = (edit, level = 0) => { const s = svc('size'); const [w, h] = s ? s(edit, meta) : [meta.width, meta.height]; return levelSize(w, h, level); };
@@ -137,7 +141,7 @@ export async function openPhoto(source, o = {}) {
   };
   const ctxOf = (/** @type {Request} */ r) => /** @type {import('./node.js').Ctx} */ ({ photo: { id: source.id, meta }, edit: r.edit, level: r.level, tier: r.tier,
     purpose: r.purpose, process: processOf(r.edit, o.manifest), output: r.output || null, produce: r.produce || null, aids: r.aids || null });
-  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null });
+  const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null, gone: gone.signal });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
   async function once(req) {
@@ -217,7 +221,19 @@ export async function openPhoto(source, o = {}) {
     graph: { current, ctxOf, ticketOf, once, get engine() { return eng; } },
     /** Cancels this photo's work of `owner` below a generation. @param {string} owner @param {number} below */
     cancel(owner, below) { eng.sched.cancel(owner, below); },
-    close() { lostHeard.clear(); unhear(); letGo(eng); eng.residents.drop(`${source.id}/`); },   // (a drag's kept geometry goes with the photo)
+    /** Closes the photo: its work stops (what waits is rejected now, what runs at its next step) and what it kept goes.
+     * Until 2026-12-11 only what nothing was reading went: a photo left while its copy was being made kept its mosaic and
+     * copy (115 MB) for good, a few photos browsed held 475 MB of the residents' 280, and the next photo found no room
+     * (the phone's reports: "resident: 34 MB do not fit (475 of 280 MB held)"). So the residents are dropped again once
+     * the stopped work has let go, unless the photo was opened again meanwhile. */
+    close() {
+      if (gone.signal.aborted) return;
+      gone.abort(); lostHeard.clear(); unhear(); letGo(eng); eng.sched.sweep();
+      const id = source.id, left = (openNow.get(id) || 1) - 1;
+      if (left > 0) openNow.set(id, left); else openNow.delete(id);
+      const drop = () => { if (!openNow.has(id)) eng.residents.drop(`${id}/`); };
+      drop(); for (const ms of [300, 2000, 8000]) { const t = setTimeout(drop, ms); /** @type {any} */ (t)?.unref?.(); }
+    },
   };
   return photo;
 }

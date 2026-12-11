@@ -94,16 +94,10 @@ export function recipeLine(r) {
  * @type {Def[]} */
 export const CATALOGUE = [
   // Rendering
-  { key: 'render.zoomQuality', group: 'rendering', kind: 'choice', def: 'best', options: [['fast', 'Fast'], ['full', 'Full'], ['best', 'Best']],
-    label: 'Detail at 100 %', help: 'How far the photo goes when you zoom in. Best is the truest; Fast shows sooner and needs less memory.', reads: 'WP1/WP10 (graph tier at L0)', wired: 'Fast → th.s.photos.demosaic "faster" (zoom.js, save.js)' },
-  { key: 'render.starfish', group: 'rendering', kind: 'choice', def: 'auto', options: [['off', 'Off'], ['auto', 'Auto']],
-    label: 'Neural detail (Starfish)', help: 'A neural network makes the finest detail and clears high-ISO noise. Auto uses it where this phone has proved it and has the memory.', reads: 'WP2 (best producer)', wired: 'Off → th.s.photos.neural false (zoom.js, save.js)' },
   { key: 'render.starfishAt', group: 'rendering', kind: 'choice', def: '100', options: [['100', '100 % and above'], ['always', 'Always']],
     label: 'Starfish at', help: 'Where the neural detail is used. Always also builds the fitted and zoomed-out photo from it: the cleanest look at every size, but slower to settle and heavier on the battery.', reads: 'graph/reach.js (the viewport ladder, proxy.js producer starfish)', wired: 'ui/viewer/viewer.js options → graph/reach.js setStarfishAt' },
   { key: 'render.hdrPreview', group: 'rendering', kind: 'bool', def: false,
     label: 'HDR preview', help: 'On an HDR screen, the bright parts of the photo glow past white as an HDR export shows them. Where the screen or browser cannot, the photo shows as usual.', reads: 'graph/present.js opts.hdr (present-hdr.js), app/hdr-view.js', wired: 'ui/viewer/graph-draw.js viewport hdr' },
-  { key: 'render.pipeline', group: 'rendering', kind: 'choice', def: 'graph', options: [['graph', 'Render graph'], ['classic', 'Classic']], adv: true,
-    label: 'Drawing pipeline', help: 'How pictures are made. Classic is the older path, kept for this release in case a phone’s graphics chip disagrees with the new one.', reads: 'app/session.js drawWith (the switch to the graph: a later step)' },
   // Defaults
   { key: 'defaults.look', group: 'defaults', kind: 'choice', def: 'adobe-color', open: true, options: [['adobe-color', 'Adobe Color'], ['shot', 'The camera’s film simulation']],
     label: 'New photos open in', help: 'The look a photo has the first time it opens. You can change it on any photo.', reads: 'WP5 (doc start look.profile)', wired: 'th.s.photos.new_profile (session.js)' },

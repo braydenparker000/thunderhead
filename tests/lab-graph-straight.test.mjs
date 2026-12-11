@@ -69,9 +69,9 @@ test('Starfish not to be had (its memory): straight from the fitted view to the 
   vp.dispose();
 });
 
-test('no straight Starfish for a cap of full (Starfish off), a photo that is not X-Trans, the Method Classic: full first (no preview under the fitted picture); nothing shown yet: the whole ladder', async () => {
+test('no straight Starfish for a cap of full (Starfish off), a photo that is not X-Trans: full first (no preview under the fitted picture); nothing shown yet: the whole ladder', async () => {
   // (under the fitted picture no preview at 100 %: the full layer is the first, item D)
-  for (const c of [{ cap: 'full', want: ['full@0'] }, { xtrans: false, want: ['full@0', 'best@0'] }, { edit: { gain: 1, detail: { noise: { method: 'classic' } } }, want: ['full@0', 'best@0'] }]) {
+  for (const c of [{ cap: 'full', want: ['full@0'] }, { xtrans: false, want: ['full@0', 'best@0'] }]) {
     const { vp, drawn } = await rig({ xtrans: c.xtrans });
     const edit = c.edit || { gain: 1 }, cap = c.cap || 'best';
     vp.show(edit, FIT, cap);

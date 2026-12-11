@@ -1,16 +1,10 @@
-# The editor's software-GPU browser tests (scripts/test-part.mjs `heavy`), run once a release is live rather than
-# before it (the owner, 2026-11-18: "honestly better to go live and have a good recording and reporting pipeline").
-# A merge and a release wait only for the quick checks (ci.yml, deploy.yml); these take most of CI's time and test
-# what the flight recorder and the owner's own use see first on the phone. A failure here is fixed next, or the
-# release rolled back (OPERATIONS.md §3.2): it is a red mark on the live commit, never retried into green (TESTING.md
-# §1 rule 8). Run workflow runs them on any commit of main.
+# The editor's software-GPU browser tests (scripts/test-part.mjs `heavy`). They no longer run by themselves (the owner,
+# 2026-12-11: no slow render tests, the phone is the test: 33 to 58 minutes of software rendering after every release,
+# red on its last four runs, telling less than one open on the phone, whose flight recorder reports every reset and
+# failure by itself). Run workflow still runs them on any commit of main, for the day a render must be compared.
 name: Slow
-run-name: Slow ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
+run-name: Slow ${{ inputs.ref || github.sha }}
 on:
-  workflow_run:
-    workflows: [Deploy]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       ref:
@@ -23,11 +17,9 @@ concurrency:
   group: slow-tests
   cancel-in-progress: true
 jobs:
-  # The fan-out (fan.yml): the slow suite in parts small enough to finish. After a release, the heavy part alone; from
-  # Run workflow on a commit, the harness and the truth renders as well.
+  # The fan-out (fan.yml): the slow suite in parts small enough to finish (the heavy part, the harness and the truth renders).
   slow:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     uses: ./.github/workflows/fan.yml
     with:
-      ref: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
-      what: ${{ github.event_name == 'workflow_dispatch' && 'all' || 'heavy' }}
+      ref: ${{ inputs.ref || github.sha }}
+      what: all

@@ -6,12 +6,10 @@
 // the document: by the render graph (§9.1, the default: the viewer's graph viewport, `photo()`, session/graph.js and its
 // safety net), else the classic engine (`drawWith`, graph/params.js `frameArgs`). Boards read values through
 // `value`/`text`/`toDial` (the session's view of the document) and listen for `change`.
-import { engine, warm } from '../../lab/engine/gpu.js';
 import { acquire as graphDevice } from '../../lab/engine/graph/device.js';
-import { full } from '../../lab/engine/full.js';
 import { isNone } from '../../lab/engine/crop.js';
 import { catalogue, storedSet, unzip } from '../../lab/engine/profiles.js';
-import { pref, prefOn } from '/th/pref.js';
+import { prefOn } from '/th/pref.js';
 import { auto, forget } from './session/adjust.js';
 import { opening } from './shown.js';
 import * as kept from './looks.js';
@@ -24,12 +22,9 @@ import { small } from './session/offscreen.js';
 import { frameArgs } from '../../lab/engine/graph/params.js';
 import * as store from './store.js';
 import { profileFor } from './recipe-map.js';
-import { ask } from './decoder.js';
 import { firstPicture, keepView, markOf, note, onScreen, tap } from './kept-view.js';
 import { begin as job, fault } from './timings.js';
-import { loadCopy, loadKept, saveCopy } from './copy-kept.js';
 import { hold as claim } from '../../lab/engine/work.js';
-import { inMB } from '../../lab/engine/gpu-memory.js';
 import { lost as lostNoted, reset } from './reset.js';
 import { count, fingers, onLift, running, runningOn } from './pace.js';
 
@@ -78,7 +73,7 @@ const fill = (/** @type {HTMLElement} */ s) => {
 };
 document.addEventListener('dc:keep', (e) => { const s = /** @type {HTMLElement} */ (/** @type {CustomEvent} */ (e).detail); if (s.dataset.keep === 'photo') fill(s); });
 
-export let eng = /** @type {null | Awaited<ReturnType<typeof engine>>} */ (null), ready = false;
+export let eng = /** @type {null | Awaited<ReturnType<typeof import('../../lab/engine/gpu.js').engine>>} */ (null), ready = false;
 /** @type {{ id: string, name: string, values: Record<string, number>, wb: string, profile: string, geo: import('../../lab/engine/crop.js').Crop | null, curve: import('../../lab/engine/grade.js').Curves | null, cube: string, masks: import('../../lab/engine/local.js').Mask[], spots: import('../../lab/engine/heal.js').Spot[], plain: boolean, start?: Record<string, number>, noise0?: number, push: number, shotEv: number, shotK: number, shotTint: number, oldTint: boolean, status: string, shot: string, fuji?: any, count: string } | null} */
 export let cur = null;
 /** How long the open photo's last waits were, in seconds (0: not yet): to open, for 100 % to turn sharp, to save. The boards say them, so the phone's own speed can be read off the screen. */
@@ -101,7 +96,7 @@ let list = /** @type {Awaited<ReturnType<typeof catalogue>>} */ ([]), drawing = 
 // sink holds till then), failed to open (tapped again, it opens anew), its full-size pixels not to be had.
 const was = { live: /** @type {WeakSet<object>} */ (new WeakSet()), failed: false, lost: false };
 // the sensor's own pixels, for 100 % and export (they follow the editing copy); a count that moves whenever the fitted photo is drawn anew
-let big = /** @type {Awaited<ReturnType<typeof full>>} */ (null), asked = 0, gen = 0, covered = () => false, behind = false, rest = 0, fitNow = true;
+let big = /** @type {Awaited<ReturnType<typeof import('../../lab/engine/full.js').full>>} */ (null), asked = 0, gen = 0, covered = () => false, behind = false, rest = 0, fitNow = true;
 // Where the document is written: doc/store.js, held while the photo is not opened whole or a finger is down (written as it lifts)
 let forcing = 0;
 const sink = { saveDoc: dstore.saveDoc, saveHistory: dstore.saveHistory, dropHistory: dstore.dropHistory,
@@ -120,9 +115,8 @@ doc.events.addEventListener('change', (ev) => {
 doc.events.addEventListener('unsaved', (ev) => { const me = cur; if (me) unsaved(me, /** @type {CustomEvent} */ (ev).detail); });
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 // the slow parts made once, while the Library is up: the GPU the photos will be drawn on and the profiles read from the zip.
-// The render graph draws a RAF or .stk stack (session/graph.js `pipelineFor`); classic waits for a JPEG or fallback.
-if (GP.asked() === 'classic') warm();
-else void graphDevice().then((g) => { dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: g.vendor, arch: g.arch } })); }, () => {});
+// The render graph draws every photo (session/graph.js): its device is made now.
+void graphDevice().then((g) => { dispatchEvent(new CustomEvent('th-gpu', { detail: { vendor: g.vendor, arch: g.arch } })); }, () => {});
 const sets = /** @type {Map<string, ReturnType<typeof catalogue>>} */ (new Map());
 const profilesFor = (/** @type {string} */ model) => {
   if (!sets.has(model)) sets.set(model, storedSet().then(async (z) => (z ? catalogue(await unzip(z), model) : []), () => []));
@@ -160,64 +154,29 @@ export async function open(id, quick = false, again = false) {
   ready = false; bent = ''; forget(); big?.dispose(); big = null; eng?.dispose(); eng = null; G = null; film = ''; gen++; E.project(); if (url) img.src = url; else img.removeAttribute('src'); opening.id = ''; place(); onScreen(); changed();   // (no picture kept yet: no source, never '' — that is the page's own address, fetched and failed as an image on every open)
   const stack = p.kind === 'stack', fail = (/** @type {string} */ s) => { if (cur === me) { was.failed = true; say(s); } };
   if (unread) { fail(unread); return; }
-  if (!quick && GP.pipelineFor(id, p.kind || 'raf') === 'graph' && (await viaGraph(me, p, began, fresh0, opened1) || cur !== me)) return;   // (failed: the classic way, below)
-  // Opened before, with its better copy kept (copy-kept.js): developed from that at once; the RAF is read and decoded
-  // meanwhile only for the sensor's own pixels (100 % and export wait on those, not the photo on screen).
-  const keptR = !plain && !stack && !quick ? await loadKept(id) : null, preview = /** @type {Record<string, any>} */ (keptR?.preview || {});
-  if (cur !== me) return;
-  const shot = (/** @type {any} */ d) => shotFrom(me, d);
-  if (keptR) { shot(preview); changed(); }
-  let sensor = (/** @type {Uint16Array | ImageBitmap} */ m) => {}, lose = (/** @type {Error} */ e) => {}, copied = false;
-  const mosaic = /** @type {Promise<Uint16Array | ImageBitmap>} */ (new Promise((res, rej) => { sensor = res; lose = rej; }));
-  mosaic.catch(() => {});   // (heard below, once the engine is made)
-  const answer = /** @type {Promise<any>} */ ((async () => {
-    let buf = /** @type {ArrayBuffer | null} */ (null), file = /** @type {File | null} */ (null);
-    try { if (plain || stack) file = await store.rawFile(id); else buf = await store.raw(id); }   // a stack: frames averaged into one (stack.js), kept as sensor data
-    catch (err) { console.warn('original not read', err); if (keptR) lose(/** @type {Error} */ (err)); else fail("Couldn't open it: its original is not on this phone, or could not be read."); return null; }
-    if (cur !== me) return null;
-    return new Promise((res) => ask(buf ? { buf, full: !quick } : plain ? { picture: file } : { stack: file, full: !quick }, buf ? [buf] : [], (d) => {
-      if (cur !== me) { d.picture?.close(); res(d); return true; }   // a photo left behind, still answering (or passed over before it was decoded)
-      if (d.mosaic) { sensor(d.mosaic); return true; }
-      if (d.preview) { Object.assign(preview, { dr: d.dr, dr0: d.dr0, settings: d.settings, fuji: d.fuji || null }); if (!keptR) { shot(d); changed(); } return false; }
-      // the decoder failed after the editing copy (the sensor's pixels out of memory, its thread stopped): what waits on them is told now
-      if (copied) { if (d.error) lose(new Error(d.error)); return true; }
-      copied = true; res(d); if (keptR && d.error) lose(new Error(d.error));   // (opened from the kept copy: its own copy is not wanted)
-      return !!d.error || plain || quick || d.meta.cfaWidth !== 6;   // else the sensor's own pixels follow
-    }, 'open'));
-  })());
-  const r = keptR || (await answer);
-  if (!r) return;
-  const heard = performance.now(); if (cur !== me) { r.picture?.close(); return; }
-  if (r.picture) { if (quick) r.picture.close(); else sensor(r.picture); }
-  if (r.error) { fail(`Couldn't open it: ${r.error}`); return; }
-  try {
-    // what the decoder said of it, kept beside the copy (before the engine adds its own to the metadata); none where it would not read back the same
-    const { copyKept: _k, ...meta0 } = r.meta, said = plain || stack ? '' : (() => { try { return JSON.stringify({ meta: meta0, width: r.width, height: r.height, preview }, (_, v) => { if (ArrayBuffer.isView(v)) throw new Error('not JSON'); return v; }); } catch { return ''; } })();
-    const keptCopy = r.proxy && !keptR ? await loadCopy(id, r.proxy.length) : null; if (keptCopy) { r.proxy = keptCopy; r.meta.copyKept = true; }   // the better copy made before for this photo (copy-kept.js), from the first frame
-    const [e, l] = await Promise.all([engine(canvas, r, new URLSearchParams(location.search).has('readback'), wideScreen), plain ? [] : profilesFor(`${r.meta.make} ${r.meta.model}`), kept.ready]);
-    if (cur !== me) { e.dispose(); return; }
-    eng = e; list = l; whole0 = /Rotate(90|270)/.test(r.meta.orientation) ? [r.meta.fullHeight, r.meta.fullWidth] : [r.meta.fullWidth, r.meta.fullHeight];
-    // The shot's white is known once its profile is on; then a photo not opened before is given where it starts (the owner's
-    // defaults: its look, its ISO's noise, its camera and lens start, session/edit.js `begin`), and a record's quirks are resolved.
-    const fresh = fresh0; look(/** @type {any} */ (E.edit()));
-    E.begin({ fresh, kind: p.kind || 'raf', iso: r.meta.iso || 0, shot: fresh ? p.shot || {} : null, looks: l, shotTint: me.shotTint }); E.project();
-    r.meta.quick = pref('photos.demosaic') === 'faster'; r.meta.net = prefOn('photos.neural', true);   // Full-size detail: Faster (engine/demosaic.js)
-    r.meta.onCopy = (/** @type {Uint16Array} */ copy) => { saveCopy(id, copy, said); if (cur === me) draw(); };   // the copy made again later, a while after a reset (engine/full.js)
-    await draw(); opened1(cur === me ? 'done' : 'left'); if (cur === me) { ready = true; was.live.add(me); place(); say(doc.readOnly() ? doc.READ_ONLY_NOTE : ''); if (doc.owed()) flushNow().catch((err) => unsaved(me, err)); if (E.edited() && store.photos().find((x) => x.id === id)?.view !== markOf(E.markEdit())) tileSoon(); took.open = (performance.now() - began) / 1000; note('open', took.open * 1000, { file: p.kind || 'raf', quick, heard: Math.round(heard - began), decode: Math.round(r.decodeMs || 0), ...(keptR ? { fromCopy: 1 } : {}), threads: r.threads || 0, ...(r.boot || {}), px: whole0[0] * whole0[1] }); }
-    if (cur === me && fresh && prefOn('photos.new_auto', false)) auto();   // (above: a change made while it opened is written now it is whole; a tile not of this edit made again: a paste on many)
-    mosaic.then(async (m) => {
-      const fulled = job('full'), b = cur === me ? await full(e, r, m).finally(() => fulled(cur === me ? 'done' : 'left')) : (fulled('left'), null);
-      if (m instanceof Uint16Array) /** @type {any} */ (m.buffer).transfer?.(0); else m.close();   // its 80 MB given back now: the GPU has its own copy
-      if (r.meta.copyMade) { saveCopy(id, r.meta.copyMade, said); delete r.meta.copyMade; }   // kept for the next open
-      if (cur === me) { big = b; changed(); draw(); note('full', performance.now() - began, { ...inMB(), ...(b ? {} : { left: 1 }) }); } else b?.dispose();   // (drawn: the editing copy was made again from the sensor; left: none made)
-    }).catch((err) => { console.warn('full size', err); note('full', performance.now() - began, { ...inMB(), left: 1 }); if (cur === me) { was.lost = was.failed = true; say(LOST); } });
-  } catch (err) { fail(String(/** @type {any} */ (err)?.message || err)); }
+  await onGraph(me, p, began, fresh0, opened1);   // (the one pipeline: a failure is tried again on it, never drawn another way)
 }
 
 /** The shot's brightness, film and recipe from what the camera's JPEG said (its DR push). @param {NonNullable<typeof cur>} me @param {any} d */
 function shotFrom(me, d) { me.shotEv = BASELINE_EV + Math.log2(((!me.push ? d.dr0 ?? d.dr : d.dr) || 100) / 100); film = filmOf(d.settings); me.shot = d.settings || ''; if (d.fuji) me.fuji = d.fuji; }
+let openErr = /** @type {unknown} */ (null);   // why the graph last failed to open a photo (said if it keeps failing)
+/** How long to wait before the graph is tried again for a photo, by how many failures in a row (the last: every time after). */
+const AGAIN_MS = [300, 1500, 5000, 15000, 60000];
+/** Opens the photo on the graph, and after a failure again (never another pipeline): a few times at once, then said on the
+ * photo (tapped, it opens anew). @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: 'done' | 'failed' | 'left') => void} done */
+async function onGraph(me, p, began, fresh, done) {
+  for (let n = 0; ; n++) {
+    if (await viaGraph(me, p, began, fresh, done) || current() !== me) return;
+    if (n >= 3) {
+      const e = /** @type {any} */ (openErr), why = String(e?.step || '').startsWith('source') ? 'its original is not on this phone, or could not be read' : GP.wordsOf(GP.codeOf(e));
+      done('failed'); was.failed = true; say(`Couldn't open it: ${why}. Tap it to try again.`); return;
+    }
+    say('Trying again…'); await sleep(AGAIN_MS[n]);
+    if (current() !== me) return;
+  }
+}
 /** Opens the photo on the render graph (session/graph.js). True when it opened (or another photo was asked meanwhile);
- * false when the graph failed: the photo is then on the classic pipeline, noted and said, and `open` goes on that way.
+ * false when the graph failed (noted: `onGraph` tries again).
  * @param {NonNullable<typeof cur>} me @param {any} p @param {number} began @param {boolean} fresh @param {(o: 'done' | 'failed' | 'left') => void} done */
 async function viaGraph(me, p, began, fresh, done) {
   let fromCopy = false;
@@ -237,23 +196,28 @@ async function viaGraph(me, p, began, fresh, done) {
     return true;
   } catch (err) {
     if (cur !== me || /** @type {any} */ (err)?.name === 'AbortError') return true;
-    console.warn('the graph did not open the photo: the classic way', err); GP.fellBack(me.id, GP.codeOf(err), err); G = null; eng = null; changed(); return false;
+    console.warn('the graph did not open the photo', err); openErr = err; GP.failed(me.id, GP.codeOf(err), err); G = null; eng = null; changed(); return false;
   }
 }
-/** The graph could not draw the open photo (ui/viewer/graph-draw.js: a node's error, the device lost for good, nothing shown
- * in time): the photo goes to the classic pipeline and opens again that way, its picture up meanwhile. @param {string} code
+/** The graph could not draw the open photo (ui/viewer/graph-draw.js: a node's error, nothing shown in time): noted, and
+ * the photo is opened on the graph again, its picture up meanwhile; each failure in a row waits longer (the owner,
+ * 2026-11-17: it "should just keep trying"). @param {string} code
  * @param {any} [err] the node's error, where there was one @param {Record<string, number | string>} [more] what the drawer knew (the report's) */
 export function graphFailed(code, err, more) {
   const me = cur; if (!me || !G) return;
-  console.warn(`the graph could not draw the photo (${code}): the classic way`); GP.fellBack(me.id, code, err, more); G = null; eng = null; ready = false; GP.close(); place(); changed(); void open(me.id, false, true);
+  const row = GP.failed(me.id, code, err, more);
+  console.warn(`the graph could not draw the photo (${code}): opened again`);
+  G = null; eng = null; ready = false; GP.close(); place(); say('Trying again…'); changed();
+  clearTimeout(againT); againT = window.setTimeout(() => { if (cur === me && !G) void open(me.id, false, true); }, AGAIN_MS[Math.min(row, AGAIN_MS.length) - 1]);
 }
+let againT = 0;
 export const graphShown = () => GP.drewOk();   // a complete picture of the open photo came from the graph (the run of failures is over)
-/** The pipeline drawing the open photo ('graph' | 'classic'): Settings', the session's, or this photo's after a fallback. */
 /** The open photo on the render graph, opened or not (session/offscreen.js). */
 export const graphNow = () => G;
-export const pipeline = () => (G ? 'graph' : cur ? GP.pipelineFor(cur.id, cur.plain ? 'jpeg' : store.photos().find((x) => x.id === cur?.id)?.kind || 'raf') : GP.asked());   // (a JPEG or a stack: classic)
-/** The stage badge's line when the open photo fell back ('' otherwise). */
-export const pipelineNote = () => { const w = cur ? GP.fallbackWhy(cur.id) : ''; return w ? `Standard pipeline: ${w}` : ''; };
+/** The pipeline drawing photos: the graph (kept for the callers that ask). @returns {'graph'} */
+export const pipeline = () => 'graph';
+/** (No photo is drawn another way any more: nothing to say. Kept for the badge.) */
+export const pipelineNote = () => '';
 /** How long the graph viewport may show nothing before it counts as a failure (session/graph.js `WATCH`). */
 export const copyComing = () => !!G && !watchKept;   // a first open: the better copy is being made (the badge says so)
 export const watchMs = () => (GP.flags.stall ? 1500 : GP.flags.watch || (watchKept ? GP.WATCH.kept : GP.WATCH.first));
@@ -401,12 +365,7 @@ export function unseen(st, more) {
   try { return paint({ screen: false, ...more }, e); } finally { base = shown; if (e !== own) look(/** @type {any} */ (own)); }
 }
 /** The open photo on the render graph (the viewer's graph drawer draws through it); null until opened. */
-export const photo = () => {
-  if (G) return ready ? G : null;
-  if (!cur || !ready) return null;
-  const id = cur.id, kind = cur.plain ? 'jpeg' : store.photos().find((x) => x.id === id)?.kind || 'raf';
-  return GP.graphPhoto(id, kind, () => (kind === 'stack' || kind === 'jpeg' ? store.rawFile(id) : store.raw(id)), () => changed(), { pick: pickOf, shotEv: () => cur?.shotEv ?? 0 });
-};
+export const photo = () => (G && ready ? G : null);
 /** 3 KB GPU compute histogram of the photo as it is now (replaces 17.7 MB readback in scope.js). */
 export async function histogram() {
   const me = cur; let h = /** @type {Awaited<ReturnType<NonNullable<typeof eng>['histogram']>> | null} */ (null);

@@ -44,7 +44,7 @@ export const mine = (key, d) => { try { return setting(key) ?? d; } catch { retu
 export const extras = () => mine('export.extra', {});
 
 /** Which pipeline draws (§9.1: the graph unless the owner chose the classic paths). */
-export const pipeline = () => { try { return setting('render.pipeline') === 'classic' ? 'classic' : 'graph'; } catch { return 'graph'; } };
+export const pipeline = () => /** @type {'graph' | 'classic'} */ ('graph');   // (the one pipeline: session/graph.js)
 let graphMod = /** @type {Promise<any> | null} */ (null);
 /** The render graph's export where it exists and the pipeline is the graph's, else null. */
 export async function graphExport() {
@@ -64,10 +64,7 @@ async function graphTarget() {
 export async function way() {
   if (!(await graphExport())) return 'today';
   if (scopeIds?.length) {
-    const GP = await import('../../app/session/graph.js').catch(() => null);
-    const all = store.photos();
-    if (scopeIds.some((id) => { const k = all.find((x) => x.id === id)?.kind || 'raf'; return GP?.pipelineFor(id, k) !== 'classic'; })) return 'graph';
-    return 'today';
+    return 'graph';
   }
   return (await graphTarget()) ? 'graph' : 'today';
 }
@@ -293,22 +290,14 @@ export async function exportOne(id, jobs, how = {}) {
   const [head, { edit, fresh }] = await Promise.all([store.jpegHead(id), snapshotEdit(id)]);
   how.signal?.throwIfAborted();
   const metaCtx = save.metaContext(id);
-  const GP = await import('../../app/session/graph.js').catch(() => null);
-  const tryGraph = !!(await graphExport()) && GP?.pipelineFor(id, kind) !== 'classic';
-  if (tryGraph) {
-    let iso = /** @type {Awaited<ReturnType<typeof openIsolatedGraph>> | null} */ (null);
-    try { iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
-    catch (err) { if (save.cancelled(err)) throw err; iso = null; }
-    if (iso) {
-      try {
-        return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain, profileLabel: iso.profileLabel } });
-      } finally { iso.close(); }
-    }
-  }
-  const classic = await save.openClassicExport(id, edit, { signal: how.signal, head, metaCtx, fresh });
+  // The graph makes every export (no other pipeline: an export that cannot be opened on it is tried once more, then fails
+  // with its reason, never made another way).
+  let iso = /** @type {Awaited<ReturnType<typeof openIsolatedGraph>> | null} */ (null);
+  try { iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
+  catch (err) { if (save.cancelled(err)) throw err; how.signal?.throwIfAborted(); await new Promise((r) => setTimeout(r, 1500)); iso = await openIsolatedGraph(id, rec, edit, fresh, how.signal); }
   try {
-    return await exportPhoto(classic, classic.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: classic.metaCtx });
-  } finally { classic.close(); }
+    return await exportPhoto(iso.photo, iso.edit, jobs, { ...how, get keepOnAbort() { return !!how.keepOnAbort; }, best: plain ? false : how.best, tta: plain ? 1 : how.tta, photoId: id, head, metaCtx: { ...metaCtx, edit: iso.edit, plain, profileLabel: iso.profileLabel } });
+  } finally { iso.close(); }
 }
 /** Opens a photo again (kept for callers; isolated export never switches the active Editor photo). @param {string} id */
 export const reopen = (id) => save.openFor(id).then(() => {}, () => {});
@@ -374,7 +363,6 @@ export async function setDetail(d) { await set('export.method', d === 'full' ? '
  * @param {string[] | PhotoInfo[] | 'open' | null} [photos] */
 export async function starfish(photos = null) {
   const last = mine('export.noBest', null);
-  if (setting('render.starfish') === 'off') return { can: false, why: 'Starfish is off in Settings › Rendering.' };
   if (save.netWhy() !== 'on') return { can: false, why: 'Starfish is off in this browser’s Photos settings.' };
   const all = store.photos();
   const ids = Array.isArray(photos) ? photos.map((x) => (typeof x === 'string' ? x : x.id)) : photos === 'open' ? null : scopeIds;

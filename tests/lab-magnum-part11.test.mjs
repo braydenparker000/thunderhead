@@ -289,7 +289,7 @@ test('Ultra HDR develop node sets hdrNoShoulder without disabling gamut fitIn', 
 
 test('Render Graph handles .stk RAW stacks, export recipes support PNG 16 / HDR / watermark, and {date} avoids shot.time', () => {
   const graphSrc = readFileSync(new URL('../frontend/photos/app/session/graph.js', import.meta.url), 'utf8');
-  assert.match(graphSrc, /kind !== 'raf' && kind !== 'stack'/, 'pipelineFor & graphPhoto allow RAW stacks on Render Graph');
+  assert.match(graphSrc, /pipelineFor = \(_id, _kind\) => 'graph'/, 'every kind is drawn on the Render Graph');
   const sessionSrc = readFileSync(new URL('../frontend/photos/app/session.js', import.meta.url), 'utf8');
   assert.match(sessionSrc, /kind === 'stack'(?: \|\| kind === 'jpeg')? \? store\.rawFile\(/, 'session reads .stk via store.rawFile');
   const copySrc = readFileSync(new URL('../frontend/photos/app/copy-kept.js', import.meta.url), 'utf8');

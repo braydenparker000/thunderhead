@@ -91,10 +91,10 @@ export async function modelStatus() {
 }
 /** The shipped network did not run here: said once a device in the phone's reports (a fault, th/report/watch.js), never
  * silently (2026-12-10: a shader that did not compile on a Mali left every phone on the older network for a week). */
-const fellBack = (/** @type {string} */ to, /** @type {unknown} */ err) => {
+const notStarted = (/** @type {unknown} */ err) => {
   fellWhy = String(/** @type {any} */ (err)?.message || err || 'unknown').split('\n')[0].slice(0, 300);
   globalThis.dispatchEvent?.(new CustomEvent('th-fault', {
-    detail: { where: 'node', err: { name: 'NetFallback', message: `network fell back to ${to}: ${fellWhy}` }, more: { step: 'net-fallback' } },
+    detail: { where: 'node', err: { name: 'NetFailed', message: `Anvil did not start: ${fellWhy}` }, more: { step: 'net-failed' } },
   }));
 };
 
@@ -303,72 +303,24 @@ export const forget = (device) => {
 /** The network on a device: read, compiled and proved once. @param {GPUDevice} device
  * @param {'f16' | 'f32'} [kind] @param {boolean | number[]} [kept] @returns {Promise<Net>} */
 export function compile(device, kind = kindOf(device), kept = true) {
-  const only = forced(), mine = made.get(device) || new Map(), key = `${kind}:${Array.isArray(kept) ? kept.join('') : kept ? 1 : 0}${only ? `:${only}` : ''}`;
+  const mine = made.get(device) || new Map(), key = `${kind}`;   // (`kept`: the older networks' tuning, of no meaning to Anvil)
+  void kept;
   made.set(device, mine);
   let p = mine.get(key);
   if (!p) {
     p = (async () => {
-      const pipe = (/** @type {GPUShaderModule} */ module, /** @type {string} */ entryPoint) => device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } });
-      const makeOurs = async (/** @type {Graph} */ gr) => {
-        const mod = device.createShaderModule({ code: ours(gr) });
-        const [cut, place] = await Promise.all([pipe(mod, 'cut'), pipe(mod, 'place')]);
-        const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
-        const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
-          const k = mosaicKind(m); let q = ourKinds.get(k);
-          if (!q) { const mm = device.createShaderModule({ code: mosaicCode(ours(gr), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); ourKinds.set(k, q); q.catch(() => ourKinds.delete(k)); }
-          return q;
-        };
-        return { cut, place, oursFor };
-      };
-      // Auto-detect Anvil / Anvil Pro (`nets/apex-v4/pure_<kind>/`), then V3 (`nets/xtrans-v3/<kind>/`), falling back to Starfish v0.2.
-      if (kept === true && only !== 'starfish') {
-        const v4 = only ? null : await tryCompileApexV4(device, kind);
-        if (v4) {
-          setModelLabel(v4.modelName, true);
-          const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
-          return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
-        }
-        if (APEX_V4_DEPLOYED && !only) fellBack('V3', v4Failure() || 'Anvil did not compile');
-        const v3 = await tryCompileV3Unet(device, kind, PROOF);
-        if (v3) {
-          setModelLabel('V3', true);
-          const { cut, place, oursFor } = await makeOurs(v3.g);
-          const caFix = later(() => compileCaFix(device, v3.g)), ttaPipes = later(() => compileTta(device, v3.g));
-          return { g: v3.g, pipes: [], wino: null, v3: v3.compiled, v4: null, isV3: true, isV4: false, modelName: 'V3', caFix, ttaPipes, cut, place, held: [], off: v3.off, way: chosen(v3.g.kind, 13), exported: [], oursFor };
-        }
+      // Anvil is the one network (the owner, 2026-12-11: no older network, no other pipeline to drop to). Where it does
+      // not compile or prove, this rejects with the reason, said in the phone's reports; a compile that failed is not
+      // kept, so the next ask tries again (graph/nodes/scene.js shows the quick demosaic until it is there).
+      const v4 = await tryCompileApexV4(device, kind);
+      if (!v4) {
+        const why = v4Failure() || 'Anvil did not compile';
+        notStarted(why);
+        throw Object.assign(new Error(`Anvil did not start: ${String(/** @type {any} */ (why)?.message || why).split('\n')[0].slice(0, 200)}`), { name: 'NetFailed' });
       }
-      const g = await read(kind);
-      let way = Array.isArray(kept) ? g.ops.map((_, j) => kept[j] || 0) : kept ? chosen(g.kind, g.ops.length) : g.ops.map(() => 0);
-      const exported = g.ops, picked = () => exported.map((o, j) => { const w = way[j] ? ways(o)[way[j] - 1] : null; return w ? { ...o, ...w } : o; });
-      const passes = () => Promise.all(g.ops.map((o) => pipe(device.createShaderModule({ code: o.code }), 'main')));
-      const { cut, place, oursFor } = await makeOurs(g);
-      const caFix = later(() => compileCaFix(device, g)), ttaPipes = later(() => compileTta(device, g));
-      const w0Raw = g.weights.get(0) || null;
-      const held = g.sizes.map((size, id) => { const w = g.weights.get(id); if (!w) return /** @type {any} */ (null); const b = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, w); return b; });
-      g.weights.clear();
-      // Default fast path on v0.2.0: strip-sliced HWC4 Winograd F(2x2, 3x3) + 4-chunk head (overrides legacy direct-way tune entries).
-      let wino = /** @type {WinoState | null} */ (null), pipes = /** @type {GPUComputePipeline[]} */ ([]), off = -1;
-      if (kept === true && isV02(g) && w0Raw) {
-        let wBuf = /** @type {GPUBuffer | null} */ (null);
-        try {
-          const built = await buildWeights(g, w0Raw);
-          wBuf = device.createBuffer({ size: built.data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-          device.queue.writeBuffer(wBuf, 0, built.data);
-          const wPipes = await compileWino(device, g, built.head);
-          const cand = { pipes: wPipes, layers: built.layers, wBuf };
-          off = await proof(device, g, null, cand, held);
-          wino = cand;
-        } catch (err) { console.warn('Starfish Winograd fallback:', err); wBuf?.destroy(); wino = null; off = -1; }
-      }
-      if (!wino) {
-        g.ops = picked();
-        const compiled = await passes().catch((err) => { if (!way.some(Boolean)) throw err; return null; });
-        off = compiled ? await proof(device, g, compiled, null, held).catch((err) => { if (!way.some(Boolean)) throw err; return -1; }) : -1;
-        if (off < 0) { way = way.map(() => 0); if (kept === true) choose(g.kind, way); g.ops = exported; pipes = await passes(); off = await proof(device, g, pipes, null, held); }
-        else pipes = /** @type {GPUComputePipeline[]} */ (compiled);
-      }
-      if (kept === true) setModelLabel('Starfish', true);
-      return { g, pipes, wino, v3: null, v4: null, isV3: false, isV4: false, modelName: 'Starfish', caFix, ttaPipes, cut, place, held, off, way, exported, oursFor };
+      setModelLabel(v4.modelName, true);
+      const caFix = later(() => compileCaFix(device, v4.g)), ttaPipes = later(() => compileTta(device, v4.g));
+      return { g: v4.g, pipes: [], wino: null, v3: null, v4, isV3: false, isV4: true, modelName: v4.modelName, caFix, ttaPipes, cut: v4.cut, place: v4.place, held: [], off: v4.off, way: chosen(v4.g.kind, 13), exported: [], oursFor: v4.oursFor };
     })();
     mine.set(key, p);
     // a compile that failed (a fetch that did not come, a lost device) is not kept: the next ask tries again

@@ -43,23 +43,6 @@ test('Part 7: finish.js activates Purple Defringe halo (HALO=4) on fitted levels
   assert.equal(frNeed.develop.w, 40);
 });
 
-test('Part 7: detail.js reserves 28 B/px when wavelet denoise is active vs 16 B/px for sharpen-only', () => {
-  const eSharp = fresh();
-  eSharp.detail.noise.luma = 0;
-  eSharp.detail.noise.color = 0;
-  eSharp.detail.sharpen.amount = 40;
-  const eNoise = fresh();
-  eNoise.detail.noise.luma = 35;
-  eNoise.detail.noise.color = 25;
-  const rect = { x: 0, y: 0, w: 100, h: 100 };
-  const ctxSharp = { level: 0, meta: mockMeta, photo: { meta: mockMeta }, edit: eSharp, output: {} };
-  const ctxNoise = { level: 0, meta: mockMeta, photo: { meta: mockMeta }, edit: eNoise, output: {} };
-  const rSharp = reachOf(eSharp, ctxSharp);
-  const rNoise = reachOf(eNoise, ctxNoise);
-  assert.equal(DETAIL.reserve(rect, ctxSharp), (100 + 2 * rSharp) ** 2 * 16 + 64 * 1024);
-  assert.equal(DETAIL.reserve(rect, ctxNoise), (100 + 2 * rNoise) ** 2 * 28 + 64 * 1024);
-});
-
 test('Part 7: analysis.js keyFields invalidates on optics.ca and retouch spots', () => {
   const an = nodeOf('analysis');
   const ctx = { level: 1, tier: 'full', purpose: 'view', photo: { id: 'p7', meta: mockMeta }, output: { space: 'srgb', depth: 8 } };

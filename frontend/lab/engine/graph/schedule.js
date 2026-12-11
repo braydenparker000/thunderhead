@@ -29,7 +29,7 @@ export const PRIORITY = Object.freeze({ view: 100, export: 60, upgrade: 50, look
 export class Cancelled extends Error { constructor(m = 'cancelled') { super(m); this.name = 'AbortError'; } }
 export class DeviceLost extends Error { constructor(m = 'the GPU device was lost') { super(m); this.name = 'DeviceLost'; } }
 
-/** @typedef {{ owner?: string, generation?: number, priority?: number, rank?: number, light?: boolean, signal?: AbortSignal | null }} Ticket
+/** @typedef {{ owner?: string, generation?: number, priority?: number, rank?: number, light?: boolean, signal?: AbortSignal | null, gone?: AbortSignal | null }} Ticket   (`gone`: its photo closed, index.js)
  * @typedef {{ ticket: Ticket, build: ((enc: any) => void) | null, resolve: (v: void) => void, reject: (e: Error) => void, seq: number, gen: number }} Waiter */
 
 /** A stream for one backend. `o` is the test's way to hold a clock, the page's yields and its busy signal.
@@ -61,6 +61,7 @@ export function scheduler(backend, o = {}) {
   const dead = (t, g) => {
     if (g !== gen) return new DeviceLost();
     if (t.signal?.aborted) return new Cancelled('the request was aborted');
+    if (t.gone?.aborted) return new Cancelled('the photo closed');
     if (t.owner != null && (t.generation ?? 0) < (floor.get(t.owner) ?? -Infinity)) return new Cancelled(`a newer view of ${t.owner}`);
     return null;
   };
@@ -148,6 +149,8 @@ export function scheduler(backend, o = {}) {
       for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } }
       if (!waiting.length) { clearRetry(); wakePump(); }
     },
+    /** Rejects what waits and may not run any more (a photo closed: its tickets are `gone`). */
+    sweep() { for (let k = waiting.length - 1; k >= 0; k--) { const w = waiting[k], why = dead(w.ticket, w.gen); if (why) { waiting.splice(k, 1); w.reject(why); } } if (!waiting.length) { clearRetry(); wakePump(); } },
     /** Whether a ticket may still run. @param {Ticket} t */ alive: (t) => !dead(t, gen),
     /** Throws if a ticket may not run any more. @param {Ticket} t */ check(t) { const why = dead(t, gen); if (why) throw why; },
     /** The device is gone: everything waiting rejects, and everything after is a new generation. */

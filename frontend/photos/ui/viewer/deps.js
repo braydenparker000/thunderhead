@@ -130,7 +130,7 @@ let graphMod = /** @type {any} */ (null), classicMod = /** @type {any} */ (null)
 const drawers = /** @type {Promise<void>} */ (ready.then(async () => { [classicMod, graphMod] = await Promise.all([load('./classic-draw.js'), opt('./graph-draw.js')]); }));
 /** Resolves once both drawers are loaded. */ export const drawReady = drawers;
 /** The pipeline asked for (Settings › Rendering › Advanced, `render.pipeline`; the graph by default, §9.1). */
-export const pipeline = () => (injected ? 'graph' : typeof S?.pipeline === 'function' ? S.pipeline() : String(setting('render.pipeline', 'graph')) === 'classic' ? 'classic' : 'graph');   // (the session's: Settings', or classic for a photo the graph failed, or for the session after three)
+export const pipeline = () => /** @type {'graph' | 'classic'} */ ('graph');   // (the one pipeline: session/graph.js)
 /** The badge's line when the graph could not draw the open photo ("Standard pipeline: …"), else ''. */
 export const pipelineNote = () => { try { return S?.pipelineNote?.() || ''; } catch { return ''; } };
 /** The drawer in use: the graph's where it is asked for and has a photo to draw (WP5's session hands one over as

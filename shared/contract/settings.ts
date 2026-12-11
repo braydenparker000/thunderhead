@@ -215,13 +215,10 @@ export const SETTINGS = [
     detail: 'How far in a double-tap on the photo goes. 100 % is one sensor pixel to one screen pixel.' },
   { key: 'photos.offline', group: 'photos', section: 'Editor', label: 'Keep the editor for offline use', kind: 'switch', scope: 'phone', mind: false, default: true,
     detail: 'Once the editor has been opened with a signal it works without one. About 13 MB the first time, then only what a release changed.' },
-  { key: 'photos.demosaic', group: 'photos', section: 'Editor', label: 'Full-size detail', kind: 'choice', scope: 'phone', mind: false,
-    default: 'best', options: o('best:Best', 'faster:Faster'),
-    detail: 'Best looks twice at fine detail when you zoom to 100 % or export. Faster looks once: about half the wait, a little less true. It applies from the next photo you open.' },
-  { key: 'photos.neural', group: 'photos', section: 'Editor', label: 'Neural detail', kind: 'switch', scope: 'phone', mind: false, default: true,
-    detail: 'Exports, and the photo at 100 % and closer, are made by a neural network: truer fine detail and far less noise at high ISO. An export takes longer; one that stops carries on from where it stopped, and is never made a lesser way instead. Off: the usual way.' },
   { key: 'photos.haptics', group: 'photos', section: 'Editor', label: 'Haptics', kind: 'switch', scope: 'phone', mind: false, default: true,
     detail: 'A small tick under your finger when a dial passes its start or reaches an end, a section clicks into place, Undo, and an export is done. Off on a phone set to reduce motion.' },
+  // photos.demosaic (Full-size detail) and photos.neural (Neural detail) left on 2026-12-11: Anvil makes every finished
+  // picture, no switch lowers it; a stored value is ignored.
   // The old app's photos.preview_size, photos.export_size and photos.export_format, and photos.editor (the
   // choice between it and the editor), left with it on 2026-11-30: a stored value is ignored.
   // Retention (conversation/retention.ts): once a day, conversations past it are purged as a deleted one is.

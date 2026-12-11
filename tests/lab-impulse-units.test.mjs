@@ -44,3 +44,13 @@ test('the same frame under ISO 1600 (Auto off) changes nothing; Strong takes the
   assert.ok(hits(impulseK('auto', 6400)) >= defects.length - 1);
   assert.ok(hits(impulseK('strong', 6400)) >= defects.length - 2);
 });
+
+test('a band at a time (as the sensor is uploaded: graph/nodes/raw.js) changes exactly the sites the whole mosaic\'s pass does', () => {
+  const { m } = frame(3), whole = [...impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K)];
+  assert.ok(whole.length > 0, 'the frame has defects');
+  for (const band of [64, 2, 50]) {
+    const got = [];
+    for (let y = 0; y < H; y += band) got.push(...impulses(m, W, H, CFA, BLACK, WHITE, NOISE, K, y, Math.min(H, y + band)));
+    assert.deepEqual(got, whole, `bands of ${band} rows`);
+  }
+});

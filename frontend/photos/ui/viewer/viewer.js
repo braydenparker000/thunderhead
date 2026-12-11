@@ -162,7 +162,7 @@ export async function mount(el) {
   // the drawing (deps.js `drawer`: the render graph's, or classic): the zoom moves the photo for both, and makes the detail
   // itself only for classic; the graph's viewport is told the view once it rests
   let dr = deps.drawer(), attached = false, detach = () => {}, restT = 0;
-  const topTier = () => (deps.setting('render.zoomQuality', 'best') === 'best' && deps.setting('render.starfish', 'auto') !== 'off' && !cmp.active() ? 'best' : 'full');
+  const topTier = () => (!cmp.active() ? 'best' : 'full');   // (Anvil is the one finished picture: no setting lowers it)
   const bindDrawer = (/** @type {boolean} */ on) => {
     if (!on) { clearTimeout(restT); restT = 0; if (attached) { attached = false; const d = detach; detach = () => {}; d(); } return; }
     if (attached || !root) return;
@@ -178,9 +178,9 @@ export async function mount(el) {
   deps.drawerEvents.addEventListener('change', swap); offs.push(() => { deps.drawerEvents.removeEventListener('change', swap); pauseDrawer = null; bindDrawer(false); });
   const drawMoved = () => { if (!attached || released) return; dr.moved(false); clearTimeout(restT); restT = window.setTimeout(function rest() { if (!attached || released) return; if (deps.fingers() > 0) { restT = window.setTimeout(rest, 120); return; } dr.moved(true); }, 140); };
   const options = () => {
-    const q = deps.setting('render.zoomQuality', 'best'), sf = deps.setting('render.starfish', 'auto'), top = q === 'best' && sf !== 'off' && !cmp.active();
+    const top = !cmp.active();
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
-      why: cmp.active() ? 'Starfish off in compare' : sf === 'off' ? 'Starfish off in Settings' : q !== 'best' ? `Starfish off: Detail at 100 % is ${q === 'fast' ? 'Fast' : 'Full'}` : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
+      why: cmp.active() ? 'Starfish off in compare' : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
     dr.cap(top ? 'best' : 'full');
     // Settings › Rendering's "Starfish at": 'always' lets a fitted or zoomed-out view climb to best too (graph/reach.js)
     const at = String(deps.setting('render.starfishAt', '100')) === 'always' ? 'always' : '100';

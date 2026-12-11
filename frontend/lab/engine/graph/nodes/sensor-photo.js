@@ -139,9 +139,7 @@ export function sceneProducer(tier, ctx) {
   if (ctx.photo.meta.xtrans === false || (!ctx.photo.meta.xtrans && !phaseOf(ctx.photo.meta))) return 'none';
   const forced = ctx.produce?.scene;
   if (forced === 'classic1' || forced === 'classic2' || forced === 'starfish') return forced;
-  // the photo's own Method (detail.noise.method): Classic keeps Starfish off it at every tier; Auto (and a stored 'starfish',
-  // read as Auto) leaves it to the tier, which the device and Settings › Rendering decide
-  if (tier === 'best' && ctx.edit?.detail?.noise?.method === 'classic') return 'classic2';
+  // the network (Anvil) is the one finished picture at 100 %; the standard demosaics are what shows until its blocks are made
   return tier === 'best' ? 'starfish' : tier === 'full' ? 'classic2' : 'classic1';
 }
 /** Starfish's symmetric views (net-tta.js): an export's at the Ultra setting only (`produce.tta`: 4), else one. @param {Ctx} ctx */
