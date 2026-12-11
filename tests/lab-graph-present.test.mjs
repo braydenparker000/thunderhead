@@ -30,11 +30,13 @@ async function rig(o = {}) {
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const view = (cx, cy, zoom = 1) => ({ zoom, cx, cy, w: 300, h: 200 });
 
-test('the ladder: best only at L0, capped by the setting', () => {
+test('the ladder: 100 % climbs to best, capped by the setting; a fitted view is one step from the binned copy', () => {
   assert.deepEqual(ladderFor(0, 'best'), ['preview', 'full', 'best']);
   assert.deepEqual(ladderFor(0, 'full'), ['preview', 'full']);
-  assert.deepEqual(ladderFor(2, 'best'), ['preview', 'full']);
   assert.deepEqual(ladderFor(0, 'preview'), ['preview']);
+  assert.deepEqual(ladderFor(2, 'best'), ['full'], 'one shader an edit: nothing is drawn twice');
+  assert.deepEqual(ladderFor(1, 'full'), ['full']);
+  assert.deepEqual([ladderFor(2, 'preview'), ladderFor(2, 'draft')], [['preview'], ['preview']]);
 });
 
 test('whole-viewport upgrades preview → full → best, each layer complete and equal to a render of that view; the badge told', async () => {

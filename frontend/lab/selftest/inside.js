@@ -128,8 +128,8 @@ async function main() {
     out.timings = all.filter((/** @type {any} */ t) => t.at >= from && ['open', 'settle', 'detail', 'fine', 'edit', 'lost', 'oom', 'full'].includes(t.kind)).slice(-60).map((/** @type {any} */ t) => { const { at, ...rest } = t; return { t: at - from, ...rest }; });
   } catch { out.timings = []; }
   const eng = engine(), b = eng?.budget?.stats;
-  if (b) out.budget = { limitMb: Math.round((eng.budget.limit || 0) / 1048576), peakMb: Math.round(b.peak / 1048576), heldMb: Math.round(b.total / 1048576), refused: b.refused, refusedBy: b.refusedBy, lent: b.lent || 0,
-    lentMostMb: Object.fromEntries(Object.entries(b.lentMost || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])), peaksMb: Object.fromEntries(Object.entries(b.peaks || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])) };
+  if (b) out.budget = { limitMb: Math.round((eng.budget.limit || 0) / 1048576), peakMb: Math.round(b.peak / 1048576), heldMb: Math.round(b.total / 1048576), refused: b.refused, refusedBy: b.refusedBy,
+    peaksMb: Object.fromEntries(Object.entries(b.peaks || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])) };
   if (eng) { out.runs = Object.fromEntries(Object.entries(eng.timing || {}).map(([k, v]) => [k, [/** @type {any} */ (v).runs, Math.round(/** @type {any} */ (v).ms)]])); const r = eng.residents?.stats || {}; out.residents = { evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 }; out.sched = eng.sched?.stats ? { granted: eng.sched.stats.granted, deepest: eng.sched.stats.deepest } : null; }
   try { out.model = await N.modelStatus(); } catch { /* not asked for */ }
   try { out.gentle = Object.fromEntries(['detail', 'starfish', 'copy', 'prep'].map((k) => [k, G.level(k)])); } catch { /* none */ }

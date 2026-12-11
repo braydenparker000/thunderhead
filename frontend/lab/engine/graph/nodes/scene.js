@@ -32,7 +32,7 @@ import { SLICE_MS } from '../../net-pace.js';
 import { clipBlend } from '../../net-clip.js';
 import { upload as uploadPicture, copier as pictureCopier } from '../../picture.js';
 import { doing } from '../../work.js';
-import { share, went } from '../../gentle.js';
+import { calmIn, level as gentler, share, went } from '../../gentle.js';
 import { compiledModelName, probeModelName } from '../../neural.js';
 import { asked, copyRect, decoded, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
 
@@ -168,7 +168,8 @@ export const forgetModel = () => { v4Active = APEX_V4_DEPLOYED; v3Active = !APEX
 /** Where the network's own blocks are kept past the held LRU (the Photos app's: block-store.js, files on the phone and
  * nowhere else): a block made once for a photo and a Noise reduction is read back, not made again, by a later view of it,
  * another day's, and the export. Null (the default, every test's): nothing is kept. Never an Ultra export's blocks.
- * @type {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void> } | null} */
+ * `has`: whether a block is there, without reading it; `cap`: the bytes the store holds at most.
+ * @type {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void>, has?: (key: string) => Promise<boolean>, cap?: number } | null} */
 let kept = null;
 /** @param {typeof kept} store */ export const keepBlocks = (store) => { kept = store; };
 /** An Ultra export's blocks, held as bytes while the export runs (never kept on the phone: only that export reads an
@@ -322,7 +323,7 @@ async function runNetBlock(job, n, b, bi, bj) {
 
 /** One block made by the network (reusing the cached demosaicer runner). @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeNet(job, b, bi, bj) {
-  const said = doing('Loading Starfish');
+  const said = doing('Loading Starfish', job.purpose === 'prefetch');
   let h = /** @type {Awaited<ReturnType<typeof acquireNet>> | null} */ (null);
   try {
     h = await acquireNet(job, b.w, b.h);
@@ -382,7 +383,7 @@ async function starfish(job) {
   }
   if (needNet.length > 1 && blocks.length <= memoCap()) {
     const maxW = Math.max(...needNet.map((x) => x.rect.w)), maxH = Math.max(...needNet.map((x) => x.rect.h));
-    const said = doing('Loading Starfish');
+    const said = doing('Loading Starfish', job.purpose === 'prefetch');
     let h = /** @type {Awaited<ReturnType<typeof acquireNet>> | null} */ (null);
     try {
       h = await acquireNet(job, maxW, maxH);
@@ -397,12 +398,39 @@ async function starfish(job) {
   }
 }
 
+/** The network's blocks over the whole photo still to be made, for the pass that makes them behind everything else
+ * (graph/fill.js): each block's part of the frame, the nearest the middle of `at` first, less those the phone already
+ * keeps. `key` names what the blocks depend on (the photo, the network, what it is told), so a change of it starts the
+ * pass again. None where nothing would be kept (no store: every test's default), for a photo whose blocks the store
+ * could not hold, and while the network goes gentler after a reset (gentle.js).
+ * @param {Ctx} ctx at L0, tier best @param {Rect | null} [at] an L0 rectangle (the view) */
+export async function blocksToMake(ctx, at = null) {
+  const meta = ctx.photo.meta, none = { node: 'scene.l0', key: '', blocks: /** @type {Rect[]} */ ([]) }, store = kept;
+  if (!store || meta.picture || sceneProducer('best', ctx) !== 'starfish' || ttaOf(ctx) > 1) return none;
+  if (gentler('starfish') > 0 || gentler('detail') > 0 || calmIn() > 0) return none;
+  if (meta.width * meta.height * 8 > 0.8 * (store.cap ?? Infinity)) return none;
+  await probeModel();
+  const frame = { x: 0, y: 0, w: meta.width, h: meta.height }, cx = at ? at.x + at.w / 2 : meta.width / 2, cy = at ? at.y + at.h / 2 : meta.height / 2;
+  const out = /** @type {{ part: Rect, d: number }[]} */ ([]);
+  for (const { bi, bj, rect } of blocksOf(frame, meta)) {
+    const part = overlap(rect, frame), key = madeKey(ctx, bi, bj);
+    if (!part || (store.has ? await store.has(key) : !!(await store.get(key).catch(() => null)))) continue;
+    out.push({ part, d: Math.hypot(rect.x + rect.w / 2 - cx, rect.y + rect.h / 2 - cy) });
+  }
+  out.sort((a, b) => a.d - b.d);
+  return { node: 'scene.l0', key: blocksToMake.key(ctx), blocks: out.map((o) => o.part) };
+}
+
+/** What the blocks to make depend on, as `blocksToMake` names it (the network that runs here as far as it is known now). @param {Ctx} ctx */
+blocksToMake.key = (ctx) => `${ctx.photo.id}|${hashOf(netFields(ctx.edit, ctx))}`;
+
 /** The scene node. */
 export const SCENE = registerNode({
   id: 'scene.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
   inputs: (ctx) => (ctx.photo.meta.picture ? [] : [{ id: 'raw', level: 0 }]),
   need: (_rect, ctx) => /** @type {Record<string, 'all'>} */ (ctx.photo.meta.picture ? {} : { raw: 'all' }),
   producer: sceneProducer, keyFields: sceneFields, fallback: 'full', note: 'Loading full detail',
+  services: { blocks: blocksToMake },
   reserve: (rect, ctx) => {
     if (ctx.photo.meta.picture) return rect.w * rect.h * 8 + 64 * 1024;
     if (sceneProducer(ctx.tier, ctx) !== 'starfish') { const m = fringeMargin(ctx.photo.meta); return demosaicBytes(rect.w + 2 * m, rect.h + 2 * m); }

@@ -117,16 +117,15 @@ export async function engineStage(cfg, gpu, say) {
  * make and to run a 960 px block, with half floats and with full. @param {{ budgetMs: number }} cfg @param {ReturnType<typeof watchGpu>} gpu @param {(s: string) => void} say */
 export async function shaderStage(cfg, gpu, say) {
   const N = /** @type {any} */ (await import('/lab/engine/neural.js')), D = /** @type {any} */ (await import('/lab/engine/graph/device.js'));
-  const flip = /** @type {any} */ (globalThis).thFlip ||= {}, t0 = performance.now(), out = /** @type {Record<string, any>} */ ({ nets: [] });
+  const t0 = performance.now(), out = /** @type {Record<string, any>} */ ({ nets: [] });
   const g = await D.acquire(), device = /** @type {GPUDevice} */ (g.device), SIDE = 1200;
   out.f16 = g.f16 ? 1 : 0; out.subgroups = g.subgroups ? 1 : 0;
   const mosaic = { buffer: device.createBuffer({ size: SIDE * SIDE * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), width: SIDE, height: SIDE };
   { const m = new Uint16Array(SIDE * SIDE * 2); for (let i = 0; i < m.length; i++) m[i] = 1500 + ((i * 2654435761) >>> 20) % 3000 + Math.round(2500 * (1 + Math.sin((i % SIDE) / 37) * Math.cos(Math.floor(i / SIDE) / 53))); device.queue.writeBuffer(mosaic.buffer, 0, m); }
   const info = { phase: [0, 0], black: 1022, white: 16383, wb: [1.9, 1, 1.6], iso: 800, smooth: 1, xd: 0.5, noise: null, fringe: null };
-  for (const kind of g.f16 ? ['f16', 'f32'] : ['f32']) for (const net of ['', 'v3', 'starfish']) {
+  for (const kind of g.f16 ? ['f16', 'f32'] : ['f32']) { const net = '';
     if (performance.now() - t0 > cfg.budgetMs) { out.cut = 1; break; }
     const one = /** @type {Record<string, any>} */ ({ kind, asked: net || 'shipped' }), before = snap(gpu), nf = gpu.faults.length;
-    flip.net = net || undefined;
     say(`Compiling ${net || 'the shipped network'}, ${kind === 'f16' ? 'half' : 'full'} floats…`);
     try {
       let t = performance.now();
@@ -146,7 +145,6 @@ export async function shaderStage(cfg, gpu, say) {
     out.nets.push(one);
     if (gpu.lost.length) break;
   }
-  flip.net = undefined;
   mosaic.buffer.destroy();
   out.lost = gpu.lost; out.faults = gpu.faults.filter((f) => f.step !== 'net-failed').slice(0, 8); out.all = +((performance.now() - t0) / 1000).toFixed(1);
   return { out, crops: [] };

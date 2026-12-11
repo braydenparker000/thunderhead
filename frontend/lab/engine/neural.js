@@ -49,12 +49,9 @@ function remember(/** @type {string} */ model) {
     /* a private window: nothing kept */
   }
 }
-/** The phone test's switch (lab/selftest): `thFlip.net = 'v3'` passes Anvil over and 'starfish' passes V3 over too, so
- * each network is timed and measured on the phone's own chip. Nothing of such a run is remembered or said as a fall-back. */
-const forced = () => { const n = /** @type {any} */ (globalThis).thFlip?.net; return n === 'v3' || n === 'starfish' ? n : ''; };
 const setModelLabel = (/** @type {string} */ name, compiled = false) => {
   if (compiled && name) {
-    if (compiledLabel !== name && !forced()) remember(name);
+    if (compiledLabel !== name) remember(name);
     compiledLabel = name;
   }
   if (!name || name === modelLabel) return;
@@ -272,7 +269,7 @@ async function proof(device, g, pipes, wino, held) {
 const later = (make) => { let p = /** @type {Promise<T> | null} */ (null); return () => (p ||= make().catch((err) => { p = null; throw err; })); };
 const kindOf = (/** @type {GPUDevice} */ device) => (device.features.has('shader-f16') && /** @type {any} */ (globalThis).thFlip?.f32 !== true ? 'f16' : 'f32');   // (`thFlip.f32`: the phone test runs the full-float network on a chip that has half floats, to set the two side by side)
 /** Whether the network has been asked for on a device (compiled or on its way). @param {GPUDevice} device */
-export const begun = (device) => { const only = forced(); return !!made.get(device)?.has(`${kindOf(device)}:1${only ? `:${only}` : ''}`); };
+export const begun = (device) => !!made.get(device)?.has(kindOf(device));
 const v4Locks = /** @type {WeakMap<object, Promise<void>>} */ (new WeakMap());
 /** Serializes async executions sharing a compiled Anvil V4 runner so concurrent viewport + export never race on activation buffers or `setXd()`.
  * @template T @param {object | null} key @param {() => Promise<T>} fn @returns {Promise<T>} */
@@ -289,7 +286,6 @@ async function withV4Lock(key, fn) {
 export const forget = (device) => {
   const m = made.get(device);
   for (const k of m ? [...m.keys()] : []) {
-    if (!k.endsWith(':1')) continue;
     const p = m?.get(k);
     m?.delete(k);
     void p?.then((net) => device.queue.onSubmittedWorkDone().catch(() => {}).finally(() => {

@@ -18,15 +18,19 @@ export async function turn() { while (front > 0) await new Promise((r) => waitin
 
 /** What is being made, most pressing first: the order the badge names them in. */
 const ORDER = ['Loading full detail', 'Loading Starfish', 'Preparing Starfish', 'Building a sharper copy'];
-const running = /** @type {string[]} */ ([]), heard = /** @type {Set<() => void>} */ (new Set());
-/** Something the screen should name is being made (one of ORDER); the returned function says it is done. @param {string} what */
-export function doing(what) {
-  running.push(what); for (const f of heard) f();
+const running = /** @type {string[]} */ ([]), loud = /** @type {string[]} */ ([]), heard = /** @type {Set<() => void>} */ (new Set());
+/** Something the screen should name is being made (one of ORDER); the returned function says it is done. `quiet`: made
+ * behind everything else with nothing waiting on it (the network over the whole photo, graph/fill.js): known to the
+ * reports (`allMaking`: what a reset is blamed on), never named on the badge. @param {string} what @param {boolean} [quiet] */
+export function doing(what, quiet = false) {
+  const lists = quiet ? [running] : [running, loud];
+  for (const l of lists) l.push(what);
+  for (const f of heard) f();
   let done = false;
-  return () => { if (done) return; done = true; const i = running.indexOf(what); if (i >= 0) running.splice(i, 1); for (const f of heard) f(); };
+  return () => { if (done) return; done = true; for (const l of lists) { const i = l.indexOf(what); if (i >= 0) l.splice(i, 1); } for (const f of heard) f(); };
 }
-/** The most pressing thing being made now, or '' for nothing. */
-export const making = () => ORDER.find((w) => running.includes(w)) || running[0] || '';
+/** The most pressing thing being made now for the screen, or '' for nothing. */
+export const making = () => ORDER.find((w) => loud.includes(w)) || loud[0] || '';
 /** Everything being made now, each once (what a reset is blamed on: gentle.js). */
 export const allMaking = () => [...new Set(running)];
 /** A step of a job begins (`job`: one of the editor's reports' words, th/report/fields.js), heard by the editor

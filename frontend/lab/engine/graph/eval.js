@@ -134,7 +134,7 @@ export function evaluator(eng, photo, pictureSize, manifest) {
       }
       const impl = implOf(def, plan.variant), fn = backend.kind === 'cpu' ? impl.cpu : impl.run;
       if (!fn) throw new Error(`node ${def.id} has no ${backend.kind.toUpperCase()} implementation of ${plan.variant}`);
-      const said = def.note ? doing(def.note) : null, scratchPins = jp;
+      const said = def.note ? doing(def.note, plan.ctx.purpose === 'prefetch') : null, scratchPins = jp;
       const ac = new AbortController(), t0 = performance.now(), tm = (eng.timing[def.id] ??= { runs: 0, ms: 0, px: 0 });
       try {
         await fn(/** @type {import('./node.js').Job} */ ({

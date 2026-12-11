@@ -2,13 +2,14 @@
 // Starfish's blocks kept on the phone (scene.js `keepBlocks`): one file a block in the origin's private files
 // (`starfish-2/`: the number moves when what a block's name means does, and the folders before it are removed), read
 // back by a later view or export of the same photo and Noise reduction. They are the phone's and go nowhere. The newest
-// are kept up to CAP; past it the oldest go. No store where the browser has no private files (then nothing is kept and
+// are kept up to CAP (four 40 MP photos' worth: the network is run over a whole photo once, graph/fill.js, 320 MB of
+// blocks; TIGHT, two photos' worth, while the phone says less than LOW is left for this site); past it the oldest go. No store where the browser has no private files (then nothing is kept and
 // nothing changes). 2 (2026-12-10): until then a block's name said which network was SHIPPED, not which ran, so on a
 // phone where Anvil did not compile, X-Trans V3's blocks were filed as Anvil's (scene.js `probeModel`).
-const DIR = 'starfish-2', OLD = ['starfish-1'], CAP = 640 * 1048576;
+const DIR = 'starfish-2', OLD = ['starfish-1'], CAP = 1280 * 1048576, TIGHT = 640 * 1048576, LOW = 2048 * 1048576;
 const nameOf = (/** @type {string} */ key) => `${key.replace(/[^A-Za-z0-9,-]/g, '_').slice(0, 180)}.bin`;
 
-/** @returns {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void> } | null} */
+/** @returns {{ get: (key: string) => Promise<ArrayBuffer | null>, put: (key: string, bytes: Uint8Array) => Promise<void>, has: (key: string) => Promise<boolean>, cap: number } | null} */
 export function blockStore() {
   if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') return null;
   let ready = /** @type {Promise<{ d: FileSystemDirectoryHandle, known: Map<string, { size: number, at: number }>, total: number }> | null} */ (null);
@@ -26,18 +27,23 @@ export function blockStore() {
     }
     return { d, known, total };
   })());
-  /** Evicts oldest entries from the in-memory index only when total exceeds CAP (no full directory rescan per write). @param {{ d: FileSystemDirectoryHandle, known: Map<string, { size: number, at: number }>, total: number }} st */
+  let cap = CAP;
+  try { void navigator.storage.estimate?.().then((e) => { if (e?.quota && e.quota - (e.usage || 0) < LOW) cap = TIGHT; }, () => {}); } catch { /* not said: CAP */ }
+  /** Evicts oldest entries from the in-memory index only when total exceeds the cap (no full directory rescan per write). @param {{ d: FileSystemDirectoryHandle, known: Map<string, { size: number, at: number }>, total: number }} st */
   const trim = async (st) => {
-    if (st.total <= CAP) return;
+    if (st.total <= cap) return;
     const all = [...st.known.entries()].sort((a, b) => a[1].at - b[1].at);
     for (const [name, info] of all) {
-      if (st.total <= CAP) break;
+      if (st.total <= cap) break;
       await st.d.removeEntry(name).catch(() => {});
       st.known.delete(name);
       st.total = Math.max(0, st.total - info.size);
     }
   };
   return {
+    /** The bytes kept at most (a photo whose blocks are more is not made whole ahead of the view). */ get cap() { return cap; },
+    /** Whether a block is kept (or being written), without reading it. @param {string} key */
+    async has(key) { const fname = nameOf(key); if (pending.has(fname)) return true; try { return (await open()).known.has(fname); } catch { return false; } },
     async get(key) {
       const fname = nameOf(key), hit = pending.get(fname);
       if (hit) return /** @type {ArrayBuffer} */ (hit.buffer.slice(hit.byteOffset, hit.byteOffset + hit.byteLength));

@@ -10,6 +10,7 @@
 // EDGE is taken off what it asks. Memory: each request is made cell by cell within the budget (eval.js), never whole.
 import { develop, EDGE, NoBest } from '../export.js';
 import { NoRoom } from './budget.js';
+import { holdFill } from './fill.js';
 import { STARFISH_CORE } from './grid.js';
 import { hashOf } from './keys.js';
 import { PRIORITY } from './schedule.js';
@@ -66,7 +67,12 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
       };
     },
   };
-  const out = await develop(/** @type {any} */ (big), jobs, how.progress, how.clock || null, best, { signal: how.signal, encode: how.encode, worker: how.worker, keep, cpu: false, tta: how.tta || 1 });
-  if (how.clock) { how.clock.graph = { ...stats }; }
-  return out;
+  // the network is the export's for as long as it runs: the pass over the open photo (fill.js) waits, and is not begun
+  // and stopped again between the pieces
+  const free = best ? await holdFill() : null;
+  try {
+    const out = await develop(/** @type {any} */ (big), jobs, how.progress, how.clock || null, best, { signal: how.signal, encode: how.encode, worker: how.worker, keep, cpu: false, tta: how.tta || 1 });
+    if (how.clock) { how.clock.graph = { ...stats }; }
+    return out;
+  } finally { free?.(); }
 }

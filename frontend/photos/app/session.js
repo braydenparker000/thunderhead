@@ -219,7 +219,6 @@ export const pipeline = () => 'graph';
 /** (No photo is drawn another way any more: nothing to say. Kept for the badge.) */
 export const pipelineNote = () => '';
 /** How long the graph viewport may show nothing before it counts as a failure (session/graph.js `WATCH`). */
-export const copyComing = () => !!G && !watchKept;   // a first open: the better copy is being made (the badge says so)
 export const watchMs = () => (GP.flags.stall ? 1500 : GP.flags.watch || (watchKept ? GP.WATCH.kept : GP.WATCH.first));
 /** The camera profile, look table and .cube an edit names, as loaded here (graph/colour.js `Pick`). @param {any} e */
 function pickOf(e) { const l = list.find((x) => x.id === e?.look?.profile) || asShot(); return { .../** @type {any} */ (l || {}), cube: kept.get(e?.look?.lut?.id || '')?.cube || null }; }

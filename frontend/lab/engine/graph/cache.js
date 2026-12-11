@@ -59,7 +59,7 @@ export function arena(backend, budget) {
       let s = list?.pop();
       if (s) idle -= size;
       else {
-        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${(size / MB).toFixed(1)} MB do not fit (${(out / MB).toFixed(1)} MB in use of ${((budget.caps.scratch ?? 0) / MB).toFixed(1)})`); }
+        if (!budget.take('scratch', size)) { trim(Infinity); if (!budget.take('scratch', size, { evict: true })) throw new NoRoom(`scratch: ${(size / MB).toFixed(1)} MB do not fit (${(out / MB).toFixed(1)} MB of scratch in use, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} MB held in all)`); }
         try { s = backend.alloc(size); } catch (err) { budget.give('scratch', size); throw err; }
       }
       const store = s, g = gen;
@@ -114,7 +114,7 @@ export function pool(backend, name, tile, budget) {
     if (budget.take(name, chunkBytes)) return allocChunk();
     const v = victim();
     if (v) { forget(v); evicted++; const c = v.chunk; return { c, s: /** @type {number} */ (c.free.pop()) }; }
-    if ((budget.usedBy(name) + chunkBytes > (budget.caps[name] ?? Infinity)) && (budget.within?.(name, chunkBytes, `room for ${name}`, shrink) ?? 0) >= chunkBytes) {
+    if ((budget.usedBy(name) + chunkBytes > (budget.capOf?.(name) ?? Infinity)) && (budget.within?.(name, chunkBytes, `room for ${name}`, shrink) ?? 0) >= chunkBytes) {   // (a part a test bounds: its other pools give way)
       if (budget.take(name, chunkBytes)) return allocChunk();
     }
     if (budget.take(name, chunkBytes, { evict: true })) return allocChunk();   // other parts gave room under the limit (no recursive double-take)
@@ -226,7 +226,7 @@ export function residents(backend, budget) {
         forget(old);
       }
       const bytes = Math.max(ALIGN, Math.ceil((rect.w * rect.h * words * 4) / ALIGN) * ALIGN);
-      if (!room(bytes)) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} of ${Math.round((budget.caps.resident ?? 0) / MB)} MB held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`);
+      if (!room(bytes)) throw new NoRoom(`resident: ${Math.round(bytes / MB)} MB do not fit (${Math.round(budget.usedBy('resident') / MB)} MB of wholes held, ${Math.round(budget.stats.total / MB)} of ${Math.round(budget.limit / MB)} in all)`);
       let store;
       try { store = backend.alloc(bytes); } catch (err) { budget.give('resident', bytes); throw err; }
       const e = /** @type {Whole} */ ({ key, base, bytes, pins: 0, state: 'making', gen, held: !!o.held, surface: { store, offset: 0, rect, stride: rect.w, words } });

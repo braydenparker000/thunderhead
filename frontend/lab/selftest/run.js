@@ -75,7 +75,7 @@ export function graphCounts() {
   if (!eng) return null;
   const runs = Object.fromEntries(['raw', 'proxy', 'scene.l0', 'detail.l0'].map((k) => [k, eng.timing?.[k]?.runs ?? 0])), b = eng.budget?.stats || {}, r = eng.residents?.stats || {};
   return { runs, rebuilds: { mosaic: Math.max(0, runs.raw - 1) }, residents: { entries: r.entries ?? 0, held: r.held ?? 0, evicted: r.evicted ?? 0, evictedHeld: r.evictedHeld ?? 0 },
-    refused: b.refused ?? 0, refusedBy: { ...(b.refusedBy || {}) }, refusedMost: { ...(b.refusedMost || {}) }, lent: b.lent ?? 0, lentMost: { ...(b.lentMost || {}) },
+    refused: b.refused ?? 0, refusedBy: { ...(b.refusedBy || {}) }, refusedMost: { ...(b.refusedMost || {}) },
     limitMb: Math.round((eng.budget?.limit || 0) / 1048576), peakMb: Math.round((b.peak || 0) / 1048576), peaksMb: Object.fromEntries(Object.entries(b.peaks || {}).map(([k, v]) => [k, Math.round(/** @type {number} */ (v) / 1048576)])) };
 }
 /** The sensor chain's runs (the scene and the detail at L0) a request made. @param {ReturnType<typeof graphCounts>} a @param {ReturnType<typeof graphCounts>} b */

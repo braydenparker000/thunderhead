@@ -182,12 +182,6 @@ export async function mount(el) {
     deps.Z.options({ doubleTap: String(deps.setting('ui.doubleTap', '100')), top: top ? 'starfish' : 'full', external: dr.kind === 'graph',
       why: cmp.active() ? 'Starfish off in compare' : '', detailFrom: cmp.active() ? 0.999 : 0.37 });
     dr.cap(top ? 'best' : 'full');
-    // Settings › Rendering's "Starfish at": 'always' lets a fitted or zoomed-out view climb to best too (graph/reach.js)
-    const at = String(deps.setting('render.starfishAt', '100')) === 'always' ? 'always' : '100';
-    void import(/* computed: tsc does not follow it into the engine */ ['/lab/engine/graph', 'reach.js'].join('/')).then((m) => {
-      if (m.reach.starfish === at) return;
-      m.setStarfishAt(at); dr.cap(top ? 'best' : 'full');
-    }, () => {});
   };
   if (!released) bindDrawer(true); else options();
   offs = [
