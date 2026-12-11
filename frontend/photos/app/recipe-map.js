@@ -32,7 +32,7 @@ export function profileFor(film, labels) {
 const TONE = 12, EDGE = 4;       // Highlight and Shadow tone: Highlights/Shadows, and a third as much on Whites/Blacks
 const DR = { 200: -10, 400: -20 };   // DR200 and DR400 hold the highlights back: a softer shoulder
 const DRP = /** @type {Record<string, [number, number]>} */ ({ weak: [-20, 15], auto: [-20, 15], strong: [-35, 25] });   // D-Range Priority: the camera's own highlights and shadows, in place of the two tones
-const COLOR = 6, SHARP = 8, NR = 0.1, CLARITY = 8;   // High ISO NR: a tenth more or less of the photo's own start a step (2026-11-13)
+const COLOR = 6, SHARP = 7, NR = 0.1, CLARITY = 8;   // High ISO NR: a tenth more or less of the photo's own start a step (2026-11-13)
 // Grain, and Grain size (Small is where it starts). Halved (2026-11-13): Weak 18, Strong 36 and Large 60 were far
 // heavier at 100 % on a 40 MP photo than the camera's. Still guesses until the camera's JPEGs are measured.
 const GRAIN = { Weak: 9, Strong: 18 }, SIZE = { Small: 25, Large: 45 };
@@ -62,7 +62,7 @@ export function edit(r, shot) {
   values.Highlights = clamp(drp ? drp[0] : TONE * n(r.highlight) + dr, -100, 100); values.Whites = clamp(drp ? 0 : EDGE * n(r.highlight), -100, 100);
   values.Shadows = clamp(drp ? drp[1] : -TONE * n(r.shadow), -100, 100); values.Blacks = clamp(drp ? 0 : -EDGE * n(r.shadow), -100, 100);
   values.Saturation = clamp(COLOR * n(r.color), -100, 100);
-  values.Sharpening = clamp(40 + SHARP * n(r.sharpness), 0, 100);
+  values.Sharpening = clamp(35 + SHARP * n(r.sharpness), 0, 100);
   // High ISO NR scales where this photo's ISO starts Noise: −4 (most recipes) keeps 60 % of it, +4 gives 140 %. It
   // was 5 a step taken away, which made Noise 0 on almost every photo; on the camera −4 is still light noise reduction.
   values.Noise = clamp(Math.round((shot.noise0 || 0) * (1 + NR * clamp(n(r.noiseReduction), -4, 4))), 0, 100);

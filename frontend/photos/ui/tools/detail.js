@@ -1,7 +1,8 @@
 // @ts-check
 // The Detail, Effects and Optics tabs (docs/design/EDITOR-ARCHITECTURE.md §4.2 rows 3–5; from boards/EditPlate.js's
-// Detail, Effects and Optics faces). Detail: Sharpening (Amount, Radius, Detail, Masking: hold Masking to see the edge
-// mask) and Noise (Luminance, Color, Method, Starfish strength), with a 100 % key, since detail is judged there. Effects:
+// Detail, Effects and Optics faces). Detail: Sharpening and Noise, each one slider from 0 to 100 whose ends are said
+// under it, the photo shown at 100 % while either is dragged (detail is judged there; a 100 % key goes back), and the
+// rest (Radius, Detail, Masking, XD Detail, Hot pixels) under More. Effects:
 // Vignette (Amount, Midpoint, Roundness, Feather, Highlights) and Grain (Amount, Size, Roughness). Optics: Lens profile,
 // Distortion, Lens vignetting, Chromatic aberration, Defringe (purple and green, each an amount and a hue range).
 // Each control shows only when the engine draws it; the rest wait for WP2/WP3 (`?wip=1` shows them, marked).
@@ -12,7 +13,7 @@ import * as deps from '../editor/deps.js';
 import { controlSection, peekFor, key, wip, onRefresh } from './kit.js';
 
 const SHARPEN_MAIN = ['detail.sharpen.amount'];
-const NOISE_MAIN = ['detail.noise.starfish'];   // (Anvil's strength: the one noise control that reaches the picture since the wavelet denoiser went, 2026-12-11)
+const NOISE_MAIN = ['detail.noise.starfish'];   // (Noise: how much of the grain Anvil took stays out, the one noise control that reaches the picture)
 const DETAIL_MORE = ['detail.sharpen.radius', 'detail.sharpen.detail', 'detail.sharpen.masking', 'detail.noise.xd'];
 const VIGNETTE = ['effects.vignette.amount', 'effects.vignette.midpoint', 'effects.vignette.roundness', 'effects.vignette.feather', 'effects.vignette.highlights'];
 const GRAIN = ['effects.grain.amount', 'effects.grain.size', 'effects.grain.roughness'];
@@ -24,24 +25,17 @@ const DEFRINGE = ['optics.defringe.amount', 'optics.defringe.purpleHue.0', 'opti
 /** A 100 % key: detail is judged at one screen pixel a photo pixel (the viewer's zoom). */
 const loupe = () => { const b = key('See the photo at 100 %', () => document.dispatchEvent(new CustomEvent('tools:zoom', { detail: 'toggle' })), { icon: 'magnifying-glass-plus', text: '100 %', cls: 't2-key-head' }); b.hidden = true; void deps.canZoom().then((ok) => { b.hidden = !ok; }); return b; };   // (shown once the viewer can zoom: WP10)
 
-let netName = 'Starfish';
-const methodBtns = /** @type {Set<HTMLElement>} */ (new Set());
-const syncModel = (/** @type {string} */ n) => {
-  if (!n || n === netName) return;
-  netName = n;
-  for (const b of methodBtns) { if (b.isConnected) b.textContent = n; else methodBtns.delete(b); }
-  const sl = document.querySelector('[data-path="detail.noise.starfish"]');
-  if (sl) {
-    const lbl = `${n} strength`;
-    const btn = sl.querySelector('.t2-sl-label'); if (btn) { btn.textContent = lbl; btn.setAttribute('aria-label', `${lbl}: two taps to reset, hold to compare`); }
-    sl.querySelector('.t2-sl-track')?.setAttribute('aria-label', lbl);
-  }
-};
-void import(/* computed path: keeps tools package isolated */ ['/lab/engine', 'neural.js'].join('/')).then((m) => {
-  if (m.activeModelName) syncModel(m.activeModelName());
-  return m.probeModelName?.();
-}).then((n) => { if (n) syncModel(n); }, () => {});
-globalThis.addEventListener?.('th-model', (e) => syncModel(/** @type {CustomEvent} */ (e).detail?.name));
+/** The ends of a Detail slider, said under it. @param {string} text */
+const ends = (text) => h('p', { class: 't2-note' }, text);
+/** While a slider of this section is dragged the photo is shown at 100 % (once a drag: a photo the owner zoomed or moved
+ * since is left alone). @param {HTMLElement} el */
+function closeUp(el) {
+  if (el.dataset.closeUp) return;
+  el.dataset.closeUp = '1';
+  let armed = false;
+  el.addEventListener('pointerdown', () => { armed = true; }, { passive: true });
+  el.addEventListener('pointermove', () => { if (armed && el.querySelector('.dragging')) { armed = false; void deps.zoomClose(); } }, { passive: true });
+}
 
 /** What a choice row shows: the method's stored 'starfish' (an older choice) is the same as 'auto'. @param {string} path */
 const shown = (path) => { const v = String(deps.doc().get(path)); return path === 'detail.noise.method' && v === 'starfish' ? 'auto' : v; };
@@ -49,7 +43,6 @@ const shown = (path) => { const v = String(deps.doc().get(path)); return path ==
 function choiceRow(el, path, label, options) {
   if (!deps.renders(path)) return;
   const s = segmented({ label, options, value: shown(path), onChange: (v) => deps.doc().commit(path, v, '', `${label} ${v}`) });
-  if (path === 'detail.noise.method') { const first = /** @type {HTMLElement | null} */ (s.el.querySelector('button')); if (first) methodBtns.add(first); }
   el.append(h('div', { class: 't2-field' }, h('span', { class: 't2-field-l' }, label), s.el));
   onRefresh(() => { if (s.el.isConnected) s.set(shown(path)); });
 }
@@ -67,14 +60,14 @@ registerTool('detail', {
   title: 'Detail', icon: 'magnifying-glass-plus',
   sections: [
     controlSection({ id: 'sharpen', title: 'Sharpening', tab: 'detail', paths: SHARPEN_MAIN, open: true,
-      keys: () => [loupe()] }),
-    controlSection({ id: 'noise', title: 'Noise reduction', tab: 'detail', paths: NOISE_MAIN, open: true,
-      labels: { get 'detail.noise.starfish'() { return `${netName} strength`; } } }),
+      labels: { 'detail.sharpen.amount': 'Sharpening' }, keys: () => [loupe()],
+      after: (el) => { el.append(ends('0 is none. The mark is where this photo started (35 for a raw photo). 100 is as sharp as it goes.')); closeUp(el); } }),
+    controlSection({ id: 'noise', title: 'Noise', tab: 'detail', paths: NOISE_MAIN, open: true,
+      after: (el) => { el.append(ends('0 keeps all of the photo\u2019s grain. 100 is clean, no grain left. The mark is where this photo started, by its ISO.')); closeUp(el); } }),
     controlSection({ id: 'detail-more', title: 'More', tab: 'detail', paths: DETAIL_MORE, also: ['detail.noise.hot'], open: wipOn(),
       after: (el) => { choiceRow(el, 'detail.noise.hot', 'Hot pixels', [['off', 'Off'], ['auto', 'Auto'], ['strong', 'Strong']]); } }),
   ],
-  peek: peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'],
-    { 'detail.sharpen.amount': 'Sharpening', get 'detail.noise.starfish'() { return `${netName} strength`; } }),
+  peek: (el) => { closeUp(el); return peekFor('detail', ['detail.sharpen.amount', 'detail.noise.starfish'], { 'detail.sharpen.amount': 'Sharpening' })(el); },
 });
 
 registerTool('effects', {

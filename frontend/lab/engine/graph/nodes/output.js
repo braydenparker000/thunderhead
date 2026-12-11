@@ -15,11 +15,12 @@ import { registerNode } from '../node.js';
 import { FIT, OUTPUT, OUTPUT16 } from '../wgsl/frame.js';
 import { halfOf, HALF } from './develop.js';
 import { fitParams } from '../../fit-sharp.js';
+import { sharpOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Ctx} Ctx */
 /** The fitted sharpening's settings for a request, or null where the classic frame has none. @param {Ctx} ctx @returns {[number, number] | null} */
 export function fitOf(ctx) {
-  const S = ctx.edit?.detail?.sharpen, amount = (S?.amount || 0) / 40;
+  const S = ctx.edit?.detail?.sharpen, amount = sharpOf(S?.amount || 0).amount;
   if (ctx.level === 0 || (ctx.output?.depth ?? 8) !== 8 || !(amount > 0) || !(ctx.purpose === 'view' || ctx.purpose === 'compare')) return null;
   return fitParams(amount, (S.detail ?? 25) / 100);
 }

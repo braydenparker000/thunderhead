@@ -18,6 +18,7 @@ registerHooks({
 export const DOC = '../frontend/photos/app/doc/';
 const { ZERO, STILL, WB } = await import('../../frontend/photos/app/session/values.js');
 const past = await import('../../frontend/photos/app/past.js');
+const { LATEST } = await import('../../frontend/photos/app/doc/process.js');   // (a record `record()` builds is of today's process: it says so in `p`, as legacy.js `toLegacy` writes it)
 export { ZERO, STILL, past };
 
 /** A mask's values as engine/local.js reads them: a missing one is its start, so a value at its start is no value. */
@@ -58,6 +59,6 @@ export function state(values = {}, more = {}, kind = 'raf') {
 }
 /** A record as session.js `record()` writes it (its key order too), from the photo's State and its past. */
 export function record(st, o = {}) {
-  return { ...st.values, noise0: o.noise0 ?? 0, ...(o.start0 ? { start0: o.start0 } : {}), wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, v: 2, push: o.push ?? 1,
+  return { ...st.values, noise0: o.noise0 ?? 0, ...(o.start0 ? { start0: o.start0 } : {}), wb: st.wb, profile: st.profile, geo: st.geo, curve: st.curve, cube: st.cube, masks: st.masks, spots: st.spots, v: 2, p: LATEST, push: o.push ?? 1,
     steps: o.steps ?? [{ name: 'Imported', val: 'RAF', st: state() }, { name: 'Earlier edits', val: '', st }], at: o.at ?? (o.steps ? o.steps.length - 1 : 1), versions: o.versions ?? [] };
 }

@@ -126,14 +126,14 @@ num('color.calibration.blueHue', 'Blue primary hue', -100, 100, 0, { xmp: 'BlueH
 num('color.calibration.blueSat', 'Blue primary sat', -100, 100, 0, { xmp: 'BlueSaturation' });
 
 under('sharpen', 'detail', 'Sharpening');
-// Amount to 300 (2026-12-02, the owner: full useful ranges; Lightroom stops at 150, Capture One goes to 1000): past 150 the
-// deconvolution's step grows on as it does from 40 to 150 (deconv.js `run`), its halo clamp unchanged
-num('detail.sharpen.amount', 'Amount', 0, 300, 40, { legacy: 'Sharpening', xmp: 'Sharpness' });
+// Amount ran to 300 from 2026-12-02 to Process 5 (2026-12-11, the owner: "if 20 and 200 look about the same I don't know
+// what the reason is to use it"): 0 to 100 now, the halo clamp that made them alike widening past 35 (deconv.js `wide`)
+num('detail.sharpen.amount', 'Amount', 0, 100, 35, { legacy: 'Sharpening', xmp: 'Sharpness' });   // (Process 5: 0 none, 35 where a photo starts, 100 unmistakably sharp; engine sensor-photo.js `sharpOf`)
 num('detail.sharpen.radius', 'Radius', 0.5, 3, 1, { step: 0.1, fine: 0.1, unit: 'px', legacy: 'Radius', xmp: 'SharpenRadius' });
 num('detail.sharpen.detail', 'Detail', 0, 100, 25, { legacy: 'Detail', xmp: 'SharpenDetail' });
 num('detail.sharpen.masking', 'Masking', 0, 100, 0, { xmp: 'SharpenEdgeMasking' });
 under('noise', 'detail', 'Noise');
-num('detail.noise.luma', 'Luminance', 0, 100, 0, { legacy: 'Noise', xmp: 'LuminanceSmoothing' });
+num('detail.noise.luma', 'Luminance', 0, 100, 25, { legacy: 'Noise', xmp: 'LuminanceSmoothing' });   // (nothing draws it since the wavelet denoiser went: it follows Noise, doc/legacy.js)
 // Lightroom's Luminance Detail and Contrast (process 3: engine/denoise-wave.js): how hard the fine blur is, how much of the
 // coarse levels' detail is kept
 num('detail.noise.detail', 'Detail', 0, 100, 50, { xmp: 'LuminanceNoiseReductionDetail' });
@@ -146,7 +146,7 @@ choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto')
 // Hot pixels (2026-12-02): single sites far past their own colour's neighbours, held to them on the mosaic before either
 // demosaic (engine/impulse.js, graph/nodes/raw.js); Auto by ISO, Strong at one noise spread
 choice('detail.noise.hot', 'Hot pixels', ['off', 'auto', 'strong'], 'auto');
-num('detail.noise.starfish', 'Starfish strength', 0, 100, 0);
+num('detail.noise.starfish', 'Noise', 0, 100, 25);   // (Process 5: 0 all the photo's grain, 100 Anvil alone; a photo starts by its ISO, 25 to 63: engine sensor-photo.js `grainOf`, `noiseStartAt`)
 num('detail.noise.xd', 'XD Detail', 0, 100, 0);
 
 under('optics', 'optics', 'Lens profile');

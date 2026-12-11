@@ -132,7 +132,13 @@ The maths is in EDITOR-ARCHITECTURE.md §9.2; this is the short list. All of it 
   its megapixels), a patch-weighted blur and five wavelet levels (`denoise-wave.js`), coarse colour by ISO
   (`denoise-coarse.js`), Detail and Contrast controls, Method (Starfish or Classic) and Starfish strength. **Hot
   pixels** (Off, Auto, Strong; `impulse.js`) run on the mosaic in the graph only: the classic pipeline does not run them.
-- **Sharpening:** Amount to 300, Radius over its whole travel, Masking (an edge mask). The fitted draft carries the fitted
+- **Sharpening:** Amount 0 to 100 (Process 5, `sensor-photo.js` `sharpOf`: to 35 the deconvolution's own step, past it
+  the step grows to 9.25 and the 3 × 3 halo clamp widens to five times, `deconv.js` `wide`), Radius over its whole
+  travel, Masking (an edge mask). **Noise** (Process 5): Anvil is told the photo's own noise whatever the dial says and
+  keeps what it took from each site in the pixel's spare byte (`net-v4-bridge.js` `place`); `detail.l0` puts a share
+  back (`detail.js` `GRAIN`, `grainOf`), so the dial never re-runs the network. **Highlights and Shadows** (Process 5,
+  `wgsl.js` `relight`): a hinge each way from middle grey, −3.5 stops at the top for Highlights −100 (−1.9 at white),
+  +3.5 from 4.7 stops under grey for Shadows +100 (+2.4 at three stops under). The fitted draft carries the fitted
   sharpening too (2026-12-03, `graph/nodes/output.js` `fitOf`; classic `fitSharpen`): draft/settled high-pass energy 0.999
   (made-up photo) and 1.000 (X-E5 window), was 0.71 and 0.80; draft time within noise on the software GPU.
 - **Draft precision:** a draft's develop and finish words are half floats (`develop.js` `halfOf`, two words a pixel in

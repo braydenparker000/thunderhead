@@ -142,6 +142,11 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
     let diff = m - c3[c];
     c3[c] += gate * sign(diff) * max(abs(diff) - 1.5 * s, 0.0);
   }
+  // The grain the network took from this site, in its noise's own spread (−3..3), kept in the pixel's spare byte
+  // (1..255, 128 none; 0 is a pixel no network made): the Noise control puts a share of it back later, as brightness
+  // only (graph/nodes/detail.js GRAIN), so moving Noise never runs the network again (Process 5, 2026-12-11).
+  var zq = 128u;
+  if (unclipped) { zq = u32(clamp((m - c3[c]) / max(s, 1e-6), -3.0, 3.0) * 42.0 + 128.5); }
   if (d.na.w > 0.0 && unclipped) {
     let z = clamp((m - c3[c]) / max(s, 1e-6), -3.0, 3.0);
     let lum = max(dot(c3, vec3f(0.25, 0.5, 0.25)), 1e-6); let sl = sqrt(max(d.na.y * lum / d.gain.y + d.nb.y, 0.0)) * d.gain.y;
@@ -158,7 +163,7 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   let clip = rawClip & sat;
   let u = vec3u(clamp(c3, vec3f(0.0), vec3f(1.0)) * 65535.0 + 0.5);
   let r = q - d.rect.xy; let n = u32(r.y * d.rect.z + r.x) * 2u;
-  rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | (clip << 16u);
+  rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | (clip << 16u) | (zq << 24u);
 }`;
 
 /** Runs Thunderhead's 96x96 grey-slope PROOF against a compiled Apex V4 runner.

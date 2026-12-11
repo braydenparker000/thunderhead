@@ -21,7 +21,7 @@ export function dials(v, curve) {
 let bent = /** @type {{ of: unknown, rows: Float32Array | null, luma: Float32Array | null }} */ ({ of: undefined, rows: null, luma: null });
 
 /** The controls that don't run −100..100: lowest, highest, step. The dial's whole window (−5..5) spans them. */
-const SPAN = /** @type {Record<string, number[]>} */ ({ Sharpening: [0, 150, 1], Radius: [0.5, 3, 0.1], Detail: [0, 100, 1], Noise: [0, 100, 1], 'Color noise': [0, 100, 1], Grain: [0, 100, 1], 'Grain size': [0, 100, 1], Chrome: [0, 100, 1], 'Chrome Blue': [0, 100, 1], Blending: [0, 100, 1], Defringe: [0, 100, 1], Amount: [0, 150, 1], Cube: [0, 150, 1] });
+const SPAN = /** @type {Record<string, number[]>} */ ({ Sharpening: [0, 100, 1], Radius: [0.5, 3, 0.1], Detail: [0, 100, 1], Noise: [0, 100, 1], 'Color noise': [0, 100, 1], Grain: [0, 100, 1], 'Grain size': [0, 100, 1], Chrome: [0, 100, 1], 'Chrome Blue': [0, 100, 1], Blending: [0, 100, 1], Defringe: [0, 100, 1], Amount: [0, 150, 1], Cube: [0, 150, 1] });
 /** Whether a control runs from nothing upwards (the dial's window then fills from its left end). @param {string} name */
 export const upward = (name) => !!SPAN[name] && SPAN[name][0] === 0;
 /** @param {string} name */

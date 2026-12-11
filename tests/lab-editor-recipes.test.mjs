@@ -30,7 +30,7 @@ test('a recipe lands on the dials, and says what is only near', () => {
   const e = edit(r, { shotWb: [5500, 10], noise0: 20 });
   assert.equal(e.film, 'REALA ACE');
   assert.deepEqual([e.values.Highlights, e.values.Whites, e.values.Shadows, e.values.Blacks], [-22, -4, 12, 4], 'softer highlights (and DR200), lifted shadows');
-  assert.deepEqual([e.values.Saturation, e.values.Sharpening, e.values.Noise, e.values.Clarity, e.values.Grain, e.values['Grain size']], [24, 32, 12, -16, 9, 25], 'High ISO NR −4 keeps 60 % of the photo\'s own Noise (20 to 12); grain Weak is 9');
+  assert.deepEqual([e.values.Saturation, e.values.Sharpening, e.values.Noise, e.values.Clarity, e.values.Grain, e.values['Grain size']], [24, 28, 12, -16, 9, 25], 'Sharpness −1 is 7 under where Sharpening starts (35); High ISO NR −4 keeps 60 % of the photo\'s own Noise (20 to 12); grain Weak is 9');
   assert.deepEqual([e.values.Chrome, e.values['Chrome Blue']], [100, 0], 'Color Chrome Strong is Chrome at 100');
   assert.ok(!Object.keys(e.values).some((k) => /^(Mix|Grade) /.test(k)), 'the mixer and grading are left alone');
   assert.equal(e.wb, 'Custom');
@@ -53,7 +53,7 @@ test('white balance: a light or a temperature of the recipe, else the shot; no s
 test('nothing set is nothing moved; a hard recipe stays inside every dial', () => {
   const none = edit({}, { shotWb: [5500, 10], noise0: 25 });
   assert.deepEqual([none.values.Highlights, none.values.Shadows, none.values.Saturation, none.values.Sharpening, none.values.Noise, none.values.Clarity, none.values.Grain, none.values['Grain size'], none.values.Chrome, none.values['Chrome Blue'], none.wb, none.film, none.left],
-    [0, 0, 0, 40, 25, 0, 0, 25, 0, 0, 'As shot', '', []]);
+    [0, 0, 0, 35, 25, 0, 0, 25, 0, 0, 'As shot', '', []]);
   const hard = edit({ highlight: 4, shadow: 4, color: 4, sharpness: 4, noiseReduction: 4, clarity: 5, grain: { strength: 'Strong', size: 'Large' }, colorChrome: 'Strong', colorChromeBlue: 'Strong', dynamicRange: 'DR400', filmSimulation: 'Acros+R', monochromatic: { wc: 2, mg: -1 } }, { shotWb: [5500, 10], noise0: 90 });
   for (const [k, v] of Object.entries(hard.values)) assert.ok(v >= -150 && v <= 15000 && Number.isFinite(v), `${k} = ${v}`);
   assert.deepEqual([hard.values.Noise, hard.values.Grain, hard.values['Grain size'], hard.values.Chrome, hard.values['Chrome Blue'], hard.film], [100, 18, 45, 100, 100, 'ACROS']);

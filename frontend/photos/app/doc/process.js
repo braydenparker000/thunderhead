@@ -10,12 +10,12 @@
 import { setAt } from './paths.js';
 
 /** The process every edit renders with. */
-export const LATEST = 4;
+export const LATEST = 5;
 /** What the Info panel says of each process. */
-export const PROCESSES = /** @type {Record<number, { label: string }>} */ ({ 4: { label: '10 Dec 2026' } });
+export const PROCESSES = /** @type {Record<number, { label: string }>} */ ({ 5: { label: '11 Dec 2026' } });
 /** Whether a number names a process this build can render. @param {unknown} v */
 export const known = (v) => typeof v === 'number' && Object.hasOwn(PROCESSES, v);
-/** Whether a number names a process an older build rendered (1, 2 and 3: read, then moved up). @param {unknown} v */
+/** Whether a number names a process an older build rendered (1 to 4: read, then moved up). @param {unknown} v */
 export const older = (v) => Number.isInteger(v) && /** @type {number} */ (v) >= 1 && /** @type {number} */ (v) < LATEST;
 /** The owner's words for a process. @param {number} v */
 export const label = (v) => PROCESSES[v]?.label || `Process ${v}`;
@@ -47,7 +47,28 @@ const RESCALED_V4 = /** @type {[RegExp, (v: number) => number][]} */ ([
   [/^light\.shadows$/, (v) => (v > 50 ? whole(100 * (1 + Math.sqrt(Math.max(0, 8 * (v / 100) - 3))) / 4) : v)],
   [/^light\.highlights$/, (v) => (v < -50 ? -whole(100 * (1.2 + Math.sqrt(Math.max(0, 1.44 - 12.8 * (0.8 - 2 * (-v / 100))))) / 6.4) : v)],
 ]);
-/** An older process value at `path` (a control, or an object holding controls) as Process 4's nearest.
+/** What process 5 rescaled (wgsl.js relight(): Highlights and Shadows became a hinge from middle grey): the process-4
+ * number → the one that moves white (Highlights) or an area three stops under grey (Shadows) as far as it did
+ * (Highlights −100 → −82, −50 → −41; Shadows +100 → +82, +50 → +35). */
+const s01 = (/** @type {number} */ t) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
+const pm1 = (/** @type {number} */ x) => Math.min(1, Math.max(-1, x));
+const RESCALED_V5 = /** @type {[RegExp, (v: number) => number][]} */ ([
+  [/^light\.highlights$/, (v) => { const h = v / 100, e = Math.max(0, (-h - 0.5) * 2), f = (h > 0 ? h : h * 2 - 0.8 * e * e) * s01(2.474 / (3.5 + 1.1 * e)); return whole(100 * pm1(f / ((f > 0 ? 0.35 : 0.9) * 2.124))); }],
+  [/^light\.shadows$/, (v) => { const s = v / 100, e = Math.max(0, (s - 0.5) * 2), f = (s > 0 ? s * 2 + e * e : s) * s01(3 / (4 + e)); return whole(100 * pm1(f / ((f > 0 ? 0.9 : 0.35) * 2.65))); }],
+  // Sharpening's Amount ran 0 to 300 (40 where a photo starts) and now runs 0 to 100 (35): the same strength in the picture
+  [/^detail\.sharpen\.amount$/, (v) => whole(v <= 40 ? Math.max(0, v) * 0.875 : Math.min(100, 35 + 65 * (v / 40 - 1) / 8.25))],
+]);
+/** Noise, process 4 → 5. It was a dial into the network that began at the photo's ISO start `s` (0 to 60): below the
+ * start more grain was put back, at it three quarters, 25 past it none. It is now the share of the grain left out, 0 to
+ * 100, starting between 25 and 63 by the ISO (engine sensor-photo.js `noiseStartAt`). The old start tells the ISO near
+ * enough (20 a doubling from 400, 10 from 6400). @param {number} d the old dial @param {number} s the old start @returns {[number, number]} the new value, the new start */
+function noiseV5(d, s) {
+  // (the old start held at 40 from ISO 1600 to 6400: taken as 3200, the middle; a photo whose Noise was never moved is told its exact ISO when it next opens)
+  const stops = s < 40 ? s / 20 : s === 40 ? 3 : 4 + (s - 40) / 10, share = Math.max(0.5, Math.min(1, 1 - (stops - 1) / 6));   // (grainShare at 400 · 2^stops)
+  const rel = d < s && s > 0 ? 0.75 + 0.25 * (s - d) / s : 0.75 * Math.max(0, 1 - (d - s) / 25);
+  return [whole(100 * (1 - rel * share)), whole(100 * (1 - 0.75 * share))];
+}
+/** An older process value at `path` (a control, or an object holding controls) as the latest process's nearest.
  * @param {string} path @param {any} v @param {number} [fromV] @returns {any} */
 export function rescaled(path, v, fromV = 2) {
   if (typeof v === 'number') {
@@ -55,6 +76,7 @@ export function rescaled(path, v, fromV = 2) {
     let out = v;
     if (fromV < 3) { const r3 = RESCALED_V3.find(([re]) => re.test(path)); if (r3) out = r3[1](out); }
     if (fromV < 4) { const r4 = RESCALED_V4.find(([re]) => re.test(path)); if (r4) out = r4[1](out); }
+    if (fromV < 5) { const r5 = RESCALED_V5.find(([re]) => re.test(path)); if (r5) out = r5[1](out); }
     return out;
   }
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
@@ -73,6 +95,16 @@ export function toLatest(edit) {
   if (st && typeof st === 'object') e.start = { ...e.start, values: Object.fromEntries(Object.entries(st).map(([p, x]) => [p, rescaled(p, x, fromV)])) };   // (a camera's start, by path)
   if (fromV < 3 && N && typeof N.luma === 'number') e.detail = { ...e.detail, noise: { ...N, starfish: N.luma } };
   if (fromV < 3 && S && typeof S.masking === 'number') e.detail = { ...e.detail, sharpen: { ...S, masking: 0 } };
+  if (fromV < 5 && typeof e.detail?.noise?.starfish === 'number') {   // (Noise's new scale; a photo never touched takes its exact start from its ISO when it next opens: session/edit.js `begin`)
+    const N4 = e.detail.noise, s0 = typeof e.start?.noise === 'number' ? e.start.noise : N4.starfish, [v5, s5] = noiseV5(N4.starfish, s0), untouched = typeof e.start?.noise === 'number' && N4.starfish === s0;   // (an edit that holds no start, a style's or an XMP's, is read as at its start and left as it is)
+    e.detail = { ...e.detail, noise: { ...N4, starfish: v5, ...(typeof N4.luma === 'number' ? { luma: v5 } : {}) } };   // (Luminance, which nothing draws now, goes with it: doc/legacy.js holds the two as one Noise)
+    if (e.start && typeof e.start === 'object') {
+      const sv = e.start.values && typeof e.start.values === 'object' ? { ...e.start.values } : null, cam = sv ? sv['detail.noise.starfish'] ?? sv['detail.noise.luma'] : undefined;
+      if (sv && typeof cam === 'number') { sv['detail.noise.starfish'] = noiseV5(cam, s0)[0]; delete sv['detail.noise.luma']; }   // (a camera's own start for Noise)
+      e.start = { ...e.start, ...(sv ? { values: sv } : {}), noise: s5 };
+    }
+    if (untouched) e.process = { ...e.process, compat: { ...(e.process.compat || {}), noiseByIso: true } };
+  }
   e.process = { ...e.process, v: LATEST };
   return e;
 }
@@ -150,6 +182,11 @@ export function historyToLatest(h) {
       }
       cur = after;
       if (!older(v)) return o;
+      // Noise's scale (process 5) is read against the photo's start, which one value cannot say: the step as the whole edit before and after
+      if (v < 5 && /^(detail(\.noise(\.(starfish|luma))?)?|start(\..*)?)$/.test(o.p)) {
+        const { p: _p, v: _v, was: _w, ...meta } = o;
+        return { ...meta, k: 'replace', edit: toLatest(after), was: toLatest(before) };
+      }
       if (v < 3 && o.p === 'detail.noise.luma' && before?.detail?.noise && after?.detail?.noise) {
         return { ...o, p: 'detail.noise', v: toLatest(after).detail.noise, was: toLatest(before).detail.noise };
       }

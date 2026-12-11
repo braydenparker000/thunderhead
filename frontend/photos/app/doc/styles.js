@@ -8,10 +8,20 @@ import { DEFAULT_GROUPS, group, held, known, lay, leaves, pick } from './groups.
 import { getAt, setAt } from './paths.js';
 import { emptyEdit } from './schema.js';
 import { fromState } from './legacy.js';
+import { LATEST, known as knownProcess, older, toLatest } from './process.js';
 import * as doc from './open.js';
 
 /** @typedef {import('./types.js').Edit} Edit @typedef {import('./types.js').Style} Style */
 
+/** A style's part of an Edit in today's numbers. A style says the process its numbers are of (`p`); one kept before
+ * styles said so is of the process before this one (4), and is moved up as an edit is (process.js `toLatest`: Highlights,
+ * Shadows, Sharpening and Noise changed scale at 5). @param {Style} style @returns {any} */
+export function partOf(style) {
+  const p = /** @type {any} */ (style).p, from = knownProcess(p) ? 0 : older(p) ? p : 4;
+  if (!from) return style.edit;
+  const { process: _p, ...rest } = /** @type {any} */ (toLatest(/** @type {any} */ ({ ...style.edit, process: { v: from } })));
+  return rest;
+}
 /** The Edit wearing a style: the style's groups (those of `groups` it holds, all it holds by default) laid leaf by
  * leaf, so what the style does not hold stays the photo's; at `amount` % (when the style allows scaling) each number
  * moves that share of the way, and a value that is not a number (a profile, a curve, a choice) comes over whole from
@@ -21,12 +31,13 @@ export function styled(edit, style, o = {}) {
   const own = new Set(style.groups.length ? style.groups : held(style.edit)), groups = known([...(o.groups ?? own)].filter((g) => own.has(g)));
   const a = style.amount === false ? 100 : Math.max(0, Math.min(100, o.amount ?? 100));
   if (!groups.length || a === 0) return edit;
+  const src = partOf(style);
   /** @type {any} */
-  let part = style.edit;
+  let part = src;
   if (a < 100) {
     part = {};
-    for (const p of leaves(style.edit, groups)) {
-      const to = getAt(style.edit, p), from = getAt(edit, p);
+    for (const p of leaves(src, groups)) {
+      const to = getAt(src, p), from = getAt(edit, p);
       if (typeof to === 'number' && typeof from === 'number') part = setAt(part, p, Math.round((from + (to - from) * (a / 100)) * 1e4) / 1e4);
       else if (a >= 50) part = setAt(part, p, to);
     }
@@ -55,7 +66,7 @@ export function fromEdit(edit, name, o = {}) {
   /** @type {any} */
   const part = pick(edit, groups);
   if (part.light && !o.keepExposure) { delete part.light.exposure; }
-  return { id: o.id || newId(), name, ...(o.group ? { group: o.group } : {}), created: o.now ?? Date.now(), from: o.from || 'mine', groups, edit: part, amount: true };
+  return { id: o.id || newId(), name, ...(o.group ? { group: o.group } : {}), created: o.now ?? Date.now(), from: o.from || 'mine', groups, edit: part, amount: true, .../** @type {any} */ ({ p: LATEST }) };
 }
 /** A "Mine" look kept by looks.js (its whole State) as a style: what a look held, as `session.js worn` laid it — all
  * but the photo's own Exposure, white balance, lens corrections, crop, masks and spots. @param {{ id: string, name: string, added: number, group?: string, st?: any }} look */
@@ -64,6 +75,7 @@ export function fromMine(look) {
   /** @type {any} */
   const s = fromEdit(e, look.name, { groups: ['light', 'presence', 'color', 'sharpen', 'noise', 'effects', 'look'], from: 'mine', id: look.id, now: look.added, ...(look.group ? { group: look.group } : {}) });
   if (!look.st?.profile) delete s.edit.look.profile;   // a look with no profile of its own (an imported preset) keeps the photo's
+  if (look.st?.values && Object.keys(look.st.values).length) delete s.p;   // (its numbers are as the look was kept, before process 5: `partOf` moves them up)
   return /** @type {Style} */ (s);
 }
 const newId = () => `st-${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
