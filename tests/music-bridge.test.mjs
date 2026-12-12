@@ -424,3 +424,12 @@ test('a refusal is answered at once, with no try again and no old-Worker request
   assert.equal(signCalls(calls).length, 1);
   assert.ok(onlyNew(calls));
 });
+
+test('a transient R2 5xx is retried via TRIES and succeeds on the second try', async () => {
+  const { calls, get, state } = load();
+  state.r2.push(503);
+  const r = await get(`/music/library/audio/${ID}`);
+  assert.equal(r.status, 206);
+  assert.equal(calls.filter((c) => new URL(c.url).host === 'r2.example.test').length, 2);
+  assert.ok(onlyNew(calls));
+});

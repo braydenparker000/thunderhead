@@ -19,9 +19,14 @@ export class ShelfRow extends RowView {
 
   bindRow(row) {
     if (this.row !== row) {
-      if (this.row?.key !== row.key || this.row?.items !== row.items) this.scrollX = row.scrollX ?? 0;
-      for (const v of this.shown.values()) { v.visibility = GONE; this.spare.push(v); }
-      this.shown.clear();
+      const sameShelf = this.row?.key != null && this.row.key === row.key;
+      if (!sameShelf) {
+        this.scrollX = row.scrollX ?? 0;
+        for (const v of this.shown.values()) { v.visibility = GONE; this.spare.push(v); }
+        this.shown.clear();
+      } else {
+        this.scrollX = row.scrollX ?? this.scrollX;
+      }
     }
     this.row = row;
     this.requestLayout();
@@ -47,7 +52,8 @@ export class ShelfRow extends RowView {
   place(w, h) {
     const row = this.row;
     if (!row) return;
-    const cell = this.cell, n = row.items.length, pad = row.pad ?? 0;
+    if (this.scrollX > this.maxScrollX) this.scrollX = this.maxScrollX;
+    const cell = this.cell, n = row.items.length, pad = row.pad ?? 0, scene = row.scene ?? 'scene_grid';
     // The covers in view: none bound beyond the row's edges.
     const first = Math.max(0, Math.floor((this.scrollX - pad) / cell));
     const last = Math.min(n - 1, Math.floor((this.scrollX + w - 1 - pad) / cell));
@@ -59,14 +65,25 @@ export class ShelfRow extends RowView {
     }
     for (let i = first; i <= last; i++) {
       let v = this.shown.get(i);
-      const fresh = !v || v.at !== i || v.record !== row.items[i].record;
+      const rec = row.items[i].record;
+      const same = !!v && v.at === i && sameRecord(v.record, rec);
+      const fresh = !v || v.at !== i || !same;
       if (!v) {
         v = this.spare.pop() ?? this.makeItem();
         v.visibility = VISIBLE;
         this.shown.set(i, v);
       }
       v.at = i;
-      if (fresh) { bound.rows++; v.record = row.items[i].record; v.bind(v.record); this.put(v, 0, 0, cell, h, row.scene ?? 'scene_grid'); }
+      if (fresh) {
+        const keepArt = !!v.record && v.record.artId && v.record.artId === rec.artId;
+        bound.rows++;
+        v.record = rec;
+        v.bind(v.record, false, false, null, keepArt);
+        this.put(v, 0, 0, cell, h, scene);
+      } else {
+        v.record = rec;
+        if (v.width !== cell || v.height !== h || v.itemScene !== scene) this.put(v, 0, 0, cell, h, scene);
+      }
       v.translationX = pad + i * cell - this.scrollX;
       v.translationY = 0;
       v.invalidate();
@@ -91,6 +108,13 @@ export class ShelfRow extends RowView {
     if (this._fling) this.stoppedAt = performance.now();
     this.stopSide();
   }
+}
+
+/** Whether two shelf records describe the same displayed cover and labels. */
+function sameRecord(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.id === b.id && a.title === b.title && a.artist === b.artist && a.meta === b.meta && a.artId === b.artId && a.thumb === b.thumb && a.art === b.art;
 }
 
 /** A shelf's cover item (its shelf set when it takes it). */

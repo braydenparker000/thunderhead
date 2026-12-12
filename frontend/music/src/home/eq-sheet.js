@@ -138,6 +138,10 @@ export function installEqSheet(ctx, buttons, more) {
       closeTo(scene, nav);
       return;
     }
+    if (s) {
+      finish(nav === 'nav_eq');
+      if (top.scenes.scene === scene) { top.adoptNav(nav); return; }
+    }
     go(scene, nav, animate);
   };
   // Back from the Equaliser: down to the screen it rose over (before the library takes Back for its levels).
@@ -213,7 +217,7 @@ export function installEqSheet(ctx, buttons, more) {
       if (v < -flick || (v <= flick && p > 1 - OPEN_AT)) { settle(true, v, () => { top.scenes.go('scene_eq', {duration: 0}); finish(true); }); return; }
       // Closed as Back closes it: its history entry goes (the popstate above takes it down from here).
       s.flingV = v;
-      if (history.state?.cpNav === 'nav_eq') history.back();
+      if (history.state?.cpNav === 'nav_eq' && !ctx.dialogs?.length && !ctx.settingsUi?.isOpen && !ctx.subAAEditor?.editing) history.back();
       else closeTo(top.sceneFor(navBefore), navBefore, v);
     };
     eq.onPointerCancel = () => eq.onPointerUp({cancelled: true});

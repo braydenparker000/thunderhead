@@ -401,6 +401,7 @@
       r = await get(url);
       if (r.status === 403) throw notReady(403);
     }
+    if (r.status >= 500) throw new Error(`media ${r.status}`);
     const out = copy(r);
     out.headers.set('TH-Sign-Ms', String(signMs));
     return out;

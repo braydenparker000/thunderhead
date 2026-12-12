@@ -175,7 +175,13 @@ export class Waveseek extends ViewGroup {
     if (p?.state !== STATE_PLAYING) { this._follow = 0; return; }
     if (document.hidden) {
       this._follow = 0;
-      document.addEventListener('visibilitychange', () => { if (!this._follow && this.ctx.player?.state === STATE_PLAYING) this.follow(); }, {once: true});
+      if (!this._visWait) {
+        this._visWait = true;
+        document.addEventListener('visibilitychange', () => {
+          this._visWait = false;
+          if (!this._follow && this.ctx.player?.state === STATE_PLAYING) this.follow();
+        }, {once: true});
+      }
       return;
     }
     // The waveform's next step draws once no transition moves (view/motion.js).
@@ -363,12 +369,21 @@ export class Waveseek extends ViewGroup {
     if (t) this.ctx.bus.post('bus_gui', 'msg_gui_intermediate_seek', this, {arg1: Math.round(this.fraction * t.durationMs)});
   }
 
-  onPointerUp() {
+  onPointerUp(e) {
     if (!this._drag) return;
+    if (e?.cancelled) { this.onPointerCancel(); return; }
     this._drag = null;
     this.setPressed(false);
     const t = this.ctx.player?.track;
     if (t) this.ctx.bus.post('bus_player_cmd', 'cmd_player_seek', this, {arg1: Math.round(this.fraction * t.durationMs)});
+    this.ctx.bus.post('bus_gui', 'msg_gui_intermediate_seek_end', this);
+  }
+
+  onPointerCancel() {
+    if (!this._drag) return;
+    this._drag = null;
+    this.setPressed(false);
+    this.syncPosition();
     this.ctx.bus.post('bus_gui', 'msg_gui_intermediate_seek_end', this);
   }
 

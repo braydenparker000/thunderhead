@@ -65,12 +65,20 @@ export class ChipRow extends RowView {
       const bw = b.measuredWidth, bh = b.measuredHeight;
       b.left = 0; b.top = 0;
       b.layout(0, 0, bw, bh);
-      b.translationX = x - this.scrollX;
+      b._chipX = x;
       b.translationY = Math.round((h - bh) / 2);
-      b.invalidate();
       x += bw + gap;
     }
     this.extent = x - gap + this.padR;
+    if (this.scrollX > this.maxScrollX) this.scrollX = this.maxScrollX;
+    this.position();
+  }
+
+  position() {
+    for (const b of this.buttons) {
+      b.translationX = (b._chipX ?? 0) - this.scrollX;
+      b.invalidate();
+    }
   }
 
   get maxScrollX() { return Math.max(0, (this.extent ?? 0) - this.width); }
@@ -79,7 +87,7 @@ export class ChipRow extends RowView {
     const v = Math.max(0, Math.min(this.maxScrollX, x));
     if (v === this.scrollX) return false;
     this.scrollX = v;
-    this.place(this.width, this.height);
+    this.position();
     return true;
   }
 }

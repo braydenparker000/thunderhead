@@ -41,6 +41,7 @@ import {LyricsPage} from './lyrics.js';
 import {elevationShadow} from '../view/drawables.js';
 import {trackTitle, trackLine2, trackNumbers} from '../library/labels.js';
 import {categoryKey} from '../library/list-memory.js';
+import {decodedArt} from '../library/library.js';
 
 const OFFSET_STATUS_BAR = 1, OFFSET_NAVIGATION_BAR = 2;
 
@@ -65,16 +66,23 @@ export class AAItemView extends SceneFastLayout {
     this.privateScene = true;
     this.itemScene = null;
     this.track = undefined;
-    ctx.bus.subscribe('bus_data', (msg, src, d) => {
+    this._unsubData = ctx.bus.subscribe('bus_data', (msg, src, d) => {
       if (msg === 'msg_data_track_rating_changed' && this.track && d?.track?.id === this.track.id) this.syncRating();
       // (An entry's row, bound to its first song's cover, follows that song's: a cover shown cut or whole anew.)
-      else if (msg === 'msg_data_art_changed' && this.track && d?.tracks?.some(x => x.id === this.track.id || (this.track.group && x.artId && x.artId === this.track.artId))) {
+      else if (msg === 'msg_data_art_changed' && this.track) {
+        const match = d?.tracks?.find(x => x.id === this.track.id || (this.track.group && x.artId && x.artId === this.track.artId));
+        if (!match) return;
         const t = this.track;
-        if (t.group) { t.art = null; t.thumb = null; }
+        if (t.group) { t.art = null; t.thumb = match.thumb ?? null; }
         this.track = undefined;
-        this.bind(t, this.numbered, this.aaList, this.labels);
+        this.bind(t, this.numbered, this.aaList, this.labels, true);
       }
     });
+  }
+
+  destroy() {
+    this._unsubData?.();
+    this._unsubData = null;
   }
 
   syncRating() {
@@ -185,8 +193,9 @@ export class AAItemView extends SceneFastLayout {
    * track_num_type numbers; numbered is true in album and folder track lists.
    * A list's own labels ({title, line2, meta, num}, each optional) replace the track's.
    */
-  bind(track, numbered = this.numbered ?? false, albumArtistList = false, labels = null) {
+  bind(track, numbered = this.numbered ?? false, albumArtistList = false, labels = null, refresh = false) {
     if (this.track === track && this.numbered === numbered && this.aaList === albumArtistList && this.labels === labels && this.labelsKey === labelsKey(this.ctx)) return;
+    const prevArt = this.image?.art ?? null;
     this.track = track;
     this.numbered = numbered;
     this.aaList = albumArtistList;
@@ -213,17 +222,36 @@ export class AAItemView extends SceneFastLayout {
       if (labels) for (const k of ['title', 'line2', 'meta', 'num']) if (labels[k] != null) this[k]?.setText(labels[k]);
     }
     // List rows use cached thumbnails; the player's cover items the full image, with the thumbnail until it is decoded.
+    const gen = this._artGen = (this._artGen ?? 0) + 1;
     const field = this.useThumb ? 'thumb' : 'art';
     const have = track?.[field] ?? track?.[this.useThumb ? 'art' : 'thumb'] ?? null;
-    this.image?.setArt(have);
     const lib = this.ctx.library;
-    if (track && !(this.useThumb ? have : track.art) && (track.artId || lib?.customArt?.size) && lib) {
-      const show = (art, f) => { if (art && this.track === track) { track[f] = art; this.image?.setArt(art); } };
-      // Rows only download once they stay on screen (still bound to this track).
-      if (this.useThumb) lib.thumbFor(track, () => this.track === track && this.visibility === VISIBLE).then(art => show(art, 'thumb'));
+    const forceDefault = !!this.ctx.pref?.('aa_force_default');
+    const canLoad = !!(track && !forceDefault && (track.artId || lib?.customArt?.size) && lib);
+    const keepArt = !!(refresh && prevArt && !have && canLoad);
+    if (!keepArt) {
+      if (refresh && have && prevArt && have.url !== prevArt.url) {
+        const isThumbFallback = !this.useThumb && have === track.thumb && !track.art;
+        decodedArt(have).then(art => {
+          if (this._artGen !== gen || this.track !== track) return;
+          if (isThumbFallback && track.art) return;
+          this.image?.setArt(art);
+        });
+      } else {
+        this.image?.setArt(have);
+      }
+    }
+    if (canLoad && !(this.useThumb ? have : track.art)) {
+      const show = (art, f) => {
+        if (this._artGen !== gen || this.track !== track) return;
+        if (art) { track[f] = art; this.image?.setArt(art); }
+        else if (keepArt) this.image?.setArt(null);
+      };
+      // Rows only download once they stay on screen (still bound to this track); decode before swapping to avoid blank frames.
+      if (this.useThumb) lib.thumbFor(track, () => this._artGen === gen && this.track === track && this.visibility === VISIBLE).then(art => (art ? decodedArt(art) : null)).then(art => show(art, 'thumb'));
       else {
-        if (!have) lib.thumbFor(track).then(art => { if (!track.art) show(art, 'thumb'); });
-        lib.artFor(track).then(art => art && decoded(art)).then(art => show(art, 'art'));
+        if (!have) lib.thumbFor(track).then(art => (art ? decodedArt(art) : null)).then(art => { if (!track.art) show(art, 'thumb'); });
+        lib.artFor(track).then(art => (art ? decodedArt(art) : null)).then(art => show(art, 'art'));
       }
     }
   }
@@ -269,14 +297,6 @@ export class AAItemView extends SceneFastLayout {
     if (hidden?.size) for (const id of hidden) this.findViewById(id)?.setVisibility(GONE);
   }
 }
-
-/** The cover once its image is decoded: a thumbnail it replaces leaves no blank frame between. */
-const decoded = art => {
-  if (typeof Image !== 'function') return Promise.resolve(art);
-  const img = new Image();
-  img.src = art.url;
-  return img.decode().then(() => art, () => art);
-};
 
 /** Album art: fit rule of the reference (width-fit unless clearly portrait), rounded corners, elevation shadow. */
 export class AAImageView extends View {

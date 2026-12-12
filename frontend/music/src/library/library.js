@@ -77,7 +77,7 @@ export class Library {
       // The snapshot in parts (snapshot.js); the single record of before is read once and moved.
       // Each part takes the songs' own data as it comes (a part at a time, not all in one task).
       const snap = await readSnapshot(this.db, part => this.withUserData(part));
-      if (snap?.tracks) { this.r2Generated = snap.generatedAt; this.r2SavedAt = snap.savedAt ?? 0; this.remoteTracks = snap.old ? this.withUserData(snap.tracks) : snap.tracks; }
+      if (snap?.tracks) { this.r2Generated = snap.generatedAt; this.r2Etag = snap.etag ?? null; this.r2SavedAt = snap.savedAt ?? 0; this.remoteTracks = snap.old ? this.withUserData(snap.tracks) : snap.tracks; }
       this.setTracks([...this.remoteTracks]);
       if (snap?.old) this.saveSnapshot();
       for (const [k, v] of await this.db.stateEntries('ca:')) if (v instanceof Blob) this.customArt.set(k.slice(3), v);
@@ -128,7 +128,7 @@ export class Library {
   saveSnapshot() {
     if (!this.db) return Promise.resolve();
     const tracks = this.allTracks.filter(t => t.remote && !t.cueOf);
-    return saveSnapshot(this.db, {generatedAt: this.r2Generated, savedAt: this.r2SavedAt ?? 0, tracks}).catch(e => console.warn('[claude-player] snapshot', e));
+    return saveSnapshot(this.db, {generatedAt: this.r2Generated, etag: this.r2Etag ?? null, savedAt: this.r2SavedAt ?? 0, tracks}).catch(e => console.warn('[claude-player] snapshot', e));
   }
 
   /**
@@ -139,12 +139,13 @@ export class Library {
   async refreshR2({force = false, url = this.ctx.settings?.r2_library_url || R2_LIBRARY_URL} = {}) {
     if (!force && this.remoteTracks.length && Date.now() - (this.r2SavedAt ?? 0) < R2_REFRESH_MS) return false;
     try {
-      const data = await fetchR2Library(url);
+      const data = await fetchR2Library(url, undefined, {etag: this.r2Etag, generatedAt: this.r2Generated});
       this.r2Error = null;
+      if (data.etag) this.r2Etag = data.etag;
       if (data.generatedAt && data.generatedAt === this.r2Generated) {
         this.r2SavedAt = Date.now();
-        // Only the head's time (snapshot.js), not the whole snapshot again.
-        if (this.db) touchSnapshot(this.db, this.r2SavedAt).catch(() => {});
+        // Only the head's time and etag (snapshot.js), not the whole snapshot again.
+        if (this.db) touchSnapshot(this.db, this.r2SavedAt, this.r2Etag ?? null).catch(() => {});
         return false;
       }
       const tracks = r2Tracks(data, url);
@@ -298,7 +299,7 @@ export class Library {
     const key = forAlbum ? album : track;
     const old = this.artCache.get('ca:' + key);
     this.artCache.delete('ca:' + key);
-    old?.then(a => a?.url && URL.revokeObjectURL(a.url));
+    if (old) revokeSoon(old);
     if (blob) { this.customArt.set(key, blob); await this.db?.setState('ca:' + key, blob).catch(() => {}); }
     else { this.customArt.delete(key); await this.db?.deleteState?.('ca:' + key).catch(() => {}); }
     const changed = forAlbum ? this.tracks.filter(x => this.artKeys(x).album === album) : [t];
@@ -310,7 +311,7 @@ export class Library {
   /** Every track shows its art again (after a cache clear or aa_force_default). */
   refreshArt() {
     for (const map of [this.artCache, this.thumbCache]) {
-      for (const e of map.values()) Promise.resolve(e?.p ?? e).then(a => { if (a?.url?.startsWith('blob:')) URL.revokeObjectURL(a.url); }, () => {});
+      for (const e of map.values()) revokeSoon(e?.p ?? e);
       map.clear();
     }
     for (const x of this.tracks) { x.art = null; x.thumb = null; }
@@ -400,7 +401,7 @@ export class Library {
     if (!blob || !e) return;
     const art = await loadArt(blob), old = e.p;
     e.p = Promise.resolve(art);
-    old.then(a => { if (a?.url?.startsWith('blob:')) URL.revokeObjectURL(a.url); }, () => {});
+    revokeSoon(old);
     for (const o of e.owners) o.thumb = art;
     this.ctx.bus?.post('bus_data', 'msg_data_art_changed', this, {tracks: [...e.owners]});
   }
@@ -411,7 +412,7 @@ export class Library {
       const e = map.get(k);
       if (!e) continue;
       map.delete(k);
-      Promise.resolve(e?.p ?? e).then(a => { if (a?.url?.startsWith('blob:')) URL.revokeObjectURL(a.url); }, () => {});
+      revokeSoon(e?.p ?? e);
     }
     const p = this.ctx.player?.track, all = p && !this.tracks.includes(p) ? [...this.tracks, p] : this.tracks;
     const tracks = all.filter(x => x.artId && keys.has(this.coverOf(x.artId)));
@@ -469,46 +470,59 @@ export class Library {
    * Small cover for list rows: a cached 256 px thumbnail of a remote cover.
    * wanted() is asked before any download (rows scrolled past skip it).
    */
-  thumbFor(t, wanted = null) {
+  thumbFor(t, wanted = null, _retried = false) {
     if (this.ctx.pref?.('aa_force_default')) return Promise.resolve(null);
     if (this.customArt.size && this.customArtFor(t)) return this.artFor(t);
     if (!t.artId || !isRemoteArt(t.artId)) return this.artFor(t);
     if (t.thumb) return Promise.resolve(t.thumb);
     const key = t.artId, ck = cacheKey(this.coverOf(key)), old = cacheKey(key);
     // A skipped row or a failed read is not remembered (memo): it loads when shown again, or when asked again (coverAgain).
-    return this.memo(this.thumbCache, MEM_THUMB, t, 'thumb', async () => {
+    return this.memo(this.thumbCache, MEM_THUMB, t, 'thumb', async anyWanted => {
       const store = globalThis.caches ? await caches.open(THUMBS).catch(() => null) : null;
       let hit = await store?.match(ck).catch(() => null);
       // One kept under the song's own address (before songs shared their cover) is found there, and kept under the cover's.
       if (!hit && old !== ck && (hit = await store?.match(old).catch(() => null))) store.put(ck, hit.clone()).catch(() => {});
       if (hit) return hit.headers.get('x-cover-none') ? null : this.fittedThumb(t, ck, await hit.blob(), store);
-      const full = await this.remoteCover(key, {wanted});
+      const full = await this.remoteCover(key, {wanted: anyWanted});
       if (full === SKIPPED || full === FAILED) throw full;
       if (!full) return null;
       const blob = await makeThumb(full) ?? full;
       store?.put(ck, new Response(blob, {headers: {'content-type': blob.type || 'image/jpeg'}})).catch(() => {});
       return this.fittedThumb(t, ck, blob, store, full);
-    }).catch(e => this.coverMissed(e, t));
+    }, wanted).catch(e => {
+      if (e === SKIPPED && !_retried && (!wanted || wanted())) return this.thumbFor(t, wanted, true);
+      return this.coverMissed(e, t);
+    });
   }
 
   /**
    * In-memory LRU of object-URL images keyed by cover (coverOf): an evicted entry
-   * revokes its URL and clears the field on the records that used it. A read that
-   * fails (rejects) leaves it at once.
+   * revokes its URL (after a brief grace period so on-screen decodes finish) and clears
+   * the field on the records that used it. Multiple callers sharing a cover aggregate
+   * their wanted() predicates so one scrolled-off row never cancels a still-visible sibling.
    */
-  memo(map, cap, t, field, make) {
+  memo(map, cap, t, field, make, wanted = null) {
     const key = this.coverOf(t.artId);
     let e = map.get(key);
-    if (e) { map.delete(key); map.set(key, e); }
-    else {
-      e = {p: make(), owners: new Set()};
+    if (e) {
+      map.delete(key); map.set(key, e);
+      if (e.waiters) {
+        if (wanted) e.waiters.add(wanted);
+        else e.always = true;
+      }
+    } else {
+      const waiters = new Set();
+      e = {p: null, owners: new Set(), waiters, always: !wanted};
+      if (wanted) waiters.add(wanted);
+      const anyWanted = () => e.always || [...waiters].some(w => w());
       const made = e;
+      e.p = make(anyWanted).finally(() => { made.waiters = null; waiters.clear(); });
       made.p.catch(() => { if (map.get(key) === made) map.delete(key); });
       map.set(key, made);
       while (map.size > cap) {
         const [k, old] = map.entries().next().value;
         map.delete(k);
-        old.p.then(a => { if (a?.url?.startsWith('blob:')) URL.revokeObjectURL(a.url); }, () => {});
+        revokeSoon(old.p);
         for (const o of old.owners) if (o[field]) o[field] = null;
       }
     }
@@ -546,13 +560,19 @@ export class Library {
     this.coverReads ??= new Map();
     const reading = this.coverReads.get(ck);
     if (reading) {
+      if (priority || !wanted) reading.always = true;
+      else reading.waiters.add(wanted);
       if (priority) reading.hurry();
       const r = await reading.job;
       if (r !== SKIPPED) return r;
     }
     let hurry;
     const hurried = new Promise(r => { hurry = r; });
-    const read = {job: this.readCover(key, ck, store, priority, wanted, hurried), hurry};
+    const waiters = new Set();
+    if (wanted) waiters.add(wanted);
+    const read = {job: null, hurry, waiters, always: priority || !wanted};
+    const anyWanted = () => read.always || [...read.waiters].some(w => w());
+    read.job = this.readCover(key, ck, store, priority, wanted ? anyWanted : null, hurried);
     this.coverReads.set(ck, read);
     try {
       const r = await read.job;
@@ -1112,6 +1132,24 @@ async function makeThumb(blob) {
   } catch {
     return null;
   }
+}
+
+function revokeSoon(p, ms = 5000) {
+  Promise.resolve(p).then(a => {
+    if (!a?.url?.startsWith('blob:')) return;
+    const t = setTimeout(() => URL.revokeObjectURL(a.url), ms);
+    t?.unref?.();
+  }, () => {});
+}
+
+/** The cover once its image is decoded (memoized per art object): swapping a cover leaves no blank frame between. */
+export function decodedArt(art) {
+  if (!art?.url || typeof Image !== 'function') return Promise.resolve(art);
+  return (art._decoded ??= new Promise(resolve => {
+    const img = new Image();
+    img.src = art.url;
+    img.decode().then(() => resolve(art), () => resolve(art));
+  }));
 }
 
 async function loadArt(blob) {

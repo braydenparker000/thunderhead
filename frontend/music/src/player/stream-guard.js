@@ -43,7 +43,7 @@ export async function probeFile(url, from = 0) {
   try {
     const r = await fetch(url, {headers: {Range: `bytes=${from}-${from + 1}`}, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer'});
     r.body?.cancel?.().catch(() => {});
-    return r.status === 404 || r.status === 410 ? 'gone' : r.status === 401 ? 'signed-out' : r.ok ? 'answers' : 'error';
+    return r.status === 404 || r.status === 410 ? 'gone' : r.status === 401 ? 'signed-out' : r.ok || (r.status === 416 && from > 0) ? 'answers' : 'error';
   } catch { return 'unreachable'; }
 }
 

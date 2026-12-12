@@ -27,11 +27,11 @@ export class Tile extends RowView {
     this.addView(this.name);
   }
 
-  bindItem(item) {
+  bindItem(item, refresh = false) {
     this.item = item;
     this.name.setText(item?.record.title ?? '');
     this.contentDescription = item?.record.title ?? null;
-    bindCover(this.ctx, this.cover, item?.record.cover, () => this.visibility === VISIBLE && this.parent?.visibility === VISIBLE);
+    bindCover(this.ctx, this.cover, item?.record.cover, () => this.visibility === VISIBLE && this.parent?.visibility === VISIBLE, refresh);
     this.requestLayout();
   }
 
@@ -46,6 +46,14 @@ export class TilesRow extends RowView {
   constructor(ctx) {
     super(ctx);
     this.cells = [0, 1].map(() => { const t = new Tile(ctx); this.addView(t); return t; });
+    this._unsubData = ctx.bus?.subscribe('bus_data', (msg, src, d) => {
+      if (msg !== 'msg_data_art_changed' || this.visibility !== VISIBLE || !d?.tracks?.length) return;
+      for (const c of this.cells) {
+        const cov = c.item?.record?.cover;
+        if (!cov || c.visibility !== VISIBLE) continue;
+        if (d.tracks.some(x => x.id === cov.id || (cov.artId && x.artId === cov.artId))) c.bindItem(c.item, true);
+      }
+    });
   }
 
   bindRow(row) {

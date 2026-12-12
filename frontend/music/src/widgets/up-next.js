@@ -74,6 +74,8 @@ export class QueueList extends PowerList {
     const dx = now.rootX - start.rootX, dy = now.rootY - start.rootY;
     const v = start.target, i = v?.parent === this ? v.listIndex : -1;
     if (Math.abs(dx) > Math.abs(dy) && dx < 0 && i >= 0 && this.source?.canSwipe?.(i)) {
+      this._swipeAnim?.();
+      this._swipeAnim = null;
       this.stopFling();
       const vt = new VelocityTracker();
       vt.add(start.time, start.rootX, start.rootY);
@@ -105,14 +107,21 @@ export class QueueList extends PowerList {
     });
   }
 
+  onPointerCancel() {
+    if (this.swipe) this.onPointerUp({cancelled: true});
+    else super.onPointerCancel?.();
+  }
+
   /** The swiped row on to `to` (its width out, or 0 back), on the reorder's settle curve. */
   animateSwipe(s, to, done) {
+    this._swipeAnim?.();
     const from = s.dx, clock = animClock(), ms = Math.max(1, animTime(this.ctx, SETTLE_S) * 1000 * (this.ctx.animScale ?? 1));
-    this.ctx.onFrame(now => {
+    this._swipeAnim = this.ctx.onFrame(now => {
       const t = Math.min(1, clock(now) / ms);
       s.dx = from + (to - from) * accelDecel(t);
       this.placeItems();
       if (t < 1) return true;
+      this._swipeAnim = null;
       done();
       return false;
     });
@@ -326,13 +335,15 @@ function openWindow(ctx, title, build) {
   let content = null, unsub = [];
   const dialog = openDialog(ctx, {
     style: 'dialog_AlertDialogActivity_list', title, back: true,
-    onClosed: () => unsub.forEach(u => u()),
+    onClosed: () => { content?.list?._swipeAnim?.(); if (content?.list) { content.list._swipeAnim = null; content.list.swipe = null; } unsub.forEach(u => u()); },
     setup: d => {
       const host = d.find('content');
       if (!host) return;
       // One content per window, kept (windowContent; made ahead: queue-prewarm.js): its rows listen while they live.
       content = windowContent(ctx, title);
       content.parent?.removeView(content);
+      content.list._swipeAnim?.();
+      content.list._swipeAnim = null;
       content.list.swipe = null;
       content.list.moves = null;
       content.lp = host.generateLayoutParams(ctx.inflater.styledAttributes({'android:layout_width': 'fill_parent', 'android:layout_height': 'wrap_content'}));

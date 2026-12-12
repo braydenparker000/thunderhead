@@ -147,3 +147,42 @@ test('the same pixels always decide the same', () => {
   const a = coverCrop(blurredBars(114, 64)), b = coverCrop(blurredBars(114, 64));
   assert.deepEqual(a, b);
 });
+
+test('letterboxed 4:3 (YouTube hqdefault), corner badges, subtle gradients and inset squares are cropped cleanly', () => {
+  // 4:3 thumbnail (85x64) with 8 px black letterbox bars top & bottom around a wide picture -> letterbox trimmed.
+  const lb = img(85, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 85; x++) set(lb, x, y, [8, 8, 8]);
+  const wideMid = picture(85, 48, 19);
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 85; x++) set(lb, x, y + 8, get(wideMid, x, y));
+  const lbRes = px(lb);
+  assert.equal(lbRes.why, 'letterbox');
+  assert.deepEqual(lbRes.crop, { sx: 0, sy: 8, sw: 85, sh: 48 });
+
+  // 4:3 thumbnail with 8 px black top/bottom bars AND plain sides around a 48x48 centered square -> inner square.
+  const dbl = img(85, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 85; x++) set(dbl, x, y, [12, 12, 14]);
+  const sq48 = picture(48, 48, 23);
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) set(dbl, x + 18, y + 8, get(sq48, x, y));
+  const dblRes = px(dbl);
+  assert.equal(dblRes.why, 'plain');
+  assert.deepEqual(dblRes.crop, { sx: 18, sy: 8, sw: 48, sh: 48 });
+
+  // 16:9 plain bars with a high-detail corner watermark/channel badge in the bottom-right corner -> still crops square.
+  const wm = plainBars(114, 64);
+  for (let y = 52; y < 62; y++) for (let x = 96; x < 112; x++) set(wm, x, y, (x + y) % 2 ? [250, 250, 250] : [10, 10, 10]);
+  assert.deepEqual(px(wm), { why: 'plain', crop: { sx: 25, sy: 0, sw: 64, sh: 64 } });
+
+  // 16:9 subtle vertical dark gradient sides bounded by sharp edges -> still crops square.
+  const grad = img(114, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 114; x++) set(grad, x, y, [14 + Math.round(y * 0.5), 14 + Math.round(y * 0.5), 18 + Math.round(y * 0.5)]);
+  paste(grad, picture(64, 64, 13), 25);
+  assert.deepEqual(px(grad), { why: 'plain', crop: { sx: 25, sy: 0, sw: 64, sh: 64 } });
+
+  // 16:9 inset square (52x52 centered with 6 px blurred margin top & bottom) -> crops to inset square.
+  const sq52 = picture(52, 52, 29);
+  const insetBg = blur(blur(picture(114, 64, 31), 4), 4);
+  for (let y = 0; y < 52; y++) for (let x = 0; x < 52; x++) set(insetBg, x + 31, y + 6, get(sq52, x, y));
+  const inRes = px(insetBg);
+  assert.ok(inRes.crop, 'inset square detected');
+  assert.ok(Math.abs(inRes.crop.sx - 31) <= 1 && Math.abs(inRes.crop.sy - 6) <= 1 && Math.abs(inRes.crop.sw - 52) <= 2 && Math.abs(inRes.crop.sh - 52) <= 2);
+});

@@ -47,23 +47,31 @@ export async function underWorker(g = globalThis) {
 }
 await underWorker();
 mark('worker');
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = 128 * 1024 * 1024;
 
 const CODECS = {opus: 'OPUS', aac: 'AAC', flac: 'FLAC', mp3: 'MP3', vorbis: 'OGG'};
 
 /**
  * Fetches the index; throws on anything that is not a complete r2-library.
  * The Worker tags it with an ETag, so the browser revalidates its cached copy
- * and an unchanged index costs a 304, not a download.
+ * and an unchanged index costs a 304, not a download. When `have` carries the
+ * ETag and generatedAt already in memory and the response ETag matches, the
+ * body is cancelled without parsing tens of megabytes of JSON on the main thread.
  */
-export async function fetchR2Library(url = R2_LIBRARY_URL, signal) {
+export async function fetchR2Library(url = R2_LIBRARY_URL, signal, have = null) {
   const r = await fetch(url, {signal, credentials: 'omit', cache: 'no-cache', redirect: 'error', referrerPolicy: 'no-referrer'});
   // (Its status goes with the failure: a 401 means sign-in is needed, library/access.js.)
   if (r.status !== 200 || !/^application\/json/i.test(r.headers.get('content-type') || '')) throw Object.assign(new Error('library index unavailable (' + r.status + ')'), {status: r.status});
+  const resEtag = r.headers.get('etag') || null;
+  if (have?.etag && resEtag && resEtag === have.etag && have.generatedAt) {
+    r.body?.cancel?.().catch?.(() => {});
+    return {version: 1, kind: 'r2-library', generatedAt: have.generatedAt, etag: resEtag, tracks: [], unchanged: true};
+  }
   const len = +(r.headers.get('content-length') || 0);
   if (len > MAX_BYTES) throw new Error('library index too large');
   const data = await r.json();
   if (data?.version !== 1 || data.kind !== 'r2-library' || !Array.isArray(data.tracks)) throw new Error('not an r2-library index');
+  if (resEtag) data.etag = resEtag;
   return data;
 }
 

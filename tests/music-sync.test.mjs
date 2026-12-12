@@ -450,3 +450,25 @@ test('a playlist deleted and undone (MUSIC.md §21) goes up as changed, keeps it
   assert.deepEqual(b.ctx.playlists.get(pl.id)?.ids, [song(1), song(2)]);
   assert.deepEqual(sync.loadMemory(a.storage).gone, {});
 });
+
+test('marks for tracks not yet in the catalog are held and applied when the catalog loads them', async () => {
+  const a = phone(), b = phone();
+  const id4 = song(4);
+  const t4 = b.library.byId.get(id4);
+  b.library.byId.delete(id4);
+  b.library.remoteTracks = b.library.remoteTracks.filter((t) => t.id !== id4);
+  await pull(a);
+  act(a, () => {
+    a.library.setRating(a.song(4), 5);
+    a.library.markPlayed(a.song(4));
+  });
+  await push(a);
+  await pull(b);
+  assert.ok(sync.loadMemory(b.storage).pendingMarks?.[id4], 'remote mark held while track is missing');
+  b.library.byId.set(id4, t4);
+  b.library.remoteTracks.push(t4);
+  act(b, () => b.ctx.bus.post('bus_library', 'msg_library_changed', b.library, { count: b.library.remoteTracks.length }));
+  assert.equal(t4.rating, 5);
+  assert.equal(t4.plays, 1);
+  assert.equal(sync.loadMemory(b.storage).pendingMarks, undefined);
+});

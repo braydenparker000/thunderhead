@@ -40,6 +40,7 @@ const KEEPALIVE_BYTES = 8_000;
  * songs). A pull cut short saves nothing and starts again from the beginning at the next open. */
 const PAGES = 300;
 const LIBRARY_WAIT_MS = 30_000;
+const PENDING_MARKS_CAP = 500;
 const WAIT_MAX_MS = 3_600_000, WAIT_DEFAULT_MS = 60_000; // a refusal's wait: the longest kept; when it names none
 
 /** `marks`/`lists`: each route's `next_since`. `dirty`: songs changed since the Worker took them,
@@ -50,9 +51,11 @@ const WAIT_MAX_MS = 3_600_000, WAIT_DEFAULT_MS = 60_000; // a refusal's wait: th
  * Worker's clock). `offset`: the Worker's clock minus the phone's, ms. `until`: no request before
  * (phone clock), after a 429 or 503. `held`: playlists a pull left for an unsent edit here, with its
  * `lists`, read again once the edit went up. `long`: playlists too long to send (entries), kept here.
+ * `pendingMarks`: remote marks for tracks not yet in the local catalog, applied once they arrive.
  * @typedef {{ v: 1, marks: number, lists: number, dirty: Record<string, number>, sent: Record<string, number>,
  *   gone: Record<string, number>, caught?: boolean, reset?: number, resetSeen?: number, offset?: number,
- *   until?: number, held?: Record<string, number>, long?: Record<string, number> }} Memory */
+ *   until?: number, held?: Record<string, number>, long?: Record<string, number>,
+ *   pendingMarks?: Record<string, Mark> }} Memory */
 /** @typedef {import('../../../shared/contract/music-sync.ts').MusicMark} Mark */
 /** @typedef {import('../../../shared/contract/music-sync.ts').MusicPlaylist} Playlist */
 
@@ -84,14 +87,33 @@ function setOffset(mem, at, t0, t1) {
   if (Number.isFinite(Number(at)) && Number(at) > 0) mem.offset = Math.round(Number(at) - (t0 + t1) / 2);
 }
 
-/** The Worker's songs into the library where they are newer (a rating) or more (plays). Returns the
- * songs changed. @param {any} ctx @param {Memory} mem @param {Mark[]} items */
+/** Keeps a remote mark for a track not yet in the local catalog (bounded, newest per id).
+ * @param {Memory} mem @param {Mark} m */
+function holdPendingMark(mem, m) {
+  if (!m?.id || !SONG_ID.test(m.id)) return;
+  const p = (mem.pendingMarks ??= {});
+  delete p[m.id];
+  p[m.id] = m;
+  const keys = Object.keys(p);
+  while (keys.length > PENDING_MARKS_CAP) delete p[/** @type {string} */ (keys.shift())];
+}
+
+/** The Worker's songs into the library where they are newer (a rating) or more (plays). Marks for
+ * tracks not yet in `lib.byId` are kept in `mem.pendingMarks` until the catalog loads them. Returns
+ * the songs changed. @param {any} ctx @param {Memory} mem @param {Mark[]} items */
 export function applyMarks(ctx, mem, items) {
   const lib = ctx.library, off = mem.offset ?? 0;
   let n = 0;
   for (const m of items) {
     const t = lib?.byId?.get(m?.id);
-    if (!t) continue;
+    if (!t) {
+      holdPendingMark(mem, m);
+      continue;
+    }
+    if (mem.pendingMarks && Object.hasOwn(mem.pendingMarks, m.id)) {
+      delete mem.pendingMarks[m.id];
+      if (!Object.keys(mem.pendingMarks).length) delete mem.pendingMarks;
+    }
     let changed = false;
     if (Number.isInteger(m.rating) && Number(m.rated_at) > 0) {
       // Compared on the Worker's clock: a song never rated here (no stamp) takes any rating.
@@ -122,6 +144,13 @@ export function applyMarks(ctx, mem, items) {
     }
   }
   return n;
+}
+
+/** Applies any held remote marks whose tracks are now in the library.
+ * @param {any} ctx @param {Memory} mem */
+export function drainPendingMarks(ctx, mem) {
+  if (!mem.pendingMarks || !ctx.library?.byId?.size) return 0;
+  return applyMarks(ctx, mem, Object.values(mem.pendingMarks));
 }
 
 /** A Reset stats from another phone (`at`, the Worker's clock): every song last played before it
@@ -340,17 +369,26 @@ async function pullNow(ctx) {
   keepLatest(mem, latest);
   // Changes made here while the pages came are in the storage, not in `mem`.
   Object.assign(mem, { dirty: latest.dirty, gone: latest.gone, reset: latest.reset, until: latest.until, held: latest.held, long: latest.long });
+  if (latest.pendingMarks) mem.pendingMarks = { ...latest.pendingMarks };
+  else delete mem.pendingMarks;
   mem.resetSeen = Math.max(mem.resetSeen ?? 0, latest.resetSeen ?? 0);
   // A reset first, so the plays that come with it are counted from it.
   applyReset(ctx, mem, marks.reset_at);
-  applyMarks(ctx, mem, marks.items);
+  // If the catalog is completely empty and the Worker returned more marks than the hold cap,
+  // defer advancing `mem.marks` until the catalog loads instead of evicting remote history.
+  const emptyOverflow = !!ctx.library?.byId && ctx.library.byId.size === 0 && marks.items.length > PENDING_MARKS_CAP;
+  if (!emptyOverflow) {
+    applyMarks(ctx, mem, marks.items);
+    drainPendingMarks(ctx, mem);
+    mem.marks = marks.since;
+  }
   applyPlaylists(ctx, mem, lists.items);
-  if (!mem.caught) {
-    for (const s of ctx.library?.remoteTracks ?? ctx.library?.tracks ?? [])
+  const catalog = ctx.library?.remoteTracks ?? ctx.library?.tracks ?? [];
+  if (!mem.caught && catalog.length > 0) {
+    for (const s of catalog)
       if (SONG_ID.test(s?.id) && (Number(s.rating) > 0 || Number(s.plays) > 0)) mem.dirty[s.id] ??= 1;
     mem.caught = true;
   }
-  mem.marks = marks.since;
   // A push that sent an edit over a Worker copy a pull left asked to read from earlier again.
   mem.lists = latest.lists < mem.lists ? latest.lists : lists.since;
   saveMemory(storage, mem);
@@ -470,6 +508,29 @@ export function watch(ctx, soon) {
       const pl = d?.playlist, gone = pl?.id && !(ctx.playlists?.items ?? []).includes(pl);
       mark((m) => void (gone ? (m.gone[pl.id] = deps.now()) : pl?.id && delete m.gone[pl.id]));
     }
+  });
+  ctx.bus?.subscribe?.('bus_library', (/** @type {string} */ msg) => {
+    if (msg !== 'msg_library_changed' || !ctx.library?.byId?.size) return;
+    const storage = deps.storage(), mem = loadMemory(storage);
+    let dirty = false;
+    if (mem.pendingMarks) {
+      const before = Object.keys(mem.pendingMarks).length;
+      drainPendingMarks(ctx, mem);
+      if (Object.keys(mem.pendingMarks ?? {}).length !== before) dirty = true;
+    }
+    if (!mem.caught && mem.marks) {
+      const catalog = ctx.library?.remoteTracks ?? ctx.library?.tracks ?? [];
+      if (catalog.length > 0) {
+        let queued = 0;
+        for (const s of catalog)
+          if (SONG_ID.test(s?.id) && (Number(s.rating) > 0 || Number(s.plays) > 0)) { mem.dirty[s.id] ??= 1; queued++; }
+        mem.caught = true;
+        dirty = true;
+        if (queued) soon();
+      }
+    }
+    if (dirty) saveMemory(storage, mem);
+    if (!mem.marks && ctx.library?.byId?.size) void pull(ctx).then(() => push(ctx));
   });
 }
 

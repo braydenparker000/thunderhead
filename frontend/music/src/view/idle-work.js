@@ -30,8 +30,9 @@ const idle = (fn, ms = 0) => {
   ms > 0 ? setTimeout(go, ms) : go();
 };
 
-/** A list scrolling now (a finger drag or a fling) in the library (or its leaving copy). */
+/** A list or horizontal shelf scrolling now (a finger drag or a fling). */
 function scrolling(ctx) {
+  if (ctx?.scrolling?.size) for (const s of ctx.scrolling) if (s.scrollMoving?.()) return true;
   const lw = ctx?.listWidget;
   for (const l of [lw?.libList, lw?.ghost]) if (l?._fling || l?.drag?.started) return true;
   return false;
