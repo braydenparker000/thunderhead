@@ -101,7 +101,7 @@ limit of 4.62. None of this says how it looks or runs on a phone.
 
 ## Memory budget
 
-`gpu-memory.js` sets the phone's budget from its RAM: 480 MB on 4 GB, 900 MB on 8 GB (720 until 2026-12-04), 240 MB below that. It is
+`gpu-memory.js` sets the phone's budget from its RAM: 480 MB on 4 GB, 999 MB on 8 GB (900 until 2026-12-12, 720 until 2026-12-04), 240 MB below that. It is
 lowered after an out-of-memory and remembered for a day. `graph/budget.js` divides it, and every byte the graph allocates is
 taken from a part first.
 

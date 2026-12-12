@@ -24,7 +24,7 @@ function budgetOf() {
   if (asked > 0) return asked * MB;
   let learnt = 0; try { const [b, at] = String(localStorage.getItem(KEY) || '').split('@').map(Number); learnt = b > 0 && Date.now() - at < LEARNT_MS ? b : 0; } catch { /* a private window */ }
   const ram = /** @type {any} */ (globalThis.navigator)?.deviceMemory || 4;   // GB, rounded down to 4 or 8 on these phones
-  const own = (ram >= 8 ? 900 : ram >= 4 ? 480 : 240) * MB;   // (8 GB: 720 until 2026-12-04, when the A35's report showed the graph's caps refusing 34 MB with the chip nowhere near full)   // measured on the owner's 40 MP RAF: the photo itself about 190 MB, a zoomed view's full-size passes 130 more, Starfish's 210
+  const own = (ram >= 8 ? 999 : ram >= 4 ? 480 : 240) * MB;   // (8 GB: 900 until 2026-12-12, when the owner asked for 999; 720 until 2026-12-04, when the A35's report showed the graph's caps refusing 34 MB with the chip nowhere near full)   // measured on the owner's 40 MP RAF: the photo itself about 190 MB, a zoomed view's full-size passes 130 more, Starfish's 210
   return learnt > 0 ? Math.min(learnt, own) : own;
 }
 memory.budget = budgetOf();
