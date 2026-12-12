@@ -132,7 +132,7 @@ test('a device loss mid-ladder: nothing half-made is drawn; the view climbs agai
 
 test('resets close together are not answered in a loop: the first climbs again at once; the next shows only the easy picture and the ladder waits; one under the easy picture asks nothing until its while has gone', async () => {
   const resets = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const { engine, vp, drawn, expect } = await rig({ vp: { again: [0, 2500, 3500], onReset: (r) => resets.push({ ...r }) } });
+  const { engine, vp, drawn, expect } = await rig({ vp: { again: [0, 3500, 4500], onReset: (r) => resets.push({ ...r }) } });
   vp.show({ gain: 5 }, view(450, 350), 'best');
   await until(() => drawn.at(-1)?.tier === 'best');
   engine.lose();   // the first: again at once, the whole ladder
@@ -142,9 +142,9 @@ test('resets close together are not answered in a loop: the first climbs again a
   let n = drawn.length;
   engine.lose();   // the second, soon after: the easy picture only, the ladder after its while
   await until(() => drawn.length === n + 1);
-  assert.deepEqual([drawn.at(-1).tier, drawn.at(-1).level], ['preview', 1], 'the preview a level coarser: none of the sensor\'s work');
-  assert.ok(same(drawn.at(-1).words, await expect(drawn.at(-1))), 'and it is the picture');
-  assert.deepEqual(resets.at(-1), { losses: 2, wait: 2500, easy: true, quiet: false, hidden: false });
+  const easyLayer = drawn.at(-1);
+  assert.deepEqual([easyLayer.tier, easyLayer.level], ['preview', 1], 'the preview a level coarser: none of the sensor\'s work');
+  assert.deepEqual(resets.at(-1), { losses: 2, wait: 3500, easy: true, quiet: false, hidden: false });
   await until(() => /graphics chip reset/.test(vp.stage().why || ''));
   assert.deepEqual([vp.reset.easy, vp.reset.quiet], [true, false]);
   vp.show({ gain: 6 }, view(450, 350), 'best');   // an edit meanwhile: still the easy picture, of the new edit
@@ -153,12 +153,14 @@ test('resets close together are not answered in a loop: the first climbs again a
   await until(() => drawn.at(-1)?.tier === 'best');   // its while gone by: the whole ladder
   assert.equal(vp.stage().why, undefined, 'and the badge says no more of it');
   assert.equal(vp.reset.easy, false);
+  // Check pixel match after the cooldown window so reference rendering cannot expire the timer on busy runners.
+  assert.ok(same(easyLayer.words, await expect(easyLayer)), 'and it is the picture');
   n = drawn.length;
   engine.lose();   // a third: easy again, a longer while
   await until(() => drawn.length === n + 1);
-  assert.deepEqual(resets.at(-1), { losses: 3, wait: 3500, easy: true, quiet: false, hidden: false });
+  assert.deepEqual(resets.at(-1), { losses: 3, wait: 4500, easy: true, quiet: false, hidden: false });
   engine.lose();   // and one under the easy picture: nothing at all is asked until the while has gone by
-  assert.deepEqual(resets.at(-1), { losses: 4, wait: 3500, easy: true, quiet: true, hidden: false });
+  assert.deepEqual(resets.at(-1), { losses: 4, wait: 4500, easy: true, quiet: true, hidden: false });
   n = drawn.length;
   vp.show({ gain: 7 }, view(450, 350), 'best');
   await sleep(1500);
