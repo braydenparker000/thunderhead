@@ -209,7 +209,8 @@ export function host(el) {
 /** The photo's element went into a board's own slot (Crop, Export): the layer is put away until a window asks again. */
 photo.hooks.away = () => { halt(); if (z > 1.001 || tx || ty) { z = 1; tx = ty = 0; apply(false); } if (win) seen.unobserve(win); styled.disconnect(); wrap.style.filter = 'none'; win = null; pts.clear(); g = null; home.style.display = 'none'; };
 /** The clipping overlay to lay over the photo ('' for none): it zooms with it. @param {string} url */
-export function clip(url) { if (over.getAttribute('src') !== url) over.src = url; over.style.display = url ? 'block' : 'none'; if (url) Object.assign(over.style, { width: '100%', height: '100%' }); }
+export function clip(url) { if ((over.getAttribute('src') || '') !== url) { if (url) over.src = url; else over.removeAttribute('src'); }   // (never '': that is the page's own address, fetched and failed as an image)
+  over.style.display = url ? 'block' : 'none'; if (url) Object.assign(over.style, { width: '100%', height: '100%' }); }
 
 /* Gestures: one finger drags a zoomed photo, two pinch, two quick taps go to 100 % and back. */
 const pts = /** @type {Map<number, { x: number, y: number }>} */ (new Map());

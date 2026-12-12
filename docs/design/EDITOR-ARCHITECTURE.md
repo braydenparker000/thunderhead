@@ -28,7 +28,7 @@ divided, not what is left. Where the code and this page differ, the code is righ
 |---|---|
 | Static hosting, no headers; CSP is each page's first tag; `sw.js` adds COOP/COEP for the editor's pages | No server compute, no SPA fallback: the editor is **one document** that never reloads; routes are History API states on one real `index.html`. |
 | Plain ES modules, no build, files ≤ 499 lines (`backend/tests/unit/static.test.ts`) | Modules are small and many; templates live in JS modules (`dc.register`), not one shared `index.html`. |
-| Galaxy A15 / A35: Mali-G57 / G68, 4–8 GB, Chrome Android, WebGPU | GPU budget 480 MB (4 GB) / 900 MB (8 GB) (`engine/gpu-memory.js:22-28`); no workgroup-memory staging; dispatches paced to ~12 ms (`engine/net-pace.js`); f16 where `shader-f16`. |
+| Galaxy A15 / A35: Mali-G57 / G68, 4–8 GB, Chrome Android, WebGPU | GPU budget 480 MB (4 GB) / 999 MB (8 GB) (`engine/gpu-memory.js:22-28`); no workgroup-memory staging; dispatches paced to ~12 ms (`engine/net-pace.js`); f16 where `shader-f16`. |
 | 40 MP X-Trans RAF: sensor 7725 × 5151 (`raw/src/cells.rs` centring), 6 × 6 pattern | Every sensor grid is a multiple of 6 and anchored on the pattern's phase (`demosaic.js` `phaseOf`). |
 | Photos and edits live only on the phone (OPFS + IndexedDB) | Backups are a file the owner saves; nothing syncs. Edits must render the same forever (process versions). |
 
@@ -245,7 +245,7 @@ dropped) with FNV-1a 64 to 16 hex characters. Each node declares `keyFields(edit
 `hash({ node, variant, process, fields, parents: [parentKeys] })`. The build label is **not** in GPU keys (they die
 with the page); OPFS entries carry the producer's variant id so a changed producer misses.
 
-**Budget.** `graph/budget.js` divides `gpu-memory.js` `memory.budget` (480 MB on 4 GB, 900 MB on 8 GB, lowered
+**Budget.** `graph/budget.js` divides `gpu-memory.js` `memory.budget` (480 MB on 4 GB, 999 MB on 8 GB, lowered
 after an out-of-memory and remembered) into fixed and pooled parts:
 
 | Part | 4 GB phone | 8 GB phone |

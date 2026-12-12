@@ -100,7 +100,7 @@ export function pane(parent, name) {
       key = k; detail.hidden = true; detailFor = ''; job++;
       if (source.kind === 'photo') {
         const id = source.photo || source.id, url = await deps.pictureOf(id), rec = deps.record(id);
-        img.src = url; await img.decode().catch(() => {});
+        if (url) { img.src = url; await img.decode().catch(() => {}); } else img.removeAttribute('src');   // (no picture kept: no source, never '')
         pScale = rec?.meta?.w && img.naturalWidth ? rec.meta.w / img.naturalWidth : 1;
         img.hidden = false; fitC.hidden = true; refit(); if (mainView) sync(mainView);
         say('preview', 1, 'Another photo shows its kept picture');

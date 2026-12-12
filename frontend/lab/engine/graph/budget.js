@@ -1,6 +1,6 @@
 // @ts-check
 // The graph's GPU memory budget (docs/design/EDITOR-ARCHITECTURE.md §1.6 "Budget"). One number: the phone's budget from
-// gpu-memory.js (480 MB on a 4 GB phone, 900 MB on 8 GB, lowered for good after an out-of-memory). Everything the graph
+// gpu-memory.js (480 MB on a 4 GB phone, 999 MB on 8 GB, lowered for good after an out-of-memory). Everything the graph
 // keeps (the open photo's mosaic and copy, the tile pools, scratch, a view's layers) is counted against it less the
 // network's working set (NET), which is left free so the network can always run and is `reserve`d while it does. Every
 // byte the graph allocates is taken first (`take`); a take that does not fit asks the other parts to let go of what
