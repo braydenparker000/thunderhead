@@ -118,12 +118,12 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.origin !== self.location.origin || req.headers.has('range')) return;
   // The site's shared files the player loads (th/, assets/, ui/, config.js): from the release's cache too, else
   // the network exactly as without this worker (they have no offline copies here).
-  if (!url.pathname.startsWith(new URL('./', self.registration.scope).pathname) && /^\/(th|assets|ui)\/[^?]*\.js$|^\/config\.js$/.test(url.pathname) && !/^\/th\/music\/(dj|dj-tags|search|ratings)\.js$/.test(url.pathname)) {
+  if (!url.pathname.startsWith(new URL('./', self.registration.scope).pathname) && /^\/(th|assets|ui)\/[^?]*\.js$|^\/config\.js$/.test(url.pathname) && !/^\/th\/music\/[^?]*\.js$/.test(url.pathname)) {
     if (release && Date.now() >= badUntil) e.respondWith(release.answer(req, undefined, e.clientId).catch(() => null).then(r => r ?? (noRelease(), own(req))));
     return;
   }
-  // The DJ shuffle's planner (with the tags it reads), the better search and the ratings (th/music/dj.js, dj-tags.js, search.js, ratings.js) are part of the app, offline too.
-  if (!url.pathname.startsWith(new URL('./', self.registration.scope).pathname) && !/^\/th\/music\/(dj|dj-tags|search|ratings)\.js$/.test(url.pathname)) return;
+  // Music's Thunderhead modules (streaming, sync, playlists, DJ, search, ratings, tonight) are part of the app, offline too.
+  if (!url.pathname.startsWith(new URL('./', self.registration.scope).pathname) && !/^\/th\/music\/[^?]*\.js$/.test(url.pathname)) return;
   const keep = (r, res) => { caches.open(CACHE).then(c => c.put(r, res)).catch(() => {}); };
   // (After a network failure the offline copies answer at once, as before: the release is not asked.)
   e.respondWith((release && Date.now() >= badUntil ? release.answer(req, keep, e.clientId) : Promise.resolve(null)).catch(() => null).then(r => r ?? (noRelease(), appFile(req))));

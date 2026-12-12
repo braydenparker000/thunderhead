@@ -20,11 +20,12 @@ export const WORDS = {
   full: 'Show Full Cover', crop: 'Crop Cover', setting: 'Crop wide covers to the centre',
   summary: 'A wide cover that is a square picture with plain or blurred sides shows as the square. Off: every cover whole.',
 };
-const STORE = 'cp-cover-fit', CAP = 3000, SAVE_MS = 400;
+const STORE = 'cp-cover-fit', CAP = 3500, SAVE_MS = 400, FIT_VER = 2;
 // The menus' Album Art glyph.
 const ICON = '?album_art';
 
 let map = null, saveTimer = 0;
+const pending = new Map();
 // The page's preference reader (installCoverFit); before it, the crop is on.
 let prefOf = () => undefined;
 
@@ -48,13 +49,16 @@ function save() {
 /** What is remembered for a cover, or null (not looked at, or not wide). */
 export const fitEntry = key => load().get(key) ?? null;
 
-/** Keeps coverCrop's answer for a cover (the most recent last; past CAP the oldest go). */
+/** Keeps coverCrop's answer for a cover (the most recent last; past CAP the oldest auto entries go, manual picks stay). */
 export function remember(key, res, pick) {
-  const m = load(), e = {a: Math.round(res.aspect * 100) / 100, r: packRect(res.square), c: res.crop ? 1 : 0};
+  const m = load(), e = {a: Math.round(res.aspect * 100) / 100, r: packRect(res.crop ?? res.square), c: res.crop ? 1 : 0, v: FIT_VER};
   if (pick ?? m.get(key)?.o) e.o = pick ?? m.get(key).o;
   m.delete(key);
   m.set(key, e);
-  for (const k of m.keys()) { if (m.size <= CAP) break; m.delete(k); }
+  for (const [k, v] of m) {
+    if (m.size <= CAP) break;
+    if (!v.o) m.delete(k);
+  }
   save();
   return e;
 }
@@ -93,23 +97,32 @@ const canvasOf = (w, h) => (typeof OffscreenCanvas === 'function' ? new Offscree
 
 /**
  * Looks at a wide cover once (its w×h from the header): the entry kept for it, or null when it is not wide or
- * cannot be read here. One already decided is not looked at again.
+ * cannot be read here. One already decided at the current detector version is not looked at again; concurrent
+ * asks for the same cover share one decode.
  */
-export async function decide(key, blob, w, h) {
-  if (!isWide(w, h)) return null;
+export function decide(key, blob, w, h) {
+  if (!isWide(w, h)) return Promise.resolve(null);
   const have = fitEntry(key);
-  if (have) return have;
+  if (have && (have.o || have.c || (have.v ?? 1) >= FIT_VER)) return Promise.resolve(have);
+  const inflight = pending.get(key);
+  if (inflight) return inflight;
   const s = smallSize(w, h);
-  try {
-    const bmp = await createImageBitmap(blob, {resizeWidth: s.width, resizeHeight: s.height, resizeQuality: 'medium'});
-    const g = canvasOf(s.width, s.height).getContext('2d', {willReadFrequently: true});
-    g.drawImage(bmp, 0, 0, s.width, s.height);
-    bmp.close?.();
-    const res = coverCrop(g.getImageData(0, 0, s.width, s.height));
-    return res ? remember(key, res) : null;
-  } catch {
-    return null;
-  }
+  const job = (async () => {
+    try {
+      const bmp = await createImageBitmap(blob, {resizeWidth: s.width, resizeHeight: s.height, resizeQuality: 'medium'});
+      const g = canvasOf(s.width, s.height).getContext('2d', {willReadFrequently: true});
+      g.drawImage(bmp, 0, 0, s.width, s.height);
+      bmp.close?.();
+      const res = coverCrop(g.getImageData(0, 0, s.width, s.height));
+      return res ? remember(key, res) : null;
+    } catch {
+      return null;
+    } finally {
+      if (pending.get(key) === job) pending.delete(key);
+    }
+  })();
+  pending.set(key, job);
+  return job;
 }
 
 /** A w×h image cut to `rect` (fractions), at most `side` px on its longer side, as a JPEG; null when it cannot be. */

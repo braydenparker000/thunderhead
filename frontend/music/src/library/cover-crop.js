@@ -51,11 +51,11 @@ function lumaOf({width: W, height: H, data}) {
   return y;
 }
 
-/** Spread of each channel over columns [a, b): the largest standard deviation of R, G and B. */
-function spread({width: W, height: H, data}, a, b) {
+/** Spread of each channel over columns [a, b) and rows [y0, y1): the largest standard deviation of R, G and B. */
+function spread({width: W, data}, a, b, y0 = 0, y1 = 0) {
   let n = 0;
   const s = [0, 0, 0], q = [0, 0, 0];
-  for (let y = 0; y < H; y++) for (let x = a; x < b; x++) {
+  for (let y = y0; y < y1; y++) for (let x = a; x < b; x++) {
     const i = (y * W + x) * 4;
     for (let c = 0; c < 3; c++) { s[c] += data[i + c]; q[c] += data[i + c] * data[i + c]; }
     n++;
@@ -64,26 +64,51 @@ function spread({width: W, height: H, data}, a, b) {
   return Math.max(...[0, 1, 2].map(c => Math.sqrt(Math.max(0, q[c] / n - (s[c] / n) ** 2))));
 }
 
-/** Mean change between horizontal (dx) and vertical (dy) neighbours over columns [a, b). */
-function detail(Y, W, H, a, b) {
+/** Mean RGB over columns [a, b) and rows [y0, y1). */
+function meanRgb({width: W, data}, a, b, y0, y1) {
+  let n = 0;
+  const s = [0, 0, 0];
+  for (let y = y0; y < y1; y++) for (let x = a; x < b; x++) {
+    const i = (y * W + x) * 4;
+    for (let c = 0; c < 3; c++) s[c] += data[i + c];
+    n++;
+  }
+  return n ? s.map(v => v / n) : [0, 0, 0];
+}
+
+/** Mean change between horizontal (dx) and vertical (dy) neighbours over columns [a, b) and rows [y0, y1). */
+function detail(Y, W, a, b, y0, y1) {
   let dx = 0, nx = 0, dy = 0, ny = 0;
-  for (let y = 0; y < H; y++) for (let x = a; x < b; x++) {
+  for (let y = y0; y < y1; y++) for (let x = a; x < b; x++) {
     const p = y * W + x;
     if (x + 1 < b) { dx += Math.abs(Y[p + 1] - Y[p]); nx++; }
-    if (y + 1 < H) { dy += Math.abs(Y[p + W] - Y[p]); ny++; }
+    if (y + 1 < y1) { dy += Math.abs(Y[p + W] - Y[p]); ny++; }
   }
   return {dx: nx ? dx / nx : 0, dy: ny ? dy / ny : 0, all: (nx ? dx / nx : 0) + (ny ? dy / ny : 0)};
 }
 
-/** cd[x]: the mean jump between column x-1 and column x (cd[0] = 0). */
-function columnJumps(Y, W, H) {
-  const cd = new Float32Array(W);
+/** cd[x]: the mean jump between column x-1 and column x over rows [y0, y1) (cd[0] = 0). */
+function columnJumps(Y, W, y0, y1) {
+  const cd = new Float32Array(W), H = y1 - y0;
+  if (H <= 0) return cd;
   for (let x = 1; x < W; x++) {
     let s = 0;
-    for (let y = 0; y < H; y++) s += Math.abs(Y[y * W + x] - Y[y * W + x - 1]);
+    for (let y = y0; y < y1; y++) s += Math.abs(Y[y * W + x] - Y[y * W + x - 1]);
     cd[x] = s / H;
   }
   return cd;
+}
+
+/** rd[y]: the mean jump between row y-1 and row y over columns [x0, x1) (rd[0] = 0). */
+function rowJumps(Y, W, H, x0 = 0, x1 = W) {
+  const rd = new Float32Array(H), span = x1 - x0;
+  if (span <= 0) return rd;
+  for (let y = 1; y < H; y++) {
+    let s = 0;
+    for (let x = x0; x < x1; x++) s += Math.abs(Y[y * W + x] - Y[(y - 1) * W + x]);
+    rd[y] = s / span;
+  }
+  return rd;
 }
 
 /** The edge nearest `at` (in column-boundary units) within ±tol, to the sub-pixel, or null. */
@@ -99,12 +124,12 @@ function findEdge(cd, at, tol, floor) {
  * of filler and picture where the full image's edge fell inside one of them, and how far each is from the
  * filler next to it (towards the picture beside it) says how much of it is picture. dir -1: filler on the left.
  */
-function refineEdge(Y, W, H, e, dir) {
-  const F = dir < 0 ? e - 2 : e + 1, P = dir < 0 ? e + 1 : e - 2;
-  if (F < 0 || F >= W || P < 0 || P >= W) return e;
+function refineEdge(Y, W, y0, y1, e, dir) {
+  const F = dir < 0 ? e - 2 : e + 1, P = dir < 0 ? e + 1 : e - 2, H = y1 - y0;
+  if (F < 0 || F >= W || P < 0 || P >= W || H <= 0) return e;
   const share = c => {
     const f = [];
-    for (let y = 0; y < H; y++) {
+    for (let y = y0; y < y1; y++) {
       const a = Y[y * W + F], b = Y[y * W + P];
       if (Math.abs(b - a) >= 16) f.push(Math.max(0, Math.min(1, (Y[y * W + c] - a) / (b - a))));
     }
@@ -117,29 +142,47 @@ function refineEdge(Y, W, H, e, dir) {
   return e;
 }
 
+/** Horizontal edge refinement between rows e-1 and e (dir -1: filler above). */
+function refineRowEdge(Y, W, H, x0, x1, e, dir) {
+  const F = dir < 0 ? e - 2 : e + 1, P = dir < 0 ? e + 1 : e - 2, span = x1 - x0;
+  if (F < 0 || F >= H || P < 0 || P >= H || span <= 0) return e;
+  const share = r => {
+    const f = [];
+    for (let x = x0; x < x1; x++) {
+      const a = Y[F * W + x], b = Y[P * W + x];
+      if (Math.abs(b - a) >= 16) f.push(Math.max(0, Math.min(1, (Y[r * W + x] - a) / (b - a))));
+    }
+    return f.length >= span / 4 ? median(f) : null;
+  };
+  const near = share(dir < 0 ? e - 1 : e), far = share(dir < 0 ? e : e - 1);
+  if (near != null && near >= 0.08) return dir < 0 ? e - near : e + near;
+  if (far != null && far <= 0.92) return dir < 0 ? e + 1 - far : e - 1 + far;
+  return e;
+}
+
 const median = a => { const s = [...a].sort((p, q) => p - q); return s.length ? s[s.length >> 1] : 0; };
 
 /**
  * Mean difference between strip columns and the centre's columns next to the edge: mirrored about it, and
  * (to tell a mirror from a smooth scene that just goes on) shifted across it unmirrored.
  */
-function mirrorDiff(Y, W, H, edge, width, dir) {
+function mirrorDiff(Y, W, y0, y1, edge, width, dir) {
   let s = 0, t = 0, n = 0;
   for (let i = 0; i < width; i++) {
     const out = dir < 0 ? edge - 1 - i : edge + i, inn = dir < 0 ? edge + i : edge - 1 - i;
     const shift = dir < 0 ? edge + width - 1 - i : edge - width + i;
     if (out < 0 || out >= W || inn < 0 || inn >= W || shift < 0 || shift >= W) break;
-    for (let y = 0; y < H; y++) { s += Math.abs(Y[y * W + out] - Y[y * W + inn]); t += Math.abs(Y[y * W + out] - Y[y * W + shift]); n++; }
+    for (let y = y0; y < y1; y++) { s += Math.abs(Y[y * W + out] - Y[y * W + inn]); t += Math.abs(Y[y * W + out] - Y[y * W + shift]); n++; }
   }
   return n ? {mirror: s / n, shifted: t / n} : {mirror: Infinity, shifted: 0};
 }
 
-/** Vertical detail per column: the mean change between a column's pixels and the ones below them. */
-function columnDetail(Y, W, H) {
-  const out = new Float32Array(W);
+/** Vertical detail per column over rows [y0, y1): the mean change between a column's pixels and the ones below them. */
+function columnDetail(Y, W, y0, y1) {
+  const out = new Float32Array(W), H = y1 - y0;
   for (let x = 0; x < W; x++) {
     let s = 0;
-    for (let y = 0; y + 1 < H; y++) s += Math.abs(Y[(y + 1) * W + x] - Y[y * W + x]);
+    for (let y = y0; y + 1 < y1; y++) s += Math.abs(Y[(y + 1) * W + x] - Y[y * W + x]);
     out[x] = H > 1 ? s / (H - 1) : 0;
   }
   return out;
@@ -158,49 +201,176 @@ function detailStep(cv, at, dir, span = 3) {
 
 /** A detail step: the picture's side of an edge at least this many times the strip's. */
 export const STEP_RATIO = 2.5;
+/** Local change below which an edge-bounded side strip counts as plain/gradient filler. */
+export const GRADIENT_DETAIL = 2.0;
+
+/**
+ * Plain symmetric top/bottom letterbox bars (e.g. 4:3 YouTube hqdefault with black bars top & bottom):
+ * requires sharp horizontal edges on both bars, plain colour inside both, matching colour across top/bottom,
+ * and near-symmetric bar thickness. Returns {top, bot} (sub-pixel row coords) or null.
+ */
+function findLetterbox(img, Y, W, H) {
+  if (H < 24) return null;
+  const rd = rowJumps(Y, W, H, 0, W);
+  const floor = Math.max(EDGE_MIN, EDGE_RATIO * median(rd.subarray(1)));
+  const minBar = 3, maxBar = Math.floor(H * 0.25);
+  let top = -1, bot = -1;
+  // Walk inward from top/bottom while rows stay plain; look for the boundary jump into content.
+  for (let y = minBar; y <= maxBar; y++) {
+    if (rd[y] >= floor && spread(img, 0, W, 0, Math.max(1, y - 1)) <= PLAIN_STD) { top = y; break; }
+  }
+  for (let y = H - minBar; y >= H - maxBar; y--) {
+    if (rd[y] >= floor && spread(img, 0, W, Math.min(H - 1, y + 1), H) <= PLAIN_STD) { bot = y; break; }
+  }
+  if (top < 0 || bot < 0 || bot - top < H * 0.5) return null;
+  const tb = top, bb = H - bot;
+  if (Math.abs(tb - bb) > Math.max(2, 0.25 * Math.max(tb, bb))) return null;
+  const tc = meanRgb(img, 0, W, 0, Math.max(1, top - 1)), bc = meanRgb(img, 0, W, Math.min(H - 1, bot + 1), H);
+  if (Math.max(Math.abs(tc[0] - bc[0]), Math.abs(tc[1] - bc[1]), Math.abs(tc[2] - bc[2])) > 14) return null;
+  if (spread(img, 0, W, top + 1, bot - 1) <= PLAIN_STD) return null;
+  return {
+    top: refineRowEdge(Y, W, H, 0, W, top, -1),
+    bot: refineRowEdge(Y, W, H, 0, W, bot, 1),
+  };
+}
+
+/** Tests whether columns [a, b) across rows [y0, y1) are filler next to `at` (dir -1 left, +1 right). */
+function classifyStrip(img, Y, W, a, b, y0, y1, edge, at, dir, centre, cv) {
+  if (b - a < 2 || y1 - y0 < 4) return null;
+  if (spread(img, a, b, y0, y1) <= PLAIN_STD) return 'plain';
+  const m = mirrorDiff(Y, W, y0, y1, at, b - a, dir);
+  // (A smooth scene that just goes on matches its mirror as well as itself: not a mirror.)
+  if (m.mirror <= MIRROR_DIFF && m.shifted >= MIRROR_DIFF && m.mirror <= 0.5 * m.shifted) return 'mirror';
+  if (centre.all < DETAIL_MIN) return null;
+  const d = detail(Y, W, a, b, y0, y1);
+  // A subtle gradient or compressed plain bar bounded by a sharp vertical edge.
+  if (edge != null && d.all <= GRADIENT_DETAIL) return 'plain';
+  // The picture's edge columns smeared sideways: rows that do not change across the strip.
+  // (A blur softens both ways alike; a smear only sideways.)
+  if (d.dx <= SMEAR_RATIO * centre.dx && d.dx <= 0.25 * d.dy) return 'stretched';
+  // A blur shows where it meets the picture: a column jump, or detail stepping up.
+  if ((edge != null || detailStep(cv, at, dir)) && d.all <= BLUR_RATIO * centre.all) return 'blur';
+  return null;
+}
+
+/**
+ * Same strip test, allowing one corner quarter to hold a small watermark/channel badge:
+ * tries the full strip first; else (only when an edge or detail step marks the square border)
+ * drops the noisiest outer corner quarter (top or bottom) and checks the remaining 3/4 of the strip
+ * as one contiguous band so a continuous vertical sky gradient never fools a per-quarter spread.
+ */
+function stripFiller(img, Y, W, a, b, y0, y1, edge, at, dir, centre, cv) {
+  const whole = classifyStrip(img, Y, W, a, b, y0, y1, edge, at, dir, centre, cv);
+  if (whole) return whole;
+  const H = y1 - y0;
+  if (H < 24 || b - a < 4 || (edge == null && !detailStep(cv, at, dir))) return null;
+  const q = Math.floor(H / 4);
+  // Drop only the top quarter (top corner badge) or the bottom quarter (bottom corner badge/timestamp).
+  return (
+    classifyStrip(img, Y, W, a, b, y0 + q, y1, edge, at, dir, centre, cv) ??
+    classifyStrip(img, Y, W, a, b, y0, y1 - q, edge, at, dir, centre, cv)
+  );
+}
+
+/** Tries to find a square cover of height H' = y1 - y0 inside rows [y0, y1) of img. */
+function findSquareInBand(img, Y, W, H, topF, botF) {
+  const y0 = Math.max(0, Math.ceil(topF)), y1 = Math.min(H, Math.floor(botF)), bh = botF - topF;
+  if (y1 - y0 < 8 || W / bh < 1.1) return null;
+  const cd = columnJumps(Y, W, y0, y1);
+  const tol = Math.max(2, EDGE_TOL * W), floor = Math.max(EDGE_MIN, EDGE_RATIO * median(cd.subarray(1)));
+  const x0 = (W - bh) / 2;
+  const le = findEdge(cd, x0, tol, floor), re = findEdge(cd, x0 + bh, tol, floor);
+  let left = le == null ? null : refineEdge(Y, W, y0, y1, le, -1);
+  let right = re == null ? null : refineEdge(Y, W, y0, y1, re, 1);
+  // Two edges must make a square (within 8 %); one edge places the square by itself.
+  if (left != null && right != null && Math.abs(right - left - bh) > 0.08 * bh) {
+    if (Math.abs(left - x0) <= Math.abs(right - x0 - bh)) right = null; else left = null;
+  }
+  const L = left ?? (right != null ? right - bh : x0), R = right ?? L + bh;
+  const square = {x: Math.max(0, L) / W, y: Math.max(0, topF) / H, w: (Math.min(W, R) - Math.max(0, L)) / W, h: (Math.min(H, botF) - Math.max(0, topF)) / H};
+  // The strips, a column off each edge (2 columns on wide strips to skip soft drop shadows).
+  const gapL = Math.floor(L) > 8 ? 2 : 1, gapR = W - Math.ceil(R) > 8 ? 2 : 1;
+  const la = 0, lb = Math.floor(L) - gapL, ra = Math.ceil(R) + gapR, rb = W, ca = Math.ceil(L) + 1, cb = Math.floor(R) - 1;
+  if (lb - la < 2 || rb - ra < 2 || cb - ca < 4) return {square, why: null};
+  if (spread(img, ca, cb, y0, y1) <= PLAIN_STD) return {square, why: null};
+  const centre = detail(Y, W, ca, cb, y0, y1), cv = columnDetail(Y, W, y0, y1);
+  const l = stripFiller(img, Y, W, la, lb, y0, y1, left, Math.round(L), -1, centre, cv);
+  const r = stripFiller(img, Y, W, ra, rb, y0, y1, right, Math.round(R), 1, centre, cv);
+  return {square, why: l && r ? (l === r ? l : l + '+' + r) : null};
+}
+
+/**
+ * Detects a slightly inset centered square cover (72%..92% of height) surrounded on all 4 sides
+ * by plain or blurred background (common on YouTube audio/lyric videos with margins around the square).
+ * Requires strong horizontal AND vertical edges forming a square plus filler on all 4 outer bands.
+ */
+function findInsetSquare(img, Y, W, H) {
+  if (H < 32) return null;
+  const midA = Math.round((W - H) / 2), midB = Math.round((W + H) / 2);
+  const rd = rowJumps(Y, W, H, Math.max(0, midA), Math.min(W, midB));
+  const minM = Math.max(3, Math.round(H * 0.04)), maxM = Math.round(H * 0.16);
+  // Compare boundary jumps against the outer margin's own jumps (most rows belong to the textured centre).
+  const outer = [];
+  for (let y = 1; y < minM; y++) outer.push(rd[y]);
+  for (let y = H - minM + 1; y < H; y++) outer.push(rd[y]);
+  const rFloor = Math.max(EDGE_MIN, EDGE_RATIO * median(outer));
+  let te = -1, tv = 0, be = -1, bv = 0;
+  for (let y = minM; y <= maxM; y++) if (rd[y] > tv) { tv = rd[y]; te = y; }
+  for (let y = H - maxM; y <= H - minM; y++) if (rd[y] > bv) { bv = rd[y]; be = y; }
+  if (te < 0 || be < 0 || tv < rFloor || bv < rFloor) return null;
+  if (Math.abs(te - (H - be)) > Math.max(2, H * 0.06)) return null;
+  const topF = refineRowEdge(Y, W, H, Math.max(0, midA), Math.min(W, midB), te, -1);
+  const botF = refineRowEdge(Y, W, H, Math.max(0, midA), Math.min(W, midB), be, 1);
+  const bh = botF - topF;
+  if (bh < H * 0.68 || bh > H * 0.94) return null;
+  const cd = columnJumps(Y, W, Math.ceil(topF), Math.floor(botF));
+  const cFloor = Math.max(EDGE_MIN, EDGE_RATIO * median(cd.subarray(1)));
+  const x0 = (W - bh) / 2, tol = Math.max(2, EDGE_TOL * W);
+  const le = findEdge(cd, x0, tol, cFloor), re = findEdge(cd, x0 + bh, tol, cFloor);
+  if (le == null || re == null) return null;
+  const res = findSquareInBand(img, Y, W, H, topF, botF);
+  if (!res?.why) return null;
+  // Top and bottom margins must also be filler (plain or blurred relative to centre).
+  const ca = Math.ceil(res.square.x * W) + 1, cb = Math.floor((res.square.x + res.square.w) * W) - 1;
+  const centre = detail(Y, W, ca, cb, Math.ceil(topF) + 1, Math.floor(botF) - 1);
+  const marginOk = (yA, yB) => {
+    if (yB - yA < 2) return false;
+    if (spread(img, 0, W, yA, yB) <= PLAIN_STD) return true;
+    if (centre.all < DETAIL_MIN) return false;
+    const d = detail(Y, W, 0, W, yA, yB);
+    return d.all <= GRADIENT_DETAIL || d.all <= BLUR_RATIO * centre.all;
+  };
+  if (!marginOk(0, Math.floor(topF) - 1) || !marginOk(Math.ceil(botF) + 1, H)) return null;
+  return res;
+}
 
 /**
  * The square cover inside a wide one: {crop, square, aspect, why}. `square` is the picture's rectangle
- * ({x, y, w, h}, fractions of the image) for a wide image; `crop` is the same when its sides are filler,
- * else null; `why` names what decided (for the tests and the report). Null for an image that is not wide.
+ * ({x, y, w, h}, fractions of the image) for a wide image; `crop` is the same when its sides are filler
+ * (or top/bottom letterbox bars are stripped), else null; `why` names what decided (for the tests and the report).
+ * Null for an image that is not wide.
  * @param {{width: number, height: number, data: ArrayLike<number>}} img RGBA pixels, about 64 px high
  */
 export function coverCrop(img) {
   const {width: W, height: H} = img ?? {};
   if (!(W > 0 && H > 0) || !img.data || img.data.length < W * H * 4 || !isWide(W, H)) return null;
-  const Y = lumaOf(img), cd = columnJumps(Y, W, H);
-  const tol = Math.max(2, EDGE_TOL * W), floor = Math.max(EDGE_MIN, EDGE_RATIO * median(cd.subarray(1)));
-  const x0 = (W - H) / 2;
-  const le = findEdge(cd, x0, tol, floor), re = findEdge(cd, x0 + H, tol, floor);
-  let left = le == null ? null : refineEdge(Y, W, H, le, -1), right = re == null ? null : refineEdge(Y, W, H, re, 1);
-  // Two edges must make a square (within 8 %); one edge places the square by itself.
-  if (left != null && right != null && Math.abs(right - left - H) > 0.08 * H) {
-    if (Math.abs(left - x0) <= Math.abs(right - x0 - H)) right = null; else left = null;
+  const Y = lumaOf(img);
+  // 1. Strip symmetric plain letterbox bars top & bottom first (e.g. 4:3 YouTube hqdefault).
+  const lb = findLetterbox(img, Y, W, H);
+  if (lb) {
+    const inner = findSquareInBand(img, Y, W, H, lb.top, lb.bot);
+    if (inner?.why) return {crop: inner.square, square: inner.square, aspect: W / H, why: inner.why};
+    const box = {x: 0, y: Math.max(0, lb.top) / H, w: 1, h: (Math.min(H, lb.bot) - Math.max(0, lb.top)) / H};
+    return {crop: box, square: inner?.square ?? box, aspect: W / H, why: 'letterbox'};
   }
-  const L = left ?? (right != null ? right - H : x0), R = right ?? L + H;
-  const square = {x: Math.max(0, L) / W, y: 0, w: (Math.min(W, R) - Math.max(0, L)) / W, h: 1};
-  const out = why => ({crop: why === 'wide' ? null : square, square, aspect: W / H, why});
-  // The strips, a column off each edge (the blended one).
-  const la = 0, lb = Math.floor(L) - 1, ra = Math.ceil(R) + 1, rb = W, ca = Math.ceil(L) + 1, cb = Math.floor(R) - 1;
-  if (lb - la < 2 || rb - ra < 2 || cb - ca < 4) return out('wide');
-  if (spread(img, ca, cb) <= PLAIN_STD) return out('wide');
-  const centre = detail(Y, W, H, ca, cb), cv = columnDetail(Y, W, H);
-  const filler = (a, b, edge, at, dir) => {
-    if (spread(img, a, b) <= PLAIN_STD) return 'plain';
-    const m = mirrorDiff(Y, W, H, at, b - a, dir);
-    // (A smooth scene that just goes on matches its mirror as well as itself: not a mirror.)
-    if (m.mirror <= MIRROR_DIFF && m.shifted >= MIRROR_DIFF && m.mirror <= 0.5 * m.shifted) return 'mirror';
-    if (centre.all < DETAIL_MIN) return null;
-    const d = detail(Y, W, H, a, b);
-    // The picture's edge columns smeared sideways: rows that do not change across the strip.
-    // (A blur softens both ways alike; a smear only sideways.)
-    if (d.dx <= SMEAR_RATIO * centre.dx && d.dx <= 0.25 * d.dy) return 'stretched';
-    // A blur shows where it meets the picture: a column jump, or detail stepping up.
-    if ((edge != null || detailStep(cv, at, dir)) && d.all <= BLUR_RATIO * centre.all) return 'blur';
-    return null;
-  };
-  const l = filler(la, lb, left, Math.round(L), -1), r = filler(ra, rb, right, Math.round(R), 1);
-  return l && r ? out(l === r ? l : l + '+' + r) : out('wide');
+  // 2. Full-height square with filler sides (plain, mirror, stretched, blur, gradient, corner-badge tolerant).
+  const full = findSquareInBand(img, Y, W, H, 0, H);
+  if (full?.why) return {crop: full.square, square: full.square, aspect: W / H, why: full.why};
+  // 3. Inset square framed on all 4 sides by plain/blurred filler.
+  const inset = findInsetSquare(img, Y, W, H);
+  if (inset?.why) return {crop: inset.square, square: inset.square, aspect: W / H, why: inset.why};
+  const fallback = full?.square ?? {x: Math.max(0, (W - H) / 2) / W, y: 0, w: Math.min(W, H) / W, h: 1};
+  return {crop: null, square: fallback, aspect: W / H, why: 'wide'};
 }
 
 /** A cut within this much of square (the small copy places an edge to about half a pixel) is made square. */

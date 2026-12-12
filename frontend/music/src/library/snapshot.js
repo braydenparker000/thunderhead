@@ -49,12 +49,12 @@ export async function readSnapshot(db, eachPart = null) {
     if (tracks) {
       // A move to form 2 cut off after the head was written: the old record goes now.
       db.deleteState(OLD).catch(() => {});
-      return {generatedAt: head.generatedAt, savedAt: head.savedAt ?? 0, tracks, old: false};
+      return {generatedAt: head.generatedAt, etag: head.etag ?? null, savedAt: head.savedAt ?? 0, tracks, old: false};
     }
   }
   const old = await db.getState(OLD).catch(() => null);
   if (!Array.isArray(old?.tracks)) return null;
-  return {generatedAt: old.generatedAt, savedAt: old.savedAt ?? 0, tracks: old.tracks, old: true};
+  return {generatedAt: old.generatedAt, etag: null, savedAt: old.savedAt ?? 0, tracks: old.tracks, old: true};
 }
 
 async function readParts(db, head, eachPart) {
@@ -82,7 +82,7 @@ function stored(t) {
  * the head to it and deletes the old snapshot's parts, the waveforms no song has now, and the old record.
  * Resolves once done; a failure leaves the snapshot before whole (and rejects).
  */
-export function saveSnapshot(db, {generatedAt, savedAt, tracks}) {
+export function saveSnapshot(db, {generatedAt, etag = null, savedAt, tracks}) {
   const list = tracks.slice();
   return serial(async () => {
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -102,7 +102,7 @@ export function saveSnapshot(db, {generatedAt, savedAt, tracks}) {
       await pause();
       await db.putStates(waves.slice(i, i + BATCH));
     }
-    await db.setState(HEAD, {v: 2, id, generatedAt, savedAt, count: list.length, parts});
+    await db.setState(HEAD, {v: 2, id, generatedAt, etag, savedAt, count: list.length, parts});
     const gone = (await db.stateKeys('r2:p:').catch(() => [])).filter(k => !k.startsWith(`r2:p:${id}:`));
     gone.push(...(await db.stateKeys(WAVE).catch(() => [])).filter(k => !keep.has(k)));
     for (let i = 0; i < gone.length; i += BATCH) await db.deleteStates(gone.slice(i, i + BATCH)).catch(() => {});
@@ -110,11 +110,11 @@ export function saveSnapshot(db, {generatedAt, savedAt, tracks}) {
   });
 }
 
-/** The head's savedAt moved on (an unchanged catalog revalidated): one small record, not the snapshot. */
-export function touchSnapshot(db, savedAt) {
+/** The head's savedAt (and etag, when learned) moved on (an unchanged catalog revalidated): one small record, not the snapshot. */
+export function touchSnapshot(db, savedAt, etag = undefined) {
   return serial(async () => {
     const head = await db.getState(HEAD).catch(() => null);
-    if (head?.v === 2) await db.setState(HEAD, {...head, savedAt});
+    if (head?.v === 2) await db.setState(HEAD, etag !== undefined ? {...head, savedAt, etag} : {...head, savedAt});
   });
 }
 

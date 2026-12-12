@@ -243,7 +243,7 @@ export class StreamFeed extends EventTarget {
     this.exclusive(async () => {
       await this.ready;
       if (gen !== this.gen || !this.sb || !this.ms) return;
-      if (this.sb.updating) this.sb.abort();
+      if (this.sb.updating && this.ms.readyState === 'open') this.sb.abort();
       await this.remove(0, Infinity);
       if (gen !== this.gen) return;
       if (item && reader && (ms > 0 || reader === same?.reader)) {

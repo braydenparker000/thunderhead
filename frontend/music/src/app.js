@@ -277,7 +277,8 @@ export async function boot() {
   if (home() === 'nav_lib') ctx.topNav?.navigate('nav_lib', false);
   // System back (browser history): library levels first, then back home.
   ctx.bus.subscribe('bus_gui', (m, src, d) => {
-    if (m === 'msg_nav_changed' && d.nav !== home() && !history.state?.cpNav) history.pushState({cpNav: d.nav}, '');
+    if (m !== 'msg_nav_changed' || d.nav === home()) return;
+    if (!history.state?.cpNav || (ctx.homeV2 && d.nav === 'nav_eq' && history.state.cpNav !== 'nav_eq')) history.pushState({cpNav: d.nav}, '');
   });
   window.addEventListener('popstate', () => {
     if (ctx.subAAEditor?.onPopState()) return;

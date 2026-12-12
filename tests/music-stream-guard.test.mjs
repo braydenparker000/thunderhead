@@ -177,12 +177,15 @@ test('a song refused for want of a session (401) stops the player and asks for s
   }
 });
 
-test('the probe tells a 401 apart', async () => {
+test('the probe tells a 401 apart and treats 416 past a short track head as reachable', async () => {
   const { probeFile } = await import('../frontend/music/src/player/stream-guard.js');
   const real = globalThis.fetch;
-  globalThis.fetch = async () => new Response('{}', { status: 401 });
   try {
+    globalThis.fetch = async () => new Response('{}', { status: 401 });
     assert.equal(await probeFile(SRC), 'signed-out');
+    globalThis.fetch = async () => new Response('', { status: 416 });
+    assert.equal(await probeFile(SRC, 65536), 'answers');
+    assert.equal(await probeFile(SRC, 0), 'error');
   } finally {
     globalThis.fetch = real;
   }

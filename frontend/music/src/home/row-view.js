@@ -6,6 +6,7 @@ import {StyledAttributes} from '../res/resources.js';
 import {withView} from '../view/inflater.js';
 import {VISIBLE} from '../res/values.js';
 import {AAImageView} from '../list/list-widget.js';
+import {decodedArt} from '../library/library.js';
 
 export const EXACT = n => MeasureSpec.make(Math.max(0, Math.round(n)), MeasureSpec.EXACTLY);
 
@@ -110,26 +111,44 @@ export function coverView(ctx) {
   return v;
 }
 
-/** Binds a song's cover to a cover view: its cached thumbnail, fetched while `shown()` (as list rows do). */
-export function bindCover(ctx, v, t, shown = () => v.visibility === VISIBLE) {
+/** Binds a song's cover to a cover view: its cached thumbnail, decoded before swapping to avoid blank frames. */
+export function bindCover(ctx, v, t, shown = () => v.visibility === VISIBLE, refresh = false) {
+  const gen = v._artGen = (v._artGen ?? 0) + 1;
+  const prevArt = v.art ?? null;
+  const same = !!(refresh || (v.coverOf && t && v.coverOf.artId && v.coverOf.artId === t.artId));
   v.coverOf = t ?? null;
   const have = t?.thumb ?? t?.art ?? null;
-  v.setArt(have);
   const lib = ctx.library;
-  if (!t || have || !lib || !(t.artId || lib.customArt?.size)) return;
-  lib.thumbFor(t, () => v.coverOf === t && shown()).then(art => { if (art && v.coverOf === t) { t.thumb = art; v.setArt(art); } });
+  const forceDefault = !!ctx.pref?.('aa_force_default');
+  const canLoad = !!(t && !forceDefault && lib && (t.artId || lib.customArt?.size));
+  const keepArt = !!(same && prevArt && !have && canLoad);
+  if (!keepArt) {
+    if (same && have && prevArt && have.url !== prevArt.url) {
+      decodedArt(have).then(art => { if (v._artGen === gen && v.coverOf === t) v.setArt(art); });
+    } else {
+      v.setArt(have);
+    }
+  }
+  if (!canLoad || have) return;
+  lib.thumbFor(t, () => v._artGen === gen && v.coverOf === t && shown()).then(art => (art ? decodedArt(art) : null)).then(art => {
+    if (v._artGen !== gen || v.coverOf !== t) return;
+    if (art) { t.thumb = art; v.setArt(art); }
+    else if (keepArt) v.setArt(null);
+  });
 }
 
 /** The corner radius of the list's small covers (item_track in scene_small), in px; measured once. */
 export function smallRadius(ctx) {
   if (ctx.homeSmallRadius !== undefined) return ctx.homeSmallRadius;
-  let r = Math.round(8 * ctx.dpr);
+  let r = Math.round(8 * ctx.dpr), v = null;
   try {
-    const v = ctx.inflater.inflate('item_track', null)[0];
+    v = ctx.inflater.inflate('item_track', null)[0];
     v.setItemScene?.('scene_small', Math.round(360 * ctx.dpr), Math.round(56 * ctx.dpr));
     const img = v.findViewById('aa_image');
     const k = img?.radii?.[img.radiusIndex ?? 0];
     if (k > 0) r = k;
-  } catch { /* the default */ }
+  } catch { /* the default */ } finally {
+    v?.destroy?.();
+  }
   return (ctx.homeSmallRadius = r);
 }

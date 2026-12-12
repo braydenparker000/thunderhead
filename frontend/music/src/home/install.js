@@ -74,7 +74,8 @@ export function installHomeV2(ctx) {
   const refresh = () => {
     const at = lw.stack.findIndex(s => s.isHomeV2);
     if (at < 0) return;
-    if (lw.trans || lw.pinch) { clearTimeout(later); later = setTimeout(refresh, 250); return; }
+    const sideMoving = ctx.scrolling?.size ? [...ctx.scrolling].some(s => s.scrollMoving?.()) : false;
+    if (lw.trans || lw.pinch || sideMoving || lw.libList?._fling || lw.libList?.drag?.started) { clearTimeout(later); later = setTimeout(refresh, 250); return; }
     const old = lw.stack[at], fresh = old.rebuild();
     for (const k of ['savedScroll', 'openedFrom']) if (old[k] !== undefined) fresh[k] = old[k];
     lw.stack[at] = fresh;

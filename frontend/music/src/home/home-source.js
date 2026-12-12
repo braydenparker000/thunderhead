@@ -32,12 +32,15 @@ function gridInset(ctx, cell, h) {
   const key = cell + 'x' + h;
   if (ctx.homeGridInset?.key === key) return ctx.homeGridInset.value;
   let value = Math.round(8 * ctx.dpr);
+  let v = null;
   try {
-    const v = ctx.inflater.inflate('item_track', null)[0];
+    v = ctx.inflater.inflate('item_track', null)[0];
     v.setItemScene?.('scene_grid', cell, h);
     const img = v.findViewById('aa_image');
     if (img) value = img.left;
-  } catch { /* the default */ }
+  } catch { /* the default */ } finally {
+    v?.destroy?.();
+  }
   ctx.homeGridInset = {key, value};
   return value;
 }
