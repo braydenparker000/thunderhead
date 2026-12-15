@@ -17,7 +17,8 @@
    * `script` (which of this site's code held the page longest in a half minute: its file, the function the browser entered it
    * by and how it was called, as the browser's long-animation-frame measure names them; never what it was working on). */
   const KINDS = ['open', 'full', 'detail', 'fine', 'save', 'tune', 'check', 'move', 'turn', 'swipe', 'tools', 'lost', 'oom', 'begin', 'end', 'died', 'phone', 'gpu', 'mark', 'dropped', 'pipeline',
-    'fault', 'life', 'jank', 'layout', 'self', 'edit', 'settle', 'script'];   // the wider diagnostics (2026-12-04): see below
+    'fault', 'life', 'jank', 'layout', 'self', 'edit', 'settle', 'script',   // the wider diagnostics (2026-12-04): see below
+    'music', 'shell'];   // the player and home as they keep music going (2026-12-15): see ACTS below
   const NUMBERS = new Set(['at', 'ms', 'heard', 'fromCopy', 'decode', 'threads', 'code', 'wasm', 'pool', 'waited', 'age', 'px', 'files', 'bytes', 'gpu', 'read', 'write', 'demosaic', 'noise', 'sharpen', 'warp', 'colour', 'net', 'fell', 'made', 'wait', 'off', 'first', 'kept', 'again', 'held',
       ...['op', 'alt', 'wid', 'one', 'blk', 'nar'].flatMap((k) => Array.from({ length: 16 }, (_, i) => `${k}${i}`)),   // the network's passes timed apart: as the phone runs them (an export: net-tune.js `timed`), and on the engine test page each other way too (-1 none, -2 it did not compile)
       'laid', 'whole', 'chosen', 'floats', 'after', 'ways', 'apart', 'apartc', 'cpu1', 'cpun', 'fuse1', 'fusen', 'gpu1', 'tog', 'togn', 'togl',
@@ -25,7 +26,13 @@
       'frames', 'worst', 'slow', 'busy', 'parts', 'part', 'left', 'pct', 'steps', 'back', 'refit', 'rebuilt',
       'mb', 'peakMb', 'budgetMb', 'since', 'level', 'tile', 'calm', 'graph',
       'asked', 'drawn', 'merged', 'gpuWait', 'heap', 'heapMax', 'line', 'line2', 'line3', 'col', 'count', 'total', 'late', 'lateWorst', 'area', 'vw', 'vh', 'store', 'quota', 'discarded', 'persisted', 'sw', 'online',
-      'cpu', 'ahead', 'gap', 'deepest', 'forced', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino']));
+      'cpu', 'ahead', 'gap', 'deepest', 'forced', 'compiling', 'working', 'ready', 'whole', 'place', 'places', 'row', 'seen'].concat(['t', 'cores', 'memory', 'dpr', 'w', 'h', 'hidden', 'fails', 'tta', 'wino'],
+      // `music` and `shell` (2026-12-15): where a song is and how long it is (ms), which deck (0, 1) and the player's state
+      // (0 stopped, 1 playing, 2 paused), each deck's readyState and networkState, what is buffered ahead (ms), a try's
+      // number, the AudioContext's clock (ms), and 0/1 flags: the deck paused, ended, has played, kept as the lock
+      // screen's anchor, the silent keeper on, the player's own pause, a song resumable, and the shell's reasons to wait
+      ['pos', 'dur', 'deck', 'state', 'rs', 'ns', 'paused', 'ended', 'played', 'buf', 'attempt', 'anchor', 'keeper', 'quiet', 'idle',
+        'decks', 'auto', 'self', 'acMs', 'resumable', 'playing', 'typing', 'overlay', 'busy', 'visible', 'written', 'frames', 'tracks']));
   /** Fractions, kept to four places (where on a photo the compare page was looked at, how far in). */
   const FRACTIONS = new Set(['x', 'y', 'zoom']);
   const MARKS = '(frame|part|tile|map|board|copy|long)', WAY = /^(classic|faster|network|camera|file)$/;
@@ -60,6 +67,24 @@
     }
     return out;
   }
+  /** What a `music` event (the player, music/src/player/report-log.js) or a `shell` event (home: its updates, the island and
+   * its frames, the ways home is left) is. The owner, 2026-12-15: "extensive automatically saving logging", so a phone's
+   * background playback, its AirPods presses and what home did meanwhile can be read without a copied report. */
+  const ACTS = [
+    // the player: its state, its decks and the songs they load, what the lock screen and headset asked, the system's pauses
+    'boot', 'state', 'load', 'play', 'pause', 'ended', 'error', 'end', 'seek', 'sleep', 'media', 'sys-pause', 'sys-resume', 'quiet', 'kick',
+    // what keeps the phone's media session (the lock screen's card and the headset's buttons) while the music pauses or changes
+    'anchor', 'anchor-off', 'keeper-on', 'keeper-off', 'keeper-pause', 'hold', 'hold-end',
+    // the network: a stream's tries, its waits for the network, its fallback; the stall guard's stalls, reloads, give-up, resume
+    'stream-retry', 'stream-wait', 'stream-fallback', 'reload', 'preload', 'preload-fail', 'stall', 'recover', 'give-up', 'auto-resume', 'skip', 'offline-skip',
+    // the sound engine and the page: the AudioContext's state, a watchdog's findings, a wake from the background, a snapshot
+    'ctx', 'ctx-stuck', 'ctx-fallback', 'wake', 'snapshot', 'theme-hold', 'theme-reload', 'link',
+    // sign-in: asked for, held back (never from a headset or a hidden page), gone to, cleared by a check
+    'signin', 'signin-held', 'signin-go', 'signin-clear',
+    // home: a release waiting, applied, reloading; the island's frames and commands; the ways home opens an app or is left
+    'update-found', 'update-wait', 'update-apply', 'update-reload', 'frame-load', 'frame-ready', 'frame-reset', 'frame-restore', 'frame-retry',
+    'island-cmd', 'open-app', 'deep-link', 'route-open', 'notify-open', 'back', 'hush', 'rewarm', 'leave',
+  ];
   const WORDS = /** @type {Record<string, RegExp>} */ ({
     file: /^(raf|jpeg|stack)$/, kinds: /^(JPEG|PNG|TIFF)( (JPEG|PNG|TIFF)){0,7}$/,
     job: /^(none|open|full|copy|copy-maker|copy-compile|copy-tile|copy-read|raw|raw-hot|prep|starfish|detail|small|export)$/,   // a heavy job (and what a reset or a death blamed); the copy's own steps: its demosaic made, its passes compiled, its first tile, its reading back
@@ -78,6 +103,13 @@
     fn: /^[A-Za-z0-9_$.]{1,48}$/, call: /^[a-z-]{1,24}$/,   // a script that held the page: the function it was entered by (this site's code's own name) and how (event-listener, user-callback, resolve-promise…)
     el1: EL, el2: EL,   // two controls drawn over each other, each as tag.class (the site's own class names)
     a: WAY, b: WAY, picked: WAY, name: /^[a-zA-Z0-9]{1,24}$/,   // a mark's two ways and the one picked; `dropped`: the field's name
+    act: new RegExp(`^(${ACTS.join('|')})$`),   // what a `music` or `shell` event is (ACTS)
+    by: /^(ui|media|island|system|guard|sleep|end|auto|intent|boot|access|update|keeper|anchor|stream|chat|search|briefing|notify|ring|back|theme|timer|visible|hidden|network)$/,   // who or what caused it
+    reason: /^[a-z0-9][a-z0-9.-]{0,31}$/,   // a code: a stream's failure (network, http-503, media-3), a lock-screen action (nexttrack), a wait's cause
+    ac: /^(running|suspended|interrupted|closed|none)$/,   // the AudioContext's state
+    route: /^(stream|element|copy|played|none)$/,   // where a song plays from: streamed, the plain element, an offline copy, a kept played copy
+    song: /^[0-9a-f]{8}$/,   // a song, as a short hash of its id (to follow one song through a visit; never its title)
+    app: /^(music|podcasts|home)$/,   // which app an island or update event is about
   });
   /** One event made safe: its known fields only, and the names of any others (`dropped`). @param {any} e
    * @returns {{ ok: Record<string, number | string | boolean> | null, dropped: string[] }} */
