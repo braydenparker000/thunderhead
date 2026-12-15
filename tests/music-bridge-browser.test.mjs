@@ -13,7 +13,13 @@ import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
 
 const live = Boolean(process.env.SITE_URL);
-const opts = { skip: live && 'local only (mocked API)' };
+const opts = { skip: live && 'local only (mocked API)', timeout: 180_000 };
+/** A step that must settle within `ms`, else the test fails naming it (a stall on CI then says where it is). */
+const step = (label, p, ms = 60_000) => {
+  let t;
+  const late = new Promise((_, no) => { t = setTimeout(() => no(new Error(`stalled ${ms / 1000} s: ${label}`)), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
+};
 const OLD = 'https://jarvis-hub-api.braydenparker999.workers.dev';
 const ID = `r2_native_${'c'.repeat(64)}`;
 const TONE = readFileSync(new URL('./fixtures/tone.opus', import.meta.url));
@@ -126,7 +132,7 @@ test('the player’s library, audio and Web Audio come from the new Worker and t
   const errors = [];
   first.on('pageerror', (e) => errors.push(e.message));
   await first.goto(`${base}/no-such-page`);
-  await first.evaluate((token) => new Promise((resolve, reject) => {
+  await step('the session written', first.evaluate((token) => new Promise((resolve, reject) => {
     const req = indexedDB.open('th-auth', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('kv');
     req.onsuccess = () => {
@@ -135,23 +141,23 @@ test('the player’s library, audio and Web Audio come from the new Worker and t
       tx.oncomplete = () => { req.result.close(); resolve(); };
       tx.onerror = () => reject(tx.error);
     };
-  }), TOKEN);
+  }), TOKEN));
   await first.goto(`${base}/music/`, { waitUntil: 'load' });
   // The player registers its worker only on https; here the test does, then opens it again under it.
-  await first.evaluate(async () => { await navigator.serviceWorker.register('/music/sw.js', { scope: '/music/' }); await navigator.serviceWorker.ready; });
+  await step('the worker registered', first.evaluate(async () => { await navigator.serviceWorker.register('/music/sw.js', { scope: '/music/' }); await navigator.serviceWorker.ready; }));
   // Before its worker existed, the player asked the old Worker (blocked here); from now on it must
   // not. That page is closed first, so none of its late asks (a retry) can count against the new one.
-  await first.close();
+  await step('the first page closed', first.close());
   oldCalls.length = 0;
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}/music/`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 
-  const catalog = await page.evaluate(async (old) => (await (await fetch(`${old}/music/library.json`, { cache: 'no-cache', credentials: 'omit' })).json()), OLD);
+  const catalog = await step('the catalog through the worker', page.evaluate(async (old) => (await (await fetch(`${old}/music/library.json`, { cache: 'no-cache', credentials: 'omit' })).json()), OLD));
   assert.equal(catalog.tracks[0].metadata.title, 'Test Tone');
 
-  const heard = await page.evaluate(async ([old, id]) => {
+  const heard = await step('the song heard through the worker', page.evaluate(async ([old, id]) => {
     const a = new Audio();
     a.crossOrigin = 'anonymous';
     a.src = `${old}/music/library/audio/${id}`;
@@ -169,7 +175,7 @@ test('the player’s library, audio and Web Audio come from the new Worker and t
     }
     for (let i = 0; i < 200 && a.currentTime < 0.5; i++) await new Promise((r) => setTimeout(r, 50));
     return { time: a.currentTime, peak, error: a.error?.code ?? null };
-  }, [OLD, ID]);
+  }, [OLD, ID]));
   assert.equal(heard.error, null);
   assert.ok(heard.time > 0.2, `played (${heard.time} s)`);
   assert.ok(heard.peak > 0.05, `Web Audio hears the tone (peak ${heard.peak}): no CORS taint`);
@@ -185,7 +191,7 @@ test('the player’s library, audio and Web Audio come from the new Worker and t
   assert.deepEqual(seen.bucketAuth, [], 'the bucket never does');
   assert.deepEqual(oldCalls, [], 'the old Worker was never reached');
   assert.deepEqual(errors, []);
-  await context.close();
+  await step('the context closed', context.close());
 });
 
 /** A phone signed in (the session as the shell keeps it) with Music's worker registered; the old Worker unreachable. */
