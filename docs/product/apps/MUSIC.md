@@ -2107,12 +2107,30 @@ pause, a keeper the phone refused; otherwise when the page is put away, and each
 away. Never a title, a name or an address: a song is an 8-digit hash of its id (`songTag`). The playback log
 (§5.10) and its batches to the Worker go on as before.
 
-### 23.7 Tests
+### 23.7 The worker
+
+- A read of the session that finds none, or fails, is not kept: the worker reads it once more 250 ms later before
+  it answers a song with a 401 (sign in), and the next request reads it again (`th/music/bridge.js`). The API's
+  address comes from the copy of config.js home's worker keeps, and from the network only without one.
+- Home's frame of the player opens as any other open: from the kept set at once, its files from that same set
+  (`music/sw.js` `openPage`, reached through `thFramesPage` in `th/ported/frames.js`). When the list of home's
+  frames cannot be read it is read again; if it still cannot be, the request fails as on a bad network and Music
+  tries again, instead of asking to sign in.
+- Which kept set each open page took is saved with the sets (the pages still open, at most 20), so a page open for
+  hours keeps its own set after the browser stops the idle worker and starts it again (`th/music/release.js`).
+- A range request for a song with a head that the head does not cover is checked against it: when the network's
+  total is not the head's (the file was replaced at the same address), the worker forgets the head and deletes
+  its bytes.
+- Music's worker sends the flight recorder's events recorded in Music's pages (on `report-send` and the
+  `th-report` sync), as home's worker does (§23.6).
+
+### 23.8 Tests
 
 `tests/music-keeper.test.mjs`, `tests/music-report-log.test.mjs`, `tests/music-stream-track.test.mjs` (tries for
 10 minutes, `retryNow`), `tests/music-stream-guard.test.mjs` (the 25 s rule, the resume after a give-up, the kick),
 `tests/music-access.test.mjs` (the check again; no sign-in from a headset or a hidden page),
-`tests/report-fields.test.mjs`. Not seen on the phone yet: the device soak of §17 #4 with AirPods is still to do,
+`tests/report-fields.test.mjs`; the worker's: `tests/music-bridge.test.mjs`, `tests/music-bridge-browser.test.mjs`,
+`tests/music-release.test.mjs`, `tests/ported-frames.test.mjs`. Not seen on the phone yet: the device soak of §17 #4 with AirPods is still to do,
 and the recorder now shows each step of it.
 
 ## Not built

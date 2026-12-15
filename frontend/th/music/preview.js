@@ -76,7 +76,7 @@ export async function togglePreview(id, host, show) {
     show(false, LINES.offline);
     return;
   }
-  const c = { id, host, show, audio: /** @type {HTMLAudioElement | null} */ (null), url: '' };
+  const c = { id, host, show, audio: /** @type {HTMLAudioElement | null} */ (null), url: '', played: false };
   now = c;
   addEventListener('pagehide', onHide);
   show(true, LINES.loading);

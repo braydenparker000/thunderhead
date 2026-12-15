@@ -110,7 +110,9 @@ Measured 2026-11-22 (agents' 4-core VM; seconds to the useful paint, requests on
 | Study, Photos | 2.6 | 0.2–0.3 | 0.2–0.3 | 0 |
 | Podcasts | 1.1 | 0.28 | 0.28 | 19 |
 
-`tests/music-open-browser.test.mjs` holds Music to cold ≤ 19 s, warm ≤ 2.5 s and ≤ 10 requests.
+`tests/music-open-browser.test.mjs` holds Music to cold ≤ 19 s, warm ≤ 2.5 s and ≤ 12 requests (10 until
+2026-12-15: an open in which the browser checks Music's worker for a new version now also asks for the flight
+recorder's two scripts the worker loads to send Music's events, MUSIC.md §23.6).
 
 Music's kept release (2026-11-26, MUSIC.md §5.10): a warm open takes its page and every file from the kept set
 and asks only `/release.json`, in the background. Its own start steps (ms from the page's start, three warm
