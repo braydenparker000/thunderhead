@@ -111,9 +111,16 @@ test('the rollback works in a worktree at the previous commit and fails unless t
 test('each of the last five releases on main stages from its own worktree', { timeout: 600_000 }, () => {
   const repo = fileURLToPath(new URL('..', import.meta.url));
   const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
-  const merges = () => git('log', '--merges', '--first-parent', '-n', '5', '--format=%H', 'HEAD').split('\n').filter(Boolean);
+  const ref = (r) => { try { return git('rev-parse', '--verify', '--quiet', r); } catch { return ''; } };
+  // The releases on main: the merges on main's own line, up to where this commit meets it. On main that is HEAD; on a
+  // branch, a merge of its own (a helper's work merged in) is no release, and its state was never live.
+  const from = () => { const main = ref('origin/main'); try { return main ? git('merge-base', 'HEAD', main) : 'HEAD'; } catch { return 'HEAD'; } };
+  const merges = () => git('log', '--merges', '--first-parent', '-n', '5', '--format=%H', from()).split('\n').filter(Boolean);
   // CI checks out one commit: fetch enough of main's history (the repository is public).
-  if (merges().length < 5) git('fetch', '--quiet', '--deepen=3000', 'origin');
+  if (merges().length < 5 || !ref('origin/main')) {
+    git('fetch', '--quiet', '--deepen=3000', 'origin');
+    if (!ref('origin/main')) git('fetch', '--quiet', '--depth=3000', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+  }
   const list = merges();
   assert.equal(list.length, 5, 'five releases on main to stage');
   const temp = mkdtempSync(join(tmpdir(), 'stage-releases-'));
