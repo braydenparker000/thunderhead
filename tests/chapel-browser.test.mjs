@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { API, mockApi, TOKEN } from './fixtures/mock-api.mjs';
+import { afterFirstPaint, outlast, until } from './fixtures/waits.mjs';
 
 const live = Boolean(process.env.SITE_URL);
 const opts = { skip: live && 'local only (mocked API)' };
@@ -88,7 +89,9 @@ test('chosen: home is dark at once, asks for the room, and without its renders s
   // a second home in the same session says nothing more
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !document.documentElement.dataset.chapel && document.querySelector('link[data-chapel]'));
-  await page.waitForTimeout(300);
+  // its failure is reported too; then the line it would say (an import away) is outlasted on the page's own timers
+  await until(() => errors.length === 2, { message: 'the second home reported its failure' });
+  await outlast(page, 300);
   assert.doesNotMatch((await page.textContent('#toast').catch(() => '')) ?? '', /The chapel/);
   await context.close();
 });
@@ -102,7 +105,9 @@ test('elsewhere (an app\'s page, sign-in) nothing of the room is asked for; sign
     ['/', false],
   ])) {
     const { context, page, asked } = await phone({ path, signed });
-    await page.waitForTimeout(800);
+    // nothing asked for: the page's first paint, then its own timers outlast what loads after it
+    await afterFirstPaint(page);
+    await outlast(page, 800);
     const mine = asked.filter((a) => a.startsWith('/chapel/'));
     assert.deepEqual(path === '/' ? mine.filter((a) => !homes.includes(a)) : mine, [], `${path} (signed ${signed ? 'in' : 'out'})`);
     assert.ok(!asked.some((a) => a.startsWith('/v1/look/')), `${path}: no render asked for`);
