@@ -6,8 +6,9 @@
 //
 // Modes: 'room' (looking around), 'turning' (facing an object before its move), 'move' (a filmed move),
 // 'still' (arrived; the app is over it, or the book is open), 'leaving' (back to the room).
-// Battery: it draws every frame only while something moves; at rest the candles flicker at 24 frames a
-// second; covered (an app over the whole screen) or hidden, it draws nothing.
+// Battery: it draws at most 60 frames a second, and only while something moves; at rest (the phone's tilt
+// included) the candles flicker at 24 frames a second; covered (an app over the whole screen) or hidden, it
+// draws nothing.
 
 import { chapelClouds, createDust } from './dust.js';
 import { createFlames } from './flames.js';
@@ -71,6 +72,11 @@ const FAR = 60;
 const HEAD = 0.03; // the eye this far in front of the point the head turns about, metres
 const PEEK = [0.015, 0.01]; // how far tilting the phone moves the eye, sideways and up, metres
 const IDLE_MS = 1000 / 24;
+/** While something moves, a frame at most this often: a 90 or 120 Hz screen costs the GPU what a 60 Hz one does. */
+const MOVE_MS = 1000 / 60;
+/** The canvas's pixels to a CSS pixel, at most. Held upright, a phone shows about 850 of a face's 2,080 texels
+ * across (`vfov` 84°), about one to a pixel at 2; the phone's own density (2.6 and up) adds pixels, not detail. */
+const MAX_DPR = 2;
 const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
 const WALLS = { north: [0, 0.06], east: [-Math.PI / 2, 0.04], south: [Math.PI, 0.12], west: [Math.PI / 2, -0.02] };
 const HOLD_MS = 380;
@@ -310,16 +316,20 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
 
   // --- the frame loop -------------------------------------------------------------------------------------
   let raf = 0;
+  let idleTimer = 0; // a still room: nothing runs between two of the candles' frames
   let lastDraw = 0;
   let last = performance.now();
-  let busyUntil = 0; // draw every frame until then
+  let busyUntil = 0; // draw as often as MOVE_MS allows until then
   let dirty = false; // a surface's picture changed: draw the next frame
   const busy = (ms = 600) => {
     busyUntil = Math.max(busyUntil, performance.now() + ms);
     wake();
   };
   function wake() {
-    if (!raf && !covered && !document.hidden && mode !== 'loading') raf = requestAnimationFrame(frame);
+    if (raf || covered || document.hidden || mode === 'loading') return;
+    clearTimeout(idleTimer);
+    idleTimer = 0;
+    raf = requestAnimationFrame(frame);
   }
   /** @param {number} ts */
   function frame(ts) {
@@ -330,12 +340,25 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     step(ts, dt);
     groupGains(t, GROUPS, gains);
     const moving = ts < busyUntil || tween.on || fade.on || mode === 'move' || mode === 'turning' || mode === 'leaving';
-    if (moving || dirty || ts - lastDraw >= IDLE_MS - 2) {
+    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : IDLE_MS) - 2) {
       dirty = false;
       lastDraw = ts;
       draw(t);
     }
-    if (!covered && !document.hidden) raf = requestAnimationFrame(frame);
+    // One next frame at most: busy() while stepping has asked for it already (asking again here as well had each
+    // frame ask for two, doubling with every frame while the phone was held, until the page did nothing but draw).
+    if (raf || covered || document.hidden) return;
+    // While something moves, every screen frame (drawn at most each MOVE_MS); a still room wakes only for the
+    // candles' next frame.
+    if (moving || dirty) raf = requestAnimationFrame(frame);
+    else
+      idleTimer = window.setTimeout(
+        () => {
+          idleTimer = 0;
+          wake();
+        },
+        Math.max(0, lastDraw + IDLE_MS - 2 - performance.now()),
+      );
   }
 
   /** @param {number} ts @param {number} dt */
@@ -378,8 +401,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     const dx = (tx - cam.peekX) * tl;
     const dy = (ty - cam.peekY) * tl;
     cam.peekX += dx;
-    cam.peekY += dy;
-    if (Math.abs(dx) + Math.abs(dy) > 1e-4) busy(60);
+    cam.peekY += dy; // drawn with the candles' next frame: a hand's tremor never has the GPU draw every frame
     // the living light comes back over half a second after a move, and goes in a quarter before one
     const target = mode === 'room' || mode === 'still' || mode === 'leaving' ? 1 : 0;
     liveLevel += (target - liveLevel) * (1 - Math.exp(-(target ? 4 : 14) * dt));
@@ -638,7 +660,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     const r = canvas.getBoundingClientRect();
     size.w = Math.max(1, r.width);
     size.h = Math.max(1, r.height);
-    size.dpr = Math.min(window.devicePixelRatio || 1, 2.75);
+    size.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     canvas.width = Math.round(size.w * size.dpr);
     canvas.height = Math.round(size.h * size.dpr);
     busy(200);
@@ -722,6 +744,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     destroy() {
       cancelAnimationFrame(raf);
       raf = 0;
+      clearTimeout(idleTimer);
+      idleTimer = 0;
       covered = true;
       ro.disconnect();
       document.removeEventListener('visibilitychange', seen);
