@@ -103,6 +103,7 @@ Acceptance: [DATA.md](DATA.md) has a row for every table, and a test fails if a 
 | Offline songs, podcast downloads, Study PDFs | OPFS | Until removed or evicted (song budget 512 MB, LRU) | yes |
 | Covers, song heads, songs kept from playing them (`claude-player-played`, at most 200 MB) | Cache Storage (named caches) | Until replaced | yes |
 | Music's catalogue | Cache Storage `th-music-catalog` | Until replaced | no (2026-11-25): Music's snapshot of it (the `r2:` records in `claude-player`) stays as phone-only, so wiping it removed nothing and cost a 35 MB download at the next sign-in |
+| Evening Chapel's renders (the look's pictures, light maps and moves, about 63 MB, from the private bucket; nothing of the owner's) | Cache Storage `th-chapel` | Until a new release's files are whole, which replace them | yes |
 | App code and fonts | Cache Storage `th-<release>`, `th-vendor` | Current release | no |
 | Theme and other UI choices | `localStorage` `th.ui.*` | Always | no |
 | Shuffle learner weights, EQ settings | `localStorage` `th.p.*` / `th-data` | Always | yes |

@@ -219,7 +219,9 @@ const budgets = [
   // and the fallbacks) and the fence parser's CommonMark cases.
   // (2026-11-25) +2,485 measured (125,324 → 127,809): a pick in a reply, its Play button (th/chat/pick.js).
   // (2026-12-10, foundation reset PR 8) +583 measured (128,213 → 128,796): live.js PONG_MS dead-socket watchdog.
-  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 132_200], // (2026-12-11) why a reply is late under the waiting message, the working card's 3 minutes, Muse's attachments, a playlist verb keyed on its job: +4,067 measured (128,038 → 132,105). Earlier: (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
+  // (2026-12-15) The chat says what it shows after each paint (`th:chat`, current.shown) for the chapel's book: +223
+  // measured, on main's 132,198 (132,421).
+  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 132_500], // (2026-12-11) why a reply is late under the waiting message, the working card's 3 minutes, Muse's attachments, a playlist verb keyed on its job: +4,067 measured (128,038 → 132,105). Earlier: (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
   // A reply's actions and Find in today, loaded on the first tap or pull.
   ['reply tools JS bytes', sum(/^th\/reply\/.*\.js$/), 12_000],
   // The phone's own commands (th/commands, loaded once the chat starts) and dictation (th/dictate:
@@ -309,7 +311,8 @@ const budgets = [
   // its licence forbids changing it; Quicksand was 28.2 KB, Fraunces and Inter 133 KB).
   // (2026-11-09) The editor test page (photos/) carries its own Inter, as designed (docs/design/EDITOR.md):
   // loaded only by that page, never with the shell, so it has its own budget below. (2026-11-20) Less look/ too: Ink and Lamp's faces load only with it on (look font bytes).
-  ['shell font bytes', list.filter(f => shellFile(f) && !f.path.startsWith('photos/') && !f.path.startsWith('look/') && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
+  // (2026-12-15) Less chapel/ too: the faces of Evening Chapel load only with that look on (chapel font bytes).
+  ['shell font bytes', list.filter(f => shellFile(f) && !/^(photos|look|chapel)\//.test(f.path) && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
   // (2026-12-09, PR 5 Photos showstoppers, persistence & isolated background export) 2,110,077 measured (~15 KB room):
   // isolated background export + per-group OPFS bands + batch crop sizing + IDB close (app/save.js, ui/export/deps.js,
   // ui/export/runner.js), atomic writeAll + pagehide/visibilitychange flush + Process 2->3 history migration + real shot
@@ -363,6 +366,14 @@ const budgets = [
   // licenses/libmedia-modifications.txt: 1,905 bytes more, measured.
   ['astra software decoder bytes', sum(/^assets\/libmedia\//), 18_982_396],
   ...lookBudgets(list),   // Ink and Lamp's folder, each part as measured (scripts/look-config.mjs)
+  // (2026-12-15) The look Evening Chapel (chapel/): loaded only on home's document with that look on, so its own
+  // budgets, each as measured. Its renders (about 63 MB) are never in the release: the private bucket (API.md §11.31).
+  // JS 193,713 measured: the renderer (WebGL2, no library), the organ and clock, and the Book of Hours' hand and pages
+  // (book.js and bookview.js). CSS 9,851 measured. (2026-12-15) hours.js, which binds the book to home's conversation:
+  // +15,265 measured (208,978).
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 209_000],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 10_000],
+  ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);

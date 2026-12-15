@@ -1,7 +1,8 @@
 // The owner's phone's own routes, kept beside routes.ts, which spreads them into ROUTES: no import
 // here, so the registry stays importable on its own (routes.ts is at its length). The workshop's
 // files (workshop.ts, API.md §11.27), Astra's copy and relay (astra.ts, API.md §11.21), Guitar's
-// progress (guitar.ts, API.md §11.28), and Music's marks and playlists (music-sync.ts, API.md §11.29).
+// progress (guitar.ts, API.md §11.28), Music's marks and playlists (music-sync.ts, API.md §11.29), and
+// the look Evening Chapel's renders (API.md §11.31).
 // (Until 2026-11-30 this file was routes-photos.ts and also held the old Photos app's routes.)
 export const PHONE_ROUTES = {
   // The workshop's files: writes/deletes owner's phone only; reads also `ci` for diagnostics (reports, samples).
@@ -30,4 +31,7 @@ export const PHONE_ROUTES = {
   'GET /v1/music/marks': { who: ['D'], phase: 'P5', note: '?since=&cursor=: songs whose marks changed since, oldest first, ≤ 200 a page' },
   'PUT /v1/music/playlists': { who: ['D'], phase: 'P5', note: '1–20 playlists, each ≤ 450,000 characters; the newer updated_at wins; deleted ones kept 30 days' },
   'GET /v1/music/playlists': { who: ['D'], phase: 'P5', note: '?since=&cursor=: playlists changed since (deleted ones too), oldest first, ≤ 200 a page' },
+  // The look Evening Chapel's renders (areas/look/routes.ts): read-only, the owner's phone only, which keeps them.
+  'GET /v1/look/chapel/:release/:file': { who: ['D'], phase: 'P9', note: "a release's scene.json or live.json, from the private bucket" },
+  'GET /v1/look/chapel/:release/:dir/:file': { who: ['D'], phase: 'P9', note: 'one of its room/, still/, video/ or sprites/ files, bytes; byte ranges' },
 } as const;

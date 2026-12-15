@@ -1,0 +1,146 @@
+// @ts-check
+// The few WebGL2 pieces the chapel draws with: programs, textures from pictures and video, meshes.
+// Pictures upload exactly as stored: no colour conversion and no premultiplying, because the chapel's
+// maps are data and its pictures are already the colours to show (the render's own display transform).
+
+/**
+ * Compiles and links a program; throws with the driver's log when either stage fails.
+ * @param {WebGL2RenderingContext} gl @param {string} vert @param {string} frag
+ */
+export function program(gl, vert, frag) {
+  const stage = (/** @type {number} */ type, /** @type {string} */ src) => {
+    const s = /** @type {WebGLShader} */ (gl.createShader(type));
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+      throw new Error(`chapel shader: ${gl.getShaderInfoLog(s)}`);
+    }
+    return s;
+  };
+  const p = /** @type {WebGLProgram} */ (gl.createProgram());
+  const vs = stage(gl.VERTEX_SHADER, vert);
+  const fs = stage(gl.FRAGMENT_SHADER, frag);
+  gl.attachShader(p, vs);
+  gl.attachShader(p, fs);
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+    throw new Error(`chapel program: ${gl.getProgramInfoLog(p)}`);
+  }
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  /** @type {Map<string, WebGLUniformLocation | null>} */
+  const at = new Map();
+  /** A uniform's location, looked up once. @param {string} name */
+  const u = (name) => {
+    if (!at.has(name)) at.set(name, gl.getUniformLocation(p, name));
+    return /** @type {WebGLUniformLocation | null} */ (at.get(name));
+  };
+  return { p, u };
+}
+
+/** @typedef {ReturnType<typeof program>} Program */
+
+/**
+ * An empty texture, clamped at its edges. `filter` LINEAR or NEAREST.
+ * @param {WebGL2RenderingContext} gl @param {number} [filter]
+ */
+export function texture(gl, filter = gl.LINEAR) {
+  const t = /** @type {WebGLTexture} */ (gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+/** Sets the unpack state every upload here relies on. @param {WebGL2RenderingContext} gl */
+export function plainUnpack(gl) {
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+}
+
+/**
+ * A picture into a texture, RGB, row 0 at t = 0 (the picture's top).
+ * @param {WebGL2RenderingContext} gl @param {WebGLTexture} t
+ * @param {TexImageSource} src @param {boolean} [alpha] keep an alpha channel (RGBA8)
+ */
+export function upload(gl, t, src, alpha = false) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  plainUnpack(gl);
+  const fmt = alpha ? gl.RGBA : gl.RGB;
+  gl.texImage2D(gl.TEXTURE_2D, 0, alpha ? gl.RGBA8 : gl.RGB8, fmt, gl.UNSIGNED_BYTE, src);
+}
+
+/**
+ * Decodes a picture without any colour management, ready to upload.
+ * @param {Blob} blob @returns {Promise<ImageBitmap>}
+ */
+export const decode = (blob) =>
+  createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' });
+
+/**
+ * A mesh: one interleaved float buffer, its attributes, and optional 16- or 32-bit indices.
+ * @param {WebGL2RenderingContext} gl
+ * @param {Float32Array} data
+ * @param {{ loc: number, size: number }[]} attrs in buffer order
+ * @param {Uint16Array | Uint32Array} [index]
+ * @param {number} [usage] gl.STATIC_DRAW unless given
+ */
+export function mesh(gl, data, attrs, index, usage = gl.STATIC_DRAW) {
+  const vao = /** @type {WebGLVertexArrayObject} */ (gl.createVertexArray());
+  gl.bindVertexArray(vao);
+  const vbo = /** @type {WebGLBuffer} */ (gl.createBuffer());
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+  const stride = attrs.reduce((n, a) => n + a.size, 0) * 4;
+  let off = 0;
+  for (const a of attrs) {
+    gl.enableVertexAttribArray(a.loc);
+    gl.vertexAttribPointer(a.loc, a.size, gl.FLOAT, false, stride, off);
+    off += a.size * 4;
+  }
+  let count = data.length / (stride / 4);
+  let type = 0;
+  if (index) {
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+    count = index.length;
+    type = index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+  }
+  gl.bindVertexArray(null);
+  return {
+    vao,
+    vbo,
+    count,
+    /** Replaces the vertex data (same size or smaller). @param {Float32Array} d */
+    update(d) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, d);
+    },
+    /** @param {number} [mode] */
+    draw(mode = gl.TRIANGLES) {
+      gl.bindVertexArray(vao);
+      if (type) gl.drawElements(mode, count, type, 0);
+      else gl.drawArrays(mode, 0, count);
+    },
+  };
+}
+
+/** @typedef {ReturnType<typeof mesh>} Mesh */
+
+/** Binds textures to units 0.. in order and points the program's samplers at them.
+ * @param {WebGL2RenderingContext} gl @param {Program} prog @param {[string, WebGLTexture | null][]} pairs */
+export function bindTextures(gl, prog, pairs) {
+  pairs.forEach(([name, t], i) => {
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(prog.u(name), i);
+  });
+}
+
+/** The full-screen triangle every screen-space pass draws (attribute 0, clip-space xy). @param {WebGL2RenderingContext} gl */
+export const screenTriangle = (gl) => mesh(gl, new Float32Array([-1, -1, 3, -1, -1, 3]), [{ loc: 0, size: 2 }]);

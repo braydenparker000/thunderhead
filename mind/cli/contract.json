@@ -2036,6 +2036,22 @@
       "status": "built",
       "note": "?since=&cursor=: playlists changed since (deleted ones too), oldest first, ≤ 200 a page"
     },
+    "GET /v1/look/chapel/:release/:file": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "a release's scene.json or live.json, from the private bucket"
+    },
+    "GET /v1/look/chapel/:release/:dir/:file": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "one of its room/, still/, video/ or sprites/ files, bytes; byte ranges"
+    },
     "POST /v1/ops/site": {
       "who": [
         "I"

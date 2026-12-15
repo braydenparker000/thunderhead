@@ -15,8 +15,11 @@ export const PHONE_SETTINGS = [
   // Appearance: each puts its `attr` on <html> while it isn't the default, for CSS to follow.
   // Ink and Lamp (2026-11-20, frontend/look/), the default since the owner chose it that day: ui/theme.js
   // loads it before the first paint. Its attribute alone rides always, Classic's too (theme.js, applyPhone).
+  // Evening Chapel (2026-12-15, frontend/chapel/; the owner: "It can be a third look for now in the
+  // settings"): home is a pre-rendered chapel at evening, the rest of the shell Classic in its dark theme.
   { ...LOOK, key: 'appearance.look', label: 'Look', default: 'ink-lamp', attr: 'data-look',
-    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Or Classic, the look before it.', options: o('ink-lamp:Ink and Lamp', 'classic:Classic') },
+    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Classic: the look before it. Evening Chapel: home is a candlelit chapel whose objects open your apps (its pictures, about 63 MB, are kept on this phone), and the rest is Classic, always dark.',
+    options: o('ink-lamp:Ink and Lamp', 'classic:Classic', 'chapel:Evening Chapel') },
   { ...LOOK, key: 'appearance.accent', label: 'Accent intensity', default: 'calm', attr: 'data-accent-intensity',
     detail: 'How strongly the blue shows on buttons, switches and links.', options: o('soft:Soft', 'calm:Calm', 'vivid:Vivid') },
   { ...LOOK, key: 'appearance.glass', label: 'Glass', default: 'frosted', attr: 'data-glass',

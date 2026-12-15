@@ -14,11 +14,17 @@
     "types": [],
     "skipLibCheck": true,
     // The site's own root-absolute imports (Study's modules import /th/… as the browser does).
-    "paths": { "/th/*": ["./frontend/th/*"], "/lab/*": ["./frontend/lab/*"], "/config.js": ["./frontend/config.js"] }
+    "paths": {
+      "/th/*": ["./frontend/th/*"],
+      "/lab/*": ["./frontend/lab/*"],
+      "/ui/*": ["./frontend/ui/*"],
+      "/config.js": ["./frontend/config.js"]
+    }
   },
   "include": [
     "types/**/*.d.ts",
     "frontend/th/**/*.js",
+    "frontend/chapel/**/*.js",
     "frontend/apps/study/**/*.js",
     "frontend/photos/**/*.js",
     "frontend/lab/engine/**/*.js",

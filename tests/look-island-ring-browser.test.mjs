@@ -232,7 +232,8 @@ test('turned on, used and off again: home, the menu, Settings and the Briefing a
       await page.waitForSelector('.spage.in .scatalog[data-group="appearance"]:not([aria-busy])');
       await page.click(`[data-key="appearance.look"] [data-v="${v}"]`); if (v !== 'classic') await page.waitForSelector('html[data-look-ready]');
       for (const dx of look && v !== 'classic' ? [90, -45] : []) { // a control dragged: Haptics to full and back to light
-        const b = await page.locator('[data-key="appearance.haptics"] .lk-thumb').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+        const thumb = page.locator('[data-key="appearance.haptics"] .lk-thumb'); // on screen first: Look's three looks put it below the fold
+        await thumb.scrollIntoViewIfNeeded(); const b = await thumb.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
         for (let i = 1; i <= 8; i++) await page.mouse.move(b.x + b.width / 2 + dx * i / 8, b.y + b.height / 2); await page.mouse.up(); await rest();
       }
       while (await page.$('.spage.in .sback')) { await page.keyboard.press('Escape'); await page.waitForTimeout(350); }

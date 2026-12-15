@@ -35,9 +35,10 @@ import * as rec from '../record/record.js';
 
 const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.querySelector(s));
 
-/** What home holds of today, for the menu's conversations and search (th/convos).
- * @type {{ today: TodayResponse | null }} */
-export const current = { today: null };
+/** What home holds of today, for the menu's conversations and search (th/convos), and what it shows, for the
+ * chapel's book (`th:chat` after each paint, frontend/chapel/hours.js).
+ * @type {{ today: TodayResponse | null, shown: import('./model.js').Shown[] }} */
+export const current = { today: null, shown: [] };
 
 export async function startChat() {
   const convo = $('#convo');
@@ -136,6 +137,8 @@ export async function startChat() {
     // The mind unable to answer for 2 hours (OPERATIONS.md §8.5): one line at the end, gone once it answers.
     const down = otr ? null : mindLine(state.presence);
     if (down) all.push(/** @type {any} */ ({ seq: 0, id: 'mindstate', thread_id: '', author: 'system', origin: 'system', kind: 'text', body: down, meta: { line: 'mindstate' }, attachments: [], reply_to: null, created_at: watchAt(), delivered_at: null, acked_at: null, answered_at: null }));
+    current.shown = all;
+    document.dispatchEvent(new Event('th:chat'));
     // While a reply is on its way the working card says so, docked by the bar (HOME.md §4.13); the
     // slot under the newest turn is left only for a mind that isn't connected yet.
     const card = model.work({ shown, waiting, now, presence: state.presence });
