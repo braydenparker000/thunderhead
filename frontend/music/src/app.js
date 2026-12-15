@@ -240,7 +240,9 @@ export async function boot() {
   new DSP(ctx);
   new PlaybackLog(ctx);
   // Background play's events, kept on the phone and sent to the owner's storage by themselves (player/report-log.js).
-  installReportLog(ctx);
+  // The recorder loads once the app has started and drawn (below, after 'firstFrame'); its events wait till then.
+  let started = () => {};
+  installReportLog(ctx, {after: new Promise(r => { started = r; })});
   installFeelLog(ctx);
   ctx.scrollLog = new ScrollLog();
   installEqPresets(ctx);
@@ -385,7 +387,13 @@ export async function boot() {
   mark('ready');
   // The page started: the files it came from may open the next one at once (th/music/release.js).
   try { navigator.serviceWorker?.controller?.postMessage({type: 'booted'}); } catch { /* no worker */ }
-  requestAnimationFrame(() => requestAnimationFrame(() => mark('firstFrame')));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    mark('firstFrame');
+    const idle = /** @type {any} */ (window).requestIdleCallback;
+    if (typeof idle === 'function') idle(() => started(), {timeout: 2000}); else setTimeout(started, 500);
+  }));
+  // (A page started hidden draws no frame: the recorder starts after 5 s all the same.)
+  setTimeout(() => started(), 5000);
   // ?diag opens the playback diagnostics (Settings › Audio Outputs Detection Log).
   if (params.has('diag')) ctx.settingsUi?.open('audio_platform_log');
   const diag = {skin: skin.name, applied, unknown: [...unknownClasses], missingIcons: [...ctx.drawables.missingIcons], config};

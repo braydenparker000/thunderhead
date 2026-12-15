@@ -90,12 +90,13 @@ export function snapshotOf(ctx) {
  * Installs ctx.report (player.js `report`, and the access, engine and guard modules through it), forwards the
  * playback log's events, and keeps the snapshots. `load`: how the recorder is loaded (tests give their own).
  */
-export function installReportLog(ctx, {load = () => import('/th/report/journal.js')} = {}) {
-  let journal = null, lastSend = -Infinity, lastHiddenSend = -Infinity, burst = [], flooded = 0;
+export function installReportLog(ctx, {load = () => import('/th/report/journal.js'), after = Promise.resolve()} = {}) {
+  let journal = null, lastSend = -Infinity, lastHiddenSend = -Infinity, burst = [], flooded = 0, owed = false;
   const waiting = [];
   const send = (force = false) => {
     const now = Date.now();
-    if (!journal || (!force && now - lastSend < SEND_GAP_MS)) return;
+    if (!journal) { owed = true; return; }
+    if (!force && now - lastSend < SEND_GAP_MS) return;
     lastSend = now;
     journal.sendSoon(true);
   };
@@ -118,10 +119,13 @@ export function installReportLog(ctx, {load = () => import('/th/report/journal.j
     if (urgent(act, out)) send();
   };
   ctx.report = report;
-  load().then(m => {
+  // Loaded once the app has started (`after`, app.js): the recorder's start (its database, the visits before) never
+  // competes with the player's first frames. What came before waits for it, and a send it asked for meanwhile goes then.
+  Promise.resolve(after).then(load).then(m => {
     journal = m;
     m.start('', {layout: false});
     for (const f of waiting.splice(0)) m.log('music', f).catch?.(() => {});
+    if (owed) { owed = false; send(true); }
   }, () => { waiting.length = 0; });
 
   // The playback log's events that tell of background play (fromPlaybackLog), as they come.
