@@ -8,7 +8,8 @@
 //   with `no-cache`) into a second set; it is kept only if /release.json still names that release once
 //   they are all in. The next open then takes the new set, whole. A page started from one set takes all
 //   its files from it for as long as it is open (by its client id), so files of two releases never mix
-//   in one page load.
+//   in one page load; which set each open page took is saved with the sets, so this holds after the
+//   browser stops the idle worker and starts it again.
 // - A file a page asks for that its kept set lacks comes from the network; it joins the set when the set's
 //   release is still the live one, and otherwise the set is marked incomplete (the next open is the
 //   network's way, below).
@@ -39,8 +40,12 @@
     /** @typedef {{ id: string, started: number, complete: boolean, missed: boolean, trial: number, files: string[] }} KeptSet */
     /** @type {Promise<{ v: 2, sets: Record<string, KeptSet | undefined>, current: string, next: string | null }> | null} */
     let loaded = null;
-    /** Each open page's set: client id → {slot, kept} (kept: opened from a kept set, every file from it). */
+    /** Each open page's set: client id → {slot, kept} (kept: opened from a kept set, every file from it). Saved with
+     * the sets, those of pages still open (the browser stops an idle worker: a page open for hours, started again
+     * from its saved list, still takes its later files from its own set, not the newest). */
     const pages = new Map();
+    /** At most this many pages are saved (without `clients`, every page opened counts as open). */
+    const PAGES_SAVED = 20;
     /** @type {Promise<void> | null} */
     let filling = null;
     /** @type {Promise<unknown>} The open's background work (its check, the next release's files). */
@@ -76,24 +81,44 @@
     const base = (url) => { const u = new URL(url); u.hash = ''; if (pageUrl(u)) u.search = ''; return u.href; };
     const pageUrl = (u) => u.pathname.endsWith('/') || u.pathname.endsWith('.html');
 
-    /** The kept sets and which one opens next (read once from the cache; an old marker starts them again). */
+    /** The kept sets and which one opens next (read once from the cache; an old marker starts them again), and the
+     * pages saved with them that are still open. */
     const state = () => (loaded ??= (async () => {
       const c = await caches.open(NAME);
       const had = await c.match(MARK);
       const s = had ? await had.text().then((t) => { try { return JSON.parse(t); } catch { return null; } }) : null;
-      if (s?.v === 2 && s.sets && typeof s.current === 'string') return s;
+      if (s?.v === 2 && s.sets && typeof s.current === 'string') {
+        await reopen(s.pages);
+        delete s.pages;
+        return s;
+      }
       if (had) { await caches.delete(NAME); }
       return { v: 2, sets: {}, current: 'a', next: null };
     })().catch((e) => { loaded = null; throw e; }));
 
-    /** Writes the sets' state, one write at a time (changes made meanwhile go in the next). */
+    /** The pages saved with the sets, as [client id, {slot, kept}]: those still open take their sets again (none when
+     * the open pages can't be told). @param {unknown} saved */
+    const reopen = async (saved) => {
+      if (!Array.isArray(saved) || !saved.length) return;
+      const open = clients ? new Set(await clients().catch(() => [])) : null;
+      for (const entry of saved) {
+        const [id, p] = Array.isArray(entry) ? entry : [];
+        const ok = typeof id === 'string' && (p?.slot === 'a' || p?.slot === 'b') && (!open || open.has(id));
+        if (ok && !pages.has(id)) pages.set(id, { slot: p.slot, kept: p.kept === true });
+      }
+    };
+
+    /** Writes the sets' state, with the pages open now, one write at a time (changes made meanwhile go in the next).
+     * (A page whose load is still on its way is not open yet: it is saved with the next write, its start's.) */
     const save = () => {
       if (dirty) return writing;
       dirty = true;
       return (writing = writing.then(async () => {
         dirty = false;
         const s = await state();
-        await (await caches.open(NAME)).put(MARK, new Response(JSON.stringify(s)));
+        const open = clients ? new Set(await clients().catch(() => [...pages.keys()])) : null;
+        const live = [...pages].filter(([id]) => !open || open.has(id)).slice(-PAGES_SAVED);
+        await (await caches.open(NAME)).put(MARK, new Response(JSON.stringify({ ...s, pages: live })));
       }).catch(() => {}));
     };
 
@@ -140,8 +165,8 @@
           const hit = await kept(slot, set, req);
           if (hit) {
             set.trial++;
+            if (clientId) pages.set(clientId, { slot, kept: true });
             save();
-            if (clientId) pages.set(clientId, {slot, kept: true});
             // (The check's answer and the next release's files come later, without holding this open.)
             behind = check().then(refresh).catch(() => {});
             return hit;
@@ -158,7 +183,10 @@
         return null;
       }
       behind = check();
-      if (clientId) pages.set(clientId, {slot: s.current, kept: false});
+      if (clientId) {
+        pages.set(clientId, { slot: s.current, kept: false });
+        save();
+      }
       return null;
     };
 
@@ -232,10 +260,11 @@
      * @param {string} [clientId] the asking page's client id @returns {Promise<Response | null>} */
     const answer = async (req, fresh, clientId = '') => {
       if (req.method !== 'GET' || req.headers.has('range') || page(req)) return null;
-      let s, slot, set;
-      const own = pages.get(clientId);
+      let s, slot, set, own;
       try {
         s = await state();
+        // (Read once the state is: a worker started again finds its open pages there.)
+        own = pages.get(clientId);
         slot = own?.slot ?? s.current;
         set = s.sets[slot];
       } catch {
@@ -293,8 +322,19 @@
       return res;
     };
 
-    /** A worker a page starts takes its files from the page's set. @param {string} child @param {string} parent */
-    const follow = (child, parent) => { if (child && pages.has(parent)) pages.set(child, pages.get(parent)); };
+    /** A worker a page starts takes its files from the page's set (once the state is read: the page may be one saved
+     * with it). @param {string} child @param {string} parent */
+    const follow = async (child, parent) => {
+      try {
+        await state();
+      } catch {
+        return;
+      }
+      if (child && pages.has(parent)) {
+        pages.set(child, pages.get(parent));
+        save();
+      }
+    };
 
     return { check, answer, open, follow, keepPage, booted, behind: () => behind, saved: () => writing, state, down: () => unreached, NAME, LIFE_MS, keyOf };
   };

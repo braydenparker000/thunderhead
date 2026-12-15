@@ -10,7 +10,9 @@
 // - a waveform from GET /v1/music/waveforms/:id, as the bytes the player expects.
 // The player's page names the next songs (a 'th-music-ahead' message, th/music/dj.js), and their
 // links are signed together in one request before their turn, so a skip doesn't wait for one. A
-// link asked for twice at once is signed once. The session is read again after a minute.
+// link asked for twice at once is signed once. The session is read again after a minute; a read that
+// finds none is not kept, and it is read once more before the player is told to sign in. The API's
+// address comes from the copy of config.js home's worker keeps, else the network.
 // No request ever goes to the old Worker (MIGRATION.md §8): its origin is only the name the player's
 // addresses and offline copies carry. Every request to that origin is answered here. When the new
 // Worker can't answer (signed out, no catalog imported yet, no signing key, the bucket refusing a
@@ -47,6 +49,8 @@
   const ANSWER_MS = UPSTREAM_MS + SIGN_RETRY_MS + BYTES_RETRY_MS;
   /** The session read from IndexedDB is used this long before it is read again. */
   const TOKEN_MS = 60_000;
+  /** A read that found no session is tried once more after this, before the player is told to sign in. */
+  const REREAD_MS = 250;
   /** Refs in one POST /v1/media/sign (MUSIC_LIMITS.sign_refs in shared/contract/music.ts). */
   const SIGN_MAX = 50;
   /** The new Worker's answers that mean "not for this site yet": signed out, no catalog or key, not allowed. */
@@ -97,11 +101,22 @@
           }
         };
       }),
-    /** The API's origin from this site's config.js (written at deploy), or ''. */
+    /**
+     * The API's origin from this site's config.js (written at deploy), or ''. The copy home's worker keeps for its
+     * release comes first (as th/report/send.js reads it), so a worker woken for the first Play after a long pause
+     * does not wait on a radio still waking for it; the network's copy only without one.
+     */
     api: async (signal) => {
-      const text = await (await fetch('/config.js', { cache: 'no-cache', signal })).text();
-      const m = /CONFIG = (\{.*\});/.exec(text);
-      return m ? String(JSON.parse(m[1]).api || '') : '';
+      const of = async (r) => {
+        if (!r?.ok) return '';
+        const m = /CONFIG = (\{.*\});/.exec(await r.text());
+        return m ? String(JSON.parse(m[1]).api || '') : '';
+      };
+      try {
+        const kept = await of(await self.caches?.match('/config.js'));
+        if (kept) return kept;
+      } catch {}
+      return of(await fetch('/config.js', { cache: 'no-cache', signal }));
     },
     /** Whether the request's page may have the session: top-level, or a frame home opened. */
     topLevel: async (event) => {
@@ -150,11 +165,21 @@
   /** p, or the reason `signal` aborts first (a wait that can't be aborted itself, kept within ANSWER_MS). */
   const within = (p, signal) =>
     Promise.race([p, new Promise((_, no) => (signal.aborted ? no(signal.reason) : signal.addEventListener('abort', () => no(signal.reason), { once: true })))]);
+  /** A wait of ms. */
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+  /**
+   * The session, read at most once a minute. A read that finds none, or fails, is not kept: IndexedDB can answer
+   * empty for a moment as the worker wakes, and kept, that refused every song for a minute. The next ask reads again.
+   */
   const tokenOf = () => {
     if (deps.now() - tokenAt > TOKEN_MS) {
       tokenAt = deps.now();
-      token = deps.token();
+      const read = (token = deps.token());
+      const forget = () => {
+        if (token === read) tokenAt = -Infinity;
+      };
+      read.then((t) => t || forget(), forget);
     }
     return token;
   };
@@ -163,11 +188,15 @@
     if (status === 401) tokenAt = -Infinity;
     return REFUSED.includes(status);
   };
+  /** The API's origin, as a promise. One that fails, or finds none, is not kept: the next ask reads it again. */
   const apiOf = () => {
     if (!api) {
       const d = deadline(UPSTREAM_MS);
       const asked = (api = deps.api(d.signal).finally(d.done));
-      asked.catch(() => api === asked && (api = null));
+      const forget = () => {
+        if (api === asked) api = null;
+      };
+      asked.then((origin) => origin || forget(), forget);
     }
     return api;
   };
@@ -410,7 +439,10 @@
   async function fromNew(req, t, cap) {
     const url = new URL(req.url);
     const m = PATH.exec(url.pathname);
-    const auth = await within(tokenOf(), cap.signal);
+    let auth = await within(tokenOf(), cap.signal);
+    // No session: read once more, a moment later, before the player is told to sign in. That stops the song, and
+    // the next Play (from the earphones too) goes to the sign-in page, so an empty read must not pass for a sign-out.
+    if (!auth) auth = await within(pause(REREAD_MS).then(tokenOf), cap.signal);
     if (!auth) throw notReady(401);
     const base = await within(apiOf(), cap.signal);
     if (!base) throw notReady(503);
