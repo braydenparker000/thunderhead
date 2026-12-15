@@ -944,6 +944,18 @@ What annoyed the owner or broke, kept for the next building session (types and `
 - `Issue` is `{ id, at, title, what, where, kind, origin: owner_device|mind, from_message_id, release, seen, state: open|done, done_at, updated_at, notes: { id, at, by, text }[] }`.
 - Nothing here writes the change feed or the ledger: Settings reads the list when the page opens.
 
+### 11.31 The chapel look's renders (P9, 2026-12-15)
+
+The look Evening Chapel (Settings › Appearance › Look; `frontend/chapel/`) draws a pre-rendered room: six cube faces, the stills its moves end on, their light maps, a depth grid, the moves themselves and its clock's hands and moons, about 63 MB a release. They live in the private bucket under `chapel/<release>/` (put there from outside the Worker; `areas/look/routes.ts`) and only the owner's phone reads them, once: it keeps them in Cache Storage under the release (`frontend/chapel/assets.js`) and drops an older release's files once the new one is whole.
+
+| Route | Who | Request | Response | Errors |
+|---|---|---|---|---|
+| `GET /v1/look/chapel/:release/:file` | D | `file`: `scene.json` or `live.json` | `200` the file, `application/json`, `private, no-store` | 404 any other name, or none stored |
+| `GET /v1/look/chapel/:release/:dir/:file` | D | `dir`: `room`, `still`, `video` or `sprites`; `file`: letters, digits, `_` and `-`, then `.jpg`, `.png`, `.webp`, `.bin` or `.mp4`; `Range` as a book's file (§11.21) | `200` whole or `206` a range, typed by its ending, `private, no-store` | 404 as above; 416 a range past its end |
+
+- `release` is lower-case letters, digits and `-`, at most 32. Nothing lists a release's files: `scene.json` names them.
+- An agent gets `403`: the renders are the owner's phone's alone.
+
 ## 12. WebSocket protocol (`/v1/live`)
 
 | Direction | Frame | Meaning |
@@ -1092,6 +1104,7 @@ From P2 this table is data: `shared/contract/routes.ts` is the source the Worker
 | `PUT /v1/pushes/:id` | C | P8 |
 | `PUT /v1/reminders/:id`, `DELETE /v1/reminders/:id` | D C | P8 |
 | `GET /v1/reminders` | D C N | P8 |
+| `GET /v1/look/chapel/:release/:file`, `GET /v1/look/chapel/:release/:dir/:file` (§11.31) | D | P9 |
 
 ---
 

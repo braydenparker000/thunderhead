@@ -29,6 +29,7 @@ import { ledgerRoutes } from './areas/ledger/routes';
 import { ingestRoutes } from './areas/library/ingest';
 import { libraryRoutes } from './areas/library/routes';
 import { scriptureRoutes } from './areas/library/scripture';
+import { lookRoutes } from './areas/look/routes';
 import { memoryRoutes } from './areas/memory/routes';
 import { checkinRoutes } from './areas/mind/checkin-routes';
 import { mindRoutes } from './areas/mind/routes';
@@ -206,5 +207,6 @@ export const app = new Hono<AppEnv>()
   .route('/v1', workshopRoutes)
   .route('/v1', selftestRoutes)
   .route('/v1', issuesRoutes)
+  .route('/v1', lookRoutes)
   .notFound(notFound)
   .onError(onError);
