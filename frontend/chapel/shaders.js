@@ -126,9 +126,10 @@ void main() {
 export const SCREEN_VERT = `${HEADER}
 layout(location = 0) in vec2 aPos;
 uniform vec2 uScale;               // cover fit: the part of the picture the screen shows
+uniform vec2 uShift;               // and where it is, from the middle (the eye leaning to a still's foot)
 out vec2 vUv;
 void main() {
-  vUv = vec2(aPos.x, -aPos.y) * 0.5 * uScale + 0.5;   // t = 0 is the picture's top
+  vUv = vec2(aPos.x, -aPos.y) * 0.5 * uScale + 0.5 + uShift;   // t = 0 is the picture's top
   gl_Position = vec4(aPos, 0.0, 1.0);
 }
 `;

@@ -9,9 +9,11 @@
 // the app arrives over the end of the move. An app on its own page is gone to; the menu, a Settings page and the
 // players open over the room, which waits at the object and moves back when they close. The book opens on the
 // desk (hours.js): today's conversation on its right page, the Briefing over the gutter, the Table under the
-// leaf, and the plain page (home's own conversation) for what a page cannot hold. The ask bar stays at the
-// bottom (in the room it opens the book, then sends); N, E, S and W turn to a wall, with no mark on any (the
-// owner: "No indicator."), and the island never floats over the room: the organ shows what plays.
+// leaf, and the plain page (home's own conversation) for what a page cannot hold. Open, the book is its own ask
+// bar (the owner writes on the page) and has no bar of buttons: Back closes it, swipes turn it, and its notes in
+// red lead to the plain page and back to this day. In the room the ask bar stays at the bottom (it opens the book,
+// then sends); N, E, S and W turn to a wall, with no mark on any (the owner: "No indicator."), and the island never
+// floats over the room: the organ shows what plays, and Music and Podcasts grow out of its glass.
 // Loaded by ui/theme.js on home's document while the look is chosen; it takes itself away when another is.
 // The renders (about 63 MB) come from the private bucket through the Worker, signed in (API.md §11.31), once:
 // the phone keeps them (assets.js), the room's first (about 13 MB), the moves in the background on Wi-Fi.
@@ -132,7 +134,8 @@ async function start() {
     b.dataset.object = name;
     list.append(b);
   }
-  // the open book's pages, the way back to the room, and the plain page
+  // the open book's pages, the way back to the room, and the plain page, for a keyboard or a screen reader (unseen
+  // until one comes to them: on the page itself they are a swipe, Back, and the notes in red)
   const leaves = el('nav', 'chapel-pages');
   leaves.setAttribute('aria-label', 'The Book of Hours');
   for (const [go, text] of [
@@ -215,6 +218,12 @@ async function start() {
     await Promise.all(FONTS.map((f) => document.fonts.load(f).catch(() => {})));
     organ = createOrgan({ chapel: c, scene, island });
     organ.update();
+    // Music and Podcasts grow out of the organ's glass and go back into it: the island's place in this look (out of
+    // sight, the middle of the screen)
+    island.st.at = () => organ.rect() ?? [innerWidth / 2 - 32, innerHeight / 2 - 20, 64, 40, 10];
+    offs.push(() => {
+      island.st.at = null;
+    });
     clock = await createClock({ chapel: c, scene, blob: assets.blob });
     if (!alive()) return;
   } catch (e) {
@@ -302,10 +311,9 @@ async function start() {
       return;
     }
     if (id === 'music' || id === 'podcasts') {
+      // the app grows out of the organ's glass (island.st.at, above); without the island, its own page
       const away = () => go(id);
-      launchFrom(innerWidth / 2, innerHeight / 2);
-      const covering = launch(appFor(id)?.color ?? '#000');
-      island.openApp(id, { cover: () => covering }).then((ok) => (ok ? watchPlayer() : away()), away);
+      island.openApp(id, { by: 'chapel' }).then((ok) => (ok ? watchPlayer() : away()), away);
       return;
     }
     if (PAGES[name]) return go(PAGES[name]);
@@ -357,8 +365,12 @@ async function start() {
       while (turning) await entering.catch(() => false);
       if (hours?.page === 'T') await toPage('R');
       if (!alive() || state() !== 'book') return;
-      setPlain(false);
-      if (history.state?.th === 'book') history.back();
+      // the book's history entries go (the plain page's over its own), and the keys with it
+      const th = history.state?.th;
+      const steps = th === 'plain' ? 2 : th === 'book' ? 1 : 0;
+      setPlain(false, false);
+      if (steps) history.go(-steps);
+      q?.blur();
     }
     unwatch?.();
     unwatch = null;
@@ -401,11 +413,16 @@ async function start() {
       else b.removeAttribute('aria-current');
     }
   }
-  /** The plain page over the book: home's own conversation, with all a page cannot hold. @param {boolean} v */
-  function setPlain(v) {
+  /** The plain page over the book: home's own conversation, with all a page cannot hold. It has a history entry
+   * of its own, so Back closes it (`steps`: false when the caller takes the entries away itself).
+   * @param {boolean} v @param {boolean} [steps] */
+  function setPlain(v, steps = true) {
+    const was = 'chapelPlain' in root.dataset;
     if (v) root.dataset.chapelPlain = '';
     else delete root.dataset.chapelPlain;
     plainBtn.setAttribute('aria-pressed', String(v));
+    if (steps && v && !was && history.state?.th === 'book') history.pushState({ th: 'plain' }, '');
+    if (steps && !v && was && history.state?.th === 'plain') history.back();
     cover();
   }
   on(leaves, 'click', (/** @type {MouseEvent} */ e) => {
@@ -423,11 +440,12 @@ async function start() {
   });
   homeClass.observe(home, { attributes: true, attributeFilter: ['class'] });
   offs.push(() => homeClass.disconnect());
-  // Back in the open book: to the room. Back from a conversation of the Table only closes that.
+  // Back in the open book: to the room. Back from the plain page, or a conversation of the Table, only closes that.
   on(window, 'popstate', () => {
     if (ui !== 'book') return;
     const th = history.state?.th;
-    if (th === 'book' || th === 'past') return;
+    if ('chapelPlain' in root.dataset && th !== 'plain') return void setPlain(false, false);
+    if (th === 'book' || th === 'past' || th === 'plain') return;
     if (pastOver) {
       pastOver = false;
       history.pushState({ th: 'book' }, '');
@@ -516,6 +534,8 @@ async function start() {
   offs.push(() => cancelAnimationFrame(placing));
   /** @type {{ app: string, t: number } | null} */
   let lastTap = null;
+  /** a hold that began on the organ's glass or its band's line: it opens nothing (held long, it is a tap there) */
+  let organHold = false;
   Object.assign(events, {
     move: () => delete stage.dataset.wait,
     /** the page turning: the conversation's ink goes up with the leaf @param {{ t: number }} e */
@@ -542,6 +562,12 @@ async function start() {
     /** @param {{ state: string, app: string, frac: number, x: number, y: number }} e */
     hold: (e) => {
       if (ui !== 'room') return;
+      if (e.state === 'start') organHold = e.app === 'music' && organ.owns(e.x, e.y);
+      if (organHold) {
+        if (e.state === 'done') organ.tap(e.x, e.y, () => open('music', 'music'));
+        if (e.state === 'done' || e.state === 'cancel') organHold = false;
+        return;
+      }
       if (e.state === 'start' && e.app && OBJECTS[e.app]) {
         hold.style.left = `${e.x}px`;
         hold.style.top = `${e.y}px`;
@@ -591,9 +617,10 @@ async function start() {
         canvas,
         ask,
         q,
-        open: () => ui === 'book' && !turning,
+        open: () => ui === 'book' && !turning && !('chapelPlain' in root.dataset),
         turn: (to) => void toPage(to),
         thread: (id) => void import('/th/convos/menu.js').then((m) => m.openThread(id)).catch(reportError),
+        plain: () => setPlain(true),
       });
       if (!alive()) return void h.destroy();
       hours = h;

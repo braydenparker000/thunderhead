@@ -685,11 +685,12 @@ export function chatFade(y) {
 }
 
 /**
- * The conversation's page: the running head, the turns (the newest resting on END_Y, older ones above,
- * fading under the head), and the writing line with its seal.
+ * The conversation's page: the running head and, in its corner, the way to the plain page; the turns (the
+ * newest resting on END_Y, older ones above, fading under the head); and the writing line with its seal.
  * @param {CanvasRenderingContext2D} ctx
- * @param {{ date: Date, items: Item[], draft?: string, scroll?: number, now?: number }} page scroll: pu the
- *   conversation is moved down to show older turns (0 = the newest resting on its line)
+ * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number }} page
+ *   scroll: pu the conversation is moved down to show older turns (0 = the newest resting on its line); caret:
+ *   where in the draft the owner writes (a character), while they write; else the line waits for them
  * @returns {{ busy: boolean, height: number }} busy: something is still being written or drying
  */
 export function drawChat(ctx, page) {
@@ -724,20 +725,27 @@ export function drawChat(ctx, page) {
       busy ||= start != null && going;
     }
   }
-  // the running head, its rules and gold: they do not scroll
+  // the running head, its rules and gold: they do not scroll; over its corner, a note in red to the plain page
   line(ctx, HANDS.head, runningHead(page.date), xm, 126, { align: 'center' });
   headRule(ctx, x0, x1, 150);
+  line(ctx, NOTE, 'the plain page', x1, 74, { align: 'right' });
   // the writing line, and the seal that sends
   ruled(ctx, x0 + 46, x1 - 92, WRITE_Y, 1.2, 'pencil', 0.7);
   line(ctx, HANDS.versicle, '℣', x0, WRITE_Y - 13);
-  if (page.draft) {
+  const writing = page.caret != null && page.caret >= 0;
+  if (page.draft || writing) {
+    const draft = page.draft ?? '';
     ctx.save();
     ctx.beginPath();
     ctx.rect(x0 + 40, WRITE_Y - 80, x1 - 140 - x0, 100);
     ctx.clip();
-    // a long draft shows its end, as a line being written does
-    const w = widthOf(ctx, HANDS.asker, page.draft);
-    line(ctx, HANDS.asker, page.draft, Math.min(x0 + 52, x1 - 150 - w), WRITE_Y - 14);
+    // a long draft shows its end, as a line being written does, or where the owner writes in it
+    const w = widthOf(ctx, HANDS.asker, draft);
+    let start = Math.min(x0 + 52, x1 - 150 - w);
+    const at = writing ? caretAt(ctx, draft, Math.min(page.caret ?? 0, draft.length)) : 0;
+    if (writing && start + at < x0 + 52) start = x0 + 52 - at;
+    const set = draft.trim() ? line(ctx, HANDS.asker, draft, start, WRITE_Y - 14) : null;
+    if (writing) pen(ctx, start + (set ? caretIn(ctx, set, draft, page.caret ?? 0, start) : 0), WRITE_Y - 14);
     ctx.restore();
   } else {
     line(ctx, HANDS.pencil, 'Write here…', x0 + 52, WRITE_Y - 14);
@@ -746,11 +754,73 @@ export function drawChat(ctx, page) {
   return { busy, height: lay.height };
 }
 
-/** Where the writing line and the seal are, in pu: for taps on the page. */
+/** The hand of the notes that lead elsewhere: the plain page, and the catchwords to this day. */
+const NOTE = { ...HANDS.red, size: 31, weight: 1.4 };
+
+/** How far into a draft a character is, as the asker's hand measures it (pu from the draft's start).
+ * @param {CanvasRenderingContext2D} ctx @param {string} draft @param {number} i */
+function caretAt(ctx, draft, i) {
+  return widthOf(ctx, HANDS.asker, draft.slice(0, i).replace(/^\s+/, ''));
+}
+
+/** Where the caret stands among a draft's written words (pu from `start`): after the word it is in or follows.
+ * @param {CanvasRenderingContext2D} ctx @param {Para} set the draft as written @param {string} draft
+ * @param {number} i the caret's character @param {number} start */
+function caretIn(ctx, set, draft, i, start) {
+  const before = draft.slice(0, i);
+  const done = before.split(/\s+/).filter(Boolean);
+  if (!done.length) return 0;
+  const wd = set.words[done.length - 1];
+  if (!wd) return caretAt(ctx, draft, i);
+  // inside the word or at its end; after a space, a space further on
+  const part = /\s$/.test(before) ? wd.s : done[done.length - 1];
+  ctx.font = fontOf(wd.hand);
+  const gap = /\s$/.test(before) ? ctx.measureText(' ').width : 0;
+  return wd.x - start + ctx.measureText(part).width * wd.scale + gap;
+}
+
+/** The pen resting where the owner writes: a thin stroke of blue-black, leaning as the hand leans.
+ * @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y the line's baseline */
+function pen(ctx, x, y) {
+  ctx.save();
+  ctx.strokeStyle = css(INKS.blueblack.dense, 0.85);
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + 8);
+  ctx.lineTo(x + 9, y - 38);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Where a tap does something on the conversation's page, in pu: the writing line, the seal, and the note to
+ * the plain page (its corner of the page, to the page's edge). */
 export const WRITING = {
   line: { x0: RECTO.x0, x1: RECTO.x1 - 92, y0: WRITE_Y - 70, y1: WRITE_Y + 30 },
   seal: { x: RECTO.x1 - 40, y: WRITE_Y - 24, r: 40 },
+  plain: { x0: RECTO.x1 - 300, x1: PAGE.W, y0: 0, y1: 102 },
 };
+
+/** The catchword at the foot of the Briefing and of the Table: back to this day (its corner of the page, to the
+ * page's edge). */
+export const CATCH = {
+  verso: { x0: VERSO.x1 - 330, x1: PAGE.W, y0: PAGE.H - 140, y1: PAGE.H },
+  table: { x0: RECTO.x1 - 330, x1: PAGE.W, y0: PAGE.H - 140, y1: PAGE.H },
+};
+
+/** The catchword "This day", and its fleuron, at a page's foot (its right end at x).
+ * @param {CanvasRenderingContext2D} ctx @param {number} x */
+function catchword(ctx, x) {
+  const y = PAGE.H - 66;
+  const fl = { face: 'EB Garamond', size: 46, ink: 'red' };
+  const wf = widthOf(ctx, fl, '❧');
+  line(ctx, fl, '❧', x, y + 4, { align: 'right' });
+  line(ctx, NOTE, 'This day', x - wf - 12, y, { align: 'right' });
+}
+
+/** Whether a point (pu) is inside a place on a page. @param {{ x: number, y: number }} p
+ * @param {{ x0: number, x1: number, y0: number, y1: number }} r */
+export const inside = (p, r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
 
 // ---------------------------------------------------------------- the Briefing (verso)
 
@@ -809,6 +879,15 @@ export function drawBriefing(ctx, b) {
   line(ctx, { face: 'EB Garamond', size: 64, ink: 'red' }, '❧', mid, Math.min(y + 30, PAGE.H - 120), {
     align: 'center',
   });
+  catchword(ctx, x1);
+}
+
+/** The left page: the day's Briefing, or before it has come, the bare page with only its catchword (the way back
+ * to this day is always there). @param {CanvasRenderingContext2D} ctx @param {Briefing | null} b */
+export function drawVerso(ctx, b) {
+  if (b) return drawBriefing(ctx, b);
+  blank(ctx);
+  catchword(ctx, VERSO.x1);
 }
 
 // ---------------------------------------------------------------- the Table (recto, under the leaf)
@@ -883,6 +962,7 @@ export function drawTable(ctx, t) {
     for (let x = x0 + 40 + wn + 20; x < x1 - wf - 26; x += 21) ctx.fillText('.', x, y);
   }
   line(ctx, HANDS.red, 's. d. g.', mid, Math.min(lay.end + 50, PAGE.H - 110), { align: 'center' });
+  catchword(ctx, x1);
 }
 
 /**

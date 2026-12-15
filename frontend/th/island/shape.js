@@ -92,7 +92,7 @@ export const morph = animator(v => { if (st.layer) surface(st.layer, along(v), v
 export function aim(to, from, speed, name = to ? 'island:close-app' : 'island:open-app') {
   const l = st.layer;
   if (!l) return;
-  const F = [0, 0, innerWidth, innerHeight, 0], I = box(), now = from ?? (morph.resting ? (morph.value ? I : F) : along(morph.value)), v = speed ?? ends.a.map((n, k) => (ends.i[k] - n) * morph.velocity);
+  const F = [0, 0, innerWidth, innerHeight, 0], I = st.at?.() ?? box(), now = from ?? (morph.resting ? (morph.value ? I : F) : along(morph.value)), v = speed ?? ends.a.map((n, k) => (ends.i[k] - n) * morph.velocity);
   // The app's cover, where the artwork travels.
   cov = null;
   try { for (const n of l.frame.contentDocument?.querySelectorAll(l.id === 'music' ? '.art' : '#player-art') ?? []) { const c = n.getBoundingClientRect(); if (c.width > (cov?.[2] ?? 40)) cov = [c.x, c.y, c.width, parseFloat(getComputedStyle(n).borderRadius) || 0]; } } catch {}

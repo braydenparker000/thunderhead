@@ -14,7 +14,7 @@ with the phone's tilt, by the render's own depth. The rest of the shell is Class
 | The north window | Astra | its page |
 | The lectern | Study | its page |
 | The Liahona | Settings › The mind | over the room |
-| The organ | Music, Podcasts | over the room (the island's players); its gilt band and console screen show what plays, and the screen's three keys work the player |
+| The organ | Music, Podcasts | over the room (the island's players, grown out of the organ's screen); its gilt band and console screen show what plays, with its cover, and the screen's keys and the band's line work the player |
 | The guitar | Guitar | its page |
 | The Alpine print | Photos | its page |
 | The south doors | the menu | over the room |
@@ -28,6 +28,23 @@ it closes. N, E, S and W over the ask bar turn to a wall, and carry no mark (the
 island never floats over the room: the organ shows what plays. For a screen reader or a keyboard, the objects
 are also a list of buttons, unseen until focused.
 
+## The organ
+
+The owner (2026-12-15): the keys "need to actually work … even just tapping twice in the organ can open music",
+"the seek bar on the top screen of the organ should work by tapping too", "album art and podcast art isn't showing
+up", and opening and minimizing "looks like it's going to the old island still". From the room the screen is small
+(about 93 CSS pixels across on an A15), so:
+
+- While something plays, a tap anywhere on the screen, or just off it, works the player by the nearest key's
+  column (back, play or pause, skip; for a podcast −15 s and +30 s), lights that key, and never opens Music; nor
+  does a hold. With nothing playing, the screen opens Music. A tap on the gilt band's line moves the song or the
+  episode there. The rest of the organ opens Music and Podcasts as before.
+- The screen shows the cover, fetched in its app's window as the island does (a cover from a host that does not
+  allow it is left out, so the screen's picture can always go up to the GPU).
+- Music and Podcasts grow out of the screen's place on the phone's screen and go back into it (`island.st.at`;
+  the middle of the screen when the organ is out of sight). A bigger screen, with keys a fingertip across from the
+  room, needs a new render.
+
 ## The Book of Hours
 
 The owner's idea (2026-12-15, round 3's Felipa hand): the conversation is a book on the desk, written in ink.
@@ -40,17 +57,25 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   pen from when it came (at least 22 letters a second, about ten seconds for a long one); a wait shows the
   fleuron ❧ breathing. Paragraphs and list items run on after a pilcrow, as a scribe saved the page. Dragging the
   page reads back; the newest line rests on the writing line.
-- The ask bar's words appear on the writing line, and the seal (or the bar's own send) sends them. From the room,
-  the bar opens the book first and sends once it lies open.
+- The owner writes on the page (2026-12-15: "it should have the chat box be on the actual paper not hovering above
+  it"). A tap on the writing line takes the keys; what is typed is written there in the asker's hand, with the pen (a
+  stroke of blue-black) where the owner writes, lit like the paper; while the keyboard is up the eye leans to the
+  page's foot so the line stays above it (`chapel.lean`: the part of the still on screen moves down, and the
+  projection with it). The seal sends; a tap elsewhere on the page lets the keys go. Home's ask bar rests unseen
+  under the open book and still holds the words. From the room, the bar opens the book first and sends once it
+  lies open.
 - Swiping right glides over the gutter to the left page, the day's Briefing (`GET /v1/briefing`, this phone's
   copy first): the weather, then its tiles in order (the night, what waits on the owner, the day's events,
   things due, the night shift's tiles, holidays), what is not working last. Swiping left turns the leaf: under it
   is the Table, the book's conversations by day with their folios (the menu's own list, `th/convos`, off the
   record left out). A tap on an entry opens it over the book as home does (`th/convos/past.js`).
 - What a page cannot hold (a picture, a reply's actions and follow-ups, a plan's Undo, sending again) is on the
-  plain page: Plain, over the ask bar, shows home's own conversation over the darkened room. The decision card,
-  the working card, the status chip and security notices stay over the book as they are. Back, or ‹ Room,
-  closes the book.
+  plain page: the red note in the corner of this day's page ("the plain page") shows home's own conversation, with
+  its ask bar, over the darkened room; Back closes it. The decision card, the working card, the status chip and
+  security notices stay over the book as they are.
+- The open book has no bar of buttons (the owner: "the weird navbar should go away"): Back closes it, the swipes
+  turn it, and the catchword at the foot of the Briefing and of the Table ("This day ❧") goes back to this day. For
+  a keyboard or a screen reader the same are buttons, unseen until focused.
 
 ## How it is drawn (`frontend/chapel/`)
 
@@ -97,7 +122,9 @@ A new render: render and bake it with the scripts in the spaces repository (`cha
 EB Garamond and Geist Mono (OFL). The Book of Hours' hands are subsets of Felipa, Bilbo Swash Caps,
 UnifrakturCook and IM FELL English, whose licences reserve their names, so the subsets are renamed Hours Hand,
 Hours Swash, Hours Rubric and Hours Initials, each with its licence beside it (`tests/chapel.test.mjs` reads
-the fonts' own names). The organ's screen uses the shell's Switzer.
+the fonts' own names, and checks that the room's sheet declares every face the book writes in: until 2026-12-15 the
+four were never declared, and the pages were written in EB Garamond). The organ's screen uses the shell's
+Switzer.
 
 ## Budgets
 
@@ -109,6 +136,8 @@ since it loads only with the look on. Its code is precached with the shell's.
 WebGL is not drawn in the test browser this repository's checks use, so the room's picture, its flicker, its
 moves and the book's ink on its pages are checked on the phone; the tests cover the loading, the fallback, the
 sheet's scope, the fonts' names and licences, the leaf's geometry against the render's rig, what the book
-writes: the conversation, the Briefing and the Table from their data (`tests/chapel-hours.test.mjs`), and the
-frame loop's pace and the canvas's size, on a stand-in for WebGL that draws nothing
-(`tests/chapel-frames-browser.test.mjs`).
+writes: the conversation, the Briefing and the Table from their data (`tests/chapel-hours.test.mjs`), the frame
+loop's pace and the canvas's size, the organ's screen and band under a finger, and the open book under a finger
+and its writing line, on a stand-in for WebGL that draws nothing (`tests/fixtures/chapel-stand-in.mjs`;
+`tests/chapel-frames-browser.test.mjs`, `chapel-organ-browser.test.mjs`, `chapel-book-browser.test.mjs`), and
+the lean's projection against the screen shader's (`tests/chapel-lean.test.mjs`).

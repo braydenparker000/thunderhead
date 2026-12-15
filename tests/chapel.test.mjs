@@ -1,6 +1,7 @@
 // The look Evening Chapel's folder, without a browser (frontend/chapel/, ui/theme.js): its sheet does nothing
 // unless the room is on; every typeface has its licence beside it and, where the licence reserves the font's
-// name, carries another (OFL §3: a subset is a modified version); the loader runs on home's document only;
+// name, carries another (OFL §3: a subset is a modified version); every hand the book writes in is declared from
+// its file; the loader runs on home's document only;
 // every object leads to an app the registry knows; nothing names an outside host; the renders stay out.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -8,6 +9,7 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
+import { FACES } from '../frontend/chapel/book.js';
 import { OBJECTS, PAGES } from '../frontend/chapel/objects.js';
 import { appFor } from '../frontend/th/registry/apps.js';
 
@@ -84,6 +86,18 @@ test('every typeface has its licence beside it; a reserved name is never the sub
       for (const r of reserved) assert.ok(!name.includes(r), `${p}: name ${id} "${name}" is the reserved "${r}"`);
     }
     if (reserved.length) assert.match(n.get(1) ?? '', /^Hours /, `${p} is renamed into the Hours family`);
+  }
+});
+
+test('every hand the book writes in is declared in the room\'s sheet, from its file here', () => {
+  // (the pages were drawn in the browser's serif while the four hands were never declared: 2026-12-15)
+  const declared = new Map(
+    [...text('home.css').matchAll(/@font-face\{font-family:"([^"]+)"[^}]*src:url\("([^"]+)"\)/g)].map((m) => [m[1], m[2]]),
+  );
+  for (const face of FACES) {
+    const file = declared.get(face);
+    assert.ok(file, `${face} is never declared, so the pages are written in another face`);
+    assert.ok(all.includes(file), `${face}: ${file} is not in the folder`);
   }
 });
 

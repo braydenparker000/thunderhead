@@ -6,6 +6,11 @@
 @font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("fonts/eb-garamond.woff2") format("woff2")}
 @font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("fonts/eb-garamond-marks.woff2") format("woff2");unicode-range:U+2123,U+00B6,U+2766-2767}
 @font-face{font-family:"Geist Mono";font-style:normal;font-weight:400 600;font-display:swap;src:url("fonts/geist-mono.woff2") format("woff2")}
+/* the Book of Hours' hands (book.js draws its pages in them once loaded; round 3's faces, their subsets renamed) */
+@font-face{font-family:"Hours Hand";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-hand.woff2") format("woff2")}
+@font-face{font-family:"Hours Swash";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-swash.woff2") format("woff2")}
+@font-face{font-family:"Hours Rubric";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-rubric.woff2") format("woff2")}
+@font-face{font-family:"Hours Initials";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-initials.woff2") format("woff2")}
 
 :root[data-chapel]{--ch-ink:#0b0907;--ch-glass:rgba(15,12,10,.72);--ch-parchment:#eae2d3;--ch-dim:rgba(234,226,211,.64);--ch-brass:#c9a66b;--ch-line:rgba(201,166,107,.3)}
 
@@ -74,8 +79,14 @@
    behind them, but for the notices; the plain page, and a conversation of the Table, show it over the book */
 :root[data-chapel-book]:not([data-chapel-plain]) #home:not(.pastview) :is(#talk,.fallbacks,.newpill){opacity:0;pointer-events:none}
 :root[data-chapel-plain] #home #convo,:root[data-chapel] #home.pastview #convo{pointer-events:auto}
-/* the open book's pages, the way back and the plain page, where the walls are in the room */
-.chapel-pages{position:absolute;z-index:7;left:50%;bottom:calc(92px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,12,10,.62);border:1px solid rgba(234,226,211,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);white-space:nowrap}
+/* The open book is its own ask bar: the owner writes on the page and its seal sends (the owner, 2026-12-15: "the
+   chat box be on the actual paper not hovering above it"). Home's bar rests unseen under it, still holding the words
+   and taking the keys; the plain page, and a conversation of the Table, show it as ever. */
+:root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) :is(#ask,#opts,#cmdhint){opacity:0;pointer-events:none}
+/* the open book's pages, the way back and the plain page, for a keyboard or a screen reader: unseen until one comes
+   to them (on the page they are a swipe, Back, and its notes in red; the owner: "the weird navbar should go away") */
+.chapel-pages{position:absolute;z-index:7;left:50%;bottom:calc(92px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,12,10,.62);border:1px solid rgba(234,226,211,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);white-space:nowrap;clip-path:inset(50%);opacity:0}
+.chapel-pages:focus-within{clip-path:none;opacity:1}
 .chapel-pages button{min-height:30px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:var(--ch-dim);font:400 10.5px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
 .chapel-pages :is([aria-current="page"],[aria-pressed="true"]){color:var(--ch-parchment);background:rgba(201,166,107,.16)}
 :root:not([data-chapel-ui="book"]) .chapel-pages,:root[data-chapel] #home.pastview .chapel-pages{display:none}
