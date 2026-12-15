@@ -112,9 +112,10 @@ test('a file goes to the workshop in pieces, goes on from where it stopped, and 
   await context.close();
 });
 
-test('the editor’s reports go from the recorder: known fields only, a day to one file, the one before removed, none when switched off; Settings shows them', opts, async () => {
+test('the editor’s reports go from the recorder: known fields only, a day to one file, the one before removed, none when switched off, none within half an hour of the last but Send now; Settings shows them', opts, async () => {
   const { page, context, errors, w } = await home();
-  const send = () => page.evaluate(async () => { await import('/th/report/fields.js'); await import('/th/report/send.js'); return /** @type {any} */ (globalThis).thReportSend(); });
+  // As Settings' "Send now" sends ({ now: true }); a page's own ask (a screen-off) gives no option.
+  const send = (o = { now: true }) => page.evaluate(async (o) => { await import('/th/report/fields.js'); await import('/th/report/send.js'); return /** @type {any} */ (globalThis).thReportSend(o); }, o);
   // what the editor records: a visit, a job begun and ended, a timing with a field not on the list
   await page.evaluate(async () => {
     const j = await import('/th/report/journal.js'); j.start(); await j.allow(true);
@@ -143,6 +144,9 @@ test('the editor’s reports go from the recorder: known fields only, a day to o
   await send();
   assert.deepEqual([w.puts.length, w.deletes, w.files.size], [2, [id1], 1]);
   assert.ok(JSON.parse([...w.files.values()][0].pieces.get(1).toString('utf8')).events.some((/** @type {any} */ e) => e.kind === 'full' && e.mb === 175));
+  // a page's own ask within half an hour of the last send: nothing goes (each send puts up the day's file whole)
+  assert.equal((await send({})).why, 'too soon');
+  assert.equal(w.puts.length, 2);
   // switched off: nothing goes, however new
   await page.evaluate(async () => { const j = await import('/th/report/journal.js'); await j.allow(false); await j.log('full', { ms: 1900 }); });
   assert.equal((await send()).why, 'switched off');
@@ -150,6 +154,13 @@ test('the editor’s reports go from the recorder: known fields only, a day to o
   // Settings › Privacy and data says what is kept and waiting, and when they last went
   await page.evaluate(async () => { const { reportsGroup } = await import('/apps/settings/reports.js'); document.body.append(reportsGroup()); });
   await page.waitForFunction(() => /\d+ kept · 1 waiting · last sent just now/.test(document.querySelector('[data-reports="line"] .row-detail')?.textContent || ''));
+  // a last send that reads as later than now (the phone's clock put back) holds nothing back
+  await page.evaluate(async () => {
+    const j = await import('/th/report/journal.js'); await j.allow(true);
+    await new Promise((resolve) => { const r = indexedDB.open('th-report'); r.onsuccess = () => { const t = r.result.transaction(['meta'], 'readwrite'); t.objectStore('meta').put(Date.now() + 86_400_000, 'sentAt'); t.oncomplete = () => { r.result.close(); resolve(null); }; }; });
+  });
+  assert.equal((await send({})).files, 1);
+  assert.equal(w.puts.length, 3);
   assert.deepEqual(errors, []);
   await context.close();
 });

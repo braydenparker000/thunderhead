@@ -353,12 +353,29 @@ test(
       await page.waitForFunction(() => !!navigator.serviceWorker.controller);
       seen.reports.length = 0;
       // An event recorded in Music (th/report/journal.js), where the owner leaves reports on: the recorder asks this
-      // page's own worker, Music's, to send it.
+      // page's own worker, Music's, to send it. The worker sends at most once each half hour (th/report/send.js), and
+      // the first page's close (phone()) may have sent its visit already: so the last send is put back an hour, inside
+      // the sender's own lock and with the event, and whatever send comes next carries it.
       await page.evaluate(async () => {
         const j = await import('/th/report/journal.js');
         j.start();
         await j.allow(true);
-        await j.log('open', { ms: 4321 });
+        await navigator.locks.request('th-report-send', async () => {
+          await new Promise((resolve, reject) => {
+            const r = indexedDB.open('th-report');
+            r.onerror = () => reject(r.error);
+            r.onsuccess = () => {
+              const t = r.result.transaction(['meta'], 'readwrite');
+              t.objectStore('meta').put(Date.now() - 3_600_000, 'sentAt');
+              t.oncomplete = () => {
+                r.result.close();
+                resolve(null);
+              };
+              t.onerror = () => reject(t.error);
+            };
+          });
+          await j.log('open', { ms: 4321 });
+        });
         j.sendSoon(true);
       });
       await until(() => seen.reports.some((r) => r.body.includes('4321')), {

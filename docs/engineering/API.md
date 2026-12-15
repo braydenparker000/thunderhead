@@ -886,7 +886,8 @@ that never closed (found by the next: `died`), the phone's model and its graphic
 verdicts. The site's background worker (`sw.js`, loading `send.js`) sends what is new when the editor asks (it
 goes to the background, closes, after a reset) and on the browser's own retries; home and Settings' "Send now"
 use the same sender. Each send puts up the day's file whole and removes the one sent of that day before; a day's
-file is removed after 30 days. Known fields only (`fields.js`: one list for the phone, the worker and
+file is removed after 30 days. So at most one send goes each 30 minutes (2026-12-15): what is asked sooner waits
+for the next ask after that; only Settings' "Send now" goes whatever the time since the last (`now`). Known fields only (`fields.js`: one list for the phone, the worker and
 `scripts/reports.mjs`, which prints each visit as a timeline), numbers and fixed words, never a photo, a name or
 a setting. Since 2026-12-04 the wider diagnostics too (`watch.js`, and the editor's own notes): `fault` (an error
 met: where, its kind, the lines of the site's code it came through, and its message with whatever is quoted, any
