@@ -17,7 +17,10 @@ const opts = { skip: live && 'local only (mocked API)', timeout: 240_000 };
 // Measured 2026-11-22 on the agents' shared 4-core VM (scripts/open-speed.mjs, PERFORMANCE.md §3.1): cold 14.5 s
 // (2.4 MB over the link: the link's own pace), warm 4.42 s before the release's cache and 1.2–1.5 s after it
 // (three runs), 151 requests before and 6 after. The budgets are those numbers with a margin for a loaded runner.
-const COLD_MS = 19_000, WARM_MS = 2_500, WARM_REQUESTS = 10;
+// (2026-12-15) An open in which the browser also checks Music's worker for a new version asks for the worker and each
+// script it loads, now with the flight recorder's sender too (/th/report/fields.js, send.js): 11 with /release.json,
+// where it was 9. The request budget keeps its margin of one over that.
+const COLD_MS = 19_000, WARM_MS = 2_500, WARM_REQUESTS = 12;
 let env, browser;
 
 before(async () => {
