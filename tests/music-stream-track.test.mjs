@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OggError, OggOpusDemuxer, readPage } from '../frontend/th/music/stream/ogg.js';
-import { PREROLL, StreamError, TrackReader } from '../frontend/th/music/stream/track.js';
+import { GIVE_UP_MS, PREROLL, RETRY_MS, StreamError, TrackReader, linkOf, retryNow } from '../frontend/th/music/stream/track.js';
 import { APPEND_MIN, CAP_S, CHUNK_FIRST, CHUNK_MAX, CHUNK_MIN, CLUSTER_MAX, RESUME_S, appendRoom as appendRoom60, nextFetch as nextFetch60 } from '../frontend/th/music/stream/plan.js';
 import { TONE, longTone } from './fixtures/ogg-make.mjs';
 
@@ -120,10 +120,24 @@ test('an expired link is signed again once; failures that may pass are tried aga
   assert.deepEqual(retries, [['http-503', 1], ['network', 2], ['network', 1]], 'the cut body made progress, so its count starts over');
   assert.equal(b.log[3].a, 3000, 'asked again from the byte reached');
   assert.equal(packets.length, 151);
-  // Four failures in a row: given up.
-  b = bucket(TONE, { script: Array(5).fill(status(500)) });
-  reader = new TrackReader({ url: () => URL1 }, { fetch: b.fetch, sleep: noSleep });
-  await assert.rejects(readAll(reader), (e) => e.code === 'http-500');
+  // Failures that may pass are tried again on and on (a dead zone: the owner, 2026-12-15), the waits growing to
+  // RETRY_MS's last; given up once GIVE_UP_MS has gone by without a byte.
+  let now = 0;
+  const waits = [];
+  b = bucket(TONE, { script: Array(60).fill(status(500)) });
+  reader = new TrackReader({ url: () => URL1 }, { fetch: b.fetch, now: () => now, sleep: async (ms) => { waits.push(ms); now += ms; } });
+  await assert.rejects(readAll(reader), (e) => e instanceof StreamError && e.code === 'http-500');
+  assert.deepEqual(waits.slice(0, 7), [...RETRY_MS, RETRY_MS.at(-1)]);
+  assert.ok(now >= GIVE_UP_MS && now < GIVE_UP_MS + RETRY_MS.at(-1), 'given up once GIVE_UP_MS went by');
+  // A wait to try again is ended at once by retryNow (the network back, Play pressed), and the link reads as worked on.
+  b = bucket(TONE, { script: [() => new TypeError('failed to fetch')] });
+  reader = new TrackReader({ url: () => URL1 }, { fetch: b.fetch });
+  const read = readAll(reader);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(reader.retrying, 1, 'waiting 0.5 s to try again');
+  assert.equal(linkOf([reader], performance.now()).busy, true);
+  retryNow();
+  assert.equal((await read).length, 151);
 });
 
 test('what can’t pass is refused with a code: 404, no Range support past the start, corrupt pages', async () => {

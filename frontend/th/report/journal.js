@@ -8,7 +8,9 @@
 // (and whether it was in the background: Android lets those go). The events go to the owner's storage from the
 // background worker (send.js), asked here whenever there is something to send; this page reaches nothing itself.
 // Kept on the phone 14 days whatever the Settings switch says: it only says whether they leave (Privacy and data ›
-// Editor reports). Never a photo, its name or its settings: fields.js keeps known fields only.
+// Editor reports). Never a photo, its name or its settings: fields.js keeps known fields only. Home keeps one too
+// (the owner, 2026-12-15: "extensive automatically saving logging"): its visits from boot (apps/home/boot.js), and
+// what it did about the music in its frames (`shell`), never a title, a name or an address.
 import './fields.js';
 import { about, watch } from './watch.js';
 
@@ -72,6 +74,14 @@ export function fault(where, err, more = {}) { if (!session) start(); dispatchEv
 
 const LOCK = 'th-report:', SEND_GAP = 15_000;
 let lastSend = 0;
+/** The page is going: from its pagehide until it is shown again (back from the back/forward cache). The browser's own
+ * retry (Background Sync) is asked for only while the page is here: asked as Music's frame was taken out of home,
+ * Chromium 141 froze home for good (tests/music-bridge-browser.test.mjs, 2026-12-15); the worker is still told. */
+let going = false;
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => { going = true; }, true);
+  addEventListener('pageshow', () => { going = false; }, true);
+}
 const holdLock = (/** @type {string} */ id) => { try { navigator.locks?.request?.(LOCK + id, () => new Promise(() => {})).catch(() => {}); } catch {} };
 async function liveIds() {
   const live = new Set();
@@ -80,8 +90,10 @@ async function liveIds() {
 }
 
 /** This visit begins: its session is written, the ones before that never closed are found (`died`), what is older
- * than KEEP_MS is let go, and the page's comings and goings are followed. `build`: the site's build. @param {string} [build] */
-export function start(build = '') {
+ * than KEEP_MS is let go, and the page's comings and goings are followed. `build`: the site's build. `layout: false`
+ * leaves out the look for controls drawn over each other (watch.js), for a page whose layers lie over each other by
+ * design (home: its frames and the island). @param {string} [build] @param {{ layout?: boolean }} [o] */
+export function start(build = '', { layout = true } = {}) {
   if (session) return session;
   session = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); t0 = performance.now();
   holdLock(session);
@@ -93,17 +105,43 @@ export function start(build = '') {
     const ua = await nav.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']).catch(() => null);
     log('phone', { model: ua?.model || '', android: ua?.platformVersion || '', cores: me.cores, memory: me.memory, dpr: Math.round(devicePixelRatio * 100), w: screen.width, h: screen.height, ...await about().catch(() => ({})) });
   })();
-  try { watch(log); } catch { /* a page without a window's events */ }   // before sendSoon so life/jank flush lands before the send
+  // (before sendSoon, so the life and jank flush lands before the send)
+  try { watch(log, { layout }); } catch { /* a page without a window's events */ }
   const mark = (/** @type {Partial<typeof me>} */ m) => { Object.assign(me, m); void put('sessions', { ...me }); };
   addEventListener('visibilitychange', () => { mark({ hidden: document.hidden ? 1 : 0 }); if (document.hidden) sendSoon(); });
   addEventListener('pagehide', () => { shut(session); mark({ closed: 1 }); sendSoon(); });
+  // Back from the browser's back/forward cache (home is kept there while another app's page is open): the same visit
+  // goes on, open again.
+  addEventListener('pageshow', (e) => { if (e.persisted) { unshut(session); mark({ closed: 0 }); } });
   return session;
+}
+
+/** One of home's own events (`shell`, fields.js ACTS: its updates, the island and its frames, the ways it opens an app
+ * or is left) into this visit; one that comes before home has begun its visit begins it, with the layout look off as
+ * home's own (apps/home/boot.js). Gives whether it was kept.
+ * @param {string} act @param {Record<string, unknown>} [fields] */
+export function shell(act, fields = {}) {
+  if (!session) start('', { layout: false });
+  return log('shell', { ...fields, act });
+}
+/** Home leaves for an app's own page (`open-app` as a page, then `leave` with the app's id): resolves once both are
+ * written, or after 300 ms, for the caller to go then.
+ * @param {string} id @param {string} by who asked (fields.js `by`) */
+export function leaving(id, by) {
+  const app = id === 'music' || id === 'podcasts' ? { app: id } : {};
+  const told = Promise.all([shell('open-app', { reason: 'page', by, ...app }), shell('leave', { reason: id, by })]);
+  return Promise.race([told, new Promise((resolve) => setTimeout(resolve, 300))]);
 }
 /** The visits closed as their pages went, by id: written at once (a write to IndexedDB as a page goes may land after
  * the next page has looked, and a reload is no death). */
 const CLOSED = 'th.report.closed';
 const closedIds = () => { try { const a = JSON.parse(localStorage.getItem(CLOSED) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const shut = (/** @type {string} */ id) => { try { localStorage.setItem(CLOSED, JSON.stringify([...closedIds().filter((x) => x !== id), id].slice(-20))); } catch { /* a private window */ } };
+const unshut = (/** @type {string} */ id) => {
+  try {
+    localStorage.setItem(CLOSED, JSON.stringify(closedIds().filter((x) => x !== id)));
+  } catch { /* a private window */ }
+};
 /** The visits before this one that never closed: each gets `died`, naming the heaviest job it left unended. */
 async function found() {
   const d = await db();
@@ -140,7 +178,7 @@ export function sendSoon(force = false) {
   const now = Date.now();
   if (!force && now - lastSend < SEND_GAP) return;
   lastSend = now;
-  sw.ready.then((r) => /** @type {any} */ (r).sync?.register('th-report')).catch(() => {});
+  if (!going) sw.ready.then((r) => (going ? undefined : /** @type {any} */ (r).sync?.register('th-report'))).catch(() => {});
   sw.controller?.postMessage({ type: 'report-send' });
 }
 /** Whether the events may leave (the Settings switch, as this page knows it: the background worker cannot read it). @param {boolean} on */

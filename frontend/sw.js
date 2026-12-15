@@ -316,14 +316,51 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(openAt(event.notification.data?.url || '/'));
 });
 
-/** A place on this site, in an open window if there is one. @param {string} at */
+/** Home's own places: home and the pages it opens itself by their routes (apps/home/boot.js ROUTES). */
+const HOME = ['/', '/settings/password/', '/settings/agents/', '/settings/devices/', '/settings/memory/',
+  '/settings/photos/', '/settings/workshop/'];
+
+/** A place on this site, in an open window if there is one: the window itself, never an app's frame inside home
+ * (th/island), where a place loaded would end its music. Home's own places open in home as it is, which says so
+ * (apps/home/boot.js), so what plays in its island plays on; anything else, or home silent for 1.5 s, loads there.
+ * @param {string} at */
 async function openAt(at) {
   const asked = new URL(at, self.location.origin);
   const url = asked.origin === self.location.origin ? asked.href : `${self.location.origin}/`;
-  const open = (await self.clients.matchAll({ type: 'window' })).find((c) => new URL(c.url).origin === self.location.origin);
+  const windows = await self.clients.matchAll({ type: 'window' });
+  const open = windows.find((c) => c.frameType !== 'nested' && new URL(c.url).origin === self.location.origin);
   if (!open) return self.clients.openWindow(url);
   await open.focus();
-  if (open.url !== url) await open.navigate(url).catch(() => {});
+  const home = HOME.includes(new URL(open.url).pathname), to = new URL(url);
+  if (open.url === url) {
+    if (home) open.postMessage({ type: 'th-notify', how: 'focus' });
+    return;
+  }
+  const route = home && HOME.includes(to.pathname) && !to.search && !to.hash;
+  if (route && (await ask(open, { type: 'th-route', path: to.pathname }, 1500))) return;
+  // (home's flight recorder hears first, a moment at most)
+  if (home) await ask(open, { type: 'th-notify', how: 'navigate' }, 300);
+  await open.navigate(url).catch(() => {});
+}
+
+/** Says `message` to a window with a port for its answer: whether it answered that it did, within `ms`.
+ * @param {WindowClient} c @param {object} message @param {number} ms */
+function ask(c, message, ms) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const done = (/** @type {boolean} */ ok) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => done(false), ms);
+    port1.onmessage = (e) => done(e.data?.ok === true);
+    try {
+      c.postMessage(message, [port2]);
+    } catch {
+      done(false);
+    }
+  });
 }
 
 /** One request on a database's `kv` store as th/idb.js keeps it, never creating it; its result,

@@ -12,7 +12,12 @@
 // - a file that will not decode: a bad offline copy is dropped and the
 //   stream tried, a stored file is skipped; a track that keeps failing while
 //   its file answers is skipped ("Failed to play"), at most SKIP_RUN in a row;
-// - online, after GIVE_UP failed tries the player pauses and says so; Play tries again;
+// - online, after GIVE_UP failed tries the player pauses and says so; Play tries again; so does the network
+//   coming back within AUTO_RESUME_MS when nobody touched the player meanwhile (the file is asked every
+//   AUTO_PROBE_MS, and at the 'online' event: the owner, 2026-12-15, in a dead zone with the phone in a pocket);
+// - a streamed song's own reader tries again on and on (th/music/stream/track.js): its stall waits meanwhile,
+//   unless the phone is offline and a coming song has an offline copy;
+// - Play pressed while it plays and nothing is heard (the lock screen reads paused): a try now (kick);
 // - the file refused for want of a session (401): the player stops and asks for sign-in (library/access.js).
 // The playback log shows the counts and events.
 export const STALL_MS = 10000;
@@ -33,6 +38,9 @@ const SKIP_RUN = 8;
 const GIVE_UP = 6;
 // How far ahead an offline copy is looked for.
 const AHEAD = 16;
+// After the pause for a lost connection, the network back within this long plays on by itself (ms), the file asked
+// every AUTO_PROBE_MS meanwhile; a sleep timer that ran out meanwhile, or any press, ends it.
+const AUTO_RESUME_MS = 10 * 60_000, AUTO_PROBE_MS = 20_000;
 
 /**
  * Whether a remote file answers ('gone' for 404 / 410), without downloading it. Asked at byte `from`:
@@ -98,6 +106,7 @@ export class StreamGuard {
 
   /** A new track: earlier failures are forgotten. */
   reset(pos = 0) {
+    this.cancelAuto();
     clearTimeout(this.timer);
     clearInterval(this.stallTimer);
     this.timer = this.stallTimer = 0;
@@ -151,7 +160,8 @@ export class StreamGuard {
       if (el !== this.p.audio || !this.p.playing || el.paused || el.readyState >= 3 || el.error) { clearInterval(this.stallTimer); this.stallTimer = 0; return; }
       const link = el._stream?.feed?.link?.();
       if (link) {
-        if (link.busy) { idleSince = 0; return; }
+        // (Offline, a reader waiting to try again is no reason to wait here: a coming song's offline copy may play.)
+        if (link.busy && !(link.retrying && !this.online())) { idleSince = 0; return; }
         if (this.now() - (idleSince ||= this.now()) < IDLE_MS) return;
         if (this.reloadedAt && this.now() - this.reloadedAt < RELOAD_GAP_MS * Math.max(1, this.attempts)) return;
       } else if (this.now() - Math.max(this.lastData, since) < this.stallMs) return;
@@ -244,7 +254,10 @@ export class StreamGuard {
     p.skipTrack();
   }
 
-  /** The stream keeps failing with the network up: the player pauses with a toast, and Play reloads the track where it was. */
+  /**
+   * The stream keeps failing with the network up: the player pauses with a toast, and Play reloads the track where
+   * it was; so does the network coming back within AUTO_RESUME_MS, if nothing was pressed meanwhile (autoResume).
+   */
   giveUp() {
     const p = this.p;
     this.counts.gaveUp = (this.counts.gaveUp ?? 0) + 1;
@@ -253,11 +266,70 @@ export class StreamGuard {
     p.pause();
     this.pending = true;
     p.ctx.bus.post('bus_gui', 'cmd_gui_show_toast', p, {title: 'Lost the connection', line2: 'Tap play to try again'});
+    this.armAuto();
   }
 
-  /** Back online: a deck that failed or waits tries again now. */
+  /** The pause for a lost connection waits for the network: the file is asked now and then, and at 'online'. */
+  armAuto() {
+    const p = this.p, t = p.track;
+    if (!t) return;
+    this.cancelAuto();
+    const until = this.now() + AUTO_RESUME_MS, sleep = !!p.sleep;
+    const auto = this.auto = {track: t, until, sleep, timer: 0, asking: false};
+    const look = async () => {
+      if (this.auto !== auto) return;
+      auto.timer = 0;
+      // Nothing more to wait for: the window passed, the song changed, it plays, or a sleep timer ran out meanwhile.
+      if (this.now() > until || p.track !== t || p.playing || (sleep && !p.sleep)) { this.cancelAuto('over'); return; }
+      if (!auto.asking && this.online()) {
+        auto.asking = true;
+        const answer = await this.probe(t.src, p.ctx.audioHeads?.kept?.get(t.src)?.head ?? 0).catch(() => 'unreachable');
+        auto.asking = false;
+        if (this.auto !== auto) return;
+        if (answer === 'answers' && p.track === t && !p.playing) {
+          this.auto = null;
+          this.counts.autoResumed = (this.counts.autoResumed ?? 0) + 1;
+          this.note('auto_resume', {after: Math.round((this.now() - (until - AUTO_RESUME_MS)) / 1000)});
+          p.ctx.bus.post('bus_gui', 'cmd_gui_close_toast', p, {});
+          p.play('auto');
+          return;
+        }
+      }
+      auto.timer = setTimeout(look, AUTO_PROBE_MS);
+    };
+    auto.look = look;
+    auto.timer = setTimeout(look, AUTO_PROBE_MS);
+  }
+
+  /** A press (play, pause, another song) or the end of its window: no play by itself after a lost connection. */
+  cancelAuto(why = '') {
+    const a = this.auto;
+    if (!a) return;
+    this.auto = null;
+    clearTimeout(a.timer);
+    if (why) this.note('auto_resume_off', {why});
+  }
+
+  /** Play pressed while it plays and nothing is heard: the next try is now. Whether anything was tried. */
+  kick() {
+    const p = this.p, el = p.audio;
+    if (!p.playing || !el || el.ended || (!el.paused && el.readyState >= 3)) return false;
+    this.waitingOnline = false;
+    // A streamed song's reader on it (its wait to try again ended by the player: track.js retryNow): it goes on.
+    if (el._stream?.feed?.link?.()?.busy && !el.error) return true;
+    clearTimeout(this.timer);
+    this.timer = 0;
+    this.attempts = Math.max(0, this.attempts - 1);
+    this.recover(el, 'kick');
+    return true;
+  }
+
+  /** Back online: a deck that failed or waits tries again now (a streamed song's reader by itself, first). */
   onOnline() {
     const p = this.p, el = p.audio;
+    // A pause for a lost connection: the file is asked now.
+    if (this.auto && !this.auto.timer) this.auto.look?.();
+    else if (this.auto) { clearTimeout(this.auto.timer); this.auto.timer = setTimeout(() => this.auto?.look?.(), 1500); }
     const stuck = el && (el.error || (p.playing && el.readyState < 3));
     if (!this.waitingOnline && !stuck) return;
     this.waitingOnline = false;
@@ -265,12 +337,19 @@ export class StreamGuard {
     this.timer = 0;
     this.attempts = 0;
     this.note('online');
-    if (p.playing && stuck) this.recover(el, 'online');
+    if (!p.playing || !stuck) return;
+    if (!el._stream || el.error) { this.recover(el, 'online'); return; }
+    // A streamed song: its reader tries again at 'online' (track.js); a reload only if nothing comes of it.
+    this.timer = setTimeout(() => {
+      this.timer = 0;
+      if (el === p.audio && p.playing && el.readyState < 3 && !el._stream?.feed?.link?.()?.busy) this.recover(el, 'online');
+    }, 3000);
   }
 
   /** Play after a failure that waited for it: the track reloads where it was. Returns true when it did. */
   resume() {
     const el = this.p.audio;
+    this.cancelAuto();
     if (!this.pending && !el?.error) return false;
     this.pending = false;
     this.attempts = 0;
@@ -279,6 +358,6 @@ export class StreamGuard {
   }
 
   summary() {
-    return {...this.counts, attempts: this.attempts, waitingOnline: this.waitingOnline};
+    return {...this.counts, attempts: this.attempts, waitingOnline: this.waitingOnline, autoResume: !!this.auto};
   }
 }

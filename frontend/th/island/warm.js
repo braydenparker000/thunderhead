@@ -12,7 +12,8 @@ if (window.top === window.self && location.pathname === '/') {
   }).observe(document.body, {childList:true});
 }
 
-// After the chat's first sync (th:changed), at idle, signed in only: away from home's first paint.
+// After the chat's first sync (th:changed), at idle, signed in only: away from home's first paint. Then too the
+// frames an update's reload dropped with a song to play on are made again (island.js `warm`, th/update.js).
 let scheduled = false;
 document.addEventListener('th:changed', () => {
   if (scheduled || window.top !== window.self || location.pathname !== '/' || document.documentElement.dataset.signedIn === undefined) return;

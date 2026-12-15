@@ -8,13 +8,14 @@ import {Inflater, unknownClasses} from './view/inflater.js';
 import {FastLayout} from './view/fast-layout.js';
 import {parseSkins, composeTheme} from './skin.js';
 import {loadFonts} from './fonts.js';
-import {Player} from './player/player.js';
+import {Player, songTag} from './player/player.js';
 import {installInput} from './input.js';
 import {Library} from './library/library.js';
 import {signInChecked} from './library/r2.js';
 import {Settings, loadStoredSettings, runtimeSettings, prefDefaults} from './settings/settings.js';
 import {DSP} from './dsp/dsp.js';
 import {PlaybackLog} from './player/playback-log.js';
+import {installReportLog} from './player/report-log.js';
 import {installFeelLog} from './ui/feel-log.js';
 import {ScrollLog} from './ui/scroll-log.js';
 import {LayoutHeight, CLOSE_MS, TALL_MS} from './ui/layout-height.js';
@@ -144,12 +145,46 @@ function followNightMode(stored, skins, night) {
     const to = pair ? skins.findIndex(x => x.style === pair) : -1;
     if (to >= 0) index = to;
   }
-  // A system day/night change re-applies the rule (the reference recreates the activity).
-  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-    const now = loadStoredSettings();
-    if (now.follow_night_mode === true || now.follow_night_mode === 'true') location.reload();
-  });
   return index;
+}
+
+/** How long a pause lasts before a held day/night change may load the page again (followNightChanges). */
+const THEME_HOLD_MS = 10 * 60_000;
+
+/**
+ * A system day/night change re-applies Follow Day/Night (the reference recreates the activity): the page loads
+ * again in the other skin. Never under the music (2026-12-15, background play: the reload stopped the song, and
+ * with it the lock-screen card the headset's buttons answer to). A change that alters no skin is let be; one that
+ * does waits, while a song plays or a pause is younger than THEME_HOLD_MS, for the page to be seen with nothing to
+ * resume.
+ */
+function followNightChanges(ctx, player, skins, using) {
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+  if (!media?.addEventListener) return;
+  let held = false, timer = 0;
+  const due = () => {
+    const now = loadStoredSettings();
+    return (now.follow_night_mode === true || now.follow_night_mode === 'true') && followNightMode(now, skins, media.matches) !== using;
+  };
+  const free = () => player.state !== 1 && (!player.resumable?.() || Date.now() - player.idleSince >= THEME_HOLD_MS);
+  const look = () => {
+    if (!held) return;
+    if (!due()) { held = false; clearInterval(timer); return; }
+    if (document.hidden || !free()) return;
+    held = false;
+    clearInterval(timer);
+    ctx.report?.('theme-reload', {by: 'theme', state: player.state});
+    setTimeout(() => location.reload(), 150);   // (the report's write lands first)
+  };
+  media.addEventListener('change', () => {
+    if (!due()) return;
+    held = true;
+    if (!document.hidden && free()) { look(); return; }
+    ctx.report?.('theme-hold', {by: 'theme', state: player.state, hidden: document.hidden ? 1 : 0});
+    clearInterval(timer);
+    timer = setInterval(look, 60_000);
+  });
+  document.addEventListener('visibilitychange', look);
 }
 
 export async function boot() {
@@ -204,6 +239,10 @@ export async function boot() {
   installDj(ctx, player);
   new DSP(ctx);
   new PlaybackLog(ctx);
+  // Background play's events, kept on the phone and sent to the owner's storage by themselves (player/report-log.js).
+  // The recorder loads once the app has started and drawn (below, after 'firstFrame'); its events wait till then.
+  let started = () => {};
+  installReportLog(ctx, {after: new Promise(r => { started = r; })});
   installFeelLog(ctx);
   ctx.scrollLog = new ScrollLog();
   installEqPresets(ctx);
@@ -254,12 +293,18 @@ export async function boot() {
     // The song left off: its start on the phone, so the first play starts at once.
     player.wantStartHead();
   }
-  // The Thunderhead's "Open in Music" for a playlist (#pl=<id>, MUSIC.md §10.2): that playlist's tracks.
-  const pl = /^#pl=([a-z0-9]{6,24})$/.exec(location.hash)?.[1];
-  if (pl && ctx.playlists?.get(pl)) {
+  // The Thunderhead's "Open in Music" for a playlist (#pl=<id>, MUSIC.md §10.2): that playlist's tracks, at the start
+  // and in a Music already open (home sets the address of its frame, 2026-12-15: no load of the page under a song).
+  const openLinked = by => {
+    const pl = /^#pl=([a-z0-9]{6,24})$/.exec(location.hash)?.[1];
+    if (!pl) return;
     history.replaceState(null, '', location.pathname + location.search);
-    ctx.bus.post('bus_gui', 'cmd_nav_to_playlist', null, {playlist: ctx.playlists.get(pl)});
-  }
+    const playlist = ctx.playlists?.get(pl);
+    ctx.report?.('deep-link', {by, reason: playlist ? 'playlist' : 'missing', state: player.state});
+    if (playlist) ctx.bus.post('bus_gui', 'cmd_nav_to_playlist', null, {playlist});
+  };
+  openLinked('boot');
+  window.addEventListener('hashchange', () => openLinked('island'));
   // A library that arrives later (R2 index refresh) fills an empty player.
   // A refreshed index replaces the records: the player takes the new ones.
   ctx.bus.subscribe('bus_library', () => {
@@ -289,6 +334,14 @@ export async function boot() {
     if (tn && tn.nav !== h) tn.navigate(h);
   });
   mark('restore');
+  ctx.report?.('boot', {state: player.state, song: songTag(player.track), pos: player.track ? player.positionMs() : undefined, tracks: library.tracks.length,
+    frames: window.parent !== window ? 1 : 0, hidden: document.hidden ? 1 : 0});
+  // A system day/night change: the other skin, never under the music (followNightChanges).
+  followNightChanges(ctx, player, skins, skinIndex);
+  // Back from the browser's sleep: a song that plays gets its sound at once (player.js wake).
+  document.addEventListener('resume', () => player.wake('resume'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) player.wake('shown'); });
+  window.addEventListener('pageshow', e => { if (e.persisted) player.wake('bfcache'); });
   ctx.scheduleLayout();
   // The likely next screens are built in idle time, before any transition shows them (view/prebuild.js).
   prebuildLikely(ctx);
@@ -334,7 +387,13 @@ export async function boot() {
   mark('ready');
   // The page started: the files it came from may open the next one at once (th/music/release.js).
   try { navigator.serviceWorker?.controller?.postMessage({type: 'booted'}); } catch { /* no worker */ }
-  requestAnimationFrame(() => requestAnimationFrame(() => mark('firstFrame')));
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    mark('firstFrame');
+    const idle = /** @type {any} */ (window).requestIdleCallback;
+    if (typeof idle === 'function') idle(() => started(), {timeout: 2000}); else setTimeout(started, 500);
+  }));
+  // (A page started hidden draws no frame: the recorder starts after 5 s all the same.)
+  setTimeout(() => started(), 5000);
   // ?diag opens the playback diagnostics (Settings › Audio Outputs Detection Log).
   if (params.has('diag')) ctx.settingsUi?.open('audio_platform_log');
   const diag = {skin: skin.name, applied, unknown: [...unknownClasses], missingIcons: [...ctx.drawables.missingIcons], config};

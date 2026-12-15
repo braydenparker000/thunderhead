@@ -71,8 +71,10 @@ export function overlaps(root = document) {
   return out;
 }
 
-/** Starts the watching. @param {(kind: string, fields?: Record<string, unknown>) => unknown} log */
-export function watch(log) {
+/** Starts the watching. `layout: false` leaves out the look for controls drawn over each other (a page whose layers lie
+ * over each other by design: home, journal.js `start`).
+ * @param {(kind: string, fields?: Record<string, unknown>) => unknown} log @param {{ layout?: boolean }} [o] */
+export function watch(log, { layout = true } = {}) {
   let faults = 0, loads = 0, last = '';
   /** @param {string} where @param {any} e @param {Record<string, unknown>} [more] */
   const fault = (where, e, more = {}) => {
@@ -136,7 +138,9 @@ export function watch(log) {
   // milliseconds on a phone, and it ran a second and a half after every tap, 2026-12-04)
   const idle = (/** @type {() => void} */ f) => { const r = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof r === 'function') r(f, { timeout: 3000 }); else setTimeout(f, 0); };
   const soon = () => { clearTimeout(lookT); lookT = window.setTimeout(() => idle(look), 1500); };
-  for (const t of ['resize', 'hashchange', 'popstate']) addEventListener(t, soon, { passive: true });
-  setTimeout(() => idle(look), 4000); setInterval(() => idle(look), 60_000);
+  if (layout) {
+    for (const t of ['resize', 'hashchange', 'popstate']) addEventListener(t, soon, { passive: true });
+    setTimeout(() => idle(look), 4000); setInterval(() => idle(look), 60_000);
+  }
   return { fault, look };
 }

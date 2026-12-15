@@ -89,3 +89,12 @@ test('the reader: each visit in order, an event sent twice once, a reset and a d
   assert.match(text, /✖ DIED while copy/);
   assert.equal(line({ kind: 'end', job: 'open', outcome: 'done', ms: 5384 }), '■ open done 5384 ms');
 });
+
+test('music and shell events keep their acts, codes and numbers, never a title (2026-12-15)', () => {
+  assert.deepEqual(F.clean({ kind: 'music', act: 'anchor', by: 'media', reason: 'nexttrack', deck: 1, pos: 61234.4, dur: 200000, state: 2, song: '0a1b2c3d', route: 'stream', ac: 'running' }).ok,
+    { kind: 'music', act: 'anchor', by: 'media', reason: 'nexttrack', deck: 1, pos: 61234, dur: 200000, state: 2, song: '0a1b2c3d', route: 'stream', ac: 'running' });
+  assert.deepEqual(F.clean({ kind: 'shell', act: 'update-wait', app: 'music', resumable: 1, playing: 0, hidden: 1 }).ok, { kind: 'shell', act: 'update-wait', app: 'music', resumable: 1, playing: 0, hidden: 1 });
+  // a song's title, a path, an unknown act or a hash of the wrong shape is dropped, never kept as written
+  assert.deepEqual(F.clean({ kind: 'music', act: 'load', song: 'My Song', reason: 'a/b', title: 'x' }), { ok: { kind: 'music', act: 'load' }, dropped: ['song', 'reason', 'title'] });
+  assert.deepEqual(F.clean({ kind: 'music', act: 'rm -rf' }), { ok: { kind: 'music' }, dropped: ['act'] });
+});

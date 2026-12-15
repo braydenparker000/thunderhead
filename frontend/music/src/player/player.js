@@ -11,6 +11,7 @@ import {waitLinkFree} from './link-free.js';
 import {djOrder, DJ_AHEAD, SHUFFLE_DJ, stepOver} from '/th/music/dj.js';
 import {PlayHistory} from './play-history.js';
 import {QueueMoves} from './queue-moves.js';
+import {Keeper} from './keeper.js';
 
 // The streaming path (th/music/stream/deck.js, MUSIC.md §5): loaded on its own, so the player starts
 // and plays as before if it can't load (offline before it was ever fetched).
@@ -51,6 +52,14 @@ const fisherYates = a => {
  */
 /** A CUE track's start in its disc image (F77); 0 for other tracks. */
 const rangeStart = t => t?.startMs || 0;
+/** A song in the flight recorder's report (th/report/fields.js `song`): a short hash of its id, never its title. */
+export function songTag(t) {
+  const s = String(t?.id ?? '');
+  if (!s) return undefined;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
 // The next track loads on the idle deck this long before the playing one ends (s); a song skipped
 // earlier costs nothing of the next one. Offline copies wait until a track has been listened to this
 // long (or its last LISTENED_S): skipped songs cost no copies.
@@ -68,6 +77,12 @@ const MANUAL_WAIT_MS = 500;
 // until that one sounds, at most this long (ms): Android keeps a page's media session, and with it the
 // lock screen and the headset's buttons, only while one of its elements plays.
 const HOLD_MS = 12000;
+// The keeper (keeper.js) starts this long before a song's end when nothing else plays (s): the session then has an
+// element playing through the change, or the pause, that follows (Chrome drops an element as its song ends).
+const KEEP_LEAD_S = 2;
+// A song larger than this is not kept whole as it streams (played-cache.js): a long mix would be held in memory
+// three times over meanwhile, and a background page that size is one Android lets go of first.
+const KEEP_WHOLE_BYTES = 40 * 1024 * 1024;
 // Gapless: the preloaded next track starts this long before the playing one ends, held in the engine (s).
 const SPLICE_LEAD = 0.5;
 // Half the length of Chrome's resampler kernel (SincResampler, 64 taps for Web Audio's requests), in input frames.
@@ -128,6 +143,19 @@ export class Player {
     // Tracks without a media source play on a virtual clock (demo content).
     this.virtualStart = 0;
     this.virtualPos = 0;
+    // When playback last stopped (Date.now(); 0 while it plays): home's updates wait on a song paused lately.
+    this.idleSince = Date.now();
+    // A deck kept loaded and paused through a track change made while paused (keepAnchor): the phone's
+    // session hangs on it until another deck plays.
+    this.anchor = null;
+    // The session's silent keeper (keeper.js): between songs, at a pause at a song's end, after an error.
+    this.keeper = this.decks.length ? new Keeper({
+      log: (act, fields) => this.report(act, fields),
+      // The system paused it while it held the session playing (a call): as a system pause of the playing deck.
+      onSystemPause: () => { if (this.state === STATE_PLAYING) this.systemPaused(); },
+      // The system resumed it (the call ended): the player plays again.
+      onSystemPlay: () => { if (this.state !== STATE_PLAYING && this.track) this.play('system'); },
+    }) : null;
     for (const el of this.decks) {
       // Nothing loads until it plays (opening the app costs no audio); playing, the stream buffers ahead.
       el.preload = 'none';
@@ -135,13 +163,16 @@ export class Player {
       el.crossOrigin = 'anonymous';
       el.addEventListener('ended', () => {
         el._endedAt = performance.now();
-        if (el === this.audio) this.endHeard(el);
+        // (Chrome lets the session go with an element whose song ended: the keeper holds it, before the change.)
+        if (el === this.audio) { this.keepSession('end'); this.endHeard(el); }
       });
       // Whether the deck's current source has started playing (a change before that replaces it).
-      el.addEventListener('playing', () => { el._heard = true; if (el === this.audio) this.releaseHeld(); });
+      el.addEventListener('playing', () => { el._heard = true; if (el === this.audio) this.releaseHeld(); this.sounded(el); });
       el.addEventListener('emptied', () => { el._heard = false; });
       el.addEventListener('loadstart', () => { el._heard = false; });
-      el.addEventListener('timeupdate', () => { if (el === this.audio) { this.checkRangeEnd(); this.checkPlayed(); this.checkCrossfade(); this.checkPreload(); this.checkGapless(); } });
+      // An error lets the session go with the deck: the keeper holds it while the track reloads.
+      el.addEventListener('error', () => { if (el === this.audio && el.getAttribute('src')) this.keepSession('error'); });
+      el.addEventListener('timeupdate', () => { if (el === this.audio) { this.checkRangeEnd(); this.checkPlayed(); this.checkCrossfade(); this.checkPreload(); this.checkGapless(); this.checkKeeper(); } });
       // Paused or resumed by the system (a call, headphones unplugged, the
       // notification): the player follows; a resume fades in.
       el.addEventListener('pause', () => {
@@ -506,11 +537,13 @@ export class Player {
     this.post('msg_player_track_changed', {track: this.track, meta: true});
   }
 
-  load(index, autoplay) {
+  /** `free`: both decks let go, whatever played (Stop): no deck is kept for the phone's session (keepAnchor). */
+  load(index, autoplay, {free = false} = {}) {
     // A playing media track crossfades into the next one when the fade
     // settings ask for it (automatic advance armed by checkCrossfade, or a
     // manual change per fade_manual_advance).
     const prev = this.track, old = this.audio;
+    if (free) { this.dropAnchor('stop'); this.keeper?.release('stop'); }
     // last_pos: the position the track is left at (0 within 2 s of its end).
     if (prev && this.isMedia(prev) && index !== this.index) {
       const pos = this.positionMs(), dur = prev.durationMs || 0;
@@ -552,6 +585,8 @@ export class Player {
     const onward = t?.cueOf && prev?.cueOf === t.cueOf && !fadeMs && !this.pendingSeek && old === this.audio && !!old?.src && !old.paused
       && Math.abs(old.currentTime * 1000 - rangeStart(t)) < 1500;
     if (onward) t.src = prev.src;
+    // Paused (or stopped): the deck the phone's session hangs on stays loaded until another deck plays.
+    const anchor = this.audio && !onward && this.state !== STATE_PLAYING && !free && this.isMedia(prev) ? this.keepAnchor() : null;
     if (this.audio && !onward) {
       const media = t && (t.src || t.libraryId || this.ctx.library?.byId.has(t.id));
       // The track already loaded on the idle deck starts from there.
@@ -591,12 +626,21 @@ export class Player {
         fadeIn = fadeMs;
       } else if (pre) {
         // Joined: the playing track's last sound (the overlap) is still to be heard, then silence; it is not faded.
-        for (const d of this.decks) if (d !== pre.el) { if (spliced) this.unload(d, true); else this.retire(d); }
+        // (Paused, the deck the session hangs on stays: keepAnchor.)
+        for (const d of this.decks) if (d !== pre.el && d !== anchor) { if (spliced) this.unload(d, true); else this.retire(d); }
         this.audio = pre.el;
         this.fader.set(pre.el, 1);
       } else {
+        // Paused: the deck the session hangs on stays as it was (a pause's fade-out ends quickly, its song kept),
+        // and the track loads on the other deck.
+        if (anchor && this.decks.length > 1) {
+          if (!anchor.paused) this.fader.ramp(anchor, 0, DECLICK_MS * 4, () => { if (anchor === this.anchor) this.halt(anchor); }, {curve: 'smooth'});
+          const other = this.decks.find(d => d !== anchor);
+          this.unload(other);
+          this.audio = other;
+        }
         // A deck held for the track before (holdSilent) plays on until this one sounds: the track loads on the other.
-        if (this.held && this.held.el !== this.audio) this.unload(this.audio);
+        else if (this.held && this.held.el !== this.audio) this.unload(this.audio);
         // A pause's fade-out still running: that deck fades out quickly and the track loads on the other one.
         else if (!this.audio.paused && this.decks.length > 1) {
           const other = this.decks.find(d => d !== this.audio);
@@ -657,6 +701,9 @@ export class Player {
     this.ctx.listMemory?.played(this.listKey, t);
     this.post('msg_player_track_changed', {track: t});
     if (autoplay) this.setState(STATE_PLAYING);
+    // Nothing that played still plays (the song before ended, or failed): the keeper holds the session until this one sounds.
+    this.keepSession('load');
+    this.report('load', {song: songTag(t), auto: autoplay ? 1 : 0, deck: this.decks.indexOf(this.audio), anchor: this.anchor ? 1 : 0});
     if (this.state === STATE_PLAYING) this.markQueuePlayed(t);
     if (t && !t.wave && this.ctx.library?.byId.has(t.id)) {
       this.ctx.library.waveFor(t).then(w => {
@@ -714,6 +761,7 @@ export class Player {
     el._stream = null;
     if (this.splicing?.el === el) this.cancelSplice();
     if (this.held?.el === el) { clearTimeout(this.held.timer); this.held = null; }
+    if (this.anchor === el) { this.anchor = null; this.report('anchor-off', {reason: 'unload', deck: this.decks.indexOf(el)}); }
     this.ctx.dsp?.flush?.(el, end);
     this.fader.stop(el);
     this.halt(el);
@@ -763,6 +811,113 @@ export class Player {
     this.fader.set(h.el, 1);
   }
 
+  /**
+   * Whether a deck can hold the phone's session paused (MUSIC.md §5.7): its song has played (Chrome counts only an
+   * element that played), is still loaded, not ended (Chrome let go of it at its end) and without an error.
+   */
+  anchorable(el) {
+    return !!el && !!el._heard && !el.ended && !el.error && el.getAttribute('src') !== null;
+  }
+
+  /**
+   * A track change while paused (Next or Previous from the AirPods or the lock screen, the sleep timer's end, a
+   * stream reloading): Chrome keeps the lock screen's card and the headset's buttons only while an element that
+   * played is still there, so the deck that played stays loaded and paused (the anchor) and the new song loads on
+   * the other deck; the anchor lets go once another deck plays (sounded) or Stop frees both. Returns it, or null.
+   */
+  keepAnchor() {
+    if (this.decks.length < 2) return null;
+    for (const el of [this.anchor, this.held?.el, this.audio]) {
+      if (!this.anchorable(el)) continue;
+      if (this.held?.el === el) { clearTimeout(this.held.timer); this.held = null; }
+      if (this.anchor !== el) {
+        this.anchor = el;
+        this.report('anchor', {deck: this.decks.indexOf(el), state: this.state});
+      }
+      return el;
+    }
+    if (this.anchor) this.dropAnchor('lost');
+    return null;
+  }
+
+  /** The anchor lets go: its song unloads (not the playing deck's, should it be that one). */
+  dropAnchor(reason) {
+    const a = this.anchor;
+    if (!a) return;
+    this.anchor = null;
+    this.report('anchor-off', {reason, deck: this.decks.indexOf(a)});
+    if (a !== this.audio) { this.unload(a); this.fader.set(a, 1); }
+  }
+
+  /** A deck sounds: what held the session meanwhile lets go (the paused deck kept as its anchor, the keeper). */
+  sounded(el) {
+    if (this.anchor && this.anchor !== el) this.dropAnchor('play');
+    if (this.keeper && this.keeper.coverFor !== el) this.keeper.release('deck');
+    if (el === this.audio) this.report('play', {song: songTag(this.track), deck: this.decks.indexOf(el), route: this.routeOf(el), pos: this.positionMs(), state: this.state});
+  }
+
+  /** Whether a deck holds the session playing: it plays (a held one too), has sounded, not ended, no error. */
+  livePlaying() {
+    const cover = this.keeper?.coverFor;
+    return this.decks.some(d => d !== cover && !d.paused && !d.ended && !d.error && d._heard);
+  }
+
+  /** Playing with no deck that holds the session: the keeper plays silence until one sounds (keeper.js). */
+  keepSession(reason) {
+    const k = this.keeper;
+    if (!k || this.state !== STATE_PLAYING || k.on || this.livePlaying()) return;
+    k.cover(reason);
+  }
+
+  /**
+   * Near a song's end with nothing else playing (no cross-fade, no join under way): the keeper plays from
+   * KEEP_LEAD_S before it, so the session has an element playing through the change, or the pause, that follows;
+   * a seek back from there lets it go.
+   */
+  checkKeeper() {
+    const k = this.keeper, el = this.audio;
+    if (!k || this.state !== STATE_PLAYING || !this.isMedia(this.track) || el.paused) return;
+    const left = this.timeLeft();
+    if (k.coverFor === el) { if (left > KEEP_LEAD_S + 1) k.release('back'); return; }
+    if (!(left <= KEEP_LEAD_S) || k.on || this.decks.some(d => d !== el && !d.paused)) return;
+    k.cover('lead', el);
+  }
+
+  /**
+   * Another sound on the page took the phone's session while this player was paused (a pick's preview in home:
+   * Chrome drops the paused elements as a new one starts, and the card goes with the preview): the keeper plays a
+   * moment of silence and pauses, so the card and the headset's buttons are Music's again.
+   */
+  rearm(reason = 'other') {
+    if (!this.keeper || this.state === STATE_PLAYING || !this.resumable()) return false;
+    this.report('anchor', {reason, state: this.state});
+    return this.keeper.anchorNow(reason);
+  }
+
+  /**
+   * Whether the phone's session (the lock screen's card, the headset's buttons) hangs on this page: a song is
+   * loaded and a deck that played still holds it, playing or paused, or the keeper does. Home's updates wait on it.
+   */
+  resumable() {
+    if (!this.track) return false;
+    if (this.keeper?.on || this.keeper?.anchored) return true;
+    return this.decks.some(d => this.anchorable(d));
+  }
+
+  /** Where a deck's song plays from, for the report: streamed, the plain element, an offline copy, a kept played copy. */
+  routeOf(el = this.audio) {
+    if (!el?.getAttribute('src')) return 'none';
+    if (el._stream) return 'stream';
+    const c = this.ctx.audioCache, src = el.currentSrc || el.src, from = /^blob:/.test(src) ? c?.sourceOf?.(src) : null;
+    if (from) return c.index?.has?.(from) ? 'copy' : 'played';
+    return 'element';
+  }
+
+  /** One event for the flight recorder (player/report-log.js; fields as th/report/fields.js has them). */
+  report(act, fields = {}) {
+    this.ctx.report?.(act, fields);
+  }
+
   /** Points a deck at url (setting the same URL again reloads it); what the deck had not played yet is dropped. */
   assign(el, url, t = null) {
     this.halt(el);
@@ -791,8 +946,9 @@ export class Player {
         log,
         onFallback: ({ms, reason}) => this.streamFailed(el, t, ms, reason),
         onLength: () => this.lengthFrom(el),
-        // Every byte read: kept whole (played-cache.js), so playing it again costs no network.
-        onWhole: bytes => { this.ctx.audioCache?.keepPlayed?.(url, bytes, +t.size || 0)?.catch?.(() => {}); },
+        // Every byte read: kept whole (played-cache.js), so playing it again costs no network; not a long mix
+        // (KEEP_WHOLE_BYTES), whose bytes are then not held as they come.
+        onWhole: +t.size > KEEP_WHOLE_BYTES ? undefined : bytes => { this.ctx.audioCache?.keepPlayed?.(url, bytes, +t.size || 0)?.catch?.(() => {}); },
       });
       this.ctx.playbackLog?.songNet?.add(String(t.id), el._stream.feed);
       // The feed's own tries again after a network failure, a timeout or a 5xx (0.5, 1, 2, 4 s): a wait
@@ -828,6 +984,36 @@ export class Player {
 
   get playing() {
     return this.state === STATE_PLAYING;
+  }
+
+  /**
+   * Play pressed while the player plays and nothing is heard (a stall, a slow start, the network gone: the lock
+   * screen reads paused after HOLD_MS): a stream waiting to try again tries now, a failed deck reloads now, the
+   * audio engine is asked to run, and the lock screen reads playing again.
+   */
+  kick(by) {
+    const el = this.audio;
+    this.report('kick', {by, rs: el?.readyState, ns: el?.networkState, route: this.routeOf(el), paused: el?.paused ? 1 : 0});
+    this.ctx.dsp?.resume();
+    stream?.retryNow?.();
+    this.guard.kick?.();
+    this.sessionAwake?.();
+    // A deck that stopped without the player knowing (the player reads playing): it plays again.
+    if (el && el.paused && el.getAttribute('src') && !el.error && !el.ended && this.isMedia(this.track)) this.startDeck(el);
+  }
+
+  /**
+   * The page back from the browser's sleep (app.js: a frozen page resumed, shown again, back from the back/forward
+   * cache; 2026-12-15, resuming after long pauses): a song that plays gets its sound at once rather than at the next
+   * check (dsp.js, stream-guard.js), a stream waiting to try again tries now, and the lock screen is told again.
+   */
+  wake(reason) {
+    const el = this.audio;
+    this.report('wake', {reason, state: this.state, ac: this.ctx.dsp?.ac?.state ?? 'none', rs: el?.readyState, paused: el?.paused ? 1 : 0, hidden: document.hidden ? 1 : 0});
+    this.sessionAwake?.();
+    if (this.state !== STATE_PLAYING) return;
+    this.ctx.dsp?.resume();
+    stream?.retryNow?.();
   }
 
   /**
@@ -896,6 +1082,8 @@ export class Player {
     this.fader.set(el, 0);
     // A stuck deck that still plays waits silent (holdSilent) while the track reloads on the idle deck.
     const idle = this.state === STATE_PLAYING && !el.paused && !el.error && this.decks.find(d => d !== el && d.paused && !this.fader.pending.has(d));
+    // Paused, a deck that played holds the phone's session: it stays (keepAnchor), and the track reloads on the other.
+    const anchor = !idle && this.state !== STATE_PLAYING && this.decks.length > 1 && this.anchorable(el) ? this.keepAnchor() : null;
     if (idle) {
       this.unload(idle);
       this.audio = idle;
@@ -904,7 +1092,17 @@ export class Player {
       this.assign(idle, url, t);
       if (!this.holdSilent(el)) this.unload(el);
       el = idle;
+    } else if (anchor === el) {
+      const other = this.decks.find(d => d !== el);
+      this.unload(other);
+      this.audio = other;
+      this.fader.set(other, 1);
+      this.ctx.dsp?.setReplayGain?.(other, replayGainOf(this.ctx, t), t);
+      this.assign(other, url, t);
+      el = other;
     } else this.assign(el, url, t);
+    this.report('reload', {song: songTag(t), pos: Math.round(sec * 1000), state: this.state, anchor: anchor ? 1 : 0, deck: this.decks.indexOf(el)});
+    this.keepSession('reload');
     if (sec > 0) el.currentTime = sec;
     if (this.state !== STATE_PLAYING) return;
     this.ctx.dsp?.attach(el);
@@ -1292,6 +1490,10 @@ export class Player {
       else this.virtualPos = this.positionMs();
     }
     this.state = s;
+    this.idleSince = s === STATE_PLAYING ? 0 : Date.now();
+    // Paused: the keeper, playing between songs, pauses and holds the session paused (the card stays).
+    if (s !== STATE_PLAYING) this.keeper?.hold('pause');
+    this.report('state', {state: s, song: songTag(this.track), pos: this.isMedia(this.track) ? this.positionMs() : undefined, resumable: this.resumable() ? 1 : 0});
     if (s !== STATE_PLAYING) this.cancelSplice();
     this.ctx.dsp?.idle?.(s !== STATE_PLAYING);
     if (s === STATE_PLAYING) this.markQueuePlayed(this.track);
@@ -1301,10 +1503,13 @@ export class Player {
     this.post('msg_player_status_changed', {playing: s === STATE_PLAYING});
   }
 
-  play() {
+  /** `by`: who asked ('ui', 'media' for the lock screen and the headset, 'system', 'auto'): sign-in is never gone to
+   * from a headset's press or a hidden page (library/access.js). */
+  play(by = 'ui') {
     // Signed out, or no library: Play goes to sign-in or tries the library again (library/access.js).
-    if (this.ctx.access?.onPlay()) return;
+    if (this.ctx.access?.onPlay(by)) return;
     if (!this.track) return;
+    this.guard.cancelAuto?.();
     const resume = this.state !== STATE_PLAYING;
     // The DSP graph needs a user gesture; play is the first one that matters.
     if (this.audio && this.isMedia(this.track)) {
@@ -1346,7 +1551,10 @@ export class Player {
     this.setState(STATE_PLAYING);
   }
 
-  pause() {
+  /** `quick`: at once (DECLICK_MS), whatever fade_play_pause says: the headset's pause (taken out of the ear, the
+   * music goes to the phone's speaker if it fades), the lock screen's. */
+  pause(quick = false) {
+    this.guard.cancelAuto?.();
     if (this.isMedia(this.track)) {
       const el = this.audio, f = fadePrefs(this.ctx);
       // A crossfade's outgoing deck fades out at once, then stops.
@@ -1355,7 +1563,7 @@ export class Player {
       // (without it, over DECLICK_MS, which only keeps the stop from clicking).
       if (this.state === STATE_PLAYING && this.audible(el)) {
         clearTimeout(this.endTimer);
-        this.fader.ramp(el, 0, f.playPause ? f.shortMs : DECLICK_MS, () => {
+        this.fader.ramp(el, 0, f.playPause && !quick ? f.shortMs : DECLICK_MS, () => {
           if (this.state === STATE_PLAYING || el !== this.audio) return;
           this.halt(el);
           // A spliced deck ran ahead of what was heard (an ended one plays its tail): it goes back to what was heard last.
@@ -1856,17 +2064,26 @@ export class Player {
   installMediaSession() {
     const ms = navigator.mediaSession;
     if (!ms) return;
+    // Each press is in the report (what the phone's lock screen and headset asked, and the player's state then).
+    const press = (action, fn) => d => {
+      this.report('media', {reason: action, by: 'media', state: this.state, song: songTag(this.track), rs: this.audio?.readyState, hidden: document.hidden ? 1 : 0});
+      fn(d);
+    };
     const handlers = {
-      play: () => this.play(), pause: () => this.pause(),
+      // Play while it plays with nothing heard (a stall, a slow start: the lock screen reads paused after HOLD_MS):
+      // the stream tries again now (kick). Never sign-in from here (library/access.js).
+      play: () => { if (this.state === STATE_PLAYING) this.kick('media'); else this.play('media'); },
+      // At once (the AirPods taken out: a fade would play on from the phone's speaker).
+      pause: () => this.pause(true),
       nexttrack: () => this.step(1), previoustrack: () => this.command('cmd_player_play_prev_track', {}),
       seekto: d => this.seek((d.seekTime ?? 0) * 1000),
       // Stop (MUSIC.md §5.7): paused where it is and both decks let go (the track waits on one, loading nothing).
-      stop: () => { if (!this.track) return; const at = this.positionMs(); this.pause(); this.pendingSeek = at; this.load(this.index, false); },
+      stop: () => { if (!this.track) return; const at = this.positionMs(); this.pause(true); this.pendingSeek = at; this.load(this.index, false, {free: true}); },
       // Not set for Music (MUSIC.md §5.7): on some headsets and phones they take the place of next and previous.
       seekforward: null, seekbackward: null,
     };
     for (const [k, fn] of Object.entries(handlers)) {
-      try { ms.setActionHandler(k, fn); } catch { /* unsupported action */ }
+      try { ms.setActionHandler(k, fn ? press(k, fn) : null); } catch { /* unsupported action */ }
     }
     // The position and length for the lock screen's and notification's seek bar (the browser runs it on while playing).
     const position = () => {
@@ -1886,9 +2103,13 @@ export class Player {
       if (!playing || sounding()) since = 0;
       else since ||= performance.now();
       const left = since ? since + HOLD_MS - performance.now() : 0;
-      ms.playbackState = playing && (!since || left > 0) ? 'playing' : 'paused';
+      const now = playing && (!since || left > 0) ? 'playing' : 'paused';
+      if (now !== ms.playbackState && playing && now === 'paused') this.report('quiet', {song: songTag(this.track), rs: this.audio?.readyState, route: this.routeOf()});
+      ms.playbackState = now;
       if (left > 0) quiet = setTimeout(state, left);
     };
+    // A kick (Play pressed while quiet): the lock screen reads playing again, for another HOLD_MS.
+    this.sessionAwake = () => { since = 0; state(); };
     this.ctx.bus.subscribe('bus_player', (msg, src, d) => {
       const t = this.track;
       if (msg === 'msg_player_track_changed' && !d?.meta) state();

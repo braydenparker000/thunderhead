@@ -31,6 +31,9 @@ export {biquadCoefficients, biquadMagnitude};
 const STORE_KEY = 'cp-dsp';
 // Paused this long, the audio thread sleeps (idle()).
 const IDLE_MS = 30000;
+// While playing, the output is checked this often (ms; watchOutput): the context running, its clock moving, the
+// engine's meters coming. Restarts of a stopped clock, at most this many in a row.
+const WATCH_MS = 2000, CLOCK_KICKS = 3;
 // The audio context's rate: the library's (its Opus tracks decode at 48 kHz).
 const CONTEXT_RATE = 48000;
 
@@ -479,7 +482,57 @@ export class DSP {
     const load = ac.audioWorklet ? ac.audioWorklet.addModule(new URL('./engine-worklet.js', import.meta.url)) : Promise.reject(new Error('AudioWorklet unavailable'));
     this.ready = load.then(() => this.build('worklet'), e => { this.failure = String(e?.message ?? e); this.build('native'); });
     // Suspended or interrupted by the system while playing: ask to go on.
-    ac.addEventListener?.('statechange', () => { if (ac.state !== 'running' && ac.state !== 'closed' && this.ctx.player?.state === 1) this.resume(); });
+    ac.addEventListener?.('statechange', () => {
+      this.ctx.report?.('ctx', {ac: ac.state, state: this.ctx.player?.state, hidden: document.hidden ? 1 : 0});
+      if (ac.state !== 'running' && ac.state !== 'closed' && this.ctx.player?.state === 1) this.resume();
+    });
+    // The output device failed (Chrome's AudioContext error: a Bluetooth headset gone mid-callback): ask to go on.
+    ac.addEventListener?.('error', () => {
+      this.ctx.report?.('ctx', {reason: 'error', ac: ac.state});
+      if (this.ctx.player?.state === 1) this.resume();
+    });
+    if (this.ctx.player?.state === 1) this.watchOutput(true);
+  }
+
+  /**
+   * While playing, the sound is checked to really go out (the owner, 2026-12-15: the lock screen said playing and
+   * nothing was heard): every WATCH_MS, with a deck sounding, the context must run (else it is asked to go on), its
+   * clock must move (else it is restarted, suspend then resume: an output that went away, a Bluetooth switch), and
+   * the worklet engine's meters must come (else it falls back to plain playback). Each finding is reported.
+   */
+  watchOutput(on) {
+    clearInterval(this.watchTimer);
+    this.watchTimer = 0;
+    if (!on || !this.ac) return;
+    // `steady`: since when the engine has run with its clock moving and a deck sounding (the meters are judged
+    // only after 3 × WATCH_MS of that: not as it wakes, nor after the page was held back and its timers with it).
+    let clock = this.ac.currentTime, kicks = 0, notRunning = 0, tick = performance.now(), steady = tick;
+    this.watchTimer = setInterval(() => {
+      const ac = this.ac, p = this.ctx.player, el = p?.audio, t = performance.now(), late = t - tick > 3 * WATCH_MS;
+      tick = t;
+      if (!ac || p?.state !== 1) { steady = t; return; }
+      const sounding = !!el && !el.paused && el.readyState >= 3 && this.decks.has(el);
+      const now = ac.currentTime, moved = now - clock;
+      clock = now;
+      if (!sounding || late) { kicks = notRunning = 0; steady = t; return; }
+      if (ac.state !== 'running') {
+        notRunning++;
+        steady = t;
+        this.ctx.report?.('ctx-stuck', {reason: 'state', ac: ac.state, attempt: notRunning, hidden: document.hidden ? 1 : 0});
+        this.resume();
+        return;
+      }
+      notRunning = 0;
+      if (moved < 0.05) {
+        steady = t;
+        if (++kicks > CLOCK_KICKS) return;
+        this.ctx.report?.('ctx-stuck', {reason: 'clock', attempt: kicks, acMs: Math.round(now * 1000), hidden: document.hidden ? 1 : 0});
+        ac.suspend().then(() => ac.resume()).catch(() => {});
+        return;
+      }
+      kicks = 0;
+      if (this.engine === 'worklet' && this.meterAt && t - Math.max(this.meterAt, steady) > 3 * WATCH_MS) this.fallBack('the audio engine stopped', 'meters');
+    }, WATCH_MS);
   }
 
   /**
@@ -549,10 +602,11 @@ export class DSP {
     this.join();
   }
 
-  /** The engine failed while playing: the decks go on through plain gains (no effects). */
-  fallBack(reason) {
+  /** The engine failed while playing: the decks go on through plain gains (no effects). `why`: for the report. */
+  fallBack(reason, why = 'engine') {
     if (this.engine !== 'worklet') return;
     this.failure = reason;
+    this.ctx.report?.('ctx-fallback', {reason: why});
     const {eq, out} = this.nodes;
     for (const g of this.inputs) g.disconnect();
     for (const node of [eq, out, ...this.nodes.convolvers]) try { node?.disconnect(); } catch { /* gone */ }
@@ -776,10 +830,11 @@ export class DSP {
    */
   idle(on) {
     clearTimeout(this.idleTimer);
+    this.watchOutput(!on);
     if (!on) return;
     this.idleTimer = setTimeout(() => {
       const ac = this.ac, p = this.ctx.player;
-      if (ac?.state === 'running' && p?.state !== 1 && !p?.decks?.some(d => !d.paused)) ac.suspend().catch(() => {});
+      if (ac?.state === 'running' && p?.state !== 1 && !p?.decks?.some(d => !d.paused)) { ac.suspend().catch(() => {}); this.ctx.report?.('ctx', {reason: 'idle', ac: 'suspended'}); }
     }, this.idleMs ?? IDLE_MS);
   }
 
