@@ -31,7 +31,7 @@ import {
 } from './math.js';
 import { createMoves } from './moves.js';
 import { createRoom } from './room.js';
-import { cover, createScreen } from './screen.js';
+import { cover, createScreen, lensShift } from './screen.js';
 import { createSurfaces } from './surfaces.js';
 
 /** @typedef {import('./math.js').Vec3} Vec3 */
@@ -161,9 +161,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     now.q = [k[3], k[4], k[5], k[6]];
     now.tan = coverTan(k[7]);
   }
-  function matrices() {
+  /** @param {number} [shift] a filmed picture's part on screen, moved down (shiftOf): the projection moves with it */
+  function matrices(shift = 0) {
     view(V, now.eye, now.q);
     perspective(P, now.tan, size.w / size.h, NEAR, FAR);
+    if (shift) lensShift(P, shift, cover(ASPECT, size.w / size.h)[1]);
     multiply(VP, P, V);
   }
   /** Yaw, pitch and the zoom that frame a filmed camera from the room. @param {Cam} k */
@@ -197,6 +199,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   const gains = new Float32Array(GROUPS.length);
   const tween = { on: false, t0: 0, ms: 0, from: [0, 0, 0, 0], to: [0, 0, 0, 0], done: () => {} };
   const fade = { on: false, t0: 0, ms: 0, from: 0, to: 0 };
+  /** The eye leaning to the foot of a filmed picture the screen shows only part of (the keyboard up while the
+   * book is written in): 0 shows the picture's middle, 1 its foot. */
+  const leaning = { now: 0, to: 0 };
+  /** How far the part of a filmed picture on screen is moved down from its middle, as a share of the picture. */
+  const shiftOf = () => (leaning.now * (1 - cover(ASPECT, size.w / size.h)[1])) / 2;
 
   // --- the still where a move ends ------------------------------------------------------------------------
   /** @type {Map<string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>>} */
@@ -277,16 +284,18 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const pxPerTan = canvas.height / 2;
     if (shown === 'frame' && filmed) {
+      const shift = shiftOf();
       filmCamera(filmed);
-      matrices();
-      screen.drawFrame(cover(ASPECT, size.w / size.h), 1);
+      matrices(shift);
+      screen.drawFrame(cover(ASPECT, size.w / size.h), 1, [0, shift]);
       surfaces.draw(VP);
       return;
     }
     if (shown === 'still' && stillCam) {
+      const shift = shiftOf();
       filmCamera(stillCam);
-      matrices();
-      screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living);
+      matrices(shift);
+      screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living, [0, shift]);
       flames.draw(V, P, now.eye, t, flameLevel);
       dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
       surfaces.draw(VP);
@@ -301,10 +310,12 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     if (mode === 'leaving' && stillCam && stillOpacity > 0.001) {
       // the still fades over the room with its own flames (from its own camera, so not depth-tested)
       const save = { eye: now.eye, q: now.q, tan: now.tan };
+      const shift = shiftOf();
       filmCamera(stillCam);
       view(V2, now.eye, now.q);
       perspective(P2, now.tan, size.w / size.h, NEAR, FAR);
-      screen.drawStill(cover(ASPECT, size.w / size.h), stillOpacity, [NEAR, FAR], living);
+      if (shift) lensShift(P2, shift, cover(ASPECT, size.w / size.h)[1]);
+      screen.drawStill(cover(ASPECT, size.w / size.h), stillOpacity, [NEAR, FAR], living, [0, shift]);
       flames.draw(V2, P2, now.eye, t, flameLevel * stillOpacity, false);
       Object.assign(now, save);
       matrices();
@@ -388,6 +399,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       cam.pitch += (cam.tPitch - cam.pitch) * k;
       cam.zoom += (cam.tZoom - cam.zoom) * k;
       if (Math.abs(cam.yaw + cam.pitch + cam.zoom - before) > 1e-5) busy(100);
+    }
+    if (leaning.now !== leaning.to) {
+      const d = leaning.to - leaning.now;
+      leaning.now = Math.abs(d) < 0.002 ? leaning.to : leaning.now + d * (1 - Math.exp(-10 * dt));
+      busy(60);
     }
     if (fade.on) {
       const x = Math.min(1, (ts - fade.t0) / fade.ms);
@@ -731,6 +747,12 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     cover(c) {
       covered = c;
       if (!c) busy(300);
+    },
+    /** Leans the eye to the foot of a filmed picture the screen shows only part of (1), or back to its middle (0):
+     * with the keyboard up, the book's writing line stays in sight above it. @param {number} v */
+    lean(v) {
+      leaning.to = Math.max(0, Math.min(1, v));
+      if (leaning.to !== leaning.now) busy(60);
     },
     /** Whether tilting the phone moves the eye. @param {boolean} v */
     tilt(v) {

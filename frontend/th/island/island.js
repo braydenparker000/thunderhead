@@ -22,8 +22,8 @@ export function sounding(id, w) {
     return Boolean(p && (p.state === 1 || [p.audio, ...(p.decks ?? [])].some(el => el && on(el))));
   } catch { return false; }
 }
-/** Shared state; c, s, h are the modules. @type {{layer:import('./frames.js').Layer|null,island:HTMLDivElement|null,expanded:boolean,touching:boolean,held:boolean,flight:number,dir:number,from:number,c:any,s:any,h:any}} */
-export const st = { layer: null, island: null, expanded: false, touching: false, held: false, flight: 0, dir: 0, from: 0, c: null, s: null, h: null };
+/** Shared state; c, s, h are the modules; at() a look's place for apps to grow from (Evening Chapel's organ). @type {{layer:import('./frames.js').Layer|null,island:HTMLDivElement|null,expanded:boolean,touching:boolean,held:boolean,flight:number,dir:number,from:number,c:any,s:any,h:any,at:(()=>number[])|null}} */
+export const st = { layer: null, island: null, expanded: false, touching: false, held: false, flight: 0, dir: 0, from: 0, c: null, s: null, h: null, at: null };
 /** @type {{end:number,timer:number}|null} */
 let podSleep = null;
 /** @type {Promise<void>|null} */

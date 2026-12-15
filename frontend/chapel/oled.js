@@ -5,9 +5,6 @@
 export const OLED_W = 640;
 export const OLED_H = 340;
 
-// Hit areas for direct 3D touch, in canvas pixels (uv.x * W, uv.y * H with flipY = false).
-export const OLED_BUTTONS = { y0: 256, y1: 310, prevX1: 414, nextX0: 528, x0: 284 };
-
 const LAYOUT = { artX: 26, artY: 52, art: 236, rx: 286, rr: 612, barBase: 198, progY: 214, btnY: 283 };
 
 /** @param {number} sec */
@@ -28,8 +25,9 @@ function roundRect(ctx, x, y, w, h, r) {
  * @param {{ playing: boolean, pos: number, dur: number }} media  `dur` 0 when unknown
  * @param {number} t seconds, drives the level bars
  * @param {CanvasImageSource | null} art
+ * @param {'' | 'prev' | 'toggle' | 'next'} [pressed] the key a finger has just pressed, lit
  */
-export function drawOLED(ctx, track, media, t, art) {
+export function drawOLED(ctx, track, media, t, art, pressed = '') {
   const W = OLED_W;
   const H = OLED_H;
   const L = LAYOUT;
@@ -106,16 +104,28 @@ export function drawOLED(ctx, track, media, t, art) {
     ctx.fillText(d, L.rr - ctx.measureText(d).width, L.progY + 24);
   }
 
-  /** @param {number} cx @param {string} kind @param {boolean} primary */
-  const btn = (cx, kind, primary) => {
-    ctx.fillStyle = primary ? 'rgba(201, 166, 107, 0.3)' : 'rgba(255, 255, 255, 0.07)';
-    ctx.strokeStyle = primary ? 'rgba(201, 166, 107, 0.8)' : 'rgba(234, 226, 211, 0.22)';
+  // A podcast's keys go back 15 seconds and on 30 (th/island control), so they say so.
+  const pod = track.kind === 'PODCASTS';
+  /** @param {number} cx @param {string} kind @param {boolean} primary @param {boolean} lit */
+  const btn = (cx, kind, primary, lit) => {
+    ctx.fillStyle = lit
+      ? 'rgba(232, 196, 128, 0.62)'
+      : primary
+        ? 'rgba(201, 166, 107, 0.3)'
+        : 'rgba(255, 255, 255, 0.07)';
+    ctx.strokeStyle = primary || lit ? 'rgba(201, 166, 107, 0.8)' : 'rgba(234, 226, 211, 0.22)';
     ctx.lineWidth = 1.5;
     roundRect(ctx, cx - 46, L.btnY - 22, 92, 44, 11);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#f6efe3';
     const y = L.btnY;
+    if (pod && kind !== 'play' && kind !== 'pause') {
+      ctx.font = "600 17px 'Geist Mono', monospace";
+      const s = kind === 'next' ? '+30' : '−15';
+      ctx.fillText(s, cx - ctx.measureText(s).width / 2, y + 6);
+      return;
+    }
     // Drawn glyphs: the font-dependent ⏮ ⏭ symbols render as boxes on some Android fonts.
     ctx.beginPath();
     if (kind === 'play') {
@@ -137,17 +147,21 @@ export function drawOLED(ctx, track, media, t, art) {
     }
     ctx.fill();
   };
-  btn(L.rx + 46, 'prev', false);
-  btn(L.rx + rw / 2, media.playing ? 'pause' : 'play', true);
-  btn(L.rr - 46, 'next', false);
+  btn(L.rx + 46, 'prev', false, pressed === 'prev');
+  btn(L.rx + rw / 2, media.playing ? 'pause' : 'play', true, pressed === 'toggle');
+  btn(L.rr - 46, 'next', false, pressed === 'next');
 }
 
-/** Which key a tap hits, from canvas pixel coordinates; null when it misses.
- * @param {number} cx @param {number} cy @returns {'prev' | 'toggle' | 'next' | null} */
-export function oledHit(cx, cy) {
-  const B = OLED_BUTTONS;
-  if (cy < B.y0 || cy > B.y1 || cx < B.x0) return null;
-  if (cx < B.prevX1) return 'prev';
-  if (cx < B.nextX0) return 'toggle';
+/** The key a tap anywhere on the glass means, from its canvas x: seen from the room the glass is a few fingertips
+ * wide, so every tap on it works the player (it never opens Music). The cover plays or pauses; right of it, the
+ * nearest key's column, top to bottom. @param {number} cx @returns {'prev' | 'toggle' | 'next'} */
+export function oledKey(cx) {
+  const L = LAYOUT;
+  const prev = L.rx + 46;
+  const mid = (L.rx + L.rr) / 2;
+  const next = L.rr - 46;
+  if (cx < L.rx - 12) return 'toggle';
+  if (cx < (prev + mid) / 2) return 'prev';
+  if (cx < (mid + next) / 2) return 'toggle';
   return 'next';
 }

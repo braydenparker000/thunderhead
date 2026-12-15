@@ -2,10 +2,14 @@
 // The Book of Hours on the chapel's desk (EVENING-CHAPEL.md; the owner, 2026-12-15): today's conversation in ink
 // on the right page, the day's Briefing on the left (a glide over the gutter), and under the leaf the Table, the
 // book's conversations by day (the page turned). The book is a view of home's own conversation (th/chat, which
-// says what it shows with `th:chat`): that still sends, keeps and retries everything. The ask bar's words appear
-// on the writing line and the seal sends them; what a page cannot hold (a picture, a reply's actions, a plan's
-// Undo, a message to send again) is on the plain page, one tap away (home.js). Text is drawn, never parsed as markup.
-import { clockRubric, loadFaces, tableEntryAt, tableGroups, WRITING } from './book.js';
+// says what it shows with `th:chat`): that still sends, keeps and retries everything. The owner writes on the
+// page itself (the owner, 2026-12-15: "the chat box be on the actual paper"): a tap on the writing line takes the
+// keys (home's ask bar rests unseen under the book and still holds the words), they are written there in the
+// asker's hand with the pen where the owner writes, the eye leans to the line while the keyboard is up, and the
+// seal sends them. What a page cannot hold (a picture, a reply's actions, a plan's Undo, a message to send again) is
+// on the plain page: the red note in the page's corner (home.js). The catchword at the foot of the Briefing and of
+// the Table goes back to this day. Text is drawn, never parsed as markup.
+import { CATCH, clockRubric, inside, loadFaces, tableEntryAt, tableGroups, WRITING } from './book.js';
 import { createBookView } from './bookview.js';
 
 /** @typedef {import('/th/chat/model.js').Shown} Shown */
@@ -171,10 +175,10 @@ export function tableFrom(threads, today, title) {
  * Binds the book to home: its pages, what they show, and the hand on them while it is open.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
- *   thread: (id: string) => void }} o open: whether the book is open and still (its pages take the hand);
- *   turn: to another page; thread: a conversation of the Table, opened
+ *   thread: (id: string) => void, plain: () => void }} o open: whether the book is open and still (its pages take
+ *   the hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain page, shown
  */
-export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread }) {
+export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain }) {
   const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }] = await Promise.all([
     import('/th/chat/index.js'),
     import('/th/chat/model.js'),
@@ -229,9 +233,17 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     }
     draft();
   }
-  const draft = () => view.setDraft(open() && page === 'R' ? q.value : '');
+  /** Whether the owner writes on the page: the book lies open at this day and its line has the keys. */
+  const writing = () => open() && page === 'R' && document.activeElement === q;
+  function draft() {
+    const w = writing();
+    view.setDraft(open() && page === 'R' ? q.value : '', w ? (q.selectionEnd ?? q.value.length) : -1);
+    // the keyboard takes the screen's foot, where the line is: the eye leans to it (nothing while there is room)
+    chapel.lean(w ? 1 : 0);
+  }
   on(document, 'th:chat', chat);
-  on(q, 'input', draft);
+  for (const t of ['input', 'focus', 'blur', 'select', 'selectionchange', 'keyup']) on(q, t, draft);
+  on(document, 'selectionchange', draft);
   chat();
 
   // --- the Briefing, from this phone's copy (th/briefing keeps it), asked for again when it is old -------------
@@ -266,10 +278,13 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
   }
 
-  // --- the hand on an open page: scroll the conversation, swipe to the next page, the seal, the Table ----------
+  // --- the hand on an open page: scroll the conversation, swipe to the next page, the writing line and the seal,
+  // the notes, the Table ------------------------------------------------------------------------------------------
   const hand = { id: -1, x: 0, y: 0, ly: 0, axis: '' };
   on(canvas, 'pointerdown', (/** @type {PointerEvent} */ e) => {
     if (!open()) return;
+    // where the keys go is the page's to say (below), not the mouse's that a touch brings after it
+    e.preventDefault();
     Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, ly: e.clientY, axis: '' });
     canvas.setPointerCapture(e.pointerId);
   });
@@ -299,15 +314,21 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (hand.axis || Math.hypot(dx, dy) > 10) return;
     const r = canvas.getBoundingClientRect();
     const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
+    // the seal sends; the writing line takes the keys; a tap anywhere else lets them go
+    if (hit?.page === 'recto' && page === 'R') {
+      const s = WRITING.seal;
+      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r * 1.6) return void ask.requestSubmit();
+      if (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1) return void q.focus();
+    }
+    q.blur();
     if (!hit) return;
     if (hit.page === 'recto' && page === 'R') {
-      const s = WRITING.seal;
-      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r * 1.6) ask.requestSubmit();
-      else if (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1) q.focus();
+      if (inside(hit, WRITING.plain)) plain();
     } else if (hit.page === 'table' && page === 'T') {
+      if (inside(hit, CATCH.table)) return turn('R');
       const entry = tableEntryAt(groups, hit.y);
       if (entry?.id) thread(entry.id);
-    }
+    } else if (hit.page === 'verso' && page === 'L' && inside(hit, CATCH.verso)) turn('R');
   });
 
   return {

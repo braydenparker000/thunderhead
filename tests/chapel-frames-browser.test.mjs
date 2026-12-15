@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
+import { blankPage, inventedRoom, standIn } from './fixtures/chapel-stand-in.mjs';
 import { outlast, timing } from './fixtures/waits.mjs';
 
 const live = Boolean(process.env.SITE_URL);
@@ -27,65 +28,6 @@ after(async () => {
   server?.close();
 });
 
-/** Before anything in the page runs: a WebGL2 context that draws nothing (each frame drawn sets the viewport once),
- * and the frame loop's own animation frames (the renderer's `frame`) counted while asked for and not yet run. The
- * hold ring's and a playing move's frames are their own, and nothing here starts them. */
-function standIn() {
-  const w = /** @type {any} */ (window);
-  w.__drawn = 0;
-  w.__most = 0;
-  /** @type {Map<string, number>} */ const enums = new Map();
-  const enumOf = (/** @type {string} */ k) => {
-    if (!enums.has(k)) enums.set(k, 0x9000 + enums.size);
-    return enums.get(k);
-  };
-  const context = (/** @type {HTMLCanvasElement} */ canvas) =>
-    new Proxy(
-      {},
-      {
-        get(_, k) {
-          if (typeof k !== 'string') return undefined;
-          if (k === 'canvas') return canvas;
-          if (/^[A-Z0-9_]+$/.test(k)) return enumOf(k);
-          if (k === 'viewport') return () => void w.__drawn++;
-          if (k === 'getShaderParameter' || k === 'getProgramParameter') return () => true;
-          if (k === 'getShaderInfoLog' || k === 'getProgramInfoLog') return () => '';
-          if (k === 'isContextLost') return () => false;
-          if (k === 'getParameter') return () => 8192;
-          if (k === 'getAttribLocation') return () => 0;
-          if (k === 'checkFramebufferStatus') return () => enumOf('FRAMEBUFFER_COMPLETE');
-          if (k === 'getExtension') return () => ({ loseContext() {} });
-          return () => ({});
-        },
-      },
-    );
-  const getContext = HTMLCanvasElement.prototype.getContext;
-  /** @this {any} @param {string} type @param {any} [o] */
-  function standInContext(type, o) {
-    if (type !== 'webgl2') return getContext.call(this, /** @type {any} */ (type), o);
-    this.__gl ||= context(this);
-    return this.__gl;
-  }
-  HTMLCanvasElement.prototype.getContext = /** @type {any} */ (standInContext);
-  const ask = window.requestAnimationFrame.bind(window);
-  const drop = window.cancelAnimationFrame.bind(window);
-  /** @type {Set<number>} */ const open = new Set();
-  window.requestAnimationFrame = (cb) => {
-    if (cb.name !== 'frame') return ask(cb);
-    const id = ask((ts) => {
-      open.delete(id);
-      cb(ts);
-    });
-    open.add(id);
-    w.__most = Math.max(w.__most, open.size);
-    return id;
-  };
-  window.cancelAnimationFrame = (id) => {
-    open.delete(id);
-    drop(id);
-  };
-}
-
 /** The frames drawn so far, and the most of the loop's frames ever asked for at once. @param {import('playwright').Page} page */
 const counts = (page) => page.evaluate(() => ({ drawn: /** @type {any} */ (window).__drawn, most: /** @type {any} */ (window).__most }));
 
@@ -101,58 +43,8 @@ test('one animation frame asked for at a time, still, through a drag and its gli
   const page = await context.newPage();
   /** @type {string[]} */ const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  // a blank page of the site's own (the renderer's modules come from the site as they are published)
-  await page.route(`${base}/chapel-frames`, (r) =>
-    r.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"></body>',
-    }),
-  );
-  await page.goto(`${base}/chapel-frames`, { waitUntil: 'load' });
-  const room = await page.evaluate(async () => {
-    const { createChapel } = await import('/chapel/chapel.js');
-    /** @param {number[]} fwd @param {number[]} right @param {number[]} up */
-    const face = (fwd, right, up) => ({ fwd, right, up });
-    const scene = {
-      home: [0, 1.5, 0],
-      vfov: 84,
-      clipSize: [1080, 2340],
-      fps: 30,
-      cube: {
-        res: 8,
-        inner: 8,
-        faces: {
-          px: face([1, 0, 0], [0, 0, 1], [0, 1, 0]),
-          nx: face([-1, 0, 0], [0, 0, -1], [0, 1, 0]),
-          py: face([0, 1, 0], [1, 0, 0], [0, 0, 1]),
-          ny: face([0, -1, 0], [1, 0, 0], [0, 0, -1]),
-          pz: face([0, 0, 1], [-1, 0, 0], [0, 1, 0]),
-          nz: face([0, 0, -1], [1, 0, 0], [0, 1, 0]),
-        },
-      },
-      moves: {},
-      stills: {},
-      hotspots: {},
-      flames: [],
-    };
-    const grid = 3;
-    const liveSpec = { groups: [], grid, room: { res: 8, inner: 8, maps: 4, maps_inner: 4 } };
-    const blank = new OffscreenCanvas(2, 2);
-    blank.getContext('2d')?.fillRect(0, 0, 2, 2);
-    const picture = await blank.convertToBlob({ type: 'image/png' });
-    const depth = new Blob([new Uint16Array(6 * grid * grid).fill(2500)]); // every wall 2.5 m away
-    const canvas = document.createElement('canvas');
-    canvas.style.cssText = 'display:block;width:100vw;height:100vh';
-    document.body.append(canvas);
-    const chapel = await createChapel({
-      canvas,
-      scene: /** @type {any} */ (scene),
-      live: liveSpec,
-      blob: async (/** @type {string} */ path) => (path === 'room/depth.bin' ? depth : picture),
-    });
-    const r = canvas.getBoundingClientRect();
-    return { mode: chapel.mode, width: canvas.width, height: canvas.height, css: [r.width, r.height] };
-  });
+  await blankPage(page, base);
+  const room = await page.evaluate(inventedRoom, {});
   assert.equal(room.mode, 'room');
   // the phone's 2.625 drawn at 2: 824 × 1830, not 1082 × 2402
   assert.deepEqual([room.width, room.height], [Math.round(room.css[0] * 2), Math.round(room.css[1] * 2)]);

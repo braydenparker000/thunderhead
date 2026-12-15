@@ -4,7 +4,7 @@
 // filling the phone at the reading desk. The conversation is on the right-hand page, the Briefing on the
 // left; when the leaf turns, the conversation goes up with it and the Table is on the page beneath.
 
-import { drawBriefing, drawChat, drawTable, END_Y, PAGE, SCROLL_TOP } from './book.js';
+import { drawChat, drawTable, drawVerso, END_Y, PAGE, SCROLL_TOP } from './book.js';
 
 /** @typedef {import('./surfaces.js').MeshDef} MeshDef */
 /** @typedef {import('./book.js').Item} Item */
@@ -111,6 +111,8 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     /** @type {Item[]} */
     items: [],
     draft: '',
+    /** where the owner writes in the draft (a character), or -1 while they do not */
+    caret: -1,
     /** pu the conversation is moved down by the reader (older turns) */
     scroll: 0,
     /** pu it is moved down while a new line settles in (eases to 0) */
@@ -156,6 +158,7 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
         date: date(),
         items: state.items,
         draft: state.draft,
+        caret: state.caret,
         scroll: state.scroll + state.lift,
         now: ts,
       });
@@ -172,8 +175,7 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     }
     if (pages.verso.dirty) {
       pages.verso.dirty = false;
-      if (state.briefing) drawBriefing(pages.verso.ctx, state.briefing);
-      else pages.verso.ctx.clearRect(0, 0, W, H);
+      drawVerso(pages.verso.ctx, state.briefing);
       surfaces.fill(pages.verso.tex, pages.verso.c);
       chapel.changed();
     }
@@ -195,10 +197,12 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       pages.recto.dirty = true;
       wake();
     },
-    /** What the asker is writing, shown on the writing line. @param {string} s */
-    setDraft(s) {
-      if (s === state.draft) return;
+    /** What the asker is writing, shown on the writing line, and where the pen is in it while they write (-1:
+     * they do not). @param {string} s @param {number} [caret] */
+    setDraft(s, caret = -1) {
+      if (s === state.draft && caret === state.caret) return;
       state.draft = s;
+      state.caret = caret;
       pages.recto.dirty = true;
       wake();
     },

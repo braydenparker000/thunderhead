@@ -249,7 +249,9 @@ const budgets = [
   // Music counts as playing between two songs (sounding: one sound at a time, the island's own state), Previous as
   // Music's own, a chip's, search's or a tile's place in Music opened in its layer (openLink, a hash only), the frames
   // made again after an update and on a return from the back/forward cache, and what it did told to the recorder.
-  ['island JS bytes', sum(/^th\/island\/.*\.js$/), 63_550],
+  // (2026-12-15, the owner: Music and Podcasts "going to the old island still" in Evening Chapel) +114 measured
+  // (63,550 → 63,664): a look may give the island's place for an app to grow from and go back into (st.at).
+  ['island JS bytes', sum(/^th\/island\/.*\.js$/), 63_664],
   // Off the record (th/record, 2026-11-01): starting and ending one, home's view of it, its marker.
   ['off the record JS bytes', sum(/^th\/record\/.*\.js$/), 4_500],
   // The + sheet (2026-10-30): pickers, the bar's tray, the voice memo strip, Remind me, uploads
@@ -372,9 +374,15 @@ const budgets = [
   // (book.js and bookview.js). CSS 9,851 measured. (2026-12-15) hours.js, which binds the book to home's conversation:
   // +15,265 measured (208,978). (2026-12-15) The frame loop asks for one frame at a time (it had doubled them every
   // frame while the phone was held), draws 60 a second at most, and the canvas at twice the CSS pixels at most:
-  // +1,300 measured (210,278).
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 210_300],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 10_000],
+  // +1,300 measured (210,278). (2026-12-15, the owner's round on the organ and the book) +16,873 measured (227,151):
+  // the organ's screen worked by the finger, its band's line seeking, its cover fetched, and its place for Music and
+  // Podcasts to grow from (organ.js, oled.js: +6,837); the owner writing on the page, with the pen and the eye leaning
+  // to the line over the keyboard, the note to the plain page and the catchwords (book.js, bookview.js, hours.js,
+  // home.js: +7,720); the lean in the renderer (chapel.js, screen.js, shaders.js: +2,316). CSS +1,369 measured
+  // (11,220): the book's four hands declared (they never were), the ask bar unseen under the open book, the pages'
+  // buttons unseen until focused.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 227_151],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 11_220],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
