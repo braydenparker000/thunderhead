@@ -1,6 +1,10 @@
 // @ts-check
-// One retained browsing context per app; only these windows can reclaim a frame token.
+// One retained browsing context per app; only these windows can reclaim a frame token. Its loads, readiness, resets
+// and returns go to home's flight recorder (th/report/journal.js).
 import { appFor } from '../registry/apps.js';
+
+/** @param {string} act @param {Record<string, unknown>} [f] */
+const note = (act, f = {}) => import('../report/journal.js').then((j) => j.shell(act, f)).catch(() => false);
 
 /** @typedef {{ id:string, frame:HTMLIFrameElement, shell:HTMLDivElement, cover:HTMLDivElement,
  * front:boolean, ready:boolean, loaded:Promise<void> }} Layer */
@@ -40,18 +44,23 @@ export function retain(id, watch) {
   const l = { id, frame, shell, cover, front:false, ready:false, loaded:Promise.resolve() };
   frames.set(id, l);
   /** @type {MutationObserver|null} */
-  let boot = null, failed = 0, ready = () => {}, pending = false;
+  let boot = null, failed = 0, ready = () => {}, pending = false, since = performance.now();
   const reset = () => {
     boot?.disconnect(); clearTimeout(failed);
     l.ready = false; delete frame.dataset.ready; cover.hidden = false;
     cover.querySelector('button')?.remove();
-    if (!pending) { l.loaded = new Promise(resolve => { ready = resolve; }); pending = true; }
+    if (!pending) {
+      l.loaded = new Promise(resolve => { ready = resolve; });
+      pending = true;
+      since = performance.now();
+    }
   };
   const check = () => {
     if (l.ready || !interactive(l)) return;
     boot?.disconnect(); clearTimeout(failed);
     l.ready = true;
     frame.dataset.ready = 'true'; cover.hidden = true; pending = false; ready();
+    note('frame-ready', { app: id, ms: performance.now() - since });
   };
   const deadline = () => {
     clearTimeout(failed);
@@ -59,19 +68,34 @@ export function retain(id, watch) {
       if (l.ready) return;
       const retry = cover.appendChild(document.createElement('button'));
       retry.textContent = `Retry ${app.name}`;
-      retry.onclick = () => { reset(); frame.src = frame.src; deadline(); };
+      retry.onclick = () => { note('frame-retry', { app: id, by: 'ui' }); reset(); frame.src = frame.src; deadline(); };
     }, 15_000);
   };
+  // Music removes cp-boot; Podcasts measures its chrome: watch for either, even after a retry.
+  const observe = () => {
+    boot?.disconnect(); boot = new MutationObserver(check);
+    boot.observe(/** @type {Document} */ (frame.contentDocument),
+      {subtree:true,childList:true,attributes:true,attributeFilter:['style']});
+  };
+  /** The app's page goes (its reload, a retry, home put away whole): the cover waits. @param {PageTransitionEvent} e */
+  const hidden = e => { note('frame-reset', { app: id, persisted: +e.persisted }); reset(); deadline(); };
   reset();
   frame.addEventListener('load', () => {
     try {
-      if (frame.contentWindow?.location.pathname !== app.path) return;
+      const w = frame.contentWindow;
+      if (w?.location.pathname !== app.path) return;
+      note('frame-load', { app: id, ms: performance.now() - since });
       watch(l);
-      frame.contentWindow.addEventListener('pagehide', () => { reset(); deadline(); }, {once:true});
-      // Music removes cp-boot; Podcasts measures its chrome: watch for either, even after a retry.
-      boot?.disconnect(); boot = new MutationObserver(check);
-      boot.observe(/** @type {Document} */ (frame.contentDocument), {subtree:true,childList:true,attributes:true,attributeFilter:['style']});
-      check();
+      w.addEventListener('pagehide', hidden, {once:true});
+      // Home back from the browser's back/forward cache brings the same page back with no load: ready again as it was,
+      // and watched for its next going.
+      w.addEventListener('pageshow', e => {
+        if (!e.persisted) return;
+        note('frame-restore', { app: id });
+        w.addEventListener('pagehide', hidden, {once:true});
+        observe(); check();
+      });
+      observe(); check();
     } catch {}
   });
   document.body.append(shell);

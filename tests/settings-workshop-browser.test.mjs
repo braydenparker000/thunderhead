@@ -131,7 +131,9 @@ test('the editor’s reports go from the recorder: known fields only, a day to o
   for (const k of ['begin', 'open', 'dropped', 'end', 'phone']) assert.ok(kinds.includes(k), `${k} in ${kinds}`);
   const open = said.events.find((/** @type {any} */ e) => e.kind === 'open');
   assert.deepEqual([open.ms, open.file, 'name' in open], [8127, 'raf', false], 'known fields only');
-  assert.equal(said.events.find((/** @type {any} */ e) => e.kind === 'dropped').name, 'name', 'the field left off is named, so it is seen');
+  // (home's own visit began at boot, so its phone's fields a headless browser leaves empty may be told first)
+  const left = said.events.filter((/** @type {any} */ e) => e.kind === 'dropped').map((/** @type {any} */ e) => e.name);
+  assert.ok(left.includes('name'), `the field left off is named, so it is seen: ${left}`);
   assert.equal(said.sessions.length, 1);
   // nothing new: nothing goes
   assert.equal((await send()).why, 'nothing new');
