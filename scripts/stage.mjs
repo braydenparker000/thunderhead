@@ -370,8 +370,10 @@ const budgets = [
   // budgets, each as measured. Its renders (about 63 MB) are never in the release: the private bucket (API.md §11.31).
   // JS 193,713 measured: the renderer (WebGL2, no library), the organ and clock, and the Book of Hours' hand and pages
   // (book.js and bookview.js). CSS 9,851 measured. (2026-12-15) hours.js, which binds the book to home's conversation:
-  // +15,265 measured (208,978).
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 209_000],
+  // +15,265 measured (208,978). (2026-12-15) The frame loop asks for one frame at a time (it had doubled them every
+  // frame while the phone was held), draws 60 a second at most, and the canvas at twice the CSS pixels at most:
+  // +1,300 measured (210,278).
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 210_300],
   ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 10_000],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];

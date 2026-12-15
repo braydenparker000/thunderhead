@@ -62,8 +62,11 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   20–30 %). `flicker.js` moves the gains, `flames.js` draws the flames, `dust.js` the motes.
 - A move is a real full-screen film (`moves.js`): it starts only once its file is whole on the phone and its
   first frame is up, so it never shows black; the still where it ends is the same view, living.
-- It draws only while something moves; at rest, the flames at most 24 times a second; nothing while an app
-  covers it or the page is hidden. Two decoded end pictures are kept at most, and one film ahead of a tap.
+- It draws only while something moves, 60 frames a second at most, and asks the browser for one frame at a
+  time; at rest (the phone's tilt included), the flames at most 24 times a second; nothing while an app covers
+  it or the page is hidden. The canvas is at most twice the CSS pixels: held upright, a phone shows about 850 of
+  a face's 2,080 pixels across, so the phone's own density (2.6 and up) would add pixels to fill, not detail.
+  Two decoded end pictures are kept at most, and one film ahead of a tap.
 - A lost GPU context (the phone took the memory back) builds the room again from the phone's copy, three
   times at most.
 - `home.js` puts the room under home's own layer (the ask bar, security notices and docked cards stay over
@@ -105,5 +108,7 @@ since it loads only with the look on. Its code is precached with the shell's.
 
 WebGL is not drawn in the test browser this repository's checks use, so the room's picture, its flicker, its
 moves and the book's ink on its pages are checked on the phone; the tests cover the loading, the fallback, the
-sheet's scope, the fonts' names and licences, the leaf's geometry against the render's rig, and what the book
-writes: the conversation, the Briefing and the Table from their data (`tests/chapel-hours.test.mjs`).
+sheet's scope, the fonts' names and licences, the leaf's geometry against the render's rig, what the book
+writes: the conversation, the Briefing and the Table from their data (`tests/chapel-hours.test.mjs`), and the
+frame loop's pace and the canvas's size, on a stand-in for WebGL that draws nothing
+(`tests/chapel-frames-browser.test.mjs`).
