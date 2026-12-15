@@ -2105,7 +2105,9 @@ shown, frozen, resumed) and its errors are the recorder's own (`th/report/watch.
 10 minutes): a give-up, an automatic resume, sign-in, the engine stuck or falling back, a deck's error, a system
 pause, a keeper the phone refused; otherwise when the page is put away, and each hour a song plays with the page
 away. Never a title, a name or an address: a song is an 8-digit hash of its id (`songTag`). The playback log
-(§5.10) and its batches to the Worker go on as before.
+(§5.10) and its batches to the Worker go on as before. A page that is going (its `pagehide`, until it is shown again)
+only tells its worker to send: it never asks the browser for its retry (Background Sync) then, since asked as Music's
+frame was taken out of home, Chromium 141 froze home for good (`journal.js` `sendSoon`).
 
 ### 23.7 The worker
 
@@ -2124,14 +2126,26 @@ away. Never a title, a name or an address: a song is an 8-digit hash of its id (
 - Music's worker sends the flight recorder's events recorded in Music's pages (on `report-send` and the
   `th-report` sync), as home's worker does (§23.6).
 
-### 23.8 Tests
+### 23.8 Home's part
+
+Home keeps Music's frame and its session through its own moves ([HOME.md](../HOME.md) §11 Update ready, §12.1, §12.2):
+an update waits while Music plays (between two songs too) and while a song it could play on was paused less than
+10 minutes ago, never applies out of view over one, and makes the frame again after its reload; the island counts
+Music as playing by its state (one sound at a time), its Previous is Music's own; a chip's, search's or a Briefing
+tile's place in Music (`/music/#pl=<id>`) opens in the layer instead of loading Music's page; a notification's tap
+never navigates Music's frame; frames back from the back/forward cache are ready again at once. Home records what it
+does about them as `shell` events (§12.2).
+
+### 23.9 Tests
 
 `tests/music-keeper.test.mjs`, `tests/music-report-log.test.mjs`, `tests/music-stream-track.test.mjs` (tries for
 10 minutes, `retryNow`), `tests/music-stream-guard.test.mjs` (the 25 s rule, the resume after a give-up, the kick),
 `tests/music-access.test.mjs` (the check again; no sign-in from a headset or a hidden page),
 `tests/report-fields.test.mjs`; the worker's: `tests/music-bridge.test.mjs`, `tests/music-bridge-browser.test.mjs`,
-`tests/music-release.test.mjs`, `tests/ported-frames.test.mjs`. Not seen on the phone yet: the device soak of §17 #4 with AirPods is still to do,
-and the recorder now shows each step of it.
+`tests/music-release.test.mjs`, `tests/ported-frames.test.mjs`; home's: `tests/sw.test.mjs` (the update rule, `held`, the
+notification's tap), `tests/island-sound.test.mjs`, `tests/island-links-browser.test.mjs`. The bridge's browser test
+bounds each slow step, so a stall on CI names itself. Not seen on the phone yet: the device soak of §17 #4 with
+AirPods is still to do, and the recorder now shows each step of it.
 
 ## Not built
 
