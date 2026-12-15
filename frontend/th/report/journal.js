@@ -74,6 +74,14 @@ export function fault(where, err, more = {}) { if (!session) start(); dispatchEv
 
 const LOCK = 'th-report:', SEND_GAP = 15_000;
 let lastSend = 0;
+/** The page is going: from its pagehide until it is shown again (back from the back/forward cache). The browser's own
+ * retry (Background Sync) is asked for only while the page is here: asked as Music's frame was taken out of home,
+ * Chromium 141 froze home for good (tests/music-bridge-browser.test.mjs, 2026-12-15); the worker is still told. */
+let going = false;
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => { going = true; }, true);
+  addEventListener('pageshow', () => { going = false; }, true);
+}
 const holdLock = (/** @type {string} */ id) => { try { navigator.locks?.request?.(LOCK + id, () => new Promise(() => {})).catch(() => {}); } catch {} };
 async function liveIds() {
   const live = new Set();
@@ -170,7 +178,7 @@ export function sendSoon(force = false) {
   const now = Date.now();
   if (!force && now - lastSend < SEND_GAP) return;
   lastSend = now;
-  sw.ready.then((r) => /** @type {any} */ (r).sync?.register('th-report')).catch(() => {});
+  if (!going) sw.ready.then((r) => (going ? undefined : /** @type {any} */ (r).sync?.register('th-report'))).catch(() => {});
   sw.controller?.postMessage({ type: 'report-send' });
 }
 /** Whether the events may leave (the Settings switch, as this page knows it: the background worker cannot read it). @param {boolean} on */

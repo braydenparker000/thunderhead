@@ -172,7 +172,11 @@ const budgets = [
   // (2026-12-10, foundation reset PR 8) +941 measured (96,876 → 97,817): th/session.js race-free sign-out order
   // (static wipeAstra import, isolated try blocks, wiping() handle) and th/client.js draining in-flight wipes before
   // redirecting to /signin/ and setting leaving=true in signOutHere().
-  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 98_000], // (2026-12-10) raised 97,500 → 98,000 (measured 97,817) for race-free sign-out wipe drain
+  // (2026-12-15, the owner: "Just do all your fixes" for music in the background) +5,602 measured (97,817 → 103,419):
+  // th/update.js no longer reloads over a song an app's frame could play on (held(): Music's state, its decks, a song
+  // paused under 10 minutes, RESUMABLE_IDLE_MS in th/update-rules.js), names the frames a reload dropped for the next
+  // page to make again (REWARM_KEY), and tells home's flight recorder what it waited for and did (waitReasons).
+  ['shell th JS bytes', sum(/^th\/[^/]+\.js$/), 103_500], // (2026-12-10) raised 97,500 → 98,000 (measured 97,817) for race-free sign-out wipe drain
   // Replies render rich text (th/chat/rich.js, 2026-10-30), which took over the menu's prose.js;
   // then follow-ups, the time over a turn, folded long replies and the tap for a reply's actions;
   // then (2026-10-30) sending a message's files and drawing a message's attachments.
@@ -239,7 +243,11 @@ const budgets = [
   // (2026-11-19) +44 measured: the drag-down reads the finger from the app's own pixels and its zoom, not screenY.
   // (2026-11-25) +168 measured (58,207 → 58,375): home warms Podcasts only, Music loads when opened (WARMED).
   // (2026-11-26) +123 measured (58,375 → 58,498): Music's pull down starts only in its mini player's box (miniBox).
-  ['island JS bytes', sum(/^th\/island\/.*\.js$/), 58_498],
+  // (2026-12-15, the owner: "Just do all your fixes" for music in the background) +5,052 measured (58,498 → 63,550):
+  // Music counts as playing between two songs (sounding: one sound at a time, the island's own state), Previous as
+  // Music's own, a chip's, search's or a tile's place in Music opened in its layer (openLink, a hash only), the frames
+  // made again after an update and on a return from the back/forward cache, and what it did told to the recorder.
+  ['island JS bytes', sum(/^th\/island\/.*\.js$/), 63_550],
   // Off the record (th/record, 2026-11-01): starting and ending one, home's view of it, its marker.
   ['off the record JS bytes', sum(/^th\/record\/.*\.js$/), 4_500],
   // The + sheet (2026-10-30): pickers, the bar's tray, the voice memo strip, Remind me, uploads
@@ -267,7 +275,9 @@ const budgets = [
   // (2026-11-04, the report card) 25,028 → 28,700: + the night's report tile, its lines and Undo
   // (report.js, 3,600 bytes), measured.
   // (2026-11-04, settings depth) 28,700 → 28,722 measured: the hold's tap back follows Haptics.
-  ['briefing JS bytes', sum(/^th\/briefing\/.*\.js$/), 33_809], // (2026-11-22) the report tile shows the morning note
+  // (2026-12-15) +843 measured (33,809 → 34,652): a tile's place in Music or Podcasts opens in its layer over the
+  // Briefing, so what plays in the island plays on (openTile).
+  ['briefing JS bytes', sum(/^th\/briefing\/.*\.js$/), 34_652], // (2026-11-22) the report tile shows the morning note
   // (2026-10-31) + the menu as a page with day cards, the ring's layers, the docked card, the pinned
   // line and time chip, the Briefing's hero and the 44 px hit areas.
   // (2026-11-02, T1a) 68,000 → 76,000: every motion and type value now goes through a token

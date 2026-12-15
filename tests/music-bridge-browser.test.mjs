@@ -221,23 +221,23 @@ async function phone() {
     TOKEN,
   );
   await page.goto(`${base}/music/`, { waitUntil: 'load' });
-  await page.evaluate(async () => {
+  await step('the phone’s worker registered', page.evaluate(async () => {
     await navigator.serviceWorker.register('/music/sw.js', { scope: '/music/' });
     await navigator.serviceWorker.ready;
-  });
-  await page.close();
+  }));
+  await step('the phone’s first page closed', page.close());
   return context;
 }
 /** Music's kept sets, as th/music/release.js saves them. @param {import('playwright').Page} page */
 const kept = (page) =>
-  page.evaluate(async () => {
+  step('the kept sets read', page.evaluate(async () => {
     const mark = await (await caches.open('claude-player-release')).match('/music/th-release-id');
     return mark ? JSON.parse(await mark.text()) : null;
-  });
+  }), 20_000);
 /** Home (a top-level page at /) gives Music's worker a one-time token and opens the player in a frame with it, as
  * th/island/frames.js does. Whether the worker took the token. @param {import('playwright').Page} page */
 const openFrame = (page, token) =>
-  page.evaluate(async (t) => {
+  step('the frame opened', page.evaluate(async (t) => {
     document.querySelector('iframe')?.remove();
     const reg = await navigator.serviceWorker.getRegistration('/music/');
     const ch = new MessageChannel();
@@ -251,7 +251,7 @@ const openFrame = (page, token) =>
     f.src = `/music/?th-frame=${t}`;
     document.body.append(f);
     return ok;
-  }, token);
+  }, token), 20_000);
 /** The player in home's frame has started (its boot screen gone). */
 const frameStarted = () => {
   try {
@@ -309,15 +309,15 @@ test(
           .querySelector('iframe')
           .contentWindow.fetch(`${old}/music/library.json`)
           .then((r) => r.status);
-      assert.equal(await page.evaluate(library, OLD), 200);
+      assert.equal(await step('the frame’s library through the worker', page.evaluate(library, OLD)), 200);
       assert.deepEqual([...new Set(seen.catalogAuth)], [`Bearer ${TOKEN}`], 'with the session');
-      const stored = await page.evaluate(async () =>
+      const stored = await step('the caches listed', page.evaluate(async () =>
         (
           await Promise.all(
             (await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)),
           )
         ).flat(),
-      );
+      ));
       assert.deepEqual(
         stored.filter((u) => u.includes('th-frame=')),
         [],
@@ -337,7 +337,7 @@ test(
       site.files.delete('music/index.html');
       site.files.delete('index.html');
       site.release(1);
-      await context.close();
+      await step('the context closed', context.close());
     }
   },
 );
