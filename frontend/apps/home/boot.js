@@ -17,6 +17,18 @@ const ROUTES = { '/settings/password/': 'account', '/settings/agents/': 'agents'
 // The service worker works with or without sign-in.
 startUpdates();
 
+/** Into home's flight recorder (th/report/journal.js, `shell`).
+ * @param {string} act @param {Record<string, unknown>} fields */
+const note = (act, fields) => import('/th/report/journal.js').then((j) => j.shell(act, fields)).catch(() => false);
+// Home keeps its flight recorder from the start of each visit (the owner, 2026-12-15: "extensive automatically saving
+// logging"): its faults, its pauses and what it does about the music in its frames; never the look for controls drawn
+// over each other, which home's layers are by design.
+if (window.top === window.self) {
+  requestAnimationFrame(() => setTimeout(() => {
+    import('/th/report/journal.js').then((j) => j.start('', { layout: false })).catch(() => {});
+  }, 0));
+}
+
 const feel = new URLSearchParams(location.search).get('feel');
 if (feel === 'off' && window.top === window.self) { try { localStorage.removeItem('th.lab.feel'); } catch {} }
 
@@ -50,7 +62,11 @@ async function start() {
   // Search's "Go to" (th/convos/search.js) opens a page, or Settings at one of its controls.
   document.addEventListener('th:open', (e) => open(e.detail.name, { focus: e.detail.focus }));
   const path = location.pathname.endsWith('/') ? location.pathname : `${location.pathname}/`;
-  if (ROUTES[path]) open(ROUTES[path], { role: new URLSearchParams(location.search).get('new') ?? undefined, fromRoute: true });
+  if (ROUTES[path]) {
+    open(ROUTES[path], { role: new URLSearchParams(location.search).get('new') ?? undefined, fromRoute: true });
+    note('route-open', { reason: ROUTES[path], by: 'boot' });
+  }
+  routed(open);
   if (path === '/share/') shared();
   // A Forget that never reached the Worker (the Memory page closed first) goes now; that page
   // sends its own when it is the one opening.
@@ -97,6 +113,47 @@ async function start() {
     if ((/** @type {CustomEvent<string[]>} */ (e).detail ?? []).includes('notice')) void load();
   });
   await load(true);
+}
+
+/** A notification's tap that finds home open (sw.js `openAt`): one of home's own pages opens in place, as a route
+ * does at boot, over what is open (an app in front goes down into the island first, as Back takes it), with a step
+ * and an address of its own, so what plays in the island plays on; home itself is there already. The worker is
+ * answered, or loads the place after 1.5 s as before; it also says when it only brought home to the front or loads
+ * a place in it, for the flight recorder. */
+function routed(open) {
+  navigator.serviceWorker?.addEventListener('message', async (e) => {
+    const m = e.data, port = e.ports?.[0];
+    if (m?.type === 'th-notify' && (m.how === 'focus' || m.how === 'navigate')) {
+      await note('notify-open', { reason: m.how, by: 'notify' });
+      return port?.postMessage({ ok: true });
+    }
+    if (m?.type !== 'th-route' || (m.path !== '/' && !ROUTES[m.path])) return;
+    const page = ROUTES[m.path];
+    try {
+      if (history.state?.th === 'app' && document.querySelector('.th-app-shell:not(.parked)')) await back();
+      if (page) {
+        const was = history.state;
+        await open(page, { fromRoute: true, over: document.querySelector('.spage') !== null });
+        // (a step the page took itself, where the owner had just touched home: th/layers.js; it takes the address)
+        if (history.state !== was) history.replaceState(history.state, '', m.path);
+        else if (location.pathname !== m.path) history.pushState(null, '', m.path);
+      }
+      note('route-open', { reason: page ?? 'home', by: 'notify' });
+      note('notify-open', { reason: 'route', by: 'notify' });
+      port?.postMessage({ ok: true });
+    } catch {
+      port?.postMessage({ ok: false });
+    }
+  });
+}
+
+/** One step back, once it has landed (at most half a second). */
+function back() {
+  return new Promise((resolve) => {
+    addEventListener('popstate', resolve, { once: true });
+    setTimeout(resolve, 500);
+    history.back();
+  });
 }
 
 /** Something shared from another app (the manifest's share target, IDEAS.md HM3): it waits in the ask

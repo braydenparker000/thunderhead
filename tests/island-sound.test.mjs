@@ -72,3 +72,47 @@ test('the island’s play answers "Playing." once the app really plays; skips go
   island.control('previous');
   assert.deepEqual(calls, ['podcasts.togglePlay', 'podcasts.skip 30', 'podcasts.skip -15']);
 });
+
+test('Music between two songs still plays (its player says so): a podcast starting then pauses it', () => {
+  const p = music.frame.contentWindow.__cp.player;
+  p.state = 1;   // playing, the next deck not started yet: no deck sounds
+  assert.equal(island.sounding('music', music.frame.contentWindow), true);
+  podcasts.audio.play();
+  assert.deepEqual(calls, ['music.pause'], 'the next song would have played over the podcast');
+  p.state = 2;
+  assert.equal(island.sounding('music', music.frame.contentWindow), false, 'paused, and no deck sounding');
+  assert.equal(island.sounding('podcasts', podcasts.frame.contentWindow), true);
+});
+
+test('the island’s Previous on Music is the headset’s: Music’s own command (its start after 5 seconds)', () => {
+  island.st.layer = /** @type {any} */ (music);
+  const p = music.frame.contentWindow.__cp.player;
+  p.command = (name, d) => calls.push(`music.command ${name} ${JSON.stringify(d)}`);
+  p.step = (n) => calls.push(`music.step ${n}`);
+  assert.equal(island.control('previous').ok, true);
+  assert.deepEqual(calls, ['music.command cmd_player_play_prev_track {}']);
+  calls = [];
+  delete p.command;
+  island.control('previous');
+  assert.deepEqual(calls, ['music.step -1'], 'a player without commands steps back');
+});
+
+test('when a frame’s player last stopped is kept on its frame, for the update’s wait', () => {
+  const p = music.frame.contentWindow.__cp.player;
+  const dataset = {};
+  const l = { id: 'music', frame: { dataset, contentWindow: music.frame.contentWindow } };
+  island.oneSound(/** @type {any} */ (l), l.frame.contentWindow);
+  p.decks[0].play();
+  assert.equal(dataset.idleSince, undefined, 'playing: not quiet');
+  p.decks[1].play();
+  p.decks[0].pause(); p.decks[0].dispatchEvent(new Event('pause'));
+  assert.equal(dataset.idleSince, undefined, 'its other deck still sounds');
+  const before = Date.now();
+  p.decks[1].pause(); p.decks[1].dispatchEvent(new Event('pause'));
+  assert.ok(Number(dataset.idleSince) >= before && Number(dataset.idleSince) <= Date.now(), 'quiet since now');
+  const since = dataset.idleSince;
+  p.decks[0].dispatchEvent(new Event('ended'));
+  assert.equal(dataset.idleSince, since, 'the first time it went quiet stands');
+  p.decks[0].play();
+  assert.equal(dataset.idleSince, undefined, 'playing again');
+});

@@ -148,16 +148,33 @@ const openPage = (/** @type {{ name: string, focus?: string }} */ to) => documen
  * search finds them: settings, pages, controls and actions with their other words), Settings itself
  * among them; each opens its page with that row marked. @param {string} q @returns {Row[]} */
 function goto(q) {
-  /** @type {{ name: string, ref: string, icon: string, color?: string, act: () => void }[]} */
+  /** `own`: an app's row, which leaves search its own way (toApp). @type {{ name: string, ref: string, icon: string,
+   * color?: string, act: () => void, own?: boolean }[]} */
   const named = apps
     .map((a) => /** @type {const} */ ([rank(a.name, q), a]))
     .filter(([r]) => r >= 0)
     .sort((a, b) => a[0] - b[0])
-    .map(([, a]) => ({ name: a.name, ref: `go:${a.name}`, icon: a.icon, color: a.color, act: () => (a.built ? location.assign(a.path) : toast(`${a.name} comes later`)) }));
+    .map(([, a]) => ({
+      name: a.name, ref: `go:${a.name}`, icon: a.icon, color: a.color, own: a.built,
+      act: () => (a.built ? void toApp(a.id, a.path) : toast(`${a.name} comes later`)),
+    }));
   if (rank('Settings', q) >= 0 || rank('preferences options', q) >= 0) named.push({ name: 'Settings', ref: 'go:Settings', icon: 'gear-six', act: () => openPage({ name: 'settings' }) });
   for (const e of finder?.find(q, 12, 2) ?? [])
     named.push({ name: e.title, ref: `go:${e.page}:${e.focus ?? ''}:${e.title}`, icon: e.icon, act: () => openPage({ name: e.page, focus: e.focus }) });
-  return named.map((n) => ({ ref: n.ref, icon: n.icon, color: n.color, title: n.name, act: () => leave(n.act) }));
+  return named.map((n) => ({
+    ref: n.ref, icon: n.icon, color: n.color, title: n.name, act: n.own ? n.act : () => leave(n.act),
+  }));
+}
+
+/** An app from Go to. Music and Podcasts open as their layer over search, as from the ring (th/island): what plays in
+ * the island plays on, and Back comes back here. Any other app, or the island off, loads in home's place as before,
+ * once home's flight recorder has it (th/report/journal.js). @param {string} id @param {string} path */
+async function toApp(id, path) {
+  /** @type {HTMLElement | null} */ (document.activeElement)?.blur();   // (the field's keyboard goes down)
+  if (await import('../island/island.js').then((m) => m.openLink(id, path, { by: 'search' }), () => false)) return;
+  exit();
+  await import('../report/journal.js').then((j) => j.leaving(id, 'search')).catch(() => {});
+  location.assign(path);
 }
 
 /** Settings' index, loaded as search opens (Settings' modules are preloaded once home is idle).
