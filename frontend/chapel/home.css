@@ -1,0 +1,89 @@
+/* The look Evening Chapel on home (chapel/home.js draws the room; this sheet places it and dresses home around
+   it). ui/theme.js adds it on home's document while the look is chosen. Every rule waits for <html
+   data-chapel>: the room is coming ("soon" before its script runs, then "loading") or on screen ("ready"); gone
+   when it is not (signed out, no WebGL2, a failed load), and home is as it was. The room is always evening,
+   so the shell around it is in its dark theme (ui/theme.js). */
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("fonts/eb-garamond.woff2") format("woff2")}
+@font-face{font-family:"EB Garamond";font-style:normal;font-weight:400 700;font-display:swap;src:url("fonts/eb-garamond-marks.woff2") format("woff2");unicode-range:U+2123,U+00B6,U+2766-2767}
+@font-face{font-family:"Geist Mono";font-style:normal;font-weight:400 600;font-display:swap;src:url("fonts/geist-mono.woff2") format("woff2")}
+
+:root[data-chapel]{--ch-ink:#0b0907;--ch-glass:rgba(15,12,10,.72);--ch-parchment:#eae2d3;--ch-dim:rgba(234,226,211,.64);--ch-brass:#c9a66b;--ch-line:rgba(201,166,107,.3)}
+
+/* Home's own field, grain, date, hint and edge give way to the room; its words and bars stay over it. */
+:root[data-chapel] .app{background:#070605}
+:root[data-chapel] .app>:is(.field,.grain),:root[data-chapel] #date,:root[data-chapel] #hint,:root[data-chapel] #edge{display:none}
+:root[data-chapel] #home{pointer-events:none}
+:root[data-chapel] #home :is(#ask,#opts,#status,.dock,.card.notice,.chapel-walls,.chapel-list,.chapel-pages){pointer-events:auto}
+/* the island never floats over the room: the organ shows what plays (it stays, unseen, for its morph) */
+:root[data-chapel] .th-island{opacity:0!important;pointer-events:none!important}
+
+/* The room */
+.chapel{position:absolute;inset:0;z-index:1;overflow:hidden;background:radial-gradient(circle at 50% 42%,#191410 0%,#090706 100%);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chapel-gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* a soft vignette, and the floor darker under the ask bar */
+.chapel::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle at 50% 46%,transparent 56%,rgba(6,5,4,.5) 100%),linear-gradient(to top,rgba(6,5,4,.62),transparent 26%)}
+
+/* the plain page over the open book, or a conversation of its Table: the room dark and still under it */
+.chapel-scrim{position:absolute;inset:0;z-index:2;pointer-events:none;background:rgba(7,6,5,.78);opacity:0;transition:opacity .3s ease}
+:root[data-chapel-plain] .chapel-scrim,.chapel:has(~#home.pastview) .chapel-scrim{opacity:1}
+
+/* While the room loads (the first time, its pictures come down: about 13 MB) */
+.chapel-loader{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 42%,#191410 0%,#090706 100%);transition:opacity .45s ease,visibility .45s ease}
+.chapel-loader.done{opacity:0;visibility:hidden}
+.chapel-loader .t{font:500 26px/1.2 "EB Garamond",Georgia,serif;letter-spacing:.04em;color:var(--ch-parchment)}
+.chapel-loader .s{font:400 11px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ch-brass)}
+
+/* An object's card: what it is, what it opens */
+.chapel-callout{position:absolute;z-index:3;left:50%;top:50%;max-width:calc(100% - 24px);pointer-events:none;opacity:0;transform:translate(-50%,-100%) translateY(-14px);transition:opacity .2s ease,transform .2s cubic-bezier(.2,.9,.2,1)}
+.chapel-callout.show{opacity:1;pointer-events:auto;transform:translate(-50%,-100%) translateY(-20px)}
+.chapel-callout .card{display:flex;align-items:center;gap:11px;padding:9px 11px 9px 13px;border-radius:14px;background:rgba(16,13,10,.88);border:1px solid rgba(201,166,107,.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 32px rgba(0,0,0,.58);white-space:nowrap}
+.chapel-callout .info{display:flex;flex-direction:column;gap:1px}
+.chapel-callout .name{font:500 16.5px/1.1 "EB Garamond",Georgia,serif;color:var(--ch-parchment)}
+.chapel-callout .role{font:400 9.5px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.11em;text-transform:uppercase;color:var(--ch-brass)}
+.chapel-callout .acts{display:flex;gap:6px}
+.chapel-callout button{min-height:34px;padding:0 12px;border:1px solid rgba(201,166,107,.45);border-radius:9px;background:rgba(201,166,107,.16);color:var(--ch-parchment);font:500 12.5px/1 var(--ui,sans-serif);cursor:pointer}
+.chapel-callout button:active{background:rgba(201,166,107,.32)}
+.chapel-callout .stem{width:1px;height:14px;margin:0 auto;background:linear-gradient(to bottom,rgba(201,166,107,.6),rgba(201,166,107,0))}
+
+/* The ring under a holding finger */
+.chapel-hold{position:absolute;z-index:3;width:68px;height:68px;margin:-34px 0 0 -34px;pointer-events:none;opacity:0;transform:scale(.75);transition:opacity .14s ease,transform .14s ease}
+.chapel-hold.active{opacity:1;transform:scale(1)}
+.chapel-hold svg{width:100%;height:100%;transform:rotate(-90deg)}
+.chapel-hold .track{fill:rgba(14,12,10,.38);stroke:rgba(201,166,107,.28);stroke-width:2.5}
+.chapel-hold .prog{fill:none;stroke:var(--ch-brass);stroke-width:3;stroke-linecap:round;stroke-dasharray:188.5;stroke-dashoffset:188.5}
+.chapel-hold .lbl{position:absolute;left:50%;top:-22px;transform:translateX(-50%);white-space:nowrap;font:400 10px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ch-parchment);text-shadow:0 2px 8px rgba(0,0,0,.9)}
+
+/* A move whose film is still coming down (on cellular data): a quiet brass ring, after a moment */
+.chapel-wait{position:absolute;z-index:3;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;border:2px solid rgba(201,166,107,.18);border-top-color:var(--ch-brass);opacity:0;pointer-events:none;transition:opacity .2s ease 0s}
+.chapel[data-wait] .chapel-wait{opacity:1;transition-delay:.5s;animation:chapel-turn 1.1s linear infinite}
+@keyframes chapel-turn{to{transform:rotate(1turn)}}
+
+/* N, E, S and W over the ask bar: no mark on any (the owner, 2026-12-15: "No indicator.") */
+.chapel-walls{position:absolute;z-index:7;left:50%;bottom:calc(92px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:999px;background:rgba(14,12,10,.56);border:1px solid rgba(234,226,211,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:opacity .28s ease}
+.chapel-walls button{min-width:38px;min-height:30px;padding:0 10px;border:0;border-radius:999px;background:transparent;color:var(--ch-dim);font:400 10.5px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.1em;cursor:pointer}
+.chapel-walls button:active{color:var(--ch-parchment);background:rgba(234,226,211,.08)}
+/* the objects as a list: unseen, until a keyboard comes to it */
+.chapel-list{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(132px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px;clip-path:inset(50%);opacity:0}
+.chapel-list:focus-within{clip-path:none;opacity:1;padding:10px;border-radius:14px;background:rgba(16,13,10,.9);border:1px solid var(--ch-line)}
+.chapel-list button{min-height:40px;border:0;border-radius:9px;background:rgba(201,166,107,.12);color:var(--ch-parchment);font:500 14px/1 var(--ui,sans-serif);text-align:left;padding:0 12px}
+/* away from the room (moving, or an app over it): the walls rest */
+:root[data-chapel-ui]:not([data-chapel-ui="room"]) .chapel-walls{opacity:0;pointer-events:none}
+:root:not([data-chapel="ready"]) .chapel-walls{display:none}
+
+/* The Book of Hours: its pages are the conversation (hours.js), so home's own rests unseen (still read aloud)
+   behind them, but for the notices; the plain page, and a conversation of the Table, show it over the book */
+:root[data-chapel-book]:not([data-chapel-plain]) #home:not(.pastview) :is(#talk,.fallbacks,.newpill){opacity:0;pointer-events:none}
+:root[data-chapel-plain] #home #convo,:root[data-chapel] #home.pastview #convo{pointer-events:auto}
+/* the open book's pages, the way back and the plain page, where the walls are in the room */
+.chapel-pages{position:absolute;z-index:7;left:50%;bottom:calc(92px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,12,10,.62);border:1px solid rgba(234,226,211,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);white-space:nowrap}
+.chapel-pages button{min-height:30px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:var(--ch-dim);font:400 10.5px/1 "Geist Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.chapel-pages :is([aria-current="page"],[aria-pressed="true"]){color:var(--ch-parchment);background:rgba(201,166,107,.16)}
+:root:not([data-chapel-ui="book"]) .chapel-pages,:root[data-chapel] #home.pastview .chapel-pages{display:none}
+
+/* Settings › Appearance: the room is home's background, and always evening, so these do nothing here */
+:root[data-chapel] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-chapel] #set-theme{display:none}
+
+/* The ask bar over the room: dark glass, as the evening asks */
+:root[data-chapel] .ask{background:var(--ch-glass);border-color:rgba(234,226,211,.16);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+/* the conversation's words over the room stay legible */
+:root[data-chapel="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}

@@ -56,14 +56,18 @@ const FIXED = [
 ];
 
 /** Settings hidden under the look it is wearing (look/settings.css): they do nothing there. */
-const HIDDEN = { 'ink-lamp': ['appearance.accent', 'appearance.field', 'appearance.idle_glow'] };
+const HIDDEN = {
+  'ink-lamp': ['appearance.accent', 'appearance.field', 'appearance.idle_glow'],
+  // Evening Chapel: the room is home's background, and always evening (chapel/home.css hides the rows too)
+  chapel: ['appearance.field', 'appearance.idle_glow', 'theme'],
+};
 
 /** Every entry, controls and actions first, then pages, then the catalogue. @returns {Entry[]} */
 export function entries() {
   const title = Object.fromEntries(PAGES.map(([page, name, icon]) => [page, { name, icon }]));
   const hidden = /** @type {Record<string, string[]>} */ (HIDDEN)[globalThis.document?.documentElement.dataset.look ?? ''] ?? [];
   /** @type {Entry[]} */
-  const out = [...FIXED];
+  const out = FIXED.filter((e) => !hidden.includes(e.focus ?? ''));
   for (const [page, name, icon, line = ''] of PAGES) out.push({ title: name, detail: line, page, icon, words: ALSO[page] ?? '' });
   for (const s of /** @type {readonly Spec[]} */ (SETTINGS)) {
     if (hidden.includes(s.key)) continue;

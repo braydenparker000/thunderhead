@@ -299,7 +299,8 @@ const budgets = [
   // its licence forbids changing it; Quicksand was 28.2 KB, Fraunces and Inter 133 KB).
   // (2026-11-09) The editor test page (photos/) carries its own Inter, as designed (docs/design/EDITOR.md):
   // loaded only by that page, never with the shell, so it has its own budget below. (2026-11-20) Less look/ too: Ink and Lamp's faces load only with it on (look font bytes).
-  ['shell font bytes', list.filter(f => shellFile(f) && !f.path.startsWith('photos/') && !f.path.startsWith('look/') && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
+  // (2026-12-15) Less chapel/ too: the faces of Evening Chapel load only with that look on (chapel font bytes).
+  ['shell font bytes', list.filter(f => shellFile(f) && !/^(photos|look|chapel)\//.test(f.path) && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
   // (2026-12-09, PR 5 Photos showstoppers, persistence & isolated background export) 2,110,077 measured (~15 KB room):
   // isolated background export + per-group OPFS bands + batch crop sizing + IDB close (app/save.js, ui/export/deps.js,
   // ui/export/runner.js), atomic writeAll + pagehide/visibilitychange flush + Process 2->3 history migration + real shot
@@ -353,6 +354,13 @@ const budgets = [
   // licenses/libmedia-modifications.txt: 1,905 bytes more, measured.
   ['astra software decoder bytes', sum(/^assets\/libmedia\//), 18_982_396],
   ...lookBudgets(list),   // Ink and Lamp's folder, each part as measured (scripts/look-config.mjs)
+  // (2026-12-15) The look Evening Chapel (chapel/): loaded only on home's document with that look on, so its own
+  // budgets, each as measured. Its renders (about 63 MB) are never in the release: the private bucket (API.md §11.31).
+  // JS 193,713 measured: the renderer (WebGL2, no library), the organ and clock, and the Book of Hours' hand and pages
+  // (book.js and bookview.js). CSS 9,851 measured.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 194_000],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 10_000],
+  ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);

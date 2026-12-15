@@ -1,0 +1,734 @@
+// @ts-check
+// The Evening Celestial Chapel, drawn: the room you look around in, the filmed moves into each object, the
+// still where each move ends, and over all of them the living things (flames, flickering light, dust, the
+// stars, the live surfaces). This module owns the canvas, the camera and the order of things; the page that
+// uses it (the chapel look, or a prototype) owns what each object opens and what the surfaces show.
+//
+// Modes: 'room' (looking around), 'turning' (facing an object before its move), 'move' (a filmed move),
+// 'still' (arrived; the app is over it, or the book is open), 'leaving' (back to the room).
+// Battery: it draws every frame only while something moves; at rest the candles flicker at 24 frames a
+// second; covered (an app over the whole screen) or hidden, it draws nothing.
+
+import { chapelClouds, createDust } from './dust.js';
+import { createFlames } from './flames.js';
+import { GROUPS, groupGains } from './flicker.js';
+import { decode } from './gl.js';
+import {
+  basis,
+  DEG,
+  easeInOut,
+  hitBox,
+  mat4,
+  multiply,
+  perspective,
+  project,
+  ray,
+  rotate,
+  view,
+  wrap,
+  yawPitch,
+} from './math.js';
+import { createMoves } from './moves.js';
+import { createRoom } from './room.js';
+import { cover, createScreen } from './screen.js';
+import { createSurfaces } from './surfaces.js';
+
+/** @typedef {import('./math.js').Vec3} Vec3 */
+/** @typedef {import('./math.js').Quat} Quat */
+/** @typedef {[number, number, number, number, number, number, number, number]} Cam position, quaternion, vfov */
+/**
+ * @typedef {object} MoveSpec
+ * @property {number} frames
+ * @property {Cam[]} cams
+ * @property {string} file the move's video, by name in the release (`video/<file>.mp4`)
+ * @property {string} still where it ends
+ * @property {Vec3} [anchor] what it moves toward (the room turns to face it first)
+ * @property {number[]} [leaf] the page turn: the leaf's progress at each frame (its ink follows it)
+ * @property {number} [arrive] the fraction of the move at which the app arrives (0.8 unless given)
+ */
+/**
+ * @typedef {object} SceneSpec
+ * @property {Vec3} home
+ * @property {number} vfov
+ * @property {[number, number]} clipSize
+ * @property {number} fps
+ * @property {{ res: number, inner: number, faces: Record<string, { fwd: Vec3, right: Vec3, up: Vec3 }> }} cube
+ * @property {Record<string, MoveSpec>} moves
+ * @property {Record<string, Cam>} stills
+ * @property {Record<string, { min: Vec3, max: Vec3, name: string }[]>} hotspots
+ * @property {import('./flames.js').FlameSpec[]} flames
+ */
+/**
+ * @typedef {object} LiveSpec
+ * @property {string[]} groups
+ * @property {number} grid
+ * @property {{ res: number, inner: number, maps: number, maps_inner: number }} room
+ */
+
+const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+const NEAR = 0.02;
+const FAR = 60;
+const HEAD = 0.03; // the eye this far in front of the point the head turns about, metres
+const PEEK = [0.015, 0.01]; // how far tilting the phone moves the eye, sideways and up, metres
+const IDLE_MS = 1000 / 24;
+const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
+const WALLS = { north: [0, 0.06], east: [-Math.PI / 2, 0.04], south: [Math.PI, 0.12], west: [Math.PI / 2, -0.02] };
+const HOLD_MS = 380;
+
+/**
+ * @param {{ canvas: HTMLCanvasElement, scene: SceneSpec, live: LiveSpec,
+ *   blob: (path: string) => Promise<Blob>,
+ *   on?: (type: string, detail?: any) => void,
+ *   host?: HTMLElement }} o
+ */
+export async function createChapel({ canvas, scene, live, blob, on = () => {}, host }) {
+  const ctx = canvas.getContext('webgl2', {
+    antialias: false,
+    alpha: false,
+    depth: true,
+    powerPreference: 'high-performance',
+  });
+  if (!ctx) throw new Error('chapel: WebGL2 is off in this browser');
+  const gl = ctx;
+  const HOME = scene.home;
+  const ASPECT = scene.clipSize[0] / scene.clipSize[1];
+
+  // --- the parts ------------------------------------------------------------------------------------------
+  const depth = new Uint16Array(await (await blob('room/depth.bin')).arrayBuffer());
+  const room = createRoom(
+    gl,
+    {
+      home: HOME,
+      faces: scene.cube.faces,
+      res: live.room.res,
+      inner: live.room.inner,
+      maps: live.room.maps,
+      mapsInner: live.room.maps_inner,
+      grid: live.grid,
+    },
+    depth,
+  );
+  const screen = createScreen(gl);
+  const flames = createFlames(gl, scene.flames);
+  const dust = createDust(gl, chapelClouds(scene.flames, live.groups));
+  const surfaces = createSurfaces(gl);
+  const moves = createMoves({ blob: (name) => blob(`video/${name}.mp4`), fps: scene.fps, host });
+
+  // --- the camera -----------------------------------------------------------------------------------------
+  const size = { w: 1, h: 1, dpr: 1 };
+  const cam = {
+    yaw: 0,
+    pitch: 0.06,
+    zoom: 1,
+    tYaw: 0,
+    tPitch: 0.06,
+    tZoom: 1,
+    vYaw: 0,
+    vPitch: 0,
+    head: 1, // how much of the head's offset the eye has (0 before a move, which was filmed from HOME)
+    peekX: 0,
+    peekY: 0,
+  };
+  const tilt = { base: /** @type {{ g: number, b: number } | null} */ (null), x: 0, y: 0, on: true };
+  /** tan of half the vertical field of view that shows a frame of `vfov` cover-fitted to the screen. @param {number} vfov */
+  const coverTan = (vfov) => Math.tan((vfov * DEG) / 2) * Math.min(1, ASPECT / (size.w / size.h));
+  const V = mat4();
+  const P = mat4();
+  const VP = mat4();
+  /** @type {{ eye: Vec3, q: Quat, tan: number }} */
+  const now = { eye: [...HOME], q: [0, 0, 0, 1], tan: 1 };
+
+  /** The camera for the room: the head's turn, the phone's peek, the zoom. */
+  function roomCamera() {
+    const q = yawPitch(cam.yaw, cam.pitch);
+    const fwd = rotate(q, [0, 0, -HEAD * cam.head]);
+    const { right, up } = basis(q);
+    const px = cam.peekX * PEEK[0];
+    const py = cam.peekY * PEEK[1];
+    now.eye = /** @type {Vec3} */ ([0, 1, 2].map((i) => HOME[i] + fwd[i] + right[i] * px + up[i] * py));
+    now.q = q;
+    now.tan = coverTan(scene.vfov) / cam.zoom;
+  }
+  /** The camera of a filmed frame or a still. @param {Cam} k */
+  function filmCamera(k) {
+    now.eye = [k[0], k[1], k[2]];
+    now.q = [k[3], k[4], k[5], k[6]];
+    now.tan = coverTan(k[7]);
+  }
+  function matrices() {
+    view(V, now.eye, now.q);
+    perspective(P, now.tan, size.w / size.h, NEAR, FAR);
+    multiply(VP, P, V);
+  }
+  /** Yaw, pitch and the zoom that frame a filmed camera from the room. @param {Cam} k */
+  function anglesOf(k) {
+    const f = rotate([k[3], k[4], k[5], k[6]], [0, 0, -1]);
+    return {
+      yaw: Math.atan2(-f[0], -f[2]),
+      pitch: Math.asin(Math.max(-1, Math.min(1, f[1]))),
+      zoom: Math.tan((scene.vfov * DEG) / 2) / Math.tan((k[7] * DEG) / 2),
+    };
+  }
+
+  // --- state ----------------------------------------------------------------------------------------------
+  /** @type {'loading' | 'room' | 'turning' | 'move' | 'still' | 'leaving'} */
+  let mode = 'loading';
+  /** What is on screen: the room (with a still fading over it while leaving), a filmed frame, or a still.
+   * @type {'room' | 'frame' | 'still'} */
+  let shown = 'room';
+  let covered = false;
+  let warmed = ''; // the move's file got ready ahead of a likely tap
+  let liveLevel = 1; // the living light: 1 in the room, 0 while a filmed move plays (its light is as rendered)
+  let flameLevel = 1;
+  /** @type {{ name: string, spec: MoveSpec, frame: number } | null} */
+  let current = null;
+  /** @type {Cam | null} the camera of the filmed frame on screen */
+  let filmed = null;
+  /** @type {Cam | null} */
+  let stillCam = null;
+  let stillName = '';
+  let stillOpacity = 0;
+  const gains = new Float32Array(GROUPS.length);
+  const tween = { on: false, t0: 0, ms: 0, from: [0, 0, 0, 0], to: [0, 0, 0, 0], done: () => {} };
+  const fade = { on: false, t0: 0, ms: 0, from: 0, to: 0 };
+
+  // --- the still where a move ends ------------------------------------------------------------------------
+  /** @type {Map<string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>>} */
+  const stills = new Map();
+  /** A still, decoded. Only the last two asked for are kept (each about 13 MB): the one up, and the likeliest
+   * next; an older one's pictures are let go, and read again from the phone if wanted. @param {string} name */
+  const loadStill = (name) => {
+    let p = stills.get(name);
+    if (p) {
+      stills.delete(name);
+      stills.set(name, p);
+      return p;
+    }
+    const mine = (async () => {
+      const [img, ...maps] = await Promise.all(
+        ['', '_a', '_b', '_c', '_t'].map(async (k) => decode(await blob(`still/${name}${k}.${k ? 'png' : 'jpg'}`))),
+      );
+      return { img, maps };
+    })();
+    p = mine;
+    stills.set(name, p);
+    p.catch(() => {
+      if (stills.get(name) === mine) stills.delete(name);
+    });
+    while (stills.size > KEEP_STILLS) {
+      const [old, gone] = /** @type {[string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>]} */ (
+        stills.entries().next().value
+      );
+      stills.delete(old);
+      gone.then(
+        (s) => {
+          s.img.close();
+          for (const m of s.maps) m.close();
+        },
+        () => {},
+      );
+    }
+    return p;
+  };
+
+  // --- the room's pictures --------------------------------------------------------------------------------
+  /** Loads the six faces (each picture with its maps); resolves when the room can be drawn. */
+  async function loadRoom() {
+    const mips = window.devicePixelRatio * Math.min(window.innerWidth, window.innerHeight) < 900;
+    await Promise.all(
+      Object.keys(scene.cube.faces).map(async (name) => {
+        const [img, ...maps] = await Promise.all(
+          ['', '_a', '_b', '_c', '_t'].map(async (k) => decode(await blob(`room/${name}${k}.${k ? 'png' : 'jpg'}`))),
+        );
+        room.setFace(name, img, maps, mips);
+        img.close();
+        for (const m of maps) m.close();
+        on('progress', { face: name });
+      }),
+    );
+  }
+
+  // --- drawing --------------------------------------------------------------------------------------------
+  let frameNo = 0;
+  /** Points a program's LIVING uniforms at this moment's light. @param {import('./gl.js').Program} p */
+  const living = (p) => {
+    const g = (/** @type {number} */ i) => (gains[i] - 1) * liveLevel;
+    gl.uniform3f(p.u('uGA'), g(0), g(1), g(2));
+    gl.uniform3f(p.u('uGB'), g(3), g(4), g(5));
+    gl.uniform2f(p.u('uGC'), g(6), 0);
+    gl.uniform1f(p.u('uTime'), (performance.now() / 1000) % 10000);
+    gl.uniform1f(p.u('uTwinkle'), 0.3 * liveLevel);
+    gl.uniform1f(p.u('uGrain'), 0.0045);
+    gl.uniform1f(p.u('uFrame'), frameNo % 997);
+  };
+
+  /** @param {number} t seconds */
+  function draw(t) {
+    frameNo++;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.02, 0.016, 0.012, 1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const pxPerTan = canvas.height / 2;
+    if (shown === 'frame' && filmed) {
+      filmCamera(filmed);
+      matrices();
+      screen.drawFrame(cover(ASPECT, size.w / size.h), 1);
+      surfaces.draw(VP);
+      return;
+    }
+    if (shown === 'still' && stillCam) {
+      filmCamera(stillCam);
+      matrices();
+      screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living);
+      flames.draw(V, P, now.eye, t, flameLevel);
+      dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
+      surfaces.draw(VP);
+      return;
+    }
+    // the room, and while leaving the still fading over it
+    roomCamera();
+    matrices();
+    room.draw(VP, living);
+    flames.draw(V, P, now.eye, t, flameLevel);
+    dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
+    if (mode === 'leaving' && stillCam && stillOpacity > 0.001) {
+      // the still fades over the room with its own flames (from its own camera, so not depth-tested)
+      const save = { eye: now.eye, q: now.q, tan: now.tan };
+      filmCamera(stillCam);
+      view(V2, now.eye, now.q);
+      perspective(P2, now.tan, size.w / size.h, NEAR, FAR);
+      screen.drawStill(cover(ASPECT, size.w / size.h), stillOpacity, [NEAR, FAR], living);
+      flames.draw(V2, P2, now.eye, t, flameLevel * stillOpacity, false);
+      Object.assign(now, save);
+      matrices();
+    }
+    surfaces.draw(VP);
+  }
+  const V2 = mat4();
+  const P2 = mat4();
+
+  // --- the frame loop -------------------------------------------------------------------------------------
+  let raf = 0;
+  let lastDraw = 0;
+  let last = performance.now();
+  let busyUntil = 0; // draw every frame until then
+  let dirty = false; // a surface's picture changed: draw the next frame
+  const busy = (ms = 600) => {
+    busyUntil = Math.max(busyUntil, performance.now() + ms);
+    wake();
+  };
+  function wake() {
+    if (!raf && !covered && !document.hidden && mode !== 'loading') raf = requestAnimationFrame(frame);
+  }
+  /** @param {number} ts */
+  function frame(ts) {
+    raf = 0;
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    last = ts;
+    const t = ts / 1000;
+    step(ts, dt);
+    groupGains(t, GROUPS, gains);
+    const moving = ts < busyUntil || tween.on || fade.on || mode === 'move' || mode === 'turning' || mode === 'leaving';
+    if (moving || dirty || ts - lastDraw >= IDLE_MS - 2) {
+      dirty = false;
+      lastDraw = ts;
+      draw(t);
+    }
+    if (!covered && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+
+  /** @param {number} ts @param {number} dt */
+  function step(ts, dt) {
+    if (tween.on) {
+      const x = Math.min(1, (ts - tween.t0) / tween.ms);
+      const e = easeInOut(x);
+      cam.yaw = cam.tYaw = tween.from[0] + (tween.to[0] - tween.from[0]) * e;
+      cam.pitch = cam.tPitch = tween.from[1] + (tween.to[1] - tween.from[1]) * e;
+      cam.zoom = cam.tZoom = tween.from[2] + (tween.to[2] - tween.from[2]) * e;
+      cam.head = tween.from[3] + (tween.to[3] - tween.from[3]) * e;
+      if (x >= 1) {
+        tween.on = false;
+        tween.done();
+      }
+    } else if (mode === 'room') {
+      if (!drag) {
+        cam.tYaw += cam.vYaw;
+        cam.tPitch = Math.max(-1.4, Math.min(1.4, cam.tPitch + cam.vPitch));
+        cam.vYaw *= 0.03 ** dt;
+        cam.vPitch *= 0.03 ** dt;
+        if (Math.abs(cam.vYaw) + Math.abs(cam.vPitch) > 1e-5) busy(100);
+      }
+      const k = 1 - Math.exp(-11 * dt);
+      const before = cam.yaw + cam.pitch + cam.zoom;
+      cam.yaw += (cam.tYaw - cam.yaw) * k;
+      cam.pitch += (cam.tPitch - cam.pitch) * k;
+      cam.zoom += (cam.tZoom - cam.zoom) * k;
+      if (Math.abs(cam.yaw + cam.pitch + cam.zoom - before) > 1e-5) busy(100);
+    }
+    if (fade.on) {
+      const x = Math.min(1, (ts - fade.t0) / fade.ms);
+      stillOpacity = fade.from + (fade.to - fade.from) * easeInOut(x);
+      if (x >= 1) fade.on = false;
+    }
+    // the phone's tilt moves the eye a little (the room only), easing so the hand's tremor does not show
+    const tl = 1 - Math.exp(-4 * dt);
+    const tx = tilt.on && mode === 'room' ? -tilt.x : 0;
+    const ty = tilt.on && mode === 'room' ? tilt.y : 0;
+    const dx = (tx - cam.peekX) * tl;
+    const dy = (ty - cam.peekY) * tl;
+    cam.peekX += dx;
+    cam.peekY += dy;
+    if (Math.abs(dx) + Math.abs(dy) > 1e-4) busy(60);
+    // the living light comes back over half a second after a move, and goes in a quarter before one
+    const target = mode === 'room' || mode === 'still' || mode === 'leaving' ? 1 : 0;
+    liveLevel += (target - liveLevel) * (1 - Math.exp(-(target ? 4 : 14) * dt));
+    flameLevel = shown === 'frame' ? 0 : 1;
+  }
+
+  // --- moves ----------------------------------------------------------------------------------------------
+  /**
+   * Plays a move: the room turns to face it (its video ready meanwhile), then the filmed move, then its still.
+   * `arrive` fires part way through (the app comes in over the end of the move); resolves at the still.
+   * @param {string} name @param {{ arrive?: () => void, from?: 'room' | 'still' }} [o]
+   */
+  async function enter(name, o = {}) {
+    const spec = scene.moves[name];
+    if (!spec || (mode !== 'room' && mode !== 'still')) return false;
+    const fromStill = mode === 'still';
+    const prev = mode;
+    mode = 'turning';
+    busy(2000);
+    const video = moves.prepare(spec.file, spec.frames);
+    loadStill(spec.still).catch(() => {});
+    if (fromStill) {
+      // the still's light settles to the render's own before the film takes over from it
+      await Promise.all([wait(170), video.catch(() => null)]);
+    } else {
+      // face the first frame exactly: its direction and field of view, the head's offset gone
+      const a = anglesOf(spec.cams[0]);
+      const ang = Math.hypot(wrap(a.yaw - cam.yaw), a.pitch - cam.pitch);
+      await Promise.all([
+        turnTo(a.yaw, a.pitch, a.zoom, 0, Math.max(280, Math.min(820, ang * 520))),
+        video.catch(() => null),
+      ]);
+    }
+    let m;
+    try {
+      m = await video;
+    } catch (e) {
+      mode = prev;
+      on('error', e);
+      return false;
+    }
+    current = { name, spec, frame: 0 };
+    filmed = spec.cams[0];
+    mode = 'move';
+    const arriveAt = Math.round((spec.frames - 1) * (spec.arrive ?? 0.8));
+    let arrived = false;
+    on('move', { name });
+    await moves.play(
+      m,
+      (v) => screen.uploadFrame(v),
+      (f) => {
+        if (!current) return;
+        current.frame = f;
+        filmed = spec.cams[Math.min(f, spec.frames - 1)];
+        shown = 'frame';
+        if (spec.leaf) on('leaf', { name, frame: f, t: spec.leaf[Math.min(f, spec.leaf.length - 1)] });
+        if (!arrived && f >= arriveAt) {
+          arrived = true;
+          o.arrive?.();
+        }
+        busy(100);
+      },
+    );
+    if (!arrived) o.arrive?.();
+    stillCam = spec.cams[spec.frames - 1];
+    stillName = spec.still;
+    current = null;
+    const s = await loadStill(spec.still).catch(() => null);
+    if (s) {
+      // the still goes up between two frames: the last filmed frame, then the same view living
+      screen.setStill(s.img, s.maps);
+      shown = 'still';
+    }
+    mode = 'still';
+    liveLevel = 0;
+    busy(800);
+    on('still', { name: spec.still });
+    moves.release(spec.file);
+    if (warmed === spec.file) warmed = '';
+    return true;
+  }
+
+  /** Back to the room from a still: the still dissolves while the room eases out from the same framing. */
+  function leave() {
+    if (mode !== 'still' || !stillCam) return Promise.resolve();
+    const a = anglesOf(stillCam);
+    mode = 'leaving';
+    cam.yaw = cam.tYaw = cam.yaw + wrap(a.yaw - cam.yaw);
+    cam.pitch = cam.tPitch = a.pitch;
+    cam.zoom = cam.tZoom = Math.max(1, a.zoom);
+    cam.head = 0;
+    Object.assign(fade, { on: true, t0: performance.now(), ms: 520, from: 1, to: 0 });
+    busy(1200);
+    shown = 'room';
+    return turnTo(a.yaw, a.pitch, 1, 1, 900).then(() => {
+      mode = 'room';
+      stillCam = null;
+      on('room');
+    });
+  }
+
+  /** @param {number} yaw @param {number} pitch @param {number} zoom @param {number} head @param {number} ms */
+  function turnTo(yaw, pitch, zoom, head, ms) {
+    return new Promise((done) => {
+      Object.assign(tween, {
+        on: true,
+        t0: performance.now(),
+        ms,
+        from: [cam.yaw, cam.pitch, cam.zoom, cam.head],
+        to: [cam.yaw + wrap(yaw - cam.yaw), pitch, zoom, head],
+        done,
+      });
+      busy(ms + 100);
+    });
+  }
+
+  // --- input: look, pinch, tap, hold ----------------------------------------------------------------------
+  /** What is under a screen point: an object's app and where, or null. @param {number} x @param {number} y */
+  function pick(x, y) {
+    const r = canvas.getBoundingClientRect();
+    const nx = ((x - r.left) / r.width) * 2 - 1;
+    const ny = -(((y - r.top) / r.height) * 2 - 1);
+    const rr = ray(now.eye, now.q, now.tan, size.w / size.h, nx, ny);
+    /** @type {{ app: string, point: Vec3, d: number } | null} */
+    let best = null;
+    for (const [app, boxes] of Object.entries(scene.hotspots)) {
+      for (const b of boxes) {
+        const d = hitBox(rr, b.min, b.max);
+        if (d === null || (best && d >= best.d)) continue;
+        best = { app, point: [rr.o[0] + rr.d[0] * d, rr.o[1] + rr.d[1] * d, rr.o[2] + rr.d[2] * d], d };
+      }
+    }
+    return best;
+  }
+  /** Where a point in the room is on screen, in CSS pixels. @param {Vec3} p */
+  function toScreen(p) {
+    const q = project(VP, p);
+    return { x: (q.x * 0.5 + 0.5) * size.w, y: (-q.y * 0.5 + 0.5) * size.h, front: q.front };
+  }
+
+  const ptrs = new Map();
+  /** @type {{ x: number, y: number, lx: number, ly: number, t: number, moved: number } | null} */
+  let drag = null;
+  let pinch0 = 0;
+  let zoom0 = 1;
+  /** @type {{ hit: { app: string, point: Vec3 }, t0: number, timer: number } | null} */
+  let hold = null;
+  const cancelHold = () => {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    hold = null;
+    on('hold', { state: 'cancel' });
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'room') return;
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      cancelHold();
+      const [a, b] = [...ptrs.values()];
+      pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
+      zoom0 = cam.tZoom;
+      drag = null;
+      return;
+    }
+    drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: 0 };
+    cam.vYaw = cam.vPitch = 0;
+    const hit = pick(e.clientX, e.clientY);
+    const r = canvas.getBoundingClientRect();
+    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const t0 = performance.now();
+    const h = {
+      hit: hit || { app: '', point: /** @type {Vec3} */ ([0, 0, 0]) },
+      t0,
+      timer: window.setTimeout(() => {
+        if (!drag || drag.moved >= 12) return;
+        on('hold', { state: 'start', app: h.hit.app, ...at });
+        const tick = () => {
+          if (hold !== h) return;
+          const frac = Math.min(1, (performance.now() - t0 - 95) / (HOLD_MS - 95));
+          on('hold', { state: 'progress', app: h.hit.app, frac });
+          if (frac < 1) return void requestAnimationFrame(tick);
+          hold = null;
+          drag = null;
+          on('hold', { state: 'done', app: h.hit.app, ...at });
+        };
+        requestAnimationFrame(tick);
+      }, 95),
+    };
+    hold = h;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch0 > 10) cam.tZoom = Math.max(1, Math.min(1.9, zoom0 * (d / pinch0)));
+      busy();
+      return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.lx;
+    const dy = e.clientY - drag.ly;
+    drag.lx = e.clientX;
+    drag.ly = e.clientY;
+    drag.moved += Math.hypot(dx, dy);
+    if (drag.moved > 9) {
+      cancelHold();
+      on('look');
+    }
+    const radPerPx = (2 * Math.atan(now.tan)) / size.h;
+    cam.tYaw += dx * radPerPx;
+    cam.tPitch = Math.max(-1.4, Math.min(1.4, cam.tPitch + dy * radPerPx));
+    cam.vYaw = dx * radPerPx * 0.4;
+    cam.vPitch = dy * radPerPx * 0.3;
+    busy();
+  });
+  const end = (/** @type {PointerEvent} */ e) => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size > 0 || !drag) return;
+    const wasTap = drag.moved < 11 && performance.now() - drag.t < 360;
+    drag = null;
+    cancelHold();
+    if (!wasTap || mode !== 'room') return;
+    const hit = pick(e.clientX, e.clientY);
+    const r = canvas.getBoundingClientRect();
+    on('tap', { app: hit?.app || '', point: hit?.point || null, x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (mode !== 'room') return;
+      e.preventDefault();
+      cam.tZoom = Math.max(1, Math.min(1.9, cam.tZoom * Math.exp(-e.deltaY * 0.0012)));
+      busy();
+    },
+    { passive: false },
+  );
+  /** @param {DeviceOrientationEvent} ev */
+  const orient = (ev) => {
+    if (ev.gamma == null || ev.beta == null) return;
+    if (!tilt.base) tilt.base = { g: ev.gamma, b: ev.beta };
+    tilt.base.g += (ev.gamma - tilt.base.g) * 0.004;
+    tilt.base.b += (ev.beta - tilt.base.b) * 0.004;
+    const clamp = (/** @type {number} */ v) => Math.max(-1, Math.min(1, v));
+    tilt.x = clamp((ev.gamma - tilt.base.g) / 28);
+    tilt.y = clamp((ev.beta - tilt.base.b) / 28);
+  };
+  addEventListener('deviceorientation', orient, true);
+
+  // --- size -----------------------------------------------------------------------------------------------
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    size.w = Math.max(1, r.width);
+    size.h = Math.max(1, r.height);
+    size.dpr = Math.min(window.devicePixelRatio || 1, 2.75);
+    canvas.width = Math.round(size.w * size.dpr);
+    canvas.height = Math.round(size.h * size.dpr);
+    busy(200);
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+  const seen = () => {
+    if (!document.hidden) {
+      last = performance.now();
+      busy(300);
+    }
+  };
+  document.addEventListener('visibilitychange', seen);
+
+  // --- start ----------------------------------------------------------------------------------------------
+  await loadRoom();
+  mode = 'room';
+  roomCamera();
+  matrices();
+  busy(500);
+
+  return {
+    gl,
+    surfaces,
+    get mode() {
+      return mode;
+    },
+    get still() {
+      return stillName;
+    },
+    get matrices() {
+      return { V, P, VP, eye: now.eye };
+    },
+    enter,
+    leave,
+    pick,
+    toScreen,
+    loadStill,
+    /** Gets a move's video (and its still) ready ahead of a likely tap; the one warmed before is let go (a
+     * phone has few video decoders). @param {string} name */
+    warm(name) {
+      const spec = scene.moves[name];
+      if (!spec) return;
+      if (warmed && warmed !== spec.file && current?.spec.file !== warmed) moves.release(warmed);
+      warmed = spec.file;
+      moves.prepare(spec.file, spec.frames).catch(() => {});
+      loadStill(spec.still).catch(() => {});
+    },
+    /** Turns to face a wall. @param {'north' | 'east' | 'south' | 'west'} w */
+    face(w) {
+      if (mode !== 'room') return;
+      const [yaw, pitch] = WALLS[w];
+      cam.vYaw = cam.vPitch = 0;
+      cam.tYaw = cam.yaw + wrap(yaw - cam.yaw);
+      cam.tPitch = pitch;
+      cam.tZoom = 1;
+      busy(1200);
+    },
+    /** Looks a given way at once (for tests and the first frame). @param {number} yaw @param {number} pitch @param {number} [zoom] */
+    look(yaw, pitch, zoom = 1) {
+      cam.yaw = cam.tYaw = yaw;
+      cam.pitch = cam.tPitch = pitch;
+      cam.zoom = cam.tZoom = zoom;
+      busy(200);
+    },
+    /** An app or the book covers the whole screen: stop drawing (true), or start again. @param {boolean} c */
+    cover(c) {
+      covered = c;
+      if (!c) busy(300);
+    },
+    /** Whether tilting the phone moves the eye. @param {boolean} v */
+    tilt(v) {
+      tilt.on = v;
+    },
+    /** A surface's picture changed: draw the next frame. */
+    changed() {
+      dirty = true;
+      wake();
+    },
+    destroy() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      covered = true;
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', seen);
+      removeEventListener('deviceorientation', orient, true);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
+
+/** @typedef {Awaited<ReturnType<typeof createChapel>>} Chapel */

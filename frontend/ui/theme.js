@@ -29,6 +29,8 @@ const theme = (pref) => {
   clearTimeout(flip);
   let day = 7, night = 22;
   try {
+    // The look Evening Chapel is always evening: the shell around its room is dark (chapel/home.css).
+    if (localStorage.getItem('th.s.appearance.look') === 'chapel') return show('dark');
     pref = pref || localStorage.getItem('th-theme') || 'auto';
     const s = JSON.parse(localStorage.getItem('th.p.settings') || '{}') || {};
     const at = (v, d) => { const h = parseInt(v, 10); return h >= 0 && h < 24 ? h : d; };
@@ -50,7 +52,7 @@ document.addEventListener('th:theme', (e) => {
   try { localStorage.setItem('th-theme', e.detail); } catch {}
   theme(e.detail);
 });
-document.addEventListener('th:setting', (e) => { if (/^mind\.(day|night)_start$/.test(e.detail?.key)) theme(); });
+document.addEventListener('th:setting', (e) => { if (/^mind\.(day|night)_start$|^appearance\.look$/.test(e.detail?.key)) theme(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) theme(); });
 }
 try {
@@ -91,7 +93,7 @@ try {
 {
   const LOOK = '/look/';
   const root = document.documentElement;
-  if (root.dataset.look !== 'classic') root.dataset.look = 'ink-lamp';
+  if (root.dataset.look !== 'classic' && root.dataset.look !== 'chapel') root.dataset.look = 'ink-lamp';
   const look = (first) => {
     if (root.dataset.look !== 'ink-lamp' || root.querySelector('link[data-look]') || /^\/(signin|setup|recover|import|photos|study|lab)\//.test(location.pathname)) return;
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${LOOK}look.css` });
@@ -104,6 +106,25 @@ try {
   };
   look(true);
   document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') look(false); });
+}
+// The look Evening Chapel (appearance.look `chapel`; frontend/chapel/): home is a room at evening. Drawn on
+// home's document only (home, its Settings pages, share), never elsewhere, where the shell shows Classic: its
+// sheet at once, so the first paint is already the room's dark (data-chapel "soon"), and its script after the
+// first paint, which builds the room or, signed out or without WebGL2, takes data-chapel away again.
+{
+  const root = document.documentElement;
+  const chapel = () => {
+    if (root.dataset.look !== 'chapel' || !/^\/(?:settings\/(?:[a-z]+\/)?|share\/)?$/.test(location.pathname)) return;
+    if (!root.querySelector('link[data-chapel]')) {
+      const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/chapel/home.css' });
+      css.dataset.chapel = '';
+      root.append(css);
+    }
+    if (!root.dataset.chapel) root.dataset.chapel = 'soon';
+    requestAnimationFrame(() => setTimeout(() => import('/chapel/home.js').catch(() => { delete root.dataset.chapel; })));
+  };
+  chapel();
+  document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') chapel(); });
 }
 const expected = (fade) => fade?.ready.catch(() => {});
 expected(document.activeViewTransition);
