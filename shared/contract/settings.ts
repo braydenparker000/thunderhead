@@ -213,9 +213,10 @@ export const SETTINGS = [
   { ...SENSES, key: 'privacy.senses.shell', label: 'Ring and island', detail: 'Which apps you open and close and when, and which setting you change, never its value.' },
   { ...SENSES, section: 'Reports', key: 'privacy.errors', label: 'Error reports',
     detail: 'When something breaks, what broke and where, never what you wrote.' },
-  // The editor's timings (th/workshop/timings.js): kept on this phone, passed on by home to the owner's storage.
+  // The flight recorder (th/report/journal.js): the editor's timings and, since 2026-12-15, the Music player's background
+  // play (music/src/player/report-log.js); kept on this phone, sent to the owner's storage by the background workers.
   { key: 'privacy.editor_timings', group: 'privacy', section: 'Reports', label: 'Editor reports', kind: 'switch', scope: 'phone', mind: false, default: true,
-    detail: 'What the photo editor did on this phone: how long each step took, what was running when the graphics chip reset, the phone model and its graphics chip, and which way you picked on the compare page. Numbers and a few fixed words, the message of an error with any names taken out, and which parts of the editor code held the screen up, to your own storage, so a slow or failing step can be found. Never a photo, its name or your edits. Off, nothing leaves the phone.' },
+    detail: 'What the photo editor did on this phone: how long each step took, what was running when the graphics chip reset, the phone model and its graphics chip, and which way you picked on the compare page. Numbers and a few fixed words, the message of an error with any names taken out, and which parts of the editor code held the screen up, to your own storage, so a slow or failing step can be found. Never a photo, its name or your edits. The same goes for the Music player in the background: each press of the lock screen or headphones, each pause, skip and wait for the network, and how playback came back, with a song only as a code that does not name it. Off, nothing leaves the phone.' },
   // The new editor's own (photos/app/session.js, zoom.js; engine/raw/ROADMAP.md stage 2): what a photo not
   // opened before starts with, and how the full-size view behaves. Each is read when it is used.
   { key: 'photos.new_profile', group: 'photos', section: 'Editor', label: 'New photos open in', kind: 'choice', scope: 'phone', mind: false,

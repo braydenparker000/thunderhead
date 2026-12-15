@@ -111,7 +111,9 @@ export function installSession(ctx, player, library) {
   // A change saves once no transition moves (view/motion.js); leaving the page saves at once.
   ctx.bus.subscribe('bus_player', m => { if (/^msg_player_(track_changed|playing_state_changed|shuffle_mode_changed|repeat_mode_changed|queue_changed|category_changed)$/.test(m)) whenStill(ctx, () => save(), 'session-save'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
-  for (const type of ['pagehide', 'freeze']) addEventListener(type, () => save(true));
+  addEventListener('pagehide', () => save(true));
+  // (Chrome fires 'freeze' at the document only: a window listener never heard it.)
+  document.addEventListener('freeze', () => save(true));
   setInterval(() => { if (player.playing) save(); }, SAVE_EVERY_MS);
   return save;
 }

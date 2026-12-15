@@ -6,7 +6,7 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { StreamGuard } from '../frontend/music/src/player/stream-guard.js';
-import { TrackReader, linkOf } from '../frontend/th/music/stream/track.js';
+import { STILL_MS, TrackReader, linkOf } from '../frontend/th/music/stream/track.js';
 import { longTone } from './fixtures/ogg-make.mjs';
 
 const SRC = 'https://old.example.test/music/library/audio/r2_native_x';
@@ -92,13 +92,13 @@ test("a stream's stall waits on its request while it is alive, and acts 2 s afte
     tick(2000);
     mock.timers.tick(0);
     assert.deepEqual(out.reloads, [5]);
-    // A request that hangs (no byte for 15 s, linkOf's STILL_MS) counts as gone.
+    // A request that hangs (no byte for linkOf's STILL_MS) counts as gone.
     const g2 = setup();
     let c2 = 0;
     const guard2 = new StreamGuard(g2.player, { online: () => true, now: () => c2 });
-    Object.assign(g2.el, { error: null, paused: false, readyState: 2, _stream: { feed: { link: () => ({ busy: c2 < 15_000, quietMs: c2 }) } } });
+    Object.assign(g2.el, { error: null, paused: false, readyState: 2, _stream: { feed: { link: () => ({ busy: c2 < STILL_MS, quietMs: c2 }) } } });
     guard2.waiting(g2.el);
-    for (let t = 0; t < 15_000; t += 1000) { c2 += 1000; mock.timers.tick(1000); }
+    for (let t = 0; t < STILL_MS; t += 1000) { c2 += 1000; mock.timers.tick(1000); }
     assert.deepEqual(g2.out.reloads, []);
     for (let t = 0; t < 2000; t += 1000) { c2 += 1000; mock.timers.tick(1000); }
     mock.timers.tick(0);
@@ -139,10 +139,11 @@ test("a seek on a slow link (6 s of probes) is the link alive: no reload; a dead
     await seek;
     assert.ok(clock - t0 >= 4000, `the seek took ${clock - t0} ms`);
     assert.deepEqual(out.reloads, [], 'no reload while the seek probes the file');
-    // Now a request that never answers: 15 s without life, then idle, then one reload.
+    // Now a request that never answers: STILL_MS (25 s, past the worker's own 24 s for a slow answer) without
+    // life, then idle, then one reload.
     dead = true;
     const hung = reader.fill(16 * 1024, () => {}, ctrl.signal).catch(() => {});
-    await step(16_000);
+    await step(STILL_MS + 1000);
     assert.deepEqual(out.reloads, []);
     await step(3000);
     assert.deepEqual(out.reloads, [40], 'one reload');
@@ -259,4 +260,66 @@ test("a reload's target holds through a 'seeking' that reports another place (iO
   } finally {
     mock.timers.reset();
   }
+});
+
+test('after the pause for a lost connection, the network back within 10 min plays on by itself; a press or a sleep timer that ran out ends that (2026-12-15)', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const turn = async () => { for (let i = 0; i < 8; i++) await null; };
+  /** A player that has given up, its guard asking the file with `answer()`. */
+  const gaveUp = async (answer) => {
+    const s = setup();
+    s.plays = [];
+    s.player.play = (by) => { s.plays.push(by); s.player.playing = true; };
+    s.guard = new StreamGuard(s.player, { online: () => true, probe: async () => answer() });
+    s.guard.pos = 42;
+    for (let k = 0; k < 6; k++) { s.guard.failed(s.el); mock.timers.tick(30_000); await turn(); }
+    s.guard.failed(s.el);
+    assert.equal(s.out.paused, 1, 'given up: paused');
+    return s;
+  };
+  try {
+    let answer = 'unreachable';
+    const a = await gaveUp(() => answer);
+    // Still nothing through: asked every 20 s, nothing plays.
+    mock.timers.tick(20_000); await turn();
+    assert.deepEqual(a.plays, []);
+    // The network back: the next ask plays on, and the toast goes.
+    answer = 'answers';
+    mock.timers.tick(20_000); await turn();
+    assert.deepEqual(a.plays, ['auto']);
+    assert.equal(a.guard.summary().autoResumed, 1);
+    assert.equal(a.out.toasts.at(-1)[0], 'cmd_gui_close_toast');
+    // A press meanwhile (the player's play and pause call cancelAuto): it stays paused.
+    const b = await gaveUp(() => 'answers');
+    b.guard.cancelAuto();
+    mock.timers.tick(60_000); await turn();
+    assert.deepEqual(b.plays, []);
+    // A sleep timer that ran out meanwhile: it stays paused.
+    const c = setup();
+    c.player.sleep = { seconds: 60 };
+    const plays = [];
+    c.player.play = (by) => plays.push(by);
+    const guard = new StreamGuard(c.player, { online: () => true, probe: async () => 'unreachable' });
+    for (let k = 0; k < 6; k++) { guard.failed(c.el); mock.timers.tick(30_000); await turn(); }
+    guard.failed(c.el);
+    c.player.sleep = null;
+    guard.probe = async () => 'answers';
+    mock.timers.tick(20_000); await turn();
+    assert.deepEqual(plays, []);
+    assert.equal(guard.summary().autoResume, false);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('Play pressed while it plays and nothing is heard (the lock screen reads paused): the guard tries now', async () => {
+  const { el, guard, out } = setup();
+  Object.assign(el, { paused: false, readyState: 1, ended: false });
+  guard.attempts = 3;
+  assert.equal(guard.kick(), true);
+  for (let i = 0; i < 8; i++) await null;
+  assert.equal(out.reloads.length, 1, 'reloaded at once, no wait');
+  // Sounding: nothing to do.
+  Object.assign(el, { error: null, readyState: 4 });
+  assert.equal(guard.kick(), false);
 });

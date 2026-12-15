@@ -28,10 +28,11 @@ export const EXECUTORS = {
       const to = deepLink(app, path);
       if (!to) return { ok: false, error: { code: 'app_missing' } };
       const cover = launch(/** @type {{ color: string }} */ (appFor(app)).color);
-      // Music and Podcasts open as a layer inside home when it's the app's own front page (th/island).
-      const layer = to === appFor(app)?.path ? await import('../island/island.js').then((m) => m.openApp(app, { cover: () => cover }), () => false) : false;
+      // Music and Podcasts open as a layer in home: their page, or a place in it by its hash (th/island).
+      const layer = await import('../island/island.js')
+        .then((m) => m.openLink(app, to, { cover: () => cover, by: 'chat' }), () => false);
       if (!layer) {
-        await cover;
+        await Promise.all([cover, import('../report/journal.js').then((j) => j.leaving(app, 'chat')).catch(() => {})]);
         location.assign(landing(to));
       }
       return { ok: true, result: {} };

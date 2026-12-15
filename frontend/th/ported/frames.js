@@ -23,28 +23,46 @@
   const TOKEN_MS = 60_000;
   /** @type {Map<string, number>} */
   const tokens = new Map();
-  /** @type {Set<string> | null} */
+  /** @type {Set<string> | null} The marks kept in the cache, once read. */
   let ours = null;
+  /** @type {Set<string>} Marks not written yet (the cache could not be read): trusted meanwhile, written later. */
+  const unsaved = new Set();
 
+  /**
+   * The marks kept, read once. A read that fails (storage not ready yet as the worker wakes) is not kept: null, and
+   * the next call reads again. (Kept, one failed read refused home's frame the session for the worker's whole life.)
+   * A list that is there but unreadable counts as none: the next mark writes it again.
+   */
   const load = async () => {
     if (ours) return ours;
-    /** @type {string[]} */
-    let list = [];
+    /** @type {string} */
+    let text;
     try {
       const r = await (await caches.open(STORE)).match(KEY);
-      const v = r ? await r.json() : [];
-      if (Array.isArray(v)) list = v.filter((x) => typeof x === 'string');
+      text = r ? await r.text() : '[]';
+    } catch {
+      return null;
+    }
+    /** @type {unknown} */
+    let v = null;
+    try {
+      v = JSON.parse(text);
     } catch {}
-    ours ??= new Set(list);
+    ours ??= new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
     return ours;
   };
+  /** Keeps the marks of the frames still open, with those made meanwhile. While the cache can't be read nothing is
+   * written (what it holds stays). */
   const save = async () => {
     const set = await load();
-    const live = [];
-    for (const id of set) if (await sw.clients.get(id)) live.push(id);
-    ours = new Set(live);
+    if (!set) return;
+    for (const id of unsaved) set.add(id);
+    unsaved.clear();
+    // (Taken out one by one, so a mark made while the clients are asked is not lost.)
+    for (const id of [...set]) if (!(await sw.clients.get(id))) set.delete(id);
     try {
-      await (await caches.open(STORE)).put(KEY, new Response(JSON.stringify(live), { headers: { 'Content-Type': 'application/json' } }));
+      const list = new Response(JSON.stringify([...set]), { headers: { 'Content-Type': 'application/json' } });
+      await (await caches.open(STORE)).put(KEY, list);
     } catch {}
   };
 
@@ -63,7 +81,10 @@
     tokens.delete(/** @type {string} */ (token));
     return until >= Date.now();
   };
-  const mark = (/** @type {string} */ id) => load().then((set) => set.add(id)).then(save);
+  const mark = (/** @type {string} */ id) => {
+    unsaved.add(id);
+    return save();
+  };
 
   sw.addEventListener('message', (/** @type {any} */ e) => {
     // Home's token; answered on the port it came with.
@@ -99,7 +120,8 @@
     url.searchParams.delete('th-frame');
     const clean = url.href;
     e.respondWith(
-      // An app's worker may answer its page from its cache first (podcasts/sw.js `thFramesPage`).
+      // An app's worker may answer its page its own way, `thFramesPage`: Podcasts from its cache first, Music as any
+      // open of it (its release's kept set, music/sw.js). (Answered here, the event goes to no other listener.)
       sw.thFramesPage?.(e, clean) ??
         fetch(clean).catch(async () => (await caches.match(clean, { ignoreSearch: true })) ?? Response.error()),
     );
@@ -107,16 +129,24 @@
 
   sw.thFrames = {
     /** Whether the request's page may have the session: no page (the worker's own), a top-level
-     * page, or a frame home opened. @param {string | undefined | null} clientId */
+     * page, or a frame home opened. When the marks can't be read (twice), it throws rather than
+     * say no: the request fails as on a bad network and the app tries again, where a no would tell
+     * it the owner signed out. @param {string | undefined | null} clientId */
     async trusted(clientId) {
       if (!clientId) return true;
       const c = await sw.clients.get(clientId);
       if (!c || c.frameType === 'top-level') return true;
-      return (await load()).has(c.id);
+      const set = (await load()) ?? (await load());
+      // Marks made while the cache could not be read are written now that it can.
+      if (set && unsaved.size) void save();
+      if (set?.has(c.id) || unsaved.has(c.id)) return true;
+      if (!set) throw new Error('The frames marked as ours could not be read.');
+      return false;
     },
     /** For tests: forget everything. */
     reset() {
       tokens.clear();
+      unsaved.clear();
       ours = new Set();
     },
   };

@@ -9,7 +9,9 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { APP_ROUTES, PORTED, precached, swJs } from '../scripts/site-config.mjs';
 import { buildSprite } from '../scripts/icons.mjs';
-import { checkDue, safeNow, safeToApply, safeWhenHidden, CHECK_EVERY_MS } from '../frontend/th/update-rules.js';
+import {
+  checkDue, safeNow, safeToApply, safeWhenHidden, waitReasons, CHECK_EVERY_MS, RESUMABLE_IDLE_MS,
+} from '../frontend/th/update-rules.js';
 import { loadWorker } from './fixtures/sw-harness.mjs';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
@@ -89,6 +91,71 @@ test('out of view is the safest moment, but never over something under way, play
   assert.equal(safeNow({ ...away, visible: true, typing: true }), false, 'in view, focus in a field still waits');
 });
 
+test('a song or an episode an app could play on holds an update 10 minutes in view, and for good out of it', () => {
+  const calm = { visible: true, playing: false, typing: false, overlay: false, written: false, busy: false };
+  assert.equal(RESUMABLE_IDLE_MS, 10 * 60 * 1000);
+  assert.equal(safeNow({ ...calm, resumable: true, idle: 0 }), false,
+    'paused a moment ago: the lock screen still offers Play');
+  assert.equal(safeNow({ ...calm, resumable: true, idle: RESUMABLE_IDLE_MS - 1 }), false);
+  assert.equal(safeNow({ ...calm, resumable: true, idle: RESUMABLE_IDLE_MS }), true,
+    'quiet 10 minutes: home may reload in view');
+  assert.equal(safeNow({ ...calm, resumable: true, idle: RESUMABLE_IDLE_MS, playing: true }), false,
+    'never while one plays');
+  const away = { ...calm, visible: false };
+  assert.equal(safeNow({ ...away, resumable: true, idle: 24 * 60 * 60 * 1000 }), false,
+    'out of view, however long it has been paused');
+  assert.equal(safeNow({ ...away, resumable: false }), true, 'out of view with nothing to play on: at once, as before');
+  // the reasons the recorder is told agree with the rule, in every combination
+  const keys = ['visible', 'playing', 'typing', 'overlay', 'written', 'busy', 'resumable'];
+  for (let bits = 0; bits < 2 ** keys.length; bits++) {
+    for (const idle of [0, RESUMABLE_IDLE_MS]) {
+      const s = { ...Object.fromEntries(keys.map((k, i) => [k, Boolean(bits & (1 << i))])), idle };
+      assert.equal(waitReasons(s).length === 0, safeNow(s), JSON.stringify(s));
+    }
+  }
+  assert.deepEqual(waitReasons({ ...calm, playing: true, resumable: true, idle: 0 }), ['playing', 'resumable']);
+  assert.deepEqual(waitReasons({ ...away, typing: true, written: false }), [],
+    'a field with focus and no text, out of view');
+});
+
+test('what home reads from an app\'s frame for an update: playing, a song to play on, how long quiet', async () => {
+  const { held } = await import('../frontend/th/update.js');
+  const now = Date.now(), MIN = 60_000;
+  /** A media element as the players use it. */
+  const el = (o = {}) => ({
+    paused: true, ended: false, played: { length: 0 }, getAttribute: () => o.src ?? null, ...o,
+  });
+  /** An app's frame in home's layer: Music's player, the document's own audio, the island's note of a stop. */
+  const frame = (app, { player, audio = [], idleSince } = {}) => /** @type {any} */ ({
+    dataset: { app, ...(idleSince ? { idleSince: String(idleSince) } : {}) },
+    contentWindow: { __cp: player ? { player } : undefined, document: { querySelectorAll: () => audio } },
+  });
+  const read = (app, o) => held(frame(app, o));
+  const player = (state, more = {}) => ({ state, decks: [el(), el()], resumable: () => state > 0, ...more });
+  // Music between two songs: no deck sounds, its player still plays
+  assert.deepEqual(read('music', { player: player(1) }), { app: 'music', playing: true, resumable: true, idle: 0 });
+  // paused 3 minutes ago, by Music's own word
+  const paused = read('music', { player: player(2, { idleSince: now - 3 * MIN }) });
+  assert.deepEqual([paused.playing, paused.resumable], [false, true]);
+  assert.ok(Math.abs(paused.idle - 3 * MIN) < 1000, String(paused.idle));
+  // Music with nothing to play on (signed out, its queue empty): nothing held
+  assert.equal(read('music', { player: player(0) }).resumable, false);
+  // Podcasts: an episode that has played, paused; the island noted when it stopped
+  const played = el({ src: '/podcasts/a.mp3', played: { length: 1 } });
+  const podcast = read('podcasts', { audio: [played], idleSince: now - 12 * MIN });
+  assert.deepEqual([podcast.playing, podcast.resumable], [false, true]);
+  assert.ok(podcast.idle >= 12 * MIN - 1000);
+  // one loaded and never played is nothing to play on; one that plays is
+  assert.equal(read('podcasts', { audio: [el({ src: '/podcasts/b.mp3' })] }).resumable, false);
+  assert.deepEqual(read('podcasts', { audio: [el({ src: '/podcasts/c.mp3', paused: false })] }),
+    { app: 'podcasts', playing: true, resumable: true, idle: 0 });
+  // where neither says when it stopped, from when home first saw it quiet
+  const quiet = frame('podcasts', { audio: [played] });
+  assert.equal(held(quiet).idle, 0);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(held(quiet).idle >= 25, 'counted from the first look');
+});
+
 test('what the shell counts as under way is each place\'s real class: memo, picked files, dictation, Remind, an old conversation, a place but home', () => {
   const update = readFileSync(join(SITE, 'th/update.js'), 'utf8');
   const busy = /const BUSY = '([^']+)';/.exec(update)[1].split(',').map((s) => s.trim());
@@ -107,6 +174,86 @@ test('what the shell counts as under way is each place\'s real class: memo, pick
   assert.match(readFileSync(join(SITE, 'th/attach/memo.js'), 'utf8'), /add\(\[\{ id: uuidv7\(\), name, type/);
   // the page going out of view tries the waiting update
   assert.match(update, /visibilityState !== 'visible'\) return void tryApply\(\)/);
+  // in view, an app in front in home's layer is under way too (parked once it is the island or closed)
+  assert.match(update, /const FRONT = '\.th-app-shell:not\(\.parked\)';/);
+  assert.match(update,
+    /busy: document\.querySelector\(BUSY\) !== null \|\| \(visible && document\.querySelector\(FRONT\) !== null\)/);
+  assert.match(readFileSync(join(SITE, 'th/island/frames.js'), 'utf8'), /shell\.className = 'th-app-shell parked'/);
+  assert.match(readFileSync(join(SITE, 'th/island/island.js'), 'utf8'), /l\.shell\.classList\.add\('parked'\)/);
+});
+
+test('home\'s own places in sw.js are home and its routes (apps/home/boot.js)', () => {
+  const sw = readFileSync(join(SITE, 'sw.js'), 'utf8'), boot = readFileSync(join(SITE, 'apps/home/boot.js'), 'utf8');
+  const home = JSON.parse(/const HOME = (\[[^\]]*\]);/.exec(sw)[1].replaceAll("'", '"'));
+  const routes = Object.keys(JSON.parse(/const ROUTES = (\{[^}]*\});/.exec(boot)[1].replaceAll("'", '"')));
+  assert.deepEqual(home, ['/', ...routes]);
+});
+
+/** A worker whose open windows are `windows`; what each is told and where each is sent are kept. */
+function tapping(windows) {
+  const w = loadWorker(async () => new Response(null, { status: 404 }));
+  const said = [], went = [];
+  const client = ({ path, nested = false, answers = [] }) => ({
+    url: `https://site.example.test${path}`, frameType: nested ? 'nested' : 'top-level',
+    focus: async () => { said.push({ to: path, focus: true }); },
+    navigate: async (url) => { went.push({ from: path, url }); },
+    postMessage: (m, ports = []) => {
+      said.push({ to: path, ...structuredClone(m) });
+      if (answers.includes(m.type)) ports[0]?.postMessage({ ok: true });
+    },
+  });
+  w.self.clients.matchAll = async () => windows.map(client);
+  w.self.clients.openWindow = async (url) => { went.push({ from: null, url }); };
+  const tap = (url) => w.dispatch('notificationclick', { notification: { close() {}, data: { url } } });
+  return { said, went, tap };
+}
+
+test('a notification tap opens home\'s own page in place: what plays in the island plays on', async () => {
+  // Music's frame inside home comes first (it had the focus): it is never told or sent anywhere.
+  const t = tapping([
+    { path: '/music/', nested: true, answers: ['th-route'] },
+    { path: '/', answers: ['th-route', 'th-notify'] },
+  ]);
+  await t.tap('/settings/devices/');
+  assert.deepEqual(t.said, [{ to: '/', focus: true }, { to: '/', type: 'th-route', path: '/settings/devices/' }]);
+  assert.deepEqual(t.went, [], 'home opened it itself: nothing loaded');
+});
+
+test('home silent for 1.5 s, or a place that is not home\'s, loads there as before', async () => {
+  const silent = tapping([{ path: '/' }]);
+  const t0 = Date.now();
+  await silent.tap('/settings/agents/');
+  assert.ok(Date.now() - t0 >= 1500, 'waited for home');
+  assert.deepEqual(silent.said.slice(1).map((m) => m.type), ['th-route', 'th-notify']);
+  assert.deepEqual(silent.went, [{ from: '/', url: 'https://site.example.test/settings/agents/' }]);
+  // a place in an app: home's recorder hears it first, then it loads
+  const app = tapping([{ path: '/', answers: ['th-route', 'th-notify'] }]);
+  await app.tap('/study/');
+  assert.deepEqual(app.said.slice(1), [{ to: '/', type: 'th-notify', how: 'navigate' }]);
+  assert.deepEqual(app.went, [{ from: '/', url: 'https://site.example.test/study/' }]);
+  // with a query it is no route of home's
+  const query = tapping([{ path: '/', answers: ['th-route', 'th-notify'] }]);
+  await query.tap('/settings/password/?new=1');
+  assert.deepEqual(query.said.slice(1).map((m) => m.type), ['th-notify']);
+  assert.equal(query.went.length, 1);
+});
+
+test('a tap on home already there only brings it to the front; another page of the site loads at once', async () => {
+  const same = tapping([{ path: '/', answers: ['th-route', 'th-notify'] }]);
+  await same.tap('/');
+  assert.deepEqual(same.said, [{ to: '/', focus: true }, { to: '/', type: 'th-notify', how: 'focus' }]);
+  assert.deepEqual(same.went, []);
+  // Music open as its own page (not home): loaded there, no waiting for an answer
+  const music = tapping([{ path: '/music/', nested: true }, { path: '/music/' }]);
+  const t0 = Date.now();
+  await music.tap('/');
+  assert.ok(Date.now() - t0 < 1000);
+  assert.deepEqual(music.went, [{ from: '/music/', url: 'https://site.example.test/' }]);
+  assert.ok(!music.said.some((m) => m.type), 'nothing told to a page that is not home');
+  // no window of the site: a new one
+  const none = tapping([]);
+  await none.tap('/settings/devices/');
+  assert.deepEqual(none.went, [{ from: null, url: 'https://site.example.test/settings/devices/' }]);
 });
 
 test('the kill switch clears th-* caches and unregisters (OPERATIONS.md §3.3)', () => {

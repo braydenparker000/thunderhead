@@ -15,6 +15,9 @@
 import { covered, supported } from './buffer.js';
 import { StreamFeed } from './feed.js';
 
+// Play pressed while a song is quiet (the player's kick): a stream waiting to try again tries now.
+export { retryNow } from './track.js';
+
 const OFF = 'th.music.stream';
 
 /** Whether this song can play through the feed here: Opus from the network, a known length, not a

@@ -29,7 +29,13 @@ function load({ token = 'th1_session', top = true } = {}) {
   const state = { now: 1_000_000, catalog: 200, sign: 200, r2: [], token, top, signed: 0, tokenReads: 0, apiReads: 0, api: API };
   const store = new Map();
   b.deps.now = () => state.now;
-  b.deps.token = async () => (state.tokenReads++, state.token);
+  // `tokens`: answers for the next reads first (an Error: a read that fails), then `token`.
+  b.deps.token = async () => {
+    state.tokenReads++;
+    const next = state.tokens?.length ? state.tokens.shift() : state.token;
+    if (next instanceof Error) throw next;
+    return next;
+  };
   b.deps.api = async () => {
     state.apiReads++;
     if (state.api instanceof Error) throw state.api;
@@ -432,4 +438,112 @@ test('a transient R2 5xx is retried via TRIES and succeeds on the second try', a
   assert.equal(r.status, 206);
   assert.equal(calls.filter((c) => new URL(c.url).host === 'r2.example.test').length, 2);
   assert.ok(onlyNew(calls));
+});
+
+// The session as the worker wakes (the first Play after a long pause): IndexedDB can answer empty, or fail, for a
+// moment. A 401 stops the player and sends its next Play to the sign-in page, so neither is taken for a sign-out.
+test('a read of the session that finds none is read once more before a 401, and is not kept: the next request reads again', async () => {
+  const woke = load();
+  woke.state.tokens = [null];
+  const r = await woke.get('/music/library.json');
+  assert.equal(r.status, 200, 'an empty read as the worker wakes: read once more, and the song plays');
+  assert.equal(woke.state.tokenReads, 2);
+
+  // Signed out for real: both reads find none, and the player is told so.
+  const out = load({ token: null });
+  const refused = await out.get('/music/library.json');
+  assert.equal(refused.status, 401);
+  assert.deepEqual(await refused.json(), { error: 'Sign in to play your songs.' });
+  assert.equal(out.state.tokenReads, 2, 'read twice before the refusal');
+  // Signed in again a moment later (no minute passes): the next request reads the session again.
+  out.state.token = 'th1_session';
+  assert.equal((await out.get('/music/library.json')).status, 200, 'none was kept: the new session at once');
+  assert.equal(out.state.tokenReads, 3);
+  assert.equal(out.calls.filter((c) => c.headers.get('Authorization') === 'Bearer th1_session').length, 1);
+  // A session found is kept for its minute, as before.
+  await out.get('/music/library.json');
+  assert.equal(out.state.tokenReads, 3);
+  assert.ok(onlyNew(out.calls));
+});
+
+test('a read of the session that fails is not kept either; requests at once share the reads', async () => {
+  const failed = load();
+  failed.state.tokens = [new Error('IndexedDB not ready')];
+  assert.equal((await failed.get(`/music/library/audio/${ID}`)).status, 206, 'the try again reads it afresh');
+  assert.equal(failed.state.tokenReads, 2);
+
+  const many = load();
+  many.state.tokens = [null];
+  const all = await Promise.all([
+    many.get('/music/library.json'),
+    many.get(`/music/library/audio/${ID}`, { Range: 'bytes=0-1' }),
+    many.get(`/music/library/art/${ID}`),
+  ]);
+  assert.deepEqual(
+    all.map((r) => r.status),
+    [200, 206, 206],
+  );
+  assert.equal(many.state.tokenReads, 2, 'one read, and one read again, for all three');
+});
+
+test('an API address that comes back empty is not kept: the next request reads it again', async () => {
+  const { get, state, calls } = load();
+  state.api = '';
+  assert.equal((await get('/music/library.json')).status, 503);
+  state.api = API;
+  assert.equal((await get('/music/library.json')).status, 200, 'read again, not a refusal for the worker’s life');
+  assert.equal(state.apiReads, 2);
+  assert.equal((await get('/music/library.json')).status, 200);
+  assert.equal(state.apiReads, 2, 'an address found is kept');
+  assert.ok(onlyNew(calls));
+});
+
+test('the API address comes from the copy of config.js home’s worker keeps, the network only without one', async () => {
+  const CONFIG = (api) => `export const CONFIG = ${JSON.stringify({ api, build: 7, commit: 'abc' })};\n`;
+  /** The real reader, with Cache Storage and the network the test's. */
+  const reader = (kept) => {
+    const asked = [];
+    const self = {
+      caches: {
+        match: async (key) => {
+          if (kept instanceof Error) throw kept;
+          return key === '/config.js' && kept !== undefined ? new Response(kept) : undefined;
+        },
+      },
+    };
+    const fetch = async (url, init) => {
+      asked.push({ url, cache: init?.cache });
+      return new Response(CONFIG('https://from-network.example.test'));
+    };
+    vm.runInNewContext(SOURCE, {
+      self,
+      fetch,
+      URL,
+      Headers,
+      Response,
+      Request,
+      Promise,
+      Map,
+      JSON,
+      String,
+      setTimeout,
+      clearTimeout,
+      AbortController,
+      AbortSignal,
+      DOMException,
+    });
+    return { api: () => self.thMusicBridge.deps.api(new AbortController().signal), asked };
+  };
+  const kept = reader(CONFIG(API));
+  assert.equal(await kept.api(), API);
+  assert.deepEqual(kept.asked, [], 'no network for it: a cold worker on a waking radio does not wait');
+  for (const [why, copy] of [
+    ['none kept', undefined],
+    ['a copy that names no API', CONFIG('')],
+    ['storage failing', new Error('storage gone')],
+  ]) {
+    const r = reader(copy);
+    assert.equal(await r.api(), 'https://from-network.example.test', why);
+    assert.deepEqual(r.asked, [{ url: '/config.js', cache: 'no-cache' }], `${why}: the network's`);
+  }
 });

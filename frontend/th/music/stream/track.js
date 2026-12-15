@@ -4,8 +4,10 @@
 // bisects the file on granule positions, as Ogg seeking works (RFC 3533 §6, RFC 7845 §4.6): probe a
 // byte offset guessed from the granules either side, find the next page, keep the half that holds
 // the target, then read pages in order. A link refused as expired (401, 403, 410) is asked for again
-// once; network failures, 408, 429 and 5xx are tried again after growing waits; anything else is a
-// StreamError, which sends the player back to its plain element path. With `keep`, the bytes read are
+// once; network failures, 408, 429 and 5xx are tried again after growing waits, on and on (a tunnel, a
+// lift, a switch between Wi-Fi and mobile data: the song goes on by itself when the network is back; the
+// network coming back, or Play pressed meanwhile, ends a wait at once: retryNow) until GIVE_UP_MS has gone
+// by without a byte; anything else is a StreamError, which sends the player back to its plain element path. With `keep`, the bytes read are
 // held as they came, so a song read from its first byte to its last can be kept whole (whole()) with no
 // download of its own (music/src/library/played-cache.js).
 // No DOM; tests/music-stream-track.test.mjs runs it against a fake fetch.
@@ -21,8 +23,11 @@ import { MAX_PAGE, OggError, OggOpusDemuxer, RATE, findPage, readPage } from './
 
 /** 80 ms decoded ahead of a seek point so Opus settles (RFC 7845 §4.6). */
 export const PREROLL = 3840;
-/** Waits before each new try after a failure that may pass. */
-export const RETRY_MS = [500, 1000, 2000, 4000];
+/** Waits before each new try after a failure that may pass (the last one repeats). */
+export const RETRY_MS = [500, 1000, 2000, 4000, 8000, 15000];
+/** Failing this long without a byte (ms), the reader gives up: the player's plain element and its stall guard take
+ * over (the owner, 2026-12-15: a dead zone used to stop the music after 7.5 s; now it waits this long). */
+export const GIVE_UP_MS = 10 * 60_000;
 /** Bytes read at a guessed offset while seeking (Opus pages are a few KB). */
 const PROBE = 16 * 1024;
 
@@ -38,11 +43,21 @@ export class StreamError extends Error {
 /** A failure that may pass if tried again. */
 class Transient extends Error {}
 
+/** The waits for a try again under way, each ended at once by retryNow. @type {Set<() => void>} */
+const waits = new Set();
+/** Ends every wait for a try again now: the network is back, or Play was pressed while the song is quiet. */
+export function retryNow() {
+  for (const end of [...waits]) end();
+}
+globalThis.addEventListener?.('online', retryNow);
+
 /** @param {number} ms @param {AbortSignal} [signal] @returns {Promise<void>} */
 const wait = (ms, signal) =>
   new Promise((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(t), reject(signal.reason)), { once: true });
+    const end = () => (clearTimeout(t), waits.delete(end), resolve());
+    const t = setTimeout(end, ms);
+    waits.add(end);
+    signal?.addEventListener('abort', () => (clearTimeout(t), waits.delete(end), reject(signal.reason)), { once: true });
   });
 
 export class TrackReader {
@@ -76,9 +91,12 @@ export class TrackReader {
     this.audioBytes = 0;
     this.audioSamples = 0;
     /** When a request last started or a byte last came (this.now()), and the requests under way (a fill's,
-     * a seek's), for the stall guard (linkOf). */
+     * a seek's), for the stall guard (linkOf); `retrying` while a wait to try again runs (the link is being
+     * worked on: no reload on top of it); `failingSince`: when the failures in a row began (0: none). */
     this.alive = 0;
     this.pending = 0;
+    this.retrying = 0;
+    this.failingSince = 0;
     /** The report's figures (music/src/player/song-net.js): first request, first and last byte, bytes, the worker's sign ms. */
     this.net = { firstAt: 0, firstByteAt: 0, lastByteAt: 0, bytes: 0, signMs: /** @type {number | null} */ (null), firstRange: 0 };
     /** @type {[number, Uint8Array][] | null} With `keep`: each piece read, at its byte offset (null: not kept, or let go). */
@@ -149,6 +167,7 @@ export class TrackReader {
           if (done) break;
           const net = this.net;
           net.lastByteAt = this.alive = this.now();
+          this.failingSince = 0;
           net.firstByteAt ||= net.lastByteAt;
           net.bytes += value.length;
           if (this.consume(value)) onData();
@@ -169,9 +188,27 @@ export class TrackReader {
       if (e instanceof StreamError || e instanceof OggError) throw e;
       // A network failure, before or during the body: try again from the byte reached.
       if (this.pos > from) attempt = 0;
-      if (attempt >= RETRY_MS.length) throw new StreamError(e instanceof Transient ? e.message : 'network');
-      this.onRetry(e instanceof Transient ? e.message : 'network', attempt + 1);
-      await this.sleep(RETRY_MS[attempt++], signal);
+      await this.again(e, attempt++, signal);
+    }
+  }
+
+  /**
+   * A failure that may pass: the wait before try `n` + 1 (RETRY_MS, its last repeated), or a StreamError once
+   * the failures have run GIVE_UP_MS without a byte. The stall guard reads the link as worked on meanwhile.
+   * @param {unknown} e @param {number} n @param {AbortSignal} signal
+   */
+  async again(e, n, signal) {
+    const code = e instanceof Transient ? e.message : 'network';
+    this.failingSince ||= this.now();
+    if (this.now() - this.failingSince >= GIVE_UP_MS) throw new StreamError(code);
+    this.onRetry(code, n + 1);
+    this.retrying++;
+    this.alive = this.now();
+    try {
+      await this.sleep(RETRY_MS[Math.min(n, RETRY_MS.length - 1)], signal);
+    } finally {
+      this.retrying--;
+      this.alive = this.now();
     }
   }
 
@@ -259,7 +296,7 @@ export class TrackReader {
         const parts = [];
         let n = 0;
         const reader = res.body?.getReader();
-        for (let r = await reader?.read(); reader && r && !r.done; r = await reader.read()) { this.alive = this.now(); parts.push(r.value); n += r.value.length; }
+        for (let r = await reader?.read(); reader && r && !r.done; r = await reader.read()) { this.alive = this.now(); this.failingSince = 0; parts.push(r.value); n += r.value.length; }
         const out = new Uint8Array(n);
         for (let at = 0, i = 0; i < parts.length; at += parts[i++].length) out.set(parts[i], at);
         return out;
@@ -269,9 +306,7 @@ export class TrackReader {
         this.pending--;
       }
       if (signal.aborted || failure instanceof StreamError) throw failure;
-      if (attempt >= RETRY_MS.length) throw new StreamError(failure instanceof Transient ? failure.message : 'network');
-      this.onRetry(failure instanceof Transient ? failure.message : 'network', attempt + 1);
-      await this.sleep(RETRY_MS[attempt++], signal);
+      await this.again(failure, attempt++, signal);
     }
   }
 
@@ -355,17 +390,19 @@ function granuleAfter(b) {
   return null;
 }
 
-/** STILL_MS: a request under way with no byte for this long counts as gone (a hung connection). */
-export const STILL_MS = 15_000;
+/** STILL_MS: a request under way with no byte for this long counts as gone (a hung connection). Longer than the
+ * music worker allows a slow answer (th/music/bridge.js ANSWER_MS, 24 s), so a slow one is not cut off first. */
+export const STILL_MS = 25_000;
 
 /**
  * The link as the stall guard reads it, over a song's readers: `busy` while any request (a fill's, a
- * seek's probes) is under way and showed life (its start or a byte) in the last STILL_MS; `quietMs` since
- * the last sign of life. @param {TrackReader[]} readers @param {number} now
+ * seek's probes) is under way and showed life (its start or a byte) in the last STILL_MS, or a wait to try
+ * again runs (`retrying`: the reader is on it); `quietMs` since the last sign of life.
+ * @param {TrackReader[]} readers @param {number} now
  */
 export function linkOf(readers, now) {
-  let alive = 0, pending = false;
-  for (const r of readers) { if (r.pending > 0) pending = true; if (r.alive > alive) alive = r.alive; }
+  let alive = 0, pending = false, retrying = false;
+  for (const r of readers) { if (r.pending > 0) pending = true; if (r.retrying > 0) retrying = true; if (r.alive > alive) alive = r.alive; }
   const quietMs = alive ? now - alive : Infinity;
-  return { busy: pending && quietMs < STILL_MS, quietMs };
+  return { busy: retrying || (pending && quietMs < STILL_MS), quietMs, retrying };
 }

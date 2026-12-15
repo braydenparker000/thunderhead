@@ -27,7 +27,7 @@ export function reportsGroup() {
   send.addEventListener('click', async () => {
     detail.textContent = 'Sending…';
     let r = /** @type {{ sent: number, files: number, why?: string }} */ ({ sent: 0, files: 0, why: 'not sent' });
-    try { await import('/th/report/fields.js'); await import('/th/report/send.js'); r = await /** @type {any} */ (globalThis).thReportSend(); } catch { /* r says not sent */ }
+    try { await import('/th/report/fields.js'); await import('/th/report/send.js'); r = await /** @type {any} */ (globalThis).thReportSend({ now: true }); } catch { /* r says not sent */ }
     await show();
     if (r.why && r.why !== 'nothing new') detail.textContent += ` · ${r.why}`;
   });

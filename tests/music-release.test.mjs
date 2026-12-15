@@ -62,8 +62,11 @@ function setup() {
   vm.runInContext(SOURCE, context);
   const wait = (ms) => { clock.waits.push(ms); return Promise.resolve(); };
   // The wait for /release.json resolves at once (as if its 3 s had passed) only when the network hangs.
-  const release = context.thMusicRelease.make({ fetch, caches, waitMs: 3000, now: () => clock.t, wait: (ms) => (net.hang ? wait(ms) : new Promise(() => {})) });
-  return { net, caches, release, clock };
+  const held = (ms) => (net.hang ? wait(ms) : new Promise(() => {}));
+  const make = (clients) =>
+    context.thMusicRelease.make({ fetch, caches, waitMs: 3000, now: () => clock.t, wait: held, clients });
+  // `restart`: the worker stopped by the browser and started again, on the same storage (`clients`: the pages open).
+  return { net, caches, release: make(), clock, restart: make };
 }
 const file = (path, o = {}) => new Request(`${ORIGIN}${path}`, o);
 const text = async (r) => (r ? r.text() : null);
@@ -303,4 +306,79 @@ test('a file the kept set lacks: kept into it while its release is live; under a
   assert.equal(await text(await release.answer(file('/music/src/other.js'), undefined, 'p4')), 'v2 other');
   await release.booted('p4');
   assert.equal(await release.open(page(), 'p5'), null, 'incomplete: the network\'s way');
+});
+
+test('which set each open page took is saved with the sets: a page open across a worker restart keeps its release; pages gone are dropped', async () => {
+  const { net, caches, release, restart } = setup();
+  await networkLoad(release, 'p1');
+  // p2 opens from the kept set of release aaa, and stays open (a long listen).
+  assert.equal(await text(await release.open(page(), 'p2')), '<html>v1</html>');
+  await release.behind();
+  await release.booted('p2');
+  // A new release, saved whole in the background (p3's open finds it); the open after takes it.
+  net.live = 'bbb';
+  for (const [path, body] of [
+    ['/music/src/app.js', 'v2 app'],
+    ['/music/app.css', 'v2 css'],
+    ['/music/', '<html>v2</html>'],
+  ])
+    net.files.set(path, body);
+  await release.open(page(), 'p3');
+  await release.behind();
+  await release.booted('p3');
+  assert.equal(await text(await release.open(page(), 'p4')), '<html>v2</html>');
+  await release.booted('p4');
+  await release.saved();
+
+  // The browser stops the idle worker and starts it again: p2 and p4 are open, p1 and p3 are gone.
+  const open = ['p2', 'p4'];
+  const again = restart(async () => open);
+  assert.equal(
+    await text(await again.answer(file('/music/app.css'), undefined, 'p2')),
+    'v1 css',
+    'p2 still takes its own release’s files',
+  );
+  assert.equal(await text(await again.answer(file('/music/src/app.js'), undefined, 'p2')), 'v1 app');
+  assert.equal(await text(await again.answer(file('/music/app.css'), undefined, 'p4')), 'v2 css', 'p4 its own');
+  await again.booted('p4');
+  await again.saved();
+  const mark = JSON.parse(await caches.stores.get(again.NAME).get(`${ORIGIN}/music/th-release-id`).clone().text());
+  assert.deepEqual(mark.pages.map(([id]) => id).sort(), ['p2', 'p4'], 'only the pages still open are saved');
+  assert.deepEqual(Object.fromEntries(mark.pages), { p2: { slot: 'a', kept: true }, p4: { slot: 'b', kept: true } });
+
+  // Another release: its files are not saved over the set p2 still uses.
+  net.live = 'ccc';
+  net.files.set('/music/app.css', 'v3 css');
+  open.push('p5');
+  assert.equal(await text(await again.open(page(), 'p5')), '<html>v2</html>');
+  await again.behind();
+  assert.equal((await again.state()).next, null, 'nothing saved over p2’s set while it is open');
+  assert.equal(await text(await again.answer(file('/music/app.css'), undefined, 'p2')), 'v1 css');
+});
+
+test('a saved list of pages that is not one is ignored; with no saved list a worker started again answers as before', async () => {
+  const { release, caches, restart } = setup();
+  await networkLoad(release, 'p1');
+  await release.saved();
+  const marker = caches.stores.get(release.NAME);
+  const key = `${ORIGIN}/music/th-release-id`;
+  const s = JSON.parse(await marker.get(key).clone().text());
+  for (const pages of [
+    undefined,
+    'p1',
+    [['p1']],
+    [['p1', { slot: 'z', kept: true }]],
+    [[7, { slot: 'a', kept: true }]],
+    [null],
+  ]) {
+    marker.set(key, new Response(JSON.stringify({ ...s, pages })));
+    const again = restart(async () => ['p1']);
+    assert.equal(
+      await text(await again.answer(file('/music/app.css'), undefined, 'p1')),
+      'v1 css',
+      `${JSON.stringify(pages)}: the kept set, as before`,
+    );
+    assert.equal(await text(await again.open(page(), 'p9')), '<html>v1</html>', 'and it still opens pages');
+    await again.saved();
+  }
 });

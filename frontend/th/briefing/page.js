@@ -13,7 +13,7 @@
 // breathing; a long press on a tile moves or hides it, kept on this phone. Text is set with
 // textContent only.
 import { api, signedIn } from '../client.js';
-import { landing } from '../registry/apps.js';
+import { apps, landing } from '../registry/apps.js';
 import { kv } from '../idb.js';
 import { buzz } from '../motion.js';
 import { el, toast } from '../ui.js';
@@ -71,11 +71,9 @@ export async function startBriefing() {
     else if (t.dataset.go === 'open' && t.dataset.path?.startsWith('/')) {
       // A tap acts on the night's arrangement (EVALS.md M-16): one sense, kept before the page leaves
       // (the next page sends it if this one can't).
-      const path = t.dataset.path;
       const ledger = t.dataset.ledger;
-      (ledger ? import('../senses/send.js').then((m) => m.sense('briefing.tile', `ledger:${ledger}`)) : Promise.resolve())
-        .catch(() => {})
-        .finally(() => location.assign(landing(path)));
+      const sense = () => import('../senses/send.js').then((m) => m.sense('briefing.tile', `ledger:${ledger}`));
+      void openTile(landing(t.dataset.path), ledger ? sense().catch(() => {}) : Promise.resolve());
     }
     else if (t.dataset.go === 'weather' && shown?.weather) {
       const w = shown.weather;
@@ -87,6 +85,19 @@ export async function startBriefing() {
     }
   });
   refresh();
+}
+
+/** A tile's place. Music's or Podcasts' own page, or a place in it by its hash (a playlist), opens as its layer over
+ * the Briefing, as from the ring (th/island): what plays in the island plays on, and Back comes back here. Any other
+ * place loads in home's place once the tap's sense is kept and home's flight recorder has it (th/report/journal.js).
+ * @param {string} path @param {Promise<unknown>} kept */
+async function openTile(path, kept) {
+  const app = apps.find((a) => path.startsWith(a.path));
+  const island = app ? await import('../island/island.js').catch(() => null) : null;
+  if (app && island && (await island.openLink(app.id, path, { by: 'briefing' }))) return;
+  const told = import('../report/journal.js').then((j) => j.leaving(app?.id ?? 'other', 'briefing')).catch(() => {});
+  await Promise.all([kept, told]);
+  location.assign(path);
 }
 
 /** @returns {Promise<void>} */

@@ -9,11 +9,13 @@ import { timed } from '/ui/feel/log.js';
 import { place as onTop, toggle as layer } from '/th/layers.js';
 
 // Music and Podcasts open as a layer inside home and keep playing behind the chat (th/island); the
-// others load in their place. The reveal starts at once; the layer's code loads while it grows.
+// others load in their place, once home's flight recorder has it (th/report/journal.js, at most 300 ms, under
+// the reveal). The reveal starts at once; the layer's code loads while it grows.
 function openFromRing(id,color,to){
   const cover=launch(color);
-  const away=()=>cover.then(()=>location.assign(to));
-  import('/th/island/island.js').then(m=>m.openApp(id,{cover:()=>cover})).then(ok=>ok||away(),away);
+  const told=()=>import('/th/report/journal.js').then(j=>j.leaving(id,'ring')).catch(()=>{});
+  const away=()=>Promise.all([cover,told()]).then(()=>location.assign(to));
+  import('/th/island/island.js').then(m=>m.openApp(id,{cover:()=>cover,by:'ring'})).then(ok=>ok||away(),away);
 }
 (function(){
   const $=s=>document.querySelector(s), root=document.documentElement;

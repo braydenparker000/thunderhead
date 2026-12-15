@@ -311,6 +311,13 @@ function answer(state, method, url, body) {
   if (method === 'POST' && /^\/v1\/auth\/notices\/[^/]+\/ack$/.test(p)) return [204, null];
   if (k === 'POST /v1/auth/breakglass/cancel') return [204, null];
   if (method === 'PUT' && p.startsWith('/v1/senses/batches/')) return [200, { accepted: body.events.length, rejected: [] }];
+  // The flight recorder's day files go to the workshop (th/report/send.js; home sends them itself where there is no
+  // background worker, a while after it opens): taken as kept, as the Worker answers (API.md, Workshop).
+  if (method === 'PUT' && /^\/v1\/workshop\/[^/]+\/parts\/\d+$/.test(p)) {
+    const n = Number(p.split('/').pop());
+    return [200, { n, have: [n] }];
+  }
+  if (method === 'DELETE' && /^\/v1\/workshop\/[^/]+$/.test(p)) return [200, { removed: 1 }];
   // The phone's reports and error inbox (API.md §11.16): taken as sent; `calls` keeps each body.
   if (k === 'POST /v1/ops/reports') return [201, { id: crypto.randomUUID(), at: Date.now() }];
   if (k === 'POST /v1/ops/errors') return [204, null];

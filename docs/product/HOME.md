@@ -441,7 +441,7 @@ Built 2026-10-31: the counters below are kept on this phone (`th-hint`); the hin
 | **Signed out or token rejected** | Sign-in replaces home ([SIGN-IN](SIGN-IN.md)). Queued outbox messages stay and send after sign-in. |
 | **Mind can't wake** | Voice line row 3, error edge, system line in the conversation (§4.4). The instant tier still answers what it can. |
 | **Quiet hours** | Voice line row 9 if nothing waits; new decisions held; no sounds; the page itself works normally. |
-| **Update ready** | Nothing visible. The new version applies only when it is safe (nothing playing, ask bar empty, on home or an idle app), behind a 150 ms fade. |
+| **Update ready** | Nothing visible. The new version applies only when it is safe, behind a 150 ms fade: nothing playing (Music between two songs counts as playing), the ask bar empty, nothing open or under way, no app in front; and no song or episode Music or Podcasts could play on (one loaded in its frame that has played, paused, which the lock screen's card and the headset's Play still reach) unless it has been quiet 10 minutes (the owner, 2026-12-15: a reload takes that card and those buttons with it). Out of view it applies at once, but never while something plays or could play on, however long it has been paused: with the screen off the lock screen and the headset are all there is. A reload in view that drops such a frame names its app for the page after it, which makes its frame again at idle, so it is ready when opened (`th/update.js`, `th/update-rules.js`, `th/island/island.js` `warm`). |
 | **404 / unknown path** | `404.html`: "Nothing here." and a "Back home" link. |
 
 ## 12. Opening apps from home
@@ -539,6 +539,15 @@ mini player or tab bar (its page scrolls, so its list is left alone). Touch is r
 events: a page that pans gets its pointer stream cancelled after a few pixels. Interrupting either direction
 preserves the spring's velocity. Completion waits for `whenResting()`, not a guessed timeout.
 
+**Places in Music and Podcasts open in the island too** (the owner, 2026-12-15): a reply's chip or a verb that opens
+Music's or Podcasts' own page, or a place in it by its hash only (a playlist, `/music/#pl=<id>`), search's Go to and a
+Briefing tile whose place is theirs all open the layer, never the app's own page, which would end what plays in the
+island (`island.js` `openLink`). The hash is given to the frame once the app has started, in place of the frame's own
+(`location.replace`: a same-document step, so Back still shrinks the layer at once; cleared first when the frame has
+it already, so the app hears it again). From search and the Briefing the layer opens over them (the search field lets
+its keyboard go), so Back comes back there with the island. A deeper path or a query (a song's page, a search in the
+app) still loads the app's own page in home's place, as does every place with the island off.
+
 **Warm frames:** after the chat's first successful sync, an idle callback (three-second fallback)
 boots Podcasts (`island.js` `WARMED`). Music is not warmed (the owner, 2026-11-25): its boot asks the
 catalogue and its own files, data paid for without opening it, so its frame is made when it is first
@@ -548,7 +557,9 @@ The warm frames are off-screen, `visibility:hidden` and inert. Closing hides a f
 unloads it or stops playback. If the app just visited is quiet while another retained app plays,
 the island returns to the playing engine. A failed boot offers Retry in the same frame; a late
 successful boot still clears the cover. An app's own reload reattaches its gestures and readiness
-watcher.
+watcher. Home shown again from the browser's back/forward cache brings its frames back as they were, without a load:
+each is ready again at once and watched for its next going (`frames.js`, the frame's `pageshow`), never left under its
+cover with Retry (the owner, 2026-12-15).
 
 **Readiness:** the current apps have no bridge ready message. Music's completed `__cp.player`
 startup and removed boot cover, and Podcasts' post-handler chrome measurement, are watched from
@@ -558,17 +569,48 @@ opens using `performance.now()`; Chromium traces qualify the local result. These
 measurements. The phone acceptance remains under 1,500 ms cold and under 300 ms on the second open.
 
 The phone's playback commands still reach the retained engine: pause, play, next, previous, sleep,
-and Music's “never play this again” with Undo. Podcasts preserves its existing 30-second forward
+and Music's “never play this again” with Undo. The island's Previous is the headset's (Music's own command): the song
+from its start after its first 5 seconds, else the one before. One sound at a time: an app's player starting pauses
+the other's, and Music counts as playing between two songs too (its player's state), so a podcast started in that
+moment does not play over the next song (the owner, 2026-12-15). Podcasts preserves its existing 30-second forward
 and 15-second back behavior. The three-control capsule replaces the old separate wide card; its
 “Who is this?” and “More like this” actions remain ordinary requests in the chat.
 
 The session boundary is unchanged: home gives the app worker a one-time token before navigation;
 only the exact retained frame windows can request a fresh claim after a reload. Another site's
-framed copy gets no session. Updates still wait while any retained frame plays. Lock-screen and
-headset controls remain the app's own media session.
+framed copy gets no session. Updates still wait while any retained frame plays, and while one holds a song or an
+episode to play on (§11, Update ready). Lock-screen and headset controls remain the app's own media session.
+
+**A notification's tap finds home as it is** (the owner, 2026-12-15): the worker brings home's own window to the
+front, never an app's frame inside it (a place loaded there would end its music), and one of home's own places (home,
+or a page it opens by its route, such as Settings › Devices) opens in place, over whatever is open, as the route does
+at boot, with its own address and Back step (`sw.js` `openAt` asks, `apps/home/boot.js` opens and answers); an app in
+front goes down into the island first. Home silent for 1.5 s, or any other place, loads there as before.
 
 Left for later: a Thunderhead menu item inside Music, Guitar in a layer, and Astra/My Media
 picture-in-picture. The old `/lab/island/` prototype does not demonstrate this version.
+
+### 12.2 Home's flight recorder
+
+Home keeps the editor's flight recorder too (the owner, 2026-12-15: "extensive automatically saving logging";
+`th/report/journal.js`: IndexedDB `th-report`, 14 days on the phone, sent as Settings › Privacy and data says). A
+visit is a session from boot (`apps/home/boot.js`, after the first paint) with its faults, the page hidden and shown,
+and the scripts that held it; not the look for controls drawn over each other (`start(build, { layout: false })`),
+which home's layers are by design. What home does about the music in its frames is a `shell` event, its `act` one of
+`th/report/fields.js` ACTS:
+
+- **Updates** (`th/update.js`): `update-found`, `update-wait` (once each time its reasons change: playing, resumable,
+  typing, overlay, busy), `update-apply`, `update-reload` (with the app whose frame it drops), and `rewarm` after it.
+- **Frames** (`th/island/frames.js`): `frame-load`, `frame-ready` (with the time since the frame began), `frame-reset`
+  (its page going, and whether into the back/forward cache), `frame-restore`, `frame-retry`.
+- **The island** (`th/island/island.js`): `island-cmd` (the command), `hush` (the app paused for the other), `back`.
+- **Ways in and out:** `open-app` (as a layer or a page; who asked: the ring, the chat, search, the Briefing),
+  `deep-link` (a place inside an app, opened as a layer or a page), `route-open` (a page opened by its route, at boot
+  or for a notification), `notify-open` (a notification's tap: in place, loaded, or only brought to the front),
+  `leave` (home left for an app's page, at most 300 ms after asking, under the launch's colour).
+
+Each holds only fixed words and numbers (`app`, `reason`, `by`, 0/1 flags, times): never a title, a name or an
+address.
 
 ## 13. Accessibility
 

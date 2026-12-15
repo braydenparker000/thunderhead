@@ -43,8 +43,12 @@ const IMPROVED = {
   'podcasts/app.js': ['/th/podcasts/progress.js', '/th/ported/arrangement.js'],
   // Downloads (2026-11-26): songs, playlists and albums streamed to the phone's Downloads by Music's worker,
   // each song fetched through the bridge's own answer (th/music/downloads.js, which loads th/music/zip-stream.js and,
-  // for the covers embedded in Opus songs, th/music/ogg-cover.js: neither is named by a Music file).
-  'music/sw.js': ['/th/music/release.js', '/th/music/downloads.js'],
+  // for the covers embedded in Opus songs, th/music/ogg-cover.js: neither is named by a Music file). And the flight
+  // recorder's sender (2026-12-15): the events Music's pages record go from Music's own worker, as from home's.
+  'music/sw.js': ['/th/music/release.js', '/th/music/downloads.js', '/th/report/fields.js', '/th/report/send.js'],
+  // The player's background-play events kept by the flight recorder (the owner, 2026-12-15: "extensive automatically
+  // saving logging"; MUSIC.md §23.6). The recorder reads no session: the worker that sends its events does.
+  'music/src/player/report-log.js': ['/th/report/journal.js'],
 };
 const sha = b => createHash('sha256').update(b).digest('hex');
 const listed = async dir => (await filesUnder(join(SITE, dir))).map(f => relative(SITE, f));
