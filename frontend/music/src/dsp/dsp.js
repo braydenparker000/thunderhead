@@ -504,29 +504,34 @@ export class DSP {
     clearInterval(this.watchTimer);
     this.watchTimer = 0;
     if (!on || !this.ac) return;
-    let clock = this.ac.currentTime, kicks = 0, notRunning = 0;
+    // `steady`: since when the engine has run with its clock moving and a deck sounding (the meters are judged
+    // only after 3 × WATCH_MS of that: not as it wakes, nor after the page was held back and its timers with it).
+    let clock = this.ac.currentTime, kicks = 0, notRunning = 0, tick = performance.now(), steady = tick;
     this.watchTimer = setInterval(() => {
-      const ac = this.ac, p = this.ctx.player, el = p?.audio;
-      if (!ac || p?.state !== 1) return;
+      const ac = this.ac, p = this.ctx.player, el = p?.audio, t = performance.now(), late = t - tick > 3 * WATCH_MS;
+      tick = t;
+      if (!ac || p?.state !== 1) { steady = t; return; }
       const sounding = !!el && !el.paused && el.readyState >= 3 && this.decks.has(el);
       const now = ac.currentTime, moved = now - clock;
       clock = now;
-      if (!sounding) { kicks = notRunning = 0; return; }
+      if (!sounding || late) { kicks = notRunning = 0; steady = t; return; }
       if (ac.state !== 'running') {
         notRunning++;
+        steady = t;
         this.ctx.report?.('ctx-stuck', {reason: 'state', ac: ac.state, attempt: notRunning, hidden: document.hidden ? 1 : 0});
         this.resume();
         return;
       }
       notRunning = 0;
       if (moved < 0.05) {
+        steady = t;
         if (++kicks > CLOCK_KICKS) return;
         this.ctx.report?.('ctx-stuck', {reason: 'clock', attempt: kicks, acMs: Math.round(now * 1000), hidden: document.hidden ? 1 : 0});
         ac.suspend().then(() => ac.resume()).catch(() => {});
         return;
       }
       kicks = 0;
-      if (this.engine === 'worklet' && this.meterAt && performance.now() - this.meterAt > 3 * WATCH_MS) this.fallBack('the audio engine stopped', 'meters');
+      if (this.engine === 'worklet' && this.meterAt && t - Math.max(this.meterAt, steady) > 3 * WATCH_MS) this.fallBack('the audio engine stopped', 'meters');
     }, WATCH_MS);
   }
 
