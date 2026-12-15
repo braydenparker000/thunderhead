@@ -2101,10 +2101,11 @@ engine's states and its watchdog's findings; wakes from the browser's sleep; sig
 Follow Day/Night held or applied; playlist links; and a snapshot of the player (state, place, buffer ahead,
 the decks' ready and network states, the engine's state and clock, anchor, keeper) each minute a song plays,
 when the page is put away, and every 10 minutes for an hour after a pause. The page's comings and goings (hidden,
-shown, frozen, resumed) and its errors are the recorder's own (`th/report/watch.js`). Sent at once (at most every
-10 minutes): a give-up, an automatic resume, sign-in, the engine stuck or falling back, a deck's error, a system
-pause, a keeper the phone refused; otherwise when the page is put away, and each hour a song plays with the page
-away. Never a title, a name or an address: a song is an 8-digit hash of its id (`songTag`). The playback log
+shown, frozen, resumed) and its errors are the recorder's own (`th/report/watch.js`). Asked for at once (at most
+every 10 minutes): a give-up, an automatic resume, sign-in, the engine stuck or falling back, a deck's error, a
+system pause, a keeper the phone refused; otherwise when the page is put away, and each hour a song plays with the
+page away. The worker sends at most once each 30 minutes, since each send puts up the day's file whole (2026-12-15):
+what is asked sooner waits for the next ask after that; Settings' "Send now" goes at once (`th/report/send.js`). Never a title, a name or an address: a song is an 8-digit hash of its id (`songTag`). The playback log
 (§5.10) and its batches to the Worker go on as before. A page that is going (its `pagehide`, until it is shown again)
 only tells its worker to send: it never asks the browser for its retry (Background Sync) then, since asked as Music's
 frame was taken out of home, Chromium 141 froze home for good (`journal.js` `sendSoon`).

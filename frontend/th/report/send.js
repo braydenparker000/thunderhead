@@ -6,8 +6,11 @@
 // the one it sent of that day before, so the owner's workshop holds one file a phone a day; a file older than 30 days
 // is removed. Only signed in, and only where the owner leaves Settings › Privacy and data › Editor reports on (the
 // pages tell the recorder: `meta.send`; this worker cannot read the setting itself). A failure keeps everything for the
-// next try (the background worker's sync is tried again by the browser, the page closed or not). A plain script (no
-// import or export), so the background worker can load it: it sets `thReportSend`.
+// next try (the background worker's sync is tried again by the browser, the page closed or not). At most one send
+// each GAP_MS (the owner, 2026-12-15): each puts up the day's file whole, and home and Music ask at every screen-off,
+// so a day of music had the file going up again and again; what comes meanwhile waits for the next ask after the gap.
+// Settings' "Send now" goes whatever the gap (`now`). A plain script (no import or export), so the background worker
+// can load it: it sets `thReportSend`.
 (() => {
   const DB = 'th-report', KEEP_DAYS = 30, G = /** @type {any} */ (globalThis);
   /** @param {IDBDatabase} d @param {string[]} stores @param {IDBTransactionMode} mode @param {(t: IDBTransaction) => any} f @returns {Promise<any>} */
@@ -24,6 +27,8 @@
     const s = await tx(d, ['kv'], 'readonly', (t) => t.objectStore('kv').get('session')); d.close();
     return typeof s?.token === 'string' ? s.token : null;
   }
+  /** The shortest time between two sends but a "Send now" (`now`) or a forced one: a send puts up the day's file whole. */
+  const GAP_MS = 30 * 60_000;
   const MAX_DAY_BYTES = 7_500_000;   // stay cleanly under Worker's 8 MiB single-part workshop cap
   const PERMANENT_4XX = new Set([400, 404, 413, 422]);
   /** The API's address from this site's config.js (Cache Storage first so offline never mimics signed-out), or ''. */
@@ -74,14 +79,19 @@
   /** @param {() => Promise<{ sent: number, files: number, why?: string }>} fn @returns {Promise<{ sent: number, files: number, why?: string }>} */
   const withLock = async (fn) => (navigator.locks?.request ? await navigator.locks.request('th-report-send', fn) : await fn());
 
-  /** Sends what is new. `o.force`: whatever the last send, the day's files go again. Gives how many events went, in how many files, or why none. @param {{ force?: boolean }} [o] */
+  /** Sends what is new. `o.force`: whatever the last send, the day's files go again. `o.now`: whatever the gap (GAP_MS)
+   * since the last send ("Send now"). Gives how many events went, in how many files, or why none ('too soon': within
+   * the gap). @param {{ force?: boolean, now?: boolean }} [o] */
   G.thReportSend = (o = {}) => (going ||= withLock(async () => {
     const F = G.thReportFields;
     const d = await open(DB);
     if (!d || !F) return { sent: 0, files: 0, why: 'nothing kept' };
     try {
-      const [send, cursor, files] = await tx(d, ['meta'], 'readonly', (t) => { const m = t.objectStore('meta'), r = [m.get('send'), m.get('cursor'), m.get('files')]; return { get result() { return r.map((x) => x.result); } }; });
+      const [send, cursor, files, sentAt] = await tx(d, ['meta'], 'readonly', (t) => { const m = t.objectStore('meta'), r = [m.get('send'), m.get('cursor'), m.get('files'), m.get('sentAt')]; return { get result() { return r.map((x) => x.result); } }; });
       if (send === false) return { sent: 0, files: 0, why: 'switched off' };
+      // (a last send that reads as later than now is a clock put back: it holds nothing)
+      const since = Date.now() - (Number(sentAt) || 0);
+      if (!o.force && !o.now && since >= 0 && since < GAP_MS) return { sent: 0, files: 0, why: 'too soon' };
       const [tok, base] = await Promise.all([token(), api()]);
       if (!tok) return { sent: 0, files: 0, why: 'signed out' };
       if (!base) return { sent: 0, files: 0, why: navigator.onLine === false ? 'not sent' : 'signed out' };
