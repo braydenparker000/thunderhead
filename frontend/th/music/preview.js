@@ -5,7 +5,8 @@
 // so the phone only ever talks to the Worker) and plays it from a blob (the shell's CSP allows
 // `media-src blob:` and nothing else). One plays at a time on the page, wherever it was asked for; a
 // second tap stops it; leaving the page, or its button leaving the screen, stops it; and nothing ever
-// plays without a tap.
+// plays without a tap. A preview that played takes the phone's media session from a paused Music (the lock
+// screen's card, a headset's Play): once it stops, Music is asked to take it back (2026-12-15, `giveBack`).
 import { api, signedIn } from '/th/client.js';
 
 export const LINES = {
@@ -22,8 +23,22 @@ export const LINES = {
  * @typedef {(on: boolean, line: string) => void} Show
  */
 
-/** @type {{ id: string, host: Node, show: Show, audio: HTMLAudioElement | null, url: string } | null} */
+/** @type {{ id: string, host: Node, show: Show, audio: HTMLAudioElement | null, url: string, played?: boolean } | null} */
 let now = null;
+
+/** Music's player, wherever it is open in this tab (home's frame, or this page itself), takes the phone's media
+ * session back for its paused song (music/src/player/player.js `rearm`), so a headset's Play resumes it. */
+function giveBack() {
+  const seen = new Set();
+  /** @param {Window} w */
+  const visit = (w) => {
+    if (!w || seen.has(w)) return;
+    seen.add(w);
+    try { /** @type {any} */ (w).__cp?.player?.rearm?.('preview'); } catch { /* another site's frame */ }
+    try { for (let i = 0; i < w.frames.length; i++) visit(w.frames[i]); } catch { /* another site's frame */ }
+  };
+  try { visit(/** @type {Window} */ (top)); } catch { visit(window); }
+}
 
 /** Stops the preview playing: any, or only the one asked for from `host`. @param {Node} [host] */
 export function stopPreview(host) {
@@ -37,6 +52,8 @@ export function stopPreview(host) {
   }
   if (c.url) URL.revokeObjectURL(c.url);
   c.show(false, '');
+  // (once the preview's element has left the session: its source taken away is let go of a moment later)
+  if (c.played) setTimeout(giveBack, 250);
 }
 const onHide = () => stopPreview();
 // Read fresh each time: the phone can go offline while a preview loads (a function, so the type
@@ -68,6 +85,7 @@ export async function togglePreview(id, host, show) {
     if (now !== c) return;
     c.url = URL.createObjectURL(blob);
     c.audio = new Audio(c.url);
+    c.audio.addEventListener('playing', () => { c.played = true; }, { once: true });
     c.audio.addEventListener('ended', () => now === c && stopPreview());
     // Its place left the screen without its cleanup (a page closed, a reply drawn again): stop with it.
     c.audio.addEventListener('timeupdate', () => now === c && !host.isConnected && stopPreview());

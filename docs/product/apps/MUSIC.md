@@ -503,7 +503,7 @@ The engine holds one **play order**: `[...history, current, ...nextUp, ...contex
 | Play Next | Insert at the end of the Play Next group at the head of Queued (so several "Play Next"s play in the order chosen) |
 | Add to Queue | Append to the end of Queued |
 | Next | Advance one step in play order |
-| Previous | Position > 3 s → restart the track. Else → the previous track in history |
+| Previous | Position > 5 s → restart the track (`RESTART_MS`, §20). Else → the previous track in history |
 | Context ends, repeat off | Suggested rows play if the owner has kept "Keep playing" on (default on **[proposal]**); else stop at the end |
 
 ### 3.2 Shuffle modes
@@ -795,9 +795,12 @@ mode; nothing exceeds −1 dBTP in any scenario (hot master + More bass + preamp
 - The engine owns `navigator.mediaSession`. On every track change it sets `MediaMetadata` (title,
   artist, album, artwork at 96, 256 and 512 px from signed art URLs) and `setPositionState`
   (duration, rate, position) on play, pause, seek and rate change.
-- Action handlers for Music: `play`, `pause`, `previoustrack` (same 3 s rule as §3.1), `nexttrack`,
-  `seekto`, `stop` (pause and release the decks). `seekbackward`/`seekforward` are not set for
-  Music so Android shows previous/next buttons.
+- Action handlers for Music: `play` (while the player plays and nothing is heard: a kick, §23.2), `pause`
+  (an 8 ms declick, not the play/pause fade: a headset taken out is the system's pause), `previoustrack`
+  (same 5 s rule as §3.1), `nexttrack`, `seekto`, `stop` (pause and release the decks and the keeper).
+  `seekbackward`/`seekforward` are not set for Music so Android shows previous/next buttons.
+- The session (the card, the headset's buttons) is kept through pauses, skips, songs' ends, errors and
+  reloads by the deck that played (the anchor) and a silent keeper element: §23.
 - `playbackState` mirrors the engine: playing with nothing sounding for 12 s (a stall, a slow
   start), it reads paused until the sound returns.
 - Hidden page: playback, track changes and heads go on; visual timers (clock, seek bar, marquee,
@@ -1197,13 +1200,13 @@ mid-track 403 resumes within 2 s at the same position (±250 ms).
 
 | Case | Behaviour |
 |---|---|
-| Offline mid-track, no copy | Wait; resume where it was when the network returns |
+| Offline mid-track, no copy | Wait; resume where it was when the network returns (a stream tries again for 10 minutes, at once when the phone is back online; a song the guard gave up on plays on by itself if the link answers within 10 minutes, §23.4) |
 | Offline at a track change | Skip to the next track that has an offline copy |
 | Offline copy arrives for the playing track | Switch to it at once, silently |
 | File will not decode | A bad copy is deleted and the stream tried; a bad stream is skipped |
-| Auth expired (401 for a song) | The song stops where it was and Play shows; Music's toast says "Sign in to play your songs. · Tap play to sign in". Nothing more is asked for: Play goes to the sign-in door (and back to Music), and a new session on the phone (read from its own storage every 3 s while the page shows, no request) clears it, so Play plays on from where it was (`frontend/music/src/library/access.js`; the stream's `http-401` in `player.js` `streamFailed`, the plain element's probe in `stream-guard.js`) |
+| Auth expired (401 for a song) | The song stops where it was and the 401 is checked again first (the session read again and a song's file asked once, §23.5): a good answer plays on. Else Play shows; Music's toast says "Sign in to play your songs. · Tap play to sign in". Nothing more is asked for: a tap on Play in the app checks again and then goes to the sign-in door (and back to Music); Play from a headset, the lock screen or a hidden page never goes there. A new session on the phone (read from its own storage every 3 s while the page shows, no request) clears it, so Play plays on from where it was (`frontend/music/src/library/access.js`; the stream's `http-401` in `player.js` `streamFailed`, the plain element's probe in `stream-guard.js`) |
 | No library on the phone and the catalog refused or failed | Signed out (401): the same sign-in toast, Play goes to sign-in, and the library loads by itself once a new session is on the phone. Any other failure: "Couldn't load your songs. · Tap play to try again"; Play tries again, and so do the connection coming back, the page showing again and a slow timer (30 s, doubling to 10 min). A library already on the phone (and its offline copies) plays as before, with nothing said at the open |
-| A reload mid-song | The song and its place come back to within a second or two: leaving the page (hidden, `pagehide`, `freeze`) also keeps the place in `localStorage` (`cp.place`, about 130 bytes, under 0.1 ms, one write per leaving and none while playing), because the IndexedDB write does not finish before a reload; the newer of the two wins for the same song (`player/session.js` `newerPlace`). The clock shows the restored place at once (`positionMs` reads the place still to be sought) |
+| A reload mid-song | The song and its place come back to within a second or two: leaving the page (hidden, `pagehide`, the document's `freeze`) also keeps the place in `localStorage` (`cp.place`, about 130 bytes, under 0.1 ms, one write per leaving and none while playing), because the IndexedDB write does not finish before a reload; the newer of the two wins for the same song (`player/session.js` `newerPlace`). The clock shows the restored place at once (`positionMs` reads the place still to be sought) |
 
 **A 404 seen 14 s late** (the owner's log, 2026-11-21: `loadstart deck 1 from "device"`, then nothing
 until `stream fallback reason http-404` 14 s later, on 3G, with no offline copies). The player had not
@@ -2018,6 +2021,99 @@ carries its cover (below). No new button on the player or the mini-player.
   cover is fetched for them).
 
 Tests: `tests/music-downloads.test.mjs`, `tests/music-ogg-cover.test.mjs`, `tests/music-downloads-browser.test.mjs`.
+
+## 23. Background play (2026-12-15, the owner: "Just do all your fixes and add extensive automaticly saving logging")
+
+An audit of background play (pauses, skips, long pauses, a headset's buttons such as AirPods) found eighteen ways
+the music or its lock-screen card could be lost; all were fixed in one pull request, and the player now records
+what it does by itself (§23.6).
+
+### 23.1 Why the card went
+
+Chrome keeps one media session per tab. The lock screen's card and a headset's buttons reach the page only
+through a media element that has played and is still there, playing or paused. Chrome drops an element the
+moment its song ends, when it errors and when it loads something new; a paused element is dropped as soon as
+another one starts; with none left the card goes, and Play on the AirPods reaches another app or nothing. An
+element that never played unmuted, or one 5 s long or less, does not count.
+
+### 23.2 What keeps it now
+
+- **The anchor** (`player.js` `keepAnchor`). Next or Previous while paused (the lock screen, the AirPods or the
+  app) loads the new song on the other deck and keeps the deck that played, paused, as the session's element
+  until another deck sounds. Stop lets both decks go.
+- **The keeper** (`player/keeper.js`). A silent element (10 s of digital silence at 8 kHz, looped, unmuted, not
+  through the engine) plays while no deck holds the session: from 2 s before a song's end until the next one
+  sounds, after an error, during a reload, after a load with nothing playing. It stops once a deck sounds; after
+  15 s with nothing sounding it pauses and holds the session paused (the lock screen reads paused; Play tries
+  again); it pauses with the player and holds the session then too. The system's own pause or resume of it (a
+  call) is the player's.
+- **A preview.** A pick's preview took the session from a paused Music; once it stops, Music plays a moment of
+  silence and pauses, so the card is Music's again (`player.js` `rearm`, `th/music/preview.js`).
+- **The lock screen and the headset.** Play while the player plays and nothing is heard is a kick: a stream
+  waiting to try again tries now, the engine is asked to run, a deck that stopped unseen plays (`kick`). Pause
+  declicks in 8 ms instead of the 400 ms fade, so a headset taken out leaves nothing on the speaker. Previous
+  keeps the 5 s rule of §3.1. Stop pauses and lets the decks and the keeper go.
+
+### 23.3 Long pauses and the browser's sleep
+
+- The document's `freeze` is heard (it was listened for on the window, where it never comes), so the place is
+  kept then too (`player/session.js`).
+- Back from the browser's sleep (`resume`, the page shown again, back from the back/forward cache): a song that
+  plays gets its engine running at once, a waiting stream tries now, and the lock screen is told the state again
+  (`player.js` `wake`).
+- The engine's watchdog (`dsp/dsp.js` `watchOutput`, every 2 s while a song plays): not running, it is resumed;
+  its clock stuck, it is suspended and resumed, three times at most; the worklet's meters silent for 6 s, the
+  decks go on through plain gains (no effects), as when the engine fails.
+- Follow Day/Night (`app.js` `followNightChanges`): a system change that alters no skin is let be; one that does
+  waits while a song plays, or while a pause is younger than 10 minutes, for the page to be seen with nothing to
+  resume, and only then loads the page again.
+
+### 23.4 The network
+
+- A stream tries again for up to 10 minutes after a failure (0.5, 1, 2, 4, 8 and 15 s apart, then every 15 s),
+  and at once when the phone is back online or Play is pressed (`th/music/stream/track.js` `retryNow`). A request
+  with no byte for 25 s counts as dead (it was 15 s, under the bridge's own 24 s answer).
+- The stall guard waits while the stream tries again, unless the phone is offline (then §6.3's offline rules).
+- After the guard gives up on a song, Music asks every 20 s for 10 minutes whether the link answers, and plays
+  on from where it was when it does, unless the owner pressed something, another song was chosen or the sleep
+  timer ran out (`stream-guard.js` `armAuto`).
+- A song over 40 MB (a long mix) is not kept whole as it plays (`KEEP_WHOLE_BYTES`), so its bytes are not held
+  in memory.
+
+### 23.5 Sign-in
+
+A song's 401 is checked again before Music believes it (`library/access.js` `recheck`: the session read again, a
+song's file asked once). When the check says the session is good the toast clears, and the song plays on if it was
+playing. Play from a headset, the lock screen, the guard or a hidden page never goes to sign-in (the toast stays);
+a tap on Play in the app checks again first and goes only when signed out.
+
+### 23.6 What is recorded, and where it goes
+
+`frontend/music/src/player/report-log.js` writes Music's events into the flight recorder
+(`frontend/th/report/journal.js`, IndexedDB `th-report`) the moment they happen, as `music` events, and the
+background worker sends them to the owner's storage with the editor's (Settings › Privacy and data › Editor
+reports; one file a phone a day; read with `node scripts/reports.mjs`). Nothing is copied or uploaded by hand.
+Recorded (`th/report/fields.js` ACTS): the start of each visit; each lock-screen or headset press and what it
+found (`media`); the system's pauses and resumes; the player's states; each song's load and first sound, with the
+deck and where it plays from; the anchor and the keeper; the lock screen reading paused while nothing is heard
+(`quiet`); the stream's tries, waits and fallbacks; the guard's stalls, reloads, give-ups, skips and resumes; the
+engine's states and its watchdog's findings; wakes from the browser's sleep; sign-in held, asked or cleared;
+Follow Day/Night held or applied; playlist links; and a snapshot of the player (state, place, buffer ahead,
+the decks' ready and network states, the engine's state and clock, anchor, keeper) each minute a song plays,
+when the page is put away, and every 10 minutes for an hour after a pause. The page's comings and goings (hidden,
+shown, frozen, resumed) and its errors are the recorder's own (`th/report/watch.js`). Sent at once (at most every
+10 minutes): a give-up, an automatic resume, sign-in, the engine stuck or falling back, a deck's error, a system
+pause, a keeper the phone refused; otherwise when the page is put away, and each hour a song plays with the page
+away. Never a title, a name or an address: a song is an 8-digit hash of its id (`songTag`). The playback log
+(§5.10) and its batches to the Worker go on as before.
+
+### 23.7 Tests
+
+`tests/music-keeper.test.mjs`, `tests/music-report-log.test.mjs`, `tests/music-stream-track.test.mjs` (tries for
+10 minutes, `retryNow`), `tests/music-stream-guard.test.mjs` (the 25 s rule, the resume after a give-up, the kick),
+`tests/music-access.test.mjs` (the check again; no sign-in from a headset or a hidden page),
+`tests/report-fields.test.mjs`. Not seen on the phone yet: the device soak of §17 #4 with AirPods is still to do,
+and the recorder now shows each step of it.
 
 ## Not built
 
