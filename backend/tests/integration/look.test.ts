@@ -35,6 +35,12 @@ describe('the chapel look’s files', () => {
       ['R1', 'room', 'px.jpg'],
       ['../library', 'room', 'px.jpg'],
       ['', null, 'scene.json'],
+      ['r1', 'room', '..\\scene.json'],
+      ['r1/..', 'room', 'px.jpg'],
+      ['r1', 'room', 'px.JPG'],
+      ['r1', 'room', 'a.b.jpg'],
+      ['r1', 'room', `${'a'.repeat(41)}.jpg`],
+      ['r'.repeat(33), null, 'scene.json'],
     ] as const)
       expect(chapelFile(release, dir, file)).toBeNull();
   });
@@ -54,6 +60,15 @@ describe('the chapel look’s files', () => {
     });
     expect([part.status, part.headers.get('Content-Range')]).toEqual([206, 'bytes 100-199/3000']);
     expect(new Uint8Array(await part.arrayBuffer())).toEqual(FACE.slice(100, 200));
+    const past = await api('GET', '/v1/look/chapel/r1/room/px.jpg', {
+      token: p.D,
+      headers: { Range: 'bytes=5000-5999' },
+    });
+    expect([past.status, past.headers.get('Content-Range'), past.headers.get('Cache-Control')]).toEqual([
+      416,
+      'bytes */3000',
+      'private, no-store',
+    ]);
     const scene = await api('GET', '/v1/look/chapel/r1/scene.json', { token: p.D });
     expect([scene.status, scene.headers.get('Content-Type'), await scene.text()]).toEqual([
       200,
@@ -68,6 +83,8 @@ describe('the chapel look’s files', () => {
       '/v1/look/chapel/r1/room/nx.jpg',
       '/v1/look/chapel/r1/other/px.jpg',
       '/v1/look/chapel/r1/room/..%2Fscene.json',
+      '/v1/look/chapel/r1%2Froom/px.jpg',
+      '/v1/look/chapel/r1/room/px.JPG',
       '/v1/look/chapel/r2/scene.json',
     ])
       expect([path, (await api('GET', path, { token: p.D })).status]).toEqual([path, 404]);

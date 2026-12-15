@@ -344,8 +344,8 @@ If `wrangler tail` doesn't show DO `cpuTime` on Free (open question), read **Wor
 ## 8. Worker response rules
 
 Every response, errors and preflights included:
-- `Cache-Control: no-store` (a chat file's bytes and a book's PDF: `private, no-store`, §9.1), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, `Cross-Origin-Resource-Policy: same-origin` (CORP doesn't affect CORS fetches; it stops no-cors embedding of our JSON). **[proposal: CORP]**
-- `Content-Type: application/json; charset=utf-8`; JSON only, except the WebSocket upgrade and a private file's bytes (a chat file, §9.1; a book's PDF).
+- `Cache-Control: no-store` (a chat file's bytes, a book's PDF and the look Evening Chapel's renders: `private, no-store`, §9.1, API.md §11.31), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, `Cross-Origin-Resource-Policy: same-origin` (CORP doesn't affect CORS fetches; it stops no-cors embedding of our JSON). **[proposal: CORP]**
+- `Content-Type: application/json; charset=utf-8`; JSON only, except the WebSocket upgrade and a private file's bytes (a chat file, §9.1; a book's PDF; Evening Chapel's renders, typed by their ending).
 - `TH-Request-Id` = the `cf-ray` value; the same id is in the error body and the log line.
 - Bodies: 64 KB by default; 4 KB on `/v1/auth/*`; 256 KB for event batches. Over the limit → `413 too_large` before parsing.
 - Errors never echo the request body or a token.

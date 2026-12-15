@@ -25,7 +25,8 @@ const WIPED_DBS = ['th-auth', 'th-data', 'jarvis-podcasts'];
 const KEPT_DBS = ['claude-player', 'th-report', 'th-setup', 'th-recover', 'th-editor', 'th-editor-doc', 'th-editor-export', 'th-looks', 'th-engine'];
 // Music's catalogue stays (its snapshot `r2:index` in `claude-player` stays too, so it keeps nothing more),
 // along with code caches (`th-<build>`, `th-lab-<build>`, `th-vendor`) and public AI mask models (`th-seg`); every other cache goes.
-const WIPED_CACHES = ['claude-player-audio', 'claude-player-played', 'claude-player-heads', 'claude-player-covers', 'jarvis-podcast-audio-v1'];
+// Evening Chapel's renders (`th-chapel`, about 63 MB from the private bucket) go with them.
+const WIPED_CACHES = ['claude-player-audio', 'claude-player-played', 'claude-player-heads', 'claude-player-covers', 'jarvis-podcast-audio-v1', 'th-chapel'];
 const KEPT_CACHES = ['th-7', 'th-lab-7', 'th-vendor', 'th-seg', 'th-music-catalog'];
 
 test('wipe() removes the synced stores and keeps the phone-only ones', opts, async () => {
