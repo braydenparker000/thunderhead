@@ -158,7 +158,12 @@ test('an address the page may not read: said so, the reads skipped, and the brow
 });
 
 test('an address handed over in the fragment fills the field, leaves the address bar at once, and runs only once its host is confirmed', opts, async (t) => {
-  const film = host.link('multi.mkv', 'tok_Invented0123456789abcdefABCDEF');
+  // The lab plays the film it is handed too, and a run stops that first. A film the browser plays itself: a software
+  // decoded one (multi.mkv) stopped in its first seconds has libmedia's own workers throw as they stop ("ipc port
+  // close", a null thread's setLogLevel, a DataView read out of bounds), errors this page cannot catch, and this test
+  // failed four times on them (2026-11-30 to 12-15; 5 of 122 such stops in a sweep, before and after the film was
+  // ready). That is the decoder's own, not this check's.
+  const film = host.link('open.webm', 'tok_Invented0123456789abcdefABCDEF');
   const l = await lab(t, () => ({ error: 'not signed in' }), `#src=${encodeURIComponent(film)}`);
   assert.equal(await l.page.inputValue('#torbox-link'), film);
   assert.equal(await l.page.evaluate(() => location.hash + location.search), '');
@@ -166,7 +171,7 @@ test('an address handed over in the fragment fills the field, leaves the address
   await l.page.click('#torbox-run');
   const hint = await l.page.textContent('#torbox-hint');
   assert.match(hint, /came in the link that opened the lab.*It is on 127\.0\.0\.1\. Check it\?/);
-  for (const secret of ['tok_Invented', 'multi.mkv', '/via/']) assert.ok(!hint.includes(secret), `the hint shows ${secret}`);
+  for (const secret of ['tok_Invented', 'open.webm', '/via/']) assert.ok(!hint.includes(secret), `the hint shows ${secret}`);
   assert.equal(await l.page.textContent('#torbox-run'), 'Check it');
   await l.page.waitForTimeout(300);
   assert.equal(l.asked.length, 0, 'the Worker was not asked');
