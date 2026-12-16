@@ -95,8 +95,19 @@ export const GROUPS = (() => {
         { seed: 18, share: 2.2 / 17.2, pulse: true },
       ],
     },
-    // the two lanterns (behind glass) and the one in the passage beyond the doors
-    { name: 'south', sources: candles([19, 20, 21], [14, 14, 38], 0.6) },
+    // the two lanterns by the doors and the cloister's beyond them: its lanterns down the walk and in the far walks
+    // (all behind glass), and the two candles on prickets before the triptych, in the open air
+    {
+      name: 'south',
+      sources: (() => {
+        const lit = [
+          ...candles([19, 20, 23, 24, 25, 26, 27, 28, 29, 30], [14, 14, 16, 13, 13, 11, 11, 9, 9, 9], 0.6),
+          ...candles([31, 32], [10, 10]),
+        ];
+        // each list's shares are of its own watts: shared out again over all of them (119 W and 20 W)
+        return lit.map((s, i) => ({ ...s, share: (s.share * (i < 10 ? 119 : 20)) / 139 }));
+      })(),
+    },
     // the desk candle, and the oil lamp's steady wick
     { name: 'desk', sources: [{ seed: 22, share: 10 / 22 }, { share: 12 / 22 }] },
     { name: 'sky', sources: [], twinkle: true },

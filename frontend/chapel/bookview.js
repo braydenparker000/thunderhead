@@ -11,6 +11,9 @@ import { drawChat, drawTable, drawVerso, END_Y, PAGE, SCROLL_TOP } from './book.
 /** @typedef {import('./book.js').Briefing} Briefing */
 /** @typedef {import('./book.js').TableGroup} TableGroup */
 
+/** The seal the stamp laid goes over this long once the next words are begun (seconds). */
+const SEAL_GOES = 0.6;
+
 /**
  * Splits the open book's mesh (one spread, u across both pages) into its two pages, each in its own page's
  * coordinates: the verso's u from its outer edge to the gutter, the recto's from the gutter out.
@@ -53,11 +56,13 @@ export function splitSpread(def) {
 
 /**
  * Where a screen point falls on a mesh, as its texture coordinates, or null: the mesh's points are put on
- * the screen and the point is found in one of its triangles. @param {MeshDef} def
+ * the screen and the point is found in one of its triangles. With `slack`, a point that far outside a triangle
+ * (in its own measure: 0.1 is a tenth of the way across it) still counts, its coordinates carried on past the
+ * mesh's edge. @param {MeshDef} def
  * @param {(p: [number, number, number]) => { x: number, y: number, front: boolean }} toScreen
- * @param {number} x @param {number} y CSS pixels
+ * @param {number} x @param {number} y CSS pixels @param {number} [slack]
  */
-export function meshUv(def, toScreen, x, y) {
+export function meshUv(def, toScreen, x, y, slack = 1e-4) {
   const s = def.pos.map((p) => toScreen(/** @type {[number, number, number]} */ (p)));
   for (let k = 0; k < def.idx.length; k += 3) {
     const [a, b, c] = [def.idx[k], def.idx[k + 1], def.idx[k + 2]];
@@ -68,7 +73,7 @@ export function meshUv(def, toScreen, x, y) {
     const l1 = ((B.y - C.y) * (x - C.x) + (C.x - B.x) * (y - C.y)) / d;
     const l2 = ((C.y - A.y) * (x - C.x) + (A.x - C.x) * (y - C.y)) / d;
     const l3 = 1 - l1 - l2;
-    if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+    if (l1 < -slack || l2 < -slack || l3 < -slack) continue;
     return {
       u: l1 * def.uv[a][0] + l2 * def.uv[b][0] + l3 * def.uv[c][0],
       v: l1 * def.uv[a][1] + l2 * def.uv[b][1] + l3 * def.uv[c][1],
@@ -123,6 +128,12 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     /** @type {TableGroup[]} */
     table: [],
     leaf: -1,
+    /** the wax-seal stamp lies by the page (its seal's picture), or null: the line's end has a seal drawn
+     * @type {CanvasImageSource | null} */
+    stamp: null,
+    /** how much of the seal the stamp laid shows (1 when made; it goes as the next words are written) */
+    sealA: 0,
+    sealOn: false,
   };
 
   let raf = 0;
@@ -142,6 +153,11 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     const dt = Math.min(0.1, (ts - lastT) / 1000);
     lastT = ts;
     let again = false;
+    if (!state.sealOn && state.sealA > 0) {
+      state.sealA = Math.max(0, state.sealA - dt / SEAL_GOES);
+      pages.recto.dirty = true;
+      again = true;
+    }
     if (Math.abs(state.lift) > 0.3) {
       state.lift *= Math.exp(-9 * dt);
       pages.recto.dirty = true;
@@ -161,6 +177,8 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
         caret: state.caret,
         scroll: state.scroll + state.lift,
         now: ts,
+        stamp: !!state.stamp,
+        seal: state.stamp && state.sealA > 0 ? { img: state.stamp, a: state.sealA } : null,
       });
       if (r.height !== state.height) {
         // a new line: the conversation rises to make room, smoothly
@@ -203,6 +221,21 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       if (s === state.draft && caret === state.caret) return;
       state.draft = s;
       state.caret = caret;
+      pages.recto.dirty = true;
+      wake();
+    },
+    /** The wax-seal stamp lies by the page, with its seal's picture (stamp.js). @param {CanvasImageSource} img */
+    setStamp(img) {
+      state.stamp = img;
+      pages.recto.dirty = true;
+      wake();
+    },
+    /** The stamp has made its seal at the line's end (true), or the next words are begun and it goes (false).
+     * @param {boolean} v */
+    sealed(v) {
+      if (v === state.sealOn && (!v || state.sealA === 1)) return;
+      state.sealOn = v;
+      if (v) state.sealA = 1;
       pages.recto.dirty = true;
       wake();
     },

@@ -1,8 +1,10 @@
 // @ts-check
 // The live surfaces: pictures the phone draws itself and lays on the room in 3D (the organ's inscription
 // band and screen, the band under the clock, the clock's hands and moon, the Book of Hours' ink, the turning
-// leaf), so they stay glued to the room through every move. A band glows (added), ink darkens the paper
-// beneath it (multiplied), a hand lies over the dial (drawn over).
+// leaf, the wax-seal stamp), so they stay glued to the room through every move. A band glows (added), ink
+// darkens the paper beneath it (multiplied), a hand lies over the dial (drawn over). A surface may show one frame
+// of a sheet of them (a cell, on part of the surface), and may be lit by one of the room's light groups as it
+// flickers (a rendered sprite: its picture was made in the group's light as rendered).
 
 import { bindTextures, mesh, plainUnpack, program, texture } from './gl.js';
 import { LEAF_NS, LEAF_NV, leafGrid, leafMesh } from './leaf.js';
@@ -13,14 +15,26 @@ import { LEAF_FRAG, LEAF_VERT, SURFACE_FRAG, SURFACE_VERT } from './shaders.js';
 /** @typedef {'add' | 'multiply' | 'over'} Mode */
 
 const MODES = { add: 0, multiply: 1, over: 2 };
+/** The whole of a picture, on the whole of a surface. */
+const WHOLE = [0, 0, 1, 1];
 
-/** @param {WebGL2RenderingContext} gl */
-export function createSurfaces(gl) {
+/**
+ * @param {WebGL2RenderingContext} gl
+ * @param {(group: number) => number} [light] a light group's gain now (1 as rendered)
+ */
+export function createSurfaces(gl, light = () => 1) {
   const prog = program(gl, SURFACE_VERT, SURFACE_FRAG);
   const leafProg = program(gl, LEAF_VERT, LEAF_FRAG);
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   const tmp = new Float32Array(16);
-  /** @type {{ mesh: import('./gl.js').Mesh, tex: WebGLTexture, mode: Mode, opacity: number, model: Float32Array | null, show: boolean, order: number }[]} */
+  /**
+   * cell: the part of the texture shown, crop: where on the surface it lies (each offset and size, from the top
+   * left; WHOLE for all of it); lit: the group whose light it follows, and how much of its light that is.
+   * tick: called before each frame is drawn (a clip playing on the surface sets its cell there).
+   * @type {{ mesh: import('./gl.js').Mesh, tex: WebGLTexture, mode: Mode, opacity: number, model: Float32Array | null,
+   *   show: boolean, order: number, cell: number[], crop: number[], lit: { group: number, share: number } | null,
+   *   tick: (() => void) | null }[]}
+   */
   const list = [];
 
   /** A texture for a canvas the page draws, with mipmaps so a band stays clean at a slant. */
@@ -80,7 +94,8 @@ export function createSurfaces(gl) {
     /**
      * Adds a surface: a mesh (world coordinates, or the model's) showing a texture.
      * @param {MeshDef} def @param {WebGLTexture} tex @param {Mode} mode
-     * @param {{ model?: Float32Array, order?: number, opacity?: number }} [o]
+     * @param {{ model?: Float32Array, order?: number, opacity?: number, lit?: { group: number, share: number },
+     *   tick?: () => void }} [o]
      */
     add(def, tex, mode, o = {}) {
       const n = def.pos.length;
@@ -102,6 +117,10 @@ export function createSurfaces(gl) {
         model: o.model ?? null,
         show: true,
         order: o.order ?? 0,
+        cell: WHOLE,
+        crop: WHOLE,
+        lit: o.lit ?? null,
+        tick: o.tick ?? null,
       };
       list.push(s);
       list.sort((a, b) => a.order - b.order);
@@ -120,6 +139,7 @@ export function createSurfaces(gl) {
     /** Draws every shown surface, and the leaf when it turns: the leaf first into depth alone, so the page
      * beneath it (and its ink) shows only where the leaf has lifted away. @param {Float32Array} viewProj */
     draw(viewProj) {
+      for (const s of list) s.tick?.();
       const turning = !!leaf.tex && leaf.t > 0;
       gl.disable(gl.CULL_FACE);
       if (turning) {
@@ -145,6 +165,10 @@ export function createSurfaces(gl) {
         gl.uniformMatrix4fv(prog.u('uViewProj'), false, s.model ? multiply(tmp, viewProj, s.model) : viewProj);
         gl.uniform1f(prog.u('uOpacity'), s.opacity);
         gl.uniform1i(prog.u('uMode'), MODES[s.mode]);
+        gl.uniform4fv(prog.u('uCell'), s.cell);
+        gl.uniform4fv(prog.u('uCrop'), s.crop);
+        const k = s.lit ? 1 + (light(s.lit.group) - 1) * s.lit.share : 1;
+        gl.uniform3f(prog.u('uTint'), k, k, k);
         if (s.mode === 'add') gl.blendFunc(gl.ONE, gl.ONE);
         else if (s.mode === 'multiply') gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
         else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);

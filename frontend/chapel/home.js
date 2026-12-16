@@ -4,10 +4,12 @@
 // light, flames, dust, the eye's small moves), and its objects are the way to everything:
 //   the north window  Astra            the lectern  Study           the Liahona       Settings › The mind
 //   the organ         Music, Podcasts  the guitar   Guitar          the Alpine print  Photos
-//   the south doors   the menu         the chest    My Media         the Book of Hours  the chat, the Briefing
+//   the south doors   the cloister     the chest    My Media         the Book of Hours  the chat, the Briefing
 // A tap shows what an object opens and a second tap (or a hold, or its button) opens it: the eye moves to it and
 // the app arrives over the end of the move. An app on its own page is gone to; the menu, a Settings page and the
-// players open over the room, which waits at the object and moves back when they close. The book opens on the
+// players open over the room, which waits at the object and moves back when they close. Through the south doors
+// the eye walks the cloister to its board (cloister.js): the menu and Settings in ink on the triptych's panel; a
+// Settings page, or home's own menu, opens over it, and Back (a leaf first) or its foot goes back. The book opens on the
 // desk (hours.js): today's conversation on its right page, the Briefing over the gutter, the Table under the
 // leaf, and the plain page (home's own conversation) for what a page cannot hold. Open, the book is its own ask
 // bar (the owner writes on the page) and has no bar of buttons: Back closes it, swipes turn it, and its notes in
@@ -26,7 +28,7 @@ import { launch, from as launchFrom } from '/ui/launch.js';
 import { OBJECTS, PAGES } from './objects.js';
 
 /** The renders' release in the private bucket (chapel/<release>/): a new render is a new name. */
-export const RELEASE = '2026-12-15';
+export const RELEASE = '2026-12-16';
 
 /** The fonts the room's bands and the organ's screen are drawn in. */
 const FONTS = ["430 100px 'EB Garamond'", "600 13px 'Geist Mono'", "400 15px 'Switzer'"];
@@ -150,19 +152,24 @@ async function start() {
     leaves.append(b);
   }
   const plainBtn = /** @type {HTMLElement} */ (leaves.lastElementChild);
+  // the cloister's board, place by place, for a keyboard or a screen reader (unseen until one comes to it)
+  const boardList = el('nav', 'chapel-board');
+  boardList.setAttribute('aria-label', 'The cloister');
   plainBtn.setAttribute('aria-pressed', 'false');
   /** @type {HTMLElement} */ (leaves.firstElementChild).setAttribute('aria-label', 'Close the book');
   home.before(stage);
-  $('#ask')?.before(walls, list, leaves);
+  $('#ask')?.before(walls, list, leaves, boardList);
   offs.push(() => {
     stage.remove();
     walls.remove();
     list.remove();
     leaves.remove();
+    boardList.remove();
   });
-  // The room takes every gesture that starts on it, and so do the walls and the book's pages: home's own (the
-  // ring, the swipes to the Briefing and the menu) never start there.
-  for (const n of [stage, walls, leaves]) on(n, 'pointerdown', (/** @type {Event} */ e) => e.stopPropagation());
+  // The room takes every gesture that starts on it, and so do the walls, the book's pages and the board's list:
+  // home's own (the ring, the swipes to the Briefing and the menu) never start there.
+  for (const n of [stage, walls, leaves, boardList])
+    on(n, 'pointerdown', (/** @type {Event} */ e) => e.stopPropagation());
 
   let faces = 0;
   /** What the room says while it loads and after: set below once it shows. @type {Record<string, (e: any) => void>} */
@@ -241,8 +248,11 @@ async function start() {
   }
 
   /** 'room' | 'moving' (into an object) | 'app' (over the room) | 'away' (gone to its page) | 'book' (open on the
-   * desk) | 'leaving' */
+   * desk) | 'board' (the cloister's) | 'leaving' */
   let ui = 'room';
+  /** The cloister's board (cloister.js), once made; without it (an older render) the doors open home's own menu.
+   * @type {import('./cloister.js').Cloister | null} */
+  let board = null;
   /** The Book of Hours (hours.js), once bound; without it the book is not opened and home's conversation shows.
    * @type {import('./hours.js').Hours | null} */
   let hours = null;
@@ -267,6 +277,8 @@ async function start() {
       (ui === 'book' && !turning && ('chapelPlain' in root.dataset || home.classList.contains('pastview')));
     c.cover(covered);
     hours?.view.pause(covered);
+    // a Settings page gone from over the board: what it shows is read again (a page may have changed it)
+    if (!covered && ui === 'board') board?.refresh();
   };
   const state = () => ui; // (read afresh after an await)
   /** @param {string} v */
@@ -321,6 +333,13 @@ async function start() {
       document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } }));
       return watch(/** @type {HTMLElement} */ ($('#app')), { childList: true }, () => !$('#app > .spage'));
     }
+    if (name === 'cloister' && board) {
+      // at the board: Back goes back to the room (a leaf open, to the board's rest first)
+      board.opened();
+      setUi('board');
+      if (history.state?.th !== 'board') history.pushState({ th: 'board' }, '');
+      return;
+    }
     if (name === 'cloister') {
       const side = /** @type {HTMLElement} */ ($('#side'));
       /** @type {HTMLButtonElement | null} */ ($('.skips [data-skip="side"]'))?.click();
@@ -371,6 +390,13 @@ async function start() {
       setPlain(false, false);
       if (steps) history.go(-steps);
       q?.blur();
+    }
+    if (ui === 'board') {
+      // the board's history entries go (a leaf's over its own), and it is at rest when the eye next comes
+      const th = history.state?.th;
+      const steps = th === 'leaf' ? 2 : th === 'board' ? 1 : 0;
+      if (steps) history.go(-steps);
+      board?.show(null);
     }
     unwatch?.();
     unwatch = null;
@@ -453,6 +479,58 @@ async function start() {
     }
     void leave();
   });
+  // Back at the board: an open leaf closes to the rest; at the rest, to the room. Back that closes something over
+  // the board (home's menu, its search, a Settings page) leaves the board as it was under it.
+  on(window, 'popstate', () => {
+    if (ui !== 'board' || !board) return;
+    const th = history.state?.th;
+    if (th === 'leaf') return;
+    if (th === 'board') return void board.show(null);
+    if (over()) return;
+    void leave();
+  });
+  /** Something over the board: home's menu (and its search), or a Settings page. */
+  const over = () => Boolean(document.querySelector('#app > .spage')) || $('#side')?.inert === false;
+  /** Home's own menu over the board, its search open with `search`. @param {boolean} search */
+  function menu(search) {
+    /** @type {HTMLButtonElement | null} */ ($('.skips [data-skip="side"]'))?.click();
+    if (search) /** @type {HTMLButtonElement | null} */ ($('#search'))?.click();
+  }
+  /** What a place on the board does that is home's to do. @param {import('./cloister.js').Go} go */
+  async function boardAct(go) {
+    if (ui !== 'board' || !board) return;
+    if (go.kind === 'leaf') {
+      history.pushState({ th: 'leaf' }, ''); // the board shows it; Back closes it
+    } else if (go.kind === 'rest') {
+      if (history.state?.th === 'leaf')
+        history.back(); // as Back: the board shows its rest as it lands
+      else board.show(null);
+    } else if (go.kind === 'page') {
+      document.dispatchEvent(new CustomEvent('th:open', { detail: { name: go.page, focus: go.focus } }));
+    } else if (go.kind === 'search' || go.kind === 'plain' || (go.kind === 'every' && !hours)) {
+      menu(go.kind === 'search');
+    } else if (go.kind === 'chapel') {
+      void leave();
+    } else if (go.kind === 'now' || go.kind === 'every') {
+      // today's page of the book, or the Table under its leaf: back to the room, and to the desk
+      await leave();
+      if (!hours || state() !== 'room') return;
+      await open('briefing');
+      if (go.kind === 'every' && state() === 'book') void toPage('T');
+    }
+  }
+  /** The board's places as buttons, for a keyboard or a screen reader. */
+  function boardPlaces() {
+    if (!board) return;
+    const b = board;
+    boardList.replaceChildren(
+      ...b.places.map((p) => {
+        const n = button(p.label);
+        n.addEventListener('click', () => b.choose(p.go));
+        return n;
+      }),
+    );
+  }
   // The ask bar in the room opens the book and sends once it lies open; in the book the conversation sends as
   // ever and the page writes it (from the Briefing or the Table the book first goes back to this day).
   const ask = /** @type {HTMLFormElement | null} */ ($('#ask'));
@@ -622,6 +700,7 @@ async function start() {
         thread: (id) => void import('/th/convos/menu.js').then((m) => m.openThread(id)).catch(reportError),
         plain: () => setPlain(true),
         room: () => void leave(),
+        blob: assets.blob,
       });
       if (!alive()) return void h.destroy();
       hours = h;
@@ -632,6 +711,26 @@ async function start() {
     } catch (e) {
       reportError(e);
     }
+  }
+
+  // The cloister's board, made once the room shows (in an older render there is none, and the doors open home's
+  // own menu).
+  try {
+    const { createCloister } = await import('./cloister.js');
+    if (!alive()) return;
+    board = createCloister({
+      chapel: c,
+      scene,
+      canvas,
+      blob: assets.blob,
+      here: () => ui === 'board' && !over(),
+      act: (go) => void boardAct(go).catch(reportError),
+      drawn: boardPlaces,
+    });
+    const b = board;
+    if (b) offs.push(() => b.destroy());
+  } catch (e) {
+    reportError(e);
   }
 
   // Every move and still comes down in the background (on Wi-Fi), the likeliest first, one at a time; then the

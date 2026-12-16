@@ -13,7 +13,9 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { blankPage, inventedRoom, standIn } from './fixtures/chapel-stand-in.mjs';
+import { BOOK, blankPage, inventedRoom, standIn } from './fixtures/chapel-stand-in.mjs';
+
+const { W, H, Y0, Z, SPREAD, STUBS } = BOOK;
 
 const live = Boolean(process.env.SITE_URL);
 const opts = { skip: live && 'local only (an invented room)' };
@@ -30,45 +32,6 @@ after(async () => {
   await browser?.close();
   server?.close();
 });
-
-// The open book: two pages side by side (the left one u 0 to 0.5 of the spread, the right one 0.5 to 1), 0.25 by
-// 0.35 m each, 0.72 m before the eye and a little below it; uv (0, 0) is a page's lower outer corner, as the scene's.
-const W = 0.25;
-const H = 0.35;
-const Y0 = 1.3;
-const Z = -0.75;
-const SPREAD = {
-  pos: [
-    [-W, Y0, Z],
-    [0, Y0, Z],
-    [0, Y0 + H, Z],
-    [-W, Y0 + H, Z],
-    [W, Y0, Z],
-    [W, Y0 + H, Z],
-  ],
-  uv: [
-    [0, 0],
-    [0.5, 0],
-    [0.5, 1],
-    [0, 1],
-    [1, 0],
-    [1, 1],
-  ],
-  idx: [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2],
-};
-
-// What hours.js asks of home, stood in: an empty conversation, no Briefing kept and none to be had, no Table.
-const STUBS = {
-  '/th/chat/index.js': 'export const current = { shown: [] };',
-  '/th/chat/model.js': 'export const waitingFor = () => null;',
-  '/th/pref.js': "export const pref = () => '24';",
-  '/th/idb.js': 'export const kv = () => ({ get: async () => null });',
-  '/th/client.js':
-    "export const api = { call: async () => { throw new Error('offline'); } };\nexport const signedIn = async (f) => f('t');",
-  '/th/convos/data.js':
-    'export const list = { threads: new Map(), at: Date.now() };\nexport const fromCache = async () => false;\nexport const refresh = async () => {};',
-  '/th/convos/model.js': "export const titleOf = (t) => t.title ?? '';",
-};
 
 test('the open book: it is written on, its seal sends, and its notes lead to the plain page and back to this day', opts, async () => {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -172,7 +135,7 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
       },
       /** @type {const} */ ([i, ink, box]),
     );
-  const LINE = [130, 1800, 870, 1872]; // the writing line's band, to the seal
+  const LINE = [130, 1646, 640, 1718]; // the writing line's band, to the seal
   // this day's page as the book's own hand draws it with a draft and the pen (caret -1: no pen), on a canvas of the
   // page's size; and the rightmost blue-black ink of it in a box (page units)
   await page.evaluate(async () => {
@@ -218,7 +181,7 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   assert.equal((await ink(1, 'blue', LINE)).n, 0, 'nothing written yet');
 
   // a tap on the writing line takes the keys, and the eye leans to it
-  await tap('recto', 400, 1850);
+  await tap('recto', 400, 1690);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.includes('lean 1'));
   assert.ok(await focused(), 'the line has the keys');
   await page.keyboard.type('Light the lamps');
@@ -233,7 +196,7 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   await shows('Light the lamps', 0);
 
   // the seal sends (the keys stay); a tap elsewhere on the page lets them go and the eye comes back
-  await tap('recto', 915, 1836);
+  await tap('recto', 772, 1760);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.includes('send Light the lamps'));
   assert.ok(await focused(), 'the seal leaves the keys where they are');
   await tap('recto', 500, 900);
@@ -287,9 +250,9 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
     w.__open = false;
   });
   const closed = await calls();
-  await tap('recto', 400, 1850);
+  await tap('recto', 400, 1690);
   await tap('recto', 900, 62);
-  await tap('recto', 915, 1836);
+  await tap('recto', 772, 1760);
   await tap('recto', 200, 64);
   assert.equal(await calls(), closed);
   assert.ok(!(await focused()));

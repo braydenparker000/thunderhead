@@ -338,9 +338,15 @@ in vec2 vUv;
 uniform sampler2D uTex;
 uniform float uOpacity;
 uniform int uMode;                     // 0 add, 1 multiply (ink: white paper multiplies by one), 2 over
+uniform vec4 uCell;                    // the part of the picture shown (offset, size; from its top left): a sheet's frame
+uniform vec4 uCrop;                    // where on the surface that part lies (offset, size; from its top left)
+uniform vec3 uTint;                    // the light it is in now, against the light it was rendered in
 out vec4 outColor;
 void main() {
-  vec4 c = texture(uTex, vec2(vUv.x, 1.0 - vUv.y));
+  vec2 q = (vec2(vUv.x, 1.0 - vUv.y) - uCrop.xy) / uCrop.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) discard;
+  vec4 c = texture(uTex, uCell.xy + q * uCell.zw);
+  c.rgb *= uTint;
   if (uMode == 1) outColor = vec4(mix(vec3(1.0), c.rgb, c.a * uOpacity), 1.0);
   else if (uMode == 2) outColor = vec4(c.rgb, c.a * uOpacity);
   else outColor = vec4(c.rgb * uOpacity, 1.0);

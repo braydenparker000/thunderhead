@@ -78,7 +78,7 @@ test('chosen: home is dark at once, asks for the room, and without its renders s
   }));
   assert.deepEqual(seen, { look: 'chapel', theme: 'dark', stage: false, field: 'block', taps: 'auto' });
   assert.ok(asked.includes('/chapel/home.css') && asked.includes('/chapel/home.js'), 'the room was asked for');
-  assert.ok(api.calls.some((c) => c.call === 'GET /v1/look/chapel/2026-12-15/scene.json' && c.auth === `Bearer ${TOKEN}`), 'signed in');
+  assert.ok(api.calls.some((c) => c.call === 'GET /v1/look/chapel/2026-12-16/scene.json' && c.auth === `Bearer ${TOKEN}`), 'signed in');
   await page.waitForSelector('#toast', { state: 'attached' });
   await page.waitForFunction(() => /The chapel couldn’t be drawn here/.test(document.querySelector('#toast')?.textContent ?? ''));
   // the failure is reported (reportError, for ui/errors.js), once, and nothing else went wrong

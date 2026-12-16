@@ -93,6 +93,15 @@
 .chapel-pages :is([aria-current="page"],[aria-pressed="true"]){color:var(--ch-parchment);background:rgba(201,166,107,.16)}
 :root:not([data-chapel-ui="book"]) .chapel-pages,:root[data-chapel] #home.pastview .chapel-pages{display:none}
 
+/* The cloister's board (cloister.js) is the menu and Settings in ink: home's ask bar and conversation rest unseen
+   while it is up, and its places are a list of buttons for a keyboard or a screen reader, unseen until focused */
+:root[data-chapel-ui="board"] #home :is(#ask,#opts,#cmdhint,#talk,.fallbacks,.newpill){opacity:0;pointer-events:none}
+:root[data-chapel-ui="board"] #home #working{visibility:hidden}
+.chapel-board{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto;clip-path:inset(50%);opacity:0}
+.chapel-board:focus-within{clip-path:none;opacity:1;padding:10px;border-radius:14px;background:rgba(16,13,10,.9);border:1px solid var(--ch-line)}
+.chapel-board button{min-height:40px;border:0;border-radius:9px;background:rgba(201,166,107,.12);color:var(--ch-parchment);font:500 14px/1 var(--ui,sans-serif);text-align:left;padding:0 12px}
+:root:not([data-chapel-ui="board"]) .chapel-board{display:none}
+
 /* Settings › Appearance: the room is home's background, and always evening, so these do nothing here */
 :root[data-chapel] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-chapel] #set-theme{display:none}
 

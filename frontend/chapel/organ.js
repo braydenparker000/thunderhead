@@ -150,8 +150,9 @@ export function createOrgan({ chapel, scene, island }) {
   S.add(scene.live.organBand, band.tex, 'add', { order: 1 });
   const screen = { ...canvasOf(OLED_W, OLED_H), tex: S.canvasTexture() };
   S.add(scene.live.oled, screen.tex, 'add', { order: 1 });
-  // taps: the glass and a little round it; the band's line, generous above and below
-  const glass = grown(scene.live.oled, 1.24, 1.3);
+  // taps: the three panes and a little round them (its mullions count, as the pane beside); the band's line,
+  // generous above and below
+  const glass = grown(scene.live.oled, 1.04, 1.1);
   const bandArea = grown(scene.live.organBand, 1.04, 1.5);
   /** @type {Playing | null} */
   let now = null;
