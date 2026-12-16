@@ -381,8 +381,10 @@ const budgets = [
   // home.js: +7,720); the lean in the renderer (chapel.js, screen.js, shaders.js: +2,316). CSS +1,369 measured
   // (11,220): the book's four hands declared (they never were), the ask bar unseen under the open book, the pages'
   // buttons unseen until focused.
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 227_151],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 11_220],
+  // (2026-12-16) The note at the top of every page of the book back to the room, its hand drawn (book.js,
+  // hours.js, home.js: +2,125 measured, 229,276). CSS +227 (11,447): the mind's working card unseen under the open book.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 229_276],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 11_447],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);

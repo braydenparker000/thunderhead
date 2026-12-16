@@ -5,8 +5,11 @@
 // writing line takes the keys and the eye leans to the line; what is typed is written on the page with the pen where
 // the owner writes (and no pen once they stop); the seal sends; a tap elsewhere on the page lets the keys go; the red
 // note in the page's corner shows the plain page; the catchword at the foot of the Briefing and of the Table goes
-// back to this day; a closed book takes no taps.
+// back to this day; a closed book takes no taps. And 2026-12-16, "add a button to leave the book view and also get
+// rid of the glass thinking card that comes up over the book": the note at the top of every page, a hand drawn
+// pointing back, leads to the room; the mind's working card is hidden while the book is open.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
@@ -129,6 +132,7 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
       turn: (to) => calls.push(`turn ${to}`),
       thread: (id) => calls.push(`thread ${id}`),
       plain: () => calls.push('plain'),
+      room: () => calls.push('room'),
     });
     h.opened();
     Object.assign(w, { __calls: calls, __hours: h, __q: q, __page: (/** @type {number} */ i) => fills.get(texs[i]) });
@@ -241,6 +245,10 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   // the note in the corner shows the plain page
   await tap('recto', 900, 62);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'plain');
+  // the note in the other corner, its hand pointing back, leads to the room
+  assert.ok((await ink(1, 'red', [92, 30, 420, 96])).n > 40, 'the way to the room is noted in red at the top');
+  await tap('recto', 200, 64);
+  await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'room');
 
   // the Briefing's catchword, at its foot by the gutter, goes back to this day; elsewhere on it, nothing
   await page.evaluate(() => /** @type {any} */ (window).__hours.at('L'));
@@ -251,6 +259,11 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   await tap('verso', 1220, 1890);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'turn R');
   assert.equal(await calls(), `${before} | turn R`, 'only the catchword turns the page');
+  // the Briefing has the way to the room at its top too
+  await page.evaluate(() => /** @type {any} */ (window).__hours.at('L'));
+  assert.ok((await ink(0, 'red', [445, 30, 780, 96])).n > 40, 'the Briefing notes the way to the room');
+  await tap('verso', 560, 64);
+  await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'room');
 
   // the Table's, under the leaf, likewise
   await page.evaluate(() => {
@@ -262,6 +275,9 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   assert.ok((await ink(2, 'red', [640, 1840, 960, 1920])).n > 40, 'the Table\'s catchword is written at its foot');
   await tap('recto', 880, 1890);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'turn R');
+  assert.ok((await ink(2, 'red', [92, 30, 420, 96])).n > 40, 'the Table notes the way to the room');
+  await tap('recto', 200, 64);
+  await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'room');
 
   // a closed book (or the plain page over it) takes no taps
   await page.evaluate(() => {
@@ -274,8 +290,37 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   await tap('recto', 400, 1850);
   await tap('recto', 900, 62);
   await tap('recto', 915, 1836);
+  await tap('recto', 200, 64);
   assert.equal(await calls(), closed);
   assert.ok(!(await focused()));
+
+  // the glass card of the mind at work stays out of the open book; the plain page, and a past conversation, show it
+  const rule = readFileSync(new URL('../frontend/chapel/home.css', import.meta.url), 'utf8')
+    .split('\n')
+    .find((l) => l.includes('#working{'));
+  assert.ok(rule, "home.css has the working card's rule");
+  const seen = await page.evaluate((css) => {
+    const root = document.documentElement;
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+    const home = Object.assign(document.createElement('div'), { id: 'home' });
+    const card = Object.assign(document.createElement('div'), { id: 'working', className: 'dock' });
+    home.append(card);
+    document.body.append(home);
+    const vis = () => getComputedStyle(card).visibility;
+    root.dataset.chapelUi = 'book';
+    const book = vis();
+    root.dataset.chapelPlain = '';
+    const plain = vis();
+    delete root.dataset.chapelPlain;
+    home.classList.add('pastview');
+    const past = vis();
+    home.classList.remove('pastview');
+    root.dataset.chapelUi = 'room';
+    return { book, plain, past, room: vis() };
+  }, rule);
+  assert.deepEqual(seen, { book: 'hidden', plain: 'visible', past: 'visible', room: 'visible' });
   assert.deepEqual(errors, []);
   await context.close();
 });

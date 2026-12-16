@@ -83,6 +83,8 @@
    chat box be on the actual paper not hovering above it"). Home's bar rests unseen under it, still holding the words
    and taking the keys; the plain page, and a conversation of the Table, show it as ever. */
 :root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) :is(#ask,#opts,#cmdhint){opacity:0;pointer-events:none}
+/* the glass card of the mind at work (th/chat/working.js): the page shows it, its fleuron breathing (owner, 2026-12-16) */
+:root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) #working{visibility:hidden}
 /* the open book's pages, the way back and the plain page, for a keyboard or a screen reader: unseen until one comes
    to them (on the page they are a swipe, Back, and its notes in red; the owner: "the weird navbar should go away") */
 .chapel-pages{position:absolute;z-index:7;left:50%;bottom:calc(92px + var(--dock-h,0px) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:rgba(14,12,10,.62);border:1px solid rgba(234,226,211,.1);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);white-space:nowrap;clip-path:inset(50%);opacity:0}

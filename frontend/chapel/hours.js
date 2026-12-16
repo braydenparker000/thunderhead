@@ -8,8 +8,9 @@
 // asker's hand with the pen where the owner writes, the eye leans to the line while the keyboard is up, and the
 // seal sends them. What a page cannot hold (a picture, a reply's actions, a plan's Undo, a message to send again) is
 // on the plain page: the red note in the page's corner (home.js). The catchword at the foot of the Briefing and of
-// the Table goes back to this day. Text is drawn, never parsed as markup.
-import { CATCH, clockRubric, inside, loadFaces, tableEntryAt, tableGroups, WRITING } from './book.js';
+// the Table goes back to this day; the note at the top of every page, a hand pointing back, to the room. Text is
+// drawn, never parsed as markup.
+import { CATCH, clockRubric, inside, loadFaces, ROOM, tableEntryAt, tableGroups, WRITING } from './book.js';
 import { createBookView } from './bookview.js';
 
 /** @typedef {import('/th/chat/model.js').Shown} Shown */
@@ -175,10 +176,11 @@ export function tableFrom(threads, today, title) {
  * Binds the book to home: its pages, what they show, and the hand on them while it is open.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
- *   thread: (id: string) => void, plain: () => void }} o open: whether the book is open and still (its pages take
- *   the hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain page, shown
+ *   thread: (id: string) => void, plain: () => void, room: () => void }} o open: whether the book is open and still
+ *   (its pages take the hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain
+ *   page, shown; room: back to the room (the note at the top of every page)
  */
-export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain }) {
+export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain, room }) {
   const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }] = await Promise.all([
     import('/th/chat/index.js'),
     import('/th/chat/model.js'),
@@ -322,6 +324,11 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     }
     q.blur();
     if (!hit) return;
+    const facing =
+      (hit.page === 'recto' && page === 'R') ||
+      (hit.page === 'table' && page === 'T') ||
+      (hit.page === 'verso' && page === 'L');
+    if (facing && inside(hit, hit.page === 'verso' ? ROOM.verso : ROOM.recto)) return void room();
     if (hit.page === 'recto' && page === 'R') {
       if (inside(hit, WRITING.plain)) plain();
     } else if (hit.page === 'table' && page === 'T') {
