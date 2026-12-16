@@ -685,8 +685,8 @@ export function chatFade(y) {
 }
 
 /**
- * The conversation's page: the running head and, in its corner, the way to the plain page; the turns (the
- * newest resting on END_Y, older ones above, fading under the head); and the writing line with its seal.
+ * The conversation's page: the running head and, in its corners, the ways to the room and the plain page; the
+ * turns (the newest resting on END_Y, older ones above, fading under the head); and the writing line with its seal.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number }} page
  *   scroll: pu the conversation is moved down to show older turns (0 = the newest resting on its line); caret:
@@ -725,10 +725,12 @@ export function drawChat(ctx, page) {
       busy ||= start != null && going;
     }
   }
-  // the running head, its rules and gold: they do not scroll; over its corner, a note in red to the plain page
+  // the running head, its rules and gold: they do not scroll; over its corners, notes in red to the plain page
+  // and back to the room
   line(ctx, HANDS.head, runningHead(page.date), xm, 126, { align: 'center' });
   headRule(ctx, x0, x1, 150);
   line(ctx, NOTE, 'the plain page', x1, 74, { align: 'right' });
+  roomNote(ctx, x0);
   // the writing line, and the seal that sends
   ruled(ctx, x0 + 46, x1 - 92, WRITE_Y, 1.2, 'pencil', 0.7);
   line(ctx, HANDS.versicle, '℣', x0, WRITE_Y - 13);
@@ -818,6 +820,51 @@ function catchword(ctx, x) {
   line(ctx, NOTE, 'This day', x - wf - 12, y, { align: 'right' });
 }
 
+/** The way back to the room at the top of every page (owner, 2026-12-16: "a button to leave the book view"):
+ * its corner of the page, to the page's edge. */
+export const ROOM = {
+  recto: { x0: 0, x1: RECTO.x0 + 330, y0: 0, y1: 120 },
+  verso: { x0: VERSO.x0 - 140, x1: VERSO.x0 + 330, y0: 0, y1: 120 },
+};
+
+/** The note to the room: a hand drawn in red, pointing back, a manicule as a scribe drew one, and its words
+ * (its left end at x). @param {CanvasRenderingContext2D} ctx @param {number} x */
+function roomNote(ctx, x) {
+  ctx.save();
+  ctx.translate(x, 64);
+  ctx.strokeStyle = css(INKS.red.dense, 0.88);
+  ctx.fillStyle = css(INKS.red.dense, 0.22);
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // the cuff, laced
+  ctx.rect(56, -12, 14, 34);
+  ctx.fill();
+  ctx.moveTo(63, -12);
+  ctx.lineTo(63, 22);
+  // the finger, pointing back, and its nail
+  ctx.moveTo(34, -4);
+  ctx.lineTo(4, -4);
+  ctx.quadraticCurveTo(-3, 0, 3, 4);
+  ctx.lineTo(29, 4);
+  ctx.moveTo(5, -4);
+  ctx.quadraticCurveTo(9, -1, 10, -4);
+  // the back of the hand, the thumb along it, the folded fingers
+  ctx.moveTo(34, -4);
+  ctx.quadraticCurveTo(44, -12, 56, -10);
+  ctx.moveTo(37, -3);
+  ctx.quadraticCurveTo(45, 3, 54, 2);
+  ctx.moveTo(29, 4);
+  ctx.quadraticCurveTo(26, 9, 33, 10);
+  ctx.quadraticCurveTo(29, 15, 36, 16);
+  ctx.quadraticCurveTo(33, 21, 42, 21);
+  ctx.quadraticCurveTo(50, 22, 56, 20);
+  ctx.stroke();
+  ctx.restore();
+  line(ctx, NOTE, 'the room', x + 84, 74);
+}
+
 /** Whether a point (pu) is inside a place on a page. @param {{ x: number, y: number }} p
  * @param {{ x0: number, x1: number, y0: number, y1: number }} r */
 export const inside = (p, r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
@@ -835,6 +882,7 @@ export function drawBriefing(ctx, b) {
   blank(ctx);
   const { x0, x1 } = VERSO;
   const mid = (x0 + x1) / 2;
+  roomNote(ctx, x0);
   line(ctx, { ...HANDS.head, size: 92, rot: 0.15 }, DAYS[b.date.getDay()], mid, 214, { align: 'center' });
   line(ctx, { ...HANDS.red, size: HANDS.body.size * 0.9 }, dayLine(b.date), mid, 282, { align: 'center' });
   headRule(ctx, x0, x1, 318);
@@ -882,11 +930,12 @@ export function drawBriefing(ctx, b) {
   catchword(ctx, x1);
 }
 
-/** The left page: the day's Briefing, or before it has come, the bare page with only its catchword (the way back
- * to this day is always there). @param {CanvasRenderingContext2D} ctx @param {Briefing | null} b */
+/** The left page: the day's Briefing, or before it has come, the bare page with only its notes (the ways back to
+ * this day and to the room are always there). @param {CanvasRenderingContext2D} ctx @param {Briefing | null} b */
 export function drawVerso(ctx, b) {
   if (b) return drawBriefing(ctx, b);
   blank(ctx);
+  roomNote(ctx, VERSO.x0);
   catchword(ctx, VERSO.x1);
 }
 
@@ -935,6 +984,7 @@ export function drawTable(ctx, t) {
   blank(ctx);
   const { x0, x1 } = RECTO;
   const mid = (x0 + x1) / 2;
+  roomNote(ctx, x0);
   line(ctx, { ...HANDS.head, size: 78, rot: 0.15 }, 'The Table', mid, 214, { align: 'center' });
   line(ctx, { ...HANDS.red, size: HANDS.body.size * 0.86 }, 'of the conversations in this book', mid, 276, {
     align: 'center',

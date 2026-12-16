@@ -71,11 +71,15 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   record left out). A tap on an entry opens it over the book as home does (`th/convos/past.js`).
 - What a page cannot hold (a picture, a reply's actions and follow-ups, a plan's Undo, sending again) is on the
   plain page: the red note in the corner of this day's page ("the plain page") shows home's own conversation, with
-  its ask bar, over the darkened room; Back closes it. The decision card, the working card, the status chip and
-  security notices stay over the book as they are.
+  its ask bar, over the darkened room; Back closes it. The decision card, the status chip and security notices
+  stay over the book as they are. The working card does not (the owner, 2026-12-16: "get rid of the glass thinking
+  card that comes up over the book"): the page shows the mind at work, its fleuron breathing, and the plain page
+  shows the card with its Stop.
 - The open book has no bar of buttons (the owner: "the weird navbar should go away"): Back closes it, the swipes
-  turn it, and the catchword at the foot of the Briefing and of the Table ("This day ❧") goes back to this day. For
-  a keyboard or a screen reader the same are buttons, unseen until focused.
+  turn it, and the catchword at the foot of the Briefing and of the Table ("This day ❧") goes back to this day. The
+  note at the top of every page, a hand drawn pointing back and "the room" in red, goes back to the room (the owner,
+  2026-12-16: "add a button to leave the book view"). For a keyboard or a screen reader the same are buttons, unseen
+  until focused.
 
 ## How it is drawn (`frontend/chapel/`)
 

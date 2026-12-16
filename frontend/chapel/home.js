@@ -621,6 +621,7 @@ async function start() {
         turn: (to) => void toPage(to),
         thread: (id) => void import('/th/convos/menu.js').then((m) => m.openThread(id)).catch(reportError),
         plain: () => setPlain(true),
+        room: () => void leave(),
       });
       if (!alive()) return void h.destroy();
       hours = h;
