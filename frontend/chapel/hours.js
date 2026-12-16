@@ -6,7 +6,8 @@
 // page itself (the owner, 2026-12-15: "the chat box be on the actual paper"): a tap on the writing line takes the
 // keys (home's ask bar rests unseen under the book and still holds the words), they are written there in the
 // asker's hand with the pen where the owner writes, the eye leans to the line while the keyboard is up, and the
-// seal sends them. What a page cannot hold (a picture, a reply's actions, a plan's Undo, a message to send again) is
+// wax-seal stamp at the page's foot seals and sends them (stamp.js; until its pictures come, a seal drawn at the
+// line's end sends at once). What a page cannot hold (a picture, a reply's actions, a plan's Undo, a message to send again) is
 // on the plain page: the red note in the page's corner (home.js). The catchword at the foot of the Briefing and of
 // the Table goes back to this day; the note at the top of every page, a hand pointing back, to the room. Text is
 // drawn, never parsed as markup.
@@ -176,20 +177,23 @@ export function tableFrom(threads, today, title) {
  * Binds the book to home: its pages, what they show, and the hand on them while it is open.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
- *   thread: (id: string) => void, plain: () => void, room: () => void }} o open: whether the book is open and still
- *   (its pages take the hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain
- *   page, shown; room: back to the room (the note at the top of every page)
+ *   thread: (id: string) => void, plain: () => void, room: () => void,
+ *   blob?: (path: string) => Promise<Blob> }} o open: whether the book is open and still (its pages take the
+ *   hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain page, shown; room:
+ *   back to the room (the note at the top of every page); blob: the release's files (the stamp's pictures)
  */
-export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain, room }) {
-  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }] = await Promise.all([
-    import('/th/chat/index.js'),
-    import('/th/chat/model.js'),
-    import('/th/pref.js'),
-    import('/th/idb.js'),
-    import('/th/client.js'),
-    import('/th/convos/data.js'),
-    import('/th/convos/model.js'),
-  ]);
+export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain, room, blob }) {
+  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }, { haptic }] =
+    await Promise.all([
+      import('/th/chat/index.js'),
+      import('/th/chat/model.js'),
+      import('/th/pref.js'),
+      import('/th/idb.js'),
+      import('/th/client.js'),
+      import('/th/convos/data.js'),
+      import('/th/convos/model.js'),
+      import('/th/motion.js'),
+    ]);
   await loadFaces();
   // a phone with little memory draws the pages at three quarters (about one canvas pixel to a screen pixel still)
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
@@ -203,7 +207,36 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
   };
   /** @type {'R' | 'L' | 'T'} */
   let page = 'R';
+  let gone = false;
   const twelve = () => pref('appearance.clock') === '12';
+
+  // --- the wax-seal stamp at the page's foot (stamp.js): it comes in the background, from the release ---------
+  /** @type {import('./stamp.js').Stamp | null} */
+  let stamp = null;
+  /** the words the stamp last sealed: its seal stays on the page until other words are begun */
+  let sent = '';
+  if (scene.press && blob)
+    import('./stamp.js')
+      .then(({ createStamp }) => createStamp({ chapel, scene, blob, here: () => open() && page === 'R' }))
+      .then((s) => {
+        if (gone) return s.destroy();
+        stamp = s;
+        view.setStamp(s.seal);
+      })
+      .catch(() => {});
+  /** The seal: the stamp presses the end of the line and the words go (nothing written yet: the line takes the
+   * keys). Without the stamp, the seal drawn there sends at once. */
+  function seal() {
+    if (!stamp) return void ask.requestSubmit();
+    if (!q.value.trim()) return void q.focus();
+    if (stamp.pressing) return;
+    void stamp.press(() => {
+      sent = q.value;
+      view.sealed(true);
+      haptic('commit');
+      ask.requestSubmit();
+    });
+  }
 
   // --- the conversation: as th/chat shows it, a new reply written by the pen from when it came ----------------
   /** @type {Map<string, number>} */
@@ -238,6 +271,7 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
   /** Whether the owner writes on the page: the book lies open at this day and its line has the keys. */
   const writing = () => open() && page === 'R' && document.activeElement === q;
   function draft() {
+    if (q.value.trim() && q.value !== sent) view.sealed(false);
     const w = writing();
     view.setDraft(open() && page === 'R' ? q.value : '', w ? (q.selectionEnd ?? q.value.length) : -1);
     // the keyboard takes the screen's foot, where the line is: the eye leans to it (nothing while there is room)
@@ -316,10 +350,12 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (hand.axis || Math.hypot(dx, dy) > 10) return;
     const r = canvas.getBoundingClientRect();
     const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
-    // the seal sends; the writing line takes the keys; a tap anywhere else lets them go
+    // the stamp, or the line's end it presses, seals and sends; the writing line takes the keys; a tap anywhere
+    // else lets them go
+    if (page === 'R' && stamp?.hit(e.clientX - r.left, e.clientY - r.top)) return void seal();
     if (hit?.page === 'recto' && page === 'R') {
       const s = WRITING.seal;
-      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r * 1.6) return void ask.requestSubmit();
+      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r) return void seal();
       if (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1) return void q.focus();
     }
     q.blur();
@@ -365,7 +401,9 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
       if (p === 'T') tableOf().catch(() => {});
     },
     destroy() {
+      gone = true;
       for (const off of offs.splice(0).reverse()) off();
+      stamp?.destroy();
       view.destroy();
     },
   };

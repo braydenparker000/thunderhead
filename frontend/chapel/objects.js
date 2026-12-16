@@ -11,7 +11,7 @@ export const OBJECTS = {
   music: { name: 'The organ', opens: 'Music · Podcasts' },
   guitar: { name: 'The guitar', opens: 'Guitar' },
   photos: { name: 'The Alpine print', opens: 'Photos' },
-  cloister: { name: 'The south doors', opens: 'The menu' },
+  cloister: { name: 'The south doors', opens: 'The menu · Settings' },
   media: { name: 'The chest', opens: 'My Media' },
   briefing: { name: 'The Book of Hours', opens: 'The chat · The Briefing' },
 };

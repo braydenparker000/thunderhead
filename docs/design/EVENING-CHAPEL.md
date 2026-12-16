@@ -17,7 +17,7 @@ with the phone's tilt, by the render's own depth. The rest of the shell is Class
 | The organ | Music, Podcasts | over the room (the island's players, grown out of the organ's screen); its gilt band and console screen show what plays, with its cover, and the screen's keys and the band's line work the player |
 | The guitar | Guitar | its page |
 | The Alpine print | Photos | its page |
-| The south doors | the menu | over the room |
+| The south doors | the cloister: the menu and Settings, on its board | the doors open and the eye walks to the board |
 | The chest | My Media | its page |
 | The Book of Hours | the chat, the Briefing, the Table | in the room: the book opens on the desk |
 
@@ -42,8 +42,11 @@ up", and opening and minimizing "looks like it's going to the old island still".
 - The screen shows the cover, fetched in its app's window as the island does (a cover from a host that does not
   allow it is left out, so the screen's picture can always go up to the GPU).
 - Music and Podcasts grow out of the screen's place on the phone's screen and go back into it (`island.st.at`;
-  the middle of the screen when the organ is out of sight). A bigger screen, with keys a fingertip across from the
-  room, needs a new render.
+  the middle of the screen when the organ is out of sight).
+- Since release `2026-12-16` the screen is three panes across the console's width (the owner, 2026-12-15: "the
+  screen needs to be bigger to be able to hit pause or skip"): the one before (or fifteen back) on the left, the
+  cover, the title and play or pause in the middle, the next (or thirty on) on the right, each pane a fingertip
+  across from the room (`oled.js`, 1440 × 448; `oledKey`).
 
 ## The Book of Hours
 
@@ -61,9 +64,20 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   it"). A tap on the writing line takes the keys; what is typed is written there in the asker's hand, with the pen (a
   stroke of blue-black) where the owner writes, lit like the paper; while the keyboard is up the eye leans to the
   page's foot so the line stays above it (`chapel.lean`: the part of the still on screen moves down, and the
-  projection with it). The seal sends; a tap elsewhere on the page lets the keys go. Home's ask bar rests unseen
+  projection with it). A tap elsewhere on the page lets the keys go. Home's ask bar rests unseen
   under the open book and still holds the words. From the room, the bar opens the book first and sends once it
   lies open.
+- The words go with the wax-seal stamp (the owner, 2026-12-15: "the send button should be a detailed stamp that you
+  click on and wax stamps the page sending off your message"): a turned rosewood handle, a brass collar and a brass
+  die (29 mm) cut with an eight-pointed star, lying along the page's foot under the writing line in the reading still
+  (`stamp.js`). It was rendered from that still's own camera with its shadows, every other thing in the room only
+  taking them (36 frames, 1.2 s; 19 poses, the rest repeated; on one sheet, those in motion at half size:
+  `scene.press`), and lies over the still as a live surface, lit as the desk's candle flickers. A tap on it (or on
+  the line's end) plays the press: it rises, turns die-down, presses the line's end and lies back; on the frame the
+  die meets the page the seal (some 35 mm of red wax) is laid into the paper, the phone taps once (the Haptics
+  setting's) and the words go. The seal stays until other words are begun. With nothing written, a tap on the stamp
+  gives the line the keys. The writing line was raised for it (the words written on it stop short of the seal).
+  Until the stamp's pictures come (or in an older release) a seal drawn at the line's end sends at once.
 - Swiping right glides over the gutter to the left page, the day's Briefing (`GET /v1/briefing`, this phone's
   copy first): the weather, then its tiles in order (the night, what waits on the owner, the day's events,
   things due, the night shift's tiles, holidays), what is not working last. Swiping left turns the leaf: under it
@@ -80,6 +94,36 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   note at the top of every page, a hand drawn pointing back and "the room" in red, goes back to the room (the owner,
   2026-12-16: "add a button to leave the book view"). For a keyboard or a screen reader the same are buttons, unseen
   until focused.
+
+## The cloister
+
+The owner (2026-12-15): "make the cloiste or menu a stylized live element like the book is that you walk up to when
+you open the doors, which has all the same options and the normal menu and settings"; of three designs (2026-12-16):
+"A is the most usable and 3 has the best design". So the south doors open and the eye walks the cloister (a timbered
+walk under hanging lanterns, its own night sky in the arches, the moon high behind the chapel), looking up at the
+roof and an arch's stars as it goes, to a triptych on the pier opposite: its wings open, painted with a gilt sun and
+a silver moon on starry lapis; a crocketed gable whose lunette shows the cloister under a crescent; a predella of the
+moon's phases in quatrefoils; a gilt frame set with blue and red glass; two candles on iron prickets before it. In the
+middle is a vellum, 0.49 by 1.2 m, that is the board (`cloister.js`). Its ink is the phone's, drawn like the book's
+(the same hands and inks) and multiplied over the rendered vellum, so it lies in the cloister's light and flickers
+with its candles. It comes onto the vellum late on the walk, as the eye comes back to it (never from the room, where
+the doors are shut), and goes as the eye leaves.
+
+- At rest, under the rubric Conversations ("A fresh one starts on its own each morning."): Now (today's page of the
+  book, with the part of the day beside it), Every conversation (the Table under the book's leaf) and Search
+  everything (home's menu with its search). Under the rubric Settings: Settings' own headings
+  (`apps/settings/pages.js`), each with its painted roundel and its pages named under it.
+- A heading opens its leaf: its pages, each a row that opens Settings' page over the chapel (`th:open`); About also
+  has Settings' Check for update. Look's leaf has Look's own controls as Settings has them in this look (the theme
+  is always evening here): Text size, Still background (kept on this phone, as Settings keeps them) and More
+  appearance.
+- At the foot of every page: "the chapel" goes back to the room, and PLAIN opens home's own menu over the board.
+  Back closes a leaf, then leaves the board. A finger on a row washes it in gold; a tap does what it says.
+- Rows are about 11.6 mm tall on an A15 (204 of the board's 2,400 units, half a millimetre of vellum each; at the end
+  of the walk the vellum is 89 % of the picture's height), and the two notes at the foot take a finger over the gilt
+  rail under the vellum too (about 16 mm). For a keyboard or a screen reader the board's places are buttons, unseen
+  until focused.
+- Without a board in the release (an older render) the doors open home's own menu, as before.
 
 ## How it is drawn (`frontend/chapel/`)
 
@@ -102,24 +146,28 @@ says what it shows after each paint (`th:chat`) and `hours.js` writes that:
   it), `home.css` dresses home around it; `ui/theme.js` loads both on home's document only (home, its Settings
   pages, share), and the renderer itself only once signed in. `book.js` is the book's hand and pages,
   `bookview.js` lays them on the book's mesh (the turning leaf carries the conversation up with it), `hours.js`
-  binds them to home.
+  binds them to home, and `stamp.js` plays the wax-seal stamp over the reading still. `cloister.js` is the
+  cloister's board. A live surface may show one cell of a sheet (a clip's frame) and follow a light group's
+  flicker (`surfaces.js`).
 
 Signed out, without WebGL2, or when the renders cannot be had, home is as it was, and says once a session
 that the chapel couldn't be drawn.
 
 ## The renders
 
-About 63 MB (release `2026-12-15`: 128 files): the room (13 MB), the eleven end pictures with their maps
-(11 MB), thirteen moves (39 MB; H.264, 1080×2340, a keyframe every two seconds), the clock's sprites,
+About 69 MB (release `2026-12-16`: 131 files): the room (13 MB), the eleven end pictures with their maps
+(11 MB), thirteen moves (44 MB; H.264, 1080×2340, a keyframe every two seconds; the walk to the cloister is
+90 frames), the sprites (0.7 MB: the clock's hands and moon, the stamp's press and seal, the board's roundels),
 `scene.json` (cameras, picking, the live surfaces) and `live.json` (the maps' scales). They are never in the repository or a release: they live in the private bucket
 under `chapel/<release>/` and the Worker serves them to the owner's devices only
 (`GET /v1/look/chapel/:release/…`, API.md §11.31). The phone keeps them in Cache Storage (`th-chapel`): the
 room's at once, the moves in the background on Wi-Fi only (on cellular data, a move comes down when its
 object is first tapped). Signing out wipes them; a new release's files replace the old once whole.
 
-A new render: render and bake it with the scripts in the spaces repository (`chapel/blender/`: `render_v4.py`,
-`bake_live.py`, `export_scene.py`), upload it to the bucket under a new release name, and set `RELEASE` in
-`chapel/home.js`.
+A new render: build, render and bake it with the scripts in the spaces repository (`chapel/blender/`:
+`v5_scene.py`, `render_v4.py`, `bake_live.py`, `export_scene.py`; the stamp's press with `v5_previews.py`), pack
+it with `chapel/release/` (`pack_press.py`, `make_release.py`), upload it to the bucket under a new release name,
+and set `RELEASE` in `chapel/home.js`.
 
 ## Type
 
@@ -142,6 +190,9 @@ moves and the book's ink on its pages are checked on the phone; the tests cover 
 sheet's scope, the fonts' names and licences, the leaf's geometry against the render's rig, what the book
 writes: the conversation, the Briefing and the Table from their data (`tests/chapel-hours.test.mjs`), the frame
 loop's pace and the canvas's size, the organ's screen and band under a finger, and the open book under a finger
-and its writing line, on a stand-in for WebGL that draws nothing (`tests/fixtures/chapel-stand-in.mjs`;
-`tests/chapel-frames-browser.test.mjs`, `chapel-organ-browser.test.mjs`, `chapel-book-browser.test.mjs`), and
-the lean's projection against the screen shader's (`tests/chapel-lean.test.mjs`).
+and its writing line, the wax-seal stamp's press and send, and the cloister's board under a finger (its rows,
+leaves and Look's controls), on a stand-in for WebGL that draws nothing (`tests/fixtures/chapel-stand-in.mjs`;
+`tests/chapel-frames-browser.test.mjs`, `chapel-organ-browser.test.mjs`, `chapel-book-browser.test.mjs`,
+`chapel-stamp-browser.test.mjs`, `chapel-cloister-browser.test.mjs`), the stamp's place over the still
+(`tests/chapel-stamp.test.mjs`), and the lean's projection against the screen shader's
+(`tests/chapel-lean.test.mjs`).

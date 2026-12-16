@@ -383,8 +383,15 @@ const budgets = [
   // buttons unseen until focused.
   // (2026-12-16) The note at the top of every page of the book back to the room, its hand drawn (book.js,
   // hours.js, home.js: +2,125 measured, 229,276). CSS +227 (11,447): the mind's working card unseen under the open book.
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 229_276],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 11_447],
+  // (2026-12-16, the owner's round on the cloister, the organ's screen and the stamp) +51,008 measured (280,284): the
+  // cloister's board, the menu and Settings in ink on the triptych (cloister.js +31,243; its wiring in home.js
+  // +4,472); the wax-seal stamp's press over the reading still and its seal (stamp.js +7,205; hours.js, book.js,
+  // bookview.js +4,208); the organ's screen in three panes (oled.js, organ.js +1,211); the live surfaces' cells, crops
+  // and light (surfaces.js, shaders.js +1,794); the cloister's candles in the flicker, the move in sight and the
+  // board's card (flicker.js, chapel.js, objects.js +875). CSS +1,035 (12,482): the board's places for a keyboard or
+  // a screen reader, and home's own bar unseen at the board.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 280_284],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 12_482],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);

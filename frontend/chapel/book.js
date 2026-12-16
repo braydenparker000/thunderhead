@@ -20,9 +20,17 @@ export const RECTO = { x0: 92, x1: 955 };
 export const VERSO = { x0: PAGE.W - 955, x1: PAGE.W - 92 };
 /** The conversation scrolls between the running head and the writing line: its newest line rests on END_Y. */
 export const SCROLL_TOP = 182;
-export const END_Y = 1772;
+export const END_Y = 1618;
 const LEAD = 53;
-const WRITE_Y = 1860;
+/** The writing line, raised off the page's foot so the wax-seal stamp lies below it (stamp.js). */
+const WRITE_Y = 1706;
+/** The writing line: its rule ends at LINE_END, and the words written on it stop short of DRAFT_END (pu), clear of
+ * the seal at the line's end. */
+const LINE_END = 640;
+const DRAFT_END = 630;
+/** The wax seal the stamp lays at the writing line's end: its centre, and the width of its picture (the wax is some
+ * 232 pu across at its widest; its picture has a little paper round it) (pu). */
+export const SEAL = { x: 772, y: 1760, d: 271 };
 
 /** @typedef {[number, number, number]} RGB */
 /** @typedef {{ dense: RGB, thin: RGB, wet: RGB }} Ink */
@@ -32,6 +40,7 @@ export const INKS = {
   blueblack: { dense: [0.18, 0.19, 0.26], thin: [0.44, 0.46, 0.57], wet: [0.78, 0.82, 1] },
   red: { dense: [0.55, 0.12, 0.09], thin: [0.74, 0.37, 0.28], wet: [0.86, 0.76, 0.76] },
   blue: { dense: [0.17, 0.27, 0.66], thin: [0.42, 0.52, 0.8], wet: [0.88, 0.92, 1] },
+  sepia: { dense: [0.42, 0.31, 0.2], thin: [0.55, 0.43, 0.3], wet: [0.74, 0.77, 0.95] },
   pencil: { dense: [0.7, 0.69, 0.68], thin: [0.78, 0.77, 0.76], wet: [1, 1, 1] },
 };
 
@@ -688,9 +697,12 @@ export function chatFade(y) {
  * The conversation's page: the running head and, in its corners, the ways to the room and the plain page; the
  * turns (the newest resting on END_Y, older ones above, fading under the head); and the writing line with its seal.
  * @param {CanvasRenderingContext2D} ctx
- * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number }} page
+ * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number,
+ *   stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null }} page
  *   scroll: pu the conversation is moved down to show older turns (0 = the newest resting on its line); caret:
- *   where in the draft the owner writes (a character), while they write; else the line waits for them
+ *   where in the draft the owner writes (a character), while they write; else the line waits for them. stamp: the
+ *   wax-seal stamp lies by the page (stamp.js), so no seal is drawn at the line's end until it makes one: seal, the
+ *   wax it laid there (its picture, and how much of it shows as it goes)
  * @returns {{ busy: boolean, height: number }} busy: something is still being written or drying
  */
 export function drawChat(ctx, page) {
@@ -732,18 +744,18 @@ export function drawChat(ctx, page) {
   line(ctx, NOTE, 'the plain page', x1, 74, { align: 'right' });
   roomNote(ctx, x0);
   // the writing line, and the seal that sends
-  ruled(ctx, x0 + 46, x1 - 92, WRITE_Y, 1.2, 'pencil', 0.7);
+  ruled(ctx, x0 + 46, LINE_END, WRITE_Y, 1.2, 'pencil', 0.7);
   line(ctx, HANDS.versicle, '℣', x0, WRITE_Y - 13);
   const writing = page.caret != null && page.caret >= 0;
   if (page.draft || writing) {
     const draft = page.draft ?? '';
     ctx.save();
     ctx.beginPath();
-    ctx.rect(x0 + 40, WRITE_Y - 80, x1 - 140 - x0, 100);
+    ctx.rect(x0 + 40, WRITE_Y - 80, DRAFT_END - x0 - 40, 100);
     ctx.clip();
     // a long draft shows its end, as a line being written does, or where the owner writes in it
     const w = widthOf(ctx, HANDS.asker, draft);
-    let start = Math.min(x0 + 52, x1 - 150 - w);
+    let start = Math.min(x0 + 52, DRAFT_END - 10 - w);
     const at = writing ? caretAt(ctx, draft, Math.min(page.caret ?? 0, draft.length)) : 0;
     if (writing && start + at < x0 + 52) start = x0 + 52 - at;
     const set = draft.trim() ? line(ctx, HANDS.asker, draft, start, WRITE_Y - 14) : null;
@@ -752,7 +764,12 @@ export function drawChat(ctx, page) {
   } else {
     line(ctx, HANDS.pencil, 'Write here…', x0 + 52, WRITE_Y - 14);
   }
-  seal(ctx, x1 - 40, WRITE_Y - 24, 33);
+  if (page.seal && page.seal.a > 0.004) {
+    ctx.save();
+    ctx.globalAlpha = page.seal.a;
+    ctx.drawImage(page.seal.img, SEAL.x - SEAL.d / 2, SEAL.y - SEAL.d / 2, SEAL.d, SEAL.d);
+    ctx.restore();
+  } else if (!page.stamp) seal(ctx, SEAL.x, SEAL.y, 33);
   return { busy, height: lay.height };
 }
 
@@ -798,8 +815,8 @@ function pen(ctx, x, y) {
 /** Where a tap does something on the conversation's page, in pu: the writing line, the seal, and the note to
  * the plain page (its corner of the page, to the page's edge). */
 export const WRITING = {
-  line: { x0: RECTO.x0, x1: RECTO.x1 - 92, y0: WRITE_Y - 70, y1: WRITE_Y + 30 },
-  seal: { x: RECTO.x1 - 40, y: WRITE_Y - 24, r: 40 },
+  line: { x0: RECTO.x0, x1: LINE_END, y0: WRITE_Y - 70, y1: WRITE_Y + 30 },
+  seal: { x: SEAL.x, y: SEAL.y, r: 116 },
   plain: { x0: RECTO.x1 - 300, x1: PAGE.W, y0: 0, y1: 102 },
 };
 

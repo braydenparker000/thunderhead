@@ -117,7 +117,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   const screen = createScreen(gl);
   const flames = createFlames(gl, scene.flames);
   const dust = createDust(gl, chapelClouds(scene.flames, live.groups));
-  const surfaces = createSurfaces(gl);
+  // a rendered sprite (the wax-seal stamp) follows its group's light as the candles flicker
+  const surfaces = createSurfaces(gl, (i) => 1 + (gains[i] - 1) * liveLevel);
   const moves = createMoves({ blob: (name) => blob(`video/${name}.mp4`), fps: scene.fps, host });
 
   // --- the camera -----------------------------------------------------------------------------------------
@@ -707,6 +708,10 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     },
     get still() {
       return stillName;
+    },
+    /** The move in sight: its name, the frame shown and how many it has (null between moves). */
+    get film() {
+      return current ? { name: current.name, frame: current.frame, frames: current.spec.frames } : null;
     },
     get matrices() {
       return { V, P, VP, eye: now.eye };

@@ -1,6 +1,7 @@
 // The chapel's renderer in a test browser without its renders: an invented room (six blank faces, no flames, nothing
 // to tap unless a test adds it) drawn through a WebGL2 stand-in that draws nothing (each frame drawn sets the
-// viewport once, counted). Used by tests/chapel-frames-browser.test.mjs and tests/chapel-organ-browser.test.mjs.
+// viewport once, counted). Used by tests/chapel-frames-browser.test.mjs, tests/chapel-organ-browser.test.mjs and the
+// book's (tests/chapel-book-browser.test.mjs, tests/chapel-stamp-browser.test.mjs: an open book before the eye).
 
 /** Before anything in the page runs: the WebGL2 stand-in, and the frame loop's own animation frames (the renderer's
  * `frame`) counted while asked for and not yet run (`__most`, the most at once). The hold ring's and a playing
@@ -131,3 +132,45 @@ export async function inventedRoom(liveSurfaces) {
   const r = canvas.getBoundingClientRect();
   return { mode: chapel.mode, width: canvas.width, height: canvas.height, css: [r.width, r.height] };
 }
+
+// The open book: two pages side by side (the left one u 0 to 0.5 of the spread, the right one 0.5 to 1), 0.25 by
+// 0.35 m each, 0.72 m before the eye and a little below it; uv (0, 0) is a page's lower outer corner, as the scene's.
+const W = 0.25;
+const H = 0.35;
+const Y0 = 1.3;
+const Z = -0.75;
+const SPREAD = {
+  pos: [
+    [-W, Y0, Z],
+    [0, Y0, Z],
+    [0, Y0 + H, Z],
+    [-W, Y0 + H, Z],
+    [W, Y0, Z],
+    [W, Y0 + H, Z],
+  ],
+  uv: [
+    [0, 0],
+    [0.5, 0],
+    [0.5, 1],
+    [0, 1],
+    [1, 0],
+    [1, 1],
+  ],
+  idx: [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2],
+};
+
+// What hours.js asks of home, stood in: an empty conversation, no Briefing kept and none to be had, no Table.
+const STUBS = {
+  '/th/chat/index.js': 'export const current = { shown: [] };',
+  '/th/chat/model.js': 'export const waitingFor = () => null;',
+  '/th/pref.js': "export const pref = () => '24';",
+  '/th/idb.js': 'export const kv = () => ({ get: async () => null });',
+  '/th/client.js':
+    "export const api = { call: async () => { throw new Error('offline'); } };\nexport const signedIn = async (f) => f('t');",
+  '/th/convos/data.js':
+    'export const list = { threads: new Map(), at: Date.now() };\nexport const fromCache = async () => false;\nexport const refresh = async () => {};',
+  '/th/convos/model.js': "export const titleOf = (t) => t.title ?? '';",
+};
+
+/** The open book and what hours.js asks of home, for the book's tests. */
+export const BOOK = { W, H, Y0, Z, SPREAD, STUBS };
