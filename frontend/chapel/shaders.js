@@ -19,6 +19,7 @@ export const LIVING = `
 uniform vec3 uGA;        // gain - 1: horos, north_l, north_r
 uniform vec3 uGB;        // organ, sill, south
 uniform vec2 uGC;        // desk, sky
+uniform vec3 uSkyTint;   // real-time moon / twilight colour tint applied to the sky group (0 = neutral)
 uniform float uTime;     // seconds, wrapped
 uniform float uTwinkle;  // star twinkle strength
 uniform float uGrain;    // grain strength (display units)
@@ -57,11 +58,13 @@ vec3 living(sampler2D img, sampler2D ma, sampler2D mb, sampler2D mc, sampler2D m
   vec3 s = texture(mt, tm).rgb * 0.5;
   float x = dot(a, uGA) + dot(b, uGB) + dot(c.rg, uGC);
   d += s * log(max(1.0 + x, 0.05));
-  // Stars: where the sky is nearly all the light (the windows themselves) and the pixel stands out bright.
-  // The noise lives on the picture, not the screen, so a star keeps its own rhythm as the view turns.
-  if (uTwinkle > 0.0 && c.g > 0.7) {
+  if (c.g > 0.05) {
+    d = max(d + uSkyTint * c.g * (0.28 + 0.72 * dot(d, LUMA)), vec3(0.0));
+  }
+  // Stars: strictly far sky pixels (nearness c.b < 0.08 => depth > 6.2 m) so moonlit mullions never shimmer.
+  if (uTwinkle > 0.0 && c.g > 0.78 && c.b < 0.08) {
     float lum = dot(d, LUMA);
-    float star = smoothstep(0.7, 0.92, c.g) * smoothstep(0.22, 0.6, lum);
+    float star = smoothstep(0.78, 0.94, c.g) * smoothstep(0.25, 0.62, lum) * (1.0 - smoothstep(0.05, 0.08, c.b));
     float tw = noise3(vec3(ti * uTexel / 2.5, uTime * 2.3)) + 0.5 * noise3(vec3(ti * uTexel / 1.5 + 17.0, uTime * 5.1));
     d *= 1.0 + uTwinkle * star * tw;
   }
@@ -378,5 +381,108 @@ void main() {
   vec4 c = gl_FrontFacing ? f : b;
   float a = c.a * uOpacity * (gl_FrontFacing ? 1.0 : 0.09);
   outColor = vec4(mix(vec3(1.0), c.rgb, a), 1.0);
+}
+`;
+
+/** Rain streaks or drifting snow outside the north window glass: placed just behind the stone tracery so the
+ * room's per-pixel depth buffer hides it cleanly behind every mullion and rose spoke. */
+export const WEATHER_VERT = `${HEADER}
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+uniform mat4 uViewProj;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = uViewProj * vec4(aPos, 1.0);
+}
+`;
+
+export const WEATHER_FRAG = `${HEADER}
+in vec2 vUv;
+uniform float uTime;
+uniform int uKind;      // 1 = rain, 2 = snow
+uniform float uAmount;  // 0..1 intensity
+out vec4 outColor;
+
+float h12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  if (uKind == 0 || uAmount <= 0.005) discard;
+  float acc = 0.0;
+  if (uKind == 1) {
+    // three depth-layered rain sheets falling slightly slanted across the night glass
+    for (int l = 0; l < 3; l++) {
+      float fl = float(l);
+      float cols = 38.0 + fl * 26.0;
+      float speed = 1.9 + fl * 0.65;
+      vec2 uv = vec2(vUv.x + vUv.y * (0.11 + fl * 0.02), vUv.y);
+      vec2 g = vec2(uv.x * cols, uv.y * (5.5 + fl * 2.5) + uTime * speed);
+      vec2 id = floor(g);
+      vec2 f = fract(g);
+      float r = h12(id + fl * 47.3);
+      if (r > 0.68) {
+        float x = abs(f.x - (0.2 + 0.6 * fract(r * 19.7)));
+        float streak = smoothstep(0.065, 0.0, x) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.35, f.y);
+        acc += streak * (0.24 - fl * 0.05);
+      }
+    }
+    vec3 col = vec3(0.68, 0.78, 0.96) * acc * uAmount;
+    outColor = vec4(col, 0.0);
+  } else {
+    // drifting snow flakes outside the glass
+    for (int l = 0; l < 3; l++) {
+      float fl = float(l);
+      float scale = 18.0 + fl * 12.0;
+      float t = uTime * (0.24 + fl * 0.08);
+      vec2 uv = vec2(vUv.x + sin(t * 0.7 + vUv.y * 4.0 + fl) * 0.04, vUv.y + t * 0.25);
+      vec2 g = uv * vec2(scale, scale * 1.45);
+      vec2 id = floor(g);
+      vec2 f = fract(g) - 0.5;
+      float r = h12(id + fl * 91.1);
+      if (r > 0.66) {
+        vec2 off = vec2(fract(r * 13.3) - 0.5, fract(r * 31.7) - 0.5) * 0.55;
+        float d = length(f - off);
+        acc += smoothstep(0.16, 0.02, d) * (0.26 - fl * 0.06);
+      }
+    }
+    vec3 col = vec3(0.84, 0.89, 0.98) * acc * uAmount;
+    outColor = vec4(col, 0.0);
+  }
+}
+`;
+
+/** A quiet radial presence aura in 3D world space (the Liahona while the mind works, or the Book of Hours
+ * when an unread reply or fresh Briefing awaits): camera-facing billboard, depth-tested softly. */
+export const AURA_VERT = `${HEADER}
+layout(location = 0) in vec2 aCorner;
+uniform mat4 uView;
+uniform mat4 uProj;
+uniform vec3 uPos;
+uniform float uRadius;
+uniform float uSlack;
+out vec2 vUv;
+void main() {
+  vUv = aCorner;
+  vec3 c = (uView * vec4(uPos, 1.0)).xyz;
+  vec3 p = c + vec3(aCorner * uRadius, 0.0);
+  vec3 q = p * (1.0 - uSlack / max(length(c), 1e-3));
+  gl_Position = uProj * vec4(q, 1.0);
+}
+`;
+
+export const AURA_FRAG = `${HEADER}
+in vec2 vUv;
+uniform vec3 uColor;
+uniform float uStrength;
+out vec4 outColor;
+void main() {
+  float r2 = dot(vUv, vUv);
+  if (r2 >= 1.0) discard;
+  float glow = exp(-r2 * 4.2) * (1.0 - r2);
+  outColor = vec4(uColor * glow * uStrength, 0.0);
 }
 `;

@@ -10,6 +10,7 @@
 // included) the candles flicker at 24 frames a second; covered (an app over the whole screen) or hidden, it
 // draws nothing.
 
+import { createAtmosphere } from './atmosphere.js';
 import { chapelClouds, createDust } from './dust.js';
 import { createFlames } from './flames.js';
 import { GROUPS, groupGains } from './flicker.js';
@@ -117,12 +118,13 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   const screen = createScreen(gl);
   const flames = createFlames(gl, scene.flames);
   const dust = createDust(gl, chapelClouds(scene.flames, live.groups));
+  const atmosphere = createAtmosphere(gl, scene);
   // a rendered sprite (the wax-seal stamp) follows its group's light as the candles flicker
   const surfaces = createSurfaces(gl, (i) => 1 + (gains[i] - 1) * liveLevel);
   const moves = createMoves({ blob: (name) => blob(`video/${name}.mp4`), fps: scene.fps, host });
 
   // --- the camera -----------------------------------------------------------------------------------------
-  const size = { w: 1, h: 1, dpr: 1 };
+  const size = { w: 1, h: 1, visH: 1, dpr: 1 };
   const cam = {
     yaw: 0,
     pitch: 0.06,
@@ -203,8 +205,16 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   /** The eye leaning to the foot of a filmed picture the screen shows only part of (the keyboard up while the
    * book is written in): 0 shows the picture's middle, 1 its foot. */
   const leaning = { now: 0, to: 0 };
-  /** How far the part of a filmed picture on screen is moved down from its middle, as a share of the picture. */
-  const shiftOf = () => (leaning.now * (1 - cover(ASPECT, size.w / size.h)[1])) / 2;
+  /** How far the part of a filmed picture on screen is moved down from its middle, as a share of the picture.
+   * On Android Chrome (resizes-visual) the soft keyboard shrinks visualViewport without resizing the canvas, so
+   * `extra` lifts the book's writing line and wax seal cleanly above the keyboard. */
+  const shiftOf = () => {
+    const [, sy] = cover(ASPECT, size.w / size.h);
+    const base = (1 - sy) / 2;
+    const kb = Math.max(0, (size.h - size.visH) / size.h);
+    const extra = kb > 0.08 ? Math.min(0.28, kb * sy * 0.56) : 0;
+    return leaning.now * (base + extra);
+  };
 
   // --- the still where a move ends ------------------------------------------------------------------------
   /** @type {Map<string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>>} */
@@ -266,12 +276,14 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   let frameNo = 0;
   /** Points a program's LIVING uniforms at this moment's light. @param {import('./gl.js').Program} p */
   const living = (p) => {
+    const atmo = atmosphere.state;
     const g = (/** @type {number} */ i) => (gains[i] - 1) * liveLevel;
     gl.uniform3f(p.u('uGA'), g(0), g(1), g(2));
     gl.uniform3f(p.u('uGB'), g(3), g(4), g(5));
-    gl.uniform2f(p.u('uGC'), g(6), 0);
+    gl.uniform2f(p.u('uGC'), g(6), atmo.skyGain * liveLevel);
+    gl.uniform3f(p.u('uSkyTint'), atmo.tint[0] * liveLevel, atmo.tint[1] * liveLevel, atmo.tint[2] * liveLevel);
     gl.uniform1f(p.u('uTime'), (performance.now() / 1000) % 10000);
-    gl.uniform1f(p.u('uTwinkle'), 0.3 * liveLevel);
+    gl.uniform1f(p.u('uTwinkle'), atmo.twinkle * liveLevel);
     gl.uniform1f(p.u('uGrain'), 0.0045);
     gl.uniform1f(p.u('uFrame'), frameNo % 997);
   };
@@ -297,6 +309,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       filmCamera(stillCam);
       matrices(shift);
       screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living, [0, shift]);
+      if (stillName === 'astra') atmosphere.drawWeather(VP, t, liveLevel);
       flames.draw(V, P, now.eye, t, flameLevel);
       dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
       surfaces.draw(VP);
@@ -306,8 +319,10 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     roomCamera();
     matrices();
     room.draw(VP, living);
+    atmosphere.drawWeather(VP, t, liveLevel);
     flames.draw(V, P, now.eye, t, flameLevel);
     dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
+    atmosphere.drawAuras(V, P, t, liveLevel);
     if (mode === 'leaving' && stillCam && stillOpacity > 0.001) {
       // the still fades over the room with its own flames (from its own camera, so not depth-tested)
       const save = { eye: now.eye, q: now.q, tan: now.tan };
@@ -566,6 +581,10 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   let zoom0 = 1;
   /** @type {{ hit: { app: string, point: Vec3 }, t0: number, timer: number } | null} */
   let hold = null;
+  /** Optional drag interceptor (e.g. scrubbing the organ's seek rail without turning the room).
+   * @type {{ down: (x: number, y: number) => boolean, move: (x: number, y: number) => void, up: () => void } | null} */
+  let scrubber = null;
+  let scrubbingId = -1;
   const cancelHold = () => {
     if (!hold) return;
     clearTimeout(hold.timer);
@@ -575,6 +594,13 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   canvas.addEventListener('pointerdown', (e) => {
     if (mode !== 'room') return;
     canvas.setPointerCapture(e.pointerId);
+    const r = canvas.getBoundingClientRect();
+    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (ptrs.size === 0 && scrubber?.down(at.x, at.y)) {
+      scrubbingId = e.pointerId;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      return;
+    }
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 2) {
       cancelHold();
@@ -587,8 +613,6 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: 0 };
     cam.vYaw = cam.vPitch = 0;
     const hit = pick(e.clientX, e.clientY);
-    const r = canvas.getBoundingClientRect();
-    const at = { x: e.clientX - r.left, y: e.clientY - r.top };
     const t0 = performance.now();
     const h = {
       hit: hit || { app: '', point: /** @type {Vec3} */ ([0, 0, 0]) },
@@ -613,6 +637,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   canvas.addEventListener('pointermove', (e) => {
     if (!ptrs.has(e.pointerId)) return;
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerId === scrubbingId) {
+      const r = canvas.getBoundingClientRect();
+      scrubber?.move(e.clientX - r.left, e.clientY - r.top);
+      return;
+    }
     if (ptrs.size === 2) {
       const [a, b] = [...ptrs.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -639,6 +668,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   });
   const end = (/** @type {PointerEvent} */ e) => {
     ptrs.delete(e.pointerId);
+    if (e.pointerId === scrubbingId) {
+      scrubbingId = -1;
+      scrubber?.up();
+      return;
+    }
     if (ptrs.size > 0 || !drag) return;
     const wasTap = drag.moved < 11 && performance.now() - drag.t < 360;
     drag = null;
@@ -677,6 +711,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     const r = canvas.getBoundingClientRect();
     size.w = Math.max(1, r.width);
     size.h = Math.max(1, r.height);
+    const vv = window.visualViewport;
+    size.visH = vv ? Math.max(1, Math.min(size.h, vv.height + vv.offsetTop)) : size.h;
     size.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
     canvas.width = Math.round(size.w * size.dpr);
     canvas.height = Math.round(size.h * size.dpr);
@@ -684,6 +720,9 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
+  const vv = window.visualViewport;
+  vv?.addEventListener('resize', resize);
+  vv?.addEventListener('scroll', resize);
   resize();
   const seen = () => {
     if (!document.hidden) {
@@ -703,6 +742,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   return {
     gl,
     surfaces,
+    atmosphere,
     get mode() {
       return mode;
     },
@@ -721,6 +761,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     pick,
     toScreen,
     loadStill,
+    /** Installs a pointer drag interceptor (e.g. organ seek bar scrubbing).
+     * @param {{ down: (x: number, y: number) => boolean, move: (x: number, y: number) => void, up: () => void } | null} s */
+    setScrub(s) {
+      scrubber = s;
+    },
     /** Gets a move's video (and its still) ready ahead of a likely tap; the one warmed before is let go (a
      * phone has few video decoders). @param {string} name */
     warm(name) {
@@ -775,6 +820,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       idleTimer = 0;
       covered = true;
       ro.disconnect();
+      vv?.removeEventListener('resize', resize);
+      vv?.removeEventListener('scroll', resize);
       document.removeEventListener('visibilitychange', seen);
       removeEventListener('deviceorientation', orient, true);
       gl.getExtension('WEBGL_lose_context')?.loseContext();

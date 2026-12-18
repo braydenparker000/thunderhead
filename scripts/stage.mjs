@@ -130,7 +130,9 @@ const budgets = [
   // (2026-12-09) Anvil (Apex V4, lab/engine/nets/apex-v4/{pure_f16,pure_f32,xd_delta_int8}/: 5,059,369 + 10,111,387 +
   // 2,535,009 B + README), keeping V3 and Starfish v0.2 intact as automatic fallbacks: 58,128,083 measured (~872 KB room).
   // Nothing under nets/ is precached; phones cache pure_f16 + xd_delta_int8 (~7.6 MB) in lab/offline.json once Photos opens.
-  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_000_000],
+  // (2026-12-18, Evening Chapel overhaul) +93,567 bytes across chapel JS/CSS and attach/show.js exports:
+  // 59,011,389 measured (~189 KB room).
+  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_200_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().
@@ -258,7 +260,8 @@ const budgets = [
   // and attachments in the conversation, loaded when the sheet opens or a message has files.
   // (2026-11-01) + Off the record in the sheet.
   // (2026-11-04, show) +56 measured (36,256): show.js's `save`, shared with a reply's file chip.
-  ['attach JS bytes', sum(/^th\/attach\/.*\.js$/), 36_646],
+  // (2026-12-18) +59 measured (36,646 → 36,705): export bytesOf, itemOf, pictureOf and openPhoto from show.js for the Book of Hours.
+  ['attach JS bytes', sum(/^th\/attach\/.*\.js$/), 36_705],
   // What's new after an update (th/news, loaded after the first paint), 2026-11-01.
   ['news JS bytes', sum(/^th\/news\/.*\.js$/), 6_000],
   // The menu's conversations and search, loaded when the menu first opens.
@@ -390,8 +393,16 @@ const budgets = [
   // and light (surfaces.js, shaders.js +1,794); the cloister's candles in the flicker, the move in sight and the
   // board's card (flicker.js, chapel.js, objects.js +875). CSS +1,035 (12,482): the board's places for a keyboard or
   // a screen reader, and home's own bar unseen at the board.
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 280_284],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 12_482],
+  // (2026-12-18, Evening Chapel overhaul) JS +89,384 measured (280,284 → 369,668): depth-spike parallax cleanup &
+  // star/flame fixes (room.js, flames.js, shaders.js), unified obsidian OLED + carved walnut frieze + drag-to-scrub
+  // (oled.js, organ.js), Book of Hours inline tipped-in photo plates, parchment file dockets, playable ink waveforms,
+  // attach drawer, cached chat bitmap & 3-page scroll inertia (book.js, bookview.js, hours.js), real-time sky/weather
+  // & diegetic 3D presence glows (atmosphere.js), read-only West wall framed user photo (gallery.js), zero-asset
+  // acoustics (sound.js), Tonight's Sky clock peek, Study bookmark, visualViewport lift & wiring (chapel.js, clock.js,
+  // home.js). CSS +4,124 measured (12,482 → 16,606): bottom whisper bar, Tonight's Sky card, dark-vellum attach sheet,
+  // auto-fading walls, and voice-memo / remind overlay rules over the open book.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 370_000],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 16_606],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
