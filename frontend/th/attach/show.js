@@ -279,6 +279,8 @@ function view(i) {
   x.focus();
 }
 
+export { bytesOf, itemOf, pictureOf, view as openPhoto };
+
 // The upload rings (th/attach/upload.js): each picked file's share sent so far.
 document.addEventListener('th:upload', (e) => {
   const { id, p } = /** @type {CustomEvent<{ id: string, p: number }>} */ (e).detail;

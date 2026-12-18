@@ -1,19 +1,12 @@
 // @ts-check
-// The organ: Music's place, and Podcasts' (the owner, 2026-12-15: "podcasts can be shared by the organ"). The
-// gilt band over its pipes says what plays and how far it is; the console's screen shows the same with its three
-// keys, which work the player, and its cover. Both read the island's player (th/island), whichever of the two apps
-// plays, and say so when nothing does. A tap on the glass works the player and a tap on the band's line moves the
-// song or episode there: neither ever opens Music (only the rest of the organ does). Nothing here keeps or sends
-// what plays.
+// The organ: Music's place, and Podcasts'. The upper pipe band is replaced with a carved dark-walnut frieze
+// panel so only one unified, realistic obsidian-glass OLED sits on the console above the manuals: large cover
+// art, readable title from across the chapel, integrated tap-and-drag scrub bar, and generous transport keys.
+// Nothing here keeps or sends what plays.
 import { meshUv } from './bookview.js';
-import { drawOLED, OLED_H, OLED_W, oledKey } from './oled.js';
+import { GROUPS } from './flicker.js';
+import { drawOLED, OLED_H, OLED_W, oledHit, SCRUB } from './oled.js';
 
-const GOLD = 'rgb(255,196,110)';
-const GOLD_DIM = 'rgb(200,150,84)';
-const GLOW = 'rgba(255,170,80,0.9)';
-const TEXT_W = 1080;
-/** The band's canvas, and its line: how far the song is, and where a tap on it moves it to. */
-const BAND = { w: 2400, h: 300, x0: 770, x1: 1630, y: 262 };
 /** How long a pressed key stays lit, ms. */
 const LIT_MS = 220;
 
@@ -34,6 +27,94 @@ export function grown(def, sx, sy) {
   };
 }
 
+/** Collapses a multi-pane console mesh (like the 3-pane 2026-12-16 organ bezel) into one continuous quad spanning
+ * its outer corners (u 0..1, v 0..1), padded slightly so it sits cleanly inside the outer brass molding.
+ * @param {{ pos: number[][], uv: number[][], idx: number[] }} def @param {number} [sx] @param {number} [sy] */
+export function unifiedQuad(def, sx = 1.012, sy = 1.065) {
+  const at = (/** @type {number} */ u, /** @type {number} */ v) => def.uv.findIndex((q) => q[0] === u && q[1] === v);
+  const [a, b, d] = [at(0, 0), at(1, 0), at(0, 1)];
+  if (a < 0 || b < 0 || d < 0) return def;
+  const A = def.pos[a];
+  const U = def.pos[b].map((n, i) => n - A[i]);
+  const V = def.pos[d].map((n, i) => n - A[i]);
+  const pt = (/** @type {number} */ u, /** @type {number} */ v) =>
+    A.map((n, i) => n + (0.5 + (u - 0.5) * sx) * U[i] + (0.5 + (v - 0.5) * sy) * V[i]);
+  return {
+    pos: [pt(0, 0), pt(1, 0), pt(1, 1), pt(0, 1)],
+    uv: [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    idx: [0, 1, 2, 0, 2, 3],
+  };
+}
+
+/** Paints a matching aged dark-walnut carved frieze panel over the old top pipe band so the upper screen vanishes
+ * cleanly into authentic organ cabinetry (lit by the organ candle group). @param {CanvasRenderingContext2D} ctx
+ * @param {number} w @param {number} h */
+function drawWalnutFrieze(ctx, w, h) {
+  // Base aged walnut gradient matching the organ's wood case
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#130b06');
+  bg.addColorStop(0.18, '#20130b');
+  bg.addColorStop(0.55, '#1b1009');
+  bg.addColorStop(1, '#100905');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine dark wood grain striations
+  for (let i = 0; i < 42; i++) {
+    const y = (i / 42) * h;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(48, 28, 14, 0.22)' : 'rgba(6, 3, 1, 0.25)';
+    ctx.fillRect(0, y, w, 1 + (i % 3));
+  }
+
+  // Three recessed architectural wainscot bays with subtle antique gilt bead molding
+  const padX = 24;
+  const padY = 18;
+  const gap = 24;
+  const bayW = (w - padX * 2 - gap * 2) / 3;
+  const bayH = h - padY * 2;
+  for (let k = 0; k < 3; k++) {
+    const x = padX + k * (bayW + gap);
+    const pg = ctx.createLinearGradient(0, padY, 0, padY + bayH);
+    pg.addColorStop(0, '#150c07');
+    pg.addColorStop(0.5, '#1f120a');
+    pg.addColorStop(1, '#140b06');
+    ctx.fillStyle = pg;
+    ctx.fillRect(x, padY, bayW, bayH);
+    // recessed bevel shadow top/left, faint warm highlight bottom/right
+    ctx.strokeStyle = 'rgba(4, 2, 1, 0.72)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1.5, padY + 1.5, bayW - 3, bayH - 3);
+    ctx.strokeStyle = 'rgba(176, 134, 74, 0.24)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + 8, padY + 8, bayW - 16, bayH - 16);
+    // subtle brass quatrefoil boss centred in each carved bay
+    const cx = x + bayW / 2;
+    const cy = padY + bayH / 2;
+    ctx.fillStyle = 'rgba(182, 142, 82, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 11);
+    ctx.lineTo(cx + 11, cy);
+    ctx.lineTo(cx, cy + 11);
+    ctx.lineTo(cx - 11, cy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Soft cast shadows beneath the three pipe corbels above the frieze
+  for (const fx of [0.16, 0.5, 0.84]) {
+    const sg = ctx.createRadialGradient(w * fx, 0, 10, w * fx, 0, w * 0.16);
+    sg.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+    sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
 /** The cover's address, found as the island finds it (th/island/capsule.js). @param {any} m */
 function coverOf(m) {
   const meta = m.w.navigator?.mediaSession?.metadata;
@@ -45,9 +126,8 @@ function coverOf(m) {
   return String(t?.art?.url || meta?.artwork?.[0]?.src || (/^https?:/.test(shown) ? shown : ''));
 }
 
-/** A cover's picture, fetched in its app (its worker, its CSP) so that it is the page's own and can be drawn on the
- * glass; null when it cannot be had that way (a host that does not share it, an SVG). @param {any} m @param {string} src
- * @returns {Promise<ImageBitmap | HTMLImageElement | null>} */
+/** A cover's picture, fetched in its app (its worker, its CSP) with an Image(anonymous) fallback; null when
+ * unavailable. @param {any} m @param {string} src @returns {Promise<ImageBitmap | HTMLImageElement | null>} */
 async function fetchCover(m, src) {
   try {
     if (src.startsWith('data:image/')) {
@@ -57,7 +137,15 @@ async function fetchCover(m, src) {
       return i;
     }
     const r = await m.w.fetch(src, { referrerPolicy: 'no-referrer' });
-    return r.ok ? await createImageBitmap(await r.blob()) : null;
+    if (r.ok) return await createImageBitmap(await r.blob());
+  } catch {}
+  try {
+    const i = new Image();
+    i.crossOrigin = 'anonymous';
+    i.referrerPolicy = 'no-referrer';
+    i.src = src;
+    await i.decode();
+    return i;
   } catch {
     return null;
   }
@@ -124,14 +212,6 @@ export function glowText(ctx, fn, color, blur) {
   fn();
 }
 
-/** @param {number} sec */
-const clock = (sec) => {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
-};
-
 /** A canvas of this size. @param {number} w @param {number} h */
 export function canvasOf(w, h) {
   const c = document.createElement('canvas');
@@ -141,26 +221,36 @@ export function canvasOf(w, h) {
 }
 
 /**
- * The organ's band and screen, drawn into the chapel's live surfaces.
+ * The organ's unified obsidian console display and carved walnut upper frieze.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, island: typeof import('/th/island/island.js') }} o
  */
 export function createOrgan({ chapel, scene, island }) {
   const S = chapel.surfaces;
-  const band = { ...canvasOf(BAND.w, BAND.h), tex: S.canvasTexture() };
-  S.add(scene.live.organBand, band.tex, 'add', { order: 1 });
+  const organGroup = GROUPS.findIndex((g) => g.name === 'organ');
+  // Replace the old glowing top pipe band with a carved dark-walnut architectural panel lit by the organ sconces
+  if (scene.live.organBand) {
+    const frieze = { ...canvasOf(1200, 150), tex: S.canvasTexture() };
+    drawWalnutFrieze(frieze.ctx, frieze.c.width, frieze.c.height);
+    S.fill(frieze.tex, frieze.c);
+    S.add(scene.live.organBand, frieze.tex, 'over', {
+      order: 1,
+      ...(organGroup >= 0 ? { lit: { group: organGroup, share: 0.72 } } : {}),
+    });
+  }
+  const unified = unifiedQuad(scene.live.oled);
   const screen = { ...canvasOf(OLED_W, OLED_H), tex: S.canvasTexture() };
-  S.add(scene.live.oled, screen.tex, 'add', { order: 1 });
-  // taps: the three panes and a little round them (its mullions count, as the pane beside); the band's line,
-  // generous above and below
-  const glass = grown(scene.live.oled, 1.04, 1.1);
-  const bandArea = grown(scene.live.organBand, 1.04, 1.5);
+  S.add(unified, screen.tex, 'over', { order: 2 });
+  // generous touch hit pad around the unified glass
+  const glass = grown(unified, 1.04, 1.12);
   /** @type {Playing | null} */
   let now = null;
   let said = '';
   /** the cover on the glass: its address, and its picture once fetched */
   const cover = { src: '', img: /** @type {ImageBitmap | HTMLImageElement | null} */ (null) };
-  let lit = /** @type {'' | 'prev' | 'toggle' | 'next'} */ ('');
+  let lit = /** @type {'' | 'prev' | 'toggle' | 'next' | 'music' | 'podcasts'} */ ('');
   let litTimer = 0;
+  /** @type {number | null} */
+  let scrubFrac = null;
 
   /** Fetches the cover of what plays when it changes; the glass shows it once it is here. @param {any} m */
   function wantCover(m) {
@@ -173,148 +263,44 @@ export function createOrgan({ chapel, scene, island }) {
     fetchCover(m, src).then((img) => {
       if (cover.src !== src) return void (img && 'close' in img && img.close());
       cover.img = img;
-      said = ''; // drawn again at the next update
+      said = '';
     });
   }
 
-  function drawBand() {
-    const { ctx, c } = band;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.textBaseline = 'top';
-    const head = now
-      ? [now.kind === 'music' ? 'Music' : 'Podcasts', now.by].filter(Boolean).join('  ·  ').toUpperCase()
-      : 'MUSIC  ·  PODCASTS';
-    const title = now?.title || 'The organ';
-    ctx.fillStyle = GOLD_DIM;
-    const fs = fitFont(ctx, head, 34, 520, TEXT_W, 9);
-    glowText(ctx, () => centerText(ctx, c.width, 34 + (34 - fs.size) / 2, head, fs.track), GLOW, 10);
-    ctx.fillStyle = GOLD;
-    const ft = fitFont(ctx, title, 118, 430, TEXT_W);
-    glowText(ctx, () => centerText(ctx, c.width, 66 + (118 - ft.size) * 0.55, title), GLOW, 22);
-    const y = BAND.y;
-    if (now && now.dur > 0) {
-      const { x0, x1 } = BAND;
-      const xp = x0 + (x1 - x0) * Math.min(1, now.pos / now.dur);
-      ctx.fillStyle = 'rgb(70,52,30)';
-      ctx.fillRect(x0, y - 1.5, x1 - x0, 3);
-      ctx.fillStyle = 'rgb(220,170,96)';
-      ctx.fillRect(x0, y - 1.5, xp - x0, 3);
-      ctx.beginPath();
-      ctx.arc(xp, y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgb(240,190,110)';
-      ctx.fill();
-      ctx.font = "500 26px 'EB Garamond', serif";
-      ctx.fillStyle = GOLD_DIM;
-      ctx.textAlign = 'right';
-      ctx.fillText(clock(now.pos), x0 - 18, y - 14);
-      ctx.textAlign = 'left';
-      ctx.fillText(clock(now.dur), x1 + 18, y - 14);
-    }
-    if (now && !now.playing) {
-      ctx.fillStyle = GOLD_DIM;
-      ctx.font = "520 24px 'EB Garamond', serif";
-      centerText(ctx, c.width, y + 14, 'PAUSED', 8);
-    }
-    S.fill(band.tex, c);
-    chapel.changed();
-  }
-
-  /** @param {number} t seconds, for the level bars */
+  /** @param {number} t seconds, for the subtle micro-bars */
   function drawScreen(t) {
     const track = now
       ? { title: now.title || (now.kind === 'music' ? 'Music' : 'Podcasts'), sub: now.by, kind: now.kind.toUpperCase() }
-      : { title: 'Nothing playing', sub: 'Tap the organ for Music, or hold for Podcasts', kind: '' };
+      : { title: '', sub: '', kind: '' };
     const media = { playing: !!now?.playing, pos: now?.pos ?? 0, dur: now?.dur ?? 0 };
-    drawOLED(screen.ctx, track, media, t, now ? cover.img : null, lit);
+    drawOLED(screen.ctx, track, media, t, now ? cover.img : null, lit, scrubFrac);
     S.fill(screen.tex, screen.c);
     chapel.changed();
   }
 
-  const organ = {
-    /** Reads the player again and redraws what changed (the band at most each second, as its time moves);
-     * `bars` redraws the screen anyway, for its moving level bars. */
-    update(t = performance.now() / 1000, bars = false) {
-      const m = island.media();
-      now = nowPlaying(island);
-      wantCover(m);
-      const key = now
-        ? `${now.kind}|${now.title}|${now.by}|${now.playing}|${Math.floor(now.pos)}|${Math.floor(now.dur)}`
-        : '-';
-      if (key !== said) {
-        said = key;
-        drawBand();
-        drawScreen(t);
-      } else if (bars && now?.playing) drawScreen(t);
-    },
-    /** Whether something plays (the screen's bars then move). */
-    playing: () => !!now?.playing,
-    /** Where the glass is on the screen, [x, y, width, height, radius] in CSS px, or null when it is out of sight:
-     * Music and Podcasts grow out of it and go back into it (th/island's `st.at`). @returns {number[] | null} */
-    rect() {
-      const pts = scene.live.oled.pos.map((/** @type {[number, number, number]} */ p) => chapel.toScreen(p));
-      if (pts.some((/** @type {{ front: boolean }} */ p) => !p.front)) return null;
-      const r = /** @type {HTMLCanvasElement} */ (chapel.gl.canvas).getBoundingClientRect();
-      const xs = pts.map((/** @type {{ x: number }} */ p) => p.x + r.left);
-      const ys = pts.map((/** @type {{ y: number }} */ p) => p.y + r.top);
-      const x = Math.min(...xs);
-      const y = Math.min(...ys);
-      const w = Math.max(...xs) - x;
-      const h = Math.max(...ys) - y;
-      if (w < 2 || h < 2 || x + w < 0 || y + h < 0 || x > innerWidth || y > innerHeight) return null;
-      return [x, y, w, h, Math.min(8, h / 4)];
-    },
-    /** Whether a point is the organ's own control (the glass, or the band's line while something plays): a hold
-     * there opens nothing. @param {number} x @param {number} y canvas-relative CSS px */
-    owns(x, y) {
-      return Boolean(meshUv(glass, chapel.toScreen, x, y) || (now?.dur && bandAt(x, y) !== null));
-    },
-    /**
-     * A tap on the console's glass works the player (with nothing to play, it opens Music); a tap on the band's
-     * line moves what plays there. False: neither, the organ's own tap.
-     * @param {number} x @param {number} y canvas-relative CSS px @param {() => void} openMusic @returns {boolean}
-     */
-    tap(x, y, openMusic) {
-      const uv = meshUv(glass, chapel.toScreen, x, y);
-      if (uv) {
-        if (!island.media()) {
-          openMusic();
-          return true;
-        }
-        const key = oledKey(Math.max(0, Math.min(1, uv.u)) * OLED_W);
-        if (key === 'toggle') island.control(island.playing() ? 'pause' : 'play');
-        else island.control(key === 'next' ? 'next' : 'previous');
-        press(key);
-        return true;
-      }
-      const frac = now?.dur ? bandAt(x, y) : null;
-      if (frac === null) return false;
-      seek(frac);
-      return true;
-    },
-  };
-
-  /** Where on the band's line a point is, 0 to 1, or null when it is not on the line (its lower part, near it).
-   * @param {number} x @param {number} y */
-  function bandAt(x, y) {
-    const uv = meshUv(bandArea, chapel.toScreen, x, y);
+  /** Where a canvas CSS point falls on the unified OLED canvas, or null. @param {number} x @param {number} y */
+  function uvAt(x, y) {
+    const uv = meshUv(glass, chapel.toScreen, x, y);
     if (!uv) return null;
-    const cx = uv.u * BAND.w;
-    const cy = (1 - uv.v) * BAND.h;
-    if (cy < BAND.h * 0.55 || cx < BAND.x0 - 60 || cx > BAND.x1 + 60) return null;
-    return Math.max(0, Math.min(1, (cx - BAND.x0) / (BAND.x1 - BAND.x0)));
+    return {
+      cx: Math.max(0, Math.min(1, uv.u)) * OLED_W,
+      cy: Math.max(0, Math.min(1, 1 - uv.v)) * OLED_H,
+    };
   }
+
   /** Moves what plays to `frac` of its length. @param {number} frac */
   function seek(frac) {
     const m = island.media();
     if (!m || !now?.dur) return;
-    const to = Math.min(now.dur - 0.5, frac * now.dur);
+    const to = Math.min(now.dur - 0.5, Math.max(0, frac) * now.dur);
     if (m.kind === 'music') m.p.seek(Math.round(to * 1000));
     else m.a.currentTime = to;
     said = '';
     organ.update();
   }
-  /** Lights the key just pressed, then draws the glass as the player now is. @param {'prev' | 'toggle' | 'next'} key */
+
+  /** Lights the key just pressed, then draws the glass as the player now is.
+   * @param {'prev' | 'toggle' | 'next' | 'music' | 'podcasts'} key */
   function press(key) {
     lit = key;
     said = '';
@@ -326,5 +312,110 @@ export function createOrgan({ chapel, scene, island }) {
       organ.update();
     }, LIT_MS);
   }
+
+  const organ = {
+    /** Reads the player again and redraws what changed; animated bars only redraw while the organ is in view. */
+    update(t = performance.now() / 1000, bars = false) {
+      const m = island.media();
+      now = nowPlaying(island);
+      wantCover(m);
+      const key = now
+        ? `${now.kind}|${now.title}|${now.by}|${now.playing}|${Math.floor(now.pos)}|${Math.floor(now.dur)}|${lit}|${scrubFrac}`
+        : `-|${lit}`;
+      if (key !== said) {
+        said = key;
+        drawScreen(t);
+      } else if (bars && now?.playing && organ.rect() !== null) {
+        drawScreen(t);
+      }
+    },
+    /** Whether something plays. */
+    playing: () => !!now?.playing,
+    /** Where the glass is on the screen, [x, y, width, height, radius] in CSS px, or null when out of sight:
+     * Music and Podcasts grow out of it and go back into it (th/island's `st.at`). @returns {number[] | null} */
+    rect() {
+      const pts = unified.pos.map((/** @type {number[]} */ p) =>
+        chapel.toScreen(/** @type {[number, number, number]} */ (p)),
+      );
+      if (pts.some((/** @type {{ front: boolean }} */ p) => !p.front)) return null;
+      const r = /** @type {HTMLCanvasElement} */ (chapel.gl.canvas).getBoundingClientRect();
+      const xs = pts.map((/** @type {{ x: number }} */ p) => p.x + r.left);
+      const ys = pts.map((/** @type {{ y: number }} */ p) => p.y + r.top);
+      const x = Math.min(...xs);
+      const y = Math.min(...ys);
+      const w = Math.max(...xs) - x;
+      const h = Math.max(...ys) - y;
+      if (w < 2 || h < 2 || x + w < 0 || y + h < 0 || x > innerWidth || y > innerHeight) return null;
+      return [x, y, w, h, Math.min(8, h / 4)];
+    },
+    /** Whether a point is on the console glass (a hold there works the key instead of opening an app).
+     * @param {number} x @param {number} y canvas-relative CSS px */
+    owns(x, y) {
+      return Boolean(meshUv(glass, chapel.toScreen, x, y));
+    },
+    /** Pointer drag interceptor for smooth drag-to-scrub on the OLED seek rail. */
+    scrub: {
+      /** @param {number} x @param {number} y */
+      down(x, y) {
+        if (!now?.dur) return false;
+        const p = uvAt(x, y);
+        if (!p) return false;
+        const hit = oledHit(p.cx, p.cy, true);
+        if (hit.kind !== 'seek') return false;
+        scrubFrac = hit.frac;
+        said = '';
+        organ.update();
+        return true;
+      },
+      /** @param {number} x @param {number} y */
+      move(x, y) {
+        if (scrubFrac === null) return;
+        const p = uvAt(x, y);
+        if (!p) return;
+        const hit = oledHit(p.cx, SCRUB.y, true);
+        if (hit.kind === 'seek') {
+          scrubFrac = hit.frac;
+          said = '';
+          organ.update();
+        }
+      },
+      up() {
+        if (scrubFrac === null) return;
+        const frac = scrubFrac;
+        scrubFrac = null;
+        seek(frac);
+      },
+    },
+    /**
+     * A tap on the console's glass works the player (or opens Music / Podcasts when idle).
+     * @param {number} x @param {number} y canvas-relative CSS px
+     * @param {(which?: 'music' | 'podcasts') => void} openApp @returns {boolean}
+     */
+    tap(x, y, openApp) {
+      const p = uvAt(x, y);
+      if (!p) return false;
+      const has = Boolean(island.media());
+      const hit = oledHit(p.cx, p.cy, has);
+      if (!has) {
+        const which = hit.kind === 'podcasts' ? 'podcasts' : 'music';
+        press(which);
+        openApp(which);
+        return true;
+      }
+      if (hit.kind === 'open') {
+        openApp(now?.kind === 'podcasts' ? 'podcasts' : 'music');
+        return true;
+      }
+      if (hit.kind === 'seek') {
+        seek(hit.frac);
+        return true;
+      }
+      if (hit.kind === 'toggle') island.control(island.playing() ? 'pause' : 'play');
+      else if (hit.kind === 'next' || hit.kind === 'prev') island.control(hit.kind === 'next' ? 'next' : 'previous');
+      if (hit.kind === 'prev' || hit.kind === 'toggle' || hit.kind === 'next') press(hit.kind);
+      return true;
+    },
+  };
+
   return organ;
 }

@@ -1,42 +1,28 @@
 // @ts-check
-// The Book of Hours on the chapel's desk (EVENING-CHAPEL.md; the owner, 2026-12-15): today's conversation in ink
-// on the right page, the day's Briefing on the left (a glide over the gutter), and under the leaf the Table, the
-// book's conversations by day (the page turned). The book is a view of home's own conversation (th/chat, which
-// says what it shows with `th:chat`): that still sends, keeps and retries everything. The owner writes on the
-// page itself (the owner, 2026-12-15: "the chat box be on the actual paper"): a tap on the writing line takes the
-// keys (home's ask bar rests unseen under the book and still holds the words), they are written there in the
-// asker's hand with the pen where the owner writes, the eye leans to the line while the keyboard is up, and the
-// wax-seal stamp at the page's foot seals and sends them (stamp.js; until its pictures come, a seal drawn at the
-// line's end sends at once). What a page cannot hold (a picture, a reply's actions, a plan's Undo, a message to send again) is
-// on the plain page: the red note in the page's corner (home.js). The catchword at the foot of the Briefing and of
-// the Table goes back to this day; the note at the top of every page, a hand pointing back, to the room. Text is
-// drawn, never parsed as markup.
+// The Book of Hours on the chapel's desk (EVENING-CHAPEL.md): today's conversation in ink on the right page
+// with tipped-in photo plates, tucked file docket slips, inline playable voice-memo waveforms, a multi-line
+// writing area, an attach folio-pin with pending thumbnails on the paper, and the wax-seal stamp; the day's
+// scrollable Briefing on the left; and under the leaf the scrollable Table of conversations.
 import { CATCH, clockRubric, inside, loadFaces, ROOM, tableEntryAt, tableGroups, WRITING } from './book.js';
 import { createBookView } from './bookview.js';
 
 /** @typedef {import('/th/chat/model.js').Shown} Shown */
 /** @typedef {import('./book.js').Item} Item */
+/** @typedef {import('./book.js').BookAttachment} BookAttachment */
 /** @typedef {import('./book.js').Briefing} Briefing */
 /** @typedef {import('./book.js').TableGroup} TableGroup */
 /** @typedef {import('../../shared/contract/briefing.ts').BriefingResponse} BriefingResponse */
 /** @typedef {import('../../shared/contract/api.ts').Thread} Thread */
 
-/** The mind's kinds that are a reply on the page (MessageKind; a progress line is the working card's, and an error
- * is written in red). */
 const REPLIES = new Set(['text', 'question', 'card', 'voice']);
-/** Letters a second the pen writes at least; a long reply is written in about ten seconds. */
 const LPS = 22;
-/** Page units the conversation moves for a CSS pixel of the finger, at the reading desk. */
 const PU_PER_PX = 2.9;
-/** A swipe turns the page from this far (CSS pixels). */
 const SWIPE = 60;
-/** The Briefing is asked for again when the book opens and its copy is older than this. */
 const BRIEF_MS = 5 * 60_000;
-/** A reply first seen within this long of its coming is written by the pen; an older one is there already. */
 const FRESH_MS = 60_000;
 
 /** A reply's words as the hand writes them: no marks of emphasis, headings, code or links; its paragraphs and a
- * list's items each on a line of their own (the book runs them on with a pilcrow). @param {string} s */
+ * list's items each on a line of their own. @param {string} s */
 export function plain(s) {
   return s
     .replace(/\r/g, '')
@@ -55,20 +41,27 @@ export function plain(s) {
     .trim();
 }
 
-/** What an owner's message without words holds, said in words. @param {Shown} m */
-const held = (m) => {
-  const n = (m.local ? m.files : m.attachments)?.length ?? 0;
-  return n === 1 ? 'One attachment, on the plain page.' : n ? `${n} attachments, on the plain page.` : '';
-};
+/** Normalizes a server Attachment or local LocalFile into a BookAttachment descriptor. @param {any} a
+ * @returns {BookAttachment} */
+export function normalizeAttachment(a) {
+  const id = typeof a.ref === 'string' ? a.ref.replace(/^file:/, '') : String(a.id ?? '');
+  return {
+    id,
+    name: String(a.name || 'Attachment'),
+    type: String(a.type || 'application/octet-stream'),
+    bytes: Number(a.bytes || 0),
+    ...(a.seconds != null ? { seconds: Number(a.seconds) } : {}),
+    ...(a.text ? { text: String(a.text) } : {}),
+    ...(a.thumb ? { thumb: String(a.thumb) } : {}),
+  };
+}
 
 /**
  * The conversation as the book writes it: an hour's rubric before the first line of each hour; the owner's words
- * after the versicle; the mind's replies with their initial (one that came while the book was open written by the
- * pen from when it came, `starts`); the mind's lines, plans and anything not sent in red; and, while a reply is
- * awaited, the fleuron.
+ * (and inline attachments); the mind's replies with their gilded initial; notes/errors in red; and the breathing
+ * fleuron while awaiting a reply.
  * @param {Shown[]} shown
- * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number }} [o] since: when the wait began
- *   (on the clock of `starts`)
+ * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number }} [o]
  * @returns {Item[]}
  */
 export function itemsFrom(shown, o = {}) {
@@ -78,8 +71,10 @@ export function itemsFrom(shown, o = {}) {
   for (const m of shown) {
     const any = /** @type {any} */ (m);
     if (m.author === 'mind' && m.kind === 'progress') continue;
-    const words = m.author === 'owner' ? m.body?.trim() || held(m) : plain(m.body ?? '');
-    if (!words) continue;
+    const rawFiles = m.local ? (m.files ?? []) : (m.attachments ?? []);
+    const attachments = rawFiles.length ? rawFiles.map(normalizeAttachment) : undefined;
+    const words = m.author === 'owner' ? (m.body?.trim() ?? '') : plain(m.body ?? '');
+    if (!words && !attachments?.length) continue;
     const d = new Date(m.created_at);
     const h = `${d.toDateString()} ${d.getHours()}`;
     const said = m.author === 'owner' || ((m.author === 'mind' || m.author === 'muse') && m.kind !== 'error');
@@ -88,15 +83,21 @@ export function itemsFrom(shown, o = {}) {
       items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
     }
     if (m.author === 'owner') {
-      items.push({ kind: 'ask', text: words });
+      items.push({ kind: 'ask', text: words, ...(attachments ? { attachments } : {}) });
       if (m.local && any.state === 'failed')
         items.push({ kind: 'note', text: 'Not sent: the plain page sends it again.' });
     } else if (said && (REPLIES.has(m.kind) || m.author === 'muse')) {
       const start = o.starts?.get(m.id);
       items.push(
         start == null
-          ? { kind: 'reply', text: words }
-          : { kind: 'reply', text: words, start, lps: Math.max(LPS, words.length / 10) },
+          ? { kind: 'reply', text: words, ...(attachments ? { attachments } : {}) }
+          : {
+              kind: 'reply',
+              text: words,
+              start,
+              lps: Math.max(LPS, words.length / 10),
+              ...(attachments ? { attachments } : {}),
+            },
       );
     } else {
       items.push({ kind: 'note', text: words });
@@ -116,9 +117,8 @@ export function clockOf(ms, twelve) {
 }
 
 /**
- * The left page from the Briefing (GET /v1/briefing, BriefingResponse): the weather, then its tiles in their
- * order, each a section; the lines about what is not working last. Counts and titles only, as the page has them.
- * @param {BriefingResponse} b @param {Date} date @param {boolean} [twelve] the owner's 12-hour clock
+ * The left page from the Briefing (GET /v1/briefing, BriefingResponse).
+ * @param {BriefingResponse} b @param {Date} date @param {boolean} [twelve]
  * @returns {Briefing}
  */
 export function briefingFrom(b, date, twelve = false) {
@@ -160,8 +160,7 @@ export function briefingFrom(b, date, twelve = false) {
 }
 
 /**
- * The Table from the book's conversations, newest first: by the day of their last words, each with its title; one
- * kept off the record is not entered.
+ * The Table from the book's conversations, newest first.
  * @param {Thread[]} threads @param {Date} today @param {(t: Thread) => string} title
  * @returns {TableGroup[]}
  */
@@ -173,16 +172,52 @@ export function tableFrom(threads, today, title) {
   return tableGroups(list, today);
 }
 
+/** Decodes a data: URL into an HTMLImageElement for Canvas2D tipped-in plates. @param {string} src */
+function decodeImg(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+/** Extracts 26 normalized amplitude peaks from an AudioBuffer. @param {AudioBuffer} buf */
+function peaksOf(buf) {
+  const data = buf.getChannelData(0);
+  const bars = 26;
+  const step = Math.floor(data.length / bars) || 1;
+  const raw = Array.from({ length: bars }, (_, k) => {
+    let m = 0;
+    for (let j = k * step; j < Math.min(data.length, (k + 1) * step); j += 64) m = Math.max(m, Math.abs(data[j]));
+    return m;
+  });
+  const top = Math.max(...raw, 0.01);
+  return raw.map((v) => Math.max(0.14, v / top));
+}
+
 /**
- * Binds the book to home: its pages, what they show, and the hand on them while it is open.
+ * Binds the book to home: its pages, inline attachments, attach drawer, and hand gestures.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
  *   thread: (id: string) => void, plain: () => void, room: () => void,
- *   blob?: (path: string) => Promise<Blob> }} o open: whether the book is open and still (its pages take the
- *   hand); turn: to another page; thread: a conversation of the Table, opened; plain: the plain page, shown; room:
- *   back to the room (the note at the top of every page); blob: the release's files (the stamp's pictures)
+ *   blob?: (path: string) => Promise<Blob>, onSeal?: () => void, onBriefing?: (b: BriefingResponse) => void }} o
  */
-export async function createHours({ chapel, scene, canvas, ask, q, open, turn, thread, plain, room, blob }) {
+export async function createHours({
+  chapel,
+  scene,
+  canvas,
+  ask,
+  q,
+  open,
+  turn,
+  thread,
+  plain,
+  room,
+  blob,
+  onSeal,
+  onBriefing,
+}) {
   const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }, { haptic }] =
     await Promise.all([
       import('/th/chat/index.js'),
@@ -194,8 +229,16 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
       import('/th/convos/model.js'),
       import('/th/motion.js'),
     ]);
+  /** @type {typeof import('/th/attach/state.js') | null} */
+  const attachState = await import('/th/attach/state.js').catch(() => null);
+  /** @type {typeof import('/th/attach/show.js') | null} */
+  let attachShow = null;
+  const loadShow = () =>
+    attachShow
+      ? Promise.resolve(attachShow)
+      : import('/th/attach/show.js').then((m) => (attachShow = m)).catch(() => null);
+
   await loadFaces();
-  // a phone with little memory draws the pages at three quarters (about one canvas pixel to a screen pixel still)
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
   const view = createBookView({ chapel, book: scene.live.book, scale: mem <= 4 ? 0.75 : 1 });
   /** @type {(() => void)[]} */
@@ -210,10 +253,225 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
   let gone = false;
   const twelve = () => pref('appearance.clock') === '12';
 
-  // --- the wax-seal stamp at the page's foot (stamp.js): it comes in the background, from the release ---------
+  // --- cached decoded attachment images, upload progress, and inline voice-memo audio -------------------------
+  /** @type {Map<string, HTMLImageElement>} */
+  const imgCache = new Map();
+  /** @type {Set<string>} */
+  const imgLoading = new Set();
+  /** @type {Map<string, number>} */
+  const uploadProg = new Map();
+  /** @type {Map<string, number[]>} */
+  const peakCache = new Map();
+  /** @type {Map<string, AudioBuffer>} */
+  const audioBufs = new Map();
+  /** @type {AudioContext | null} */
+  let audioCtx = null;
+  /** @type {{ id: string, src: AudioBufferSourceNode, startedAt: number, dur: number, raf: number } | null} */
+  let playingMemo = null;
+
+  /** @param {BookAttachment} att @param {boolean} [isPending] */
+  function hydratePhoto(att, isPending = false) {
+    if (!att.type.startsWith('image/')) return;
+    const cached = imgCache.get(att.id);
+    if (cached) {
+      att.img = cached;
+      return;
+    }
+    if (imgLoading.has(att.id)) return;
+    imgLoading.add(att.id);
+    const done = (/** @type {HTMLImageElement} */ im) => {
+      imgCache.set(att.id, im);
+      imgLoading.delete(att.id);
+      if (isPending) syncPending();
+      else {
+        applyHydrated(lastItems);
+        view.touchChat();
+      }
+    };
+    if (att.thumb) {
+      decodeImg(att.thumb).then(done, () => imgLoading.delete(att.id));
+    }
+    if (!isPending && att.id) {
+      loadShow()
+        .then((s) => s?.pictureOf(att.id))
+        .then((src) => (src ? decodeImg(src) : null))
+        .then((im) => im && done(im))
+        .catch(() => imgLoading.delete(att.id));
+    }
+  }
+
+  /** @param {Item[]} items */
+  function applyHydrated(items) {
+    for (const it of items) {
+      if ((it.kind !== 'ask' && it.kind !== 'reply') || !it.attachments?.length) continue;
+      for (const att of it.attachments) {
+        if (att.type.startsWith('image/')) {
+          const im = imgCache.get(att.id);
+          if (im) att.img = im;
+          else hydratePhoto(att);
+        } else if (att.type.startsWith('audio/')) {
+          const pks = peakCache.get(att.id);
+          if (pks) att.peaks = pks;
+          att.playing = playingMemo?.id === att.id;
+          if (playingMemo?.id === att.id && audioCtx) {
+            att.playFrac = Math.min(1, (audioCtx.currentTime - playingMemo.startedAt) / Math.max(0.1, playingMemo.dur));
+          } else att.playFrac = 0;
+        }
+        const up = uploadProg.get(att.id);
+        if (up !== undefined && up < 1) att.progress = up;
+        else delete att.progress;
+      }
+    }
+  }
+
+  function stopMemo() {
+    if (!playingMemo) return;
+    cancelAnimationFrame(playingMemo.raf);
+    playingMemo.src.onended = null;
+    try {
+      playingMemo.src.stop();
+    } catch {}
+    playingMemo = null;
+    applyHydrated(lastItems);
+    view.touchChat();
+  }
+  offs.push(stopMemo);
+
+  /** Plays or pauses a voice memo directly on the Book of Hours page. @param {BookAttachment} att */
+  async function toggleMemo(att) {
+    if (playingMemo?.id === att.id) return void stopMemo();
+    stopMemo();
+    const show = await loadShow();
+    if (!show) return;
+    try {
+      audioCtx ??= new AudioContext();
+      await audioCtx.resume().catch(() => {});
+      let buf = audioBufs.get(att.id);
+      if (!buf) {
+        const b = await show.bytesOf(att.id);
+        const ab = await b.arrayBuffer();
+        buf = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(ab);
+        audioBufs.set(att.id, buf);
+        peakCache.set(att.id, peaksOf(buf));
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      const startedAt = audioCtx.currentTime;
+      const dur = buf.duration;
+      const tick = () => {
+        if (!playingMemo || playingMemo.id !== att.id) return;
+        applyHydrated(lastItems);
+        view.touchChat();
+        playingMemo.raf = requestAnimationFrame(tick);
+      };
+      src.onended = () => {
+        if (playingMemo?.id === att.id) stopMemo();
+      };
+      playingMemo = { id: att.id, src, startedAt, dur, raf: 0 };
+      src.start(0);
+      playingMemo.raf = requestAnimationFrame(tick);
+      applyHydrated(lastItems);
+      view.touchChat();
+    } catch {}
+  }
+
+  on(document, 'th:upload', (/** @type {CustomEvent<{ id: string, p: number }>} */ e) => {
+    const { id, p } = e.detail;
+    uploadProg.set(id, p);
+    applyHydrated(lastItems);
+    view.touchChat();
+  });
+
+  // --- chapel-styled dark-vellum attach drawer (opened from the folio-pin on the page) ------------------------
+  /** @type {HTMLElement | null} */
+  let drawer = null;
+  function closeAttach() {
+    if (!drawer) return;
+    drawer.remove();
+    drawer = null;
+  }
+  offs.push(closeAttach);
+
+  function openAttach() {
+    if (drawer) return void closeAttach();
+    q.blur();
+    const wrap = document.createElement('div');
+    wrap.className = 'chapel-attach-wrap';
+    const sheet = document.createElement('div');
+    sheet.className = 'chapel-attach';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'Attach to the Book of Hours');
+    const head = document.createElement('div');
+    head.className = 'ca-head';
+    head.textContent = 'Tip into the page';
+    const grid = document.createElement('div');
+    grid.className = 'ca-grid';
+    for (const [act, title, sub] of [
+      ['camera', 'Camera', 'Take a photograph'],
+      ['photos', 'Photos', 'From this phone'],
+      ['files', 'Files', 'Documents & PDFs'],
+      ['memo', 'Voice memo', 'Record in ink'],
+      ['remind', 'Remind me', 'Set a reminder'],
+      ['otr', 'Off the record', 'Never remembered'],
+    ]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ca-btn';
+      b.dataset.act = act;
+      const t = document.createElement('span');
+      t.className = 'ca-t';
+      t.textContent = title;
+      const s = document.createElement('span');
+      s.className = 'ca-s';
+      s.textContent = sub;
+      b.append(t, s);
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeAttach();
+        void import('/th/attach/sheet.js').then((m) => m.act(act)).catch(() => {});
+      });
+      grid.append(b);
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ca-close';
+    cancel.textContent = 'Close';
+    cancel.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeAttach();
+    });
+    sheet.append(head, grid, cancel);
+    wrap.append(sheet);
+    wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    wrap.addEventListener('click', (ev) => {
+      if (ev.target === wrap) closeAttach();
+    });
+    document.body.append(wrap);
+    drawer = wrap;
+    requestAnimationFrame(() => wrap.classList.add('in'));
+  }
+
+  // --- pending attachments strip on the paper -----------------------------------------------------------------
+  function syncPending() {
+    if (!attachState) return;
+    const list = attachState.picked.map((f) => {
+      const att = normalizeAttachment(f);
+      const im = imgCache.get(att.id);
+      if (im) att.img = im;
+      else if (att.type.startsWith('image/')) hydratePhoto(att, true);
+      return att;
+    });
+    view.setPending(list);
+  }
+  if (attachState) {
+    attachState.onPicked(syncPending);
+    syncPending();
+  }
+
+  // --- the wax-seal stamp at the page's foot (stamp.js) -------------------------------------------------------
   /** @type {import('./stamp.js').Stamp | null} */
   let stamp = null;
-  /** the words the stamp last sealed: its seal stays on the page until other words are begun */
   let sent = '';
   if (scene.press && blob)
     import('./stamp.js')
@@ -224,28 +482,31 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
         view.setStamp(s.seal);
       })
       .catch(() => {});
-  /** The seal: the stamp presses the end of the line and the words go (nothing written yet: the line takes the
-   * keys). Without the stamp, the seal drawn there sends at once. */
+
+  const hasContent = () => Boolean(q.value.trim() || attachState?.picked.length);
   function seal() {
     if (!stamp) return void ask.requestSubmit();
-    if (!q.value.trim()) return void q.focus();
+    if (!hasContent()) return void q.focus();
     if (stamp.pressing) return;
     void stamp.press(() => {
       sent = q.value;
       view.sealed(true);
       haptic('commit');
+      onSeal?.();
       ask.requestSubmit();
     });
   }
 
-  // --- the conversation: as th/chat shows it, a new reply written by the pen from when it came ----------------
+  // --- the conversation: as th/chat shows it ------------------------------------------------------------------
   /** @type {Map<string, number>} */
   const starts = new Map();
-  /** every message read so far: a reply is given to the pen once, when first seen, if it has only just come */
   const known = new Set();
   let since = 0;
   let waitingId = '';
   let written = '';
+  /** @type {Item[]} */
+  let lastItems = [];
+
   function chat() {
     const shown = /** @type {Shown[]} */ (current.shown ?? []);
     const now = performance.now();
@@ -260,21 +521,20 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
       since = now;
     }
     const items = itemsFrom(shown, { starts, waiting, since });
-    // the chat paints each second while a reply is awaited: the page is written again only when it changed
     const sig = JSON.stringify(items);
     if (sig !== written) {
       written = sig;
-      view.setChat(items);
+      lastItems = items;
+      applyHydrated(lastItems);
+      view.setChat(lastItems);
     }
     draft();
   }
-  /** Whether the owner writes on the page: the book lies open at this day and its line has the keys. */
   const writing = () => open() && page === 'R' && document.activeElement === q;
   function draft() {
-    if (q.value.trim() && q.value !== sent) view.sealed(false);
+    if ((q.value.trim() && q.value !== sent) || attachState?.picked.length) view.sealed(false);
     const w = writing();
     view.setDraft(open() && page === 'R' ? q.value : '', w ? (q.selectionEnd ?? q.value.length) : -1);
-    // the keyboard takes the screen's foot, where the line is: the eye leans to it (nothing while there is room)
     chapel.lean(w ? 1 : 0);
   }
   on(document, 'th:chat', chat);
@@ -282,7 +542,7 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
   on(document, 'selectionchange', draft);
   chat();
 
-  // --- the Briefing, from this phone's copy (th/briefing keeps it), asked for again when it is old -------------
+  // --- the Briefing (verso) -----------------------------------------------------------------------------------
   let asked = 0;
   async function briefing() {
     const today = new Date();
@@ -290,19 +550,23 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     const kept = await kv('th-data')
       .get('briefing')
       .catch(() => null);
-    if (kept?.day) view.setBriefing(briefingFrom(kept, today, twelve()));
+    if (kept?.day) {
+      view.setBriefing(briefingFrom(kept, today, twelve()));
+      onBriefing?.(kept);
+    }
     if (Date.now() - asked < BRIEF_MS) return;
     asked = Date.now();
     try {
       /** @type {BriefingResponse} */
       const b = await signedIn((t) => api.call('/v1/briefing', { token: t }));
       view.setBriefing(briefingFrom(b, new Date(), twelve()));
+      onBriefing?.(b);
     } catch {
-      asked = 0; // offline: the copy stands, and the next opening asks again
+      asked = 0;
     }
   }
 
-  // --- the Table: the menu's own list of conversations (th/convos), from this phone first --------------------
+  // --- the Table (under the leaf) -----------------------------------------------------------------------------
   /** @type {TableGroup[]} */
   let groups = [];
   const table = () => {
@@ -314,14 +578,20 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
   }
 
-  // --- the hand on an open page: scroll the conversation, swipe to the next page, the writing line and the seal,
-  // the notes, the Table ------------------------------------------------------------------------------------------
-  const hand = { id: -1, x: 0, y: 0, ly: 0, axis: '' };
+  // --- the hand on an open page: scroll with momentum, swipe, attachments, caret, seal ------------------------
+  const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '' };
   on(canvas, 'pointerdown', (/** @type {PointerEvent} */ e) => {
     if (!open()) return;
-    // where the keys go is the page's to say (below), not the mouse's that a touch brings after it
     e.preventDefault();
-    Object.assign(hand, { id: e.pointerId, x: e.clientX, y: e.clientY, ly: e.clientY, axis: '' });
+    Object.assign(hand, {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      ly: e.clientY,
+      lt: performance.now(),
+      vy: 0,
+      axis: '',
+    });
     canvas.setPointerCapture(e.pointerId);
   });
   on(canvas, 'pointermove', (/** @type {PointerEvent} */ e) => {
@@ -329,8 +599,18 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
     if (!hand.axis && Math.hypot(dx, dy) > 10) hand.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (hand.axis === 'y' && page === 'R') view.scrollBy((e.clientY - hand.ly) * PU_PER_PX);
+    const now = performance.now();
+    const dt = Math.max(4, now - hand.lt) / 1000;
+    const stepPx = e.clientY - hand.ly;
+    if (hand.axis === 'y') {
+      // On recto chat, dragging down pulls older messages into view (+scroll); on Briefing & Table dragging up scrolls down (-stepPx)
+      const dir = page === 'R' ? 1 : -1;
+      const dPu = stepPx * PU_PER_PX * dir;
+      view.scrollBy(dPu, page);
+      hand.vy = hand.vy * 0.45 + (dPu / dt) * 0.55;
+    }
     hand.ly = e.clientY;
+    hand.lt = now;
   });
   on(canvas, 'pointercancel', () => {
     hand.id = -1;
@@ -341,8 +621,12 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (!open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
+    if (hand.axis === 'y') {
+      if (performance.now() - hand.lt < 90) view.fling(hand.vy, page);
+      return;
+    }
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
-      // to the right, the Briefing comes over the gutter; to the left, the leaf turns to the Table
+      closeAttach();
       if (page === 'R') turn(dx > 0 ? 'L' : 'T');
       else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) turn('R');
       return;
@@ -350,13 +634,44 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     if (hand.axis || Math.hypot(dx, dy) > 10) return;
     const r = canvas.getBoundingClientRect();
     const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
-    // the stamp, or the line's end it presses, seals and sends; the writing line takes the keys; a tap anywhere
-    // else lets them go
     if (page === 'R' && stamp?.hit(e.clientX - r.left, e.clientY - r.top)) return void seal();
     if (hit?.page === 'recto' && page === 'R') {
       const s = WRITING.seal;
       if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r) return void seal();
-      if (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1) return void q.focus();
+      const target = view.hitTarget(hit.x, hit.y);
+      if (target?.kind === 'pending-remove') {
+        attachState?.remove(target.id);
+        return;
+      }
+      if (target?.kind === 'attach' || inside(hit, WRITING.attach)) {
+        openAttach();
+        return;
+      }
+      if (target?.kind === 'photo') {
+        q.blur();
+        void loadShow().then((m) => m?.openPhoto(target.att));
+        return;
+      }
+      if (target?.kind === 'file') {
+        q.blur();
+        void loadShow().then((m) => m?.save(target.id, target.name));
+        return;
+      }
+      if (target?.kind === 'memo') {
+        q.blur();
+        void toggleMemo(target.att);
+        return;
+      }
+      if (target?.kind === 'draft' || (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1)) {
+        q.focus();
+        if (q.value) {
+          const at = view.charAt(hit.x, hit.y);
+          try {
+            q.setSelectionRange(at, at);
+          } catch {}
+        }
+        return;
+      }
     }
     q.blur();
     if (!hit) return;
@@ -369,7 +684,7 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
       if (inside(hit, WRITING.plain)) plain();
     } else if (hit.page === 'table' && page === 'T') {
       if (inside(hit, CATCH.table)) return turn('R');
-      const entry = tableEntryAt(groups, hit.y);
+      const entry = tableEntryAt(groups, hit.y, view.scrollOf('T'));
       if (entry?.id) thread(entry.id);
     } else if (hit.page === 'verso' && page === 'L' && inside(hit, CATCH.verso)) turn('R');
   });
@@ -379,22 +694,24 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     get page() {
       return page;
     },
-    /** The book is open on a page (after a move, or as it opens). @param {'R' | 'L' | 'T'} p */
+    /** @param {'R' | 'L' | 'T'} p */
     at(p) {
       page = p;
       if (p !== 'T') view.leaf(-1);
       draft();
     },
-    /** It is opened: the newest line, and the other pages read again. */
     opened() {
       page = 'R';
       view.toEnd();
+      syncPending();
       draft();
       briefing().catch(() => {});
       tableOf().catch(() => {});
     },
-    /** A page is about to be turned to: its words read again first. @param {'R' | 'L' | 'T'} p */
+    /** @param {'R' | 'L' | 'T'} p */
     toward(p) {
+      closeAttach();
+      stopMemo();
       q.blur();
       view.setDraft('');
       if (p === 'L') briefing().catch(() => {});
@@ -402,6 +719,8 @@ export async function createHours({ chapel, scene, canvas, ask, q, open, turn, t
     },
     destroy() {
       gone = true;
+      closeAttach();
+      stopMemo();
       for (const off of offs.splice(0).reverse()) off();
       stamp?.destroy();
       view.destroy();

@@ -17,11 +17,68 @@ export const FACES = /** @type {const} */ (['px', 'nx', 'py', 'ny', 'pz', 'nz'])
 const OVERLAP = 0.01;
 
 /**
- * The mesh of one face: positions at the measured depth and the (u, v) across the face, v down.
+ * Smooths single-vertex depth spikes (thin chandelier chains, window mullions) and caps extreme sky depths
+ * (25 m behind a 4.3 m window) on the coarse parallax vertex mesh so head/tilt parallax never stretches or
+ * tears silhouettes. Per-pixel flame/dust occlusion still reads the full-res nearness map (`uC.b`).
+ * @param {Uint16Array} depth millimetres, n x n
+ * @param {number} n grid size
+ */
+export function cleanDepth(depth, n) {
+  const out = new Float32Array(n * n);
+  for (let i = 0; i < out.length; i++) {
+    const raw = Math.max(depth[i], 50);
+    // cap sky/infinite cliffs gently above the room walls (4.4 m) so window tracery never bridges a 20 m cliff
+    out[i] = raw > 5000 ? Math.min(5400, 5000 + (raw - 5000) * 0.02) : raw;
+  }
+  if (n < 9) return out;
+
+  // Pass 1: 3x3 median spike rejection (two passes remove 1- and 2-cell thin chains / checkerboard rims)
+  const tmp = new Float32Array(out.length);
+  const win = new Float32Array(9);
+  for (let pass = 0; pass < 2; pass++) {
+    tmp.set(out);
+    for (let j = 1; j < n - 1; j++) {
+      for (let i = 1; i < n - 1; i++) {
+        let w = 0;
+        for (let dj = -1; dj <= 1; dj++) {
+          for (let di = -1; di <= 1; di++) win[w++] = out[(j + dj) * n + (i + di)];
+        }
+        win.sort();
+        const med = win[4];
+        const cur = out[j * n + i];
+        if (Math.abs(cur - med) > 260) tmp[j * n + i] = med;
+      }
+    }
+    out.set(tmp);
+  }
+
+  // Pass 2: multi-pass cliff relaxation so no single quad bridges a sharp depth discontinuity
+  for (let pass = 0; pass < 6; pass++) {
+    tmp.set(out);
+    for (let j = 1; j < n - 1; j++) {
+      for (let i = 1; i < n - 1; i++) {
+        const idx = j * n + i;
+        const c = out[idx];
+        const l = out[idx - 1];
+        const r = out[idx + 1];
+        const u = out[idx - n];
+        const d = out[idx + n];
+        const span = Math.max(c, l, r, u, d) - Math.min(c, l, r, u, d);
+        if (span > 160) tmp[idx] = c * 0.36 + (l + r + u + d) * 0.16;
+      }
+    }
+    out.set(tmp);
+  }
+  return out;
+}
+
+/**
+ * The mesh of one face: positions at the cleaned measured depth and the (u, v) across the face, v down.
  * @param {Face} f @param {Vec3} home @param {Uint16Array} depth this face's grid, millimetres, row 0 at the top
  * @param {number} n grid size
  */
 export function faceMesh(f, home, depth, n) {
+  const clean = cleanDepth(depth, n);
   const data = new Float32Array(n * n * 5);
   // each vertex where its depth was measured; only the border reaches past the face
   const at = (/** @type {number} */ i) => (i === 0 ? -OVERLAP : i === n - 1 ? 1 + OVERLAP : i / (n - 1));
@@ -32,7 +89,7 @@ export function faceMesh(f, home, depth, n) {
       const v = at(j);
       const x = u * 2 - 1;
       const y = 1 - v * 2;
-      const z = Math.max(depth[j * n + i], 50) / 1000;
+      const z = clean[j * n + i] / 1000;
       for (let c = 0; c < 3; c++) data[k + c] = home[c] + (f.fwd[c] + x * f.right[c] + y * f.up[c]) * z;
       data[k + 3] = u;
       data[k + 4] = v;
@@ -45,8 +102,8 @@ export function faceMesh(f, home, depth, n) {
     for (let i = 0; i < n - 1; i++) {
       const a = j * n + i;
       // split each cell along the diagonal whose ends are nearer in depth, so an edge stays an edge
-      const d0 = Math.abs(depth[a] - depth[a + n + 1]);
-      const d1 = Math.abs(depth[a + 1] - depth[a + n]);
+      const d0 = Math.abs(clean[a] - clean[a + n + 1]);
+      const d1 = Math.abs(clean[a + 1] - clean[a + n]);
       if (d0 <= d1) index.set([a, a + n, a + n + 1, a, a + n + 1, a + 1], m);
       else index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], m);
       m += 6;

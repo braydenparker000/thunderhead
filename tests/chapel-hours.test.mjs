@@ -2,8 +2,11 @@
 // Briefing on the left page, and the Table under the leaf. Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { atmosphereState, weatherKind } from '../frontend/chapel/atmosphere.js';
 import { runOn, tableEntryAt, tableLayout } from '../frontend/chapel/book.js';
 import { briefingFrom, clockOf, itemsFrom, plain, tableFrom } from '../frontend/chapel/hours.js';
+import { oledHit, SCRUB } from '../frontend/chapel/oled.js';
+import { cleanDepth } from '../frontend/chapel/room.js';
 
 const at = (h, m = 0, d = 15) => new Date(2026, 11, d, h, m).getTime();
 /** A message as th/chat shows it. */
@@ -82,17 +85,63 @@ test('a reply that came while the book was open is written by the pen; a wait sh
   assert.deepEqual(asked.at(-1), { kind: 'thinking', start: 99 });
 });
 
-test('what a page cannot hold says where it is: attachments, and a message not sent', () => {
-  const pic = msg('a1', 'owner', '', at(8), { attachments: [{ id: 'f1' }] });
-  const two = msg('a2', 'owner', '  ', at(8, 1), { attachments: [{ id: 'f2' }, { id: 'f3' }] });
+test('attachments stay inline on the page, and a message not sent notes where to retry', () => {
+  const pic = msg('a1', 'owner', '', at(8), { attachments: [{ id: 'f1', name: 'ridge.jpg', type: 'image/jpeg', bytes: 1200 }] });
+  const two = msg('a2', 'owner', '  ', at(8, 1), {
+    attachments: [
+      { id: 'f2', name: 'notes.pdf', type: 'application/pdf', bytes: 4200 },
+      { id: 'f3', name: 'memo.webm', type: 'audio/webm', bytes: 8000, seconds: 12 },
+    ],
+  });
   const failed = { id: 'l1', local: true, state: 'failed', author: 'owner', kind: 'text', body: 'Ring back later', created_at: at(8, 2) };
   const items = itemsFrom(/** @type {any} */ ([pic, two, failed]));
-  assert.deepEqual(items.slice(1), [
-    { kind: 'ask', text: 'One attachment, on the plain page.' },
-    { kind: 'ask', text: '2 attachments, on the plain page.' },
+  const ask1 = /** @type {any} */ (items[1]);
+  const ask2 = /** @type {any} */ (items[2]);
+  assert.equal(ask1.kind, 'ask');
+  assert.equal(ask1.text, '');
+  assert.equal(ask1.attachments.length, 1);
+  assert.equal(ask1.attachments[0].id, 'f1');
+  assert.equal(ask1.attachments[0].type, 'image/jpeg');
+  assert.equal(ask2.kind, 'ask');
+  assert.equal(ask2.attachments.length, 2);
+  assert.equal(ask2.attachments[1].seconds, 12);
+  assert.deepEqual(items.slice(3), [
     { kind: 'ask', text: 'Ring back later' },
     { kind: 'note', text: 'Not sent: the plain page sends it again.' },
   ]);
+});
+
+test('cleanDepth removes 1-texel parallax spikes and caps extreme sky cliffs', () => {
+  const n = 9;
+  const raw = new Uint16Array(n * n).fill(4200);
+  raw[4 * n + 4] = 1600; // isolated chandelier-chain spike (mm)
+  raw[1 * n + 1] = 28000; // far sky beyond gothic window tracery (mm)
+  const out = cleanDepth(raw, n);
+  assert.ok(out[4 * n + 4] > 3800, `isolated spike healed: ${out[4 * n + 4]}`);
+  assert.ok(out[1 * n + 1] <= 5450, `extreme sky cliff capped: ${out[1 * n + 1]}`);
+});
+
+test('atmosphere classifies weather and computes bounded sky state', () => {
+  assert.equal(weatherKind('Light rain through evening'), 'rain');
+  assert.equal(weatherKind('Snow flurries overnight'), 'snow');
+  assert.equal(weatherKind('Overcast skies'), 'cloudy');
+  assert.equal(weatherKind('Clear until dawn'), 'clear');
+  const rain = atmosphereState(new Date(2026, 11, 18, 21, 0), 'Heavy rain');
+  assert.equal(rain.precipKind, 1);
+  assert.equal(rain.kind, 'rain');
+  assert.ok(rain.precipAmount > 0.5 && rain.skyGain >= -0.45 && rain.skyGain <= 0.65);
+});
+
+test('oledHit routes unified OLED cover, scrub bar, transport keys, and idle buttons', () => {
+  assert.equal(oledHit(200, 200, true).kind, 'open');
+  const seekMid = oledHit((SCRUB.x0 + SCRUB.x1) / 2, SCRUB.y, true);
+  assert.equal(seekMid.kind, 'seek');
+  assert.ok(Math.abs(/** @type {any} */ (seekMid).frac - 0.5) < 0.02);
+  assert.equal(oledHit(560, 360, true).kind, 'prev');
+  assert.equal(oledHit(890, 360, true).kind, 'toggle');
+  assert.equal(oledHit(1240, 360, true).kind, 'next');
+  assert.equal(oledHit(650, 330, false).kind, 'music');
+  assert.equal(oledHit(1150, 330, false).kind, 'podcasts');
 });
 
 test('a new day starts a new rubric even at the same hour', () => {

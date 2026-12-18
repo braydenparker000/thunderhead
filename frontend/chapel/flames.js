@@ -10,8 +10,9 @@ import { FLAME_FRAG, FLAME_VERT } from './shaders.js';
 /** @typedef {{ name: string, group: string, base: [number, number, number], h: number, w: number, home: boolean }} FlameSpec */
 
 /** How much nearer than the flame a surface must be to hide it: room depth is stored in 8 bits of nearness
- * (0.5 m / depth), so far off a step is several centimetres. @param {number} dist metres */
-export const slack = (dist) => 0.02 + ((dist * dist) / (0.5 * 255)) * 0.75;
+ * (0.5 m / depth), so far off a step is several centimetres. Kept tight so chandelier flames stay behind the ring.
+ * @param {number} dist metres */
+export const slack = (dist) => 0.014 + ((dist * dist) / (0.5 * 255)) * 0.45;
 
 /**
  * @param {WebGL2RenderingContext} gl

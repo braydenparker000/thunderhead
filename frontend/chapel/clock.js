@@ -2,6 +2,7 @@
 // The astronomical clock over the south doors, set to the phone's own time: its sun and moon hands turn on the
 // rendered dial (sprites from the render, each with a soft shadow on the dial), its moon ball shows tonight's
 // phase, and the gilt band under it says tonight's sky (sky.js: from the date alone).
+import { meshUv } from './bookview.js';
 import { decode } from './gl.js';
 import { canvasOf, centerText, fitFont, glowText } from './organ.js';
 import { clockAngles, moonSpriteIndex, tonight } from './sky.js';
@@ -103,6 +104,10 @@ export async function createClock({ chapel, scene, blob }) {
     drawBand();
     chapel.changed();
   }
+  /** Whether screen coordinates (CSS px) land on the astronomical clock's sky band. @param {number} x @param {number} y */
+  const hitBand = (x, y) => Boolean(scene.live?.clockBand && meshUv(scene.live.clockBand, chapel.toScreen, x, y, 0.06));
+  /** Tonight's sky summary for the clock peek card. @param {Date} [date] */
+  const info = (date = new Date()) => tonight(date);
   await set();
-  return { set };
+  return { set, hitBand, info };
 }

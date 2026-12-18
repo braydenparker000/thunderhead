@@ -1,34 +1,30 @@
 // @ts-check
 // The look Evening Chapel on home (Settings › Appearance › Look; the owner, 2026-12-15: "It can be a third look
 // for now in the settings"): home is a chapel at evening, pre-rendered and drawn by the phone (chapel.js: living
-// light, flames, dust, the eye's small moves), and its objects are the way to everything:
+// light, flames, dust, real-time sky/weather, diegetic presence glows, the eye's small moves), and its objects are
+// the way to everything:
 //   the north window  Astra            the lectern  Study           the Liahona       Settings › The mind
-//   the organ         Music, Podcasts  the guitar   Guitar          the Alpine print  Photos
+//   the organ         Music, Podcasts  the guitar   Guitar          the Alpine print  Photos (or your own print)
 //   the south doors   the cloister     the chest    My Media         the Book of Hours  the chat, the Briefing
-// A tap shows what an object opens and a second tap (or a hold, or its button) opens it: the eye moves to it and
-// the app arrives over the end of the move. An app on its own page is gone to; the menu, a Settings page and the
-// players open over the room, which waits at the object and moves back when they close. Through the south doors
-// the eye walks the cloister to its board (cloister.js): the menu and Settings in ink on the triptych's panel; a
-// Settings page, or home's own menu, opens over it, and Back (a leaf first) or its foot goes back. The book opens on the
-// desk (hours.js): today's conversation on its right page, the Briefing over the gutter, the Table under the
-// leaf, and the plain page (home's own conversation) for what a page cannot hold. Open, the book is its own ask
-// bar (the owner writes on the page) and has no bar of buttons: Back closes it, swipes turn it, and its notes in
-// red lead to the plain page and back to this day. In the room the ask bar stays at the bottom (it opens the book,
-// then sends); N, E, S and W turn to a wall, with no mark on any (the owner: "No indicator."), and the island never
-// floats over the room: the organ shows what plays, and Music and Podcasts grow out of its glass.
+// A tap shows a quiet whisper bar at the bottom and a second tap (or a hold, or its button) opens it: the eye moves
+// to it and the app arrives over the end of the move. Holding the organ pipes opens Podcasts directly; tapping the
+// astronomical clock's sky band opens Tonight's Sky. An app on its own page is gone to; the menu, a Settings page and
+// the players open over the room, which waits at the object and moves back when they close. Through the south doors
+// the eye walks the cloister to its board (cloister.js). The book opens on the desk (hours.js): today's conversation
+// with tipped-in photos, file dockets, and playable voice memos on its right page, the Briefing over the gutter, the
+// Table under the leaf, and the plain page for what a page cannot hold. In the room the ask bar stays at the bottom;
+// N, E, S and W turn to a wall, with no mark on any (the owner: "No indicator."), dimming softly while the room rests;
+// and the island never floats over the room: the organ shows what plays on one unified console display.
 // Loaded by ui/theme.js on home's document while the look is chosen; it takes itself away when another is.
-// The renders (about 63 MB) come from the private bucket through the Worker, signed in (API.md §11.31), once:
-// the phone keeps them (assets.js), the room's first (about 13 MB), the moves in the background on Wi-Fi.
-// Without them (signed out, no WebGL2, a failed load) home stays as it was. It draws only while something
-// moves, the flames at most 24 times a second, and nothing while an app covers it or the page is hidden.
 import { api, signedIn } from '/th/client.js';
+import { kv } from '/th/idb.js';
 import { appFor, landing } from '/th/registry/apps.js';
 import { store } from '/th/session.js';
 import { launch, from as launchFrom } from '/ui/launch.js';
 import { OBJECTS, PAGES } from './objects.js';
 
 /** The renders' release in the private bucket (chapel/<release>/): a new render is a new name. */
-export const RELEASE = '2026-12-16';
+export const RELEASE = '2026-12-18';
 
 /** The fonts the room's bands and the organ's screen are drawn in. */
 const FONTS = ["430 100px 'EB Garamond'", "600 13px 'Geist Mono'", "400 15px 'Switzer'"];
@@ -67,6 +63,60 @@ export function roomy() {
   return !c || (!c.saveData && c.type !== 'cellular');
 }
 
+/** Reads the most recent reading place from `th-study` strictly read-only without ever creating the DB.
+ * @returns {Promise<string>} */
+async function studyBookmark() {
+  if (typeof indexedDB === 'undefined' || typeof indexedDB.databases !== 'function') return '';
+  const dbs = await indexedDB.databases().catch(() => null);
+  if (!dbs?.some((d) => d.name === 'th-study')) return '';
+  return new Promise((resolve) => {
+    let created = false;
+    const req = indexedDB.open('th-study');
+    req.onupgradeneeded = () => {
+      created = true;
+      req.transaction?.abort();
+    };
+    req.onerror = () => resolve('');
+    req.onsuccess = () => {
+      const db = req.result;
+      if (created || !db.objectStoreNames.contains('kv')) {
+        db.close();
+        resolve('');
+        return;
+      }
+      try {
+        const tx = db.transaction('kv', 'readonly');
+        const storeObj = tx.objectStore('kv');
+        let bestAt = 0;
+        let bestPage = 0;
+        const cur = storeObj.openCursor();
+        cur.onsuccess = () => {
+          const c = cur.result;
+          if (!c) {
+            db.close();
+            resolve(bestPage > 0 ? `Study · p. ${bestPage}` : '');
+            return;
+          }
+          const k = String(c.key);
+          const v = c.value;
+          if (k.startsWith('place:') && v && typeof v.pdf_page === 'number' && (v.at || 0) >= bestAt) {
+            bestAt = v.at || 0;
+            bestPage = v.pdf_page;
+          }
+          c.continue();
+        };
+        cur.onerror = () => {
+          db.close();
+          resolve('');
+        };
+      } catch {
+        db.close();
+        resolve('');
+      }
+    };
+  });
+}
+
 /** The room while the look is on; null while off. @type {null | { stop: () => void }} */
 let running = null;
 let restarts = 0;
@@ -94,13 +144,14 @@ async function start() {
   if (!(await store.read()) || !alive()) return void stop();
   root.dataset.chapel = 'loading';
 
-  // --- the stage under home: the room, its loader, an object's card, the ring under a holding finger ---------
+  // --- the stage under home: the room, its loader, whisper bar, Tonight's Sky card, hold ring -----------------
   const stage = el('div', 'chapel');
   stage.setAttribute('aria-hidden', 'true');
   const canvas = /** @type {HTMLCanvasElement} */ (el('canvas', 'chapel-gl'));
   const loader = el('div', 'chapel-loader');
   const status = el('div', 's', 'Lighting the room…');
   loader.append(el('div', 't', 'Evening Chapel'), status);
+
   const callout = el('div', 'chapel-callout');
   const card = el('div', 'card');
   const info = el('div', 'info');
@@ -109,7 +160,24 @@ async function start() {
   const acts = el('div', 'acts');
   info.append(cName, cRole);
   card.append(info, acts);
-  callout.append(card, el('div', 'stem'));
+  callout.append(card);
+
+  const skyCard = el('div', 'chapel-sky');
+  skyCard.setAttribute('role', 'dialog');
+  skyCard.setAttribute('aria-label', "Tonight's sky");
+  const skyEye = el('div', 'sk-eye');
+  const skyLine = el('div', 'sk-line');
+  const skyDesc = el('div', 'sk-desc');
+  const skyWeath = el('div', 'sk-weath');
+  const skyActs = el('div', 'sk-acts');
+  const skyAstra = button('Open Astra');
+  const skyTone = button('Stillness: Off');
+  skyTone.className = 'sk-mute';
+  const skyClose = button('Close');
+  skyClose.className = 'sk-close';
+  skyActs.append(skyAstra, skyTone, skyClose);
+  skyCard.append(skyEye, skyLine, skyDesc, skyWeath, skyActs);
+
   const hold = el('div', 'chapel-hold');
   const holdLabel = el('div', 'lbl');
   hold.append(holdLabel);
@@ -118,7 +186,8 @@ async function start() {
     '<svg viewBox="0 0 68 68"><circle class="track" cx="34" cy="34" r="30"/><circle class="prog" cx="34" cy="34" r="30"/></svg>',
   );
   const holdProg = /** @type {SVGCircleElement} */ (hold.querySelector('.prog'));
-  stage.append(canvas, el('div', 'chapel-scrim'), loader, callout, hold, el('div', 'chapel-wait'));
+  stage.append(canvas, el('div', 'chapel-scrim'), loader, callout, skyCard, hold, el('div', 'chapel-wait'));
+
   // N, E, S and W, over home with the ask bar; and the objects as a list, for a screen reader or a keyboard
   const walls = el('div', 'chapel-walls');
   walls.setAttribute('role', 'group');
@@ -168,8 +237,19 @@ async function start() {
   });
   // The room takes every gesture that starts on it, and so do the walls, the book's pages and the board's list:
   // home's own (the ring, the swipes to the Briefing and the menu) never start there.
-  for (const n of [stage, walls, leaves, boardList])
+  for (const n of [stage, walls, leaves, boardList, skyCard])
     on(n, 'pointerdown', (/** @type {Event} */ e) => e.stopPropagation());
+
+  // Softly dim N E S W after 4 s of stillness; wake cleanly on any touch or look
+  let restTimer = 0;
+  const wakeWalls = () => {
+    walls.classList.remove('rest');
+    clearTimeout(restTimer);
+    restTimer = window.setTimeout(() => walls.classList.add('rest'), 4000);
+  };
+  offs.push(() => clearTimeout(restTimer));
+  on(stage, 'pointerdown', wakeWalls, { passive: true });
+  on(walls, 'pointerdown', wakeWalls, { passive: true });
 
   let faces = 0;
   /** What the room says while it loads and after: set below once it shows. @type {Record<string, (e: any) => void>} */
@@ -188,19 +268,26 @@ async function start() {
   let organ;
   /** @type {Awaited<ReturnType<typeof import('./clock.js').createClock>>} */
   let clock;
+  /** @type {ReturnType<typeof import('./gallery.js').createGallery>} */
+  let gallery;
+  /** @type {ReturnType<typeof import('./sound.js').createSound>} */
+  let sound;
   /** @type {any} */
   let scene;
   /** @type {typeof import('/th/island/island.js')} */
   let island;
   let lost = false;
   try {
-    // the renderer itself only now, signed in (about 180 KB of code)
-    const [{ createAssets }, { createChapel }, { createClock }, { createOrgan }] = await Promise.all([
-      import('./assets.js'),
-      import('./chapel.js'),
-      import('./clock.js'),
-      import('./organ.js'),
-    ]);
+    // the renderer itself only now, signed in
+    const [{ createAssets }, { createChapel }, { createClock }, { createOrgan }, { createGallery }, { createSound }] =
+      await Promise.all([
+        import('./assets.js'),
+        import('./chapel.js'),
+        import('./clock.js'),
+        import('./organ.js'),
+        import('./gallery.js'),
+        import('./sound.js'),
+      ]);
     if (!alive()) return;
     assets = createAssets({
       version: RELEASE,
@@ -225,6 +312,7 @@ async function start() {
     await Promise.all(FONTS.map((f) => document.fonts.load(f).catch(() => {})));
     organ = createOrgan({ chapel: c, scene, island });
     organ.update();
+    c.setScrub(organ.scrub);
     // Music and Podcasts grow out of the organ's glass and go back into it: the island's place in this look (out of
     // sight, the middle of the screen)
     island.st.at = () => organ.rect() ?? [innerWidth / 2 - 32, innerHeight / 2 - 20, 64, 40, 10];
@@ -232,6 +320,10 @@ async function start() {
       island.st.at = null;
     });
     clock = await createClock({ chapel: c, scene, blob: assets.blob });
+    gallery = createGallery({ chapel: c, scene });
+    offs.push(() => gallery.destroy());
+    sound = createSound();
+    offs.push(() => sound.destroy());
     if (!alive()) return;
   } catch (e) {
     if (!alive()) return;
@@ -263,10 +355,62 @@ async function start() {
   /** the move under way: resolves at its still (true) or when it could not run (false) */
   let entering = Promise.resolve(true);
   let filming = false;
-  /** @type {{ app: string, point: import('./math.js').Vec3 } | null} */
+  /** @type {{ app: string } | null} */
   let selected = null;
   /** @type {(() => void) | null} what stops watching an app over the room */
   let unwatch = null;
+  /** Current weather summary from the Briefing (for north window weather + Tonight's Sky card). */
+  let weatherLine = '';
+  let lastSeenMind = 0;
+
+  /** Updates north window weather + Tonight's Sky text from a Briefing response. @param {any} b */
+  const applyWeather = (b) => {
+    const w = b?.weather;
+    if (!w) return;
+    const detail = String(w.detail || '').trim();
+    weatherLine = [w.temp, detail].filter(Boolean).join(' · ');
+    c.atmosphere.setWeather(detail);
+    sound.sync(organ.playing(), c.atmosphere.state.kind);
+    c.changed();
+  };
+  kv('th-data')
+    .get('briefing')
+    .then((b) => {
+      if (alive() && b) applyWeather(b);
+    })
+    .catch(() => {});
+
+  // Diegetic presence glow on the Liahona from home's edge state (no badges on screen)
+  const syncMindPresence = () => {
+    const st = $('#edge')?.dataset.state;
+    const mind = st === 'thinking' ? 'working' : st === 'error' ? 'error' : st === 'offline' ? 'waiting' : 'idle';
+    c.atmosphere.setPresence({ mind });
+    c.changed();
+  };
+  const edgeEl = $('#edge');
+  if (edgeEl) {
+    const edgeObs = new MutationObserver(syncMindPresence);
+    edgeObs.observe(edgeEl, { attributes: true, attributeFilter: ['data-state'] });
+    offs.push(() => edgeObs.disconnect());
+    syncMindPresence();
+  }
+  // Soft desk-lamp glow on the Book of Hours when a fresh reply arrives while you are out in the room
+  on(document, 'th:chat', () => {
+    if (ui === 'book') return;
+    const now = Date.now();
+    if (now - lastSeenMind < 2000) return;
+    import('/th/chat/index.js')
+      .then(({ current }) => {
+        if (!alive() || ui === 'book') return;
+        const last = current.shown?.[current.shown.length - 1];
+        if (last && (last.author === 'mind' || last.author === 'muse') && last.created_at > lastSeenMind) {
+          c.atmosphere.setPresence({ book: true });
+          c.changed();
+        }
+      })
+      .catch(() => {});
+  });
+
   /** Draws nothing while something covers the whole room: a Settings page, an app over it once the move is done
    * (the menu leaves an edge of the room in sight, dimmed and still), or the plain page over the open book. */
   const cover = () => {
@@ -288,6 +432,7 @@ async function start() {
     root.dataset.chapelUi = v;
     // the book's pen at its full pace only with the book open; from across the room, a few times a second
     hours?.view.rate(v === 'book' ? 48 : 250);
+    if (v === 'room') wakeWalls();
     cover();
   };
   setUi('room');
@@ -300,6 +445,7 @@ async function start() {
   async function open(name, which = name) {
     if (ui !== 'room' || !OBJECTS[name] || (name === 'briefing' && !hours)) return;
     hideCallout();
+    hideSky();
     setUi('moving');
     filming = true;
     stage.dataset.wait = ''; // until the film starts (its file may still be coming down)
@@ -315,6 +461,8 @@ async function start() {
   function arrive(name, id) {
     if (!alive()) return;
     if (name === 'briefing' && hours) {
+      lastSeenMind = Date.now();
+      c.atmosphere.setPresence({ book: false });
       hours.opened();
       setUi('book');
       markPage();
@@ -390,6 +538,7 @@ async function start() {
       setPlain(false, false);
       if (steps) history.go(-steps);
       q?.blur();
+      lastSeenMind = Date.now();
     }
     if (ui === 'board') {
       // the board's history entries go (a leaf's over its own), and it is at rest when the eye next comes
@@ -419,6 +568,7 @@ async function start() {
     if (state() !== 'book' || !hours) return false;
     turning = true;
     setPlain(false);
+    sound.turn();
     hours.toward(to);
     stage.dataset.wait = '';
     entering = c.enter(LEAVES[`${hours.page}>${to}`]);
@@ -564,23 +714,60 @@ async function start() {
   on(window, 'pageshow', (/** @type {PageTransitionEvent} */ e) => {
     if (e.persisted && ui === 'away') leave();
   });
+  on(document, 'visibilitychange', () => sound.sync(organ.playing(), c.atmosphere.state.kind));
   // A Settings page over the room however it came (the menu, a link in the conversation): nothing drawn under it.
   const pages = new MutationObserver(cover);
   pages.observe(/** @type {HTMLElement} */ ($('#app')), { childList: true });
   offs.push(() => pages.disconnect());
 
-  // --- what an object opens: its card, and the ring under a holding finger --------------------------------------
-  let placing = 0;
-  /** @param {string} name @param {import('./math.js').Vec3} point */
-  function showCallout(name, point) {
-    selected = { app: name, point };
+  // --- Tonight's Sky card (tap the astronomical clock's sky band) --------------------------------------------
+  function syncToneBtn() {
+    skyTone.textContent = sound.ambience ? 'Stillness: On' : 'Stillness: Off';
+    skyTone.setAttribute('aria-pressed', String(sound.ambience));
+  }
+  function showSky() {
+    hideCallout();
+    const tn = clock.info();
+    skyEye.textContent = tn.eyebrow;
+    skyLine.textContent = tn.line;
+    skyDesc.textContent = tn.sentence;
+    skyWeath.textContent = weatherLine ? `Outside: ${weatherLine}` : '';
+    skyWeath.style.display = weatherLine ? '' : 'none';
+    syncToneBtn();
+    skyCard.classList.add('show');
+  }
+  function hideSky() {
+    skyCard.classList.remove('show');
+  }
+  on(skyAstra, 'click', (/** @type {MouseEvent} */ e) => {
+    e.stopPropagation();
+    hideSky();
+    void open('astra');
+  });
+  on(skyTone, 'click', (/** @type {MouseEvent} */ e) => {
+    e.stopPropagation();
+    sound.setAmbience(!sound.ambience);
+    sound.sync(organ.playing(), c.atmosphere.state.kind);
+    syncToneBtn();
+  });
+  on(skyClose, 'click', (/** @type {MouseEvent} */ e) => {
+    e.stopPropagation();
+    hideSky();
+  });
+
+  // --- what an object opens: quiet bottom whisper bar, and the ring under a holding finger -------------------
+  /** @param {string} name */
+  function showCallout(name) {
+    hideSky();
+    selected = { app: name };
     const o = OBJECTS[name];
-    cName.textContent = o.name;
+    cName.textContent = name === 'photos' ? gallery.label() : o.name;
     cRole.textContent = o.opens;
     acts.replaceChildren();
-    /** @param {string} text @param {() => void} fn */
-    const act = (text, fn) => {
+    /** @param {string} text @param {() => void} fn @param {string} [cls] */
+    const act = (text, fn, cls = '') => {
       const b = button(text);
+      if (cls) b.className = cls;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         fn();
@@ -590,41 +777,60 @@ async function start() {
     if (name === 'music') {
       act('Music', () => open('music', 'music'));
       act('Podcasts', () => open('music', 'podcasts'));
-    } else act('Open', () => open(name));
+    } else if (name === 'photos') {
+      if (gallery.count > 0) {
+        act(
+          'Next print',
+          () => {
+            void gallery.next().then(() => {
+              if (selected?.app === 'photos') cName.textContent = gallery.label();
+            });
+          },
+          'sec',
+        );
+      }
+      act('Open', () => open('photos'));
+    } else {
+      act('Open', () => open(name));
+    }
+    if (name === 'study') {
+      void studyBookmark().then((place) => {
+        if (alive() && place && selected?.app === 'study') cRole.textContent = place;
+      });
+    }
     callout.classList.add('show');
     c.warm(name);
-    if (!placing) place();
   }
   function hideCallout() {
     selected = null;
     callout.classList.remove('show');
   }
-  function place() {
-    placing = selected ? requestAnimationFrame(place) : 0;
-    if (!selected) return;
-    const p = c.toScreen(selected.point);
-    const r = stage.getBoundingClientRect();
-    callout.style.opacity = p.front ? '' : '0';
-    const half = (callout.offsetWidth || 220) * 0.5 + 12;
-    callout.style.left = `${Math.max(half, Math.min(r.width - half, p.x))}px`;
-    callout.style.top = `${Math.max(150, Math.min(r.height - 150, p.y))}px`;
-  }
-  offs.push(() => cancelAnimationFrame(placing));
+
   /** @type {{ app: string, t: number } | null} */
   let lastTap = null;
-  /** a hold that began on the organ's glass or its band's line: it opens nothing (held long, it is a tap there) */
+  /** a hold that began on the organ's glass: it works the console key instead of opening Podcasts */
   let organHold = false;
   Object.assign(events, {
     move: () => delete stage.dataset.wait,
     /** the page turning: the conversation's ink goes up with the leaf @param {{ t: number }} e */
     leaf: (e) => hours?.view.leaf(e.t),
-    look: () => hideCallout(),
+    look: () => {
+      hideCallout();
+      hideSky();
+      wakeWalls();
+    },
     /** @param {{ app: string, point: import('./math.js').Vec3 | null, x: number, y: number }} e */
     tap: (e) => {
       if (ui !== 'room') return;
-      if (e.app === 'music' && organ.tap(e.x, e.y, () => open('music', 'music'))) return;
+      wakeWalls();
+      if (e.app === 'music' && organ.tap(e.x, e.y, (which) => open('music', which || 'music'))) return;
+      if (clock.hitBand(e.x, e.y)) {
+        showSky();
+        return;
+      }
       if (!e.app || !OBJECTS[e.app] || !e.point) {
         hideCallout();
+        hideSky();
         lastTap = null;
         return;
       }
@@ -634,7 +840,7 @@ async function start() {
         open(e.app);
       } else {
         lastTap = { app: e.app, t: now };
-        showCallout(e.app, e.point);
+        showCallout(e.app);
       }
     },
     /** @param {{ state: string, app: string, frac: number, x: number, y: number }} e */
@@ -642,14 +848,15 @@ async function start() {
       if (ui !== 'room') return;
       if (e.state === 'start') organHold = e.app === 'music' && organ.owns(e.x, e.y);
       if (organHold) {
-        if (e.state === 'done') organ.tap(e.x, e.y, () => open('music', 'music'));
+        if (e.state === 'done') organ.tap(e.x, e.y, (which) => open('music', which || 'music'));
         if (e.state === 'done' || e.state === 'cancel') organHold = false;
         return;
       }
       if (e.state === 'start' && e.app && OBJECTS[e.app]) {
         hold.style.left = `${e.x}px`;
         hold.style.top = `${e.y}px`;
-        holdLabel.textContent = OBJECTS[e.app].opens.split(' · ')[0];
+        // Hold on the organ's wooden pipes opens Podcasts directly (tap opens Music or the console glass)
+        holdLabel.textContent = e.app === 'music' ? 'Podcasts' : OBJECTS[e.app].opens.split(' · ')[0];
         hold.classList.add('active');
         c.warm(e.app);
       } else if (e.state === 'progress') {
@@ -657,30 +864,36 @@ async function start() {
       } else {
         hold.classList.remove('active');
         holdProg.style.strokeDashoffset = '188.5';
-        if (e.state === 'done' && e.app && OBJECTS[e.app]) open(e.app);
+        if (e.state === 'done' && e.app && OBJECTS[e.app]) {
+          open(e.app, e.app === 'music' ? 'podcasts' : e.app);
+        }
       }
     },
   });
   on(walls, 'click', (/** @type {MouseEvent} */ e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-wall]'));
-    if (b && ui === 'room') c.face(/** @type {any} */ (b.dataset.wall));
+    if (b && ui === 'room') {
+      wakeWalls();
+      c.face(/** @type {any} */ (b.dataset.wall));
+    }
   });
   on(list, 'click', (/** @type {MouseEvent} */ e) => {
     const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-object]'));
     if (b?.dataset.object) open(b.dataset.object);
   });
 
-  // --- the room's own clock: the organ's screen while something plays, its band each second, the hands each 20 s
+  // --- the room's own clock: the organ's screen while something plays, the hands each 20 s --------------------
   let lastClock = performance.now();
   const timer = setInterval(() => {
     if (document.hidden || !alive()) return;
     const now = performance.now();
     if (ui === 'room' || ui === 'moving' || ui === 'leaving') organ.update(now / 1000, ui === 'room');
+    sound.sync(organ.playing(), c.atmosphere.state.kind);
     if (now - lastClock > 20_000) {
       lastClock = now;
       clock.set().catch(reportError);
     }
-  }, 125);
+  }, 200);
   offs.push(() => clearInterval(timer));
 
   // The Book of Hours, bound once the room shows; if it cannot be, the book stays shut and home's conversation
@@ -701,6 +914,8 @@ async function start() {
         plain: () => setPlain(true),
         room: () => void leave(),
         blob: assets.blob,
+        onSeal: () => sound.seal(),
+        onBriefing: applyWeather,
       });
       if (!alive()) return void h.destroy();
       hours = h;
