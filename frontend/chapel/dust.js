@@ -46,7 +46,7 @@ export function createDust(gl, clouds) {
         z = random() * 2 - 1;
       } while (x * x + y * y + z * z > 1);
       seeds.set([x, y, z, random()], k * 4);
-      per.set([...c.centre, c.radius, ...c.light, 1], k * 8);
+      per.set([...c.centre, c.radius, ...c.light, c.group], k * 8);
     }
   }
   const vao = /** @type {WebGLVertexArrayObject} */ (gl.createVertexArray());
@@ -58,13 +58,13 @@ export function createDust(gl, clouds) {
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
   const pb = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, pb);
-  gl.bufferData(gl.ARRAY_BUFFER, per, gl.DYNAMIC_DRAW);
+  gl.bufferData(gl.ARRAY_BUFFER, per, gl.STATIC_DRAW);
   gl.enableVertexAttribArray(1);
   gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
   gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
   gl.bindVertexArray(null);
-  let gains = '';
+  const gainsPad = new Float32Array(8);
 
   return {
     count: total,
@@ -75,24 +75,15 @@ export function createDust(gl, clouds) {
      */
     draw(viewM, projM, eye, t, pxPerTan, groupGains, level) {
       if (level <= 0.001 || !total) return;
-      // the clouds' light follows their group's flicker
-      const g = clouds.map((c) => groupGains[c.group].toFixed(3)).join();
-      if (g !== gains) {
-        gains = g;
-        let j = 0;
-        for (const c of clouds) {
-          const v = groupGains[c.group];
-          for (let i = 0; i < c.count; i++, j++) per[j * 8 + 7] = v;
-        }
-        gl.bindBuffer(gl.ARRAY_BUFFER, pb);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, per);
-      }
+      gainsPad.fill(1);
+      gainsPad.set(groupGains.subarray(0, Math.min(8, groupGains.length)));
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.u('uView'), false, viewM);
       gl.uniformMatrix4fv(prog.u('uProj'), false, projM);
       gl.uniform1f(prog.u('uTime'), t % 100000);
       gl.uniform1f(prog.u('uPx'), pxPerTan);
       gl.uniform3fv(prog.u('uEye'), eye);
+      gl.uniform1fv(prog.u('uGroupGains[0]'), gainsPad);
       gl.uniform1f(prog.u('uLevel'), level);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
@@ -134,7 +125,7 @@ export function chapelClouds(flames, groups) {
         radius: group === 'horos' ? 0.35 : 0.55,
         light,
         group: g,
-        count: group === 'horos' ? 14 : 70,
+        count: group === 'horos' ? 7 : 32,
       });
     }
   }

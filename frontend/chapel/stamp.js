@@ -28,6 +28,16 @@ const DESK_SHARE = 0.8;
 const FADE_IN = 360;
 /** A tap this near the stamp at rest takes it (CSS pixels). */
 const SLACK = 10;
+/** Shrinks the 3D stamp clip cleanly in screen space so it stays compact beside the writing line and clear of text. */
+export const STAMP_SCALE = 0.58;
+
+/**
+ * Scales a rectangle `[x0, y0, x1, y1]` around an anchor point `(ax, ay)` by `k`.
+ * @param {number[]} r @param {number} ax @param {number} ay @param {number} k
+ */
+export function scaleRect(r, ax, ay, k) {
+  return [ax + (r[0] - ax) * k, ay + (r[1] - ay) * k, ax + (r[2] - ax) * k, ay + (r[3] - ay) * k];
+}
 
 /**
  * Part of a still, as a surface in the room: each corner on its ray from the still's camera, all at one distance
@@ -89,7 +99,11 @@ export async function createStamp({ chapel, scene, blob, here }) {
   upload(gl, tex, sheet, true);
   sheet.close();
   const cells = pressCells(press);
-  const rest = stillQuad(cam, size, press.rest).pos;
+  const ax = press.rest[0] + (press.rest[2] - press.rest[0]) * 0.68;
+  const ay = press.rest[1] + (press.rest[3] - press.rest[1]) * 0.05;
+  const scaledRect = scaleRect(press.rect, ax, ay, STAMP_SCALE);
+  const scaledRest = scaleRect(press.rest, ax, ay, STAMP_SCALE);
+  const rest = stillQuad(cam, size, scaledRest).pos;
   const play = { t0: -1, done: () => {} };
   let since = -1; // when the stamp came into sight (ms), or -1 while it is out of it
 
@@ -106,6 +120,7 @@ export async function createStamp({ chapel, scene, blob, here }) {
     if (!shown) {
       since = -1;
       s.show = false;
+      s.opacity = 0;
       if (play.t0 >= 0) end();
       return;
     }
@@ -127,12 +142,13 @@ export async function createStamp({ chapel, scene, blob, here }) {
     s.crop = c.crop;
     if (a < 1 || play.t0 >= 0) chapel.changed();
   }
-  const s = surfaces.add(stillQuad(cam, size, press.rect), tex, 'over', {
+  const s = surfaces.add(stillQuad(cam, size, scaledRect), tex, 'over', {
     order: 6,
     lit: { group: GROUPS.findIndex((g) => g.name === 'desk'), share: DESK_SHARE },
     tick,
   });
   s.show = false;
+  s.opacity = 0;
   chapel.changed();
 
   return {

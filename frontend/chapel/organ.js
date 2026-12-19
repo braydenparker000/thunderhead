@@ -229,7 +229,7 @@ export function createOrgan({ chapel, scene, island }) {
   const organGroup = GROUPS.findIndex((g) => g.name === 'organ');
   // Replace the old glowing top pipe band with a carved dark-walnut architectural panel lit by the organ sconces
   if (scene.live.organBand) {
-    const frieze = { ...canvasOf(1200, 150), tex: S.canvasTexture() };
+    const frieze = { ...canvasOf(800, 100), tex: S.canvasTexture() };
     drawWalnutFrieze(frieze.ctx, frieze.c.width, frieze.c.height);
     S.fill(frieze.tex, frieze.c);
     S.add(scene.live.organBand, frieze.tex, 'over', {
@@ -267,14 +267,14 @@ export function createOrgan({ chapel, scene, island }) {
     });
   }
 
-  /** @param {number} t seconds, for the subtle micro-bars */
-  function drawScreen(t) {
+  /** @param {number} t seconds, for the subtle micro-bars @param {boolean} [mips] */
+  function drawScreen(t, mips = true) {
     const track = now
       ? { title: now.title || (now.kind === 'music' ? 'Music' : 'Podcasts'), sub: now.by, kind: now.kind.toUpperCase() }
       : { title: '', sub: '', kind: '' };
     const media = { playing: !!now?.playing, pos: now?.pos ?? 0, dur: now?.dur ?? 0 };
     drawOLED(screen.ctx, track, media, t, now ? cover.img : null, lit, scrubFrac);
-    S.fill(screen.tex, screen.c);
+    S.fill(screen.tex, screen.c, mips);
     chapel.changed();
   }
 
@@ -324,9 +324,9 @@ export function createOrgan({ chapel, scene, island }) {
         : `-|${lit}`;
       if (key !== said) {
         said = key;
-        drawScreen(t);
+        drawScreen(t, scrubFrac === null);
       } else if (bars && now?.playing && organ.rect() !== null) {
-        drawScreen(t);
+        drawScreen(t, false);
       }
     },
     /** Whether something plays. */

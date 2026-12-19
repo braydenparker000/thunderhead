@@ -37,8 +37,22 @@ const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.quer
 
 /** What home holds of today, for the menu's conversations and search (th/convos), and what it shows, for the
  * chapel's book (`th:chat` after each paint, frontend/chapel/hours.js).
- * @type {{ today: TodayResponse | null, shown: import('./model.js').Shown[] }} */
-export const current = { today: null, shown: [] };
+ * @type {{
+ *   today: TodayResponse | null,
+ *   shown: import('./model.js').Shown[],
+ *   work: (NonNullable<ReturnType<typeof model.work>> & { stop: 'none' | 'button' | 'stopping' }) | null,
+ *   why: { id: string, text: string } | null,
+ *   status: ReturnType<typeof model.status>,
+ *   ops: {
+ *     send: (body: string, replyTo: string) => void,
+ *     retry: (id: string) => void,
+ *     stop: () => Promise<void>,
+ *     chip: (chip: { app: string, path: string, label: string }) => Promise<void>,
+ *     undo: (id: string) => Promise<void>,
+ *     endQuiet: () => void,
+ *   } | null,
+ * }} */
+export const current = { today: null, shown: [], work: null, why: null, status: null, ops: null };
 
 export async function startChat() {
   const convo = $('#convo');
@@ -69,6 +83,14 @@ export async function startChat() {
     /** Replies that arrived while open reveal; ones painted from cache or on load don't. */
     fresh: new Set(),
     loaded: false,
+  };
+  current.ops = {
+    send: sendNow,
+    retry,
+    stop: stopMind,
+    chip: openChip,
+    undo: (id) => undoPlan(id),
+    endQuiet: () => setQuiet(0),
   };
   const view = createView({
     talk,
@@ -113,6 +135,7 @@ export async function startChat() {
     const slot = waiting ? model.slot({ sentAt: waiting.created_at, now, presence: state.presence, progress: model.hasProgress(shown, waiting) }) : 'none';
     const working = state.presence?.state === 'working';
     const standing = state.stop !== null && state.stop.cleared_at === null;
+    /** @type {'none' | 'button' | 'stopping'} */
     const stop = waiting && (working || standing) && !waiting.local ? (standing || state.stopping ? 'stopping' : 'button') : 'none';
     // The mind's home lines join today's chat as cards, at the time they were placed (the night's at
     // the end of the quiet hours).
@@ -137,17 +160,23 @@ export async function startChat() {
     // The mind unable to answer for 2 hours (OPERATIONS.md §8.5): one line at the end, gone once it answers.
     const down = otr ? null : mindLine(state.presence);
     if (down) all.push(/** @type {any} */ ({ seq: 0, id: 'mindstate', thread_id: '', author: 'system', origin: 'system', kind: 'text', body: down, meta: { line: 'mindstate' }, attachments: [], reply_to: null, created_at: watchAt(), delivered_at: null, acked_at: null, answered_at: null }));
-    current.shown = all;
-    document.dispatchEvent(new Event('th:chat'));
     // While a reply is on its way the working card says so, docked by the bar (HOME.md §4.13); the
     // slot under the newest turn is left only for a mind that isn't connected yet.
     const card = model.work({ shown, waiting, now, presence: state.presence });
-    workCard.render(card && { ...card, stop });
+    const workState = card ? { ...card, stop } : null;
     // Why no reply has come yet, in one line under the waiting message (HOME.md §4.4).
     const why = waiting ? model.whyLine({ waiting, presence: state.presence, now }) : null;
-    view.render({ shown: all, slot: slot === 'unconnected' ? slot : 'none', cards: fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' })), fresh: state.fresh, now, why: why && waiting ? { id: waiting.id, text: why } : null });
+    const whyState = why && waiting ? { id: waiting.id, text: why } : null;
     const quiet = quietUntil(now);
-    setStatus(model.status({ presence: state.presence, noWake: model.noWakeShown(shown), quiet: quiet ? quietLine(quiet, now) : null, offline: state.offline }));
+    const st = model.status({ presence: state.presence, noWake: model.noWakeShown(shown), quiet: quiet ? quietLine(quiet, now) : null, offline: state.offline });
+    current.shown = all;
+    current.work = workState;
+    current.why = whyState;
+    current.status = st;
+    document.dispatchEvent(new Event('th:chat'));
+    workCard.render(workState);
+    view.render({ shown: all, slot: slot === 'unconnected' ? slot : 'none', cards: fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' })), fresh: state.fresh, now, why: whyState });
+    setStatus(st);
     const failedAt = Math.max(0, ...state.local.map((m) => (m.state === 'failed' ? m.failed_at ?? 0 : 0)));
     const e = model.edge({ presence: state.presence, waiting: waiting !== null, typingUntil: state.typingUntil, offline: state.offline, now, failedAt });
     edgeEl.dataset.state = e;
@@ -222,16 +251,16 @@ export async function startChat() {
     );
   }
   /** A plan's Undo: all its steps, last first (the Worker's); its line goes once undone.
-   * @param {string} id @param {HTMLButtonElement} b */
+   * @param {string} id @param {HTMLButtonElement} [b] */
   async function undoPlan(id, b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
       await signedIn((tok) => api.call(`/v1/ledger/${encodeURIComponent(id)}/undo`, { method: 'POST', token: tok, body: {} }));
       state.plans = state.plans.map((p) => (p.id === id ? { ...p, status: 'undone' } : p));
       toast('Undone.');
       paint();
     } catch (e) {
-      b.disabled = false;
+      if (b) b.disabled = false;
       const code = failure(e).code;
       toast(code === 'already_undone' ? 'Already undone.' : code === 'conflict' ? 'Something changed since, so it stays.' : "Couldn't undo it. Try again.");
     }

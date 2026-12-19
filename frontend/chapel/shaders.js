@@ -238,7 +238,7 @@ void main() {
     float sq = sqrt(disc);
     float t0 = max(b - sq, 0.0);
     float t1 = b + sq;
-    const int N = 14;
+    const int N = 10;
     float dt = (t1 - t0) / float(N);
     vec3 acc = vec3(0.0);
     for (int i = 0; i < N; i++) {
@@ -271,16 +271,18 @@ void main() {
 `;
 
 /** Dust in the candlelight: motes drifting near each light, bright only where a flame lights them (most
- * when the light is behind them), hidden behind the room. One point per mote; the drift is all here. */
+ * when the light is behind them), hidden behind the room. One point per mote; the drift and group gain lookup
+ * run entirely on the GPU (zero per-frame VBO uploads). */
 export const DUST_VERT = `${HEADER}
 layout(location = 0) in vec4 aSeed;    // xyz a random point in the unit ball, w a random number
 layout(location = 1) in vec4 aCloud;   // xyz the cloud's centre (world), w its radius
-layout(location = 2) in vec4 aLight;   // xyz the light this cloud gathers around (world), w its gain
+layout(location = 2) in vec4 aLight;   // xyz the light this cloud gathers around (world), w its light group index
 uniform mat4 uView;
 uniform mat4 uProj;
 uniform float uTime;
 uniform float uPx;                     // pixels per unit of tan at the screen (for the point size)
 uniform vec3 uEye;
+uniform float uGroupGains[8];
 out float vBright;
 void main() {
   float t = uTime;
@@ -302,7 +304,8 @@ void main() {
   // forward scattering: brightest with the light behind the mote
   float cosA = dot(-toLight / dl, toEye / de);
   float phase = 0.35 + 1.6 * pow(max(cosA, 0.0), 6.0);
-  float lit = aLight.w * 0.012 / (dl * dl + 0.02);
+  int gi = clamp(int(aLight.w + 0.5), 0, 7);
+  float lit = uGroupGains[gi] * 0.012 / (dl * dl + 0.02);
   // a speck turns as it falls and catches the light now and then
   float glint = 0.55 + 0.45 * sin(t * (0.8 + aSeed.w * 1.7) + k * 5.0);
   vBright = lit * phase * glint * smoothstep(0.25, 0.6, de);

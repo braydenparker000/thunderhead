@@ -242,6 +242,21 @@ test('the open book: it is written on, its seal sends, and its notes lead to the
   await tap('recto', 200, 64);
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.at(-1) === 'room');
 
+  // attach and find foot tools open their dark-vellum overlays cleanly without stealing focus
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__hours.view.leaf(-1);
+    w.__hours.at('R');
+  });
+  await tap('recto', 165, 1785);
+  await page.waitForSelector('.chapel-attach');
+  await page.click('.chapel-attach .ca-close');
+  await page.waitForFunction(() => !document.querySelector('.chapel-attach'));
+  await tap('recto', 575, 1785);
+  await page.waitForSelector('.chapel-find input');
+  await page.click('.chapel-find button[aria-label="Close find"]');
+  await page.waitForFunction(() => !document.querySelector('.chapel-find'));
+
   // a closed book (or the plain page over it) takes no taps
   await page.evaluate(() => {
     const w = /** @type {any} */ (window);

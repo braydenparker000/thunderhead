@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { basis, mat4, multiply, perspective, project, view } from '../frontend/chapel/math.js';
-import { pressCells, stillQuad } from '../frontend/chapel/stamp.js';
+import { pressCells, scaleRect, STAMP_SCALE, stillQuad } from '../frontend/chapel/stamp.js';
 
 const DEG = Math.PI / 180;
 /** An invented still's camera, a little down and to the side as the book's is: [x, y, z, qx, qy, qz, qw, vfov] (its
@@ -79,4 +79,18 @@ test("a frame of the press shows its cell of the sheet on its own part of the cl
     { cell: [0, 0, 0.5, 1], crop: [0, 0, 1, 1] },
     { cell: [0.5, 0, 0.125, 0.15], crop: [0.5, 0.1, 0.5, 0.3] },
   ]);
+});
+
+test('STAMP_SCALE shrinks the 3D stamp clip cleanly toward the bottom-right corner', () => {
+  assert.ok(STAMP_SCALE > 0.45 && STAMP_SCALE < 0.65);
+  const rest = [600, 1900, 1000, 2100];
+  const rect = [77, 1346, 989, 2212];
+  const ax = rest[0] + (rest[2] - rest[0]) * 0.65;
+  const ay = rest[1] + (rest[3] - rest[1]) * 0.65;
+  const sRect = scaleRect(rect, ax, ay, STAMP_SCALE);
+  const sRest = scaleRect(rest, ax, ay, STAMP_SCALE);
+  assert.ok(sRect[0] > 350, `left edge pulled clear of foot tools: ${sRect[0]}`);
+  assert.ok(sRect[2] - sRect[0] < (rect[2] - rect[0]) * 0.6);
+  // center of original rest stays cleanly inside scaled rest
+  assert.ok(800 > sRest[0] && 800 < sRest[2] && 2000 > sRest[1] && 2000 < sRest[3]);
 });

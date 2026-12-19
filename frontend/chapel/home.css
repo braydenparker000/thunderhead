@@ -102,6 +102,33 @@
 .chapel-attach .ca-s{font:400 10px/1.3 "Geist Mono",ui-monospace,monospace;letter-spacing:.05em;color:rgba(201,166,107,.82)}
 .chapel-attach .ca-close{display:block;width:100%;min-height:42px;margin-top:11px;border-radius:12px;border:1px solid rgba(234,226,211,.14);background:rgba(234,226,211,.05);color:var(--ch-dim);font:500 13px/1 var(--ui,sans-serif);cursor:pointer}
 .chapel-attach .ca-close:active{background:rgba(234,226,211,.14);color:var(--ch-parchment)}
+.chapel-reply .ca-head{font:400 italic 17px/1.3 "EB Garamond",Georgia,serif;color:rgba(234,226,211,.88);margin-bottom:13px}
+.chapel-modal{max-height:min(78vh,620px);display:flex;flex-direction:column}
+.chapel-modal .cm-body{overflow:auto;color:var(--ch-parchment);font:400 14px/1.5 var(--ui,sans-serif);padding:2px 2px 6px}
+.chapel-modal .cm-body .bb{background:rgba(234,226,211,.04);border:1px solid rgba(201,166,107,.24);border-radius:13px;padding:13px}
+.chapel-modal .cm-body h3{margin:0 0 8px;font:500 17px/1.25 "EB Garamond",Georgia,serif;color:var(--ch-parchment)}
+.chapel-modal .cm-body .btabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chapel-modal .cm-body .btabs button{min-height:34px;padding:0 12px;border-radius:9px;border:1px solid rgba(201,166,107,.3);background:rgba(201,166,107,.08);color:var(--ch-dim);font:500 12.5px/1 var(--ui,sans-serif);cursor:pointer}
+.chapel-modal .cm-body .btabs button[aria-selected="true"]{background:rgba(201,166,107,.24);border-color:rgba(201,166,107,.6);color:var(--ch-parchment)}
+.chapel-modal .cm-body .btabp{margin:0;color:rgba(234,226,211,.9);font:400 15px/1.5 "EB Garamond",Georgia,serif}
+.chapel-modal .cm-body .bchart{margin:0}
+.chapel-modal .cm-body .bchart svg{width:100%;height:auto;display:block}
+.chapel-modal .cm-body .bchart .axis{stroke:rgba(201,166,107,.35);stroke-width:1}
+.chapel-modal .cm-body .bchart .s0{stroke:#c9a66b;fill:#c9a66b}
+.chapel-modal .cm-body .bchart .s1{stroke:#b84c3e;fill:#b84c3e}
+.chapel-modal .cm-body .bchart .s2{stroke:#7aa2d4;fill:#7aa2d4}
+.chapel-modal .cm-body .bchart polyline{fill:none;stroke-width:2.2}
+.chapel-modal .cm-body .bchart figcaption{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:8px;font:400 10.5px/1.3 "Geist Mono",ui-monospace,monospace;color:var(--ch-dim)}
+.chapel-modal .cm-body .bread{margin:8px 0 0;min-height:18px;font:400 11.5px/1.3 "Geist Mono",ui-monospace,monospace;color:var(--ch-brass)}
+.chapel-modal .cm-chips{display:flex;flex-wrap:wrap;gap:8px;overflow:auto;padding:2px 0 4px}
+.chapel-modal .cm-chips .wkchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(201,166,107,.34);background:rgba(201,166,107,.1);color:var(--ch-parchment);font:400 13px/1 var(--ui,sans-serif);cursor:pointer}
+.chapel-modal .cm-chips .wkchip .i{width:15px;height:15px;fill:currentColor;opacity:.85}
+.chapel-find{position:fixed;z-index:43;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(374px,calc(100% - 20px));display:flex;align-items:center;gap:6px;padding:6px 8px 6px 13px;border-radius:14px;background:rgba(16,13,10,.94);border:1px solid rgba(201,166,107,.44);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 14px 36px rgba(0,0,0,.64)}
+.chapel-find input{flex:1;min-width:0;border:0;background:transparent;color:var(--ch-parchment);font:400 15px/1.3 "EB Garamond",Georgia,serif;outline:0}
+.chapel-find input::placeholder{color:var(--ch-dim)}
+.chapel-find .cf-cnt{font:400 10.5px/1 "Geist Mono",ui-monospace,monospace;color:var(--ch-brass);white-space:nowrap}
+.chapel-find button{min-width:32px;min-height:32px;border-radius:8px;border:1px solid rgba(201,166,107,.28);background:rgba(201,166,107,.1);color:var(--ch-parchment);font:500 14px/1 var(--ui,sans-serif);cursor:pointer}
+.chapel-find button:active{background:rgba(201,166,107,.28)}
 
 /* The Book of Hours: its pages are the conversation (hours.js), so home's own rests unseen (still read aloud)
    behind them, but for the notices; the plain page, and a conversation of the Table, show it over the book */
@@ -110,7 +137,7 @@
 /* The open book is its own ask bar: the owner writes on the page and its seal sends (the owner, 2026-12-15: "the
    chat box be on the actual paper not hovering above it"). Home's bar rests unseen under it, still holding the words
    and taking the keys — except while actively recording a voice memo (.rec), which surfaces cleanly for Cancel/Stop. */
-:root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) :is(#ask:not(:has(.rec)),#opts,#cmdhint){opacity:0;pointer-events:none}
+:root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) :is(#ask:not(:has(.rec)),#opts,#cmdhint,#about,#otr){opacity:0;pointer-events:none}
 /* the glass card of the mind at work (th/chat/working.js): the page shows it, its fleuron breathing (owner, 2026-12-16) */
 :root[data-chapel-ui="book"]:not([data-chapel-plain]) #home:not(.pastview) #working{visibility:hidden}
 /* the open book's pages, the way back and the plain page, for a keyboard or a screen reader: unseen until one comes

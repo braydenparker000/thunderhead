@@ -72,13 +72,18 @@ const NEAR = 0.02;
 const FAR = 60;
 const HEAD = 0.03; // the eye this far in front of the point the head turns about, metres
 const PEEK = [0.015, 0.01]; // how far tilting the phone moves the eye, sideways and up, metres
-const IDLE_MS = 1000 / 24;
+const IDLE_MS = 1000 / 16;
+/** Reading stills (the open Book of Hours, Cloister board) idle gently at 10 Hz until touched, typed on, or scrolled. */
+const STILL_IDLE_MS = 1000 / 10;
 /** While something moves, a frame at most this often: a 90 or 120 Hz screen costs the GPU what a 60 Hz one does. */
 const MOVE_MS = 1000 / 60;
 /** The canvas's pixels to a CSS pixel, at most. Held upright, a phone shows about 850 of a face's 2,080 texels
- * across (`vfov` 84°), about one to a pixel at 2; the phone's own density (2.6 and up) adds pixels, not detail. */
+ * across (`vfov` 84°), about one to a pixel at 2; mid-range mobile GPUs (e.g. Mali-G57) render cleanly at 1.5
+ * for ~44% fewer shaded pixels per frame. */
 const MAX_DPR = 2;
+const MOBILE_MID_GPU = /Mali-G[356]|Mali-T|Adreno \(TM\) [45]|Adreno \(TM\) 61|PowerVR/i;
 const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
+const READING_STILLS = new Set(['R', 'L', 'T', 'cloister']);
 const WALLS = { north: [0, 0.06], east: [-Math.PI / 2, 0.04], south: [Math.PI, 0.12], west: [Math.PI / 2, -0.02] };
 const HOLD_MS = 380;
 
@@ -93,10 +98,16 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     antialias: false,
     alpha: false,
     depth: true,
-    powerPreference: 'high-performance',
+    powerPreference: 'default',
   });
   if (!ctx) throw new Error('chapel: WebGL2 is off in this browser');
   const gl = ctx;
+  let dprCap = MAX_DPR;
+  try {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const ren = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    if (MOBILE_MID_GPU.test(ren)) dprCap = 1.5;
+  } catch {}
   const HOME = scene.home;
   const ASPECT = scene.clipSize[0] / scene.clipSize[1];
 
@@ -256,20 +267,22 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   };
 
   // --- the room's pictures --------------------------------------------------------------------------------
-  /** Loads the six faces (each picture with its maps); resolves when the room can be drawn. */
+  /** Loads the six faces 2 at a time (North wall first) to cut peak startup RAM by ~3x on mid-range phones. */
   async function loadRoom() {
     const mips = window.devicePixelRatio * Math.min(window.innerWidth, window.innerHeight) < 900;
-    await Promise.all(
-      Object.keys(scene.cube.faces).map(async (name) => {
-        const [img, ...maps] = await Promise.all(
-          ['', '_a', '_b', '_c', '_t'].map(async (k) => decode(await blob(`room/${name}${k}.${k ? 'png' : 'jpg'}`))),
-        );
-        room.setFace(name, img, maps, mips);
-        img.close();
-        for (const m of maps) m.close();
-        on('progress', { face: name });
-      }),
-    );
+    const names = Object.keys(scene.cube.faces).sort((a, b) => (a === 'nz' ? -1 : b === 'nz' ? 1 : 0));
+    const loadOne = async (/** @type {string} */ name) => {
+      const [img, ...maps] = await Promise.all(
+        ['', '_a', '_b', '_c', '_t'].map(async (k) => decode(await blob(`room/${name}${k}.${k ? 'png' : 'jpg'}`))),
+      );
+      room.setFace(name, img, maps, mips);
+      img.close();
+      for (const m of maps) m.close();
+      on('progress', { face: name });
+    };
+    for (let i = 0; i < names.length; i += 2) {
+      await Promise.all(names.slice(i, i + 2).map(loadOne));
+    }
   }
 
   // --- drawing --------------------------------------------------------------------------------------------
@@ -311,7 +324,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living, [0, shift]);
       if (stillName === 'astra') atmosphere.drawWeather(VP, t, liveLevel);
       flames.draw(V, P, now.eye, t, flameLevel);
-      dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
+      if (!READING_STILLS.has(stillName)) dust.draw(V, P, now.eye, t, pxPerTan / now.tan, gains, 1);
       surfaces.draw(VP);
       return;
     }
@@ -367,7 +380,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     step(ts, dt);
     groupGains(t, GROUPS, gains);
     const moving = ts < busyUntil || tween.on || fade.on || mode === 'move' || mode === 'turning' || mode === 'leaving';
-    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : IDLE_MS) - 2) {
+    const idleMs = shown === 'still' && READING_STILLS.has(stillName) ? STILL_IDLE_MS : IDLE_MS;
+    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : idleMs) - 2) {
       dirty = false;
       lastDraw = ts;
       draw(t);
@@ -384,7 +398,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
           idleTimer = 0;
           wake();
         },
-        Math.max(0, lastDraw + IDLE_MS - 2 - performance.now()),
+        Math.max(0, lastDraw + idleMs - 2 - performance.now()),
       );
   }
 
@@ -713,7 +727,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     size.h = Math.max(1, r.height);
     const vv = window.visualViewport;
     size.visH = vv ? Math.max(1, Math.min(size.h, vv.height + vv.offsetTop)) : size.h;
-    size.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    size.dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     canvas.width = Math.round(size.w * size.dpr);
     canvas.height = Math.round(size.h * size.dpr);
     busy(200);

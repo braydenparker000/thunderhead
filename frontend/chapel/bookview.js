@@ -1,8 +1,8 @@
 // @ts-check
 // The Book of Hours on the desk, live: its two pages are ink the phone writes (book.js) multiplied over the
-// rendered paper, plus a paired 'over' layer for tipped-in colour photographic plates (lit by the desk candle),
-// so photos stay crisp and true-to-colour on the page while ink darkens the paper grain naturally. The scrolled
-// conversation is cached between keystrokes so typing stays instant on mid-range phones.
+// rendered paper, plus a lazily allocated paired 'over' layer for tipped-in colour photographic plates (lit by
+// the desk candle), so photos stay crisp and true-to-colour while text-only conversations keep GPU memory light.
+// While open flat, mipmaps are skipped on hot keystrokes/scrolls and refreshed once when returning to the room.
 
 import {
   chatEndY,
@@ -104,7 +104,7 @@ export function pageAt(def, toScreen, x, y) {
  * The book's live pages.
  * @param {{ chapel: import('./chapel.js').Chapel, book: MeshDef, scale?: number, date?: () => Date }} o
  */
-export function createBookView({ chapel, book, scale = 1, date = () => new Date() }) {
+export function createBookView({ chapel, book, scale = 0.72, date = () => new Date() }) {
   const { surfaces } = chapel;
   const mesh = splitSpread(book);
   const W = Math.round(PAGE.W * scale);
@@ -117,19 +117,41 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     if (!ctx) throw new Error('no 2d canvas');
     return { c, ctx };
   };
-  const page = () => ({ ...makeCanvas(), tex: surfaces.canvasTexture(), dirty: true });
-  // Keep verso, recto, table texture allocation order (0, 1, 2) before the paired 'over' photo plate layer
-  const pages = { verso: page(), recto: page(), table: page(), photos: page() };
+  /** @typedef {{ c: HTMLCanvasElement | null, ctx: CanvasRenderingContext2D | null, tex: WebGLTexture, dirty: boolean, drawn: boolean }} PageSlot */
+  /** @returns {PageSlot} */
+  const slot = () => ({ c: null, ctx: null, tex: surfaces.canvasTexture(), dirty: true, drawn: false });
+  /** @param {PageSlot} p */
+  const ensure = (p) => {
+    if (!p.c || !p.ctx) {
+      const m = makeCanvas();
+      p.c = m.c;
+      p.ctx = m.ctx;
+    }
+    return { c: p.c, ctx: p.ctx };
+  };
+  // Keep verso, recto, table texture allocation order (0, 1, 2) stable for tests
+  const pages = { verso: slot(), recto: slot(), table: slot() };
   const bodyCache = makeCanvas();
-  const photoBodyCache = makeCanvas();
   const deskGroup = GROUPS.findIndex((g) => g.name === 'desk');
   const verso = surfaces.add(mesh.verso, pages.verso.tex, 'multiply', { order: 4 });
   const recto = surfaces.add(mesh.recto, pages.recto.tex, 'multiply', { order: 4 });
-  const photoSurf = surfaces.add(mesh.recto, pages.photos.tex, 'over', {
-    order: 4.5,
-    ...(deskGroup >= 0 ? { lit: { group: deskGroup, share: 0.55 } } : {}),
-  });
-  photoSurf.show = false;
+
+  // Lazily allocated tipped-in colour photo layer (zero RAM/VRAM cost when no images are in today's chat)
+  /** @type {{ c: HTMLCanvasElement, ctx: CanvasRenderingContext2D, tex: WebGLTexture, body: { c: HTMLCanvasElement, ctx: CanvasRenderingContext2D }, surf: ReturnType<typeof surfaces.add>, drawn: boolean } | null} */
+  let photoLayer = null;
+  const ensurePhotos = () => {
+    if (photoLayer) return photoLayer;
+    const main = makeCanvas();
+    const body = makeCanvas();
+    const tex = surfaces.canvasTexture();
+    const surf = surfaces.add(mesh.recto, tex, 'over', {
+      order: 4.5,
+      ...(deskGroup >= 0 ? { lit: { group: deskGroup, share: 0.55 } } : {}),
+    });
+    surf.show = false;
+    photoLayer = { ...main, tex, body, surf, drawn: false };
+    return photoLayer;
+  };
 
   const state = {
     /** @type {Item[]} */
@@ -155,12 +177,27 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     sealA: 0,
     sealOn: false,
     bodyDirty: true,
+    photoDirty: false,
     /** @type {PageHit[]} */
     bodyHits: [],
     /** @type {PageHit[]} */
     footHits: [],
+    /** @type {{ index: number, y: number, height: number }[]} */
+    itemTops: [],
     bodyHasPhotos: false,
     shown: true,
+    live: false,
+    // Full normal-chat page metadata
+    otr: false,
+    /** @type {{ kind: string, text: string } | null} */
+    status: null,
+    about: '',
+    hint: '',
+    find: '',
+    findIndex: -1,
+    /** @type {'idle' | 'listening' | 'finishing'} */
+    voice: 'idle',
+    playingPick: '',
   };
 
   let raf = 0;
@@ -171,6 +208,11 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
   const wake = () => {
     if (!raf && !paused) raf = requestAnimationFrame(tick);
   };
+  const anyImages = () =>
+    state.pending.some((a) => a.type.startsWith('image/')) ||
+    state.items.some(
+      (it) => (it.kind === 'ask' || it.kind === 'reply') && it.attachments?.some((a) => a.type.startsWith('image/')),
+    );
 
   const maxScrollR = () => Math.max(0, state.height.R - (state.endY - SCROLL_TOP) + 60);
   const maxScrollL = () => Math.max(0, state.height.L - (PAGE.H - 610));
@@ -202,7 +244,6 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     lastT = ts;
     let again = false;
 
-    // Smooth scroll inertia across all three pages
     for (const p of /** @type {const} */ (['R', 'L', 'T'])) {
       const v = state.vel[p];
       if (Math.abs(v) > 8) {
@@ -230,16 +271,25 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       pages.recto.dirty = true;
     }
 
+    const mips = !state.live;
+
     // Recto: cached scrolled conversation + fast keystroke foot overlay
     if (pages.recto.dirty && ts - lastChat >= every) {
       lastChat = ts;
       pages.recto.dirty = false;
-      const nextEndY = chatEndY(bodyCache.ctx, state.draft, state.pending.length);
+      const nextEndY = chatEndY(bodyCache.ctx, state.draft, state.pending.length, {
+        about: state.about,
+        hint: state.hint,
+      });
       if (nextEndY !== state.endY) {
         state.endY = nextEndY;
         state.scroll.R = Math.min(state.scroll.R, maxScrollR());
         state.bodyDirty = true;
       }
+      const needPhotos = anyImages();
+      const pl = needPhotos ? ensurePhotos() : photoLayer;
+      let uploadPhoto = state.photoDirty;
+      state.photoDirty = false;
       if (state.bodyDirty) {
         state.bodyDirty = false;
         const r = drawChatBody(
@@ -250,10 +300,17 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
             scroll: state.scroll.R + state.lift,
             now: ts,
             endY: state.endY,
+            otr: state.otr,
+            status: state.status,
+            find: state.find,
+            findIndex: state.findIndex,
+            playingPick: state.playingPick,
           },
-          photoBodyCache.ctx,
+          pl ? pl.body.ctx : null,
         );
         state.bodyHits = r.hits;
+        state.itemTops = r.itemTops;
+        if (r.hasPhotos || state.bodyHasPhotos) uploadPhoto = true;
         state.bodyHasPhotos = r.hasPhotos;
         if (r.height !== state.height.R) {
           if (state.height.R && r.height > state.height.R) state.lift += r.height - state.height.R;
@@ -267,55 +324,71 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
           pages.recto.dirty = true;
         }
       }
-      // Blit cached conversation ink and photo plates, then draw only the writing area + pending tray + seal
-      const rctx = pages.recto.ctx;
-      rctx.setTransform(1, 0, 0, 1, 0, 0);
-      rctx.clearRect(0, 0, W, H);
-      rctx.drawImage(bodyCache.c, 0, 0);
-      rctx.scale(W / PAGE.W, H / PAGE.H);
-      rctx.textBaseline = 'alphabetic';
-      rctx.textAlign = 'left';
-      rctx.globalAlpha = 1;
 
-      const pctx = pages.photos.ctx;
-      pctx.setTransform(1, 0, 0, 1, 0, 0);
-      pctx.clearRect(0, 0, W, H);
-      if (state.bodyHasPhotos) pctx.drawImage(photoBodyCache.c, 0, 0);
-      pctx.scale(W / PAGE.W, H / PAGE.H);
-      pctx.textBaseline = 'alphabetic';
-      pctx.textAlign = 'left';
-      pctx.globalAlpha = 1;
+      const rc = ensure(pages.recto);
+      rc.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      rc.ctx.clearRect(0, 0, W, H);
+      rc.ctx.drawImage(bodyCache.c, 0, 0);
+      rc.ctx.scale(W / PAGE.W, H / PAGE.H);
+      rc.ctx.textBaseline = 'alphabetic';
+      rc.ctx.textAlign = 'left';
+      rc.ctx.globalAlpha = 1;
+
+      if (pl && uploadPhoto) {
+        pl.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        pl.ctx.clearRect(0, 0, W, H);
+        if (state.bodyHasPhotos) pl.ctx.drawImage(pl.body.c, 0, 0);
+        pl.ctx.scale(W / PAGE.W, H / PAGE.H);
+        pl.ctx.textBaseline = 'alphabetic';
+        pl.ctx.textAlign = 'left';
+        pl.ctx.globalAlpha = 1;
+      }
 
       const foot = drawWritingArea(
-        rctx,
+        rc.ctx,
         {
           draft: state.draft,
           caret: state.caret,
           stamp: !!state.stamp,
           seal: state.stamp && state.sealA > 0 ? { img: state.stamp, a: state.sealA } : null,
           pending: state.pending,
+          otr: state.otr,
+          about: state.about,
+          hint: state.hint,
+          voice: state.voice,
+          findActive: Boolean(state.find),
         },
-        pctx,
+        pl && uploadPhoto ? pl.ctx : null,
       );
       state.footHits = foot.hits;
       const showPhotos = state.shown && state.leaf <= 0 && (state.bodyHasPhotos || foot.hasPhotos);
-      photoSurf.show = showPhotos;
-      if (showPhotos) surfaces.fill(pages.photos.tex, pages.photos.c);
-      surfaces.fill(pages.recto.tex, pages.recto.c);
+      if (pl) {
+        pl.surf.show = showPhotos;
+        if (showPhotos && uploadPhoto) {
+          surfaces.fill(pl.tex, pl.c, mips);
+          pl.drawn = true;
+        }
+      }
+      surfaces.fill(pages.recto.tex, rc.c, mips);
+      pages.recto.drawn = true;
       chapel.changed();
     }
     if (pages.verso.dirty) {
       pages.verso.dirty = false;
-      const r = drawVerso(pages.verso.ctx, state.briefing, state.scroll.L);
+      const vc = ensure(pages.verso);
+      const r = drawVerso(vc.ctx, state.briefing, state.scroll.L);
       state.height.L = r.height;
-      surfaces.fill(pages.verso.tex, pages.verso.c);
+      surfaces.fill(pages.verso.tex, vc.c, mips);
+      pages.verso.drawn = true;
       chapel.changed();
     }
     if (pages.table.dirty) {
       pages.table.dirty = false;
-      const r = drawTable(pages.table.ctx, { groups: state.table, scroll: state.scroll.T });
+      const tc = ensure(pages.table);
+      const r = drawTable(tc.ctx, { groups: state.table, scroll: state.scroll.T });
       state.height.T = r.height;
-      surfaces.fill(pages.table.tex, pages.table.c);
+      surfaces.fill(pages.table.tex, tc.c, mips);
+      pages.table.drawn = true;
       chapel.changed();
     }
     if (again || pages.recto.dirty || pages.verso.dirty || pages.table.dirty) wake();
@@ -323,6 +396,81 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
 
   return {
     mesh,
+    /** Toggles live reading mode: skips mipmap generation on hot updates and restores mipmaps when leaving.
+     * @param {boolean} v */
+    setLive(v) {
+      if (v === state.live) return;
+      state.live = v;
+      if (!v && typeof surfaces.refreshMips === 'function') {
+        if (pages.recto.drawn) surfaces.refreshMips(pages.recto.tex);
+        if (pages.verso.drawn) surfaces.refreshMips(pages.verso.tex);
+        if (pages.table.drawn) surfaces.refreshMips(pages.table.tex);
+        if (photoLayer?.drawn) surfaces.refreshMips(photoLayer.tex);
+        chapel.changed();
+      }
+    },
+    /** Updates page chrome & interactive metadata (OTR, status banner, quote strip, command hint, find, voice, music pick).
+     * @param {Partial<{ otr: boolean, status: { kind: string, text: string } | null, about: string, hint: string,
+     *   find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing', playingPick: string }>} patch */
+    setMeta(patch) {
+      let bodyChanged = false;
+      let footChanged = false;
+      if (patch.otr !== undefined && patch.otr !== state.otr) {
+        state.otr = patch.otr;
+        bodyChanged = true;
+        footChanged = true;
+      }
+      if (patch.status !== undefined) {
+        const same = patch.status?.kind === state.status?.kind && patch.status?.text === state.status?.text;
+        if (!same) {
+          state.status = patch.status;
+          bodyChanged = true;
+        }
+      }
+      if (patch.about !== undefined && patch.about !== state.about) {
+        state.about = patch.about;
+        footChanged = true;
+      }
+      if (patch.hint !== undefined && patch.hint !== state.hint) {
+        state.hint = patch.hint;
+        footChanged = true;
+      }
+      if (patch.find !== undefined && patch.find !== state.find) {
+        state.find = patch.find;
+        bodyChanged = true;
+        footChanged = true;
+      }
+      if (patch.findIndex !== undefined && patch.findIndex !== state.findIndex) {
+        state.findIndex = patch.findIndex;
+        bodyChanged = true;
+      }
+      if (patch.voice !== undefined && patch.voice !== state.voice) {
+        state.voice = patch.voice;
+        footChanged = true;
+      }
+      if (patch.playingPick !== undefined && patch.playingPick !== state.playingPick) {
+        state.playingPick = patch.playingPick;
+        bodyChanged = true;
+      }
+      if (bodyChanged) state.bodyDirty = true;
+      if (bodyChanged || footChanged) {
+        pages.recto.dirty = true;
+        wake();
+      }
+    },
+    /** Scrolls the conversation so item `index` sits comfortably in view. @param {number} index */
+    scrollToItem(index) {
+      const top = state.itemTops.find((t) => t.index === index);
+      if (!top) return;
+      state.vel.R = 0;
+      const midOffset = (state.endY - SCROLL_TOP) * 0.42;
+      const target = Math.max(0, Math.min(maxScrollR(), state.height.R - top.y - midOffset));
+      if (Math.abs(target - state.scroll.R) < 2) return;
+      state.scroll.R = target;
+      state.bodyDirty = true;
+      pages.recto.dirty = true;
+      wake();
+    },
     /** The conversation, oldest first. @param {Item[]} items */
     setChat(items) {
       state.items = items;
@@ -333,12 +481,14 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
     /** Forces a chat-body redraw when an attachment photo, waveform, or upload ring updates. */
     touchChat() {
       state.bodyDirty = true;
+      state.photoDirty = true;
       pages.recto.dirty = true;
       wake();
     },
     /** Pending attachments picked for the next message. @param {BookAttachment[]} list */
     setPending(list) {
       state.pending = list;
+      state.photoDirty = true;
       pages.recto.dirty = true;
       wake();
     },
@@ -413,8 +563,10 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       const up = t > 0;
       surfaces.setLeaf(up ? pages.recto.tex : null, up ? t : -1);
       recto.tex = up ? pages.table.tex : pages.recto.tex;
-      photoSurf.show =
-        state.shown && !up && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
+      if (photoLayer) {
+        photoLayer.surf.show =
+          state.shown && !up && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
+      }
       chapel.changed();
     },
     /** Where a screen point is on a page (CSS pixels in, page units out). @param {number} x @param {number} y */
@@ -424,17 +576,23 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       const l = pageAt(mesh.verso, chapel.toScreen, x, y);
       return l ? { page: 'verso', ...l } : null;
     },
-    /** Interactive attachment, pending-remove, attach pin, or draft region under (x, y) in pu on recto.
+    /** Interactive control, inline button, attachment, draft, or reply region under (x, y) in pu on recto.
+     * Explicit foot buttons & inline actions take priority over draft and reply body hits.
      * @param {number} x @param {number} y */
     hitTarget(x, y) {
+      /** @type {PageHit | null} */
+      let fallback = null;
       for (const h of [...state.footHits, ...state.bodyHits]) {
-        if (x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1) return h;
+        if (x < h.x0 || x > h.x1 || y < h.y0 || y > h.y1) continue;
+        if (h.kind !== 'draft' && h.kind !== 'reply') return h;
+        if (!fallback || (fallback.kind === 'reply' && h.kind === 'draft')) fallback = h;
       }
-      return null;
+      return fallback;
     },
     /** Character offset in the current draft closest to (x, y) in pu. @param {number} x @param {number} y */
     charAt(x, y) {
-      return draftCharAt(pages.recto.ctx, state.draft, x, y);
+      const rc = ensure(pages.recto);
+      return draftCharAt(rc.ctx, state.draft, x, y);
     },
     /** Draws nothing while the room is covered (`true`). @param {boolean} v */
     pause(v) {
@@ -454,8 +612,10 @@ export function createBookView({ chapel, book, scale = 1, date = () => new Date(
       state.shown = v;
       verso.show = v;
       recto.show = v;
-      photoSurf.show =
-        v && state.leaf <= 0 && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
+      if (photoLayer) {
+        photoLayer.surf.show =
+          v && state.leaf <= 0 && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
+      }
       chapel.changed();
     },
     destroy() {

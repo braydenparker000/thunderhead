@@ -243,6 +243,13 @@ test('the wax-seal stamp: it lies by the reading still, presses at a tap, and se
   await page.waitForFunction(() => /** @type {any} */ (window).__calls.includes('send Then'));
   await page.waitForFunction(() => /** @type {any} */ (window).__stamp.crop[0] === (600 - 500) / 560);
 
+  // the attach button on the page foot remains clickable while the 3D stamp is lying active
+  const [ax, ay] = await page.evaluate(() => /** @type {any} */ (window).__at(165, 1785));
+  await page.touchscreen.tap(ax, ay);
+  await page.waitForSelector('.chapel-attach');
+  await page.click('.chapel-attach .ca-close');
+  await page.waitForFunction(() => !document.querySelector('.chapel-attach'));
+
   // another view up (a move, the room): the stamp is out of sight and takes no taps; nor with the book closed
   await page.keyboard.type('Not yet');
   await page.evaluate(() => {

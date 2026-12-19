@@ -50,11 +50,24 @@ export function createSurfaces(gl, light = () => 1) {
     return t;
   };
 
-  /** @param {WebGLTexture} t @param {TexImageSource} src */
-  const fill = (t, src) => {
+  /** @param {WebGLTexture} t @param {TexImageSource} src @param {boolean} [mips] */
+  const fill = (t, src, mips = true) => {
     gl.bindTexture(gl.TEXTURE_2D, t);
     plainUnpack(gl);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (mips) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+  };
+
+  /** Restores mipmaps on a canvas texture once live updates settle (e.g. closing the book back to the room).
+   * @param {WebGLTexture} t */
+  const refreshMips = (t) => {
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
   };
 
@@ -91,6 +104,7 @@ export function createSurfaces(gl, light = () => 1) {
   return {
     canvasTexture,
     fill,
+    refreshMips,
     /**
      * Adds a surface: a mesh (world coordinates, or the model's) showing a texture.
      * @param {MeshDef} def @param {WebGLTexture} tex @param {Mode} mode
