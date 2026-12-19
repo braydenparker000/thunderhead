@@ -3,10 +3,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { atmosphereState, weatherKind } from '../frontend/chapel/atmosphere.js';
-import { runOn, tableEntryAt, tableLayout } from '../frontend/chapel/book.js';
-import { briefingFrom, clockOf, itemsFrom, plain, tableFrom } from '../frontend/chapel/hours.js';
+import { runOn, SEAL, tableEntryAt, tableLayout, WRITING } from '../frontend/chapel/book.js';
+import {
+  briefingFrom,
+  clockOf,
+  extractReplyParts,
+  itemsFrom,
+  plain,
+  studyCitePath,
+  tableFrom,
+} from '../frontend/chapel/hours.js';
 import { oledHit, SCRUB } from '../frontend/chapel/oled.js';
-import { cleanDepth } from '../frontend/chapel/room.js';
+import { boxInFrustum, cleanDepth } from '../frontend/chapel/room.js';
+import { mat4, multiply, perspective, view } from '../frontend/chapel/math.js';
 
 const at = (h, m = 0, d = 15) => new Date(2026, 11, d, h, m).getTime();
 /** A message as th/chat shows it. */
@@ -63,29 +72,44 @@ test('the conversation becomes the page: an hour\'s rubric, the asks, the replie
   assert.deepEqual(items, [
     { kind: 'rubric', text: 'At nine of the clock' },
     { kind: 'ask', text: 'Is the bakery open on Sunday?' },
-    { kind: 'reply', text: 'Yes, from eight until noon.' },
+    { kind: 'reply', id: 'r1', text: 'Yes, from eight until noon.', rawBody: 'Yes, from **eight** until noon.' },
     { kind: 'rubric', text: 'At two of the clock' },
     { kind: 'note', text: 'The parcel came at two.' },
     { kind: 'ask', text: 'And the train back?' },
-    { kind: 'reply', text: 'The last one leaves at 6.40.' },
+    { kind: 'reply', id: 'r2', text: 'The last one leaves at 6.40.' },
     { kind: 'note', text: 'That search failed.' },
   ]);
 });
 
-test('a reply that came while the book was open is written by the pen; a wait shows the fleuron', () => {
+test('a reply that came while the book was open is written by the pen; a wait shows the fleuron and working state', () => {
   const long = 'A'.repeat(600);
   const shown = [msg('a1', 'owner', 'Tell me a long story.', at(20)), msg('r1', 'mind', long, at(20, 1))];
   const items = itemsFrom(shown, { starts: new Map([['r1', 1234]]) });
   // a long reply is written in about ten seconds, never slower than the hand's own pace
-  assert.deepEqual(items.at(-1), { kind: 'reply', text: long, start: 1234, lps: 60 });
+  assert.deepEqual(items.at(-1), { kind: 'reply', id: 'r1', text: long, start: 1234, lps: 60 });
   const short = itemsFrom([msg('r2', 'mind', 'Done.', at(20, 2))], { starts: new Map([['r2', 5]]) });
   assert.equal(/** @type {any} */ (short.at(-1)).lps, 22);
   const waiting = shown[0];
   const asked = itemsFrom([waiting], { waiting, since: 99 });
   assert.deepEqual(asked.at(-1), { kind: 'thinking', start: 99 });
+  const withWork = itemsFrom([waiting], {
+    waiting,
+    since: 99,
+    work: { title: 'Reading', note: 'Checking notes', stop: 'button', using: [{ kind: 'fact', label: 'Notes' }] },
+    why: { id: 'a1', text: 'Still waking up…' },
+  });
+  assert.equal(/** @type {any} */ (withWork[1]).why, 'Still waking up…');
+  assert.deepEqual(withWork.at(-1), {
+    kind: 'thinking',
+    start: 99,
+    title: 'Reading',
+    note: 'Checking notes',
+    stop: 'button',
+    using: [{ kind: 'fact', label: 'Notes' }],
+  });
 });
 
-test('attachments stay inline on the page, and a message not sent notes where to retry', () => {
+test('attachments stay inline on the page, and a failed message carries an inline retry target', () => {
   const pic = msg('a1', 'owner', '', at(8), { attachments: [{ id: 'f1', name: 'ridge.jpg', type: 'image/jpeg', bytes: 1200 }] });
   const two = msg('a2', 'owner', '  ', at(8, 1), {
     attachments: [
@@ -107,8 +131,92 @@ test('attachments stay inline on the page, and a message not sent notes where to
   assert.equal(ask2.attachments[1].seconds, 12);
   assert.deepEqual(items.slice(3), [
     { kind: 'ask', text: 'Ring back later' },
-    { kind: 'note', text: 'Not sent: the plain page sends it again.' },
+    { kind: 'note', text: 'Not sent.', retryId: 'l1' },
   ]);
+});
+
+test('replies keep full normal-chat parity: code blocks, picks, blocks, citations, chips, choices, sources, cards', () => {
+  const pickId = '11111111-2222-3333-4444-555555555555';
+  const bookId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const parts = extractReplyParts(`Try this:\n\`\`\`js\nconst x = 1;\n\`\`\`\nAlbum (pick:${pickId}) [[book:${bookId}#p12.b3]]`);
+  assert.equal(parts.codeBlocks.length, 1);
+  assert.equal(parts.codeBlocks[0].lang, 'js');
+  assert.equal(parts.codeBlocks[0].text, 'const x = 1;');
+  assert.deepEqual(parts.picks, [pickId]);
+  assert.ok(parts.text.includes('[1]') && !parts.text.includes('pick:'));
+  assert.equal(studyCitePath(`book:${bookId}#p12.b3`), `/study/?book=${bookId}&page=12&block=3`);
+  assert.equal(studyCitePath('javascript:alert(1)'), null);
+
+  const shown = [
+    msg('rem1', 'system', 'Water the fern', at(10, 0), { meta: { reminder: true } }),
+    msg('plan1', 'system', 'Moved choir', at(10, 5), {
+      kind: 'card',
+      meta: { night: true, settings: 'mind', lines: [{ text: 'Moved choir', undo: true, ledger: 'led1' }] },
+    }),
+    msg('r1', 'mind', `Here is code:\n\`\`\`py\nprint(1)\n\`\`\`\nListen (pick:${pickId})`, at(10, 10), {
+      meta: {
+        blocks: [
+          { type: 'callout', kind: 'context', text: 'A note' },
+          { type: 'choice', options: ['Option A', 'Option B'] },
+        ],
+        cite: { citations: [{ ref: `book:${bookId}#p4.b1`, label: 'p. 4' }] },
+        chip: { app: 'music', path: '/music/', label: 'Open Music' },
+        using: [{ kind: 'fact', id: 'f1', label: 'Choir time' }],
+      },
+    }),
+  ];
+  const items = itemsFrom(shown);
+  const rem = /** @type {any} */ (items[1]);
+  const card = /** @type {any} */ (items[2]);
+  const rep = /** @type {any} */ (items[3]);
+  assert.equal(rem.reminder, true);
+  assert.equal(card.night, true);
+  assert.equal(card.undoId, 'led1');
+  assert.equal(card.settings, 'mind');
+  assert.equal(rep.codeBlocks[0].lang, 'py');
+  assert.deepEqual(rep.picks, [pickId]);
+  assert.equal(rep.blocks.length, 1);
+  assert.equal(rep.cites[0].label, 'p. 4');
+  assert.equal(rep.chip.app, 'music');
+  assert.deepEqual(rep.followups, [
+    { label: 'Option A', choice: true },
+    { label: 'Option B', choice: true },
+  ]);
+  assert.equal(rep.using.length, 1);
+});
+
+test('foot tools (attach, voice, find) and compact seal never overlap', () => {
+  assert.ok(SEAL.d < 200, `seal diameter compact: ${SEAL.d}`);
+  assert.ok(WRITING.attach.x1 < WRITING.voice.x0);
+  assert.ok(WRITING.voice.x1 < WRITING.find.x0);
+  assert.ok(WRITING.find.x1 < WRITING.seal.x - WRITING.seal.r);
+});
+
+test('boxInFrustum culls faces completely behind the camera and keeps visible faces', () => {
+  const V = mat4();
+  const P = mat4();
+  const VP = mat4();
+  view(V, [0, 0, 0], [0, 0, 0, 1]);
+  perspective(P, Math.tan((42 * Math.PI) / 180), 0.5, 0.05, 50);
+  multiply(VP, P, V);
+  assert.equal(
+    boxInFrustum(VP, [
+      [-1, -1, -3],
+      [1, -1, -3],
+      [1, 1, -3],
+      [-1, 1, -3],
+    ]),
+    true,
+  );
+  assert.equal(
+    boxInFrustum(VP, [
+      [-1, -1, 3],
+      [1, -1, 3],
+      [1, 1, 3],
+      [-1, 1, 3],
+    ]),
+    false,
+  );
 });
 
 test('cleanDepth removes 1-texel parallax spikes and caps extreme sky cliffs', () => {

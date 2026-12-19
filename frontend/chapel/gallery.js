@@ -8,8 +8,8 @@
 import { GROUPS } from './flicker.js';
 
 const KEY = 'th.chapel.print';
-const CANVAS_W = 880;
-const CANVAS_H = 600;
+const CANVAS_W = 640;
+const CANVAS_H = 436;
 
 /** @typedef {{ id: string, name?: string, title?: string, taken?: number, rating?: number, flag?: string, edited?: boolean, deleted?: number }} PhotoRec */
 

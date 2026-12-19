@@ -16,21 +16,21 @@
 /** A page in page units (pu); the canvas may be any size of the same shape. */
 export const PAGE = { W: 1400, H: 1960 };
 /** The text block of each page, in pu from the page's left edge (the recto's is its gutter). */
-export const RECTO = { x0: 92, x1: 955 };
-export const VERSO = { x0: PAGE.W - 955, x1: PAGE.W - 92 };
+export const RECTO = { x0: 80, x1: 988 };
+export const VERSO = { x0: PAGE.W - 988, x1: PAGE.W - 80 };
 /** The conversation scrolls between the running head and the writing line: its newest line rests on END_Y. */
-export const SCROLL_TOP = 182;
-export const END_Y = 1618;
-const LEAD = 53;
-/** The writing line, raised off the page's foot so the wax-seal stamp lies below it (stamp.js). */
+export const SCROLL_TOP = 168;
+export const END_Y = 1636;
+const LEAD = 46;
+/** The writing line, raised off the page's foot so the wax-seal stamp and foot tools lie cleanly below it. */
 const WRITE_Y = 1706;
 /** The writing line: its rule ends at LINE_END, and the words written on it stop short of DRAFT_END (pu), clear of
- * the seal at the line's end. */
-const LINE_END = 640;
-const DRAFT_END = 630;
-/** The wax seal the stamp lays at the writing line's end: its centre, and the width of its picture (the wax is some
- * 232 pu across at its widest; its picture has a little paper round it) (pu). */
-export const SEAL = { x: 772, y: 1760, d: 271 };
+ * the smaller wax seal at the line's end. */
+const LINE_END = 740;
+const DRAFT_END = 730;
+/** The wax seal the stamp lays at the writing line's end: compact centre and diameter (pu), leaving generous room
+ * for conversation text and foot tools. */
+export const SEAL = { x: 848, y: 1756, d: 158 };
 
 /** @typedef {[number, number, number]} RGB */
 /** @typedef {{ dense: RGB, thin: RGB, wet: RGB }} Ink */
@@ -64,7 +64,7 @@ const OUTLINE = [0.22, 0.18, 0.15];
 export const HANDS = {
   body: {
     face: 'EB Garamond',
-    size: 35.5,
+    size: 33.5,
     ink: 'iron',
     weight: 0.35,
     rot: 0.14,
@@ -84,14 +84,14 @@ export const HANDS = {
     drift: 1.2,
     lps: 26,
   },
-  rubric: { face: 'Hours Rubric', size: 30, ink: 'red', rot: 0.25, slant: 0.008, base: 0.25, drift: 0.4 },
-  head: { face: 'Hours Rubric', size: 32, ink: 'red', rot: 0.2, slant: 0.006, base: 0.2, drift: 0.3 },
-  versicle: { face: 'EB Garamond', size: 44, ink: 'red', rot: 0.3 },
-  pilcrow: { face: 'EB Garamond', size: 34, ink: 'blue', rot: 0.1 },
+  rubric: { face: 'Hours Rubric', size: 29, ink: 'red', rot: 0.25, slant: 0.008, base: 0.25, drift: 0.4 },
+  head: { face: 'Hours Rubric', size: 31, ink: 'red', rot: 0.2, slant: 0.006, base: 0.2, drift: 0.3 },
+  versicle: { face: 'EB Garamond', size: 42, ink: 'red', rot: 0.3 },
+  pilcrow: { face: 'EB Garamond', size: 33, ink: 'blue', rot: 0.1 },
   pencil: { face: 'Hours Swash', size: 42, ink: 'pencil', rot: 0.4, base: 0.4 },
-  red: { face: 'Hours Hand', size: 36.5, ink: 'red', weight: 1, rot: 0.45, slant: 0.018, base: 0.45, drift: 0.9 },
-  italic: { face: 'Hours Hand', size: 34, ink: 'sepia', weight: 0.7, rot: 0.3, slant: 0.012, base: 0.3, drift: 0.5 },
-  mono: { face: 'Geist Mono', size: 25, ink: 'sepia', rot: 0.05 },
+  red: { face: 'Hours Hand', size: 35, ink: 'red', weight: 1, rot: 0.45, slant: 0.018, base: 0.45, drift: 0.9 },
+  italic: { face: 'Hours Hand', size: 32, ink: 'sepia', weight: 0.65, rot: 0.3, slant: 0.012, base: 0.3, drift: 0.5 },
+  mono: { face: 'Geist Mono', size: 23, ink: 'sepia', rot: 0.05 },
   dot: { face: 'Hours Initials', size: 34, ink: 'iron' },
 };
 
@@ -189,31 +189,34 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
  */
 /**
  * A paragraph set between two margins: its words, its lines' drift, and its initial.
- * @typedef {{ words: Word[], lines: number, drift: { a: number, k: number, ph: number, slope: number }[],
+ * @typedef {{ words: Word[], lines: number, lead: number, drift: { a: number, k: number, ph: number, slope: number }[],
  *   cap: { letter: string, x: number, dy: number, side: number, ground: 'blue' | 'rose' } | null,
  *   height: number, chars: number, x0: number }} Para
  */
 
 /** @type {Map<string, Para>} */
 const cache = new Map();
+const MAX_CACHE = 350;
 
 /**
  * Sets runs of words between x0 and x1 (pu), each run in its own hand: lines broken by width, a gilded
- * initial `drop.lines` lines tall if asked. Cached: the same text sets the same way every time.
+ * initial `drop.lines` lines tall if asked. Cached unless `noCache` is set.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ text: string, hand: Hand }[]} runs
  * @param {number} x0 @param {number} x1
  * @param {{ lead?: number, drop?: { letter: string, ground: 'blue' | 'rose', lines: number }, seed?: string,
- *   align?: 'left' | 'center' | 'right' }} [o]
+ *   align?: 'left' | 'center' | 'right', noCache?: boolean }} [o]
  * @returns {Para}
  */
 export function setPara(ctx, runs, x0, x1, o = {}) {
   const lead = o.lead ?? LEAD;
   const drop = o.drop ? `${o.drop.letter}${o.drop.ground}${o.drop.lines}` : '';
   const text = runs.map((r) => `${r.hand.face}${r.hand.size}:${r.text}`).join('\u0001');
-  const key = `${x0}|${x1}|${lead}|${o.align}|${drop}|${o.seed}|${text}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
+  const key = o.noCache ? '' : `${x0}|${x1}|${lead}|${o.align}|${drop}|${o.seed}|${text}`;
+  if (key) {
+    const hit = cache.get(key);
+    if (hit) return hit;
+  }
   const rand = seeded(o.seed ?? text);
   /** @type {Word[]} */
   const words = [];
@@ -302,12 +305,14 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
   }));
   let height = lines.length * lead;
   if (cap) height = Math.max(height, cap.dy + cap.side + 0.85 * lead);
-  const para = { words, lines: lines.length, drift, cap, height, chars, x0 };
-  if (cache.size > 600) {
-    const first = cache.keys().next().value;
-    if (first !== undefined) cache.delete(first);
+  const para = { words, lines: lines.length, lead, drift, cap, height, chars, x0 };
+  if (key) {
+    if (cache.size >= MAX_CACHE) {
+      const first = cache.keys().next().value;
+      if (first !== undefined) cache.delete(first);
+    }
+    cache.set(key, para);
   }
-  cache.set(key, para);
   return para;
 }
 
@@ -352,12 +357,13 @@ function word(ctx, wd, x, y, col, alpha, part) {
 export function drawPara(ctx, p, y, pen = {}) {
   const now = pen.now ?? 0;
   const lps = pen.lps ?? 22;
+  const lead = p.lead ?? LEAD;
   const reveal = pen.reveal ?? Number.POSITIVE_INFINITY;
   const capMs = p.cap ? 700 : 0;
   let wet = false;
   if (p.cap) {
     const a = pen.fade ? pen.fade(y) : 1;
-    const inClip = !pen.clip || (y >= pen.clip[0] && y <= pen.clip[1] + LEAD);
+    const inClip = !pen.clip || (y >= pen.clip[0] && y <= pen.clip[1] + lead);
     const shown = pen.start == null ? 1 : Math.min(1, Math.max(0, (now - pen.start) / capMs));
     if (inClip && a > 0.01 && shown > 0)
       initial(ctx, p.cap.letter, p.cap.x, y + p.cap.dy, p.cap.side, p.cap.ground, a * shown);
@@ -365,7 +371,7 @@ export function drawPara(ctx, p, y, pen = {}) {
   }
   for (const wd of p.words) {
     if (wd.c0 >= reveal) break;
-    const yb = y + wd.line * LEAD;
+    const yb = y + wd.line * lead;
     if (pen.clip && (yb < pen.clip[0] || yb > pen.clip[1])) continue;
     const a = pen.fade ? pen.fade(yb) : 1;
     if (a <= 0.01) continue;
@@ -601,13 +607,21 @@ export function blank(ctx) {
  *   thumb?: string, img?: CanvasImageSource | null, progress?: number, peaks?: number[],
  *   playing?: boolean, playFrac?: number }} BookAttachment
  */
+/** @typedef {{ lang?: string, text: string }} BookCode */
+/** @typedef {{ ref: string, label: string }} BookCite */
+/** @typedef {{ app: string, path: string, label: string }} BookChip */
+/** @typedef {{ label: string, choice?: boolean }} BookFollow */
 /**
  * One turn of the page's conversation.
  * @typedef {{ kind: 'rubric', text: string }
- *   | { kind: 'ask', text: string, attachments?: BookAttachment[] }
- *   | { kind: 'reply', text: string, start?: number, lps?: number, attachments?: BookAttachment[] }
- *   | { kind: 'thinking', start?: number }
- *   | { kind: 'note', text: string, retryId?: string }} Item
+ *   | { kind: 'ask', id?: string, text: string, attachments?: BookAttachment[], why?: string, state?: string }
+ *   | { kind: 'reply', id?: string, text: string, rawBody?: string, start?: number, lps?: number,
+ *       attachments?: BookAttachment[], codeBlocks?: BookCode[], picks?: string[], blocks?: any[],
+ *       cites?: BookCite[], chip?: BookChip, followups?: BookFollow[], using?: any[] }
+ *   | { kind: 'thinking', start?: number, title?: string, note?: string,
+ *       stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] }
+ *   | { kind: 'note', id?: string, text: string, retryId?: string, reminder?: boolean,
+ *       night?: boolean, undoId?: string, settings?: string }} Item
  */
 /**
  * An interactive hit region laid onto the recto page (page units).
@@ -615,8 +629,26 @@ export function blank(ctx) {
  *   | { kind: 'file', id: string, name: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'memo', id: string, att: BookAttachment, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'pending-remove', id: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'about-clear', x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'attach', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'draft', x0: number, y0: number, x1: number, y1: number }} PageHit
+ *   | { kind: 'voice', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'find', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'draft', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'otr-end', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'status', kindName: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'newest', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'stop', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'retry', id: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'undo', id: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'mind-settings', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'chip', chip: BookChip, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'followup', text: string, replyId: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'cite', ref: string, label: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'code-copy', text: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'pick', id: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'block-open', block: any, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'using', using: any[], x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }} PageHit
  */
 
 /** A text's paragraphs run on, each after the first opened by a pilcrow, as a scribe saved the page.
@@ -646,6 +678,13 @@ function fmtDur(s) {
   const t = Math.max(0, Math.floor(s || 0));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
+/** Truncates `s` to fit `maxW` px in the current canvas font. @param {CanvasRenderingContext2D} ctx @param {string} s @param {number} maxW */
+function clipText(ctx, s, maxW) {
+  let out = s;
+  if (ctx.measureText(out).width <= maxW) return out;
+  while (out.length > 3 && ctx.measureText(`${out}…`).width > maxW) out = out.slice(0, -1);
+  return `${out.trimEnd()}…`;
+}
 
 /** Measures the vertical height an attachment group needs (photos grid, file slips, voice memos).
  * @param {CanvasRenderingContext2D} ctx @param {BookAttachment[]} list @param {number} x0 @param {number} x1 */
@@ -658,38 +697,212 @@ function layoutAttachments(ctx, list, x0, x1) {
   let y = 0;
   if (photos.length === 1) {
     const w = Math.min(540, colW - 12);
-    const h = 330;
+    const h = 320;
     boxes.push({ kind: 'photo', att: photos[0], x: x0, y, w, h });
-    y += h + 22;
+    y += h + 20;
   } else if (photos.length > 1) {
-    const gap = 18;
-    const w = Math.min(392, (colW - gap) / 2);
-    const h = 248;
+    const gap = 16;
+    const w = Math.min(410, (colW - gap) / 2);
+    const h = 240;
     photos.forEach((p, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       boxes.push({ kind: 'photo', att: p, x: x0 + col * (w + gap), y: y + row * (h + gap), w, h });
     });
     const rows = Math.ceil(photos.length / 2);
-    y += rows * h + (rows - 1) * gap + 22;
+    y += rows * h + (rows - 1) * gap + 20;
   }
   for (const a of rest) {
     if (a.type.startsWith('audio/')) {
-      const w = Math.min(620, colW - 10);
-      const h = 80;
+      const w = Math.min(640, colW - 10);
+      const h = 76;
       const transcript = a.text?.trim()
-        ? setPara(ctx, [{ text: a.text.trim(), hand: HANDS.italic }], x0 + 18, x0 + w - 12)
+        ? setPara(ctx, [{ text: a.text.trim(), hand: HANDS.italic }], x0 + 18, x0 + w - 12, { lead: 38 })
         : undefined;
       boxes.push({ kind: 'memo', att: a, x: x0, y, w, h, transcript });
-      y += h + (transcript ? transcript.lines * LEAD + 8 : 0) + 18;
+      y += h + (transcript ? transcript.height + 6 : 0) + 16;
     } else {
-      const w = Math.min(600, colW - 10);
-      const h = 88;
+      const w = Math.min(620, colW - 10);
+      const h = 84;
       boxes.push({ kind: 'file', att: a, x: x0, y, w, h });
-      y += h + 18;
+      y += h + 16;
     }
   }
   return { boxes, height: y };
+}
+
+/** Measures a fenced code block so layout and drawing stay aligned.
+ * @param {CanvasRenderingContext2D} ctx @param {BookCode} code @param {number} x0 @param {number} x1 */
+function layoutCode(ctx, code, x0, x1) {
+  const maxLines = 14;
+  const rawLines = code.text.replace(/\r/g, '').split('\n');
+  const maxW = x1 - x0 - 36;
+  ctx.font = fontOf(HANDS.mono);
+  /** @type {string[]} */
+  const lines = [];
+  for (const raw of rawLines) {
+    if (lines.length >= maxLines) break;
+    let s = raw.replace(/\t/g, '  ');
+    if (!s) {
+      lines.push('');
+      continue;
+    }
+    while (s.length && lines.length < maxLines) {
+      if (ctx.measureText(s).width <= maxW) {
+        lines.push(s);
+        break;
+      }
+      let cut = Math.max(1, Math.floor((s.length * maxW) / Math.max(1, ctx.measureText(s).width)));
+      while (cut > 1 && ctx.measureText(s.slice(0, cut)).width > maxW) cut--;
+      while (cut < s.length && ctx.measureText(s.slice(0, cut + 1)).width <= maxW) cut++;
+      lines.push(s.slice(0, cut));
+      s = s.slice(cut);
+    }
+  }
+  const truncated = rawLines.length > lines.length;
+  const h = 44 + Math.max(1, lines.length) * 30 + (truncated ? 28 : 14);
+  return { code, lines, truncated, x: x0, w: x1 - x0, h };
+}
+
+/** Measures one structured `meta.blocks` item cleanly in manuscript proportions.
+ * @param {CanvasRenderingContext2D} ctx @param {any} b @param {number} x0 @param {number} x1 */
+function layoutBlock(ctx, b, x0, x1) {
+  const type = typeof b?.type === 'string' ? b.type : '';
+  const bodyHand = { ...HANDS.body, size: 30 };
+  const smallLead = 38;
+  const title = typeof b?.title === 'string' ? b.title.trim() : '';
+  /** @type {{ kind: string, raw: any, title?: string, paras: { para: Para, dy: number }[], stats?: { v: string, l: string, d?: string }[], interactive?: boolean, h: number }} */
+  const out = { kind: type, raw: b, paras: [], h: 0 };
+  if (type === 'prose') {
+    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0, x1, { lead: smallLead });
+    out.paras.push({ para: p, dy: 30 });
+    out.h = p.height + 12;
+  } else if (type === 'quote') {
+    const p = setPara(ctx, [{ text: `“${String(b.text || '')}”`, hand: HANDS.italic }], x0 + 24, x1 - 8, {
+      lead: smallLead,
+    });
+    out.paras.push({ para: p, dy: 30 });
+    const who = [b.speaker, b.role].filter((x) => typeof x === 'string' && x.trim()).join(', ');
+    let h = p.height + 10;
+    if (who) {
+      const wp = setPara(ctx, [{ text: `— ${who}`, hand: { ...HANDS.italic, size: 27 } }], x0 + 24, x1 - 8, {
+        align: 'right',
+        lead: 32,
+      });
+      out.paras.push({ para: wp, dy: h + 22 });
+      h += wp.height + 8;
+    }
+    out.h = h + 10;
+  } else if (type === 'callout') {
+    const kindLabels = /** @type {Record<string, string>} */ ({
+      unknown: 'Not known yet',
+      context: 'Context',
+      correction: 'Correction',
+      watch: 'Worth watching',
+    });
+    out.title = title || kindLabels[String(b.kind || '')] || 'Note';
+    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0 + 24, x1 - 12, { lead: smallLead });
+    out.paras.push({ para: p, dy: 64 });
+    out.h = 54 + p.height + 14;
+  } else if (type === 'stats' && Array.isArray(b.items)) {
+    out.title = title || (typeof b.text === 'string' ? b.text : '');
+    const items = b.items.slice(0, 6).map((/** @type {any} */ x) => {
+      const arrow = x.direction === 'up' ? '▲ ' : x.direction === 'down' ? '▼ ' : '';
+      return { v: String(x.value ?? ''), l: String(x.label ?? ''), d: x.change ? `${arrow}${x.change}` : '' };
+    });
+    out.stats = items;
+    const rows = Math.ceil(items.length / 2);
+    out.h = (out.title ? 44 : 10) + rows * 76 + 12;
+  } else if (type === 'chart' || type === 'perspectives') {
+    out.title = title || (typeof b.text === 'string' && b.text.trim()) || (type === 'chart' ? 'Chart' : 'Perspectives');
+    out.interactive = true;
+    const sub =
+      type === 'chart'
+        ? Array.isArray(b.labels)
+          ? `${b.labels[0] ?? ''} → ${b.labels[b.labels.length - 1] ?? ''}${b.unit ? ` (${b.unit})` : ''}`
+          : 'Tap to inspect chart'
+        : Array.isArray(b.tabs)
+          ? b.tabs
+              .slice(0, 4)
+              .map((/** @type {any} */ t) => String(t.label ?? ''))
+              .filter(Boolean)
+              .join(' · ')
+          : 'Tap to view perspectives';
+    const p = setPara(ctx, [{ text: sub, hand: { ...HANDS.italic, size: 28 } }], x0 + 20, x1 - 150, { lead: 34 });
+    out.paras.push({ para: p, dy: 66 });
+    out.h = Math.max(92, 56 + p.height + 14);
+  } else {
+    out.title = title || (typeof b.text === 'string' ? b.text : '');
+    let dy = out.title ? 58 : 30;
+    const entries =
+      type === 'explanation' && Array.isArray(b.steps)
+        ? b.steps.slice(0, 6).map((/** @type {any} */ s, /** @type {number} */ i) => `${i + 1}. ${String(s)}`)
+        : Array.isArray(b.items)
+          ? b.items.slice(0, 6).map((/** @type {any} */ x) => {
+              const head = [x.date || x.at, x.label].filter(Boolean).join(' · ');
+              const body = [x.place, x.text].filter(Boolean).join(' — ');
+              return [head, body].filter(Boolean).join(': ');
+            })
+          : [];
+    for (const row of entries) {
+      if (!row) continue;
+      const p = setPara(ctx, [{ text: row, hand: bodyHand }], x0 + 18, x1 - 8, { lead: smallLead });
+      out.paras.push({ para: p, dy });
+      dy += p.height + 6;
+    }
+    out.h = Math.max(54, dy + 8);
+  }
+  return out;
+}
+
+/** Wraps a list of labeled pill items across rows inside [x0, x1].
+ * @param {CanvasRenderingContext2D} ctx @param {{ label: string, data: any }[]} items
+ * @param {number} x0 @param {number} x1 @param {Hand} hand @param {number} padX @param {number} h */
+function wrapPills(ctx, items, x0, x1, hand, padX = 20, h = 44) {
+  ctx.font = fontOf(hand);
+  const gapX = 12;
+  const gapY = 10;
+  const maxW = x1 - x0;
+  /** @type {{ x: number, y: number, w: number, h: number, label: string, data: any }[]} */
+  const pills = [];
+  let cx = x0;
+  let cy = 0;
+  for (const it of items) {
+    const label = clipText(ctx, it.label, maxW - padX * 2);
+    const w = Math.min(maxW, Math.ceil(ctx.measureText(label).width + padX * 2));
+    if (cx > x0 && cx + w > x1) {
+      cx = x0;
+      cy += h + gapY;
+    }
+    pills.push({ x: cx, y: cy, w, h, label, data: it.data });
+    cx += w + gapX;
+  }
+  return { pills, height: pills.length ? cy + h : 0 };
+}
+
+/** Draws a single manuscript pill button (crimson or sepia ink border, subtle warm wash, centered label).
+ * @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} w @param {number} h
+ * @param {string} label @param {{ ink?: 'red' | 'sepia', fill?: number, hand?: Hand, alpha?: number }} [o] */
+function drawPill(ctx, x, y, w, h, label, o = {}) {
+  const a = o.alpha ?? 1;
+  if (a <= 0.01) return;
+  const ink = INKS[o.ink ?? 'sepia'];
+  const hand = o.hand ?? { ...HANDS.body, size: 27, ink: o.ink ?? 'sepia' };
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = css(ink.thin, o.fill ?? 0.09);
+  ctx.strokeStyle = css(ink.dense, 0.72);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, h * 0.45);
+  ctx.fill();
+  ctx.stroke();
+  ctx.font = fontOf(hand);
+  ctx.fillStyle = css(ink.dense, 0.96);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+  ctx.restore();
 }
 
 /** How far the pen has come in a reply being written (characters), or undefined if it is all written.
@@ -701,28 +914,38 @@ function penAt(it, totalChars, now) {
 }
 
 /**
- * Lays the conversation out from baseline 0: each item's baseline, clean separated paragraphs, and inline
- * attachments (photos, files, voice memos).
+ * Lays the conversation out from baseline 0: each item's baseline, clean separated paragraphs, inline attachments,
+ * code blocks, structured blocks, citations, action chips, follow-ups, working status, and notes.
  * @param {CanvasRenderingContext2D} ctx @param {Item[]} items @param {number} [now]
  */
 export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
   const { x0, x1 } = RECTO;
-  /** @type {{ item: Item, y: number, paras: { para: Para, dy: number, cOff: number }[],
-   *   att?: ReturnType<typeof layoutAttachments>, attY?: number, reveal?: number, height: number }[]} */
+  /** @type {{ item: Item, index: number, y: number, paras: { para: Para, dy: number, cOff: number }[],
+   *   att?: ReturnType<typeof layoutAttachments>, attY?: number,
+   *   codes?: { box: ReturnType<typeof layoutCode>, dy: number }[],
+   *   blocks?: { box: ReturnType<typeof layoutBlock>, dy: number }[],
+   *   picks?: { pills: ReturnType<typeof wrapPills>['pills'], dy: number },
+   *   cites?: { pills: ReturnType<typeof wrapPills>['pills'], dy: number },
+   *   chip?: { w: number, h: number, label: string, dy: number },
+   *   follows?: { pills: ReturnType<typeof wrapPills>['pills'], dy: number },
+   *   usingDy?: number,
+   *   whyPara?: { para: Para, dy: number },
+   *   workParas?: { title?: Para, note?: Para, using?: Para },
+   *   reveal?: number, height: number }[]} */
   const at = [];
   let y = 0;
   let replies = 0;
   let last = 0;
-  for (const it of items) {
+  for (const [index, it] of items.entries()) {
     if (it.kind === 'rubric') {
       y += 8;
-      at.push({ item: it, y, paras: [], height: LEAD });
+      at.push({ item: it, index, y, paras: [], height: LEAD });
       last = y;
-      y += LEAD + 6;
+      y += LEAD + 4;
     } else if (it.kind === 'ask') {
       const topY = y;
-      const att = it.attachments?.length ? layoutAttachments(ctx, it.attachments, x0 + 44, x1) : undefined;
-      const attY = topY - 34;
+      const att = it.attachments?.length ? layoutAttachments(ctx, it.attachments, x0 + 42, x1) : undefined;
+      const attY = topY - 32;
       if (att) y += att.height;
       /** @type {{ para: Para, dy: number, cOff: number }[]} */
       const paras = [];
@@ -743,26 +966,41 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
           const para = setPara(ctx, runs, x0, x1);
           paras.push({ para, dy, cOff: 0 });
           last = topY + dy + (para.lines - 1) * LEAD;
-          dy += para.lines * LEAD + (idx < lines.length - 1 ? 10 : 0);
+          dy += para.lines * LEAD + (idx < lines.length - 1 ? 8 : 0);
         });
-        y = topY + dy + 18;
+        y = topY + dy + 12;
       } else {
-        // attachment-only ask: draw the versicle beside the top of the first plate
         const para = setPara(ctx, [{ text: '℣', hand: HANDS.versicle }], x0, x0 + 44);
         paras.push({ para, dy: 0, cOff: 0 });
-        last = Math.max(topY, attY + (att?.height ?? 0) - 10);
+        last = Math.max(topY, attY + (att?.height ?? 0) - 8);
         y += 8;
       }
-      at.push({ item: it, y: topY, paras, att, attY, height: Math.max(LEAD, y - topY) });
+      const sub = it.why || (it.state === 'queued' ? 'Waiting for signal…' : '');
+      /** @type {{ para: Para, dy: number } | undefined} */
+      let whyPara;
+      if (sub) {
+        const wp = setPara(ctx, [{ text: sub, hand: { ...HANDS.italic, size: 27 } }], x0 + 44, x1, { lead: 34 });
+        whyPara = { para: wp, dy: y - topY + 2 };
+        last = Math.max(last, topY + whyPara.dy + wp.height - 14);
+        y += wp.height + 8;
+      }
+      at.push({ item: it, index, y: topY, paras, att, attY, whyPara, height: Math.max(LEAD, y - topY) });
     } else if (it.kind === 'note') {
-      const para = setPara(ctx, runOn(it.text, { ...HANDS.red, size: HANDS.red.size * 0.9 }), x0, x1);
-      at.push({ item: it, y, paras: [{ para, dy: 0, cOff: 0 }], height: para.height });
-      last = y + (para.lines - 1) * LEAD;
-      y += para.lines * LEAD + 18;
+      const topY = y;
+      let dy = 0;
+      if (it.night) dy += 34;
+      const prefix = it.reminder ? '✦ ' : '';
+      const hand = { ...HANDS.red, size: HANDS.red.size * 0.88 };
+      const para = setPara(ctx, runOn(prefix + it.text, hand), x0, x1, { lead: 42 });
+      const actionSpace = it.retryId || it.undoId || it.settings ? 56 : 0;
+      const h = dy + para.height + actionSpace;
+      at.push({ item: it, index, y: topY, paras: [{ para, dy, cOff: 0 }], height: h });
+      last = topY + h - 14;
+      y = topY + h + (actionSpace ? 22 : 14);
     } else if (it.kind === 'reply') {
       const topY = y;
       const att = it.attachments?.length ? layoutAttachments(ctx, it.attachments, x0, x1) : undefined;
-      const attY = topY - 32;
+      const attY = topY - 30;
       if (att) y += att.height;
       const chunks = it.text
         .split(/\n+/)
@@ -782,12 +1020,12 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
             : setPara(ctx, [{ text: chunk, hand: HANDS.body }], x0, x1);
         paras.push({ para, dy, cOff: totalChars });
         totalChars += para.chars;
-        dy += para.height + (idx < chunks.length - 1 ? 14 : 0);
+        dy += para.height + (idx < chunks.length - 1 ? 10 : 0);
       });
       const reveal = penAt(it, totalChars, now);
       let shownEnd = topY + dy;
       if (reveal != null && paras.length) {
-        shownEnd = topY + Math.max(2 * LEAD, 0);
+        shownEnd = topY + 2 * LEAD;
         for (const p of paras) {
           if (reveal <= p.cOff) break;
           const loc = reveal - p.cOff;
@@ -797,23 +1035,162 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
           shownEnd = Math.max(shownEnd, topY + p.dy + h);
         }
       }
-      last = Math.max(topY, shownEnd - LEAD * 0.45);
-      y = shownEnd + 28;
-      at.push({ item: it, y: topY, paras, att, attY, reveal, height: Math.max(LEAD, y - topY) });
+      // Inline extras beneath the reply text (shown once writing finishes or immediately on settled replies)
+      const doneWriting = reveal == null || reveal >= totalChars;
+      /** @type {{ box: ReturnType<typeof layoutCode>, dy: number }[] | undefined} */
+      let codes;
+      /** @type {{ box: ReturnType<typeof layoutBlock>, dy: number }[] | undefined} */
+      let blocks;
+      /** @type {{ pills: ReturnType<typeof wrapPills>['pills'], dy: number } | undefined} */
+      let picks;
+      /** @type {{ pills: ReturnType<typeof wrapPills>['pills'], dy: number } | undefined} */
+      let cites;
+      /** @type {{ w: number, h: number, label: string, dy: number } | undefined} */
+      let chip;
+      /** @type {{ pills: ReturnType<typeof wrapPills>['pills'], dy: number } | undefined} */
+      let follows;
+      /** @type {number | undefined} */
+      let usingDy;
+      if (doneWriting) {
+        let ey = dy - 10;
+        if (it.codeBlocks?.length) {
+          codes = [];
+          for (const cb of it.codeBlocks.slice(0, 4)) {
+            const box = layoutCode(ctx, cb, x0, x1);
+            codes.push({ box, dy: ey });
+            ey += box.h + 14;
+          }
+        }
+        if (it.picks?.length) {
+          const wp = wrapPills(
+            ctx,
+            it.picks.slice(0, 4).map((id, idx) => ({
+              label: it.picks && it.picks.length > 1 ? `▶ Preview ${idx + 1}` : '▶ Preview',
+              data: id,
+            })),
+            x0,
+            x1,
+            { ...HANDS.body, size: 27, ink: 'red' },
+            20,
+            42,
+          );
+          picks = { pills: wp.pills, dy: ey };
+          ey += wp.height + 14;
+        }
+        if (it.blocks?.length) {
+          blocks = [];
+          for (const b of it.blocks.slice(0, 4)) {
+            const box = layoutBlock(ctx, b, x0, x1);
+            blocks.push({ box, dy: ey });
+            ey += box.h + 14;
+          }
+        }
+        if (it.cites?.length) {
+          const wp = wrapPills(
+            ctx,
+            it.cites.slice(0, 5).map((c) => ({ label: `§ ${c.label}`, data: c })),
+            x0,
+            x1,
+            { ...HANDS.body, size: 26, ink: 'red' },
+            16,
+            38,
+          );
+          cites = { pills: wp.pills, dy: ey + 28 };
+          ey += 28 + wp.height + 14;
+        }
+        if (it.chip?.label) {
+          const label = `→ ${it.chip.label}`;
+          ctx.font = fontOf({ ...HANDS.body, size: 28, ink: 'red' });
+          const w = Math.min(x1 - x0, Math.ceil(ctx.measureText(label).width + 40));
+          chip = { w, h: 44, label, dy: ey };
+          ey += 58;
+        }
+        if (it.followups?.length) {
+          const wp = wrapPills(
+            ctx,
+            it.followups.slice(0, 4).map((f) => ({ label: f.label, data: f })),
+            x0,
+            x1,
+            { ...HANDS.body, size: 27, ink: 'sepia' },
+            18,
+            42,
+          );
+          follows = { pills: wp.pills, dy: ey };
+          ey += wp.height + 14;
+        }
+        if (it.using?.length) {
+          usingDy = ey + 28;
+          ey += 52;
+        }
+        if (ey > dy - 10) shownEnd = Math.max(shownEnd, topY + ey + 8);
+      }
+      last = Math.max(topY, shownEnd - LEAD * 0.42);
+      y = shownEnd + 24;
+      at.push({
+        item: it,
+        index,
+        y: topY,
+        paras,
+        att,
+        attY,
+        codes,
+        blocks,
+        picks,
+        cites,
+        chip,
+        follows,
+        usingDy,
+        reveal,
+        height: Math.max(LEAD, y - topY),
+      });
     } else {
-      at.push({ item: it, y, paras: [], height: LEAD });
-      last = y;
-      y += LEAD;
+      // thinking / working status
+      const topY = y;
+      const rightLim = it.stop && it.stop !== 'none' ? x1 - 150 : x1;
+      const workParas = /** @type {{ title?: Para, note?: Para, using?: Para }} */ ({});
+      let h = LEAD + 12;
+      if (it.title || it.note || it.using?.length) {
+        let dy = 0;
+        if (it.title) {
+          workParas.title = setPara(ctx, [{ text: it.title, hand: { ...HANDS.red, size: 30 } }], x0 + 82, rightLim, {
+            lead: 36,
+          });
+          dy += workParas.title.height;
+        }
+        if (it.note) {
+          workParas.note = setPara(ctx, [{ text: it.note, hand: { ...HANDS.italic, size: 27 } }], x0 + 82, rightLim, {
+            lead: 34,
+          });
+          dy += workParas.note.height;
+        }
+        if (it.using?.length) {
+          const names = it.using
+            .slice(0, 3)
+            .map((u) => u.label)
+            .filter(Boolean)
+            .join(' · ');
+          if (names) {
+            workParas.using = setPara(ctx, [{ text: names, hand: { ...HANDS.mono, size: 20 } }], x0 + 82, x1, {
+              lead: 28,
+            });
+            dy += workParas.using.height + 4;
+          }
+        }
+        h = Math.max(h, dy + 16);
+      }
+      at.push({ item: it, index, y: topY, paras: [], workParas, height: h });
+      last = topY + h - 22;
+      y = topY + h + 8;
     }
   }
   return { at, height: last };
 }
 
 /** Lines rising into the running head fade, each by its own baseline; lines sinking past the newest fade
- * too. @param {number} y @param {number} [endY] */
-export function chatFade(y, endY = END_Y) {
-  const top = Math.min(1, Math.max(0, (y - SCROLL_TOP - 8) / 150)) ** 1.35;
-  const bottom = Math.min(1, Math.max(0, (endY + 50 - y) / 40));
+ * too. @param {number} y @param {number} [endY] @param {number} [topY] */
+export function chatFade(y, endY = END_Y, topY = SCROLL_TOP) {
+  const top = Math.min(1, Math.max(0, (y - topY - 8) / 135)) ** 1.35;
+  const bottom = Math.min(1, Math.max(0, (endY + 46 - y) / 38));
   return top * bottom;
 }
 
@@ -825,7 +1202,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
   const mat = mini ? 5 : 10;
   ctx.save();
   ctx.globalAlpha = alpha;
-  // Soft warm parchment shadow under the tipped-in print
   ctx.shadowColor = 'rgba(34, 22, 10, 0.34)';
   ctx.shadowBlur = mini ? 8 : 16;
   ctx.shadowOffsetY = mini ? 3 : 5;
@@ -833,7 +1209,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
   ctx.fillRect(x, y, w, h);
   ctx.shadowColor = 'transparent';
 
-  // Inner image rect
   const ix = x + mat;
   const iy = y + mat;
   const iw = w - mat * 2;
@@ -850,7 +1225,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
     const dw = sw * scale;
     const dh = sh * scale;
     ctx.drawImage(att.img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
-    // Whisper of warm desk candlelight so the print belongs on the open book
     ctx.fillStyle = 'rgba(255, 226, 178, 0.06)';
     ctx.fillRect(ix, iy, iw, ih);
   } else {
@@ -862,7 +1236,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
     ctx.arc(ix + iw / 2, iy + ih / 2, Math.min(iw, ih) * 0.16, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // Upload progress veil + brass ring while uploading
   if (att.progress !== undefined && att.progress < 1) {
     ctx.fillStyle = 'rgba(24, 18, 12, 0.42)';
     ctx.fillRect(ix, iy, iw, ih);
@@ -881,7 +1254,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
   }
   ctx.restore();
 
-  // Sepia hairline borders around the image and mat
   ctx.strokeStyle = 'rgba(84, 62, 38, 0.72)';
   ctx.lineWidth = 1.4;
   ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
@@ -889,7 +1261,6 @@ function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
   ctx.lineWidth = 1.2;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-  // Four antique gilt triangular photo corner mounts holding the plate to the page
   if (!mini) {
     const c = 16;
     ctx.fillStyle = 'rgba(196, 156, 78, 0.85)';
@@ -936,31 +1307,27 @@ function drawFileSlip(ctx, att, x, y, w, h, alpha) {
   ctx.lineTo(x + w, y + fold);
   ctx.stroke();
 
-  // Small folio document glyph
   ctx.strokeStyle = css(INKS.red.dense, 0.85);
   ctx.lineWidth = 1.8;
-  ctx.strokeRect(x + 18, y + 24, 28, 38);
+  ctx.strokeRect(x + 18, y + 22, 28, 38);
   for (let i = 0; i < 3; i++) {
     ctx.beginPath();
-    ctx.moveTo(x + 24, y + 36 + i * 8);
-    ctx.lineTo(x + 40, y + 36 + i * 8);
+    ctx.moveTo(x + 24, y + 34 + i * 8);
+    ctx.lineTo(x + 40, y + 34 + i * 8);
     ctx.stroke();
   }
 
-  // Filename, size, and subtle red "save" cue
-  ctx.font = fontOf({ ...HANDS.body, size: 30 });
+  ctx.font = fontOf({ ...HANDS.body, size: 29 });
   ctx.fillStyle = css(INKS.iron.dense, 0.94);
-  let name = att.name || 'document';
-  const maxW = w - 168;
-  while (name.length > 5 && ctx.measureText(name).width > maxW) name = `${name.slice(0, -2).trimEnd()}…`;
-  ctx.fillText(name, x + 62, y + 39);
+  const name = clipText(ctx, att.name || 'document', w - 168);
+  ctx.fillText(name, x + 62, y + 38);
   ctx.font = fontOf(HANDS.mono);
   ctx.fillStyle = css(INKS.sepia.dense, 0.78);
-  ctx.fillText(fmtSize(att.bytes || 0), x + 62, y + 72);
-  ctx.font = fontOf({ ...NOTE, size: 27 });
+  ctx.fillText(fmtSize(att.bytes || 0), x + 62, y + 68);
+  ctx.font = fontOf({ ...NOTE, size: 26 });
   ctx.fillStyle = css(INKS.red.dense, 0.86);
   ctx.textAlign = 'right';
-  ctx.fillText('save', x + w - 22, y + 54);
+  ctx.fillText('save', x + w - 22, y + 52);
   ctx.restore();
 }
 
@@ -977,40 +1344,38 @@ function drawVoiceMemo(ctx, att, x, y, w, h, alpha) {
   ctx.roundRect(x, y, w, h, 10);
   ctx.stroke();
 
-  // Crimson wax-styled play / pause roundel on the left
-  const cx = x + 42;
+  const cx = x + 40;
   const cy = y + h / 2;
   ctx.fillStyle = css(INKS.red.dense, 0.9);
   ctx.beginPath();
-  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#f8f0df';
   ctx.beginPath();
   if (att.playing) {
-    ctx.rect(cx - 8, cy - 9, 5.5, 18);
-    ctx.rect(cx + 2.5, cy - 9, 5.5, 18);
+    ctx.rect(cx - 7, cy - 8, 5, 16);
+    ctx.rect(cx + 2, cy - 8, 5, 16);
   } else {
-    ctx.moveTo(cx - 6, cy - 10);
-    ctx.lineTo(cx + 11, cy);
-    ctx.lineTo(cx - 6, cy + 10);
+    ctx.moveTo(cx - 5, cy - 9);
+    ctx.lineTo(cx + 10, cy);
+    ctx.lineTo(cx - 5, cy + 9);
     ctx.closePath();
   }
   ctx.fill();
 
-  // 26 hand-inked waveform strokes sweeping from iron-gall brown to crimson as it plays
   const bars = 26;
-  const wx0 = x + 84;
-  const wx1 = x + w - 102;
+  const wx0 = x + 80;
+  const wx1 = x + w - 98;
   const step = (wx1 - wx0) / bars;
   const peaks = att.peaks?.length ? att.peaks : null;
   const frac = att.playFrac ?? 0;
   const rand = seeded(att.id || 'memo');
   for (let i = 0; i < bars; i++) {
     const amp = peaks ? peaks[Math.min(peaks.length - 1, Math.floor((i / bars) * peaks.length))] : 0.25 + 0.65 * rand();
-    const bh = Math.max(8, Math.round(amp * 44));
+    const bh = Math.max(8, Math.round(amp * 42));
     const played = i / bars < frac;
     ctx.strokeStyle = played ? css(INKS.red.dense, 0.92) : css(INKS.iron.dense, 0.72);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3.8;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(wx0 + i * step + step * 0.5, cy - bh / 2);
@@ -1018,8 +1383,7 @@ function drawVoiceMemo(ctx, att, x, y, w, h, alpha) {
     ctx.stroke();
   }
 
-  // Duration label
-  ctx.font = fontOf({ ...HANDS.body, size: 28 });
+  ctx.font = fontOf({ ...HANDS.body, size: 27 });
   ctx.fillStyle = css(INKS.sepia.dense, 0.88);
   ctx.textAlign = 'right';
   const showSec = att.playing && att.seconds ? att.seconds * frac : (att.seconds ?? 0);
@@ -1027,13 +1391,118 @@ function drawVoiceMemo(ctx, att, x, y, w, h, alpha) {
   ctx.restore();
 }
 
+/** Draws a parchment code box with language label and tappable crimson Copy corner.
+ * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof layoutCode>} box @param {number} y
+ * @param {number} alpha @param {PageHit[]} hits */
+function drawCodeBox(ctx, box, y, alpha, hits) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = css(INKS.sepia.thin, 0.1);
+  ctx.strokeStyle = css(INKS.sepia.dense, 0.55);
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(box.x, y, box.w, box.h, 8);
+  ctx.fill();
+  ctx.stroke();
+  // Subtle crimson margin bar
+  ctx.fillStyle = css(INKS.red.dense, 0.55);
+  ctx.fillRect(box.x, y + 6, 4, box.h - 12);
+  // Header: lang & Copy tag
+  ctx.font = fontOf({ ...HANDS.mono, size: 19 });
+  ctx.fillStyle = css(INKS.sepia.dense, 0.82);
+  ctx.fillText(box.code.lang || 'code', box.x + 18, y + 26);
+  ctx.font = fontOf({ ...NOTE, size: 24 });
+  ctx.fillStyle = css(INKS.red.dense, 0.92);
+  ctx.textAlign = 'right';
+  ctx.fillText('copy', box.x + box.w - 18, y + 27);
+  ctx.textAlign = 'left';
+  // Code lines
+  ctx.font = fontOf(HANDS.mono);
+  ctx.fillStyle = css(INKS.iron.dense, 0.94);
+  let ly = y + 58;
+  for (const ln of box.lines) {
+    ctx.fillText(ln, box.x + 18, ly);
+    ly += 30;
+  }
+  if (box.truncated) {
+    ctx.font = fontOf({ ...HANDS.italic, size: 23 });
+    ctx.fillStyle = css(INKS.sepia.dense, 0.82);
+    ctx.fillText('… tap copy for full code', box.x + 18, y + box.h - 10);
+  }
+  ctx.restore();
+  hits.push({
+    kind: 'code-copy',
+    text: box.code.text,
+    x0: box.x + box.w - 130,
+    y0: y - 4,
+    x1: box.x + box.w + 4,
+    y1: y + 48,
+  });
+}
+
+/** Draws a laid-out `meta.blocks` card cleanly on the parchment.
+ * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof layoutBlock>} lb @param {number} x0
+ * @param {number} x1 @param {number} y @param {(yy: number) => number} fade @param {[number, number]} clip
+ * @param {PageHit[]} hits */
+function drawBlock(ctx, lb, x0, x1, y, fade, clip, hits) {
+  const a = fade(y + lb.h / 2);
+  if (a <= 0.01) return;
+  const w = x1 - x0;
+  ctx.save();
+  ctx.globalAlpha = a;
+  if (lb.kind === 'callout' || lb.kind === 'quote') {
+    ctx.fillStyle = css(lb.kind === 'callout' ? INKS.red.dense : INKS.sepia.dense, 0.72);
+    ctx.fillRect(x0 + 4, y + 4, 4, lb.h - 10);
+    if (lb.kind === 'callout') {
+      ctx.fillStyle = css(INKS.sepia.thin, 0.07);
+      ctx.fillRect(x0 + 8, y + 2, w - 8, lb.h - 6);
+    }
+  } else if (lb.kind !== 'prose') {
+    ctx.fillStyle = css(INKS.sepia.thin, 0.07);
+    ctx.strokeStyle = css(INKS.sepia.dense, 0.45);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(x0, y, w, lb.h, 8);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (lb.title) {
+    ctx.font = fontOf({ ...HANDS.rubric, size: 26 });
+    ctx.fillStyle = css(INKS.red.dense, 0.92);
+    ctx.fillText(clipText(ctx, lb.title, w - (lb.interactive ? 160 : 36)), x0 + 20, y + 32);
+  }
+  if (lb.stats?.length) {
+    const colW = (w - 36) / 2;
+    const sy0 = y + (lb.title ? 48 : 14);
+    lb.stats.forEach((st, i) => {
+      const sx = x0 + 18 + (i % 2) * colW;
+      const sy = sy0 + Math.floor(i / 2) * 76;
+      ctx.font = fontOf({ ...HANDS.body, size: 32 });
+      ctx.fillStyle = css(INKS.iron.dense, 0.95);
+      ctx.fillText(clipText(ctx, st.v, colW - 14), sx, sy + 28);
+      ctx.font = fontOf({ ...HANDS.italic, size: 23 });
+      ctx.fillStyle = css(INKS.sepia.dense, 0.84);
+      ctx.fillText(clipText(ctx, st.d ? `${st.l} · ${st.d}` : st.l, colW - 14), sx, sy + 56);
+    });
+  }
+  ctx.restore();
+  for (const p of lb.paras) drawPara(ctx, p.para, y + p.dy, { fade, clip });
+  if (lb.interactive) {
+    const bx = x1 - 134;
+    const by = y + Math.max(12, lb.h / 2 - 20);
+    drawPill(ctx, bx, by, 120, 40, 'inspect ›', { ink: 'red', fill: 0.12, alpha: a });
+    hits.push({ kind: 'block-open', block: lb.raw, x0, y0: y, x1, y1: y + lb.h });
+  }
+}
+
 /** Word-wraps the owner's draft across up to 3 lines on the paper, returning each line's text, character start
  * index, and max pixel width. Single short lines stay on WRITE_Y (matching the classic layout and tests);
  * multi-line drafts expand cleanly upward without clipping a single letter.
  * @param {CanvasRenderingContext2D} ctx @param {string} draft */
 export function layoutDraftLines(ctx, draft) {
-  const singleMax = DRAFT_END - 18 - (RECTO.x0 + 52); // ~468 pu
-  const wideMax = RECTO.x1 - 14 - (RECTO.x0 + 52); // ~797 pu above the seal
+  const singleMax = DRAFT_END - 18 - (RECTO.x0 + 52);
+  const wideMax = RECTO.x1 - 14 - (RECTO.x0 + 52);
   ctx.font = fontOf(HANDS.asker);
   const rawW = ctx.measureText(draft).width;
   if (!draft.includes('\n') && rawW * 1.04 <= singleMax) {
@@ -1054,7 +1523,6 @@ export function layoutDraftLines(ctx, draft) {
     }
     return end;
   };
-  // Word-wrap across lines (upper lines span wideMax; the final line beside the seal narrows to singleMax)
   /** @type {{ text: string, start: number, maxW: number, y: number }[]} */
   const out = [];
   let pos = 0;
@@ -1074,7 +1542,6 @@ export function layoutDraftLines(ctx, draft) {
     if (nl < 0) break;
     pos = nl + 1;
   }
-  // If the bottom line beside the wax seal still exceeds singleMax, wrap its tail cleanly onto a new line
   const last = out[out.length - 1];
   if (last && ctx.measureText(last.text).width * 1.03 > singleMax) {
     const cut = splitAt(last.text, 0, last.text.length, singleMax);
@@ -1085,31 +1552,36 @@ export function layoutDraftLines(ctx, draft) {
       out.push({ text: tail, start: last.start + restStart, maxW: singleMax, y: WRITE_Y });
     }
   }
-  // Keep at most the 3 lines around the end/caret and assign ruled baselines rising from WRITE_Y
   const visible = out.slice(-3);
   const n = visible.length;
   visible.forEach((ln, i) => {
-    ln.y = WRITE_Y - (n - 1 - i) * 54;
+    ln.y = WRITE_Y - (n - 1 - i) * 52;
     ln.maxW = i === n - 1 ? singleMax : wideMax;
   });
   return visible;
 }
 
-/** Computes how much vertical room the bottom writing area + pending attachments need, returning the chat END_Y.
- * @param {CanvasRenderingContext2D} ctx @param {string} [draft] @param {number} [pendingCount] */
-export function chatEndY(ctx, draft = '', pendingCount = 0) {
+/** Computes how much vertical room the bottom writing area + pending attachments + quote/hint need.
+ * @param {CanvasRenderingContext2D} ctx @param {string} [draft] @param {number} [pendingCount]
+ * @param {{ about?: string, hint?: string }} [extras] */
+export function chatEndY(ctx, draft = '', pendingCount = 0, extras = {}) {
   const lines = draft ? layoutDraftLines(ctx, draft).length : 1;
-  const extraLines = Math.max(0, lines - 1) * 54;
-  const pendingH = pendingCount > 0 ? 128 : 0;
-  return END_Y - extraLines - pendingH;
+  const extraLines = Math.max(0, lines - 1) * 52;
+  const pendingH = pendingCount > 0 ? 124 : 0;
+  const aboutH = extras.about ? 52 : 0;
+  const hintH = extras.hint ? 38 : 0;
+  return END_Y - extraLines - pendingH - aboutH - hintH;
 }
 
 /** Draws ONLY the running head and scrolled conversation into `ctx` (and tipped-in photos into `photoCtx`),
- * returning layout height, busy flag, and hit boxes. Used by bookview.js to cache the chat bitmap between keystrokes.
+ * returning layout height, busy flag, hit boxes, and item offsets. Used by bookview.js to cache the chat bitmap.
  * @param {CanvasRenderingContext2D} ctx
- * @param {{ date: Date, items: Item[], scroll?: number, now?: number, endY?: number }} page
+ * @param {{ date: Date, items: Item[], scroll?: number, now?: number, endY?: number,
+ *   otr?: boolean, status?: { kind: string, text: string } | null, find?: string, findIndex?: number,
+ *   playingPick?: string }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
- * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean }} */
+ * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean,
+ *   itemTops: { index: number, y: number, height: number }[] }} */
 export function drawChatBody(ctx, page, photoCtx = null) {
   blank(ctx);
   if (photoCtx) blank(photoCtx);
@@ -1117,29 +1589,96 @@ export function drawChatBody(ctx, page, photoCtx = null) {
   const xm = (x0 + x1) / 2;
   const now = page.now ?? 0;
   const endY = page.endY ?? END_Y;
+  const topY = page.status ? SCROLL_TOP + 42 : SCROLL_TOP;
   const lay = layoutChat(ctx, page.items, now);
   const y0 = endY - lay.height + (page.scroll ?? 0);
   /** @type {[number, number]} */
-  const clip = [SCROLL_TOP - 30, endY + 50];
-  const fade = (/** @type {number} */ yy) => chatFade(yy, endY);
+  const clip = [topY - 26, endY + 46];
+  const fade = (/** @type {number} */ yy) => chatFade(yy, endY, topY);
   /** @type {PageHit[]} */
-  const hits = [];
+  const topHits = [];
+  /** @type {PageHit[]} */
+  const actionHits = [];
+  /** @type {PageHit[]} */
+  const replyHits = [];
   let busy = false;
   let hasPhotos = false;
+  const query = (page.find ?? '').trim().toLowerCase();
+  const itemTops = lay.at.map((e) => ({ index: e.index, y: e.y, height: e.height }));
 
-  for (const { item, y, paras, att, attY, reveal, height } of lay.at) {
+  for (const entry of lay.at) {
+    const {
+      item,
+      index,
+      y,
+      paras,
+      att,
+      attY,
+      codes,
+      blocks,
+      picks,
+      cites,
+      chip,
+      follows,
+      usingDy,
+      whyPara,
+      workParas,
+      reveal,
+      height,
+    } = entry;
     const yb = y0 + y;
     if (yb > clip[1] + LEAD || yb + height + LEAD < clip[0]) continue;
+
+    // Warm antique-gold highlight wash behind search matches
+    if (query && item.kind !== 'rubric' && item.kind !== 'thinking') {
+      const hay = ((item.kind === 'reply' ? item.rawBody : '') || item.text || '').toLowerCase();
+      if (hay.includes(query)) {
+        const active = page.findIndex === index;
+        const ha = fade(yb + Math.min(height / 2, 120));
+        if (ha > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = ha;
+          ctx.fillStyle = active ? 'rgba(208, 158, 52, 0.34)' : 'rgba(208, 158, 52, 0.16)';
+          ctx.beginPath();
+          ctx.roundRect(x0 - 12, yb - 32, x1 - x0 + 24, height + 6, 8);
+          ctx.fill();
+          if (active) {
+            ctx.fillStyle = css(INKS.red.dense, 0.85);
+            ctx.fillRect(x0 - 12, yb - 28, 5, height - 2);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
     if (item.kind === 'rubric') {
       const a = fade(yb);
       if (a < 0.01) continue;
       const w = widthOf(ctx, HANDS.rubric, item.text);
-      line(ctx, HANDS.pilcrow, '¶', xm - w / 2 - 30, yb, { fade: () => a });
+      line(ctx, HANDS.pilcrow, '¶', xm - w / 2 - 28, yb, { fade: () => a });
       line(ctx, HANDS.rubric, item.text, xm - w / 2, yb, { fade: () => a });
     } else if (item.kind === 'thinking') {
       const t = (now - (item.start ?? 0)) / 1000;
       const a = fade(yb) * (0.45 + 0.4 * Math.sin(t * 2.4)) * Math.min(1, Math.max(0, t * 2));
-      line(ctx, { face: 'EB Garamond', size: 84, ink: 'red' }, '❧', x0 + 2, yb + 16, { fade: () => a });
+      line(ctx, { face: 'EB Garamond', size: 66, ink: 'red' }, '❧', x0 + 2, yb + 12, { fade: () => a });
+      const fa = fade(yb);
+      if (workParas?.title) drawPara(ctx, workParas.title, yb, { fade, clip });
+      if (workParas?.note) {
+        const ny = yb + (workParas.title ? workParas.title.height : 0);
+        drawPara(ctx, workParas.note, ny, { fade, clip });
+      }
+      if (workParas?.using) {
+        const uy = yb + (workParas.title?.height ?? 0) + (workParas.note?.height ?? 0) + 4;
+        drawPara(ctx, workParas.using, uy, { fade, clip });
+      }
+      if (item.stop === 'button' && fa > 0.05) {
+        const bx = x1 - 122;
+        const by = yb - 24;
+        drawPill(ctx, bx, by, 122, 42, 'stop', { ink: 'red', fill: 0.12, alpha: fa });
+        actionHits.push({ kind: 'stop', x0: bx - 8, y0: by - 8, x1: bx + 130, y1: by + 50 });
+      } else if (item.stop === 'stopping' && fa > 0.05) {
+        line(ctx, { ...HANDS.italic, size: 26 }, 'stopping…', x1, yb + 2, { align: 'right', fade: () => fa });
+      }
       busy = true;
     } else {
       if (att && attY !== undefined) {
@@ -1153,7 +1692,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
           if (box.kind === 'photo') {
             hasPhotos = true;
             drawPhotoPlate(photoCtx ?? ctx, box.att, box.x, by, box.w, box.h, a);
-            hits.push({
+            actionHits.push({
               kind: 'photo',
               id: box.att.id,
               att: box.att,
@@ -1164,7 +1703,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
             });
           } else if (box.kind === 'file') {
             drawFileSlip(ctx, box.att, box.x, by, box.w, box.h, a);
-            hits.push({
+            actionHits.push({
               kind: 'file',
               id: box.att.id,
               name: box.att.name,
@@ -1176,7 +1715,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
           } else if (box.kind === 'memo') {
             drawVoiceMemo(ctx, box.att, box.x, by, box.w, box.h, a);
             if (box.att.playing) busy = true;
-            hits.push({
+            actionHits.push({
               kind: 'memo',
               id: box.att.id,
               att: box.att,
@@ -1185,26 +1724,210 @@ export function drawChatBody(ctx, page, photoCtx = null) {
               x1: box.x + box.w,
               y1: by + box.h,
             });
-            if (box.transcript) drawPara(ctx, box.transcript, by + box.h + 38, { fade, clip });
+            if (box.transcript) drawPara(ctx, box.transcript, by + box.h + 34, { fade, clip });
           }
         }
       }
+      if (item.kind === 'note' && item.night) {
+        const na = fade(yb);
+        if (na > 0.02) line(ctx, { ...HANDS.italic, size: 25 }, '☾ Overnight', x0, yb, { fade: () => na });
+      }
       const start = item.kind === 'reply' ? item.start : undefined;
       const lps = (item.kind === 'reply' && item.lps) || HANDS.body.lps || 26;
+      let textBottom = yb;
       for (const p of paras) {
         const locReveal = reveal != null ? Math.max(0, reveal - p.cOff) : undefined;
         if (locReveal === 0 && reveal != null && p.cOff > 0) break;
         const going = drawPara(ctx, p.para, yb + p.dy, { reveal: locReveal, start, now, lps, fade, clip });
         busy ||= start != null && going;
+        textBottom = Math.max(textBottom, yb + p.dy + p.para.height);
+      }
+      if (item.kind === 'ask' && whyPara) {
+        drawPara(ctx, whyPara.para, yb + whyPara.dy, { fade, clip });
+      }
+      if (item.kind === 'note') {
+        const by = textBottom - 6;
+        const ba = fade(by + 20);
+        if (ba > 0.05) {
+          if (item.retryId) {
+            drawPill(ctx, x0, by, 140, 40, 'Retry', { ink: 'red', fill: 0.14, alpha: ba });
+            actionHits.push({ kind: 'retry', id: item.retryId, x0: x0 - 6, y0: by - 6, x1: x0 + 148, y1: by + 46 });
+          } else if (item.undoId) {
+            drawPill(ctx, x0, by, 130, 40, 'Undo', { ink: 'red', fill: 0.12, alpha: ba });
+            actionHits.push({ kind: 'undo', id: item.undoId, x0: x0 - 6, y0: by - 6, x1: x0 + 138, y1: by + 46 });
+          } else if (item.settings === 'mind') {
+            drawPill(ctx, x0, by, 184, 40, 'How I talk', { ink: 'red', fill: 0.12, alpha: ba });
+            actionHits.push({ kind: 'mind-settings', x0: x0 - 6, y0: by - 6, x1: x0 + 190, y1: by + 46 });
+          }
+        }
+      }
+      if (item.kind === 'reply') {
+        if (codes) {
+          for (const c of codes) {
+            const cy = yb + c.dy;
+            if (cy <= clip[1] && cy + c.box.h >= clip[0]) {
+              drawCodeBox(ctx, c.box, cy, fade(cy + c.box.h / 2), actionHits);
+            }
+          }
+        }
+        if (picks) {
+          for (const pl of picks.pills) {
+            const py = yb + picks.dy + pl.y;
+            if (py > clip[1] || py + pl.h < clip[0]) continue;
+            const on = page.playingPick === pl.data;
+            drawPill(ctx, pl.x, py, pl.w, pl.h, on ? '■ Stop' : pl.label, {
+              ink: 'red',
+              fill: on ? 0.2 : 0.1,
+              alpha: fade(py + pl.h / 2),
+            });
+            actionHits.push({ kind: 'pick', id: pl.data, x0: pl.x, y0: py, x1: pl.x + pl.w, y1: py + pl.h });
+          }
+        }
+        if (blocks) {
+          for (const b of blocks) {
+            const by = yb + b.dy;
+            if (by <= clip[1] && by + b.box.h >= clip[0]) {
+              drawBlock(ctx, b.box, x0, x1, by, fade, clip, actionHits);
+            }
+          }
+        }
+        if (cites) {
+          const hy = yb + cites.dy - 10;
+          const ha = fade(hy);
+          if (ha > 0.02 && hy >= clip[0] && hy <= clip[1]) {
+            line(ctx, { ...HANDS.italic, size: 25 }, 'Where to study', x0, hy, { fade: () => ha });
+          }
+          for (const pl of cites.pills) {
+            const py = yb + cites.dy + pl.y;
+            if (py > clip[1] || py + pl.h < clip[0]) continue;
+            drawPill(ctx, pl.x, py, pl.w, pl.h, pl.label, {
+              ink: 'red',
+              fill: 0.08,
+              hand: { ...HANDS.body, size: 25, ink: 'red' },
+              alpha: fade(py + pl.h / 2),
+            });
+            actionHits.push({
+              kind: 'cite',
+              ref: pl.data.ref,
+              label: pl.data.label,
+              x0: pl.x,
+              y0: py,
+              x1: pl.x + pl.w,
+              y1: py + pl.h,
+            });
+          }
+        }
+        if (chip && item.chip) {
+          const cy = yb + chip.dy;
+          if (cy <= clip[1] && cy + chip.h >= clip[0]) {
+            drawPill(ctx, x0, cy, chip.w, chip.h, chip.label, {
+              ink: 'red',
+              fill: 0.14,
+              hand: { ...HANDS.body, size: 27, ink: 'red' },
+              alpha: fade(cy + chip.h / 2),
+            });
+            actionHits.push({ kind: 'chip', chip: item.chip, x0, y0: cy, x1: x0 + chip.w, y1: cy + chip.h });
+          }
+        }
+        if (follows) {
+          for (const pl of follows.pills) {
+            const py = yb + follows.dy + pl.y;
+            if (py > clip[1] || py + pl.h < clip[0]) continue;
+            drawPill(ctx, pl.x, py, pl.w, pl.h, pl.label, {
+              ink: pl.data.choice ? 'red' : 'sepia',
+              fill: pl.data.choice ? 0.11 : 0.07,
+              alpha: fade(py + pl.h / 2),
+            });
+            actionHits.push({
+              kind: 'followup',
+              text: pl.data.label,
+              replyId: item.id ?? '',
+              x0: pl.x,
+              y0: py,
+              x1: pl.x + pl.w,
+              y1: py + pl.h,
+            });
+          }
+        }
+        if (usingDy !== undefined && item.using?.length) {
+          const uy = yb + usingDy;
+          const ua = fade(uy);
+          if (ua > 0.03 && uy >= clip[0] && uy <= clip[1]) {
+            const lbl = `How I got this (${item.using.length}) ›`;
+            line(ctx, { ...HANDS.italic, size: 26 }, lbl, x0, uy, { fade: () => ua });
+            const uw = widthOf(ctx, { ...HANDS.italic, size: 26 }, lbl);
+            actionHits.push({
+              kind: 'using',
+              using: item.using,
+              x0: x0 - 6,
+              y0: uy - 28,
+              x1: x0 + uw + 16,
+              y1: uy + 14,
+            });
+          }
+        }
+        if (item.id && (item.rawBody || item.text)) {
+          const ry0 = Math.max(topY, yb - 30);
+          const ry1 = Math.min(endY + 10, textBottom);
+          if (ry1 > ry0 + 12) {
+            replyHits.push({
+              kind: 'reply',
+              id: item.id,
+              rawBody: item.rawBody || item.text,
+              ...(item.using?.length ? { using: item.using } : {}),
+              x0,
+              y0: ry0,
+              x1,
+              y1: ry1,
+            });
+          }
+        }
       }
     }
   }
-  // Running head and red corner notes (never scroll)
-  line(ctx, HANDS.head, runningHead(page.date), xm, 126, { align: 'center' });
-  headRule(ctx, x0, x1, 150);
+
+  // "↓ newest" jump pill when scrolled back in the day
+  if ((page.scroll ?? 0) > 140) {
+    const nw = 154;
+    const nh = 40;
+    const nx = x1 - nw;
+    const ny = endY - nh - 12;
+    drawPill(ctx, nx, ny, nw, nh, '↓ newest', { ink: 'red', fill: 0.18, alpha: 0.96 });
+    topHits.push({ kind: 'newest', x0: nx - 10, y0: ny - 10, x1: nx + nw + 10, y1: ny + nh + 10 });
+  }
+
+  // Running head, OTR end pill, status notice ribbon, and red corner notes (never scroll)
+  if (page.otr) {
+    line(ctx, HANDS.head, 'Off the record · 7 days', xm - 36, 126, { align: 'center' });
+    drawPill(ctx, x1 - 96, 98, 96, 36, 'end', { ink: 'red', fill: 0.14, alpha: 0.95 });
+    topHits.push({ kind: 'otr-end', x0: x1 - 104, y0: 90, x1: x1 + 8, y1: 144 });
+  } else {
+    line(ctx, HANDS.head, runningHead(page.date), xm, 126, { align: 'center' });
+  }
+  headRule(ctx, x0, x1, 148);
+  if (page.status) {
+    const sy = 160;
+    const sh = 36;
+    ctx.save();
+    ctx.fillStyle = css(page.status.kind === 'quiet' ? INKS.sepia.thin : INKS.red.thin, 0.12);
+    ctx.strokeStyle = css(page.status.kind === 'quiet' ? INKS.sepia.dense : INKS.red.dense, 0.52);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x0, sy, x1 - x0, sh, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = fontOf({ ...HANDS.italic, size: 25 });
+    ctx.fillStyle = css(page.status.kind === 'quiet' ? INKS.sepia.dense : INKS.red.dense, 0.94);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const msg = page.status.kind === 'quiet' ? `${page.status.text} · tap to end` : page.status.text;
+    ctx.fillText(clipText(ctx, msg, x1 - x0 - 24), xm, sy + sh / 2 + 1);
+    ctx.restore();
+    topHits.push({ kind: 'status', kindName: page.status.kind, x0, y0: sy - 4, x1, y1: sy + sh + 4 });
+  }
   line(ctx, NOTE, 'the plain page', x1, 74, { align: 'right' });
   roomNote(ctx, x0);
-  return { busy, height: lay.height, hits, hasPhotos };
+  return { busy, height: lay.height, hits: [...topHits, ...actionHits, ...replyHits], hasPhotos, itemTops };
 }
 
 /** Draws the small fine-lined manuscript folio clip icon next to "attach". @param {CanvasRenderingContext2D} ctx
@@ -1212,7 +1935,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
 function attachClip(ctx, x, y) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.strokeStyle = css(INKS.red.dense, 0.86);
+  ctx.strokeStyle = css(INKS.red.dense, 0.88);
   ctx.lineWidth = 2.4;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -1227,10 +1950,55 @@ function attachClip(ctx, x, y) {
   ctx.restore();
 }
 
-/** Draws the writing lines, pending attachment tray, attach folio-pin, and wax seal over the page foot.
+/** Draws a fine hand-inked voice / microphone glyph next to "voice". @param {CanvasRenderingContext2D} ctx
+ * @param {number} x @param {number} y @param {boolean} active */
+function voiceGlyph(ctx, x, y, active) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = css(INKS.red.dense, active ? 1 : 0.86);
+  ctx.fillStyle = css(INKS.red.dense, active ? 0.28 : 0.12);
+  ctx.lineWidth = 2.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.roundRect(4, -15, 13, 21, 6.5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(10.5, 1, 11.5, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.moveTo(10.5, 12.5);
+  ctx.lineTo(10.5, 19);
+  ctx.moveTo(5, 19);
+  ctx.lineTo(16, 19);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draws a fine hand-inked magnifying glass glyph next to "find". @param {CanvasRenderingContext2D} ctx
+ * @param {number} x @param {number} y @param {boolean} active */
+function findGlyph(ctx, x, y, active) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = css(INKS.red.dense, active ? 1 : 0.86);
+  ctx.fillStyle = css(INKS.red.dense, active ? 0.18 : 0);
+  ctx.lineWidth = 2.3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(10, -2, 10, 0, Math.PI * 2);
+  if (active) ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(17.5, 5.5);
+  ctx.lineTo(25, 13);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draws the writing lines, quote strip, command hint, pending attachment tray, foot tools, and wax seal.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ draft?: string, caret?: number, stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null,
- *   pending?: BookAttachment[] }} page
+ *   pending?: BookAttachment[], otr?: boolean, about?: string, hint?: string,
+ *   voice?: 'idle' | 'listening' | 'finishing', findActive?: boolean }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
  * @returns {{ hits: PageHit[], hasPhotos: boolean }} */
 export function drawWritingArea(ctx, page, photoCtx = null) {
@@ -1242,18 +2010,53 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   const writing = page.caret != null && page.caret >= 0;
   const lines = layoutDraftLines(ctx, draft);
   const topLineY = lines[0]?.y ?? WRITE_Y;
+  let stackY = topLineY - 52;
 
-  // Pending attachments strip directly above the writing lines
+  // Live command / quiet / @muse preview directly above the writing line
+  if (page.hint) {
+    ctx.save();
+    ctx.font = fontOf({ ...HANDS.italic, size: 25 });
+    ctx.fillStyle = css(INKS.sepia.dense, 0.88);
+    ctx.fillText(clipText(ctx, page.hint, x1 - (x0 + 48)), x0 + 48, stackY);
+    ctx.restore();
+    stackY -= 38;
+  }
+
+  // "Ask about this" quoted reply strip above the writing line
+  if (page.about) {
+    const ay = stackY - 34;
+    const ah = 40;
+    ctx.save();
+    ctx.fillStyle = css(INKS.sepia.thin, 0.12);
+    ctx.strokeStyle = css(INKS.sepia.dense, 0.55);
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(x0, ay, x1 - x0, ah, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = fontOf({ ...HANDS.italic, size: 25 });
+    ctx.fillStyle = css(INKS.iron.dense, 0.9);
+    ctx.fillText(clipText(ctx, page.about, x1 - x0 - 66), x0 + 16, ay + 28);
+    ctx.font = fontOf({ ...HANDS.body, size: 28 });
+    ctx.fillStyle = css(INKS.red.dense, 0.9);
+    ctx.textAlign = 'center';
+    ctx.fillText('×', x1 - 24, ay + 29);
+    ctx.restore();
+    hits.push({ kind: 'about-clear', x0: x1 - 54, y0: ay - 8, x1: x1 + 6, y1: ay + ah + 8 });
+    stackY -= 52;
+  }
+
+  // Pending attachments strip directly above the writing stack
   const pending = page.pending ?? [];
   if (pending.length) {
-    const stripY = topLineY - 144;
+    const stripY = stackY - 94;
     ruled(ctx, x0, x1, stripY - 12, 0.9, 'pencil', 0.55);
     let px = x0;
     for (const att of pending.slice(0, 4)) {
       const isImg = att.type.startsWith('image/');
-      const pw = isImg ? 98 : 174;
-      const ph = isImg ? 98 : 74;
-      const py = isImg ? stripY : stripY + 14;
+      const pw = isImg ? 94 : 174;
+      const ph = isImg ? 94 : 72;
+      const py = isImg ? stripY : stripY + 12;
       if (isImg) {
         hasPhotos = true;
         drawPhotoPlate(photoCtx ?? ctx, att, px, py, pw, ph, 1, true);
@@ -1264,15 +2067,16 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
         ctx.strokeRect(px, py, pw, ph);
         ctx.font = fontOf({ ...HANDS.body, size: 23 });
         ctx.fillStyle = css(INKS.iron.dense, 0.9);
-        let nm = att.name || (att.type.startsWith('audio/') ? 'Voice memo' : 'File');
-        while (nm.length > 4 && ctx.measureText(nm).width > pw - 26) nm = `${nm.slice(0, -2).trimEnd()}…`;
-        ctx.fillText(nm, px + 10, py + 34);
+        ctx.fillText(
+          clipText(ctx, att.name || (att.type.startsWith('audio/') ? 'Voice memo' : 'File'), pw - 26),
+          px + 10,
+          py + 32,
+        );
         ctx.font = fontOf({ ...HANDS.mono, size: 19 });
         ctx.fillStyle = css(INKS.sepia.dense, 0.75);
-        ctx.fillText(att.seconds ? fmtDur(att.seconds) : fmtSize(att.bytes || 0), px + 10, py + 58);
+        ctx.fillText(att.seconds ? fmtDur(att.seconds) : fmtSize(att.bytes || 0), px + 10, py + 56);
         ctx.restore();
       }
-      // Small crimson × remove seal at top-right corner
       const rx = px + pw - 4;
       const ry = py + 4;
       const rr = 16;
@@ -1312,7 +2116,9 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
       ctx.beginPath();
       ctx.rect(x0 + 40, ln.y - 60, rightEdge - (x0 + 40), 78);
       ctx.clip();
-      const set = ln.text.trim() ? setPara(ctx, [{ text: ln.text, hand: HANDS.asker }], x0 + 52, x0 + 52 + 4000) : null;
+      const set = ln.text.trim()
+        ? setPara(ctx, [{ text: ln.text, hand: HANDS.asker }], x0 + 52, x0 + 52 + 4000, { noCache: true })
+        : null;
       const drawnW = set?.words.length
         ? set.words[set.words.length - 1].x + set.words[set.words.length - 1].w - (x0 + 52)
         : 0;
@@ -1326,7 +2132,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
       if (caretHere && start + caretOffset > rightEdge - 14) start = rightEdge - 14 - caretOffset;
       if (caretHere && start + caretOffset < x0 + 52) start = x0 + 52 - caretOffset;
       if (ln.text.trim()) {
-        const shifted = setPara(ctx, [{ text: ln.text, hand: HANDS.asker }], start, start + 4000);
+        const shifted = setPara(ctx, [{ text: ln.text, hand: HANDS.asker }], start, start + 4000, { noCache: true });
         drawPara(ctx, shifted, ln.y - 14);
         if (caretHere) pen(ctx, start + caretIn(ctx, shifted, ln.text, relCaret, start), ln.y - 14);
       } else if (caretHere) {
@@ -1334,50 +2140,71 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
       }
       ctx.restore();
     }
+  } else if (page.voice === 'listening' || page.voice === 'finishing') {
+    line(ctx, NOTE, page.voice === 'listening' ? 'Listening…' : 'Finishing…', x0 + 52, WRITE_Y - 14);
   } else {
-    line(ctx, HANDS.pencil, 'Write here…', x0 + 52, WRITE_Y - 14);
+    line(ctx, HANDS.pencil, page.otr ? 'Off the record…' : 'Write here…', x0 + 52, WRITE_Y - 14);
   }
-  hits.push({ kind: 'draft', x0: x0, y0: topLineY - 70, x1: lines.length > 1 ? x1 : LINE_END, y1: WRITE_Y + 30 });
+  hits.push({ kind: 'draft', x0, y0: topLineY - 70, x1: lines.length > 1 ? x1 : LINE_END, y1: WRITE_Y + 30 });
 
-  // Attach folio-pin note at foot left (clear of writing line and wax seal)
-  attachClip(ctx, x0 + 6, WRITING.attach.y0 + 34);
-  const attachLabel = pending.length ? `attach · ${pending.length}` : 'attach';
-  line(ctx, NOTE, attachLabel, x0 + 48, WRITING.attach.y0 + 44);
+  // Foot manuscript tools row (generously left of the compact wax seal)
+  const fy = WRITING.attach.y0 + 36;
+  attachClip(ctx, x0 + 2, fy);
+  line(ctx, NOTE, pending.length ? `attach · ${pending.length}` : 'attach', x0 + 44, fy + 10);
   hits.push({ kind: 'attach', ...WRITING.attach });
+
+  const listening = page.voice === 'listening' || page.voice === 'finishing';
+  voiceGlyph(ctx, WRITING.voice.x0 + 12, fy, listening);
+  line(
+    ctx,
+    NOTE,
+    page.voice === 'listening' ? 'listening…' : page.voice === 'finishing' ? '…' : 'voice',
+    WRITING.voice.x0 + 46,
+    fy + 10,
+  );
+  hits.push({ kind: 'voice', ...WRITING.voice });
+
+  findGlyph(ctx, WRITING.find.x0 + 8, fy, Boolean(page.findActive));
+  line(ctx, NOTE, 'find', WRITING.find.x0 + 44, fy + 10);
+  hits.push({ kind: 'find', ...WRITING.find });
 
   if (page.seal && page.seal.a > 0.004) {
     ctx.save();
     ctx.globalAlpha = page.seal.a;
     ctx.drawImage(page.seal.img, SEAL.x - SEAL.d / 2, SEAL.y - SEAL.d / 2, SEAL.d, SEAL.d);
     ctx.restore();
-  } else if (!page.stamp) seal(ctx, SEAL.x, SEAL.y, 33);
+  } else if (!page.stamp) seal(ctx, SEAL.x, SEAL.y, 25);
 
   return { hits, hasPhotos };
 }
 
 /**
- * The conversation's page: the running head, the turns with inline photos/files/memos, and the writing block.
+ * The conversation's page: the running head, the turns with inline photos/files/memos/blocks, and the writing block.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number,
- *   stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null, pending?: BookAttachment[] }} page
+ *   stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null, pending?: BookAttachment[],
+ *   otr?: boolean, status?: { kind: string, text: string } | null, about?: string, hint?: string,
+ *   find?: string, findIndex?: number, voice?: 'idle' | 'listening' | 'finishing', playingPick?: string }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
- * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean, endY: number }}
+ * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean, endY: number,
+ *   itemTops: { index: number, y: number, height: number }[] }}
  */
 export function drawChat(ctx, page, photoCtx = null) {
-  const endY = chatEndY(ctx, page.draft, page.pending?.length ?? 0);
+  const endY = chatEndY(ctx, page.draft, page.pending?.length ?? 0, { about: page.about, hint: page.hint });
   const body = drawChatBody(ctx, { ...page, endY }, photoCtx);
-  const foot = drawWritingArea(ctx, page, photoCtx);
+  const foot = drawWritingArea(ctx, { ...page, findActive: Boolean(page.find) }, photoCtx);
   return {
     busy: body.busy,
     height: body.height,
     hits: [...foot.hits, ...body.hits],
     hasPhotos: body.hasPhotos || foot.hasPhotos,
     endY,
+    itemTops: body.itemTops,
   };
 }
 
-/** The hand of the notes that lead elsewhere: the plain page, attach, and the catchwords to this day. */
-const NOTE = { ...HANDS.red, size: 31, weight: 1.4 };
+/** The hand of the notes that lead elsewhere: the plain page, foot tools, and the catchwords to this day. */
+const NOTE = { ...HANDS.red, size: 30, weight: 1.35 };
 
 /** How far into a draft a character is, as the asker's hand measures it (pu from the draft's start).
  * @param {CanvasRenderingContext2D} ctx @param {string} draft @param {number} i */
@@ -1443,12 +2270,14 @@ function pen(ctx, x, y) {
   ctx.restore();
 }
 
-/** Where a tap does something on the conversation's page, in pu: the writing line, the attach folio-pin,
- * the seal, and the note to the plain page (its corner of the page, to the page's edge). */
+/** Where a tap does something on the conversation's page, in pu: the writing line, foot tools (attach, voice, find),
+ * the compact seal, and the note to the plain page (its corner of the page, to the page's edge). */
 export const WRITING = {
   line: { x0: RECTO.x0, x1: LINE_END, y0: WRITE_Y - 70, y1: WRITE_Y + 30 },
-  attach: { x0: RECTO.x0 - 10, x1: RECTO.x0 + 250, y0: WRITE_Y + 34, y1: WRITE_Y + 114 },
-  seal: { x: SEAL.x, y: SEAL.y, r: 116 },
+  attach: { x0: RECTO.x0 - 20, x1: RECTO.x0 + 210, y0: WRITE_Y + 32, y1: WRITE_Y + 132 },
+  voice: { x0: RECTO.x0 + 218, x1: RECTO.x0 + 420, y0: WRITE_Y + 32, y1: WRITE_Y + 132 },
+  find: { x0: RECTO.x0 + 428, x1: RECTO.x0 + 595, y0: WRITE_Y + 32, y1: WRITE_Y + 132 },
+  seal: { x: SEAL.x, y: SEAL.y, r: 96 },
   plain: { x0: RECTO.x1 - 300, x1: PAGE.W, y0: 0, y1: 102 },
 };
 

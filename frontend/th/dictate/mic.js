@@ -10,7 +10,7 @@ import { toast } from '../ui.js';
 
 /** A piece of what the owner is saying, for its words (`POST /v1/dictate`); kept nowhere.
  * @param {string} token @param {Blob} audio @returns {Promise<string>} */
-async function hear(token, audio) {
+export async function hear(token, audio) {
   // The owner's Dictation language (Settings → Home and chat): English or Spanish, else the model works it out.
   const lang = pref('chat.dictation');
   const res = await fetch(`${api.base}/v1/dictate${lang === 'en' || lang === 'es' ? `?lang=${lang}` : ''}`, {

@@ -1,14 +1,17 @@
 // @ts-check
 // The Book of Hours on the chapel's desk (EVENING-CHAPEL.md): today's conversation in ink on the right page
-// with tipped-in photo plates, tucked file docket slips, inline playable voice-memo waveforms, a multi-line
-// writing area, an attach folio-pin with pending thumbnails on the paper, and the wax-seal stamp; the day's
-// scrollable Briefing on the left; and under the leaf the scrollable Table of conversations.
+// with full normal-chat parity (tipped-in photo plates, file docket slips, playable voice memos, hold-to-dictate,
+// code boxes with copy, structured blocks + inspector, study citations, action chips, follow-ups/choices, sources,
+// reply actions, find in today, working status + stop, inline retry/undo, off-the-record, live command hints,
+// and the compact wax-seal stamp); the day's scrollable Briefing on the left; and under the leaf the scrollable
+// Table of conversations.
 import { CATCH, clockRubric, inside, loadFaces, ROOM, tableEntryAt, tableGroups, WRITING } from './book.js';
 import { createBookView } from './bookview.js';
 
 /** @typedef {import('/th/chat/model.js').Shown} Shown */
 /** @typedef {import('./book.js').Item} Item */
 /** @typedef {import('./book.js').BookAttachment} BookAttachment */
+/** @typedef {import('./book.js').BookCode} BookCode */
 /** @typedef {import('./book.js').Briefing} Briefing */
 /** @typedef {import('./book.js').TableGroup} TableGroup */
 /** @typedef {import('../../shared/contract/briefing.ts').BriefingResponse} BriefingResponse */
@@ -20,6 +23,10 @@ const PU_PER_PX = 2.9;
 const SWIPE = 60;
 const BRIEF_MS = 5 * 60_000;
 const FRESH_MS = 60_000;
+const HOLD_MS = 280;
+const PICK_RE = /\(pick:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
+const CITE_RE = /\[\[book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})\]\]/gi;
+const BOOK_REF_RE = /^book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})$/i;
 
 /** A reply's words as the hand writes them: no marks of emphasis, headings, code or links; its paragraphs and a
  * list's items each on a line of their own. @param {string} s */
@@ -41,6 +48,33 @@ export function plain(s) {
     .trim();
 }
 
+/** Splits a reply's raw Markdown into clean manuscript prose, fenced code blocks, and inline music pick IDs.
+ * @param {string} raw */
+export function extractReplyParts(raw) {
+  /** @type {BookCode[]} */
+  const codeBlocks = [];
+  /** @type {string[]} */
+  const picks = [];
+  const withoutCode = raw.replace(/\r/g, '').replace(/```([\w+#.-]{0,20})[^\n]*\n([\s\S]*?)```/g, (_, lang, body) => {
+    const text = String(body || '').replace(/\n$/, '');
+    if (text.trim()) codeBlocks.push(lang ? { lang, text } : { text });
+    return '\n';
+  });
+  const withoutPicks = withoutCode.replace(PICK_RE, (_, id) => {
+    if (!picks.includes(id)) picks.push(id);
+    return '';
+  });
+  let citeIdx = 0;
+  const withoutCites = withoutPicks.replace(CITE_RE, () => `[${++citeIdx}]`);
+  return { text: plain(withoutCites), codeBlocks, picks };
+}
+
+/** Turns a `book:<id>#p<pg>.b<bk>` citation ref into a safe Study path, or null. @param {string} ref */
+export function studyCitePath(ref) {
+  const m = BOOK_REF_RE.exec(String(ref || '').trim());
+  return m ? `/study/?book=${m[1]}&page=${m[2]}&block=${m[3]}` : null;
+}
+
 /** Normalizes a server Attachment or local LocalFile into a BookAttachment descriptor. @param {any} a
  * @returns {BookAttachment} */
 export function normalizeAttachment(a) {
@@ -58,52 +92,164 @@ export function normalizeAttachment(a) {
 
 /**
  * The conversation as the book writes it: an hour's rubric before the first line of each hour; the owner's words
- * (and inline attachments); the mind's replies with their gilded initial; notes/errors in red; and the breathing
- * fleuron while awaiting a reply.
+ * (and inline attachments / wait reasons); the mind's replies with their gilded initial, code boxes, structured
+ * blocks, citations, chips, choices/follow-ups, and sources; system cards & reminders; and the working status + Stop.
  * @param {Shown[]} shown
- * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number }} [o]
+ * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number,
+ *   work?: { title?: string, note?: string, stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] } | null,
+ *   why?: { id: string, text: string } | null }} [o]
  * @returns {Item[]}
  */
 export function itemsFrom(shown, o = {}) {
   /** @type {Item[]} */
   const items = [];
   let hour = '';
+  const latestReply = shown.findLast((m) => m.author === 'mind' && m.kind !== 'progress' && m.kind !== 'error');
+  const lastMsg = shown[shown.length - 1];
+  const latestIsLast =
+    latestReply &&
+    lastMsg &&
+    (latestReply.id === lastMsg.id || (lastMsg.author === 'mind' && lastMsg.kind === 'progress'));
+
   for (const m of shown) {
     const any = /** @type {any} */ (m);
     if (m.author === 'mind' && m.kind === 'progress') continue;
     const rawFiles = m.local ? (m.files ?? []) : (m.attachments ?? []);
     const attachments = rawFiles.length ? rawFiles.map(normalizeAttachment) : undefined;
-    const words = m.author === 'owner' ? (m.body?.trim() ?? '') : plain(m.body ?? '');
-    if (!words && !attachments?.length) continue;
+    const mt = !m.local && m.meta && typeof m.meta === 'object' ? /** @type {any} */ (m.meta) : {};
+
+    // System card (home lines / overnight / plans with Undo / voice-change card)
+    if (m.author === 'system' && m.kind === /** @type {any} */ ('card')) {
+      const cardLines = Array.isArray(mt.lines) ? mt.lines : [{ text: m.body ?? '' }];
+      const body = cardLines
+        .map((/** @type {any} */ l) => String(l.text || '').trim())
+        .filter(Boolean)
+        .join('\n');
+      if (!body) continue;
+      const d = new Date(m.created_at);
+      const h = `${d.toDateString()} ${d.getHours()}`;
+      if (h !== hour) {
+        hour = h;
+        items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
+      }
+      const undoLine = cardLines.find((/** @type {any} */ l) => l?.undo && l?.ledger);
+      items.push({
+        kind: 'note',
+        text: plain(body),
+        ...(mt.night ? { night: true } : {}),
+        ...(undoLine ? { undoId: String(undoLine.ledger) } : {}),
+        ...(mt.settings === 'mind' ? { settings: 'mind' } : {}),
+      });
+      continue;
+    }
+
+    const isReply =
+      (m.author === 'mind' || m.author === 'muse') &&
+      m.kind !== 'error' &&
+      (REPLIES.has(m.kind) || m.author === 'muse');
+    const parts = isReply && m.author !== 'muse' ? extractReplyParts(m.body ?? '') : null;
+    const words = m.author === 'owner' ? (m.body?.trim() ?? '') : parts ? parts.text : plain(m.body ?? '');
+    if (
+      !words &&
+      !attachments?.length &&
+      !parts?.codeBlocks.length &&
+      !parts?.picks.length &&
+      !Array.isArray(mt.blocks)
+    ) {
+      continue;
+    }
+
     const d = new Date(m.created_at);
     const h = `${d.toDateString()} ${d.getHours()}`;
-    const said = m.author === 'owner' || ((m.author === 'mind' || m.author === 'muse') && m.kind !== 'error');
     if (h !== hour) {
       hour = h;
       items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
     }
+
     if (m.author === 'owner') {
-      items.push({ kind: 'ask', text: words, ...(attachments ? { attachments } : {}) });
-      if (m.local && any.state === 'failed')
-        items.push({ kind: 'note', text: 'Not sent: the plain page sends it again.' });
-    } else if (said && (REPLIES.has(m.kind) || m.author === 'muse')) {
+      const why = o.why?.id === m.id ? o.why.text : undefined;
+      const queued = m.local && any.state === 'queued' ? 'queued' : undefined;
+      items.push({
+        kind: 'ask',
+        text: words,
+        ...(attachments ? { attachments } : {}),
+        ...(why ? { why } : {}),
+        ...(queued ? { state: queued } : {}),
+      });
+      if (m.local && any.state === 'failed') {
+        items.push({ kind: 'note', text: 'Not sent.', retryId: m.id });
+      }
+    } else if (isReply) {
       const start = o.starts?.get(m.id);
-      items.push(
-        start == null
-          ? { kind: 'reply', text: words, ...(attachments ? { attachments } : {}) }
-          : {
-              kind: 'reply',
-              text: words,
-              start,
-              lps: Math.max(LPS, words.length / 10),
-              ...(attachments ? { attachments } : {}),
-            },
-      );
+      const allBlocks = Array.isArray(mt.blocks) ? mt.blocks : [];
+      const blocks = allBlocks.filter((/** @type {any} */ b) => b?.type && b.type !== 'choice').slice(0, 4);
+      const rawCites = Array.isArray(mt.cite?.citations) ? mt.cite.citations : [];
+      const cites = rawCites
+        .filter((/** @type {any} */ c) => c?.ref && c?.label)
+        .slice(0, 5)
+        .map((/** @type {any} */ c) => ({ ref: String(c.ref), label: String(c.label) }));
+      const chip =
+        mt.chip && typeof mt.chip.app === 'string' && typeof mt.chip.label === 'string'
+          ? { app: mt.chip.app, path: String(mt.chip.path || ''), label: mt.chip.label }
+          : undefined;
+
+      /** @type {{ label: string, choice?: boolean }[]} */
+      let followups = [];
+      if (latestIsLast && latestReply?.id === m.id) {
+        const choiceOpts = allBlocks.find((/** @type {any} */ b) => b?.type === 'choice')?.options;
+        const choices = Array.isArray(choiceOpts)
+          ? choiceOpts
+              .filter((/** @type {any} */ x) => typeof x === 'string' && x.trim())
+              .slice(0, 4)
+              .map((/** @type {string} */ x) => ({ label: x.trim().slice(0, 40), choice: true }))
+          : [];
+        const rawFollow = Array.isArray(mt.followups) ? mt.followups : [];
+        followups =
+          choices.length >= 2
+            ? choices
+            : rawFollow
+                .filter((/** @type {any} */ f) => typeof f === 'string' && f.trim())
+                .slice(0, 2)
+                .map((/** @type {string} */ f) => ({ label: f.trim().slice(0, 60) }));
+      }
+      const using = Array.isArray(mt.using) && mt.using.length ? mt.using.slice(0, 6) : undefined;
+      const rawBody = m.body ?? '';
+      /** @type {Extract<Item, { kind: 'reply' }>} */
+      const item = {
+        kind: 'reply',
+        text: words || (parts?.codeBlocks.length ? 'Code:' : ' '),
+        ...(m.id ? { id: m.id } : {}),
+        ...(rawBody && rawBody !== words ? { rawBody } : {}),
+        ...(start != null ? { start, lps: Math.max(LPS, words.length / 10) } : {}),
+        ...(attachments ? { attachments } : {}),
+        ...(parts?.codeBlocks.length ? { codeBlocks: parts.codeBlocks } : {}),
+        ...(parts?.picks.length ? { picks: parts.picks } : {}),
+        ...(blocks.length ? { blocks } : {}),
+        ...(cites.length ? { cites } : {}),
+        ...(chip ? { chip } : {}),
+        ...(followups.length ? { followups } : {}),
+        ...(using ? { using } : {}),
+      };
+      items.push(item);
     } else {
-      items.push({ kind: 'note', text: words });
+      items.push({
+        kind: 'note',
+        text: words,
+        ...(m.author === 'system' && !m.local && mt.reminder ? { reminder: true } : {}),
+      });
     }
   }
-  if (o.waiting) items.push({ kind: 'thinking', start: o.since ?? 0 });
+  if (o.waiting) {
+    const w = o.work;
+    items.push({
+      kind: 'thinking',
+      start: o.since ?? 0,
+      ...(w?.title ? { title: w.title } : {}),
+      ...(w?.note ? { note: w.note } : {}),
+      ...(w?.stop && w.stop !== 'none' ? { stop: w.stop } : {}),
+      ...(w?.using?.length ? { using: w.using } : {}),
+    });
+  }
   return items;
 }
 
@@ -197,7 +343,7 @@ function peaksOf(buf) {
 }
 
 /**
- * Binds the book to home: its pages, inline attachments, attach drawer, and hand gestures.
+ * Binds the book to home: its pages, inline attachments, full normal-chat actions, voice dictation, find, and gestures.
  * @param {{ chapel: import('./chapel.js').Chapel, scene: any, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
  *   thread: (id: string) => void, plain: () => void, room: () => void,
@@ -237,10 +383,26 @@ export async function createHours({
     attachShow
       ? Promise.resolve(attachShow)
       : import('/th/attach/show.js').then((m) => (attachShow = m)).catch(() => null);
+  /** Preloaded so Camera/Photos/Files open synchronously inside the user tap on Android Chrome.
+   * @type {typeof import('/th/attach/sheet.js') | null} */
+  let attachSheet = null;
+  const loadSheet = () =>
+    attachSheet
+      ? Promise.resolve(attachSheet)
+      : import('/th/attach/sheet.js').then((m) => (attachSheet = m)).catch(() => null);
+  /** @param {string} act */
+  const runAttachAct = (act) => {
+    if (attachSheet) return void attachSheet.act(act);
+    void loadSheet().then((m) => m?.act(act));
+  };
+  /** @param {string} msg @param {any} [opt] */
+  const notify = (msg, opt) => {
+    void import('/th/ui.js').then((u) => u.toast(msg, opt)).catch(() => {});
+  };
 
   await loadFaces();
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
-  const view = createBookView({ chapel, book: scene.live.book, scale: mem <= 4 ? 0.75 : 1 });
+  const view = createBookView({ chapel, book: scene.live.book, scale: mem <= 4 ? 0.68 : 0.78 });
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -335,7 +497,10 @@ export async function createHours({
     applyHydrated(lastItems);
     view.touchChat();
   }
-  offs.push(stopMemo);
+  offs.push(() => {
+    stopMemo();
+    void audioCtx?.close().catch(() => {});
+  });
 
   /** Plays or pauses a voice memo directly on the Book of Hours page. @param {BookAttachment} att */
   async function toggleMemo(att) {
@@ -383,21 +548,71 @@ export async function createHours({
     view.touchChat();
   });
 
-  // --- chapel-styled dark-vellum attach drawer (opened from the folio-pin on the page) ------------------------
-  /** @type {HTMLElement | null} */
-  let drawer = null;
-  function closeAttach() {
-    if (!drawer) return;
-    drawer.remove();
-    drawer = null;
+  // --- inline music pick preview playback ---------------------------------------------------------------------
+  const pickAnchor = document.createElement('span');
+  /** @param {string} id */
+  async function togglePick(id) {
+    try {
+      const { togglePreview } = await import('/th/music/preview.js');
+      await togglePreview(id, pickAnchor, (onPlay, line) => {
+        view.setMeta({ playingPick: onPlay ? id : '' });
+        if (!onPlay && line) notify(line);
+      });
+    } catch {
+      notify("Couldn't play this preview just now.");
+    }
   }
-  offs.push(closeAttach);
 
-  function openAttach() {
-    if (drawer) return void closeAttach();
+  // --- hold-to-dictate directly onto the writing line ---------------------------------------------------------
+  /** @type {Promise<[typeof import('/th/dictate/dictate.js'), typeof import('/th/dictate/mic.js')]> | null} */
+  let dictateMods = null;
+  /** @type {{ stop: () => Promise<void> } | null} */
+  let dictation = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let voiceHold;
+  let voiceHeld = false;
+  const stopVoiceHold = () => {
+    clearTimeout(voiceHold);
+    voiceHold = undefined;
+    if (!voiceHeld) return false;
+    voiceHeld = false;
+    void dictation?.stop();
+    return true;
+  };
+  offs.push(() => {
+    clearTimeout(voiceHold);
+    void dictation?.stop();
+  });
+
+  // --- chapel-styled dark-vellum overlays (attach drawer, reply actions, block/sources modal, find bar) -------
+  /** @type {HTMLElement | null} */
+  let sheetOverlay = null;
+  function closeOverlay() {
+    if (!sheetOverlay) return;
+    sheetOverlay.remove();
+    sheetOverlay = null;
+  }
+  offs.push(closeOverlay);
+
+  /** Helper: mounts a chapel-styled bottom sheet or modal backdrop. @param {HTMLElement} card */
+  function showOverlay(card) {
+    closeOverlay();
     q.blur();
     const wrap = document.createElement('div');
     wrap.className = 'chapel-attach-wrap';
+    wrap.append(card);
+    wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    wrap.addEventListener('click', (ev) => {
+      if (ev.target === wrap) closeOverlay();
+    });
+    document.body.append(wrap);
+    sheetOverlay = wrap;
+    requestAnimationFrame(() => wrap.classList.add('in'));
+  }
+
+  function openAttach() {
+    if (sheetOverlay?.dataset.kind === 'attach') return void closeOverlay();
+    void loadSheet();
     const sheet = document.createElement('div');
     sheet.className = 'chapel-attach';
     sheet.setAttribute('role', 'dialog');
@@ -428,8 +643,8 @@ export async function createHours({
       b.append(t, s);
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        closeAttach();
-        void import('/th/attach/sheet.js').then((m) => m.act(act)).catch(() => {});
+        closeOverlay();
+        runAttachAct(act);
       });
       grid.append(b);
     }
@@ -439,20 +654,231 @@ export async function createHours({
     cancel.textContent = 'Close';
     cancel.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      closeAttach();
+      closeOverlay();
     });
     sheet.append(head, grid, cancel);
-    wrap.append(sheet);
-    wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    wrap.addEventListener('click', (ev) => {
-      if (ev.target === wrap) closeAttach();
-    });
-    document.body.append(wrap);
-    drawer = wrap;
-    requestAnimationFrame(() => wrap.classList.add('in'));
+    showOverlay(sheet);
+    if (sheetOverlay) sheetOverlay.dataset.kind = 'attach';
   }
 
-  // --- pending attachments strip on the paper -----------------------------------------------------------------
+  /** Opens dark-vellum Reply Actions sheet (Copy, Shorter, Say more, Ask about this, Sources).
+   * @param {{ id: string, rawBody: string, using?: any[] }} target */
+  function openReplySheet(target) {
+    const sheet = document.createElement('div');
+    sheet.className = 'chapel-attach chapel-reply';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'Reply actions');
+    const head = document.createElement('div');
+    head.className = 'ca-head';
+    const ex = target.rawBody.replace(/\s+/g, ' ').trim();
+    head.textContent = ex.length > 52 ? `“${ex.slice(0, 51)}…”` : `“${ex}”`;
+    const grid = document.createElement('div');
+    grid.className = 'ca-grid';
+    /** @param {string} title @param {string} sub @param {() => void} fn */
+    const addBtn = (title, sub, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ca-btn';
+      const t = document.createElement('span');
+      t.className = 'ca-t';
+      t.textContent = title;
+      const s = document.createElement('span');
+      s.className = 'ca-s';
+      s.textContent = sub;
+      b.append(t, s);
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeOverlay();
+        fn();
+      });
+      grid.append(b);
+    };
+    addBtn('Copy', 'To clipboard', async () => {
+      try {
+        await navigator.clipboard.writeText(target.rawBody);
+        notify('Copied');
+      } catch {
+        notify("Couldn't copy text.");
+      }
+    });
+    addBtn('Ask about this', 'Quote on the line', () => {
+      void import('/th/reply/actions.js')
+        .then((a) => {
+          a.about({ id: target.id, body: target.rawBody });
+          syncChrome();
+        })
+        .catch(() => {});
+    });
+    addBtn('Shorter', 'Ask for less', () => current.ops?.send('Shorter, please.', target.id));
+    addBtn('Say more', 'Go deeper', () => current.ops?.send('Say more about that.', target.id));
+    if (target.using?.length) {
+      addBtn('How I got this', `${target.using.length} sources`, () => void openUsingSheet(target.using ?? []));
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ca-close';
+    cancel.textContent = 'Close';
+    cancel.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeOverlay();
+    });
+    sheet.append(head, grid, cancel);
+    showOverlay(sheet);
+    if (sheetOverlay) sheetOverlay.dataset.kind = 'reply';
+  }
+
+  /** Opens a dark-vellum inspector modal for interactive blocks (charts, perspective tabs). @param {any} b */
+  async function openBlockModal(b) {
+    const mod = await import('/th/chat/blocks.js').catch(() => null);
+    if (!mod) return;
+    const sheet = document.createElement('div');
+    sheet.className = 'chapel-attach chapel-modal';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', String(b?.title || b?.type || 'Details'));
+    const body = document.createElement('div');
+    body.className = 'cm-body';
+    body.append(mod.block(b, []));
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ca-close';
+    cancel.textContent = 'Close';
+    cancel.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeOverlay();
+    });
+    sheet.append(body, cancel);
+    showOverlay(sheet);
+    if (sheetOverlay) sheetOverlay.dataset.kind = 'modal';
+  }
+
+  /** Opens a dark-vellum sources sheet ("How I got this") using the real clickable chips. @param {any[]} list */
+  async function openUsingSheet(list) {
+    const mod = await import('/th/chat/using.js').catch(() => null);
+    if (!mod) return;
+    const usable = mod.usable(list);
+    if (!usable.length) return;
+    const sheet = document.createElement('div');
+    sheet.className = 'chapel-attach chapel-modal';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'How I got this');
+    const head = document.createElement('div');
+    head.className = 'ca-head';
+    head.textContent = 'How I got this';
+    const chips = document.createElement('div');
+    chips.className = 'cm-chips';
+    const openChip = (/** @type {{ app: string, path: string, label: string }} */ ch) => {
+      closeOverlay();
+      void current.ops?.chip(ch);
+    };
+    for (const u of usable) {
+      const c = mod.chip(u, openChip);
+      c.addEventListener('click', () => closeOverlay());
+      chips.append(c);
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ca-close';
+    cancel.textContent = 'Close';
+    cancel.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeOverlay();
+    });
+    sheet.append(head, chips, cancel);
+    showOverlay(sheet);
+    if (sheetOverlay) sheetOverlay.dataset.kind = 'using';
+  }
+
+  // --- Find in Today bar (dark vellum & brass) ----------------------------------------------------------------
+  /** @type {HTMLElement | null} */
+  let findBar = null;
+  let findQuery = '';
+  /** @type {number[]} */
+  let findHits = [];
+  let findPos = 0;
+
+  function recomputeFind(scroll = false) {
+    const needle = findQuery.trim().toLowerCase();
+    findHits = [];
+    if (needle) {
+      lastItems.forEach((it, idx) => {
+        if (it.kind === 'rubric' || it.kind === 'thinking') return;
+        const hay = ((it.kind === 'reply' ? it.rawBody : '') || it.text || '').toLowerCase();
+        if (hay.includes(needle)) findHits.push(idx);
+      });
+    }
+    if (findPos >= findHits.length) findPos = Math.max(0, findHits.length - 1);
+    const activeIdx = findHits.length ? findHits[findPos] : -1;
+    view.setMeta({ find: findQuery, findIndex: activeIdx });
+    if (scroll && activeIdx >= 0) view.scrollToItem(activeIdx);
+    const cnt = findBar?.querySelector('.cf-cnt');
+    if (cnt) cnt.textContent = findQuery.trim() ? (findHits.length ? `${findPos + 1} / ${findHits.length}` : '0') : '';
+  }
+
+  function closeFind() {
+    if (!findBar) return;
+    findBar.remove();
+    findBar = null;
+    findQuery = '';
+    findHits = [];
+    findPos = 0;
+    view.setMeta({ find: '', findIndex: -1 });
+  }
+  offs.push(closeFind);
+
+  function openFind() {
+    if (findBar) {
+      /** @type {HTMLInputElement | null} */ (findBar.querySelector('input'))?.focus();
+      return;
+    }
+    closeOverlay();
+    q.blur();
+    const bar = document.createElement('div');
+    bar.className = 'chapel-find';
+    bar.setAttribute('role', 'search');
+    bar.setAttribute('aria-label', 'Find in today');
+    const inp = document.createElement('input');
+    inp.type = 'search';
+    inp.placeholder = 'Find in today…';
+    inp.value = findQuery;
+    const cnt = document.createElement('span');
+    cnt.className = 'cf-cnt';
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.textContent = '↑';
+    prev.setAttribute('aria-label', 'Previous match');
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.textContent = '↓';
+    next.setAttribute('aria-label', 'Next match');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Close find');
+    inp.addEventListener('input', () => {
+      findQuery = inp.value;
+      findPos = Math.max(0, findHits.length - 1);
+      recomputeFind(true);
+    });
+    prev.addEventListener('click', () => {
+      if (!findHits.length) return;
+      findPos = (findPos - 1 + findHits.length) % findHits.length;
+      recomputeFind(true);
+    });
+    next.addEventListener('click', () => {
+      if (!findHits.length) return;
+      findPos = (findPos + 1) % findHits.length;
+      recomputeFind(true);
+    });
+    close.addEventListener('click', closeFind);
+    bar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    bar.append(inp, cnt, prev, next, close);
+    document.body.append(bar);
+    findBar = bar;
+    recomputeFind(false);
+    requestAnimationFrame(() => inp.focus());
+  }
+
+  // --- pending attachments strip & live chrome (OTR, status, #about quote, #cmdhint) --------------------------
   function syncPending() {
     if (!attachState) return;
     const list = attachState.picked.map((f) => {
@@ -467,6 +893,30 @@ export async function createHours({
   if (attachState) {
     attachState.onPicked(syncPending);
     syncPending();
+  }
+
+  const readOtr = () => {
+    try {
+      return Boolean(localStorage.getItem('th.p.otr'));
+    } catch {
+      return false;
+    }
+  };
+  function syncChrome() {
+    const aboutText = document.querySelector('#about span')?.textContent?.trim() ?? '';
+    const hintText = document.querySelector('#cmdhint')?.textContent?.trim() ?? '';
+    view.setMeta({
+      otr: readOtr(),
+      status: current.status ?? null,
+      about: aboutText,
+      hint: hintText,
+    });
+  }
+  on(document, 'th:otr', syncChrome);
+  if (ask.parentElement) {
+    const chromeObs = new MutationObserver(syncChrome);
+    chromeObs.observe(ask.parentElement, { childList: true, subtree: true, characterData: true });
+    offs.push(() => chromeObs.disconnect());
   }
 
   // --- the wax-seal stamp at the page's foot (stamp.js) -------------------------------------------------------
@@ -520,14 +970,16 @@ export async function createHours({
       waitingId = waiting?.id ?? '';
       since = now;
     }
-    const items = itemsFrom(shown, { starts, waiting, since });
+    const items = itemsFrom(shown, { starts, waiting, since, work: current.work, why: current.why });
     const sig = JSON.stringify(items);
     if (sig !== written) {
       written = sig;
       lastItems = items;
       applyHydrated(lastItems);
       view.setChat(lastItems);
+      if (findQuery.trim()) recomputeFind(false);
     }
+    syncChrome();
     draft();
   }
   const writing = () => open() && page === 'R' && document.activeElement === q;
@@ -535,6 +987,8 @@ export async function createHours({
     if ((q.value.trim() && q.value !== sent) || attachState?.picked.length) view.sealed(false);
     const w = writing();
     view.setDraft(open() && page === 'R' ? q.value : '', w ? (q.selectionEnd ?? q.value.length) : -1);
+    const hintText = document.querySelector('#cmdhint')?.textContent?.trim() ?? '';
+    view.setMeta({ hint: hintText });
     chapel.lean(w ? 1 : 0);
   }
   on(document, 'th:chat', chat);
@@ -578,7 +1032,7 @@ export async function createHours({
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
   }
 
-  // --- the hand on an open page: scroll with momentum, swipe, attachments, caret, seal ------------------------
+  // --- the hand on an open page: scroll with momentum, swipe, voice hold, interactive targets, seal -----------
   const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '' };
   on(canvas, 'pointerdown', (/** @type {PointerEvent} */ e) => {
     if (!open()) return;
@@ -593,17 +1047,61 @@ export async function createHours({
       axis: '',
     });
     canvas.setPointerCapture(e.pointerId);
+    // Hold on the `voice` foot tool dictates straight onto the writing line
+    if (page === 'R' && !dictation) {
+      const r = canvas.getBoundingClientRect();
+      const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
+      if (hit?.page === 'recto' && inside(hit, WRITING.voice)) {
+        if (!dictateMods) {
+          dictateMods = Promise.all([import('/th/dictate/dictate.js'), import('/th/dictate/mic.js')]);
+        }
+        const loading = dictateMods;
+        voiceHeld = false;
+        voiceHold = setTimeout(async () => {
+          voiceHeld = true;
+          try {
+            const [d, mic] = await loading;
+            const before = q.value;
+            dictation = d.listen({
+              hear: (audio) => signedIn((tok) => mic.hear(tok, audio)),
+              onWords: (pieces) => {
+                q.value = d.barText(before, pieces);
+                q.dispatchEvent(new Event('input'));
+              },
+              onState: (s) => {
+                view.setMeta({ voice: s === 'listening' ? 'listening' : s === 'finishing' ? 'finishing' : 'idle' });
+              },
+              onEnd: (why) => {
+                dictation = null;
+                view.setMeta({ voice: 'idle' });
+                if (why === 'short') notify('Too short. Nothing was kept.');
+                else if (why === 'denied') notify('Allow the microphone to dictate.');
+                else if (why === 'deaf') notify("Couldn't hear that. Try again, or tap voice for a memo.");
+                else q.focus();
+              },
+            });
+            if (!voiceHeld) void dictation.stop();
+          } catch {
+            voiceHeld = false;
+            view.setMeta({ voice: 'idle' });
+          }
+        }, HOLD_MS);
+      }
+    }
   });
   on(canvas, 'pointermove', (/** @type {PointerEvent} */ e) => {
     if (e.pointerId !== hand.id || !open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
-    if (!hand.axis && Math.hypot(dx, dy) > 10) hand.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (!hand.axis && Math.hypot(dx, dy) > 10) {
+      hand.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (!voiceHeld) clearTimeout(voiceHold);
+    }
+    if (voiceHeld) return;
     const now = performance.now();
     const dt = Math.max(4, now - hand.lt) / 1000;
     const stepPx = e.clientY - hand.ly;
     if (hand.axis === 'y') {
-      // On recto chat, dragging down pulls older messages into view (+scroll); on Briefing & Table dragging up scrolls down (-stepPx)
       const dir = page === 'R' ? 1 : -1;
       const dPu = stepPx * PU_PER_PX * dir;
       view.scrollBy(dPu, page);
@@ -614,10 +1112,12 @@ export async function createHours({
   });
   on(canvas, 'pointercancel', () => {
     hand.id = -1;
+    stopVoiceHold();
   });
   on(canvas, 'pointerup', (/** @type {PointerEvent} */ e) => {
     if (e.pointerId !== hand.id) return;
     hand.id = -1;
+    if (stopVoiceHold()) return;
     if (!open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
@@ -626,27 +1126,71 @@ export async function createHours({
       return;
     }
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
-      closeAttach();
+      closeOverlay();
+      closeFind();
       if (page === 'R') turn(dx > 0 ? 'L' : 'T');
       else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) turn('R');
       return;
     }
     if (hand.axis || Math.hypot(dx, dy) > 10) return;
+
     const r = canvas.getBoundingClientRect();
-    const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
-    if (page === 'R' && stamp?.hit(e.clientX - r.left, e.clientY - r.top)) return void seal();
+    const cx = e.clientX - r.left;
+    const cy = e.clientY - r.top;
+    const hit = view.hit(cx, cy);
+
+    // 1. Explicit interactive targets on the open conversation page ALWAYS win before the 3D stamp bounding box
     if (hit?.page === 'recto' && page === 'R') {
-      const s = WRITING.seal;
-      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r) return void seal();
       const target = view.hitTarget(hit.x, hit.y);
-      if (target?.kind === 'pending-remove') {
-        attachState?.remove(target.id);
+      if (target?.kind === 'attach' || inside(hit, WRITING.attach)) return void openAttach();
+      if (target?.kind === 'voice' || inside(hit, WRITING.voice)) return void runAttachAct('memo');
+      if (target?.kind === 'find' || inside(hit, WRITING.find)) return void openFind();
+      if (target?.kind === 'pending-remove') return void attachState?.remove(target.id);
+      if (target?.kind === 'about-clear') {
+        document.querySelector('#about')?.remove();
+        syncChrome();
         return;
       }
-      if (target?.kind === 'attach' || inside(hit, WRITING.attach)) {
-        openAttach();
+      if (target?.kind === 'otr-end') {
+        void import('/th/record/record.js').then((rec) => rec.end()).catch(() => {});
         return;
       }
+      if (target?.kind === 'status') {
+        if (target.kindName === 'offline') notify("Messages send when you're back online.");
+        else if (target.kindName === 'wake') notify("I'll answer when I'm back.");
+        else if (target.kindName === 'quiet') {
+          notify("I'll hold everything until then.", { label: 'End now', run: () => current.ops?.endQuiet() });
+        }
+        return;
+      }
+      if (target?.kind === 'newest') return void view.toEnd();
+      if (target?.kind === 'stop') return void current.ops?.stop();
+      if (target?.kind === 'retry') return void current.ops?.retry(target.id);
+      if (target?.kind === 'undo') return void current.ops?.undo(target.id);
+      if (target?.kind === 'mind-settings') {
+        document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } }));
+        return;
+      }
+      if (target?.kind === 'chip') return void current.ops?.chip(target.chip);
+      if (target?.kind === 'followup') return void current.ops?.send(target.text, target.replyId);
+      if (target?.kind === 'cite') {
+        const path = studyCitePath(target.ref);
+        if (path) {
+          if (current.ops?.chip) void current.ops.chip({ app: 'study', path, label: target.label });
+          else location.assign(path);
+        }
+        return;
+      }
+      if (target?.kind === 'code-copy') {
+        void navigator.clipboard?.writeText(target.text).then(
+          () => notify('Copied'),
+          () => notify("Couldn't copy code."),
+        );
+        return;
+      }
+      if (target?.kind === 'pick') return void togglePick(target.id);
+      if (target?.kind === 'block-open') return void openBlockModal(target.block);
+      if (target?.kind === 'using') return void openUsingSheet(target.using);
       if (target?.kind === 'photo') {
         q.blur();
         void loadShow().then((m) => m?.openPhoto(target.att));
@@ -662,6 +1206,14 @@ export async function createHours({
         void toggleMemo(target.att);
         return;
       }
+    }
+
+    // 2. Wax-seal stamp (3D surface or drawn fallback seal)
+    if (page === 'R' && stamp?.hit(cx, cy)) return void seal();
+    if (hit?.page === 'recto' && page === 'R') {
+      const s = WRITING.seal;
+      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r) return void seal();
+      const target = view.hitTarget(hit.x, hit.y);
       if (target?.kind === 'draft' || (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1)) {
         q.focus();
         if (q.value) {
@@ -672,17 +1224,18 @@ export async function createHours({
         }
         return;
       }
+      if (inside(hit, ROOM.recto)) return void room();
+      if (inside(hit, WRITING.plain)) return void plain();
+      if (target?.kind === 'reply') return void openReplySheet(target);
+      q.blur();
+      return;
     }
+
     q.blur();
     if (!hit) return;
-    const facing =
-      (hit.page === 'recto' && page === 'R') ||
-      (hit.page === 'table' && page === 'T') ||
-      (hit.page === 'verso' && page === 'L');
+    const facing = (hit.page === 'table' && page === 'T') || (hit.page === 'verso' && page === 'L');
     if (facing && inside(hit, hit.page === 'verso' ? ROOM.verso : ROOM.recto)) return void room();
-    if (hit.page === 'recto' && page === 'R') {
-      if (inside(hit, WRITING.plain)) plain();
-    } else if (hit.page === 'table' && page === 'T') {
+    if (hit.page === 'table' && page === 'T') {
       if (inside(hit, CATCH.table)) return turn('R');
       const entry = tableEntryAt(groups, hit.y, view.scrollOf('T'));
       if (entry?.id) thread(entry.id);
@@ -703,15 +1256,19 @@ export async function createHours({
     opened() {
       page = 'R';
       view.toEnd();
+      void loadSheet();
       syncPending();
+      syncChrome();
       draft();
       briefing().catch(() => {});
       tableOf().catch(() => {});
     },
     /** @param {'R' | 'L' | 'T'} p */
     toward(p) {
-      closeAttach();
+      closeOverlay();
+      closeFind();
       stopMemo();
+      stopVoiceHold();
       q.blur();
       view.setDraft('');
       if (p === 'L') briefing().catch(() => {});
@@ -719,8 +1276,10 @@ export async function createHours({
     },
     destroy() {
       gone = true;
-      closeAttach();
+      closeOverlay();
+      closeFind();
       stopMemo();
+      stopVoiceHold();
       for (const off of offs.splice(0).reverse()) off();
       stamp?.destroy();
       view.destroy();

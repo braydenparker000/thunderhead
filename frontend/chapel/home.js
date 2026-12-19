@@ -431,7 +431,8 @@ async function start() {
     stage.dataset.ui = v;
     root.dataset.chapelUi = v;
     // the book's pen at its full pace only with the book open; from across the room, a few times a second
-    hours?.view.rate(v === 'book' ? 48 : 250);
+    hours?.view.rate(v === 'book' ? 48 : 320);
+    hours?.view.setLive(v === 'book');
     if (v === 'room') wakeWalls();
     cover();
   };
@@ -893,7 +894,7 @@ async function start() {
       lastClock = now;
       clock.set().catch(reportError);
     }
-  }, 200);
+  }, 300);
   offs.push(() => clearInterval(timer));
 
   // The Book of Hours, bound once the room shows; if it cannot be, the book stays shut and home's conversation
@@ -920,7 +921,8 @@ async function start() {
       if (!alive()) return void h.destroy();
       hours = h;
       offs.push(() => h.destroy());
-      h.view.rate(ui === 'book' ? 48 : 250);
+      h.view.rate(ui === 'book' ? 48 : 320);
+      h.view.setLive(ui === 'book');
       cover();
       root.dataset.chapelBook = '';
     } catch (e) {

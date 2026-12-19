@@ -205,7 +205,15 @@ export const musicSql = <T>(q: string, ...b: unknown[]) =>
   runInDurableObject(music(), (_o: Music, st) => st.storage.sql.exec(q, ...b).toArray() as T[]);
 /** A call on the Music object itself. */
 export const inMusic = <T>(fn: (o: Music) => T | Promise<T>) => runInDurableObject(music(), (o: Music) => fn(o));
-const alarm = () => runInDurableObject(core() as unknown as DurableObjectStub<Core>, (o: Core) => o.alarm());
+const clearAlarm = async (o: Core, st: DurableObjectState) => {
+  await st.storage.deleteAlarm();
+  (o as unknown as { alarmAt: number | null }).alarmAt = null;
+};
+const alarm = () =>
+  runInDurableObject(core() as unknown as DurableObjectStub<Core>, async (o: Core, st) => {
+    await o.alarm();
+    await clearAlarm(o, st);
+  });
 
 /** The catalog's last change moved back past its quiet time, as if the uploads had stopped. */
 export const quietCatalog = () =>
@@ -225,9 +233,14 @@ export async function runJob(fetcher: typeof fetch, max = 150): Promise<number> 
   return max;
 }
 
-/** The cron's tick for the music knowledge (Core's `knowTick`). */
+/** The cron's tick for the music knowledge (Core's `knowTick`). Cancels the real workerd alarm
+ * timer so it cannot fire before `runJob` installs its fake fetch or race with manual steps. */
 export const tick = (now = Date.now()) =>
-  runInDurableObject(core() as unknown as DurableObjectStub<Core>, (o: Core) => o.knowTick(now));
+  runInDurableObject(core() as unknown as DurableObjectStub<Core>, async (o: Core, st) => {
+    const queued = o.knowTick(now);
+    await clearAlarm(o, st);
+    return queued;
+  });
 
 /** A catalog song with these tags at place `i`, as the import put songs in. */
 export function trackRow(i: number, metadata: Record<string, unknown>, waveform: string | null = null) {

@@ -73,43 +73,94 @@ export function cleanDepth(depth, n) {
 }
 
 /**
- * The mesh of one face: positions at the cleaned measured depth and the (u, v) across the face, v down.
+ * The mesh of one face: positions at the cleaned measured depth and the (u, v) across the face, v down, plus its
+ * world-space bounding box for frustum culling. Downsamples large grids (e.g. 65x65 -> 33x33) after smoothing since
+ * per-pixel depth occlusion still samples the full-res 520x520 nearness map, cutting room triangles ~4x.
  * @param {Face} f @param {Vec3} home @param {Uint16Array} depth this face's grid, millimetres, row 0 at the top
  * @param {number} n grid size
  */
 export function faceMesh(f, home, depth, n) {
   const clean = cleanDepth(depth, n);
-  const data = new Float32Array(n * n * 5);
+  const step = n >= 33 && (n - 1) % 2 === 0 ? 2 : 1;
+  const g = step === 2 ? (n - 1) / 2 + 1 : n;
+  const sub = new Float32Array(g * g);
+  for (let j = 0; j < g; j++) {
+    for (let i = 0; i < g; i++) sub[j * g + i] = clean[j * step * n + i * step];
+  }
+  const data = new Float32Array(g * g * 5);
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
   // each vertex where its depth was measured; only the border reaches past the face
-  const at = (/** @type {number} */ i) => (i === 0 ? -OVERLAP : i === n - 1 ? 1 + OVERLAP : i / (n - 1));
+  const at = (/** @type {number} */ i) => (i === 0 ? -OVERLAP : i === g - 1 ? 1 + OVERLAP : i / (g - 1));
   let k = 0;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
+  for (let j = 0; j < g; j++) {
+    for (let i = 0; i < g; i++) {
       const u = at(i);
       const v = at(j);
       const x = u * 2 - 1;
       const y = 1 - v * 2;
-      const z = clean[j * n + i] / 1000;
-      for (let c = 0; c < 3; c++) data[k + c] = home[c] + (f.fwd[c] + x * f.right[c] + y * f.up[c]) * z;
+      const z = sub[j * g + i] / 1000;
+      for (let c = 0; c < 3; c++) {
+        const p = home[c] + (f.fwd[c] + x * f.right[c] + y * f.up[c]) * z;
+        data[k + c] = p;
+        if (p < min[c]) min[c] = p;
+        if (p > max[c]) max[c] = p;
+      }
       data[k + 3] = u;
       data[k + 4] = v;
       k += 5;
     }
   }
-  const index = new Uint16Array((n - 1) * (n - 1) * 6);
+  const index = new Uint16Array((g - 1) * (g - 1) * 6);
   let m = 0;
-  for (let j = 0; j < n - 1; j++) {
-    for (let i = 0; i < n - 1; i++) {
-      const a = j * n + i;
+  for (let j = 0; j < g - 1; j++) {
+    for (let i = 0; i < g - 1; i++) {
+      const a = j * g + i;
       // split each cell along the diagonal whose ends are nearer in depth, so an edge stays an edge
-      const d0 = Math.abs(clean[a] - clean[a + n + 1]);
-      const d1 = Math.abs(clean[a + 1] - clean[a + n]);
-      if (d0 <= d1) index.set([a, a + n, a + n + 1, a, a + n + 1, a + 1], m);
-      else index.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], m);
+      const d0 = Math.abs(sub[a] - sub[a + g + 1]);
+      const d1 = Math.abs(sub[a + 1] - sub[a + g]);
+      if (d0 <= d1) index.set([a, a + g, a + g + 1, a, a + g + 1, a + 1], m);
+      else index.set([a, a + g, a + 1, a + 1, a + g, a + g + 1], m);
       m += 6;
     }
   }
-  return { data, index };
+  /** @type {Vec3[]} */
+  const corners = [
+    [min[0], min[1], min[2]],
+    [max[0], min[1], min[2]],
+    [min[0], max[1], min[2]],
+    [max[0], max[1], min[2]],
+    [min[0], min[1], max[2]],
+    [max[0], min[1], max[2]],
+    [min[0], max[1], max[2]],
+    [max[0], max[1], max[2]],
+  ];
+  return { data, index, corners };
+}
+
+/** Tests whether an axis-aligned box's 8 world corners intersect the clip frustum of `vp`.
+ * @param {Float32Array} vp @param {Vec3[]} corners */
+export function boxInFrustum(vp, corners) {
+  let outL = 0;
+  let outR = 0;
+  let outB = 0;
+  let outT = 0;
+  let outN = 0;
+  let outF = 0;
+  for (const [x, y, z] of corners) {
+    const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+    const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+    const cz = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
+    const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+    if (cx < -cw) outL++;
+    if (cx > cw) outR++;
+    if (cy < -cw) outB++;
+    if (cy > cw) outT++;
+    if (cz < -cw) outN++;
+    if (cz > cw) outF++;
+  }
+  const n = corners.length;
+  return outL < n && outR < n && outB < n && outT < n && outN < n && outF < n;
 }
 
 /**
@@ -122,10 +173,11 @@ export function createRoom(gl, spec, depth) {
   const n = spec.grid;
   const faces = FACES.map((name, k) => {
     const f = spec.faces[name];
-    const { data, index } = faceMesh(f, spec.home, depth.subarray(k * n * n, (k + 1) * n * n), n);
+    const { data, index, corners } = faceMesh(f, spec.home, depth.subarray(k * n * n, (k + 1) * n * n), n);
     return {
       name,
       f,
+      corners,
       mesh: mesh(
         gl,
         data,
@@ -164,7 +216,7 @@ export function createRoom(gl, spec, depth) {
       return faces.every((x) => x.ready);
     },
     /**
-     * Draws the room (it covers the whole screen and sets its depth).
+     * Draws only the visible faces of the room (frustum-culled; covers the whole screen and sets its depth).
      * @param {Float32Array} viewProj @param {(p: import('./gl.js').Program) => void} living sets the LIVING uniforms
      */
     draw(viewProj, living) {
@@ -182,7 +234,7 @@ export function createRoom(gl, spec, depth) {
       gl.uniform3fv(prog.u('uHome'), spec.home);
       living(prog);
       for (const face of faces) {
-        if (!face.ready) continue;
+        if (!face.ready || !boxInFrustum(viewProj, face.corners)) continue;
         gl.uniform3fv(prog.u('uFwd'), face.f.fwd);
         gl.uniform3fv(prog.u('uRight'), face.f.right);
         gl.uniform3fv(prog.u('uUp'), face.f.up);

@@ -223,14 +223,17 @@ const budgets = [
   // (2026-12-10, foundation reset PR 8) +583 measured (128,213 → 128,796): live.js PONG_MS dead-socket watchdog.
   // (2026-12-15) The chat says what it shows after each paint (`th:chat`, current.shown) for the chapel's book: +223
   // measured, on main's 132,198 (132,421).
-  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 132_500], // (2026-12-11) why a reply is late under the waiting message, the working card's 3 minutes, Muse's attachments, a playlist verb keyed on its job: +4,067 measured (128,038 → 132,105). Earlier: (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
+  // (2026-12-19, Book of Hours chat parity) +966 measured (132,421 → 133,387): expose current.work, current.why,
+  // current.status, and current.ops on th/chat/index.js so the Book of Hours reuses normal chat's exact actions.
+  ['chat JS bytes', sum(/^th\/(chat|registry)\/.*\.js$/), 134_000], // (2026-12-11) why a reply is late under the waiting message, the working card's 3 minutes, Muse's attachments, a playlist verb keyed on its job: +4,067 measured (128,038 → 132,105). Earlier: (2026-11-22) the mind's voice-page card: its button into Settings (2026-12-02, the editor moves to /photos/) +229 measured (127,809 → 128,038): landing() and deepLink() map the old /lab/editor/ links.
   // A reply's actions and Find in today, loaded on the first tap or pull.
   ['reply tools JS bytes', sum(/^th\/reply\/.*\.js$/), 12_000],
   // The phone's own commands (th/commands, loaded once the chat starts) and dictation (th/dictate:
   // the mic's wiring with the chat, the recorder on the first press of the mic), 2026-10-31.
   // (2026-11-01) + "off the record" and "back on the record".
   // (2026-11-11, settings) +227 measured (21,000 → 21,227): the Dictation language goes with each piece.
-  ['commands and dictation JS bytes', sum(/^th\/(commands|dictate)\/.*\.js$/), 21_270], // (2026-12-11) @muse words up to 4,000: +3 measured (21,261 → 21,264)
+  // (2026-12-19, Book of Hours dictation) +7 measured (21,264 → 21,271): export hear() from th/dictate/mic.js.
+  ['commands and dictation JS bytes', sum(/^th\/(commands|dictate)\/.*\.js$/), 21_300], // (2026-12-11) @muse words up to 4,000: +3 measured (21,261 → 21,264)
   // Apps as layers inside home and the island (th/island, loaded when Music or Podcasts opens), 2026-11-01;
   // 24 KB with the sleep timer on it and room for Guitar's.
   // Task C: +8,120 measured bytes (22,958 → 31,078) for one capsule, readiness and retained frames.
@@ -401,8 +404,15 @@ const budgets = [
   // acoustics (sound.js), Tonight's Sky clock peek, Study bookmark, visualViewport lift & wiring (chapel.js, clock.js,
   // home.js). CSS +4,124 measured (12,482 → 16,606): bottom whisper bar, Tonight's Sky card, dark-vellum attach sheet,
   // auto-fading walls, and voice-memo / remind overlay rules over the open book.
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 370_000],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 16_606],
+  // (2026-12-19, Evening Chapel perf + Book of Hours full chat parity) JS +65,462 measured (369,668 → 435,130):
+  // GPU/CPU/RAM pass (33x33 room mesh + frustum culling, static dust buffer, 10-step flame march, mid-range mobile
+  // DPR cap, live book mipmap skipping & lazy page/photo canvases, staggered cubemap decode, smaller 0.58x stamp)
+  // + full Book of Hours normal-chat parity (code boxes + copy, structured blocks + modal inspector, study cites,
+  // action chips, follow-ups/choices, sources sheet, music previews, reply actions sheet, hold-to-dictate, find in
+  // today, working status + stop, inline retry/undo/voice-link, OTR header, status banner, quote strip, live hints).
+  // CSS +3,413 measured (16,606 → 20,019): dark-vellum styles for .chapel-reply, .chapel-modal, .chapel-find.
+  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 440_000],
+  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 20_500],
   ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);

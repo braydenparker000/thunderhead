@@ -34,7 +34,7 @@ export async function createClock({ chapel, scene, blob }) {
   const S = chapel.surfaces;
   const SP = scene.sprites;
   const dial = scene.dial;
-  const band = { ...canvasOf(2080, 260), tex: S.canvasTexture() };
+  const band = { ...canvasOf(1040, 130), tex: S.canvasTexture() };
   S.add(scene.live.clockBand, band.tex, 'add', { order: 1 });
   let said = '';
 
@@ -43,15 +43,16 @@ export async function createClock({ chapel, scene, blob }) {
     if (`${tn.eyebrow}|${tn.line}` === said) return;
     said = `${tn.eyebrow}|${tn.line}`;
     const { ctx, c } = band;
+    ctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillRect(0, 0, 2080, 260);
     ctx.textBaseline = 'top';
     ctx.fillStyle = GOLD_DIM;
     const fe = fitFont(ctx, tn.eyebrow, 30, 520, 1080, 8);
-    glowText(ctx, () => centerText(ctx, c.width, 30 + (30 - fe.size) / 2, tn.eyebrow, fe.track), GLOW, 9);
+    glowText(ctx, () => centerText(ctx, 2080, 30 + (30 - fe.size) / 2, tn.eyebrow, fe.track), GLOW, 9);
     ctx.fillStyle = GOLD;
     const fl = fitFont(ctx, tn.line, 100, 430, 1080);
-    glowText(ctx, () => centerText(ctx, c.width, 66 + (100 - fl.size) * 0.55, tn.line), GLOW, 20);
+    glowText(ctx, () => centerText(ctx, 2080, 66 + (100 - fl.size) * 0.55, tn.line), GLOW, 20);
     S.fill(band.tex, c);
     chapel.changed();
   }
