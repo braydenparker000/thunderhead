@@ -3,7 +3,7 @@
 // where each move ends, drawn living (its own light maps, so the candles keep flickering after the move stops)
 // and writing its depth, so the flames and dust in front of it hide behind what the still shows nearer.
 
-import { bindTextures, program, screenTriangle, texture, upload } from './gl.js';
+import { bindTextures, program, put, screenTriangle, storage, texture, upload } from './gl.js';
 import { BLIT_FRAG, BLIT_VERT, FRAME_FRAG, SCREEN_VERT, STILL_FRAG } from './shaders.js';
 
 /** The part of a picture of aspect `pic` (w / h) that covers a screen of aspect `scr`: the scale of each axis.
@@ -131,13 +131,23 @@ export function createScreen(gl) {
   const framed = program(gl, SCREEN_VERT, FRAME_FRAG);
   const still = program(gl, SCREEN_VERT, STILL_FRAG);
   const video = texture(gl);
-  const stillTex = {
-    img: texture(gl),
-    maps: [texture(gl), texture(gl), texture(gl), texture(gl)],
-    size: [1, 1],
-    mapSize: [1, 1],
-  };
+  /** The still's picture and its four maps (a, b, c, t): put up one at a time while the move into it plays, let go
+   * back in the room. `of` is the still they are, `up` how many of its five are up.
+   * @type {{ tex: (WebGLTexture | null)[], of: { img: ImageBitmap, maps: ImageBitmap[] } | null, up: number,
+   *   size: number[], mapSize: number[] }} */
+  const stillTex = { tex: [null, null, null, null, null], of: null, up: 0, size: [1, 1], mapSize: [1, 1] };
   let generation = 0;
+  const dropStill = () => {
+    for (const t of stillTex.tex) if (t) gl.deleteTexture(t);
+    stillTex.tex = [null, null, null, null, null];
+    stillTex.of = null;
+    stillTex.up = 0;
+  };
+  /** One pixel for the video's texture: its last frame let go. */
+  const dropVideo = () => {
+    gl.bindTexture(gl.TEXTURE_2D, video);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  };
 
   return {
     video,
@@ -152,14 +162,46 @@ export function createScreen(gl) {
       upload(gl, video, v);
     },
     /**
-     * Sets the still to draw: its picture and its four maps.
-     * @param {ImageBitmap} img @param {ImageBitmap[]} maps
+     * Puts up the next of a still's five pictures (one a call, so the frames of the move into it share the work),
+     * over whatever still was up: only while no still is drawn (a filmed frame on screen). True once all five are up.
+     * @param {{ img: ImageBitmap, maps: ImageBitmap[] }} s
      */
-    setStill(img, maps) {
-      upload(gl, stillTex.img, img);
-      for (const [i, m] of maps.entries()) upload(gl, stillTex.maps[i], m);
-      stillTex.size = [img.width, img.height];
-      stillTex.mapSize = [maps[0].width, maps[0].height];
+    stage(s) {
+      if (stillTex.of !== s) {
+        dropStill();
+        stillTex.of = s;
+        generation++;
+      }
+      if (stillTex.up === 5) return true;
+      const pic = [s.img, ...s.maps][stillTex.up];
+      if (!pic.width) {
+        dropStill(); // let go meanwhile (closed): read again from the phone when next asked for
+        return false;
+      }
+      const t = storage(gl, pic.width, pic.height);
+      put(gl, t, pic);
+      stillTex.tex[stillTex.up++] = t;
+      return stillTex.up === 5;
+    },
+    /**
+     * Sets the still to draw: its picture and its four maps (what the move into it has not put up yet goes up now).
+     * False if it cannot be (its pictures were let go meanwhile).
+     * @param {{ img: ImageBitmap, maps: ImageBitmap[] }} s
+     */
+    setStill(s) {
+      for (let i = 0; i < 5 && !this.stage(s); i++);
+      if (stillTex.up < 5) return false;
+      stillTex.size = [s.img.width, s.img.height];
+      stillTex.mapSize = [s.maps[0].width, s.maps[0].height];
+      generation++;
+      return true;
+    },
+    /** Lets go of the video's last frame (the still is up). */
+    dropVideo,
+    /** Back in the room, which shows neither: lets go of the still's pictures and the video's last frame. */
+    release() {
+      dropStill();
+      dropVideo();
       generation++;
     },
     /** Draws the video frame over the screen. @param {[number, number]} scale @param {number} opacity
@@ -183,6 +225,8 @@ export function createScreen(gl) {
      * @param {(p: import('./gl.js').Program) => void} living @param {[number, number]} [shift] as drawFrame's
      */
     drawStill(scale, opacity, nearFar, living, shift = [0, 0]) {
+      const [img, a, b, c, t] = stillTex.tex;
+      if (stillTex.up < 5) return; // none up (it is never drawn then)
       gl.useProgram(still.p);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.ALWAYS);
@@ -199,11 +243,11 @@ export function createScreen(gl) {
       gl.uniform2f(still.u('uNearFar'), nearFar[0], nearFar[1]);
       living(still);
       bindTextures(gl, still, [
-        ['uImg', stillTex.img],
-        ['uA', stillTex.maps[0]],
-        ['uB', stillTex.maps[1]],
-        ['uC', stillTex.maps[2]],
-        ['uT', stillTex.maps[3]],
+        ['uImg', img],
+        ['uA', a],
+        ['uB', b],
+        ['uC', c],
+        ['uT', t],
       ]);
       tri.draw();
       gl.depthMask(true);

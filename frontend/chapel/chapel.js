@@ -427,6 +427,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   let last = performance.now();
   let busyUntil = 0; // draw as often as MOVE_MS allows until then
   let dirty = false; // a surface's picture changed: draw the next frame
+  let fresh = false; // a filmed move's new frame is in its texture: draw it (between two, nothing new to draw)
   const busy = (ms = 600) => {
     busyUntil = Math.max(busyUntil, performance.now() + ms);
     wake();
@@ -445,11 +446,15 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     const t = ts / 1000;
     step(ts, dt);
     groupGains(t, GROUPS, gains);
-    const moving = ts < busyUntil || tween.on || fade.on || mode === 'move' || mode === 'turning' || mode === 'leaving';
-    const idleMs = shown === 'still' && READING_STILLS.has(stillName) ? STILL_IDLE_MS : IDLE_MS;
+    // a filmed move on screen is drawn as each of its frames comes (fresh), and not between them
+    const filming = mode === 'move' && shown === 'frame';
+    const moving =
+      ts < busyUntil || tween.on || fade.on || mode === 'turning' || mode === 'leaving' || (mode === 'move' && !filming);
+    const idleMs = filming ? Infinity : shown === 'still' && READING_STILLS.has(stillName) ? STILL_IDLE_MS : IDLE_MS;
     // a frame when due, and at once when the canvas wants other pixels (set just before it is drawn: never shown cleared)
-    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : idleMs) - 2 || stale()) {
+    if (ts - lastDraw >= (moving || dirty || fresh ? MOVE_MS : idleMs) - 2 || stale()) {
       dirty = false;
+      fresh = false;
       lastDraw = ts;
       fit();
       draw(t);
@@ -458,9 +463,9 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     // frame ask for two, doubling with every frame while the phone was held, until the page did nothing but draw).
     if (raf || covered || document.hidden) return;
     // While something moves, every screen frame (drawn at most each MOVE_MS); a still room wakes only for the
-    // candles' next frame.
-    if (moving || dirty) raf = requestAnimationFrame(frame);
-    else
+    // candles' next frame, and a filmed move for its next frame (moves.play wakes it).
+    if (moving || dirty || fresh) raf = requestAnimationFrame(frame);
+    else if (!filming)
       idleTimer = window.setTimeout(
         () => {
           idleTimer = 0;
@@ -537,7 +542,13 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     mode = 'turning';
     busy(2000);
     const video = moves.prepare(spec.file, spec.frames);
-    loadStill(spec.still).catch(() => {});
+    /** The still it ends on, once decoded: its pictures go up one a frame while the film is on screen. @type {{ img:
+     * ImageBitmap, maps: ImageBitmap[] } | null} */
+    let ahead = null;
+    loadStill(spec.still).then(
+      (s) => (ahead = s),
+      () => {},
+    );
     if (fromStill) {
       // the still's light settles to the render's own before the film takes over from it
       await Promise.all([wait(170), video.catch(() => null)]);
@@ -572,13 +583,16 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
         if (!current) return;
         current.frame = f;
         filmed = spec.cams[Math.min(f, spec.frames - 1)];
+        if (shown !== 'frame') busyUntil = 0; // the film is up: drawn as its frames come, not every screen frame
         shown = 'frame';
         if (spec.leaf) on('leaf', { name, frame: f, t: spec.leaf[Math.min(f, spec.leaf.length - 1)] });
         if (!arrived && f >= arriveAt) {
           arrived = true;
           o.arrive?.();
         }
-        busy(100);
+        if (ahead && f >= 2) screen.stage(ahead);
+        fresh = true;
+        wake();
       },
     );
     if (!arrived) o.arrive?.();
@@ -586,10 +600,10 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     stillName = spec.still;
     current = null;
     const s = await loadStill(spec.still).catch(() => null);
-    if (s) {
+    if (s && screen.setStill(s)) {
       // the still goes up between two frames: the last filmed frame, then the same view living
-      screen.setStill(s.img, s.maps);
       shown = 'still';
+      screen.dropVideo();
     }
     filmReading = false;
     mode = 'still';
@@ -616,6 +630,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     return turnTo(a.yaw, a.pitch, 1, 1, 900).then(() => {
       mode = 'room';
       stillCam = null;
+      screen.release(); // the room shows neither the still nor the film
       on('room');
     });
   }

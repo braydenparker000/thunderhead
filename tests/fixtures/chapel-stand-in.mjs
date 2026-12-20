@@ -8,8 +8,10 @@
  * move's frames are their own, and these tests start neither.
  * Also counted: the reading still's relights (`__relit`, each ends by letting its depth go), the framebuffers held
  * (`__fbos`), a move's video frames sent up (`__uploads`), and, once a test sets `__watchBlank`, the canvas given new
- * pixels with no frame drawn into them before the page could show it (`__blank`: a black frame). A test may set `__renderer` (the GPU's name, e.g. a
- * mid-range phone's) and `__incomplete` (the still's framebuffer is never complete) before the room starts. */
+ * pixels with no frame drawn into them before the page could show it (`__blank`: a black frame). A test may set
+ * `__renderer` (the GPU's name, e.g. a mid-range phone's) and `__incomplete` (the still's framebuffer is never
+ * complete) before the room starts, and `__onDraw()` and `__onUpload(picture)` to hear of each frame drawn and each
+ * picture sent up. */
 export function standIn() {
   const w = /** @type {any} */ (window);
   w.__drawn = 0;
@@ -32,13 +34,18 @@ export function standIn() {
           if (typeof k !== 'string') return undefined;
           if (k === 'canvas') return canvas;
           if (/^[A-Z0-9_]+$/.test(k)) return enumOf(k);
-          if (k === 'viewport') return () => void w.__drawn++;
+          if (k === 'viewport')
+            return () => {
+              w.__drawn++;
+              w.__onDraw?.();
+            };
           // the last picture each live surface's canvas sent up, by its size (`640x340`: the organ's glass)
           if (k === 'texImage2D' || k === 'texSubImage2D')
             return (/** @type {any[]} */ ...a) => {
               const src = a[a.length - 1];
               if (src instanceof HTMLCanvasElement) (w.__fills ||= {})[`${src.width}x${src.height}`] = src;
               if (src instanceof HTMLVideoElement) w.__uploads++;
+              w.__onUpload?.(src);
             };
           if (k === 'invalidateFramebuffer') return () => void w.__relit++;
           if (k === 'createFramebuffer') return () => (w.__fbos++, {});

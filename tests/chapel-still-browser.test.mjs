@@ -6,7 +6,8 @@
 // between only copy it (a typed key, a scroll): so the still is drawn at 2 pixels to a CSS pixel there, crisper, for
 // less than the 1.5 frame it replaces. The canvas is given its new pixels only just before a frame is drawn into them
 // (never shown cleared: a black frame), and the kept picture is let go back in the room. If the GPU cannot keep it,
-// the still is drawn directly, as before, at 1.5.
+// the still is drawn directly, as before, at 1.5. And the filmed move itself is drawn as its frames come (a frame of
+// film shown twice is drawn once), while the still it ends on goes up a picture a frame as it plays.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
@@ -34,7 +35,8 @@ after(async () => {
 });
 
 /** The room on a Mali-G57 stand-in, with the move `R` (into the book's still R) ready to play.
- * @param {{ incomplete?: boolean }} [o] the still's framebuffer is never complete */
+ * @param {{ incomplete?: boolean, frames?: number }} [o] the still's framebuffer is never complete; the move's
+ *   frames (at the scene's 30 a second; the film has 12) */
 async function phone(o = {}) {
   const context = await browser.newContext({
     viewport: { width: 412, height: 915 },
@@ -58,11 +60,11 @@ async function phone(o = {}) {
     /** @type {any} */ (window).__blobs = { 'video/film.mp4': await (await fetch('/stand-in/film.webm')).blob() };
   });
   const room = await page.evaluate(inventedRoom, {});
-  await page.evaluate(() => {
+  await page.evaluate((frames) => {
     const w = /** @type {any} */ (window);
     /** @type {number[]} */ const cam = [0, 1.5, 0, 0, 0, 0, 1, 60];
-    w.__scene.moves.R = { frames: 6, cams: Array.from({ length: 6 }, () => cam), file: 'film', still: 'R' };
-  });
+    w.__scene.moves.R = { frames, cams: Array.from({ length: frames }, () => cam), file: 'film', still: 'R' };
+  }, o.frames ?? 6);
   return { context, page, room, errors };
 }
 
@@ -172,6 +174,33 @@ test('a GPU that cannot keep the still draws it directly, as before, at 1.5', op
   const b = await read(page);
   assert.ok(b.drawn > a.drawn, 'the still is drawn directly');
   assert.equal(b.blank, 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a filmed move is drawn as its frames come, and the still it ends on goes up while it plays', opts, async () => {
+  // a second and a half of film (45 of the scene's frames): 18 of the film's own, on a 60 a second screen
+  const { context, page, errors } = await phone({ frames: 45 });
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__film = { drawn: 0, frames: 0, pictures: 0, later: 0 };
+    // while the film plays (chapel.film): each frame drawn, each of its frames sent up, each still picture
+    w.__onDraw = () => {
+      if (w.__chapel.film) w.__film.drawn++;
+    };
+    w.__onUpload = (/** @type {any} */ src) => {
+      if (src instanceof HTMLVideoElement && w.__chapel.film) w.__film.frames++;
+      if (src instanceof ImageBitmap) w.__film[w.__chapel.film ? 'pictures' : 'later']++;
+    };
+  });
+  await intoTheBook(page);
+  const f = await page.evaluate(() => /** @type {any} */ (window).__film);
+  assert.ok(f.frames >= 6, `the film played (${f.frames} of its frames sent up)`);
+  assert.ok(f.drawn >= 1, 'the film is drawn');
+  // each frame of film drawn once (the last one sent up twice as the film ends), not once a screen frame
+  assert.ok(f.drawn <= f.frames + 1, `${f.drawn} frames drawn for ${f.frames} frames of film`);
+  assert.ok(f.pictures >= 1, "the still's pictures go up while the film plays");
+  assert.equal(f.pictures + f.later, 5, 'its picture and four maps, once each');
   assert.deepEqual(errors, []);
   await context.close();
 });

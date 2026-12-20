@@ -54,6 +54,21 @@ export function texture(gl, filter = gl.LINEAR) {
   return t;
 }
 
+/**
+ * A texture of a fixed size, allocated once (immutable) and filled with `put`: RGBA8 unless `format` is given, with
+ * `levels` mip levels (1: none), clamped at its edges.
+ * @param {WebGL2RenderingContext} gl @param {number} w @param {number} h @param {number} [levels] @param {number} [format]
+ */
+export function storage(gl, w, h, levels = 1, format = gl.RGBA8) {
+  const t = texture(gl);
+  if (levels > 1) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texStorage2D(gl.TEXTURE_2D, levels, format, w, h);
+  return t;
+}
+
+/** The mip levels of a picture `w` x `h`, down to one texel. @param {number} w @param {number} h */
+export const levelsOf = (w, h) => Math.floor(Math.log2(Math.max(1, w, h))) + 1;
+
 /** Sets the unpack state every upload here relies on. @param {WebGL2RenderingContext} gl */
 export function plainUnpack(gl) {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
