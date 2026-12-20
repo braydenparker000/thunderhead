@@ -6,8 +6,9 @@
 // sight only at the cloister's still and late on the walk to it (never from the room, where the doors are shut); its
 // rows do what the menu's do (Now, Every conversation, Search everything; its foot: the chapel and the plain menu);
 // each of Settings' headings opens its leaf with that heading's pages, which open as Settings' pages; Look's leaf
-// sets the text size and the still background as Settings does; a finger on a row washes it; and while something is
-// over the board it takes no taps.
+// sets the text size and the still background as Settings does; a finger on a row washes it; while something is
+// over the board it takes no taps; and once the eye has been away from it a while, its paper and picture are let go
+// and painted afresh on the next walk up.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -84,8 +85,33 @@ test('the cloister board: in sight at its still, its rows and leaves do what the
     w.__mode = 'room';
     w.__film = null;
     w.__here = true;
+    // the textures let go
+    const deleted = new Set();
+    w.__deleted = deleted;
+    const gl = new Proxy(chapel.gl, {
+      get(t, k) {
+        const v = t[k];
+        if (k === 'deleteTexture') return (/** @type {any} */ x) => (deleted.add(x), v.call(t, x));
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+    // the wait before the paper is let go, held here to be run at once (the test waits for no clock)
+    const { KEEP_MS } = await import('/chapel/cloister.js');
+    /** @type {Map<number, () => void>} */ const keep = new Map();
+    const later = window.setTimeout;
+    const cancel = window.clearTimeout;
+    let n = 1e9;
+    window.setTimeout = /** @type {any} */ ((/** @type {() => void} */ f, /** @type {number} */ ms, /** @type {any[]} */ ...a) => {
+      if (ms !== KEEP_MS) return later(f, ms, ...a);
+      keep.set(++n, f);
+      return n;
+    });
+    window.clearTimeout = (/** @type {number | undefined} */ id) => {
+      if (!keep.delete(/** @type {number} */ (id))) cancel(id);
+    };
+    w.__keep = keep;
     const eye = {
-      gl: chapel.gl,
+      gl,
       surfaces,
       toScreen: chapel.toScreen,
       changed: () => chapel.changed(),
@@ -298,6 +324,40 @@ test('the cloister board: in sight at its still, its rows and leaves do what the
   assert.equal((await acts()).length, n, 'no taps while something is over it');
   await eyeAt('leaving');
   await until(async () => !(await board()).show, { message: 'it goes as the eye leaves' });
+
+  // away a while (the wait run at once), its paper and its picture on the panel are let go; walking up again, the
+  // board is painted afresh as it was (the same page, the same ink), with the roundels it kept
+  await until(() => page.evaluate(() => /** @type {any} */ (window).__keep.size === 1), { message: 'a wait to let the paper go' });
+  const fills = await page.evaluate(() => /** @type {any} */ (window).__fills);
+  const was = { places: (await board()).places, ink: await ink([0, 0, 980, 2400]) };
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const w = /** @type {any} */ (window);
+      w.__was = w.__board.tex;
+      for (const [id, f] of w.__keep) {
+        w.__keep.delete(id);
+        f();
+      }
+      return [w.__paper.width, w.__paper.height, w.__deleted.has(w.__was), w.__board.tex !== w.__was, w.__board.show];
+    }),
+    [0, 0, true, true, false],
+    'the paper and its picture let go',
+  );
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__here = true;
+  });
+  await eyeAt('room');
+  await outlast(page, 200);
+  assert.equal(await page.evaluate(() => /** @type {any} */ (window).__fills), fills, 'nothing painted from the room');
+  await eyeAt('move', 72);
+  await until(async () => (await board()).show, { message: 'the ink comes again late on the walk' });
+  await eyeAt('still');
+  await until(async () => (await board()).opacity === 1, { message: 'whole at the still again' });
+  assert.ok((await page.evaluate(() => /** @type {any} */ (window).__fills)) > fills, 'painted afresh');
+  assert.equal(await page.evaluate(() => /** @type {any} */ (window).__paper.width), 980);
+  assert.deepEqual({ places: (await board()).places, ink: await ink([0, 0, 980, 2400]) }, was, 'the same page, the same ink');
+  assert.deepEqual(await page.evaluate(() => /** @type {any} */ (window).__asked), ['sprites/roundels.webp'], 'the roundels not asked for again');
+  assert.equal(await page.evaluate(() => /** @type {any} */ (window).__keep.size), 0, 'in sight, nothing waits to let it go');
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -47,6 +47,9 @@ const INK_OUT = 140;
 const INK_IN = 220;
 /** A finger that moves this far (CSS pixels) is not a tap. */
 const SLOP = 12;
+/** The board's paper and its picture on the panel (about 22 MB between them) are let go once the eye has been away
+ * from the board this long (ms), and painted again as it next walks up. */
+export const KEEP_MS = 20000;
 
 const ROOT = document.documentElement;
 /** @typedef {[number, number, number]} RGB */
@@ -522,7 +525,7 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
   paper.width = cw;
   paper.height = ch;
   const ctx = /** @type {CanvasRenderingContext2D} */ (paper.getContext('2d'));
-  const tex = surfaces.canvasTexture();
+  let tex = surfaces.canvasTexture();
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn */
@@ -551,6 +554,7 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
   let inkTo = 1;
   let last = performance.now();
   let raf = 0;
+  let away = 0; // the timer that lets the paper go once the eye has been away a while
 
   /** Where the walk is: the ink's share of the panel by the frame, or the still's whole, or none. */
   const target = () => {
@@ -565,6 +569,10 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
   function paint() {
     raf = 0;
     if (gone) return;
+    if (paper.width !== cw || paper.height !== ch) {
+      paper.width = cw;
+      paper.height = ch;
+    }
     ctx.setTransform(cw / BOARD.W, 0, 0, ch / BOARD.H, 0, 0);
     hits = drawBoard(ctx, { leaf: open, press, sheet });
     surfaces.fill(tex, paper);
@@ -578,6 +586,17 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
   }
   const redraw = () => {
     if (!raf && !gone) raf = requestAnimationFrame(paint);
+  };
+  /** The eye away a while: the paper's pixels go (with its size) and the picture's; the places stay as they were. */
+  const letGo = () => {
+    away = 0;
+    if (gone || !painted || raf || level > 0 || target() > 0) return;
+    painted = false;
+    surface.show = false;
+    paper.width = paper.height = 0;
+    chapel.gl.deleteTexture(tex);
+    tex = surfaces.canvasTexture();
+    surface.tex = tex;
   };
 
   const surface = surfaces.add(def, tex, 'multiply', {
@@ -605,6 +624,10 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
       surface.opacity = level * ink;
       surface.show = painted && surface.opacity > 0.002;
       if ((t !== level && m !== 'move') || ink !== inkTo) chapel.changed();
+      if (t > 0 || level > 0) {
+        clearTimeout(away);
+        away = 0;
+      } else if (painted && !away) away = window.setTimeout(letGo, KEEP_MS);
     },
   });
   surface.show = false;
@@ -754,10 +777,13 @@ export function createCloister({ chapel, scene, canvas, blob, here, act, drawn }
     destroy() {
       gone = true;
       cancelAnimationFrame(raf);
+      clearTimeout(away);
       for (const off of offs.splice(0).reverse()) off();
       surface.show = false;
       surface.tick = null;
       sheet?.close();
+      paper.width = paper.height = 0;
+      chapel.gl.deleteTexture(tex);
     },
   };
 }
