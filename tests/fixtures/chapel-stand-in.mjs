@@ -5,11 +5,20 @@
 
 /** Before anything in the page runs: the WebGL2 stand-in, and the frame loop's own animation frames (the renderer's
  * `frame`) counted while asked for and not yet run (`__most`, the most at once). The hold ring's and a playing
- * move's frames are their own, and these tests start neither. */
+ * move's frames are their own, and these tests start neither.
+ * Also counted: the reading still's relights (`__relit`, each ends by letting its depth go), the framebuffers held
+ * (`__fbos`), a move's video frames sent up (`__uploads`), and, once a test sets `__watchBlank`, the canvas given new
+ * pixels with no frame drawn into them before the page could show it (`__blank`: a black frame). A test may set `__renderer` (the GPU's name, e.g. a
+ * mid-range phone's) and `__incomplete` (the still's framebuffer is never complete) before the room starts. */
 export function standIn() {
   const w = /** @type {any} */ (window);
   w.__drawn = 0;
   w.__most = 0;
+  w.__relit = 0;
+  w.__uploads = 0;
+  w.__blank = 0;
+  w.__fbos = 0;
+  const RENDERER = 0x9246; // WEBGL_debug_renderer_info's UNMASKED_RENDERER_WEBGL
   /** @type {Map<string, number>} */ const enums = new Map();
   const enumOf = (/** @type {string} */ k) => {
     if (!enums.has(k)) enums.set(k, 0x9000 + enums.size);
@@ -25,22 +34,42 @@ export function standIn() {
           if (/^[A-Z0-9_]+$/.test(k)) return enumOf(k);
           if (k === 'viewport') return () => void w.__drawn++;
           // the last picture each live surface's canvas sent up, by its size (`640x340`: the organ's glass)
-          if (k === 'texImage2D')
+          if (k === 'texImage2D' || k === 'texSubImage2D')
             return (/** @type {any[]} */ ...a) => {
               const src = a[a.length - 1];
               if (src instanceof HTMLCanvasElement) (w.__fills ||= {})[`${src.width}x${src.height}`] = src;
+              if (src instanceof HTMLVideoElement) w.__uploads++;
             };
+          if (k === 'invalidateFramebuffer') return () => void w.__relit++;
+          if (k === 'createFramebuffer') return () => (w.__fbos++, {});
+          if (k === 'deleteFramebuffer') return (/** @type {any} */ f) => void (f && w.__fbos--);
           if (k === 'getShaderParameter' || k === 'getProgramParameter') return () => true;
           if (k === 'getShaderInfoLog' || k === 'getProgramInfoLog') return () => '';
           if (k === 'isContextLost') return () => false;
-          if (k === 'getParameter') return () => 8192;
+          if (k === 'getParameter') return (/** @type {number} */ p) => (p === RENDERER && w.__renderer) || 8192;
           if (k === 'getAttribLocation') return () => 0;
-          if (k === 'checkFramebufferStatus') return () => enumOf('FRAMEBUFFER_COMPLETE');
-          if (k === 'getExtension') return () => ({ loseContext() {} });
+          if (k === 'checkFramebufferStatus') return () => (w.__incomplete ? 0 : enumOf('FRAMEBUFFER_COMPLETE'));
+          if (k === 'getExtension') return () => ({ loseContext() {}, UNMASKED_RENDERER_WEBGL: RENDERER });
           return () => ({});
         },
       },
     );
+  // the drawn canvas given new pixels: a frame must be drawn into them before the page can show them
+  for (const side of ['width', 'height']) {
+    const own = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, side));
+    Object.defineProperty(HTMLCanvasElement.prototype, side, {
+      ...own,
+      /** @this {any} @param {number} v */
+      set(v) {
+        own.set?.call(this, v);
+        if (!this.__gl || !w.__watchBlank) return;
+        const at = w.__drawn;
+        queueMicrotask(() => {
+          if (w.__drawn === at) w.__blank++;
+        });
+      },
+    });
+  }
   const getContext = HTMLCanvasElement.prototype.getContext;
   /** @this {any} @param {string} type @param {any} [o] */
   function standInContext(type, o) {
@@ -123,7 +152,9 @@ export async function inventedRoom(liveSurfaces) {
     canvas,
     scene: /** @type {any} */ (scene),
     live: liveSpec,
-    blob: async (/** @type {string} */ path) => (path === 'room/depth.bin' ? depth : picture),
+    // a test may give a path its own file first (`__blobs`: a move's video)
+    blob: async (/** @type {string} */ path) =>
+      /** @type {any} */ (window).__blobs?.[path] ?? (path === 'room/depth.bin' ? depth : picture),
   });
   const w = /** @type {any} */ (window);
   w.__chapel = chapel;

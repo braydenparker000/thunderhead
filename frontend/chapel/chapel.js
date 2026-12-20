@@ -82,8 +82,15 @@ const MOVE_MS = 1000 / 60;
  * for ~44% fewer shaded pixels per frame. */
 const MAX_DPR = 2;
 const MOBILE_MID_GPU = /Mali-G[356]|Mali-T|Adreno \(TM\) [45]|Adreno \(TM\) 61|PowerVR/i;
+/** A reading still is drawn at this density even on those GPUs, while its relit picture is kept (a frame between two
+ * relights is one copy and the surfaces): the book's ink and the paper under it come out crisper, and a typed or
+ * scrolled frame still costs well under the 1.5 direct one it replaces (about 0.6-0.9 ms against 1.9-2.7 on a
+ * Mali-G57 MC2; each relight, 10 a second, about 3.4-4.8). */
+const READING_DPR = 2;
 const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
 const READING_STILLS = new Set(['R', 'L', 'T', 'cloister']);
+/** A reading still is relit at once when the living light's level has moved this much since (its ease after a move). */
+const LIVE_STEP = 1 / 128;
 const WALLS = { north: [0, 0.06], east: [-Math.PI / 2, 0.04], south: [Math.PI, 0.12], west: [Math.PI / 2, -0.02] };
 const HOLD_MS = 380;
 
@@ -130,8 +137,9 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   const flames = createFlames(gl, scene.flames);
   const dust = createDust(gl, chapelClouds(scene.flames, live.groups));
   const atmosphere = createAtmosphere(gl, scene);
-  // a rendered sprite (the wax-seal stamp) follows its group's light as the candles flicker
-  const surfaces = createSurfaces(gl, (i) => 1 + (gains[i] - 1) * liveLevel);
+  // a rendered sprite (the wax-seal stamp, the book's ink) follows its group's light as the candles flicker: the light
+  // drawn last, so over a reading still kept between relights it never flickers ahead of the paper beneath it
+  const surfaces = createSurfaces(gl, (i) => 1 + (shownGains[i] - 1) * shownLevel);
   const moves = createMoves({ blob: (name) => blob(`video/${name}.mp4`), fps: scene.fps, host });
 
   // --- the camera -----------------------------------------------------------------------------------------
@@ -210,7 +218,15 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   let stillCam = null;
   let stillName = '';
   let stillOpacity = 0;
+  /** A filmed move turns between two reading stills (a page of the book): drawn at the reading density throughout. */
+  let filmReading = false;
   const gains = new Float32Array(GROUPS.length);
+  /** The light groups' gains and the living level the picture on screen was lit with. */
+  const shownGains = new Float32Array(GROUPS.length).fill(1);
+  let shownLevel = 1;
+  /** The reading still kept: lit under what (the still, its pictures, the layer's allocation, the shift), when (ms),
+   * at what living level. */
+  const lit = { key: '', at: -Infinity, live: -1 };
   const tween = { on: false, t0: 0, ms: 0, from: [0, 0, 0, 0], to: [0, 0, 0, 0], done: () => {} };
   const fade = { on: false, t0: 0, ms: 0, from: 0, to: 0 };
   /** The eye leaning to the foot of a filmed picture the screen shows only part of (the keyboard up while the
@@ -301,12 +317,50 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     gl.uniform1f(p.u('uFrame'), frameNo % 997);
   };
 
+  /**
+   * A reading still's picture, kept (screen.layer): relit, the still and its flames drawn into it, only when due (every
+   * STILL_IDLE_MS, as its idle frames; at once when the still, its pictures, the canvas's size, the shift or the living
+   * light's level change); the frames between only copy it. False when it cannot be kept: draw the still directly.
+   * @param {Cam} k the still's camera @param {number} t seconds
+   */
+  function relight(k, t) {
+    const shift = shiftOf();
+    filmCamera(k);
+    matrices(shift);
+    if (!screen.layer.fits(canvas.width, canvas.height)) return false;
+    const key = `${stillName} ${screen.generation} ${screen.layer.gen} ${shift}`;
+    const ms = t * 1000;
+    if (key === lit.key && ms - lit.at < STILL_IDLE_MS - 2 && Math.abs(liveLevel - lit.live) <= LIVE_STEP) return true;
+    lit.key = key;
+    lit.at = ms;
+    lit.live = liveLevel;
+    shownGains.set(gains);
+    shownLevel = liveLevel;
+    screen.layer.begin();
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    screen.drawStill(cover(ASPECT, size.w / size.h), 1, [NEAR, FAR], living, [0, shift]);
+    flames.draw(V, P, now.eye, t, flameLevel);
+    screen.layer.end();
+    return true;
+  }
+
   /** @param {number} t seconds */
   function draw(t) {
     frameNo++;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.02, 0.016, 0.012, 1);
     gl.depthMask(true);
+    if (shown === 'still' && stillCam && READING_STILLS.has(stillName) && relight(stillCam, t)) {
+      // a reading still: its kept picture under the surfaces (which never depth-test over a still)
+      gl.depthMask(true);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      screen.layer.blit();
+      surfaces.draw(VP);
+      return;
+    }
+    if (!filmReading) screen.layer.free();
+    shownGains.set(gains);
+    shownLevel = liveLevel;
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const pxPerTan = canvas.height / 2;
     if (shown === 'frame' && filmed) {
@@ -381,9 +435,11 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     groupGains(t, GROUPS, gains);
     const moving = ts < busyUntil || tween.on || fade.on || mode === 'move' || mode === 'turning' || mode === 'leaving';
     const idleMs = shown === 'still' && READING_STILLS.has(stillName) ? STILL_IDLE_MS : IDLE_MS;
-    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : idleMs) - 2) {
+    // a frame when due, and at once when the canvas wants other pixels (set just before it is drawn: never shown cleared)
+    if (ts - lastDraw >= (moving || dirty ? MOVE_MS : idleMs) - 2 || stale()) {
       dirty = false;
       lastDraw = ts;
+      fit();
       draw(t);
     }
     // One next frame at most: busy() while stepping has asked for it already (asking again here as well had each
@@ -465,6 +521,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     if (!spec || (mode !== 'room' && mode !== 'still')) return false;
     const fromStill = mode === 'still';
     const prev = mode;
+    filmReading = fromStill && READING_STILLS.has(stillName) && READING_STILLS.has(spec.still);
     mode = 'turning';
     busy(2000);
     const video = moves.prepare(spec.file, spec.frames);
@@ -486,6 +543,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       m = await video;
     } catch (e) {
       mode = prev;
+      filmReading = false;
       on('error', e);
       return false;
     }
@@ -521,6 +579,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       screen.setStill(s.img, s.maps);
       shown = 'still';
     }
+    filmReading = false;
     mode = 'still';
     liveLevel = 0;
     busy(800);
@@ -721,15 +780,50 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   addEventListener('deviceorientation', orient, true);
 
   // --- size -----------------------------------------------------------------------------------------------
+  /** A reading still is on screen, or a filmed move between two of them (a page turned). */
+  const reading = () => (shown === 'still' && READING_STILLS.has(stillName)) || (shown === 'frame' && filmReading);
+  /** The canvas's pixels at `d` to a CSS pixel. @param {number} d @returns {[number, number]} */
+  const pixels = (d) => [Math.max(1, Math.round(size.w * d)), Math.max(1, Math.round(size.h * d))];
+  /** The canvas's pixels for its size and what it shows: at most `dprCap` to a CSS pixel, READING_DPR for a reading
+   * still that can be kept between relights (its picture made ready at that size here, so a GPU that cannot keep it
+   * never has the still drawn directly at the higher density). @returns {[number, number]} */
+  function backing() {
+    const dev = window.devicePixelRatio || 1;
+    size.dpr = Math.min(dev, dprCap);
+    const d = Math.min(dev, READING_DPR);
+    if (d > size.dpr && reading() && screen.layer.fits(...pixels(d))) size.dpr = d;
+    return pixels(size.dpr);
+  }
+  /** The canvas wants other pixels than it has. */
+  const stale = () => {
+    const [w, h] = backing();
+    return canvas.width !== w || canvas.height !== h;
+  };
+  /** Gives the canvas its pixels: only just before a frame is drawn, since setting them clears it (a canvas shown
+   * cleared is a black frame). */
+  function fit() {
+    const [w, h] = backing();
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+  /** The canvas's size on the page and the part of it the visual viewport shows (the soft keyboard), when either
+   * changed: a new size is drawn at once, in the same task, so the canvas is never shown cleared or stretched. */
   function resize() {
     const r = canvas.getBoundingClientRect();
-    size.w = Math.max(1, r.width);
-    size.h = Math.max(1, r.height);
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
     const vv = window.visualViewport;
-    size.visH = vv ? Math.max(1, Math.min(size.h, vv.height + vv.offsetTop)) : size.h;
-    size.dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-    canvas.width = Math.round(size.w * size.dpr);
-    canvas.height = Math.round(size.h * size.dpr);
+    const visH = vv ? Math.max(1, Math.min(h, vv.height + vv.offsetTop)) : h;
+    if (w === size.w && h === size.h && visH === size.visH) return;
+    const boxed = w !== size.w || h !== size.h;
+    size.w = w;
+    size.h = h;
+    size.visH = visH;
+    if (boxed && mode !== 'loading' && !covered && !document.hidden) {
+      lastDraw = performance.now();
+      fit();
+      draw(lastDraw / 1000);
+    }
     busy(200);
   }
   const ro = new ResizeObserver(resize);
@@ -738,13 +832,20 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   vv?.addEventListener('resize', resize);
   vv?.addEventListener('scroll', resize);
   resize();
+  fit();
   const seen = () => {
-    if (!document.hidden) {
+    if (document.hidden) screen.layer.free();
+    else {
       last = performance.now();
       busy(300);
     }
   };
   document.addEventListener('visibilitychange', seen);
+  // a lost context takes the kept still with it; once it is back the still may be kept again
+  const lost = () => screen.layer.lost();
+  const restored = () => screen.layer.restored();
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
 
   // --- start ----------------------------------------------------------------------------------------------
   await loadRoom();
@@ -810,7 +911,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     /** An app or the book covers the whole screen: stop drawing (true), or start again. @param {boolean} c */
     cover(c) {
       covered = c;
-      if (!c) busy(300);
+      if (c) screen.layer.free();
+      else busy(300);
     },
     /** Leans the eye to the foot of a filmed picture the screen shows only part of (1), or back to its middle (0):
      * with the keyboard up, the book's writing line stays in sight above it. @param {number} v */
@@ -837,6 +939,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       vv?.removeEventListener('resize', resize);
       vv?.removeEventListener('scroll', resize);
       document.removeEventListener('visibilitychange', seen);
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
       removeEventListener('deviceorientation', orient, true);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },

@@ -4,7 +4,7 @@
 // and writing its depth, so the flames and dust in front of it hide behind what the still shows nearer.
 
 import { bindTextures, program, screenTriangle, texture, upload } from './gl.js';
-import { FRAME_FRAG, SCREEN_VERT, STILL_FRAG } from './shaders.js';
+import { BLIT_FRAG, BLIT_VERT, FRAME_FRAG, SCREEN_VERT, STILL_FRAG } from './shaders.js';
 
 /** The part of a picture of aspect `pic` (w / h) that covers a screen of aspect `scr`: the scale of each axis.
  * @param {number} pic @param {number} scr @returns {[number, number]} */
@@ -19,6 +19,112 @@ export function lensShift(P, shift, sy) {
   return P;
 }
 
+/**
+ * The relit still kept between two relights: the still and its flames drawn into an RGBA8 picture the size of the
+ * canvas (with a 16-bit depth for the flames' test, invalidated after each relight so a tiled GPU never stores it),
+ * then copied to the screen at one fetch a pixel while only the surfaces over it change. When anything fails (the
+ * framebuffer is not complete, the context is lost) it is not used, and the still is drawn directly as before.
+ * @param {WebGL2RenderingContext} gl
+ */
+function createLayer(gl) {
+  /** @type {import('./gl.js').Program | null} */
+  let copy = program(gl, BLIT_VERT, BLIT_FRAG);
+  /** @type {import('./gl.js').Mesh | null} */
+  let tri = screenTriangle(gl);
+  /** @type {WebGLFramebuffer | null} */
+  let fbo = null;
+  /** @type {WebGLTexture | null} */
+  let tex = null;
+  /** @type {WebGLRenderbuffer | null} */
+  let depth = null;
+  let w = 0;
+  let h = 0;
+  let failed = false;
+  let gen = 0;
+  const free = () => {
+    if (fbo) gl.deleteFramebuffer(fbo);
+    if (tex) gl.deleteTexture(tex);
+    if (depth) gl.deleteRenderbuffer(depth);
+    fbo = tex = depth = null;
+    w = h = 0;
+  };
+  return {
+    /** Nothing has failed on this context: it may be used. */
+    get usable() {
+      return !failed;
+    },
+    /** Counts its allocations: a new one holds nothing yet and is to be relit. */
+    get gen() {
+      return gen;
+    },
+    /** Holds a picture `W` x `H` (allocated now if it did not); false when it cannot, the still then drawn directly.
+     * @param {number} W @param {number} H */
+    fits(W, H) {
+      if (failed || gl.isContextLost()) return false;
+      if (fbo && w === W && h === H) return true;
+      free();
+      try {
+        copy ||= program(gl, BLIT_VERT, BLIT_FRAG);
+        tri ||= screenTriangle(gl);
+        tex = texture(gl, gl.NEAREST);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, W, H);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        depth = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, W, H);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+        fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+        const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (!complete) throw new Error('chapel: the still layer is not a complete framebuffer');
+      } catch {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        free();
+        if (!gl.isContextLost()) failed = true;
+        return false;
+      }
+      w = W;
+      h = H;
+      gen++;
+      return true;
+    },
+    /** A relight starts: what is drawn next goes into it (the viewport is the canvas's, the same size). */
+    begin() {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    },
+    /** A relight ends: its depth is let go unstored, and the screen is drawn on again. */
+    end() {
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    /** Copies it onto the screen, pixel for pixel. */
+    blit() {
+      if (!copy || !tri) return;
+      gl.useProgram(copy.p);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      bindTextures(gl, copy, [['uImg', tex]]);
+      tri.draw();
+      gl.bindTexture(gl.TEXTURE_2D, null); // never bound while it is drawn into
+    },
+    free,
+    /** The context is lost, and all it held with it. */
+    lost() {
+      fbo = tex = depth = null;
+      copy = null;
+      tri = null;
+      w = h = 0;
+    },
+    /** The context is back: it may be tried again (allocated anew when next used). */
+    restored() {
+      failed = false;
+    },
+  };
+}
+
 /** @param {WebGL2RenderingContext} gl */
 export function createScreen(gl) {
   const tri = screenTriangle(gl);
@@ -31,9 +137,16 @@ export function createScreen(gl) {
     size: [1, 1],
     mapSize: [1, 1],
   };
+  let generation = 0;
 
   return {
     video,
+    /** The relit still kept between relights (see createLayer). */
+    layer: createLayer(gl),
+    /** Counts the stills set: a picture kept from an earlier one is out of date. */
+    get generation() {
+      return generation;
+    },
     /** The current frame of a playing video, into its texture. @param {HTMLVideoElement} v */
     uploadFrame(v) {
       upload(gl, video, v);
@@ -47,6 +160,7 @@ export function createScreen(gl) {
       for (const [i, m] of maps.entries()) upload(gl, stillTex.maps[i], m);
       stillTex.size = [img.width, img.height];
       stillTex.mapSize = [maps[0].width, maps[0].height];
+      generation++;
     },
     /** Draws the video frame over the screen. @param {[number, number]} scale @param {number} opacity
      * @param {[number, number]} [shift] the part shown, moved from the picture's middle (its share of the picture) */
