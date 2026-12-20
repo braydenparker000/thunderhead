@@ -160,14 +160,30 @@ About 69 MB (release `2026-12-16`: 131 files): the room (13 MB), the eleven end 
 90 frames), the sprites (0.7 MB: the clock's hands and moon, the stamp's press and seal, the board's roundels),
 `scene.json` (cameras, picking, the live surfaces) and `live.json` (the maps' scales). They are never in the repository or a release: they live in the private bucket
 under `chapel/<release>/` and the Worker serves them to the owner's devices only
-(`GET /v1/look/chapel/:release/…`, API.md §11.31). The phone keeps them in Cache Storage (`th-chapel`): the
-room's at once, the moves in the background on Wi-Fi only (on cellular data, a move comes down when its
-object is first tapped). Signing out wipes them; a new release's files replace the old once whole.
+(`GET /v1/look/chapel/:release/…`, API.md §11.31). The phone keeps them in Cache Storage (`th-chapel`, each under
+`/chapel-kept/<release>/<path>`; `assets.js`): the room's at once, the moves in the background on Wi-Fi only (on
+cellular data, a move comes down when its object is first tapped). A file (or a list) not had for want of a
+connection or of a Worker able to answer (429, 5xx) is asked for twice more, half a second and then two seconds later,
+and then given up; any other answer is final, and so is a timeout (it has waited long enough). Signing out wipes
+them all.
+
+A new release carries over what it did not change. At the first file the new release does not keep yet, or in the
+background once the room shows, the phone looks for an older release's files in its cache; finding some, it asks
+the Worker for the lists of both (`GET /v1/look/chapel/:release`: each file's path, size and the bucket's etag) and
+moves every file whose size and etag are the same in both under the new release's name, on the phone, with no
+network (a copy cut short is fetched instead). Only the files the new release changed come down. Once every older
+release kept here has been weighed (its list had, or the bucket holding none of it), its other files go, on any
+connection; a pass cut short drops nothing, and the next visit finishes it. Without the lists (no network, or a
+Worker without the route) it is as it was before them: every file comes down, and the older files go after a whole
+pass on Wi-Fi. This holds because a release in the bucket is never changed in place (a fix is a new release), and
+because the release before stays in the bucket while phones may still hold it. A file put in one piece has its
+bytes' MD5 for its etag, one put in parts a hash of its parts' MD5s; so the same bytes put in another way may differ,
+and are then only fetched again, never wrongly kept.
 
 A new render: build, render and bake it with the scripts in the spaces repository (`chapel/blender/`:
 `v5_scene.py`, `render_v4.py`, `bake_live.py`, `export_scene.py`; the stamp's press with `v5_previews.py`), pack
-it with `chapel/release/` (`pack_press.py`, `make_release.py`), upload it to the bucket under a new release name,
-and set `RELEASE` in `chapel/home.js`.
+it with `chapel/release/` (`pack_press.py`, `make_release.py`), upload it to the bucket under a new release name
+(leaving the earlier ones as they are), and set `RELEASE` in `chapel/home.js`.
 
 ## Type
 
