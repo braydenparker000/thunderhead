@@ -255,7 +255,7 @@ void main() {
     float sq = sqrt(disc);
     float t0 = max(b - sq, 0.0);
     float t1 = b + sq;
-    const int N = 10;
+    const int N = 14;
     float dt = (t1 - t0) / float(N);
     vec3 acc = vec3(0.0);
     for (int i = 0; i < N; i++) {
