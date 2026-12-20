@@ -1,4 +1,4 @@
-// The /v1 shapes as types: P1's here (API.md §2, §11.1–11.4, §11.16, §11.20), P2's in conversation.ts and
+// The /v1 shapes as types: P1's here (API.md §2, §11.1–11.4, §11.16, §11.20, and §11.31's list), P2's in conversation.ts and
 // actions.ts, P3's in memory.ts and imports.ts, P4's in proposals.ts; the backend `satisfies` them, the frontend reads them in JSDoc.
 export type * from './actions';
 export type * from './conversation';
@@ -297,3 +297,19 @@ export interface Settings {
   [key: string]: unknown;
 }
 export type SettingsPatch = Partial<Pick<Settings, 'owner.tz' | 'min_client'> & Record<'quiet.start' | 'quiet.end', string> & { 'quiet.until': number } & Record<WorkerSettingKey, SettingValue>>;
+
+// --- the chapel look's renders (§11.31) ---------------------------------------------------------
+
+/** One of a release's files in the private bucket: its path in the release (`scene.json`, `room/px.jpg`), its size
+ * and the bucket's etag. The same size and etag in two releases are the same bytes. */
+export interface ChapelFile {
+  path: string;
+  size: number;
+  etag: string;
+}
+
+/** `GET /v1/look/chapel/:release`: what a release holds, so a phone moving to it keeps what it did not change. */
+export interface ChapelReleaseResponse {
+  release: string;
+  files: ChapelFile[];
+}

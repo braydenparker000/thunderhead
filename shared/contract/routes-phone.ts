@@ -32,6 +32,7 @@ export const PHONE_ROUTES = {
   'PUT /v1/music/playlists': { who: ['D'], phase: 'P5', note: '1–20 playlists, each ≤ 450,000 characters; the newer updated_at wins; deleted ones kept 30 days' },
   'GET /v1/music/playlists': { who: ['D'], phase: 'P5', note: '?since=&cursor=: playlists changed since (deleted ones too), oldest first, ≤ 200 a page' },
   // The look Evening Chapel's renders (areas/look/routes.ts): read-only, the owner's phone only, which keeps them.
+  'GET /v1/look/chapel/:release': { who: ['D'], phase: 'P9', note: "what a release holds: each of its files' path, size and the bucket's etag (no-store)" },
   'GET /v1/look/chapel/:release/:file': { who: ['D'], phase: 'P9', note: "a release's scene.json or live.json, from the private bucket" },
   'GET /v1/look/chapel/:release/:dir/:file': { who: ['D'], phase: 'P9', note: 'one of its room/, still/, video/ or sprites/ files, bytes; byte ranges' },
 } as const;
