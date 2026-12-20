@@ -43,6 +43,8 @@ const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.quer
  *   work: (NonNullable<ReturnType<typeof model.work>> & { stop: 'none' | 'button' | 'stopping' }) | null,
  *   why: { id: string, text: string } | null,
  *   status: ReturnType<typeof model.status>,
+ *   slot: 'none' | 'unconnected',
+ *   cards: { text: string, kind: string }[],
  *   ops: {
  *     send: (body: string, replyTo: string) => void,
  *     retry: (id: string) => void,
@@ -52,7 +54,7 @@ const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.quer
  *     endQuiet: () => void,
  *   } | null,
  * }} */
-export const current = { today: null, shown: [], work: null, why: null, status: null, ops: null };
+export const current = { today: null, shown: [], work: null, why: null, status: null, slot: 'none', cards: [], ops: null };
 
 export async function startChat() {
   const convo = $('#convo');
@@ -173,9 +175,11 @@ export async function startChat() {
     current.work = workState;
     current.why = whyState;
     current.status = st;
+    current.slot = slot === 'unconnected' ? slot : 'none';
+    current.cards = fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' }));
     document.dispatchEvent(new Event('th:chat'));
     workCard.render(workState);
-    view.render({ shown: all, slot: slot === 'unconnected' ? slot : 'none', cards: fallbackCards(state.surfaces).map((c) => ({ text: c.text, kind: 'kind' in c ? c.kind : '' })), fresh: state.fresh, now, why: whyState });
+    view.render({ shown: all, slot: current.slot, cards: current.cards, fresh: state.fresh, now, why: whyState });
     setStatus(st);
     const failedAt = Math.max(0, ...state.local.map((m) => (m.state === 'failed' ? m.failed_at ?? 0 : 0)));
     const e = model.edge({ presence: state.presence, waiting: waiting !== null, typingUntil: state.typingUntil, offline: state.offline, now, failedAt });

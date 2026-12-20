@@ -15,6 +15,8 @@ import { attachmentHits, attachmentInk, layoutAttachments, paintAttachments } fr
  *   attY: number, whyPara?: { para: Para, dy: number } }} AskLayout
  */
 
+/** Fields the owner's line adds (its state's words, the send again...). @typedef {{}} AskFields */
+
 /** @type {import('../../types.js').Kind<AskLayout>} */
 export const ask = {
   layout(ctx, item, env) {

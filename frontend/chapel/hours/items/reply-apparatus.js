@@ -5,10 +5,13 @@
 /** @typedef {import('../../book.js').BookChip} BookChip */
 /** @typedef {import('../../book.js').BookFollow} BookFollow */
 
+/** @typedef {import('./index.js').Msg} Msg */
+/** @typedef {import('./index.js').ItemsOptions} ItemsOptions */
+
 /** Cites (first 5), chip, on the newest reply choices (2-4) or else follow-ups (first 2), using (first 6).
- * @param {any} mt the message's meta @param {boolean} newest
+ * @param {Msg} msg the message (its meta is `msg.mt`) @param {ItemsOptions} _o @param {boolean} newest
  * @returns {{ cites?: BookCite[], chip?: BookChip, followups?: BookFollow[], using?: any[] }} */
-export function replyApparatus(mt, newest) {
+export function replyApparatus({ mt }, _o, newest) {
   const rawCites = Array.isArray(mt.cite?.citations) ? mt.cite.citations : [];
   const cites = rawCites
     .filter((/** @type {any} */ c) => c?.ref && c?.label)

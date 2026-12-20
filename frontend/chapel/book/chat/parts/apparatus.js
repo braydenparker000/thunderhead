@@ -16,6 +16,9 @@ import { line, lineReach, widthOf } from '../../text.js';
 /** The hand of "Where to study" and "How I got this". */
 const ASIDE = { ...HANDS.italic, size: 26 };
 
+/** Fields the apparatus adds to a reply item. @typedef {{}} ReplyApparatusFields */
+/** Hit kinds the apparatus adds (a seal, a reply's action...). @typedef {never} ApparatusHit */
+
 /** @type {import('../../types.js').Part<ApparatusLayout>} */
 export const apparatus = {
   below: true,

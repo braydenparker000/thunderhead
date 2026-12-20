@@ -16,6 +16,8 @@ import { clipText, drawPara, line, setPara, widthOf } from './text.js';
 /** @typedef {import('./types.js').PageHit} PageHit */
 /** @typedef {import('./text.js').Para} Para */
 
+/** Hit kinds the foot adds (its panels' entries...). @typedef {never} FootHit */
+
 /** The writing line, raised off the page's foot so the wax-seal stamp and foot tools lie cleanly below it. */
 export const WRITE_Y = 1706;
 /** The writing line: its rule ends at LINE_END, and the words written on it stop short of DRAFT_END (pu), clear of
@@ -139,7 +141,8 @@ export function caretIn(ctx, set, draft, i, start) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ draft?: string, caret?: number, stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null,
  *   pending?: BookAttachment[], otr?: boolean, about?: string, hint?: string,
- *   voice?: 'idle' | 'listening' | 'finishing', findActive?: boolean }} page
+ *   voice?: 'idle' | 'listening' | 'finishing', findActive?: boolean, state?: Record<string, any>,
+ *   prefs?: Record<string, any>, motion?: boolean }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
  * @returns {{ hits: PageHit[], hasPhotos: boolean }} */
 export function drawWritingArea(ctx, page, photoCtx = null) {
@@ -325,7 +328,8 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
  * @param {{ date: Date, items: Item[], draft?: string, caret?: number, scroll?: number, now?: number,
  *   stamp?: boolean, seal?: { img: CanvasImageSource, a: number } | null, pending?: BookAttachment[],
  *   otr?: boolean, status?: { kind: string, text: string } | null, about?: string, hint?: string,
- *   find?: string, findIndex?: number, voice?: 'idle' | 'listening' | 'finishing', playingPick?: string }} page
+ *   find?: string, findIndex?: number, findN?: number, voice?: 'idle' | 'listening' | 'finishing',
+ *   playingPick?: string, state?: Record<string, any>, prefs?: Record<string, any>, motion?: boolean }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
  * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean, endY: number,
  *   itemTops: { index: number, y: number, height: number }[] }}

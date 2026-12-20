@@ -12,6 +12,9 @@ import { keyOf } from '../key.js';
 /** @typedef {import('../../text.js').Para} Para */
 /** @typedef {import('../../types.js').ItemLayout & { workParas: { title?: Para, note?: Para, using?: Para } }} ThinkingLayout */
 
+/** Fields the working line adds. @typedef {{}} ThinkingFields */
+/** Hit kinds the working line adds. @typedef {never} WorkingHit */
+
 /** @type {import('../../types.js').Kind<ThinkingLayout>} */
 export const thinking = {
   layout(ctx, item, env) {

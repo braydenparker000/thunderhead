@@ -28,6 +28,21 @@ export { extractReplyParts, itemsFrom, normalizeAttachment, plain, studyCitePath
 
 const PU_PER_PX = 2.9;
 const SWIPE = 60;
+/** The owner's settings the book honours (shared/contract/settings-phone.ts), by key: 'b' a switch (true/false),
+ * 's' a choice or text as stored. Absent from `prefs` while at the default. */
+const PREFS = /** @type {const} */ ({
+  'chat.reveal': 's',
+  'chat.followups': 's',
+  'chat.time_markers': 'b',
+  'chat.placeholder': 's',
+  'chat.mic': 'b',
+  'chat.enter_sends': 'b',
+  'chat.density': 's',
+  'chat.fold': 'b',
+  'chat.code_wrap': 'b',
+  'appearance.status': 'b',
+  'appearance.clock': 's',
+});
 const BRIEF_MS = 5 * 60_000;
 const FRESH_MS = 60_000;
 
@@ -53,17 +68,41 @@ export async function createHours({
   onSeal,
   onBriefing,
 }) {
-  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }, { haptic }] =
-    await Promise.all([
-      import('/th/chat/index.js'),
-      import('/th/chat/model.js'),
-      import('/th/pref.js'),
-      import('/th/idb.js'),
-      import('/th/client.js'),
-      import('/th/convos/data.js'),
-      import('/th/convos/model.js'),
-      import('/th/motion.js'),
-    ]);
+  const [
+    { current },
+    { waitingFor, meta, label, citeHref, revealMs },
+    { pref },
+    { kv },
+    { api, signedIn },
+    convos,
+    { titleOf },
+    { haptic, motionReduced },
+    { parse },
+    { usable, chip, tapFor },
+  ] = await Promise.all([
+    import('/th/chat/index.js'),
+    import('/th/chat/model.js'),
+    import('/th/pref.js'),
+    import('/th/idb.js'),
+    import('/th/client.js'),
+    import('/th/convos/data.js'),
+    import('/th/convos/model.js'),
+    import('/th/motion.js'),
+    import('/th/chat/rich.js'),
+    import('/th/chat/using.js'),
+  ]);
+  /** The normal chat's own functions, so the book writes what it writes (items/index.js `ItemsOptions.lib`). */
+  const lib = { parse, label, citeHref, usable, chip, tapFor, meta, revealMs };
+  /** The settings the book honours, as they stand now (read at each use: a change in Settings needs no reload). */
+  const prefs = () => {
+    /** @type {Record<string, string | boolean>} */
+    const o = {};
+    for (const [k, t] of Object.entries(PREFS)) {
+      const v = pref(k);
+      if (v !== null) o[k] = t === 'b' ? v === 'true' : v;
+    }
+    return o;
+  };
   /** @type {typeof import('/th/attach/state.js') | null} */
   const attachState = await import('/th/attach/state.js').catch(() => null);
   /** @type {typeof import('/th/attach/show.js') | null} */
@@ -147,6 +186,9 @@ export async function createHours({
       return groups;
     },
     syncChrome,
+    lib,
+    prefs,
+    motion: motionReduced,
     media: /** @type {any} */ (null),
     foot: /** @type {any} */ (null),
     sheets: /** @type {any} */ (null),
@@ -178,6 +220,8 @@ export async function createHours({
       status: current.status ?? null,
       about: aboutText,
       hint: hintText,
+      prefs: prefs(),
+      motion: motionReduced(),
     });
   }
   on(document, 'th:otr', syncChrome);
@@ -211,7 +255,19 @@ export async function createHours({
       waitingId = waiting?.id ?? '';
       since = now;
     }
-    const items = itemsFrom(shown, { starts, waiting, since, work: current.work, why: current.why });
+    const items = itemsFrom(shown, {
+      starts,
+      waiting,
+      since,
+      work: current.work,
+      why: current.why,
+      slot: current.slot,
+      cards: current.cards,
+      now: Date.now(),
+      lib,
+      prefs: prefs(),
+      motion: motionReduced(),
+    });
     const sig = JSON.stringify(items);
     if (sig !== written) {
       written = sig;

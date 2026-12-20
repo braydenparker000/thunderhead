@@ -195,9 +195,18 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
     hint: '',
     find: '',
     findIndex: -1,
+    /** which occurrence of the query in the found item is the current one (from 0) */
+    findN: 0,
     /** @type {'idle' | 'listening' | 'finishing'} */
     voice: 'idle',
     playingPick: '',
+    /** The owner's settings the page honours (th/pref.js words by key) and reduced motion; see ChatEnv. */
+    /** @type {Record<string, any>} */
+    prefs: {},
+    motion: false,
+    /** The page's UI state (setPageState), namespaced by area: the painters' env.state. A new object at each change.
+     * @type {Record<string, any>} */
+    pageState: {},
   };
 
   let raf = 0;
@@ -304,7 +313,11 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
             status: state.status,
             find: state.find,
             findIndex: state.findIndex,
+            findN: state.findN,
             playingPick: state.playingPick,
+            state: state.pageState,
+            prefs: state.prefs,
+            motion: state.motion,
           },
           pl ? pl.body.ctx : null,
         );
@@ -357,6 +370,9 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
           hint: state.hint,
           voice: state.voice,
           findActive: Boolean(state.find),
+          state: state.pageState,
+          prefs: state.prefs,
+          motion: state.motion,
         },
         pl && uploadPhoto ? pl.ctx : null,
       );
@@ -409,9 +425,11 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
         chapel.changed();
       }
     },
-    /** Updates page chrome & interactive metadata (OTR, status banner, quote strip, command hint, find, voice, music pick).
+    /** Updates page chrome & interactive metadata (OTR, status banner, quote strip, command hint, find, voice, music
+     * pick, the owner's settings and reduced motion).
      * @param {Partial<{ otr: boolean, status: { kind: string, text: string } | null, about: string, hint: string,
-     *   find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing', playingPick: string }>} patch */
+     *   find: string, findIndex: number, findN: number, voice: 'idle' | 'listening' | 'finishing',
+     *   playingPick: string, prefs: Record<string, any>, motion: boolean }>} patch */
     setMeta(patch) {
       let bodyChanged = false;
       let footChanged = false;
@@ -444,6 +462,20 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
         state.findIndex = patch.findIndex;
         bodyChanged = true;
       }
+      if (patch.findN !== undefined && patch.findN !== state.findN) {
+        state.findN = patch.findN;
+        bodyChanged = true;
+      }
+      if (patch.prefs !== undefined && JSON.stringify(patch.prefs) !== JSON.stringify(state.prefs)) {
+        state.prefs = patch.prefs;
+        bodyChanged = true;
+        footChanged = true;
+      }
+      if (patch.motion !== undefined && patch.motion !== state.motion) {
+        state.motion = patch.motion;
+        bodyChanged = true;
+        footChanged = true;
+      }
       if (patch.voice !== undefined && patch.voice !== state.voice) {
         state.voice = patch.voice;
         footChanged = true;
@@ -457,6 +489,36 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
         pages.recto.dirty = true;
         wake();
       }
+    },
+    /**
+     * Merges `patch` into the page's UI state (env.state for every painter of the recto, body and foot): a key set to
+     * undefined is removed. Keys are namespaced by area (actions*, code*, chart*, memo*, find*, ...). The state is a
+     * new object after each change, and the page is drawn again only when something changed.
+     * @param {Record<string, any>} patch
+     */
+    setPageState(patch) {
+      const next = { ...state.pageState };
+      let changed = false;
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) {
+          if (Object.hasOwn(next, k)) {
+            delete next[k];
+            changed = true;
+          }
+        } else if (next[k] !== v) {
+          next[k] = v;
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      state.pageState = next;
+      state.bodyDirty = true;
+      pages.recto.dirty = true;
+      wake();
+    },
+    /** The page's UI state as last set (read it; change it only through setPageState). */
+    pageState() {
+      return state.pageState;
     },
     /** Scrolls the conversation so item `index` sits comfortably in view. @param {number} index */
     scrollToItem(index) {

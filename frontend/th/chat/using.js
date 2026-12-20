@@ -40,8 +40,9 @@ async function openDay(day) {
   toast('That day isn’t in your conversations.');
 }
 
-/** What a tap on a chip does, or null for a chip that only says. @param {MindUse} u @param {(o: Open) => void} open */
-function tapFor(u, open) {
+/** What a tap on a chip does, or null for a chip that only says (the chapel's book taps its entries with it too).
+ * @param {MindUse} u @param {(o: Open) => void} open */
+export function tapFor(u, open) {
   const id = typeof u.id === 'string' ? u.id : '';
   if (u.kind === 'fact') return id ? () => document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'memory', focus: id } })) : null;
   if (u.kind === 'song') return () => open({ app: 'music', path: deepLink('music', id) ? id : '/music/', label: '' });

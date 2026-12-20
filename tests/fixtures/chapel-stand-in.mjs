@@ -197,11 +197,12 @@ const SPREAD = {
   idx: [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2],
 };
 
-// What hours.js asks of home, stood in: an empty conversation, no Briefing kept and none to be had, no Table.
+// What hours.js asks of home, stood in: an empty conversation, no Briefing kept and none to be had, no Table, every
+// setting at its default (a 24-hour clock). The normal chat's own pure functions (th/chat/model.js, rich.js, using.js)
+// are served as they are.
 const STUBS = {
-  '/th/chat/index.js': 'export const current = { shown: [] };',
-  '/th/chat/model.js': 'export const waitingFor = () => null;',
-  '/th/pref.js': "export const pref = () => '24';",
+  '/th/chat/index.js': "export const current = { shown: [], slot: 'none', cards: [] };",
+  '/th/pref.js': "export const pref = (k) => (k === 'appearance.clock' ? '24' : null);",
   '/th/idb.js': 'export const kv = () => ({ get: async () => null });',
   '/th/client.js':
     "export const api = { call: async () => { throw new Error('offline'); } };\nexport const signedIn = async (f) => f('t');",

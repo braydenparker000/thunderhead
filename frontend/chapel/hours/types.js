@@ -39,7 +39,11 @@
  * @property {boolean} gone destroyed
  * @property {Item[]} items the conversation as last written
  * @property {TableGroup[]} groups the Table as last written
- * @property {() => void} syncChrome writes home's live chrome (OTR, status, #about, #cmdhint) onto the page
+ * @property {() => void} syncChrome writes home's live chrome (OTR, status, #about, #cmdhint, settings, motion) onto the page
+ * @property {import('./items/index.js').Lib} lib the normal chat's own functions (parse, label, citeHref, usable, chip,
+ *   tapFor, meta, revealMs)
+ * @property {() => Record<string, string | boolean>} prefs the settings the book honours, read now (hours.js PREFS)
+ * @property {() => boolean} motion the phone asks for reduced motion, now
  * @property {Media} media hours/media.js
  * @property {Foot} foot hours/foot.js
  * @property {Sheets} sheets hours/sheets.js

@@ -20,8 +20,10 @@ import { paintNewest } from './newest.js';
  * The page the conversation is drawn on.
  * @typedef {{ date: Date, items: Item[], scroll?: number, now?: number, endY?: number,
  *   otr?: boolean, status?: { kind: string, text: string } | null, find?: string, findIndex?: number,
- *   playingPick?: string, state?: Record<string, any> }} ChatPage
+ *   findN?: number, playingPick?: string, state?: Record<string, any>, prefs?: Record<string, any>,
+ *   motion?: boolean }} ChatPage
  */
+/** Hit kinds the page's own pipeline adds (none yet). @typedef {never} PageHitMore */
 
 /** Lines rising into the running head fade, each by its own baseline (over some three lines); lines sinking past
  * the newest fade too. @param {number} y @param {number} [endY] @param {number} [topY] */
@@ -51,8 +53,10 @@ export function chatEnv(ctx, page = {}, photoCtx = null) {
     fade: (yy) => chatFade(yy, endY, topY),
     photoCtx,
     playingPick: page.playingPick,
-    find: q ? { q, item: page.findIndex } : null,
+    find: q ? { q, item: page.findIndex, n: page.findN ?? 0 } : null,
     state: page.state ?? {},
+    prefs: page.prefs ?? {},
+    motion: Boolean(page.motion),
   };
 }
 

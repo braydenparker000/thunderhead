@@ -3,31 +3,40 @@
 // conversation's orchestrator (chat/index.js), its kinds (chat/kinds/*.js) and the reply's parts (chat/parts/*.js).
 // Item-local coordinates: y in pu from the item's top (its first baseline for text items), x in page pu.
 
+// Each kind's further fields are declared beside the code that writes and draws them (the `...Fields` typedefs
+// imported below) and joined here, so a part adds what it needs without editing this file; new hit kinds likewise
+// (the `...Hit` typedefs joined into PageHit).
+
 /**
  * An attachment shown directly on the Book of Hours page (photo plate, file docket slip, or voice memo waveform).
  * @typedef {{ id: string, name: string, type: string, bytes: number, seconds?: number, text?: string,
  *   thumb?: string, img?: CanvasImageSource | null, progress?: number, peaks?: number[],
- *   playing?: boolean, playFrac?: number }} BookAttachment
+ *   playing?: boolean, playFrac?: number } & import('./chat/parts/attachments.js').AttachmentFields} BookAttachment
  */
 /** @typedef {{ lang?: string, text: string }} BookCode */
 /** @typedef {{ ref: string, label: string }} BookCite */
 /** @typedef {{ app: string, path: string, label: string }} BookChip */
 /** @typedef {{ label: string, choice?: boolean }} BookFollow */
-/** @typedef {{ kind: 'rubric', text: string }} RubricItem */
-/** @typedef {{ kind: 'ask', id?: string, text: string, attachments?: BookAttachment[], why?: string, state?: string }} AskItem */
+/** @typedef {{ kind: 'rubric', text: string } & import('./chat/kinds/rubric.js').RubricFields} RubricItem */
+/** @typedef {{ kind: 'ask', id?: string, text: string, attachments?: BookAttachment[], why?: string, state?: string }
+ *   & import('./chat/kinds/ask.js').AskFields} AskItem */
 /**
  * A reply; `start` (ms, the page's clock) and `lps` (letters a second) make the pen write it as it arrives.
  * @typedef {{ kind: 'reply', id?: string, text: string, rawBody?: string, start?: number, lps?: number,
  *   attachments?: BookAttachment[], codeBlocks?: BookCode[], picks?: string[], blocks?: any[],
- *   cites?: BookCite[], chip?: BookChip, followups?: BookFollow[], using?: any[] }} ReplyItem
+ *   cites?: BookCite[], chip?: BookChip, followups?: BookFollow[], using?: any[] }
+ *   & import('./chat/parts/body.js').ReplyTextFields & import('./chat/parts/blocks.js').ReplyBlockFields
+ *   & import('./chat/parts/apparatus.js').ReplyApparatusFields
+ *   & import('./chat/parts/attachments.js').ReplyMediaFields} ReplyItem
  */
 /**
  * @typedef {{ kind: 'thinking', start?: number, title?: string, note?: string,
- *   stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] }} ThinkingItem
+ *   stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] }
+ *   & import('./chat/kinds/thinking.js').ThinkingFields} ThinkingItem
  */
 /**
  * @typedef {{ kind: 'note', id?: string, text: string, retryId?: string, reminder?: boolean,
- *   night?: boolean, undoId?: string, settings?: string }} NoteItem
+ *   night?: boolean, undoId?: string, settings?: string } & import('./chat/kinds/note.js').NoteFields} NoteItem
  */
 /** One turn of the page's conversation. @typedef {RubricItem | AskItem | ReplyItem | ThinkingItem | NoteItem} Item */
 /**
@@ -55,7 +64,11 @@
  *   | { kind: 'pick', id: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'block-open', block: any, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'using', using: any[], x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }} PageHit
+ *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }
+ *   | import('./chat/parts/body.js').TextHit | import('./chat/parts/blocks.js').BlockHit
+ *   | import('./chat/parts/apparatus.js').ApparatusHit | import('./chat/parts/attachments.js').MediaHit
+ *   | import('./chat/kinds/note.js').NoteHit | import('./chat/kinds/thinking.js').WorkingHit
+ *   | import('./writing.js').FootHit | import('./chat/index.js').PageHitMore} PageHit
  */
 
 /**
@@ -66,11 +79,18 @@
  * - fade(y): the ink's opacity at page y. Painters take every opacity from it (today a fade per baseline at the
  *   band's two edges; a raster cache passes () => 1 and fades at composite time).
  * - photoCtx: the colour layer for photographs (null: they go on the ink layer).
- * - playingPick: the pick being previewed; find: the query (trimmed, lower case) and the found item's index.
- * - state: the page's UI state (setPageState), namespaced by area; {} until something sets it.
+ * - playingPick: the pick being previewed; find: the query (trimmed, lower case), the found item's index and which
+ *   occurrence of the query within that item is the current one (n, from 0).
+ * - state: the page's UI state (bookview's setPageState), one object namespaced by area (actions*, code*, chart*,
+ *   memo*, find*, ...); {} until something sets it. A painter that reads a key puts it in its item's key.
+ * - prefs: the owner's phone settings the page honours ('chat.reveal', 'chat.followups', 'chat.time_markers',
+ *   'chat.placeholder', 'chat.mic', 'chat.enter_sends', 'chat.density', 'appearance.status', 'appearance.clock'), as
+ *   th/pref.js stores them (strings; absent at the default); {} when none is given.
+ * - motion: the phone asks for reduced motion (no pen, no breathing, no glide).
  * @typedef {{ x0: number, x1: number, now: number, scale: number, topY: number, endY: number,
  *   clip: [number, number], fade: (y: number) => number, photoCtx: CanvasRenderingContext2D | null,
- *   playingPick?: string, find: { q: string, item?: number } | null, state: Record<string, any> }} ChatEnv
+ *   playingPick?: string, find: { q: string, item?: number, n?: number } | null, state: Record<string, any>,
+ *   prefs: Record<string, any>, motion: boolean }} ChatEnv
  */
 
 /**

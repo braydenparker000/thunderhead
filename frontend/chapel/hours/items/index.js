@@ -17,9 +17,28 @@ export { extractReplyParts, plain, studyCitePath } from './text.js';
 /** @typedef {import('../../book.js').Item} Item */
 /** @typedef {import('../../book.js').BookAttachment} BookAttachment */
 /**
+ * The normal chat's own functions, handed in so the book writes what the normal chat writes and itemsFrom stays pure
+ * (hours.js loads them; tests and the preview harness pass their own).
+ * @typedef {{ parse: typeof import('/th/chat/rich.js').parse, label: typeof import('/th/chat/model.js').label,
+ *   citeHref: typeof import('/th/chat/model.js').citeHref, usable: typeof import('/th/chat/using.js').usable,
+ *   chip: typeof import('/th/chat/using.js').chip, tapFor: typeof import('/th/chat/using.js').tapFor,
+ *   meta: typeof import('/th/chat/model.js').meta, revealMs: typeof import('/th/chat/model.js').revealMs }} Lib
+ */
+/**
+ * What itemsFrom knows beyond the messages. Every field is optional: without `lib` a builder falls back to what it
+ * can do alone (plain text), so tests can pass only what they need.
+ * - starts: when each fresh reply began to be written (the page's clock, ms); waiting, since: the message waiting
+ *   for a reply and since when (the page's clock); work, why: th/chat's working card and why-line (current.work, .why);
+ * - slot: 'unconnected' while the mind is not connected yet (current.slot); cards: the normal chat's fallback cards
+ *   (current.cards);
+ * - now: the phone's wall clock (epoch ms) for th/chat/model.js meta() and the like;
+ * - lib: the normal chat's own functions (Lib); prefs: the settings the book honours (hours.js PREFS: switches as
+ *   booleans, the rest as stored; absent at the default); motion: the phone asks for reduced motion.
  * @typedef {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number,
  *   work?: { title?: string, note?: string, stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] } | null,
- *   why?: { id: string, text: string } | null }} ItemsOptions
+ *   why?: { id: string, text: string } | null, slot?: 'none' | 'unconnected',
+ *   cards?: { text: string, kind: string }[], now?: number, lib?: Lib, prefs?: Record<string, string | boolean>,
+ *   motion?: boolean }} ItemsOptions
  */
 /**
  * A message as the builders take it: its meta (`{}` for a local one), attachments, words and (a reply) its parts.
@@ -61,7 +80,7 @@ export function itemsFrom(shown, o = {}) {
 
     // System card (home lines / overnight / plans with Undo / voice-change card)
     if (m.author === 'system' && m.kind === /** @type {any} */ ('card')) {
-      const note = cardNote(m, mt);
+      const note = cardNote(m, mt, o);
       if (!note) continue;
       hour(m);
       items.push(note);
@@ -89,7 +108,7 @@ export function itemsFrom(shown, o = {}) {
     const msg = { m, mt, attachments, words, parts };
     if (m.author === 'owner') items.push(...askItems(msg, o));
     else if (isReply) items.push(replyItem(msg, o, Boolean(latestIsLast && latestReply?.id === m.id)));
-    else items.push(noteItem(msg));
+    else items.push(noteItem(msg, o));
   }
   if (o.waiting) items.push(workingItem(o));
   return items;

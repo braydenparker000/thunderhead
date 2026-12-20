@@ -16,6 +16,9 @@ import { drawPara, inkReach, penAt, setPara } from '../../text.js';
 /** How long wet ink shows after the pen leaves a word (ms): drawPara's drying, exp(-t / 900) > 0.02, rounded up. */
 const DRYING = 3600;
 
+/** Fields the reply's text adds to a reply item (item.rich and its kin go here). @typedef {{}} ReplyTextFields */
+/** Hit kinds the reply's text adds (links, cites, code, picks...). @typedef {never} TextHit */
+
 /** @type {import('../../types.js').Part<BodyLayout>} */
 export const body = {
   layout(ctx, item, env, flow) {

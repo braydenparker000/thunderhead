@@ -17,6 +17,10 @@ import { clipText, drawPara, inkReach, setPara } from '../../text.js';
  *   h: number, transcript?: Para }[], height: number }} AttachLayout
  */
 
+/** Fields the media add to an attachment. @typedef {{}} AttachmentFields */
+/** Fields the media add to a reply item. @typedef {{}} ReplyMediaFields */
+/** Hit kinds the media add (a memo's seek...). @typedef {never} MediaHit */
+
 /** @param {number} n bytes */
 export function fmtSize(n) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;

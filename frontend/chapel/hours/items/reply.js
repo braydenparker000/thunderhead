@@ -24,7 +24,7 @@ export function replyItem({ m, mt, words, parts, attachments }, o, newest) {
     ...(attachments ? { attachments } : {}),
     ...(parts?.codeBlocks.length ? { codeBlocks: parts.codeBlocks } : {}),
     ...(parts?.picks.length ? { picks: parts.picks } : {}),
-    ...replyBlocks(mt),
-    ...replyApparatus(mt, newest),
+    ...replyBlocks({ m, mt, words, parts, attachments }, o, newest),
+    ...replyApparatus({ m, mt, words, parts, attachments }, o, newest),
   };
 }

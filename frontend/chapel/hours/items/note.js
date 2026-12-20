@@ -7,8 +7,9 @@ import { plain } from './text.js';
 /** @typedef {import('./index.js').Msg} Msg */
 
 /** A system card (home lines / overnight / plans with Undo / voice-change card) as one note; null when empty.
- * @param {Shown} m @param {any} mt the message's meta @returns {Item | null} */
-export function cardNote(m, mt) {
+ * @param {Shown} m @param {any} mt the message's meta @param {import('./index.js').ItemsOptions} _o
+ * @returns {Item | null} */
+export function cardNote(m, mt, _o) {
   const cardLines = Array.isArray(mt.lines) ? mt.lines : [{ text: m.body ?? '' }];
   const body = cardLines
     .map((/** @type {any} */ l) => String(l.text || '').trim())
@@ -25,8 +26,9 @@ export function cardNote(m, mt) {
   };
 }
 
-/** Any other line (errors, home's lines, reminders). @param {Msg} msg @returns {Item} */
-export function noteItem({ m, mt, words }) {
+/** Any other line (errors, home's lines, reminders).
+ * @param {Msg} msg @param {import('./index.js').ItemsOptions} _o @returns {Item} */
+export function noteItem({ m, mt, words }, _o) {
   return {
     kind: 'note',
     text: words,

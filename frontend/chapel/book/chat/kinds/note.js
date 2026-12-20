@@ -11,6 +11,9 @@ import { keyOf } from '../key.js';
 /** @typedef {import('../../text.js').Para} Para */
 /** @typedef {import('../../types.js').ItemLayout & { paras: { para: Para, dy: number }[] }} NoteLayout */
 
+/** Fields a note adds (its Undo lines...). @typedef {{}} NoteFields */
+/** Hit kinds a note adds. @typedef {never} NoteHit */
+
 /** @type {import('../../types.js').Kind<NoteLayout>} */
 export const note = {
   layout(ctx, item, env) {

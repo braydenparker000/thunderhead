@@ -7,6 +7,8 @@ import { keyOf } from '../key.js';
 
 /** @typedef {import('../../types.js').RubricItem} RubricItem */
 
+/** Fields an hour's rubric adds. @typedef {{}} RubricFields */
+
 /** @type {import('../../types.js').Kind} */
 export const rubric = {
   layout(_ctx, item, env) {

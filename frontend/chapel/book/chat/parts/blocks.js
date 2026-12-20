@@ -15,6 +15,9 @@ import { clipText, drawPara, setPara } from '../../text.js';
  */
 /** @typedef {import('../../types.js').PartLayout & { blocks: { box: BlockBox, dy: number }[] }} BlocksLayout */
 
+/** Fields the blocks add to a reply item. @typedef {{}} ReplyBlockFields */
+/** Hit kinds the blocks add (a chart's point...). @typedef {never} BlockHit */
+
 /** Measures one structured `meta.blocks` item cleanly in manuscript proportions.
  * @param {CanvasRenderingContext2D} ctx @param {any} b @param {number} x0 @param {number} x1 @returns {BlockBox} */
 export function layoutBlock(ctx, b, x0, x1) {
