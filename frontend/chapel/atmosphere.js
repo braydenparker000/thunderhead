@@ -11,14 +11,44 @@ import { moonAge, moonIllumination } from './sky.js';
 
 /** @typedef {'clear' | 'cloudy' | 'rain' | 'snow'} WeatherKind */
 
-/** Infers precipitation/cloud state from the Briefing's plain-English weather text. @param {string} detail
- * @returns {WeatherKind} */
+/** The weather's words, each family by the kind it shows (the first found of these wins: snow, then rain, then
+ * cloud; any other weather, sunny, fair or dry, is clear). */
+const FAMILIES = /** @type {[WeatherKind, RegExp][]} */ ([
+  [
+    'snow',
+    /^(snow(s|y|ing|ed|fall|flakes?|storms?|showers?)?|flurr(y|ies)|sleet(s|y|ing)?|blizzards?|hail(s|ing|storms?)?)$/,
+  ],
+  [
+    'rain',
+    /^(rain(s|y|ing|ed|fall|storms?|showers?)?|showers?|showery|drizzl(e|es|ed|y|ing)|downpours?|storm(s|y)?|thunder(s|y|storms?|showers?)?|lightning)$/,
+  ],
+  ['cloudy', /^(clouds?|cloudy|overcast|fog(s|gy)?|mist(s|y)?|haz(e|y))$/],
+]);
+/** Words that say the weather after them will not come ("no rain", "without snow", "not raining"). */
+const NOT = new Set(['no', 'not', 'without', 'neither', 'nor', 'never', 'zero']);
+/** Words where the weather turns ("no rain now, but snow later"): a "no" before one does not reach past it. */
+const TURN = new Set(['but', 'and', 'with', 'then', 'though', 'although', 'however', 'yet', 'later', 'until', 'till']);
+
+/** Infers precipitation/cloud state from the Briefing's plain-English weather text: its words in any of their forms
+ * (rainy, showers, thunderstorms, flurries, partly cloudy), and none that it says will not come ("no rain expected",
+ * "without snow", "rain-free", "free of fog"). @param {string} detail @returns {WeatherKind} */
 export function weatherKind(detail) {
-  const s = (detail || '').toLowerCase();
-  if (/\b(snow|sleet|flurr|blizzard|hail)\b/.test(s)) return 'snow';
-  if (/\b(rain|shower|drizzle|storm|thunder|downpour)\b/.test(s)) return 'rain';
-  if (/\b(cloud|overcast|fog|mist|haze)\b/.test(s)) return 'cloudy';
-  return 'clear';
+  /** @type {Set<WeatherKind>} */
+  const found = new Set();
+  // a "no" reaches to the end of its own clause at most
+  for (const clause of (detail || '').toLowerCase().split(/[.,;:!?()\u2013\u2014]+/)) {
+    const words = clause.split(/[^a-z]+/).filter(Boolean);
+    let not = false;
+    for (const [i, word] of words.entries()) {
+      if (NOT.has(word) || (word === 'free' && words[i + 1] === 'of')) not = true;
+      else if (TURN.has(word)) not = false;
+      else if (!not && words[i + 1] !== 'free') {
+        const kind = FAMILIES.find(([, re]) => re.test(word))?.[0];
+        if (kind) found.add(kind);
+      }
+    }
+  }
+  return FAMILIES.find(([kind]) => found.has(kind))?.[0] ?? 'clear';
 }
 
 /**
