@@ -126,7 +126,8 @@ export function packSheet(sizes, gutter = SHEET_GUTTER, limit = 2048) {
   };
   const cell = sizes.map(([w, h]) => [up(w) + gutter, up(h) + gutter]);
   const least = Math.max(gutter, ...cell.map(([w]) => w));
-  const most = Math.max(least, cell.reduce((n, [w]) => n + w, 0));
+  const all = cell.reduce((n, [w]) => n + w, 0);
+  const most = Math.max(least, all);
   /** Smaller is better, compared in order. @param {[number, number]} size */
   const score = ([w, h]) => (Math.max(w, h) > limit ? [1, Math.max(w, h), w * h] : [0, w * h, Math.max(w, h)]);
   /** @param {number[]} a @param {number[]} b */
@@ -183,7 +184,7 @@ async function framesOf(file, press, live) {
 function sheetOf(gl, parts) {
   const { size, at } = packSheet(parts.map((b) => [b.width, b.height]));
   const tex = storage(gl, size[0], size[1], SHEET_LEVELS);
-  parts.forEach((b, i) => put(gl, tex, b, at[i][0], at[i][1]));
+  for (const [i, b] of parts.entries()) put(gl, tex, b, at[i][0], at[i][1]);
   gl.generateMipmap(gl.TEXTURE_2D);
   return { tex, cells: at.map(([x, y, w, h]) => [x / size[0], y / size[1], w / size[0], h / size[1]]) };
 }

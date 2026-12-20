@@ -455,7 +455,12 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     // a filmed move on screen is drawn as each of its frames comes (fresh), and not between them
     const filming = mode === 'move' && shown === 'frame';
     const moving =
-      ts < busyUntil || tween.on || fade.on || mode === 'turning' || mode === 'leaving' || (mode === 'move' && !filming);
+      ts < busyUntil ||
+      tween.on ||
+      fade.on ||
+      mode === 'turning' ||
+      mode === 'leaving' ||
+      (mode === 'move' && !filming);
     const idleMs = filming ? Infinity : shown === 'still' && READING_STILLS.has(stillName) ? STILL_IDLE_MS : IDLE_MS;
     // a frame when due, and at once when the canvas wants other pixels (set just before it is drawn: never shown cleared)
     if (ts - lastDraw >= (moving || dirty || fresh ? MOVE_MS : idleMs) - 2 || stale()) {
