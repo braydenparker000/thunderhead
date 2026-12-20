@@ -12,6 +12,32 @@ import { ROOM_FRAG, ROOM_VERT } from './shaders.js';
 /** Faces in the order depth.bin stores them. */
 export const FACES = /** @type {const} */ (['px', 'nx', 'py', 'ny', 'pz', 'nz']);
 
+/**
+ * The faces in the order an eye looking along `look` comes to see them: the one it faces first, then the others by how
+ * near each comes to where it looks (the nearest point of each, over a 17 x 17 sample of it), the one behind it last;
+ * two as near keep the scene's order.
+ * @param {Record<string, Face>} faces @param {Vec3} look a unit direction @returns {string[]}
+ */
+export function inSight(faces, look) {
+  /** @param {Face} f */
+  const nearness = (f) => {
+    let most = -1;
+    for (let i = 0; i <= 16; i++) {
+      for (let j = 0; j <= 16; j++) {
+        const a = i / 8 - 1;
+        const b = j / 8 - 1;
+        const v = [0, 1, 2].map((k) => f.fwd[k] + a * f.right[k] + b * f.up[k]);
+        most = Math.max(most, (v[0] * look[0] + v[1] * look[1] + v[2] * look[2]) / Math.hypot(v[0], v[1], v[2]));
+      }
+    }
+    return most;
+  };
+  return Object.entries(faces)
+    .map(([name, f]) => ({ name, near: nearness(f) }))
+    .sort((x, y) => y.near - x.near)
+    .map((x) => x.name);
+}
+
 /** How far past its 90 degrees each face's mesh reaches (a fraction of the face), so neighbours overlap and
  * no crack opens between them when the eye moves. The pictures and maps hold the margin. */
 const OVERLAP = 0.01;

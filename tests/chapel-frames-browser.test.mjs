@@ -6,7 +6,9 @@
 // until the page did nothing but draw (tens of thousands of frames a second on this stand-in; on the phone, a
 // page that hardly answered). The canvas is at most twice the CSS pixels, whatever the phone's own density. And a
 // room that cannot be drawn (here a shader the GPU will not compile: its programs are built while the room's pictures
-// come, and checked once built) leaves nothing behind: no frame asked for, no listener, no observer, no context.
+// come, and checked once built) leaves nothing behind: no frame asked for, no listener, no observer, no context. The
+// room's faces are asked for in the order the eye sees them (the invented room names its faces by the renderer's own
+// axes, so the north wall is 'nz'; the start looks north and a little up, so the ceiling, 'py', comes next).
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -180,5 +182,30 @@ test('a room that cannot be drawn leaves no frame, listener, observer or context
   await outlast(page, 400);
   assert.equal(await page.evaluate(() => /** @type {any} */ (window).__drawn), left.drawn, 'no frame drawn after');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("the room's faces are asked for in the order the eye sees them", opts, async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
+  await context.addInitScript(standIn);
+  const page = await context.newPage();
+  await blankPage(page, base);
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    /** @type {string[]} */ const asked = [];
+    w.__asked = asked;
+    // each face's picture, as the room asks for it (the room's own files: none given here)
+    w.__blobs = new Proxy(
+      {},
+      {
+        get(_, k) {
+          if (typeof k === 'string' && /^room\/[pn][xyz]\.jpg$/.test(k)) asked.push(k.slice(5, 7));
+          return undefined;
+        },
+      },
+    );
+  });
+  assert.equal((await page.evaluate(inventedRoom, {})).mode, 'room');
+  assert.deepEqual(await page.evaluate(() => /** @type {any} */ (window).__asked), ['nz', 'py', 'px', 'nx', 'ny', 'pz']);
   await context.close();
 });

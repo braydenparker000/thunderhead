@@ -31,7 +31,7 @@ import {
   yawPitch,
 } from './math.js';
 import { createMoves } from './moves.js';
-import { createRoom } from './room.js';
+import { createRoom, inSight } from './room.js';
 import { cover, createScreen, lensShift } from './screen.js';
 import { createSurfaces } from './surfaces.js';
 
@@ -300,13 +300,14 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   };
 
   // --- the room's pictures --------------------------------------------------------------------------------
-  /** Loads the six faces 2 at a time (North wall first) to cut peak startup RAM by ~3x on mid-range phones. */
+  /** Loads the six faces 2 at a time (as the eye sees them: the one it faces first) to cut peak startup RAM by ~3x
+   * on mid-range phones. */
   async function loadRoom() {
     // the faces' pictures at FACE_SCALE where the room is drawn under MAX_DPR (their crop and the stars' scale are
     // shares of the face, so they hold); mipmaps if the screen, as it is drawn now, still shows them minified
     const res = dprCap < MAX_DPR ? Math.round(live.room.res * FACE_SCALE) : live.room.res;
     const mips = (res * coverTan(scene.vfov)) / (size.h * size.dpr) > MIPS_OVER;
-    const names = Object.keys(scene.cube.faces).sort((a, b) => (a === 'nz' ? -1 : b === 'nz' ? 1 : 0));
+    const names = inSight(scene.cube.faces, rotate(yawPitch(cam.yaw, cam.pitch), [0, 0, -1]));
     const loadOne = async (/** @type {string} */ name) => {
       const [img, ...maps] = await Promise.all(
         ['', '_a', '_b', '_c', '_t'].map(async (k) => {
