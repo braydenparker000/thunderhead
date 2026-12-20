@@ -207,6 +207,8 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
     /** The page's UI state (setPageState), namespaced by area: the painters' env.state. A new object at each change.
      * @type {Record<string, any>} */
     pageState: {},
+    /** a reply came in below while the owner was reading back (scroll > 0); cleared at the newest line */
+    newBelow: false,
   };
 
   let raf = 0;
@@ -223,6 +225,8 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
       (it) => (it.kind === 'ask' || it.kind === 'reply') && it.attachments?.some((a) => a.type.startsWith('image/')),
     );
 
+  /** @param {'R' | 'L' | 'T'} [p] */
+  const glidingNow = (p) => (p ? Math.abs(state.vel[p]) > 8 : Object.values(state.vel).some((v) => Math.abs(v) > 8));
   const maxScrollR = () => Math.max(0, state.height.R - (state.endY - SCROLL_TOP) + 60);
   const maxScrollL = () => Math.max(0, state.height.L - (PAGE.H - 610));
   const maxScrollT = () => Math.max(0, state.height.T - (PAGE.H - 600));
@@ -238,6 +242,7 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
     }
     state.scroll[p] = s;
     if (p === 'R') {
+      if (!s) state.newBelow = false;
       state.bodyDirty = true;
       pages.recto.dirty = true;
     } else if (p === 'L') pages.verso.dirty = true;
@@ -535,6 +540,7 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
     },
     /** The conversation, oldest first. @param {Item[]} items */
     setChat(items) {
+      if (state.scroll.R > 0 && items.length > state.items.length) state.newBelow = true;
       state.items = items;
       state.bodyDirty = true;
       pages.recto.dirty = true;
@@ -609,8 +615,31 @@ export function createBookView({ chapel, book, scale = 0.72, date = () => new Da
     scrollOf(p) {
       return state.scroll[p];
     },
+    /** Whether a reply came in below while the owner was reading back (for the foot's "a new reply" catchword). */
+    newBelow() {
+      return state.newBelow;
+    },
+    /** Whether a page is still gliding from a fling. @param {'R' | 'L' | 'T'} [p] all pages when left out */
+    gliding(p) {
+      return glidingNow(p);
+    },
+    /** Stops a glide (a touch on a gliding page holds it); returns whether one was stopped.
+     * @param {'R' | 'L' | 'T'} [p] all pages when left out */
+    stopGlide(p) {
+      const was = glidingNow(p);
+      for (const k of /** @type {const} */ (['R', 'L', 'T'])) if (!p || p === k) state.vel[k] = 0;
+      return was;
+    },
+    /** Page units per CSS pixel down the page at a screen point (how far the page moves under a finger there), or
+     * null off the pages. @param {number} x @param {number} y CSS pixels */
+    puPerPx(x, y) {
+      const a = pageAt(mesh.recto, chapel.toScreen, x, y) ?? pageAt(mesh.verso, chapel.toScreen, x, y);
+      const b = pageAt(mesh.recto, chapel.toScreen, x, y + 1) ?? pageAt(mesh.verso, chapel.toScreen, x, y + 1);
+      return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
+    },
     /** Back to the newest line. */
     toEnd() {
+      state.newBelow = false;
       state.vel.R = 0;
       if (!state.scroll.R) return;
       state.lift += state.scroll.R;
