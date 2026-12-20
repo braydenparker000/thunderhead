@@ -207,8 +207,14 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   }
 
   // --- state ----------------------------------------------------------------------------------------------
-  /** @type {'loading' | 'room' | 'turning' | 'move' | 'still' | 'leaving'} */
+  /** @typedef {'loading' | 'room' | 'turning' | 'move' | 'still' | 'leaving'} Mode */
+  /** @type {Mode} */
   let mode = 'loading';
+  /** @param {Mode} m */
+  const setMode = (m) => {
+    mode = m;
+    sense();
+  };
   /** What is on screen: the room (with a still fading over it while leaving), a filmed frame, or a still.
    * @type {'room' | 'frame' | 'still'} */
   let shown = 'room';
@@ -539,7 +545,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     const fromStill = mode === 'still';
     const prev = mode;
     filmReading = fromStill && READING_STILLS.has(stillName) && READING_STILLS.has(spec.still);
-    mode = 'turning';
+    setMode('turning');
     busy(2000);
     const video = moves.prepare(spec.file, spec.frames);
     /** The still it ends on, once decoded: its pictures go up one a frame while the film is on screen. @type {{ img:
@@ -565,14 +571,14 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     try {
       m = await video;
     } catch (e) {
-      mode = prev;
+      setMode(prev);
       filmReading = false;
       on('error', e);
       return false;
     }
     current = { name, spec, frame: 0 };
     filmed = spec.cams[0];
-    mode = 'move';
+    setMode('move');
     const arriveAt = Math.round((spec.frames - 1) * (spec.arrive ?? 0.8));
     let arrived = false;
     on('move', { name });
@@ -606,7 +612,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       screen.dropVideo();
     }
     filmReading = false;
-    mode = 'still';
+    setMode('still');
     liveLevel = 0;
     busy(800);
     on('still', { name: spec.still });
@@ -619,7 +625,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   function leave() {
     if (mode !== 'still' || !stillCam) return Promise.resolve();
     const a = anglesOf(stillCam);
-    mode = 'leaving';
+    setMode('leaving');
     cam.yaw = cam.tYaw = cam.yaw + wrap(a.yaw - cam.yaw);
     cam.pitch = cam.tPitch = a.pitch;
     cam.zoom = cam.tZoom = Math.max(1, a.zoom);
@@ -628,7 +634,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     busy(1200);
     shown = 'room';
     return turnTo(a.yaw, a.pitch, 1, 1, 900).then(() => {
-      mode = 'room';
+      setMode('room');
       stillCam = null;
       screen.release(); // the room shows neither the still nor the film
       on('room');
@@ -804,7 +810,22 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     tilt.x = clamp((ev.gamma - tilt.base.g) / 28);
     tilt.y = clamp((ev.beta - tilt.base.b) / 28);
   };
-  addEventListener('deviceorientation', orient, true);
+  /** The tilt is listened to only while it can move the eye: in the room, in sight, with tilt on (the sensor's
+   * events otherwise wake the page some 60 times a second for nothing). Listening again, the phone as it is held
+   * then is level. */
+  let sensing = false;
+  function sense() {
+    const want = tilt.on && mode === 'room' && !covered && !document.hidden;
+    if (want === sensing) return;
+    sensing = want;
+    if (want) {
+      tilt.base = null;
+      addEventListener('deviceorientation', orient, true);
+    } else {
+      removeEventListener('deviceorientation', orient, true);
+      tilt.x = tilt.y = 0;
+    }
+  }
 
   // --- size -----------------------------------------------------------------------------------------------
   /** A reading still is on screen, or a filmed move between two of them (a page turned). */
@@ -861,6 +882,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   resize();
   fit();
   const seen = () => {
+    sense();
     if (document.hidden) screen.layer.free();
     else {
       last = performance.now();
@@ -876,7 +898,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
 
   // --- start ----------------------------------------------------------------------------------------------
   await loadRoom();
-  mode = 'room';
+  setMode('room');
   roomCamera();
   matrices();
   busy(500);
@@ -938,6 +960,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     /** An app or the book covers the whole screen: stop drawing (true), or start again. @param {boolean} c */
     cover(c) {
       covered = c;
+      sense();
       if (c) screen.layer.free();
       else busy(300);
     },
@@ -950,6 +973,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     /** Whether tilting the phone moves the eye. @param {boolean} v */
     tilt(v) {
       tilt.on = v;
+      sense();
     },
     /** A surface's picture changed: draw the next frame. */
     changed() {
@@ -962,13 +986,13 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       clearTimeout(idleTimer);
       idleTimer = 0;
       covered = true;
+      sense();
       ro.disconnect();
       vv?.removeEventListener('resize', resize);
       vv?.removeEventListener('scroll', resize);
       document.removeEventListener('visibilitychange', seen);
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
-      removeEventListener('deviceorientation', orient, true);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };

@@ -7,7 +7,8 @@
 // less than the 1.5 frame it replaces. The canvas is given its new pixels only just before a frame is drawn into them
 // (never shown cleared: a black frame), and the kept picture is let go back in the room. If the GPU cannot keep it,
 // the still is drawn directly, as before, at 1.5. And the filmed move itself is drawn as its frames come (a frame of
-// film shown twice is drawn once), while the still it ends on goes up a picture a frame as it plays.
+// film shown twice is drawn once), while the still it ends on goes up a picture a frame as it plays. The phone's tilt
+// (which moves the eye in the room only) is listened to only in the room, in sight, uncovered, with tilt on.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
@@ -201,6 +202,70 @@ test('a filmed move is drawn as its frames come, and the still it ends on goes u
   assert.ok(f.drawn <= f.frames + 1, `${f.drawn} frames drawn for ${f.frames} frames of film`);
   assert.ok(f.pictures >= 1, "the still's pictures go up while the film plays");
   assert.equal(f.pictures + f.later, 5, 'its picture and four maps, once each');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test("the phone's tilt is listened to only while it can move the eye", opts, async () => {
+  const { context, page, errors } = await phone();
+  // how many listeners the page has for the phone's tilt
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__orient = 0;
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    /** @type {Set<any>} */ const on = new Set();
+    window.addEventListener = /** @type {any} */ ((/** @type {string} */ type, /** @type {any} */ fn, /** @type {any} */ o) => {
+      if (type === 'deviceorientation' && !on.has(fn)) (on.add(fn), w.__orient++);
+      return add(type, fn, o);
+    });
+    window.removeEventListener = /** @type {any} */ ((/** @type {string} */ type, /** @type {any} */ fn, /** @type {any} */ o) => {
+      if (type === 'deviceorientation' && on.delete(fn)) w.__orient--;
+      return remove(type, fn, o);
+    });
+    // the room started before the count did: begin it from the room's own state, by covering and uncovering it
+    w.__chapel.cover(true);
+    w.__orient = 0;
+    w.__chapel.cover(false);
+  });
+  const listening = () => page.evaluate(() => /** @type {any} */ (window).__orient);
+  assert.equal(await listening(), 1, 'in the room');
+  await page.evaluate(() => /** @type {any} */ (window).__chapel.cover(true));
+  assert.equal(await listening(), 0, 'covered by an app');
+  await page.evaluate(() => /** @type {any} */ (window).__chapel.cover(false));
+  assert.equal(await listening(), 1);
+  await page.evaluate(() => /** @type {any} */ (window).__chapel.tilt(false));
+  assert.equal(await listening(), 0, 'tilt off');
+  await page.evaluate(() => /** @type {any} */ (window).__chapel.tilt(true));
+  assert.equal(await listening(), 1);
+  // the page hidden, then shown again
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await listening(), 0, 'hidden');
+  await page.evaluate(() => {
+    delete (/** @type {any} */ (document).hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await listening(), 1);
+  // into the book: not on the way, nor at its still; back in the room, again
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__seen = [];
+    w.__entered = w.__chapel.enter('R');
+    const look = () => {
+      w.__seen.push(w.__orient);
+      if (w.__chapel.mode !== 'still') requestAnimationFrame(look);
+    };
+    look();
+  });
+  await until(() => page.evaluate(() => /** @type {any} */ (window).__entered), { message: 'the move into the book never reached its still' });
+  assert.deepEqual([...new Set(await page.evaluate(() => /** @type {any} */ (window).__seen))], [0], 'never while moving to the book');
+  assert.equal(await listening(), 0, 'at the book');
+  await page.evaluate(() => /** @type {any} */ (window).__chapel.leave());
+  await until(async () => (await page.evaluate(() => /** @type {any} */ (window).__chapel.mode)) === 'room', { message: 'never back in the room' });
+  assert.equal(await listening(), 1, 'back in the room');
   assert.deepEqual(errors, []);
   await context.close();
 });
