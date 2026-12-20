@@ -75,11 +75,32 @@ export function upload(gl, t, src, alpha = false) {
 }
 
 /**
- * Decodes a picture without any colour management, ready to upload.
- * @param {Blob} blob @returns {Promise<ImageBitmap>}
+ * A picture into a texture made by `storage`, at (x, y) (row 0 at the top), RGBA as an ImageBitmap or a canvas holds
+ * it (nothing to repack on the way).
+ * @param {WebGL2RenderingContext} gl @param {WebGLTexture} t @param {TexImageSource} src @param {number} [x] @param {number} [y]
  */
-export const decode = (blob) =>
-  createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'none' });
+export function put(gl, t, src, x = 0, y = 0) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  plainUnpack(gl);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, src);
+}
+
+/** How every picture here is decoded: without colour management or premultiplying (the maps are data). */
+export const PLAIN = /** @type {ImageBitmapOptions} */ ({
+  premultiplyAlpha: 'none',
+  colorSpaceConversion: 'none',
+  imageOrientation: 'none',
+});
+
+/**
+ * Decodes a picture without any colour management, ready to upload; at `size` (w, h) if given, resampled well.
+ * @param {Blob} blob @param {[number, number]} [size] @returns {Promise<ImageBitmap>}
+ */
+export const decode = (blob, size) =>
+  createImageBitmap(
+    blob,
+    size ? { ...PLAIN, resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' } : PLAIN,
+  );
 
 /**
  * A mesh: one interleaved float buffer, its attributes, and optional 16- or 32-bit indices.

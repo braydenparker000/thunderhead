@@ -87,6 +87,12 @@ const MOBILE_MID_GPU = /Mali-G[356]|Mali-T|Adreno \(TM\) [45]|Adreno \(TM\) 61|P
  * scrolled frame still costs well under the 1.5 direct one it replaces (about 0.6-0.9 ms against 1.9-2.7 on a
  * Mali-G57 MC2; each relight, 10 a second, about 3.4-4.8). */
 const READING_DPR = 2;
+/** Where the room is drawn at under MAX_DPR, its faces are decoded at this share of their size (1560 texels of 2080):
+ * at 1.5 pixels to a CSS pixel and zoom 1 they then meet the screen about one to one (no shimmer, no mipmaps needed,
+ * about 45 MB less), a little softer only when pinched in. */
+const FACE_SCALE = 0.75;
+/** A face shown with more than this many texels to a pixel at zoom 1 (its widest view) gets mipmaps. */
+const MIPS_OVER = 1.15;
 const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
 const READING_STILLS = new Set(['R', 'L', 'T', 'cloister']);
 /** A reading still is relit at once when the living light's level has moved this much since (its ease after a move). */
@@ -285,11 +291,17 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   // --- the room's pictures --------------------------------------------------------------------------------
   /** Loads the six faces 2 at a time (North wall first) to cut peak startup RAM by ~3x on mid-range phones. */
   async function loadRoom() {
-    const mips = window.devicePixelRatio * Math.min(window.innerWidth, window.innerHeight) < 900;
+    // the faces' pictures at FACE_SCALE where the room is drawn under MAX_DPR (their crop and the stars' scale are
+    // shares of the face, so they hold); mipmaps if the screen, as it is drawn now, still shows them minified
+    const res = dprCap < MAX_DPR ? Math.round(live.room.res * FACE_SCALE) : live.room.res;
+    const mips = (res * coverTan(scene.vfov)) / (size.h * size.dpr) > MIPS_OVER;
     const names = Object.keys(scene.cube.faces).sort((a, b) => (a === 'nz' ? -1 : b === 'nz' ? 1 : 0));
     const loadOne = async (/** @type {string} */ name) => {
       const [img, ...maps] = await Promise.all(
-        ['', '_a', '_b', '_c', '_t'].map(async (k) => decode(await blob(`room/${name}${k}.${k ? 'png' : 'jpg'}`))),
+        ['', '_a', '_b', '_c', '_t'].map(async (k) => {
+          const file = await blob(`room/${name}${k}.${k ? 'png' : 'jpg'}`);
+          return k || res === live.room.res ? decode(file) : decode(file, [res, res]);
+        }),
       );
       room.setFace(name, img, maps, mips);
       img.close();
