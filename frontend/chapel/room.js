@@ -39,8 +39,12 @@ export function inSight(faces, look) {
 }
 
 /** How far past its 90 degrees each face's mesh reaches (a fraction of the face), so neighbours overlap and
- * no crack opens between them when the eye moves. The pictures and maps hold the margin. */
-const OVERLAP = 0.01;
+ * no crack opens between them when the eye moves; no further than the pictures and maps hold a margin (16 texels
+ * around 2,048, 4 around 512: 0.0078 of the face), so all the overlap shows is the render's own. At 0.01 it reached
+ * 4.5 texels past that margin, and a band of smeared edge texels showed along the seams. (Checked offline against
+ * the release's depths, from every eye the head's turn and the phone's tilt make: no crack at 0.0075, nor at twice
+ * those moves.) */
+export const OVERLAP = 0.0075;
 
 /**
  * Smooths single-vertex depth spikes (thin chandelier chains, window mullions) and caps extreme sky depths

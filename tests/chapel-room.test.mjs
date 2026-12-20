@@ -2,10 +2,12 @@
 // order the eye sees them, from the scene's own frames for them (not their names: a render names its faces by its
 // own axes, so in one the north wall is 'py' and the floor 'nz'). The eye at the start looks north and a little up:
 // the north wall first, the ceiling next (its edge just in sight), the side walls, the floor, the wall behind last.
+// And each face's mesh reaches past its edge (so no crack opens between neighbours as the eye moves) no further than
+// its pictures hold a margin: 16 texels around 2,048 (the maps 4 around 512); past it a picture's edge texel smears.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rotate, yawPitch } from '../frontend/chapel/math.js';
-import { inSight } from '../frontend/chapel/room.js';
+import { faceMesh, inSight, OVERLAP } from '../frontend/chapel/room.js';
 
 /** @param {number[]} fwd @param {number[]} right @param {number[]} up */
 const face = (fwd, right, up) => ({ fwd, right, up });
@@ -43,4 +45,15 @@ test('looking down, the floor comes second; turned west, the west wall first and
   assert.equal(west.at(-1), 'px');
   // between north and east, those two first
   assert.deepEqual(inSight(RENDER, look(-Math.PI / 4 + 0.1, 0)).slice(0, 2), ['py', 'px']);
+});
+
+test("a face reaches past its edge, but no further than its pictures' margin", () => {
+  const n = 5;
+  const { data } = faceMesh(RENDER.py, [0, 1.5, 0], new Uint16Array(n * n).fill(2500), n);
+  /** @type {number[]} */ const uv = [];
+  for (let i = 0; i < data.length; i += 5) uv.push(data[i + 3], data[i + 4]);
+  const past = Math.max(-Math.min(...uv), Math.max(...uv) - 1);
+  assert.ok(Math.abs(past - OVERLAP) < 1e-6, `${past}: the border reaches OVERLAP past the face (as float32)`);
+  assert.ok(past > 0, 'neighbours overlap');
+  assert.ok(past * 2048 <= 16 && past * 512 <= 4, `${past * 2048} texels past the face, within the 16 it holds`);
 });
