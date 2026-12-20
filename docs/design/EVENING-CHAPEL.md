@@ -139,7 +139,8 @@ the doors are shut), and goes as the eye leaves.
   time; at rest (the phone's tilt included), the flames at most 24 times a second; nothing while an app covers
   it or the page is hidden. The canvas is at most twice the CSS pixels: held upright, a phone shows about 850 of
   a face's 2,080 pixels across, so the phone's own density (2.6 and up) would add pixels to fill, not detail.
-  Two decoded end pictures are kept at most, and one film ahead of a tap.
+  Two decoded end pictures are kept at most (three while the book is in use: its leaves, among which it turns), and
+  one film ahead of a tap.
 - A lost GPU context (the phone took the memory back) builds the room again from the phone's copy, three
   times at most.
 - `home.js` puts the room under home's own layer (the ask bar, security notices and docked cards stay over

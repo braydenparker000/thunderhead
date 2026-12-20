@@ -82,7 +82,8 @@ const MOVE_MS = 1000 / 60;
  * for ~44% fewer shaded pixels per frame. */
 const MAX_DPR = 2;
 const MOBILE_MID_GPU = /Mali-G[356]|Mali-T|Adreno \(TM\) [45]|Adreno \(TM\) 61|PowerVR/i;
-const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
+const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill), one more while the book is in use
+const LEAVES = new Set(['R', 'L', 'T']); // the book's, among which it turns
 const READING_STILLS = new Set(['R', 'L', 'T', 'cloister']);
 const WALLS = { north: [0, 0.06], east: [-Math.PI / 2, 0.04], south: [Math.PI, 0.12], west: [Math.PI / 2, -0.02] };
 const HOLD_MS = 380;
@@ -231,7 +232,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   /** @type {Map<string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>>} */
   const stills = new Map();
   /** A still, decoded. Only the last two asked for are kept (each about 13 MB): the one up, and the likeliest
-   * next; an older one's pictures are let go, and read again from the phone if wanted. @param {string} name */
+   * next (the book's three leaves while it is in use, so a turn back decodes none again); an older one's pictures
+   * are let go, and read again from the phone if wanted. @param {string} name */
   const loadStill = (name) => {
     let p = stills.get(name);
     if (p) {
@@ -250,7 +252,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     p.catch(() => {
       if (stills.get(name) === mine) stills.delete(name);
     });
-    while (stills.size > KEEP_STILLS) {
+    while (stills.size > KEEP_STILLS + (LEAVES.has(name) ? 1 : 0)) {
       const [old, gone] = /** @type {[string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>]} */ (
         stills.entries().next().value
       );
