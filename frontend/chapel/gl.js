@@ -4,7 +4,37 @@
 // maps are data and its pictures are already the colours to show (the render's own display transform).
 
 /**
- * Compiles and links a program; throws with the driver's log when either stage fails.
+ * @typedef {{ p: WebGLProgram, vs: WebGLShader, fs: WebGLShader }} Built
+ * @typedef {{ ext: KHR_parallel_shader_compile | null, batch: boolean, pending: Built[] }} Compiling
+ */
+/** Each context's programs being built in the driver's own threads (KHR_parallel_shader_compile). @type {WeakMap<WebGL2RenderingContext, Compiling>} */
+const compiling = new WeakMap();
+/** @param {WebGL2RenderingContext} gl */
+const compilingOf = (gl) => {
+  let c = compiling.get(gl);
+  if (!c) {
+    c = { ext: gl.getExtension('KHR_parallel_shader_compile'), batch: false, pending: [] };
+    compiling.set(gl, c);
+  }
+  return c;
+};
+
+/** Throws with the driver's log if a program did not build; lets its shaders go. @param {WebGL2RenderingContext} gl
+ * @param {Built} b */
+function check(gl, { p, vs, fs }) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+    for (const s of [vs, fs]) {
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`chapel shader: ${gl.getShaderInfoLog(s)}`);
+    }
+    throw new Error(`chapel program: ${gl.getProgramInfoLog(p)}`);
+  }
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+}
+
+/**
+ * Compiles and links a program; throws with the driver's log when either stage fails. Made within `building`, where
+ * the GPU can build programs in its own threads, it is checked only once built (`building` throws instead).
  * @param {WebGL2RenderingContext} gl @param {string} vert @param {string} frag
  */
 export function program(gl, vert, frag) {
@@ -12,9 +42,6 @@ export function program(gl, vert, frag) {
     const s = /** @type {WebGLShader} */ (gl.createShader(type));
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-      throw new Error(`chapel shader: ${gl.getShaderInfoLog(s)}`);
-    }
     return s;
   };
   const p = /** @type {WebGLProgram} */ (gl.createProgram());
@@ -23,11 +50,9 @@ export function program(gl, vert, frag) {
   gl.attachShader(p, vs);
   gl.attachShader(p, fs);
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error(`chapel program: ${gl.getProgramInfoLog(p)}`);
-  }
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
+  const c = compilingOf(gl);
+  if (c.ext && c.batch) c.pending.push({ p, vs, fs });
+  else check(gl, { p, vs, fs });
   /** @type {Map<string, WebGLUniformLocation | null>} */
   const at = new Map();
   /** A uniform's location, looked up once. @param {string} name */
@@ -36,6 +61,37 @@ export function program(gl, vert, frag) {
     return /** @type {WebGLUniformLocation | null} */ (at.get(name));
   };
   return { p, u };
+}
+
+/**
+ * Makes what `make` makes, its programs built in the GPU's own threads where it can (KHR_parallel_shader_compile:
+ * nothing waits on the compiler meanwhile; without it, each is built and checked as it is made). Gives what `make`
+ * returned, and `built`: a promise settled once every one of those programs is built, rejected with the driver's
+ * log if one is not (as program() would throw). Use none of them before.
+ * @template T @param {WebGL2RenderingContext} gl @param {() => T} make @returns {{ made: T, built: Promise<void> }}
+ */
+export function building(gl, make) {
+  const c = compilingOf(gl);
+  c.batch = true;
+  /** @type {T} */
+  let made;
+  try {
+    made = make();
+  } finally {
+    c.batch = false;
+  }
+  const mine = c.pending.splice(0);
+  const built = (async () => {
+    let left = mine;
+    while (left.length) {
+      const ext = /** @type {KHR_parallel_shader_compile} */ (c.ext);
+      const done = left.filter((b) => gl.isContextLost() || gl.getProgramParameter(b.p, ext.COMPLETION_STATUS_KHR));
+      left = left.filter((b) => !done.includes(b));
+      for (const b of done) check(gl, b);
+      if (left.length) await new Promise((go) => setTimeout(go, 16));
+    }
+  })();
+  return { made, built };
 }
 
 /** @typedef {ReturnType<typeof program>} Program */
@@ -78,15 +134,14 @@ export function plainUnpack(gl) {
 }
 
 /**
- * A picture into a texture, RGB, row 0 at t = 0 (the picture's top).
- * @param {WebGL2RenderingContext} gl @param {WebGLTexture} t
- * @param {TexImageSource} src @param {boolean} [alpha] keep an alpha channel (RGBA8)
+ * A picture into a texture, row 0 at t = 0 (the picture's top). RGBA8, as a decoded picture holds it: as RGB the
+ * browser repacked every pixel on the way (and the GPU keeps RGB in four bytes all the same).
+ * @param {WebGL2RenderingContext} gl @param {WebGLTexture} t @param {TexImageSource} src
  */
-export function upload(gl, t, src, alpha = false) {
+export function upload(gl, t, src) {
   gl.bindTexture(gl.TEXTURE_2D, t);
   plainUnpack(gl);
-  const fmt = alpha ? gl.RGBA : gl.RGB;
-  gl.texImage2D(gl.TEXTURE_2D, 0, alpha ? gl.RGBA8 : gl.RGB8, fmt, gl.UNSIGNED_BYTE, src);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
 }
 
 /**

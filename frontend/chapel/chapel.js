@@ -14,7 +14,7 @@ import { createAtmosphere } from './atmosphere.js';
 import { chapelClouds, createDust } from './dust.js';
 import { createFlames } from './flames.js';
 import { GROUPS, groupGains } from './flicker.js';
-import { decode } from './gl.js';
+import { building, decode } from './gl.js';
 import {
   basis,
   DEG,
@@ -126,26 +126,31 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
 
   // --- the parts ------------------------------------------------------------------------------------------
   const depth = new Uint16Array(await (await blob('room/depth.bin')).arrayBuffer());
-  const room = createRoom(
-    gl,
-    {
-      home: HOME,
-      faces: scene.cube.faces,
-      res: live.room.res,
-      inner: live.room.inner,
-      maps: live.room.maps,
-      mapsInner: live.room.maps_inner,
-      grid: live.grid,
-    },
-    depth,
-  );
-  const screen = createScreen(gl);
-  const flames = createFlames(gl, scene.flames);
-  const dust = createDust(gl, chapelClouds(scene.flames, live.groups));
-  const atmosphere = createAtmosphere(gl, scene);
-  // a rendered sprite (the wax-seal stamp, the book's ink) follows its group's light as the candles flicker: the light
-  // drawn last, so over a reading still kept between relights it never flickers ahead of the paper beneath it
-  const surfaces = createSurfaces(gl, (i) => 1 + (shownGains[i] - 1) * shownLevel);
+  // their programs are built in the GPU's own threads where it can, while the room's pictures come (none is used
+  // before the room is up, and the room is not up unless they all built)
+  const { made, built } = building(gl, () => ({
+    room: createRoom(
+      gl,
+      {
+        home: HOME,
+        faces: scene.cube.faces,
+        res: live.room.res,
+        inner: live.room.inner,
+        maps: live.room.maps,
+        mapsInner: live.room.maps_inner,
+        grid: live.grid,
+      },
+      depth,
+    ),
+    screen: createScreen(gl),
+    flames: createFlames(gl, scene.flames),
+    dust: createDust(gl, chapelClouds(scene.flames, live.groups)),
+    atmosphere: createAtmosphere(gl, scene),
+    // a rendered sprite (the wax-seal stamp, the book's ink) follows its group's light as the candles flicker: the
+    // light drawn last, so over a reading still kept between relights it never flickers ahead of the paper beneath it
+    surfaces: createSurfaces(gl, (i) => 1 + (shownGains[i] - 1) * shownLevel),
+  }));
+  const { room, screen, flames, dust, atmosphere, surfaces } = made;
   const moves = createMoves({ blob: (name) => blob(`video/${name}.mp4`), fps: scene.fps, host });
 
   // --- the camera -----------------------------------------------------------------------------------------
@@ -901,8 +906,31 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   canvas.addEventListener('webglcontextlost', lost);
   canvas.addEventListener('webglcontextrestored', restored);
 
+  /** Lets everything go: the listeners, the frame loop and the context. */
+  function takeDown() {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    clearTimeout(idleTimer);
+    idleTimer = 0;
+    covered = true;
+    sense();
+    ro.disconnect();
+    vv?.removeEventListener('resize', resize);
+    vv?.removeEventListener('scroll', resize);
+    document.removeEventListener('visibilitychange', seen);
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   // --- start ----------------------------------------------------------------------------------------------
-  await loadRoom();
+  // a room that cannot be drawn (its pictures did not come, a program did not build) leaves nothing behind
+  try {
+    await Promise.all([loadRoom(), built]);
+  } catch (e) {
+    takeDown();
+    throw e;
+  }
   setMode('room');
   roomCamera();
   matrices();
@@ -985,21 +1013,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
       dirty = true;
       wake();
     },
-    destroy() {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      clearTimeout(idleTimer);
-      idleTimer = 0;
-      covered = true;
-      sense();
-      ro.disconnect();
-      vv?.removeEventListener('resize', resize);
-      vv?.removeEventListener('scroll', resize);
-      document.removeEventListener('visibilitychange', seen);
-      canvas.removeEventListener('webglcontextlost', lost);
-      canvas.removeEventListener('webglcontextrestored', restored);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-    },
+    destroy: takeDown,
   };
 }
 
