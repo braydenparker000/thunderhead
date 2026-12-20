@@ -8,6 +8,13 @@ export const OLED_H = 448;
 
 /** Scrub rail geometry on the 1440×448 canvas. */
 export const SCRUB = { x0: 536, x1: 1308, y: 224, y0: 184, y1: 268 };
+/** The parts of the glass that move while something plays, between its seconds (nothing else changes until the next
+ * second): the rail's fill and knob, and the Play/Pause key with its micro-bars (the whole key, so that no shape
+ * crosses a part's edge, where a clipped shape is smoothed a little differently). Each [x, y, w, h] on the canvas. */
+export const MOVING = [
+  [SCRUB.x0 - 16, SCRUB.y - 16, SCRUB.x1 - SCRUB.x0 + 32, 32],
+  [756, 278, 334, 140],
+];
 
 const INK = '#fbf5e8';
 const SOFT = 'rgba(232, 220, 200, 0.76)';
@@ -450,6 +457,23 @@ export function drawOLED(ctx, track, media, t, art, pressed = '', scrubFrac = nu
     }
   }
   ctx.restore();
+}
+
+/**
+ * Draws the glass again only within `parts` ([x, y, w, h] each), as drawOLED would draw it whole: the rest of the
+ * canvas is left as it is.
+ * @param {CanvasRenderingContext2D} ctx @param {number[][]} parts @param {Parameters<typeof drawOLED>} args
+ */
+export function drawOLEDParts(ctx, parts, ...args) {
+  // one part at a time: clipped to one rectangle, a shape is drawn as it is drawn whole
+  for (const [x, y, w, h] of parts) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    drawOLED(...args);
+    ctx.restore();
+  }
 }
 
 /**

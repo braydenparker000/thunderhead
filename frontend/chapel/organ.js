@@ -5,7 +5,8 @@
 // Nothing here keeps or sends what plays.
 import { meshUv } from './bookview.js';
 import { GROUPS } from './flicker.js';
-import { drawOLED, OLED_H, OLED_W, oledHit, SCRUB } from './oled.js';
+import { anisotropic, levelsOf, put, putPart, storage } from './gl.js';
+import { drawOLED, drawOLEDParts, MOVING, OLED_H, OLED_W, oledHit, SCRUB } from './oled.js';
 
 /** How long a pressed key stays lit, ms. */
 const LIT_MS = 220;
@@ -238,7 +239,11 @@ export function createOrgan({ chapel, scene, island }) {
     });
   }
   const unified = unifiedQuad(scene.live.oled);
-  const screen = { ...canvasOf(OLED_W, OLED_H), tex: S.canvasTexture() };
+  const { gl } = chapel;
+  // the glass's texture is made once, with all its mipmaps (it is sent up again and again: as a canvas texture each
+  // upload made it anew), and is always drawn mipmapped
+  const screen = { ...canvasOf(OLED_W, OLED_H), tex: storage(gl, OLED_W, OLED_H, levelsOf(OLED_W, OLED_H)) };
+  anisotropic(gl);
   S.add(unified, screen.tex, 'over', { order: 2 });
   // generous touch hit pad around the unified glass
   const glass = grown(unified, 1.04, 1.12);
@@ -267,14 +272,23 @@ export function createOrgan({ chapel, scene, island }) {
     });
   }
 
-  /** @param {number} t seconds, for the subtle micro-bars @param {boolean} [mips] */
-  function drawScreen(t, mips = true) {
+  /** Draws the glass and sends it up, mipmapped: whole, or (`moving`, between the seconds of what plays) only the
+   * parts that move. @param {number} t seconds, for the subtle micro-bars @param {boolean} [moving] */
+  function drawScreen(t, moving = false) {
     const track = now
       ? { title: now.title || (now.kind === 'music' ? 'Music' : 'Podcasts'), sub: now.by, kind: now.kind.toUpperCase() }
       : { title: '', sub: '', kind: '' };
     const media = { playing: !!now?.playing, pos: now?.pos ?? 0, dur: now?.dur ?? 0 };
-    drawOLED(screen.ctx, track, media, t, now ? cover.img : null, lit, scrubFrac);
-    S.fill(screen.tex, screen.c, mips);
+    /** @type {Parameters<typeof drawOLED>} */
+    const args = [screen.ctx, track, media, t, now ? cover.img : null, lit, scrubFrac];
+    if (moving) {
+      drawOLEDParts(screen.ctx, MOVING, ...args);
+      for (const part of MOVING) putPart(gl, screen.tex, screen.c, part);
+    } else {
+      drawOLED(...args);
+      put(gl, screen.tex, screen.c);
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
     chapel.changed();
   }
 
@@ -324,9 +338,9 @@ export function createOrgan({ chapel, scene, island }) {
         : `-|${lit}`;
       if (key !== said) {
         said = key;
-        drawScreen(t, scrubFrac === null);
+        drawScreen(t);
       } else if (bars && now?.playing && organ.rect() !== null) {
-        drawScreen(t, false);
+        drawScreen(t, true);
       }
     },
     /** Whether something plays. */

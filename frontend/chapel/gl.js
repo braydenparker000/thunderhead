@@ -100,6 +100,33 @@ export function put(gl, t, src, x = 0, y = 0) {
   gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, src);
 }
 
+/**
+ * A part of a picture ([x, y, w, h] of it, row 0 at the top) into the same place of a texture made by `storage`: what
+ * changed of a canvas drawn again, sent up alone.
+ * @param {WebGL2RenderingContext} gl @param {WebGLTexture} t @param {TexImageSource} src @param {number[]} r
+ */
+export function putPart(gl, t, src, [x, y, w, h]) {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  plainUnpack(gl);
+  gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
+  gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+  gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+}
+
+/** Anisotropic filtering (up to `n`, as the GPU allows) for the bound texture: a band seen at a slant stays clean.
+ * @param {WebGL2RenderingContext} gl @param {number} [n] */
+export function anisotropic(gl, n = 4) {
+  const a = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (a)
+    gl.texParameterf(
+      gl.TEXTURE_2D,
+      a.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(n, gl.getParameter(a.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+    );
+}
+
 /** How every picture here is decoded: without colour management or premultiplying (the maps are data). */
 export const PLAIN = /** @type {ImageBitmapOptions} */ ({
   premultiplyAlpha: 'none',
