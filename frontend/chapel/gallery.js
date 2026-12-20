@@ -6,6 +6,7 @@
 // the owner cycles back to the chapel's own print), the surface hides cleanly and the Cycles Alpine Print shows.
 
 import { GROUPS } from './flicker.js';
+import { anisotropic, levelsOf, put, storage, texture } from './gl.js';
 
 const KEY = 'th.chapel.print';
 const CANVAS_W = 640;
@@ -217,13 +218,28 @@ export function createGallery({ chapel, scene }) {
   const ctx = c.getContext('2d');
   if (!ctx) throw new Error('no 2d canvas');
 
-  const tex = chapel.surfaces.canvasTexture();
+  const { gl } = chapel;
+  const none = texture(gl); // nothing to show until a print is drawn
+  /** @type {WebGLTexture | null} the print's picture: made at its first drawing, with all its mipmaps (it is sent up
+   * again with each print) */
+  let tex = null;
   const deskGroup = GROUPS.findIndex((g) => g.name === 'desk');
-  const surf = chapel.surfaces.add(quad, tex, 'over', {
+  const surf = chapel.surfaces.add(quad, none, 'over', {
     order: 1.5,
     ...(deskGroup >= 0 ? { lit: { group: deskGroup, share: 0.45 } } : {}),
   });
   surf.show = false;
+
+  /** The print as drawn on the canvas, sent up. */
+  function send() {
+    if (!tex) {
+      tex = storage(gl, CANVAS_W, CANVAS_H, levelsOf(CANVAS_W, CANVAS_H));
+      anisotropic(gl);
+      surf.tex = tex;
+    }
+    put(gl, tex, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
 
   /** @type {PhotoRec[]} */
   let list = [];
@@ -235,7 +251,7 @@ export function createGallery({ chapel, scene }) {
   function setImage(img) {
     if (!alive || !ctx) return;
     drawFramedPrint(ctx, img);
-    chapel.surfaces.fill(tex, c);
+    send();
     surf.show = true;
     chapel.changed();
   }
@@ -263,7 +279,7 @@ export function createGallery({ chapel, scene }) {
     }
     drawFramedPrint(ctx, bmp);
     bmp.close();
-    chapel.surfaces.fill(tex, c);
+    send();
     surf.show = true;
     index = idx;
     chapel.changed();
@@ -324,6 +340,8 @@ export function createGallery({ chapel, scene }) {
     destroy() {
       alive = false;
       surf.show = false;
+      gl.deleteTexture(tex);
+      gl.deleteTexture(none);
     },
   };
 }

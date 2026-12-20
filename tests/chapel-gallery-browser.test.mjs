@@ -2,12 +2,14 @@
 // into a print 640 pixels wide, so it is decoded little more than that, never whole (a camera's 12 megapixels held
 // 48 MB for the moment they took). So: a photo, wide or tall, comes 960 pixels wide, its shape kept; a panorama too
 // low for the print at that width comes by its height instead, half as high again as the print; and what does not
-// decode is nothing. The pictures are invented: a red half and a blue half.
+// decode is nothing. The pictures are invented: a red half and a blue half. Drawn, the print goes up into a texture
+// made once, at its first drawing, with all its mipmaps (sent up again with each print: its first level replaced and
+// the rest made again, never the texture made anew), and let go with the gallery.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
-import { blankPage } from './fixtures/chapel-stand-in.mjs';
+import { blankPage, inventedRoom, standIn } from './fixtures/chapel-stand-in.mjs';
 
 const live = Boolean(process.env.SITE_URL);
 const opts = { skip: live && 'local only' };
@@ -71,4 +73,63 @@ test("a photo for the print is decoded at the print's size, its shape kept", opt
   assert.equal(got.nothing, null);
   assert.deepEqual(errors, []);
   await page.close();
+});
+
+test('the print goes up into a texture made once, with all its mipmaps, and is let go with the gallery', opts, async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, serviceWorkers: 'block' });
+  await context.addInitScript(standIn);
+  const page = await context.newPage();
+  /** @type {string[]} */ const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await blankPage(page, base);
+  await page.evaluate(inventedRoom, {});
+  const got = await page.evaluate(async () => {
+    const chapel = /** @type {any} */ (window).__chapel;
+    const { createGallery } = await import('/chapel/gallery.js');
+    /** @type {string[]} */ const log = [];
+    const gl = new Proxy(chapel.gl, {
+      get(t, k) {
+        const v = t[k];
+        /** @param {string} line */
+        const note =
+          (line) =>
+          (/** @type {any[]} */ ...a) => {
+            log.push(line.replace('$', () => `${a[a.length - 1]?.width}x${a[a.length - 1]?.height}`));
+            return v.apply(t, a);
+          };
+        if (k === 'texStorage2D') return (/** @type {any[]} */ ...a) => (log.push(`made ${a[3]}x${a[4]}, ${a[1]} levels`), v.apply(t, a));
+        if (k === 'texSubImage2D') return note('sent $');
+        if (k === 'texImage2D') return note('made anew $');
+        if (k === 'generateMipmap') return note('mipmapped');
+        if (k === 'deleteTexture') return (/** @type {any} */ x) => (x && log.push('let go'), v.call(t, x));
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+    /** @type {any} */ let surf;
+    const surfaces = Object.create(chapel.surfaces);
+    surfaces.add = (/** @type {any[]} */ ...a) => (surf = chapel.surfaces.add(...a));
+    // the print's place on the West wall (invented)
+    const scene = { hotspots: { photos: [{ name: 'APP_PHOTOS_AlpinePrint', min: [-2, 1.2, -0.3], max: [-1.98, 1.6, 0.3] }] } };
+    const gallery = createGallery({ chapel: { gl, surfaces, changed: () => chapel.changed() }, scene });
+    const unseen = { show: surf.show, tex: surf.tex };
+    const photo = new OffscreenCanvas(300, 200);
+    const g = /** @type {OffscreenCanvasRenderingContext2D} */ (photo.getContext('2d'));
+    g.fillStyle = 'rgb(220,30,30)';
+    g.fillRect(0, 0, 300, 200);
+    gallery.setImage(photo);
+    const first = surf.tex;
+    gallery.setImage(photo);
+    const kept = surf.tex === first && first !== unseen.tex;
+    const shown = surf.show;
+    gallery.destroy();
+    return { unseen: unseen.show, kept, shown, log };
+  });
+  assert.deepEqual(got, {
+    unseen: false,
+    kept: true,
+    shown: true,
+    log: ['made 640x436, 10 levels', 'sent 640x436', 'mipmapped', 'sent 640x436', 'mipmapped', 'let go', 'let go'],
+  });
+  assert.deepEqual(errors, []);
+  await context.close();
 });
