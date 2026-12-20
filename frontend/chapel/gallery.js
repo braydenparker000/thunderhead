@@ -10,6 +10,9 @@ import { GROUPS } from './flicker.js';
 const KEY = 'th.chapel.print';
 const CANVAS_W = 640;
 const CANVAS_H = 436;
+/** A photo is decoded this wide, half as wide again as the print it is drawn into (a camera's 12 megapixels decoded
+ * whole held 48 MB for the moment it took); a panorama too low for the print at that width, by its height instead. */
+export const DECODE_W = 960;
 
 /** @typedef {{ id: string, name?: string, title?: string, taken?: number, rating?: number, flag?: string, edited?: boolean, deleted?: number }} PhotoRec */
 
@@ -123,6 +126,18 @@ async function readPhotoBlob(photo) {
     }
   }
   return null;
+}
+
+/**
+ * A photo decoded for the print: DECODE_W wide, or, if that leaves it lower than the print, half as high again as
+ * the print (its width as its shape gives). Null if it does not decode.
+ * @param {Blob} blob @returns {Promise<ImageBitmap | null>}
+ */
+export async function decodePrint(blob) {
+  const wide = await createImageBitmap(blob, { resizeWidth: DECODE_W, resizeQuality: 'high' }).catch(() => null);
+  if (!wide || wide.height >= CANVAS_H) return wide;
+  wide.close();
+  return createImageBitmap(blob, { resizeHeight: Math.round(CANVAS_H * 1.5), resizeQuality: 'high' }).catch(() => null);
 }
 
 /** Draws `img` into the framed print canvas with warm archival paper tone, subtle bevel shadow, and glass sheen.
@@ -240,7 +255,7 @@ export function createGallery({ chapel, scene }) {
     const rec = list[idx];
     const blob = await readPhotoBlob(rec);
     if (!alive || !blob) return false;
-    const bmp = await createImageBitmap(blob).catch(() => null);
+    const bmp = await decodePrint(blob);
     if (!bmp) return false;
     if (!alive || !ctx) {
       bmp.close();
