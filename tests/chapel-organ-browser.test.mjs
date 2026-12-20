@@ -3,7 +3,9 @@
 // (which replaced the glowing upper pipe band). Verifies: tapping prev/play/next works the player, tapping or
 // dragging the integrated scrub bar moves playback, tapping cover art opens the active player, idle left/right keys
 // open Music and Podcasts directly, the cover image draws at the unified left-bay art frame, and tapping the upper
-// walnut frieze does not claim organ glass hits.
+// walnut frieze does not claim organ glass hits. And between the seconds of what plays only the rail's knob and the
+// micro-bars move: those parts alone are drawn again and sent up, the glass mipmapped every time (as each second's
+// whole picture is), so its filtering never flickers between the two.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -80,7 +82,25 @@ test('the organ: unified OLED controls, integrated scrub rail, cover art, idle b
       playing: () => Boolean(w.__media && !w.__audio.paused),
       control: (/** @type {string} */ cmd) => (w.__calls.push(cmd), { ok: true }),
     };
-    w.__organ = createOrgan({ chapel: w.__chapel, scene: w.__scene, island });
+    // what the organ sends up of its glass: each part ([x, y, w, h]), each whole picture, each mipmapping, each
+    // change of filter
+    /** @type {any[]} */ const log = [];
+    const gl = new Proxy(w.__chapel.gl, {
+      get(t, k) {
+        const v = t[k];
+        if (typeof v !== 'function') return v;
+        return (/** @type {any[]} */ ...a) => {
+          if (k === 'texSubImage2D' && a.length === 9) log.push(a.slice(2, 6));
+          if (k === 'texSubImage2D' && a.length === 7) log.push(`whole ${a[6].width}x${a[6].height}`);
+          if (k === 'texImage2D') log.push('made anew');
+          if (k === 'generateMipmap') log.push('mipmapped');
+          if (k === 'texParameteri' && a[1] === t.TEXTURE_MIN_FILTER) log.push('filter');
+          return v.apply(t, a);
+        };
+      },
+    });
+    w.__sent = log;
+    w.__organ = createOrgan({ chapel: Object.create(w.__chapel, { gl: { value: gl } }), scene: w.__scene, island });
     w.__organ.update();
     w.__SCRUB = SCRUB;
     const uni = unifiedQuad(w.__scene.live.oled);
@@ -171,6 +191,60 @@ test('the organ: unified OLED controls, integrated scrub rail, cover art, idle b
   const corner = await page.evaluate(() => /** @type {any} */ (window).__at('oled', 0, 1));
   assert.ok(rect && Math.abs(rect[0] - corner.x) < 1 && Math.abs(rect[1] - corner.y) < 1, `the glass's rectangle: ${rect}`);
   assert.ok(rect[2] > 100 && rect[3] > 40, `the glass's size: ${rect}`);
+
+  // Between the seconds of what plays only the rail's fill and knob, and the micro-bars, move: drawn whole at 42.1 s
+  // and again at 42.8 s (the bars' clock 0.3 s on), the pictures differ only within those parts, in each of them; and
+  // drawn whole at 42.1 s and then only those parts at 42.8 s, the picture is the one drawn whole at 42.8 s
+  const parts = await page.evaluate(async () => {
+    const { drawOLED, drawOLEDParts, MOVING, OLED_W, OLED_H } = await import('/chapel/oled.js');
+    const track = { title: 'An invented song', sub: 'Nobody in particular', kind: 'MUSIC' };
+    /** @param {number} pos @param {number} t @param {any} [base] */
+    const glassAt = (pos, t, base) => {
+      const c = new OffscreenCanvas(OLED_W, OLED_H);
+      const g = /** @type {any} */ (c.getContext('2d'));
+      if (base) g.drawImage(base, 0, 0);
+      const args = /** @type {any} */ ([g, track, { playing: true, pos, dur: 200 }, t, null, '', null]);
+      if (base) drawOLEDParts(g, MOVING, ...args);
+      else drawOLED(...args);
+      return c;
+    };
+    const pixels = (/** @type {OffscreenCanvas} */ c) => /** @type {any} */ (c.getContext('2d')).getImageData(0, 0, OLED_W, OLED_H).data;
+    const a = glassAt(42.1, 10);
+    const b = glassAt(42.8, 10.3);
+    const ab = glassAt(42.8, 10.3, a);
+    const [pa, pb, pab] = [pixels(a), pixels(b), pixels(ab)];
+    let outside = 0;
+    let same = 0;
+    const within = MOVING.map(() => 0);
+    for (let i = 0; i < pa.length; i += 4) {
+      if (pab[i] !== pb[i] || pab[i + 1] !== pb[i + 1] || pab[i + 2] !== pb[i + 2] || pab[i + 3] !== pb[i + 3]) same++;
+      if (pa[i] === pb[i] && pa[i + 1] === pb[i + 1] && pa[i + 2] === pb[i + 2]) continue;
+      const x = (i / 4) % OLED_W;
+      const y = Math.floor(i / 4 / OLED_W);
+      const k = MOVING.findIndex(([px, py, pw, ph]) => x >= px && x < px + pw && y >= py && y < py + ph);
+      if (k < 0) outside++;
+      else within[k]++;
+    }
+    return { outside, within: within.map((n) => n > 20), differs: same };
+  });
+  assert.deepEqual(parts, { outside: 0, within: [true, true], differs: 0 });
+  // live: at a new second the whole glass is sent up; between seconds the moving parts alone; each time mipmapped,
+  // its texture never made anew nor its filter changed
+  const sent = await page.evaluate(async () => {
+    const w = /** @type {any} */ (window);
+    const { MOVING } = await import('/chapel/oled.js');
+    w.__media = w.__music;
+    w.__audio.paused = false;
+    w.__audio.currentTime = 42.1;
+    w.__sent.length = 0;
+    w.__organ.update(10, true);
+    const whole = w.__sent.splice(0);
+    w.__audio.currentTime = 42.8;
+    w.__organ.update(10.3, true);
+    return { whole, between: w.__sent.splice(0), MOVING };
+  });
+  assert.deepEqual(sent.whole, ['whole 1440x448', 'mipmapped']);
+  assert.deepEqual(sent.between, [...sent.MOVING, 'mipmapped']);
 
   assert.deepEqual(errors, []);
   await context.close();

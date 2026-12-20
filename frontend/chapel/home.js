@@ -383,7 +383,7 @@ async function start() {
   // Diegetic presence glow on the Liahona from home's edge state (no badges on screen)
   const syncMindPresence = () => {
     const st = $('#edge')?.dataset.state;
-    const mind = st === 'thinking' ? 'working' : st === 'error' ? 'error' : st === 'offline' ? 'waiting' : 'idle';
+    const mind = st === 'think' ? 'working' : st === 'error' ? 'error' : st === 'offline' ? 'waiting' : 'idle';
     c.atmosphere.setPresence({ mind });
     c.changed();
   };

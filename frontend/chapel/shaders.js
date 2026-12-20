@@ -171,6 +171,23 @@ void main() {
 }
 `;
 
+/** A picture the size of the screen copied onto it pixel for pixel (one fetch a pixel, no filtering): the relit
+ * reading still, kept between two relights. */
+export const BLIT_VERT = `${HEADER}
+layout(location = 0) in vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+export const BLIT_FRAG = `${HEADER}
+uniform sampler2D uImg;
+out vec4 outColor;
+void main() {
+  outColor = vec4(texelFetch(uImg, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
+}
+`;
+
 /** A candle flame, ray-marched through a teardrop of light inside a quad that faces the camera. Each flame
  * is one instance: its wick, height and width now (after the flicker), brightness, sway and depth slack.
  * Everything runs in view space: the eye at the origin. */
@@ -238,7 +255,7 @@ void main() {
     float sq = sqrt(disc);
     float t0 = max(b - sq, 0.0);
     float t1 = b + sq;
-    const int N = 10;
+    const int N = 14;
     float dt = (t1 - t0) / float(N);
     vec3 acc = vec3(0.0);
     for (int i = 0; i < N; i++) {

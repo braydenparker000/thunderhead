@@ -125,7 +125,7 @@ export function chapelClouds(flames, groups) {
         radius: group === 'horos' ? 0.35 : 0.55,
         light,
         group: g,
-        count: group === 'horos' ? 7 : 32,
+        count: group === 'horos' ? 14 : 70,
       });
     }
   }

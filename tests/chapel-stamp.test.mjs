@@ -4,11 +4,12 @@
 // room: so each corner of that part, put in the room, must fall where the picture's own corner is, and the part must
 // lie square to the camera (its pixels spread evenly over the screen, as the picture's do). With that, what the eye
 // leaning to the page's foot does to the picture it does to the stamp too (tests/chapel-lean.test.mjs). A frame of the
-// press shows its cell of the sheet on its own part of the clip.
+// press shows its cell of the sheet on its own part of the clip; put up smaller, the frames lie apart on one sheet,
+// so that neither their resampling nor their mipmaps mix two of them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { basis, mat4, multiply, perspective, project, view } from '../frontend/chapel/math.js';
-import { pressCells, scaleRect, STAMP_SCALE, stillQuad } from '../frontend/chapel/stamp.js';
+import { packSheet, pressCells, scaleRect, STAMP_SCALE, stillQuad } from '../frontend/chapel/stamp.js';
 
 const DEG = Math.PI / 180;
 /** An invented still's camera, a little down and to the side as the book's is: [x, y, z, qx, qy, qz, qw, vfov] (its
@@ -93,4 +94,45 @@ test('STAMP_SCALE shrinks the 3D stamp clip cleanly toward the bottom-right corn
   assert.ok(sRect[2] - sRect[0] < (rect[2] - rect[0]) * 0.6);
   // center of original rest stays cleanly inside scaled rest
   assert.ok(800 > sRest[0] && 800 < sRest[2] && 2000 > sRest[1] && 2000 < sRest[3]);
+});
+
+/** Checks a packed sheet: each frame at its size, on the mip grid, a gutter clear after it, apart from every other.
+ * @param {number[][]} sizes @param {{ size: number[], at: number[][] }} sheet @param {number} gutter */
+function apart(sizes, { size, at }, gutter) {
+  at.forEach(([x, y, w, h], i) => {
+    assert.deepEqual([w, h], sizes[i]);
+    assert.ok(x % gutter === 0 && y % gutter === 0, `frame ${i} at ${x}, ${y}: on the mip grid`);
+    assert.ok(x + w + gutter <= size[0] && y + h + gutter <= size[1], `frame ${i}: a gutter after it, on the sheet`);
+    at.forEach(([u, v, a, b], j) => {
+      if (j === i) return;
+      const gap = Math.max(u - (x + w), x - (u + a), v - (y + h), y - (v + b));
+      assert.ok(gap >= gutter, `frames ${i} and ${j} ${gap} texels apart`);
+    });
+  });
+}
+
+test("the press's frames, put up smaller, lie apart on one small sheet", () => {
+  // invented frames: one larger (the stamp at rest), the rest smaller and of many sizes (the stamp moving)
+  const sizes = [[440, 394], ...Array.from({ length: 18 }, (_, i) => [221 + ((i * 37) % 100), 190 + ((i * 53) % 86)])];
+  const sheet = packSheet(sizes);
+  apart(sizes, sheet, 8);
+  assert.ok(Math.max(...sheet.size) <= 2048, `within what every WebGL 2 holds: ${sheet.size}`);
+  const used = sizes.reduce((n, [w, h]) => n + w * h, 0);
+  assert.ok(used / (sheet.size[0] * sheet.size[1]) > 0.7, `the sheet ${sheet.size} mostly frames`);
+  // one frame: its own size and a gutter
+  assert.deepEqual(packSheet([[100, 60]]), { size: [112, 72], at: [[0, 0, 100, 60]] });
+  // a gutter of 4 keeps them 4 apart
+  apart(sizes, packSheet(sizes, 4), 4);
+});
+
+test('a sheet that cannot be kept within the limit has the shortest long side it can', () => {
+  const sizes = [
+    [3000, 20],
+    [40, 40],
+    [40, 40],
+  ];
+  const sheet = packSheet(sizes, 8, 2048);
+  apart(sizes, sheet, 8);
+  // the wide frame's own width and a gutter; the two small ones side by side above it
+  assert.deepEqual(sheet.size, [3000 + 8, 48 + 32]);
 });

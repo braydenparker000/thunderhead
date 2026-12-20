@@ -1,9 +1,15 @@
 // @ts-check
 // Tactile Evening Chapel acoustics (zero audio assets): whisper-soft parchment leaf-turns, wax-seal stamp thump,
 // and an optional ultra-subtle chapel stillness tone (off by default, stored in localStorage['th.chapel.ambience']).
-// Automatically ducks to complete silence whenever Music or Podcasts are playing or the page is hidden.
+// Automatically ducks to complete silence whenever Music or Podcasts are playing or the page is hidden. With nothing
+// to be heard, the AudioContext is suspended a few seconds after the last sound (a running one keeps the phone's
+// audio awake), and resumed with the next, or as a finger comes down (a sound may follow it: the phone's audio takes
+// a moment to wake, and the seal's thud must land with the die).
 
 const KEY = 'th.chapel.ambience';
+/** With nothing to be heard, the context is suspended this long (ms) after the last sound (each is under 0.25 s; the
+ * stillness tone fades out with a time constant of 0.25 s). */
+export const SETTLE_MS = 3000;
 
 /** Creates a procedural soft acoustics engine for the chapel. */
 export function createSound() {
@@ -19,18 +25,36 @@ export function createSound() {
   let ambFilter = null;
   let ambienceOn = false;
   let ducked = false;
+  let hidden = document.hidden;
   let weather = 'clear';
   let destroyed = false;
+  let rest = 0; // the timer that suspends the context once nothing is to be heard
 
   try {
     ambienceOn = localStorage.getItem(KEY) === '1';
   } catch {}
 
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Whether the stillness tone is to be heard. */
+  const wanted = () => ambienceOn && !ducked && !document.hidden;
 
-  /** Lazily unlocks AudioContext on a real user gesture. */
+  /** Once nothing is to be heard (the stillness tone off, ducked or hidden): the context suspended a little after the
+   * last sound. */
+  function settle() {
+    clearTimeout(rest);
+    rest = 0;
+    if (!ctx || wanted()) return;
+    rest = window.setTimeout(() => {
+      rest = 0;
+      if (!destroyed && ctx && !wanted() && ctx.state === 'running') ctx.suspend().catch(() => {});
+    }, SETTLE_MS);
+  }
+
+  /** Lazily unlocks AudioContext on a real user gesture (and resumes it, suspended while nothing was heard). */
   function ensure() {
     if (destroyed || typeof AudioContext === 'undefined') return null;
+    clearTimeout(rest);
+    rest = 0;
     if (!ctx) {
       try {
         ctx = new AudioContext();
@@ -58,15 +82,23 @@ export function createSound() {
     return ctx;
   }
 
+  /** A finger down: a suspended context is woken ahead of the sound a tap may make. */
+  const stir = () => {
+    if (destroyed || ctx?.state !== 'suspended') return;
+    ctx.resume().catch(() => {});
+    settle();
+  };
+  document.addEventListener('pointerdown', stir, { capture: true, passive: true });
+
   function updateAmbience() {
     if (destroyed) return;
-    const want = ambienceOn && !ducked && !document.hidden;
-    if (!want) {
+    if (!wanted()) {
       if (ambGain && ctx) {
         const now = ctx.currentTime;
         ambGain.gain.cancelScheduledValues(now);
         ambGain.gain.setTargetAtTime(0, now, 0.25);
       }
+      settle();
       return;
     }
     const c = ensure();
@@ -111,12 +143,13 @@ export function createSound() {
       updateAmbience();
       return ambienceOn;
     },
-    /** Syncs playback ducking (silences completely when Music/Podcasts play) and rain modulation.
-     * @param {boolean} mediaPlaying @param {string} [weatherKind] */
+    /** Syncs playback ducking (silences completely when Music/Podcasts play or the page is hidden) and rain
+     * modulation. @param {boolean} mediaPlaying @param {string} [weatherKind] */
     sync(mediaPlaying, weatherKind = weather) {
-      const changed = ducked !== mediaPlaying || weather !== weatherKind;
+      const changed = ducked !== mediaPlaying || weather !== weatherKind || hidden !== document.hidden;
       ducked = mediaPlaying;
       weather = weatherKind;
+      hidden = document.hidden;
       if (changed || (ambienceOn && !ambSrc && ctx?.state === 'running')) updateAmbience();
     },
     /** Soft dry parchment page-turn rustle. */
@@ -138,6 +171,7 @@ export function createSound() {
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
       src.connect(filt).connect(g).connect(c.destination);
       src.start(now, Math.random() * 1.2, 0.22);
+      settle();
     },
     /** Warm muted wax-seal stamp impression thud. */
     seal() {
@@ -156,9 +190,12 @@ export function createSound() {
       osc.connect(g).connect(c.destination);
       osc.start(now);
       osc.stop(now + 0.12);
+      settle();
     },
     destroy() {
       destroyed = true;
+      clearTimeout(rest);
+      document.removeEventListener('pointerdown', stir, { capture: true });
       try {
         ambSrc?.stop();
       } catch {}

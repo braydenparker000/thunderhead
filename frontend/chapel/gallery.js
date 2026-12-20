@@ -6,10 +6,14 @@
 // the owner cycles back to the chapel's own print), the surface hides cleanly and the Cycles Alpine Print shows.
 
 import { GROUPS } from './flicker.js';
+import { anisotropic, levelsOf, put, storage, texture } from './gl.js';
 
 const KEY = 'th.chapel.print';
 const CANVAS_W = 640;
 const CANVAS_H = 436;
+/** A photo is decoded this wide, half as wide again as the print it is drawn into (a camera's 12 megapixels decoded
+ * whole held 48 MB for the moment it took); a panorama too low for the print at that width, by its height instead. */
+export const DECODE_W = 960;
 
 /** @typedef {{ id: string, name?: string, title?: string, taken?: number, rating?: number, flag?: string, edited?: boolean, deleted?: number }} PhotoRec */
 
@@ -125,6 +129,18 @@ async function readPhotoBlob(photo) {
   return null;
 }
 
+/**
+ * A photo decoded for the print: DECODE_W wide, or, if that leaves it lower than the print, half as high again as
+ * the print (its width as its shape gives). Null if it does not decode.
+ * @param {Blob} blob @returns {Promise<ImageBitmap | null>}
+ */
+export async function decodePrint(blob) {
+  const wide = await createImageBitmap(blob, { resizeWidth: DECODE_W, resizeQuality: 'high' }).catch(() => null);
+  if (!wide || wide.height >= CANVAS_H) return wide;
+  wide.close();
+  return createImageBitmap(blob, { resizeHeight: Math.round(CANVAS_H * 1.5), resizeQuality: 'high' }).catch(() => null);
+}
+
 /** Draws `img` into the framed print canvas with warm archival paper tone, subtle bevel shadow, and glass sheen.
  * @param {CanvasRenderingContext2D} ctx @param {CanvasImageSource} img */
 function drawFramedPrint(ctx, img) {
@@ -202,13 +218,28 @@ export function createGallery({ chapel, scene }) {
   const ctx = c.getContext('2d');
   if (!ctx) throw new Error('no 2d canvas');
 
-  const tex = chapel.surfaces.canvasTexture();
+  const { gl } = chapel;
+  const none = texture(gl); // nothing to show until a print is drawn
+  /** @type {WebGLTexture | null} the print's picture: made at its first drawing, with all its mipmaps (it is sent up
+   * again with each print) */
+  let tex = null;
   const deskGroup = GROUPS.findIndex((g) => g.name === 'desk');
-  const surf = chapel.surfaces.add(quad, tex, 'over', {
+  const surf = chapel.surfaces.add(quad, none, 'over', {
     order: 1.5,
     ...(deskGroup >= 0 ? { lit: { group: deskGroup, share: 0.45 } } : {}),
   });
   surf.show = false;
+
+  /** The print as drawn on the canvas, sent up. */
+  function send() {
+    if (!tex) {
+      tex = storage(gl, CANVAS_W, CANVAS_H, levelsOf(CANVAS_W, CANVAS_H));
+      anisotropic(gl);
+      surf.tex = tex;
+    }
+    put(gl, tex, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
 
   /** @type {PhotoRec[]} */
   let list = [];
@@ -220,7 +251,7 @@ export function createGallery({ chapel, scene }) {
   function setImage(img) {
     if (!alive || !ctx) return;
     drawFramedPrint(ctx, img);
-    chapel.surfaces.fill(tex, c);
+    send();
     surf.show = true;
     chapel.changed();
   }
@@ -240,7 +271,7 @@ export function createGallery({ chapel, scene }) {
     const rec = list[idx];
     const blob = await readPhotoBlob(rec);
     if (!alive || !blob) return false;
-    const bmp = await createImageBitmap(blob).catch(() => null);
+    const bmp = await decodePrint(blob);
     if (!bmp) return false;
     if (!alive || !ctx) {
       bmp.close();
@@ -248,7 +279,7 @@ export function createGallery({ chapel, scene }) {
     }
     drawFramedPrint(ctx, bmp);
     bmp.close();
-    chapel.surfaces.fill(tex, c);
+    send();
     surf.show = true;
     index = idx;
     chapel.changed();
@@ -309,6 +340,8 @@ export function createGallery({ chapel, scene }) {
     destroy() {
       alive = false;
       surf.show = false;
+      gl.deleteTexture(tex);
+      gl.deleteTexture(none);
     },
   };
 }
