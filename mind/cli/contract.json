@@ -2036,6 +2036,14 @@
       "status": "built",
       "note": "?since=&cursor=: playlists changed since (deleted ones too), oldest first, ≤ 200 a page"
     },
+    "GET /v1/look/chapel/:release": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "what a release holds: each of its files' path, size and the bucket's etag (no-store)"
+    },
     "GET /v1/look/chapel/:release/:file": {
       "who": [
         "D"

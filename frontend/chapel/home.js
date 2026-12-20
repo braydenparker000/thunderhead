@@ -292,6 +292,7 @@ async function start() {
     assets = createAssets({
       version: RELEASE,
       get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
+      list: (r) => signedIn((tok) => api.call(`/v1/look/chapel/${r}`, { token: tok })),
     });
     island = await import('/th/island/island.js');
     const [sc, live] = await Promise.all([assets.json('scene.json'), assets.json('live.json')]);
@@ -950,8 +951,9 @@ async function start() {
     reportError(e);
   }
 
-  // Every move and still comes down in the background (on Wi-Fi), the likeliest first, one at a time; then the
-  // older release's files go. On cellular data a move comes when its object is first tapped.
+  // Files a new release did not change are first moved across on the phone (on any connection). Then every move and
+  // still comes down in the background (on Wi-Fi), the likeliest first, one at a time; then the older release's files
+  // go. On cellular data a move comes when its object is first tapped.
   const book = ['briefing', 'glide', 'turn', 'glide_back', 'turn_back'];
   const order = [...(hours ? book : []), 'music', 'cloister', 'astra', 'study', 'mind', 'guitar', 'photos', 'media'];
   const paths = [...new Set([...order, ...Object.keys(scene.moves)])]
@@ -964,11 +966,11 @@ async function start() {
         ...['a', 'b', 'c', 't'].map((k) => `still/${m.still}_${k}.png`),
       ];
     });
-  if (roomy())
-    assets
-      .prefetch([...new Set(paths)], alive)
-      .then((whole) => (whole ? assets.prune() : undefined))
-      .catch(() => {});
+  assets
+    .carry(alive)
+    .then(() => (roomy() ? assets.prefetch([...new Set(paths)], alive) : false))
+    .then((whole) => (whole ? assets.prune() : undefined))
+    .catch(() => {});
 }
 
 // On while the look is chosen; gone the moment another is.

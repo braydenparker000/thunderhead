@@ -93,7 +93,8 @@ const READING_DPR = 2;
 const FACE_SCALE = 0.75;
 /** A face shown with more than this many texels to a pixel at zoom 1 (its widest view) gets mipmaps. */
 const MIPS_OVER = 1.15;
-const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill)
+const KEEP_STILLS = 2; // decoded stills kept at once (see loadStill), one more while the book is in use
+const LEAVES = new Set(['R', 'L', 'T']); // the book's, among which it turns
 const READING_STILLS = new Set(['R', 'L', 'T', 'cloister']);
 /** A reading still is relit at once when the living light's level has moved this much since (its ease after a move). */
 const LIVE_STEP = 1 / 128;
@@ -264,7 +265,8 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
   /** @type {Map<string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>>} */
   const stills = new Map();
   /** A still, decoded. Only the last two asked for are kept (each about 13 MB): the one up, and the likeliest
-   * next; an older one's pictures are let go, and read again from the phone if wanted. @param {string} name */
+   * next (the book's three leaves while it is in use, so a turn back decodes none again); an older one's pictures
+   * are let go, and read again from the phone if wanted. @param {string} name */
   const loadStill = (name) => {
     let p = stills.get(name);
     if (p) {
@@ -283,7 +285,7 @@ export async function createChapel({ canvas, scene, live, blob, on = () => {}, h
     p.catch(() => {
       if (stills.get(name) === mine) stills.delete(name);
     });
-    while (stills.size > KEEP_STILLS) {
+    while (stills.size > KEEP_STILLS + (LEAVES.has(name) ? 1 : 0)) {
       const [old, gone] = /** @type {[string, Promise<{ img: ImageBitmap, maps: ImageBitmap[] }>]} */ (
         stills.entries().next().value
       );
