@@ -5,7 +5,7 @@
 import { END_Y, LEAD, PAGE, RECTO, SCROLL_TOP } from '../geometry.js';
 import { blank } from '../text.js';
 import { paintFind } from './find.js';
-import { paintHead } from './head.js';
+import { paintHead, STATUS } from './head.js';
 import { kindOf } from './kinds/index.js';
 import { paintNewest } from './newest.js';
 
@@ -23,11 +23,11 @@ import { paintNewest } from './newest.js';
  *   playingPick?: string, state?: Record<string, any> }} ChatPage
  */
 
-/** Lines rising into the running head fade, each by its own baseline; lines sinking past the newest fade
- * too. @param {number} y @param {number} [endY] @param {number} [topY] */
+/** Lines rising into the running head fade, each by its own baseline (over some three lines); lines sinking past
+ * the newest fade too. @param {number} y @param {number} [endY] @param {number} [topY] */
 export function chatFade(y, endY = END_Y, topY = SCROLL_TOP) {
-  const top = Math.min(1, Math.max(0, (y - topY - 8) / 135)) ** 1.35;
-  const bottom = Math.min(1, Math.max(0, (endY + 46 - y) / 38));
+  const top = Math.min(1, Math.max(0, (y - topY - 8) / 150)) ** 1.35;
+  const bottom = Math.min(1, Math.max(0, (endY + 50 - y) / 40));
   return top * bottom;
 }
 
@@ -37,7 +37,8 @@ export function chatFade(y, endY = END_Y, topY = SCROLL_TOP) {
 export function chatEnv(ctx, page = {}, photoCtx = null) {
   const now = page.now ?? 0;
   const endY = page.endY ?? END_Y;
-  const topY = page.status ? SCROLL_TOP + 42 : SCROLL_TOP;
+  // with a status line the conversation starts under it
+  const topY = page.status ? Math.max(SCROLL_TOP, STATUS.y + STATUS.h + 14) : SCROLL_TOP;
   const q = (page.find ?? '').trim().toLowerCase();
   return {
     x0: RECTO.x0,
@@ -46,7 +47,7 @@ export function chatEnv(ctx, page = {}, photoCtx = null) {
     scale: ctx.canvas ? ctx.canvas.width / PAGE.W : 1,
     topY,
     endY,
-    clip: [topY - 26, endY + 46],
+    clip: [topY - 30, endY + 50],
     fade: (yy) => chatFade(yy, endY, topY),
     photoCtx,
     playingPick: page.playingPick,

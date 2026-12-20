@@ -10,6 +10,9 @@ import { clipText, line } from '../text.js';
 /** @typedef {import('../types.js').ChatEnv} ChatEnv */
 /** @typedef {import('../types.js').PageHit} PageHit */
 
+/** The status line, under the head's rule (page pu): the conversation starts 14 pu under it while it shows. */
+export const STATUS = { y: 160, h: 36 };
+
 /** Draws the head over the conversation and gives its taps (page pu): "end" off the record, the status line.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ date: Date, otr?: boolean, status?: { kind: string, text: string } | null }} page
@@ -28,8 +31,8 @@ export function paintHead(ctx, page, env) {
   }
   headRule(ctx, x0, x1, 148);
   if (page.status) {
-    const sy = 160;
-    const sh = 36;
+    const sy = STATUS.y;
+    const sh = STATUS.h;
     ctx.save();
     ctx.fillStyle = css(page.status.kind === 'quiet' ? INKS.sepia.thin : INKS.red.thin, 0.12);
     ctx.strokeStyle = css(page.status.kind === 'quiet' ? INKS.sepia.dense : INKS.red.dense, 0.52);

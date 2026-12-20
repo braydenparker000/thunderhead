@@ -6,13 +6,13 @@
 /** A page in page units (pu); the canvas may be any size of the same shape. */
 export const PAGE = { W: 1400, H: 1960 };
 /** The text block of each page, in pu from the page's left edge (the recto's is its gutter). */
-export const RECTO = { x0: 80, x1: 988 };
-export const VERSO = { x0: PAGE.W - 988, x1: PAGE.W - 80 };
+export const RECTO = { x0: 92, x1: 955 };
+export const VERSO = { x0: PAGE.W - 955, x1: PAGE.W - 92 };
 /** The conversation scrolls between the running head and the writing line: its newest line rests on END_Y. */
-export const SCROLL_TOP = 168;
-export const END_Y = 1636;
+export const SCROLL_TOP = 182;
+export const END_Y = 1618;
 /** The conversation's line spacing (pu): one line of the body hand. */
-export const LEAD = 46;
+export const LEAD = 53;
 
 /** The catchword at the foot of the Briefing and of the Table: back to this day (its corner of the page, to the
  * page's edge). */
