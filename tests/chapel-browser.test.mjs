@@ -83,6 +83,13 @@ test('chosen: home is dark at once, asks for the room, and without its renders s
   await page.waitForFunction(() => /The chapel couldn’t be drawn here/.test(document.querySelector('#toast')?.textContent ?? ''));
   // the failure is reported (reportError, for ui/errors.js), once, and nothing else went wrong
   assert.deepEqual(errors, ['not_found']);
+  // the same look set again (Settings puts the phone's settings back on <html> as it loads) does not try the room
+  // again: one ask for its scene, one report; what a second try would do is outlasted on the page's timers
+  await page.evaluate(() => document.documentElement.setAttribute('data-look', 'chapel'));
+  await outlast(page, 400);
+  const scenes = api.calls.filter((c) => c.call === 'GET /v1/look/chapel/2026-12-18/scene.json');
+  assert.equal(scenes.length, 1);
+  assert.deepEqual(errors, ['not_found']);
   // home still answers: the ask bar takes words
   await page.fill('#q', 'hello');
   assert.equal(await page.inputValue('#q'), 'hello');

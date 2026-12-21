@@ -973,9 +973,14 @@ async function start() {
     .catch(() => {});
 }
 
-// On while the look is chosen; gone the moment another is.
+// On while the look is chosen; gone the moment another is. The same look set again (Settings puts every phone
+// setting back on <html> as it loads) changes nothing: a room that could not be drawn is not tried twice.
+let following = '';
 const follow = () => {
-  if (root.dataset.look === 'chapel') void start();
+  const look = root.dataset.look ?? '';
+  if (look === following) return;
+  following = look;
+  if (look === 'chapel') void start();
   else running?.stop();
 };
 follow();
