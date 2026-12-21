@@ -3,8 +3,9 @@
 // (about 69 MB) for the one or two that changed. Now a file an older release kept on the phone holds unchanged (the
 // same size and the bucket's same etag in both releases' lists) is moved under the new release's name with no
 // network, the rest come down as before, and the older release's other files go once each older release was
-// weighed; when the lists cannot be had, it is as it was. A file that fails for want of a connection or of a Worker
-// able to answer is asked for twice more, and only then given up. Every release, path and byte here is invented.
+// weighed; when the lists cannot be had, every file comes down as before and nothing older goes. A file that fails for
+// want of a connection or of a Worker able to answer is asked for twice more, and only then given up. Every release,
+// path and byte here is invented.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -302,7 +303,7 @@ test('a full phone: the older copy stays and its bytes still serve', async () =>
   assert.equal((await phone.held()).r2, undefined);
 });
 
-test('a full phone: the background pass moves nothing and drops nothing, and is not whole', async () => {
+test('a full phone: the background pass moves nothing, drops only what changed, and is not whole', async () => {
   await phone.keep('r1', R1);
   const w = workerOf({ r1: R1, r2: R2 });
   phone.st.full = true;
@@ -322,6 +323,19 @@ test('a full phone: the background pass moves nothing and drops nothing, and is 
   assert.equal(await visit('r2', w).carry(), true);
   assert.deepEqual(Object.keys(await phone.held()), ['r2']);
   assert.deepEqual(w.calls.get, ['sprites/moon_03.webp']);
+});
+
+test('a move a full phone could not keep is tried afresh once there is room', async () => {
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  phone.st.full = true;
+  const a = visit('r2', w);
+  assert.equal(await text(a.blob('still/R.jpg')), 'page');
+  phone.st.full = false;
+  assert.equal(await a.prefetch(['still/R.jpg']), true);
+  assert.equal((await phone.held()).r2?.['still/R.jpg'], 'page');
+  assert.equal((await phone.held()).r1['still/R.jpg'], undefined, 'moved, so the older copy went');
+  assert.deepEqual(w.calls.get, []);
 });
 
 test('a file changed to bytes of the same length is fetched, not carried: the etag tells them apart', async () => {
@@ -379,6 +393,37 @@ test('lists that could not be had when the room began are asked for once more by
   const lists = w.calls.list.length;
   assert.equal(await a.carry(), true);
   assert.equal(w.calls.list.length, lists);
+});
+
+test('an older release’s list not had when the room began is had by the background pass: carried, and it goes', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  let down = true;
+  w.failing['list r1'] = () => (down ? answer(503, 'unavailable') : undefined);
+  const a = visit('r2', w);
+  assert.equal(await onTheClock(text(a.blob('room/pz.jpg'))), 'north wall, healed');
+  down = false;
+  assert.equal(await onTheClock(a.carry()), true);
+  assert.deepEqual(Object.keys(await phone.held()), ['r2']);
+  assert.deepEqual(w.calls.get, ['room/pz.jpg'], 'only the changed file came down');
+});
+
+test('lists down all visit: asked for once more, not on every pass, and nothing older goes even after a whole fetch', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  w.failing['list r2'] = offline;
+  const a = visit('r2', w);
+  assert.equal(await onTheClock(text(a.blob('room/px.jpg'))), 'east wall');
+  assert.equal(await onTheClock(a.carry()), false);
+  const lists = w.calls.list.length;
+  assert.equal(await onTheClock(a.carry()), false);
+  assert.equal(w.calls.list.length, lists, 'the second pass asks for no list');
+  // the background fetch brings every file down; with nothing weighed, home's prune still drops none of r1
+  assert.equal(await a.prefetch(Object.keys(R2)), true);
+  assert.equal(await a.prune(), false);
+  assert.equal(Object.keys((await phone.held()).r1).length, 4, 'r1 is kept for a visit that has the lists');
 });
 
 test('two older releases: each file is carried from whichever holds it unchanged, and both go', async () => {
@@ -454,21 +499,23 @@ test('a file that fails for want of the network or a Worker able to answer is as
   w.failing['get video/glide.mp4'] = () => new DOMException('signal timed out', 'TimeoutError');
   await assert.rejects(a.blob('video/glide.mp4'), { name: 'TimeoutError' });
   assert.equal(asks('video/glide.mp4'), 1);
-  // a busy Worker that says when to come back is asked again then, not sooner (and never after more than 10 s)
+  // a busy Worker that says when to come back is asked again then, not sooner, for a wait of up to ten seconds; one
+  // that asks for longer is taken at its word, and the file is given up for now
   const busy = (/** @type {number} */ s) => Object.assign(answer(429, 'rate_limited'), { retryAfter: s });
-  const waits = [busy(4), busy(60)];
+  const waits = [busy(10), busy(60)];
   w.failing['get still/T.jpg'] = () => waits.shift();
-  const t = a.blob('still/T.jpg').catch((e) => e);
+  /** @type {any} */ let given = null;
+  a.blob('still/T.jpg').then(
+    (b) => (given = b),
+    (e) => (given = e),
+  );
   assert.equal(await settled('still/T.jpg'), 1);
-  mock.timers.tick(3999);
-  assert.equal(await settled('still/T.jpg'), 1);
-  mock.timers.tick(1);
-  assert.equal(await settled('still/T.jpg'), 2);
   mock.timers.tick(9999);
-  assert.equal(await settled('still/T.jpg'), 2);
+  assert.equal(await settled('still/T.jpg'), 1, 'not before the ten seconds it asked for');
   mock.timers.tick(1);
-  assert.equal(await settled('still/T.jpg'), 3);
-  assert.equal((await t).code, 'not_found', 'the third answer, the bucket’s own');
+  assert.equal(await settled('still/T.jpg'), 2);
+  assert.equal(given?.code, 'rate_limited', 'a longer wait is final: given up now, not asked again early');
+  assert.equal(given?.retryAfter, 60);
 });
 
 test('the background fetch (Wi-Fi) takes only what the phone lacks, while it may, and stops at a failure', async () => {

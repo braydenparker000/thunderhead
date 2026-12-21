@@ -164,9 +164,9 @@ under `chapel/<release>/` and the Worker serves them to the owner's devices only
 (`GET /v1/look/chapel/:release/…`, API.md §11.31). The phone keeps them in Cache Storage (`th-chapel`, each under
 `/chapel-kept/<release>/<path>`; `assets.js`): the room's at once, the moves in the background on Wi-Fi only (on
 cellular data, a move comes down when its object is first tapped). A file (or a list) not had for want of a
-connection or of a Worker able to answer (429, 5xx) is asked for twice more, half a second and then two seconds later,
-and then given up; any other answer is final, and so is a timeout (it has waited long enough). Signing out wipes
-them all.
+connection or of a Worker able to answer (429, 5xx) is asked for twice more, half a second and then two seconds later
+(or as long as a busy Worker asks, if that is no more than ten seconds; a longer wait is taken at its word), and then
+given up; any other answer is final, and so is a timeout (it has waited long enough). Signing out wipes them all.
 
 A new release carries over what it did not change. At the first file the new release does not keep yet, or in the
 background once the room shows, the phone looks for an older release's files in its cache; finding some, it asks
@@ -175,11 +175,12 @@ moves every file whose size and etag are the same in both under the new release'
 network (a copy cut short is fetched instead). Only the files the new release changed come down. Once every older
 release kept here has been weighed (its list had, or the bucket holding none of it), its other files go, on any
 connection; a pass cut short drops nothing, and the next visit finishes it. A file the phone has no room to move
-stays where it is and serves from there (it is the only copy), and goes only once a later pass has moved it; a tap and
-the background pass reaching one file move it once. Lists that could not be had when the room began (offline a
-moment, the Worker busy) are asked for once more by the background pass. Without the lists (no network, or a Worker
-without the route) it is as it was before them: every file comes down, and the older files go after a whole pass on
-Wi-Fi (a pass whose files the phone had no room to keep is not whole, so they stay). This holds because a release in
+stays where it is (it is the only copy; a visit that has the lists reads it from there), and goes only once a later
+pass has moved it; a tap and the background pass reaching one file move it once. Lists that could not be had when the
+room began (offline a moment, the Worker busy) are asked for once more by the background pass. Without the lists it is
+as it was before them, and every file comes down; while they cannot be had nothing older goes (a visit that has them
+weighs it), and from a Worker without the route the older files go after a whole pass on Wi-Fi (a pass whose files the
+phone had no room to keep is not whole, so they stay). This holds because a release in
 the bucket is never changed in place (a fix is a new release), and because the release before stays in the bucket
 while phones may still hold it. A file put in one piece has its
 bytes' MD5 for its etag, one put in parts a hash of its parts' MD5s; so the same bytes put in another way may differ,

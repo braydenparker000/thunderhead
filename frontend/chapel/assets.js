@@ -3,8 +3,9 @@
 // (signed in for the Worker's private store; plain for a prototype) and kept on the phone in Cache Storage,
 // under the release of the renders, so a later visit reads them from the phone. A file a newer release did not change
 // (the same size and etag in both lists) is moved across on the phone, not fetched again; an older release's other
-// files go once every older release was weighed and every unchanged file is kept under the newer one (the only copy of
-// one the phone could not move stays), and signing out wipes them all (th/session.js keeps no `th-chapel`).
+// files go once every older release was weighed (never while a list cannot be had) and every unchanged file is kept
+// under the newer one (the only copy of one the phone could not move stays), and signing out wipes them all
+// (th/session.js keeps no `th-chapel`).
 
 /** @typedef {import('../../shared/contract/api.ts').ChapelReleaseResponse} ChapelReleaseResponse */
 
@@ -12,7 +13,8 @@ const CACHE = 'th-chapel';
 /** The waits before asking again for a file or list not had for want of a connection or a Worker able to answer
  * (429, 5xx); any other failure is final, a timeout too. */
 const AGAIN_MS = [500, 2000];
-/** The longest wait a busy Worker's `retry_after` gets (th/api.js `retryAfter`, seconds). */
+/** The longest wait a busy Worker's `retry_after` gets (th/api.js `retryAfter`, seconds); one that asks for longer is
+ * taken at its word, and the file or list is given up for now. */
 const AGAIN_MAX_MS = 10_000;
 
 /**
@@ -116,13 +118,15 @@ export function createAssets({ version, get, list, cache = true }) {
     return p;
   };
 
-  /** Forgets every other release's files, but for the only copy of a file this release holds unchanged that is not
-   * kept under it yet (a full phone, a pass cut short): that one goes once it has been moved. Resolves true when
-   * nothing older is left. */
+  /** Forgets every other release's files once each was weighed, but for the only copy of a file this release holds
+   * unchanged that is not kept under it yet (a full phone, a pass cut short): that one goes once it has been moved.
+   * While a list cannot be had nothing goes: a visit that has them weighs them. Resolves true when nothing older is
+   * left. */
   const prune = async () => {
     if (!can) return true;
     const store = await caches.open(CACHE);
-    const same = plan ? (await plan).same : new Map();
+    const { same, again: unweighed } = await planned(store);
+    if (unweighed) return false;
     let left = 0;
     for (const req of await store.keys()) {
       const [, r, path] = /^\/chapel-kept\/([^/]+)\/(.+)$/.exec(new URL(req.url).pathname) ?? [];
@@ -192,8 +196,8 @@ const read = (store, req) =>
     .then((m) => m?.blob() ?? null)
     .catch(() => null);
 
-/** Runs `f`, and again after each of AGAIN_MS (or as long as a busy Worker asks, up to AGAIN_MAX_MS) while it fails
- * so. @template T @param {() => Promise<T>} f */
+/** Runs `f`, and again after each of AGAIN_MS (or as long as a busy Worker asks, if no longer than AGAIN_MAX_MS) while
+ * it fails so. @template T @param {() => Promise<T>} f */
 async function again(f) {
   for (let i = 0; ; i++) {
     try {
@@ -201,8 +205,8 @@ async function again(f) {
     } catch (e) {
       const { status, name, retryAfter } = /** @type {any} */ (e) ?? {};
       const passing = status ? status === 429 || status >= 500 : name !== 'TimeoutError';
-      if (!passing || i >= AGAIN_MS.length) throw e;
-      const asked = Math.min((Number(retryAfter) || 0) * 1000, AGAIN_MAX_MS);
+      const asked = (Number(retryAfter) || 0) * 1000;
+      if (!passing || i >= AGAIN_MS.length || asked > AGAIN_MAX_MS) throw e;
       await new Promise((r) => setTimeout(r, Math.max(AGAIN_MS[i], asked)));
     }
   }
