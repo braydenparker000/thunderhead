@@ -26,7 +26,8 @@ const etag = (/** @type {string} */ s) => createHash('md5').update(s).digest('he
 
 /** Cache Storage as a phone keeps it, in memory: named caches of bodies by their request's URL. `full` refuses every
  * put as a full phone does; `unreadable` names kept copies whose bytes cannot be read; `meanwhile(url)`, if set, runs
- * as a match of that URL begins (another visit's work landing just then). */
+ * as a match of that URL begins (another visit's work landing just then); `puts` lists every put asked for, and
+ * `putting(url)`, if set, runs as one begins (a slow write). */
 function phoneStore() {
   /** @type {Map<string, Map<string, Blob>>} */
   const named = new Map();
@@ -34,6 +35,8 @@ function phoneStore() {
     full: false,
     /** @type {Set<string>} */ unreadable: new Set(),
     /** @type {((url: string) => Promise<void>) | null} */ meanwhile: null,
+    /** @type {string[]} */ puts: [],
+    /** @type {((url: string) => Promise<void>) | null} */ putting: null,
   };
   const url = (/** @type {Request | string} */ r) => (typeof r === 'string' ? r : r.url);
   const caches = {
@@ -49,6 +52,8 @@ function phoneStore() {
           return new Response(b, { headers: { 'Content-Type': b.type } });
         },
         async put(/** @type {Request} */ r, /** @type {Response} */ res) {
+          st.puts.push(url(r));
+          await st.putting?.(url(r));
           if (st.full) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
           m.set(url(r), await res.blob());
           st.unreadable.delete(url(r));
@@ -196,7 +201,9 @@ test('without the new release’s list (no network, a Worker without lists) it i
   assert.equal(await text(a.blob('scene.json')), '{"v":1}');
   assert.deepEqual(w.calls.get, ['room/px.jpg', 'scene.json']);
   assert.equal(w.calls.list.filter((r) => r === 'r2').length, 3, 'the list was asked for three times, then given up');
-  assert.equal(await a.carry(), false);
+  // the background pass asks once more (three times), and with no list still carries and drops nothing
+  assert.equal(await onTheClock(a.carry()), false);
+  assert.equal(w.calls.list.filter((r) => r === 'r2').length, 6);
   assert.equal(Object.keys((await phone.held()).r1).length, 4, 'r1 is kept for a later visit');
   // a Worker without the route: its 404 is not asked again, and it is the same
   const v = workerOf({ r1: R1 });
@@ -228,7 +235,7 @@ test('an older release’s list not had now: nothing of it is carried or dropped
   w.failing['list r1'] = () => answer(503, 'unavailable');
   const a = visit('r2', w);
   assert.equal(await onTheClock(text(a.blob('room/px.jpg'))), 'east wall');
-  assert.equal(await a.carry(), false);
+  assert.equal(await onTheClock(a.carry()), false);
   assert.equal(Object.keys((await phone.held()).r1).length, 4);
   // the next visit, with the Worker answering again
   delete w.failing['list r1'];
@@ -293,6 +300,85 @@ test('a full phone: the older copy stays and its bytes still serve', async () =>
   assert.deepEqual(w.calls.get, []);
   assert.equal((await phone.held()).r1['room/px.jpg'], 'east wall');
   assert.equal((await phone.held()).r2, undefined);
+});
+
+test('a full phone: the background pass moves nothing and drops nothing, and is not whole', async () => {
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  phone.st.full = true;
+  const a = visit('r2', w);
+  assert.equal(await a.carry(), false);
+  const unchanged = ['room/px.jpg', 'scene.json', 'still/R.jpg'];
+  assert.deepEqual(Object.keys((await phone.held()).r1).sort(), unchanged, 'what is unchanged stays; the rest goes');
+  assert.equal(await text(a.blob('still/R.jpg')), 'page');
+  // the background fetch cannot keep what it fetches either: not whole, so home drops nothing after it
+  assert.equal(await a.prefetch(['sprites/moon_03.webp']), false);
+  // and a prune all the same keeps the only copies of the files this release holds unchanged
+  assert.equal(await a.prune(), false);
+  assert.deepEqual(Object.keys((await phone.held()).r1).sort(), unchanged);
+  assert.deepEqual(w.calls.get, ['sprites/moon_03.webp']);
+  // room again: the next visit moves them, and only then do they go from r1
+  phone.st.full = false;
+  assert.equal(await visit('r2', w).carry(), true);
+  assert.deepEqual(Object.keys(await phone.held()), ['r2']);
+  assert.deepEqual(w.calls.get, ['sprites/moon_03.webp']);
+});
+
+test('a file changed to bytes of the same length is fetched, not carried: the etag tells them apart', async () => {
+  const S1 = { ...R1, 'room/py.jpg': 'south wall' };
+  const S2 = { ...R2, 'room/py.jpg': 'south hall' };
+  await phone.keep('r1', S1);
+  const w = workerOf({ r1: S1, r2: S2 });
+  const a = visit('r2', w);
+  assert.equal(await text(a.blob('room/py.jpg')), 'south hall');
+  assert.deepEqual(w.calls.get, ['room/py.jpg']);
+  assert.equal(await a.carry(), true);
+  assert.deepEqual(await phone.held(), {
+    r2: { 'room/py.jpg': 'south hall', 'scene.json': '{"v":1}', 'room/px.jpg': 'east wall', 'still/R.jpg': 'page' },
+  });
+  assert.deepEqual(w.calls.get, ['room/py.jpg']);
+});
+
+test('a tap and the background pass reaching one file while its move is being written: it is written once', async () => {
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  const a = visit('r2', w);
+  const to = new URL('/chapel-kept/r2/still/R.jpg', SITE).href;
+  // the tap's copy is slow to write; meanwhile the older copy is still there for the pass to find
+  let release = () => {};
+  const slow = new Promise((r) => (release = () => r(undefined)));
+  phone.st.putting = async (u) => {
+    if (u === to) await slow;
+  };
+  const tap = text(a.blob('still/R.jpg'));
+  const pass = a.carry();
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  release();
+  assert.deepEqual([await tap, await pass], ['page', true]);
+  assert.equal(phone.st.puts.filter((u) => u === to).length, 1);
+  assert.deepEqual(Object.keys(await phone.held()), ['r2']);
+  assert.deepEqual(w.calls.get, []);
+});
+
+test('lists that could not be had when the room began are asked for once more by the background pass', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  await phone.keep('r1', R1);
+  const w = workerOf({ r1: R1, r2: R2 });
+  let down = true;
+  w.failing['list r2'] = () => (down ? offline() : undefined);
+  const a = visit('r2', w);
+  // the room's first file comes down as before: no plan yet
+  assert.equal(await onTheClock(text(a.blob('room/px.jpg'))), 'east wall');
+  assert.deepEqual(w.calls.get, ['room/px.jpg']);
+  down = false;
+  assert.equal(await onTheClock(a.carry()), true);
+  assert.deepEqual(Object.keys(await phone.held()), ['r2']);
+  assert.deepEqual(w.calls.get, ['room/px.jpg'], 'the rest were carried, not fetched');
+  // once, not on every pass
+  w.failing['list r2'] = offline;
+  const lists = w.calls.list.length;
+  assert.equal(await a.carry(), true);
+  assert.equal(w.calls.list.length, lists);
 });
 
 test('two older releases: each file is carried from whichever holds it unchanged, and both go', async () => {
@@ -368,6 +454,21 @@ test('a file that fails for want of the network or a Worker able to answer is as
   w.failing['get video/glide.mp4'] = () => new DOMException('signal timed out', 'TimeoutError');
   await assert.rejects(a.blob('video/glide.mp4'), { name: 'TimeoutError' });
   assert.equal(asks('video/glide.mp4'), 1);
+  // a busy Worker that says when to come back is asked again then, not sooner (and never after more than 10 s)
+  const busy = (/** @type {number} */ s) => Object.assign(answer(429, 'rate_limited'), { retryAfter: s });
+  const waits = [busy(4), busy(60)];
+  w.failing['get still/T.jpg'] = () => waits.shift();
+  const t = a.blob('still/T.jpg').catch((e) => e);
+  assert.equal(await settled('still/T.jpg'), 1);
+  mock.timers.tick(3999);
+  assert.equal(await settled('still/T.jpg'), 1);
+  mock.timers.tick(1);
+  assert.equal(await settled('still/T.jpg'), 2);
+  mock.timers.tick(9999);
+  assert.equal(await settled('still/T.jpg'), 2);
+  mock.timers.tick(1);
+  assert.equal(await settled('still/T.jpg'), 3);
+  assert.equal((await t).code, 'not_found', 'the third answer, the bucket’s own');
 });
 
 test('the background fetch (Wi-Fi) takes only what the phone lacks, while it may, and stops at a failure', async () => {

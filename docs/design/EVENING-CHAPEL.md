@@ -174,10 +174,14 @@ the Worker for the lists of both (`GET /v1/look/chapel/:release`: each file's pa
 moves every file whose size and etag are the same in both under the new release's name, on the phone, with no
 network (a copy cut short is fetched instead). Only the files the new release changed come down. Once every older
 release kept here has been weighed (its list had, or the bucket holding none of it), its other files go, on any
-connection; a pass cut short drops nothing, and the next visit finishes it. Without the lists (no network, or a
-Worker without the route) it is as it was before them: every file comes down, and the older files go after a whole
-pass on Wi-Fi. This holds because a release in the bucket is never changed in place (a fix is a new release), and
-because the release before stays in the bucket while phones may still hold it. A file put in one piece has its
+connection; a pass cut short drops nothing, and the next visit finishes it. A file the phone has no room to move
+stays where it is and serves from there (it is the only copy), and goes only once a later pass has moved it; a tap and
+the background pass reaching one file move it once. Lists that could not be had when the room began (offline a
+moment, the Worker busy) are asked for once more by the background pass. Without the lists (no network, or a Worker
+without the route) it is as it was before them: every file comes down, and the older files go after a whole pass on
+Wi-Fi (a pass whose files the phone had no room to keep is not whole, so they stay). This holds because a release in
+the bucket is never changed in place (a fix is a new release), and because the release before stays in the bucket
+while phones may still hold it. A file put in one piece has its
 bytes' MD5 for its etag, one put in parts a hash of its parts' MD5s; so the same bytes put in another way may differ,
 and are then only fetched again, never wrongly kept.
 
