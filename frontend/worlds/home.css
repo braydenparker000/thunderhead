@@ -135,6 +135,8 @@
 
 /* The ask bar over the space: dark glass, as the night asks */
 :root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask #q{font-family:"EB Garamond",Georgia,serif;font-size:19px}
+:root[data-worlds] .ask #q::placeholder{color:rgba(239,230,211,.62)}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask{& button:not(.send){color:#d9cdb4}& .send{background:radial-gradient(circle at 38% 30%,#b8322a,#6b0f10)}}
 :root[data-worlds] .ask{background:var(--wn-glass);border-color:rgba(239,230,211,.17);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 /* the conversation's words over the space stay legible */
 :root[data-worlds="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}
