@@ -364,7 +364,8 @@ export function briefingFrom(b, date, twelve = false) {
     } else if (t.kind === 'report') {
       sections.push({ head: 'The night', text: [t.value, t.detail].filter(Boolean).join('. ') });
     } else if (t.kind === 'waiting') {
-      sections.push({ head: 'Waiting on you', text: [t.value, t.detail].filter(Boolean).join('. ') });
+      // it is answered on the slip of vellum at the foot, here and wherever one stands in the room
+      sections.push({ head: 'Waiting on you', text: `${t.value} ${t.count > 1 ? `And ${t.count - 1} more` : 'It'} can be answered below.` });
     } else if (t.kind === 'holiday') {
       sections.push({ head: 'Holidays', text: `${t.value}, ${t.detail}.` });
     } else if (t.kind === 'night') {

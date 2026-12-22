@@ -39,7 +39,7 @@
 
 /* The plate at the foot: aged brass, let in where one stands. Its name, and what a touch does there; a tap unrolls the
    floor plan. At rest the brass goes, and only the name stays, faint gold on the room. */
-.worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(18px + var(--wn-foot));display:flex;justify-content:center;pointer-events:none}
+.worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
 .worlds-bar .place{position:relative;isolation:isolate;pointer-events:auto;max-width:100%;min-width:196px;min-height:52px;padding:7px 34px 8px;border:0;background:none;color:#1c1007;text-align:center;cursor:pointer;text-shadow:0 1px 0 rgba(255,232,178,.5);transition:color .7s ease,text-shadow .7s ease}
 .worlds-bar .place::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:4px;border:1px solid #2a1808;background:radial-gradient(circle at 13px 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),radial-gradient(circle at calc(100% - 13px) 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),repeating-linear-gradient(91deg,rgba(255,240,200,.05) 0 1px,transparent 1px 3px),linear-gradient(172deg,#b18a48 0%,#d9b972 24%,#a67d3c 52%,#8a6229 78%,#a88145 100%);box-shadow:inset 0 0 0 3px rgba(60,36,12,.26),inset 0 1px 0 rgba(255,240,205,.75),inset 0 -1px 2px rgba(40,22,6,.6),0 6px 18px rgba(0,0,0,.6);transition:opacity .7s ease}
 .worlds-bar .place span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -166,6 +166,20 @@
 :root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask button{color:#d9cdb4}
 :root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask .send{background:radial-gradient(circle at 38% 30%,#b8322a,#6b0f10)}
 :root[data-worlds] .ask{background:var(--wn-glass);border-color:rgba(239,230,211,.17);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+/* What waits for a yes or a no: a slip of vellum at the foot, in ink, with a wax-red yes (th/decide/card.js) */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview)>.dock{bottom:calc(82px + env(safe-area-inset-bottom,0px) + var(--under,0px))}
+:root[data-worlds][data-worlds-at="book"]:not([data-worlds-plain]) #home:not(.pastview)>.dock{bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--under,0px))}
+:root[data-worlds] #home.worlds-keys>.dock{visibility:hidden}
+:root[data-worlds] #decision .card{padding:16px 20px 18px;border:1px solid #7d5a2c;border-radius:3px;background:radial-gradient(120% 90% at 50% 45%,#f0e3c4 0%,#e3d0a6 62%,#c9ad78 100%);box-shadow:inset 0 0 0 4px rgba(255,248,226,.35),inset 0 0 0 5px rgba(140,24,22,.42),inset 0 0 34px rgba(110,70,22,.3),0 14px 34px rgba(0,0,0,.6);backdrop-filter:none;-webkit-backdrop-filter:none;color:#2a1c10}
+:root[data-worlds] #decision .why{font:italic 500 15px/1.3 "EB Garamond",Georgia,serif;letter-spacing:0;color:#8c1816}
+:root[data-worlds] #decision .why .d{background:#8c1816;box-shadow:none}
+:root[data-worlds] #decision .why .of{color:#5b452c}
+:root[data-worlds] #decision .q{margin-top:6px;font:400 25px/1.18 "Hours Hand","EB Garamond",serif;letter-spacing:0;color:#20140a}
+:root[data-worlds] #decision .tg{margin-top:6px;font:400 12.5px/1.4 "Geist Mono",ui-monospace,monospace;color:#4a3620}
+:root[data-worlds] #decision .dx{margin-top:4px;font:400 17px/1.32 "EB Garamond",Georgia,serif;color:#43301b}
+:root[data-worlds] #decision .err{font:500 16px/1.3 "EB Garamond",Georgia,serif;color:#8c1816}
+:root[data-worlds] #decision .decide button{min-height:48px;padding:0 24px;border:1px solid rgba(60,38,16,.6);border-radius:3px;background:none;box-shadow:none;font:500 19px/1 "EB Garamond",Georgia,serif;color:#2a1c10}
+:root[data-worlds] #decision .decide .yes{border-color:#4a0b0b;background:radial-gradient(circle at 40% 25%,#b8322a,#7a1413 70%,#5e0d0e);box-shadow:inset 0 1px 0 rgba(255,190,170,.4),0 3px 8px rgba(60,10,8,.45);color:#fbeed8}
 /* the conversation's words over the space stay legible */
 :root[data-worlds="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}
 @media (prefers-reduced-motion:reduce){.worlds-plan,.worlds-plan .chart{transition:none}.worlds-plan .here,.worlds-news{animation:none}}

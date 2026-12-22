@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { API, mockApi, TOKEN } from './fixtures/mock-api.mjs';
+import { proposal } from './fixtures/mock-proposals.mjs';
 import { afterFirstPaint, outlast } from './fixtures/waits.mjs';
 import { inventedRelease } from './fixtures/worlds-release.mjs';
 
@@ -294,6 +295,36 @@ test('a keyboard over the book moves what is written, and the room stays as it w
   await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
   await page.setViewportSize({ width: 412, height: 915 });
   await at('book');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('what waits for a yes or a no lies on a slip at the foot; in the book the writing moves up over it', opts, async () => {
+  const { context, page, errors, api, at, ready } = await phone({ spot: { id: 'book', view: 'R' } });
+  await ready();
+  await at('book');
+  const waits = () =>
+    page.$eval('.worlds-pages', () => document.querySelector('#decision')?.getBoundingClientRect().height ?? 0);
+  assert.equal(await waits(), 0, 'nothing waits');
+  api.proposals.add(proposal());
+  await page.waitForSelector('#decision .yes');
+  await outlast(page, 2200); // it rises, and takes no touch until it has
+  assert.ok(await shows(page, '#decision .card'), 'the slip shows over the open book');
+  const slip = await page.$eval('#decision', (e) => {
+    const r = e.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom };
+  });
+  assert.ok(slip.bottom > 880 && slip.bottom < 915, `at the foot of the screen (${slip.bottom})`);
+  // the line one writes on lies just over it now
+  let focused = 0;
+  for (let y = slip.top - 10; y > slip.top - 130 && !focused; y -= 12) {
+    await page.touchscreen.tap(177, y);
+    if (await page.evaluate(() => document.activeElement?.id === 'q')) focused = y;
+  }
+  assert.ok(focused, 'the writing line is over the slip');
+  await page.click('#decision .decide button:not(.yes)');
+  await page.waitForFunction(() => !document.querySelector('#decision .card'));
+  assert.equal(api.proposals.state.decided.length, 1, 'it is answered as anywhere');
   assert.deepEqual(errors, []);
   await context.close();
 });

@@ -280,6 +280,23 @@ async function start() {
   }
   on(window, 'pagehide', () => remember(over === 'away'));
 
+  // A keyboard over the open book, or a slip that waits for a yes or a no (th/decide/card.js): what is written there
+  // moves up over it, and the room stays still. While one writes, the slip waits out of sight.
+  let keyboard = 0;
+  const seen = () => {
+    const slip = document.getElementById('decision')?.offsetHeight ?? 0;
+    home.classList.toggle('worlds-keys', keyboard > 0);
+    if (!keyboard && slip && !at('book')) return; // it is measured on the page as it lies when one reads it
+    hours?.seen(keyboard ? space.size.h - keyboard : slip ? space.size.h - slip - 22 : null);
+  };
+  const slips = new ResizeObserver(seen);
+  const watchSlip = () => {
+    const slot = document.getElementById('decision');
+    if (slot) slips.observe(slot);
+  };
+  watchSlip();
+  on(document, 'th:decisions', watchSlip);
+  offs.push(() => slips.disconnect());
   /** Draws nothing while something covers the whole space: a Settings page, a player in front, or the plain page
    * over the open book. (The menu leaves an edge of it in sight.) */
   const cover = () => {
@@ -463,6 +480,7 @@ async function start() {
     if (here.id === 'book') {
       hours?.opened();
       hours?.at(here.view === 'L' ? 'L' : 'R');
+      seen();
       news(false);
     } else if (hours && hours.page !== 'R') {
       void hours.view.turnLeaf(false, true);
@@ -513,8 +531,10 @@ async function start() {
       banner?.letGo();
       hours?.letGo();
     },
-    // a keyboard over the open book: what is written there moves up over it, and the room stays still
-    keys: (/** @type {number} */ px) => hours?.seen(px ? space.size.h - px : null),
+    keys: (/** @type {number} */ px) => {
+      keyboard = px;
+      seen();
+    },
     /** @param {{ thing: Thing, x: number, y: number, ms: number }} e */
     press: (e) => {
       if (over || at('book') || at('hall') || !opens(e.thing)) return;
@@ -826,6 +846,7 @@ async function start() {
       });
       if (!alive()) return void h.destroy();
       hours = h;
+      seen();
       offs.push(() => h.destroy());
       root.dataset.worldsBook = '';
       if (at('book')) arrived();
