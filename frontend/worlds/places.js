@@ -47,7 +47,7 @@ export const PLACES = {
   },
   window: { name: 'The great window', first: 'out', views: { out: { yaw: 0, pitch: 7, fov: 80, shift: 0.06 } } },
   media: { name: 'The window seat', first: 'out', views: { out: { yaw: 135, pitch: 12, fov: 81, shift: 0.05 } } },
-  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: 2, fov: 80, shift: 0.08 } } },
+  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: -10, fov: 88, shift: 0.18 } } },
   icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 2, fov: 66, shift: 0.02 } } },
   dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 62, fov: 92 } } },
   clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 17, fov: 80, shift: 0.02 } } },
