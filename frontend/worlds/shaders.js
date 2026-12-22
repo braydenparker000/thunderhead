@@ -57,13 +57,15 @@ vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
   if (f < .8) return c;
   vec2 q = vec2(dot(D, uMoonX), dot(D, uMoonY)) / (f * uMoonIs.x);
   float r = length(q);
-  c += vec3(.50, .60, .82) * (exp(-max(r - 1., 0.) * 1.5) * .30 + exp(-max(r - 1., 0.) * .42) * .12) * uMoonIs.y * max(sky, air * .55);
+  vec3 glow = vec3(.50, .60, .82) * (exp(-max(r - 1., 0.) * 1.5) * .30 + exp(-max(r - 1., 0.) * .42) * .12) * uMoonIs.y * max(sky, air * .55);
+  c += glow;
   float w = fwidth(r) * 1.2, on = (1. - smoothstep(1. - w, 1., r)) * sky;
   if (on <= 0.) return c;
   vec3 N = vec3(q, sqrt(max(1. - r * r, 0.))), t = texture(uMoon, q * .5 + .5).rgb;
   vec3 L = normalize(uSun), M = normalize(N + vec3((t.gb - .5) * 1.7, 0.));
   float day = dot(N, L), lit = smoothstep(-.03, .16, day) * clamp(dot(M, L) * 1.25 + .28, 0., 1.15);
-  return mix(c, vec3(1., .955, .86) * t.r * (lit * 1.04 + .035), on);
+  // the side turned away is as light as the air before it
+  return mix(c, vec3(1., .955, .86) * t.r * (lit * 1.04 + .06) + glow * .75 * (1. - .85 * min(lit, 1.)), on);
 }
 vec3 travelling(vec3 c, vec3 D, float out_) {
   for (int i = 0; i < ${NEAREST}; i++) {
@@ -293,20 +295,21 @@ void main() {
   vec3 q = texture(uShare, st).rgb, c = texture(uPic, st).rgb;
 #ifdef OUTSIDE
   vec3 m = texture(uMask, st).rgb, D = normalize(vWay);
-  if (m.r > .01) {
+  float beyond = smoothstep(.12, .48, m.r); // through the glass; over a half, which lit window it is of the city's
+  if (beyond > .01) {
     if (m.b > .03) { // the clouds go by: two copies of them, each fading as it has gone its way
       float a = fract(uTime / 54.), b = fract(a + .5);
       vec3 gone = drifted(c, D, (a - .5) * .030) * (1. - abs(a * 2. - 1.)) + drifted(c, D, (b - .5) * .030) * (1. - abs(b * 2. - 1.));
       c = mix(c, gone, m.b);
     }
-    float bright = max(c.r, c.b), far = m.r * (1. - m.b);
-    float h = hash(floor(D * 430.) + 200.), s = hash(floor(D * 900.) + 500.);
+    float bright = max(c.r, c.b), id = texelFetch(uMask, ivec2(st * vec2(textureSize(uMask, 0))), 0).r, k = floor((1. - id) * 127.5 + .5) * step(.5, id);
+    float h = fract(k * .61803), s = hash(floor(D * 420.) + 500.);
     // a window over there: its own candle, put out for a while now and then, and most of them in the small hours
-    float window_ = smoothstep(.06, .24, c.r - c.b) * smoothstep(.30, .62, c.r) * far * (1. - m.g);
+    float window_ = step(.5, k) * smoothstep(.06, .24, c.r - c.b) * smoothstep(.26, .5, c.r);
     float shut = smoothstep(.93, .97, sin(uTime * (.012 + .02 * h) + h * 60.)) + step(h, uLate * .55);
     c *= 1. - window_ * (min(shut, 1.) * .72 + .16 * sin(uTime * (1.3 + 2.6 * h) + h * 90.) * (1. - min(shut, 1.)));
     c *= 1. + m.g * smoothstep(.22, .6, bright) * .42 * sin(uTime * (1.1 + 3.2 * s) + s * 90.);
-    c = travelling(moonlit(c, D, m.g, m.b), D, m.r);
+    c = travelling(moonlit(c, D, m.g, m.b), D, beyond);
   }
 #endif
   float rest = clamp(1. - q.x - q.y - q.z, 0., 1.);

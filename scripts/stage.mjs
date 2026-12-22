@@ -380,8 +380,12 @@ const budgets = [
   // library: space.js, room.js, around.js, surfaces.js, path.js, gl.js and the shaders), the places and home's part in
   // them (places.js, home.js), the book on the desk (book.js, bookview.js, hours.js), the banner, the music sheet and the
   // painting. CSS 16,343 measured (20,019).
-  ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 390_000],
-  ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 17_000],
+  // (2026-12-22, the third pass; the owner said yes to a higher limit first) JS 390,000 to 452,000, 444,300 measured: all of
+  // the chat in the book (pages.js: the ribbons, the writing at the page's foot, the calendar and its search), the floor
+  // plan in place of the list (plan.js), the night outside as it is now (night.js), the library's open book (reading.js),
+  // and looking, holding and drawing nearer (space.js). CSS 17,000 to 20,000, 19,600 measured: the plate and the plan.
+  ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 452_000],
+  ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 20_000],
   ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
