@@ -14,7 +14,7 @@ import { FACES } from '../frontend/worlds/book.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
 import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
 import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
-import { aim, HOLDS, holds, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
+import { aim, HOLDS, holds, INTO, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
 import { MARKS } from '../frontend/worlds/plan.js';
 import { clockOf, nowPlaying, sheetHit } from '../frontend/worlds/sheet.js';
 import { leafGrid, meshUv } from '../frontend/worlds/surfaces.js';
@@ -147,6 +147,7 @@ test('every app of the ring has its place, every place a name and a view, and th
     if (r.view) assert.ok(PLACES[r.go].views[r.view], `${r.go}/${r.view}`);
     if (r.open) assert.equal(r.name, appFor(r.open)?.name, 'called as it is called everywhere else');
   }
+  for (const id of Object.keys(INTO)) assert.ok(HOLDS[id], `${id} opens something to lean into`);
   for (const id of Object.keys(PLACES)) {
     assert.ok(PLACES[id].views[PLACES[id].first], `${id} is seen some way first`);
     assert.ok(MARKS.some((r) => r.go === id), `${id} is on the plan`);

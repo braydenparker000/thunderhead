@@ -11,7 +11,7 @@ import { breath, decode, gunzip, picture, programs, quad, texture, unpack } from
 import { DEG, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
 import { ahead, bend, route, walk } from './path.js';
-import { aim, PLACES, thingAt } from './places.js';
+import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
 import * as S from './shaders.js';
 import { createSurfaces } from './surfaces.js';
@@ -438,7 +438,17 @@ export async function createSpace({
       wake(60);
     }
     a = nearer(a);
-    if (push.now) a = { ...a, tan: a.tan * (1 - 0.42 * ease(push.now)) };
+    if (push.now) {
+      const k = ease(push.now);
+      a = { ...a, tan: a.tan * (1 - 0.42 * k) };
+      const into = trip ? null : INTO[here.id];
+      if (into) {
+        // the head turns to it as one leans in
+        const [x, y, z] = [into[0] - p[0], into[1] - p[1], into[2] - p[2]];
+        a.yaw += (wrap(Math.atan2(x, -z) - (a.yaw + eye.yaw) * DEG) / DEG) * k;
+        a.pitch += (Math.atan2(y, Math.hypot(x, z)) / DEG - a.pitch - eye.pitch) * k;
+      }
+    }
     eye.pitch = clamp(eye.pitch, -86 - a.pitch, 86 - a.pitch);
     const w = Math.max(dt, 0.004);
     vel = /** @type {Vec3} */ (p.map((v, i) => clamp((v - pos[i]) / w, -6, 6)));

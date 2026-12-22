@@ -76,6 +76,9 @@ export const THINGS = [
   { id: 'banner', at: [0, 2.06, 22.72], r: 1.35, place: 'hall' },
   { id: 'dome', at: [0, 24, 0], r: 6, place: 'dome' },
 ];
+/** What the eye goes into as an app opens, where that is not the middle of the view: Study is the open book.
+ * @type {Record<string, Vec3>} */
+export const INTO = { books: [9.61, 0.98, -9.61] };
 /** South of this is the hall. */
 const SILL = 13;
 
