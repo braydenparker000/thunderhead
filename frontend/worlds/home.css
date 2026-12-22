@@ -26,7 +26,7 @@
 .worlds{position:absolute;inset:0;z-index:1;overflow:hidden;background:#050507;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .worlds-gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
 /* darker at the foot, under the ask bar */
-.worlds::after{content:"";position:absolute;inset:auto 0 0;height:30%;z-index:1;pointer-events:none;background:linear-gradient(to top,rgba(5,5,7,.6),transparent);transition:opacity .4s ease}
+.worlds::after{content:"";position:absolute;inset:auto 0 0;height:30%;z-index:1;pointer-events:none;background:linear-gradient(to top,#05050799,transparent);transition:opacity .4s ease}
 :root[data-worlds-at="book"] .worlds::after{opacity:0}
 /* the plain page over the open book, or a conversation of its table: the space dark and still under it */
 .worlds-scrim{position:absolute;inset:0;z-index:2;pointer-events:none;background:rgba(6,5,7,.82);opacity:0;transition:opacity .3s ease}
@@ -35,6 +35,7 @@
 /* Until it shows: its name, and a line that fills as the first pictures come (about 8 MB, the first time only) */
 .worlds-loader{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#15131c 0%,#050507 70%);transition:opacity .9s ease,visibility .9s ease}
 .worlds-loader.done{opacity:0;visibility:hidden}
+.worlds-loader::before{content:"";width:46px;height:46px;background:linear-gradient(135deg,#f6dfa4,#b98a3c);clip-path:polygon(50% 0,57% 33%,85% 15%,67% 43%,100% 50%,67% 57%,85% 85%,57% 67%,50% 100%,43% 67%,15% 85%,33% 57%,0 50%,33% 43%,15% 15%,43% 33%)}
 .worlds-loader .t{font:500 27px/1.2 "EB Garamond",Georgia,serif;letter-spacing:.03em;color:var(--wn-cream)}
 .worlds-loader .l{width:148px;height:1px;background:rgba(217,180,106,.22)}
 .worlds-loader .l i{display:block;height:100%;background:var(--wn-gold);transform:scaleX(var(--p,0));transform-origin:0 50%;transition:transform .25s linear}
@@ -49,7 +50,7 @@
 .worlds-bar .place span{display:block;overflow:hidden;text-overflow:ellipsis;padding:3px 0}
 .worlds-bar .place::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;margin-top:-2px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg);transition:transform .2s ease}
 .worlds-bar .place[aria-expanded="true"]::after{transform:rotate(225deg) translate(3px,3px)}
-.worlds-bar.news .place::before{content:"";position:absolute;right:4px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--wn-gold);box-shadow:0 0 10px 2px rgba(217,180,106,.6)}
+.worlds-bar.news .place::before{content:"";position:absolute;right:4px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--wn-gold);box-shadow:0 0 10px 2px #d9b46a99}
 .worlds-bar :is(.act,.more)[hidden]{display:none}
 /* where home's ask bar steps aside, the bar takes its place at the foot of the screen */
 :root:is([data-worlds-at="book"],[data-worlds-at="hall"]) .worlds-bar{bottom:calc(14px + var(--wn-foot))}
@@ -64,7 +65,7 @@
 .worlds-list .quiet{color:var(--wn-dim);min-height:42px;font-size:17px;line-height:42px}
 .worlds-list button:not(.quiet)+.quiet{margin-top:9px;position:relative}
 .worlds-list button:not(.quiet)+.quiet::before{content:"";position:absolute;left:13px;right:13px;top:-5px;height:1px;background:var(--wn-line)}
-.worlds-list button:active{background:rgba(217,180,106,.2)}
+.worlds-list button:active{background:#d9b46a33}
 .worlds-list [aria-current]{background:rgba(217,180,106,.12)}
 
 /* Sheets over the book: what to attach, a reply's actions, a block, find in today */
@@ -87,7 +88,7 @@
 .worlds-modal .cm-body h3{margin:0 0 8px;font:500 17px/1.25 "EB Garamond",Georgia,serif;color:var(--wn-cream)}
 .worlds-modal .cm-body .btabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .worlds-modal .cm-body .btabs button{min-height:34px;padding:0 12px;border-radius:9px;border:1px solid rgba(201,166,107,.3);background:rgba(201,166,107,.08);color:var(--wn-dim);font:500 12.5px/1 var(--ui,sans-serif);cursor:pointer}
-.worlds-modal .cm-body .btabs button[aria-selected="true"]{background:rgba(201,166,107,.24);border-color:rgba(201,166,107,.6);color:var(--wn-cream)}
+.worlds-modal .cm-body .btabs button[aria-selected="true"]{background:rgba(201,166,107,.24);border-color:#c9a66b99;color:var(--wn-cream)}
 .worlds-modal .cm-body .btabp{margin:0;color:rgba(234,226,211,.9);font:400 15px/1.5 "EB Garamond",Georgia,serif}
 .worlds-modal .cm-body .bchart{margin:0}
 .worlds-modal .cm-body .bchart svg{width:100%;height:auto;display:block}
@@ -133,6 +134,10 @@
 :root[data-worlds] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-worlds] #set-theme{display:none}
 
 /* The ask bar over the space: dark glass, as the night asks */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask #q{font-family:"EB Garamond",Georgia,serif;font-size:19px}
+:root[data-worlds] .ask #q::placeholder{color:#efe6d39e}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask button{color:#d9cdb4}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask .send{background:radial-gradient(circle at 38% 30%,#b8322a,#6b0f10)}
 :root[data-worlds] .ask{background:var(--wn-glass);border-color:rgba(239,230,211,.17);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 /* the conversation's words over the space stay legible */
 :root[data-worlds="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}

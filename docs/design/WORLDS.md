@@ -45,7 +45,8 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 A view of home's own conversation (`th/chat`), which still sends, keeps and retries everything: the chat says what it
 shows after each paint (`th:chat`), and the book writes that on the vellum of the room's own book.
 
-- The right page is today's conversation, under a rubric for each hour; a reply that comes while the book is open is
+- The right page is today's conversation, under a rubric for each hour, or, before there is any, a painted letter and
+  where to write; a reply that comes while the book is open is
   written by the pen; a wait shows the fleuron breathing. A drag reads back.
 - One writes on the page's last line. Its seal, at the line's end, sends. With the keyboard up the page rises above it.
 - Swiping right shows the left page, the Briefing; swiping left turns the leaf to the Table, the conversations by day.
@@ -68,14 +69,15 @@ with the room stays.
 
 ## How it is drawn
 
-- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.2 million triangles in 257 parts, only those in sight
+- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.5 million triangles in 294 parts, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 2,832
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end.
 - Live over both: flames, dust, stars, the clock's hands, the doors, the book's pages, the banner, the music sheet
-  and the painting (`surfaces.js`), each lit by the light baked where it lies.
+  and the painting (`surfaces.js`), each lit by the light baked where it lies. Now and then a star falls across the
+  great window or the window seat's (`room.js` `fall`; none with a still background or reduced motion).
 - It draws 60 frames a second while walking, about 24 at rest (12 while one reads the book), and none while an app
   covers it or the page is hidden. The picture
   is made smaller by itself when frames come late. A lost GPU context builds it again, three times at most.
@@ -85,7 +87,7 @@ with the room stays.
 
 ## Its pictures
 
-About 55 MB in 16 packs (release `2026-12-22`): `room/look.bin` (cameras, materials, the live surfaces),
+About 65 MB in 16 packs (release `2026-12-22-b`, the second): `room/look.bin` (cameras, materials, the live surfaces),
 `room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places. They are
 never in the repository or a release: they live in the private bucket under `chapel/<release>/` (the folder of the look
 this one replaced; its older releases stand beside it) and the Worker serves them to the owner's devices only
@@ -96,6 +98,18 @@ the rest. Signing out wipes them; a new release's files replace the old once who
 A new render: the room's sources and the scripts that light, bake, photograph and pack it are in the private spaces
 repository (`worlds/`, with its README). Upload the packs under a new release name and set `RELEASE` in
 `worlds/home.js`.
+
+## What stands in it
+
+Besides what is modelled for it (the README beside its sources says how):
+
+- Saints on the pillars, an altarpiece on two side walls, the lions by the banner: light copies of the Three D Scans
+  project's scans of old carving (no copyright kept).
+- The candlesticks, goblets, chess set, chest, commode, cushions and vase, and its stone, wood and cloth: Poly Haven
+  (CC0). The sunstone capitals: Smithsonian Open Access (CC0).
+- The icons, tapestries and the book's borders: the Cleveland Museum of Art's open access (CC0).
+- The moon behind the temple: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both
+  NASA/Goddard Space Flight Center Scientific Visualization Studio).
 
 ## Type
 

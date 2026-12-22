@@ -47,7 +47,7 @@ const AXES = {
 };
 const PAD = 8; // dots of margin round each picture in its file
 const TILE = 1024; // a side of each picture in a slot
-const FAR = 512; // and of its distances
+const FAR = 1024; // and of its distances: as fine, or a thin candle goes unseen and is painted on the wall behind it
 const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long
 
 /** The place's own axes in the room's, as three rows: right, up, back. @param {PlaceSpec} p */

@@ -20,7 +20,7 @@ import { holds, nameOf, PLACES, ROWS } from './places.js';
 
 /** The pictures' release in the private bucket (chapel/<release>/, the folder this look took over): a new render is a
  * new name. */
-export const RELEASE = '2026-12-22';
+export const RELEASE = '2026-12-22-b';
 
 /** How often a lost drawing context is built again before home goes plain. */
 const RESTARTS = 3;

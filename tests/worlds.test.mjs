@@ -219,7 +219,7 @@ const PAGE = (() => {
 test('a page fills the phone’s width, its foot above what covers the screen’s', () => {
   const spec = /** @type {any} */ ({ eye: EYES.book, tilt: -71.737, yaw: 0 });
   const a = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 64 });
-  // 0.735 of 0.29 m at about 0.33 m: the tangent of half the width is near 0.32
+  // 0.762 of 0.29 m at about 0.33 m: the tangent of half the width is near 0.32
   assert.ok(a.tan * (412 / 915) > 0.25 && a.tan * (412 / 915) < 0.4, `${a.tan}`);
   const more = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 380 });
   assert.ok(more.cy < a.cy, 'with the keys up the page rises');

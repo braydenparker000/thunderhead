@@ -13,12 +13,13 @@ import { DEG } from './math.js';
 /** @typedef {{ name: string, views: Record<string, View>, first: string }} Place */
 /** @typedef {import('/th/contract.js').AppId} AppId */
 
-/** The page's text ends short of the vellum's painted border: this much of its width fills a phone. */
-const READ = 0.735;
+/** The page's text ends short of the vellum's painted border: this much of its width fills a phone, to just past the
+ * bar of gold and blue that the border grows from. */
+const READ = 0.762;
 
 /** @type {Record<string, Place>} */
 export const PLACES = {
-  desk: { name: 'Your desk', first: 'desk', views: { desk: { yaw: 0, pitch: 1.5, fov: 82, shift: 0.19 } } },
+  desk: { name: 'Your desk', first: 'desk', views: { desk: { yaw: 0, pitch: 1.5, fov: 85, shift: 0.165 } } },
   book: {
     name: 'The book',
     first: 'R',
@@ -46,7 +47,7 @@ export const PLACES = {
   },
   window: { name: 'The great window', first: 'out', views: { out: { yaw: 0, pitch: 7, fov: 80, shift: 0.06 } } },
   media: { name: 'The window seat', first: 'out', views: { out: { yaw: 135, pitch: 12, fov: 81, shift: 0.05 } } },
-  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: 2, fov: 80, shift: 0.08 } } },
+  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: -10, fov: 88, shift: 0.18 } } },
   icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 2, fov: 66, shift: 0.02 } } },
   dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 62, fov: 92 } } },
   clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 17, fov: 80, shift: 0.02 } } },
@@ -90,7 +91,7 @@ export const nameOf = (at) => (at.id === 'parlour' && at.view === 'guitar' ? 'Th
  * are out of reach from the hall and the hall's from the room, but for the doors between them.
  * @type {{ id: string, at: Vec3, r: number, place: string, view?: string }[]} */
 export const THINGS = [
-  { id: 'book', at: [0, 1.18, 6.35], r: 0.42, place: 'book' },
+  { id: 'book', at: [0, 1.33, 6.34], r: 0.42, place: 'book' },
   { id: 'window', at: [0, 8.6, -12.2], r: 4.4, place: 'window' },
   { id: 'icons', at: [0, 2.3, -13.2], r: 1.7, place: 'icons' },
   { id: 'library', at: [10.2, 2.6, -10.2], r: 3, place: 'books' },

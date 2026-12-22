@@ -1598,12 +1598,27 @@ export function chatEndY(ctx, draft = '', pendingCount = 0, extras = {}) {
   return END_Y - extraLines - pendingH - aboutH - hintH;
 }
 
+const OPENING = 'rite on the line below, or press voice and speak. The answer is written on this page, and kept.';
+/** The first page of a conversation not begun: a great painted letter, and where to write.
+ * @param {CanvasRenderingContext2D} ctx @param {number} y */
+function opening(ctx, y) {
+  const { x0, x1 } = RECTO;
+  const hand = { ...HANDS.body, size: 44 };
+  const p = setPara(ctx, [{ text: OPENING, hand }], x0 + 40, x1 - 40, {
+    lead: 62,
+    drop: { letter: 'W', ground: 'blue', lines: 3 },
+  });
+  drawPara(ctx, p, y);
+  const mid = (x0 + x1) / 2;
+  line(ctx, { face: 'EB Garamond', size: 64, ink: 'red' }, '❧', mid, y + 290, { align: 'center' });
+}
+
 /** Draws ONLY the running head and scrolled conversation into `ctx` (and tipped-in photos into `photoCtx`),
  * returning layout height, busy flag, hit boxes, and item offsets. Used by bookview.js to cache the chat bitmap.
  * @param {CanvasRenderingContext2D} ctx
  * @param {{ date: Date, items: Item[], scroll?: number, now?: number, endY?: number,
  *   otr?: boolean, status?: { kind: string, text: string } | null, find?: string, findIndex?: number,
- *   playingPick?: string }} page
+ *   playingPick?: string, empty?: boolean }} page
  * @param {CanvasRenderingContext2D | null} [photoCtx]
  * @returns {{ busy: boolean, height: number, hits: PageHit[], hasPhotos: boolean,
  *   itemTops: { index: number, y: number, height: number }[] }} */
@@ -1630,6 +1645,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
   let hasPhotos = false;
   const query = (page.find ?? '').trim().toLowerCase();
   const itemTops = lay.at.map((e) => ({ index: e.index, y: e.y, height: e.height }));
+  if (page.empty && !page.otr) opening(ctx, topY + 150);
 
   for (const entry of lay.at) {
     const {

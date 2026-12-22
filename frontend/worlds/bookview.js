@@ -90,6 +90,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
   const state = {
     /** @type {Item[]} */
     items: [],
+    empty: false,
     draft: '',
     /** where the owner writes in the draft (a character), or -1 while they do not */
     caret: -1,
@@ -235,6 +236,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
           {
             date: date(),
             items: state.items,
+            empty: state.empty,
             scroll: state.scroll.R + state.lift,
             now: ts,
             endY: state.endY,
@@ -409,9 +411,10 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       pages.recto.dirty = true;
       wake();
     },
-    /** The conversation, oldest first. @param {Item[]} items */
-    setChat(items) {
+    /** The conversation, oldest first; or that it is empty, for certain. @param {Item[]} items @param {boolean} [empty] */
+    setChat(items, empty = false) {
       state.items = items;
+      state.empty = empty;
       state.bodyDirty = true;
       pages.recto.dirty = true;
       wake();
