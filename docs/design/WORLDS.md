@@ -69,7 +69,7 @@ with the room stays.
 
 ## How it is drawn
 
-- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.5 million triangles in @PARTS@ parts, only those in sight
+- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.5 million triangles in 294 parts, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 2,832
