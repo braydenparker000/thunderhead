@@ -9,14 +9,15 @@
 // and the dome, the icons, the clock and the gallery, which are only to be in.
 // Chat, the Briefing, the menu, Settings and Podcasts stay in the space; Music, Astra, Study and My Media begin in it
 // and then fill the screen; Photos and Guitar are their own pages. One always comes back to the very spot one left.
-// A tap on a thing glides to it; a tap there, a hold from afar, or the button at the foot opens what it holds. The bar
-// over the ask bar names the place one is in (a tap lists them all) and holds that button, or Turn back on the way.
+// A tap on a thing walks to it, and a tap on the way there hurries; held, once one is there, it opens what it holds (a
+// ring of gold fills round the finger). All of chat is in the book: home's own ask bar rests unseen. A small brass
+// plate at the foot names the place one is in, and a tap on it unrolls the floor plan (plan.js).
 // Loaded by ui/theme.js on home's document while the look is chosen; it takes itself away when another is.
 import { api, signedIn } from '/th/client.js';
 import { appFor, landing } from '/th/registry/apps.js';
 import { store } from '/th/session.js';
-import { launch, from as launchFrom } from '/ui/launch.js';
-import { holds, nameOf, PLACES, ROWS } from './places.js';
+import { launch } from '/ui/launch.js';
+import { holds, nameOf, PLACES } from './places.js';
 
 /** The pictures' release in the private bucket (chapel/<release>/, the folder this look took over): a new render is a
  * new name. */
@@ -27,12 +28,20 @@ const RESTARTS = 3;
 /** Whether this session has said the space could not be drawn, and where in it one was when home was left. */
 const SAID = 'th-worlds-said';
 const SPOT = 'th-worlds-at';
-/** The bar rests this long after the last touch (ms). */
+/** The plate rests this long after the last touch (ms). */
 const REST = 4500;
-/** How long the eye moves toward a thing before what it holds begins to open (ms). */
-const TOWARD = 260;
-/** An app opens out of the dark of the window it is seen through, not out of its tile's colour. */
-const NIGHT = '#050507';
+/** How long the eye goes into a thing before what it holds begins to show (ms), and how long that takes to cover it. */
+const TOWARD = 420;
+const VEIL = 380;
+/** What an app comes out of: the book's own vellum, the night behind the glass, the painting's ground, the dark in the
+ * guitar's sound hole. It stands still until the app's own page fades in over it (ui/arrive.js). */
+const NIGHT = 'radial-gradient(120% 90% at 50% 38%,#16203f 0%,#0a0f22 45%,#050507 100%)';
+/** @type {Record<string, string>} */
+const OUT_OF = {
+  books: 'radial-gradient(130% 80% at 50% 45%,#efe3c8 0%,#dcc79c 55%,#8f7346 100%)',
+  'parlour/painting': 'radial-gradient(120% 90% at 50% 42%,#4b3018 0%,#1d1009 60%,#0a0604 100%)',
+  'parlour/guitar': 'radial-gradient(90% 60% at 50% 45%,#050302 0%,#1a0c06 70%,#3a1c0c 100%)',
+};
 
 /** @typedef {import('/th/contract.js').AppId} AppId */
 
@@ -91,7 +100,7 @@ async function start() {
   function stop() {
     if (running === me) running = null;
     for (const off of offs.splice(0).reverse()) off();
-    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsPage', 'worldsPlain', 'worldsKeys'])
+    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsPage', 'worldsPlain'])
       delete root.dataset[k];
   }
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -113,32 +122,37 @@ async function start() {
   loader.append(el('div', 't', 'Worlds Without Number'), line);
   stage.append(canvas, el('div', 'worlds-scrim'), loader);
 
+  // the plate: where one is, and what a touch does there. What it says to do is also a button, for a keyboard or a
+  // screen reader (`act`, `more`: unseen until one comes to them)
   const bar = el('div', 'worlds-bar');
   const place = button('', 'place');
-  place.setAttribute('aria-expanded', 'false');
-  const placeName = el('span');
-  place.append(placeName);
-  const more = button('Another picture', 'more');
+  const placeName = el('span', 'n');
+  const placeHint = el('span', 'h');
+  place.append(placeName, placeHint);
   const act = button('', 'act');
-  bar.append(place, more, act);
-  const list = el('nav', 'worlds-list');
-  list.setAttribute('aria-label', 'Places');
-  list.inert = true;
-  for (const [i, r] of ROWS.entries()) {
-    const b = button('', r.where ? '' : 'quiet');
-    b.dataset.row = String(i);
-    b.append(el('span', 'n', r.name));
-    if (r.where) b.append(el('span', 'w', r.where));
-    list.append(b);
-  }
+  const more = button('Another picture', 'more');
+  bar.append(place, act, more);
+  // the ring of gold that fills round a finger that holds
+  const ring = el('div', 'worlds-ring');
+  ring.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="46" pathLength="1"/></svg>';
+  // a wax seal at the screen's edge once words have come while one is elsewhere: it leads to them
+  const letter = button('', 'worlds-news');
+  letter.setAttribute('aria-label', 'Something new in the book');
+  letter.hidden = true;
+  // takes the letters of a search in the book; the page shows them
+  const seek = /** @type {HTMLInputElement} */ (el('input', 'worlds-seek'));
+  Object.assign(seek, { type: 'search', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
+  seek.setAttribute('aria-label', 'Search the whole book');
   // the open book's pages, for a keyboard or a screen reader (on the page they are a swipe, and its notes in red)
   const leaves = el('nav', 'worlds-pages');
   leaves.setAttribute('aria-label', 'The book');
   for (const [go, text] of [
     ['L', 'Briefing'],
-    ['R', 'This day'],
-    ['T', 'Every conversation'],
-    ['plain', 'Plain'],
+    ['R', 'Today'],
+    ['T', 'Past days'],
+    ['S', 'Search'],
+    ['plain', 'Plain page'],
+    ['desk', 'Back to your desk'],
   ]) {
     const b = button(text);
     b.dataset.go = go;
@@ -148,17 +162,18 @@ async function start() {
   const board = el('nav', 'worlds-board');
   board.setAttribute('aria-label', 'Menu and Settings');
   home.before(stage);
-  $('#ask')?.before(list, bar, leaves, board);
+  stage.append(ring);
+  $('#ask')?.before(letter, bar, leaves, seek, board);
   offs.push(() => {
-    for (const n of [stage, bar, list, leaves, board]) n.remove();
+    for (const n of [stage, letter, bar, leaves, seek, board]) n.remove();
   });
   // The space takes every gesture that starts on it, and so do these: home's own (the ring, the swipes) never start there.
-  for (const n of [stage, bar, list, leaves, board])
+  for (const n of [stage, letter, bar, leaves, board])
     on(n, 'pointerdown', (/** @type {Event} */ e) => e.stopPropagation());
 
   let resting = 0;
   const stir = () => {
-    bar.classList.remove('rest');
+    bar.classList.remove('rest', 'tell');
     clearTimeout(resting);
     resting = window.setTimeout(() => bar.classList.add('rest'), REST);
   };
@@ -245,13 +260,16 @@ async function start() {
   let sheet = null;
   /** @type {import('./painting.js').Painting | null} */
   let painting = null;
+  /** @type {import('./plan.js').Plan | null} */
+  let plan = null;
   /** @type {ReturnType<typeof import('./sound.js').createSound> | null} */
   let sound = null;
   const at = (/** @type {string} */ id) => space.here.id === id && !space.going;
   const plain = () => 'worldsPlain' in root.dataset;
   /** Home's own menu, its search, or a Settings page, over the space. */
   const covered = () => Boolean(document.querySelector('#app > .spage')) || $('#side')?.inert === false;
-  const reading = () => at('book') && !over && !turning && !plain() && !home.classList.contains('pastview');
+  const reading = () => at('book') && !over && !turning && !plain() && !past_();
+  const past_ = () => home.classList.contains('pastview');
 
   function remember(into = false) {
     try {
@@ -266,67 +284,83 @@ async function start() {
     const c =
       Boolean(document.querySelector('#app > .spage')) ||
       Boolean(over) ||
+      Boolean(plan?.shown) ||
       (at('book') && (plain() || home.classList.contains('pastview')));
     space.cover(c);
     hours?.view.pause(c);
     if (!c && at('hall')) banner?.refresh(); // a Settings page over it may have changed what it shows
   };
 
-  // --- the bar: the place's name, and what can be done there -----------------------------------------------------------
-  /** the tallest home has been at this width: less than that, and a keyboard is up */
-  const tall = { w: 0, h: 0 };
+  // --- the plate: the place's name, and what a touch does there -------------------------------------------------------
   function measure() {
-    if (tall.w !== innerWidth) Object.assign(tall, { w: innerWidth, h: 0 });
-    tall.h = Math.max(tall.h, innerHeight);
-    const keys = tall.h - Math.min(innerHeight, globalThis.visualViewport?.height ?? innerHeight) > 120;
-    if (keys) root.dataset.worldsKeys = '';
-    else delete root.dataset.worldsKeys;
     const r = bar.getBoundingClientRect();
-    space.bar(r.height ? Math.max(0, innerHeight - r.top + 10) : 0);
+    space.bar(r.height ? Math.max(0, innerHeight - r.top + 6) : 0);
   }
   on(window, 'resize', () => requestAnimationFrame(measure));
+  /** What stands where one is: the app it opens, if any. */
+  const held = () => appFor(holds(space.here) ?? '');
   function show() {
     const to = space.going;
     const here = to ?? space.here;
-    const app = to ? null : appFor(holds(here) ?? '');
+    const app = to ? null : held();
+    const many = app?.id === 'photos' && Boolean(painting?.many);
     root.dataset.worldsAt = to ? 'way' : here.id;
     placeName.textContent = nameOf(here);
-    place.setAttribute('aria-label', `${to ? 'Going to: ' : ''}${nameOf(here)}. All places`);
-    more.hidden = Boolean(to) || app?.id !== 'photos' || !painting?.many;
-    act.textContent = to
-      ? 'Turn back'
+    placeHint.textContent = to
+      ? 'Tap here to turn back'
       : app
-        ? `Open ${app.name}`
+        ? `${many ? 'Tap for another · hold' : 'Hold'} to open ${app.name}`
         : here.id === 'desk'
-          ? 'Open the book'
+          ? 'Tap the book to write'
           : here.id === 'hall'
-            ? 'Back inside'
-            : 'Back to your desk';
+            ? 'Tap a line of the banner'
+            : 'Tap here for the plan';
+    place.setAttribute('aria-label', to ? `Going to: ${nameOf(here)}. Turn back` : `${nameOf(here)}. The floor plan`);
+    more.hidden = !many;
+    act.hidden = Boolean(to);
+    act.textContent = app
+      ? `Open ${app.name}`
+      : here.id === 'desk'
+        ? 'Open the book'
+        : here.id === 'hall'
+          ? 'Back inside'
+          : 'Back to your desk';
     requestAnimationFrame(measure);
   }
-  function places(/** @type {boolean} */ v) {
-    if (list.inert === !v) return;
-    list.inert = !v;
-    list.classList.toggle('in', v);
-    place.setAttribute('aria-expanded', String(v));
-    if (v) {
-      q?.blur();
-      for (const b of /** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll('button'))) {
-        const r = ROWS[Number(b.dataset.row)];
-        const here = space.here.id === r.go && (!r.view || space.here.view === r.view);
-        if (here) b.setAttribute('aria-current', 'true');
-        else b.removeAttribute('aria-current');
-      }
-    }
-  }
-  on(document, 'pointerdown', (/** @type {Event} */ e) => {
-    if (!list.inert && !list.contains(/** @type {Node} */ (e.target))) places(false);
-  });
-  on(place, 'click', () => {
-    places(list.inert);
+  /** Says again what a touch does here: the plate, for a moment. */
+  const tell = () => {
     stir();
+    void bar.offsetWidth; // so that it begins anew
+    bar.classList.add('tell');
+  };
+  on(place, 'click', () => {
+    stir();
+    if (space.going) {
+      opening = null;
+      space.back();
+      return show();
+    }
+    if (!plan) return;
+    q?.blur();
+    history.pushState({ th: 'plan' }, ''); // Back puts it away
+    void plan
+      .open(space.here, space.look.places[space.here.id].eye)
+      .then(cover)
+      .catch((e) => {
+        void hidePlan();
+        reportError(e);
+      });
   });
-  on(stage, 'pointerdown', () => places(false), { capture: true });
+  /** Puts the plan away; done once the step it took in the history is back (`steps`: false when Back already has).
+   * @param {boolean} [steps] @returns {Promise<unknown>} */
+  function hidePlan(steps = true) {
+    plan?.close();
+    cover();
+    if (!steps || history.state?.th !== 'plan') return Promise.resolve();
+    ours++;
+    history.back();
+    return new Promise((done) => addEventListener('popstate', done, { once: true }));
+  }
 
   // --- going, coming, opening ------------------------------------------------------------------------------------------
   /** One step in the browser's history stands for being away from the desk: Back brings one home. */
@@ -345,7 +379,6 @@ async function start() {
    */
   function go(id, view, open = null) {
     if (over) return;
-    places(false);
     stir();
     opening = open ? { id, view, app: open } : null;
     const v = view ?? PLACES[id].first;
@@ -376,7 +409,8 @@ async function start() {
     }
     leave(id);
   }
-  /** Leaves for an app's own page; one comes back to this very spot. @param {string} id */
+  /** Leaves for an app's own page: the eye goes into the thing that holds it, and what it is made of fills the screen
+   * until the app has something to show. One comes back to this very spot. @param {string} id */
   function leave(id) {
     const a = appFor(id);
     if (!a) {
@@ -386,10 +420,11 @@ async function start() {
     over = 'away';
     remember(true);
     space.push(1);
-    void wait(troubled() ? 0 : TOWARD).then(() => {
-      launchFrom(innerWidth / 2, innerHeight * 0.44);
-      return launch(NIGHT).then(() => location.assign(landing(a.path)));
-    });
+    void wait(troubled() ? 0 : TOWARD).then(() =>
+      launch(OUT_OF[space.here.id] ?? OUT_OF[`${space.here.id}/${space.here.view}`] ?? NIGHT, VEIL).then(() =>
+        location.assign(landing(a.path)),
+      ),
+    );
   }
   /** Whether a player is in front now, however it came there; it goes back into the organ's sheet. */
   function front() {
@@ -424,7 +459,7 @@ async function start() {
     if (here.id === 'book') {
       hours?.opened();
       hours?.at(here.view === 'L' ? 'L' : 'R');
-      bar.classList.remove('news');
+      news(false);
     } else if (hours && hours.page !== 'R') {
       void hours.view.turnLeaf(false, true);
       hours.at('R');
@@ -441,8 +476,19 @@ async function start() {
     opening = null;
   }
 
-  /** @param {{ thing: { id: string, place: string, view?: string } | null }} e */
-  const isHere = ({ thing }) => Boolean(thing && at(thing.place) && (!thing.view || thing.view === space.here.view));
+  /** @typedef {{ id: string, place: string, view?: string } | null} Thing */
+  /** Whether a touch is for the place one stands in: its own thing, or nothing in particular.
+   * @param {Thing} t */
+  const isHere = (t) => !t || (t.place === space.here.id && (!t.view || t.view === space.here.view));
+  /** Where a touch on a thing leads: the hall's doors lead back in. @param {NonNullable<Thing>} t */
+  const leads = (t) => (t.id === 'doors' && space.here.id === 'hall' ? { id: 'desk' } : { id: t.place, view: t.view });
+  /** What holding a finger on something opens, there or once one is there. @param {Thing} t @returns {AppId | null} */
+  const opens = (t) => {
+    if (isHere(t)) return holds(space.here);
+    const to = leads(/** @type {NonNullable<Thing>} */ (t));
+    return holds({ id: to.id, view: to.view ?? PLACES[to.id].first });
+  };
+  const ringOff = () => ring.classList.remove('in');
   Object.assign(events, {
     leave: () => {
       root.dataset.worldsAt = 'way';
@@ -456,58 +502,71 @@ async function start() {
     },
     view: show,
     arrive: arrived,
-    look: () => {
+    look: () => banner?.letGo(),
+    pinch: () => {
       banner?.letGo();
-      places(false);
+      hours?.letGo();
     },
+    // a keyboard over the open book: what is written there moves up over it, and the room stays still
+    keys: (/** @type {number} */ px) => hours?.seen(px ? space.size.h - px : null),
+    /** @param {{ thing: Thing, x: number, y: number, ms: number }} e */
+    press: (e) => {
+      if (over || at('book') || at('hall') || !opens(e.thing)) return;
+      ring.style.setProperty('--x', `${e.x}px`);
+      ring.style.setProperty('--y', `${e.y}px`);
+      ring.style.setProperty('--ms', `${e.ms}ms`);
+      ringOff();
+      void ring.offsetWidth;
+      ring.classList.add('in');
+    },
+    unpress: ringOff,
     live: () => {
       sheet?.update();
       space.changed();
     },
-    /** @param {{ thing: { id: string, place: string, view?: string } | null, x: number, y: number }} e */
+    /** @param {{ thing: Thing, x: number, y: number }} e */
     tap: (e) => {
-      if (over || space.going) return;
+      if (over) return;
+      const t = e.thing;
+      if (space.going) {
+        // on the way: another thing is gone to instead, and anything else is a step quicker
+        const to = t && leads(t);
+        if (!to || to.id === space.going.id || at('book')) return space.hurry();
+        return go(to.id, to.view);
+      }
       if (at('hall') && banner?.tap(e.x, e.y)) return;
       if (at('organ') && sheet?.tap(e.x, e.y)) return;
-      const t = e.thing;
-      if (!t) return;
-      if (t.id === 'doors' && at('hall')) return go('desk');
-      if (!isHere(e)) return go(t.place, t.view);
-      const app = holds(space.here);
-      if (app) launchApp(app);
+      if (!isHere(t)) {
+        const to = leads(/** @type {NonNullable<Thing>} */ (t));
+        return go(to.id, to.view);
+      }
+      if (t && held()?.id === 'photos' && painting?.many) return void painting.next();
+      tell();
     },
-    /** @param {{ thing: { id: string, place: string, view?: string } | null }} e */
+    /** @param {{ thing: Thing }} e */
     hold: (e) => {
+      ringOff();
       const t = e.thing;
-      if (!t || over || space.going || (t.id === 'doors' && at('hall'))) return;
-      const app = holds({ id: t.place, view: t.view ?? PLACES[t.place].first });
+      if (over || space.going || at('hall')) return;
+      const app = opens(t);
+      if (!app && isHere(t)) return tell();
       void import('/th/motion.js').then((m) => m.haptic('open')).catch(() => {});
-      go(t.place, t.view, app);
+      if (isHere(t)) return launchApp(/** @type {AppId} */ (app));
+      const to = leads(/** @type {NonNullable<Thing>} */ (t));
+      go(to.id, to.view, app);
     },
   });
   on(act, 'click', () => {
     stir();
-    if (space.going) {
-      opening = null;
-      space.back();
-      return show();
-    }
     const app = holds(space.here);
     if (app) launchApp(app);
     else go(at('desk') ? 'book' : 'desk');
   });
   on(more, 'click', () => {
     stir();
-    more.disabled = true;
-    void painting?.next().finally(() => {
-      more.disabled = false;
-    });
+    void painting?.next();
   });
-  on(list, 'click', (/** @type {MouseEvent} */ e) => {
-    const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-row]'));
-    const r = b && ROWS[Number(b.dataset.row)];
-    if (r) go(r.go, r.view, r.open);
-  });
+  on(letter, 'click', () => go('book', 'R'));
 
   // --- the open book: its pages, the plain page, and writing ---------------------------------------------------------
   const ask = /** @type {HTMLFormElement | null} */ ($('#ask'));
@@ -568,7 +627,11 @@ async function start() {
     const to = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-go]'))?.dataset
       .go;
     if (to === 'plain') setPlain(!plain());
-    else if (to) void toPage(/** @type {'L' | 'R' | 'T'} */ (to));
+    else if (to === 'desk') go('desk');
+    else if (to === 'S') {
+      hours?.find(true);
+      void toPage('T');
+    } else if (to) void toPage(/** @type {'L' | 'R' | 'T'} */ (to));
   });
   // A conversation of the table opens over the book (th/convos/past.js), which stays dark and still under it.
   const homeClass = new MutationObserver(() => {
@@ -584,6 +647,7 @@ async function start() {
     }
     const th = history.state?.th;
     if (plain() && th !== 'plain') return setPlain(false, false);
+    if (plan?.shown) return void hidePlan(false);
     if (th === 'space') {
       if (at('hall') && banner?.leaf) banner.show(null); // from a leaf of the banner to its rest
       return;
@@ -610,14 +674,24 @@ async function start() {
     },
     true,
   );
-  // words that come while one is elsewhere: a small light on the bar
+  // Words begun anywhere (a share, a keyboard, the lock screen's widget) are written on the page too.
+  const toWrite = () => {
+    if (hours && !over && !plain() && !past_() && space.here.id !== 'book' && space.going?.id !== 'book') go('book', 'R');
+  };
+  if (q) for (const type of ['focus', 'input']) on(q, type, () => (type === 'focus' || q.value.trim()) && toWrite());
+  /** Whether something new waits in the book: a seal at the screen's edge, and a sealed letter on the desk.
+   * @param {boolean} v */
+  function news(v) {
+    letter.hidden = !v;
+    space.letter(v);
+  }
   let read = Date.now();
   on(document, 'th:chat', () => {
     void import('/th/chat/index.js').then(({ current }) => {
       const m = current.shown?.[current.shown.length - 1];
       if (!alive() || !m || (m.author !== 'mind' && m.author !== 'muse') || m.created_at <= read) return;
       read = m.created_at;
-      if (space.here.id !== 'book' && space.going?.id !== 'book') bar.classList.add('news');
+      if (space.here.id !== 'book' && space.going?.id !== 'book') news(true);
     });
   });
   // A page opened from the space (the banner, a line of the book) closes back onto it, where the shell would show its
@@ -687,16 +761,24 @@ async function start() {
   show();
   stir();
   try {
-    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }] = await Promise.all(
-      [
+    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }, { createPlan }] =
+      await Promise.all([
         import('./standard.js'),
         import('./sheet.js'),
         import('./painting.js'),
         import('./sound.js'),
         import('./hours.js'),
-      ],
-    );
+        import('./plan.js'),
+      ]);
     if (!alive()) return;
+    const pl = createPlan({
+      get: () => assets.blob('room/plan.webp'),
+      go: (m, open) => void hidePlan().then(() => go(m.go, m.view, open ? m.open : null)),
+      shut: () => void hidePlan(),
+    });
+    plan = pl;
+    letter.before(pl.el);
+    offs.push(() => pl.destroy());
     const sh = createSheet({ space, canvas, here: () => at('organ') && !over, island, open: launchApp });
     sheet = sh;
     offs.push(() => sh.destroy());
@@ -726,9 +808,11 @@ async function start() {
         canvas,
         ask,
         q,
+        seek,
         open: reading,
-        turn: (to) => void toPage(to),
-        thread: (id) => void import('/th/convos/menu.js').then((m) => m.openThread(id)).catch(reportError),
+        turn: toPage,
+        thread: (id, focus) =>
+          void import('/th/convos/menu.js').then((m) => m.openThread(id, focus)).catch(reportError),
         plain: () => setPlain(true),
         room: () => go('desk'),
         onSeal: () => so.seal(),
@@ -738,6 +822,7 @@ async function start() {
       offs.push(() => h.destroy());
       root.dataset.worldsBook = '';
       if (at('book')) arrived();
+      else if (q.value.trim()) toWrite();
       else {
         h.view.rate(320);
         h.view.setLive(false);
@@ -781,7 +866,7 @@ async function start() {
   if (roomy())
     assets
       .prefetch(
-        ['room/look.bin', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
+        ['room/look.bin', 'room/plan.webp', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
         alive,
       )
       .then((whole) => (whole ? assets.prune() : undefined))

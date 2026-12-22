@@ -7,6 +7,7 @@
 import { FACES, Slot } from './around.js';
 import { bindTextures, breath, decode, gunzip, mesh, picture, programs, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
+import { moonAge, tell } from './night.js';
 import * as S from './shaders.js';
 
 /** @typedef {{ mat: string, nv: number, ni: number, lo: number[], sz: number[], u0: number[], us: number[],
@@ -19,13 +20,16 @@ import * as S from './shaders.js';
  * @property {Record<string, import('./surfaces.js').MeshDef>} live
  * @property {Record<string, number[]>} doors each leaf's hinge (x, y, z) and how far it swings, in degrees
  * @property {number[][]} flames x, y, z (z up, as the room was made), height
+ * @property {number[]} late which of them burn on through the small hours
  * @property {Record<string, Mat>} mats
  * @property {Record<string, string>} tex which of a surface's pictures there are: colour, normals, finish
- * @property {{ half: number, cols: number, rows: number, lamps: number[][] }} lamps
+ * @property {{ half: number, cols: number, rows: number, lamps: number[][] }} lamps each x, y, z, how
+ *   bright, how wide, and how much of it burns on through the small hours
  * @property {Section[]} sections
  */
 /** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
- *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number }} Moment */
+ *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number,
+ *   night: import('./night.js').Night }} Moment */
 
 /** How bright the still glow of wax and red glass is; below nought, how much of its own colour a painted window
  * lets in from the night. @type {Record<string, number[]>} */
@@ -55,13 +59,15 @@ export function createRoom(gl, look, film, quad) {
   /** @type {Record<string, import('./gl.js').Program>} */
   const progs = {};
   /** @type {{ s: Section, vao: WebGLVertexArrayObject, prog: import('./gl.js').Program, at: number, mat: Mat,
-   *   base: string, hinge: number[] | null, lo: number[], hi: number[] }[]} */
+   *   base: string, hinge: number[] | null, letter: boolean, lo: number[], hi: number[] }[]} */
   const parts = [];
   /** @type {Record<string, WebGLTexture>} */
   const tex = {};
   const slots = [new Slot(gl), new Slot(gl)];
   let ready = false;
   let triangles = 0;
+  /** whether a sealed letter lies on the desk */
+  let sealed = false;
 
   // --- flames: ready from the start, for the still pictures too ------------------------------------------------
   const F = look.flames;
@@ -86,12 +92,18 @@ export function createRoom(gl, look, film, quad) {
   })();
   /** @type {number[] | null} */
   let only = null;
-  /** Shows only these flames (a still picture's own, which it has a clear view of), or all.
-   * @param {number[] | null} list */
-  const show = (list) => {
-    if (list === only) return;
+  let low = 0;
+  /** Shows only these flames (a still picture's own, which it has a clear view of), or all; as it grows late, fewer:
+   * they go out one after another. @param {number[] | null} list @param {number} late */
+  const show = (list, late) => {
+    const step = Math.round(late * 60) / 60;
+    if (list === only && step === low) return;
     only = list;
-    for (let i = 0; i < F.length; i++) on[i] = !list || list[i] ? 1 : 0;
+    low = step;
+    for (let i = 0; i < F.length; i++) {
+      const out = !look.late?.[i] && step > 0.04 + 0.92 * ((i * 0.618034) % 1);
+      on[i] = (!list || list[i]) && !out ? 1 : 0;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, flames.lit);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, on);
   };
@@ -176,7 +188,7 @@ export function createRoom(gl, look, film, quad) {
 
     // the light, the reflections, the lamps' shadows on the floor, the night
     const lit = await unpack(light);
-    for (const n of ['light', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
+    for (const n of ['light', 'low', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
       const b = await decode(/** @type {Blob} */ (lit.get(`${n}.webp`)));
       if (!go()) return false;
       tex[`#${n}`] = picture(gl, b, { repeat: n === 'sky' || n === 'city' });
@@ -255,7 +267,8 @@ export function createRoom(gl, look, film, quad) {
         gl.vertexAttribPointer(loc, size, type, true, stride, at);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-      const hinge = suffix ? (look.doors[suffix] ?? null) : null;
+      const letter = suffix === 'letter';
+      const hinge = suffix && !letter ? (look.doors[suffix] ?? null) : null;
       const lo = [...s.lo];
       const hi = s.lo.map((v, i) => v + s.sz[i]);
       if (hinge) {
@@ -266,7 +279,7 @@ export function createRoom(gl, look, film, quad) {
         lo[2] = hinge[2] - r;
         hi[2] = hinge[2] + r;
       }
-      parts.push({ s, vao, prog: progs[`room:${key}`], at: s.idx - cut, mat: m, base, hinge, lo, hi });
+      parts.push({ s, vao, prog: progs[`room:${key}`], at: s.idx - cut, mat: m, base, hinge, letter, lo, hi });
       triangles += s.ni / 3;
     }
     gl.bindVertexArray(null);
@@ -279,6 +292,7 @@ export function createRoom(gl, look, film, quad) {
   /** The sections in view, by their boxes. @param {Float32Array} m @param {number} eyeZ @param {number} door */
   const inView = (m, eyeZ, door) =>
     parts.filter((p) => {
+      if (p.letter && !sealed) return false;
       if (door <= 0 && !p.hinge && (eyeZ < SILL ? p.lo[2] >= SILL : p.hi[2] <= SILL - 0.6)) return false;
       let [l, r, b, t, n] = [true, true, true, true, true];
       for (let i = 0; i < 8; i++) {
@@ -332,6 +346,7 @@ export function createRoom(gl, look, film, quad) {
         gl.uniform3fv(u('uEye'), o.eye);
         gl.uniform1f(u('uFlick'), o.flick);
         gl.uniform1f(u('uPixel'), o.pixel);
+        gl.uniform1f(u('uLate'), o.night.late);
         gl.uniform2f(u('uSlot'), slots[0].w, slots[1].w);
         for (const [i, k] of /** @type {const} */ (['A', 'B']).entries()) {
           gl.uniform3fv(u(`uFrom${k}`), slots[i].spec.eye);
@@ -346,7 +361,7 @@ export function createRoom(gl, look, film, quad) {
         if (/slab|cosmati/.test(p.base)) {
           gl.uniform4fv(
             u('uLamp'),
-            L.lamps.flatMap(([x, y, z, w]) => [x, z, -y, w]),
+            L.lamps.flatMap(([x, y, z, w, , on_ = 1]) => [x, z, -y, w * (1 + (on_ - 1) * o.night.late)]),
           );
           gl.uniform1fv(
             u('uWide'),
@@ -368,6 +383,7 @@ export function createRoom(gl, look, film, quad) {
           ['uColorMap', has.includes('c') ? tex[`${n}_c`] : null],
           ['uNormalMap', has.includes('n') ? tex[`${n}_n`] : null],
           ['uOrmMap', has.includes('o') ? tex[`${n}_o`] : null],
+          ['uLow', tex['#low']],
         ]);
         gl.uniform3fv(u('uAlbedo'), m[0]);
         gl.uniform3f(u('uFinish'), m[1], m[2], m[5]);
@@ -395,7 +411,9 @@ export function createRoom(gl, look, film, quad) {
       ['uSky', tex['#sky']],
       ['uCity', tex['#city']],
       ['uNear', tex['#near']],
+      ['uMoon', o.night.disc],
     ]);
+    tell(gl, progs.night, o.night);
     quad.draw(gl.TRIANGLE_STRIP);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -504,6 +522,10 @@ export function createRoom(gl, look, film, quad) {
     measure,
     show,
     slots,
+    /** @param {boolean} v */
+    letter(v) {
+      sealed = v;
+    },
     /** One of the room's own pictures (the vellum of the book's leaf). @param {string} name */
     texture: (name) => tex[name] ?? null,
     get ready() {
@@ -524,9 +546,8 @@ export function createRoom(gl, look, film, quad) {
  * its age. @param {Date} d @returns {number[]} */
 export function hands(d) {
   const day = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-  const M = 29.530588853;
-  const age = ((((d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % M) + M) % M;
+  const age = moonAge(d) * 2 * Math.PI;
   const hour = (day / 24 + 0.5) * 2 * Math.PI;
   const minute = ((d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000) / 3600) * 2 * Math.PI;
-  return [hour, minute, hour - (age / M) * 2 * Math.PI, (age / M) * 2 * Math.PI];
+  return [hour, minute, hour - age, age];
 }

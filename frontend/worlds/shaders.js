@@ -3,6 +3,8 @@
 // own scale and turned to screen colours at the last step by the render's film curve (`develop`, a table of
 // 48 x 48 x 48), so the live room and the finished pictures of the set places are one photograph.
 
+import { NEAREST } from './night.js';
+
 const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
@@ -10,6 +12,8 @@ precision highp sampler2D;
 precision highp sampler2DArray;
 #define PI 3.14159265359
 `;
+/** A side of each picture as it is painted onto the live room (around.js). */
+export const TILE = 1536;
 
 /** The film curve: scene light in, screen colour out. */
 const FILM = `
@@ -35,6 +39,38 @@ vec3 facing(vec3 d) { // d in the place's own axes; xy on the picture, z its num
   else if (a.x > a.z) { q = vec2(sign(d.x) * d.z, d.y); i = d.x > 0. ? 1. : 3.; }
   else { q = vec2(-sign(d.z) * d.x, d.y); i = d.z < 0. ? 0. : 2.; }
   return vec3(q / m * .5 + .5, i);
+}
+`;
+
+/** What hangs and travels in the night (night.js): the moon in its phase, its craters casting shadows along the line of
+ * dusk (red: how light the ground is; green and blue: which way it slopes), and small lights on their way between the
+ * worlds. Colours as the screen shows them. */
+const HEAVENS = `
+uniform sampler2D uMoon;
+uniform vec3 uMoonAt, uMoonX, uMoonY, uSun;
+uniform vec2 uMoonIs; // how wide, and how much of it is lit
+uniform vec4 uLights[${NEAREST}];
+uniform float uTime, uLate;
+float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
+  float f = dot(D, uMoonAt);
+  if (f < .8) return c;
+  vec2 q = vec2(dot(D, uMoonX), dot(D, uMoonY)) / (f * uMoonIs.x);
+  float r = length(q);
+  c += vec3(.50, .60, .82) * (exp(-max(r - 1., 0.) * 1.5) * .30 + exp(-max(r - 1., 0.) * .42) * .12) * uMoonIs.y * max(sky, air * .55);
+  float w = fwidth(r) * 1.2, on = (1. - smoothstep(1. - w, 1., r)) * sky;
+  if (on <= 0.) return c;
+  vec3 N = vec3(q, sqrt(max(1. - r * r, 0.))), t = texture(uMoon, q * .5 + .5).rgb;
+  vec3 L = normalize(uSun), M = normalize(N + vec3((t.gb - .5) * 1.7, 0.));
+  float day = dot(N, L), lit = smoothstep(-.03, .16, day) * clamp(dot(M, L) * 1.25 + .28, 0., 1.15);
+  return mix(c, vec3(1., .955, .86) * t.r * (lit * 1.04 + .035), on);
+}
+vec3 travelling(vec3 c, vec3 D, float out_) {
+  for (int i = 0; i < ${NEAREST}; i++) {
+    float a = length(D - uLights[i].xyz);
+    if (a < .03) c += vec3(1., .74, .40) * (exp(a * a * -9e5) * 1.3 + exp(a * -420.) * .5 + exp(a * -150.) * .10) * uLights[i].w * out_;
+  }
+  return c;
 }
 `;
 
@@ -85,6 +121,8 @@ in vec4 vTan;
 in vec2 vUv;
 in vec2 vLm;
 uniform sampler2D uColorMap, uNormalMap, uOrmMap, uLight, uEnv, uShade;
+uniform sampler2D uLow; // what is left of the light when the candles burn low, as a root
+uniform float uLate;
 uniform vec3 uEye, uAlbedo, uGlow;
 uniform vec3 uFinish; // roughness, metal, relief
 uniform float uScale, uFlick, uPixel;
@@ -129,7 +167,7 @@ vec4 brush(highp sampler2DArray pic, highp sampler2DArray far, vec3 from, mat3 t
   vec3 V = vPos - uEye;
   float D = length(V);
   // how many screen dots one dot of the picture is stretched over: past a few, the live room is the sharper
-  float thin = d / max(slant, .02) * (2. / 1024.) / (D / max(abs(dot(N0, V / D)), .02) * uPixel);
+  float thin = d / max(slant, .02) * (2. / ${TILE}.) / (D / max(abs(dot(N0, V / D)), .02) * uPixel);
   return vec4(c, (1. - smoothstep(slack, slack * 2.4, behind)) * (1. - smoothstep(2.1, 5.5, thin)) * w);
 }
 void main() {
@@ -152,7 +190,7 @@ void main() {
   N = normalize(tt * nt.x * uFinish.z + bt * nt.y * uFinish.z + N0 * nt.z);
 #endif
   vec3 V = normalize(uEye - vPos);
-  vec3 e = texture(uLight, vLm).rgb, L = e * e * 4. * uFlick;
+  vec3 e = texture(uLight, vLm).rgb, o = mix(vec3(1.), texture(uLow, vLm).rgb, uLate), L = e * e * 4. * uFlick * o * o;
   float nv = clamp(abs(dot(N, V)), 0., 1.) + .001;
   vec3 tx = dFdx(N0), ty = dFdy(N0);
   float rough = clamp(sqrt(orm.g * orm.g + min((dot(tx, tx) + dot(ty, ty)) * .6, .22)), .08, 1.), metal = orm.b;
@@ -213,24 +251,67 @@ uniform mat4 uViewProj;
 uniform vec3 uAt, uX, uY; // the picture's middle, and half its width and height, from the eye
 uniform vec3 uEye;
 out vec2 vUv;
+out vec3 vWay;
 void main() {
   vUv = aCorner * .5 + .5;
-  gl_Position = uViewProj * vec4(uEye + uAt + uX * aCorner.x + uY * aCorner.y, 1.);
+  vWay = uAt + uX * aCorner.x + uY * aCorner.y;
+  gl_Position = uViewProj * vec4(uEye + vWay, 1.);
 }`;
-/** Each spot moves with the candles that light it (`uShare`: how much of its light is the desk's, the altar's and
- * the crown's). */
-export const PICTURE_FRAG = `${HEAD}
+/**
+ * Each spot moves with the candles that light it (`uShare`: how much of its light is the desk's, the altar's and the
+ * crown's), and darkens as they burn low (`uDim`: what is left then). `outside`: a picture that sees some of the
+ * night, whose clouds drift, whose stars and far windows flicker, and where the moon is (`uMask`: red all that is
+ * outside, green the open sky, blue cloud).
+ * @param {boolean} outside
+ */
+export const pictureFrag = (outside) => `${HEAD}
+${outside ? '#define OUTSIDE' : ''}
 in vec2 vUv;
-uniform sampler2D uPic, uShare;
+in vec3 vWay;
+uniform sampler2D uPic, uShare, uDim;
 uniform vec2 uInner; // the picture's part of its file (a few dots of margin all round), scale and start
 uniform vec4 uLive;
-uniform float uFade, uFlick, uLift;
+uniform float uFade, uFlick;
 out vec4 color;
+#ifdef OUTSIDE
+uniform sampler2D uMask;
+uniform vec3 uAt, uX, uY;
+${HEAVENS}
+vec2 spot(vec3 d) { // where a way falls on this picture
+  float k = dot(uAt, uAt), f = dot(d, uAt) / k;
+  return (vec2(dot(d, uX), dot(d, uY)) / (f * k) * .5 + .5) * uInner.x + uInner.y;
+}
+vec3 drifted(vec3 c, vec3 D, float by) {
+  vec2 at = spot(vec3(D.x * cos(by) - D.z * sin(by), D.y, D.x * sin(by) + D.z * cos(by)));
+  return mix(c, textureLod(uPic, at, 0.).rgb, textureLod(uMask, at, 0.).b);
+}
+#else
+uniform float uLate;
+#endif
 void main() {
   vec2 st = vUv * uInner.x + uInner.y;
-  vec3 q = texture(uShare, st).rgb;
+  vec3 q = texture(uShare, st).rgb, c = texture(uPic, st).rgb;
+#ifdef OUTSIDE
+  vec3 m = texture(uMask, st).rgb, D = normalize(vWay);
+  if (m.r > .01) {
+    if (m.b > .03) { // the clouds go by: two copies of them, each fading as it has gone its way
+      float a = fract(uTime / 54.), b = fract(a + .5);
+      vec3 gone = drifted(c, D, (a - .5) * .030) * (1. - abs(a * 2. - 1.)) + drifted(c, D, (b - .5) * .030) * (1. - abs(b * 2. - 1.));
+      c = mix(c, gone, m.b);
+    }
+    float bright = max(c.r, c.b), far = m.r * (1. - m.b);
+    float h = hash(floor(D * 430.) + 200.), s = hash(floor(D * 900.) + 500.);
+    // a window over there: its own candle, put out for a while now and then, and most of them in the small hours
+    float window_ = smoothstep(.06, .24, c.r - c.b) * smoothstep(.30, .62, c.r) * far * (1. - m.g);
+    float shut = smoothstep(.93, .97, sin(uTime * (.012 + .02 * h) + h * 60.)) + step(h, uLate * .55);
+    c *= 1. - window_ * (min(shut, 1.) * .72 + .16 * sin(uTime * (1.3 + 2.6 * h) + h * 90.) * (1. - min(shut, 1.)));
+    c *= 1. + m.g * smoothstep(.22, .6, bright) * .42 * sin(uTime * (1.1 + 3.2 * s) + s * 90.);
+    c = travelling(moonlit(c, D, m.g, m.b), D, m.r);
+  }
+#endif
   float rest = clamp(1. - q.x - q.y - q.z, 0., 1.);
-  color = vec4(texture(uPic, st).rgb * (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick, uFade);
+  c *= (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick * mix(vec3(1.), texture(uDim, st).rgb, uLate);
+  color = vec4(c, uFade);
 }`;
 /** A picture laid into a slot's sheet, for painting on the live room. */
 export const COPY_VERT = `${HEAD}
@@ -240,11 +321,13 @@ out vec2 vUv;
 void main() { vUv = (aCorner * .5 + .5) * uInner.x + uInner.y; gl_Position = vec4(aCorner, 0., 1.); }`;
 export const COPY_FRAG = `${HEAD}
 in vec2 vUv;
-uniform sampler2D uPic;
+uniform sampler2D uPic, uDim;
+uniform float uLate;
 out vec4 color;
 void main() {
-  vec2 t = .25 / vec2(textureSize(uPic, 0)) * float(textureSize(uPic, 0).x) / 1024.;
+  vec2 t = .25 / vec2(textureSize(uPic, 0)) * float(textureSize(uPic, 0).x) / ${TILE}.;
   color = (texture(uPic, vUv + vec2(-t.x, -t.y)) + texture(uPic, vUv + vec2(t.x, -t.y)) + texture(uPic, vUv + vec2(-t.x, t.y)) + texture(uPic, vUv + t)) * .25;
+  color.rgb *= mix(vec3(1.), texture(uDim, vUv).rgb, uLate);
 }`;
 
 // ------------------------------------------------------------------ the night outside
@@ -272,13 +355,15 @@ uniform sampler2D uSky;
 out vec4 color;
 ${FILM}
 ${CITY}
+${HEAVENS}
 void main() {
-  vec3 at = round_(normalize(vRay));
+  vec3 D = normalize(vRay), at = round_(D);
   vec3 s = textureLod(uSky, at.xy, 0.).rgb;
   vec4 c = city(at.xy, at.z);
   float below = 1. - smoothstep(-52., -50., at.z);
   vec3 cloud = textureLod(uCity, vec2(at.x, .01), 0.).rgb;
-  color = vec4(develop(mix(mix(s * s * .85, c.rgb * c.rgb * 1.7, c.a), cloud * cloud * 1.7, below)), 1.);
+  vec3 seen = develop(mix(mix(s * s * .85, c.rgb * c.rgb * 1.7, c.a), cloud * cloud * 1.7, below));
+  color = vec4(travelling(moonlit(seen, D, 1. - c.a, 0.), D, 1.), 1.);
 }`;
 /** The brightest stars, each a point that twinkles; hidden where the city or its cloud stands before them. */
 export const STAR_VERT = `${HEAD}

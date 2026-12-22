@@ -1,28 +1,33 @@
 // @ts-check
-// The book on the desk: today's conversation in ink on its right page, with all the plain chat has (photographs tipped
-// in, files, voice memos played on the page, hold to dictate, code with a copy, blocks, citations, chips, follow-ups,
-// sources, a reply's actions, find in today, the work under way and Stop, retry and undo, off the record, the
-// commands' hints) and a wax seal that sends; the day's Briefing on the left; and under the leaf the table of
-// conversations.
-import { CATCH, clockRubric, inside, loadFaces, ROOM, tableEntryAt, tableGroups, WRITING } from './book.js';
+// The book on the desk, which is all of chat: today's conversation in ink on its right page, with everything the plain
+// chat has (photographs tipped in, files, voice memos played on the page, code with a copy, blocks, citations, chips,
+// follow-ups, sources, a reply's actions, the work under way, retry and undo, off the record, the commands' hints) and
+// one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past days, with a
+// search through all of them.
+import { clockRubric, loadFaces } from './book.js';
 import { createBookView } from './bookview.js';
+import { monthsOf } from './pages.js';
 
 /** @typedef {import('/th/chat/model.js').Shown} Shown */
 /** @typedef {import('./book.js').Item} Item */
 /** @typedef {import('./book.js').BookAttachment} BookAttachment */
 /** @typedef {import('./book.js').BookCode} BookCode */
-/** @typedef {import('./book.js').Briefing} Briefing */
-/** @typedef {import('./book.js').TableGroup} TableGroup */
+/** @typedef {import('./book.js').BookLine} BookLine */
+/** @typedef {import('./pages.js').Briefing} Briefing */
+/** @typedef {import('./pages.js').Month} Month */
+/** @typedef {import('./pages.js').Found} Found */
 /** @typedef {import('../../shared/contract/briefing.ts').BriefingResponse} BriefingResponse */
 /** @typedef {import('../../shared/contract/api.ts').Thread} Thread */
 
 const REPLIES = new Set(['text', 'question', 'card', 'voice']);
 const LPS = 22;
-const PU_PER_PX = 2.9;
 const SWIPE = 60;
 const BRIEF_MS = 5 * 60_000;
 const FRESH_MS = 60_000;
 const HOLD_MS = 280;
+/** The search asks the Worker this long after the last letter (ms), and marks what it opened for a while. */
+const PAUSE_MS = 300;
+const MARK_MS = 2600;
 const PICK_RE = /\(pick:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
 const CITE_RE = /\[\[book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})\]\]/gi;
 const BOOK_REF_RE = /^book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})$/i;
@@ -47,7 +52,50 @@ export function plain(s) {
     .trim();
 }
 
-/** Splits a reply's raw Markdown into clean manuscript prose, fenced code blocks, and inline music pick IDs.
+/** A line's words with their stress: strong ones apart, code apart, every other mark gone.
+ * @param {string} s @returns {BookLine['runs']} */
+function runsOf(s) {
+  const bare = s
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[ \t]+/g, ' ');
+  /** @type {BookLine['runs']} */
+  const runs = [];
+  const put = (/** @type {string} */ t, /** @type {{ b?: boolean, c?: boolean }} */ o = {}) => {
+    const text = o.c ? t : t.replace(/(^|[\s(])[*_](?=\S)([^*_\n]*?\S)[*_](?=[\s).,;:!?]|$)/g, '$1$2');
+    if (text) runs.push({ t: text, ...o });
+  };
+  let at = 0;
+  for (const m of bare.matchAll(/`([^`]+)`|(\*\*|__)(?=\S)(.*?\S)\2/g)) {
+    put(bare.slice(at, m.index));
+    if (m[1]) put(m[1], { c: true });
+    else put(m[3], { b: true });
+    at = m.index + m[0].length;
+  }
+  put(bare.slice(at));
+  return runs;
+}
+
+/** A reply's lines as the page sets them: paragraphs, headings, a list's items and quotations.
+ * @param {string} s Markdown, its fenced code already taken out @returns {BookLine[]} */
+export function linesOf(s) {
+  /** @type {BookLine[]} */
+  const out = [];
+  for (const raw of s.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+    if (!line || /^([-*_])(\s*\1){2,}$/.test(line) || /^\|?[\s:|-]+\|[\s:|-]*$/.test(line)) continue;
+    const h = /^#{1,6}\s+(.*)$/.exec(line);
+    const li = /^(?:([-*+•])|(\d{1,3})[.)])\s+(.*)$/.exec(line);
+    const quote = /^>\s?(.*)$/.exec(line);
+    const words = h?.[1] ?? li?.[3] ?? quote?.[1] ?? line.replace(/^\||\|$/g, '').replace(/\s*\|\s*/g, ' · ');
+    const runs = runsOf(words.trim());
+    if (!runs.length) continue;
+    out.push({ k: h ? 'h' : li ? 'li' : quote ? 'q' : 'p', ...(li?.[2] ? { n: li[2] } : {}), runs });
+  }
+  return out;
+}
+
+/** Splits a reply's raw Markdown into clean manuscript prose, its lines, fenced code blocks, and inline music pick IDs.
  * @param {string} raw */
 export function extractReplyParts(raw) {
   /** @type {BookCode[]} */
@@ -65,7 +113,7 @@ export function extractReplyParts(raw) {
   });
   let citeIdx = 0;
   const withoutCites = withoutPicks.replace(CITE_RE, () => `[${++citeIdx}]`);
-  return { text: plain(withoutCites), codeBlocks, picks };
+  return { text: plain(withoutCites), lines: linesOf(withoutCites), codeBlocks, picks };
 }
 
 /** Turns a `book:<id>#p<pg>.b<bk>` citation ref into a safe Study path, or null. @param {string} ref */
@@ -170,6 +218,7 @@ export function itemsFrom(shown, o = {}) {
       const queued = m.local && any.state === 'queued' ? 'queued' : undefined;
       items.push({
         kind: 'ask',
+        ...(m.id ? { id: m.id } : {}),
         text: words,
         ...(attachments ? { attachments } : {}),
         ...(why ? { why } : {}),
@@ -217,6 +266,7 @@ export function itemsFrom(shown, o = {}) {
       const item = {
         kind: 'reply',
         text: words || (parts?.codeBlocks.length ? 'Code:' : ' '),
+        ...(parts?.lines.length ? { lines: parts.lines } : {}),
         ...(m.id ? { id: m.id } : {}),
         ...(rawBody && rawBody !== words ? { rawBody } : {}),
         ...(start != null ? { start, lps: Math.max(LPS, words.length / 10) } : {}),
@@ -252,6 +302,17 @@ export function itemsFrom(shown, o = {}) {
   return items;
 }
 
+/** What the sky does now, from the Briefing's one sentence ("Rain until 18:00.") and the hours to come.
+ * @param {BriefingResponse['weather']} w @param {number} hour */
+export function skyOf(w, hour) {
+  const night = hour >= 19 || hour < 6;
+  const now = /^(Storms|Snow|Showers|Rain)( likely)? (until|for)/.exec(w.detail)?.[1];
+  const wet = Math.max(0, ...w.hours.slice(0, 4).map((h) => h.rain));
+  /** @type {import('./pages.js').Sky} */
+  const sky = now === 'Storms' ? 'storm' : now === 'Snow' ? 'snow' : now ? 'rain' : wet > 25 ? 'cloud' : night ? 'moon' : 'sun';
+  return { sky, night };
+}
+
 /** The time of a moment as the book writes it, by the owner's clock setting ("18.30", or "6.30 pm").
  * @param {number} ms @param {boolean} twelve */
 export function clockOf(ms, twelve) {
@@ -270,10 +331,21 @@ export function briefingFrom(b, date, twelve = false) {
   /** @type {Briefing['sections']} */
   const sections = [];
   const w = b.weather;
-  if (w && (w.temp || w.detail)) {
-    const next = w.temp && w.tomorrow ? ` Tomorrow ${w.tomorrow.high}° and ${w.tomorrow.low}°.` : '';
-    sections.push({ head: 'The weather', text: `${w.temp ? `${w.temp}. ` : ''}${w.detail}${next}`.trim() });
-  }
+  /** @type {Briefing['weather']} */
+  let weather;
+  if (w?.temp) {
+    const hour = (/** @type {number} */ at) => {
+      const h = new Date(at).getHours();
+      return twelve ? `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}` : `${String(h).padStart(2, '0')}.00`;
+    };
+    weather = {
+      temp: w.temp,
+      detail: w.detail,
+      ...skyOf({ ...w, hours: w.hours ?? [] }, date.getHours()),
+      ...(w.tomorrow ? { tomorrow: `${w.tomorrow.high}° / ${w.tomorrow.low}°` } : {}),
+      hours: (w.hours ?? []).map((h) => ({ at: hour(h.at), temp: Math.round(h.temp), rain: h.rain })),
+    };
+  } else if (w?.detail) sections.push({ head: 'The weather', text: w.detail });
   for (const t of b.tiles ?? []) {
     if (t.kind === 'calendar') {
       /** @type {[string, string][]} */
@@ -301,20 +373,25 @@ export function briefingFrom(b, date, twelve = false) {
   }
   const wrong = [...(b.alarms ?? []), b.night, b.muse, b.quota].filter(Boolean).join(' ');
   if (wrong) sections.push({ head: 'Not working right', text: wrong });
-  return { date, sections };
+  return { date, ...(weather ? { weather } : {}), sections };
 }
 
 /**
- * The Table from the book's conversations, newest first.
+ * The calendar of past days from the book's conversations, newest first.
  * @param {Thread[]} threads @param {Date} today @param {(t: Thread) => string} title
- * @returns {TableGroup[]}
+ * @returns {Month[]}
  */
-export function tableFrom(threads, today, title) {
+export function pastFrom(threads, today, title) {
   const list = threads
     .filter((t) => t.kind !== 'off_record')
     .sort((a, b) => b.updated_at - a.updated_at)
-    .map((t) => ({ title: title(t), at: new Date(t.updated_at), id: t.id }));
-  return tableGroups(list, today);
+    .map((t) => ({
+      title: title(t),
+      at: new Date(t.updated_at),
+      id: t.id,
+      ...(t.summary?.trim() ? { note: t.summary.replace(/\s+/g, ' ').trim() } : {}),
+    }));
+  return monthsOf(list, today);
 }
 
 /** Decodes a data: URL into an HTMLImageElement for Canvas2D tipped-in plates. @param {string} src */
@@ -342,14 +419,14 @@ function peaksOf(buf) {
 }
 
 /**
- * Binds the book to home: its pages, inline attachments, full normal-chat actions, voice dictation, find, and gestures.
+ * Binds the book to home: its pages, inline attachments, full normal-chat actions, voice dictation, search, and gestures.
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, ask: HTMLFormElement,
- *   q: HTMLTextAreaElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => void,
- *   thread: (id: string) => void, plain: () => void, room: () => void,
- *   onSeal?: () => void }} o
+ *   q: HTMLTextAreaElement, seek: HTMLInputElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => Promise<boolean>,
+ *   thread: (id: string, focus?: string) => void, plain: () => void, room: () => void,
+ *   onSeal?: () => void }} o `seek`: the unseen field that takes the search's letters
  */
-export async function createHours({ space, canvas, ask, q, open, turn, thread, plain, room, onSeal }) {
-  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, { titleOf }, { haptic }] =
+export async function createHours({ space, canvas, ask, q, seek, open, turn, thread, plain: plainPage, room, onSeal }) {
+  const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, model, { haptic }] =
     await Promise.all([
       import('/th/chat/index.js'),
       import('/th/chat/model.js'),
@@ -360,6 +437,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       import('/th/convos/model.js'),
       import('/th/motion.js'),
     ]);
+  const { titleOf } = model;
   /** @type {typeof import('/th/attach/state.js') | null} */
   const attachState = await import('/th/attach/state.js').catch(() => null);
   /** @type {typeof import('/th/attach/show.js') | null} */
@@ -388,7 +466,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
   await loadFaces();
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
   // near enough a dot of the page to a dot of the phone's screen, where it has the memory
-  const view = createBookView({ space, scale: mem <= 4 ? 0.8 : 1 });
+  const view = createBookView({ space, scale: mem <= 4 ? 0.9 : 1.12 });
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -569,7 +647,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     void dictation?.stop();
   });
 
-  // --- dark-vellum overlays (attach drawer, reply actions, block/sources modal, find bar) -------
+  // --- slips laid over the page (what to tip in, a reply's actions, a block, its sources) -----------------------
   /** @type {HTMLElement | null} */
   let sheetOverlay = null;
   function closeOverlay() {
@@ -614,6 +692,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       ['memo', 'Voice memo', 'Record in ink'],
       ['remind', 'Remind me', 'Set a reminder'],
       ['otr', 'Off the record', 'Never remembered'],
+      ['plain', 'Plain page', 'Without the book'],
     ]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -629,7 +708,8 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       b.addEventListener('click', (ev) => {
         ev.stopPropagation();
         closeOverlay();
-        runAttachAct(act);
+        if (act === 'plain') plainPage();
+        else runAttachAct(act);
       });
       grid.append(b);
     }
@@ -773,95 +853,114 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     if (sheetOverlay) sheetOverlay.dataset.kind = 'using';
   }
 
-  // --- Find in Today bar (dark vellum & brass) ----------------------------------------------------------------
-  /** @type {HTMLElement | null} */
-  let findBar = null;
-  let findQuery = '';
-  /** @type {number[]} */
-  let findHits = [];
-  let findPos = 0;
-
-  function recomputeFind(scroll = false) {
-    const needle = findQuery.trim().toLowerCase();
-    findHits = [];
-    if (needle) {
-      lastItems.forEach((it, idx) => {
-        if (it.kind === 'rubric' || it.kind === 'thinking') return;
-        const hay = ((it.kind === 'reply' ? it.rawBody : '') || it.text || '').toLowerCase();
-        if (hay.includes(needle)) findHits.push(idx);
-      });
+  // --- the search through the whole book, on the page of the past days --------------------------------------------
+  /** @type {Found | null} */
+  let found = null;
+  let finding = false;
+  let pause = 0;
+  let search = 0;
+  const today = () => current.today?.thread?.id ?? '';
+  const dayOf = (/** @type {number} */ at) => {
+    const d = new Date(at);
+    return d.toDateString() === new Date().toDateString()
+      ? 'Today'
+      : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+  };
+  const words = (/** @type {{ text: string }[]} */ parts) => parts.map((p) => p.text).join('');
+  /** Each letter: what this phone knows at once, the Worker's after a pause. */
+  function seekNow() {
+    const query = seek.value.trim();
+    const mine = ++search;
+    clearTimeout(pause);
+    if (query.length < 2) {
+      found = finding || seek.value ? { q: seek.value, busy: false, note: '', rows: [] } : null;
+      if (found && !query) found.note = ' ';
+      return view.setFound(finding, found);
     }
-    if (findPos >= findHits.length) findPos = Math.max(0, findHits.length - 1);
-    const activeIdx = findHits.length ? findHits[findPos] : -1;
-    view.setMeta({ find: findQuery, findIndex: activeIdx });
-    if (scroll && activeIdx >= 0) view.scrollToItem(activeIdx);
-    const cnt = findBar?.querySelector('.cf-cnt');
-    if (cnt) cnt.textContent = findQuery.trim() ? (findHits.length ? `${findPos + 1} / ${findHits.length}` : '0') : '';
-  }
-
-  function closeFind() {
-    if (!findBar) return;
-    findBar.remove();
-    findBar = null;
-    findQuery = '';
-    findHits = [];
-    findPos = 0;
-    view.setMeta({ find: '', findIndex: -1 });
-  }
-  offs.push(closeFind);
-
-  function openFind() {
-    if (findBar) {
-      /** @type {HTMLInputElement | null} */ (findBar.querySelector('input'))?.focus();
-      return;
+    /** @type {Found} */
+    const f = { q: seek.value, busy: navigator.onLine, note: '', rows: [] };
+    found = f;
+    const show = () => mine === search && view.setFound(finding, { ...f, rows: [...f.rows] });
+    for (const t of convos.list.threads.values()) {
+      if (t.id === today() || t.kind === 'off_record' || !model.find(titleOf(t), query)) continue;
+      f.rows.push({ id: t.id, title: titleOf(t), when: dayOf(t.updated_at) });
     }
-    closeOverlay();
-    q.blur();
-    const bar = document.createElement('div');
-    bar.className = 'worlds-find';
-    bar.setAttribute('role', 'search');
-    bar.setAttribute('aria-label', 'Find in today');
-    const inp = document.createElement('input');
-    inp.type = 'search';
-    inp.placeholder = 'Find in today…';
-    inp.value = findQuery;
-    const cnt = document.createElement('span');
-    cnt.className = 'cf-cnt';
-    const prev = document.createElement('button');
-    prev.type = 'button';
-    prev.textContent = '↑';
-    prev.setAttribute('aria-label', 'Previous match');
-    const next = document.createElement('button');
-    next.type = 'button';
-    next.textContent = '↓';
-    next.setAttribute('aria-label', 'Next match');
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', 'Close find');
-    inp.addEventListener('input', () => {
-      findQuery = inp.value;
-      findPos = Math.max(0, findHits.length - 1);
-      recomputeFind(true);
-    });
-    prev.addEventListener('click', () => {
-      if (!findHits.length) return;
-      findPos = (findPos - 1 + findHits.length) % findHits.length;
-      recomputeFind(true);
-    });
-    next.addEventListener('click', () => {
-      if (!findHits.length) return;
-      findPos = (findPos + 1) % findHits.length;
-      recomputeFind(true);
-    });
-    close.addEventListener('click', closeFind);
-    bar.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-    bar.append(inp, cnt, prev, next, close);
-    document.body.append(bar);
-    findBar = bar;
-    recomputeFind(false);
-    requestAnimationFrame(() => inp.focus());
+    f.rows.splice(6);
+    /** @param {string} id @param {string} focus @param {{ text: string }[]} parts @param {number} at */
+    const message = (id, focus, parts, at) => {
+      if (f.rows.some((r) => r.focus === focus)) return;
+      const t = convos.list.threads.get(id);
+      const row = { id, focus, title: id === today() ? 'This day' : t ? titleOf(t) : '…', when: dayOf(at), note: words(parts) };
+      f.rows.push(row);
+      if (id !== today() && !t)
+        convos.thread(id).then((x) => {
+          row.title = titleOf(x);
+          show();
+        }, () => {});
+    };
+    for (const m of current.today?.messages ?? []) {
+      const hit = model.find(m.body, query);
+      if (hit) message(m.thread_id, m.id, model.around(m.body.replace(/\s+/g, ' '), hit[0], hit[1]), m.created_at);
+    }
+    if (!navigator.onLine) f.note = 'Offline: only what is on this phone.';
+    show();
+    if (!navigator.onLine) return;
+    pause = window.setTimeout(async () => {
+      try {
+        for (const h of await convos.search(query)) {
+          if (h.source === 'messages' && h.thread_id) message(h.thread_id, model.refId(h.ref), model.snippetParts(h.snippet), h.at);
+          else if (h.source === 'facts' || h.source === 'day_notes')
+            f.rows.push({ id: 'memory', title: 'What I remember', when: dayOf(h.at), note: words(model.snippetParts(h.snippet)) });
+        }
+      } catch {
+        f.note = "Couldn't reach the full search. These are from this phone.";
+      }
+      f.busy = false;
+      show();
+    }, PAUSE_MS);
   }
+  /** Begins a search (in the tap itself, so that the keyboard comes), or leaves it. @param {boolean} v */
+  function find(v) {
+    finding = v;
+    if (v) {
+      q.blur();
+      seek.focus({ preventScroll: true });
+    } else {
+      seek.value = '';
+      seek.blur();
+    }
+    seekNow();
+  }
+  on(seek, 'input', seekNow);
+  on(seek, 'keydown', (/** @type {KeyboardEvent} */ e) => {
+    if (e.key === 'Enter') seek.blur();
+    else if (e.key === 'Escape') find(false);
+  });
+  on(seek, 'focus', () => {
+    finding = true;
+    seekNow();
+  });
+  on(seek, 'blur', () => {
+    finding = false;
+    seekNow();
+  });
+  offs.push(() => clearTimeout(pause));
+  let unmark = 0;
+  /** Opens a conversation of the past, or today's at what was found. @param {string} id @param {string} [focus] */
+  function openPast(id, focus) {
+    if (id === 'memory') return void document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'memory' } }));
+    if (id !== today()) return thread(id, focus);
+    const mark = seek.value.trim();
+    void turn('R').then(() => {
+      const i = lastItems.findIndex((it) => 'id' in it && it.id === focus);
+      if (i < 0) return;
+      view.setMeta({ find: mark, findIndex: i });
+      view.scrollToItem(i);
+      clearTimeout(unmark);
+      unmark = window.setTimeout(() => view.setMeta({ find: '', findIndex: -1 }), MARK_MS);
+    });
+  }
+  offs.push(() => clearTimeout(unmark));
 
   // --- pending attachments strip & live chrome (OTR, status, #about quote, #cmdhint) --------------------------
   function syncPending() {
@@ -896,6 +995,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       status: current.status ?? null,
       about: aboutText,
       hint: hintText,
+      working: Boolean(current.work && current.work.stop !== 'none'),
     });
   }
   on(document, 'th:otr', syncChrome);
@@ -946,7 +1046,6 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       lastItems = items;
       applyHydrated(lastItems);
       view.setChat(lastItems, empty);
-      if (findQuery.trim()) recomputeFind(false);
     }
     syncChrome();
     draft();
@@ -955,7 +1054,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
   function draft() {
     view.setSend(hasContent());
     const w = writing();
-    view.setDraft(open() && page === 'R' ? q.value : '', w ? (q.selectionEnd ?? q.value.length) : -1);
+    view.setDraft(q.value, w ? (q.selectionEnd ?? q.value.length) : -1);
     const hintText = document.querySelector('#cmdhint')?.textContent?.trim() ?? '';
     view.setMeta({ hint: hintText });
   }
@@ -984,20 +1083,28 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     }
   }
 
-  // --- the Table (under the leaf) -----------------------------------------------------------------------------
-  /** @type {TableGroup[]} */
-  let groups = [];
-  const table = () => {
-    groups = tableFrom([...convos.list.threads.values()], new Date(), titleOf);
-    view.setTable(groups);
-  };
+  // --- the past days (under the leaf) -------------------------------------------------------------------------
+  const table = () => view.setPast(pastFrom([...convos.list.threads.values()], new Date(), titleOf));
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
   }
 
-  // --- the hand on an open page: scroll with momentum, swipe, voice hold, interactive targets, seal -----------
-  const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '' };
+  // --- the hand on an open page: scroll with momentum, swipe, hold to speak, what is written to be touched ------
+  const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '', hold: 0, held: false };
+  /** @param {{ clientX: number, clientY: number }} e */
+  const under = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
+    const on_ = hit && { R: 'recto', L: 'verso', T: 'table' }[page] === hit.page;
+    return hit && on_ ? { hit, target: view.hitTarget(hit.page, hit.x, hit.y) } : null;
+  };
+  /** a page unit to a pixel of the screen, as the page lies now */
+  const pu = () => {
+    const [a, b] = [view.hit(space.size.w / 2, space.size.h * 0.4), view.hit(space.size.w / 2, space.size.h * 0.6)];
+    return a && b ? (b.y - a.y) / (space.size.h * 0.2) : 2.4;
+  };
+  let scale = 2.4;
   on(canvas, 'pointerdown', (/** @type {PointerEvent} */ e) => {
     if (!open()) return;
     e.preventDefault();
@@ -1009,13 +1116,22 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       lt: performance.now(),
       vy: 0,
       axis: '',
+      held: false,
     });
+    scale = pu();
     canvas.setPointerCapture(e.pointerId);
-    // Hold on the `voice` foot tool dictates straight onto the writing line
+    clearTimeout(hand.hold);
+    const target = under(e)?.target;
+    if (target?.kind === 'reply')
+      hand.hold = window.setTimeout(() => {
+        if (hand.id < 0 || hand.axis) return;
+        hand.held = true;
+        haptic('open');
+        openReplySheet(target);
+      }, 480);
+    // the seal, held while there is nothing to send, writes down what one says
     if (page === 'R' && !dictation) {
-      const r = canvas.getBoundingClientRect();
-      const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
-      if (hit?.page === 'recto' && inside(hit, WRITING.voice)) {
+      if (target?.kind === 'voice') {
         if (!dictateMods) {
           dictateMods = Promise.all([import('/th/dictate/dictate.js'), import('/th/dictate/mic.js')]);
         }
@@ -1040,7 +1156,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
                 view.setMeta({ voice: 'idle' });
                 if (why === 'short') notify('Too short. Nothing was kept.');
                 else if (why === 'denied') notify('Allow the microphone to dictate.');
-                else if (why === 'deaf') notify("Couldn't hear that. Try again, or tap voice for a memo.");
+                else if (why === 'deaf') notify("Couldn't hear that. Try again, or tap the seal for a memo.");
                 else q.focus();
               },
             });
@@ -1060,149 +1176,128 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     if (!hand.axis && Math.hypot(dx, dy) > 10) {
       hand.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       if (!voiceHeld) clearTimeout(voiceHold);
+      clearTimeout(hand.hold);
     }
-    if (voiceHeld) return;
+    if (voiceHeld || space.nearer) return; // drawn nearer, a finger moves over the page instead (space.js)
     const now = performance.now();
     const dt = Math.max(4, now - hand.lt) / 1000;
     const stepPx = e.clientY - hand.ly;
     if (hand.axis === 'y') {
-      const dir = page === 'R' ? 1 : -1;
-      const dPu = stepPx * PU_PER_PX * dir;
+      const dPu = -stepPx * scale;
       view.scrollBy(dPu, page);
       hand.vy = hand.vy * 0.45 + (dPu / dt) * 0.55;
     }
     hand.ly = e.clientY;
     hand.lt = now;
   });
-  on(canvas, 'pointercancel', () => {
+  const letGo = () => {
     hand.id = -1;
+    clearTimeout(hand.hold);
     stopVoiceHold();
-  });
+  };
+  on(canvas, 'pointercancel', letGo);
   on(canvas, 'pointerup', (/** @type {PointerEvent} */ e) => {
     if (e.pointerId !== hand.id) return;
     hand.id = -1;
-    if (stopVoiceHold()) return;
+    clearTimeout(hand.hold);
+    if (stopVoiceHold() || hand.held) return;
     if (!open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
+    if (space.nearer && hand.axis) return;
     if (hand.axis === 'y') {
       if (performance.now() - hand.lt < 90) view.fling(hand.vy, page);
       return;
     }
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
       closeOverlay();
-      closeFind();
-      if (page === 'R') turn(dx > 0 ? 'L' : 'T');
-      else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) turn('R');
+      if (page === 'R') void turn(dx > 0 ? 'L' : 'T');
+      else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) void turn('R');
       return;
     }
     if (hand.axis || Math.hypot(dx, dy) > 10) return;
 
-    const r = canvas.getBoundingClientRect();
-    const cx = e.clientX - r.left;
-    const cy = e.clientY - r.top;
-    const hit = view.hit(cx, cy);
-
-    // what is written on the page to be touched comes first
-    if (hit?.page === 'recto' && page === 'R') {
-      const target = view.hitTarget(hit.x, hit.y);
-      if (target?.kind === 'attach' || inside(hit, WRITING.attach)) return void openAttach();
-      if (target?.kind === 'voice' || inside(hit, WRITING.voice)) return void runAttachAct('memo');
-      if (target?.kind === 'find' || inside(hit, WRITING.find)) return void openFind();
-      if (target?.kind === 'pending-remove') return void attachState?.remove(target.id);
-      if (target?.kind === 'about-clear') {
+    const at = under(e);
+    const t = at?.target;
+    if (!at) return void q.blur();
+    /** what a tap on each thing written there does @type {Record<string, (t: any) => unknown>} */
+    const does = {
+      go: ({ to }) => {
+        if (to === 'desk') return room();
+        if (to === 'S') {
+          find(true); // in the tap itself, so that the keyboard comes
+          return void (page !== 'T' && turn('T'));
+        }
+        if (to === 'T' && page === 'T') return find(false);
+        return void turn(to);
+      },
+      search: () => find(true),
+      thread: ({ id, focus }) => {
+        seek.blur();
+        openPast(id, focus);
+      },
+      seal,
+      attach: openAttach,
+      voice: () => runAttachAct('memo'),
+      stop: () => current.ops?.stop(),
+      draft: () => {
+        q.focus({ preventScroll: true });
+        if (!q.value) return;
+        const i = view.charAt(at.hit.x, at.hit.y);
+        try {
+          q.setSelectionRange(i, i);
+        } catch {}
+      },
+      newest: () => view.toEnd(),
+      'pending-remove': ({ id }) => attachState?.remove(id),
+      'about-clear': () => {
         document.querySelector('#about')?.remove();
         syncChrome();
-        return;
-      }
-      if (target?.kind === 'otr-end') {
-        void import('/th/record/record.js').then((rec) => rec.end()).catch(() => {});
-        return;
-      }
-      if (target?.kind === 'status') {
-        if (target.kindName === 'offline') notify("Messages send when you're back online.");
-        else if (target.kindName === 'wake') notify("I'll answer when I'm back.");
-        else if (target.kindName === 'quiet') {
+      },
+      'otr-end': () => import('/th/record/record.js').then((rec) => rec.end()).catch(() => {}),
+      status: ({ kindName }) => {
+        if (kindName === 'offline') notify("Messages send when you're back online.");
+        else if (kindName === 'wake') notify("I'll answer when I'm back.");
+        else if (kindName === 'quiet')
           notify("I'll hold everything until then.", { label: 'End now', run: () => current.ops?.endQuiet() });
-        }
-        return;
-      }
-      if (target?.kind === 'newest') return void view.toEnd();
-      if (target?.kind === 'stop') return void current.ops?.stop();
-      if (target?.kind === 'retry') return void current.ops?.retry(target.id);
-      if (target?.kind === 'undo') return void current.ops?.undo(target.id);
-      if (target?.kind === 'mind-settings') {
-        document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } }));
-        return;
-      }
-      if (target?.kind === 'chip') return void current.ops?.chip(target.chip);
-      if (target?.kind === 'followup') return void current.ops?.send(target.text, target.replyId);
-      if (target?.kind === 'cite') {
-        const path = studyCitePath(target.ref);
-        if (path) {
-          if (current.ops?.chip) void current.ops.chip({ app: 'study', path, label: target.label });
-          else location.assign(path);
-        }
-        return;
-      }
-      if (target?.kind === 'code-copy') {
-        void navigator.clipboard?.writeText(target.text).then(
+      },
+      retry: ({ id }) => current.ops?.retry(id),
+      undo: ({ id }) => current.ops?.undo(id),
+      'mind-settings': () => document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } })),
+      chip: ({ chip }) => current.ops?.chip(chip),
+      followup: ({ text, replyId }) => current.ops?.send(text, replyId),
+      cite: ({ ref, label }) => {
+        const path = studyCitePath(ref);
+        if (!path) return;
+        if (current.ops?.chip) void current.ops.chip({ app: 'study', path, label });
+        else location.assign(path);
+      },
+      'code-copy': ({ text }) =>
+        navigator.clipboard?.writeText(text).then(
           () => notify('Copied'),
           () => notify("Couldn't copy code."),
-        );
-        return;
-      }
-      if (target?.kind === 'pick') return void togglePick(target.id);
-      if (target?.kind === 'block-open') return void openBlockModal(target.block);
-      if (target?.kind === 'using') return void openUsingSheet(target.using);
-      if (target?.kind === 'photo') {
+        ),
+      pick: ({ id }) => togglePick(id),
+      'block-open': ({ block }) => openBlockModal(block),
+      using: ({ using }) => openUsingSheet(using),
+      photo: ({ att }) => {
         q.blur();
-        void loadShow().then((m) => m?.openPhoto(target.att));
-        return;
-      }
-      if (target?.kind === 'file') {
+        void loadShow().then((m) => m?.openPhoto(att));
+      },
+      file: ({ id, name }) => {
         q.blur();
-        void loadShow().then((m) => m?.save(target.id, target.name));
-        return;
-      }
-      if (target?.kind === 'memo') {
+        void loadShow().then((m) => m?.save(id, name));
+      },
+      memo: ({ att }) => {
         q.blur();
-        void toggleMemo(target.att);
-        return;
-      }
-    }
-
-    // then the seal, the writing line, and the notes in the page's corners
-    if (hit?.page === 'recto' && page === 'R') {
-      const s = WRITING.seal;
-      if (Math.hypot(hit.x - s.x, hit.y - s.y) < s.r) return void seal();
-      const target = view.hitTarget(hit.x, hit.y);
-      if (target?.kind === 'draft' || (hit.y > WRITING.line.y0 && hit.x < WRITING.line.x1)) {
-        q.focus();
-        if (q.value) {
-          const at = view.charAt(hit.x, hit.y);
-          try {
-            q.setSelectionRange(at, at);
-          } catch {}
-        }
-        return;
-      }
-      if (inside(hit, ROOM.recto)) return void room();
-      if (inside(hit, WRITING.plain)) return void plain();
-      if (target?.kind === 'reply') return void openReplySheet(target);
-      q.blur();
-      return;
-    }
-
+        void toggleMemo(att);
+      },
+      // the first tap away from the line puts the keyboard down; a reply's own sheet comes with the next
+      reply: (target) => (document.activeElement === q ? q.blur() : openReplySheet(target)),
+    };
+    if (t && does[t.kind]) return void does[t.kind](t);
     q.blur();
-    if (!hit) return;
-    const facing = (hit.page === 'table' && page === 'T') || (hit.page === 'verso' && page === 'L');
-    if (facing && inside(hit, hit.page === 'verso' ? ROOM.verso : ROOM.recto)) return void room();
-    if (hit.page === 'table' && page === 'T') {
-      if (inside(hit, CATCH.table)) return turn('R');
-      const entry = tableEntryAt(groups, hit.y, view.scrollOf('T'));
-      if (entry?.id) thread(entry.id);
-    } else if (hit.page === 'verso' && page === 'L' && inside(hit, CATCH.verso)) turn('R');
+    seek.blur();
   });
 
   return {
@@ -1217,7 +1312,7 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     },
     opened() {
       page = 'R';
-      view.toEnd();
+      view.toEnd(true);
       void loadSheet();
       syncPending();
       syncChrome();
@@ -1228,17 +1323,22 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
     /** @param {'R' | 'L' | 'T'} p */
     toward(p) {
       closeOverlay();
-      closeFind();
       stopMemo();
       stopVoiceHold();
       q.blur();
-      view.setDraft('');
+      if (p !== 'T') find(false);
       if (p === 'L') briefing().catch(() => {});
       if (p === 'T') tableOf().catch(() => {});
     },
+    /** Two fingers are at the page: what one of them had begun is let go. */
+    letGo,
+    /** How far down the screen can be seen while a keyboard is up (CSS px), or null. @param {number | null} y */
+    seen(y) {
+      view.seenTo(y, space.size.w * 0.4);
+    },
+    find,
     destroy() {
       closeOverlay();
-      closeFind();
       stopMemo();
       stopVoiceHold();
       for (const off of offs.splice(0).reverse()) off();

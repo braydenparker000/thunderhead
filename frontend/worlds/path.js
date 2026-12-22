@@ -241,6 +241,35 @@ export function route(points, round = 0.9) {
 /** @typedef {ReturnType<typeof route>} Route */
 
 /**
+ * Which way one faces who walks a path looking where they go: the way to a point a couple of paces on, level but for
+ * stairs, turned no further round than from the way faced at the start. @param {Route} way @param {number} yaw degrees
+ * @returns {(e: number) => { yaw: number, pitch: number }}
+ */
+export function ahead(way, yaw) {
+  const N = 64;
+  /** @type {number[][]} */
+  const T = [];
+  let was = yaw;
+  const on = Math.min(0.5, 1.7 / way.length);
+  for (let i = 0; i <= N; i++) {
+    const e = i / N;
+    const a = way.at(Math.min(e, 1 - on * 0.5));
+    const b = way.at(Math.min(1, Math.max(e, 0) + on));
+    const flat = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const to = flat < 0.05 ? was : (Math.atan2(b[0] - a[0], -(b[2] - a[2])) * 180) / Math.PI;
+    was += ((((to - was) % 360) + 540) % 360) - 180;
+    const up = (Math.atan2(b[1] - a[1], Math.max(flat, 0.4)) * 180) / Math.PI;
+    T.push([was, Math.max(-24, Math.min(24, up * 0.8)) - 1]);
+  }
+  return (e) => {
+    const x = Math.min(N - 1e-6, Math.max(0, e * N));
+    const i = Math.floor(x);
+    const [p, q] = [T[i], T[i + 1]];
+    return { yaw: p[0] + (q[0] - p[0]) * (x - i), pitch: p[1] + (q[1] - p[1]) * (x - i) };
+  };
+}
+
+/**
  * A change of mind on the way: on along the old path until it meets the new one, never turning on the spot.
  * @param {Vec3} pos where the eye is @param {Route} old @param {number} e how far along it
  * @param {Vec3[]} fresh the walk to the new place from the nearest waypoint

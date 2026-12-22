@@ -1,15 +1,22 @@
 // @ts-check
 // A set place's finished pictures: six, all the way round the eye, path-traced from exactly there, each with a small
 // map of how much of its light comes from the desk's candles, the altar's and the great crown's, so the picture
-// lives as they flicker. While gliding, the same six are laid into a `Slot` and painted onto the live room wherever
+// lives as they flicker; one of what is left when they burn low; and, where the night can be seen, one of the open sky
+// and the cloud (shaders.js moves them, night.js says how). While gliding, the same six are laid into a `Slot` and painted onto the live room wherever
 // the place could see it (its distance map says), so the film-quality picture gives way to the walk and back
 // without a cut.
 
 import { bindTextures, decode, texture, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
+import { tell } from './night.js';
+import { TILE } from './shaders.js';
 
-/** @typedef {{ eye: number[], yaw: number, tilt?: number, door?: number, seen: number[], clock: number }} PlaceSpec */
-/** @typedef {{ pic: WebGLTexture, share: WebGLTexture, size: number, rows: number, bitmap: ImageBitmap | null }} Face */
+/** @typedef {{ eye: number[], yaw: number, tilt?: number, door?: number, seen: number[], clock: number,
+ *   letter?: Record<string, { x: number, y: number, w: number, h: number }> }} PlaceSpec `letter`: where the sealed
+ *   letter lies on each picture that sees it (its dots, from the foot) */
+/** @typedef {{ pic: WebGLTexture, share: WebGLTexture, dim: WebGLTexture | null, mask: WebGLTexture | null,
+ *   letter: { x: number, y: number, with_: ImageBitmap, without: ImageBitmap } | null, size: number, rows: number,
+ *   bitmap: ImageBitmap | null }} Face */
 
 export const FACES = ['N', 'E', 'S', 'W', 'U', 'D'];
 /** Each picture's right, up and forward in the place's own axes (north is -z). @type {Record<string, number[][]>} */
@@ -46,7 +53,6 @@ const AXES = {
   ],
 };
 const PAD = 8; // dots of margin round each picture in its file
-const TILE = 1024; // a side of each picture in a slot
 const FAR = 1024; // and of its distances: as fine, or a thin candle goes unseen and is painted on the wall behind it
 const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long
 
@@ -80,6 +86,7 @@ export class Around {
     this.faces = {};
     this.gone = false;
     this.ready = false;
+    this.sealed = false;
     /** @type {string[]} what is still to go up */
     this.left = [];
     this.opened = this.open(pack);
@@ -90,20 +97,40 @@ export class Around {
     const files = await unpack(await pack);
     for (const k of FACES) {
       if (this.gone) return;
-      const [a, b] = await Promise.all([k, `${k}f`].map((n) => decode(/** @type {Blob} */ (files.get(`${n}.webp`)))));
+      const got = await Promise.all(
+        [k, `${k}f`, `${k}n`, `${k}m`, `${k}l`].map((n) => {
+          const f = files.get(`${n}.webp`);
+          return f ? decode(f) : null;
+        }),
+      );
+      const [a, b, dim, mask, letter] = /** @type {[ImageBitmap, ImageBitmap, ...(ImageBitmap | null)[]]} */ (got);
+      const at = letter && this.spec.letter?.[k];
+      const without = at ? await createImageBitmap(a, at.x, at.y, at.w, at.h) : null;
       if (this.gone) {
-        a.close();
-        b.close();
+        for (const g of [...got, without]) g?.close();
         return;
       }
       const { gl } = this;
+      const small = (/** @type {ImageBitmap | null | undefined} */ src) => {
+        if (!src) return null;
+        const t = texture(gl);
+        plain(gl);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        src.close();
+        return t;
+      };
       const pic = texture(gl);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, a.width, a.height);
-      const share = texture(gl);
-      plain(gl);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b);
-      b.close();
-      this.faces[k] = { pic, share, size: a.width, rows: 0, bitmap: a };
+      this.faces[k] = {
+        pic,
+        share: /** @type {WebGLTexture} */ (small(b)),
+        dim: small(dim),
+        mask: small(mask),
+        letter: at && letter && without ? { x: at.x, y: at.y, with_: letter, without } : null,
+        size: a.width,
+        rows: 0,
+        bitmap: a,
+      };
       this.left.push(k);
     }
   }
@@ -126,11 +153,33 @@ export class Around {
     f.bitmap = null;
     this.left.shift();
     this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].bitmap);
+    if (this.sealed) this.write(k);
     return k;
   }
-  /** The six round the eye. @param {import('./gl.js').Program} prog @param {import('./gl.js').Mesh} quad
-   * @param {{ viewProj: Float32Array, fade: number, flick: number, live: number[] }} o */
-  draw(prog, quad, o) {
+  /** Lays the sealed letter on the desk in these pictures, or takes it up. Returns the pictures it changed.
+   * @param {boolean} on */
+  letter(on) {
+    if (on === this.sealed) return [];
+    this.sealed = on;
+    return FACES.filter((k) => this.faces[k]?.letter && !this.faces[k].bitmap).map((k) => this.write(k));
+  }
+  /** @param {string} k */
+  write(k) {
+    const { gl } = this;
+    const { pic, letter } = this.faces[k];
+    if (letter) {
+      gl.bindTexture(gl.TEXTURE_2D, pic);
+      plain(gl);
+      const src = this.sealed ? letter.with_ : letter.without;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, letter.x, letter.y, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    }
+    return k;
+  }
+  /** The six round the eye. @param {import('./gl.js').Program[]} progs for a picture that sees none of the night, and
+   * for one that does @param {import('./gl.js').Mesh} quad
+   * @param {{ viewProj: Float32Array, fade: number, flick: number, live: number[], none: WebGLTexture,
+   *   night: import('./night.js').Night }} o `none`: a white dot, for a picture with nothing to say of the small hours */
+  draw(progs, quad, o) {
     const { gl } = this;
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
@@ -139,16 +188,24 @@ export class Around {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     } else gl.disable(gl.BLEND);
-    gl.useProgram(prog.p);
-    gl.uniformMatrix4fv(prog.u('uViewProj'), false, o.viewProj);
-    gl.uniform3fv(prog.u('uEye'), this.spec.eye);
-    gl.uniform4fv(prog.u('uLive'), o.live);
-    gl.uniform1f(prog.u('uFade'), o.fade);
-    gl.uniform1f(prog.u('uFlick'), o.flick);
-    for (const k of FACES) {
+    /** @type {import('./gl.js').Program | null} */
+    let was = null;
+    for (const k of [...FACES].sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))) {
       const f = this.faces[k];
       const [x, y, z] = AXES[k].map((v) => out(this.axes, v).map((n) => n * 40));
       if (!inSight(o.viewProj, this.spec.eye, x, y, z)) continue;
+      const prog = progs[f.mask ? 1 : 0];
+      if (prog !== was) {
+        was = prog;
+        gl.useProgram(prog.p);
+        gl.uniformMatrix4fv(prog.u('uViewProj'), false, o.viewProj);
+        gl.uniform3fv(prog.u('uEye'), this.spec.eye);
+        gl.uniform4fv(prog.u('uLive'), o.live);
+        gl.uniform1f(prog.u('uFade'), o.fade);
+        gl.uniform1f(prog.u('uFlick'), o.flick);
+        gl.uniform1f(prog.u('uLate'), o.night.late);
+        if (f.mask) tell(gl, prog, o.night);
+      }
       gl.uniform3fv(prog.u('uX'), x);
       gl.uniform3fv(prog.u('uY'), y);
       gl.uniform3fv(prog.u('uAt'), z);
@@ -156,6 +213,8 @@ export class Around {
       bindTextures(gl, prog, [
         ['uPic', f.pic],
         ['uShare', f.share],
+        ['uDim', f.dim ?? o.none],
+        ...(f.mask ? /** @type {[string, WebGLTexture][]} */ ([['uMask', f.mask], ['uMoon', o.night.disc]]) : []),
       ]);
       quad.draw(gl.TRIANGLE_STRIP);
     }
@@ -164,9 +223,8 @@ export class Around {
   drop() {
     this.gone = true;
     for (const f of Object.values(this.faces)) {
-      this.gl.deleteTexture(f.pic);
-      this.gl.deleteTexture(f.share);
-      f.bitmap?.close();
+      for (const t of [f.pic, f.share, f.dim, f.mask]) this.gl.deleteTexture(t);
+      for (const b of [f.bitmap, f.letter?.with_, f.letter?.without]) b?.close();
     }
     this.faces = {};
     this.left = [];
@@ -236,8 +294,8 @@ export class Slot {
     return this.laid.size === 6 && !this.left.length;
   }
   /** Lays one picture in. @param {Around} a @param {string} k @param {import('./gl.js').Program} prog
-   * @param {import('./gl.js').Mesh} quad */
-  lay(a, k, prog, quad) {
+   * @param {import('./gl.js').Mesh} quad @param {number} late @param {WebGLTexture} none */
+  lay(a, k, prog, quad, late, none) {
     const { gl } = this;
     const f = a.faces[k];
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -249,7 +307,11 @@ export class Slot {
     gl.disable(gl.CULL_FACE);
     gl.useProgram(prog.p);
     gl.uniform2f(prog.u('uInner'), (f.size - 2 * PAD) / f.size, PAD / f.size);
-    bindTextures(gl, prog, [['uPic', f.pic]]);
+    gl.uniform1f(prog.u('uLate'), late);
+    bindTextures(gl, prog, [
+      ['uPic', f.pic],
+      ['uDim', f.dim ?? none],
+    ]);
     quad.draw(gl.TRIANGLE_STRIP);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.laid.add(k);
