@@ -129,13 +129,19 @@ export async function inOils(img, r, rest) {
     }
     if (y % 48 === 47) await rest();
   }
-  // a painter lifts a dark scene until it can be seen by candles: the whole raised by a curve that keeps black black
+  // a painter lifts a dark scene until it can be seen by candles: its light alone is raised, by a curve that keeps
+  // black black and the middle strong, so that every colour stays as deep as it was
   let mean = 0;
   for (let i = 0; i < light.length; i += 7) mean += light[i];
   mean /= (light.length / 7) * 255;
-  const curve = Math.max(0.5, Math.min(1.1, Math.log(0.42) / Math.log(Math.max(0.03, Math.min(0.95, mean)))));
+  const curve = Math.max(0.5, Math.min(1.3, Math.log(0.36) / Math.log(Math.max(0.03, Math.min(0.95, mean)))));
   const lift = new Float32Array(256);
-  for (let i = 0; i < 256; i++) lift[i] = 255 * (i / 255) ** curve;
+  for (let i = 0; i < 256; i++) {
+    const t = Math.max(i, 1) / 255;
+    const up = t ** curve;
+    lift[i] = Math.min(3.2, (up * 0.55 + up * up * (3 - 2 * up) * 0.45) / t);
+  }
+  const side = Float32Array.from({ length: w }, (_, x) => 1 - (1 - Math.min(1, Math.min(x, w - 1 - x) / (w * 0.2))) ** 3);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
@@ -144,13 +150,15 @@ export async function inOils(img, r, rest) {
       const b = light[Math.min(h - 1, y + 1) * w + Math.min(w - 1, x + 1)];
       const ridge = Math.max(-16, Math.min(16, (b - a) * 0.34));
       const weave = ((x & 1) ^ (y & 1) ? 1.4 : -1.4) + Math.sin((x * 0.31 + light[i] * 0.4) * 1.7 + y * 0.05) * 1.6;
-      const edge = Math.min(x, y, w - 1 - x, h - 1 - y) / (w * 0.09);
-      const shade = 0.66 + 0.34 * Math.min(1, edge);
+      // darker to the frame, and lit from the candles under it
+      const shade = (0.58 + 0.42 * side[x] * side[((y * w) / h) | 0]) * (0.84 + 0.24 * (y / h));
       const k = i * 4;
+      const up = lift[light[i] | 0] * 0.88;
+      const grey = light[i] * up * 0.14;
       // old varnish: the lights go to honey, and nothing is ever quite black
-      data[k] = (lift[out[k]] * 0.95 + ridge + weave + 8) * shade;
-      data[k + 1] = (lift[out[k + 1]] * 0.92 + ridge + weave + 6) * shade;
-      data[k + 2] = (lift[out[k + 2]] * 0.83 + ridge * 0.8 + weave + 3) * shade;
+      data[k] = (out[k] * up + grey + ridge + weave + 7) * shade;
+      data[k + 1] = ((out[k + 1] * up + grey) * 0.92 + ridge + weave + 5) * shade;
+      data[k + 2] = ((out[k + 2] * up + grey) * 0.78 + ridge * 0.8 + weave + 3) * shade;
       data[k + 3] = 255;
     }
     if (y % 128 === 127) await rest();
