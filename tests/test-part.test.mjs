@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { QUIET, deal, durations, heavy, kept, median, only, paste, run, testFiles, timesLine, weights } from '../scripts/test-part.mjs';
+import { QUIET, TIMED, alone, deal, durations, heavy, kept, median, only, paste, run, testFiles, timesLine, weights } from '../scripts/test-part.mjs';
 
 /** The site parts in .github/workflows/checks.yml: "site k/n" in its matrix. */
 const PARTS = Number(/part: \[site 1\/(\d+)/.exec(readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8'))?.[1]);
@@ -72,6 +72,13 @@ test('the files that draw on the software GPU are known, and a part has time for
     const ms = part.filter(heavy).reduce((s, f) => s + of.get(f), 0);
     assert.ok(ms < 420_000, `part ${i + 1}'s software-GPU files take ${Math.round(ms / 1000)} s one after another: under seven of the job's twenty minutes (CI makes them about twice as slowly, and the part's other files and set-up take the rest)`);
   }
+});
+
+test('a file that holds a time to a budget runs after its part\'s others, and a merge still waits for it', () => {
+  const files = testFiles(), quick = only(files, 'quick');
+  assert.ok(TIMED.length && TIMED.every((f) => files.includes(f) && quick.includes(f) && alone(f) && !heavy(f)));
+  assert.ok(files.filter(heavy).every(alone) && !alone('tests/home-browser.test.mjs'));
+  assert.match(readFileSync(new URL('../scripts/test-part.mjs', import.meta.url), 'utf8'), /light = mine\.filter\(\(f\) => !alone\(f\)\), slow = mine\.filter\(alone\)/);
 });
 
 test('a failure clearly unrelated to the change may be re-run once; one that recurs is fixed at its cause', () => {

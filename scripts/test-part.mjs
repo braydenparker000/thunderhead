@@ -4,7 +4,8 @@
 // run (scripts/test-durations.json), those that draw on the software GPU first, then largest first, each
 // to the part with the least time so far, so the parts take about as long and share the slow files; a
 // file the table doesn't know yet counts as the table's median file. Every file lands in exactly one part; `npm test` still runs them all in one go. Within a
-// part the files that draw on the software GPU (`heavy`) run after the others, one at a time.
+// part the files that draw on the software GPU (`heavy`) and those that hold a time to a budget (`TIMED`) run after the
+// others, one at a time.
 // Usage: node scripts/test-part.mjs <k> <n> [--quick | --slow] [--only <files>]   (part k of n, from 1)
 //        --quick: all but the software-GPU files (what a merge and a release wait for); --slow: those only (run after a
 //        release: .github/workflows/slow.yml; the owner, 2026-11-18: "better to go live and have a good recording and reporting pipeline")
@@ -100,6 +101,12 @@ export const heavy = (file) => /^tests\/lab-.*-browser\.test\.mjs$/.test(file) |
  * (2026-11-30). tests/lightcraft-lab.test.mjs (WebGL, about 130 s) stays quick: with it the slow files no longer fit a
  * part's seven minutes (the test of `heavy` below). @type {string[]} */
 export const SOFTWARE_GPU = [];
+/** Files that hold a measured time to a budget of a second or two. Beside others such a file measures its neighbours: Music's
+ * warm open took 0.9 to 1.3 s in one part and 2.4 to 2.9 s (budget 2.5) once the deal had put it with other browser tests
+ * (2026-12-22). So it runs when they are done; it stays quick: a merge still waits for it. @type {string[]} */
+export const TIMED = ['tests/music-open-browser.test.mjs'];
+/** Whether a file runs after its part's others, one at a time. @param {string} file */
+export const alone = (file) => heavy(file) || TIMED.includes(file);
 /** The files of a kind: `quick` all but the heavy ones, `slow` the heavy ones, anything else all. @param {string[]} files @param {string} [kind] */
 export const only = (files, kind) => (kind === 'quick' ? files.filter((f) => !heavy(f)) : kind === 'slow' ? files.filter(heavy) : files);
 
@@ -190,9 +197,9 @@ if (isMain && process.argv[2] === '--measure') {
     process.exit(2);
   }
   const all = only(testFiles().filter((f) => !named || named.has(f)), kind);
-  const mine = deal(ciWeights(all), n)[k - 1], light = mine.filter((f) => !heavy(f)), slow = mine.filter(heavy);
+  const mine = deal(ciWeights(all), n)[k - 1], light = mine.filter((f) => !alone(f)), slow = mine.filter(alone);
   const weighed = new Map(ciWeights(all).map((w) => [w.file, w.weight]));
-  console.log(`part ${k} of ${n}${kind === 'all' ? '' : ` (${kind})`}: ${mine.length} of ${all.length} test files (${slow.length} of them on the software GPU, run after the rest, one at a time; about ${Math.round(slow.reduce((t, f) => t + (weighed.get(f) ?? 0), 0) / 1000)} s of them by the table)`);
+  console.log(`part ${k} of ${n}${kind === 'all' ? '' : ` (${kind})`}: ${mine.length} of ${all.length} test files (${slow.length} of them on the software GPU or timed, run after the rest, one at a time; about ${Math.round(slow.reduce((t, f) => t + (weighed.get(f) ?? 0), 0) / 1000)} s of them by the table)`);
   for (const f of slow) console.log(`  ${f} (${Math.round((weighed.get(f) ?? 0) / 1000)} s)`);
   // --test-force-exit: a browser a failed test left open ends with the run, not at CI's timeout. This module also
   // reports each file's time, printed at the end as a line `--paste` reads back into the table.
