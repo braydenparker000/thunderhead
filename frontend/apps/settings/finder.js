@@ -30,7 +30,7 @@ const ALSO = /** @type {Record<string, string>} */ ({
   data: 'usage mobile data wifi wi-fi cellular megabytes gigabytes download',
   phone: 'storage space full clear cache offline downloads memory quota keep',
   appearance: 'look style',
-  'appearance.look': 'theme style classic ink lamp',
+  'appearance.look': 'theme style classic ink lamp worlds without number room space 3d',
   'appearance.haptics': 'sound vibration vibrate',
   'gestures.ring_ticks': 'sound',
   'mind.pushes': 'notifications push alerts',
@@ -58,8 +58,8 @@ const FIXED = [
 /** Settings hidden under the look it is wearing (look/settings.css): they do nothing there. */
 const HIDDEN = {
   'ink-lamp': ['appearance.accent', 'appearance.field', 'appearance.idle_glow'],
-  // Evening Chapel: the room is home's background, and always evening (chapel/home.css hides the rows too)
-  chapel: ['appearance.field', 'appearance.idle_glow', 'theme'],
+  // Worlds Without Number: the space is home's background, and always night (worlds/home.css hides the rows too)
+  worlds: ['appearance.field', 'appearance.idle_glow', 'theme'],
 };
 
 /** Every entry, controls and actions first, then pages, then the catalogue. @returns {Entry[]} */

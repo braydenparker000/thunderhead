@@ -34,7 +34,7 @@ test('the setting: Look, Ink and Lamp by default (ui/theme.js too), on <html dat
   const s = SETTINGS.find((x) => x.key === 'appearance.look');
   assert.ok(s, 'appearance.look is in the catalogue');
   assert.deepEqual([s.group, s.scope, s.kind, s.default, s.attr, s.label], ['appearance', 'phone', 'choice', 'ink-lamp', 'data-look', 'Look']);
-  assert.deepEqual(s.options.map((o) => [o.value, o.label]), [['ink-lamp', 'Ink and Lamp'], ['classic', 'Classic'], ['chapel', 'Evening Chapel']]);
+  assert.deepEqual(s.options.map((o) => [o.value, o.label]), [['ink-lamp', 'Ink and Lamp'], ['classic', 'Classic'], ['worlds', 'Worlds']]);
   // ui/theme.js runs before the catalogue is read: a look it does not name is the default there; the others it keeps.
   const theme = readFileSync(new URL('../frontend/ui/theme.js', import.meta.url), 'utf8');
   const kept = s.options.filter((o) => o.value !== s.default).map((o) => `root\\.dataset\\.look !== '${o.value}'`).join(' && ');

@@ -1,0 +1,303 @@
+// @ts-check
+// A set place's finished pictures: six, all the way round the eye, path-traced from exactly there, each with a small
+// map of how much of its light comes from the desk's candles, the altar's and the great crown's, so the picture
+// lives as they flicker. While gliding, the same six are laid into a `Slot` and painted onto the live room wherever
+// the place could see it (its distance map says), so the film-quality picture gives way to the walk and back
+// without a cut.
+
+import { bindTextures, decode, texture, unpack } from './gl.js';
+import { mat4, multiply } from './math.js';
+
+/** @typedef {{ eye: number[], yaw: number, tilt?: number, door?: number, seen: number[], clock: number }} PlaceSpec */
+/** @typedef {{ pic: WebGLTexture, share: WebGLTexture, size: number, rows: number, bitmap: ImageBitmap | null }} Face */
+
+export const FACES = ['N', 'E', 'S', 'W', 'U', 'D'];
+/** Each picture's right, up and forward in the place's own axes (north is -z). @type {Record<string, number[][]>} */
+const AXES = {
+  N: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, -1],
+  ],
+  E: [
+    [0, 0, 1],
+    [0, 1, 0],
+    [1, 0, 0],
+  ],
+  S: [
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  W: [
+    [0, 0, -1],
+    [0, 1, 0],
+    [-1, 0, 0],
+  ],
+  U: [
+    [1, 0, 0],
+    [0, 0, 1],
+    [0, 1, 0],
+  ],
+  D: [
+    [1, 0, 0],
+    [0, 0, -1],
+    [0, -1, 0],
+  ],
+};
+const PAD = 8; // dots of margin round each picture in its file
+const TILE = 1024; // a side of each picture in a slot
+const FAR = 512; // and of its distances
+const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long
+
+/** The place's own axes in the room's, as three rows: right, up, back. @param {PlaceSpec} p */
+export function axesOf(p) {
+  const y = (p.yaw * Math.PI) / 180;
+  const t = ((p.tilt ?? 0) * Math.PI) / 180;
+  const [cy, sy, ct, st] = [Math.cos(y), Math.sin(y), Math.cos(t), Math.sin(t)];
+  return {
+    right: [cy, 0, sy],
+    up: [-sy * st, ct, cy * st],
+    back: [-sy * ct, -st, cy * ct],
+  };
+}
+/** A direction in the place's axes, in the room's. @param {ReturnType<typeof axesOf>} a @param {number[]} v */
+const out = (a, v) => [0, 1, 2].map((i) => a.right[i] * v[0] + a.up[i] * v[1] + a.back[i] * v[2]);
+/** The room's directions into the place's axes, as WebGL takes a 3 x 3 (column by column).
+ * @param {ReturnType<typeof axesOf>} a */
+export const turnOf = (a) =>
+  new Float32Array([a.right[0], a.up[0], a.back[0], a.right[1], a.up[1], a.back[1], a.right[2], a.up[2], a.back[2]]);
+
+/** One place's pictures, on their way to the graphics card or there. */
+export class Around {
+  /** @param {WebGL2RenderingContext} gl @param {string} id @param {PlaceSpec} spec @param {Promise<Blob>} pack */
+  constructor(gl, id, spec, pack) {
+    this.gl = gl;
+    this.id = id;
+    this.spec = spec;
+    this.axes = axesOf(spec);
+    /** @type {Record<string, Face>} */
+    this.faces = {};
+    this.gone = false;
+    this.ready = false;
+    /** @type {string[]} what is still to go up */
+    this.left = [];
+    this.opened = this.open(pack);
+    this.opened.catch(() => {});
+  }
+  /** @param {Promise<Blob>} pack */
+  async open(pack) {
+    const files = await unpack(await pack);
+    for (const k of FACES) {
+      if (this.gone) return;
+      const [a, b] = await Promise.all([k, `${k}f`].map((n) => decode(/** @type {Blob} */ (files.get(`${n}.webp`)))));
+      if (this.gone) {
+        a.close();
+        b.close();
+        return;
+      }
+      const { gl } = this;
+      const pic = texture(gl);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, a.width, a.height);
+      const share = texture(gl);
+      plain(gl);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      b.close();
+      this.faces[k] = { pic, share, size: a.width, rows: 0, bitmap: a };
+      this.left.push(k);
+    }
+  }
+  /** Sends the next few rows up. Returns the picture that has just been finished, if one has. @param {boolean} [all] */
+  feed(all = false) {
+    const k = this.left[0];
+    if (!k) return '';
+    const { gl } = this;
+    const f = this.faces[k];
+    if (!f.bitmap) return '';
+    const h = Math.min(all ? f.size : STRIP, f.size - f.rows);
+    gl.bindTexture(gl.TEXTURE_2D, f.pic);
+    plain(gl);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, f.rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, f.rows, f.size, h, gl.RGBA, gl.UNSIGNED_BYTE, f.bitmap);
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    f.rows += h;
+    if (f.rows < f.size) return '';
+    f.bitmap.close();
+    f.bitmap = null;
+    this.left.shift();
+    this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].bitmap);
+    return k;
+  }
+  /** The six round the eye. @param {import('./gl.js').Program} prog @param {import('./gl.js').Mesh} quad
+   * @param {{ viewProj: Float32Array, fade: number, flick: number, live: number[] }} o */
+  draw(prog, quad, o) {
+    const { gl } = this;
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    if (o.fade < 1) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    } else gl.disable(gl.BLEND);
+    gl.useProgram(prog.p);
+    gl.uniformMatrix4fv(prog.u('uViewProj'), false, o.viewProj);
+    gl.uniform3fv(prog.u('uEye'), this.spec.eye);
+    gl.uniform4fv(prog.u('uLive'), o.live);
+    gl.uniform1f(prog.u('uFade'), o.fade);
+    gl.uniform1f(prog.u('uFlick'), o.flick);
+    for (const k of FACES) {
+      const f = this.faces[k];
+      const [x, y, z] = AXES[k].map((v) => out(this.axes, v).map((n) => n * 40));
+      if (!inSight(o.viewProj, this.spec.eye, x, y, z)) continue;
+      gl.uniform3fv(prog.u('uX'), x);
+      gl.uniform3fv(prog.u('uY'), y);
+      gl.uniform3fv(prog.u('uAt'), z);
+      gl.uniform2f(prog.u('uInner'), (f.size - 2 * PAD) / f.size, PAD / f.size);
+      bindTextures(gl, prog, [
+        ['uPic', f.pic],
+        ['uShare', f.share],
+      ]);
+      quad.draw(gl.TRIANGLE_STRIP);
+    }
+    gl.depthMask(true);
+  }
+  drop() {
+    this.gone = true;
+    for (const f of Object.values(this.faces)) {
+      this.gl.deleteTexture(f.pic);
+      this.gl.deleteTexture(f.share);
+      f.bitmap?.close();
+    }
+    this.faces = {};
+    this.left = [];
+    this.ready = false;
+  }
+}
+/** Whether any of a picture is on screen. @param {Float32Array} m @param {number[]} eye @param {number[]} x
+ * @param {number[]} y @param {number[]} z */
+function inSight(m, eye, x, y, z) {
+  const c = [-1, 1].flatMap((a) =>
+    [-1, 1].map((b) => {
+      const p = eye.map((e, i) => e + z[i] + x[i] * a + y[i] * b);
+      return [
+        m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+        m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+        m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15],
+      ];
+    }),
+  );
+  return !(
+    c.every((q) => q[0] < -q[2]) ||
+    c.every((q) => q[0] > q[2]) ||
+    c.every((q) => q[1] < -q[2]) ||
+    c.every((q) => q[1] > q[2])
+  );
+}
+const plain = (/** @type {WebGL2RenderingContext} */ gl) => {
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+};
+
+/** A place's pictures and distances, small, for painting onto the live room at either end of a glide. */
+export class Slot {
+  /** @param {WebGL2RenderingContext} gl */
+  constructor(gl) {
+    this.gl = gl;
+    this.pics = array(gl, gl.RGBA8, TILE);
+    this.far = array(gl, gl.R16F, FAR);
+    this.depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, FAR, FAR);
+    this.fbo = gl.createFramebuffer();
+    this.id = '';
+    /** @type {PlaceSpec} */
+    this.spec = { eye: [0, 0, 0], yaw: 0, seen: [], clock: 0 };
+    this.turn = new Float32Array(9);
+    this.axes = axesOf(this.spec);
+    /** @type {Set<string>} */
+    this.laid = new Set();
+    /** @type {number[]} */
+    this.left = [];
+    this.up = 0;
+    this.w = 0;
+  }
+  /** @param {string} id @param {PlaceSpec} spec */
+  take(id, spec) {
+    this.id = id;
+    this.spec = spec;
+    this.axes = axesOf(spec);
+    this.turn = turnOf(this.axes);
+    this.laid.clear();
+    this.left = [0, 1, 2, 3, 4, 5];
+    this.up = this.w = 0;
+  }
+  get whole() {
+    return this.laid.size === 6 && !this.left.length;
+  }
+  /** Lays one picture in. @param {Around} a @param {string} k @param {import('./gl.js').Program} prog
+   * @param {import('./gl.js').Mesh} quad */
+  lay(a, k, prog, quad) {
+    const { gl } = this;
+    const f = a.faces[k];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.pics, 0, FACES.indexOf(k));
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+    gl.viewport(0, 0, TILE, TILE);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(prog.p);
+    gl.uniform2f(prog.u('uInner'), (f.size - 2 * PAD) / f.size, PAD / f.size);
+    bindTextures(gl, prog, [['uPic', f.pic]]);
+    quad.draw(gl.TRIANGLE_STRIP);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.laid.add(k);
+  }
+  /** Measures one direction: draws the room there as distances.
+   * @param {(viewProj: Float32Array, spec: PlaceSpec) => void} room */
+  measure(room) {
+    const i = this.left.pop();
+    if (i === undefined) return;
+    const { gl } = this;
+    const [x, y, z] = AXES[FACES[i]].map((v) => out(this.axes, v));
+    const e = this.spec.eye;
+    const V = mat4();
+    for (let k = 0; k < 3; k++) {
+      V[k * 4] = x[k];
+      V[k * 4 + 1] = y[k];
+      V[k * 4 + 2] = -z[k];
+    }
+    V[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
+    V[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
+    V[14] = z[0] * e[0] + z[1] * e[1] + z[2] * e[2];
+    const P = mat4();
+    const [n, f] = [0.03, 120];
+    P[10] = (f + n) / (n - f);
+    P[11] = -1;
+    P[14] = (2 * f * n) / (n - f);
+    P[15] = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.far, 0, i);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    gl.viewport(0, 0, FAR, FAR);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.CULL_FACE);
+    room(multiply(mat4(), P, V), this.spec);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+}
+/** @param {WebGL2RenderingContext} gl @param {number} format @param {number} size */
+function array(gl, format, size) {
+  const t = /** @type {WebGLTexture} */ (gl.createTexture());
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, format, size, size, 6);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.LINEAR);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.CLAMP_TO_EDGE);
+  return t;
+}

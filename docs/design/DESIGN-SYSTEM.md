@@ -5,7 +5,7 @@ Values marked "built" are in the build: every shell page takes its tokens from `
 Scope: the shell (home, Briefing, menu, settings, sign-in) and new apps (Study). The ported apps (Music, Guitar, Podcasts, Astra, My Media) come over **as they are** with their own look, fonts and icons (owner ruling 2026-10-28); the rules and lint tests here apply to one of them only after the owner agrees to bring it into the system.
 Sibling docs: [HOME](../product/HOME.md), [GESTURES](GESTURES.md), [COPY](COPY.md), [BRIEFING](../product/BRIEFING.md), [MENU-AND-SETTINGS](../product/MENU-AND-SETTINGS.md), [PERFORMANCE](../engineering/PERFORMANCE.md), [decisions](../process/decisions.md).
 
-The shell has a second look, **Ink and Lamp** (owner, 2026-11-20; Settings › Appearance › Look, off unless chosen). It is a skin with its own tokens, faces and controls, specified in [INK-AND-LAMP](INK-AND-LAMP.md); a third, **Evening Chapel** (2026-12-15), makes home a pre-rendered chapel and leaves the rest Classic, dark ([EVENING-CHAPEL](EVENING-CHAPEL.md)). Everything below describes the classic look, which is unchanged by them.
+The shell has a second look, **Ink and Lamp** (owner, 2026-11-20; Settings › Appearance › Look, off unless chosen). It is a skin with its own tokens, faces and controls, specified in [INK-AND-LAMP](INK-AND-LAMP.md); a third, **Worlds Without Number** (2026-12-22, in the place of Evening Chapel), makes home a place one glides about in and leaves the rest Classic, dark ([WORLDS](WORLDS.md)). Everything below describes the classic look, which is unchanged by them.
 
 ## Rules at a glance
 

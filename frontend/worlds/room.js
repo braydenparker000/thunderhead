@@ -1,0 +1,489 @@
+// @ts-check
+// The live room: what one walks through between the set places. Its stone, wood, gold and glass (1.2 million
+// triangles in sections, only those in view drawn), lit by light baked for every surface, reflecting itself; the
+// night outside with its city and stars; the flames, the motes of dust and the great clock's hands. All of it comes
+// in the background after the first picture shows (`load`), a piece at a time, so the page never stalls.
+
+import { FACES, Slot } from './around.js';
+import { bindTextures, breath, decode, gunzip, mesh, picture, programs, unpack } from './gl.js';
+import { mat4, multiply } from './math.js';
+import * as S from './shaders.js';
+
+/** @typedef {{ mat: string, nv: number, ni: number, lo: number[], sz: number[], u0: number[], us: number[],
+ *   wide: number, pos: number, nor: number, tan: number, uv: number, lm: number, idx: number }} Section */
+/** @typedef {[number[], number, number, string | null, number | null, number]} Mat colour, roughness, metal, picture,
+ *   how many times it repeats a metre, relief */
+/**
+ * @typedef {object} Look the release's table of contents (`room/look.bin`)
+ * @property {Record<string, import('./around.js').PlaceSpec>} places
+ * @property {Record<string, import('./surfaces.js').MeshDef>} live
+ * @property {Record<string, number[]>} doors each leaf's hinge (x, y, z) and how far it swings, in degrees
+ * @property {number[][]} flames x, y, z (z up, as the room was made), height
+ * @property {Record<string, Mat>} mats
+ * @property {Record<string, string>} tex which of a surface's pictures there are: colour, normals, finish
+ * @property {{ half: number, cols: number, rows: number, lamps: number[][] }} lamps
+ * @property {Section[]} sections
+ */
+/** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
+ *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number }} Moment */
+
+/** How bright the still glow of wax and red glass is. @type {Record<string, number[]>} */
+const GLOW = { wax: [0.55, 0.275, 0.0935], glassred: [0.5, 0.04, 0.01] };
+const MOTES = 64;
+/** Past this (metres south) is the hall: seen only through the open doors. */
+const SILL = 13.5;
+
+/** @param {WebGL2RenderingContext} gl @param {Look} look @param {WebGLTexture} film
+ * @param {import('./gl.js').Mesh} quad */
+export function createRoom(gl, look, film, quad) {
+  /** @type {Record<string, import('./gl.js').Program>} */
+  const progs = {};
+  /** @type {{ s: Section, vao: WebGLVertexArrayObject, prog: import('./gl.js').Program, at: number, mat: Mat,
+   *   base: string, hinge: number[] | null, lo: number[], hi: number[] }[]} */
+  const parts = [];
+  /** @type {Record<string, WebGLTexture>} */
+  const tex = {};
+  const slots = [new Slot(gl), new Slot(gl)];
+  let ready = false;
+  let triangles = 0;
+
+  // --- flames: ready from the start, for the still pictures too ------------------------------------------------
+  const F = look.flames;
+  const on = new Float32Array(F.length).fill(1);
+  const flames = (() => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const put = (/** @type {number} */ loc, /** @type {number} */ size, /** @type {Float32Array} */ data, each = 1) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(loc, each);
+      return b;
+    };
+    put(0, 2, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), 0);
+    put(1, 4, new Float32Array(F.flatMap(([x, y, z, h]) => [x, z, -y, h])));
+    const lit = put(2, 1, on);
+    gl.bindVertexArray(null);
+    return { vao, lit };
+  })();
+  /** @type {number[] | null} */
+  let only = null;
+  /** Shows only these flames (a still picture's own, which it has a clear view of), or all.
+   * @param {number[] | null} list */
+  const show = (list) => {
+    if (list === only) return;
+    only = list;
+    for (let i = 0; i < F.length; i++) on[i] = !list || list[i] ? 1 : 0;
+    gl.bindBuffer(gl.ARRAY_BUFFER, flames.lit);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, on);
+  };
+  const motes = (() => {
+    const r = (/** @type {number} */ i) => {
+      const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const d = new Float32Array(MOTES * 7);
+    for (let i = 0; i < MOTES; i++) {
+      const size = 0.0022 + 0.004 * r(i + 2500) ** 3;
+      d.set([r(i), r(i + 500), r(i + 900), r(i + 1300), r(i + 1700), r(i + 2100), size], i * 7);
+    }
+    return mesh(gl, d, [
+      { loc: 0, size: 3 },
+      { loc: 1, size: 4 },
+    ]);
+  })();
+  /** @type {import('./gl.js').Mesh | null} */
+  let stars = null;
+
+  const kindOf = (/** @type {string} */ base) => {
+    const m = look.mats[base] ?? [[0.5, 0.5, 0.5], 0.6, 0, null, 1, 1];
+    const has = m[3] ? (look.tex[m[3]] ?? '') : '';
+    return {
+      m,
+      key: `${has.includes('c') ? 'c' : ''}${has.includes('n') ? 'n' : ''}${has.includes('o') ? 'o' : ''}${/slab|cosmati/.test(base) ? 'F' : ''}${base === 'pipe' ? 'P' : ''}`,
+    };
+  };
+
+  /** The small programs (flames, motes, the clock), before the first picture shows. */
+  async function begin() {
+    const list = await programs(gl, [
+      [S.FLAME_VERT, S.FLAME_FRAG],
+      [S.MOTE_VERT, S.MOTE_FRAG],
+      [S.HANDS_VERT, S.HANDS_FRAG],
+      [S.COPY_VERT, S.COPY_FRAG],
+    ]);
+    [progs.flame, progs.mote, progs.hands, progs.copy] = list;
+  }
+
+  /**
+   * Everything else. `get(name)` brings a file of the release (`room/<name>`); `go()` false stops it.
+   * @param {(name: string) => Promise<Blob>} get @param {() => boolean} go @param {(share: number) => void} [told]
+   */
+  async function load(get, go, told = () => {}) {
+    const bases = [...new Set(look.sections.map((s) => s.mat.split('@')[0]))];
+    const keys = [...new Set(bases.map((b) => kindOf(b).key))];
+    const lamps = look.lamps.lamps.length;
+    const making = programs(gl, [
+      ...keys.map(
+        (k) =>
+          /** @type {[string, string]} */ ([
+            S.ROOM_VERT,
+            S.roomFrag({
+              color: k.includes('c'),
+              normal: k.includes('n'),
+              orm: k.includes('o'),
+              floor: k.includes('F'),
+              pipe: k.includes('P'),
+              lamps,
+            }),
+          ]),
+      ),
+      [S.ROOM_VERT, S.FAR_FRAG],
+      [S.NIGHT_VERT, S.NIGHT_FRAG],
+      [S.STAR_VERT, S.STAR_FRAG],
+    ]);
+    making.catch(() => {});
+    let done = 0;
+    const step = () => told(Math.min(1, ++done / 5));
+    const [light, geometry, surfaces] = await Promise.all(
+      ['light.bin', 'room.bin', 'tex.bin'].map((n) =>
+        get(n).then((b) => {
+          step();
+          return b;
+        }),
+      ),
+    );
+    if (!go()) return false;
+
+    // the light, the reflections, the lamps' shadows on the floor, the night
+    const lit = await unpack(light);
+    for (const n of ['light', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
+      const b = await decode(/** @type {Blob} */ (lit.get(`${n}.webp`)));
+      if (!go()) return false;
+      tex[`#${n}`] = picture(gl, b, { repeat: n === 'sky' || n === 'city' });
+      b.close();
+      await breath();
+    }
+    /** @type {number[][]} */
+    const sky = JSON.parse(await /** @type {Blob} */ (lit.get('stars.json')).text());
+    stars = mesh(gl, new Float32Array(sky.flatMap(([x, y, z, r, g, b, s]) => [x, z, -y, r, g, b, s])), [
+      { loc: 0, size: 3 },
+      { loc: 1, size: 4 },
+    ]);
+    step();
+
+    // the surfaces' pictures
+    const pics = await unpack(surfaces);
+    /** @type {string[]} */
+    const wanted = [];
+    for (const b of bases) {
+      const s = kindOf(b).m[3];
+      for (const k of s ? (look.tex[s] ?? '') : '') if (!wanted.includes(`${s}_${k}`)) wanted.push(`${s}_${k}`);
+    }
+    for (let i = 0; i < wanted.length; i += 4) {
+      const names = wanted.slice(i, i + 4);
+      const maps = await Promise.all(names.map((n) => decode(/** @type {Blob} */ (pics.get(`${n}.webp`)))));
+      if (!go()) return false;
+      for (const [j, b] of maps.entries()) {
+        tex[names[j]] = picture(gl, b, { repeat: true, mips: true, aniso: /cosmati|slab/.test(names[j]) ? 8 : 2 });
+        b.close();
+        await breath();
+      }
+    }
+    step();
+
+    // the shapes: one buffer of points, one of triangles
+    const all = await gunzip(geometry);
+    if (!go()) return false;
+    const cut = look.sections.reduce((m, s) => Math.min(m, s.idx), all.byteLength);
+    const vbo = gl.createBuffer();
+    const ibo = gl.createBuffer();
+    const PIECE = 3 << 20;
+    /** @param {number} target @param {WebGLBuffer | null} b @param {number} from @param {number} to */
+    const send = async (target, b, from, to) => {
+      gl.bindVertexArray(null);
+      gl.bindBuffer(target, b);
+      gl.bufferData(target, to - from, gl.STATIC_DRAW);
+      for (let at = from; at < to; at += PIECE) {
+        gl.bindVertexArray(null);
+        gl.bindBuffer(target, b);
+        gl.bufferSubData(target, at - from, new Uint8Array(all, at, Math.min(PIECE, to - at)));
+        await breath();
+      }
+    };
+    await send(gl.ARRAY_BUFFER, vbo, 0, cut);
+    await send(gl.ELEMENT_ARRAY_BUFFER, ibo, cut, all.byteLength);
+    const made = await making;
+    if (!go()) return false;
+    for (const [i, k] of keys.entries()) progs[`room:${k}`] = made[i];
+    [progs.far, progs.night, progs.star] = made.slice(keys.length);
+    for (const s of look.sections) {
+      const [base, suffix] = s.mat.split('@');
+      const { m, key } = kindOf(base);
+      const vao = /** @type {WebGLVertexArrayObject} */ (gl.createVertexArray());
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      /** @type {[number, number, number, number, number][]} */
+      const attrs = [
+        [0, 4, gl.UNSIGNED_SHORT, 8, s.pos],
+        [1, 4, gl.BYTE, 4, s.nor],
+        [2, 4, gl.BYTE, 4, s.tan],
+        [3, 2, gl.UNSIGNED_SHORT, 4, s.uv],
+        [4, 2, gl.UNSIGNED_SHORT, 4, s.lm],
+      ];
+      for (const [loc, size, type, stride, at] of attrs) {
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, type, true, stride, at);
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      const hinge = suffix ? (look.doors[suffix] ?? null) : null;
+      const lo = [...s.lo];
+      const hi = s.lo.map((v, i) => v + s.sz[i]);
+      if (hinge) {
+        // wherever it swings to
+        const r = 1.7;
+        lo[0] = hinge[0] - r;
+        hi[0] = hinge[0] + r;
+        lo[2] = hinge[2] - r;
+        hi[2] = hinge[2] + r;
+      }
+      parts.push({ s, vao, prog: progs[`room:${key}`], at: s.idx - cut, mat: m, base, hinge, lo, hi });
+      triangles += s.ni / 3;
+    }
+    gl.bindVertexArray(null);
+    parts.sort((a, b) => (a.base < b.base ? -1 : a.base > b.base ? 1 : 0));
+    step();
+    ready = true;
+    return true;
+  }
+
+  /** The sections in view, by their boxes. @param {Float32Array} m @param {number} eyeZ @param {number} door */
+  const inView = (m, eyeZ, door) =>
+    parts.filter((p) => {
+      if (door <= 0 && !p.hinge && (eyeZ < SILL ? p.lo[2] >= SILL : p.hi[2] <= SILL - 0.6)) return false;
+      let [l, r, b, t, n] = [true, true, true, true, true];
+      for (let i = 0; i < 8; i++) {
+        const x = i & 1 ? p.hi[0] : p.lo[0];
+        const y = i & 2 ? p.hi[1] : p.lo[1];
+        const z = i & 4 ? p.hi[2] : p.lo[2];
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+        const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+        const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+        l &&= cx < -w;
+        r &&= cx > w;
+        b &&= cy < -w;
+        t &&= cy > w;
+        n &&= w < 0;
+      }
+      return !(l || r || b || t || n);
+    });
+  /** @param {import('./gl.js').Program} prog @param {typeof parts[number]} p @param {number} door */
+  const place = (prog, p, door) => {
+    const { s } = p;
+    gl.uniform3fv(prog.u('uLo'), s.lo);
+    gl.uniform3fv(prog.u('uSize'), s.sz);
+    if (p.hinge) {
+      const a = (p.hinge[3] * door * Math.PI) / 180;
+      gl.uniform4f(prog.u('uHinge'), p.hinge[0], p.hinge[2], Math.cos(a), Math.sin(a));
+    } else gl.uniform4f(prog.u('uHinge'), 0, 0, 1, 0);
+    gl.bindVertexArray(p.vao);
+    gl.drawElements(gl.TRIANGLES, s.ni, s.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, p.at);
+  };
+
+  /** Draws the stone and everything fixed to it, then the night behind it. @param {Moment} o */
+  function draw(o) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    const L = look.lamps;
+    /** @type {import('./gl.js').Program | null} */
+    let was = null;
+    let base = '';
+    for (const p of inView(o.viewProj, o.eye[2], o.door)) {
+      const { prog, mat: m } = p;
+      const u = prog.u;
+      if (prog !== was) {
+        was = prog;
+        base = '';
+        gl.useProgram(prog.p);
+        gl.uniformMatrix4fv(u('uViewProj'), false, o.viewProj);
+        gl.uniform3fv(u('uEye'), o.eye);
+        gl.uniform1f(u('uFlick'), o.flick);
+        gl.uniform1f(u('uPixel'), o.pixel);
+        gl.uniform2f(u('uSlot'), slots[0].w, slots[1].w);
+        for (const [i, k] of /** @type {const} */ (['A', 'B']).entries()) {
+          gl.uniform3fv(u(`uFrom${k}`), slots[i].spec.eye);
+          gl.uniformMatrix3fv(u(`uTurn${k}`), false, slots[i].turn);
+          gl.activeTexture(gl.TEXTURE8 + i * 2);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].pics);
+          gl.uniform1i(u(`uPic${k}`), 8 + i * 2);
+          gl.activeTexture(gl.TEXTURE9 + i * 2);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].far);
+          gl.uniform1i(u(`uFar${k}`), 9 + i * 2);
+        }
+        if (/slab|cosmati/.test(p.base)) {
+          gl.uniform4fv(
+            u('uLamp'),
+            L.lamps.flatMap(([x, y, z, w]) => [x, z, -y, w]),
+          );
+          gl.uniform1fv(
+            u('uWide'),
+            L.lamps.map((l) => l[4]),
+          );
+          gl.uniform4f(u('uGrid'), L.half, L.cols, L.rows, 0);
+        }
+      }
+      if (p.base !== base) {
+        base = p.base;
+        const n = m[3];
+        const has = n ? (look.tex[n] ?? '') : '';
+        const floor = /slab|cosmati/.test(base);
+        bindTextures(gl, prog, [
+          ['uFilm', film],
+          ['uLight', tex['#light']],
+          ['uEnv', tex[floor ? '#probe0' : '#probe']],
+          ['uShade', floor ? tex['#lamps'] : null],
+          ['uColorMap', has.includes('c') ? tex[`${n}_c`] : null],
+          ['uNormalMap', has.includes('n') ? tex[`${n}_n`] : null],
+          ['uOrmMap', has.includes('o') ? tex[`${n}_o`] : null],
+        ]);
+        gl.uniform3fv(u('uAlbedo'), m[0]);
+        gl.uniform3f(u('uFinish'), m[1], m[2], m[5]);
+        gl.uniform1f(u('uScale'), m[4] || 1);
+        gl.uniform3fv(u('uGlow'), GLOW[base] ?? [0, 0, 0]);
+      }
+      gl.uniform4f(u('uBox'), p.s.u0[0], p.s.u0[1], p.s.us[0], p.s.us[1]);
+      place(prog, p, o.door);
+    }
+    gl.bindVertexArray(null);
+    gl.disable(gl.CULL_FACE);
+    night(o);
+  }
+  /** The sky, its stars and the city. @param {Moment} o */
+  function night(o) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(progs.night.p);
+    const u = progs.night.u;
+    gl.uniform3fv(u('uRayX'), o.rays[0]);
+    gl.uniform3fv(u('uRayY'), o.rays[1]);
+    gl.uniform3fv(u('uRayZ'), o.rays[2]);
+    bindTextures(gl, progs.night, [
+      ['uFilm', film],
+      ['uSky', tex['#sky']],
+      ['uCity', tex['#city']],
+      ['uNear', tex['#near']],
+    ]);
+    quad.draw(gl.TRIANGLE_STRIP);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(progs.star.p);
+    const v = progs.star.u;
+    const eye = mat4();
+    [eye[12], eye[13], eye[14]] = o.eye;
+    gl.uniformMatrix4fv(v('uTurn'), false, multiply(mat4(), o.viewProj, eye));
+    gl.uniform1f(v('uDots'), o.dots);
+    gl.uniform1f(v('uTime'), o.time);
+    bindTextures(gl, progs.star, [
+      ['uCity', tex['#city']],
+      ['uNear', tex['#near']],
+    ]);
+    stars?.draw(gl.POINTS);
+    gl.depthMask(true);
+  }
+  /** The living things, over the room or over a still picture (`still`: nothing there has a depth).
+   * @param {Moment} o @param {{ still: boolean, gain?: number, clock?: boolean, dust?: boolean }} how */
+  function alive(o, { still, gain = 1, clock = true, dust = true }) {
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    if (still) gl.disable(gl.DEPTH_TEST);
+    else gl.enable(gl.DEPTH_TEST);
+    if (clock) {
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      const { p, u } = progs.hands;
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u('uViewProj'), false, o.viewProj);
+      gl.uniform4fv(u('uHands'), hands(new Date()));
+      gl.uniform1f(u('uFlick'), o.flick);
+      gl.uniform1f(u('uGain'), gain);
+      bindTextures(gl, progs.hands, [['uFilm', film]]);
+      quad.draw(gl.TRIANGLE_STRIP);
+    }
+    gl.blendFunc(gl.ONE, gl.ONE);
+    {
+      const { p, u } = progs.flame;
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u('uViewProj'), false, o.viewProj);
+      gl.uniform3fv(u('uRight'), o.right);
+      gl.uniform3fv(u('uUp'), o.up);
+      gl.uniform3fv(u('uBack'), o.back);
+      gl.uniform1f(u('uTime'), o.time);
+      gl.uniform1f(u('uGain'), gain);
+      gl.bindVertexArray(flames.vao);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, F.length);
+      gl.bindVertexArray(null);
+    }
+    if (dust) {
+      const { p, u } = progs.mote;
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(u('uViewProj'), false, o.viewProj);
+      gl.uniform3fv(u('uEye'), o.eye);
+      gl.uniform1f(u('uTime'), o.time);
+      gl.uniform1f(u('uDots'), o.dots);
+      gl.uniform1f(u('uGain'), gain);
+      motes.draw(gl.POINTS);
+    }
+    gl.depthMask(true);
+  }
+  /** The room as distances, into the slot now bound. @param {Float32Array} viewProj
+   * @param {import('./around.js').PlaceSpec} spec */
+  function measure(viewProj, spec) {
+    const { p, u } = progs.far;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u('uViewProj'), false, viewProj);
+    gl.uniform3fv(u('uEye'), spec.eye);
+    gl.uniform4f(u('uBox'), 0, 0, 0, 0);
+    for (const part of inView(viewProj, spec.eye[2], spec.door ?? 0)) place(progs.far, part, spec.door ?? 0);
+    gl.bindVertexArray(null);
+  }
+
+  return {
+    begin,
+    load,
+    draw,
+    alive,
+    measure,
+    show,
+    slots,
+    /** One of the room's own pictures (the vellum of the book's leaf). @param {string} name */
+    texture: (name) => tex[name] ?? null,
+    get ready() {
+      return ready;
+    },
+    get triangles() {
+      return triangles;
+    },
+    get copy() {
+      return progs.copy;
+    },
+    faces: FACES,
+  };
+}
+/** @typedef {ReturnType<typeof createRoom>} Room */
+
+/** Where the clock's hands stand: the hour (once round a day, noon at the top), the minute, the moon among them, and
+ * its age. @param {Date} d @returns {number[]} */
+export function hands(d) {
+  const day = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  const M = 29.530588853;
+  const age = ((((d.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % M) + M) % M;
+  const hour = (day / 24 + 0.5) * 2 * Math.PI;
+  const minute = ((d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000) / 3600) * 2 * Math.PI;
+  return [hour, minute, hour - (age / M) * 2 * Math.PI, (age / M) * 2 * Math.PI];
+}

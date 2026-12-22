@@ -1,5 +1,5 @@
-// The look Evening Chapel's renders (API.md §11.31): read from the private bucket under
-// chapel/<release>/, for the owner's device only, byte for byte with each file's own type, or a byte
+// The look Worlds Without Number's pictures (API.md §11.31): read from the private bucket under
+// chapel/<release>/ (the folder of the look it replaced), for the owner's device only, byte for byte with each file's own type, or a byte
 // range of it. A name a release does not hold is not found, whatever the bucket keeps under it, and an
 // agent gets nothing. Every file here is synthetic.
 import { env } from 'cloudflare:workers';
@@ -16,10 +16,11 @@ beforeAll(async () => {
   await env.VAULT.put('chapel/r1/room/px.jpg', FACE);
   await env.VAULT.put('chapel/r1/scene.json', '{"v":1}');
   await env.VAULT.put('chapel/r1/video/glide.mp4', FACE.subarray(0, 100));
+  await env.VAULT.put('chapel/r1/still/desk.bin', FACE.subarray(0, 50));
   await env.VAULT.put('chapel/r1/notes.txt', 'not one of a release’s files');
 });
 
-describe('the chapel look’s files', () => {
+describe('the look’s files', () => {
   it('names only a release’s own shapes', () => {
     expect(chapelFile('r1', null, 'scene.json')).toEqual({ key: 'chapel/r1/scene.json', type: 'application/json' });
     expect(chapelFile('r1', 'still', 'T_a.png')).toEqual({ key: 'chapel/r1/still/T_a.png', type: 'image/png' });

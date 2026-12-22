@@ -36,7 +36,7 @@ import * as rec from '../record/record.js';
 const $ = (/** @type {string} */ s) => /** @type {HTMLElement} */ (document.querySelector(s));
 
 /** What home holds of today, for the menu's conversations and search (th/convos), and what it shows, for the
- * chapel's book (`th:chat` after each paint, frontend/chapel/hours.js).
+ * book on the desk (`th:chat` after each paint, frontend/worlds/hours.js).
  * @type {{
  *   today: TodayResponse | null,
  *   shown: import('./model.js').Shown[],

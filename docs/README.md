@@ -36,7 +36,7 @@ and win over any other page here. Historical pages are in [archive/](archive/REA
 - [GESTURES.md](design/GESTURES.md): hold, swipe, ring, back.
 - [COPY.md](design/COPY.md): how the Thunderhead speaks, and every fixed string.
 - [INK-AND-LAMP.md](design/INK-AND-LAMP.md): the second look of the main pages (Settings › Appearance › Look), its rules, tokens, pages and daily pictures; the pictures' sources in [LOOK-PICTURES.md](design/LOOK-PICTURES.md).
-- [EVENING-CHAPEL.md](design/EVENING-CHAPEL.md): the third look, home as a pre-rendered chapel at evening: its objects, how the phone draws it live, where its renders live, its fallbacks.
+- [WORLDS.md](design/WORLDS.md): the third look, Worlds Without Number, home as a place one glides about in: where each app is, how the phone draws it, where its pictures live, its fallbacks.
 - [EDITOR.md](design/EDITOR.md): the new photo editor: the camera plate, the dial, every screen; boards and assets in [design/editor/](design/editor/).
 
 ## The mind

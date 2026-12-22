@@ -1,7 +1,7 @@
 // A book's file for the phone (STUDY.md §2.3): whole, or one byte range of it (`Range: bytes=a-b`,
 // `bytes=a-` or `bytes=-n`), so the reader shows page 1 from a few ranges while the whole file is
 // kept in the background, and a dropped download goes on from the bytes it has. Anything else in
-// `Range` (several ranges, other units) gets the whole file, as HTTP allows. The chapel look's renders
+// `Range` (several ranges, other units) gets the whole file, as HTTP allows. The room's pictures of a look
 // are served the same way, each with its own type (areas/look/routes.ts).
 import type { Context } from 'hono';
 import type { AppEnv } from '../../http/auth';
@@ -34,7 +34,7 @@ const headersOf = (type: string) => ({
 });
 
 /** The stored file at `key`, as asked: 200 whole, 206 a range, 416 a range past its end. A book's PDF
- * unless `type` says otherwise (the chapel look's renders, areas/look/routes.ts). */
+ * unless `type` says otherwise (a look's pictures, areas/look/routes.ts). */
 export async function serveFile(c: Context<AppEnv>, key: string, type = 'application/pdf'): Promise<Response> {
   const headers = headersOf(type);
   const want = rangeOf(c.req.header('Range'));
