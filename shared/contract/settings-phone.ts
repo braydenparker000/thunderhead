@@ -19,7 +19,7 @@ export const PHONE_SETTINGS = [
   // options in settings with this look"): home is a great room among the stars that holds the whole app, the rest of
   // the shell Classic in its dark theme. ui/theme.js turns a stored `chapel` into it.
   { ...LOOK, key: 'appearance.look', label: 'Look', default: 'ink-lamp', attr: 'data-look',
-    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Classic: the look before it. Worlds Without Number: home is a great candlelit room among the stars, all your own, where each part of the app has its place (its pictures, about 50 MB, are kept on this phone); the rest is Classic, always dark.',
+    detail: 'Ink and Lamp: grey metal by day and black by night, with red lettering and keys you press. Classic: the look before it. Worlds Without Number: home is a great candlelit room among the stars, all your own, where each part of the app has its place (its pictures, about 55 MB, are kept on this phone); the rest is Classic, always dark.',
     options: o('ink-lamp:Ink and Lamp', 'classic:Classic', 'worlds:Worlds') },
   { ...LOOK, key: 'appearance.accent', label: 'Accent intensity', default: 'calm', attr: 'data-accent-intensity',
     detail: 'How strongly the blue shows on buttons, switches and links.', options: o('soft:Soft', 'calm:Calm', 'vivid:Vivid') },

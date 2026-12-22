@@ -31,6 +31,8 @@ const SPOT = 'th-worlds-at';
 const REST = 4500;
 /** How long the eye moves toward a thing before what it holds begins to open (ms). */
 const TOWARD = 260;
+/** An app opens out of the dark of the window it is seen through, not out of its tile's colour. */
+const NIGHT = '#050507';
 
 /** @typedef {import('/th/contract.js').AppId} AppId */
 
@@ -386,7 +388,7 @@ async function start() {
     space.push(1);
     void wait(troubled() ? 0 : TOWARD).then(() => {
       launchFrom(innerWidth / 2, innerHeight * 0.44);
-      return launch(a.color).then(() => location.assign(landing(a.path)));
+      return launch(NIGHT).then(() => location.assign(landing(a.path)));
     });
   }
   /** Whether a player is in front now, however it came there; it goes back into the organ's sheet. */

@@ -1,5 +1,5 @@
 // @ts-check
-// The space's files (its pictures, the room and its light, about 50 MB): fetched once through the page's own `get`,
+// The space's files (its pictures, the room and its light, about 55 MB): fetched once through the page's own `get`,
 // signed in, from the Worker's private store, and kept on the phone in Cache Storage under the release's name, so a
 // later visit reads them from the phone. An older release's files go once the new one is whole, and signing out wipes
 // them all (th/session.js).

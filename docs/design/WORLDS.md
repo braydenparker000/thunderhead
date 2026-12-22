@@ -85,7 +85,7 @@ with the room stays.
 
 ## Its pictures
 
-About 50 MB in 16 packs (release `2026-12-22`): `room/look.bin` (cameras, materials, the live surfaces),
+About 55 MB in 16 packs (release `2026-12-22`): `room/look.bin` (cameras, materials, the live surfaces),
 `room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places. They are
 never in the repository or a release: they live in the private bucket under `chapel/<release>/` (the folder of the look
 this one replaced; its older releases stand beside it) and the Worker serves them to the owner's devices only

@@ -1,5 +1,5 @@
 // /v1/look/chapel (API.md §11.31): the look Worlds Without Number's room, its light, its materials and
-// each place's pictures (frontend/worlds/), about 50 MB a release, kept in the private bucket under
+// each place's pictures (frontend/worlds/), about 55 MB a release, kept in the private bucket under
 // chapel/<release>/ (the folder of the look it replaced, Evening Chapel, whose releases stand beside it)
 // and read by the owner's phone only, which keeps them (frontend/worlds/assets.js). Read-only: a release
 // is put in the bucket from outside the Worker. Only a release's own shapes are served, scene.json and
