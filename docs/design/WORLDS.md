@@ -69,6 +69,9 @@ as the phone's screen, so an open one fills it, and are written in the four hand
 - The Briefing is the left-hand page: the weather in a painted miniature with the hours to come, then the day.
 - Past days is a calendar as books of hours have them: months under their initials, each day with its letter, what was
   talked of beside it. Search writes on a line at its head and lists what it finds in the book.
+- What waits for a yes or a no lies on a slip of vellum at the foot of the screen wherever one stands, and the open page
+  moves up over it. A word about the account's safety is such a slip at the head. What an update brought is written at the
+  end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
 
 ## The banner (`standard.js`)
@@ -129,11 +132,12 @@ Besides what is modelled for it (the README beside its sources says how):
   project's scans of old carving (no copyright kept).
 - The candlesticks, goblets, chess set, chest, commode, cushions and vase, and its stone, wood and cloth: Poly Haven
   (CC0). The sunstone capitals: Smithsonian Open Access (CC0).
-- The icons, tapestries and the book's borders: the Cleveland Museum of Art's open access (CC0). The carpets: the
-  Metropolitan Museum of Art's open access (CC0).
-- The frescoes on the walls and in the hall, after Botticelli, Biagio d'Antonio, Carpaccio, Gozzoli and Luini: the
-  National Gallery of Art, Washington's open access (CC0).
-- The moon behind the temple: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both
+- The icons, tapestries, the book's borders, the two cassone panels on the walls, the marriage chest, the carved capitals
+  and one carpet: the Cleveland Museum of Art's open access (CC0). The other carpets and the velvets: the Metropolitan
+  Museum of Art's open access (CC0).
+- The frescoes on the walls and in the hall, after Botticelli, Biagio d'Antonio and Luini: the National Gallery of Art,
+  Washington's open access (CC0).
+- The moon: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both
   NASA/Goddard Space Flight Center Scientific Visualization Studio).
 
 ## Type
