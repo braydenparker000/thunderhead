@@ -244,7 +244,7 @@ async function start() {
   // --- where one is, and what is over it -----------------------------------------------------------------------------
   /** nothing, an app's page that home has gone to, or a player in front @type {'' | 'away' | 'app'} */
   let over = '';
-  /** what is to open once one is there @type {{ id: string, view?: string, app: AppId } | null} */
+  /** what is to open once one is there @type {{ id: string, view?: string, app: AppId, path: string } | null} */
   let opening = null;
   /** the open book is turning to another page */
   let turning = false;
@@ -260,6 +260,8 @@ async function start() {
   let sheet = null;
   /** @type {import('./painting.js').Painting | null} */
   let painting = null;
+  /** The library's open book: the one being read. @type {import('./reading.js').ReadingBook | null} */
+  let lectern = null;
   /** @type {import('./plan.js').Plan | null} */
   let plan = null;
   /** @type {ReturnType<typeof import('./sound.js').createSound> | null} */
@@ -328,8 +330,9 @@ async function start() {
     requestAnimationFrame(measure);
   }
   /** Says again what a touch does here: the plate, for a moment. */
-  const tell = () => {
+  const tell = (hint = '') => {
     stir();
+    if (hint) placeHint.textContent = hint;
     void bar.offsetWidth; // so that it begins anew
     bar.classList.add('tell');
   };
@@ -375,14 +378,14 @@ async function start() {
   };
   /**
    * Glides to a place, and opens what is there if asked.
-   * @param {string} id @param {string} [view] @param {AppId | null} [open]
+   * @param {string} id @param {string} [view] @param {AppId | null} [open] @param {string} [path] a page of the app
    */
-  function go(id, view, open = null) {
+  function go(id, view, open = null, path = '') {
     if (over) return;
     stir();
-    opening = open ? { id, view, app: open } : null;
+    opening = open ? { id, view, app: open, path } : null;
     const v = view ?? PLACES[id].first;
-    if (at(id) && space.here.view === v) return void (open ? launchApp(open) : space.go(id, v));
+    if (at(id) && space.here.view === v) return void (open ? launchApp(open, path) : space.go(id, v));
     if (at('book')) void leaveBook();
     if (at(id) && id === 'book') return void toPage(/** @type {any} */ (v));
     if (!space.live && !roomy()) void space.build(); // asked for now, so worth fetching even on cellular data
@@ -390,8 +393,9 @@ async function start() {
     if (at(id)) arrived();
     show();
   }
-  /** Opens an app from where one stands: the eye goes toward it, then the app comes. @param {AppId} id */
-  function launchApp(id) {
+  /** Opens an app from where one stands, or a page of it (`path`): the eye goes toward it, then the app comes.
+   * @param {AppId} id @param {string} [path] */
+  function launchApp(id, path = '') {
     opening = null;
     if (over) return;
     if (id === 'music' || id === 'podcasts') {
@@ -407,11 +411,11 @@ async function start() {
       );
       return;
     }
-    leave(id);
+    leave(id, path);
   }
   /** Leaves for an app's own page: the eye goes into the thing that holds it, and what it is made of fills the screen
-   * until the app has something to show. One comes back to this very spot. @param {string} id */
-  function leave(id) {
+   * until the app has something to show. One comes back to this very spot. @param {string} id @param {string} [path] */
+  function leave(id, path = '') {
     const a = appFor(id);
     if (!a) {
       over = '';
@@ -422,7 +426,7 @@ async function start() {
     space.push(1);
     void wait(troubled() ? 0 : TOWARD).then(() =>
       launch(OUT_OF[space.here.id] ?? OUT_OF[`${space.here.id}/${space.here.view}`] ?? NIGHT, VEIL).then(() =>
-        location.assign(landing(a.path)),
+        location.assign(landing(path || a.path)),
       ),
     );
   }
@@ -472,7 +476,7 @@ async function start() {
     markPage();
     show();
     cover();
-    if (opening && opening.id === here.id) launchApp(opening.app);
+    if (opening && opening.id === here.id) launchApp(opening.app, opening.path);
     opening = null;
   }
 
@@ -488,6 +492,8 @@ async function start() {
     const to = leads(/** @type {NonNullable<Thing>} */ (t));
     return holds({ id: to.id, view: to.view ?? PLACES[to.id].first });
   };
+  /** Where the library's open book leads: Study, at the page last read there. @param {Thing} t */
+  const read_ = (t) => (t?.id === 'reading' && lectern?.book ? `/study/?book=${encodeURIComponent(lectern.book.id)}` : '');
   const ringOff = () => ring.classList.remove('in');
   Object.assign(events, {
     leave: () => {
@@ -541,7 +547,7 @@ async function start() {
         return go(to.id, to.view);
       }
       if (t && held()?.id === 'photos' && painting?.many) return void painting.next();
-      tell();
+      tell(read_(t) && 'Hold to read on in Study');
     },
     /** @param {{ thing: Thing }} e */
     hold: (e) => {
@@ -551,9 +557,9 @@ async function start() {
       const app = opens(t);
       if (!app && isHere(t)) return tell();
       void import('/th/motion.js').then((m) => m.haptic('open')).catch(() => {});
-      if (isHere(t)) return launchApp(/** @type {AppId} */ (app));
+      if (isHere(t)) return launchApp(/** @type {AppId} */ (app), read_(t));
       const to = leads(/** @type {NonNullable<Thing>} */ (t));
-      go(to.id, to.view, app);
+      go(to.id, to.view, app, read_(t));
     },
   });
   on(act, 'click', () => {
@@ -761,7 +767,7 @@ async function start() {
   show();
   stir();
   try {
-    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }, { createPlan }] =
+    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }, { createPlan }, { createReading }] =
       await Promise.all([
         import('./standard.js'),
         import('./sheet.js'),
@@ -769,6 +775,7 @@ async function start() {
         import('./sound.js'),
         import('./hours.js'),
         import('./plan.js'),
+        import('./reading.js'),
       ]);
     if (!alive()) return;
     const pl = createPlan({
@@ -839,6 +846,10 @@ async function start() {
     painting = p;
     offs.push(() => p.destroy());
     void p.begin().then(() => alive() && show(), reportError);
+    const l = createReading({ space });
+    lectern = l;
+    offs.push(() => l.destroy());
+    void l.begin().catch(() => {}); // unreachable: the one last read lies there still
   } catch (e) {
     reportError(e); // home's own conversation, menu and Settings stay as they were, over the space
   }

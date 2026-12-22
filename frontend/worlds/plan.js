@@ -23,7 +23,7 @@ export const MARKS = [
   { go: 'books', open: 'study', name: 'Study', x: 806, y: 846, pic: [806, 744, 190], say: 'Study, the library' },
   { go: 'media', open: 'media', name: 'My Media', x: 806, y: 1112, pic: [806, 1276, 190], say: 'My Media, the window seat' },
   { go: 'organ', open: 'music', name: 'Music', x: 274, y: 846, pic: [274, 744, 190], say: 'Music, the organ' },
-  { go: 'organ', open: 'podcasts', name: 'Podcasts', x: 274, y: 902, say: 'Podcasts, the organ' },
+  { go: 'organ', open: 'podcasts', name: 'Podcasts', x: 274, y: 914, say: 'Podcasts, the organ' },
   { go: 'parlour', view: 'painting', open: 'photos', name: 'Photos', x: 282, y: 1090, pic: [212, 1225, 146], say: 'Photos, the painting' },
   { go: 'parlour', view: 'guitar', open: 'guitar', name: 'Guitar', x: 318, y: 1488, on: 'sky', pic: [326, 1338, 146], say: 'Guitar, on the chair by the painting' },
   { go: 'hall', name: 'Menu and Settings', x: 540, y: 1844, on: 'sky', pic: [540, 1634, 146], say: 'Menu and Settings, the banner in the hall' },
@@ -31,7 +31,7 @@ export const MARKS = [
   { go: 'icons', name: 'the icons', x: 540, y: 818, on: 'small' },
   { go: 'dome', name: 'under the dome', x: 540, y: 928, on: 'small' },
   { go: 'clock', name: 'the great clock', x: 540, y: 1396, on: 'small' },
-  { go: 'gallery', name: 'the gallery', x: 178, y: 980, on: 'small' },
+  { go: 'gallery', name: 'the gallery', x: 178, y: 1000, on: 'small' },
 ];
 
 /**

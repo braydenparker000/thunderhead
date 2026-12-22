@@ -53,25 +53,6 @@ export const HOLDS = {
   'parlour/painting': 'photos',
   'parlour/guitar': 'guitar',
 };
-/** The list of places: what each holds, and where it is. @type {{ go: string, view?: string, name: string,
- *   where?: string, open?: AppId }[]} */
-export const ROWS = [
-  { go: 'book', name: 'Chat', where: 'the book on your desk' },
-  { go: 'book', view: 'L', name: 'Briefing', where: 'its left-hand page' },
-  { go: 'window', open: 'astra', name: 'Astra', where: 'the great window' },
-  { go: 'books', open: 'study', name: 'Study', where: 'the library' },
-  { go: 'media', open: 'media', name: 'My Media', where: 'the window seat' },
-  { go: 'organ', open: 'music', name: 'Music', where: 'the organ' },
-  { go: 'organ', open: 'podcasts', name: 'Podcasts', where: 'the organ' },
-  { go: 'parlour', view: 'painting', open: 'photos', name: 'Photos', where: 'the painting' },
-  { go: 'parlour', view: 'guitar', open: 'guitar', name: 'Guitar', where: 'the chair beside it' },
-  { go: 'hall', name: 'Menu and Settings', where: 'the banner in the hall' },
-  { go: 'desk', name: 'Your desk' },
-  { go: 'icons', name: 'The icons' },
-  { go: 'dome', name: 'Under the dome' },
-  { go: 'clock', name: 'The great clock' },
-  { go: 'gallery', name: 'The gallery' },
-];
 /** @param {{ id: string, view: string }} at */
 export const holds = (at) => HOLDS[at.id] ?? HOLDS[`${at.id}/${at.view}`] ?? null;
 /** What a place is called. @param {{ id: string, view: string }} at */
@@ -84,6 +65,7 @@ export const THINGS = [
   { id: 'book', at: [0, 1.33, 6.34], r: 0.42, place: 'book' },
   { id: 'window', at: [0, 8.6, -12.2], r: 4.4, place: 'window' },
   { id: 'icons', at: [0, 2.3, -13.2], r: 1.7, place: 'icons' },
+  { id: 'reading', at: [9.61, 0.98, -9.61], r: 0.4, place: 'books' },
   { id: 'library', at: [10.2, 2.6, -10.2], r: 3, place: 'books' },
   { id: 'windowseat', at: [9.6, 3.6, 9.6], r: 2.6, place: 'media' },
   { id: 'painting', at: [-11.755, 1.88, 6.616], r: 1, place: 'parlour', view: 'painting' },

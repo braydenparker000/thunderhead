@@ -1,8 +1,9 @@
 // The look Worlds Without Number (frontend/worlds/) in Chromium at a Galaxy A-series screen, against the mocked Worker and
 // an invented release (tests/fixtures/worlds-release.mjs), its shaders run in software. Chosen, home is dark from its
-// first frame and becomes the room; its bar lists every place by what it holds; one glides, can turn back on the way,
-// and Back leads to the desk; the open book is written on and its seal sends; the banner in the hall is the menu and
-// Settings; an app opened there leaves from, and comes back to, the very spot. Without its pictures home stays as it
+// first frame and becomes the room; its brass plate opens the floor plan, which names every place by what it holds; a tap
+// on a thing goes there, a finger held opens it; one can turn back on the way, and Back leads to the desk; all of the
+// chat is in the open book: it is written on, its seal sends, and a keyboard moves the page and never the room; the
+// banner in the hall is the menu and Settings; an app leaves from, and comes back to, the very spot. Without its pictures home stays as it
 // was, said once; signed out, or on any other page, nothing of it is asked for; whoever had Evening Chapel has this.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -93,13 +94,22 @@ async function phone({ path = '/', signed = true, pictures = true, spot, look = 
   /** Until one stands at a place, with what lives there on it. @param {string} id */
   const at = (id) => page.waitForFunction((i) => document.documentElement.dataset.worldsAt === i, id);
   const ready = () => page.waitForFunction(() => document.documentElement.dataset.worlds === 'ready' && 'worldsBook' in document.documentElement.dataset);
-  /** Glides by the bar's list. @param {string} name */
-  const pick = async (name) => {
+  /** Unrolls the floor plan by the plate. */
+  const plan = async () => {
     await page.click('.worlds-bar .place');
-    await page.locator('.worlds-list button', { has: page.locator(`.n:text-is("${name}")`) }).click();
+    await page.waitForSelector('.worlds-plan.in');
   };
+  /** The button a keyboard and a screen reader have beside the plate: what stands here, opened. */
   const act = () => page.textContent('.worlds-bar .act');
-  return { context, page, errors, asked, api, at, ready, pick, act };
+  const press = () => page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .act')).click());
+  const cdp = await context.newCDPSession(page);
+  /** A finger put down and kept there. @param {number} x @param {number} y @param {number} ms */
+  const hold = async (x, y, ms) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await outlast(page, ms).catch(() => {}); // what it opens may have come by then
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  return { context, page, errors, asked, api, at, ready, plan, act, press, hold };
 }
 /** Until an answer from the page is true (a promise of one, which waitForFunction does not wait for).
  * @param {import('playwright').Page} page @param {() => Promise<boolean>} ask */
@@ -116,45 +126,121 @@ const shows = (/** @type {import('playwright').Page} */ page, /** @type {string}
     return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.5 && s.pointerEvents !== 'none';
   });
 
-test('chosen: home is dark at once and becomes the room; its bar lists every place by what it holds', opts, async () => {
-  const { context, page, errors, api, at, ready, act } = await phone();
+test('chosen: home is dark at once and becomes the room; its plate opens the floor plan, which names every place', opts, async () => {
+  const { context, page, errors, at, ready, plan, act } = await phone();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
   await ready();
   await at('desk');
-  assert.ok(api.calls.length >= 0 && (await page.$('.worlds-gl')));
+  assert.ok(await page.$('.worlds-gl'));
   assert.equal(await act(), 'Open the book');
-  assert.ok(await shows(page, '#ask'), 'the ask bar is over the room');
-  await page.click('.worlds-bar .place');
-  assert.equal(await page.getAttribute('.worlds-bar .place', 'aria-expanded'), 'true');
-  const rows = await page.$$eval('.worlds-list .n', (n) => n.map((e) => e.textContent));
-  assert.deepEqual(rows.slice(0, 10), ['Chat', 'Briefing', 'Astra', 'Study', 'My Media', 'Music', 'Podcasts', 'Photos', 'Guitar', 'Menu and Settings']);
-  // every row and button is a full thumb's size
-  for (const sel of ['.worlds-list button', '.worlds-bar button:not([hidden])'])
-    for (const h of await page.$$eval(sel, (n) => n.map((e) => e.getBoundingClientRect().height))) assert.ok(h >= 42, `${sel}: ${h}px`);
-  // a touch elsewhere puts the list away
-  await page.touchscreen.tap(390, 40);
-  await page.waitForFunction(() => !document.querySelector('.worlds-list')?.classList.contains('in'));
+  assert.equal(await page.textContent('.worlds-bar .place .n'), 'Your desk');
+  assert.ok(!(await shows(page, '#ask')), 'no chat box over the room: the chat is in the book');
+  await plan();
+  const names = await page.$$eval('.worlds-plan [data-go] span', (n) => n.map((e) => e.textContent));
+  assert.deepEqual(names.slice(0, 10), ['Chat', 'Briefing', 'Astra', 'Study', 'My Media', 'Music', 'Podcasts', 'Photos', 'Guitar', 'Menu and Settings']);
+  // each takes a finger, on its name and on its picture, and lies within the screen; no name is written over another
+  const boxes = await page.$$eval('.worlds-plan [data-go]', (n) =>
+    n.map((e) => {
+      const [b, t] = [e.getBoundingClientRect(), /** @type {Element} */ (e.querySelector('span')).getBoundingClientRect()];
+      const pic = e.querySelector('i')?.getBoundingClientRect() ?? b;
+      const hit = (/** @type {number} */ x, /** @type {number} */ y) => document.elementFromPoint(x, y)?.closest('[data-go]') === e;
+      const mid = (b.left + b.right) / 2;
+      let h = 0;
+      for (let y = b.top - 20; y < b.bottom + 20; y++) if (hit(mid, y)) h++;
+      return {
+        go: /** @type {HTMLElement} */ (e).dataset.go,
+        h,
+        name: hit(mid, (b.top + b.bottom) / 2),
+        pic: pic === b || hit(pic.left + pic.width / 2, pic.top + pic.height / 2),
+        t: [t.left, t.top, t.right, t.bottom],
+      };
+    }),
+  );
+  for (const b of boxes) {
+    assert.ok(b.h >= 26 && b.name && b.pic, `${b.go}: ${b.h}px, its name: ${b.name}, its picture: ${b.pic}`);
+    assert.ok(b.t[0] >= 0 && b.t[2] <= 412 && b.t[1] >= 0 && b.t[3] <= 915, `${b.go} at ${b.t}`);
+    for (const c of boxes) {
+      const [w, h] = [Math.min(b.t[2], c.t[2]) - Math.max(b.t[0], c.t[0]), Math.min(b.t[3], c.t[3]) - Math.max(b.t[1], c.t[1])];
+      assert.ok(b === c || w <= 0 || h <= 0.35 * Math.min(b.t[3] - b.t[1], c.t[3] - c.t[1]), `${b.go} over ${c.go}`);
+    }
+  }
+  // Back puts it away, and so does its cross
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('.worlds-plan')?.classList.contains('in'));
+  await plan();
+  await page.click('.worlds-plan .shut');
+  await page.waitForFunction(() => !document.querySelector('.worlds-plan')?.classList.contains('in') && history.state?.th !== 'plan');
+  await at('desk');
   assert.deepEqual(errors, []);
   await context.close();
 });
 
-test('one glides to the book, can turn back on the way, and Back leads to the desk', opts, async () => {
-  const { context, page, errors, at, ready, act } = await phone();
+test('a tap goes there, the plate turns one back on the way, and Back leads to the desk', opts, async () => {
+  const { context, page, errors, at, ready, act, press } = await phone();
   await ready();
   await at('desk');
   // the live room is what one walks through: it comes after the first picture
   await until(page, async () => (await (await caches.open('th-worlds')).keys()).some((r) => r.url.endsWith('/room/room.bin')));
-  await page.click('.worlds-bar .act');
-  await at('way');
-  assert.equal(await act(), 'Turn back');
-  await page.click('.worlds-bar .act');
+  // the great window is straight before the desk, over the book
+  // (the walk is short, so the page itself touches the plate as soon as it is under way)
+  const way = page.evaluate(
+    () =>
+      new Promise((done) => {
+        const plate = /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .place'));
+        const o = new MutationObserver(() => {
+          if (document.documentElement.dataset.worldsAt !== 'way') return;
+          o.disconnect();
+          setTimeout(() => {
+            const to = [plate.querySelector('.n')?.textContent, plate.querySelector('.h')?.textContent];
+            plate.click();
+            done(to);
+          }, 60);
+        });
+        o.observe(document.documentElement, { attributes: true, attributeFilter: ['data-worlds-at'] });
+      }),
+  );
+  await page.touchscreen.tap(206, 330);
+  assert.deepEqual(await way, ['The great window', 'Tap here to turn back']);
   await at('desk');
-  await page.click('.worlds-bar .act');
+  await press();
   await at('book');
   assert.equal(await page.evaluate(() => history.state?.th), 'space');
   await page.goBack();
   await at('desk');
+  assert.equal(await act(), 'Open the book');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a finger held opens what stands there: the ring closes round it, and the app comes', opts, async () => {
+  const { context, page, at, ready, hold } = await phone({ still: true, spot: { id: 'window' } });
+  await ready();
+  await at('window');
+  assert.match((await page.textContent('.worlds-bar .place .h')) ?? '', /Hold to open Astra/);
+  // a touch says so and opens nothing
+  await page.touchscreen.tap(206, 400);
+  await outlast(page, 700);
+  await at('window');
+  assert.equal(new URL(page.url()).pathname, '/');
+  await hold(206, 400, 900);
+  await page.waitForURL('**/astra/**');
+  await context.close();
+});
+
+test('held on the plan, a place is walked to and what it holds opens', opts, async () => {
+  const { context, page, at, ready, plan } = await phone({ still: true });
+  await ready();
+  await at('desk');
+  await plan();
+  const b = await page.locator('.worlds-plan [data-go="books/study"] i').boundingBox();
+  assert.ok(b);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await outlast(page, 700);
+  await page.mouse.up();
+  await page.waitForURL('**/study/**');
+  await page.goBack();
+  await at('books');
   await context.close();
 });
 
@@ -166,7 +252,6 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
   let focused = false;
-  // (up its middle, between the foot's tools)
   for (let y = box[1] * 0.92; y > box[1] * 0.6 && !focused; y -= 12) {
     await page.touchscreen.tap(box[0] * 0.43, y);
     focused = await page.evaluate(() => document.activeElement?.id === 'q');
@@ -189,6 +274,25 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   await page.waitForFunction(() => 'worldsPlain' in document.documentElement.dataset);
   await page.goBack();
   await page.waitForFunction(() => !('worldsPlain' in document.documentElement.dataset));
+  await at('book');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a keyboard over the book moves what is written, and the room stays as it was', opts, async () => {
+  const { context, page, errors, at, ready } = await phone({ still: true, spot: { id: 'book' } });
+  await ready();
+  await at('book');
+  const size = () => page.$eval('.worlds-gl', (c) => [c.getBoundingClientRect().height, /** @type {HTMLCanvasElement} */ (c).height]);
+  const was = await size();
+  await page.focus('#q');
+  await page.setViewportSize({ width: 412, height: 560 });
+  await outlast(page, 500);
+  assert.deepEqual(await size(), was, 'the room is not squeezed over the keys');
+  await page.keyboard.type('Still here');
+  assert.equal(await page.inputValue('#q'), 'Still here');
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  await page.setViewportSize({ width: 412, height: 915 });
   await at('book');
   assert.deepEqual(errors, []);
   await context.close();
@@ -234,18 +338,22 @@ test('the banner in the hall is the menu and Settings: a leaf, a Settings page o
 });
 
 test('an app opens from its place and one comes back to the very spot; Music grows out of the organ’s sheet', opts, async () => {
-  const { context, page, at, ready, act, pick } = await phone({ still: true, spot: { id: 'window', view: 'out', yaw: 7, pitch: 3 } });
+  const { context, page, at, ready, act, press, plan } = await phone({ still: true, spot: { id: 'window', view: 'out', yaw: 7, pitch: 3 } });
   await ready();
   await at('window');
   assert.equal(await act(), 'Open Astra');
-  await page.click('.worlds-bar .act');
+  await press();
   await page.waitForURL('**/astra/**');
   const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem('th-worlds-at') ?? 'null'));
   assert.deepEqual([kept.id, kept.view, Math.round(kept.yaw), Math.round(kept.pitch)], ['window', 'out', 7, 3]);
   await page.goBack();
   await at('window');
   await ready();
-  await pick('Music');
+  await plan();
+  await page.click('.worlds-plan [data-go="organ/music"]');
+  await at('organ');
+  assert.equal(await act(), 'Open Music');
+  await press();
   await page.waitForFunction(() => history.state?.app === 'music');
   await context.close();
 });
@@ -258,7 +366,7 @@ test('without its pictures home stays as it was and usable, and says so once a s
   const seen = await page.evaluate(() => ({
     look: document.documentElement.dataset.look,
     theme: document.documentElement.dataset.theme,
-    stage: Boolean(document.querySelector('.worlds, .worlds-bar, .worlds-list')),
+    stage: Boolean(document.querySelector('.worlds, .worlds-bar, .worlds-plan')),
     field: getComputedStyle(/** @type {Element} */ (document.querySelector('.app > .field'))).display,
     taps: getComputedStyle(/** @type {Element} */ (document.querySelector('#home'))).pointerEvents,
   }));

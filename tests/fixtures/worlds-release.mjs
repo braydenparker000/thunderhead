@@ -1,6 +1,6 @@
 // An invented release of the look Worlds Without Number (frontend/worlds/): the same packs the private bucket keeps,
 // with every place's eye, the surfaces the phone writes on as plain flat sheets, one flame, one stone floor, and grey
-// pictures of a few dots. Drawn by the browser's own WebGL2 in software, so the shaders are compiled and run as they are.
+// pictures of a few dots; the desk's with the sky marked, its light late at night, and the letter that comes to lie there. Drawn by the browser's own WebGL2 in software, so the shaders are compiled and run as they are.
 import { deflateSync, gzipSync } from 'node:zlib';
 
 /** @param {string} name @param {Buffer} data */
@@ -62,6 +62,7 @@ function sheet(c) {
 /** The sheets the phone writes on, where they hang and lie in the room. */
 const LIVE = {
   banner: sheet([[0.51, 0.94, 22.73], [-0.51, 0.94, 22.73], [-0.53, 3.3, 22.73], [0.53, 3.3, 22.73]]),
+  studyL: sheet([[9.29, 0.92, -9.72], [9.51, 0.89, -9.51], [9.93, 1.1, -9.93], [9.72, 1.13, -10.14]]),
   painting: sheet([[-12.14, 1.16, 7], [-11.37, 1.16, 6.23], [-11.37, 2.6, 6.23], [-12.14, 2.6, 7]]),
   sheet: sheet([[-10.36, 1.07, -9.91], [-9.91, 1.07, -10.36], [-10.01, 1.5, -10.47], [-10.47, 1.5, -10.01]]),
   pageL: sheet([[-0.29, 1.12, 6.55], [0, 1.12, 6.55], [0, 1.25, 6.15], [-0.29, 1.25, 6.15]]),
@@ -100,13 +101,14 @@ export function inventedRelease() {
   }
   for (const [i, n] of [0, 2, 1, 0, 3, 2].entries()) geometry.writeUInt16LE(n, 96 + i * 2);
   const look = {
-    places: Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, { ...p, seen: [1] }])),
+    places: Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, { ...p, seen: [1], ...(k === 'desk' ? { letter: { D: { x: 10, y: 10, w: 16, h: 16 } } } : {}) }])),
     live: LIVE,
     doors: { leafL: [1.5, 0, 13.48, 84], leafR: [-1.5, 0, 13.48, -84] },
-    flames: [[1, 6, 1.2, 0.03]],
+    flames: [[1, 6, 1.2, 0.03], [-1, 6, 1.2, 0.03]],
+    late: [1, 0],
     mats: { floor: [[0.5, 0.45, 0.4], 0.7, 0, null, null, 1] },
     tex: {},
-    lamps: { half: 13, cols: 4, rows: 3, lamps: [[0, 0, 6, 12, 1]] },
+    lamps: { half: 13, cols: 4, rows: 3, lamps: [[0, 0, 6, 12, 1, 0.3]] },
     sections: [
       { mat: 'floor', nv: 4, ni: 6, lo: [-13, 0, -13], sz: [26, 0.001, 26], u0: [0, 0], us: [1, 1], wide: 0, pos: 0, nor: 32, tan: 48, uv: 64, lm: 80, idx: 96 },
     ],
@@ -114,12 +116,22 @@ export function inventedRelease() {
   const grey = flat(16, 16, [150, 130, 110, 255]);
   const face = flat(48, 48, [150, 130, 110, 255]);
   const files = new Map([
-    ['room/look.bin', pack([['look.json.gz', gzipSync(JSON.stringify(look))], ['film.webp', flat(2304, 48, [128, 128, 128, 255])]])],
-    ['room/light.bin', pack([.../** @type {[string, Buffer][]} */ (['light', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near'].map((n) => [`${n}.webp`, grey])), ['stars.json', Buffer.from('[[0,80,40,1,1,1,1]]')]])],
+    ['room/look.bin', pack([['look.json.gz', gzipSync(JSON.stringify(look))], ['film.webp', flat(2304, 48, [128, 128, 128, 255])], ['moon.webp', grey]])],
+    ['room/light.bin', pack([.../** @type {[string, Buffer][]} */ (['light', 'low', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near'].map((n) => [`${n}.webp`, grey])), ['stars.json', Buffer.from('[[0,80,40,1,1,1,1]]')]])],
+    ['room/plan.webp', flat(108, 240, [40, 50, 90, 255])],
     ['room/tex.bin', pack([['none.webp', grey]])],
     ['room/room.bin', gzipSync(geometry)],
   ]);
   for (const id of Object.keys(PLACES))
     files.set(`still/${id}.bin`, pack(['N', 'E', 'S', 'W', 'U', 'D'].flatMap((k) => /** @type {[string, Buffer][]} */ ([[`${k}.webp`, face], [`${k}f.webp`, grey]]))));
+  // the desk's as a real place's are: which of it is sky, what is left of its light late at night, and the letter
+  const desk = ['N', 'E', 'S', 'W', 'U', 'D'].flatMap((k) => /** @type {[string, Buffer][]} */ ([
+    [`${k}.webp`, face],
+    [`${k}f.webp`, grey],
+    [`${k}n.webp`, grey],
+    ...(k === 'N' ? [[`${k}m.webp`, flat(48, 48, [255, 255, 0, 255])]] : []),
+    ...(k === 'D' ? [[`${k}l.webp`, flat(16, 16, [200, 190, 170, 255])]] : []),
+  ]));
+  files.set('still/desk.bin', pack(desk));
   return files;
 }

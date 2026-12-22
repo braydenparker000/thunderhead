@@ -80,13 +80,15 @@
 .worlds-plan canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .worlds-plan button{position:absolute;transform:translate(-50%,0);margin:0;padding:0;border:0;background:none;color:#2b1a0e;font:400 5.5cqw/1.05 "Hours Hand","EB Garamond",serif;text-align:center;white-space:nowrap;cursor:pointer;touch-action:manipulation;text-shadow:0 0 3px #f1e5c8,0 0 6px #f1e5c8,0 0 9px #f1e5c8;-webkit-user-select:none;user-select:none}
 .worlds-plan button span{position:relative;display:block;pointer-events:none}
+/* a name is a line of writing, and takes a finger's width all the same */
+.worlds-plan button:not(.shut)::after{content:"";position:absolute;inset:-2px -10px -11px}
 .worlds-plan .top,.worlds-plan .foot{position:absolute;left:0;right:0;margin:0;text-align:center;color:#ecc877;text-shadow:0 1px 4px #04081a}
 .worlds-plan .top{top:6.9%;font:400 9.4cqw/1.1 "Hours Rubric",serif}
 .worlds-plan .foot{top:83.4%;white-space:pre-line;font:400 5cqw/1.25 "Hours Hand","EB Garamond",serif;color:#dcc48c}
 .worlds-plan button.sky{color:#f3dfae;text-shadow:0 1px 3px #060b1e}
 .worlds-plan button.small{font-size:4.5cqw;color:#7a1712}
 .worlds-plan button.small.sky{color:#dcc48c}
-.worlds-plan button i{position:absolute;left:50%;border-radius:50%;transform:translate(-50%,-50%);transition:box-shadow .2s ease;pointer-events:none}
+.worlds-plan button i{position:absolute;left:50%;border-radius:50%;transform:translate(-50%,-50%);transition:box-shadow .2s ease}
 .worlds-plan button:active i,.worlds-plan button.held i{box-shadow:0 0 0 .8cqw #f7d88a,0 0 5cqw 1.6cqw #ffcf70}
 .worlds-plan button:active span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
 .worlds-plan [aria-current] span{color:#8a1410}

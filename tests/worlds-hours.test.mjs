@@ -1,17 +1,38 @@
-// The book on the desk (frontend/worlds/hours.js, book.js): what home's conversation becomes on the page, the
-// Briefing on the left page, and the Table under the leaf. Every example here is invented.
+// The book on the desk (frontend/worlds/hours.js, pages.js, book.js): what home's conversation becomes on the page, the
+// line one writes on, the Briefing on the left page, the calendar of past days with its search, and the ribbons that
+// lead between them; and the book open in the library (reading.js). Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawChatBody, runOn, SEAL, tableEntryAt, tableLayout, WRITING } from '../frontend/worlds/book.js';
+import { PAGE, runOn } from '../frontend/worlds/book.js';
 import {
   briefingFrom,
   clockOf,
   extractReplyParts,
   itemsFrom,
+  pastFrom,
   plain,
+  skyOf,
   studyCitePath,
-  tableFrom,
 } from '../frontend/worlds/hours.js';
+import { drawChatBody, drawHead, drawPast, drawWritingArea, panelOf, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
+import { broken, newest } from '../frontend/worlds/reading.js';
+
+/** A page to draw on that only remembers the words. */
+const paper = () => {
+  /** @type {string[]} */
+  const words = [];
+  const ctx = new Proxy(/** @type {any} */ ({}), {
+    get: (o, k) => {
+      if (k in o) return o[k];
+      if (k === 'fillText') return (/** @type {string} */ t) => words.push(t);
+      if (k === 'measureText') return (/** @type {string} */ t) => ({ width: t.length * 15 });
+      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
+      return () => {};
+    },
+    set: (o, k, v) => Reflect.set(o, k, v),
+  });
+  return { ctx, words };
+};
 
 const at = (h, m = 0, d = 15) => new Date(2026, 11, d, h, m).getTime();
 /** A message as th/chat shows it. */
@@ -67,12 +88,18 @@ test('the conversation becomes the page: an hour\'s rubric, the asks, the replie
   const items = itemsFrom(shown);
   assert.deepEqual(items, [
     { kind: 'rubric', text: 'At nine of the clock' },
-    { kind: 'ask', text: 'Is the bakery open on Sunday?' },
-    { kind: 'reply', id: 'r1', text: 'Yes, from eight until noon.', rawBody: 'Yes, from **eight** until noon.' },
+    { kind: 'ask', id: 'a1', text: 'Is the bakery open on Sunday?' },
+    {
+      kind: 'reply',
+      id: 'r1',
+      text: 'Yes, from eight until noon.',
+      rawBody: 'Yes, from **eight** until noon.',
+      lines: [{ k: 'p', runs: [{ t: 'Yes, from ' }, { t: 'eight', b: true }, { t: ' until noon.' }] }],
+    },
     { kind: 'rubric', text: 'At two of the clock' },
     { kind: 'note', text: 'The parcel came at two.' },
-    { kind: 'ask', text: 'And the train back?' },
-    { kind: 'reply', id: 'r2', text: 'The last one leaves at 6.40.' },
+    { kind: 'ask', id: 'a2', text: 'And the train back?' },
+    { kind: 'reply', id: 'r2', text: 'The last one leaves at 6.40.', lines: [{ k: 'p', runs: [{ t: 'The last one leaves at 6.40.' }] }] },
     { kind: 'note', text: 'That search failed.' },
   ]);
 });
@@ -82,7 +109,7 @@ test('a reply that came while the book was open is written by the pen; a wait sh
   const shown = [msg('a1', 'owner', 'Tell me a long story.', at(20)), msg('r1', 'mind', long, at(20, 1))];
   const items = itemsFrom(shown, { starts: new Map([['r1', 1234]]) });
   // a long reply is written in about ten seconds, never slower than the hand's own pace
-  assert.deepEqual(items.at(-1), { kind: 'reply', id: 'r1', text: long, start: 1234, lps: 60 });
+  assert.deepEqual(items.at(-1), { kind: 'reply', id: 'r1', text: long, lines: [{ k: 'p', runs: [{ t: long }] }], start: 1234, lps: 60 });
   const short = itemsFrom([msg('r2', 'mind', 'Done.', at(20, 2))], { starts: new Map([['r2', 5]]) });
   assert.equal(/** @type {any} */ (short.at(-1)).lps, 22);
   const waiting = shown[0];
@@ -126,7 +153,7 @@ test('attachments stay inline on the page, and a failed message carries an inlin
   assert.equal(ask2.attachments.length, 2);
   assert.equal(ask2.attachments[1].seconds, 12);
   assert.deepEqual(items.slice(3), [
-    { kind: 'ask', text: 'Ring back later' },
+    { kind: 'ask', id: 'l1', text: 'Ring back later' },
     { kind: 'note', text: 'Not sent.', retryId: 'l1' },
   ]);
 });
@@ -181,35 +208,48 @@ test('replies keep full normal-chat parity: code blocks, picks, blocks, citation
   assert.equal(rep.using.length, 1);
 });
 
-test('foot tools (attach, voice, find) and compact seal never overlap', () => {
-  assert.ok(SEAL.d < 200, `seal diameter compact: ${SEAL.d}`);
-  assert.ok(WRITING.attach.x1 < WRITING.voice.x0);
-  assert.ok(WRITING.voice.x1 < WRITING.find.x0);
-  assert.ok(WRITING.find.x1 < WRITING.seal.x - WRITING.seal.r);
+test('four ribbons hang at the head of every page, each its own way and none over another', () => {
+  assert.deepEqual(RIBBONS.map((r) => r.name), ['Today', 'Briefing', 'Past days', 'Search']);
+  for (const on of ['R', 'L', 'T', 'S']) {
+    const hits = drawHead(paper().ctx, /** @type {any} */ (on));
+    const ways = hits.filter((h) => h.kind === 'go');
+    assert.deepEqual(ways.map((h) => h.to).sort(), ['L', 'R', 'S', 'T', 'desk'], `${on}: and a way back to the desk`);
+    const row = ways.filter((h) => h.to !== 'desk').sort((a, b) => a.x0 - b.x0);
+    for (const [k, h] of row.entries()) {
+      assert.ok(h.x0 >= 0 && h.x1 <= PAGE.W && h.y1 - h.y0 >= 100, `${on}: a finger finds ${h.to}`);
+      if (k) assert.ok(h.x0 >= row[k - 1].x1, `${on}: ${h.to} beside the one before it`);
+    }
+  }
+});
+
+test('one writes at the foot of the page: it grows with the words, and moves up over a keyboard', () => {
+  const { ctx } = paper();
+  const bare = panelOf(ctx, {});
+  assert.equal(bare.lines.length, 1);
+  const long = panelOf(ctx, { draft: 'Some words to fill the line. '.repeat(8) });
+  assert.ok(long.lines.length > 2 && long.top < bare.top, 'more lines, and the bar over them higher');
+  assert.ok(long.lines.every((l) => l.y <= bare.base), 'the last line stays where the first was');
+  const up = panelOf(ctx, { foot: 1100 });
+  assert.ok(up.base < 1100 && up.top > 700, 'over the keys');
+  const kinds = (/** @type {object} */ page) => drawWritingArea(ctx, /** @type {any} */ (page)).hits;
+  // the seal listens while nothing is written, sends once something is, and stops the mind while it works
+  assert.deepEqual(kinds({}).map((h) => h.kind), ['draft', 'attach', 'voice']);
+  assert.deepEqual(kinds({ draft: 'Two eggs', ready: 1 }).map((h) => h.kind), ['draft', 'attach', 'seal']);
+  assert.deepEqual(kinds({ working: true }).map((h) => h.kind), ['draft', 'attach', 'stop']);
+  for (const h of kinds({ draft: 'Two eggs', foot: 1100 })) assert.ok(h.y1 <= 1160, `${h.kind} is over the keys`);
 });
 
 test('a conversation not begun opens with where to write; one still loading, or off the record, says nothing', () => {
   /** @param {object} page */
   const written = (page) => {
-    /** @type {string[]} */
-    const words = [];
-    const ctx = new Proxy(/** @type {any} */ ({}), {
-      get: (o, k) => {
-        if (k in o) return o[k];
-        if (k === 'fillText') return (/** @type {string} */ t) => words.push(t);
-        if (k === 'measureText') return (/** @type {string} */ t) => ({ width: t.length * 15 });
-        if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
-        return () => {};
-      },
-      set: (o, k, v) => Reflect.set(o, k, v),
-    });
+    const { ctx, words } = paper();
     drawChatBody(ctx, /** @type {any} */ ({ date: new Date(2026, 11, 22), items: [], ...page }));
     return words.join(' ');
   };
   const open = written({ empty: true });
-  for (const w of ['line', 'below,', 'voice', 'kept.']) assert.ok(open.includes(w), open);
-  assert.ok(!written({}).includes('below,'));
-  assert.ok(!written({ empty: true, otr: true }).includes('below,'));
+  for (const w of ['foot', 'page,', 'speak.', 'kept.']) assert.ok(open.includes(w), open);
+  assert.ok(!written({}).includes('speak.'));
+  assert.ok(!written({ empty: true, otr: true }).includes('speak.'));
 });
 
 test('a new day starts a new rubric even at the same hour', () => {
@@ -253,51 +293,86 @@ test('the Briefing becomes the left page: the weather, then its tiles in order, 
   const page = briefingFrom(b, new Date(at(10)));
   assert.deepEqual(
     page.sections.map((s) => s.head),
-    ['The weather', 'Waiting on you', 'This day', 'Things due', 'Holidays', 'Not working right'],
+    ['Waiting on you', 'This day', 'Things due', 'Holidays', 'Not working right'],
   );
-  assert.equal(page.sections[0].text, '3°. Clear until evening. Tomorrow 5° and -2°.');
-  assert.deepEqual(page.sections[2].rows, [
+  assert.deepEqual(page.weather, { temp: '3°', detail: 'Clear until evening.', sky: 'sun', night: false, tomorrow: '5° / -2°', hours: [] });
+  assert.deepEqual(page.sections[1].rows, [
     ['All day', 'Bins out'],
     ['18.00', 'Choir'],
     ['Tomorrow', '09.00 Dentist'],
   ]);
-  assert.deepEqual(page.sections[3].rows, [['17.30', 'Water the fern']]);
-  assert.equal(page.sections[5].text, 'Backups have not run since Sunday.');
+  assert.deepEqual(page.sections[2].rows, [['17.30', 'Water the fern']]);
+  assert.equal(page.sections[4].text, 'Backups have not run since Sunday.');
   // with nothing current, the weather is left out rather than drawn empty
   assert.equal(briefingFrom({ ...b, weather: { ...b.weather, temp: null, detail: '' }, tiles: [], alarms: [] }, new Date()).sections.length, 0);
 });
 
-test('the Table lists the conversations by day, newest first, without those off the record, and finds a tapped one', () => {
-  const today = new Date(at(12));
-  const t = (id, title, ms, kind = 'live') => ({ id, title, kind, updated_at: ms });
-  const groups = tableFrom(
-    /** @type {any} */ ([
-      t('a', 'The garden fence', at(9, 0, 13)),
-      t('b', 'Packing list', at(11)),
-      t('c', '', at(8, 0, 14), 'off_record'),
-      t('d', 'Soup for six', at(10, 0, 14)),
-    ]),
-    today,
-    (x) => x.title || 'Untitled',
-  );
-  assert.equal(groups[0].head, 'This day');
-  assert.deepEqual(
-    groups.flatMap((g) => g.entries.map((e) => [e.id, e.title])),
-    [
-      ['b', 'Packing list'],
-      ['d', 'Soup for six'],
-      ['a', 'The garden fence'],
-    ],
-  );
-  const lay = tableLayout(groups);
-  assert.equal(lay.rows.length, 3);
-  for (const r of lay.rows) assert.equal(tableEntryAt(groups, r.y - 10)?.id, r.entry.id);
-  assert.equal(tableEntryAt(groups, lay.heads[0].y), null);
+test('the sky over the Briefing is the one there is now', () => {
+  const w = (/** @type {string} */ detail, rain = 0) => /** @type {any} */ ({ detail, hours: [{ at: 0, temp: 1, rain }] });
+  assert.deepEqual(skyOf(w('Rain until 18:00.'), 12), { sky: 'rain', night: false });
+  assert.deepEqual(skyOf(w('Clear until evening.'), 12), { sky: 'sun', night: false });
+  assert.deepEqual(skyOf(w('Clear.'), 23), { sky: 'moon', night: true });
+  assert.equal(skyOf(w('Dry for now.', 60), 12).sky, 'cloud');
 });
 
-test('a long Table stops before the foot of its page', () => {
-  const many = Array.from({ length: 80 }, (_, i) => ({ id: `t${i}`, title: `Thread ${i}`, kind: 'live', updated_at: at(12) - i * 3_600_000 }));
-  const lay = tableLayout(tableFrom(/** @type {any} */ (many), new Date(at(12)), (x) => x.title));
-  assert.ok(lay.rows.length < 80 && lay.rows.length > 10);
-  assert.ok(lay.rows.every((r) => r.y <= 1960 - 200));
+const thread = (id, title, ms, kind = 'live', summary = '') => ({ id, title, kind, updated_at: ms, summary });
+
+test('past days are a calendar, newest first, without those off the record; a tapped one is found again', () => {
+  const months = pastFrom(
+    /** @type {any} */ ([
+      thread('a', 'The garden fence', at(9, 0, 13)),
+      thread('b', 'Packing list', at(11), 'live', 'Socks,  mostly.\n'),
+      thread('c', '', at(8, 0, 14), 'off_record'),
+      thread('d', 'Soup for six', at(10, 0, 13)),
+      thread('e', 'Last winter', new Date(2025, 0, 4, 9).getTime()),
+    ]),
+    new Date(at(12)),
+    (x) => x.title || 'Untitled',
+  );
+  assert.deepEqual(months.map((m) => m.name), ['December', 'January 2025']);
+  assert.deepEqual(
+    months[0].days.map((d) => [d.n, d.entries.map((e) => e.title)]),
+    [
+      [15, ['Packing list']],
+      [13, ['Soup for six', 'The garden fence']],
+    ],
+  );
+  assert.equal(months[0].days[0].entries[0].note, 'Socks, mostly.');
+  const { hits } = drawPast(paper().ctx, { months });
+  assert.deepEqual(hits.filter((h) => h.kind === 'thread').map((h) => h.id), ['b', 'd', 'a', 'e']);
+});
+
+test('a long calendar is read by drawing it up, and nothing under the ribbons or the foot can be tapped', () => {
+  const many = Array.from({ length: 80 }, (_, i) => thread(`t${i}`, `Thread ${i}`, at(12) - i * 36e5));
+  const months = pastFrom(/** @type {any} */ (many), new Date(at(12)), (x) => x.title);
+  const top = drawPast(paper().ctx, { months });
+  const down = drawPast(paper().ctx, { months, scroll: 3000 });
+  assert.ok(top.height > 80 * 90, 'as tall as what it holds');
+  const ids = (/** @type {any} */ p) => p.hits.filter((/** @type {any} */ h) => h.kind === 'thread').map((/** @type {any} */ h) => h.id);
+  assert.ok(ids(top).includes('t0') && !ids(down).includes('t0') && ids(down).length > 5);
+  for (const h of [...top.hits, ...down.hits]) assert.ok(h.y0 >= 0 && h.y1 <= PAGE.H, JSON.stringify(h));
+});
+
+test('each day has the letter old calendars gave it, a for the first of January', () => {
+  assert.equal(sundayLetter(new Date(2026, 0, 1)), 'A');
+  assert.equal(sundayLetter(new Date(2026, 0, 2)), 'b');
+  assert.equal(sundayLetter(new Date(2026, 11, 25)), 'b', 'as Christmas always has');
+  assert.equal(sundayLetter(new Date(2028, 11, 25)), 'b', 'in a leap year too');
+});
+
+test('the book open in the library is the one last read, on this phone or another', () => {
+  const book = (/** @type {string} */ id, /** @type {number} */ ms, page = 3, state = 'ready') =>
+    /** @type {any} */ ({ id, title: `Book ${id}`, author: null, state, pdf_pages: 90, position: ms ? { pdf_page: page, scroll_frac: 0, at: ms, device: 'x' } : null });
+  assert.equal(newest([]), null);
+  assert.equal(newest([book('a', 0)]), null, 'none begun');
+  assert.deepEqual(newest([book('a', 5), book('b', 9, 12), book('c', 20, 1, 'processing')]), { id: 'b', title: 'Book b', author: '', page: 12, pages: 90 });
+  const here = { a: { pdf_page: 40, at: 30 }, b: { pdf_page: 1, at: 2 } };
+  assert.deepEqual([newest([book('a', 5), book('b', 9)], here)?.id, newest([book('a', 5), book('b', 9)], here)?.page], ['a', 40]);
+});
+
+test('a long name is broken where its words are, and cut only when it must be', () => {
+  const wide = (/** @type {string} */ s) => s.length * 10;
+  assert.deepEqual(broken(wide, 'A History of the Moon', 120, 4), ['A History of', 'the Moon']);
+  assert.deepEqual(broken(wide, 'One two three four five six', 60, 2), ['One', 'two…']);
+  for (const l of broken(wide, 'Incomprehensibilities of all things', 90, 3)) assert.ok(wide(l) <= 100, l);
 });

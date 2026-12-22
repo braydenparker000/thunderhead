@@ -125,7 +125,8 @@ export async function createSpace({
   let later = null;
   /** a change of view in the same place: from this aim, how far along @type {{ from: Aim, t: number, secs: number } | null} */
   let shift = null;
-  /** one place dissolving into another: what it was @type {{ around: Around, aim: Aim, look: number[], t: number } | null} */
+  /** one place dissolving into another: what it was
+   * @type {{ around: Around, aim: Aim, look: number[], t: number, from: { id: string, view: string } } | null} */
   let gonePlace = null;
   /** the hand's look around, off the view's own way (degrees), and how fast it is still turning */
   const eye = { yaw: start.yaw ?? 0, pitch: start.pitch ?? 0, vy: 0, vp: 0, held: false };
@@ -738,7 +739,7 @@ export async function createSpace({
       }
       const old = around(from.id);
       const next = around(to.id);
-      gonePlace = { around: old, aim: set, look: [0, 0], t: 0 };
+      gonePlace = { around: old, aim: set, look: [0, 0], t: 0, from };
       here = to;
       fade = 1;
       shift = null;
@@ -800,6 +801,19 @@ export async function createSpace({
   }
   /** Turns round on the way: back to where one set off from. */
   function back() {
+    if (gonePlace) {
+      // while one place dissolves into the other, the other way round
+      const g = gonePlace;
+      gonePlace = { around: around(here.id), aim: aimAt(here), look: [0, 0], t: 1 - g.t, from: here };
+      here = g.from;
+      later = null;
+      const v = aimAt(here);
+      eye.yaw = wrap((g.aim.yaw - v.yaw) * DEG) / DEG;
+      eye.pitch = g.aim.pitch - v.pitch;
+      on('turn', { to: here });
+      wake(200);
+      return true;
+    }
     if (!trip) return false;
     if (trip.carry) return go(/** @type {{ id: string }} */ (trip.back).id, trip.back?.view);
     trip.dir = -trip.dir;
