@@ -35,6 +35,7 @@
 /* Until it shows: its name, and a line that fills as the first pictures come (about 8 MB, the first time only) */
 .worlds-loader{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#15131c 0%,#050507 70%);transition:opacity .9s ease,visibility .9s ease}
 .worlds-loader.done{opacity:0;visibility:hidden}
+.worlds-loader::before{content:"";width:46px;height:46px;background:linear-gradient(135deg,#f6dfa4,#b98a3c);clip-path:polygon(50% 0,57% 33%,85% 15%,67% 43%,100% 50%,67% 57%,85% 85%,57% 67%,50% 100%,43% 67%,15% 85%,33% 57%,0 50%,33% 43%,15% 15%,43% 33%)}
 .worlds-loader .t{font:500 27px/1.2 "EB Garamond",Georgia,serif;letter-spacing:.03em;color:var(--wn-cream)}
 .worlds-loader .l{width:148px;height:1px;background:rgba(217,180,106,.22)}
 .worlds-loader .l i{display:block;height:100%;background:var(--wn-gold);transform:scaleX(var(--p,0));transform-origin:0 50%;transition:transform .25s linear}
@@ -133,6 +134,7 @@
 :root[data-worlds] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-worlds] #set-theme{display:none}
 
 /* The ask bar over the space: dark glass, as the night asks */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask #q{font-family:"EB Garamond",Georgia,serif;font-size:19px}
 :root[data-worlds] .ask{background:var(--wn-glass);border-color:rgba(239,230,211,.17);box-shadow:0 10px 30px rgba(0,0,0,.45)}
 /* the conversation's words over the space stay legible */
 :root[data-worlds="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}

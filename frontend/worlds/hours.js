@@ -939,12 +939,13 @@ export async function createHours({ space, canvas, ask, q, open, turn, thread, p
       since = now;
     }
     const items = itemsFrom(shown, { starts, waiting, since, work: current.work, why: current.why });
-    const sig = JSON.stringify(items);
+    const empty = !!current.shown && !items.length;
+    const sig = empty ? 'empty' : JSON.stringify(items);
     if (sig !== written) {
       written = sig;
       lastItems = items;
       applyHydrated(lastItems);
-      view.setChat(lastItems);
+      view.setChat(lastItems, empty);
       if (findQuery.trim()) recomputeFind(false);
     }
     syncChrome();

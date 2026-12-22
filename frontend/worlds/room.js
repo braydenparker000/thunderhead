@@ -27,9 +27,25 @@ import * as S from './shaders.js';
 /** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
  *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number }} Moment */
 
-/** How bright the still glow of wax and red glass is. @type {Record<string, number[]>} */
+/** How bright the still glow of wax and red glass is; below nought, how much of its own colour a painted window
+ * lets in from the night. @type {Record<string, number[]>} */
 const GLOW = { wax: [0.55, 0.275, 0.0935], glassred: [0.5, 0.04, 0.01] };
+for (const n of ['low', 'great', 'band', 'fan']) GLOW[`glass${n}`] = [-0.3, -0.3, -0.3];
 const MOTES = 64;
+/** The clear light of a window a falling star may cross, by the place it is seen from: its foot, the way across it, its
+ * opening (as the shader has it), and how high the star begins. */
+const GREAT = { foot: [0, 0, -13.64], right: [1, 0, 0], light: [1.02, 8.85, 2.07, 1.03], high: [8.6, 10.2] };
+const SEAT = {
+  foot: [10.56, 0, 10.56],
+  right: [-Math.SQRT1_2, 0, Math.SQRT1_2],
+  light: [0.77, 5.85, 0, 0],
+  high: [4.8, 5.8],
+};
+/** @type {Record<string, typeof GREAT>} */
+const SKIES = { desk: GREAT, window: GREAT, media: SEAT };
+/** One falls about this often (seconds), and is gone in this long. */
+const FALLS = 38;
+const FALLING = 0.9;
 /** Past this (metres south) is the hall: seen only through the open doors. */
 const SILL = 13.5;
 
@@ -113,8 +129,9 @@ export function createRoom(gl, look, film, quad) {
       [S.MOTE_VERT, S.MOTE_FRAG],
       [S.HANDS_VERT, S.HANDS_FRAG],
       [S.COPY_VERT, S.COPY_FRAG],
+      [S.FALL_VERT, S.FALL_FRAG],
     ]);
-    [progs.flame, progs.mote, progs.hands, progs.copy] = list;
+    [progs.flame, progs.mote, progs.hands, progs.copy, progs.fall] = list;
   }
 
   /**
@@ -396,9 +413,34 @@ export function createRoom(gl, look, film, quad) {
     stars?.draw(gl.POINTS);
     gl.depthMask(true);
   }
-  /** The living things, over the room or over a still picture (`still`: nothing there has a depth).
-   * @param {Moment} o @param {{ still: boolean, gain?: number, clock?: boolean, dust?: boolean }} how */
-  function alive(o, { still, gain = 1, clock = true, dust = true }) {
+  /** Now and then, a falling star. @param {Moment} o @param {typeof GREAT} w @param {number} gain */
+  function fall(o, w, gain) {
+    const n = Math.floor(o.time / FALLS);
+    const r = (/** @type {number} */ k) => Math.abs(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1;
+    const t = (o.time - n * FALLS - r(1) * (FALLS - FALLING)) / FALLING;
+    if (t <= 0 || t >= 1) return;
+    const side = r(2) < 0.5 ? -1 : 1;
+    const [half] = w.light;
+    const slope = 0.35 + r(3) * 0.7;
+    const at = (/** @type {number} */ s) => [
+      side * half * (1.2 - s * 2.6),
+      w.high[0] + r(4) * (w.high[1] - w.high[0]) - s * half * 2.6 * slope,
+    ];
+    const { p, u } = progs.fall;
+    gl.useProgram(p);
+    gl.uniformMatrix4fv(u('uViewProj'), false, o.viewProj);
+    gl.uniform3fv(u('uFoot'), w.foot);
+    gl.uniform3fv(u('uRight'), w.right);
+    gl.uniform3fv(u('uEye'), o.eye);
+    gl.uniform4fv(u('uWay'), [...at(t), ...at(Math.max(0, t - 0.34))]);
+    gl.uniform4fv(u('uLight'), w.light);
+    gl.uniform1f(u('uDots'), o.dots);
+    gl.uniform1f(u('uGain'), gain * Math.min(1, (1 - t) * 3));
+    quad.draw(gl.TRIANGLE_STRIP);
+  }
+  /** The living things, over the room or over a still picture (`still`: nothing there has a depth), at a place.
+   * @param {Moment} o @param {{ still: boolean, at: string, gain?: number, clock?: boolean, dust?: boolean }} how */
+  function alive(o, { still, at, gain = 1, clock = true, dust = true }) {
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
@@ -429,6 +471,7 @@ export function createRoom(gl, look, film, quad) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, F.length);
       gl.bindVertexArray(null);
     }
+    if (dust && SKIES[at]) fall(o, SKIES[at], gain);
     if (dust) {
       const { p, u } = progs.mote;
       gl.useProgram(p);

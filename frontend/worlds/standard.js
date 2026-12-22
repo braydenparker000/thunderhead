@@ -22,9 +22,6 @@ import { meshUv } from './surfaces.js';
  */
 /** A place on the banner (in its units) and what it does. @typedef {{ rect: number[], go: Go, label: string }} Hit */
 
-/** The part of the day as one says it: this morning, tonight. @param {string} part */
-const todayAs = (part) => (/night/i.test(part) ? 'tonight' : `this ${part.toLowerCase()}`);
-
 /** The banner's units: its cloth from the staff to the tips of its tongues, about a millimetre each. */
 export const CLOTH = { W: 1024, H: 2380 };
 /** Settings' headings' emblems, in the order Settings has them. */
@@ -90,12 +87,12 @@ function fit(ctx, h, text, max) {
   const w = ctx.measureText(text).width;
   return w <= max ? h : { ...h, size: Math.floor((h.size * max) / w) };
 }
-/** Names joined with a point between, as many as fit in a width, and an ellipsis for the rest.
+/** Names joined with a point between, as many as fit in a width.
  * @param {CanvasRenderingContext2D} ctx @param {Thread} h @param {string[]} names @param {number} max */
 function listed(ctx, h, names, max) {
   hand(ctx, h);
   for (let n = names.length; n > 0; n--) {
-    const s = names.slice(0, n).join(' · ') + (n < names.length ? ' …' : '');
+    const s = names.slice(0, n).join(' · ');
     if (ctx.measureText(s).width <= max) return s;
   }
   return names[0] ?? '';
@@ -353,7 +350,7 @@ function rest(ctx, secs, hits) {
   sew(ctx, fit(ctx, T.title, 'Conversations', 700), 'Conversations', cx, 240, 'center');
   /** @type {{ id: string, label: string, note: string, go: Go }[]} */
   const convos = [
-    { id: 'now', label: 'Now', note: todayAs(partOfDay(Date.now())), go: { kind: 'now' } },
+    { id: 'now', label: 'Now', note: partOfDay(Date.now()), go: { kind: 'now' } },
     { id: 'every', label: 'Every conversation', note: 'yesterday’s, and all before', go: { kind: 'every' } },
     { id: 'search', label: 'Search everything', note: 'words, people, days', go: { kind: 'search' } },
   ];

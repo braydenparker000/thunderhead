@@ -2,7 +2,7 @@
 // Briefing on the left page, and the Table under the leaf. Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runOn, SEAL, tableEntryAt, tableLayout, WRITING } from '../frontend/worlds/book.js';
+import { drawChatBody, runOn, SEAL, tableEntryAt, tableLayout, WRITING } from '../frontend/worlds/book.js';
 import {
   briefingFrom,
   clockOf,
@@ -186,6 +186,30 @@ test('foot tools (attach, voice, find) and compact seal never overlap', () => {
   assert.ok(WRITING.attach.x1 < WRITING.voice.x0);
   assert.ok(WRITING.voice.x1 < WRITING.find.x0);
   assert.ok(WRITING.find.x1 < WRITING.seal.x - WRITING.seal.r);
+});
+
+test('a conversation not begun opens with where to write; one still loading, or off the record, says nothing', () => {
+  /** @param {object} page */
+  const written = (page) => {
+    /** @type {string[]} */
+    const words = [];
+    const ctx = new Proxy(/** @type {any} */ ({}), {
+      get: (o, k) => {
+        if (k in o) return o[k];
+        if (k === 'fillText') return (/** @type {string} */ t) => words.push(t);
+        if (k === 'measureText') return (/** @type {string} */ t) => ({ width: t.length * 15 });
+        if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
+        return () => {};
+      },
+      set: (o, k, v) => Reflect.set(o, k, v),
+    });
+    drawChatBody(ctx, /** @type {any} */ ({ date: new Date(2026, 11, 22), items: [], ...page }));
+    return words.join(' ');
+  };
+  const open = written({ empty: true });
+  for (const w of ['line', 'below,', 'voice', 'kept.']) assert.ok(open.includes(w), open);
+  assert.ok(!written({}).includes('below,'));
+  assert.ok(!written({ empty: true, otr: true }).includes('below,'));
 });
 
 test('a new day starts a new rubric even at the same hour', () => {

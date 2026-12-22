@@ -522,18 +522,18 @@ export async function createSpace({
       else old.t = Math.min(old.t, 0.001);
       room.show(spec.seen);
       surfaces.draw({ ...surface, still: true, fade: share });
-      room.alive(m, { still: true, gain: share, clock: spec.clock > 0.4, dust: !still });
+      room.alive(m, { still: true, at: here.id, gain: share, clock: spec.clock > 0.4, dust: !still });
     } else if (full && a) {
       a.draw(pic, q, { viewProj: cam.PV, fade: 1, flick: f.all, live: f.live });
       surfaces.draw({ ...surface, still: true, fade: 1 });
       room.show(spec.seen);
-      room.alive(m, { still: true, clock: spec.clock > 0.4, dust: !still });
+      room.alive(m, { still: true, at: here.id, clock: spec.clock > 0.4, dust: !still });
     } else if (room.ready) {
       room.draw(m);
       if (fade > 0 && a?.ready) a.draw(pic, q, { viewProj: cam.PV, fade: ease(fade), flick: f.all, live: f.live });
       surfaces.draw({ ...surface, still: false, fade: 1 });
       room.show(null);
-      room.alive(m, { still: false, dust: !still });
+      room.alive(m, { still: false, at: here.id, dust: !still });
     }
     if (standing && !shown) {
       shown = true;

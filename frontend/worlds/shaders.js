@@ -186,10 +186,10 @@ void main() {
     float nl = clamp(dot(N, l1), 0., 1.), nh = clamp(dot(N, h), 0., 1.);
     float wide = clamp(al + uWide[i] * .5 / dl, 0., 1.), a2 = wide * wide, q = nh * nh * (a2 - 1.) + 1.;
     vec3 F = F0 + (1. - F0) * pow(1. - clamp(dot(h, V), 0., 1.), 5.);
-    spec += F * sees[i / 3][i % 3] * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .66, .35) * uLamp[i].w / d2;
+    spec += F * sees[i / 3][i % 3] * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .715, .43) * uLamp[i].w / d2;
   }
 #endif
-  vec3 c = develop(alb * (1. - metal) * L + spec + uGlow * uFlick);
+  vec3 c = develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow * uFlick));
   if (uSlot.x + uSlot.y > .001) {
     vec4 p = uSlot.x > .001 ? brush(uPicA, uFarA, uFromA, uTurnA, uSlot.x, N0) : vec4(0.);
     vec4 q = uSlot.y > .001 ? brush(uPicB, uFarB, uFromB, uTurnB, uSlot.y, N0) : vec4(0.);
@@ -257,9 +257,9 @@ void main() { vRay = uRayZ + uRayX * aCorner.x + uRayY * aCorner.y; gl_Position 
 const CITY = `
 uniform sampler2D uCity, uNear;
 vec4 city(vec2 at, float lat) { // at.x once round, lat in degrees
-  vec4 wide = textureLod(uCity, vec2(at.x, clamp((lat + 52.) / 82., .002, .998)), 0.);
-  wide.a *= step(-52., lat) * step(lat, 30.);
-  vec2 q = vec2((at.x - .1328125) / .234375, (lat + 9.99755859375) / 37.96875);
+  vec4 wide = textureLod(uCity, vec2(at.x, clamp((lat + 52.) / 108., .002, .998)), 0.);
+  wide.a *= step(-52., lat) * step(lat, 56.);
+  vec2 q = vec2((at.x - .1328125) / .234375, (lat + 34.013671875) / 78.046875);
   float e = min(min(q.x, 1. - q.x), min(q.y, 1. - q.y));
   if (e < .004) return wide;
   return mix(wide, textureLod(uNear, q, 0.), smoothstep(.004, .03, e));
@@ -363,6 +363,31 @@ out vec4 color;
 void main() {
   float d = length(gl_PointCoord * 2. - 1.);
   color = vec4(vec3(1., .74, .42) * (1. - smoothstep(.15, 1., d)) * vLit * .30 * uGain, 1.);
+}`;
+/** A falling star, on the plane of a window's glass and inside its clear light. */
+export const FALL_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+uniform mat4 uViewProj;
+uniform vec3 uFoot, uRight, uEye;
+uniform vec4 uWay; // the head and the tail, across and up
+uniform float uDots;
+out vec2 vP, vQ;
+void main() {
+  vec2 way = uWay.xy - uWay.zw, q = mix(uWay.zw, uWay.xy, aCorner.x * .5 + .5);
+  vec3 p = uFoot + uRight * q.x + vec3(0., q.y, 0.);
+  q += normalize(vec2(-way.y, way.x)) * aCorner.y * 3. * length(p - uEye) / uDots;
+  vP = aCorner; vQ = q;
+  gl_Position = uViewProj * vec4(uFoot + uRight * q.x + vec3(0., q.y, 0.), 1.);
+}`;
+export const FALL_FRAG = `${HEAD}
+in vec2 vP, vQ;
+uniform vec4 uLight; // half its width, where its arch springs, the arch's radius and how far off its centres are
+uniform float uGain;
+out vec4 color;
+void main() {
+  float x = abs(vQ.x), y = vQ.y - uLight.y, t = vP.x * .5 + .5;
+  if (y < 0. ? x > uLight.x : length(vec2(x + uLight.w, y)) > uLight.z) discard;
+  color = vec4(vec3(.80, .88, 1.) * t * t * t * exp(vP.y * vP.y * -4.) * smoothstep(1., .97, t) * uGain, 1.);
 }`;
 /** The great clock's hands: a sun for the hour (noon at the top, once round a day), a star for the minute, and the
  * moon where it is, in its real phase. */
