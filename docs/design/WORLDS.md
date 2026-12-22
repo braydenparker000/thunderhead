@@ -132,6 +132,7 @@ Besides what is modelled for it (the README beside its sources says how):
   project's scans of old carving (no copyright kept).
 - The candlesticks, goblets, chess set, chest, commode, cushions and vase, and its stone, wood and cloth: Poly Haven
   (CC0). The sunstone capitals: Smithsonian Open Access (CC0).
+- The dark marble of the shafts: ambientCG (Marble016, CC0).
 - The icons, tapestries, the book's borders, the two cassone panels on the walls, the marriage chest, the carved capitals
   and one carpet: the Cleveland Museum of Art's open access (CC0). The other carpets and the velvets: the Metropolitan
   Museum of Art's open access (CC0).
