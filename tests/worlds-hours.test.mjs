@@ -3,7 +3,7 @@
 // lead between them; and the book open in the library (reading.js). Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HANDS, PAGE, runOn, setPara } from '../frontend/worlds/book.js';
+import { HANDS, layoutCode, PAGE, runOn, setPara } from '../frontend/worlds/book.js';
 import {
   briefingFrom,
   clockOf,
@@ -431,4 +431,12 @@ test('a long draft is set in few measurements, and the same draft not again', ()
   asked = 0;
   assert.equal(layoutDraftLines(counted, draft), first);
   assert.ok(asked <= 1);
+});
+
+test('a box of code that is cut says so, also when a few long lines fill it', () => {
+  const { ctx } = paper();
+  const cut = (/** @type {string} */ text) => layoutCode(ctx, /** @type {any} */ ({ text }), 100, 800).truncated;
+  assert.equal(cut('let a = 1;\nlet b = 2;'), false);
+  assert.equal(cut('x\n'.repeat(20)), true);
+  assert.equal(cut(`${'y'.repeat(900)}\nthe end`), true, 'two lines, the first of them longer than the box');
 });

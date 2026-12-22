@@ -617,7 +617,7 @@ async function start() {
       await wait(troubled() ? 0 : 620);
     }
     turning = false;
-    if (!alive() || !hours) return false;
+    if (!alive() || !hours || !at('book')) return false; // or one left while it turned
     hours.at(to);
     markPage();
     seen();

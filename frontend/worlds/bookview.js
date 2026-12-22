@@ -166,6 +166,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
 
   let raf = 0;
   let turning = 0;
+  let turned = () => {};
   let lastChat = 0;
   let lastT = performance.now();
   let paused = false;
@@ -561,6 +562,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       const from = Math.max(0, state.leaf);
       const to = over ? 1 : 0;
       cancelAnimationFrame(turning);
+      turned(); // whoever waited for a turn that this one takes over
       if (now || from === to) {
         this.leaf(to);
         return Promise.resolve();
@@ -568,6 +570,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       const t0 = performance.now();
       const ms = TURN * Math.abs(to - from);
       return new Promise((done) => {
+        turned = () => done(undefined);
         const step = (/** @type {number} */ ts) => {
           const k = Math.min(1, Math.max(0, (ts - t0) / ms));
           this.leaf(from + (to - from) * (k * k * (3 - 2 * k)));

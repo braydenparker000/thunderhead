@@ -304,6 +304,20 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   assert.ok(await feel(177, () => document.activeElement?.id === 'q'), 'the writing line takes the keys');
   await page.keyboard.type('Half a thought');
   await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  // one who leaves while the leaf turns finds the book as usable after
+  await go('T');
+  await go('desk');
+  await at('desk');
+  await page.click('.worlds-bar .place');
+  await page.waitForSelector('.worlds-plan.in');
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('.worlds-plan.in'));
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .act')).click());
+  await at('book');
+  await go('L');
+  await lies('L');
+  await go('R');
+  await lies('R');
   // two fingers that move together
   const cdp = await context.newCDPSession(page);
   const touch = (/** @type {string} */ type, /** @type {number[]} */ ...xs) =>

@@ -866,16 +866,19 @@ export function layoutCode(ctx, code, x0, x1) {
   ctx.font = fontOf(HANDS.mono);
   /** @type {string[]} */
   const lines = [];
+  let took = 0;
   for (const raw of rawLines) {
     if (lines.length >= maxLines) break;
     let s = raw.replace(/\t/g, '  ');
     if (!s) {
       lines.push('');
+      took++;
       continue;
     }
     while (s.length && lines.length < maxLines) {
       if (ctx.measureText(s).width <= maxW) {
         lines.push(s);
+        took++;
         break;
       }
       let cut = Math.max(1, Math.floor((s.length * maxW) / Math.max(1, ctx.measureText(s).width)));
@@ -885,7 +888,7 @@ export function layoutCode(ctx, code, x0, x1) {
       s = s.slice(cut);
     }
   }
-  const truncated = rawLines.length > lines.length;
+  const truncated = took < rawLines.length;
   const h = 54 + Math.max(1, lines.length) * 32 + (truncated ? 34 : 14);
   return { code, lines, truncated, x: x0, w: x1 - x0, h };
 }
