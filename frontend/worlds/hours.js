@@ -4,6 +4,7 @@
 // follow-ups, sources, a reply's actions, the work under way, retry and undo, off the record, the commands' hints) and
 // one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past days, with a
 // search through all of them.
+import { age, keeps } from '../th/briefing/age.js';
 import { clockRubric, loadFaces } from './book.js';
 import { createBookView } from './bookview.js';
 import { monthsOf } from './pages.js';
@@ -328,11 +329,13 @@ export function clockOf(ms, twelve) {
 /**
  * The left page from the Briefing (GET /v1/briefing, BriefingResponse).
  * @param {BriefingResponse} b @param {Date} date @param {boolean} [twelve]
+ * @param {string} [from] said at its head when it is another day's ("From yesterday")
  * @returns {Briefing}
  */
-export function briefingFrom(b, date, twelve = false) {
+export function briefingFrom(b, date, twelve = false, from = '') {
   /** @type {Briefing['sections']} */
   const sections = [];
+  if (from) sections.push({ head: from, text: 'Today’s has not come yet.' });
   const w = b.weather;
   /** @type {Briefing['weather']} */
   let weather;
@@ -1079,7 +1082,12 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     const kept = await kv('th-data')
       .get('briefing')
       .catch(() => null);
-    if (kept?.day) view.setBriefing(briefingFrom(kept, today, twelve()));
+    if (kept?.day) {
+      // one kept from another day says so, and nothing in it speaks of today (th/briefing/age.js)
+      const { old, line } = age(kept.day, today, false);
+      const b = old ? { ...kept, weather: undefined, tiles: (kept.tiles ?? []).filter(keeps) } : kept;
+      view.setBriefing(briefingFrom(/** @type {BriefingResponse} */ (b), today, twelve(), old ? line : ''));
+    }
     if (Date.now() - asked < BRIEF_MS) return;
     asked = Date.now();
     try {
@@ -1114,7 +1122,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   };
   let scale = 2.4;
   on(canvas, 'pointerdown', (/** @type {PointerEvent} */ e) => {
-    if (!open()) return;
+    if (!open() || !e.isPrimary) return; // a second finger is a pinch's (space.js), never a hand on the page
     e.preventDefault();
     Object.assign(hand, {
       id: e.pointerId,
@@ -1338,7 +1346,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       stopMemo();
       stopVoiceHold();
       q.blur();
-      if (p !== 'T') find(false);
+      if (p !== 'T' && page === 'T') find(false); // (on the way to the search from the Briefing it stays)
       if (p === 'L') briefing().catch(() => {});
       if (p === 'T') tableOf().catch(() => {});
     },
@@ -1349,6 +1357,12 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       view.seenTo(y, space.size.w * 0.4);
     },
     find,
+    /** Whether a sheet lies over the page (what to tip in, a reply's own). */
+    get sheet() {
+      return sheetOverlay !== null;
+    },
+    /** Puts that sheet away. */
+    shut: closeOverlay,
     destroy() {
       closeOverlay();
       stopMemo();

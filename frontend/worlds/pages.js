@@ -575,7 +575,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       // a short last line is closed with a painted bar
       const p = paras[paras.length - 1];
       const words = p?.para.words.filter((w) => w.line === p.para.lines - 1) ?? [];
-      const w = words[words.length - 1];
+      const w = words.reduce((/** @type {typeof words[0] | undefined} */ a, b) => (a && a.x + a.w > b.x + b.w ? a : b), undefined);
       const ly = p ? yb + p.dy + (p.para.lines - 1) * 60 : 0;
       if (w && x1 - (w.x + w.w) > 110 && seen(ly - 40, 50)) filler(ctx, w.x + w.w + 26, x1 - 6, ly - 15, 19, index % 2);
       if (e.whyPara) drawPara(ctx, e.whyPara.para, yb + e.whyPara.dy, { clip });
@@ -722,11 +722,16 @@ export function layoutDraftLines(ctx, draft) {
     }
     return out;
   };
-  let total = 1;
+  // (asked for at every key and every blink: the last answer is kept, by the words and the hand's own width)
+  const key = `${ctx.measureText('The hours').width}|${draft}`;
+  if (key === lined.key) return lined.out;
+  let total = set(Infinity).length;
   let out = set(total);
   while (out.length > total) out = set(++total);
-  return out.slice(-WRITE.most);
+  lined = { key, out: out.slice(-WRITE.most) };
+  return lined.out;
 }
+let lined = { key: '', out: /** @type {{ text: string, start: number }[]} */ ([]) };
 
 /**
  * What the foot of the page holds now, and where: the bar over it, what is tipped in, a quotation, a hint, the lines.

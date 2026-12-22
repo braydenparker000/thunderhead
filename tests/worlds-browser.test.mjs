@@ -280,6 +280,65 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   await context.close();
 });
 
+test('the book answers after one turns back to it, searches from the Briefing, and two fingers never turn its page', opts, async () => {
+  const { context, page, errors, at, ready } = await phone({ spot: { id: 'book' } });
+  await ready();
+  await at('book');
+  const go = (/** @type {string} */ to) => page.evaluate((t) => /** @type {HTMLElement} */ (document.querySelector(`.worlds-pages [data-go="${t}"]`)).click(), to);
+  const lies = (/** @type {string} */ to) => page.waitForFunction((t) => document.documentElement.dataset.worldsPage === t, to);
+  /** Taps down a strip of the screen until something has come of it. @param {number} x @param {() => boolean} came */
+  const feel = async (x, came) => {
+    for (let y = 850; y > 640; y -= 12) {
+      await page.touchscreen.tap(x, y);
+      if (await page.evaluate(came)) return true;
+    }
+    return false;
+  };
+  // left lying open at the past days, and turned back to on the way to the desk: it is today's page again
+  await go('T');
+  await lies('T');
+  await go('desk');
+  await at('way');
+  await page.click('.worlds-bar .place');
+  await at('book');
+  assert.ok(await feel(177, () => document.activeElement?.id === 'q'), 'the writing line takes the keys');
+  await page.keyboard.type('Half a thought');
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement).blur());
+  // two fingers that move together
+  const cdp = await context.newCDPSession(page);
+  const touch = (/** @type {string} */ type, /** @type {number[]} */ ...xs) =>
+    cdp.send('Input.dispatchTouchEvent', { type: /** @type {any} */ (type), touchPoints: xs.map((x, id) => ({ x, y: 420 + id * 90, id })) });
+  await touch('touchStart', 300);
+  await touch('touchStart', 300, 320);
+  for (let i = 1; i <= 10; i++) await touch('touchMove', 300 - i * 18, 320 - i * 18);
+  await touch('touchEnd');
+  await outlast(page, 900);
+  await lies('R');
+  // Back puts away the sheet that lies over the page, and leaves one at the book
+  assert.ok(await feel(52, () => Boolean(document.querySelector('.worlds-attach-wrap'))), 'the roundel opens what may be tipped in');
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('.worlds-attach-wrap'));
+  await at('book');
+  // the search, from the Briefing: across this day to the past ones, with the keys still up; and gone with the book
+  await go('L');
+  await lies('L');
+  await go('S');
+  await lies('T');
+  const seeks = () => page.evaluate(() => document.activeElement?.matches('.worlds-seek, .worlds-seek *') ?? false);
+  assert.ok(await seeks(), 'the search has the keys');
+  await go('desk');
+  await at('desk');
+  assert.ok(!(await seeks()), 'and lets them go');
+  // words left on the page do not call one over to them
+  await page.reload({ waitUntil: 'load' });
+  await ready();
+  await outlast(page, 1200);
+  await at('desk');
+  assert.equal(await page.inputValue('#q'), 'Half a thought', 'they are still there');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a keyboard over the book moves what is written, and the room stays as it was', opts, async () => {
   const { context, page, errors, at, ready } = await phone({ still: true, spot: { id: 'book' } });
   await ready();

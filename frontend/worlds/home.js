@@ -478,6 +478,7 @@ async function start() {
     if (here.id === 'desk') home_();
     else away();
     if (here.id === 'book') {
+      void hours?.view.turnLeaf(false, true); // one may have left it lying open at the past days, and turned back
       hours?.opened();
       hours?.at(here.view === 'L' ? 'L' : 'R');
       seen();
@@ -619,6 +620,7 @@ async function start() {
     if (!alive() || !hours) return false;
     hours.at(to);
     markPage();
+    seen();
     return true;
   }
   /** The page the book lies open at, for its buttons. */
@@ -647,6 +649,7 @@ async function start() {
   async function leaveBook() {
     setPlain(false);
     q?.blur();
+    hours?.find(false);
     sound?.turn();
   }
   on(leaves, 'click', (/** @type {MouseEvent} */ e) => {
@@ -674,6 +677,11 @@ async function start() {
     const th = history.state?.th;
     if (plain() && th !== 'plain') return setPlain(false, false);
     if (plan?.shown) return void hidePlan(false);
+    if (hours?.sheet) {
+      // a sheet over the page goes first, and the step Back took is put back
+      hours.shut();
+      return th ? undefined : away();
+    }
     if (th === 'space') {
       if (at('hall') && banner?.leaf) banner.show(null); // from a leaf of the banner to its rest
       return;
@@ -788,7 +796,8 @@ async function start() {
     space.push(1, true);
     space.push(0);
   }
-  space.take((e) => (hours !== null && reading()) || (at('organ') && !over && Boolean(sheet?.take(e))));
+  // (a page that is turning takes the hand too, and does nothing with it: the head stays over the book)
+  space.take((e) => (hours !== null && (reading() || (turning && at('book')))) || (at('organ') && !over && Boolean(sheet?.take(e))));
   if (space.here.id !== 'desk') away();
   show();
   stir();
@@ -856,7 +865,7 @@ async function start() {
       offs.push(() => h.destroy());
       root.dataset.worldsBook = '';
       if (at('book')) arrived();
-      else if (q.value.trim()) toWrite();
+      else if (document.activeElement === q) toWrite(); // a draft left lying does not call one over: one stands where one stood
       else {
         h.view.rate(320);
         h.view.setLive(false);

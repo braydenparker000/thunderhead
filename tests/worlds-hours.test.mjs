@@ -3,7 +3,7 @@
 // lead between them; and the book open in the library (reading.js). Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAGE, runOn } from '../frontend/worlds/book.js';
+import { HANDS, PAGE, runOn, setPara } from '../frontend/worlds/book.js';
 import {
   briefingFrom,
   clockOf,
@@ -14,7 +14,7 @@ import {
   skyOf,
   studyCitePath,
 } from '../frontend/worlds/hours.js';
-import { drawChatBody, drawHead, drawPast, drawWritingArea, panelOf, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
+import { drawChatBody, drawHead, drawPast, drawWritingArea, layoutDraftLines, panelOf, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
 import { broken, newest } from '../frontend/worlds/reading.js';
 
 /** A page to draw on that only remembers the words. */
@@ -393,4 +393,42 @@ test('the Briefing says where a waiting decision is answered', () => {
     ).sections[0]?.text;
   assert.equal(waiting(1), 'Forget the old address? It can be answered below.');
   assert.equal(waiting(3), 'Forget the old address? And 2 more can be answered below.');
+});
+
+test('a Briefing kept from another day says so at its head', () => {
+  const b = /** @type {any} */ ({ tiles: [{ kind: 'night', label: 'Overnight', value: 'All quiet', detail: '' }] });
+  assert.deepEqual(briefingFrom(b, new Date(2026, 9, 28), false, 'From yesterday').sections.map((s) => s.head), ['From yesterday', 'Overnight']);
+  assert.deepEqual(briefingFrom(b, new Date(2026, 9, 28)).sections.map((s) => s.head), ['Overnight']);
+});
+
+test('a link longer than the page is wide is broken inside it, and no letter of it is lost', () => {
+  const { ctx } = paper();
+  const url = `https://example.org/${'a-long-way/'.repeat(9)}${'x'.repeat(120)}`;
+  const p = setPara(ctx, [{ text: `See ${url} for more`, hand: HANDS.body }], 100, 800, { noCache: true });
+  assert.ok(p.lines > 2 && p.words.every((w) => w.x >= 99 && w.x + w.w <= 830), 'every piece lies within the column');
+  assert.equal(p.words.map((w) => (w.glue ? '' : ' ') + w.s).join('').trim(), `See ${url} for more`);
+  assert.equal(p.chars, `See ${url} for more`.length + 1, 'the pen counts it as it was written');
+});
+
+test('Hebrew in an English line reads from the right, and a Hebrew line is set from the right', () => {
+  const { ctx } = paper();
+  const order = (/** @type {string} */ text) =>
+    [...setPara(ctx, [{ text, hand: HANDS.body }], 100, 1000, { noCache: true }).words].sort((a, b) => a.x - b.x).map((w) => w.s);
+  assert.deepEqual(order('the words חסד ואמת are two'), ['the', 'words', 'ואמת', 'חסד', 'are', 'two']);
+  assert.deepEqual(order('חסד ואמת are two נפגשו'), ['נפגשו', 'are', 'two', 'ואמת', 'חסד']);
+});
+
+test('a long draft is set in few measurements, and the same draft not again', () => {
+  const { ctx } = paper();
+  let asked = 0;
+  const counted = new Proxy(ctx, {
+    get: (o, k) => (k === 'measureText' ? (/** @type {string} */ t) => (asked++, { width: t.length * 15 }) : o[k]),
+    set: (o, k, v) => Reflect.set(o, k, v),
+  });
+  const draft = 'Some words to fill the page. '.repeat(70);
+  const first = layoutDraftLines(counted, draft);
+  assert.ok(asked < draft.length * 4, `${asked} for ${draft.length} letters`);
+  asked = 0;
+  assert.equal(layoutDraftLines(counted, draft), first);
+  assert.ok(asked <= 1);
 });

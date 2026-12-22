@@ -186,6 +186,47 @@ export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) 
 const cache = new Map();
 const MAX_CACHE = 350;
 
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+const LTR = /[A-Za-z\u00c0-\u024f\u0370-\u052f]/;
+
+/** A word in the pieces that fit a column `w` wide: whole when it fits. @param {CanvasRenderingContext2D} ctx
+ * @param {string} s @param {number} w @returns {string[]} */
+function broken(ctx, s, w) {
+  const fits = (/** @type {string} */ t) => ctx.measureText(t).width * 1.02 <= w;
+  if (s.length < 12 || fits(s)) return [s];
+  const out = [];
+  for (const piece of s.split(/(?<=[/\-._?&=%+#:,])/)) {
+    let left = [...piece];
+    while (left.length > 1 && !fits(left.join(''))) {
+      let n = left.length - 1;
+      while (n > 1 && !fits(left.slice(0, n).join(''))) n = Math.ceil(n * 0.8) === n ? n - 1 : Math.ceil(n * 0.8);
+      out.push(left.slice(0, n).join(''));
+      left = left.slice(n);
+    }
+    out.push(left.join(''));
+  }
+  return out;
+}
+
+/** Puts a line's words, set from left to right, in the order they are read: a run of the other direction (Hebrew in an
+ * English line, or English in a Hebrew one) is turned about within its own span.
+ * @param {Word[]} ln @param {boolean} rtl the paragraph's own direction */
+function reorder(ln, rtl) {
+  const turn = (/** @type {Word[]} */ run) => {
+    const a = Math.min(...run.map((wd) => wd.x));
+    const b = Math.max(...run.map((wd) => wd.x + wd.w));
+    for (const wd of run) wd.x = a + b - wd.x - wd.w;
+  };
+  if (rtl) turn(ln);
+  const other = rtl ? LTR : RTL;
+  for (let i = 0; i < ln.length; i++) {
+    let j = i;
+    while (j < ln.length && other.test(ln[j].s)) j++;
+    if (j - i > 1) turn(ln.slice(i, j));
+    i = Math.max(i, j);
+  }
+}
+
 /**
  * Sets runs of words between x0 and x1 (pu), each run in its own hand: lines broken by width, a gilded
  * initial `drop.lines` lines tall if asked. Cached unless `noCache` is set.
@@ -215,7 +256,16 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
   for (const run of runs) {
     ctx.font = fontOf(run.hand);
     let first = Boolean(run.glue);
-    for (const s of run.text.split(/\s+/).filter(Boolean)) {
+    // a word wider than the page (a bare link) is broken, first where it has a joint, then where it must be
+    const parts = run.text
+      .split(/\s+/)
+      .filter(Boolean)
+      .flatMap((s) => broken(ctx, s, x1 - x0 - (o.drop ? o.drop.lines * lead : 0)).map((p, i) => ({ s: p, on: i > 0 })));
+    for (const { s, on } of parts) {
+      if (on) {
+        chars--; // no space stood before it
+        first = true;
+      }
       if (dipLeft <= 0) {
         dipLen = 18 + Math.floor(rand() * 27);
         dipLeft = dipLen;
@@ -279,13 +329,15 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
     w += wd.w;
     ln.push(wd);
   }
-  // place: alignment and each line's indent
+  // place: alignment and each line's indent; Hebrew and Arabic run from the right
+  const rtl = RTL.test(words.find((wd) => RTL.test(wd.s) || LTR.test(wd.s))?.s ?? '');
   for (const [i, ln] of lines.entries()) {
     if (!ln.length) continue;
     const ind = indents[i] ?? 0;
     const last = ln[ln.length - 1];
     const extra = x1 - x0 - ind - (last.x + last.w);
-    const shift = ind + (o.align === 'center' ? extra / 2 : o.align === 'right' ? extra : 0);
+    const shift = ind + (o.align === 'center' ? extra / 2 : o.align === 'right' || (rtl && !o.align) ? extra : 0);
+    reorder(ln, rtl);
     for (const wd of ln) wd.x += x0 + shift;
   }
   const drift = lines.map((ln) => ({
