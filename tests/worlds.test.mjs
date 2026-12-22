@@ -164,7 +164,7 @@ test('every app of the ring has its place, every place a name and a view, and th
 const EYES = {
   desk: [0, 1.74, 7.95], book: [0, 1.47, 6.44], hall: [0, 1.8, 21.05], organ: [-9.26, 1.42, -9.26], parlour: [-9.62, 1.62, 8.34],
   window: [0, 5.3, -10.5], media: [5.05, 1.65, 5.05], books: [8.2, 1.85, -8.2], icons: [0, 1.92, -10.3], dome: [0, 1.6, 0.6],
-  clock: [0, 1.8, 3.2], gallery: [-6.62, 16.35, 6.62],
+  clock: [0, 1.8, 3.2], gallery: [-5.7, 16.35, 7.43],
 };
 
 test('there is a way from every place to every other, never through the desk, and the walk is smooth', () => {

@@ -41,7 +41,7 @@ export const PLACES = {
   icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 4, fov: 64 } } },
   dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 64, fov: 82 } } },
   clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 19, fov: 74 } } },
-  gallery: { name: 'The gallery', first: 'down', views: { down: { yaw: 45, pitch: -27, fov: 76 } } },
+  gallery: { name: 'The gallery', first: 'down', views: { down: { yaw: 42, pitch: -27, fov: 76 } } },
 };
 
 /** What the thing at a place (or at one view there) opens. @type {Record<string, AppId>} */
