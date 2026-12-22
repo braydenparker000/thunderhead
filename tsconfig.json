@@ -24,7 +24,7 @@
   "include": [
     "types/**/*.d.ts",
     "frontend/th/**/*.js",
-    "frontend/chapel/**/*.js",
+    "frontend/worlds/**/*.js",
     "frontend/apps/study/**/*.js",
     "frontend/photos/**/*.js",
     "frontend/lab/engine/**/*.js",

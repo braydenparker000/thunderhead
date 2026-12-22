@@ -308,13 +308,13 @@ Below the Theme, Text size and Still background at the top of Settings (§4.1), 
 own keys (`th-theme`, `th-text`, `th-still`). The accent stays blue (owner, 2026-10-31): the
 intensity only says how strongly. Under Ink and Lamp, Accent intensity, Background and Idle glow do
 nothing (the look keeps its inks and has no glow or edge light), so their rows are not shown there
-(`look/settings.css`), nor found by search (2026-11-21). Under Evening Chapel, Background, Idle glow and
-the Theme do nothing (the room is home's background, and always evening), so theirs are not shown
-(`chapel/home.css`) nor found (2026-12-15).
+(`look/settings.css`), nor found by search (2026-11-21). Under Worlds Without Number, Background, Idle glow and
+the Theme do nothing (the room is home's background, and always night), so theirs are not shown
+(`worlds/home.css`) nor found (2026-12-22).
 
 | Key | Control | Scope | Default | Read by |
 |---|---|---|---|---|
-| `appearance.look` | segments: Ink and Lamp / Classic (2026-11-20) / Evening Chapel (2026-12-15) | phone | `ink-lamp` | `ui/theme.js`: `<html data-look>` always says which look it is (the one setting whose attribute rides at its default too; a phone that has chosen nothing has Ink and Lamp). With Ink and Lamp it loads `look/look.css` before the first paint (the page unseen until it has, 400 ms at most) and then `look/look.js`, on the shell's pages only (never sign-in, Photos, Study or the lab's); the Theme above picks Ink (Day) or Lamp (Night). Chosen in Settings it applies at once; Classic is stored as a choice and loads nothing. Evening Chapel ([EVENING-CHAPEL](../design/EVENING-CHAPEL.md)): `chapel/home.css` at once and `chapel/home.js` after the first paint, on home's document only (home, its Settings pages, share); the theme is always Night with it |
+| `appearance.look` | segments: Ink and Lamp / Classic (2026-11-20) / Worlds Without Number (2026-12-22, in Evening Chapel's place) | phone | `ink-lamp` | `ui/theme.js`: `<html data-look>` always says which look it is (the one setting whose attribute rides at its default too; a phone that has chosen nothing has Ink and Lamp). With Ink and Lamp it loads `look/look.css` before the first paint (the page unseen until it has, 400 ms at most) and then `look/look.js`, on the shell's pages only (never sign-in, Photos, Study or the lab's); the Theme above picks Ink (Day) or Lamp (Night). Chosen in Settings it applies at once; Classic is stored as a choice and loads nothing. Worlds Without Number ([WORLDS](../design/WORLDS.md)): `worlds/home.css` at once and `worlds/home.js` after the first paint, on home's document only (home, its Settings pages, share); the theme is always Night with it; a phone that had chosen Evening Chapel has it |
 | `appearance.accent` | segments: soft / calm / vivid | phone | `calm` | `ui/tokens.css`: `--accent-fill`, `--accent-text`, `--accent-icon`, `--glow` (each keeps 4.5:1) |
 | `appearance.glass` | segments: frosted / flat | phone | `frosted` | `ui/tokens.css`: flat drops every `backdrop-filter` and makes the glass, bar, sheet and panel fills opaque enough to read |
 | `appearance.corners` | segments: sharper / soft / rounder | phone | `soft` | `ui/tokens.css`: every `--r-*` token but the full pill |

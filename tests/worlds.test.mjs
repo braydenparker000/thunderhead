@@ -1,0 +1,297 @@
+// The look Worlds Without Number, without a browser (frontend/worlds/, ui/theme.js): its sheet does nothing
+// unless the space is on; every typeface has its licence beside it and, where the licence reserves the font's
+// name, carries another (OFL §3: a subset is a modified version); every hand the book writes in is declared from
+// its file; the loader runs on home's document only; every app has its place, every place a way to it and back, and
+// what a finger lands on leads where it says; the leaf turns and keeps its width; a photograph becomes a painting; the
+// sheet on the organ says what plays; nothing names an outside host; the pictures stay out.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { brotliDecompressSync } from 'node:zlib';
+import { FACES } from '../frontend/worlds/book.js';
+import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
+import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
+import { aim, HOLDS, holds, nameOf, PLACES, ROWS, THINGS, thingAt } from '../frontend/worlds/places.js';
+import { clockOf, nowPlaying, sheetHit } from '../frontend/worlds/sheet.js';
+import { leafGrid, meshUv } from '../frontend/worlds/surfaces.js';
+import { appFor, RING } from '../frontend/th/registry/apps.js';
+
+const DIR = fileURLToPath(new URL('../frontend/worlds/', import.meta.url));
+const all = readdirSync(DIR, { recursive: true, withFileTypes: true })
+  .filter((e) => e.isFile())
+  .map((e) => relative(DIR, join(e.parentPath, e.name)).replaceAll('\\', '/'))
+  .sort();
+const text = (/** @type {string} */ p) => readFileSync(join(DIR, p), 'utf8');
+
+/** A WOFF2 font's name records (OpenType `name`, Windows Unicode ones), read from its one Brotli stream.
+ * @param {Buffer} b @returns {Map<number, string>} */
+function names(b) {
+  assert.equal(b.toString('latin1', 0, 4), 'wOF2');
+  const count = b.readUInt16BE(12);
+  const packed = b.readUInt32BE(20);
+  const KNOWN = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep'];
+  let at = 48;
+  const base128 = () => {
+    let v = 0;
+    for (let i = 0; i < 5; i++) {
+      const x = b[at++];
+      v = v * 128 + (x & 127);
+      if (!(x & 128)) return v;
+    }
+    throw new Error('bad UIntBase128');
+  };
+  const tables = [];
+  for (let i = 0; i < count; i++) {
+    const flags = b[at++];
+    let tag = KNOWN[flags & 63];
+    if ((flags & 63) === 63) {
+      tag = b.toString('latin1', at, at + 4);
+      at += 4;
+    }
+    const version = (flags >> 6) & 3;
+    const length = base128();
+    const transformed = tag === 'glyf' || tag === 'loca' ? version === 0 : version !== 0;
+    tables.push({ tag, length: transformed ? base128() : length });
+  }
+  const data = brotliDecompressSync(b.subarray(at, at + packed));
+  let off = 0;
+  for (const t of tables) {
+    if (t.tag === 'name') {
+      const n = data.subarray(off, off + t.length);
+      const out = new Map();
+      const strings = n.readUInt16BE(4);
+      for (let r = 0; r < n.readUInt16BE(2); r++) {
+        const p = 6 + r * 12;
+        const [platform, , , id, len, start] = [0, 2, 4, 6, 8, 10].map((k) => n.readUInt16BE(p + k));
+        if (platform !== 3) continue;
+        const s = n.subarray(strings + start, strings + start + len);
+        out.set(id, Buffer.from(s).swap16().toString('utf16le'));
+      }
+      return out;
+    }
+    off += t.length;
+  }
+  throw new Error('no name table');
+}
+
+test('every typeface has its licence beside it; a reserved name is never the subset\'s own', () => {
+  const fonts = all.filter((p) => p.endsWith('.woff2'));
+  assert.ok(fonts.length >= 7, `found ${fonts}`);
+  for (const p of fonts) {
+    const licence = p.replace(/(-marks)?\.woff2$/, '.OFL.txt');
+    assert.ok(all.includes(licence), `${p} has no licence beside it (${licence})`);
+    const ofl = text(licence);
+    assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/);
+    const n = names(readFileSync(join(DIR, p)));
+    const reserved = [...ofl.matchAll(/Reserved Font Names? "([^"]+)"/g)].map((m) => m[1]);
+    for (const id of [1, 4, 6, 16]) {
+      const name = n.get(id) ?? '';
+      for (const r of reserved) assert.ok(!name.includes(r), `${p}: name ${id} "${name}" is the reserved "${r}"`);
+    }
+    if (reserved.length) assert.match(n.get(1) ?? '', /^Hours /, `${p} is renamed into the Hours family`);
+  }
+});
+
+test('every hand the book writes in is declared in the space\'s sheet, from its file here', () => {
+  // (the pages were drawn in the browser's serif while the four hands were never declared: 2026-12-15)
+  const declared = new Map(
+    [...text('home.css').matchAll(/@font-face\{font-family:"([^"]+)"[^}]*src:url\("([^"]+)"\)/g)].map((m) => [m[1], m[2]]),
+  );
+  for (const face of FACES) {
+    const file = declared.get(face);
+    assert.ok(file, `${face} is never declared, so the pages are written in another face`);
+    assert.ok(all.includes(file), `${face}: ${file} is not in the folder`);
+  }
+});
+
+test('the space\'s sheet does nothing unless the space is on (<html data-worlds>) or it styles its own parts', () => {
+  const css = text('home.css')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@font-face\s*\{[^}]*\}/g, '')
+    .replace(/@keyframes [\w-]+\s*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
+  for (const [, prelude] of css.matchAll(/([^{};]*)\{/g)) {
+    for (const sel of prelude.trim().split(/,(?![^(]*\))/)) {
+      const s = sel.trim();
+      if (!s || s.startsWith('@media')) continue;
+      assert.ok(/^:root(:not\(|:is\()?\[data-worlds|^(:is\()?\.worlds/.test(s), `"${s}" is not scoped to the space`);
+    }
+  }
+});
+
+test('ui/theme.js loads the space on home\'s document only: home, its Settings pages, share', () => {
+  const theme = readFileSync(new URL('../frontend/ui/theme.js', import.meta.url), 'utf8');
+  const src = /if \(root\.dataset\.look !== 'worlds' \|\| !(\/.+\/)\.test\(location\.pathname\)\) return;/.exec(theme)?.[1];
+  assert.ok(src, 'the loader names its pages');
+  const home = new RegExp(src.slice(1, -1));
+  for (const p of ['/', '/settings/', '/settings/mind/', '/share/']) assert.ok(home.test(p), p);
+  for (const p of ['/music/', '/signin/', '/photos/', '/study/', '/settings/a/b/', '/lab/x/']) assert.ok(!home.test(p), p);
+  assert.match(theme, /import\('\/worlds\/home\.js'\)/);
+  assert.match(theme, /href: '\/worlds\/home\.css'/);
+});
+
+test('nothing under worlds/ names an outside host, and no render is in the release', () => {
+  for (const p of all.filter((f) => /\.(css|js)$/.test(f)))
+    for (const [url] of text(p).matchAll(/https?:\/\/[^\s"'()<>`]+/g)) assert.fail(`${p} reaches ${url}`);
+  for (const p of all) assert.ok(/\.(js|css|woff2|txt)$/.test(p), `${p}: renders live in the private bucket, never here`);
+});
+
+test('every app of the ring has its place, every place a name and a view, and the list names each as it is opened', () => {
+  const opens = new Set([...Object.values(HOLDS), ...ROWS.map((r) => r.open).filter(Boolean)]);
+  assert.deepEqual([...opens].sort(), [...RING].sort(), 'the seven apps, each somewhere');
+  for (const r of ROWS) {
+    assert.ok(PLACES[r.go], r.go);
+    if (r.view) assert.ok(PLACES[r.go].views[r.view], `${r.go}/${r.view}`);
+    if (r.open) assert.equal(r.name, appFor(r.open)?.name, 'called as it is called everywhere else');
+  }
+  for (const id of Object.keys(PLACES)) {
+    assert.ok(PLACES[id].views[PLACES[id].first], `${id} is seen some way first`);
+    assert.ok(ROWS.some((r) => r.go === id), `${id} is in the list`);
+  }
+  // the windows are two, and neither is the other's (the owner, 2026-12-22)
+  assert.deepEqual([HOLDS.window, HOLDS.media], ['astra', 'media']);
+  assert.equal(holds({ id: 'parlour', view: 'painting' }), 'photos');
+  assert.equal(holds({ id: 'parlour', view: 'guitar' }), 'guitar');
+  assert.equal(holds({ id: 'dome', view: 'up' }), null);
+  assert.equal(nameOf({ id: 'parlour', view: 'guitar' }), 'The guitar');
+});
+
+/** Where each place's eye is (the release's own numbers, to a hand's breadth). */
+const EYES = {
+  desk: [0, 1.74, 7.95], book: [0, 1.47, 6.44], hall: [0, 1.8, 21.05], organ: [-9.26, 1.42, -9.26], parlour: [-9.62, 1.62, 8.34],
+  window: [0, 5.3, -10.5], media: [5.05, 1.65, 5.05], books: [8.2, 1.85, -8.2], icons: [0, 1.92, -10.3], dome: [0, 1.6, 0.6],
+  clock: [0, 1.8, 3.2], gallery: [-6.62, 16.35, 6.62],
+};
+
+test('there is a way from every place to every other, never through the desk, and the walk is smooth', () => {
+  assert.deepEqual(Object.keys(EYES).sort(), Object.keys(PLACES).sort());
+  for (const [a, b] of LINKS) for (const n of [a, b]) assert.ok(POINTS[n] || PLACES[n], `${n} is somewhere`);
+  for (const from of Object.keys(PLACES))
+    for (const to of Object.keys(PLACES)) {
+      if (from === to) continue;
+      const way = walk(from, to, /** @type {any} */ (EYES));
+      assert.ok(way.length >= 2, `${from} to ${to}`);
+      const line = route(way).points ?? route(way);
+      assert.ok(line.length > 8, `${from} to ${to}: ${line.length} points`);
+      let was = null;
+      for (let i = 1; i < line.length; i++) {
+        const step = [0, 1, 2].map((k) => line[i][k] - line[i - 1][k]);
+        const n = Math.hypot(...step);
+        if (n < 1e-6) continue;
+        assert.ok(n < 1.5, `${from} to ${to}: a jump of ${n.toFixed(2)} m`);
+        const [x, y, z] = line[i];
+        if (Math.abs(x) < 0.9 && z > 5.9 && z < 7) assert.ok(y > 1.42, `${from} to ${to}: through the desk at ${line[i]}`);
+        const dir = step.map((x) => x / n);
+        if (was) assert.ok(dir[0] * was[0] + dir[1] * was[1] + dir[2] * was[2] > 0.2, `${from} to ${to}: a corner at ${line[i]}`);
+        was = dir;
+      }
+    }
+});
+
+test('what a finger lands on leads where it says, from the desk and from the hall', () => {
+  const from = (/** @type {number[]} */ eye, /** @type {string} */ id) => {
+    const t = THINGS.find((x) => x.id === id);
+    return thingAt(eye, t.at.map((n, i) => n - eye[i]))?.id;
+  };
+  for (const id of ['book', 'window', 'icons', 'library', 'organ', 'dome']) assert.equal(from(EYES.desk, id), id);
+  for (const id of ['painting', 'guitar']) assert.equal(from(EYES.parlour, id), id);
+  assert.equal(from(EYES.hall, 'banner'), 'banner');
+  assert.equal(from(EYES.hall, 'doors'), 'doors');
+  assert.equal(thingAt(EYES.hall, [0, 0, -1])?.id, 'doors', 'the room’s things are out of reach from the hall');
+  for (const t of THINGS) assert.ok(PLACES[t.place] && (!t.view || PLACES[t.place].views[t.view]), t.id);
+});
+
+/** A flat page 0.29 m by 0.4 m lying before the eye, 0.1 m of it curling up at the fold. */
+const PAGE = (() => {
+  const [pos, uv, idx] = /** @type {[number[][], number[][], number[]]} */ ([[], [], []]);
+  for (let j = 0; j <= 24; j++)
+    for (let i = 0; i <= 8; i++) {
+      const [u, v] = [i / 8, j / 24];
+      pos.push([0.29 * u, 1.1 + 0.13 * v + 0.02 * Math.sin(u * Math.PI), 6.54 - 0.39 * v]);
+      uv.push([u, v]);
+      const a = j * 9 + i;
+      if (i < 8 && j < 24) idx.push(a, a + 1, a + 10, a, a + 10, a + 9);
+    }
+  return { pos, uv, idx };
+})();
+
+test('a page fills the phone’s width, its foot above what covers the screen’s', () => {
+  const spec = /** @type {any} */ ({ eye: EYES.book, tilt: -71.737, yaw: 0 });
+  const a = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 64 });
+  // 0.735 of 0.29 m at about 0.33 m: the tangent of half the width is near 0.32
+  assert.ok(a.tan * (412 / 915) > 0.25 && a.tan * (412 / 915) < 0.4, `${a.tan}`);
+  const more = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 380 });
+  assert.ok(more.cy < a.cy, 'with the keys up the page rises');
+});
+
+test('a point of a page is found by its place on the screen', () => {
+  const flat = (/** @type {number[]} */ p) => ({ x: p[0] * 1000, y: 900 - p[1] * 100 - (6.54 - p[2]) * 1000, front: true });
+  const i = 5 * 9 + 3;
+  const p = flat(PAGE.pos[i]);
+  const at = meshUv(PAGE, /** @type {any} */ (flat), p.x, p.y);
+  assert.ok(at && Math.abs(at.u - PAGE.uv[i][0]) < 0.01 && Math.abs(at.v - PAGE.uv[i][1]) < 0.01, JSON.stringify(at));
+  assert.equal(meshUv(PAGE, /** @type {any} */ (flat), -50, 100), null);
+});
+
+test('the leaf turns from the right page over to the left, its paper its own width to within a tenth', () => {
+  const row = (/** @type {{ pos: number[][], uv: number[][] }} */ g) => {
+    const at = g.uv.map((q, i) => [q[0], q[1], i]).filter((q) => Math.abs(q[1] - 0.5) < 1e-6).sort((x, y) => x[0] - y[0]);
+    assert.ok(at.length > 5, 'a row across the middle');
+    let n = 0;
+    for (let i = 1; i < at.length; i++) n += Math.hypot(...[0, 1, 2].map((k) => g.pos[at[i][2]][k] - g.pos[at[i - 1][2]][k]));
+    return n;
+  };
+  const rest = /** @type {any} */ (leafGrid(/** @type {any} */ (PAGE), 0));
+  for (const t of [0.1, 0.35, 0.6, 0.9]) {
+    const g = /** @type {any} */ (leafGrid(/** @type {any} */ (PAGE), t));
+    assert.ok(Math.abs(row(g) / row(rest) - 1) < 0.1, `t=${t}: ${row(g)} against ${row(rest)}`);
+  }
+  const over = leafGrid(/** @type {any} */ (PAGE), 1);
+  assert.ok(Math.max(...rest.pos.map((p) => p[0])) > 0.25, 'on the right');
+  assert.ok(Math.min(...over.pos.map((p) => p[0])) < -0.25, 'on the left');
+  assert.ok([...rest.pos, ...over.pos].flat().every(Number.isFinite));
+});
+
+test('a photograph becomes a painting: its colours stay where they were, and a dark one is lifted', async () => {
+  const make = (/** @type {number} */ a, /** @type {number} */ b) => {
+    const [w, h] = [60, 80];
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) data.set(i % w < w / 2 ? [a, 30, 30, 255] : [30, 30, b, 255], i * 4);
+    return /** @type {any} */ ({ width: w, height: h, data });
+  };
+  let rests = 0;
+  const day = make(220, 220);
+  await inOils(day, 4, async () => void rests++);
+  const dot = (/** @type {any} */ m, /** @type {number} */ x, /** @type {number} */ y) => [...m.data.slice((y * 60 + x) * 4, (y * 60 + x) * 4 + 4)];
+  const [left, right] = [dot(day, 15, 40), dot(day, 45, 40)];
+  assert.ok(left[0] > left[2] + 60 && right[2] > right[0] + 40, `${left} | ${right}`);
+  assert.equal(left[3], 255);
+  assert.ok(rests > 0, 'the page has its turn between rows');
+  const night = make(60, 60);
+  await inOils(night, 4, async () => {});
+  assert.ok(dot(night, 15, 40)[0] > 90, `lifted: ${dot(night, 15, 40)}`);
+});
+
+test('the photograph hung first is one they picked, rated or worked on, then the newest', () => {
+  const rows = /** @type {any[]} */ ([
+    { id: 'old', taken: 1 }, { id: 'new', taken: 9 }, { id: 'rated', taken: 2, rating: 5 }, { id: 'pick', taken: 3, flag: 'pick' }, { id: 'no', taken: 8, flag: 'reject' },
+  ]);
+  assert.deepEqual(rankPhotos(rows).map((r) => r.id), ['pick', 'rated', 'new', 'old', 'no']);
+});
+
+test('the sheet on the organ says what plays, and each part of it does what it shows', () => {
+  const audio = { currentTime: 65, duration: 200, paused: false, ended: false, currentSrc: 'x' };
+  const w = { navigator: { mediaSession: { metadata: { title: 'An invented song', artist: 'Nobody' } } } };
+  const now = nowPlaying(/** @type {any} */ ({ media: () => ({ kind: 'music', w, p: { track: null, audio } }) }));
+  assert.deepEqual(now, { kind: 'music', title: 'An invented song', by: 'Nobody', pos: 65, dur: 200, playing: true });
+  assert.equal(nowPlaying(/** @type {any} */ ({ media: () => null })), null);
+  assert.deepEqual(sheetHit(null, 400, 600), { kind: 'open', app: 'music' });
+  assert.deepEqual(sheetHit(null, 1100, 600), { kind: 'open', app: 'podcasts' });
+  assert.deepEqual(sheetHit(now, 400, 400), { kind: 'open', app: 'music' });
+  const mid = /** @type {any} */ (sheetHit(now, 770, 726));
+  assert.ok(mid.kind === 'seek' && Math.abs(mid.frac - 0.5) < 0.02);
+  for (const [x, kind] of /** @type {[number, string][]} */ ([[560, 'prev'], [770, 'toggle'], [980, 'next']])) assert.equal(sheetHit(now, x, 814)?.kind, kind);
+  assert.equal(sheetHit(now, 20, 20), null, 'its border is only a border');
+  assert.deepEqual([clockOf(65), clockOf(3671)], ['1:05', '1:01:11']);
+});

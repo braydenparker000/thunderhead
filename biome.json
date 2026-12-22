@@ -2,7 +2,7 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
     "includes": [
-      "frontend/chapel/**/*.js",
+      "frontend/worlds/**/*.js",
       "frontend/photos/**/*.js",
       "frontend/lab/engine/**/*.js",
       "!frontend/lab/engine/decode-worker.js",

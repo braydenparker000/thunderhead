@@ -1,0 +1,470 @@
+// @ts-check
+// Every program the space is drawn with (WebGL2). World axes: y up, -z north. Light is worked out in the render's
+// own scale and turned to screen colours at the last step by the render's film curve (`develop`, a table of
+// 48 x 48 x 48), so the live room and the finished pictures of the set places are one photograph.
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp sampler2DArray;
+#define PI 3.14159265359
+`;
+
+/** The film curve: scene light in, screen colour out. */
+const FILM = `
+uniform sampler2D uFilm;
+vec3 develop(vec3 c) {
+  vec3 f = clamp((log2(max(c, vec3(1e-6))) + 11.) / 17.5, 0., 1.) * 47.;
+  float b = min(floor(f.z), 46.);
+  vec2 at = vec2(f.x + .5, (f.y + .5) / 48.);
+  vec3 p = texture(uFilm, vec2((b * 48. + at.x) / 2304., at.y)).rgb;
+  vec3 q = texture(uFilm, vec2(((b + 1.) * 48. + at.x) / 2304., at.y)).rgb;
+  return mix(p, q, f.z - b);
+}
+`;
+
+/** Which of the six pictures round a place a direction falls on, and where. */
+const FACING = `
+vec3 facing(vec3 d) { // d in the place's own axes; xy on the picture, z its number (N E S W U D)
+  vec3 a = abs(d);
+  float m = max(a.x, max(a.y, a.z));
+  vec2 q;
+  float i;
+  if (a.y > max(a.x, a.z)) { q = vec2(d.x, sign(d.y) * d.z); i = d.y > 0. ? 4. : 5.; }
+  else if (a.x > a.z) { q = vec2(sign(d.x) * d.z, d.y); i = d.x > 0. ? 1. : 3.; }
+  else { q = vec2(-sign(d.z) * d.x, d.y); i = d.z < 0. ? 0. : 2.; }
+  return vec3(q / m * .5 + .5, i);
+}
+`;
+
+// ------------------------------------------------------------------ the room, live
+export const ROOM_VERT = `${HEAD}
+layout(location = 0) in vec4 aPos;
+layout(location = 1) in vec4 aNor;
+layout(location = 2) in vec4 aTan;
+layout(location = 3) in vec2 aUv;
+layout(location = 4) in vec2 aLm;
+uniform mat4 uViewProj;
+uniform vec3 uLo, uSize;
+uniform vec4 uBox;   // where its picture coordinates start, and how far they run
+uniform vec4 uHinge; // a door leaf's hinge (x, z) and its turn (cos, sin); 0 0 1 0 for all that stands still
+out vec3 vPos;
+out vec3 vNor;
+out vec4 vTan;
+out vec2 vUv;
+out vec2 vLm;
+vec3 swing(vec3 p) { return vec3(p.x * uHinge.z + p.z * uHinge.w, p.y, p.z * uHinge.z - p.x * uHinge.w); }
+void main() {
+  vec3 h = vec3(uHinge.x, 0., uHinge.y);
+  vPos = swing(uLo + aPos.xyz * uSize - h) + h;
+  vNor = swing(aNor.xyz);
+  vTan = vec4(swing(aTan.xyz), aTan.w);
+  vUv = uBox.xy + aUv * uBox.zw;
+  vLm = aLm;
+  gl_Position = uViewProj * vec4(vPos, 1.);
+}`;
+
+/**
+ * The room's surface: its picture lit by the baked light, the room's reflection in it, and on polished floors each
+ * lamp's own long streak. Over it, while gliding, the finished pictures of the places at either end are painted
+ * where they could see it (`uSlot`).
+ * @param {{ color: boolean, normal: boolean, orm: boolean, floor: boolean, pipe: boolean, lamps: number }} o
+ */
+export const roomFrag = (o) => `${HEAD}
+${o.color ? '#define COLOR' : ''}
+${o.normal ? '#define NORMAL' : ''}
+${o.orm ? '#define ORM' : ''}
+${o.floor ? '#define FLOOR' : ''}
+${o.pipe ? '#define PIPE' : ''}
+#define LAMPS ${o.lamps}
+#define TILES ${Math.ceil(o.lamps / 3)}
+in vec3 vPos;
+in vec3 vNor;
+in vec4 vTan;
+in vec2 vUv;
+in vec2 vLm;
+uniform sampler2D uColorMap, uNormalMap, uOrmMap, uLight, uEnv, uShade;
+uniform vec3 uEye, uAlbedo, uGlow;
+uniform vec3 uFinish; // roughness, metal, relief
+uniform float uScale, uFlick, uPixel;
+uniform vec4 uLamp[LAMPS]; // web axes, and how bright
+uniform float uWide[LAMPS];
+uniform vec4 uGrid; // half the floor's side, columns, rows
+uniform highp sampler2DArray uPicA, uPicB, uFarA, uFarB;
+uniform vec3 uFromA, uFromB;
+uniform mat3 uTurnA, uTurnB;
+uniform vec2 uSlot;
+out vec4 color;
+${FILM}
+${FACING}
+const vec3 PROBE = vec3(0., 7., 0.), HALF = vec3(10.6, 9.5, 10.6), MID = vec3(0., 9., 0.);
+
+vec3 sheet(vec2 e, float k) { // one of the six blurs of the room's reflection, on one sheet
+  bool big = k < 1.5;
+  vec2 z = big ? vec2(1024., 512.) : vec2(512., 256.);
+  float i = k - 2.;
+  vec2 o = big ? vec2(0., k * 512.) : vec2(mod(i, 2.) * 512., floor(i / 2. + .01) * 256. + 1024.);
+  vec3 c = textureLod(uEnv, (o + vec2(e.x * (z.x - 4.) + 2., clamp(e.y * z.y, .5, z.y - .5))) / vec2(1024., 1536.), 0.).rgb;
+  return c * c;
+}
+vec3 mirrored(vec2 e, float rough) {
+  float f = clamp((log2(rough) + 3.) / .6, 0., 5.), k = floor(min(f, 4.999));
+  return mix(sheet(e, k), sheet(e, k + 1.), f - k) * 16.;
+}
+float farness(highp sampler2DArray far, vec2 q, float i) {
+  const float t = .8 / 512.;
+  return max(max(textureLod(far, vec3(q + vec2(-t, -t), i), 0.).r, textureLod(far, vec3(q + vec2(t, -t), i), 0.).r),
+             max(textureLod(far, vec3(q + vec2(-t, t), i), 0.).r, textureLod(far, vec3(q + vec2(t, t), i), 0.).r));
+}
+vec4 brush(highp sampler2DArray pic, highp sampler2DArray far, vec3 from, mat3 turn, float w, vec3 N0) {
+  vec3 v = vPos - from;
+  float d = length(v);
+  vec3 at = facing(turn * v);
+  vec3 c = textureLod(pic, at, 0.).rgb;
+  float z = farness(far, at.xy, at.z);
+  float slant = abs(dot(N0, v / d));
+  float slack = d * .009 / max(slant, .07) + .03;
+  float behind = d - 1. / max(z, .0005);
+  vec3 V = vPos - uEye;
+  float D = length(V);
+  // how many screen dots one dot of the picture is stretched over: past a few, the live room is the sharper
+  float thin = d / max(slant, .02) * (2. / 1024.) / (D / max(abs(dot(N0, V / D)), .02) * uPixel);
+  return vec4(c, (1. - smoothstep(slack, slack * 2.4, behind)) * (1. - smoothstep(2.1, 5.5, thin)) * w);
+}
+void main() {
+  vec3 N0 = normalize(vNor);
+#ifdef COLOR
+  vec3 s = texture(uColorMap, vUv * uScale).rgb;
+  vec3 alb = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+#else
+  vec3 alb = uAlbedo;
+#endif
+#ifdef ORM
+  vec3 orm = texture(uOrmMap, vUv * uScale).rgb;
+#else
+  vec3 orm = vec3(1., uFinish.x, uFinish.y);
+#endif
+  vec3 N = N0;
+#ifdef NORMAL
+  vec3 tt = normalize(vTan.xyz), bt = cross(N0, tt) * vTan.w;
+  vec3 nt = texture(uNormalMap, vUv * uScale).xyz * 2. - 1.;
+  N = normalize(tt * nt.x * uFinish.z + bt * nt.y * uFinish.z + N0 * nt.z);
+#endif
+  vec3 V = normalize(uEye - vPos);
+  vec3 e = texture(uLight, vLm).rgb, L = e * e * 4. * uFlick;
+  float nv = clamp(abs(dot(N, V)), 0., 1.) + .001;
+  vec3 tx = dFdx(N0), ty = dFdy(N0);
+  float rough = clamp(sqrt(orm.g * orm.g + min((dot(tx, tx) + dot(ty, ty)) * .6, .22)), .08, 1.), metal = orm.b;
+  // the room's reflection, corrected for where this spot stands in it
+  vec3 R = reflect(-V, N), inv = 1. / (R + 1e-4);
+  vec3 a = (MID + HALF - vPos) * inv, b = (MID - HALF - vPos) * inv, f = max(a, b);
+  vec3 D = normalize(vPos + R * max(min(min(f.x, f.y), f.z), 0.) - PROBE);
+  vec2 euv = vec2(atan(D.z, D.x) / (2. * PI) + .5, asin(clamp(D.y, -1., 1.)) / PI + .5);
+  vec3 env = mirrored(euv, rough);
+  vec3 F0 = mix(vec3(.04), alb, metal);
+  vec4 r = rough * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); // Karis' fit of the reflection table
+  float a4 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  vec2 ab = vec2(-1.04, 1.04) * a4 + r.zw;
+  float occ = clamp(sqrt(dot(L, vec3(.3, .5, .2)) * 3.2), .06, 1.) * orm.r;
+  vec3 spec = env * (F0 * ab.x + ab.y) * occ;
+#ifdef PIPE
+  // an organ pipe's sides see only its dark neighbours
+  spec *= smoothstep(-.25, .95, dot(R, vec3(-vPos.x, 0., -vPos.z) / (length(vPos.xz) + .01))) + .08;
+#endif
+#ifdef FLOOR
+  // the floor sees the candles themselves: long streaks towards you, as on any polished floor
+  float al = rough * rough, k = al * .5, gv = nv * (1. - k) + k;
+  vec2 g = clamp(vec2(vPos.x, -vPos.z) / (uGrid.x * 2.) + .5, .006, .994);
+  vec3 sees[TILES];
+  for (int t = 0; t < TILES; t++)
+    sees[t] = textureLod(uShade, (g + vec2(mod(float(t), uGrid.y), floor(float(t) / uGrid.y + .001))) / uGrid.yz, 0.).rgb;
+  for (int i = 0; i < LAMPS; i++) {
+    vec3 l = uLamp[i].xyz - vPos;
+    float d2 = dot(l, l), dl = sqrt(d2);
+    vec3 l1 = l / dl, h = normalize(l1 + V);
+    float nl = clamp(dot(N, l1), 0., 1.), nh = clamp(dot(N, h), 0., 1.);
+    float wide = clamp(al + uWide[i] * .5 / dl, 0., 1.), a2 = wide * wide, q = nh * nh * (a2 - 1.) + 1.;
+    vec3 F = F0 + (1. - F0) * pow(1. - clamp(dot(h, V), 0., 1.), 5.);
+    spec += F * sees[i / 3][i % 3] * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .66, .35) * uLamp[i].w / d2;
+  }
+#endif
+  vec3 c = develop(alb * (1. - metal) * L + spec + uGlow * uFlick);
+  if (uSlot.x + uSlot.y > .001) {
+    vec4 p = uSlot.x > .001 ? brush(uPicA, uFarA, uFromA, uTurnA, uSlot.x, N0) : vec4(0.);
+    vec4 q = uSlot.y > .001 ? brush(uPicB, uFarB, uFromB, uTurnB, uSlot.y, N0) : vec4(0.);
+    float t = p.a + q.a;
+    c = c * (1. - min(t, 1.)) + (p.rgb * p.a + q.rgb * q.a) / max(t, 1.);
+  }
+  color = vec4(c, 1.);
+}`;
+
+/** The room as distances from a place's eye (one over them), for what each picture could see. */
+export const FAR_FRAG = `${HEAD}
+in vec3 vPos;
+uniform vec3 uEye;
+out vec4 color;
+void main() { color = vec4(1. / length(vPos - uEye), 0., 0., 1.); }`;
+
+// ------------------------------------------------------------------ the pictures round a set place
+export const PICTURE_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+uniform mat4 uViewProj;
+uniform vec3 uAt, uX, uY; // the picture's middle, and half its width and height, from the eye
+uniform vec3 uEye;
+out vec2 vUv;
+void main() {
+  vUv = aCorner * .5 + .5;
+  gl_Position = uViewProj * vec4(uEye + uAt + uX * aCorner.x + uY * aCorner.y, 1.);
+}`;
+/** Each spot moves with the candles that light it (`uShare`: how much of its light is the desk's, the altar's and
+ * the crown's). */
+export const PICTURE_FRAG = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uPic, uShare;
+uniform vec2 uInner; // the picture's part of its file (a few dots of margin all round), scale and start
+uniform vec4 uLive;
+uniform float uFade, uFlick, uLift;
+out vec4 color;
+void main() {
+  vec2 st = vUv * uInner.x + uInner.y;
+  vec3 q = texture(uShare, st).rgb;
+  float rest = clamp(1. - q.x - q.y - q.z, 0., 1.);
+  color = vec4(texture(uPic, st).rgb * (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick, uFade);
+}`;
+/** A picture laid into a slot's sheet, for painting on the live room. */
+export const COPY_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+uniform vec2 uInner;
+out vec2 vUv;
+void main() { vUv = (aCorner * .5 + .5) * uInner.x + uInner.y; gl_Position = vec4(aCorner, 0., 1.); }`;
+export const COPY_FRAG = `${HEAD}
+in vec2 vUv;
+uniform sampler2D uPic;
+out vec4 color;
+void main() {
+  vec2 t = .25 / vec2(textureSize(uPic, 0)) * float(textureSize(uPic, 0).x) / 1024.;
+  color = (texture(uPic, vUv + vec2(-t.x, -t.y)) + texture(uPic, vUv + vec2(t.x, -t.y)) + texture(uPic, vUv + vec2(-t.x, t.y)) + texture(uPic, vUv + t)) * .25;
+}`;
+
+// ------------------------------------------------------------------ the night outside
+export const NIGHT_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+uniform vec3 uRayX, uRayY, uRayZ;
+out vec3 vRay;
+void main() { vRay = uRayZ + uRayX * aCorner.x + uRayY * aCorner.y; gl_Position = vec4(aCorner, 1., 1.); }`;
+/** Where the city's two pictures lie on the sky: the wide one all round, the near one on the city itself. */
+const CITY = `
+uniform sampler2D uCity, uNear;
+vec4 city(vec2 at, float lat) { // at.x once round, lat in degrees
+  vec4 wide = textureLod(uCity, vec2(at.x, clamp((lat + 52.) / 82., .002, .998)), 0.);
+  wide.a *= step(-52., lat) * step(lat, 30.);
+  vec2 q = vec2((at.x - .1328125) / .234375, (lat + 9.99755859375) / 37.96875);
+  float e = min(min(q.x, 1. - q.x), min(q.y, 1. - q.y));
+  if (e < .004) return wide;
+  return mix(wide, textureLod(uNear, q, 0.), smoothstep(.004, .03, e));
+}
+vec3 round_(vec3 D) { return vec3(atan(D.z, D.x) / (2. * PI) + .5, asin(clamp(D.y, -1., 1.)) / PI + .5, degrees(asin(clamp(D.y, -1., 1.)))); }
+`;
+export const NIGHT_FRAG = `${HEAD}
+in vec3 vRay;
+uniform sampler2D uSky;
+out vec4 color;
+${FILM}
+${CITY}
+void main() {
+  vec3 at = round_(normalize(vRay));
+  vec3 s = textureLod(uSky, at.xy, 0.).rgb;
+  vec4 c = city(at.xy, at.z);
+  float below = 1. - smoothstep(-52., -50., at.z);
+  vec3 cloud = textureLod(uCity, vec2(at.x, .01), 0.).rgb;
+  color = vec4(develop(mix(mix(s * s * .85, c.rgb * c.rgb * 1.7, c.a), cloud * cloud * 1.7, below)), 1.);
+}`;
+/** The brightest stars, each a point that twinkles; hidden where the city or its cloud stands before them. */
+export const STAR_VERT = `${HEAD}
+layout(location = 0) in vec3 aDir;
+layout(location = 1) in vec4 aStar;
+uniform mat4 uTurn; // the view with the eye at the middle
+uniform float uDots, uTime;
+out vec3 vC;
+${CITY}
+void main() {
+  vec4 p = uTurn * vec4(aDir, 1.);
+  gl_Position = p.xyww;
+  vec3 at = round_(aDir);
+  float hid = city(at.xy, at.z).a;
+  gl_PointSize = max(2., (aStar.w * 9. + 5.) / 2500. * 2. * uDots);
+  vC = aStar.rgb * (aStar.w * 2.6 + .35) * (sin(uTime * (aStar.x * 3. + 1.1) + aStar.y * 90.) * .16 + .92) * (1. - smoothstep(.2, .7, hid));
+}`;
+export const STAR_FRAG = `${HEAD}
+in vec3 vC;
+out vec4 color;
+void main() {
+  float d = length(gl_PointCoord * 2. - 1.);
+  color = vec4(vC * exp(d * d * -7.5), 1.);
+}`;
+
+// ------------------------------------------------------------------ flames, motes, the clock
+export const FLAME_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 aFlame; // where, and how tall
+layout(location = 2) in float aOn;
+uniform mat4 uViewProj;
+uniform vec3 uRight, uUp, uBack;
+out vec2 vP;
+out float vSeed;
+void main() {
+  float h = aFlame.w * aOn;
+  vSeed = fract(float(gl_InstanceID) * .618);
+  vP = aCorner * 5.2;
+  vec3 p = aFlame.xyz + vec3(0., h * .45, 0.) + (uRight * vP.x + uUp * vP.y) * h + uBack * .03;
+  gl_Position = uViewProj * vec4(p, 1.);
+}`;
+export const FLAME_FRAG = `${HEAD}
+in vec2 vP;
+in float vSeed;
+uniform float uTime, uGain;
+out vec4 color;
+void main() {
+  float t = uTime * 3.1 + vSeed * 40.;
+  float sway = sin(t) * .05 + sin(t * 2.3) * .03, breathe = sin(t * 1.7) * .05 + 1.;
+  float y = (vP.y + .45) / breathe, x = vP.x - sway * y * y; // y: 0 at the wick, 1 at the tip
+  float w = .20 * pow(max(y, 0.), .5) * pow(max(1. - y, 0.), .62) * 1.9;
+  float body = smoothstep(0., .06, w - abs(x)), core = smoothstep(0., .16, w - abs(x));
+  vec3 flame = (vec3(1., .50, .14) * body * 2.2 + vec3(1., .82, .50) * core * 4.2) * mix(.35, 1., smoothstep(0., .4, y));
+  float d = length(vP), halo = exp(d * -1.55) * .42 * (1. - smoothstep(2.5, 5.2, d));
+  color = vec4((clamp(flame, 0., 1.3) * .8 + vec3(.95, .50, .20) * halo * .62) * breathe * uGain, 1.);
+}`;
+/** Dust in the candlelight: a few specks that hang and drift round whoever is standing there. */
+export const MOTE_VERT = `${HEAD}
+layout(location = 0) in vec3 aAt;
+layout(location = 1) in vec4 aSpeck;
+uniform mat4 uViewProj;
+uniform vec3 uEye;
+uniform float uTime, uDots;
+out float vLit;
+const vec3 BOX = vec3(6., 4., 6.);
+void main() {
+  vec4 k = aSpeck;
+  float t = uTime;
+  vec3 wander = vec3(sin(t * .11 + k.x * 40.) * .05 + t * (k.x - .5) * .004,
+                     t * (k.y * .0032 - .0010) + sin(t * .17 + k.y * 60.) * .02,
+                     cos(t * .09 + k.z * 50.) * .05 + t * (k.z - .5) * .004);
+  vec3 o = (fract(aAt + wander - uEye / BOX) - .5) * BOX;
+  float far = length(o);
+  vLit = smoothstep(.5, 1.1, far) * (1. - smoothstep(1.9, 2.9, far)) * (sin(t * (k.z * .9 + .4) + k.x * 30.) * .35 + .65);
+  gl_Position = uViewProj * vec4(uEye + o, 1.);
+  gl_PointSize = max(1., 2. * k.w * uDots / max(gl_Position.w, .05));
+}`;
+export const MOTE_FRAG = `${HEAD}
+in float vLit;
+uniform float uGain;
+out vec4 color;
+void main() {
+  float d = length(gl_PointCoord * 2. - 1.);
+  color = vec4(vec3(1., .74, .42) * (1. - smoothstep(.15, 1., d)) * vLit * .30 * uGain, 1.);
+}`;
+/** The great clock's hands: a sun for the hour (noon at the top, once round a day), a star for the minute, and the
+ * moon where it is, in its real phase. */
+export const HANDS_VERT = `${HEAD}
+layout(location = 0) in vec2 aCorner;
+uniform mat4 uViewProj;
+out vec2 vP;
+void main() { vP = aCorner; gl_Position = uViewProj * vec4(-aCorner.x * 1.36, 7.42 + aCorner.y * 1.36, 13.25, 1.); }`;
+export const HANDS_FRAG = `${HEAD}
+in vec2 vP;
+uniform vec4 uHands; // the hour, the minute, the moon's place, its age
+uniform float uFlick, uGain;
+out vec4 color;
+${FILM}
+vec2 along(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
+float inside(float d, float w) { return 1. - smoothstep(-w, w, d); }
+float arm(vec2 q, float a, float b, float w) {
+  return inside(max(abs(q.x) - (w * (1. - smoothstep(b - .10, b, q.y)) + .0005), max(a - q.y, q.y - b)), .004);
+}
+float burst(vec2 q, float r, float n, float dip) {
+  float t = abs(fract(atan(q.x, q.y) / (2. * PI) * n) - .5) * 2.;
+  return inside(length(q) - mix(r * dip, r, pow(t, 1.5)), .004);
+}
+float gold(vec2 p) {
+  vec2 h = along(p, uHands.x), n = along(p, uHands.y), s = h - vec2(0., .40);
+  float sun = max(arm(h, -.16, .80, .013), max(burst(s, .115, 16., .66), inside(length(s) - .068, .004)));
+  return max(sun, max(arm(n, -.12, .56, .008), max(burst(n - vec2(0., .62), .078, 8., .38), inside(length(p) - .030, .004))));
+}
+void main() {
+  vec2 p = vP, at = vec2(sin(uHands.z), cos(uHands.z)) * .27, q = (p - at) / .062, o = p - vec2(.012, .020);
+  float rr = length(q), g = gold(p);
+  vec3 N = vec3(q, sqrt(max(1. - rr * rr, 0.)));
+  float ball = inside(rr - 1., .05), rim = inside(abs(rr - 1.10) - .085, .05);
+  float dark = max(gold(o), inside(length(o - at) - .068, .012)) * .55;
+  float lit = smoothstep(-.06, .22, dot(N, vec3(sin(uHands.w), 0., -cos(uHands.w))));
+  float mare = sin(q.x * 5.1 + q.y * 2.3) * sin(q.y * 4.3 - q.x * 1.7) * .12 + .9;
+  vec3 leaf = vec3(1., .47, .11) * mix(.12, .32, .5 - p.y * .5) * (sin(length(p) * 60.) * .06 + 1.);
+  float ring = inside(abs(length(along(p, uHands.x) - vec2(0., .40)) - .066) - .0035, .004);
+  vec3 c = mix(mix(leaf * (1. - ring * .55), leaf * .8, rim), vec3(.62, .60, .55) * mare * (lit * .62 + .025), ball * (1. - g));
+  float solid = max(g, max(ball, rim));
+  color = vec4(develop(c * solid * uFlick), max(solid, dark) * uGain);
+}`;
+
+// ------------------------------------------------------------------ the surfaces the app writes on
+export const SURFACE_VERT = `${HEAD}
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec3 aLit;
+uniform mat4 uViewProj;
+uniform float uFlipV;
+out vec2 vUv;
+out vec3 vLit;
+out vec3 vPos;
+void main() { vUv = vec2(aUv.x, 1. - aUv.y); vLit = aLit; vPos = aPos; gl_Position = uViewProj * vec4(aPos, 1.); }`;
+/** 0 'multiply': ink on what is there. 1 'over': colour on it, in the light that falls there. 2 'glow': light added. */
+export const SURFACE_FRAG = `${HEAD}
+in vec2 vUv;
+in vec3 vLit;
+in vec3 vPos;
+uniform sampler2D uTex;
+uniform int uMode;
+uniform float uOpacity, uFlick, uGain;
+uniform vec4 uCell;
+uniform float uSee; // 1: hidden by what stands before it (the still pictures have no depth of their own)
+uniform highp sampler2DArray uFarA;
+uniform vec3 uFromA;
+uniform mat3 uTurnA;
+out vec4 color;
+${FILM}
+${FACING}
+void main() {
+  if (vUv.x < 0. || vUv.x > 1. || vUv.y < 0. || vUv.y > 1.) discard;
+  vec4 t = texture(uTex, uCell.xy + vUv * uCell.zw);
+  float show = uOpacity;
+  if (uSee > .5) {
+    vec3 v = vPos - uFromA, at = facing(uTurnA * v);
+    float d = length(v), o = 1. / max(textureLod(uFarA, at, 0.).r, .0005);
+    show *= smoothstep(-.10 - d * .02, -.05 - d * .01, o - d);
+  }
+  if (uMode == 0) { color = vec4(mix(vec3(1.), t.rgb + (1. - t.a), show), 1.); return; }
+  if (uMode == 2) { color = vec4(t.rgb * show * uGain, 1.); return; }
+  vec3 s = t.a > 0. ? t.rgb / t.a : vec3(0.);
+  vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+  color = vec4(develop(lin * vLit * uFlick * uGain), t.a * show);
+}`;
+/** The turning leaf: vellum on both its sides, the page's ink on the face it carried. */
+export const LEAF_FRAG = `${HEAD}
+in vec2 vUv;
+in vec3 vLit;
+in vec3 vPos;
+uniform sampler2D uTex, uPaperR, uPaperL;
+uniform float uFlick, uShadeLeaf;
+out vec4 color;
+${FILM}
+void main() {
+  bool front = gl_FrontFacing;
+  vec2 uv = front ? vUv : vec2(1. - vUv.x, vUv.y);
+  vec2 at = vec2(uv.x, 1. - uv.y);
+  vec3 a = texture(uPaperR, at).rgb, b = texture(uPaperL, at).rgb, s = front ? a : b;
+  vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+  vec4 ink = texture(uTex, vUv) * (front ? 1. : 0.);
+  vec3 N = normalize(cross(dFdx(vPos), dFdy(vPos)));
+  float turned = mix(1., .45 + .55 * abs(N.y), uShadeLeaf);
+  color = vec4(develop(lin * vLit * uFlick * turned) * (ink.rgb + (1. - ink.a)), 1.);
+}`;

@@ -29,8 +29,8 @@ const theme = (pref) => {
   clearTimeout(flip);
   let day = 7, night = 22;
   try {
-    // The look Evening Chapel is always evening: the shell around its room is dark (chapel/home.css).
-    if (localStorage.getItem('th.s.appearance.look') === 'chapel') return show('dark');
+    // It is always night in Worlds Without Number, so the shell around it is dark (worlds/home.css).
+    if (localStorage.getItem('th.s.appearance.look') === 'worlds') return show('dark');
     pref = pref || localStorage.getItem('th-theme') || 'auto';
     const s = JSON.parse(localStorage.getItem('th.p.settings') || '{}') || {};
     const at = (v, d) => { const h = parseInt(v, 10); return h >= 0 && h < 24 ? h : d; };
@@ -45,6 +45,10 @@ const theme = (pref) => {
   for (let i = 0; i < 25; i++) { next.setHours(next.getHours() + 1); if (next.getHours() === day || next.getHours() === night) break; }
   flip = setTimeout(() => theme(), next.getTime() - now.getTime() + 50);
 };
+try {
+  // Worlds Without Number took the Evening Chapel's place (the owner, 2026-12-22): who had chosen that has this.
+  if (localStorage.getItem('th.s.appearance.look') === 'chapel') localStorage.setItem('th.s.appearance.look', 'worlds');
+} catch {}
 theme();
 shown = true;
 document.addEventListener('th:theme', (e) => {
@@ -93,7 +97,7 @@ try {
 {
   const LOOK = '/look/';
   const root = document.documentElement;
-  if (root.dataset.look !== 'classic' && root.dataset.look !== 'chapel') root.dataset.look = 'ink-lamp';
+  if (root.dataset.look !== 'classic' && root.dataset.look !== 'worlds') root.dataset.look = 'ink-lamp';
   const look = (first) => {
     if (root.dataset.look !== 'ink-lamp' || root.querySelector('link[data-look]') || /^\/(signin|setup|recover|import|photos|study|lab)\//.test(location.pathname)) return;
     const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${LOOK}look.css` });
@@ -107,24 +111,24 @@ try {
   look(true);
   document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') look(false); });
 }
-// The look Evening Chapel (appearance.look `chapel`; frontend/chapel/): home is a room at evening. Drawn on
-// home's document only (home, its Settings pages, share), never elsewhere, where the shell shows Classic: its
-// sheet at once, so the first paint is already the room's dark (data-chapel "soon"), and its script after the
-// first paint, which builds the room or, signed out or without WebGL2, takes data-chapel away again.
+// The look Worlds Without Number (appearance.look `worlds`; frontend/worlds/): home is a great room among the stars.
+// Drawn on home's document only (home, its Settings pages, share), never elsewhere, where the shell shows Classic: its
+// sheet at once, so the first paint is already the space's dark (data-worlds "soon"), and its script after the first
+// paint, which builds the space or, signed out or without WebGL2, takes data-worlds away again.
 {
   const root = document.documentElement;
-  const chapel = () => {
-    if (root.dataset.look !== 'chapel' || !/^\/(?:settings\/(?:[a-z]+\/)?|share\/)?$/.test(location.pathname)) return;
-    if (!root.querySelector('link[data-chapel]')) {
-      const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/chapel/home.css' });
-      css.dataset.chapel = '';
+  const worlds = () => {
+    if (root.dataset.look !== 'worlds' || !/^\/(?:settings\/(?:[a-z]+\/)?|share\/)?$/.test(location.pathname)) return;
+    if (!root.querySelector('link[data-worlds]')) {
+      const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/worlds/home.css' });
+      css.dataset.worlds = '';
       root.append(css);
     }
-    if (!root.dataset.chapel) root.dataset.chapel = 'soon';
-    requestAnimationFrame(() => setTimeout(() => import('/chapel/home.js').catch(() => { delete root.dataset.chapel; })));
+    if (!root.dataset.worlds) root.dataset.worlds = 'soon';
+    requestAnimationFrame(() => setTimeout(() => import('/worlds/home.js').catch(() => { delete root.dataset.worlds; })));
   };
-  chapel();
-  document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') chapel(); });
+  worlds();
+  document.addEventListener('th:setting', (e) => { if (e.detail?.key === 'appearance.look') worlds(); });
 }
 const expected = (fade) => fade?.ready.catch(() => {});
 expected(document.activeViewTransition);

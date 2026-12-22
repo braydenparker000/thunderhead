@@ -1,7 +1,7 @@
-// /v1/look/chapel (API.md §11.31): the look Evening Chapel's pre-rendered room, its stills, light maps
-// and moves, and its clock's hands and moons (frontend/chapel/), about 63 MB a release, kept in the
-// private bucket under chapel/<release>/ and read by the owner's phone only, which keeps them
-// (frontend/chapel/assets.js). Read-only: a release is put in the bucket from outside the Worker. Only
+// /v1/look/chapel (API.md §11.31): the look Worlds Without Number's room, its light, its materials and
+// each place's pictures (frontend/worlds/), about 50 MB a release, kept in the private bucket under
+// chapel/<release>/ (the folder of the look it replaced, Evening Chapel, whose releases stand beside it)
+// and read by the owner's phone only, which keeps them (frontend/worlds/assets.js). Read-only: a release is put in the bucket from outside the Worker. Only
 // a release's own shapes are served, scene.json and live.json at its top and room/, still/, video/ and
 // sprites/ files of known kinds; any other name is not found, and nothing is listed.
 import { Hono } from 'hono';

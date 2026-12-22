@@ -221,7 +221,7 @@ const budgets = [
   // and the fallbacks) and the fence parser's CommonMark cases.
   // (2026-11-25) +2,485 measured (125,324 → 127,809): a pick in a reply, its Play button (th/chat/pick.js).
   // (2026-12-10, foundation reset PR 8) +583 measured (128,213 → 128,796): live.js PONG_MS dead-socket watchdog.
-  // (2026-12-15) The chat says what it shows after each paint (`th:chat`, current.shown) for the chapel's book: +223
+  // (2026-12-15) The chat says what it shows after each paint (`th:chat`, current.shown) for the look's book: +223
   // measured, on main's 132,198 (132,421).
   // (2026-12-19, Book of Hours chat parity) +966 measured (132,421 → 133,387): expose current.work, current.why,
   // current.status, and current.ops on th/chat/index.js so the Book of Hours reuses normal chat's exact actions.
@@ -319,8 +319,8 @@ const budgets = [
   // its licence forbids changing it; Quicksand was 28.2 KB, Fraunces and Inter 133 KB).
   // (2026-11-09) The editor test page (photos/) carries its own Inter, as designed (docs/design/EDITOR.md):
   // loaded only by that page, never with the shell, so it has its own budget below. (2026-11-20) Less look/ too: Ink and Lamp's faces load only with it on (look font bytes).
-  // (2026-12-15) Less chapel/ too: the faces of Evening Chapel load only with that look on (chapel font bytes).
-  ['shell font bytes', list.filter(f => shellFile(f) && !/^(photos|look|chapel)\//.test(f.path) && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
+  // (2026-12-22) Less worlds/ too: the faces of Worlds Without Number load only with that look on (worlds font bytes).
+  ['shell font bytes', list.filter(f => shellFile(f) && !/^(photos|look|worlds)\//.test(f.path) && /\.woff2$/.test(f.path)).reduce((n, f) => n + f.size, 0), 92_000],   // (2026-12-01) Switzer 43,220 and Photos' Satoshi 42,588
   // (2026-12-09, PR 5 Photos showstoppers, persistence & isolated background export) 2,110,077 measured (~15 KB room):
   // isolated background export + per-group OPFS bands + batch crop sizing + IDB close (app/save.js, ui/export/deps.js,
   // ui/export/runner.js), atomic writeAll + pagehide/visibilitychange flush + Process 2->3 history migration + real shot
@@ -374,46 +374,15 @@ const budgets = [
   // licenses/libmedia-modifications.txt: 1,905 bytes more, measured.
   ['astra software decoder bytes', sum(/^assets\/libmedia\//), 18_982_396],
   ...lookBudgets(list),   // Ink and Lamp's folder, each part as measured (scripts/look-config.mjs)
-  // (2026-12-15) The look Evening Chapel (chapel/): loaded only on home's document with that look on, so its own
-  // budgets, each as measured. Its renders (about 63 MB) are never in the release: the private bucket (API.md §11.31).
-  // JS 193,713 measured: the renderer (WebGL2, no library), the organ and clock, and the Book of Hours' hand and pages
-  // (book.js and bookview.js). CSS 9,851 measured. (2026-12-15) hours.js, which binds the book to home's conversation:
-  // +15,265 measured (208,978). (2026-12-15) The frame loop asks for one frame at a time (it had doubled them every
-  // frame while the phone was held), draws 60 a second at most, and the canvas at twice the CSS pixels at most:
-  // +1,300 measured (210,278). (2026-12-15, the owner's round on the organ and the book) +16,873 measured (227,151):
-  // the organ's screen worked by the finger, its band's line seeking, its cover fetched, and its place for Music and
-  // Podcasts to grow from (organ.js, oled.js: +6,837); the owner writing on the page, with the pen and the eye leaning
-  // to the line over the keyboard, the note to the plain page and the catchwords (book.js, bookview.js, hours.js,
-  // home.js: +7,720); the lean in the renderer (chapel.js, screen.js, shaders.js: +2,316). CSS +1,369 measured
-  // (11,220): the book's four hands declared (they never were), the ask bar unseen under the open book, the pages'
-  // buttons unseen until focused.
-  // (2026-12-16) The note at the top of every page of the book back to the room, its hand drawn (book.js,
-  // hours.js, home.js: +2,125 measured, 229,276). CSS +227 (11,447): the mind's working card unseen under the open book.
-  // (2026-12-16, the owner's round on the cloister, the organ's screen and the stamp) +51,008 measured (280,284): the
-  // cloister's board, the menu and Settings in ink on the triptych (cloister.js +31,243; its wiring in home.js
-  // +4,472); the wax-seal stamp's press over the reading still and its seal (stamp.js +7,205; hours.js, book.js,
-  // bookview.js +4,208); the organ's screen in three panes (oled.js, organ.js +1,211); the live surfaces' cells, crops
-  // and light (surfaces.js, shaders.js +1,794); the cloister's candles in the flicker, the move in sight and the
-  // board's card (flicker.js, chapel.js, objects.js +875). CSS +1,035 (12,482): the board's places for a keyboard or
-  // a screen reader, and home's own bar unseen at the board.
-  // (2026-12-18, Evening Chapel overhaul) JS +89,384 measured (280,284 → 369,668): depth-spike parallax cleanup &
-  // star/flame fixes (room.js, flames.js, shaders.js), unified obsidian OLED + carved walnut frieze + drag-to-scrub
-  // (oled.js, organ.js), Book of Hours inline tipped-in photo plates, parchment file dockets, playable ink waveforms,
-  // attach drawer, cached chat bitmap & 3-page scroll inertia (book.js, bookview.js, hours.js), real-time sky/weather
-  // & diegetic 3D presence glows (atmosphere.js), read-only West wall framed user photo (gallery.js), zero-asset
-  // acoustics (sound.js), Tonight's Sky clock peek, Study bookmark, visualViewport lift & wiring (chapel.js, clock.js,
-  // home.js). CSS +4,124 measured (12,482 → 16,606): bottom whisper bar, Tonight's Sky card, dark-vellum attach sheet,
-  // auto-fading walls, and voice-memo / remind overlay rules over the open book.
-  // (2026-12-19, Evening Chapel perf + Book of Hours full chat parity) JS +65,462 measured (369,668 → 435,130):
-  // GPU/CPU/RAM pass (33x33 room mesh + frustum culling, static dust buffer, 10-step flame march, mid-range mobile
-  // DPR cap, live book mipmap skipping & lazy page/photo canvases, staggered cubemap decode, smaller 0.58x stamp)
-  // + full Book of Hours normal-chat parity (code boxes + copy, structured blocks + modal inspector, study cites,
-  // action chips, follow-ups/choices, sources sheet, music previews, reply actions sheet, hold-to-dictate, find in
-  // today, working status + stop, inline retry/undo/voice-link, OTR header, status banner, quote strip, live hints).
-  // CSS +3,413 measured (16,606 → 20,019): dark-vellum styles for .chapel-reply, .chapel-modal, .chapel-find.
-  ['chapel JS bytes', sum(/^chapel\/.*\.js$/), 440_000],
-  ['chapel CSS bytes', sum(/^chapel\/.*\.css$/), 20_500],
-  ['chapel font bytes', sum(/^chapel\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
+  // (2026-12-22) The look Worlds Without Number (worlds/), in the place of Evening Chapel (chapel/, gone): loaded only on
+  // home's document with that look on, so its own budgets, each as measured. Its pictures (about 50 MB) are never in the
+  // release: the private bucket (API.md §11.31). JS 384,883 measured (Evening Chapel's was 435,130): the space (WebGL2, no
+  // library: space.js, room.js, around.js, surfaces.js, path.js, gl.js and the shaders), the places and home's part in
+  // them (places.js, home.js), the book on the desk (book.js, bookview.js, hours.js), the banner, the music sheet and the
+  // painting. CSS 16,343 measured (20,019).
+  ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 390_000],
+  ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 17_000],
+  ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);
