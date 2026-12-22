@@ -113,7 +113,7 @@ vec3 mirrored(vec2 e, float rough) {
   return mix(sheet(e, k), sheet(e, k + 1.), f - k) * 16.;
 }
 float farness(highp sampler2DArray far, vec2 q, float i) {
-  const float t = .8 / 512.;
+  const float t = .8 / 1024.;
   return max(max(textureLod(far, vec3(q + vec2(-t, -t), i), 0.).r, textureLod(far, vec3(q + vec2(t, -t), i), 0.).r),
              max(textureLod(far, vec3(q + vec2(-t, t), i), 0.).r, textureLod(far, vec3(q + vec2(t, t), i), 0.).r));
 }
