@@ -329,6 +329,23 @@ test('what waits for a yes or a no lies on a slip at the foot; in the book the w
   await context.close();
 });
 
+test('what an update brought waits as a sealed letter, and is written in the book, not on a card over the room', opts, async () => {
+  const { context, page, errors, at, ready } = await phone();
+  await page.route('**/whats-new.json', (r) =>
+    r.fulfill({ json: { id: 'an-invented-release', date: new Date(Date.now() + 3_600_000).toISOString(), lines: [{ text: 'An invented thing is new.' }] } }),
+  );
+  await page.reload({ waitUntil: 'load' });
+  await ready();
+  await page.waitForSelector('#turns .card.news', { state: 'attached' });
+  assert.ok(!(await page.isVisible('#turns .card.news')), 'home’s own card stays out of the room');
+  await page.waitForSelector('.worlds-news:not([hidden])');
+  await page.click('.worlds-news');
+  await at('book');
+  assert.ok(await page.$eval('.worlds-news', (e) => /** @type {HTMLElement} */ (e).hidden), 'and is opened with the book');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('what is asked from the desk goes at once, and one is taken to the book', opts, async () => {
   const { context, page, errors, api, at, ready } = await phone({ still: true });
   await ready();

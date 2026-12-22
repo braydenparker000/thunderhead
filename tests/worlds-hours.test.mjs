@@ -376,3 +376,21 @@ test('a long name is broken where its words are, and cut only when it must be', 
   assert.deepEqual(broken(wide, 'One two three four five six', 60, 2), ['One', 'two…']);
   for (const l of broken(wide, 'Incomprehensibilities of all things', 90, 3)) assert.ok(wide(l) <= 100, l);
 });
+
+test('what an update brought is written at the end of the day, to be folded', () => {
+  assert.deepEqual(itemsFrom([], { news: ['Tap a thing to walk to it.', 'Hold it to open it.'] }), [
+    { kind: 'rubric', text: 'New in this update' },
+    { kind: 'note', text: 'Tap a thing to walk to it.\nHold it to open it.', news: true },
+  ]);
+  assert.deepEqual(itemsFrom([], { news: [] }), []);
+});
+
+test('the Briefing says where a waiting decision is answered', () => {
+  const waiting = (/** @type {number} */ count) =>
+    briefingFrom(
+      /** @type {any} */ ({ tiles: [{ kind: 'waiting', label: 'Waiting on you', value: 'Forget the old address?', detail: 'One tap on home', count }] }),
+      new Date(2026, 9, 28),
+    ).sections[0]?.text;
+  assert.equal(waiting(1), 'Forget the old address? It can be answered below.');
+  assert.equal(waiting(3), 'Forget the old address? And 2 more can be answered below.');
+});

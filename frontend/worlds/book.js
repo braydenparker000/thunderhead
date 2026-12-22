@@ -691,7 +691,7 @@ export function blank(ctx) {
  *   | { kind: 'thinking', start?: number, title?: string, note?: string,
  *       stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] }
  *   | { kind: 'note', id?: string, text: string, retryId?: string, reminder?: boolean,
- *       night?: boolean, undoId?: string, settings?: string }} Item
+ *       night?: boolean, undoId?: string, settings?: string, news?: boolean }} Item
  */
 /**
  * An interactive hit region laid onto the recto page (page units).
@@ -714,6 +714,7 @@ export function blank(ctx) {
  *   | { kind: 'retry', id: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'undo', id: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'mind-settings', x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'got', x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'chip', chip: BookChip, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'followup', text: string, replyId: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'cite', ref: string, label: string, x0: number, y0: number, x1: number, y1: number }

@@ -720,6 +720,12 @@ async function start() {
       if (space.here.id !== 'book' && space.going?.id !== 'book') news(true);
     });
   });
+  // what an update brought is read in the book too (th/news/news.js)
+  const brought = () => {
+    if (document.querySelector('#turns > .card.news:not(.gone)') && space.here.id !== 'book' && space.going?.id !== 'book') news(true);
+  };
+  on(document, 'th:news', brought);
+  brought();
   // A page opened from the space (the banner, a line of the book) closes back onto it, where the shell would show its
   // menu; one opened from the menu goes back to the menu.
   let straight = false;

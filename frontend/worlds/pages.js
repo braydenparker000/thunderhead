@@ -309,11 +309,11 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
       /** @type {SetLine[]} */
       const paras = [];
       for (const text of it.text.split(/\n+/).filter(Boolean)) {
-        const para = setPara(ctx, [{ text, hand: HANDS.red }], x0 + 34, x1, { lead: 49 });
+        const para = setPara(ctx, [{ text, hand: it.news ? HANDS.body : HANDS.red }], x0 + 34, x1, { lead: 49 });
         paras.push({ para, dy, cOff: 0, mark: { x: x0 + 10 } });
         dy += para.lines * 49 + 4;
       }
-      const action = it.retryId || it.undoId || it.settings;
+      const action = it.retryId || it.undoId || it.settings || it.news;
       last = topY + dy - 49 + (action ? 86 : 0);
       y = topY + dy + (action ? 86 : 0) + 24;
       at.push({ item: it, index, y: topY, paras, height: y - topY });
@@ -588,7 +588,9 @@ export function drawChatBody(ctx, page, photoCtx = null) {
           ? { kind: 'undo', id: item.undoId, label: 'Undo' }
           : item.settings === 'mind'
             ? { kind: 'mind-settings', label: 'How I talk' }
-            : null;
+            : item.news
+              ? { kind: 'got', label: 'Got it' }
+              : null;
       if (act) {
         const w = widthOf(ctx, { ...HANDS.body, size: 38 }, act.label) + 52;
         const by = bottom - 30;

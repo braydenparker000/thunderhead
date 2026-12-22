@@ -144,7 +144,7 @@ export function normalizeAttachment(a) {
  * @param {Shown[]} shown
  * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number,
  *   work?: { title?: string, note?: string, stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] } | null,
- *   why?: { id: string, text: string } | null }} [o]
+ *   why?: { id: string, text: string } | null, news?: string[] }} [o] `news`: what this update brought (th/news)
  * @returns {Item[]}
  */
 export function itemsFrom(shown, o = {}) {
@@ -287,6 +287,9 @@ export function itemsFrom(shown, o = {}) {
         ...(m.author === 'system' && !m.local && mt.reminder ? { reminder: true } : {}),
       });
     }
+  }
+  if (o.news?.length) {
+    items.push({ kind: 'rubric', text: 'New in this update' }, { kind: 'note', text: o.news.join('\n'), news: true });
   }
   if (o.waiting) {
     const w = o.work;
@@ -1026,6 +1029,8 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   /** @type {Item[]} */
   let lastItems = [];
 
+  /** What this update brought, on home's own card (th/news/news.js) until it is folded. */
+  const newsCard = () => document.querySelector('#turns > .card.news:not(.gone)');
   function chat() {
     const shown = /** @type {Shown[]} */ (current.shown ?? []);
     const now = performance.now();
@@ -1039,7 +1044,8 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       waitingId = waiting?.id ?? '';
       since = now;
     }
-    const items = itemsFrom(shown, { starts, waiting, since, work: current.work, why: current.why });
+    const news = [...(newsCard()?.querySelectorAll('li') ?? [])].map((li) => li.firstChild?.textContent ?? '');
+    const items = itemsFrom(shown, { starts, waiting, since, work: current.work, why: current.why, news });
     const empty = !!current.shown && !items.length;
     const sig = empty ? 'empty' : JSON.stringify(items);
     if (sig !== written) {
@@ -1060,6 +1066,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     view.setMeta({ hint: hintText });
   }
   on(document, 'th:chat', chat);
+  on(document, 'th:news', chat);
   for (const t of ['input', 'focus', 'blur', 'select', 'selectionchange', 'keyup']) on(q, t, draft);
   on(document, 'selectionchange', draft);
   chat();
@@ -1264,6 +1271,10 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       },
       retry: ({ id }) => current.ops?.retry(id),
       undo: ({ id }) => current.ops?.undo(id),
+      got: () => {
+        /** @type {HTMLElement | null | undefined} */ (newsCard()?.querySelector('.yes'))?.click();
+        chat();
+      },
       'mind-settings': () => document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } })),
       chip: ({ chip }) => current.ops?.chip(chip),
       followup: ({ text, replyId }) => current.ops?.send(text, replyId),
