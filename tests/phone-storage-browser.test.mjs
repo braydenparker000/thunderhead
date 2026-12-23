@@ -65,10 +65,12 @@ const seed = (token) => (async () => {
 
 /** What is stored now, store by store. */
 const stored = (page) => page.evaluate(async () => {
-  const entries = async (n) => ((await caches.has(n)) ? (await (await caches.open(n)).keys()).length : 0);
+  // Only looks: caches.open makes the cache it is asked for, and one made again between the page's delete and its next
+  // look at the phone (a millisecond) is a row that rightly stays.
+  const entries = async (n, urls) => (await Promise.all(urls.map((u) => caches.match(u, { cacheName: n })))).filter(Boolean).length;
   const keys = await new Promise((resolve) => { const req = indexedDB.open('th-photos'); req.onsuccess = () => { const g = req.result.transaction('kv').objectStore('kv').getAllKeys(); g.onsuccess = () => { req.result.close(); resolve(g.result.sort()); }; }; });
   const study = (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('study')).getFileHandle('b1.pdf')).getFile()).size;
-  return { songs: await entries('claude-player-audio'), played: await entries('claude-player-played'), covers: await entries('claude-player-covers'), podcasts: await entries('jarvis-podcast-audio-v1'), photos: keys, study, local: localStorage.getItem('cp-settings') };
+  return { songs: await entries('claude-player-audio', ['/music/a1', '/music/a2']), played: await entries('claude-player-played', ['/music/p1']), covers: await entries('claude-player-covers', ['/music/c1']), podcasts: await entries('jarvis-podcast-audio-v1', ['/podcasts/offline/e1']), photos: keys, study, local: localStorage.getItem('cp-settings') };
 });
 
 const row = (page, id) => page.evaluate((i) => { const r = document.querySelector(`#phone-list [data-store="${i}"]`); return r && { value: r.querySelector('.row-value')?.textContent, detail: r.querySelector('.row-detail')?.textContent, clear: Boolean(r.querySelector('button')) }; }, id);
@@ -86,6 +88,7 @@ test('On this phone measures each app’s stores, clears one, and leaves the oth
   await page.click('.spage.in [data-page="phone"]');
   await page.waitForFunction(() => document.querySelector('#phone-status')?.textContent === 'All measured.', null, { timeout: 30_000 });
   const before = await stored(page);
+  assert.deepEqual([before.songs, before.played, before.covers, before.podcasts], [2, 1, 1, 1], 'all that was seeded is seen');
   const words = (n) => page.evaluate(async (b) => (await import('/th/data/tally.js')).words(b), n);
 
   assert.deepEqual(await row(page, 'music-songs'), { value: await words(5_000_000), detail: 'Whole songs kept to play without a signal. 2 songs.', clear: true });

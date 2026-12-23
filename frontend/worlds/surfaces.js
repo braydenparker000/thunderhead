@@ -7,11 +7,13 @@
 
 import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 
-/** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][] }} MeshDef v runs up: 1 at the head */
+/** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][], low?: number }} MeshDef v runs up: 1 at
+ * the head; `low`: how much of its light is left when the candles burn low */
 /** @typedef {'multiply' | 'over' | 'glow'} Mode */
 /** @typedef {{ tex: WebGLTexture, mode: Mode, opacity: number, show: boolean, order: number, gain: number,
- *   at: string[] | null, cell: number[], mesh: import('./gl.js').Mesh }} Surface */
+ *   at: string[] | null, cell: number[], low: number, mesh: import('./gl.js').Mesh }} Surface */
 /** @typedef {{ viewProj: Float32Array, flick: number, film: WebGLTexture, place: string, still: boolean, fade: number,
+ * late: number,
  *   far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
 
 const MODES = { multiply: 0, over: 1, glow: 2 };
@@ -92,6 +94,7 @@ export function createSurfaces(gl, prog, leafProg) {
         gain: o.gain ?? 1,
         at: o.at ?? null,
         cell: [0, 0, 1, 1],
+        low: def.low ?? 1,
       };
       list.push(s);
       list.sort((a, b) => a.order - b.order);
@@ -140,7 +143,7 @@ export function createSurfaces(gl, prog, leafProg) {
         // from elsewhere a still picture shows it only once what stands before it is known
         if (o.still && s.at && !s.at.includes(o.place) && !o.far) continue;
         gl.uniform1f(prog.u('uOpacity'), s.opacity * o.fade);
-        gl.uniform1f(prog.u('uGain'), s.gain);
+        gl.uniform1f(prog.u('uGain'), s.gain * (1 + (s.low - 1) * o.late));
         gl.uniform1i(prog.u('uMode'), MODES[s.mode]);
         gl.uniform4fv(prog.u('uCell'), s.cell);
         if (s.mode === 'glow') gl.blendFunc(gl.ONE, gl.ONE);

@@ -33,7 +33,7 @@ const IN = 220;
 const ROOT = document.documentElement;
 const GOLD = '#f3c878';
 const CREAM = '#fbeed2';
-const DIM = '#d9b98c';
+const DIM = '#e8cb9e';
 
 /** @typedef {{ face: string, size: number, ink: string, track?: number }} Thread */
 const T = /** @type {Record<string, Thread>} */ ({
@@ -475,10 +475,7 @@ export function drawBanner(ctx, o) {
     const [x0, y0, x1, y1] = o.press.rect;
     const g = ctx.createLinearGradient(x0, 0, x1, 0);
     for (const [at, a] of [
-      [0, 0],
-      [0.14, 0.2],
-      [0.86, 0.2],
-      [1, 0],
+      [0, 0], [0.14, 0.2], [0.86, 0.2], [1, 0],
     ])
       g.addColorStop(at, `rgba(255,214,140,${a})`);
     ctx.globalCompositeOperation = 'destination-over';
@@ -509,7 +506,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
   cloth.height = CLOTH.H;
   const ctx = /** @type {CanvasRenderingContext2D} */ (cloth.getContext('2d'));
   const tex = surfaces.canvasTexture();
-  const surface = surfaces.add(def, tex, 'over', { order: 2, gain: 1.9, at: ['hall'] });
+  const surface = surfaces.add(def, tex, 'over', { order: 2, gain: 6.4, at: ['hall'] });
   /** @type {(() => void)[]} */
   const offs = [];
   let gone = false;

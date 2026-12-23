@@ -947,7 +947,7 @@ What annoyed the owner or broke, kept for the next building session (types and `
 
 ### 11.31 The look's pictures (P9, 2026-12-15; Worlds Without Number since 2026-12-22)
 
-The look Worlds Without Number (Settings › Appearance › Look; `frontend/worlds/`) draws a room whose shape, light, materials and path-traced pictures come as 16 packs, about 65 MB a release. They live in the private bucket under `chapel/<release>/` (the folder of the look it replaced, whose releases stand beside it; put there from outside the Worker; `areas/look/routes.ts`) and only the owner's phone reads them, once: it keeps them in Cache Storage under the release (`frontend/worlds/assets.js`) and drops an older release's files once the new one is whole.
+The look Worlds Without Number (Settings › Appearance › Look; `frontend/worlds/`) draws a room whose shape, light, materials and path-traced pictures come as 17 packs, about 109 MB a release. They live in the private bucket under `chapel/<release>/` (the folder of the look it replaced, whose releases stand beside it; put there from outside the Worker; `areas/look/routes.ts`) and only the owner's phone reads them, once: it keeps them in Cache Storage under the release (`frontend/worlds/assets.js`) and drops an older release's files once the new one is whole.
 
 | Route | Who | Request | Response | Errors |
 |---|---|---|---|---|

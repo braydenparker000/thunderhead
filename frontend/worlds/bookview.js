@@ -1,31 +1,36 @@
 // @ts-check
-// The book on the desk, live: its two pages are ink the phone writes (book.js) multiplied over the rendered vellum,
-// and a layer over them, made only when it is needed, for photographs tipped in. The leaf between today and the table
-// of conversations turns as a sheet does (surfaces.js). While one reads, mipmaps are skipped as the page is written and
-// scrolled, and made again once the book is left.
+// The book on the desk, live: its two pages are ink the phone writes (pages.js, book.js) multiplied over the rendered
+// vellum, and a layer over them, made only when it is needed, for photographs tipped in. The leaf between today and the
+// past days turns as a sheet does (surfaces.js). The conversation reads down from the day's heading: what one asks goes
+// up to the head of the page, and its answer is written under it. While one reads, mipmaps are skipped as the page is
+// written and scrolled, and made again once the book is left.
 
+import { FRAME, PAGE } from './book.js';
 import {
-  chatEndY,
   draftCharAt,
+  drawBriefing,
   drawChatBody,
-  drawTable,
-  drawVerso,
+  drawHead,
+  drawNewest,
+  drawPast,
   drawWritingArea,
-  END_Y,
-  PAGE,
-  SCROLL_TOP,
-} from './book.js';
+  panelOf,
+  TOP,
+} from './pages.js';
 import { meshUv } from './surfaces.js';
 
 /** @typedef {import('./surfaces.js').MeshDef} MeshDef */
 /** @typedef {import('./book.js').Item} Item */
-/** @typedef {import('./book.js').Briefing} Briefing */
-/** @typedef {import('./book.js').TableGroup} TableGroup */
+/** @typedef {import('./pages.js').Briefing} Briefing */
+/** @typedef {import('./pages.js').Month} Month */
+/** @typedef {import('./pages.js').Found} Found */
 /** @typedef {import('./book.js').BookAttachment} BookAttachment */
 /** @typedef {import('./book.js').PageHit} PageHit */
 
 /** The seal grows ready over this long once there is something to send, and rises again after a press (seconds). */
 const SEAL_WAKES = 0.18;
+/** What is written stops here when nothing covers the page's foot (pu). */
+const FOOT = FRAME.R.y1 - 8;
 /** The leaf turns over in this (ms). */
 const TURN = 950;
 
@@ -70,6 +75,12 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
   // Keep verso, recto, table texture allocation order (0, 1, 2) stable for tests
   const pages = { verso: slot(), recto: slot(), table: slot() };
   const bodyCache = makeCanvas();
+  // the ribbons, drawn once for the page that is rewritten as one types
+  const headCache = makeCanvas();
+  headCache.ctx.scale(scale, scale);
+  /** @type {PageHit[]} */
+  let headHits = [];
+  let headDrawn = false;
   const verso = surfaces.add(mesh.verso, pages.verso.tex, 'multiply', { order: 4, at });
   const recto = surfaces.add(mesh.recto, pages.recto.tex, 'multiply', { order: 4, at });
 
@@ -96,16 +107,29 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     caret: -1,
     /** @type {BookAttachment[]} */
     pending: [],
+    /** how far down each page one has read, from its head (pu) */
     scroll: { R: 0, L: 0, T: 0 },
     vel: { R: 0, L: 0, T: 0 },
-    /** pu it is moved down while a new line settles in (eases to 0) */
-    lift: 0,
+    /** the conversation is gliding to where it belongs */
+    glides: false,
+    /** where it keeps to as it grows: its last line, what one asked just now (at the head of the page, the answer
+     * written under it), or a place one has scrolled to @type {'end' | 'ask' | number} */
+    keeps: 'end',
+    /** there is room under what one asked just now for its answer */
+    asked: false,
     height: { R: 0, L: 0, T: 0 },
-    endY: END_Y,
+    /** where the conversation begins on the page, and where the lines one writes on begin under it */
+    top: TOP,
+    endY: FOOT,
+    /** how far down the page can be seen (a keyboard covers the rest) */
+    foot: FOOT,
     /** @type {Briefing | null} */
     briefing: null,
-    /** @type {TableGroup[]} */
-    table: [],
+    /** @type {Month[]} */
+    months: [],
+    /** @type {Found | null} */
+    found: null,
+    finding: false,
     leaf: -1,
     /** the wax seal: whether there is something to send, how ready it looks, and how far it is pressed */
     send: false,
@@ -117,6 +141,8 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     bodyHits: [],
     /** @type {PageHit[]} */
     footHits: [],
+    /** @type {{ L: PageHit[], T: PageHit[] }} */
+    hits: { L: [], T: [] },
     /** @type {{ index: number, y: number, height: number }[]} */
     itemTops: [],
     bodyHasPhotos: false,
@@ -128,6 +154,9 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     status: null,
     about: '',
     hint: '',
+    /** an answer still being worked out */
+    working: false,
+    /** what was found from a search, marked for a while */
     find: '',
     findIndex: -1,
     /** @type {'idle' | 'listening' | 'finishing'} */
@@ -137,6 +166,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
 
   let raf = 0;
   let turning = 0;
+  let turned = () => {};
   let lastChat = 0;
   let lastT = performance.now();
   let paused = false;
@@ -150,11 +180,26 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       (it) => (it.kind === 'ask' || it.kind === 'reply') && it.attachments?.some((a) => a.type.startsWith('image/')),
     );
 
-  const maxScrollR = () => Math.max(0, state.height.R - (state.endY - SCROLL_TOP) + 60);
-  const maxScrollL = () => Math.max(0, state.height.L - (PAGE.H - 610));
-  const maxScrollT = () => Math.max(0, state.height.T - (PAGE.H - 600));
+  const lastAsk = () => {
+    const i = state.items.findLastIndex((it) => it.kind === 'ask');
+    return state.itemTops.find((t) => t.index === i)?.y ?? 0;
+  };
+  const maxScrollR = () =>
+    Math.max(0, state.height.R - (state.endY - state.top), state.asked ? Math.max(0, lastAsk()) : 0);
   /** @param {'R' | 'L' | 'T'} p */
-  const maxFor = (p) => (p === 'R' ? maxScrollR() : p === 'L' ? maxScrollL() : maxScrollT());
+  const maxFor = (p) => (p === 'R' ? maxScrollR() : Math.max(0, state.height[p] - (FOOT - TOP - (p === 'T' ? 150 : 40))));
+  /** how much of the conversation is hidden under the lines one writes on */
+  const below = () => state.height.R - state.scroll.R - (state.endY - state.top);
+  /** where the conversation belongs now */
+  const goal = () =>
+    state.keeps === 'end'
+      ? maxScrollR()
+      : Math.max(0, Math.min(maxScrollR(), state.keeps === 'ask' ? lastAsk() : state.keeps));
+  const redraw = () => {
+    state.bodyDirty = true;
+    pages.recto.dirty = true;
+    wake();
+  };
 
   /** @param {'R' | 'L' | 'T'} p @param {number} d */
   function moveScroll(p, d) {
@@ -165,6 +210,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     }
     state.scroll[p] = s;
     if (p === 'R') {
+      state.keeps = state.asked && Math.abs(s - lastAsk()) < 6 ? 'ask' : maxScrollR() - s < 6 ? 'end' : s;
       state.bodyDirty = true;
       pages.recto.dirty = true;
     } else if (p === 'L') pages.verso.dirty = true;
@@ -199,13 +245,11 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       pages.recto.dirty = true;
       again = true;
     }
-    if (Math.abs(state.lift) > 0.3) {
-      state.lift *= Math.exp(-9 * dt);
-      state.bodyDirty = true;
-      pages.recto.dirty = true;
-      again = true;
-    } else if (state.lift) {
-      state.lift = 0;
+    if (state.glides) {
+      const d = goal() - state.scroll.R;
+      state.glides = Math.abs(d) > 1;
+      state.scroll.R += state.glides ? d * (1 - Math.exp(-7 * dt)) : d;
+      again ||= state.glides;
       state.bodyDirty = true;
       pages.recto.dirty = true;
     }
@@ -216,13 +260,10 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     if (pages.recto.dirty && ts - lastChat >= every) {
       lastChat = ts;
       pages.recto.dirty = false;
-      const nextEndY = chatEndY(bodyCache.ctx, state.draft, state.pending.length, {
-        about: state.about,
-        hint: state.hint,
-      });
-      if (nextEndY !== state.endY) {
-        state.endY = nextEndY;
-        state.scroll.R = Math.min(state.scroll.R, maxScrollR());
+      const endY = panelOf(bodyCache.ctx, { ...state, pending: state.pending.length }).top;
+      if (endY !== state.endY) {
+        state.endY = endY;
+        if (!state.glides) state.scroll.R = goal();
         state.bodyDirty = true;
       }
       const needPhotos = anyImages();
@@ -237,9 +278,9 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
             date: date(),
             items: state.items,
             empty: state.empty,
-            scroll: state.scroll.R + state.lift,
+            scroll: state.scroll.R,
             now: ts,
-            endY: state.endY,
+            end: state.endY,
             otr: state.otr,
             status: state.status,
             find: state.find,
@@ -252,12 +293,16 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
         state.itemTops = r.itemTops;
         if (r.hasPhotos || state.bodyHasPhotos) uploadPhoto = true;
         state.bodyHasPhotos = r.hasPhotos;
-        if (r.height !== state.height.R) {
-          if (state.height.R && r.height > state.height.R) state.lift += r.height - state.height.R;
+        if (r.height !== state.height.R || r.top !== state.top) {
+          const fresh = !state.height.R;
           state.height.R = r.height;
-          state.scroll.R = Math.min(state.scroll.R, maxScrollR());
-          state.bodyDirty = true;
-          pages.recto.dirty = true;
+          state.top = r.top;
+          if (Math.abs(goal() - state.scroll.R) > 0.5) {
+            if (fresh) state.scroll.R = goal();
+            else state.glides = true;
+            state.bodyDirty = true;
+            pages.recto.dirty = true;
+          }
         }
         if (r.busy) {
           state.bodyDirty = true;
@@ -269,6 +314,11 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       rc.ctx.setTransform(1, 0, 0, 1, 0, 0);
       rc.ctx.clearRect(0, 0, W, H);
       rc.ctx.drawImage(bodyCache.c, 0, 0);
+      if (!headDrawn) {
+        headDrawn = true;
+        headHits = drawHead(headCache.ctx, 'R');
+      }
+      rc.ctx.drawImage(headCache.c, 0, 0);
       rc.ctx.scale(W / PAGE.W, H / PAGE.H);
       rc.ctx.textBaseline = 'alphabetic';
       rc.ctx.textAlign = 'left';
@@ -296,11 +346,15 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
           about: state.about,
           hint: state.hint,
           voice: state.voice,
-          findActive: Boolean(state.find),
+          working: state.working,
+          foot: state.foot,
+          now: ts,
         },
         pl && uploadPhoto ? pl.ctx : null,
       );
-      state.footHits = foot.hits;
+      state.footHits = [...headHits, ...foot.hits];
+      if (!state.glides && below() > 70) state.footHits.push(drawNewest(rc.ctx, state.endY - 62));
+      if (state.voice === 'listening') pages.recto.dirty = true;
       const showPhotos = state.shown && state.leaf <= 0 && (state.bodyHasPhotos || foot.hasPhotos);
       if (pl) {
         pl.surf.show = showPhotos;
@@ -316,8 +370,9 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     if (pages.verso.dirty) {
       pages.verso.dirty = false;
       const vc = ensure(pages.verso);
-      const r = drawVerso(vc.ctx, state.briefing, state.scroll.L);
+      const r = drawBriefing(vc.ctx, state.briefing, state.scroll.L);
       state.height.L = r.height;
+      state.hits.L = r.hits;
       surfaces.fill(pages.verso.tex, vc.c, mips);
       pages.verso.drawn = true;
       space.changed();
@@ -325,8 +380,9 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     if (pages.table.dirty) {
       pages.table.dirty = false;
       const tc = ensure(pages.table);
-      const r = drawTable(tc.ctx, { groups: state.table, scroll: state.scroll.T });
+      const r = drawPast(tc.ctx, state.found || state.finding ? { ...state, scroll: state.scroll.T } : { months: state.months, scroll: state.scroll.T });
       state.height.T = r.height;
+      state.hits.T = r.hits;
       surfaces.fill(pages.table.tex, tc.c, mips);
       pages.table.drawn = true;
       space.changed();
@@ -349,75 +405,62 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
         space.changed();
       }
     },
-    /** Updates page chrome & interactive metadata (OTR, status banner, quote strip, command hint, find, voice, music pick).
+    /** Updates page chrome & interactive metadata (off the record, what is wrong, a quotation, a hint, the work under way, the voice, a preview playing).
      * @param {Partial<{ otr: boolean, status: { kind: string, text: string } | null, about: string, hint: string,
-     *   find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing', playingPick: string }>} patch */
+     *   working: boolean, find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing',
+     *   playingPick: string }>} patch */
     setMeta(patch) {
-      let bodyChanged = false;
-      let footChanged = false;
-      if (patch.otr !== undefined && patch.otr !== state.otr) {
-        state.otr = patch.otr;
-        bodyChanged = true;
-        footChanged = true;
+      const now = /** @type {any} */ (state);
+      let body = false;
+      let any = false;
+      for (const [k, v] of Object.entries(patch)) {
+        const same =
+          k === 'status'
+            ? /** @type {any} */ (v)?.kind === now.status?.kind && /** @type {any} */ (v)?.text === now.status?.text
+            : v === now[k];
+        if (v === undefined || same) continue;
+        now[k] = v;
+        any = true;
+        body ||= ['otr', 'status', 'find', 'findIndex', 'playingPick'].includes(k);
       }
-      if (patch.status !== undefined) {
-        const same = patch.status?.kind === state.status?.kind && patch.status?.text === state.status?.text;
-        if (!same) {
-          state.status = patch.status;
-          bodyChanged = true;
-        }
-      }
-      if (patch.about !== undefined && patch.about !== state.about) {
-        state.about = patch.about;
-        footChanged = true;
-      }
-      if (patch.hint !== undefined && patch.hint !== state.hint) {
-        state.hint = patch.hint;
-        footChanged = true;
-      }
-      if (patch.find !== undefined && patch.find !== state.find) {
-        state.find = patch.find;
-        bodyChanged = true;
-        footChanged = true;
-      }
-      if (patch.findIndex !== undefined && patch.findIndex !== state.findIndex) {
-        state.findIndex = patch.findIndex;
-        bodyChanged = true;
-      }
-      if (patch.voice !== undefined && patch.voice !== state.voice) {
-        state.voice = patch.voice;
-        footChanged = true;
-      }
-      if (patch.playingPick !== undefined && patch.playingPick !== state.playingPick) {
-        state.playingPick = patch.playingPick;
-        bodyChanged = true;
-      }
-      if (bodyChanged) state.bodyDirty = true;
-      if (bodyChanged || footChanged) {
+      if (body) state.bodyDirty = true;
+      if (any) {
         pages.recto.dirty = true;
         wake();
       }
+    },
+    /** How far down the page can be seen, in CSS pixels from the canvas's head, or null when all of it can.
+     * @param {number | null} y @param {number} x */
+    seenTo(y, x) {
+      const p = y === null ? null : pageAt(mesh.recto, space.toScreen, x, y);
+      const foot = p ? Math.max(900, Math.min(FOOT, p.y - 16)) : FOOT;
+      if (Math.abs(foot - state.foot) < 1) return;
+      state.foot = foot;
+      pages.recto.dirty = true;
+      wake();
     },
     /** Scrolls the conversation so item `index` sits comfortably in view. @param {number} index */
     scrollToItem(index) {
       const top = state.itemTops.find((t) => t.index === index);
       if (!top) return;
       state.vel.R = 0;
-      const midOffset = (state.endY - SCROLL_TOP) * 0.42;
-      const target = Math.max(0, Math.min(maxScrollR(), state.height.R - top.y - midOffset));
-      if (Math.abs(target - state.scroll.R) < 2) return;
-      state.scroll.R = target;
-      state.bodyDirty = true;
-      pages.recto.dirty = true;
-      wake();
+      state.keeps = top.y - (state.endY - state.top) * 0.18;
+      state.glides = true;
+      redraw();
     },
     /** The conversation, oldest first; or that it is empty, for certain. @param {Item[]} items @param {boolean} [empty] */
     setChat(items, empty = false) {
+      const asks = (/** @type {Item[]} */ l) => l.reduce((n, it) => n + (it.kind === 'ask' ? 1 : 0), 0);
+      const asked = state.items.length || state.empty ? asks(items) > asks(state.items) : false;
       state.items = items;
       state.empty = empty;
-      state.bodyDirty = true;
-      pages.recto.dirty = true;
-      wake();
+      if (asked) {
+        // it goes up to the head of the page, once it is known where it stands (tick)
+        state.asked = true;
+        state.keeps = 'ask';
+        state.vel.R = 0;
+      }
+      redraw();
     },
     /** Forces a chat-body redraw when an attachment photo, waveform, or upload ring updates. */
     touchChat() {
@@ -458,20 +501,30 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     /** @param {Briefing | null} b */
     setBriefing(b) {
       state.briefing = b;
-      state.scroll.L = Math.min(state.scroll.L, maxScrollL());
+      state.scroll.L = Math.min(state.scroll.L, maxFor('L'));
       pages.verso.dirty = true;
       wake();
     },
-    /** @param {TableGroup[]} groups */
-    setTable(groups) {
-      state.table = groups;
-      state.scroll.T = Math.min(state.scroll.T, maxScrollT());
+    /** The past days. @param {Month[]} months */
+    setPast(months) {
+      state.months = months;
+      state.scroll.T = Math.min(state.scroll.T, maxFor('T'));
+      pages.table.dirty = true;
+      wake();
+    },
+    /** The search on that page: whether one is typing in it, and what it found.
+     * @param {boolean} finding @param {Found | null} found */
+    setFound(finding, found) {
+      if (found?.q !== state.found?.q || finding !== state.finding) state.scroll.T = 0;
+      state.finding = finding;
+      state.found = found;
       pages.table.dirty = true;
       wake();
     },
     /** Scrolls a page by pu; returns whether it moved. @param {number} d @param {'R' | 'L' | 'T'} [p] */
     scrollBy(d, p = 'R') {
       state.vel[p] = 0;
+      if (p === 'R') state.glides = false;
       const moved = moveScroll(p, d);
       if (moved) wake();
       return moved;
@@ -482,19 +535,14 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       state.vel[p] = Math.max(-4200, Math.min(4200, v));
       wake();
     },
-    /** Current scroll offset of a page in pu. @param {'R' | 'L' | 'T'} p */
-    scrollOf(p) {
-      return state.scroll[p];
-    },
-    /** Back to the newest line. */
-    toEnd() {
+    /** Down to the newest line. @param {boolean} [now] at once */
+    toEnd(now = false) {
       state.vel.R = 0;
-      if (!state.scroll.R) return;
-      state.lift += state.scroll.R;
-      state.scroll.R = 0;
-      state.bodyDirty = true;
-      pages.recto.dirty = true;
-      wake();
+      state.asked = false;
+      state.keeps = 'end';
+      if (now) state.scroll.R = goal();
+      else state.glides = true;
+      redraw();
     },
     /** How far the leaf has turned (0 lying on the right, 1 over on the left). @param {number} t */
     leaf(t) {
@@ -514,6 +562,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       const from = Math.max(0, state.leaf);
       const to = over ? 1 : 0;
       cancelAnimationFrame(turning);
+      turned(); // whoever waited for a turn that this one takes over
       if (now || from === to) {
         this.leaf(to);
         return Promise.resolve();
@@ -521,6 +570,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       const t0 = performance.now();
       const ms = TURN * Math.abs(to - from);
       return new Promise((done) => {
+        turned = () => done(undefined);
         const step = (/** @type {number} */ ts) => {
           const k = Math.min(1, Math.max(0, (ts - t0) / ms));
           this.leaf(from + (to - from) * (k * k * (3 - 2 * k)));
@@ -533,27 +583,27 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     /** Where a screen point is on a page (CSS pixels in, page units out). @param {number} x @param {number} y */
     hit(x, y) {
       const r = pageAt(mesh.recto, space.toScreen, x, y);
-      if (r) return { page: state.leaf > 0 ? 'table' : 'recto', ...r };
+      if (r) return { page: /** @type {'table' | 'recto'} */ (state.leaf > 0 ? 'table' : 'recto'), ...r };
       const l = pageAt(mesh.verso, space.toScreen, x, y);
-      return l ? { page: 'verso', ...l } : null;
+      return l ? { page: /** @type {const} */ ('verso'), ...l } : null;
     },
-    /** Interactive control, inline button, attachment, draft, or reply region under (x, y) in pu on recto.
-     * Explicit foot buttons & inline actions take priority over draft and reply body hits.
-     * @param {number} x @param {number} y */
-    hitTarget(x, y) {
+    /** What is written on a page to be touched there, at a point (pu): the ribbons and the foot before the words, and a
+     * reply's own words last. @param {'recto' | 'verso' | 'table'} on @param {number} x @param {number} y */
+    hitTarget(on, x, y) {
       /** @type {PageHit | null} */
-      let fallback = null;
-      for (const h of [...state.footHits, ...state.bodyHits]) {
+      let words = null;
+      const list = on === 'recto' ? [...state.footHits, ...state.bodyHits] : state.hits[on === 'verso' ? 'L' : 'T'];
+      for (const h of list) {
         if (x < h.x0 || x > h.x1 || y < h.y0 || y > h.y1) continue;
-        if (h.kind !== 'draft' && h.kind !== 'reply') return h;
-        if (!fallback || (fallback.kind === 'reply' && h.kind === 'draft')) fallback = h;
+        if (h.kind !== 'reply') return h;
+        words = h;
       }
-      return fallback;
+      return words;
     },
     /** Character offset in the current draft closest to (x, y) in pu. @param {number} x @param {number} y */
     charAt(x, y) {
-      const rc = ensure(pages.recto);
-      return draftCharAt(rc.ctx, state.draft, x, y);
+      const { ctx } = ensure(pages.recto);
+      return draftCharAt(ctx, panelOf(ctx, { ...state, pending: state.pending.length }), state.draft, x, y);
     },
     /** Draws nothing while the room is covered (`true`). @param {boolean} v */
     pause(v) {

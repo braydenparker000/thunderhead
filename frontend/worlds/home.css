@@ -25,50 +25,79 @@
 /* The space */
 .worlds{position:absolute;inset:0;z-index:1;overflow:hidden;background:#050507;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .worlds-gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
-/* darker at the foot, under the ask bar */
-.worlds::after{content:"";position:absolute;inset:auto 0 0;height:30%;z-index:1;pointer-events:none;background:linear-gradient(to top,#05050799,transparent);transition:opacity .4s ease}
-:root[data-worlds-at="book"] .worlds::after{opacity:0}
 /* the plain page over the open book, or a conversation of its table: the space dark and still under it */
 .worlds-scrim{position:absolute;inset:0;z-index:2;pointer-events:none;background:rgba(6,5,7,.82);opacity:0;transition:opacity .3s ease}
 :root[data-worlds-plain] .worlds-scrim,.worlds:has(~#home.pastview) .worlds-scrim{opacity:1}
 
 /* Until it shows: its name, and a line that fills as the first pictures come (about 8 MB, the first time only) */
 .worlds-loader{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#15131c 0%,#050507 70%);transition:opacity .9s ease,visibility .9s ease}
-.worlds-loader.done{opacity:0;visibility:hidden}
+.worlds-loader.done{opacity:0;visibility:hidden;pointer-events:none}
 .worlds-loader::before{content:"";width:46px;height:46px;background:linear-gradient(135deg,#f6dfa4,#b98a3c);clip-path:polygon(50% 0,57% 33%,85% 15%,67% 43%,100% 50%,67% 57%,85% 85%,57% 67%,50% 100%,43% 67%,15% 85%,33% 57%,0 50%,33% 43%,15% 15%,43% 33%)}
 .worlds-loader .t{font:500 27px/1.2 "EB Garamond",Georgia,serif;letter-spacing:.03em;color:var(--wn-cream)}
 .worlds-loader .l{width:148px;height:1px;background:rgba(217,180,106,.22)}
 .worlds-loader .l i{display:block;height:100%;background:var(--wn-gold);transform:scaleX(var(--p,0));transform-origin:0 50%;transition:transform .25s linear}
 
-/* The bar over the ask bar: where one is (a tap lists every place), and what can be done there. It dims at rest. */
-.worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(90px + var(--wn-foot));display:flex;align-items:center;gap:8px;pointer-events:none;transition:opacity .6s ease}
-.worlds-bar.rest{opacity:.6}
-.worlds-bar button{pointer-events:auto;min-height:44px;padding:0 17px;border-radius:999px;border:1px solid var(--wn-line);background:var(--wn-glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--wn-cream);font:500 17px/1 "EB Garamond",Georgia,serif;letter-spacing:.01em;white-space:nowrap;cursor:pointer;transition:background .15s ease}
-.worlds-bar button:active{background:rgba(217,180,106,.3)}
-.worlds-bar button:disabled{opacity:.5}
-.worlds-bar .place{position:relative;margin-right:auto;min-width:0;padding-right:32px;border-color:rgba(239,230,211,.14);color:var(--wn-dim)}
-.worlds-bar .place span{display:block;overflow:hidden;text-overflow:ellipsis;padding:3px 0}
-.worlds-bar .place::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;margin-top:-2px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:rotate(45deg);transition:transform .2s ease}
-.worlds-bar .place[aria-expanded="true"]::after{transform:rotate(225deg) translate(3px,3px)}
-.worlds-bar.news .place::before{content:"";position:absolute;right:4px;top:2px;width:9px;height:9px;border-radius:50%;background:var(--wn-gold);box-shadow:0 0 10px 2px #d9b46a99}
+/* The plate at the foot: aged brass, let in where one stands. Its name, and what a touch does there; a tap unrolls the
+   floor plan. At rest the brass goes, and only the name stays, faint gold on the room. */
+.worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+.worlds-bar .place{position:relative;isolation:isolate;pointer-events:auto;max-width:100%;min-width:196px;min-height:52px;padding:7px 34px 8px;border:0;background:none;color:#1c1007;text-align:center;cursor:pointer;text-shadow:0 1px 0 rgba(255,232,178,.5);transition:color .7s ease,text-shadow .7s ease}
+.worlds-bar .place::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:4px;border:1px solid #2a1808;background:radial-gradient(circle at 13px 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),radial-gradient(circle at calc(100% - 13px) 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),repeating-linear-gradient(91deg,rgba(255,240,200,.05) 0 1px,transparent 1px 3px),linear-gradient(172deg,#b18a48 0%,#d9b972 24%,#a67d3c 52%,#8a6229 78%,#a88145 100%);box-shadow:inset 0 0 0 3px rgba(60,36,12,.26),inset 0 1px 0 rgba(255,240,205,.75),inset 0 -1px 2px rgba(40,22,6,.6),0 6px 18px rgba(0,0,0,.6);transition:opacity .7s ease}
+.worlds-bar .place span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.worlds-bar .n{font:500 20px/1.2 "EB Garamond",Georgia,serif;letter-spacing:.02em}
+.worlds-bar .h{font:italic 400 14.5px/1.25 "EB Garamond",Georgia,serif;transition:opacity .7s ease}
+.worlds-bar.rest .place{color:rgba(233,208,150,.72);text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.worlds-bar.rest .place::before,.worlds-bar.rest .h{opacity:0}
+.worlds-bar.tell .place{animation:wn-tell .5s ease}
+@keyframes wn-tell{40%{transform:translateY(-4px) scale(1.03)}}
+/* its deeds as buttons, for a keyboard or a screen reader: unseen until one comes to them */
+.worlds-bar :is(.act,.more){position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);min-height:44px;padding:0 18px;border:1px solid var(--wn-line);border-radius:4px;background:#0d0b0e;color:var(--wn-cream);font:500 17px/1 "EB Garamond",Georgia,serif;white-space:nowrap;clip-path:inset(50%);pointer-events:none}
+.worlds-bar :is(.act,.more):focus-visible{clip-path:none;pointer-events:auto}
 .worlds-bar :is(.act,.more)[hidden]{display:none}
-/* where home's ask bar steps aside, the bar takes its place at the foot of the screen */
-:root:is([data-worlds-at="book"],[data-worlds-at="hall"]) .worlds-bar{bottom:calc(14px + var(--wn-foot))}
-:root:not([data-worlds="ready"]) :is(.worlds-bar,.worlds-list),:root[data-worlds-keys] .worlds-bar,:root:is([data-worlds-plain],[data-worlds-book]) #home.pastview .worlds-bar{display:none}
+:root:not([data-worlds="ready"]) :is(.worlds-bar,.worlds-news),:root[data-worlds-at="book"] :is(.worlds-bar,.worlds-news),:root[data-worlds] #home.pastview :is(.worlds-bar,.worlds-news){display:none}
 
-/* Every place, by what it holds */
-.worlds-list{position:absolute;z-index:8;left:16px;bottom:calc(144px + var(--wn-foot));width:min(330px,calc(100% - 32px));max-height:calc(100% - 200px - var(--wn-foot));overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:8px;border-radius:20px;border:1px solid var(--wn-line);background:rgba(13,11,14,.93);box-shadow:0 22px 54px rgba(0,0,0,.7);opacity:0;visibility:hidden;transform:translateY(10px);transform-origin:0 100%;transition:opacity .2s ease,transform .24s cubic-bezier(.2,.9,.2,1),visibility .2s}
-.worlds-list.in{opacity:1;visibility:visible;transform:none;pointer-events:auto}
-:root:is([data-worlds-at="book"],[data-worlds-at="hall"]) .worlds-list{bottom:calc(68px + var(--wn-foot))}
-.worlds-list button{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:46px;padding:0 13px;flex:none;border:0;border-radius:12px;background:transparent;color:var(--wn-cream);text-align:left;cursor:pointer;font:500 19px/46px "EB Garamond",Georgia,serif}
-.worlds-list .w{font:italic 400 15px/46px "EB Garamond",Georgia,serif;color:rgba(217,180,106,.9)}
-.worlds-list .quiet{color:var(--wn-dim);min-height:42px;font-size:17px;line-height:42px}
-.worlds-list button:not(.quiet)+.quiet{margin-top:9px;position:relative}
-.worlds-list button:not(.quiet)+.quiet::before{content:"";position:absolute;left:13px;right:13px;top:-5px;height:1px;background:var(--wn-line)}
-.worlds-list button:active{background:#d9b46a33}
-.worlds-list [aria-current]{background:rgba(217,180,106,.12)}
+/* The ring of gold that fills round a finger that holds */
+.worlds-ring{position:absolute;left:var(--x);top:var(--y);z-index:3;width:104px;height:104px;margin:-52px 0 0 -52px;pointer-events:none;opacity:0;transform:scale(.8);transition:opacity .16s ease,transform .2s ease}
+.worlds-ring.in{opacity:1;transform:none}
+.worlds-ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible;filter:drop-shadow(0 0 5px rgba(255,196,96,.7))}
+.worlds-ring circle{fill:none;stroke:rgba(255,226,160,.26);stroke-width:2}
+.worlds-ring circle+circle{stroke:#f3cf83;stroke-width:4.5;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+.worlds-ring.in circle+circle{animation:wn-ring var(--ms,500ms) linear forwards}
+@keyframes wn-ring{to{stroke-dashoffset:0}}
 
-/* Sheets over the book: what to attach, a reply's actions, a block, find in today */
+/* Words have come while one is elsewhere: a wax seal at the screen's edge */
+.worlds-news{position:absolute;z-index:7;right:-13px;bottom:calc(96px + var(--wn-foot));width:66px;height:66px;border:0;background:none;cursor:pointer;pointer-events:auto;animation:wn-news .7s cubic-bezier(.2,1.3,.4,1)}
+.worlds-news[hidden]{display:none}
+.worlds-news::before{content:"";position:absolute;inset:4px;border-radius:47% 53% 49% 51%/52% 47% 53% 48%;background:radial-gradient(circle at 36% 30%,#e8604f 0,#b3241c 26%,#7d100e 62%,#4d0707 100%);box-shadow:inset 0 0 0 5px rgba(90,8,8,.55),inset 1px 2px 2px rgba(255,180,160,.7),0 5px 14px rgba(0,0,0,.7)}
+.worlds-news::after{content:"";position:absolute;inset:18px;background:#540806;clip-path:polygon(50% 0,57% 33%,85% 15%,67% 43%,100% 50%,67% 57%,85% 85%,57% 67%,50% 100%,43% 67%,15% 85%,33% 57%,0 50%,33% 43%,15% 15%,43% 33%);filter:drop-shadow(0 1px 0 rgba(255,150,130,.6))}
+@keyframes wn-news{from{transform:translateX(60px) rotate(40deg)}}
+
+/* The floor plan (plan.js): the building from above on a painted sheet that unrolls over the room */
+.worlds-plan{position:absolute;inset:0;z-index:9;pointer-events:auto;overflow:hidden;background:#0b1430;opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s}
+.worlds-plan.in{opacity:1;visibility:visible}
+.worlds-plan .chart{position:absolute;left:50%;top:50%;width:min(100%,calc(100cqh*1080/2150));aspect-ratio:1080/2400;transform:translate(-50%,-50%) scale(.94);transition:transform .42s cubic-bezier(.2,.9,.2,1);container-type:inline-size}
+.worlds-plan.in .chart{transform:translate(-50%,-50%)}
+.worlds-plan{container-type:size}
+.worlds-plan canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.worlds-plan button{position:absolute;transform:translate(-50%,0);margin:0;padding:0;border:0;background:none;color:#2b1a0e;font:400 5.5cqw/1.05 "Hours Hand","EB Garamond",serif;text-align:center;white-space:nowrap;cursor:pointer;touch-action:manipulation;text-shadow:0 0 3px #f1e5c8,0 0 6px #f1e5c8,0 0 9px #f1e5c8;-webkit-user-select:none;user-select:none}
+.worlds-plan button span{position:relative;display:block;pointer-events:none}
+/* a name is a line of writing, and takes a finger's width all the same */
+.worlds-plan button:not(.shut)::after{content:"";position:absolute;inset:-2px -10px -11px}
+.worlds-plan .top,.worlds-plan .foot{position:absolute;left:0;right:0;margin:0;text-align:center;color:#ecc877;text-shadow:0 1px 4px #04081a}
+.worlds-plan .top{top:6.9%;font:400 9.4cqw/1.1 "Hours Rubric",serif}
+.worlds-plan .foot{top:83.4%;white-space:pre-line;font:400 5cqw/1.25 "Hours Hand","EB Garamond",serif;color:#dcc48c}
+.worlds-plan button.sky{color:#f3dfae;text-shadow:0 1px 3px #060b1e}
+.worlds-plan button.small{font-size:4.5cqw;color:#7a1712}
+.worlds-plan button.small.sky{color:#dcc48c}
+.worlds-plan button i{position:absolute;left:50%;border-radius:50%;transform:translate(-50%,-50%);transition:box-shadow .2s ease}
+.worlds-plan button:active i,.worlds-plan button.held i{box-shadow:0 0 0 .8cqw #f7d88a,0 0 5cqw 1.6cqw #ffcf70}
+.worlds-plan button:active span{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em}
+.worlds-plan [aria-current] span{color:#8a1410}
+.worlds-plan .sky[aria-current] span{color:#ffd985}
+.worlds-plan .here{position:absolute;width:6cqw;height:6cqw;margin:-3cqw 0 0 -3cqw;pointer-events:none;background:radial-gradient(circle,#fff6d8 0 14%,#ffd163 15% 34%,rgba(255,190,80,.0) 70%);animation:wn-here 1.9s ease-in-out infinite}
+@keyframes wn-here{50%{transform:scale(1.35);opacity:.75}}
+.worlds-plan button.shut{top:auto;transform:none;text-shadow:none;right:3cqw;bottom:2.4cqw;width:52px;height:52px;color:#f3dfae;font:400 34px/1 "Hours Hand",serif}
+
+/* Slips laid over the book: what to tip in, a reply's actions, a block, its sources */
 .worlds-attach-wrap{position:fixed;inset:0;z-index:42;display:flex;align-items:flex-end;justify-content:center;padding:16px 14px calc(16px + env(safe-area-inset-bottom,0px));background:rgba(7,5,4,.52);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);opacity:0;transition:opacity .2s ease}
 .worlds-attach-wrap.in{opacity:1}
 .worlds-attach{width:min(390px,100%);padding:16px 15px 14px;border-radius:20px;background:linear-gradient(180deg,rgba(24,19,15,.97),rgba(14,11,9,.98));border:1px solid rgba(201,166,107,.42);box-shadow:0 22px 54px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,232,196,.1);transform:translateY(16px);transition:transform .24s cubic-bezier(.2,.9,.2,1)}
@@ -102,26 +131,23 @@
 .worlds-modal .cm-chips{display:flex;flex-wrap:wrap;gap:8px;overflow:auto;padding:2px 0 4px}
 .worlds-modal .cm-chips .wkchip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(201,166,107,.34);background:rgba(201,166,107,.1);color:var(--wn-cream);font:400 13px/1 var(--ui,sans-serif);cursor:pointer}
 .worlds-modal .cm-chips .wkchip .i{width:15px;height:15px;fill:currentColor;opacity:.85}
-.worlds-find{position:fixed;z-index:43;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:min(374px,calc(100% - 20px));display:flex;align-items:center;gap:6px;padding:6px 8px 6px 13px;border-radius:14px;background:rgba(16,13,10,.94);border:1px solid rgba(201,166,107,.44);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 14px 36px rgba(0,0,0,.64)}
-.worlds-find input{flex:1;min-width:0;border:0;background:transparent;color:var(--wn-cream);font:400 15px/1.3 "EB Garamond",Georgia,serif;outline:0}
-.worlds-find input::placeholder{color:var(--wn-dim)}
-.worlds-find .cf-cnt{font:400 10.5px/1 "Geist Mono",ui-monospace,monospace;color:var(--wn-gold);white-space:nowrap}
-.worlds-find button{min-width:32px;min-height:32px;border-radius:8px;border:1px solid rgba(201,166,107,.28);background:rgba(201,166,107,.1);color:var(--wn-cream);font:500 14px/1 var(--ui,sans-serif);cursor:pointer}
-.worlds-find button:active{background:rgba(201,166,107,.28)}
 
 /* The book: its pages are the conversation (hours.js), so home's own rests unseen (still read aloud) behind them, but
    for the notices; the plain page, and a conversation of the table, show it over the space */
 :root[data-worlds-book]:not([data-worlds-plain]) #home:not(.pastview) :is(#talk,.fallbacks,.newpill){opacity:0;pointer-events:none}
+/* what an update brought is written in the book (hours.js), not on home's own card */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .card.news{display:none}
 :root[data-worlds-plain] #home #convo,:root[data-worlds] #home.pastview #convo{pointer-events:auto}
-/* The open book is its own ask bar: one writes on the page and its seal sends (the owner, 2026-12-15: "the chat box be on
-   the actual paper not hovering above it"). Home's bar rests unseen under it, still holding the words and taking the
-   keys, except while a voice memo records (.rec), which shows for Cancel and Stop. */
-:root[data-worlds] #home :is(#ask,#opts){transition:opacity .3s ease}
-:root[data-worlds-book][data-worlds-at="book"]:not([data-worlds-plain]) #home:not(.pastview) :is(#ask:not(:has(.rec)),#opts,#cmdhint,#about,#otr){opacity:0;pointer-events:none}
+/* Every word to the mind is written in the book, on the page itself (the owner, 2026-12-15: "the chat box be on the
+   actual paper not hovering above it"; 2026-12-22: "get rid of the chat box in the bottom and move all chat
+   responsibility to the book"). Home's own bar rests unseen under the space, still holding the words and taking the keys;
+   it shows only while a voice memo records (.rec), for Cancel and Stop, over the plain page, and in an older
+   conversation. */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) :is(#ask:not(:has(.rec)),#opts,#cmdhint,#about,#otr){opacity:0;pointer-events:none}
 /* the glass card of the mind at work (th/chat/working.js): the page shows it (the owner, 2026-12-16) */
-:root[data-worlds-book][data-worlds-at="book"]:not([data-worlds-plain]) #home:not(.pastview) #working{visibility:hidden}
-/* and the banner in the hall is the menu and Settings: nothing of home's lies over it */
-:root[data-worlds-at="hall"] #home:not(.pastview) :is(#ask:not(:has(.rec)),#opts,#cmdhint,#working){opacity:0;pointer-events:none}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) #working{visibility:hidden}
+/* takes the letters of a search in the book, which the page shows */
+.worlds-seek{position:absolute;left:10%;top:24%;width:60%;height:20px;opacity:0;border:0;pointer-events:none;font-size:16px}
 /* the book's pages and the banner's places as buttons, for a keyboard or a screen reader: unseen until one comes to
    them (on the page they are a swipe, and its notes in red) */
 :is(.worlds-pages,.worlds-board){position:absolute;z-index:7;left:16px;right:16px;bottom:calc(70px + var(--wn-foot));display:flex;flex-direction:column;gap:6px;max-height:70%;overflow:auto;padding:10px;border-radius:14px;background:rgba(13,11,14,.93);border:1px solid var(--wn-line);clip-path:inset(50%);opacity:0}
@@ -129,6 +155,9 @@
 :is(.worlds-pages,.worlds-board) button{min-height:44px;flex:none;border:0;border-radius:9px;background:rgba(217,180,106,.12);color:var(--wn-cream);font:500 17px/1 "EB Garamond",Georgia,serif;text-align:left;padding:0 12px}
 .worlds-pages [aria-current="page"]{background:rgba(217,180,106,.32)}
 :root:not([data-worlds-book][data-worlds-at="book"]) .worlds-pages,:root:not([data-worlds-at="hall"]) .worlds-board,:root[data-worlds] #home.pastview .worlds-pages{display:none}
+
+/* what an app opens out of fills the screen, whole (ui/launch.js) */
+:root[data-worlds] .launch{background:var(--c)}
 
 /* Settings › Appearance: the space is home's background, and always night, so these do nothing here */
 :root[data-worlds] :is(.spage,.sheet,.csheet) :is(.row,.seg-field):is([data-key="appearance.field"],[data-key="appearance.idle_glow"]),:root[data-worlds] #set-theme{display:none}
@@ -139,6 +168,24 @@
 :root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask button{color:#d9cdb4}
 :root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .ask .send{background:radial-gradient(circle at 38% 30%,#b8322a,#6b0f10)}
 :root[data-worlds] .ask{background:var(--wn-glass);border-color:rgba(239,230,211,.17);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+/* What waits for a yes or a no: a slip of vellum at the foot, in ink, with a wax-red yes (th/decide/card.js); a word
+   about the account's safety is one at the head */
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) .card.notice{position:fixed;z-index:9;left:16px;right:16px;top:calc(14px + env(safe-area-inset-top,0px));margin:0;max-height:none}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview) #convo:has(.card.notice){mask-image:none;-webkit-mask-image:none}
+:root[data-worlds]:not([data-worlds-plain]) #home:not(.pastview)>.dock{bottom:calc(82px + env(safe-area-inset-bottom,0px) + var(--under,0px))}
+:root[data-worlds][data-worlds-at="book"]:not([data-worlds-plain]) #home:not(.pastview)>.dock{bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--under,0px))}
+:root[data-worlds] #home.worlds-keys>.dock{visibility:hidden}
+:root[data-worlds] :is(#decision .card,.card.notice){padding:16px 20px 18px;border:1px solid #7d5a2c;border-radius:3px;background:radial-gradient(120% 90% at 50% 45%,#f0e3c4 0%,#e3d0a6 62%,#c9ad78 100%);box-shadow:inset 0 0 0 4px rgba(255,248,226,.35),inset 0 0 0 5px rgba(140,24,22,.42),inset 0 0 34px rgba(110,70,22,.3),0 14px 34px rgba(0,0,0,.6);backdrop-filter:none;-webkit-backdrop-filter:none;color:#2a1c10;text-shadow:none}
+:root[data-worlds] :is(#decision,.card.notice) .why{font:italic 500 15px/1.3 "EB Garamond",Georgia,serif;letter-spacing:0;color:#8c1816}
+:root[data-worlds] :is(#decision,.card.notice) .why .d{background:#8c1816;box-shadow:none}
+:root[data-worlds] :is(#decision,.card.notice) .why .of{color:#5b452c}
+:root[data-worlds] :is(#decision,.card.notice) .q{margin-top:6px;font:400 25px/1.18 "Hours Hand","EB Garamond",serif;letter-spacing:0;color:#20140a}
+:root[data-worlds] :is(#decision,.card.notice) .tg{margin-top:6px;font:400 12.5px/1.4 "Geist Mono",ui-monospace,monospace;color:#4a3620}
+:root[data-worlds] :is(#decision,.card.notice) .dx{margin-top:4px;font:400 17px/1.32 "EB Garamond",Georgia,serif;color:#43301b}
+:root[data-worlds] :is(#decision,.card.notice) .err{font:500 16px/1.3 "EB Garamond",Georgia,serif;color:#8c1816}
+:root[data-worlds] :is(#decision,.card.notice) .decide{flex-wrap:wrap}
+:root[data-worlds] :is(#decision,.card.notice) .decide button{min-height:48px;padding:0 20px;white-space:nowrap;border:1px solid rgba(60,38,16,.6);border-radius:3px;background:none;box-shadow:none;font:500 19px/1 "EB Garamond",Georgia,serif;color:#2a1c10}
+:root[data-worlds] :is(#decision,.card.notice) .decide .yes{border-color:#4a0b0b;background:radial-gradient(circle at 40% 25%,#b8322a,#7a1413 70%,#5e0d0e);box-shadow:inset 0 1px 0 rgba(255,190,170,.4),0 3px 8px rgba(60,10,8,.45);color:#fbeed8}
 /* the conversation's words over the space stay legible */
 :root[data-worlds="ready"] #convo{text-shadow:0 1px 10px rgba(0,0,0,.85)}
-@media (prefers-reduced-motion:reduce){.worlds-list{transition:none}}
+@media (prefers-reduced-motion:reduce){.worlds-plan,.worlds-plan .chart{transition:none}.worlds-plan .here,.worlds-news{animation:none}}

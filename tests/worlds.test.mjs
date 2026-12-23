@@ -13,7 +13,9 @@ import { brotliDecompressSync } from 'node:zlib';
 import { FACES } from '../frontend/worlds/book.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
 import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
-import { aim, HOLDS, holds, nameOf, PLACES, ROWS, THINGS, thingAt } from '../frontend/worlds/places.js';
+import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
+import { aim, HOLDS, holds, INTO, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
+import { MARKS } from '../frontend/worlds/plan.js';
 import { clockOf, nowPlaying, sheetHit } from '../frontend/worlds/sheet.js';
 import { leafGrid, meshUv } from '../frontend/worlds/surfaces.js';
 import { appFor, RING } from '../frontend/th/registry/apps.js';
@@ -137,17 +139,18 @@ test('nothing under worlds/ names an outside host, and no render is in the relea
   for (const p of all) assert.ok(/\.(js|css|woff2|txt)$/.test(p), `${p}: renders live in the private bucket, never here`);
 });
 
-test('every app of the ring has its place, every place a name and a view, and the list names each as it is opened', () => {
-  const opens = new Set([...Object.values(HOLDS), ...ROWS.map((r) => r.open).filter(Boolean)]);
+test('every app of the ring has its place, every place a name and a view, and the floor plan names each as it is opened', () => {
+  const opens = new Set([...Object.values(HOLDS), ...MARKS.map((r) => r.open).filter(Boolean)]);
   assert.deepEqual([...opens].sort(), [...RING].sort(), 'the seven apps, each somewhere');
-  for (const r of ROWS) {
+  for (const r of MARKS) {
     assert.ok(PLACES[r.go], r.go);
     if (r.view) assert.ok(PLACES[r.go].views[r.view], `${r.go}/${r.view}`);
     if (r.open) assert.equal(r.name, appFor(r.open)?.name, 'called as it is called everywhere else');
   }
+  for (const id of Object.keys(INTO)) assert.ok(HOLDS[id], `${id} opens something to lean into`);
   for (const id of Object.keys(PLACES)) {
     assert.ok(PLACES[id].views[PLACES[id].first], `${id} is seen some way first`);
-    assert.ok(ROWS.some((r) => r.go === id), `${id} is in the list`);
+    assert.ok(MARKS.some((r) => r.go === id), `${id} is on the plan`);
   }
   // the windows are two, and neither is the other's (the owner, 2026-12-22)
   assert.deepEqual([HOLDS.window, HOLDS.media], ['astra', 'media']);
@@ -161,7 +164,7 @@ test('every app of the ring has its place, every place a name and a view, and th
 const EYES = {
   desk: [0, 1.74, 7.95], book: [0, 1.47, 6.44], hall: [0, 1.8, 21.05], organ: [-9.26, 1.42, -9.26], parlour: [-9.62, 1.62, 8.34],
   window: [0, 5.3, -10.5], media: [5.05, 1.65, 5.05], books: [8.2, 1.85, -8.2], icons: [0, 1.92, -10.3], dome: [0, 1.6, 0.6],
-  clock: [0, 1.8, 3.2], gallery: [-6.62, 16.35, 6.62],
+  clock: [0, 1.8, 3.2], gallery: [-5.7, 16.35, 7.43],
 };
 
 test('there is a way from every place to every other, never through the desk, and the walk is smooth', () => {
@@ -198,8 +201,23 @@ test('what a finger lands on leads where it says, from the desk and from the hal
   for (const id of ['painting', 'guitar']) assert.equal(from(EYES.parlour, id), id);
   assert.equal(from(EYES.hall, 'banner'), 'banner');
   assert.equal(from(EYES.hall, 'doors'), 'doors');
+  assert.equal(from(EYES.books, 'reading'), 'reading', 'the open book, before the shelves behind it');
   assert.equal(thingAt(EYES.hall, [0, 0, -1])?.id, 'doors', 'the room’s things are out of reach from the hall');
   for (const t of THINGS) assert.ok(PLACES[t.place] && (!t.view || PLACES[t.place].views[t.view]), t.id);
+});
+
+test('the night is the real one: the moon goes round and wanes, and most candles are out in the small hours', () => {
+  const on = (/** @type {number} */ h, m = 0, d = 22) => new Date(2026, 11, d, h, m);
+  assert.deepEqual([lateness(on(21)), lateness(on(1)), lateness(on(4)), lateness(on(8)), lateness(on(12))], [0, 1, 1, 0, 0]);
+  const half = lateness(on(0));
+  assert.ok(half > 0.2 && half < 0.8, `between the two: ${half}`);
+  // new and full moons of the almanac, to within a day
+  const days = (/** @type {number} */ a) => Math.min(a, 1 - a) * 29.53;
+  assert.ok(days(moonAge(new Date(Date.UTC(2026, 7, 12, 17, 37)))) < 1, 'new on 12 August 2026, at the eclipse');
+  assert.ok(Math.abs(moonAge(new Date(Date.UTC(2026, 11, 24, 1, 28))) - 0.5) * 29.53 < 1, 'full on 24 December 2026');
+  const [a, b] = [moon(on(20)), moon(on(1, 0, 23))];
+  assert.ok(Math.hypot(...a.way.map((x, k) => x - b.way[k])) > 2 * (Math.PI / 180), 'it moves through an evening, within the window');
+  assert.ok(Math.abs(Math.hypot(...a.way) - 1) < 1e-6);
 });
 
 /** A flat page 0.29 m by 0.4 m lying before the eye, 0.1 m of it curling up at the fold. */

@@ -17,11 +17,13 @@ export function from(x, y) {
   at = { x, y };
 }
 
-/** Covers the screen in `color`; resolves once it has. @param {string} color @returns {Promise<void>} */
-export function launch(color) {
+/** Covers the screen in `color` (or a gradient); resolves once it has. `veil`: it only fades in, over this long (ms): the
+ * look Worlds Without Number has gone up to what opens by then (worlds/home.js).
+ * @param {string} color @param {number} [veil] @returns {Promise<void>} */
+export function launch(color, veil) {
   const { x, y } = at ?? { x: innerWidth / 2, y: innerHeight - 60 };
   at = null;
-  const style = pref('appearance.launch') ?? 'circle', ms = Number(pref('appearance.launch_ms')) || 300;
+  const style = pref('appearance.launch') === 'none' ? 'none' : veil ? 'fade' : pref('appearance.launch') ?? 'circle', ms = veil ?? (Number(pref('appearance.launch_ms')) || 300);
   if (style === 'none') return Promise.resolve();
   const o = document.createElement('div');
   o.className = 'launch';

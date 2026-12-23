@@ -6,52 +6,42 @@
 import { DEG } from './math.js';
 
 /** @typedef {import('./math.js').Vec3} Vec3 */
-/** A view: the way the eye faces, and either how much it takes in (`fov`, with the picture moved down by `shift` of
- * its height) or what it frames: part of a live surface, by its u and v, `pad` times its size, to its width alone
- * with `wide`. @typedef {{ yaw: number, pitch: number, fov?: number, shift?: number,
- *   fit?: string, u?: number[], v?: number[], pad?: number, wide?: boolean }} View */
+/** A view: the way the eye faces, and either how much it takes in (`fov`, top to bottom) or what it frames: a live
+ * surface, `pad` times its size. The eye looks straight at the middle of what it sees, as an eye does, so looking up
+ * and down is a turn of the head and nothing slides; only a page read (`wide`) is seen square on, however far down it
+ * one reads. @typedef {{ yaw: number, pitch: number, fov?: number, fit?: string, pad?: number, wide?: boolean }} View */
 /** @typedef {{ name: string, views: Record<string, View>, first: string }} Place */
 /** @typedef {import('/th/contract.js').AppId} AppId */
 
-/** The page's text ends short of the vellum's painted border: this much of its width fills a phone, to just past the
- * bar of gold and blue that the border grows from. */
-const READ = 0.762;
-
 /** @type {Record<string, Place>} */
 export const PLACES = {
-  desk: { name: 'Your desk', first: 'desk', views: { desk: { yaw: 0, pitch: 1.5, fov: 85, shift: 0.165 } } },
+  desk: { name: 'Your desk', first: 'desk', views: { desk: { yaw: 0, pitch: 9, fov: 74 } } },
   book: {
     name: 'The book',
     first: 'R',
     views: {
-      R: { yaw: 0, pitch: Number.NaN, fit: 'pageR', u: [0, READ], wide: true },
-      L: { yaw: 0, pitch: Number.NaN, fit: 'pageL', u: [1 - READ, 1], wide: true },
-      T: { yaw: 0, pitch: Number.NaN, fit: 'pageR', u: [0, READ], wide: true },
+      R: { yaw: 0, pitch: Number.NaN, fit: 'pageR', wide: true },
+      L: { yaw: 0, pitch: Number.NaN, fit: 'pageL', wide: true },
+      T: { yaw: 0, pitch: Number.NaN, fit: 'pageR', wide: true },
     },
   },
-  hall: {
-    name: 'The hall',
-    first: 'banner',
-    views: {
-      banner: { yaw: 180, pitch: 4, fit: 'banner', pad: 1.06 },
-    },
-  },
+  hall: { name: 'The hall', first: 'banner', views: { banner: { yaw: 180, pitch: 4, fit: 'banner', pad: 1.05 } } },
   organ: { name: 'The organ', first: 'sheet', views: { sheet: { yaw: -45, pitch: -7, fit: 'sheet', pad: 1.06 } } },
   parlour: {
     name: 'The painting',
     first: 'painting',
     views: {
       painting: { yaw: -45, pitch: 0, fit: 'painting', pad: 1.42 },
-      guitar: { yaw: 170.4, pitch: -17, fov: 74, shift: 0.02 },
+      guitar: { yaw: 172, pitch: -14, fov: 64 },
     },
   },
-  window: { name: 'The great window', first: 'out', views: { out: { yaw: 0, pitch: 7, fov: 80, shift: 0.06 } } },
-  media: { name: 'The window seat', first: 'out', views: { out: { yaw: 135, pitch: 12, fov: 81, shift: 0.05 } } },
-  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: -10, fov: 88, shift: 0.18 } } },
-  icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 2, fov: 66, shift: 0.02 } } },
-  dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 62, fov: 92 } } },
-  clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 17, fov: 80, shift: 0.02 } } },
-  gallery: { name: 'The gallery', first: 'down', views: { down: { yaw: 45, pitch: -29, fov: 84 } } },
+  window: { name: 'The great window', first: 'out', views: { out: { yaw: 0, pitch: 13, fov: 74 } } },
+  media: { name: 'The window seat', first: 'out', views: { out: { yaw: 135, pitch: 14, fov: 74 } } },
+  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: 6, fov: 76 } } },
+  icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 4, fov: 64 } } },
+  dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 64, fov: 82 } } },
+  clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 19, fov: 74 } } },
+  gallery: { name: 'The gallery', first: 'down', views: { down: { yaw: 42, pitch: -27, fov: 76 } } },
 };
 
 /** What the thing at a place (or at one view there) opens. @type {Record<string, AppId>} */
@@ -63,25 +53,6 @@ export const HOLDS = {
   'parlour/painting': 'photos',
   'parlour/guitar': 'guitar',
 };
-/** The list of places: what each holds, and where it is. @type {{ go: string, view?: string, name: string,
- *   where?: string, open?: AppId }[]} */
-export const ROWS = [
-  { go: 'book', name: 'Chat', where: 'the book on your desk' },
-  { go: 'book', view: 'L', name: 'Briefing', where: 'its left-hand page' },
-  { go: 'window', open: 'astra', name: 'Astra', where: 'the great window' },
-  { go: 'books', open: 'study', name: 'Study', where: 'the library' },
-  { go: 'media', open: 'media', name: 'My Media', where: 'the window seat' },
-  { go: 'organ', open: 'music', name: 'Music', where: 'the organ' },
-  { go: 'organ', open: 'podcasts', name: 'Podcasts', where: 'the organ' },
-  { go: 'parlour', view: 'painting', open: 'photos', name: 'Photos', where: 'the painting' },
-  { go: 'parlour', view: 'guitar', open: 'guitar', name: 'Guitar', where: 'the chair beside it' },
-  { go: 'hall', name: 'Menu and Settings', where: 'the banner in the hall' },
-  { go: 'desk', name: 'Your desk' },
-  { go: 'icons', name: 'The icons' },
-  { go: 'dome', name: 'Under the dome' },
-  { go: 'clock', name: 'The great clock' },
-  { go: 'gallery', name: 'The gallery' },
-];
 /** @param {{ id: string, view: string }} at */
 export const holds = (at) => HOLDS[at.id] ?? HOLDS[`${at.id}/${at.view}`] ?? null;
 /** What a place is called. @param {{ id: string, view: string }} at */
@@ -94,6 +65,7 @@ export const THINGS = [
   { id: 'book', at: [0, 1.33, 6.34], r: 0.42, place: 'book' },
   { id: 'window', at: [0, 8.6, -12.2], r: 4.4, place: 'window' },
   { id: 'icons', at: [0, 2.3, -13.2], r: 1.7, place: 'icons' },
+  { id: 'reading', at: [9.61, 0.98, -9.61], r: 0.4, place: 'books' },
   { id: 'library', at: [10.2, 2.6, -10.2], r: 3, place: 'books' },
   { id: 'windowseat', at: [9.6, 3.6, 9.6], r: 2.6, place: 'media' },
   { id: 'painting', at: [-11.755, 1.88, 6.616], r: 1, place: 'parlour', view: 'painting' },
@@ -104,6 +76,9 @@ export const THINGS = [
   { id: 'banner', at: [0, 2.06, 22.72], r: 1.35, place: 'hall' },
   { id: 'dome', at: [0, 24, 0], r: 6, place: 'dome' },
 ];
+/** What the eye goes into as an app opens, where that is not the middle of the view: Study is the open book.
+ * @type {Record<string, Vec3>} */
+export const INTO = { books: [9.61, 0.98, -9.61] };
 /** South of this is the hall. */
 const SILL = 13;
 
@@ -145,41 +120,48 @@ export function thingAt(eye, d) {
  * @returns {Aim}
  */
 export function aim(v, spec, live, screen) {
-  const pitch = Number.isNaN(v.pitch) ? (spec.tilt ?? 0) : v.pitch;
+  let yaw = v.yaw;
+  let pitch = Number.isNaN(v.pitch) ? (spec.tilt ?? 0) : v.pitch;
   const aspect = screen.w / screen.h;
+  if (!v.fit) {
+    const tan = Math.tan((Math.min(v.fov ?? 76, aspect > 0.75 ? 62 : 180) * DEG) / 2);
+    return { yaw, pitch, tan, cx: 0, cy: 0 };
+  }
   const free = Math.max(0.3, (screen.h - screen.top - screen.bottom) / screen.h);
   const lift = (screen.bottom - screen.top) / screen.h;
-  if (!v.fit) {
-    const tan = Math.tan((Math.min(v.fov ?? 80, aspect > 0.75 ? 62 : 180) * DEG) / 2);
-    return { yaw: v.yaw, pitch, tan, cx: 0, cy: 2 * (v.shift ?? 0) * tan };
-  }
-  const box = bounds(live[v.fit], spec.eye, v.yaw, pitch, v.u ?? [0, 1], v.v ?? [0, 1]);
+  const def = live[v.fit];
   const pad = v.pad ?? 1;
-  const [w, h] = [((box[1] - box[0]) / 2) * pad, ((box[3] - box[2]) / 2) * pad];
-  // a page is read at the width of the screen; on a wide one, whole
-  const tan = v.wide ? Math.min(w / aspect, (h * 1.04) / free) : Math.max(w / aspect, h / free);
-  let cy = (box[2] + box[3]) / 2 - lift * tan;
+  let box = bounds(def, spec.eye, yaw, pitch);
+  const middle = () => [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2];
+  const half = () => [((box[1] - box[0]) / 2) * pad, ((box[3] - box[2]) / 2) * pad];
   if (v.wide) {
-    // taller than the free part of the screen: the page's foot, where one writes, stays in sight
-    const foot = box[2] + (box[3] - box[2]) * 0.045;
-    const low = foot + tan * (1 - (2 * screen.bottom) / screen.h);
-    if (screen.bottom > 0) cy = low;
+    // a page is read at the width of the screen; on a wide one, whole
+    const [w, h] = half();
+    const tan = Math.min(w / aspect, h / free);
+    const [cx, cy] = middle();
+    // a page a little taller than the screen shows its foot, where one writes; a shorter one, all of it
+    return { yaw, pitch, tan, cx, cy: tan * free < h ? box[2] + tan * (1 - (2 * screen.bottom) / screen.h) : cy - lift * tan };
   }
-  return { yaw: v.yaw, pitch, tan, cx: (box[0] + box[1]) / 2, cy };
+  // the head turned to face it, a few times over: what it frames is another shape from each angle
+  let tan = 1;
+  for (let k = 0; k < 4; k++) {
+    const [w, h] = half();
+    tan = Math.max(w / aspect, h / free);
+    const [cx, cy] = middle();
+    yaw += Math.atan(cx) / DEG;
+    pitch += Math.atan(cy - lift * tan) / DEG;
+    box = bounds(def, spec.eye, yaw, pitch);
+  }
+  return { yaw, pitch, tan, cx: 0, cy: 0 };
 }
-/** How far part of a surface reaches to each side of the way faced, as tangents: left, right, foot, head.
- * @param {import('./surfaces.js').MeshDef} def @param {number[]} eye @param {number} yaw @param {number} pitch
- * @param {number[]} us @param {number[]} vs */
-export function bounds(def, eye, yaw, pitch, us, vs) {
+/** How far a surface reaches to each side of the way faced, as tangents: left, right, foot, head.
+ * @param {import('./surfaces.js').MeshDef} def @param {number[]} eye @param {number} yaw @param {number} pitch */
+export function bounds(def, eye, yaw, pitch) {
   const [cy, sy] = [Math.cos(yaw * DEG), Math.sin(yaw * DEG)];
   const [cp, sp] = [Math.cos(pitch * DEG), Math.sin(pitch * DEG)];
   const b = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  // the part's edge by its nearest points: the surfaces are fine grids
-  const near = (/** @type {number[]} */ q) =>
-    q[0] >= us[0] - 0.035 && q[0] <= us[1] + 0.035 && q[1] >= vs[0] - 0.035 && q[1] <= vs[1] + 0.035;
-  for (const [i, q] of def.uv.entries()) {
-    if (!near(q)) continue;
-    const p = def.pos[i].map((n, k) => n - eye[k]);
+  for (const at of def.pos) {
+    const p = at.map((n, k) => n - eye[k]);
     const x = p[0] * cy + p[2] * sy;
     const f = p[0] * sy - p[2] * cy;
     const z = f * cp + p[1] * sp;

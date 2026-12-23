@@ -76,6 +76,7 @@ export async function startNews() {
     el('div', { class: 'decide' }, [got]),
   ]);
   turns.append(card);
+  document.dispatchEvent(new CustomEvent('th:news')); // a look that writes the conversation itself writes this too
 }
 
 /** Resolves once no finger or button is down (at once if none is). */
