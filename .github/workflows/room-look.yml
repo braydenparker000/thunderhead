@@ -9,11 +9,11 @@ permissions:
 jobs:
   look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,4 +28,4 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.56.1-chromium-headless-shell
       - run: node scripts/fonts.mjs
-      - run: ONLY=nothing,filter,fillText,stroke timeout 300 node scripts/room-look.mjs
+      - run: lscpu | grep 'Model name'; timeout 420 node --test tests/worlds-browser.test.mjs tests/zone-browser.test.mjs tests/settings-builder-browser.test.mjs

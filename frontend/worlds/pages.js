@@ -77,6 +77,42 @@ export const RIBBONS = [
 ];
 const RIBBON = { w: 142, gap: 8, y0: 97, long: 206, short: 172 };
 
+/** A ribbon's outline from its bar down to its two points. @param {Ctx} ctx @param {number} x @param {number} y1 */
+function outline(ctx, x, y1) {
+  const { w, y0 } = RIBBON;
+  ctx.beginPath();
+  ctx.moveTo(x, y0);
+  ctx.lineTo(x + w, y0);
+  ctx.quadraticCurveTo(x + w - 3, (y0 + y1) / 2, x + w + 1, y1);
+  ctx.lineTo(x + w / 2, y1 - 20);
+  ctx.lineTo(x - 1, y1);
+  ctx.quadraticCurveTo(x + 3, (y0 + y1) / 2, x, y0);
+  ctx.closePath();
+}
+/** The soft shadow of a ribbon that long, blurred once on a scrap of its own and then only stamped: blurred on the page
+ * itself it took nine tenths of the time a page is painted in, at every frame of a scroll.
+ * @param {number} y1 @returns {HTMLCanvasElement | null} */
+function shadowOf(y1) {
+  const kept = shadows.get(y1);
+  if (kept || typeof document === 'undefined') return kept ?? null;
+  const c = document.createElement('canvas');
+  c.width = RIBBON.w + 2 * SOFT;
+  c.height = y1 - RIBBON.y0 + 2 * SOFT;
+  const ctx = c.getContext('2d', { willReadFrequently: true }); // (small, and the processor's own work)
+  if (!ctx) return null;
+  ctx.translate(SOFT, SOFT - RIBBON.y0);
+  ctx.filter = 'blur(4.6px)';
+  ctx.fillStyle = 'rgba(70,48,28,.28)';
+  outline(ctx, 0, y1);
+  ctx.fill();
+  shadows.set(y1, c);
+  return c;
+}
+/** @type {Map<number, HTMLCanvasElement>} */
+const shadows = new Map();
+/** The room the blur needs all round. */
+const SOFT = 16;
+
 /** One silk ribbon's end, hanging from the bar at the page's head, its name left bare in the silk.
  * @param {Ctx} ctx @param {number} x @param {{ name: string, silk: number[] }} r @param {boolean} on */
 function ribbon(ctx, x, r, on) {
@@ -84,24 +120,8 @@ function ribbon(ctx, x, r, on) {
   const y1 = on ? RIBBON.long : RIBBON.short;
   const lit = (/** @type {number} */ k) => css(r.silk.map((v) => Math.min(1, v + (1 - v) * k)));
   ctx.save();
-  const path = () => {
-    ctx.beginPath();
-    ctx.moveTo(x, y0);
-    ctx.lineTo(x + w, y0);
-    ctx.quadraticCurveTo(x + w - 3, (y0 + y1) / 2, x + w + 1, y1);
-    ctx.lineTo(x + w / 2, y1 - 20);
-    ctx.lineTo(x - 1, y1);
-    ctx.quadraticCurveTo(x + 3, (y0 + y1) / 2, x, y0);
-    ctx.closePath();
-  };
-  // its shadow on the page
-  ctx.save();
-  ctx.translate(5, 6);
-  path();
-  ctx.fillStyle = 'rgba(70,48,28,.28)';
-  ctx.filter = 'blur(4px)';
-  ctx.fill();
-  ctx.restore();
+  const shadow = shadowOf(y1);
+  if (shadow) ctx.drawImage(shadow, x + 5 - SOFT, y0 + 6 - SOFT);
   // silk: folds down its length
   const pale = on ? 0 : 0.16;
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
@@ -115,7 +135,7 @@ function ribbon(ctx, x, r, on) {
     [1, 0.02],
   ])
     g.addColorStop(at, lit(k + pale));
-  path();
+  outline(ctx, x, y1);
   ctx.fillStyle = g;
   ctx.fill();
   ctx.save();
