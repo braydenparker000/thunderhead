@@ -77,7 +77,7 @@ export function drawReading(ctx, r) {
     if (lines.length < 4 && !lines.some((l) => l.endsWith('…'))) break;
   }
   const lead = hand.size * 1.08;
-  const tall = lines.length * lead + (r.author ? 74 : 0) + 120;
+  const tall = lines.length * lead + (r.author ? 74 : 0) + 172;
   let y = y0 + Math.max(0, (y1 - y0 - tall) / 2) + hand.size * 0.8;
   for (const l of lines) {
     line(ctx, hand, l, mid, y, { align: 'center' });
@@ -88,11 +88,11 @@ export function drawReading(ctx, r) {
     line(ctx, by, broken((s) => widthOf(ctx, by, s), r.author, room, 1)[0], mid, y + 12, { align: 'center' });
     y += 74;
   }
-  headRule(ctx, x0 + room * 0.16, x1 - room * 0.16, y);
+  headRule(ctx, x0 + room * 0.16, x1 - room * 0.16, y - 14, 86);
   const far = r.pages > 1 ? `leaf ${roman(r.page)} of ${roman(r.pages)}` : `leaf ${roman(r.page)}`;
   const small = { ...HANDS.italic, size: 40 };
   const say = widthOf(ctx, small, far) > room ? `leaf ${r.page}${r.pages > 1 ? ` of ${r.pages}` : ''}` : far;
-  line(ctx, small, say, mid, y + 62, { align: 'center' });
+  line(ctx, small, say, mid, y + 122, { align: 'center' });
 }
 
 /**

@@ -532,10 +532,10 @@ export function filler(ctx, x0, x1, y, h = 20, turn = 0) {
 /** How deep a page's penwork is under its heading. */
 export const RULE = 158;
 /** The penwork under a page's heading, red and blue about a gilded ball. @param {Ctx} ctx
- * @param {number} x0 @param {number} x1 @param {number} y its top */
-export function headRule(ctx, x0, x1, y) {
-  const w = (RULE * (art.at.rule?.[2] ?? 1)) / (art.at.rule?.[3] ?? 1);
-  if (!stamp(ctx, 'rule', (x0 + x1 - w) / 2, y, w, RULE)) ruled(ctx, x0, x1, y + 14, 1.4, 'red', 0.8);
+ * @param {number} x0 @param {number} x1 @param {number} y its top @param {number} [h] its depth */
+export function headRule(ctx, x0, x1, y, h = RULE) {
+  const w = (h * (art.at.rule?.[2] ?? 1)) / (art.at.rule?.[3] ?? 1);
+  if (!stamp(ctx, 'rule', (x0 + x1 - w) / 2, y, w, h)) ruled(ctx, x0, x1, y + 14, 1.4, 'red', 0.8);
 }
 
 /** A red wax seal, and what is pressed into it: a star, an arrow while it can send, a microphone where a tap speaks, a

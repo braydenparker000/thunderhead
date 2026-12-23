@@ -68,6 +68,10 @@ the seal, the month's letters, a pointing hand) comes from one sheet of painted 
 `look.hand`), made after real leaves and laid on as what it does to the vellum under it. Without the sheet the same things
 are drawn by the pen.
 
+The same ink writes the music sheet on the organ (`sheet.js`: painted M and P for Music and Podcasts; with something on, a
+gold bead on the rail and a seal that plays and pauses) and the name of what is being read, on the library's open book
+(`reading.js`).
+
 - Four silk ribbons hang at the head of every page: Today, Briefing, Past days, Search. The page's edge leads back to
   the desk.
 - Today is the day's conversation under its date and a rubric for each hour, or, before there is any, a painted letter
@@ -90,7 +94,8 @@ are drawn by the pen.
 
 A crimson cloth with gilt rows: Now, Every conversation, Search everything; then Settings' own headings
 (`apps/settings/pages.js`), each opening its leaf of pages. Look's leaf has its own controls. "Plain menu" at its
-foot is home's own menu.
+foot is home's own menu. The writing is sewn: satin stitches of gold and cream thread, raised off the velvet, a
+thin stroke one thread wide (`thread` in `surfaces.js`).
 
 ## The painting (`painting.js`)
 
