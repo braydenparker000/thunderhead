@@ -428,9 +428,9 @@ function peaksOf(buf) {
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, seek: HTMLInputElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => Promise<boolean>,
  *   thread: (id: string, focus?: string) => void, plain: () => void, room: () => void,
- *   onSeal?: () => void }} o `seek`: the unseen field that takes the search's letters
+ *   blob: (path: string) => Promise<Blob>, onSeal?: () => void }} o `blob`: a file of the release; `seek`: the unseen field that takes the search's letters
  */
-export async function createHours({ space, canvas, ask, q, seek, open, turn, thread, plain: plainPage, room, onSeal }) {
+export async function createHours({ space, canvas, ask, q, seek, open, turn, thread, plain: plainPage, room, blob, onSeal }) {
   const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, model, { haptic }] =
     await Promise.all([
       import('/th/chat/index.js'),
@@ -471,7 +471,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   await loadFaces();
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
   // near enough a dot of the page to a dot of the phone's screen, where it has the memory
-  const view = createBookView({ space, scale: mem <= 4 ? 0.9 : 1.12 });
+  const view = createBookView({ space, blob, scale: mem <= 4 ? 0.9 : 1.12 });
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */

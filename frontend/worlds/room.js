@@ -19,6 +19,9 @@ import * as S from './shaders.js';
  * @property {Record<string, import('./around.js').PlaceSpec>} places
  * @property {Record<string, import('./surfaces.js').MeshDef>} live
  * @property {Record<string, number[]>} doors each leaf's hinge (x, y, z) and how far it swings, in degrees
+ * @property {Record<string, import('./math.js').Vec3[]>} [ways] the treads of the stairs, to the places they lead to
+ * @property {Record<string, [number, number, number, number]>} [hand] where each painted piece is on the book's sheet
+ *   (`room/hand.webp`): x, y, width, height
  * @property {number[][]} flames x, y, z (z up, as the room was made), height
  * @property {number[]} late which of them burn on through the small hours
  * @property {Record<string, Mat>} mats

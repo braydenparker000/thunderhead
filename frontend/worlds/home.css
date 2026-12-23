@@ -10,7 +10,6 @@
 @font-face{font-family:"Hours Hand";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-hand.woff2") format("woff2")}
 @font-face{font-family:"Hours Swash";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-swash.woff2") format("woff2")}
 @font-face{font-family:"Hours Rubric";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-rubric.woff2") format("woff2")}
-@font-face{font-family:"Hours Initials";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-initials.woff2") format("woff2")}
 
 :root[data-worlds]{--wn-glass:rgba(13,11,14,.66);--wn-cream:#efe6d3;--wn-dim:rgba(239,230,211,.68);--wn-gold:#d9b46a;--wn-line:rgba(217,180,106,.32);--wn-foot:calc(var(--dock-h,0px) + env(safe-area-inset-bottom,0px))}
 

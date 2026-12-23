@@ -325,7 +325,7 @@ async function start() {
     root.dataset.worldsAt = to ? 'way' : here.id;
     placeName.textContent = nameOf(here);
     placeHint.textContent = to
-      ? 'Tap here to turn back'
+      ? 'Hold to run · tap here to turn back'
       : app
         ? `${many ? 'Tap for another · hold' : 'Hold'} to open ${app.name}`
         : here.id === 'desk'
@@ -504,12 +504,6 @@ async function start() {
   const isHere = (t) => !t || (t.place === space.here.id && (!t.view || t.view === space.here.view));
   /** Where a touch on a thing leads: the hall's doors lead back in. @param {NonNullable<Thing>} t */
   const leads = (t) => (t.id === 'doors' && space.here.id === 'hall' ? { id: 'desk' } : { id: t.place, view: t.view });
-  /** What holding a finger on something opens, there or once one is there. @param {Thing} t @returns {AppId | null} */
-  const opens = (t) => {
-    if (isHere(t)) return holds(space.here);
-    const to = leads(/** @type {NonNullable<Thing>} */ (t));
-    return holds({ id: to.id, view: to.view ?? PLACES[to.id].first });
-  };
   /** Where the library's open book leads: Study, at the page last read there. @param {Thing} t */
   const read_ = (t) => (t?.id === 'reading' && lectern?.book ? `/study/?book=${encodeURIComponent(lectern.book.id)}` : '');
   const ringOff = () => ring.classList.remove('in');
@@ -535,9 +529,11 @@ async function start() {
       keyboard = px;
       seen();
     },
-    /** @param {{ thing: Thing, x: number, y: number, ms: number }} e */
+    /** A finger rests on something. What is elsewhere needs it held only a moment; what one stands at, till the ring
+     * round the finger closes. @param {{ thing: Thing, x: number, y: number, ms: number }} e */
     press: (e) => {
-      if (over || at('book') || at('hall') || !opens(e.thing)) return;
+      if (!isHere(e.thing)) return 170;
+      if (over || at('book') || at('hall') || !holds(space.here)) return;
       ring.style.setProperty('--x', `${e.x}px`);
       ring.style.setProperty('--y', `${e.y}px`);
       ring.style.setProperty('--ms', `${e.ms}ms`);
@@ -556,10 +552,10 @@ async function start() {
       if (over) return;
       const t = e.thing;
       if (space.going) {
-        // on the way: another thing is gone to instead, and anything else is a step quicker
+        // on the way: another thing is gone to instead
         const to = t && leads(t);
-        if (!to || to.id === space.going.id || at('book')) return space.hurry();
-        return go(to.id, to.view);
+        if (to && to.id !== space.going.id && !at('book')) go(to.id, to.view);
+        return;
       }
       if (at('hall') && banner?.tap(e.x, e.y)) return;
       if (at('organ') && sheet?.tap(e.x, e.y)) return;
@@ -574,13 +570,16 @@ async function start() {
     hold: (e) => {
       ringOff();
       const t = e.thing;
-      if (over || space.going || at('hall')) return;
-      const app = opens(t);
-      if (!app && isHere(t)) return tell();
+      if (over || space.going) return;
+      if (!isHere(t)) {
+        // held on what is elsewhere: one runs there, for as long as the finger stays down
+        const to = leads(/** @type {NonNullable<Thing>} */ (t));
+        return go(to.id, to.view);
+      }
+      const app = !at('hall') && holds(space.here);
+      if (!app) return tell();
       void import('/th/motion.js').then((m) => m.haptic('open')).catch(() => {});
-      if (isHere(t)) return launchApp(/** @type {AppId} */ (app), read_(t));
-      const to = leads(/** @type {NonNullable<Thing>} */ (t));
-      go(to.id, to.view, app, read_(t));
+      launchApp(app, read_(t));
     },
   });
   on(act, 'click', () => {
@@ -846,6 +845,7 @@ async function start() {
     offs.push(() => b.destroy());
     if (ask && q) {
       const h = await createHours({
+        blob: assets.blob,
         space,
         canvas,
         ask,
@@ -913,7 +913,7 @@ async function start() {
   if (roomy())
     assets
       .prefetch(
-        ['room/look.bin', 'room/plan.webp', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
+        ['room/look.bin', 'room/hand.webp', 'room/plan.webp', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
         alive,
       )
       .then((whole) => (whole ? assets.prune() : undefined))
