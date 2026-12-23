@@ -28,4 +28,4 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.56.1-chromium-headless-shell
       - run: node scripts/fonts.mjs
-      - run: lscpu | grep 'Model name'; for i in 1 2; do timeout 420 node --test tests/worlds-browser.test.mjs tests/zone-browser.test.mjs tests/settings-builder-browser.test.mjs || echo ROUND $i FAILED; done
+      - run: lscpu | grep 'Model name'; timeout 300 node --test tests/zz-room-try.test.mjs
