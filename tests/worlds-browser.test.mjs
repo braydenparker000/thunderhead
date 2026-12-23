@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { API, mockApi, TOKEN } from './fixtures/mock-api.mjs';
 import { proposal } from './fixtures/mock-proposals.mjs';
-import { afterFirstPaint, outlast } from './fixtures/waits.mjs';
+import { afterFirstPaint, outlast, until as untilTrue } from './fixtures/waits.mjs';
 import { inventedRelease } from './fixtures/worlds-release.mjs';
 
 const live = Boolean(process.env.SITE_URL);
@@ -262,9 +262,7 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   await at('book');
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
   // (the book is made a moment after the room shows)
-  const sheet = () => asked.some((p) => p.endsWith('/room/hand.webp'));
-  for (let i = 0; i < 100 && !sheet(); i++) await page.waitForTimeout(50);
-  assert.ok(sheet(), 'what it is painted with comes with the room');
+  await untilTrue(() => asked.some((p) => p.endsWith('/room/hand.webp')), { message: 'what it is painted with comes with the room' });
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
   let focused = false;
