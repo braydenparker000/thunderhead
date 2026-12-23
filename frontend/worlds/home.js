@@ -20,7 +20,7 @@ import { holds, nameOf, PLACES } from './places.js';
 
 /** The pictures' release in the private bucket (chapel/<release>/, the folder this look took over): a new render is a
  * new name. */
-export const RELEASE = '2026-12-22-d';
+export const RELEASE = '2026-12-23-a';
 
 /** How often a lost drawing context is built again before home goes plain. */
 const RESTARTS = 3;
@@ -499,7 +499,7 @@ async function start() {
         paper = c;
       } else l.shell.style.background = '';
       risen = !paper || l.ready;
-      l.shell.classList.toggle('on-paper', !risen);
+      l.shell.classList.toggle('worlds-on-paper', !risen);
     },
     /** The paper where the app is, on its way (C: x, y, width, height); how much of the app shows on it.
      * @param {unknown} _l @param {number[]} C @param {number} u 0 on the sheet, 1 the whole screen */
@@ -513,7 +513,7 @@ async function start() {
     const l = island.st.layer;
     if (risen || !l) return;
     risen = true;
-    l.shell.classList.remove('on-paper');
+    l.shell.classList.remove('worlds-on-paper');
     l.frame.style.opacity = '';
     l.frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
   });
