@@ -380,7 +380,7 @@ const budgets = [
   // library: space.js, room.js, around.js, surfaces.js, path.js, gl.js and the shaders), the places and home's part in
   // them (places.js, home.js), the book on the desk (book.js, bookview.js, hours.js), the banner, the music sheet and the
   // painting. CSS 16,343 measured (20,019).
-  // (2026-12-22, the third pass; the owner said yes to a higher limit first) JS 390,000 to 452,000, 445,900 measured: all of
+  // (2026-12-22, the third pass; the owner said yes to a higher limit first) JS 390,000 to 452,000, 451,900 measured: all of
   // the chat in the book (pages.js: the ribbons, the writing at the page's foot, the calendar and its search), the floor
   // plan in place of the list (plan.js), the night outside as it is now (night.js), the library's open book (reading.js),
   // and looking, holding and drawing nearer (space.js). CSS 17,000 to 23,000, 22,000 measured: the plate, the plan, and
