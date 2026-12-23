@@ -3,7 +3,7 @@
 // lead between them; and the book open in the library (reading.js). Every example here is invented.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HANDS, layoutCode, PAGE, runOn, setPara } from '../frontend/worlds/book.js';
+import { HANDS, layoutCode, PAGE, setPara } from '../frontend/worlds/book.js';
 import {
   briefingFrom,
   clockOf,
@@ -62,17 +62,6 @@ test('a reply is written without its markup: emphasis, code, links and headings 
   // words with underscores and arithmetic are left as they are
   assert.equal(plain('Rename file_name_here, then 2 * 3 * 4.'), 'Rename file_name_here, then 2 * 3 * 4.');
   assert.equal(plain('It was _quite_ late.'), 'It was quite late.');
-});
-
-test('the page runs paragraphs on, each after the first opened by a pilcrow', () => {
-  const hand = { face: 'Hours Hand', size: 36, ink: 'iron' };
-  const runs = runOn('First part.\nSecond part.\n\n  \nThird.', hand);
-  assert.deepEqual(
-    runs.map((r) => r.text),
-    ['First part.', '¶', 'Second part.', '¶', 'Third.'],
-  );
-  assert.equal(runs[1].hand.face, 'EB Garamond');
-  assert.deepEqual(runOn('  ', hand), [{ text: ' ', hand }]);
 });
 
 test('the conversation becomes the page: an hour\'s rubric, the asks, the replies, and the rest in red', () => {

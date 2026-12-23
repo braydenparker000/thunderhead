@@ -1,10 +1,9 @@
 // @ts-check
 // The great banner in the hall: the menu and Settings, worked in gold thread on crimson velvet (the owner,
-// 2026-12-22: "Settings can live on a stylized banner in a hall way outside the great doors"). The velvet, its border
-// and the light on it are rendered; the thread is the phone's, laid over the cloth where it hangs. At rest it shows
-// the conversations (Now, Every conversation, Search everything) and Settings' headings as Settings has them
-// (apps/settings/pages.js), each with its emblem and its pages named under it. A heading opens its leaf: its pages,
-// each of which opens over the hall; Look's own controls are on its leaf. "Plain menu" at the foot is home's own.
+// 2026-12-22: "Settings can live on a stylized banner in a hall way outside the great doors"). The velvet and its border
+// are rendered; the thread is the phone's, sewn on where the cloth hangs. At rest it shows the conversations and Settings'
+// headings as Settings has them (apps/settings/pages.js); a heading opens its leaf of pages, each of which opens over the
+// hall. "Plain menu" at the foot is home's own.
 
 import { partOfDay } from '/th/convos/model.js';
 import { mindName } from '/th/copy.js';

@@ -200,6 +200,21 @@ test('there is a way from every place to every other, round the furniture, and i
   }
 });
 
+test('one who changes their mind twice on a stair goes straight back up it, not down and round', () => {
+  const eyes = /** @type {any} */ (EYES);
+  const [x, top, z] = eyes.gallery;
+  const ways = { gallery: Array.from({ length: 60 }, (_, i) => /** @type {any} */ ([-7 + ((x + 7) * i) / 59, ((top - 1.66) * i) / 59, 3.4 + ((z - 3.4) * i) / 59])) };
+  const along = (/** @type {any} */ way, /** @type {number} */ s) => ({ steps: way.steps, i: way.marks.findLastIndex((/** @type {number} */ m) => m <= s), p: way.at(s) });
+  const down = route(walk('gallery', 'desk', eyes, ways));
+  const aside = route(walk('', 'organ', eyes, ways, along(down, 4)));
+  assert.ok(aside.length < down.length + 8, `on to the organ: ${aside.length.toFixed(1)} m`);
+  const back = route(walk('', 'gallery', eyes, ways, along(aside, 0.5)));
+  assert.ok(back.length > 3.5 && back.length < 5.5, `back up: ${back.length.toFixed(1)} m`);
+  const hall = route(walk('', 'hall', eyes, ways, along(back, 1)));
+  assert.ok(hall.length > back.length && hall.points.every((q) => q.every(Number.isFinite)));
+  assert.equal(route(walk('', 'organ', eyes, ways, along(down, down.length - 0.004))).steps.at(-1)?.n, 'organ');
+});
+
 test('one walks at a walking pace, runs while a finger is held, turns the head no faster than a head turns, and arrives', () => {
   const hz = 60;
   const go = (/** @type {string} */ from, /** @type {string} */ to, /** @type {(t: number) => boolean} */ held) => {

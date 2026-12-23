@@ -586,7 +586,7 @@ vec3 sewn(vec2 uv) {
   float lit = max(dot(N, vec3(-.36, -.55, .754)), 0.), gleam = pow(max(dot(N, vec3(-.19, -.29, .938)), 0.), 26.);
   return vec3((.06 + 1.2 * lit) * (1. - .5 * fine * f * f * f * f) * (.80 + .4 * own.x), gleam * own.y, (l + r + u + d + L + R + U + D) * .125);
 }`;
-/** 0 'multiply': it darkens what is there. 1 'over': colour on it, in the light that falls there. 2 'glow': light added.
+/** 1 'over': colour on it, in the light that falls there. 2 'glow': light added.
  * 3 'ink': written or painted on the skin of a page. 4 'thread': sewn on cloth, in the light that falls there. */
 export const SURFACE_FRAG = `${HEAD}
 in vec2 vUv;
@@ -614,7 +614,6 @@ void main() {
     float d = length(v), o = 1. / max(textureLod(uFarA, at, 0.).r, .0005);
     show *= smoothstep(-.10 - d * .02, -.05 - d * .01, o - d);
   }
-  if (uMode == 0) { color = vec4(mix(vec3(1.), t.rgb + (1. - t.a), show), 1.); return; }
   if (uMode == 3) {
     vec4 k = inked(vUv);
     color = vec4(mix(vec3(1.), mix(k.rgb, vec3(1., .9, .74), k.a), show), k.a * show * .6);

@@ -1,6 +1,6 @@
 // @ts-check
-// The live room: what one walks through between the set places. Its stone, wood, gold and glass (1.5 million
-// triangles in sections, only those in view drawn), lit by light baked for every surface, reflecting itself; the
+// The live room: what one walks through between the set places. Its stone, wood, gold and glass (about 2
+// million triangles in sections, only those in view drawn), lit by light baked for every surface, reflecting itself; the
 // night outside with its city and stars; the flames, the motes of dust and the great clock's hands. All of it comes
 // in the background after the first picture shows (`load`), a piece at a time, so the page never stalls.
 

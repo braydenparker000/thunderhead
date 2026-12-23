@@ -30,6 +30,7 @@ import {
   goldDot,
   HANDS,
   hasSky,
+  blot,
   headRule,
   INKS,
   layoutAttachments,
@@ -800,7 +801,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   }
   hits.push({ kind: 'draft', x0: WRITE.x - 20, y0: p.lines[0].y - 62, x1: WRITE.last, y1: p.foot });
 
-  stamp(ctx, 'roundel', x0 - 12, p.foot - 114, 84);
+  if (!stamp(ctx, 'roundel', x0 - 12, p.foot - 114, 84)) blot(ctx, x0 + 30, p.foot - 72, 34, 'blueblack', '+');
   hits.push({ kind: 'attach', x0: x0 - 36, y0: p.foot - 134, x1: x0 + 72, y1: p.foot + 20 });
 
   const up = page.ready ?? 0;
@@ -820,7 +821,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
 /** A roundel over the foot: down to the newest line. @param {Ctx} ctx @param {number} y @returns {PageHit} */
 export function drawNewest(ctx, y) {
   const x = SEAL.x;
-  stamp(ctx, 'newest', x - 42, y - 42, 84);
+  if (!stamp(ctx, 'newest', x - 42, y - 42, 84)) blot(ctx, x, y, 34, 'blueblack', '↓');
   return { kind: 'newest', x0: x - 62, y0: y - 60, x1: x + 62, y1: y + 60 };
 }
 
@@ -926,7 +927,7 @@ export function drawBriefing(ctx, b, scroll = 0) {
     for (const [i, s] of b.sections.entries()) {
       if (seen(y)) {
         const head = { ...HANDS.rubric, size: 40 };
-        line(ctx, { ...HANDS.pilcrow, size: 46 }, '¶', x0, y);
+        line(ctx, { face: 'EB Garamond', size: 46, ink: 'blue', rot: 0.1 }, '¶', x0, y);
         line(ctx, head, s.head, x0 + 36, y);
         const xe = x0 + 36 + widthOf(ctx, head, s.head) + 24;
         if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y - 12, 21, i % 2);

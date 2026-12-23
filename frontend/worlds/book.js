@@ -1,17 +1,15 @@
 // @ts-check
-// The book's hand: how its pages are written and painted. Each page is drawn into a transparent canvas that the space
-// multiplies over the rendered vellum (surfaces.js), so the skin's grain, its painted borders and the candles' light stay
-// the render's own and the ink only darkens them; the colours here are what each ink does to the vellum under it. The
-// pages themselves are laid out in pages.js.
+// The book's hand: how its pages are written and painted. Each page is drawn into a transparent canvas that the space lays
+// on the rendered vellum as ink (surfaces.js); the colours here are what each ink does to the skin under it. The pages
+// themselves are laid out in pages.js.
 //
 // The hands: Felipa, an Elizabethan italic, is the book's own; Bilbo Swash Caps the owner's; UnifrakturCook the rubrics;
-// EB Garamond the numerals and the pilcrows. The first three reserve their names, so their subsets here are renamed
-// (fonts/, each with its licence): Hours Hand, Hours Swash and Hours Rubric. Every word is its own piece of handwriting:
-// a little turned, lifted and slanted, on a line that wanders, in ink that thins as the pen runs dry and is darker while
-// it is wet. A reply is written as it arrives, at the pen's own pace.
+// EB Garamond the numerals. The first three reserve their names, so their subsets here are renamed (fonts/, each with its
+// licence): Hours Hand, Hours Swash and Hours Rubric. Every word is its own piece of handwriting: a little turned, lifted
+// and slanted, on a line that wanders. A reply is written as it arrives, at the pen's own pace.
 //
-// The painter's part is not drawn here: initials, seals, silk, scrolls, line fillers, pen flourishes and each month's KL
-// come with the release as one painted sheet, most of it cut from leaves painted in the fifteenth century (`takeSheet`).
+// The painter's part (initials, seals, silk, scrolls, flourishes, each month's KL) comes with the release as one painted
+// sheet, most of it cut from leaves painted in the fifteenth century (`takeSheet`).
 
 /** A page in page units (pu), a little wider than a phone's screen; the canvas may be any size of the same shape. */
 export const PAGE = { W: 1120, H: 2080 };
@@ -69,7 +67,6 @@ export const HANDS = {
   },
   rubric: { face: 'Hours Rubric', size: 30, ink: 'red', rot: 0.25, slant: 0.008, base: 0.25, drift: 0.4 },
   head: { face: 'Hours Rubric', size: 38, ink: 'red', rot: 0.2, slant: 0.006, base: 0.2, drift: 0.3 },
-  pilcrow: { face: 'EB Garamond', size: 38, ink: 'blue', rot: 0.1 },
   pencil: { face: 'Hours Swash', size: 52, ink: 'pencil', weight: 1, rot: 0.4, base: 0.4 },
   red: { face: 'Hours Hand', size: 40, ink: 'red', weight: 1, rot: 0.45, slant: 0.018, base: 0.45, drift: 0.9 },
   italic: { face: 'Hours Hand', size: 36, ink: 'sepia', weight: 0.9, rot: 0.3, slant: 0.012, base: 0.3, drift: 0.5 },
@@ -543,7 +540,20 @@ export function headRule(ctx, x0, x1, y, h = RULE) {
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r
  * @param {'star' | 'send' | 'voice' | 'stop' | 'play' | 'pause'} [bears] */
 export const seal = (ctx, x, y, r, bears = 'star') =>
-  stamp(ctx, `seal-${bears}`, x - r * 1.25, y - r * 1.25, r * 2.5);
+  stamp(ctx, `seal-${bears}`, x - r * 1.25, y - r * 1.25, r * 2.5) || blot(ctx, x, y, r, 'red', SIGNS[bears]);
+const SIGNS = { star: '✶', send: '↑', voice: '●', stop: '■', play: '▶', pause: '❚❚' };
+/** What can be pressed, where the painted sheet is not here: a round of ink with its sign.
+ * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r @param {string} ink @param {string} sign */
+export function blot(ctx, x, y, r, ink, sign) {
+  ctx.save();
+  ctx.fillStyle = css(INKS[ink].dense, 1);
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 7);
+  ctx.fill();
+  Object.assign(ctx, { fillStyle: '#f6e6cf', font: `${r}px sans-serif`, textAlign: 'center', textBaseline: 'middle' });
+  ctx.fillText(sign, x, y);
+  ctx.restore();
+}
 
 /** A slip of thinner skin tacked into the page with red silk: what is kept here but was not written here.
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
@@ -634,24 +644,6 @@ export function blank(ctx) {
  *   | { kind: 'using', using: any[], x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }} PageHit
  */
-
-/** A text's paragraphs run on, each after the first opened by a pilcrow, as a scribe saved the page.
- * @param {string} text @param {Hand} hand @returns {{ text: string, hand: Hand }[]} */
-export function runOn(text, hand) {
-  const paras = text
-    .split(/\n+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  if (!paras.length) return [{ text: ' ', hand }];
-  return paras.flatMap((t, i) =>
-    i
-      ? [
-          { text: '¶', hand: HANDS.pilcrow },
-          { text: t, hand },
-        ]
-      : [{ text: t, hand }],
-  );
-}
 
 /** @param {number} n bytes */
 export function fmtSize(n) {

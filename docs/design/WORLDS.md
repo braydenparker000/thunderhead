@@ -32,7 +32,7 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 - A drag looks around as a head turns: what is under the finger stays under it, up and down too, and letting go keeps
   some of the turn. Two fingers look nearer at what is between them, or take in a little more.
 - A tap on a thing goes to it ("You should be able to tap on the place to go there and tap and hold once you're there to
-  open it"). At it, a finger held opens it: a gold ring closes round the finger. Held from afar, one walks there and in.
+  open it"). At it, a finger held opens it: a gold ring closes round the finger. Held from afar, one runs there while the finger stays down.
 - A brass plate at the foot says where one is and what a touch does, and rests after a moment. A tap on it unrolls the
   floor plan (`plan.js`), an illuminated drawing of the building made from the model itself, each place with its picture
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
@@ -65,8 +65,8 @@ always in view with a little of the desk round it, on every height of screen; tw
 The writing is ink: it lies in the vellum's grain, pools at the ends of a stroke, thins where the quill ran dry, and
 shines a moment while it is wet; gold leaf catches the candles. What is painted (the great letters, the ribbons, the sprays,
 the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces (`room/hand.webp`, `room.js`
-`look.hand`), made after real leaves and laid on as what it does to the vellum under it. Without the sheet the same things
-are drawn by the pen.
+`look.hand`), made after real leaves and laid on as what it does to the vellum under it. Until the sheet is there (it is asked for again
+once the phone is online, or the book is opened) the pen draws plain ones.
 
 The same ink writes the music sheet on the organ (`sheet.js`: painted M and P for Music and Podcasts; with something on, a
 gold bead on the rail and a seal that plays and pauses) and the name of what is being read, on the library's open book
@@ -131,8 +131,10 @@ with the room stays.
 
 ## Its pictures
 
-About 109 MB in 17 files (release `2026-12-22-d`, the third): `room/look.bin` (cameras, materials, the live surfaces, the
-moon), `room/plan.webp` (the floor plan), `room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places. They are
+About 114 MB in 18 files (release `2026-12-23-a`, the fourth): `room/look.bin` (cameras, materials, the live surfaces, the
+moon, the treads of the stairs), `room/plan.webp` (the floor plan), `room/hand.webp` (the book's painted pieces),
+`room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places; and twelve small
+painted skies in `sprites/`, of which the Briefing asks for the day's own. They are
 never in the repository or a release: they live in the private bucket under `chapel/<release>/` (the folder of the look
 this one replaced; its older releases stand beside it) and the Worker serves them to the owner's devices only
 (API.md §11.31). The phone keeps them in Cache Storage (`th-worlds`): the room and the place one stands at first, then

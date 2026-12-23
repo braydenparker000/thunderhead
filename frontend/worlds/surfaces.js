@@ -1,15 +1,15 @@
 // @ts-check
 // The live surfaces: pictures the phone draws itself and lays on things in the room (the open book's pages, the
 // banner in the hall, the sheet on the organ, the painting), each a mesh exactly where the thing stands, with the
-// light that falls on every point of it. Ink darkens what it lies on ('multiply'); thread and paint lie over it in
-// the room's own light ('over'); a glow is added ('glow'). In a still picture, which has no depth of its own, what
+// light that falls on every point of it. Ink soaks into what it lies on ('ink'), thread is sewn on it ('thread'), paint
+// lies over it in the room's own light ('over'); a glow is added ('glow'). In a still picture, which has no depth of its own, what
 // stands before a surface is found from the place's distance map.
 
 import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 
 /** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][], low?: number }} MeshDef v runs up: 1 at
  * the head; `low`: how much of its light is left when the candles burn low */
-/** @typedef {'multiply' | 'over' | 'glow' | 'ink' | 'thread'} Mode */
+/** @typedef {'over' | 'glow' | 'ink' | 'thread'} Mode */
 /** The writing on a page (pu): how far it has moved up, from where to where it does, and the pen: where it is, and how wet
  * what it wrote. @typedef {{ body: number[], pen: number[] }} Written */
 /** @typedef {{ tex: WebGLTexture, mode: Mode, opacity: number, show: boolean, order: number, gain: number,
@@ -18,7 +18,7 @@ import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
  * late: number,
  *   far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
 
-const MODES = { multiply: 0, over: 1, glow: 2, ink: 3, thread: 4 };
+const MODES = { over: 1, glow: 2, ink: 3, thread: 4 };
 /** The book's page, in its units. */
 const PAGE = [1120, 2080];
 const LEAF = { u: 20, v: 6 };
@@ -170,7 +170,6 @@ export function createSurfaces(gl, prog, leafProg) {
         write(prog, s.written);
         gl.uniform2fv(prog.u('uPage'), s.page);
         if (s.mode === 'glow') gl.blendFunc(gl.ONE, gl.ONE);
-        else if (s.mode === 'multiply') gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
         else if (s.mode === 'ink') gl.blendFuncSeparate(gl.SRC_ALPHA, gl.SRC_COLOR, gl.ZERO, gl.ONE);
         else gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         bindTextures(gl, prog, [

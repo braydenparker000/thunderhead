@@ -207,6 +207,13 @@ test('a tap goes there, the plate turns one back on the way, and Back leads to t
   await page.touchscreen.tap(206, 330);
   assert.deepEqual(await way, ['The great window', 'Hold to run · tap here to turn back']);
   await at('desk');
+  // Back does the same on the way out from the desk: it never leaves the app
+  await page.waitForFunction(() => history.state?.th !== 'space');
+  await page.touchscreen.tap(206, 330);
+  await at('way');
+  await page.goBack();
+  await at('desk');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.worlds), 'ready');
   await press();
   await at('book');
   assert.equal(await page.evaluate(() => history.state?.th), 'space');
@@ -254,7 +261,10 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   await ready();
   await at('book');
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
-  assert.ok(asked.some((p) => p.endsWith('/room/hand.webp')), 'what it is painted with comes with the room');
+  // (the book is made a moment after the room shows)
+  const sheet = () => asked.some((p) => p.endsWith('/room/hand.webp'));
+  for (let i = 0; i < 100 && !sheet(); i++) await page.waitForTimeout(50);
+  assert.ok(sheet(), 'what it is painted with comes with the room');
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
   let focused = false;
@@ -535,6 +545,14 @@ test('left alone the room is drawn less often, and then not at all until it is t
   assert.equal(await rate(), 0, 'and then the picture rests, and the phone with it');
   await touch();
   assert.ok((await rate()) > 15, 'a touch wakes it');
+  // so does going somewhere by the plate, without a finger on the room
+  await page.clock.fastForward(80_000);
+  await page.clock.runFor(200);
+  assert.equal(await rate(), 0);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .act')).click());
+  await page.clock.runFor(7000);
+  await at('book');
+  assert.ok((await rate()) > 5, 'the candles burn on where one has come to');
   assert.deepEqual(errors, []);
   await context.close();
 });

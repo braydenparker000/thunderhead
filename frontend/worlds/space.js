@@ -283,13 +283,16 @@ export async function createSpace({
       a = new Around(gl, id, look.places[id], pack(id));
       a.letter(sealed);
       const mine = a;
-      a.opened.catch((e) => {
-        if (arounds.get(id) === mine) {
-          arounds.delete(id);
-          mine.drop();
-        }
-        if (alive()) on('error', e);
-      });
+      a.opened.then(
+        () => wake(1500),
+        (e) => {
+          if (arounds.get(id) === mine) {
+            arounds.delete(id);
+            mine.drop();
+          }
+          if (alive()) on('error', e);
+        },
+      );
       arounds.set(id, a);
     }
     return a;
@@ -313,6 +316,10 @@ export async function createSpace({
   let failed = false;
   let nap = 0;
   let touched = last;
+  /** Somebody is about, wherever their finger is. */
+  const about = () => {
+    touched = performance.now();
+  };
   const next = () => {
     nap = 0;
     raf = requestAnimationFrame(frame);
@@ -671,6 +678,7 @@ export async function createSpace({
    */
   function go(id, view) {
     if (!known(id) || gone) return false;
+    about();
     const to = { id, view: view && PLACES[id].views[view] ? view : PLACES[id].first };
     push.to = 0;
     if (trip) {
@@ -705,6 +713,7 @@ export async function createSpace({
           t: 0,
           secs: jump ? 0.01 : 0.62,
         };
+        head_ = null;
         eye.yaw = eye.pitch = eye.vy = eye.vp = 0;
         near.zoom = 1;
         near.x = near.y = 0;
@@ -834,6 +843,7 @@ export async function createSpace({
     touched = performance.now();
     if (fingers.size === 2 && !trip && !gonePlace) {
       letGo();
+      running = false;
       hand.id = -1;
       const m = middle();
       near.held = true;
@@ -941,7 +951,7 @@ export async function createSpace({
     if (hand.held && !eye.held) return;
     eye.held = false;
     if (hand.moved && performance.now() - hand.t > 90) eye.vy = eye.vp = 0;
-    if (!hand.moved && !hand.held && !hand.ran && e.type === 'pointerup')
+    if (!hand.moved && !hand.held && !(hand.ran && performance.now() - hand.t > 350) && e.type === 'pointerup')
       on('tap', { thing: seen(hand.x, hand.y), x: hand.x, y: hand.y });
     wake(200);
   };
@@ -949,6 +959,12 @@ export async function createSpace({
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  const seen_ = () => {
+    if (document.hidden) return;
+    about();
+    wake(300);
+  };
+  document.addEventListener('visibilitychange', seen_);
 
   // --- the first picture, then the room itself ------------------------------------------------------------------
   measure();
@@ -1016,6 +1032,7 @@ export async function createSpace({
     /** The eye goes toward what is about to open (1), or comes back from it (0). @param {number} v
      * @param {boolean} [now_] at once */
     push(v, now_ = false) {
+      about();
       push.to = v;
       if (now_) push.now = v;
       wake(400);
@@ -1070,6 +1087,7 @@ export async function createSpace({
         raf = 0;
       } else {
         last = performance.now();
+        about();
         wake(300);
       }
     },
@@ -1117,6 +1135,7 @@ export async function createSpace({
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
+      document.removeEventListener('visibilitychange', seen_);
       for (const a of arounds.values()) a.drop();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },

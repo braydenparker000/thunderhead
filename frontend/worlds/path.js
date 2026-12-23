@@ -7,6 +7,8 @@
 /** @typedef {import('./math.js').Vec3} Vec3 */
 /** A point of a walk: where the eye is there, whether it is on a stair (1: held to the treads; 0: a corner to round
  * off), and its name if it has one. @typedef {{ p: Vec3, stair: 0 | 1, n: string }} Step */
+/** The points of a whole walk; one begun on the way knows the ways from there to the named points beside it.
+ * @typedef {Step[] & { ends?: [string, Step[]][] }} Walk */
 
 /** The eye's height over what one treads on. */
 export const TALL = 1.66;
@@ -92,14 +94,18 @@ export const mix = (a, b, t) => /** @type {T} */ (a.map((v, i) => v + (b[i] - v)
 /**
  * The shortest walk between two places, as the points it passes (both ends in it).
  * @param {string} from @param {string} to @param {Record<string, Vec3>} eyes each place's eye
- * @param {Record<string, Vec3[]>} [ways] the treads of the stairs @param {{ steps: Step[], i: number, p: Vec3 }} [on] one is
- *   on the way already, between two points of another walk: from there, on or back @returns {Step[]}
+ * @param {Record<string, Vec3[]>} [ways] the treads of the stairs @param {{ steps: Walk, i: number, p: Vec3 }} [on] one is
+ *   on the way already, between two points of another walk: from there, on or back @returns {Walk}
  */
 export function walk(from, to, eyes, ways = {}, on) {
   /** @type {Record<string, Vec3>} */
   const at = { ...eyes };
   for (const [n, [x, z, up = 0]] of Object.entries(POINTS)) at[n] = [x, TALL + up, z];
-  const step = (/** @type {string} */ n) => /** @type {Step} */ ({ p: at[n], stair: 0, n });
+  /** what lies next to where one is, on the way @type {[string, Step[]][] | undefined} */
+  let ends;
+  /** @type {Step['stair']} */
+  let stair = 0;
+  const step = (/** @type {string} */ n) => /** @type {Step} */ ({ p: at[n], stair: n ? 0 : stair, n });
   /** the ways between two names, and what lies between them @type {[string, string, Step[]][]} */
   const links = LINKS.map(([a, b]) => [a, b, []]);
   for (const [foot, place] of STAIRS)
@@ -119,7 +125,12 @@ export function walk(from, to, eyes, ways = {}, on) {
     let [a, b] = [i, i + 1];
     while (!steps[a].n && a > 0) a--;
     while (!steps[b].n && b < steps.length - 1) b++;
-    links.push([from, steps[a].n, steps.slice(a + 1, i + 1).reverse()], [from, steps[b].n, steps.slice(i + 1, b)]);
+    ends = [[steps[b].n, steps.slice(i + 1, b)]];
+    if (steps[a].n) ends.push([steps[a].n, steps.slice(a + 1, i + 1).reverse()]);
+    // a walk that itself began on the way: back to there, and on to what lay to either side of it
+    else for (const [n, line] of steps.ends ?? []) ends.push([n, [...steps.slice(0, i + 1).reverse(), ...line]]);
+    for (const [n, line] of ends) links.push([from, n, line]);
+    stair = steps[i].stair && steps[i + 1].stair;
   }
   /** @type {Record<string, number>} */
   const far = { [from]: 0 };
@@ -128,7 +139,7 @@ export function walk(from, to, eyes, ways = {}, on) {
   const open = new Set([from]);
   while (open.size) {
     const here = [...open].sort((a, b) => far[a] - far[b])[0];
-    if (here === to) return by[to];
+    if (here === to) return Object.assign(by[to], { ends });
     open.delete(here);
     for (const [a, b, line] of links) {
       const next = a === here ? b : b === here ? a : null;
@@ -195,7 +206,7 @@ function level(A, r) {
 
 /**
  * The line one walks through these points: every corner on the floor rounded over about `round` metres, the stairs kept
- * to. @param {Step[]} steps @param {number} [round]
+ * to. @param {Walk} steps @param {number} [round]
  */
 export function route(steps, round = 1) {
   const raw = through(steps.map((s) => [...s.p, s.stair]), 0.1);
@@ -203,7 +214,7 @@ export function route(steps, round = 1) {
   let P = even(raw, n).map(([x, y, z, stair]) => [x, y, z, Math.min(1, Math.max(0, stair))]);
   const h0 = lengthOf(raw) / n;
   // each point drawn toward its neighbours' middle, over and over: corners open out, the ends and the treads stay
-  for (let k = Math.round((round / h0) ** 2 * 0.9); k > 0; k--)
+  for (let k = Math.min(400, Math.round((round / h0) ** 2 * 0.9)); k > 0; k--)
     P = P.map((p, i) => (i && i < n ? mix(p, mix(P[i - 1], P[i + 1], 0.5), 0.05 + 0.55 * (1 - p[3])) : p));
   const N = n * 3;
   const D = even(through(P, h0 / 3), N).map(([x, y, z, stair]) => [x, y, z, Math.min(1, Math.max(0, stair))]);

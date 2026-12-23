@@ -208,8 +208,11 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
   let painted = '';
   /** @param {string} path */
   const picture = async (path) => (blob ? createImageBitmap(await blob(path)) : null);
-  if (space.look.hand)
-    void picture('room/hand.webp')
+  let asked = !space.look.hand;
+  const fetchSheet = () => {
+    if (asked) return;
+    asked = true;
+    picture('room/hand.webp')
       .then((img) => {
         takeSheet(img, space.look.hand ?? {});
         headDrawn = false;
@@ -217,7 +220,12 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
         for (const p of Object.values(pages)) p.dirty ||= p.drawn;
         wake();
       })
-      .catch(() => {});
+      .catch(() => {
+        asked = false; // again once the phone is online, or the book is opened
+      });
+  };
+  fetchSheet();
+  addEventListener('online', fetchSheet);
   /** @param {Briefing | null} b */
   const paintSky = (b) => {
     const name = b?.weather ? skyName(b.weather) : '';
@@ -443,6 +451,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
     setLive(v) {
       if (v === state.live) return;
       state.live = v;
+      if (v) fetchSheet();
       if (!v && typeof surfaces.refreshMips === 'function') {
         if (pages.recto.drawn) surfaces.refreshMips(pages.recto.tex);
         if (pages.verso.drawn) surfaces.refreshMips(pages.verso.tex);
@@ -680,6 +689,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       cancelAnimationFrame(raf);
       cancelAnimationFrame(turning);
       raf = 0;
+      removeEventListener('online', fetchSheet);
     },
   };
 }

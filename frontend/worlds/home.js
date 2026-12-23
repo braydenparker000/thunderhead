@@ -1,16 +1,8 @@
 // @ts-check
-// Worlds Without Number on home (Settings › Appearance › Look): home is a great domed room at night among the stars,
-// and the whole app lives in it. What each place holds (the owner, 2026-12-21 and 22):
-//   the book on the desk  the conversation; the Briefing on its left-hand page; every conversation under its leaf
-//   the great window      Astra             the library      Study            the window seat  My Media
-//   the organ             Music, Podcasts   the painting     Photos           the guitar       Guitar
-//   the hall              the menu and Settings, on the banner outside the great doors
-// and the dome, the icons, the clock and the gallery, only to be in.
-// Chat, the Briefing, the menu, Settings and Podcasts stay in the space; Music, Astra, Study and My Media begin in it
-// and then fill the screen; Photos and Guitar are their own pages. One always comes back to the very spot one left.
-// A tap on a thing walks to it, and a tap on the way there hurries; held, once one is there, it opens what it holds (a
-// ring of gold fills round the finger). All of chat is in the book: home's own ask bar rests unseen. A small brass
-// plate at the foot names the place one is in, and a tap on it unrolls the floor plan (plan.js).
+// Worlds Without Number on home (Settings › Appearance › Look): home is a great domed room at night among the stars, and
+// the whole app lives in it; docs/design/WORLDS.md says what each place holds and how one gets about. Chat, the Briefing,
+// the menu, Settings and Podcasts stay in the space; Music, Astra, Study and My Media begin in it and then fill the
+// screen; Photos and Guitar are their own pages. One always comes back to the very spot one left.
 // Loaded by ui/theme.js on home's document while the look is chosen; it takes itself away when another is.
 import { api, signedIn } from '/th/client.js';
 import { appFor, landing } from '/th/registry/apps.js';
@@ -205,7 +197,7 @@ async function start() {
       get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
     });
     const held = await assets.kept(['room/room.bin', 'room/tex.bin', 'room/light.bin']).catch(() => false);
-    space = await createSpace({
+    const made = await createSpace({
       canvas,
       blob: assets.blob,
       at: from,
@@ -214,8 +206,9 @@ async function start() {
       live: () => held || roomy(),
       on: (type, e) => events[type]?.(e),
     });
-    offs.push(() => space.destroy());
-    if (!alive()) return;
+    if (!alive()) return made.destroy();
+    space = made;
+    offs.push(() => made.destroy());
     // A lost drawing context (the phone took its graphics memory back): the space is built again from the phone's
     // own copy, a few times at most, where one stood; after that home goes plain.
     on(canvas, 'webglcontextlost', (/** @type {Event} */ e) => {
@@ -479,8 +472,16 @@ async function start() {
   /** @type {HTMLCanvasElement | null} */
   let paper = null;
   let risen = true;
+  /** The player comes up on the paper. @param {{ shell: HTMLElement, frame: HTMLElement }} l */
+  const rise = (l) => {
+    if (risen) return;
+    risen = true;
+    l.shell.classList.remove('worlds-on-paper');
+    l.frame.style.opacity = '';
+    l.frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
+  };
   island.st.skin = {
-    /** @param {{ shell: HTMLElement, ready: boolean }} l */
+    /** @param {{ shell: HTMLElement, frame: HTMLElement, ready: boolean, loaded: Promise<unknown> }} l */
     dress(l) {
       paper?.remove();
       paper = null;
@@ -500,6 +501,8 @@ async function start() {
       } else l.shell.style.background = '';
       risen = !paper || l.ready;
       l.shell.classList.toggle('worlds-on-paper', !risen);
+      const mine = paper;
+      if (!risen) void l.loaded.then(() => paper === mine && rise(l));
     },
     /** The paper where the app is, on its way (C: x, y, width, height); how much of the app shows on it.
      * @param {unknown} _l @param {number[]} C @param {number} u 0 on the sheet, 1 the whole screen */
@@ -509,16 +512,10 @@ async function start() {
       return risen ? String(Math.min(1, Math.max(0, u * 2 - 0.6))) : '0';
     },
   };
-  on(document, 'th:app-ready', () => {
-    const l = island.st.layer;
-    if (risen || !l) return;
-    risen = true;
-    l.shell.classList.remove('worlds-on-paper');
-    l.frame.style.opacity = '';
-    l.frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
-  });
   offs.push(() => {
     island.st.at = island.st.skin = null;
+    if (island.st.layer) rise(island.st.layer);
+    paper?.remove();
   });
 
   /** Music starts as one comes to the organ, and is there by the time one opens it. */
@@ -565,7 +562,8 @@ async function start() {
   const read_ = (t) => (t?.id === 'reading' && lectern?.book ? `/study/?book=${encodeURIComponent(lectern.book.id)}` : '');
   const ringOff = () => ring.classList.remove('in');
   Object.assign(events, {
-    leave: () => {
+    leave: (/** @type {{ from: { id: string } }} */ e) => {
+      if (e.from.id === 'desk') away(); // Back on the way turns one round
       root.dataset.worldsAt = 'way';
       q?.blur();
       banner?.letGo();
@@ -871,12 +869,14 @@ async function start() {
         import('./book.js'),
       ]);
     if (!alive()) return;
-    void painted.then(() => {
-      const c = /** @type {any} */ (el('canvas'));
-      c.width = c.height = 190;
-      seal(c.getContext('2d'), 95, 95, 76);
-      letter.append(c);
-    });
+    const wax = /** @type {any} */ (el('canvas'));
+    const press = () => {
+      wax.width = wax.height = 190;
+      seal(wax.getContext('2d'), 95, 95, 76);
+    };
+    press();
+    letter.append(wax);
+    void painted.then(press);
     const pl = createPlan({
       get: () => assets.blob('room/plan.webp'),
       go: (m, open) => void hidePlan().then(() => go(m.go, m.view, open ? m.open : null)),
