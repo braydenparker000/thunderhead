@@ -371,7 +371,8 @@ export async function createSpace({
       const d = s.to - s.now;
       s.now = Math.abs(d) < small || jump ? s.to : s.now + d * (1 - Math.exp(-rate * dt));
     };
-    toward(push, 7);
+    const d_ = push.to - push.now;
+    push.now = jump ? push.to : push.now + clamp(d_, -dt / 0.95, dt / 0.72);
     toward(foot, 11, 0.4);
     let p = eyes[here.id];
     /** @type {Aim} */
@@ -418,13 +419,18 @@ export async function createSpace({
     a = nearer(a);
     if (push.now) {
       const k = ease(push.now);
-      a = { ...a, tan: a.tan * (1 - 0.42 * k) };
-      const into = trip ? null : INTO[here.id];
-      if (into) {
-        // the head turns to it as one leans in
-        const [x, y, z] = [into[0] - p[0], into[1] - p[1], into[2] - p[2]];
-        a.yaw += (wrap(Math.atan2(x, -z) - (a.yaw + eye.yaw) * DEG) / DEG) * k;
-        a.pitch += (Math.atan2(y, Math.hypot(x, z)) / DEG - a.pitch - eye.pitch) * k;
+      const into = trip ? null : (INTO[here.id] ?? INTO[`${here.id}/${here.view}`]);
+      if (!into) a = { ...a, tan: a.tan * (1 - 0.42 * k) };
+      else {
+        // the head turns to it as one goes in, until there is nothing else to be seen
+        const [x, y, z] = into.at.map((v, i) => v - p[i]);
+        const end = Math.min(into.h, (into.w * screen.h) / screen.w) / Math.hypot(x, y, z);
+        const nearer_ = (Math.min(a.tan, end) / a.tan) ** k;
+        a = { ...a, tan: a.tan * nearer_ };
+        // what is off the middle comes to it as fast on the screen however near one is
+        const turn = 1 - (1 - k) * nearer_;
+        a.yaw += (wrap(Math.atan2(x, -z) - (a.yaw + eye.yaw) * DEG) / DEG) * turn;
+        a.pitch += (Math.atan2(y, Math.hypot(x, z)) / DEG - a.pitch - eye.pitch) * turn;
       }
     }
     eye.pitch = clamp(eye.pitch, -86 - a.pitch, 86 - a.pitch);
@@ -1013,6 +1019,18 @@ export async function createSpace({
       push.to = v;
       if (now_) push.now = v;
       wake(400);
+    },
+    /** A part of what is seen this moment, as a picture (window px: x, y, width, height). @param {number[]} r */
+    grab([x, y, w, h]) {
+      step(0);
+      draw(0);
+      const b = canvas.getBoundingClientRect();
+      const k = canvas.width / b.width;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      c.getContext('2d')?.drawImage(canvas, (b.left - x) * k, (b.top - y) * k);
+      return c;
     },
     /** Whether one has drawn nearer with two fingers. */
     get nearer() {

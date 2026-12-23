@@ -205,7 +205,7 @@ test('a tap goes there, the plate turns one back on the way, and Back leads to t
       }),
   );
   await page.touchscreen.tap(206, 330);
-  assert.deepEqual(await way, ['The great window', 'Tap here to turn back']);
+  assert.deepEqual(await way, ['The great window', 'Hold to run · tap here to turn back']);
   await at('desk');
   await press();
   await at('book');
@@ -479,8 +479,57 @@ test('an app opens from its place and one comes back to the very spot; Music gro
   await page.click('.worlds-plan [data-go="organ/music"]');
   await at('organ');
   assert.equal(await act(), 'Open Music');
+  // it starts as one comes to it, out of sight
+  await page.waitForSelector('.th-app-shell.parked iframe[data-app="music"][data-ready="true"]', { state: 'attached' });
   await press();
   await page.waitForFunction(() => history.state?.app === 'music');
+  // what grows is the sheet itself, and no coloured screen waits before the player
+  const seen = await page.evaluate(() => {
+    const shell = /** @type {HTMLElement} */ (document.querySelector('.th-app-shell:not(.parked)'));
+    const paper = shell.querySelector('canvas');
+    return { paper: (paper?.width ?? 0) > 100, waits: shell.querySelector('.th-app-wait')?.matches('[hidden]') === false };
+  });
+  assert.deepEqual(seen, { paper: true, waits: false });
+  await context.close();
+});
+
+test('left alone the room is drawn less often, and then not at all until it is touched', opts, async () => {
+  const { context, page, at, ready, walks, errors } = await phone();
+  await ready();
+  await at('desk');
+  await walks();
+  await page.evaluate(() => {
+    const P = WebGL2RenderingContext.prototype;
+    const f = P.drawElements;
+    /** @type {any} */ (window).drawn = new Set();
+    P.drawElements = function (...a) {
+      /** @type {any} */ (window).drawn.add(performance.now());
+      return f.apply(this, a);
+    };
+  });
+  await page.clock.install({ time: Date.now() });
+  await page.clock.pauseAt(Date.now() + 1000);
+  const touch = () => page.touchscreen.tap(206, 40);
+  /** Pictures a second, over the next two. */
+  const rate = async () => {
+    await page.evaluate(() => /** @type {any} */ (window).drawn.clear());
+    await page.clock.runFor(2000);
+    return (await page.evaluate(() => /** @type {any} */ (window).drawn.size)) / 2;
+  };
+  await touch();
+  await page.clock.runFor(2500);
+  const lively = await rate();
+  assert.ok(lively > 15 && lively < 32, `${lively} a second while one is about`);
+  await page.clock.fastForward(16_000);
+  await page.clock.runFor(200);
+  const calm = await rate();
+  assert.ok(calm > 6 && calm < 16, `${calm} a second after a while`);
+  await page.clock.fastForward(60_000);
+  await page.clock.runFor(200);
+  assert.equal(await rate(), 0, 'and then the picture rests, and the phone with it');
+  await touch();
+  assert.ok((await rate()) > 15, 'a touch wakes it');
+  assert.deepEqual(errors, []);
   await context.close();
 });
 

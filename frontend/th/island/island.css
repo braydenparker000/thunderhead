@@ -1,10 +1,13 @@
 .th-app-shell{position:fixed;inset:0;z-index:40;background:#000;pointer-events:auto}
 .th-app{width:100%;height:100%;border:0;background:#000;display:block;transform-origin:0 0;will-change:transform}
 .th-app-shell.parked{visibility:hidden;translate:0 -200vh;pointer-events:none}
-.th-app-wait{position:absolute;inset:0;display:grid;place-content:center;gap:24px;background:var(--c)}
-.th-app-wait[hidden]{display:none}
-.wait-dots{display:flex;gap:8px;align-items:center;justify-content:center;width:124px;height:36px;background:#000;border-radius:99px}
-.wait-dots i{width:6px;height:6px;background:#fff;border-radius:50%}
+.th-app-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;color:#ffffffb8;background:radial-gradient(70% 42% at 50% 46%,color-mix(in srgb,var(--c) 26%,#000),#000) #000;transition:opacity .28s var(--ease-out),visibility 0s .28s}
+.th-app-wait[hidden]{opacity:0;visibility:hidden;pointer-events:none}
+.th-app-wait .i{width:56px;height:56px;fill:currentColor;animation:th-app-wait 1.8s ease-in-out infinite alternate}
+@keyframes th-app-wait{from{opacity:.35;transform:scale(.96)}}
+.th-app-paper{position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;will-change:transform}
+.on-paper:has(.th-app-wait:not([hidden])) .th-app-paper{mask-image:linear-gradient(transparent 4%,#000 13%,#000 95%,transparent)}
+.on-paper .th-app-wait{color:#5a2a1c;background:none;align-content:end;padding-bottom:18vh}
 .th-app-wait button{border:0;border-radius:99px;min-height:44px;padding:0 16px;background:#000;color:#fff;font:600 var(--fs-small)/var(--lh-tight) var(--ui)}
 .th-island.th-island.th-island{width:auto!important}
 .th-island{--c:#2f7df6;position:fixed;z-index:41;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;height:200px;background:#141414;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transform-origin:50% 18px;contain:layout;
@@ -64,4 +67,4 @@
 & .progress{position:absolute;inset:0 0 auto;margin:auto;width:calc(min(360px,100vw - 24px) - 32px);height:3px;border-radius:2px;background:rgba(255,255,255,calc(.18 * var(--details)));transform-origin:50% 100%;overflow:hidden;pointer-events:none;will-change:transform}
 & .progress i{display:block;width:100%;height:100%;transform:scaleX(var(--progress));transform-origin:left;background:var(--c);opacity:calc(.6 + .4 * var(--details))}
 }
-@media(prefers-reduced-motion:reduce){.th-island .bars i,.wait-dots i{animation:none!important}.th-island .alert-dot{transition:opacity var(--d-sheet) var(--settle)}}
+@media(prefers-reduced-motion:reduce){.th-island .bars i,.th-app-wait .i{animation:none!important}.th-island .alert-dot{transition:opacity var(--d-sheet) var(--settle)}}

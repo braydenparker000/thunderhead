@@ -106,13 +106,15 @@ export function aim(to, from, speed, name = to ? 'island:close-app' : 'island:op
  */
 export function surface(l, C, p) {
   const s = l.shell.style, f = l.frame.style, is = st.island, k = C[2] / innerWidth;
-  if (motionReduced()) { s.clipPath = f.transform = f.opacity = ''; s.opacity = String(1 - clamp(p)); if (is) is.style.opacity = String(clamp(p)); return; }
+  const waits = l.paper && !l.ready ? '0' : '';
+  if (motionReduced()) { s.clipPath = f.transform = ''; f.opacity = waits; if (l.paper) l.paper.style.transform = `translateY(${(innerHeight - (innerWidth * l.paper.height) / l.paper.width) / 2}px)`; s.opacity = String(1 - clamp(p)); if (is) is.style.opacity = String(clamp(p)); return; }
   // 0 at the island, 1 full screen.
-  const u = clamp((C[2] + C[3] - isle[2] - isle[3]) / (innerWidth + innerHeight - isle[2] - isle[3])), o = clamp((u - .08) / .5), e = clamp(1 - u / .5), full = u > .999;
+  const u = clamp((C[2] + C[3] - isle[2] - isle[3]) / (innerWidth + innerHeight - isle[2] - isle[3])), o = l.paper ? clamp((u - .3) / .5) : clamp((u - .08) / .5), e = clamp(1 - u / .5), full = u > .999;
   s.opacity = '';
   s.clipPath = full ? '' : outline(C);
   f.transform = full ? '' : `translate(${C[0]}px,${C[1]}px) scale(${k})`;
-  f.opacity = o < 1 ? String(o) : '';
+  f.opacity = waits || (o < 1 ? String(o) : '');
+  if (l.paper) l.paper.style.transform = `translate(${C[0]}px,${C[1] + (C[3] - (C[2] * l.paper.height) / l.paper.width) / 2}px) scale(${k})`;
   if (!is) return;
   is.style.opacity = '';
   if (lifted !== u > .001) {

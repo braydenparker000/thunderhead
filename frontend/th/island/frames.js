@@ -7,7 +7,7 @@ import { appFor } from '../registry/apps.js';
 const note = (act, f = {}) => import('../report/journal.js').then((j) => j.shell(act, f)).catch(() => false);
 
 /** @typedef {{ id:string, frame:HTMLIFrameElement, shell:HTMLDivElement, cover:HTMLDivElement,
- * front:boolean, ready:boolean, loaded:Promise<void> }} Layer */
+ * front:boolean, ready:boolean, loaded:Promise<void>, paper?:HTMLCanvasElement|null }} Layer */
 /** @type {Map<string, Layer>} */
 export const frames = new Map();
 /** @type {any} */ (window).thIsland = {
@@ -37,10 +37,11 @@ export function retain(id, watch) {
   const shell = document.createElement('div');
   shell.className = 'th-app-shell parked';
   shell.style.setProperty('--c', app.color);
-  shell.innerHTML = `<iframe class="th-app away" allow="autoplay; fullscreen; picture-in-picture; screen-wake-lock" inert></iframe><div class="th-app-wait" role="status"><span class="wait-dots"><i></i><i></i><i></i></span></div>`;
+  shell.innerHTML = `<iframe class="th-app away" allow="autoplay; fullscreen; picture-in-picture; screen-wake-lock" inert></iframe><div class="th-app-wait" role="status"><svg class="i" aria-hidden="true"><use href="/ui/icons.svg#${app.icon}"/></svg></div>`;
   const frame = /** @type {HTMLIFrameElement} */ (shell.firstChild), cover = /** @type {HTMLDivElement} */ (shell.lastChild);
   frame.dataset.app = id; frame.title = app.name;
   cover.ariaLabel=`Opening ${app.name}`;
+  /** @type {Layer} */
   const l = { id, frame, shell, cover, front:false, ready:false, loaded:Promise.resolve() };
   frames.set(id, l);
   /** @type {MutationObserver|null} */
@@ -60,6 +61,8 @@ export function retain(id, watch) {
     boot?.disconnect(); clearTimeout(failed);
     l.ready = true;
     frame.dataset.ready = 'true'; cover.hidden = true; pending = false; ready();
+    // on a look's own paper (island.js `dress`) the app shows only now: it comes up through it
+    if (l.paper && l.front) { frame.style.opacity = ''; frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' }); }
     note('frame-ready', { app: id, ms: performance.now() - since });
   };
   const deadline = () => {

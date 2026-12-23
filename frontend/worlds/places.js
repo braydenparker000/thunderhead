@@ -76,9 +76,17 @@ export const THINGS = [
   { id: 'banner', at: [0, 2.06, 22.72], r: 1.35, place: 'hall' },
   { id: 'dome', at: [0, 24, 0], r: 6, place: 'dome' },
 ];
-/** What the eye goes into as an app opens, where that is not the middle of the view: Study is the open book.
- * @type {Record<string, Vec3>} */
-export const INTO = { books: [9.61, 0.98, -9.61] };
+/** What the eye goes into as an app opens, until it fills the screen: the middle of it and half its width and height.
+ * Study is the open book, Astra and My media the clear light of a window with the night in it, Photos the painting, the
+ * flamenco app the dark of the guitar. (Music's sheet comes up to the eye by itself.)
+ * @type {Record<string, { at: Vec3, w: number, h: number }>} */
+export const INTO = {
+  books: { at: [9.61, 0.98, -9.61], w: 0.13, h: 0.13 },
+  window: { at: [0, 7.6, -12.2], w: 0.8, h: 1.3 },
+  media: { at: [9.75, 4.4, 9.75], w: 0.7, h: 1.2 },
+  'parlour/painting': { at: [-11.755, 1.88, 6.616], w: 0.5, h: 0.68 },
+  'parlour/guitar': { at: [-9.323, 0.785, 10.17], w: 0.034, h: 0.034 },
+};
 /** South of this is the hall. */
 const SILL = 13;
 

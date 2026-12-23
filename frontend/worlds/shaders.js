@@ -51,7 +51,6 @@ uniform vec3 uMoonAt, uMoonX, uMoonY, uSun;
 uniform vec2 uMoonIs; // how wide, and how much of it is lit
 uniform vec4 uLights[${NEAREST}];
 uniform float uTime, uLate;
-float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
   float f = dot(D, uMoonAt);
   if (f < .8) return c;
@@ -303,12 +302,17 @@ void main() {
       c = mix(c, gone, m.b);
     }
     float bright = max(c.r, c.b), id = texelFetch(uMask, ivec2(st * vec2(textureSize(uMask, 0))), 0).r, k = floor((1. - id) * 127.5 + .5) * step(.5, id);
-    float h = fract(k * .61803), s = hash(floor(D * 420.) + 500.);
+    float h = fract(k * .61803);
     // a window over there: its own candle, put out for a while now and then, and most of them in the small hours
     float window_ = step(.5, k) * smoothstep(.06, .24, c.r - c.b) * smoothstep(.26, .5, c.r);
     float shut = smoothstep(.93, .97, sin(uTime * (.012 + .02 * h) + h * 60.)) + step(h, uLate * .55);
     c *= 1. - window_ * (min(shut, 1.) * .72 + .16 * sin(uTime * (1.3 + 2.6 * h) + h * 90.) * (1. - min(shut, 1.)));
-    c *= 1. + m.g * smoothstep(.22, .6, bright) * .42 * sin(uTime * (1.1 + 3.2 * s) + s * 90.);
+    if (m.g * bright > .2) { // the stars, each a point brighter than the sky round it, twinkle; the Milky Way's haze is still
+      vec2 px = 3. / vec2(textureSize(uPic, 0));
+      vec3 round_ = texture(uPic, st + px).rgb + texture(uPic, st - px).rgb + texture(uPic, st + px * vec2(1., -1.)).rgb + texture(uPic, st - px * vec2(1., -1.)).rgb;
+      vec3 w = sin(D * vec3(311., 287., 353.)) * 3.;
+      c *= 1. + m.g * smoothstep(.08, .3, bright - max(round_.r, round_.b) * .25) * .4 * (.6 * sin(uTime * 2.3 + w.x + w.y) + .4 * sin(uTime * 3.7 + w.y - w.z));
+    }
     c = travelling(moonlit(c, D, m.g, m.b), D, beyond);
   }
 #endif

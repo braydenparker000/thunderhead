@@ -30,8 +30,8 @@ const SPOT = 'th-worlds-at';
 /** The plate rests this long after the last touch (ms). */
 const REST = 4500;
 /** How long the eye goes into a thing before what it holds begins to show (ms), and how long that takes to cover it. */
-const TOWARD = 420;
-const VEIL = 380;
+const TOWARD = 400;
+const VEIL = 340;
 /** What an app comes out of: the book's own vellum, the night behind the glass, the painting's ground, the dark in the
  * guitar's sound hole. It stands still until the app's own page fades in over it (ui/arrive.js). */
 const NIGHT = 'radial-gradient(120% 90% at 50% 38%,#16203f 0%,#0a0f22 45%,#050507 100%)';
@@ -99,7 +99,7 @@ async function start() {
   function stop() {
     if (running === me) running = null;
     for (const off of offs.splice(0).reverse()) off();
-    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsLive', 'worldsPage', 'worldsPlain'])
+    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsInto', 'worldsLive', 'worldsPage', 'worldsPlain'])
       delete root.dataset[k];
   }
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -416,13 +416,10 @@ async function start() {
     if (over) return;
     if (id === 'music' || id === 'podcasts') {
       over = 'app';
+      root.dataset.worldsInto = '';
       space.push(1);
       island.openApp(id, { by: 'worlds' }).then(
-        async (ok) => {
-          if (!ok) return leave(id);
-          await island.whenResting();
-          if (alive()) front();
-        },
+        (ok) => (ok ? front() : leave(id)),
         () => leave(id),
       );
       return;
@@ -439,6 +436,7 @@ async function start() {
     }
     over = 'away';
     remember(true);
+    root.dataset.worldsInto = '';
     space.push(1);
     void wait(troubled() ? 0 : TOWARD).then(() =>
       launch(OUT_OF[space.here.id] ?? OUT_OF[`${space.here.id}/${space.here.view}`] ?? NIGHT, VEIL).then(() =>
@@ -448,10 +446,17 @@ async function start() {
   }
   /** Whether a player is in front now, however it came there; it goes back into the organ's sheet. */
   function front() {
-    if (over === 'away') return;
+    if (over === 'away' || !alive()) return;
     const f = Boolean(island.st.layer?.front);
-    if (!f && over) space.push(0);
+    if (f && !island.st.s?.morph.resting) {
+      // the room goes on until the app covers it
+      over = 'app';
+      return void island.whenResting().then(front);
+    }
+    // one stands back where one was: the app goes back into the sheet as it lies there
+    if (over) space.push(0, f);
     over = f ? 'app' : '';
+    if (!f) delete root.dataset.worldsInto;
     cover();
     sheet?.update();
   }
@@ -459,6 +464,7 @@ async function start() {
   on(window, 'pageshow', (/** @type {PageTransitionEvent} */ e) => {
     if (!e.persisted || over !== 'away') return;
     over = '';
+    delete root.dataset.worldsInto;
     cover();
     space.push(0);
   });
@@ -468,10 +474,31 @@ async function start() {
   on(document, 'th:app-ready', front);
   // Music and Podcasts grow out of the organ's sheet when one is at it, else out of the middle of the screen
   island.st.at = () => (at('organ') && sheet?.rect()) || [innerWidth / 2 - 32, innerHeight * 0.44 - 20, 64, 40, 10];
+  // under the app is the sheet itself, as it lies there in the candlelight: it comes up and fills the screen, and the
+  // player shows through it
+  island.st.paper = () => {
+    if (!at('organ') || lost) return null;
+    sheet?.update();
+    space.grab([0, 0, 1, 1]); // where the sheet is comes from what was last drawn
+    const r = sheet?.rect();
+    if (!r) return null;
+    const c = space.grab(r);
+    // round it goes on its bare vellum: the lightest there is
+    const [red, green, blue] = [0.3, 0.4, 0.5, 0.6, 0.7]
+      .map((k) => c.getContext('2d')?.getImageData(c.width * k, c.height * 0.72, 1, 1).data ?? [])
+      .sort((p, q) => q[1] - p[1])[0];
+    c.dataset.ground = `radial-gradient(130% 70% at 50% 50%,rgb(${red},${green},${blue}) 35%,rgb(${red * 0.52},${green * 0.44},${blue * 0.36}))`;
+    return c;
+  };
   offs.push(() => {
-    island.st.at = null;
+    island.st.at = island.st.paper = null;
   });
 
+  /** Music starts as one comes to the organ, and is there by the time one opens it. */
+  function tuneUp() {
+    if (/** @type {any} */ (navigator).connection?.saveData || root.dataset.signedIn === undefined) return;
+    void island.prepare('music').catch(() => {});
+  }
   function arrived() {
     const here = space.here;
     if (here.id === 'desk') home_();
@@ -490,7 +517,10 @@ async function start() {
     hours?.view.rate(here.id === 'book' ? 48 : 320);
     space.calm(here.id === 'book' || here.id === 'hall');
     if (here.id === 'hall') banner?.opened();
-    if (here.id === 'organ') sheet?.update();
+    if (here.id === 'organ') {
+      sheet?.update();
+      tuneUp();
+    }
     markPage();
     show();
     cover();
@@ -798,6 +828,7 @@ async function start() {
   // (a page that is turning takes the hand too, and does nothing with it: the head stays over the book)
   space.take((e) => (hours !== null && (reading() || (turning && at('book')))) || (at('organ') && !over && Boolean(sheet?.take(e))));
   if (space.here.id !== 'desk') away();
+  if (at('organ')) tuneUp();
   show();
   stir();
   try {
