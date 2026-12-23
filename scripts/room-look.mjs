@@ -14,90 +14,63 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 say(browser.version());
-const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-await context.addInitScript(() => {
-  localStorage.setItem('th.s.appearance.look', 'worlds');
-  const P = WebGL2RenderingContext.prototype;
-  let prog = 0;
-  const name = new WeakMap(), src = new WeakMap();
-  const cost = new Map(), px = new Uint8Array(4);
-  let inside = false;
-  const DRAWS = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'texStorage3D', 'generateMipmap', 'blitFramebuffer', 'copyTexSubImage3D', 'clear'];
-  const wrap = (k, f) => {
-    const was = P[k];
-    P[k] = function (...a) {
-      const r = was.apply(this, a);
-      f?.call(this, a, r);
-      if (!inside && DRAWS.includes(k)) {
-        inside = true;
-        const fb = this.getParameter(this.READ_FRAMEBUFFER_BINDING);
-        const settle = () => { this.bindFramebuffer(this.READ_FRAMEBUFFER, null); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, px); this.bindFramebuffer(this.READ_FRAMEBUFFER, fb); };
-        const t = performance.now(); settle();
-        const d = performance.now() - t, v = this.getParameter(this.VIEWPORT);
-        const key = k.startsWith('draw') ? `${k} ${fb ? 'to a texture' : 'to the screen'} ${v[2]}x${v[3]} with ${name.get(this.now)}` : `${k} ${k.startsWith('tex') ? a.filter((x) => typeof x === 'number').slice(0, 8).join(',') + ' ' + (a.at(-1)?.constructor?.name ?? '') + ' ' + (a.at(-1)?.width ?? '') + 'x' + (a.at(-1)?.height ?? '') : ''}`;
-        const c = cost.get(key) ?? { ms: 0, n: 0, most: 0 }; c.ms += d; c.n++; c.most = Math.max(c.most, d); cost.set(key, c);
-        inside = false;
-      }
-      return r;
+
+const VARIANTS = (process.env.ONLY ?? 'nothing,filter,fill,stroke,fillText,strokeText,drawImage,clip,fillRect,destination-out,gradients,dash,all text,all paths').split(',');
+for (const off of VARIANTS) {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await context.addInitScript((off) => {
+    localStorage.setItem('th.s.appearance.look', 'worlds');
+    const C = CanvasRenderingContext2D.prototype, ops = {};
+    window.ops = ops; window.took = [];
+    const big = (c) => c.width === 1120;
+    for (const k of ['fill', 'stroke', 'fillText', 'strokeText', 'drawImage', 'clip', 'fillRect', 'setLineDash', 'clearRect', 'save', 'getImageData']) {
+      const was = C[k];
+      C[k] = function (...a) {
+        if (big(this.canvas)) {
+          ops[k] = (ops[k] ?? 0) + 1;
+          if (k === off || (off === 'dash' && k === 'setLineDash') || (off === 'all text' && /Text/.test(k)) || (off === 'all paths' && (k === 'fill' || k === 'stroke'))) return;
+          if (off === 'destination-out' && this.globalCompositeOperation === 'destination-out') return;
+          if (off === 'gradients' && (typeof this.fillStyle === 'object') && k.startsWith('fill')) return;
+        }
+        return was.apply(this, a);
+      };
+    }
+    for (const k of ['filter', 'shadowBlur', 'globalCompositeOperation']) {
+      const d = Object.getOwnPropertyDescriptor(C, k);
+      Object.defineProperty(C, k, { ...d, set(v) { if (big(this.canvas)) { ops[`${k}=${v}`] = (ops[`${k}=${v}`] ?? 0) + 1; if (k === off) return; } d.set.call(this, v); } });
+    }
+    const P = WebGL2RenderingContext.prototype, up = P.texImage2D, px = new Uint8Array(4);
+    P.texImage2D = function (...a) {
+      const src = a.at(-1);
+      if (!(src instanceof HTMLCanvasElement) || src.width !== 1120) return up.apply(this, a);
+      const settle = () => { const fb = this.getParameter(this.READ_FRAMEBUFFER_BINDING); this.bindFramebuffer(this.READ_FRAMEBUFFER, null); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, px); this.bindFramebuffer(this.READ_FRAMEBUFFER, fb); };
+      settle();
+      const t = performance.now(); up.apply(this, a); settle();
+      window.took.push(Math.round(performance.now() - t));
     };
-  };
-  window.costs = () => [...cost].sort((x, y) => y[1].ms - x[1].ms).slice(0, 40).map(([k, c]) => `${c.ms.toFixed(0).padStart(7)} ms ${String(c.n).padStart(5)} times, longest ${c.most.toFixed(0).padStart(5)}  ${k}`);
-  wrap('shaderSource', (a) => src.set(a[0], a[1]));
-  wrap('attachShader', (a) => {
-    if (!name.has(a[0])) name.set(a[0], `#${++prog}`);
-    const s = src.get(a[1]) ?? '';
-    name.set(a[0], `${name.get(a[0])} ${s.length}ch/${(s.match(/uniform\s+\w*\s*\w+\s+(\w+)/g) ?? []).slice(0, 3).map((x) => x.split(/\s+/).pop()).join(',')}`);
+  }, off);
+  const page = await context.newPage();
+  page.on('pageerror', (e) => say('error:', e.message));
+  await mockApi(page);
+  await context.route((u) => !['127.0.0.1', 'api.th.test'].includes(u.hostname) && u.protocol.startsWith('http'), (r) => r.abort());
+  await page.route(`${API}/v1/look/chapel/**`, (r) => {
+    const body = files.get(new URL(r.request().url()).pathname.split('/').slice(5).join('/'));
+    return body ? r.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' }, body }) : r.fallback();
   });
-  wrap('useProgram', function (a) { this.now = a[0]; });
-  for (const k of DRAWS) if (P[k]) wrap(k);
-  let last = performance.now(), n = 0;
-  const tick = () => { const t = performance.now(); if (t - last > 400) console.log(`frame gap ${(t - last).toFixed(0)} ms`); last = t; n++; requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  setInterval(() => { console.log(`${n} frames in 2 s; at ${document.documentElement.dataset.worldsAt}, ${document.documentElement.dataset.worlds}`); n = 0; }, 2000);
-});
-const page = await context.newPage();
-page.on('console', (m) => say('page:', m.text().slice(0, 300)));
-page.on('pageerror', (e) => say('error:', e.message));
-await mockApi(page);
-await context.route((u) => !['127.0.0.1', 'api.th.test'].includes(u.hostname) && u.protocol.startsWith('http'), (r) => r.abort());
-await page.route(`${API}/v1/look/chapel/**`, (r) => {
-  const body = files.get(new URL(r.request().url()).pathname.split('/').slice(5).join('/'));
-  return body ? r.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' }, body }) : r.fallback();
-});
-const cdp = await context.newCDPSession(page);
-await cdp.send('Debugger.enable');
-const names = new Map();
-cdp.on('Debugger.scriptParsed', (s) => names.set(s.scriptId, s.url));
-await page.goto(`${base}/no-such-page`);
-await page.evaluate((token) => new Promise((resolve) => {
-  const req = indexedDB.open('th-auth', 1);
-  req.onupgradeneeded = () => req.result.createObjectStore('kv');
-  req.onsuccess = () => {
-    const tx = req.result.transaction('kv', 'readwrite');
-    tx.objectStore('kv').put({ session_id: 's1', token, signed_in_at: Date.now(), username: 'example-owner' }, 'session');
-    tx.oncomplete = () => { req.result.close(); resolve(undefined); };
-  };
-}), TOKEN);
-say('home');
-
-page.goto(`${base}/`, { waitUntil: 'load' }).then(() => say('loaded'), (e) => say('goto', e.message));
-const end = Date.now() + Number(process.env.FOR_S ?? 60) * 1000;
-let ready = false, stuck = 0;
-while (Date.now() < end) {
-  await new Promise((r) => setTimeout(r, 1000));
-  const got = await Promise.race([page.evaluate(() => document.documentElement.dataset.worlds).catch((e) => e.message), new Promise((r) => setTimeout(r, 8000, 'STUCK'))]);
-  if (got === 'ready' && !ready) { ready = true; say('ready'); }
-  if (got === 'STUCK') {
-    say('the page has not answered for 8 s');
-    const paused = new Promise((r) => cdp.once('Debugger.paused', r));
-    cdp.send('Debugger.pause').catch(() => {});
-    const p = await Promise.race([paused, new Promise((r) => setTimeout(r, 6000, null))]);
-    if (p) { for (const f of p.callFrames.slice(0, 12)) say('  at', f.functionName || '?', `${(names.get(f.location.scriptId) ?? '').split('/').pop()}:${f.location.lineNumber + 1}`); await cdp.send('Debugger.resume'); }
-    else say('  not in script: inside the browser itself');
-    say(execSync('ps -eo pcpu,etimes,nlwp,args --sort=-pcpu | grep -v grep | grep -E "headless|chrom" | cut -c1-20 | head -4; ps -eo pcpu,args --sort=-pcpu | grep -oE "^ *[0-9.]+|--type=[a-z-]+" | paste -sd" " | cut -c1-200').toString().replace(/\n/g, ' | '));
-    if (++stuck > 4) break;
-  }
+  await page.goto(`${base}/no-such-page`);
+  await page.evaluate((token) => new Promise((resolve) => {
+    const req = indexedDB.open('th-auth', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onsuccess = () => {
+      const tx = req.result.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ session_id: 's1', token, signed_in_at: Date.now(), username: 'example-owner' }, 'session');
+      tx.oncomplete = () => { req.result.close(); resolve(undefined); };
+    };
+  }), TOKEN);
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await new Promise((r) => setTimeout(r, 3500));
+  const got = await page.evaluate(() => ({ took: window.took, ops: window.ops }));
+  say(`without ${off}:`.padEnd(28), got.took.map((x) => String(x).padStart(6)).join(''), off === 'nothing' ? JSON.stringify(got.ops) : '');
+  await context.close();
 }
-
-for (const l of await page.evaluate(() => window.costs())) console.log(l.slice(0, 240));
 process.exit(0);

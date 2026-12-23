@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,4 +28,4 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.56.1-chromium-headless-shell
       - run: node scripts/fonts.mjs
-      - run: FOR_S=35 timeout 240 node scripts/room-look.mjs
+      - run: ONLY=nothing,filter,fillText,stroke timeout 300 node scripts/room-look.mjs
