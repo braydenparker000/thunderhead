@@ -375,7 +375,7 @@ const budgets = [
   ['astra software decoder bytes', sum(/^assets\/libmedia\//), 18_982_396],
   ...lookBudgets(list),   // Ink and Lamp's folder, each part as measured (scripts/look-config.mjs)
   // (2026-12-22) The look Worlds Without Number (worlds/), in the place of Evening Chapel (chapel/, gone): loaded only on
-  // home's document with that look on, so its own budgets, each as measured. Its pictures (about 50 MB) are never in the
+  // home's document with that look on, so its own budgets, each as measured. Its pictures (about 109 MB) are never in the
   // release: the private bucket (API.md §11.31). JS 384,883 measured (Evening Chapel's was 435,130): the space (WebGL2, no
   // library: space.js, room.js, around.js, surfaces.js, path.js, gl.js and the shaders), the places and home's part in
   // them (places.js, home.js), the book on the desk (book.js, bookview.js, hours.js), the banner, the music sheet and the
