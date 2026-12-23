@@ -184,6 +184,8 @@ test('a tap goes there, the plate turns one back on the way, and Back leads to t
   await at('desk');
   // the live room is what one walks through: it comes after the first picture
   await walks();
+  // (and the cover one waited behind takes no touch while it fades)
+  assert.equal(await page.$eval('.worlds-loader', (e) => getComputedStyle(e).pointerEvents), 'none');
   // the great window is straight before the desk, over the book
   // (the walk is short, so the page itself touches the plate as soon as it is under way)
   const way = page.evaluate(
@@ -254,13 +256,11 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
-  // (once the page is painted: until then nothing on it takes a touch)
   let focused = false;
-  for (let pass = 0; pass < 30 && !focused; pass++)
-    for (let y = box[1] * 0.92; y > box[1] * 0.6 && !focused; y -= 12) {
-      await page.touchscreen.tap(box[0] * 0.43, y);
-      focused = await page.evaluate(() => document.activeElement?.id === 'q');
-    }
+  for (let y = box[1] * 0.92; y > box[1] * 0.6 && !focused; y -= 12) {
+    await page.touchscreen.tap(box[0] * 0.43, y);
+    focused = await page.evaluate(() => document.activeElement?.id === 'q');
+  }
   assert.ok(focused, 'the writing line takes the keys');
   await page.keyboard.type('Where did I leave the blue folder?');
   assert.equal(await page.inputValue('#q'), 'Where did I leave the blue folder?');
