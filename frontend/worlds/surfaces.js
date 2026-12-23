@@ -9,16 +9,18 @@ import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 
 /** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][], low?: number }} MeshDef v runs up: 1 at
  * the head; `low`: how much of its light is left when the candles burn low */
-/** @typedef {'multiply' | 'over' | 'glow' | 'ink'} Mode */
+/** @typedef {'multiply' | 'over' | 'glow' | 'ink' | 'thread'} Mode */
 /** The writing on a page (pu): how far it has moved up, from where to where it does, and the pen: where it is, and how wet
  * what it wrote. @typedef {{ body: number[], pen: number[] }} Written */
 /** @typedef {{ tex: WebGLTexture, mode: Mode, opacity: number, show: boolean, order: number, gain: number,
- *   at: string[] | null, cell: number[], low: number, written: Written, mesh: import('./gl.js').Mesh }} Surface */
+ *   at: string[] | null, cell: number[], low: number, written: Written, page: number[], mesh: import('./gl.js').Mesh }} Surface */
 /** @typedef {{ viewProj: Float32Array, flick: number, film: WebGLTexture, place: string, still: boolean, fade: number,
  * late: number,
  *   far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
 
-const MODES = { multiply: 0, over: 1, glow: 2, ink: 3 };
+const MODES = { multiply: 0, over: 1, glow: 2, ink: 3, thread: 4 };
+/** The book's page, in its units. */
+const PAGE = [1120, 2080];
 const LEAF = { u: 20, v: 6 };
 
 /** @param {WebGL2RenderingContext} gl @param {import('./gl.js').Program} prog @param {import('./gl.js').Program} leafProg */
@@ -94,7 +96,8 @@ export function createSurfaces(gl, prog, leafProg) {
     /**
      * Adds a surface showing a texture.
      * @param {MeshDef} def @param {WebGLTexture} tex @param {Mode} mode
-     * @param {{ order?: number, opacity?: number, gain?: number, at?: string[] }} [o] `at`: the places whose still
+     * @param {{ order?: number, opacity?: number, gain?: number, at?: string[], page?: number[] }} [o] `page`: how many of its
+     *   units it is across and down, for ink and thread; `at`: the places whose still
      *   pictures always show it (from the others, once the room has been measured from there); `gain`: paint this much brighter than its light
      * @returns {Surface}
      */
@@ -111,6 +114,7 @@ export function createSurfaces(gl, prog, leafProg) {
         cell: [0, 0, 1, 1],
         low: def.low ?? 1,
         written: blank(),
+        page: o.page ?? PAGE,
       };
       list.push(s);
       list.sort((a, b) => a.order - b.order);
@@ -164,6 +168,7 @@ export function createSurfaces(gl, prog, leafProg) {
         gl.uniform1i(prog.u('uMode'), MODES[s.mode]);
         gl.uniform4fv(prog.u('uCell'), s.cell);
         write(prog, s.written);
+        gl.uniform2fv(prog.u('uPage'), s.page);
         if (s.mode === 'glow') gl.blendFunc(gl.ONE, gl.ONE);
         else if (s.mode === 'multiply') gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
         else if (s.mode === 'ink') gl.blendFuncSeparate(gl.SRC_ALPHA, gl.SRC_COLOR, gl.ZERO, gl.ONE);
@@ -186,6 +191,7 @@ export function createSurfaces(gl, prog, leafProg) {
         gl.uniformMatrix4fv(leafProg.u('uViewProj'), false, o.viewProj);
         gl.uniform1f(leafProg.u('uFlick'), o.flick);
         write(leafProg, turn.written);
+        gl.uniform2fv(leafProg.u('uPage'), PAGE);
         gl.uniform1f(leafProg.u('uShadeLeaf'), Math.sin(Math.PI * Math.min(1, turn.t)));
         bindTextures(gl, leafProg, [
           ['uTex', turn.tex],

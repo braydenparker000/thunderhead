@@ -5,7 +5,7 @@
 // opens the app, which grows out of the sheet; with nothing playing the sheet offers both.
 // Nothing here keeps or sends what plays.
 
-import { drawPara, loadFaces, setPara } from './book.js';
+import { css, drawPara, goldDot, INKS, initial, line, loadFaces, painted, ruled, seal, setPara, widthOf } from './book.js';
 import { meshUv } from './surfaces.js';
 
 /** The sheet's units, as its picture was painted. */
@@ -19,10 +19,8 @@ const RAIL = { x0: 256, x1: 1284, y: 726 };
 const KEYS = { y: 814, prev: 560, toggle: 770, next: 980, r: 62 };
 /** How long a pressed key stays dark (ms). */
 const LIT = 200;
-const RED = 'rgb(140,31,23)';
-const INK = 'rgb(52,42,32)';
-const SEPIA = 'rgb(112,84,54)';
-const GOLD = 'rgb(190,146,66)';
+const RED = css(INKS.red.dense);
+const INK = css(INKS.iron.dense);
 
 /** The cover's address, found as the island finds it (th/island/capsule.js). @param {any} m */
 function coverOf(m) {
@@ -110,8 +108,7 @@ export function sheetHit(now, x, y) {
  * @param {CanvasRenderingContext2D} ctx @param {Playing | null} now
  * @param {{ cover: boolean, lit: string, frac: number | null }} o */
 export function drawSheet(ctx, now, o) {
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, LEAF.W, LEAF.H);
+  ctx.clearRect(0, 0, LEAF.W, LEAF.H);
   /** @param {string} text @param {import('./book.js').Hand} hand @param {number} x0 @param {number} x1
    * @param {number} y @param {'left' | 'center' | 'right'} [align] */
   const write = (text, hand, x0, x1, y, align = 'left') => {
@@ -132,102 +129,61 @@ export function drawSheet(ctx, now, o) {
   if (!now) {
     write('What shall be played?', face('Hours Rubric', 70, 'red'), IN.x0, IN.x1, 330, 'center');
     staff(ctx, IN.x0 + 40, IN.x1 - 40, 400);
-    for (const [name, x, note] of /** @type {[string, number, string][]} */ ([
-      ['Music', (IN.x0 + cx) / 2, 'songs and lists'],
-      ['Podcasts', (IN.x1 + cx) / 2, 'episodes, kept in place'],
+    for (const [name, x, note, ground] of /** @type {[string, number, string, 'blue' | 'rose'][]} */ ([
+      ['Music', (IN.x0 + cx) / 2 - 6, 'songs and lists', 'blue'],
+      ['Podcasts', (IN.x1 + cx) / 2 + 6, 'episodes, kept in place', 'rose'],
     ])) {
-      write(name, face('EB Garamond', 118), x - 270, x + 270, 650, 'center');
-      write(note, face('Hours Hand', 50, 'sepia'), x - 270, x + 270, 726, 'center');
+      // a great letter, and the rest of the name beside it
+      const hand = face('Hours Hand', 126, 'iron', 2);
+      const rest = name.slice(1);
+      const left = x - (190 + widthOf(ctx, hand, rest)) / 2;
+      initial(ctx, name[0], left, 560, 172, ground);
+      line(ctx, hand, rest, left + 190, 700);
+      write(note, face('Hours Hand', 52, 'sepia', 1), x - 280, x + 280, 806, 'center');
     }
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(cx, 560);
-    ctx.lineTo(cx, 750);
-    ctx.stroke();
     return;
   }
   const x0 = o.cover ? COVER.x + COVER.side + 52 : IN.x0 + 40;
   const x1 = IN.x1 - 30;
   if (o.cover) {
-    ctx.strokeStyle = SEPIA;
+    ctx.strokeStyle = css(INKS.sepia.dense);
     ctx.lineWidth = 3;
     ctx.strokeRect(COVER.x - 8, COVER.y - 8, COVER.side + 16, COVER.side + 16);
   }
   write(now.kind === 'music' ? 'Music' : 'Podcasts', face('Hours Rubric', 50, 'red'), x0, x1, 276);
   // the title in as large a hand as lets it stand in three lines
-  let size = 88;
+  let size = 96;
   let p;
   do {
-    p = setPara(ctx, [{ text: now.title || 'Untitled', hand: face('EB Garamond', size) }], x0, x1, {
+    p = setPara(ctx, [{ text: now.title || 'Untitled', hand: face('Hours Hand', size, 'iron', 1.6) }], x0, x1, {
       lead: size * 1.06,
     });
     size -= 6;
   } while (p.height > 300 && size > 44);
   drawPara(ctx, p, 372);
-  if (now.by) write(now.by, face('Hours Hand', 56, 'sepia'), x0, x1, Math.min(650, 372 + p.height + 24));
+  if (now.by) write(now.by, face('Hours Hand', 58, 'red', 1), x0, x1, Math.min(650, 372 + p.height + 24));
 
   // how far along: a ruled line, red as far as it has come, with a little gilt lozenge at the place
   if (now.dur) {
     const f = o.frac ?? now.pos / now.dur;
     const x = RAIL.x0 + (RAIL.x1 - RAIL.x0) * Math.max(0, Math.min(1, f));
-    ctx.lineCap = 'round';
-    for (const [a, b, ink, w] of /** @type {[number, number, string, number][]} */ ([
-      [RAIL.x0, RAIL.x1, 'rgba(112,84,54,.55)', 4],
-      [RAIL.x0, x, RED, 8],
-    ])) {
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(a, RAIL.y);
-      ctx.lineTo(b, RAIL.y);
-      ctx.stroke();
-    }
-    ctx.save();
-    ctx.translate(x, RAIL.y);
-    ctx.rotate(Math.PI / 4);
-    const r = o.frac === null ? 15 : 22;
-    ctx.fillStyle = GOLD;
-    ctx.fillRect(-r, -r, 2 * r, 2 * r);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-r, -r, 2 * r, 2 * r);
-    ctx.restore();
-    const mono = { face: 'Geist Mono', size: 34, ink: 'sepia' };
-    write(clockOf(f * now.dur), mono, RAIL.x0, RAIL.x0 + 300, 790);
-    write(clockOf(now.dur), mono, RAIL.x1 - 300, RAIL.x1, 790, 'right');
+    ruled(ctx, RAIL.x0, RAIL.x1, RAIL.y, 4, 'sepia', 0.6);
+    if (x > RAIL.x0 + 4) ruled(ctx, RAIL.x0, x, RAIL.y, 9, 'red');
+    goldDot(ctx, x, RAIL.y, o.frac === null ? 20 : 27);
+    const time = { face: 'Hours Hand', size: 48, ink: 'sepia', weight: 1 };
+    write(clockOf(f * now.dur), time, RAIL.x0, RAIL.x0 + 300, 796);
+    write(clockOf(now.dur), time, RAIL.x1 - 300, RAIL.x1, 796, 'right');
   }
   const mark = (/** @type {string} */ k) => (o.lit === k ? RED : INK);
   const { y, r } = KEYS;
   skip(ctx, KEYS.prev, y, -1, mark('prev'));
   skip(ctx, KEYS.next, y, 1, mark('next'));
-  ctx.strokeStyle = ctx.fillStyle = mark('toggle');
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(KEYS.toggle, y, r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  if (now.playing) {
-    ctx.rect(KEYS.toggle - 24, y - 27, 15, 54);
-    ctx.rect(KEYS.toggle + 9, y - 27, 15, 54);
-  } else {
-    ctx.moveTo(KEYS.toggle - 17, y - 31);
-    ctx.lineTo(KEYS.toggle + 33, y);
-    ctx.lineTo(KEYS.toggle - 17, y + 31);
-  }
-  ctx.fill();
+  seal(ctx, KEYS.toggle, y + 4, o.lit === 'toggle' ? r * 0.94 : r, now.playing ? 'pause' : 'play');
 }
 /** A stave with a few notes on it. @param {CanvasRenderingContext2D} ctx @param {number} x0 @param {number} x1
  * @param {number} y */
 function staff(ctx, x0, x1, y) {
-  ctx.strokeStyle = 'rgba(140,31,23,.75)';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    ctx.moveTo(x0, y + i * 24);
-    ctx.lineTo(x1, y + i * 24);
-  }
-  ctx.stroke();
+  for (let i = 0; i < 4; i++) ruled(ctx, x0, x1, y + i * 24, 2.8, 'red', 0.8);
   ctx.fillStyle = INK;
   for (const [i, n] of [2, 3, 3, 4, 5, 4, 3, 2, 3, 1, 2, 3, 4, 3, 2, 2].entries()) {
     const x = x0 + 60 + (i * (x1 - x0 - 120)) / 15;
@@ -267,7 +223,7 @@ export function createSheet({ space, canvas, here, island, open }) {
   c.height = LEAF.H;
   const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
   const tex = surfaces.canvasTexture();
-  surfaces.add(def, tex, 'multiply', { order: 2, at: ['organ'] });
+  surfaces.add(def, tex, 'ink', { order: 2, at: ['organ'], page: [LEAF.W, LEAF.H] });
   // the cover is a picture of its own, over the vellum: made when first wanted
   /** @type {{ c: HTMLCanvasElement, tex: WebGLTexture, surf: import('./surfaces.js').Surface } | null} */
   let plate = null;
@@ -443,10 +399,11 @@ export function createSheet({ space, canvas, here, island, open }) {
       if (cover.img && 'close' in cover.img) cover.img.close();
     },
   };
-  void loadFaces().then(() => {
-    said = '';
-    sheet.update();
-  });
+  for (const p of [loadFaces(), painted])
+    void p.then(() => {
+      said = '';
+      sheet.update();
+    });
   return sheet;
 }
 /** @typedef {ReturnType<typeof createSheet>} Sheet */

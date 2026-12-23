@@ -859,7 +859,7 @@ async function start() {
   show();
   stir();
   try {
-    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }, { createPlan }, { createReading }] =
+    const [{ createBanner }, { createSheet }, { createPainting }, { createSound }, { createHours }, { createPlan }, { createReading }, { painted, seal }] =
       await Promise.all([
         import('./standard.js'),
         import('./sheet.js'),
@@ -868,8 +868,15 @@ async function start() {
         import('./hours.js'),
         import('./plan.js'),
         import('./reading.js'),
+        import('./book.js'),
       ]);
     if (!alive()) return;
+    void painted.then(() => {
+      const c = /** @type {any} */ (el('canvas'));
+      c.width = c.height = 190;
+      seal(c.getContext('2d'), 95, 95, 76);
+      letter.append(c);
+    });
     const pl = createPlan({
       get: () => assets.blob('room/plan.webp'),
       go: (m, open) => void hidePlan().then(() => go(m.go, m.view, open ? m.open : null)),

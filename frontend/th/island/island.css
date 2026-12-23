@@ -1,9 +1,9 @@
 .th-app-shell{position:fixed;inset:0;z-index:40;background:#000;pointer-events:auto}
 .th-app{width:100%;height:100%;border:0;background:#000;display:block;transform-origin:0 0;will-change:transform}
 .th-app-shell.parked{visibility:hidden;translate:0 -200vh;pointer-events:none}
-.th-app-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#000;transition:.28s}
+.th-app-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;background:#000;transition:var(--d-base)}
 .th-app-wait[hidden]{opacity:0;visibility:hidden}
-.th-app-wait .i{width:56px;height:56px;fill:#fffc;animation:th-app-wait 1.4s infinite alternate}
+.th-app-wait .i{width:56px;height:56px;fill:#fffc;animation:th-app-wait 2s infinite alternate}
 @keyframes th-app-wait{from{opacity:.3}}
 .th-app-wait button{border:0;border-radius:99px;min-height:44px;padding:0 16px;background:#000;color:#fff;font:600 var(--fs-small)/var(--lh-tight) var(--ui)}
 .th-island.th-island.th-island{width:auto!important}

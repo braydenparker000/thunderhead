@@ -542,15 +542,15 @@ const INK = `
 uniform sampler2D uDice;
 uniform vec3 uBody; // how far the writing has moved up the page, and from where to where on it it does
 uniform vec3 uPen; // where the pen is, and how wet what it wrote
-const vec2 PU = vec2(1120., 2080.);
+uniform vec2 uPage; // its units, across and down
 vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }
 vec4 inked(vec2 uv) {
-  vec2 p = uv * PU, q = p;
+  vec2 p = uv * uPage, q = p;
   if (p.y > uBody.y && p.y < uBody.z) q.y += uBody.x;
   vec4 a = dice(q / 21.), b = dice(q / 1.7), c = dice(q / 64. + 9.);
   vec2 at = p + (a.xy - .5) * 3.4 + (c.xy - .5) * 3. + (b.xy - .5) * 1.1;
-#define DAB(x, y) texture(uTex, (at + vec2(x, y)) / PU).a
-  vec4 t = texture(uTex, at / PU);
+#define DAB(x, y) texture(uTex, (at + vec2(x, y)) / uPage).a
+  vec4 t = texture(uTex, at / uPage);
   float l = DAB(-2.2, 0.), r = DAB(2.2, 0.), u = DAB(0., -2.2), d = DAB(0., 2.2);
   float around = (l + r + u + d) * .25, broad = min(min(DAB(-8., -7.), DAB(8., 7.)), min(DAB(-7., 8.), DAB(7., -8.)));
   vec2 slope = vec2(r - l, d - u);
@@ -569,8 +569,25 @@ vec4 inked(vec2 uv) {
   float shine = wet * t.a * (.10 + pow(max(dot(normalize(vec3(-slope * 1.3, .9)), vec3(-.42, -.50, .757)), 0.), 22.));
   return vec4(ink, clamp(shine, 0., 1.));
 }`;
+/** Thread on velvet: stitches laid close, side by side and a little slanting, over a padding that lifts them; each takes the
+ * light for itself. They press into the nap, which is dark about them. What is sewn is light, its shadow is not. Returns the
+ * thread's own light (x), its gleam (y) and the dark about it (z). */
+const SEWN = `
+vec3 sewn(vec2 uv) {
+  vec4 a = dice(uv * uPage / 33.);
+  vec2 p = uv * uPage + (a.xy - .5) * 1.4;
+#define NAP(x, y) texture(uTex, (p + vec2(x, y)) / uPage).r
+  float l = NAP(-2.6, 0.), r = NAP(2.6, 0.), u = NAP(0., -2.6), d = NAP(0., 2.6);
+  float L = NAP(-7., 0.), R = NAP(7., 0.), U = NAP(0., -7.), D = NAP(0., 7.);
+  float turn = .42 + a.z * .35, c = cos(turn), s = sin(turn), row = dot(p, vec2(s, c)) / 5.2, f = fract(row) * 2. - 1.;
+  float fine = (1. - smoothstep(.30, .75, fwidth(row))) * (.3 + .7 * smoothstep(.45, .85, (l + r + u + d) * .25)); // a thin line is one thread
+  vec4 own = dice(vec2(floor(row) * 5.3, dot(p, vec2(c, -s)) / 60.));
+  vec3 N = normalize(vec3(vec2(l - r + L - R, u - d + U - D) * .62 + vec2(s, c) * f * .95 * fine, 1.));
+  float lit = max(dot(N, vec3(-.36, -.55, .754)), 0.), gleam = pow(max(dot(N, vec3(-.19, -.29, .938)), 0.), 26.);
+  return vec3((.06 + 1.2 * lit) * (1. - .5 * fine * f * f * f * f) * (.80 + .4 * own.x), gleam * own.y, (l + r + u + d + L + R + U + D) * .125);
+}`;
 /** 0 'multiply': it darkens what is there. 1 'over': colour on it, in the light that falls there. 2 'glow': light added.
- * 3 'ink': written or painted on the skin of a page. */
+ * 3 'ink': written or painted on the skin of a page. 4 'thread': sewn on cloth, in the light that falls there. */
 export const SURFACE_FRAG = `${HEAD}
 in vec2 vUv;
 in vec3 vLit;
@@ -587,6 +604,7 @@ out vec4 color;
 ${FILM}
 ${FACING}
 ${INK}
+${SEWN}
 void main() {
   if (vUv.x < 0. || vUv.x > 1. || vUv.y < 0. || vUv.y > 1.) discard;
   vec4 t = texture(uTex, uCell.xy + vUv * uCell.zw);
@@ -605,6 +623,12 @@ void main() {
   if (uMode == 2) { color = vec4(t.rgb * show * uGain, 1.); return; }
   vec3 s = t.a > 0. ? t.rgb / t.a : vec3(0.);
   vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+  if (uMode == 4) {
+    vec3 k = sewn(vUv);
+    float all_ = max(t.a, k.z * .8);
+    lin = (lin * k.x + vec3(1., .86, .42) * k.y * .9 * t.r) * t.a / max(all_, .001);
+    t.a = all_;
+  }
   color = vec4(develop(lin * vLit * uFlick * uGain), t.a * show);
 }`;
 /** The turning leaf: vellum on both its sides, the page's ink on the face it carried. */

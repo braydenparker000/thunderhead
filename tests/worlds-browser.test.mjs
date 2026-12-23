@@ -292,11 +292,16 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   await at('book');
   const go = (/** @type {string} */ to) => page.evaluate((t) => /** @type {HTMLElement} */ (document.querySelector(`.worlds-pages [data-go="${t}"]`)).click(), to);
   const lies = (/** @type {string} */ to) => page.waitForFunction((t) => document.documentElement.dataset.worldsPage === t, to);
-  /** Taps down a strip of the screen until something has come of it. @param {number} x @param {() => boolean} came */
+  /** Taps down a strip of the screen until something has come of it. One's head may still be coming to rest over the page
+   * (longer where frames are slow), and the page not yet be where it will: then once more. @param {number} x
+   * @param {() => boolean} came */
   const feel = async (x, came) => {
-    for (let y = 850; y > 640; y -= 12) {
-      await page.touchscreen.tap(x, y);
-      if (await page.evaluate(came)) return true;
+    for (let i = 0; i < 4; i++) {
+      await outlast(page, 500);
+      for (let y = 850; y > 640; y -= 12) {
+        await page.touchscreen.tap(x, y);
+        if (await page.evaluate(came)) return true;
+      }
     }
     return false;
   };

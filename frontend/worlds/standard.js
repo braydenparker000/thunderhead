@@ -31,9 +31,9 @@ const OUT = 130;
 const IN = 220;
 
 const ROOT = document.documentElement;
-const GOLD = '#f3c878';
-const CREAM = '#fbeed2';
-const DIM = '#e8cb9e';
+const GOLD = '#efc22e';
+const CREAM = '#ffeaa8';
+const DIM = '#f3d67e';
 
 /** @typedef {{ face: string, size: number, ink: string, track?: number }} Thread */
 const T = /** @type {Record<string, Thread>} */ ({
@@ -291,28 +291,6 @@ function emblem(ctx, id, x, y, r) {
     {},
   );
 }
-/** The threads' own lay, across everything sewn. @param {CanvasRenderingContext2D} ctx */
-function lay(ctx) {
-  const p = document.createElement('canvas');
-  p.width = p.height = 8;
-  const c = /** @type {CanvasRenderingContext2D} */ (p.getContext('2d'));
-  c.strokeStyle = 'rgba(70,24,0,.34)';
-  c.lineWidth = 1.5;
-  c.beginPath();
-  for (const o of [-8, -4, 0, 4, 8]) {
-    c.moveTo(o, 8);
-    c.lineTo(o + 8, 0);
-  }
-  c.stroke();
-  const pat = ctx.createPattern(p, 'repeat');
-  if (!pat) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = pat;
-  ctx.fillRect(0, 0, CLOTH.W, CLOTH.H);
-  ctx.restore();
-}
-
 // ----------------------------------------------------------------------------------------------- the pages
 
 /**
@@ -470,7 +448,6 @@ export function drawBanner(ctx, o) {
   else rest(ctx, secs, hits);
   sew(ctx, T.caps, 'PLAIN MENU', CLOTH.W / 2 + 3, 2168, 'center');
   hits.push({ rect: [300, 2090, 724, 2300], go: { kind: 'plain' }, label: 'Plain menu' });
-  lay(ctx);
   if (o.press) {
     const [x0, y0, x1, y1] = o.press.rect;
     const g = ctx.createLinearGradient(x0, 0, x1, 0);
@@ -506,7 +483,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
   cloth.height = CLOTH.H;
   const ctx = /** @type {CanvasRenderingContext2D} */ (cloth.getContext('2d'));
   const tex = surfaces.canvasTexture();
-  const surface = surfaces.add(def, tex, 'over', { order: 2, gain: 6.4, at: ['hall'] });
+  const surface = surfaces.add(def, tex, 'thread', { order: 2, gain: 3.1, at: ['hall'], page: [CLOTH.W, CLOTH.H] });
   /** @type {(() => void)[]} */
   const offs = [];
   let gone = false;

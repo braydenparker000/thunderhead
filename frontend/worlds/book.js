@@ -419,8 +419,17 @@ const art = {
   at: /** @type {Record<string, [number, number, number, number]>} */ ({}),
   sky: /** @type {CanvasImageSource | null} */ (null),
 };
+/** @type {(v?: unknown) => void} */
+let came;
+/** Once the painted sheet is here. */
+export const painted = new Promise((r) => {
+  came = r;
+});
 /** @param {CanvasImageSource | null} img @param {Record<string, [number, number, number, number]>} at */
-export const takeSheet = (img, at) => Object.assign(art, { img, at });
+export const takeSheet = (img, at) => {
+  Object.assign(art, { img, at });
+  came();
+};
 /** @param {CanvasImageSource | null} img */
 export const takeSky = (img) => Object.assign(art, { sky: img });
 
