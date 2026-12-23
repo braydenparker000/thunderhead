@@ -96,19 +96,8 @@ export const loadFaces = () =>
 export function roman(n) {
   /** @type {[number, string][]} */
   const R = [
-    [1000, 'm'],
-    [900, 'cm'],
-    [500, 'd'],
-    [400, 'cd'],
-    [100, 'c'],
-    [90, 'xc'],
-    [50, 'l'],
-    [40, 'xl'],
-    [10, 'x'],
-    [9, 'ix'],
-    [5, 'v'],
-    [4, 'iv'],
-    [1, 'i'],
+    [1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'],
+    [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i'],
   ];
   let out = '';
   let left = Math.max(0, Math.floor(n));
@@ -123,17 +112,7 @@ export function roman(n) {
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November',
   'December',
 ];
 /** "Tuesday, the xv. day of December". @param {Date} d */
@@ -464,8 +443,7 @@ export function initial(ctx, letter, x, y, side, ground, alpha = 1) {
   const r = side * 0.09;
   /** @type {[number, number, number][]} */
   const corners = [
-    [x + ins * 2 + r, y + ins * 2 + r, 0],
-    [x + side - ins * 2 - r, y + ins * 2 + r, Math.PI / 2],
+    [x + ins * 2 + r, y + ins * 2 + r, 0], [x + side - ins * 2 - r, y + ins * 2 + r, Math.PI / 2],
     [x + side - ins * 2 - r, y + side - ins * 2 - r, Math.PI],
     [x + ins * 2 + r, y + side - ins * 2 - r, -Math.PI / 2],
   ];
@@ -479,10 +457,8 @@ export function initial(ctx, letter, x, y, side, ground, alpha = 1) {
   }
   for (let i = 1; i < 6; i++) {
     for (const [px, py] of [
-      [x + (side * i) / 6, y + ins * 0.5],
-      [x + (side * i) / 6, y + side - ins * 0.5],
-      [x + ins * 0.5, y + (side * i) / 6],
-      [x + side - ins * 0.5, y + (side * i) / 6],
+      [x + (side * i) / 6, y + ins * 0.5], [x + (side * i) / 6, y + side - ins * 0.5],
+      [x + ins * 0.5, y + (side * i) / 6], [x + side - ins * 0.5, y + (side * i) / 6],
     ]) {
       ctx.beginPath();
       ctx.arc(px, py, 0.9, 0, Math.PI * 2);
@@ -1105,10 +1081,7 @@ export function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
     const c = 16;
     ctx.fillStyle = 'rgba(196, 156, 78, 0.85)';
     for (const [px, py, sx, sy] of [
-      [x, y, 1, 1],
-      [x + w, y, -1, 1],
-      [x, y + h, 1, -1],
-      [x + w, y + h, -1, -1],
+      [x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1],
     ]) {
       ctx.beginPath();
       ctx.moveTo(px, py);

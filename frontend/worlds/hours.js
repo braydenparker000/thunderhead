@@ -1,9 +1,7 @@
 // @ts-check
 // The book on the desk, which is all of chat: today's conversation in ink on its right page, with everything the plain
-// chat has (photographs tipped in, files, voice memos played on the page, code with a copy, blocks, citations, chips,
-// follow-ups, sources, a reply's actions, the work under way, retry and undo, off the record, the commands' hints) and
-// one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past days, with a
-// search through all of them.
+// chat has, and one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past
+// days, with a search through all of them.
 import { age, keeps } from '../th/briefing/age.js';
 import { clockRubric, loadFaces } from './book.js';
 import { createBookView } from './bookview.js';
@@ -693,12 +691,9 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     const grid = document.createElement('div');
     grid.className = 'ca-grid';
     for (const [act, title, sub] of [
-      ['camera', 'Camera', 'Take a photograph'],
-      ['photos', 'Photos', 'From this phone'],
-      ['files', 'Files', 'Documents & PDFs'],
-      ['memo', 'Voice memo', 'Record in ink'],
-      ['remind', 'Remind me', 'Set a reminder'],
-      ['otr', 'Off the record', 'Never remembered'],
+      ['camera', 'Camera', 'Take a photograph'], ['photos', 'Photos', 'From this phone'],
+      ['files', 'Files', 'Documents & PDFs'], ['memo', 'Voice memo', 'Record in ink'],
+      ['remind', 'Remind me', 'Set a reminder'], ['otr', 'Off the record', 'Never remembered'],
       ['plain', 'Plain page', 'Without the book'],
     ]) {
       const b = document.createElement('button');

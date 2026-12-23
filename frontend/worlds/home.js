@@ -1,12 +1,11 @@
 // @ts-check
 // Worlds Without Number on home (Settings › Appearance › Look): home is a great domed room at night among the stars,
-// all one's own, and the whole app lives in it. One glides between its places and may look round, or turn back, at
-// any moment. What each place holds (the owner, 2026-12-21 and 22):
+// and the whole app lives in it. What each place holds (the owner, 2026-12-21 and 22):
 //   the book on the desk  the conversation; the Briefing on its left-hand page; every conversation under its leaf
 //   the great window      Astra             the library      Study            the window seat  My Media
 //   the organ             Music, Podcasts   the painting     Photos           the guitar       Guitar
 //   the hall              the menu and Settings, on the banner outside the great doors
-// and the dome, the icons, the clock and the gallery, which are only to be in.
+// and the dome, the icons, the clock and the gallery, only to be in.
 // Chat, the Briefing, the menu, Settings and Podcasts stay in the space; Music, Astra, Study and My Media begin in it
 // and then fill the screen; Photos and Guitar are their own pages. One always comes back to the very spot one left.
 // A tap on a thing walks to it, and a tap on the way there hurries; held, once one is there, it opens what it holds (a
@@ -100,7 +99,7 @@ async function start() {
   function stop() {
     if (running === me) running = null;
     for (const off of offs.splice(0).reverse()) off();
-    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsPage', 'worldsPlain'])
+    for (const k of ['worlds', 'worldsAt', 'worldsBook', 'worldsLive', 'worldsPage', 'worldsPlain'])
       delete root.dataset[k];
   }
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -548,6 +547,7 @@ async function start() {
     },
     unpress: ringOff,
     live: () => {
+      root.dataset.worldsLive = ''; // from now on one walks
       sheet?.update();
       space.changed();
     },

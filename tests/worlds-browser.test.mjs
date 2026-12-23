@@ -15,7 +15,7 @@ import { afterFirstPaint, outlast } from './fixtures/waits.mjs';
 import { inventedRelease } from './fixtures/worlds-release.mjs';
 
 const live = Boolean(process.env.SITE_URL);
-const opts = { skip: live && 'local only (mocked API)' };
+const opts = { skip: live && 'local only (mocked API)', timeout: 150_000 }; // (a page that never answers names its test)
 const files = inventedRelease();
 /** @type {any} */ let server;
 /** @type {import('playwright').Browser} */ let browser;
@@ -95,6 +95,8 @@ async function phone({ path = '/', signed = true, pictures = true, spot, look = 
   /** Until one stands at a place, with what lives there on it. @param {string} id */
   const at = (id) => page.waitForFunction((i) => document.documentElement.dataset.worldsAt === i, id);
   const ready = () => page.waitForFunction(() => document.documentElement.dataset.worlds === 'ready' && 'worldsBook' in document.documentElement.dataset);
+  /** Until the live room is there to walk through: before that one place dissolves into the next. */
+  const walks = () => page.waitForFunction(() => 'worldsLive' in document.documentElement.dataset);
   /** Unrolls the floor plan by the plate. */
   const plan = async () => {
     await page.click('.worlds-bar .place');
@@ -110,7 +112,7 @@ async function phone({ path = '/', signed = true, pictures = true, spot, look = 
     await outlast(page, ms).catch(() => {}); // what it opens may have come by then
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
-  return { context, page, errors, asked, api, at, ready, plan, act, press, hold };
+  return { context, page, errors, asked, api, at, ready, walks, plan, act, press, hold };
 }
 /** Until an answer from the page is true (a promise of one, which waitForFunction does not wait for).
  * @param {import('playwright').Page} page @param {() => Promise<boolean>} ask */
@@ -177,11 +179,11 @@ test('chosen: home is dark at once and becomes the room; its plate opens the flo
 });
 
 test('a tap goes there, the plate turns one back on the way, and Back leads to the desk', opts, async () => {
-  const { context, page, errors, at, ready, act, press } = await phone();
+  const { context, page, errors, at, ready, walks, act, press } = await phone();
   await ready();
   await at('desk');
   // the live room is what one walks through: it comes after the first picture
-  await until(page, async () => (await (await caches.open('th-worlds')).keys()).some((r) => r.url.endsWith('/room/room.bin')));
+  await walks();
   // the great window is straight before the desk, over the book
   // (the walk is short, so the page itself touches the plate as soon as it is under way)
   const way = page.evaluate(
@@ -252,11 +254,13 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
+  // (once the page is painted: until then nothing on it takes a touch)
   let focused = false;
-  for (let y = box[1] * 0.92; y > box[1] * 0.6 && !focused; y -= 12) {
-    await page.touchscreen.tap(box[0] * 0.43, y);
-    focused = await page.evaluate(() => document.activeElement?.id === 'q');
-  }
+  for (let pass = 0; pass < 30 && !focused; pass++)
+    for (let y = box[1] * 0.92; y > box[1] * 0.6 && !focused; y -= 12) {
+      await page.touchscreen.tap(box[0] * 0.43, y);
+      focused = await page.evaluate(() => document.activeElement?.id === 'q');
+    }
   assert.ok(focused, 'the writing line takes the keys');
   await page.keyboard.type('Where did I leave the blue folder?');
   assert.equal(await page.inputValue('#q'), 'Where did I leave the blue folder?');
@@ -281,8 +285,9 @@ test('the open book is written on and its seal sends; its pages turn; the plain 
 });
 
 test('the book answers after one turns back to it, searches from the Briefing, and two fingers never turn its page', opts, async () => {
-  const { context, page, errors, at, ready } = await phone({ spot: { id: 'book' } });
+  const { context, page, errors, at, ready, walks } = await phone({ spot: { id: 'book' } });
   await ready();
+  await walks();
   await at('book');
   const go = (/** @type {string} */ to) => page.evaluate((t) => /** @type {HTMLElement} */ (document.querySelector(`.worlds-pages [data-go="${t}"]`)).click(), to);
   const lies = (/** @type {string} */ to) => page.waitForFunction((t) => document.documentElement.dataset.worldsPage === t, to);
