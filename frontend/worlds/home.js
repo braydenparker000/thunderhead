@@ -474,29 +474,56 @@ async function start() {
   on(document, 'th:app-ready', front);
   // Music and Podcasts grow out of the organ's sheet when one is at it, else out of the middle of the screen
   island.st.at = () => (at('organ') && sheet?.rect()) || [innerWidth / 2 - 32, innerHeight * 0.44 - 20, 64, 40, 10];
-  // under the app is the sheet itself, as it lies there in the candlelight: it comes up and fills the screen, and the
-  // player shows through it
-  island.st.paper = () => {
-    if (!at('organ') || lost) return null;
-    sheet?.update();
-    space.grab([0, 0, 1, 1]); // where the sheet is comes from what was last drawn
-    const r = sheet?.rect();
-    if (!r) return null;
-    const c = space.grab(r);
-    // round it goes on its bare vellum: the lightest there is
-    const [red, green, blue] = [0.3, 0.4, 0.5, 0.6, 0.7]
-      .map((k) => c.getContext('2d')?.getImageData(c.width * k, c.height * 0.72, 1, 1).data ?? [])
-      .sort((p, q) => q[1] - p[1])[0];
-    c.dataset.ground = `radial-gradient(130% 70% at 50% 50%,rgb(${red},${green},${blue}) 35%,rgb(${red * 0.52},${green * 0.44},${blue * 0.36}))`;
-    return c;
+  // Under the app is the sheet itself, as it lies there in the candlelight: it comes up and fills the screen, and the
+  // player shows through it, once it is there to be seen.
+  /** @type {HTMLCanvasElement | null} */
+  let paper = null;
+  let risen = true;
+  island.st.skin = {
+    /** @param {{ shell: HTMLElement, ready: boolean }} l */
+    dress(l) {
+      paper?.remove();
+      paper = null;
+      sheet?.update();
+      if (at('organ') && !lost) space.grab([0, 0, 1, 1]); // where the sheet is comes from what was last drawn
+      const r = at('organ') && !lost && sheet?.rect();
+      if (r) {
+        const c = space.grab(r);
+        // round it goes on its bare vellum: the lightest there is
+        const [red, green, blue] = [0.3, 0.4, 0.5, 0.6, 0.7]
+          .map((k) => c.getContext('2d')?.getImageData(c.width * k, c.height * 0.72, 1, 1).data ?? [])
+          .sort((p, q) => q[1] - p[1])[0];
+        l.shell.style.background = `radial-gradient(130% 70% at 50% 50%,rgb(${red},${green},${blue}) 35%,rgb(${red * 0.52},${green * 0.44},${blue * 0.36}))`;
+        c.className = 'worlds-paper';
+        l.shell.prepend(c);
+        paper = c;
+      } else l.shell.style.background = '';
+      risen = !paper || l.ready;
+      l.shell.classList.toggle('on-paper', !risen);
+    },
+    /** The paper where the app is, on its way (C: x, y, width, height); how much of the app shows on it.
+     * @param {unknown} _l @param {number[]} C @param {number} u 0 on the sheet, 1 the whole screen */
+    draw(_l, [x, y, w, h], u) {
+      if (!paper) return undefined;
+      paper.style.transform = `translate(${x}px,${y + (h - (w * paper.height) / paper.width) / 2}px) scale(${w / innerWidth})`;
+      return risen ? String(Math.min(1, Math.max(0, u * 2 - 0.6))) : '0';
+    },
   };
+  on(document, 'th:app-ready', () => {
+    const l = island.st.layer;
+    if (risen || !l) return;
+    risen = true;
+    l.shell.classList.remove('on-paper');
+    l.frame.style.opacity = '';
+    l.frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: 'ease-out' });
+  });
   offs.push(() => {
-    island.st.at = island.st.paper = null;
+    island.st.at = island.st.skin = null;
   });
 
   /** Music starts as one comes to the organ, and is there by the time one opens it. */
   function tuneUp() {
-    if (/** @type {any} */ (navigator).connection?.saveData || root.dataset.signedIn === undefined) return;
+    if (/** @type {any} */ (navigator).connection?.saveData || root.dataset.signedIn === undefined || root.dataset.island === 'off') return;
     void island.prepare('music').catch(() => {});
   }
   function arrived() {

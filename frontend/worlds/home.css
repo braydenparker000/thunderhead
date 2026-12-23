@@ -39,6 +39,11 @@
 /* The plate at the foot: aged brass, let in where one stands. Its name, and what a touch does there; a tap unrolls the
    floor plan. At rest the brass goes, and only the name stays, faint gold on the room. */
 .worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+/* the organ's sheet under Music and Podcasts, as they come out of it; alone, with the app's sign, until they show */
+.worlds-paper{position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0}
+.on-paper .worlds-paper{mask-image:linear-gradient(#0000 4%,#000 13%,#000 95%,#0000)}
+.on-paper .th-app-wait{background:none;align-content:end;padding-bottom:18vh}
+.on-paper .th-app-wait .i{fill:#5a2a1c}
 /* on the way into an app there is nothing before the eye but the thing it goes into */
 :root[data-worlds] :is(.worlds-bar,.worlds-news){transition:opacity .22s ease}
 :root[data-worlds-into] :is(.worlds-bar,.worlds-news){opacity:0;pointer-events:none}

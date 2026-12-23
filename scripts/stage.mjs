@@ -387,7 +387,7 @@ const budgets = [
   // the slip of vellum on which a decision waits.
   ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 452_000],
   ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 23_000],
-  ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 109_116],   // EB Garamond and its marks, Geist Mono, the four Hours faces
+  ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 94_676],   // EB Garamond and its marks, Geist Mono, the three Hours faces
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);

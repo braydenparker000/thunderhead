@@ -4,7 +4,7 @@ The third look (Settings › Appearance › Look; the owner, 2026-12-21 and 22),
 gone. Home is a place of its own: a domed octagon of stone, gold and candles at night, English Gothic and Italian
 in its bones, Orthodox and Catholic in its pictures, with a city of spires and the stars outside its windows. The
 owner's words for it: "Combining medieval England and Italy architecture and orthodox and catholic cathedrals and
-artwork"; "a real space all to myself". One glides from place to place in it and looks about freely.
+artwork"; "a real space all to myself". One walks from place to place in it and looks about freely.
 
 It is modelled and lit in Blender (Cycles) and drawn live by the phone. The rest of the shell is Classic in its dark
 theme. Built for a Galaxy A35 first.
@@ -27,7 +27,7 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 | The guitar | Guitar (an old flamenco guitar, beside the painting) | its page |
 | The icons, Under the dome, The great clock, The gallery | nothing opens there; they are for looking (the clock keeps the phone's time) | in the space |
 
-## Getting about (`home.js`, `places.js`, `path.js`)
+## Getting about (`home.js`, `places.js`, `path.js`, `stride.js`)
 
 - A drag looks around as a head turns: what is under the finger stays under it, up and down too, and letting go keeps
   some of the turn. Two fingers look nearer at what is between them, or take in a little more.
@@ -37,12 +37,17 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   floor plan (`plan.js`), an illuminated drawing of the building made from the model itself, each place with its picture
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
   is no other bar, and no chat box over the room: words begun anywhere go to the book.
-- On the way, a tap anywhere hurries, on another thing changes the way, and on the plate turns back. A walk takes one to
-  three seconds: the head turns toward the place first, and settles on arriving.
-- Leaving for an app, the eye goes on into the thing that holds it (through the glass, into the page) while that fills
-  the screen; coming back, it draws out of it again.
-- The walk follows the room (round the desk and the pillars, through the doors, up the stair), its corners rounded,
-  slower in the bends. The great doors open for it.
+- One walks as a person does ("Let's just have normal walking speed no fades or anything but tapping and holding starts a
+  sprint"): about 1.45 metres a second, eyes at their height and rising a little with each step, the head turning toward
+  where one goes and then to the place. A finger held on the way runs, until it is let go. A tap on another thing changes
+  the way, and on the plate turns back.
+- The way goes round the furniture (`path.js`: points of the floor that lie open to each other, the shortest walk between
+  any two places, its corners rounded, slower in the bends), through the great doors, which open for it, and up two winding
+  stairs, tread by tread (`look.json` `ways`): one to the great window, one to the gallery.
+- An app opens out of the thing that holds it: the eye goes right into the open book, the painting, the dark of the
+  guitar, or out through the glass until there is only the night, and coming back it draws out again. Music and Podcasts
+  grow out of the organ's own sheet and go back into it; Music starts as one comes to the organ, so it is there by the
+  time one opens it (not on a phone that saves data).
 - One entry in the history while away from the desk, one more for a leaf of the banner or the plain page: Back
   closes a leaf, then goes to the desk. A page opened from the banner closes onto the banner.
 - With reduced motion there are no walks: one place dissolves into the next, and candles, dust and the leaf hold
@@ -54,19 +59,26 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 
 A view of home's own conversation (`th/chat`), which still sends, keeps and retries everything: the chat says what it
 shows after each paint (`th:chat`), and the book writes that, by hand, on the vellum of the room's own book. The painted
-borders are the room's ("That part is beautiful"); all that is written inside them is the phone's. Its pages are as tall
-as the phone's screen, so an open one fills it, and are written in the four hands of the Hours.
+borders are the room's ("That part is beautiful"); all that is written inside them is the phone's. The whole page is
+always in view with a little of the desk round it, on every height of screen; two fingers bring it nearer.
+
+The writing is ink: it lies in the vellum's grain, pools at the ends of a stroke, thins where the quill ran dry, and
+shines a moment while it is wet; gold leaf catches the candles. What is painted (the great letters, the ribbons, the sprays,
+the seal, the month's letters, a pointing hand) comes from one sheet of painted pieces (`room/hand.webp`, `room.js`
+`look.hand`), made after real leaves and laid on as what it does to the vellum under it. Without the sheet the same things
+are drawn by the pen.
 
 - Four silk ribbons hang at the head of every page: Today, Briefing, Past days, Search. The page's edge leads back to
   the desk.
 - Today is the day's conversation under its date and a rubric for each hour, or, before there is any, a painted letter
   and where to write. What one asked is in blue, the answer in black after a gilt initial, with its lists, code, pictures,
   voice notes, choices and sources in place. An answer that comes while the book is open is written by the pen; a wait
-  shows the fleuron breathing. A drag reads back.
+  shows a spray being drawn. A drag reads back.
 - One writes at the page's foot, as many lines as it takes. The wax seal beside them listens while the line is empty,
   sends once something is written, and stops the mind while it works; the roundel tips in a photograph or a file.
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
-- The Briefing is the left-hand page: the weather in a painted miniature with the hours to come, then the day.
+- The Briefing is the left-hand page: the sky there is now, in a painted miniature (`sprites/<sky>.webp`), with the hours to
+  come, then the day.
 - Past days is a calendar as books of hours have them: months under their initials, each day with its letter, what was
   talked of beside it. Search writes on a line at its head and lists what it finds in the book.
 - What waits for a yes or a no lies on a slip of vellum at the foot of the screen wherever one stands, and the open page
@@ -103,9 +115,11 @@ with the room stays.
   lights travel between the worlds. From eleven the candles go out one after another, and by one in the morning a few are
   left; they are lit again by half past six. The pictures carry what this needs: which of a face is sky and which cloud
   (`km`), how much of its light is left late (`kn`), and, at the desk, the sealed letter (`kl`).
-- It draws 60 frames a second while walking, about 24 at rest (12 while one reads the book), and none while an app
-  covers it or the page is hidden. The picture
-  is made smaller by itself when frames come late. A lost GPU context builds it again, three times at most.
+- It draws 60 frames a second while walking (never more, on a faster screen), 24 at rest, 12 while one reads the book or
+  once nobody has touched it for 15 seconds, and none at all after a minute, while an app covers it, or while the page is
+  hidden: the flames settle, and a touch wakes them. Between two pictures nothing runs, so the screen and the phone can
+  rest too (the owner, 2026-12-23: "it heats the phone up a ton"). The picture is made smaller by itself when frames come
+  late. A lost GPU context builds it again, three times at most.
 - `ui/theme.js` loads it on home's document only, and the renderer itself only once signed in. Signed out, without
   WebGL2, or when its pictures cannot be had, home is as it was, and says once a session that the room couldn't be
   drawn.
@@ -136,6 +150,8 @@ Besides what is modelled for it (the README beside its sources says how):
 - The icons, tapestries, the book's borders, the two cassone panels on the walls, the marriage chest, the carved capitals
   and one carpet: the Cleveland Museum of Art's open access (CC0). The other carpets and the velvets: the Metropolitan
   Museum of Art's open access (CC0).
+- The book's painted letters, sprays and borders: after leaves of the same museum's open access (CC0: 1952.227, 2011.57,
+  2011.62, 1999.128, 1999.133).
 - The frescoes on the walls and in the hall, after Botticelli, Biagio d'Antonio and Luini: the National Gallery of Art,
   Washington's open access (CC0).
 - The moon: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both
@@ -143,12 +159,14 @@ Besides what is modelled for it (the README beside its sources says how):
 
 ## Type
 
-EB Garamond and Geist Mono, and the four Hours faces (subsets of Felipa, Bilbo Swash Caps, UnifrakturCook and IM FELL
-English, renamed because their licences reserve their names), each with its licence beside it (`worlds/fonts/`).
+EB Garamond and Geist Mono, and the three Hours faces (subsets of Felipa, Bilbo Swash Caps and UnifrakturCook, renamed
+because their licences reserve their names), each with its licence beside it (`worlds/fonts/`). The painted letters are drawn
+over Uncial Antiqua (OFL) in the pictures, never as a font.
 
 ## Checks
 
-`tests/worlds.test.mjs` (the places and the plan, the ways between them, what a tap lands on, the hour and the moon, the
+`tests/worlds.test.mjs` (the places and the plan, the ways between them round the furniture, how one walks and runs, the
+whole page in view, what a tap lands on, the hour and the moon, the
 leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.

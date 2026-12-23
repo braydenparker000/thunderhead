@@ -250,10 +250,11 @@ test('held on the plan, a place is walked to and what it holds opens', opts, asy
 });
 
 test('the open book is written on and its seal sends; its pages turn; the plain page lies over it, and Back closes each', opts, async () => {
-  const { context, page, errors, api, at, ready } = await phone({ spot: { id: 'book' } });
+  const { context, page, errors, asked, api, at, ready } = await phone({ spot: { id: 'book' } });
   await ready();
   await at('book');
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
+  assert.ok(asked.some((p) => p.endsWith('/room/hand.webp')), 'what it is painted with comes with the room');
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
   let focused = false;

@@ -954,7 +954,7 @@ The look Worlds Without Number (Settings › Appearance › Look; `frontend/worl
 | `GET /v1/look/chapel/:release/:file` | D | `file`: `scene.json` or `live.json` | `200` the file, `application/json`, `private, no-store` | 404 any other name, or none stored |
 | `GET /v1/look/chapel/:release/:dir/:file` | D | `dir`: `room`, `still`, `video` or `sprites`; `file`: letters, digits, `_` and `-`, then `.jpg`, `.png`, `.webp`, `.bin` or `.mp4`; `Range` as a book's file (§11.21) | `200` whole or `206` a range, typed by its ending, `private, no-store` | 404 as above; 416 a range past its end |
 
-- `release` is lower-case letters, digits and `-`, at most 32. Nothing lists a release's files: the look names them (`worlds/space.js`: `room/*.bin` and `still/<place>.bin`). `scene.json`, `video/` and `sprites/` are what older releases hold.
+- `release` is lower-case letters, digits and `-`, at most 32. Nothing lists a release's files: the look names them (`worlds/space.js`: `room/*.bin`, `room/*.webp`, `still/<place>.bin` and `sprites/<sky>.webp`, the Briefing's skies). `scene.json` and `video/` are what older releases hold.
 - An agent gets `403`: the renders are the owner's phone's alone.
 
 ## 12. WebSocket protocol (`/v1/live`)
