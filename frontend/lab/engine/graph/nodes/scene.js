@@ -34,6 +34,7 @@ import { upload as uploadPicture, copier as pictureCopier } from '../../picture.
 import { doing } from '../../work.js';
 import { calmIn, level as gentler, share, went } from '../../gentle.js';
 import { compiledModelName, probeModelName } from '../../neural.js';
+import { SUPERCELL } from '../../net-super-pin.js';
 import { asked, copyRect, decoded, detailNoise, fringe, grow, mosaicOf, overlap, sceneProducer, sensorArgs, sideOf, spotsOf, ttaOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect */
@@ -62,7 +63,7 @@ export function standardNoise(edit, meta) {
 /** The network's own fields (what its block depends on before the hand-over, including CA fringe, retouch spots & Apex V4/V3 model tag). @param {any} edit @param {Ctx} ctx @param {Float32Array | null} [spots] */
 const netFields = (edit, ctx, spots = spotsOf(edit, ctx)) => {
   const a = sensorArgs(edit);
-  return { asked: asked(a.dial, ctx.photo.meta), z: 1, xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {}) };
+  return { asked: asked(a.dial, ctx.photo.meta), z: 1, xd: a.xd, tta: ttaOf(ctx), room: 1, fringe: !!fringe(ctx.photo.meta), spots: spots ? hashOf(Array.from(spots)) : null, ...(superActive ? { v5: SUPERCELL.release } : v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {}) };
 };
 /** The key fields (everything the scene's pixels depend on besides the photo, the producer and the variant). @param {any} edit @param {Ctx} ctx */
 export function sceneFields(edit, ctx) {
@@ -152,8 +153,9 @@ function touch(m, key, device) {
 // shipped manifest alone decided, and on a phone where Anvil did not compile, V3's blocks were kept under Anvil's name
 // and read back with no hand-over. Known for sure once a network has compiled on this page (`noteModel`); before
 // that, what compiled on this release before, else the shipped manifests (neural.js `probeModelName`).
-let v4Active = APEX_V4_DEPLOYED, v3Active = !APEX_V4_DEPLOYED, modelChecked = false;
-const setModel = (/** @type {string} */ name) => { v4Active = /^Anvil/.test(name); v3Active = name === 'V3'; };
+// (`superActive`: the one in Anvil's place is Supercell, whose blocks are named by its release)
+let v4Active = APEX_V4_DEPLOYED, superActive = false, v3Active = !APEX_V4_DEPLOYED, modelChecked = false;
+const setModel = (/** @type {string} */ name) => { superActive = /^Supercell/.test(name); v4Active = superActive || /^Anvil/.test(name); v3Active = name === 'V3'; };
 const probeModel = async () => {
   if (modelChecked) return;
   const name = compiledModelName() || (await probeModelName().catch(() => ''));
@@ -161,10 +163,10 @@ const probeModel = async () => {
   modelChecked = true;
   if (name) setModel(name);
 };
-/** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean }} n */
-const noteModel = (n) => { v4Active = !!n.isV4; v3Active = !!n.isV3; modelChecked = true; };
+/** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean, modelName?: string }} n */
+const noteModel = (n) => { v4Active = !!n.isV4; superActive = v4Active && /^Supercell/.test(n.modelName || ''); v3Active = !!n.isV3; modelChecked = true; };
 /** Tests: forget which network runs (another build's page, as it were). */
-export const forgetModel = () => { v4Active = APEX_V4_DEPLOYED; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; };
+export const forgetModel = () => { v4Active = APEX_V4_DEPLOYED; superActive = false; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; };
 /** Where the network's own blocks are kept past the held LRU (the Photos app's: block-store.js, files on the phone and
  * nowhere else): a block made once for a photo and a Noise reduction is read back, not made again, by a later view of it,
  * another day's, and the export. Null (the default, every test's): nothing is kept. Never an Ultra export's blocks.

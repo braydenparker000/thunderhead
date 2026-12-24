@@ -90,6 +90,8 @@ async function start() {
   // The editor's reports go to the owner's storage from the background worker (th/report/send.js); a while after
   // home opens it is asked again, and where there is no background worker home sends them itself.
   setTimeout(() => import('/th/report/journal.js').then((j) => { if (navigator.serviceWorker?.controller) j.sendSoon(); else return import('/th/report/fields.js').then(() => import('/th/report/send.js')).then(() => /** @type {any} */ (globalThis).thReportSend()); }).catch(() => {}), 8000);
+  // Photos' private network (API.md §11.32), where the app names one the phone lacks: fetched here, since Photos' page may reach no server.
+  setTimeout(() => import('/lab/engine/net-super-store.js').then((m) => m.fetchSuper()).catch(() => {}), 20_000);
   // What's new after an update (th/news), once per release, unless the owner turned it off.
   if (localStorage.getItem('th.s.chat.news') !== 'false') requestAnimationFrame(() => setTimeout(() => import('/th/news/news.js').then((m) => m.startNews()).catch(() => {}), 0));
   // Push (SECURITY.md §10): when it is on, the subscription follows a replaced key and a new sign-in.

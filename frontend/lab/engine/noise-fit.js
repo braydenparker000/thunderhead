@@ -87,6 +87,11 @@ export function sensorNoise(iso, dr = 100, mp = MP) {
   return { a, b: (read * a) ** 2 };
 }
 
+/** The least read noise Supercell is told of (neural.js `noiseOf`), red, green and blue: 0.7 of the sensor's own. Fitted
+ * from a photo's flat places, b came out at none for 11 of 16 raws (24 Dec 2026): a line through brighter places says little of black.
+ * @param {{ b: number }} own `sensorNoise` */
+export const noiseFloor = (own) => [0.7 * own.b, 0.7 * own.b, 0.7 * own.b];
+
 /** The noise process 3's classic noise reduction measures against (denoise n2; §9.2): the photo's own where its file says it
  * (`meta.noise`), else the sensor's at the shot's ISO (`sensorNoise`, the figure Starfish is told when a photo is too busy
  * to fit), the same for red, green and blue since the demosaic's colours are the camera's own, not white-balanced. Until

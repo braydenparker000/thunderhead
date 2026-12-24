@@ -7,7 +7,7 @@
 // here through its `keyFields`, so equal keys make equal pixels.
 import { phaseOf } from '../../demosaic.js';
 import { fringeOf } from '../../lens.js';
-import { fitNoise, photoNoise, sensorNoise } from '../../noise-fit.js';
+import { fitNoise, photoNoise, sensorNoise, noiseFloor } from '../../noise-fit.js';
 import { spotRows } from '../../heal.js';
 import { geometry } from '../../warp.js';
 import { radiusOf } from '../../deconv.js';
@@ -108,7 +108,7 @@ export function toldOf(meta, mosaic) {
   const W = meta.fullWidth, H = meta.fullHeight, phase = phaseOf(meta) || [0, 0];
   const own = sensorNoise(meta.iso || 100, meta.dr || 100), fit = fitNoise(mosaic, W, H, meta.black, meta.white, phase, 3);
   const n = fit.ok && fit.a > 0.15 * own.a && fit.a < 3 * own.a ? fit : own;
-  return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
+  return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b], floor: noiseFloor(own) };
 }
 /** The noise the classic noise reduction is told (denoise n2): the photo's own scale (noise-fit.js `photoNoise`).
  * @param {Record<string, any>} meta */

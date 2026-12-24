@@ -66,8 +66,8 @@ export function mosaicOfCopy(copy, w, h) {
   return out;
 }
 /** The noise of the copy's pixels, colour by colour, from the sensor's: the mean of n sites has an nth of the variance.
- * @param {{ a: number[], b: number[] }} told the sensor's (variance a · x + b of a site at x, of white 1) */
-export const smallNoise = (told) => ({ a: told.a.slice(0, 3).map((v, c) => v / SITES[c]), b: told.b.slice(0, 3).map((v, c) => v / SITES[c]) });
+ * @param {{ a: number[], b: number[], floor?: number[] }} told the sensor's (variance a · x + b of a site at x, of white 1; `floor`: noise-fit.js `noiseFloor`) */
+export const smallNoise = (told) => { const of = (/** @type {number[]} */ l) => l.slice(0, 3).map((v, c) => v / SITES[c]); return { a: of(told.a), b: of(told.b), ...(told.floor ? { floor: of(told.floor) } : {}) }; };
 /** The blocks of a w × h picture, a network window's core each, the nearest the middle first. @param {number} w @param {number} h @param {number} [core] @returns {Rect[]} */
 export function smallBlocks(w, h, core = STARFISH_CORE) {
   const out = /** @type {Rect[]} */ ([]);
