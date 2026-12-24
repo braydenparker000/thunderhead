@@ -91,6 +91,10 @@ export function sensorNoise(iso, dr = 100, mp = MP) {
  * from a photo's flat places, b came out at none for 11 of 16 raws (24 Dec 2026): a line through brighter places says little of black.
  * @param {{ b: number }} own `sensorNoise` */
 export const noiseFloor = (own) => [0.7 * own.b, 0.7 * own.b, 0.7 * own.b];
+/** The noise as the network that runs is told it, which is also what its answer is held to and its grain counted in:
+ * Supercell never less read noise than the floor; Anvil, and all before it, just what the photo's fit says.
+ * @template {{ a: number[], b: number[], floor?: number[] }} T @param {T} told @param {boolean} isSuper @returns {T} */
+export const toldNoise = (told, isSuper) => { const low = isSuper ? told.floor : null; return low ? { ...told, b: told.b.map((b, c) => Math.max(b, low[c])) } : told; };
 
 /** The noise process 3's classic noise reduction measures against (denoise n2; §9.2): the photo's own where its file says it
  * (`meta.noise`), else the sensor's at the shot's ISO (`sensorNoise`, the figure Starfish is told when a photo is too busy

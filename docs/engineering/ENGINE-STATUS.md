@@ -71,7 +71,11 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   the owner's phone: small Winograd tiles, eight outputs at once. One file says its own shape, so a wider or leaner
   network needs no change here.
 - **The read noise has a floor** (`noise-fit.js` `noiseFloor`) for Supercell alone: a photo's own flat places often say
-  none, and what is all but black then kept its grain. Anvil is told what it always was.
+  none, and what is all but black then kept its grain. Its answer below 100 % is held to that noise too. Anvil is told
+  what it always was (`toldNoise`).
+- **What a network made is filed under its name** (`graph/which-net.js` `netTag`, `net-super-store.js` `superNow`): its
+  blocks, the small picture it cleaned (`photos/app/copy-kept.js`) and an unfinished export's bands. So the first page
+  after Supercell arrives makes them again and joins nothing of Anvil's to them.
 - **Measured:** on a software GPU the runner gives a plain-JS reference's numbers (tests, a made-up network); a
   half-trained one matches its training code to 3e-5 in full floats. **Not measured:** its time and heat on the phone.
 

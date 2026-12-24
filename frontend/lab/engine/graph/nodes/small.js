@@ -35,15 +35,17 @@ import { demosaicer as network } from '../../neural.js';
 import { noiseAt } from '../../noise.js';
 import { SLICE_MS } from '../../net-pace.js';
 import { mark } from '../../work.js';
+import { toldNoise } from '../../noise-fit.js';
+import { superId } from '../../net-super-store.js';
 import { level as gentler, share, waitIn } from '../../gentle.js';
 import { decoded, grainOf, sceneProducer, sensorArgs, sideOf } from './sensor-photo.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx @typedef {import('../grid.js').Rect} Rect
- * @typedef {{ z: Uint8Array, unit: [number, number], noise: { a: number[], b: number[] } | null, mosaic: Uint16Array | null, copy: Uint16Array | null, done: Set<string>, rev: number, complete: boolean, off: boolean, fails?: number, w: number, h: number }} Small
+ * @typedef {{ z: Uint8Array, unit: [number, number], noise: { a: number[], b: number[], floor?: number[] } | null, mosaic: Uint16Array | null, copy: Uint16Array | null, done: Set<string>, rev: number, complete: boolean, off: boolean, fails?: number, by?: string, w: number, h: number }} Small
  *   a photo's small picture: `z` what Anvil took of each pixel's brightness (0: not made yet), in spreads of `unit`
  *   (variance unit[0] · x + unit[1] at brightness x); `noise` what each site of the mosaic was told; `mosaic` the copy
  *   laid on the pattern (until whole); `copy` the copy it is made in; `done` the blocks landed; `rev` counts them
- *   (proxy.js keys the copy by it) */
+ *   (proxy.js keys the copy by it); `by` the release of Supercell where it is what made it, not Anvil */
 
 /** The sites of each colour in a 3 × 3 cell of the X-Trans pattern (red, green, blue): what a pixel of the copy is the mean of. */
 export const SITES = [2, 5, 2];
@@ -184,6 +186,12 @@ function giveUp(id, S) {
   S.off = true; S.mosaic = null;
   if (!S.rev && S.copy && !sideOf(id).source.kept?.l1) { try { sideOf(id).source.onCopy?.(S.copy); } catch (e) { console.error(e); } }
 }
+/** Before its first block: Supercell's answer is held to the noise it was told, and its grain counted in it (noise-fit.js
+ * `toldNoise`), and the copy is kept as that release's. Anvil's stay as they were laid. @param {Small} S @param {string} name the network that runs */
+export function madeBy(S, name) {
+  if (!S.noise || !/^Supercell/.test(name)) return;
+  S.by = superId(); S.noise = toldNoise(S.noise, true); S.unit = [S.noise.a[1], S.noise.b[1]];
+}
 /** @param {Job} job @param {Small} S */
 async function runner(job, S) {
   const device = /** @type {GPUDevice} */ (job.device), id = String(job.ctx.photo.id), meta = job.meta;
@@ -203,6 +211,7 @@ async function runner(job, S) {
     S.fails = (S.fails || 0) + 1; if (S.fails >= 3) giveUp(id, S);   // (three times it would not start on this copy: the copy stays the decoder's)
     throw new Degrade(`Anvil: ${String(/** @type {any} */ (e)?.message || e)}`, 'full');
   }
+  if (!S.rev) madeBy(S, net.modelName);
   if (!net.isV4 || net.core !== STARFISH_CORE) { net.destroy(); buf.destroy(); giveUp(id, S); throw new Degrade('Anvil is not the network here', 'full'); }
   held = { device, of: S, buf, net, timer: null };
   return held;
@@ -232,7 +241,7 @@ async function block(job) {
     S.done.add(nameOf(b)); S.rev++;
     if (S.done.size >= smallBlocks(S.w, S.h).length) {
       S.complete = true; S.mosaic = null; drop(); h = null;
-      try { side.source.onCopy?.(copy, { z: S.z, a: S.unit[0], b: S.unit[1] }); } catch (e) { console.error(e); }   // kept in place of the plain copy (copy-kept.js)
+      try { side.source.onCopy?.(copy, { z: S.z, a: S.unit[0], b: S.unit[1], ...(S.by ? { by: S.by } : {}) }); } catch (e) { console.error(e); }   // kept in place of the plain copy (copy-kept.js)
     }
   } finally {
     ended();

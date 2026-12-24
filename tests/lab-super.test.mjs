@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fromHalf, layersOf, packFold, packTiles, readSuper, rowsFor, toHalf } from '../frontend/lab/engine/net-super.js';
 import { SUPERCELL } from '../frontend/lab/engine/net-super-pin.js';
-import { fetchSuper, hasSuper, keptSuper } from '../frontend/lab/engine/net-super-store.js';
-import { noiseFloor, sensorNoise } from '../frontend/lab/engine/noise-fit.js';
-import { smallNoise } from '../frontend/lab/engine/graph/nodes/small.js';
+import { fetchSuper, hasSuper, keptSuper, superId, superNow } from '../frontend/lab/engine/net-super-store.js';
+import { noiseFloor, sensorNoise, toldNoise } from '../frontend/lab/engine/noise-fit.js';
+import { madeBy, smallNoise } from '../frontend/lab/engine/graph/nodes/small.js';
+import * as T from '../frontend/lab/engine/graph/which-net.js';
 import { v4Ours } from '../frontend/lab/engine/net-v4-bridge.js';
 import { madeUp, superFile } from './helpers/super-net.mjs';
 
@@ -52,15 +53,30 @@ test('a layer is cut in strips that cover it, few of them small', () => {
   for (const s of [32, 44, 88, 176, 352]) { const r = rowsFor(s, s), tall = s / 2; assert.ok(r >= 3 && r <= tall, `${s}: ${r}`); assert.ok(Math.ceil(tall / r) <= 44); }
 });
 
-test('no release is named: nothing is fetched, and the keys and the noise Anvil is told are as they were', async () => {
+test('no release is named: nothing is fetched, home does not even look, and Anvil has its own name', async () => {
   assert.deepEqual(SUPERCELL, { release: '', sha256: '' });
-  assert.deepEqual([await keptSuper(), await hasSuper(), await fetchSuper()], [null, false, false]);
-  const own = sensorNoise(6400), told = { a: [own.a, own.a, own.a], b: [0, 0, 0], floor: noiseFloor(own) }, small = smallNoise(told);
+  assert.deepEqual([await keptSuper(), await hasSuper(), await fetchSuper(), await superNow(), superId()], [null, false, false, '', '']);
+  assert.deepEqual(readFileSync(new URL('../frontend/apps/home/boot.js', import.meta.url), 'utf8').match(/const NEXT_NET = (\w+);/)?.[1], String(Boolean(SUPERCELL.release)), 'home asks once a release is named, and only then');
+  assert.equal(superId({ release: 'a-1', sha256: '0123456789abcdef' }), 'a-1.01234567');
+});
+
+test('a key names the network that runs', () => {
+  T.forgetModel(); assert.deepEqual(T.netTag(), { v4: 2 });   // (Anvil's, as its kept blocks have been filed)
+  T.noteModel({ isV4: true, modelName: 'Supercell' }); assert.deepEqual([Object.keys(T.netTag()), T.superActive, T.v4Active], [['v5'], true, true]);
+  T.noteModel({ isV4: true, modelName: 'Anvil' }); assert.deepEqual([T.netTag(), T.superActive], [{ v4: 2 }, false]);
+  T.noteModel({ isV3: true, modelName: 'V3' }); assert.deepEqual([T.netTag(), T.v4Active], [{ v3: 2 }, false]);
+  T.forgetModel();
+});
+
+test('the read noise has a floor for Supercell, and its small picture is held to it; Anvil is told what it was', () => {
+  const own = sensorNoise(6400), told = { a: [own.a, own.a, own.a], b: [0, own.b, 0], floor: noiseFloor(own) }, plain = { a: told.a, b: told.b };
   assert.ok(Math.abs(told.floor[1] / own.b - 0.7) < 1e-12);
-  assert.deepEqual(small.b, [0, 0, 0]);   // (the floor is told beside it, for Supercell alone)
-  assert.ok(small.floor && small.floor[1] < told.floor[1] && small.floor[1] > 0);
-  assert.ok(!('floor' in smallNoise({ a: [1, 1, 1], b: [0, 0, 0] })));
-  assert.match(readFileSync(new URL('../frontend/lab/engine/graph/nodes/scene.js', import.meta.url), 'utf8'), /superActive \? \{ v5: SUPERCELL\.release \} : v4Active \? \{ v4: 2 \}/);
+  assert.equal(toldNoise(told, false), told); assert.equal(toldNoise(plain, true), plain);
+  assert.deepEqual(toldNoise(told, true).b, [0.7 * own.b, own.b, 0.7 * own.b]);
+  const S = () => /** @type {any} */ ({ noise: smallNoise({ ...told, b: [0, 0, 0] }), unit: [own.a / 5, 0] }), anvil = S(), next = S();
+  madeBy(anvil, 'Anvil'); madeBy(next, 'Supercell');
+  assert.deepEqual(anvil, S());
+  assert.deepEqual([next.noise.b, next.unit], [[0.35 * own.b, 0.7 * own.b / 5, 0.35 * own.b], [own.a / 5, 0.7 * own.b / 5]]);
 });
 
 test('only Anvil holds a site far above its noise to its measurement, unless a network asks for it', () => {

@@ -56,13 +56,14 @@ for (const [name, shape, W, H] of /** @type {const} */ ([
     assert.ok(most > 0.2 && off < 2e-4 * Math.max(1, most), `off by ${off} at most, of answers up to ${most}`);
   });
 
-/** A phone signed in, whose app names a release, its file served as `body`. */
-async function phone(/** @type {ArrayBuffer} */ named, body = named) {
+/** A phone signed in, whose app names a release, its file served as `body`; `leaves`: the session goes while the file is on its way. */
+async function phone(/** @type {ArrayBuffer} */ named, body = named, leaves = false) {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 412, height: 915 } }), page = await context.newPage(), asked = /** @type {string[]} */ ([]), said = /** @type {string[]} */ ([]);
   page.on('console', (m) => said.push(m.text()));
   await mockApi(page);
+  await context.route('**/apps/home/boot.js*', async (r) => { const res = await r.fetch(), js = await res.text(); assert.match(js, /const NEXT_NET = false;/); return r.fulfill({ response: res, body: js.replace('const NEXT_NET = false;', 'const NEXT_NET = true;') }); });
   await context.route('**/lab/engine/net-super-pin.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const SUPERCELL = ${JSON.stringify({ release: 'test-1', sha256: createHash('sha256').update(new Uint8Array(named)).digest('hex') })};` }));
-  await page.route(`${API}/v1/photos/nets/**`, (r) => { asked.push(`${new URL(r.request().url()).pathname} ${r.request().headers().authorization}`); return r.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(body) }); });
+  await page.route(`${API}/v1/photos/nets/**`, async (r) => { asked.push(`${new URL(r.request().url()).pathname} ${r.request().headers().authorization}`); if (leaves) await page.evaluate(() => new Promise((done) => { const q = indexedDB.open('th-auth', 1); q.onsuccess = () => { const tx = q.result.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('session'); tx.oncomplete = () => { q.result.close(); done(undefined); }; }; })); return r.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(body) }); });
   await page.goto(`${base}/no-such-page`);
   await page.evaluate((token) => new Promise((done) => {
     const q = indexedDB.open('th-auth', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv');
@@ -74,16 +75,16 @@ async function phone(/** @type {ArrayBuffer} */ named, body = named) {
   const photos = () => page.goto(`${base}/lab/engine/?readback`);   // (the engine's own page: its rules, like Photos', let it reach no server)
   return { page, asked, said, home, photos, kept: () => page.evaluate(async () => (await (await caches.open('th-nets')).keys()).map((r) => new URL(r.url).pathname)), close: () => context.close() };
 }
-const GREY = { c: [16, 24], down: [1], mid: 1, up: [1], bend: 1 }, KEPT = '/nets-kept/test-1/supercell.bin';
+const GREY = { c: [16, 24], down: [1], mid: 1, up: [1], bend: 1 }, keptAs = (/** @type {ArrayBuffer} */ b) => `/nets-kept/test-1.${createHash('sha256').update(new Uint8Array(b)).digest('hex').slice(0, 8)}.bin`;
 
 test('home fetches its file signed in and keeps it; then it is the network Photos runs', opts, async () => {
-  const w = greyNet(GREY), p = await phone(superFile(GREY, (i) => w[i]));
+  const w = greyNet(GREY), file = superFile(GREY, (i) => w[i]), p = await phone(file);
   await p.photos();
   assert.equal(await p.page.evaluate(async () => { const { tryCompileSuper } = await import('/lab/engine/net-super-bridge.js'); return tryCompileSuper(await (await navigator.gpu.requestAdapter()).requestDevice(), 'f32'); }), null);
   assert.deepEqual(p.asked, []);   // (not here yet: Anvil runs, and Photos asks nobody)
   await p.home();
   await until(async () => (await p.kept()).length > 0);
-  assert.deepEqual([p.asked, await p.kept(), await p.page.evaluate(() => localStorage.getItem('th.editor.net.ran'))], [[`/v1/photos/nets/test-1/supercell.bin Bearer ${TOKEN}`], [KEPT], null]);
+  assert.deepEqual([p.asked, await p.kept(), await p.page.evaluate(() => localStorage.getItem('th.editor.net.ran'))], [[`/v1/photos/nets/test-1/supercell.bin Bearer ${TOKEN}`], [keptAs(file)], null]);
   await p.photos();
   const made = await p.page.evaluate(async () => {
     const N = await import('/lab/engine/neural.js'), S = await import('/lab/engine/graph/nodes/scene.js'), device = await (await navigator.gpu.requestAdapter()).requestDevice();
@@ -102,6 +103,16 @@ test('home fetches its file signed in and keeps it; then it is the network Photo
   assert.deepEqual(made.told, [0.001, 0.0004, 0.0004]);   // (read noise fitted as none: told the least the sensor has)
   for (const v of made.v) assert.ok(Math.abs(v - 0.3) < 1e-3, String(v));
   assert.equal(p.asked.length, 1);   // (kept: not asked for again)
+  // a small picture Anvil cleaned before it came is made again; one it cleaned itself is taken, and so is the decoder's
+  const copies = await p.page.evaluate(async () => {
+    const K = await import('/photos/app/copy-kept.js'), S = await import('/lab/engine/net-super-store.js'), T = await import('/lab/engine/graph/which-net.js'), X = await import('/lab/engine/graph/export.js'), out = /** @type {any[]} */ ([]), copy = new Uint16Array(64).fill(7), z = new Uint8Array(16).fill(130);
+    for (const grain of [{ z, a: 1, b: 2 }, { z, a: 1, b: 2, by: S.superId() }, { z, a: 1, b: 2, by: 'test-0.00000000' }, null]) { await K.saveCopy('made-up', copy, undefined, grain); const got = await K.loadCopy('made-up', 64); out.push(got && [got.proxy[9], got.grain?.z[3] ?? null, got.grain?.b ?? null]); }
+    // an export's key names the network though nothing asked for it before
+    T.forgetModel(); const plan = { sink: '', graph: { ctxOf: (/** @type {any} */ r) => r, current: async () => ({ ev: { planOf: () => ({ key: JSON.stringify(T.netTag()) }) } }) } };
+    const a = await X.exportKey(/** @type {any} */ (plan), {}); const b = await X.exportKey(/** @type {any} */ (plan), {}); T.forgetModel(); T.noteModel({ isV4: true, modelName: 'Anvil' });
+    return { out, same: a === b, other: a !== (await X.exportKey(/** @type {any} */ (plan), {})), now: await S.superNow() === S.superId() };
+  });
+  assert.deepEqual(copies, { out: [null, [7, 130, 2], null, [7, null, null]], same: true, other: true, now: true });
   await p.close();
 });
 
@@ -112,6 +123,13 @@ test('a file that is not the one named is never kept, and one that fails its pro
   await until(() => p.said.some((t) => t.includes('Supercell was not fetched')));
   assert.deepEqual([p.asked.length, await p.kept()], [1, []]);
   await p.close();
+  // signed out while it comes: what the wipe took away is not put back
+  const s = await phone(good, good, true);
+  await s.page.route('**/still', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Still</title>' }));   // (a page that does not leave for the sign-in page, as home does)
+  await s.page.goto(`${base}/still`);
+  assert.deepEqual(await s.page.evaluate(async () => [await (await import('/lab/engine/net-super-store.js')).fetchSuper(), await caches.has('th-nets')]), [false, false]);
+  assert.deepEqual([s.asked.length, s.said.some((t) => t.includes('Supercell was not fetched'))], [1, false]);
+  await s.close();
   const q = await phone(bad);
   await q.home();
   await until(async () => (await q.kept()).length > 0);

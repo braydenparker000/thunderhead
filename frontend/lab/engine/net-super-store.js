@@ -7,8 +7,10 @@ import { SUPERCELL } from './net-super-pin.js';
 
 const CACHE = 'th-nets';
 /** @typedef {{ release: string, sha256: string }} Pin */
-/** The name a release's file is kept under: never fetched, only a name. @param {Pin} pin */
-const keyOf = (pin) => new URL(`/nets-kept/${pin.release}/supercell.bin`, location.href).href;
+/** What a release's file, and all it makes, is known by: its name and the start of its fingerprint; '' with none named. @param {Pin} [pin] */
+export const superId = (pin = SUPERCELL) => (pin.release ? `${pin.release}.${pin.sha256.slice(0, 8)}` : '');
+/** The name its file is kept under: never fetched, only a name. @param {Pin} pin */
+const keyOf = (pin) => new URL(`/nets-kept/${superId(pin)}.bin`, location.href).href;
 /** Whether the bytes are the file the app was built for. @param {ArrayBuffer} bytes @param {Pin} pin */
 const whole = async (bytes, pin) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('') === pin.sha256;
 
@@ -29,6 +31,12 @@ export async function hasSuper(pin = SUPERCELL) {
   try { return Boolean(await (await caches.open(CACHE)).match(keyOf(pin))); } catch { return false; }
 }
 
+/** What Supercell's work is kept under while it is the network that runs on this phone; '' while another does, or none is named. */
+export async function superNow() {
+  if (!superId()) return '';
+  return /^Supercell/.test(await (await import('./neural.js')).probeModelName().catch(() => '')) ? superId() : '';
+}
+
 let coming = /** @type {Promise<boolean> | null} */ (null);
 /** Home: fetches the file unless the phone has it, and keeps it: true when it is there. An older release's goes once this
  * one is whole. Signed out, offline, saving data or not there: false, and the next time home opens tries again; nobody is
@@ -43,6 +51,8 @@ export function fetchSuper(pin = SUPERCELL) {
     if (!(await whole(bytes, pin))) throw new Error('its file is not the one this app was built for');
     const store = await caches.open(CACHE), key = keyOf(pin);
     await store.put(key, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+    // (signed out while it came, here or in another tab: what the wipe took away is not put back)
+    if ((await session.read())?.token !== me.token) { await caches.delete(CACHE); return false; }
     for (const old of await store.keys()) if (old.url !== key) await store.delete(old);
     localStorage.removeItem('th.editor.net.ran');   // (neural.js: which network ran here last; the next page finds out anew)
     return true;

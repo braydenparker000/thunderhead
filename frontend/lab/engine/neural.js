@@ -13,6 +13,7 @@
 import { phaseOf, mosaicCode, mosaicEntry, mosaicKind, inBuffer } from './demosaic.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 import { noiseAt } from './noise.js';
+import { toldNoise } from './noise-fit.js';
 import { choose, chosen, ways } from './net-tune.js';
 import { canSlice, paced } from './net-pace.js';
 import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
@@ -372,9 +373,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     s.v4Built = { vw, vh, built };
     return built.passes;
   };
-  // Supercell is never told less read noise than the sensor has at the least (`floor`): a photo's own flat places often
-  // say none at all, and what is all but black then keeps its grain. Anvil is told what it always was.
-  const noiseOf = () => { const n = info.noise || noiseAt(info.iso || 100), low = v4?.isSuper ? info.noise?.floor : null; return low ? { a: n.a, b: n.b.map((/** @type {number} */ b, /** @type {number} */ c) => Math.max(b, low[c])) } : n; }, g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
+  const noiseOf = () => toldNoise(/** @type {{ a: number[], b: number[], floor?: number[] }} */ (info.noise || noiseAt(info.iso || 100)), !!v4?.isSuper), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
   // Headroom: Starfish v0.2 saturates near 1, so WB-balanced red/blue are divided by max(1, gr, gb); X-Trans V3 Model B
   // declares `g.headroom === false` and takes direct WB-scaled sensor inputs (`room = 1`).
   const room = info.headroom === false || g.headroom === false ? 1 : Math.max(1, gr, gb);

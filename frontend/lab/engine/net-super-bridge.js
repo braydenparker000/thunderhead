@@ -13,6 +13,7 @@ export const superFailure = () => lastFailure;
 
 /** Supercell as neural.js runs a network, or null. @param {GPUDevice} device @param {'f16' | 'f32'} kind */
 export async function tryCompileSuper(device, kind) {
+  lastFailure = null;
   const file = await keptSuper();
   if (!file) return null;
   let runner = /** @type {Awaited<ReturnType<typeof createSuperRunner>> | null} */ (null);
@@ -20,8 +21,7 @@ export async function tryCompileSuper(device, kind) {
     const net = readSuper(file);
     runner = await createSuperRunner(device, net, { win: V4_WIN, f16: kind === 'f16' });
     const off = await proofApexV4(device, runner, 12);
-    const state = await dressNet(device, runner, { modelName: net.shape.name, off, anchored: !!net.shape.anchor });
-    lastFailure = null;
+    const state = await dressNet(device, runner, { modelName: 'Supercell', off, anchored: !!net.shape.anchor });
     return { ...state, isSuper: true };
   } catch (err) {
     lastFailure = err;
