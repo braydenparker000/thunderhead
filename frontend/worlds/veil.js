@@ -51,11 +51,11 @@ export function createVeil(gl, prog, look, burns) {
   };
   const told = new Float32Array(KNOTS * 4);
   return {
-    /** @param {{ viewProj: Float32Array, dots: number, from: string, to: string, share: number, late: number,
-     *   live: number[], width: number, height: number }} o `dots`: how many the picture has to a metre, a metre off */
+    /** @param {{ canvas: { width: number, height: number }, viewProj: Float32Array, dots: number, from: string,
+     *   to: string, share: number, late: number, live: number[] }} o `dots`: how many the picture has to a metre, a metre off */
     draw(o) {
       const [a, b] = [sight(o.from, o.late), sight(o.to, o.late)];
-      const unit = Math.min(o.width, o.height) / 780;
+      const unit = Math.min(o.canvas.width, o.canvas.height) / 780;
       const m = o.viewProj;
       const all = knots.flatMap((k, i) => {
         const [x, y, z] = k.at;

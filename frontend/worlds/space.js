@@ -623,8 +623,7 @@ export async function createSpace({
       room.show(null, night.late);
       room.alive(m, { still: false, at: here.id, dust: !still });
     }
-    const { width, height } = canvas;
-    veil.draw({ viewProj: cam.PV, dots: m.dots, from: left, to: come, share, late: night.late, live: f.live, width, height });
+    veil.draw({ canvas, viewProj: cam.PV, dots: m.dots, from: left, to: come, share, late: night.late, live: f.live });
     if (standing && !shown) {
       shown = true;
       on('shown');

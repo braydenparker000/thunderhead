@@ -430,7 +430,7 @@ void main() {
   vec4 foot = uViewProj * vec4(aFlame.xyz + uBack * .03, 1.), tall = uViewProj * vec4(uUp * h, 0.);
   float dots = length(tall.xy / uFrame.xy) / max(foot.w, .01), unit = 2. / (max(uFrame.x, uFrame.y) * 780.);
   float area = dots * dots * .2, near = 3.4 * unit, wide = 30. * unit;
-  vGlow = vec4(3.2 * area / (area + 8. * near * near), near / dots, 1.3 * area / (area + 2.2 * wide * wide), wide / dots) * vec4(1. + 4. * stir, 1., 1. + 4. * stir, 1.);
+  vGlow = vec4(3.2 * sqrt(area / (area + 8. * near * near)), near / dots, 1.3 * area / (area + 2.2 * wide * wide), wide / dots) * vec4(1. + 4. * stir, 1., 1. + 4. * stir, 1.);
   vDot = 1. / dots;
   float reach = max(vGlow.y * sqrt(max(pow(vGlow.x / .015, .667) - 1., 0.)), vGlow.w * log(max(vGlow.z / .008, 1.)));
   vP = aCorner * (min(reach, 14.) + .75);
@@ -471,7 +471,7 @@ out float vVeil;
 float veil(vec2 p) {
   vec2 k = max(uFrame.x, uFrame.y) / uFrame.xy * 780. / 2.; // from the screen's own measure to a phone's width of 780
   float s = 0.;
-  for (int i = 0; i < ${KNOTS}; i++) s += uKnots[i].z * exp(length((p - uKnots[i].xy) * k) / -62.);
+  for (int i = 0; i < ${KNOTS} && uKnots[i].z > 0.; i++) s += uKnots[i].z * exp(length((p - uKnots[i].xy) * k) / -62.);
   return max(s - .014, 0.);
 }
 void main() {
@@ -578,10 +578,10 @@ void main() {
   float ball = inside(rr - 1., .05), rim = inside(abs(rr - 1.10) - .085, .05);
   float dark = max(gold(o), inside(length(o - at) - .068, .012)) * .55;
   float lit = smoothstep(-.06, .22, dot(N, vec3(sin(uHands.w), 0., -cos(uHands.w))));
-  float mare = sin(q.x * 5.1 + q.y * 2.3) * sin(q.y * 4.3 - q.x * 1.7) * .12 + .9;
+  float mare = smoothstep(-.5, .7, sin(q.x * 4.1 + q.y * 2.3 + 1.) * sin(q.y * 3.7 - q.x * 1.7 + .6) + .25 * sin(q.x * 9.) * sin(q.y * 11.)) * .5 + .5;
   vec3 leaf = vec3(1., .47, .11) * mix(.12, .32, .5 - p.y * .5) * (sin(length(p) * 60.) * .06 + 1.);
   float ring = inside(abs(length(along(p, uHands.x) - vec2(0., .40)) - .066) - .0035, .004);
-  vec3 c = mix(mix(leaf * (1. - ring * .55), leaf * .8, rim), vec3(.62, .60, .55) * mare * (lit * .62 + .025), ball * (1. - g));
+  vec3 c = mix(mix(leaf * (1. - ring * .55), leaf * .8, rim), vec3(.56, .56, .54) * mare * (lit * N.z * .55 + .02), ball * (1. - g));
   float solid = max(g, max(ball, rim));
   color = vec4(graded(develop(c * solid * uFlick)), max(solid, dark) * uGain);
 }`;
