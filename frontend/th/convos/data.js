@@ -56,6 +56,11 @@ const page = (cursor) => get(`/v1/threads?limit=${PAGE}${cursor ? `&cursor=${enc
 const keep = (items) => {
   for (const t of items) list.threads.set(t.id, t);
 };
+/** The list on this phone, for when it is offline: never one off the record, and one that is gone goes from it too. */
+const save = () => {
+  const threads = [...list.threads.values()].filter((t) => t.kind !== 'off_record');
+  db.set(KEY, { threads, cursor: list.cursor, done: list.done }).catch(() => {});
+};
 
 /** The list from this phone, if any (offline, or before the Worker answers). */
 export async function fromCache() {
@@ -86,7 +91,7 @@ export async function refresh() {
   }
   list.threads = fresh;
   Object.assign(list, { cursor, done, at: Date.now() });
-  db.set(KEY, { threads: [...fresh.values()], cursor, done }).catch(() => {});
+  save();
   return day;
 }
 
@@ -146,6 +151,7 @@ export async function rename(id, title) {
 export async function remove(id) {
   await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}`, { method: 'DELETE', token: tk }));
   list.threads.delete(id);
+  save();
 }
 
 /** Back from Recently deleted. @param {string} id */

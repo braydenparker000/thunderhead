@@ -438,6 +438,29 @@ test('what an update brought waits as a sealed letter, and is written in the boo
   await context.close();
 });
 
+test('an answer that came while home was closed lies on the desk as a sealed letter, until it is read', opts, async () => {
+  const { context, page, errors, api, at, ready } = await phone();
+  await ready();
+  await page.goto(`${base}/no-such-page`);
+  api.chat.reply('The bakery is open until six.');
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await ready();
+  await at('desk');
+  await page.waitForSelector('.worlds-news:not([hidden])');
+  await page.click('.worlds-news');
+  await at('book');
+  const wrote = api.chat.state.messages[0].created_at;
+  await page.waitForFunction((ms) => Number(localStorage.getItem('th.p.read')) === ms, wrote);
+  await page.goto(`${base}/no-such-page`);
+  await page.evaluate(() => sessionStorage.removeItem('th-worlds-at'));
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await ready();
+  await at('desk');
+  assert.ok(await page.$eval('.worlds-news', (e) => /** @type {HTMLElement} */ (e).hidden), 'once read, it is no letter');
+  assert.deepEqual(errors.filter((e) => e !== 'Failed to fetch'), [], '(what was on its way as one left the page is no fault)');
+  await context.close();
+});
+
 test('what is asked from the desk goes at once, and one is taken to the book', opts, async () => {
   const { context, page, errors, api, at, ready } = await phone({ still: true });
   await ready();

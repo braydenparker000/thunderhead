@@ -8,6 +8,7 @@ import { api, signedIn } from '/th/client.js';
 import { appFor, landing } from '/th/registry/apps.js';
 import { store } from '/th/session.js';
 import { launch } from '/ui/launch.js';
+import { answerIn, lastRead } from './letter.js';
 import { holds, nameOf, PLACES } from './places.js';
 
 /** The pictures' release in the private bucket (chapel/<release>/, the folder this look took over): a new render is a
@@ -533,10 +534,12 @@ async function start() {
       hours?.at(here.view === 'L' ? 'L' : 'R');
       seen();
       news(false);
+      readAll();
     } else if (hours && hours.page !== 'R') {
       void hours.view.turnLeaf(false, true);
       hours.at('R');
     }
+    waits();
     hours?.view.setLive(here.id === 'book');
     hours?.view.rate(here.id === 'book' ? 48 : 320);
     space.calm(here.id === 'book' || here.id === 'hall');
@@ -675,6 +678,7 @@ async function start() {
     hours.at(to);
     markPage();
     seen();
+    readAll();
     return true;
   }
   /** The page the book lies open at, for its buttons. */
@@ -773,15 +777,27 @@ async function start() {
     letter.hidden = !v;
     space.letter(v);
   }
-  let read = Date.now();
-  on(document, 'th:chat', () => {
+  const last = lastRead();
+  /** When the answer that waits on today's page was written (0: none does). */
+  let answer = 0;
+  /** What stands on today's page has been read, if that is what one has before one. */
+  const readAll = () => {
+    if (at('book') && (hours?.page ?? 'R') === 'R' && !document.hidden) last.read(answer);
+  };
+  /** An answer one has not read lies on the desk as a sealed letter, whenever it came. */
+  const waits = () => {
+    if (answer > last.at && space.here.id !== 'book' && space.going?.id !== 'book') news(true);
+  };
+  const heard = () =>
     void import('/th/chat/index.js').then(({ current }) => {
-      const m = current.shown?.[current.shown.length - 1];
-      if (!alive() || !m || (m.author !== 'mind' && m.author !== 'muse') || m.created_at <= read) return;
-      read = m.created_at;
-      if (space.here.id !== 'book' && space.going?.id !== 'book') news(true);
+      if (!alive()) return;
+      answer = answerIn(current.shown ?? []);
+      readAll();
+      waits();
     });
-  });
+  on(document, 'th:chat', heard);
+  heard(); // the conversation may have been here before the room
+  on(document, 'visibilitychange', readAll);
   // what an update brought is read in the book too (th/news/news.js)
   const brought = () => {
     if (document.querySelector('#turns > .card.news:not(.gone)') && space.here.id !== 'book' && space.going?.id !== 'book') news(true);

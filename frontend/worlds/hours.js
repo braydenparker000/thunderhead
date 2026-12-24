@@ -381,6 +381,9 @@ export function briefingFrom(b, date, twelve = false, from = '') {
   return { date, ...(weather ? { weather } : {}), sections };
 }
 
+/** The day a conversation is of, at its noon: its own, since the nightly close touches it a day later.
+ * @param {Pick<Thread, 'day'>} t */
+export const dayOf = (t) => new Date(`${t.day}T12:00`);
 /**
  * The calendar of past days from the book's conversations, newest first.
  * @param {Thread[]} threads @param {Date} today @param {(t: Thread) => string} title
@@ -389,10 +392,10 @@ export function briefingFrom(b, date, twelve = false, from = '') {
 export function pastFrom(threads, today, title) {
   const list = threads
     .filter((t) => t.kind !== 'off_record')
-    .sort((a, b) => b.updated_at - a.updated_at)
+    .sort((a, b) => b.day.localeCompare(a.day) || b.started_at - a.started_at)
     .map((t) => ({
       title: title(t),
-      at: new Date(t.updated_at),
+      at: dayOf(t),
       id: t.id,
       ...(t.summary?.trim() ? { note: t.summary.replace(/\s+/g, ' ').trim() } : {}),
     }));
@@ -862,7 +865,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   let pause = 0;
   let search = 0;
   const today = () => current.today?.thread?.id ?? '';
-  const dayOf = (/** @type {number} */ at) => {
+  const said = (/** @type {number | Date} */ at) => {
     const d = new Date(at);
     return d.toDateString() === new Date().toDateString()
       ? 'Today'
@@ -885,14 +888,14 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     const show = () => mine === search && view.setFound(finding, { ...f, rows: [...f.rows] });
     for (const t of convos.list.threads.values()) {
       if (t.id === today() || t.kind === 'off_record' || !model.find(titleOf(t), query)) continue;
-      f.rows.push({ id: t.id, title: titleOf(t), when: dayOf(t.updated_at) });
+      f.rows.push({ id: t.id, title: titleOf(t), when: said(dayOf(t)) });
     }
     f.rows.splice(6);
     /** @param {string} id @param {string} focus @param {{ text: string }[]} parts @param {number} at */
     const message = (id, focus, parts, at) => {
       if (f.rows.some((r) => r.focus === focus)) return;
       const t = convos.list.threads.get(id);
-      const row = { id, focus, title: id === today() ? 'This day' : t ? titleOf(t) : '…', when: dayOf(at), note: words(parts) };
+      const row = { id, focus, title: id === today() ? 'This day' : t ? titleOf(t) : '…', when: said(at), note: words(parts) };
       f.rows.push(row);
       if (id !== today() && !t)
         convos.thread(id).then((x) => {
@@ -912,7 +915,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
         for (const h of await convos.search(query)) {
           if (h.source === 'messages' && h.thread_id) message(h.thread_id, model.refId(h.ref), model.snippetParts(h.snippet), h.at);
           else if (h.source === 'facts' || h.source === 'day_notes')
-            f.rows.push({ id: 'memory', title: 'What I remember', when: dayOf(h.at), note: words(model.snippetParts(h.snippet)) });
+            f.rows.push({ id: 'memory', title: 'What I remember', when: said(h.at), note: words(model.snippetParts(h.snippet)) });
         }
       } catch {
         f.note = "Couldn't reach the full search. These are from this phone.";
