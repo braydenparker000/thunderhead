@@ -434,11 +434,16 @@ export function createRoom(gl, look, film, quad) {
     stars?.draw(gl.POINTS);
     gl.depthMask(true);
   }
+  /** The falling star's number, chance's own numbers for it, and how far on its way it is (0 to 1; else none falls).
+   * @param {number} time */
+  const star = (time) => {
+    const n = Math.floor(time / FALLS);
+    const r = (/** @type {number} */ k) => Math.abs(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1;
+    return { r, t: (time - n * FALLS - r(1) * (FALLS - FALLING)) / FALLING };
+  };
   /** Now and then, a falling star. @param {Moment} o @param {typeof GREAT} w @param {number} gain */
   function fall(o, w, gain) {
-    const n = Math.floor(o.time / FALLS);
-    const r = (/** @type {number} */ k) => Math.abs(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1;
-    const t = (o.time - n * FALLS - r(1) * (FALLS - FALLING)) / FALLING;
+    const { r, t } = star(o.time);
     if (t <= 0 || t >= 1) return;
     const side = r(2) < 0.5 ? -1 : 1;
     const [half] = w.light;
@@ -524,6 +529,11 @@ export function createRoom(gl, look, film, quad) {
     alive,
     measure,
     show,
+    /** Whether a star is falling that one could see from here. @param {number} time @param {string} at */
+    falling(time, at) {
+      const { t } = star(time);
+      return Boolean(SKIES[at]) && t > 0 && t < 1;
+    },
     slots,
     /** @param {boolean} v */
     letter(v) {

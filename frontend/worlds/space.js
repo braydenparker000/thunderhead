@@ -10,6 +10,7 @@ import { Around, axesOf, FACES } from './around.js';
 import { breath, decode, gunzip, picture, programs, quad, texture, unpack } from './gl.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
+import { BEAT, createPace, REST } from './pace.js';
 import { route, walk } from './path.js';
 import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
@@ -28,9 +29,6 @@ const FAR = 6000;
 /** Dots per CSS px: standing still, as sharp as the phone's screen; gliding, what it can draw smoothly. */
 const SHARP = 2.625;
 const SMOOTH = { most: 2.1, first: 1.75, least: 1 };
-/** At rest: pictures a second, and, once nobody has touched the phone a while (ms), fewer; then the flames settle and
- * nothing is drawn at all until a finger comes, so a phone left lying open keeps cool. */
-const REST = { lively: 24, calm: 12, calmAfter: 15e3, stillAfter: 60e3 };
 /** How near one may look, and how long a finger rests on a thing before it opens (ms): the ring round it begins to
  * fill after the first moment. */
 const ZOOM = { least: 0.8, most: 3.4, page: 2.4 };
@@ -235,7 +233,8 @@ export async function createSpace({
 
   // --- the picture's size: as tall as the screen has been at this width, so a keyboard only covers it -----------
   const tall = new Map();
-  let smooth = Math.min(devicePixelRatio || 1, SMOOTH.first);
+  const most = devicePixelRatio || 1;
+  const pace = createPace({ first: Math.min(most, SMOOTH.first), least: Math.min(most, SMOOTH.least), most: Math.min(most, SMOOTH.most) });
   const host = /** @type {HTMLElement} */ (canvas.parentElement ?? canvas);
   /** What the canvas's own box is; asked for only when something may have changed it. */
   function measure() {
@@ -254,7 +253,7 @@ export async function createSpace({
       on('keys', keys);
     }
     cover_();
-    wake(400);
+    wake(60);
   }
   const covered = { keys: 0, bar: 0 };
   function cover_() {
@@ -284,7 +283,7 @@ export async function createSpace({
       a.letter(sealed);
       const mine = a;
       a.opened.then(
-        () => wake(1500),
+        () => wake(100),
         (e) => {
           if (arounds.get(id) === mine) {
             arounds.delete(id);
@@ -311,6 +310,8 @@ export async function createSpace({
   let last = performance.now();
   let drawn = 0;
   let busy = 0;
+  /** something changed that the last picture does not show */
+  let stale = true;
   let paused = false;
   let quiet = false;
   let failed = false;
@@ -324,8 +325,10 @@ export async function createSpace({
     nap = 0;
     raf = requestAnimationFrame(frame);
   };
+  /** Draws again as soon as may be, and goes on for `ms` more. */
   const wake = (/** @type {number} */ ms = 0) => {
     busy = Math.max(busy, performance.now() + ms);
+    stale = true;
     if (raf || paused || gone) return;
     clearTimeout(nap);
     next();
@@ -336,22 +339,37 @@ export async function createSpace({
   /** how each place's still picture stands over the live room, 0 to 1 */
   let fade = 0;
   let shown = false;
-  const speed = { sum: 0, n: 0, last: 0 };
 
   /** @param {number} t */
   function frame(t) {
     raf = 0;
     if (paused || gone) return;
+    if (t < drawn) drawn = last = touched = busy = t - 1000; // the page's clock was set back
     const idle = t - touched;
-    const moving = Boolean(trip || shift || gonePlace || head_) || t < busy || push.now !== push.to || foot.now !== foot.to;
+    const moving =
+      Boolean(trip || shift || (gonePlace && arounds.get(here.id)?.ready) || head_) ||
+      t < busy ||
+      push.now !== push.to ||
+      foot.now !== foot.to ||
+      (!still && room.falling(clock, here.id));
+    const each = moving
+      ? BEAT[trip ? pace.beat : 0]
+      : still || idle >= REST.stillAfter
+        ? REST.still
+        : quiet || idle > REST.calmAfter
+          ? REST.calm
+          : REST.lively;
+    // a screen shows a new picture only at its own beats: the first of them that is not too soon, so all are as long
+    const wait = (stale ? BEAT[trip ? pace.beat : 0] : each) - 2 - (t - drawn);
+    const due = wait <= 0;
     // at rest the next picture is asked for when it is due and not before, so the screen may rest between them too
-    if (moving) next();
-    else if (!still && idle < REST.stillAfter)
-      nap = setTimeout(next, 1000 / (quiet || idle > REST.calmAfter ? REST.calm : REST.lively) - 6);
-    // walking, 60 a second on a 120 Hz screen: the time goes to the picture
-    if (trip && t - drawn < 10.5) return;
+    const rest = moving ? 0 : (due ? each : wait) - 12;
+    if (rest <= 0) next();
+    else nap = setTimeout(next, rest);
+    if (!due) return;
     if (gl.isContextLost()) return;
     drawn = t;
+    stale = false;
     const dt = Math.min(trip ? 0.25 : 0.1, Math.max(0, (t - last) / 1000));
     last = t;
     clock += dt * clamp((REST.stillAfter - idle) / 3000, 0, 1);
@@ -450,7 +468,7 @@ export async function createSpace({
   function settle() {
     keep([here.id]);
     around(here.id);
-    wake(1500);
+    wake(100);
     on('arrive', { ...here });
   }
   /** The candles' own flicker: the whole room's, and the desk's, the altar's, the crown's and the rest's. */
@@ -547,9 +565,9 @@ export async function createSpace({
     if (room.ready) slotsFor(dt);
 
     const moving = Boolean(trip) || (room.ready && !full && !gonePlace);
-    sizeTo(moving ? smooth : Math.min(devicePixelRatio || 1, SHARP));
-    if (trip) pace(dt);
-    else speed.n = 0;
+    if (trip) pace.took(dt * 1000);
+    else pace.rest();
+    sizeTo(moving ? pace.dots : Math.min(devicePixelRatio || 1, SHARP));
     camera(pos, now, [eye.yaw, eye.pitch], cam);
     const f = flicker();
     const time = seconds();
@@ -641,27 +659,6 @@ export async function createSpace({
     door += clamp(open - door, -by, by);
     return door;
   }
-  /** Gliding drawn as sharp as this phone can keep smooth: measured as it goes. @param {number} dt */
-  function pace(dt) {
-    if (speed.n++ < 6) {
-      speed.sum = 0;
-      return;
-    }
-    speed.sum += dt;
-    if (speed.n % 12) return;
-    const each = speed.sum / 12;
-    speed.sum = 0;
-    if (each > 1 / 38 && smooth > SMOOTH.least) smooth = Math.max(SMOOTH.least, smooth * 0.86);
-    else if (
-      each < 1 / 56 &&
-      smooth < Math.min(devicePixelRatio || 1, SMOOTH.most) &&
-      performance.now() - speed.last > 4000
-    ) {
-      smooth = Math.min(devicePixelRatio || 1, SMOOTH.most, smooth * 1.08);
-      speed.last = performance.now();
-    }
-  }
-
   // --- going somewhere ---------------------------------------------------------------------------------------------
   /** The way there from here. @param {At} from @param {At} to @param {Trip | null} [on] the walk one is on now */
   function set_off(from, to, on = null) {
@@ -719,7 +716,7 @@ export async function createSpace({
         near.x = near.y = 0;
       }
       here = to;
-      wake(700);
+      wake();
       on('view', { ...here });
       return true;
     }
@@ -741,9 +738,8 @@ export async function createSpace({
       here = to;
       fade = 1;
       shift = null;
-      if (!next.ready) wake(200);
       on('leave', { from, to });
-      wake(1500);
+      wake(100);
       return true;
     }
     shift = null;
@@ -962,7 +958,7 @@ export async function createSpace({
   const seen_ = () => {
     if (document.hidden) return;
     about();
-    wake(300);
+    wake(60);
   };
   document.addEventListener('visibilitychange', seen_);
 
@@ -1035,7 +1031,7 @@ export async function createSpace({
       about();
       push.to = v;
       if (now_) push.now = v;
-      wake(400);
+      wake();
     },
     /** A part of what is seen this moment, as a picture (window px: x, y, width, height). @param {number[]} r */
     grab([x, y, w, h]) {
@@ -1065,13 +1061,13 @@ export async function createSpace({
     bar(px) {
       covered.bar = px;
       cover_();
-      wake(200);
+      wake();
     },
     /** How much of its head is, CSS px. @param {number} px */
     head(px) {
       if (px === screen.top) return;
       screen.top = px;
-      wake(200);
+      wake();
     },
     /** @param {(e: PointerEvent) => boolean} f */
     take(f) {
@@ -1088,7 +1084,7 @@ export async function createSpace({
       } else {
         last = performance.now();
         about();
-        wake(300);
+        wake(60);
       }
     },
     /** A sealed letter lies on the desk while something waits to be read. @param {boolean} v */
@@ -1114,7 +1110,8 @@ export async function createSpace({
     probe: () => ({
       ...here,
       fade,
-      smooth,
+      smooth: pace.dots,
+      beat: pace.beat,
       dots: screen.dots,
       triangles: room.triangles,
       trip: trip && { from: trip.from.id, to: trip.to.id, t: trip.s / trip.way.length, dir: trip.dir, v: trip.v },
