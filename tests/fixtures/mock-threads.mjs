@@ -91,6 +91,18 @@ const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
  * else. `open` is today's thread from the chat mock (listed first while it exists). */
 export function threadsAnswer(s, method, p, url, open, facts = []) {
   if (method !== 'GET') return null;
+  // As the Worker: the months hold what has a message and is not off the record, first day first in each.
+  const bound = [...(open ? [open] : []), ...s.threads].filter((t) => t.kind !== 'off_record' && t.message_count);
+  if (p === '/v1/threads/months') {
+    const by = new Map();
+    for (const t of bound) by.set(t.day.slice(0, 7), [...(by.get(t.day.slice(0, 7)) ?? []), t]);
+    const items = [...by].map(([month, l]) => ({ month, conversations: l.length, days: new Set(l.map((t) => t.day)).size, messages: l.reduce((n, t) => n + t.message_count, 0) }));
+    return [200, { items: items.sort((a, b) => b.month.localeCompare(a.month)) }];
+  }
+  if (p === '/v1/threads' && url.searchParams.get('month')) {
+    const items = bound.filter((t) => t.day.startsWith(url.searchParams.get('month'))).sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
+    return [200, { items, next: null }];
+  }
   if (p === '/v1/threads') {
     const all = [...(open ? [{ ...open, updated_at: Date.now() }] : []), ...s.threads].sort((a, b) => b.updated_at - a.updated_at);
     const from = Number(url.searchParams.get('cursor') ?? 0);
@@ -107,7 +119,10 @@ export function threadsAnswer(s, method, p, url, open, facts = []) {
   if (msgs) {
     const limit = Number(url.searchParams.get('limit') ?? 50);
     const before = url.searchParams.get('before_seq');
-    const list = (s.messages[msgs[1]] ?? []).filter((m) => !before || m.seq < Number(before)).sort((a, b) => b.seq - a.seq);
+    const after = url.searchParams.get('after_seq');
+    const list = (s.messages[msgs[1]] ?? [])
+      .filter((m) => (!before || m.seq < Number(before)) && (after === null || m.seq > Number(after)))
+      .sort((a, b) => (after === null ? b.seq - a.seq : a.seq - b.seq));
     const items = list.slice(0, limit);
     return [200, { items, next: items.length === limit ? String(items.at(-1).seq) : null }];
   }

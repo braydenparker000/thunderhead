@@ -1,9 +1,10 @@
 // @ts-check
 // The book on the desk, which is all of chat: today's conversation in ink on its right page, with everything the plain
 // chat has, and one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past
-// days, with a search through all of them.
+// days, with a search through all of them, each month a volume of its own to open (binder.js).
 import { age, keeps } from '../th/briefing/age.js';
-import { clockRubric, loadFaces } from './book.js';
+import { createBinder } from './binder.js';
+import { clockRubric, loadFaces, MONTHS } from './book.js';
 import { createBookView } from './bookview.js';
 import { monthsOf } from './pages.js';
 
@@ -381,6 +382,8 @@ export function briefingFrom(b, date, twelve = false, from = '') {
   return { date, ...(weather ? { weather } : {}), sections };
 }
 
+/** @param {Date} d `YYYY-MM-DD` */
+const dayKey = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 /** The day a conversation is of, at its noon: its own, since the nightly close touches it a day later.
  * @param {Pick<Thread, 'day'>} t */
 export const dayOf = (t) => new Date(`${t.day}T12:00`);
@@ -400,6 +403,32 @@ export function pastFrom(threads, today, title) {
       ...(t.summary?.trim() ? { note: t.summary.replace(/\s+/g, ' ').trim() } : {}),
     }));
   return monthsOf(list, today);
+}
+
+/**
+ * Every month there is, newest first: with its days where they are here, and room for them where they are not yet.
+ * @param {import('../../shared/contract/api.ts').ThreadMonth[]} months @param {Map<string, Thread[]>} lists what was read of them
+ * @param {Thread[]} recent the newest conversations, whatever month they are of @param {{ id: string, date: Date }} now
+ *   today's conversation, which is in no volume yet @param {(t: Thread) => string} title @returns {Month[]}
+ */
+export function pastOf(months, lists, recent, now, title) {
+  /** @type {Map<string, Month>} */
+  const out = new Map();
+  for (const m of pastFrom(recent, now.date, title)) if (m.book) out.set(m.book, m);
+  const mine = recent.find((t) => t.id === now.id);
+  for (const s of months) {
+    const all = lists.get(s.month);
+    const [m] = all ? pastFrom(all, now.date, title) : [out.get(s.month)];
+    const at = new Date(`${s.month}-01T12:00`);
+    const name = MONTHS[at.getMonth()] + (at.getFullYear() === now.date.getFullYear() ? '' : ` ${at.getFullYear()}`);
+    const today = mine?.message_count && mine.day.startsWith(s.month) ? 1 : 0;
+    out.set(s.month, {
+      ...(m ?? { name, n: at.getMonth() + 1, book: s.month, days: [] }),
+      bound: Math.max(0, s.conversations - today),
+      ...(all ? {} : { far: s.conversations }),
+    });
+  }
+  return [...out].sort(([a], [b]) => b.localeCompare(a)).map(([, m]) => m);
 }
 
 /** Decodes a data: URL into an HTMLImageElement for Canvas2D tipped-in plates. @param {string} src */
@@ -431,9 +460,26 @@ function peaksOf(buf) {
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, seek: HTMLInputElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => Promise<boolean>,
  *   thread: (id: string, focus?: string) => void, plain: () => void, room: () => void,
- *   blob: (path: string) => Promise<Blob>, onSeal?: () => void }} o `blob`: a file of the release; `seek`: the unseen field that takes the search's letters
+ *   blob: (path: string) => Promise<Blob>, onSeal?: () => void, still?: () => boolean,
+ *   onLeaf?: (label: string) => void }} o `blob`: a file of the release; `seek`: the unseen field that takes the search's
+ *   letters; `still`: motion troubles one; `onLeaf`: another leaf of a volume is up, by its name, or ('') it is shut
  */
-export async function createHours({ space, canvas, ask, q, seek, open, turn, thread, plain: plainPage, room, blob, onSeal }) {
+export async function createHours({
+  space,
+  canvas,
+  ask,
+  q,
+  seek,
+  open,
+  turn,
+  thread,
+  plain: plainPage,
+  room,
+  blob,
+  onSeal,
+  still,
+  onLeaf,
+}) {
   const [{ current }, { waitingFor }, { pref }, { kv }, { api, signedIn }, convos, model, { haptic }] =
     await Promise.all([
       import('/th/chat/index.js'),
@@ -474,7 +520,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   await loadFaces();
   const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
   // near enough a dot of the page to a dot of the phone's screen, where it has the memory
-  const view = createBookView({ space, blob, scale: mem <= 4 ? 0.9 : 1.12 });
+  const view = createBookView({ space, blob, scale: mem <= 4 ? 0.9 : 1.12, needs: (months) => readMonths(months) });
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -484,6 +530,8 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   };
   /** @type {'R' | 'L' | 'T'} */
   let page = 'R';
+  /** The volumes of the past months (set below). @type {import('./binder.js').Binder | null} */
+  let binder = null;
   const twelve = () => pref('appearance.clock') === '12';
 
   // --- cached decoded attachment images, upload progress, and inline voice-memo audio -------------------------
@@ -517,7 +565,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       imgLoading.delete(att.id);
       if (isPending) syncPending();
       else {
-        applyHydrated(lastItems);
+        hydrate();
         view.touchChat();
       }
     };
@@ -557,6 +605,12 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     }
   }
 
+  /** What lies open has its pictures, and its memos how far they have played. */
+  function hydrate() {
+    applyHydrated(lastItems);
+    if (binder) applyHydrated(binder.items);
+  }
+
   function stopMemo() {
     if (!playingMemo) return;
     cancelAnimationFrame(playingMemo.raf);
@@ -565,7 +619,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       playingMemo.src.stop();
     } catch {}
     playingMemo = null;
-    applyHydrated(lastItems);
+    hydrate();
     view.touchChat();
   }
   offs.push(() => {
@@ -597,7 +651,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       const dur = buf.duration;
       const tick = () => {
         if (!playingMemo || playingMemo.id !== att.id) return;
-        applyHydrated(lastItems);
+        hydrate();
         view.touchChat();
         playingMemo.raf = requestAnimationFrame(tick);
       };
@@ -607,7 +661,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       playingMemo = { id: att.id, src, startedAt, dur, raf: 0 };
       src.start(0);
       playingMemo.raf = requestAnimationFrame(tick);
-      applyHydrated(lastItems);
+      hydrate();
       view.touchChat();
     } catch {}
   }
@@ -615,7 +669,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   on(document, 'th:upload', (/** @type {CustomEvent<{ id: string, p: number }>} */ e) => {
     const { id, p } = e.detail;
     uploadProg.set(id, p);
-    applyHydrated(lastItems);
+    hydrate();
     view.touchChat();
   });
 
@@ -627,6 +681,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       const { togglePreview } = await import('/th/music/preview.js');
       await togglePreview(id, pickAnchor, (onPlay, line) => {
         view.setMeta({ playingPick: onPlay ? id : '' });
+        binder?.plays(onPlay ? id : '');
         if (!onPlay && line) notify(line);
       });
     } catch {
@@ -771,16 +826,21 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
         notify("Couldn't copy text.");
       }
     });
-    addBtn('Ask about this', 'Quote on the line', () => {
-      void import('/th/reply/actions.js')
-        .then((a) => {
-          a.about({ id: target.id, body: target.rawBody });
-          syncChrome();
-        })
-        .catch(() => {});
-    });
-    addBtn('Shorter', 'Ask for less', () => current.ops?.send('Shorter, please.', target.id));
-    addBtn('Say more', 'Go deeper', () => current.ops?.send('Say more about that.', target.id));
+    const past = binder?.id;
+    // (what a past day said is not answered there: the Worker takes an answer to this day's words alone)
+    if (past) addBtn('Go on with this', 'In today’s talk', () => void carry(past));
+    else {
+      addBtn('Ask about this', 'Quote on the line', () => {
+        void import('/th/reply/actions.js')
+          .then((a) => {
+            a.about({ id: target.id, body: target.rawBody });
+            syncChrome();
+          })
+          .catch(() => {});
+      });
+      addBtn('Shorter', 'Ask for less', () => current.ops?.send('Shorter, please.', target.id));
+      addBtn('Say more', 'Go deeper', () => current.ops?.send('Say more about that.', target.id));
+    }
     if (target.using?.length) {
       addBtn('How I got this', `${target.using.length} sources`, () => void openUsingSheet(target.using ?? []));
     }
@@ -795,6 +855,54 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     sheet.append(head, grid, cancel);
     showOverlay(sheet);
     if (sheetOverlay) sheetOverlay.dataset.kind = 'reply';
+  }
+
+  /** What one may do with a past conversation, from its heading. @param {string} id */
+  function openChapterSheet(id) {
+    const c = binder?.place;
+    if (c?.k !== 'leaf') return;
+    const sheet = document.createElement('div');
+    sheet.className = 'worlds-attach worlds-reply';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'This conversation');
+    const head = document.createElement('div');
+    head.className = 'ca-head';
+    head.textContent = c.c.title;
+    const grid = document.createElement('div');
+    grid.className = 'ca-grid';
+    for (const [title, sub, fn] of /** @type {[string, string, () => void][]} */ ([
+      ['Go on with this', 'In today’s talk', () => void carry(id)],
+      ['The calendar', 'Every day of this book', () => binder?.go({ k: 'days', i: 0 })],
+      ['Plain page', 'Without the book', () => thread(id)],
+    ])) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ca-btn';
+      const t = document.createElement('span');
+      t.className = 'ca-t';
+      t.textContent = title;
+      const s = document.createElement('span');
+      s.className = 'ca-s';
+      s.textContent = sub;
+      b.append(t, s);
+      b.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeOverlay();
+        fn();
+      });
+      grid.append(b);
+    }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ca-close';
+    cancel.textContent = 'Close';
+    cancel.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeOverlay();
+    });
+    sheet.append(head, grid, cancel);
+    showOverlay(sheet);
+    if (sheetOverlay) sheetOverlay.dataset.kind = 'chapter';
   }
 
   /** Opens a dark-vellum inspector modal for interactive blocks (charts, perspective tabs). @param {any} b */
@@ -954,8 +1062,14 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
   /** Opens a conversation of the past, or today's at what was found. @param {string} id @param {string} [focus] */
   function openPast(id, focus) {
     if (id === 'memory') return void document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'memory' } }));
-    if (id !== today()) return thread(id, focus);
     const mark = seek.value.trim();
+    if (id !== today())
+      // one that no volume holds (off the record) has the plain page
+      return void binder?.openAt(id, focus, mark).then((bound) => {
+        clearTimeout(unmark);
+        if (!bound) thread(id, focus);
+        else if (mark) unmark = window.setTimeout(() => binder?.unmark(), MARK_MS);
+      });
     void turn('R').then(() => {
       const i = lastItems.findIndex((it) => 'id' in it && it.id === focus);
       if (i < 0) return;
@@ -1097,11 +1211,66 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     }
   }
 
-  // --- the past days (under the leaf) -------------------------------------------------------------------------
-  const table = () => view.setPast(pastFrom([...convos.list.threads.values()], new Date(), titleOf));
+  // --- the past days (under the leaf), and their volumes --------------------------------------------------------
+  const table = () => {
+    const { months, lists } = convos.books;
+    const say = navigator.onLine ? '' : 'Its days show once you’re online.';
+    view.setPast(pastOf(months, lists, [...convos.list.threads.values()], { id: today(), date: new Date() }, titleOf, say));
+  };
+  /** Months on their way, and those that could not be had just now. */
+  const asking = new Set();
+  /** @param {string[]} months */
+  function readMonths(months) {
+    for (const m of months) {
+      if (asking.has(m) || !navigator.onLine) continue;
+      asking.add(m);
+      convos.month(m).then(
+        () => {
+          asking.delete(m);
+          table();
+        },
+        () => window.setTimeout(() => asking.delete(m), 5000),
+      );
+    }
+  }
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
+    await convos.months().then(table, () => {});
     if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
+    // what was read of them before something changed is read again
+    if (convos.books.months.length) readMonths([...convos.books.lists.keys()].filter((m) => !convos.books.by.has(m)));
+  }
+  binder = createBinder({
+    view,
+    convos,
+    store: kv('th-data'),
+    items: (messages) => itemsFrom(messages),
+    title: titleOf,
+    today: () => ({ id: today(), day: current.today?.day ?? dayKey(new Date()) }),
+    say: notify,
+    still,
+    came: applyHydrated,
+    on: (label) => {
+      onLeaf?.(label);
+      if (!label) hydrate();
+    },
+    counted: () => document.dispatchEvent(new CustomEvent('worlds:volumes')),
+  });
+  on(document, 'th:changed', (/** @type {CustomEvent<string[]>} */ e) => {
+    if (!e.detail?.some((k) => k === 'thread' || k === '*')) return;
+    convos.stale();
+    if (page === 'T') void tableOf().catch(() => {});
+    void binder?.changed();
+  });
+  /** Goes on with a past conversation in today's. @param {string} id */
+  async function carry(id) {
+    try {
+      await convos.carryOn(id);
+      notify("I'll keep that in mind today.");
+      void turn('R');
+    } catch {
+      notify(navigator.onLine ? "Couldn't do that. Try again." : "You're offline. Try again once you're back.");
+    }
   }
 
   // --- the hand on an open page: scroll with momentum, swipe, hold to speak, what is written to be touched ------
@@ -1226,6 +1395,7 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
       closeOverlay();
       if (page === 'R') void turn(dx > 0 ? 'L' : 'T');
+      else if (page === 'T' && binder?.month) binder.turn(dx < 0 ? 1 : -1);
       else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) void turn('R');
       return;
     }
@@ -1240,12 +1410,21 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
         if (to === 'desk') return room();
         if (to === 'S') {
           find(true); // in the tap itself, so that the keyboard comes
+          binder?.close();
           return void (page !== 'T' && turn('T'));
         }
-        if (to === 'T' && page === 'T') return find(false);
+        if (to === 'T' && page === 'T') return binder?.month ? binder.close() : find(false);
         return void turn(to);
       },
       search: () => find(true),
+      volume: ({ month }) => {
+        seek.blur();
+        void binder?.open(month);
+      },
+      chapter: ({ id }) => binder?.go({ k: 'chapter', id }),
+      leaf: ({ to }) => binder?.go(to),
+      about: ({ id }) => openChapterSheet(id),
+      carry: ({ id }) => void carry(id),
       thread: ({ id, focus }) => {
         seek.blur();
         openPast(id, focus);
@@ -1326,10 +1505,12 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
     /** @param {'R' | 'L' | 'T'} p */
     at(p) {
       page = p;
+      if (p !== 'T') binder?.close(true); // the silk lies where one stopped
       draft();
     },
     opened() {
       page = 'R';
+      binder?.close(true);
       view.toEnd(true);
       void loadSheet();
       syncPending();
@@ -1355,16 +1536,32 @@ export async function createHours({ space, canvas, ask, q, seek, open, turn, thr
       view.seenTo(y, space.size.w * 0.4);
     },
     find,
-    /** Whether a sheet lies over the page (what to tip in, a reply's own). */
+    /** Whether something is open that Back closes first: a sheet over the page (what to tip in, a reply's own), or a
+     * month's volume. */
     get sheet() {
-      return sheetOverlay !== null;
+      return sheetOverlay !== null || Boolean(page === 'T' && binder?.month);
     },
-    /** Puts that sheet away. */
-    shut: closeOverlay,
+    /** Puts that away. */
+    shut() {
+      if (sheetOverlay) closeOverlay();
+      else binder?.close();
+    },
+    /** Every month as a volume for the shelf, newest first (binder.js Volume: its year, month, spine and how thick it is).
+     * `worlds:volumes` on the document says that one has been counted anew. */
+    volumes: () => /** @type {import('./binder.js').Binder} */ (binder).volumes(),
+    /** Opens a month's volume; the past days lie before one already. @param {string} month `YYYY-MM` */
+    volume: (month) => binder?.open(month),
+    /** The conversation one reads in a volume, or ''. */
+    get reads() {
+      return binder?.id ?? '';
+    },
+    /** Turns a volume's leaf: 1 on, -1 back; 0 to its calendar. @param {number} way */
+    turn: (way) => (way ? binder?.turn(way) : binder?.go({ k: 'days', i: 0 })),
     destroy() {
       closeOverlay();
       stopMemo();
       stopVoiceHold();
+      binder?.close(true);
       for (const off of offs.splice(0).reverse()) off();
       view.destroy();
     },

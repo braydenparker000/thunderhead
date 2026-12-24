@@ -9,6 +9,8 @@
 // Page units (pu) throughout: 1120 across, 2080 down (book.js draws; bookview.js keeps what is on them).
 
 import {
+  blank,
+  blot,
   clipText,
   css,
   DAYS,
@@ -21,28 +23,27 @@ import {
   drawPhotoPlate,
   drawPill,
   drawVoiceMemo,
-  blank,
+  FRAME,
   filler,
   fmtDur,
   fmtSize,
   fontOf,
-  FRAME,
   goldDot,
   HANDS,
   hasSky,
-  blot,
   headRule,
   INKS,
+  LEAD,
   layoutAttachments,
   layoutBlock,
   layoutCode,
-  LEAD,
   line,
   MONTHS,
   PAGE,
   RECTO,
-  ruled,
   RULE,
+  roman,
+  ruled,
   runningHead,
   seal,
   setPara,
@@ -67,9 +68,9 @@ export const inside = (p, r) => p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y
 
 /** Words begin under the ribbons, and end over the line one writes on. */
 export const TOP = 208;
-const FOOT = FRAME.R.y1 - 8;
+export const FOOT = FRAME.R.y1 - 8;
 /** The hand of the notes that lead elsewhere. */
-const NOTE = { ...HANDS.red, size: 37, weight: 1.2 };
+export const NOTE = { ...HANDS.red, size: 37, weight: 1.2 };
 
 // ---------------------------------------------------------------- the ribbons at a page's head
 
@@ -138,7 +139,7 @@ const inHand = (runs, base) =>
     hand: r.c ? { ...HANDS.mono, size: base.size * 0.62 } : r.b ? { ...base, ink: 'red', weight: 1.5 } : base,
     glue: i > 0 && !/^\s/.test(r.t) && !/\s$/.test(runs[i - 1].t),
   }));
-const SUB = { ...HANDS.italic, size: 34 };
+export const SUB = { ...HANDS.italic, size: 34 };
 
 /** @typedef {{ para: Para, dy: number, cOff: number, mark?: { n?: string, x: number, bar?: boolean } }} SetLine */
 /**
@@ -343,34 +344,25 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
 }
 
 /** The penwork a page is closed with, hanging from a point. @param {Ctx} ctx @param {number} x @param {number} y */
-const tail = (ctx, x, y) => stamp(ctx, 'tail', x - 77, y, 168);
+export const tail = (ctx, x, y) => stamp(ctx, 'tail', x - 77, y, 168);
 
-const OPENING = 'rite at the foot of the page, or hold the seal and speak. The answer is written here, and kept.';
+/** The day's heading: what day it is, and penwork under it. @param {Ctx} ctx @param {Date} date @param {number} y */
+export function dayHead(ctx, date, y) {
+  const { x0, x1 } = RECTO;
+  line(ctx, HANDS.head, runningHead(date), (x0 + x1) / 2, y, { align: 'center' });
+  headRule(ctx, x0, x1, y + 26);
+}
 
 /**
- * The conversation, from the day's head down, `scroll` pu of it gone up under the ribbons; the photographs go into
- * `photoCtx`. Cached by bookview.js.
- * @param {Ctx} ctx
- * @param {{ date: Date, items: Item[], scroll?: number, now?: number, end?: number, otr?: boolean,
- *   status?: { kind: string, text: string } | null, find?: string, findIndex?: number, playingPick?: string,
- *   empty?: boolean }} page
- * @param {Ctx | null} [photoCtx]
+ * Writes a conversation that is laid out, its first line at `y0`, as far as it falls between two baselines (`clip`);
+ * the photographs go into `photoCtx`. What can be touched is cut at `top` and `end`.
+ * @param {Ctx} ctx @param {Ctx | null} photoCtx @param {ReturnType<typeof layoutChat>} lay
+ * @param {{ y0: number, clip: [number, number], top: number, end: number, now?: number, find?: string,
+ *   findIndex?: number, playingPick?: string, leaf?: boolean }} page `leaf`: a leaf of a bound book, which ends there
  */
-export function drawChatBody(ctx, page, photoCtx = null) {
-  blank(ctx);
-  if (photoCtx) blank(photoCtx);
+export function drawItems(ctx, photoCtx, lay, page) {
   const { x0, x1 } = RECTO;
-  const xm = (x0 + x1) / 2;
-  const now = page.now ?? 0;
-  const end = page.end ?? panelOf(ctx, {}).top;
-  const notice = page.otr || page.status;
-  const top = TOP + (notice ? 62 : 0);
-  const lay = layoutChat(ctx, page.items, now);
-  // the day's own heading goes up with the rest
-  const HEAD = 82 + RULE;
-  const y0 = top + HEAD + 56 - (page.scroll ?? 0);
-  /** @type {[number, number]} */
-  const clip = [top - 30, end + 60];
+  const { y0, clip, top, end, now = 0 } = page;
   const pen = { now, clip };
   /** @type {PageHit[]} */
   const actions = [];
@@ -383,20 +375,6 @@ export function drawChatBody(ctx, page, photoCtx = null) {
   let busy = false;
   let hasPhotos = false;
   const query = (page.find ?? '').trim().toLowerCase();
-  const hy = y0 - HEAD + 6;
-  if (seen(hy - 60, HEAD)) {
-    line(ctx, HANDS.head, runningHead(page.date), xm, hy, { align: 'center' });
-    headRule(ctx, x0, x1, hy + 26);
-  }
-  if (page.empty && !page.otr) {
-    const p = setPara(ctx, [{ text: OPENING, hand: { ...HANDS.body, size: 56 } }], x0, x1, {
-      lead: 72,
-      drop: { letter: 'W', ground: 'blue', lines: 3 },
-    });
-    drawPara(ctx, p, y0 + 26);
-    tail(ctx, xm, y0 + p.height + 40);
-  }
-
   for (const e of lay.at) {
     const { item, index, y, paras, reveal, height } = e;
     const yb = y0 + y;
@@ -443,6 +421,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
         const r = { id: box.att.id, x0: box.x, y0: by, x1: box.x + box.w, y1: by + box.h };
         if (box.kind === 'photo') {
           hasPhotos = true;
+          if (page.leaf && photoCtx) drawPhotoPlate(ctx, box.att, box.x, by, box.w, box.h);
           drawPhotoPlate(photoCtx ?? ctx, box.att, box.x, by, box.w, box.h);
           hit({ kind: 'photo', att: box.att, ...r });
         } else if (box.kind === 'file') {
@@ -464,14 +443,23 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       const part = reveal != null ? Math.max(0, reveal - p.cOff) : undefined;
       if (part === 0 && p.cOff > 0) break;
       const py = yb + p.dy;
+      if (page.leaf && py > clip[1]) break; // it begins on the next leaf, its letter with it
       if (p.mark && seen(py - 40, 60)) {
         if (p.mark.bar) diples(ctx, p.para, p.mark.x, py);
         else if (p.mark.n) line(ctx, { ...HANDS.red, size: 42 }, p.mark.n, x0 + 34, py, { align: 'right' });
         else goldDot(ctx, p.mark.x, py - 13, 10);
       }
       // the letter's own penwork, down the margin of what it begins
-      if (p.para.cap && height > 220)
-        stamp(ctx, p.para.cap.ground === 'blue' ? 'spray-r' : 'spray-b', x0 - 39, py - 34, 34, 0, Math.min(1, Math.max(0, (part ?? 99) / 60)));
+      if (p.para.cap && height > 220 && !(page.leaf && py < clip[0]))
+        stamp(
+          ctx,
+          p.para.cap.ground === 'blue' ? 'spray-r' : 'spray-b',
+          x0 - 39,
+          py - 34,
+          34,
+          0,
+          Math.min(1, Math.max(0, (part ?? 99) / 60)),
+        );
       busy = drawPara(ctx, p.para, py, { reveal: part, start, lps, ...pen }) && start != null ? true : busy;
       bottom = Math.max(bottom, py + p.para.height);
     }
@@ -557,6 +545,47 @@ export function drawChatBody(ctx, page, photoCtx = null) {
         y1: Math.min(end, bottom),
       });
   }
+  return { actions, replies, busy, hasPhotos };
+}
+
+const OPENING = 'rite at the foot of the page, or hold the seal and speak. The answer is written here, and kept.';
+
+/**
+ * The conversation, from the day's head down, `scroll` pu of it gone up under the ribbons; the photographs go into
+ * `photoCtx`. Cached by bookview.js.
+ * @param {Ctx} ctx
+ * @param {{ date: Date, items: Item[], scroll?: number, now?: number, end?: number, otr?: boolean,
+ *   status?: { kind: string, text: string } | null, find?: string, findIndex?: number, playingPick?: string,
+ *   empty?: boolean }} page
+ * @param {Ctx | null} [photoCtx]
+ */
+export function drawChatBody(ctx, page, photoCtx = null) {
+  blank(ctx);
+  if (photoCtx) blank(photoCtx);
+  const { x0, x1 } = RECTO;
+  const xm = (x0 + x1) / 2;
+  const now = page.now ?? 0;
+  const end = page.end ?? panelOf(ctx, {}).top;
+  const notice = page.otr || page.status;
+  const top = TOP + (notice ? 62 : 0);
+  const lay = layoutChat(ctx, page.items, now);
+  // the day's own heading goes up with the rest
+  const HEAD = 82 + RULE;
+  const y0 = top + HEAD + 56 - (page.scroll ?? 0);
+  /** @type {[number, number]} */
+  const clip = [top - 30, end + 60];
+  const hy = y0 - HEAD + 6;
+  if (hy - 60 < clip[1] && hy - 60 + HEAD > clip[0]) dayHead(ctx, page.date, hy);
+  if (page.empty && !page.otr) {
+    const p = setPara(ctx, [{ text: OPENING, hand: { ...HANDS.body, size: 56 } }], x0, x1, {
+      lead: 72,
+      drop: { letter: 'W', ground: 'blue', lines: 3 },
+    });
+    drawPara(ctx, p, y0 + 26);
+    tail(ctx, xm, y0 + p.height + 40);
+  }
+
+  const { actions, replies, busy, hasPhotos } = drawItems(ctx, photoCtx, lay, { ...page, now, y0, clip, top, end });
   veil(ctx, top - 4, end);
   if (photoCtx) veil(photoCtx, top - 4, end);
 
@@ -964,7 +993,10 @@ export function drawBriefing(ctx, b, scroll = 0) {
 
 /** @typedef {{ id?: string, title: string, note?: string, focus?: string }} PastEntry */
 /** A month of the book: its days that hold something, newest first. `letter` is the day's Sunday letter, as calendars
- * had it. @typedef {{ name: string, n: number, days: { n: number, letter: string, entries: PastEntry[] }[] }} Month */
+ * had it; `book` is its own volume (`YYYY-MM`) and `bound` how many conversations are in that; `far`: how many there are
+ * in all, while they are not all here, and `say` why. @typedef {{ name: string, n: number, book?: string, bound?: number,
+ *   far?: number, say?: string,
+ *   days: { n: number, letter: string, entries: PastEntry[] }[] }} Month */
 /** What a search found. @typedef {{ q: string, busy: boolean, note: string, rows: (PastEntry & { when: string })[] }} Found */
 
 /** Each day's letter in a calendar of hours: a to g from the first of January, the leap day without one of its own.
@@ -985,7 +1017,7 @@ export function monthsOf(list, today) {
     const name = MONTHS[c.at.getMonth()] + (year === today.getFullYear() ? '' : ` ${year}`);
     let m = months[months.length - 1];
     if (m?.name !== name) {
-      m = { name, n: c.at.getMonth() + 1, days: [] };
+      m = { name, n: c.at.getMonth() + 1, book: `${year}-${String(c.at.getMonth() + 1).padStart(2, '0')}`, days: [] };
       months.push(m);
     }
     let d = m.days[m.days.length - 1];
@@ -1004,13 +1036,15 @@ export const FIND = { x0: RECTO.x0 + 62, x1: RECTO.x1, y: TOP + 84 };
 
 /** Under the leaf: every past day of the book, and its search.
  * @param {Ctx} ctx @param {{ months: Month[], scroll?: number, found?: Found | null, finding?: boolean }} o
- * @returns {{ height: number, hits: PageHit[] }} */
+ * @returns {{ height: number, hits: PageHit[], wants: string[] }} `wants`: months one has come to whose days are not here */
 export function drawPast(ctx, { months, scroll = 0, found = null, finding = false }) {
   blank(ctx);
   const { x0, x1 } = RECTO;
   const top = TOP + 124;
   /** @type {PageHit[]} */
   const hits = [];
+  /** @type {string[]} */
+  const wants = [];
   const seen = (/** @type {number} */ y, h = 70) => y - h < FOOT + 20 && y + h > top - 40;
   const title = { ...HANDS.body, size: 47 };
   /** @param {PastEntry} e @param {number} x @param {number} y @param {string} [note] */
@@ -1067,6 +1101,16 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
         line(ctx, head, m.name, x0 + 292, y + 28);
         const xe = x0 + 292 + widthOf(ctx, head, m.name) + 30;
         if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y + 8, 24, i % 2);
+        // the month is a book of its own, taken down by its name
+        if (m.book && m.bound) {
+          const say = m.bound === 1 ? 'a book of one conversation' : `a book of ${roman(m.bound)} conversations`;
+          line(ctx, SUB, say, x0 + 294, y + 72);
+          line(ctx, NOTE, 'open', x1, y + 72, { align: 'right' });
+          const w = widthOf(ctx, NOTE, 'open');
+          ruled(ctx, x1 - w, x1, y + 81, 1.2, 'red', 0.7);
+          const r = { x0: x0 - 20, y0: Math.max(top, y - 60), x1: x1 + 20, y1: Math.min(FOOT, y + 96) };
+          if (r.y1 - r.y0 > 30) hits.push({ kind: 'volume', month: m.book, ...r });
+        }
       }
       y += 148;
       const first = y;
@@ -1080,6 +1124,12 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
           row(e, x0 + 158, y);
           y += ROW;
         }
+      }
+      if (m.far) {
+        if (m.say && !m.days.length && seen(first)) line(ctx, HANDS.pencil, m.say, x0 + 158, first);
+        // room for all of it, so that nothing moves as its days come
+        y = Math.max(y, first + m.far * ROW);
+        if (m.book && first - 1400 < FOOT && y + 1400 > top) wants.push(m.book);
       }
       // the calendar's ruled columns
       const [a, b] = [Math.max(top - 30, first - 54), Math.min(FOOT, y - 40)];
@@ -1129,5 +1179,5 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
   }
   hits.push({ kind: 'search', x0: x0 - 20, y0: f.y - 70, x1: x1 + 20, y1: f.y + 40 });
   hits.push(...drawHead(ctx, finding || found?.q ? 'S' : 'T'));
-  return { height, hits };
+  return { height, hits, wants };
 }

@@ -28,6 +28,10 @@ import { meshUv } from './surfaces.js';
 /** @typedef {import('./book.js').BookAttachment} BookAttachment */
 /** @typedef {import('./book.js').PageHit} PageHit */
 
+/** A leaf of a bound book, as it is painted: `photos` when there are pictures on it, which then go on a layer of their
+ * own too. @typedef {{ photos?: boolean, draw: (ctx: CanvasRenderingContext2D, photoCtx: CanvasRenderingContext2D | null,
+ *   now: number) => { hits: PageHit[], busy?: boolean } }} Painter */
+
 /** The seal grows ready over this long once there is something to send, and rises again after a press (seconds). */
 const SEAL_WAKES = 0.18;
 /** What is written stops here when nothing covers the page's foot (pu). */
@@ -45,10 +49,11 @@ export function pageAt(def, toScreen, x, y) {
 /**
  * The book's live pages.
  * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>, scale?: number,
- *   date?: () => Date, blob?: (path: string) => Promise<Blob> }} o `scale`: dots of the canvas to a page unit; `blob`: a
- *   file of the release, for what is painted on the pages
+ *   date?: () => Date, blob?: (path: string) => Promise<Blob>, needs?: (months: string[]) => void }} o `scale`: dots of
+ *   the canvas to a page unit; `blob`: a file of the release, for what is painted on the pages; `needs`: months one has
+ *   come to in the past days whose own days are not here yet
  */
-export function createBookView({ space, scale = 0.96, date = () => new Date(), blob }) {
+export function createBookView({ space, scale = 0.96, date = () => new Date(), blob, needs }) {
   const { surfaces } = space;
   const mesh = { verso: space.look.live.pageL, recto: space.look.live.pageR };
   const at = ['book', 'desk'];
@@ -76,6 +81,15 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
   };
   // Keep verso, recto, table texture allocation order (0, 1, 2) stable for tests
   const pages = { verso: slot(), recto: slot(), table: slot() };
+  /** The sheet the past days are on, or the leaf of a bound book that lies there instead; and while one of those turns, a
+   * second (held only as long as a volume is open). @type {PageSlot} */
+  let mine = pages.table;
+  /** @type {PageSlot | null} */
+  let spare = null;
+  /** What lies under the leaf that is turned over, and what is written on that one: today's page, unless a leaf of a bound
+   * book goes over. */
+  let under = mine;
+  let over = pages.recto;
   const bodyCache = makeCanvas();
   // the ribbons, drawn once for the page that is rewritten as one types
   const headCache = makeCanvas();
@@ -145,6 +159,9 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
     footHits: [],
     /** @type {{ L: PageHit[], T: PageHit[] }} */
     hits: { L: [], T: [] },
+    /** a leaf of a bound book that lies in the table's place @type {Painter | null} */
+    laid: null,
+    laidPhotos: false,
     /** @type {{ index: number, y: number, height: number }[]} */
     itemTops: [],
     bodyHasPhotos: false,
@@ -169,7 +186,35 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
   let raf = 0;
   let turning = 0;
   let turned = () => {};
+  /** Stops a turn under way; whoever waited for it is told it did not end. */
+  const stopTurn = () => {
+    cancelAnimationFrame(turning);
+    turning = 0;
+    turned();
+  };
+  /** Turns the leaf from one lie to another; resolves to whether it got there.
+   * @param {number} from @param {number} to @param {(t: number) => void} leaf @returns {Promise<boolean>} */
+  const go = (from, to, leaf) => {
+    const t0 = performance.now();
+    const ms = TURN * Math.abs(to - from);
+    return new Promise((done) => {
+      turned = () => {
+        turned = () => {};
+        done(false);
+      };
+      const step = (/** @type {number} */ ts) => {
+        const k = Math.min(1, Math.max(0, (ts - t0) / ms));
+        turning = k < 1 ? requestAnimationFrame(step) : 0;
+        leaf(from + (to - from) * (k * k * (3 - 2 * k)));
+        if (k < 1) return;
+        turned = () => {};
+        done(true);
+      };
+      turning = requestAnimationFrame(step);
+    });
+  };
   let lastChat = 0;
+  let lastLeaf = 0;
   let lastT = performance.now();
   let paused = false;
   let every = 48;
@@ -245,6 +290,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
 
   /** @param {'R' | 'L' | 'T'} p @param {number} d */
   function moveScroll(p, d) {
+    if (p === 'T' && state.laid) return false; // a bound leaf is turned, not moved
     const s = Math.max(0, Math.min(maxFor(p), state.scroll[p] + d));
     if (s === state.scroll[p]) {
       state.vel[p] = 0;
@@ -256,7 +302,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       state.bodyDirty = true;
       pages.recto.dirty = true;
     } else if (p === 'L') pages.verso.dirty = true;
-    else pages.table.dirty = true;
+    else mine.dirty = true;
     return true;
   }
 
@@ -265,10 +311,16 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
   function written(ts = 0) {
     const pen = [nib.x, nib.y, Math.exp((nib.at - ts) / 1500)];
     const day = { body: [state.scroll.R, state.top, state.endY - 34], pen: ts && ts - nib.at < 8000 ? pen : [0, 0, 0] };
-    recto.written = state.leaf > 0 ? { body: [state.scroll.T, TOP, FOOT], pen: [0, 0, 0] } : day;
+    recto.written = state.leaf > 0 ? { body: [state.laid ? 0 : state.scroll.T, TOP, FOOT], pen: [0, 0, 0] } : day;
     verso.written = { body: [state.scroll.L, TOP, FOOT], pen: [0, 0, 0] };
     return day;
   }
+  /** Whether the layer of photographs shows: over today's page, or over a bound leaf that lies still. */
+  const plates = () =>
+    state.shown &&
+    (state.leaf <= 0
+      ? state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/'))
+      : state.laidPhotos && !turning);
   /** @param {number} ts */
   function tick(ts) {
     raf = 0;
@@ -320,7 +372,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       const needPhotos = anyImages();
       const pl = needPhotos ? ensurePhotos() : photoLayer;
       let uploadPhoto = state.photoDirty;
-      state.photoDirty = false;
+      state.photoDirty = state.leaf > 0 && state.photoDirty; // (the layer is a bound leaf's meanwhile)
       if (state.bodyDirty) {
         state.bodyDirty = false;
         const r = drawChatBody(
@@ -407,7 +459,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       if (!state.glides && below() > 70) state.footHits.push(drawNewest(rc.ctx, state.endY - 62));
       if (state.voice === 'listening') pages.recto.dirty = true;
       const showPhotos = state.shown && state.leaf <= 0 && (state.bodyHasPhotos || foot.hasPhotos);
-      if (pl) {
+      if (pl && state.leaf <= 0) {
         pl.surf.show = showPhotos;
         if (showPhotos && uploadPhoto) {
           surfaces.fill(pl.tex, pl.c, mips);
@@ -430,18 +482,58 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       written(ts);
       space.changed();
     }
-    if (pages.table.dirty) {
-      pages.table.dirty = false;
-      const tc = ensure(pages.table);
-      const r = drawPast(tc.ctx, state.found || state.finding ? { ...state, scroll: state.scroll.T } : { months: state.months, scroll: state.scroll.T });
+    if (state.laid) {
+      if (mine.dirty && ts - lastLeaf >= every) {
+        lastLeaf = ts;
+        paint(state.laid);
+      }
+    } else if (mine.dirty) {
+      mine.dirty = false;
+      const tc = ensure(mine);
+      const r = drawPast(
+        tc.ctx,
+        state.found || state.finding
+          ? { ...state, scroll: state.scroll.T }
+          : { months: state.months, scroll: state.scroll.T },
+      );
       state.height.T = r.height;
       state.hits.T = r.hits;
-      surfaces.fill(pages.table.tex, tc.c, mips);
-      pages.table.drawn = true;
+      if (r.wants.length) needs?.(r.wants);
+      surfaces.fill(mine.tex, tc.c, mips);
+      mine.drawn = true;
       written(ts);
       space.changed();
     }
-    if (again || pages.recto.dirty || pages.verso.dirty || pages.table.dirty) wake();
+    if (again || pages.recto.dirty || pages.verso.dirty || mine.dirty) wake();
+  }
+
+  /** Lets a sheet's memory go: some twenty megabytes. @param {PageSlot} p */
+  function shed(p) {
+    if (!p.c) return;
+    p.c.width = p.c.height = 1;
+    surfaces.fill(p.tex, p.c, false);
+    Object.assign(p, { c: null, ctx: null, dirty: true, drawn: false });
+  }
+
+  /** Paints a bound leaf. Its photographs are in its ink as well, for as long as it turns. @param {Painter} leaf */
+  function paint(leaf) {
+    const p = mine;
+    const c = ensure(p);
+    const pl = leaf.photos ? ensurePhotos() : null;
+    const r = leaf.draw(c.ctx, pl?.ctx ?? null, performance.now());
+    if (pl) {
+      surfaces.fill(pl.tex, pl.c, !state.live);
+      pl.drawn = true;
+      state.photoDirty = true; // today's are laid there again once it is opened
+    }
+    state.laidPhotos = Boolean(pl);
+    state.hits.T = r.hits;
+    surfaces.fill(p.tex, c.c, !state.live);
+    p.drawn = true;
+    p.dirty = Boolean(r.busy);
+    written();
+    if (photoLayer) photoLayer.surf.show = plates();
+    space.changed();
   }
 
   return {
@@ -455,7 +547,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       if (!v && typeof surfaces.refreshMips === 'function') {
         if (pages.recto.drawn) surfaces.refreshMips(pages.recto.tex);
         if (pages.verso.drawn) surfaces.refreshMips(pages.verso.tex);
-        if (pages.table.drawn) surfaces.refreshMips(pages.table.tex);
+        if (mine.drawn) surfaces.refreshMips(mine.tex);
         if (photoLayer?.drawn) surfaces.refreshMips(photoLayer.tex);
         space.changed();
       }
@@ -521,8 +613,53 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
     touchChat() {
       state.bodyDirty = true;
       state.photoDirty = true;
-      pages.recto.dirty = true;
+      // (under a volume today's page waits until one turns back to it)
+      if (state.laid) mine.dirty = true;
+      else pages.recto.dirty = true;
       wake();
+    },
+    /** The bound leaf that lies open is painted again. */
+    touchLeaf() {
+      if (!state.laid) return;
+      mine.dirty = true;
+      wake();
+    },
+    /** Lays a leaf of a bound book where the past days are, or (`null`) those again; resolves once it lies.
+     * @param {Painter | null} leaf @param {-1 | 0 | 1} way turned on to, back to, or there at once
+     * @returns {Promise<void>} */
+    lay(leaf, way) {
+      if (!leaf && !state.laid) return Promise.resolve();
+      stopTurn();
+      const was = mine;
+      const next = spare ?? slot();
+      mine = next;
+      spare = was;
+      state.laid = leaf;
+      state.laidPhotos = false;
+      state.vel.T = 0;
+      // the volume is shut: its sheet is let go once it is out of sight
+      const down = () => {
+        under = next;
+        if (state.leaf > 0) this.leaf(1);
+        if (!state.laid && spare && spare !== under) shed(spare);
+      };
+      if (leaf) paint(leaf);
+      else {
+        // the past days as one left them, written on their sheet before it comes over
+        next.dirty = true;
+        cancelAnimationFrame(raf);
+        tick(performance.now());
+      }
+      if (!way || state.leaf <= 0) {
+        down();
+        return Promise.resolve();
+      }
+      // on: what one read goes over, and the next lies under it; back: the last comes over from the left onto it
+      over = way > 0 ? was : next;
+      under = way > 0 ? next : was;
+      return go(way > 0 ? 0 : 1, way > 0 ? 1 : 0, this.leaf).then((whole) => {
+        if (whole) down();
+      });
     },
     /** Pending attachments picked for the next message. @param {BookAttachment[]} list */
     setPending(list) {
@@ -565,7 +702,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
     setPast(months) {
       state.months = months;
       state.scroll.T = Math.min(state.scroll.T, maxFor('T'));
-      pages.table.dirty = true;
+      if (!state.laid) mine.dirty = true;
       wake();
     },
     /** The search on that page: whether one is typing in it, and what it found.
@@ -574,7 +711,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       if (found?.q !== state.found?.q || finding !== state.finding) state.scroll.T = 0;
       state.finding = finding;
       state.found = found;
-      pages.table.dirty = true;
+      if (!state.laid) mine.dirty = true;
       wake();
     },
     /** Scrolls a page by pu; returns whether it moved. @param {number} d @param {'R' | 'L' | 'T'} [p] */
@@ -604,37 +741,29 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
     leaf(t) {
       state.leaf = t;
       const up = t > 0;
-      surfaces.setLeaf(up ? pages.recto.tex : null, t, written());
-      recto.tex = up ? pages.table.tex : pages.recto.tex;
-      if (photoLayer) {
-        photoLayer.surf.show =
-          state.shown && !up && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
+      const day = written();
+      surfaces.setLeaf(up ? over.tex : null, t, over === pages.recto ? day : { body: [0, TOP, FOOT], pen: [0, 0, 0] });
+      recto.tex = up ? under.tex : over.tex;
+      if (!up && over === pages.recto && state.photoDirty && photoLayer) {
+        pages.recto.dirty = true;
+        wake();
       }
+      if (photoLayer) photoLayer.surf.show = plates();
       space.changed();
     },
-    /** Turns the leaf over to the table under it, or back; resolves once it lies. @param {boolean} over
+    /** Turns the leaf over to the table under it, or back; resolves once it lies. @param {boolean} up
      * @param {boolean} [now] at once */
-    turnLeaf(over, now = false) {
+    turnLeaf(up, now = false) {
       const from = Math.max(0, state.leaf);
-      const to = over ? 1 : 0;
-      cancelAnimationFrame(turning);
-      turned(); // whoever waited for a turn that this one takes over
+      const to = up ? 1 : 0;
+      stopTurn(); // whoever waited for a turn that this one takes over
+      over = pages.recto;
+      if (state.bodyDirty) pages.recto.dirty = true;
       if (now || from === to) {
         this.leaf(to);
         return Promise.resolve();
       }
-      const t0 = performance.now();
-      const ms = TURN * Math.abs(to - from);
-      return new Promise((done) => {
-        turned = () => done(undefined);
-        const step = (/** @type {number} */ ts) => {
-          const k = Math.min(1, Math.max(0, (ts - t0) / ms));
-          this.leaf(from + (to - from) * (k * k * (3 - 2 * k)));
-          if (k < 1) turning = requestAnimationFrame(step);
-          else done(undefined);
-        };
-        turning = requestAnimationFrame(step);
-      });
+      return go(from, to, this.leaf).then(() => {});
     },
     /** Where a screen point is on a page (CSS pixels in, page units out). @param {number} x @param {number} y */
     hit(x, y) {
@@ -679,10 +808,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       state.shown = v;
       verso.show = v;
       recto.show = v;
-      if (photoLayer) {
-        photoLayer.surf.show =
-          v && state.leaf <= 0 && (state.bodyHasPhotos || state.pending.some((a) => a.type.startsWith('image/')));
-      }
+      if (photoLayer) photoLayer.surf.show = plates();
       space.changed();
     },
     destroy() {
