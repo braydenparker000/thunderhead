@@ -637,10 +637,11 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
       state.laid = leaf;
       state.laidPhotos = false;
       state.vel.T = 0;
-      // the volume is shut: its sheet is let go once it is out of sight
+      const open = state.leaf > 0; // (the past days' side of today's page is up; a leaf that came back ends its turn at 0)
       const down = () => {
         under = next;
-        if (state.leaf > 0) this.leaf(1);
+        if (open) this.leaf(1);
+        // the volume is shut: its sheet is let go once it is out of sight
         if (!state.laid && spare && spare !== under) shed(spare);
       };
       if (leaf) paint(leaf);
@@ -650,7 +651,7 @@ export function createBookView({ space, scale = 0.96, date = () => new Date(), b
         cancelAnimationFrame(raf);
         tick(performance.now());
       }
-      if (!way || state.leaf <= 0) {
+      if (!way || !open) {
         down();
         return Promise.resolve();
       }

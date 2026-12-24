@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBinder, keptOf, leavesIn, numberOf, volumeOf } from '../frontend/worlds/binder.js';
+import { createBookView } from '../frontend/worlds/bookview.js';
 import { itemsFrom, pastOf } from '../frontend/worlds/hours.js';
 import { drawPast } from '../frontend/worlds/pages.js';
 import { calendarOf, cuts, drawLeaf, drawTitle, gather, leafAt, rowsOf, SET } from '../frontend/worlds/volume.js';
@@ -345,4 +346,115 @@ test('a word that is found stands on the leaf that opens, however long the answe
   drawLeaf(p.ctx, { chapter: { id: 't', day: '2026-11-03', title: '', named: false, note: '', n: 2 }, g, i, first: !i, last: false, folio: 0 });
   assert.match(p.words.join(' '), /needle/);
   assert.ok(i > 0);
+});
+
+// ---------------------------------------------------------------- the sheets they are painted on (bookview.js)
+
+/** The book's pages over a room that only remembers what was last put on each texture. */
+function room() {
+  /** @type {(() => void)[]} */
+  let frames = [];
+  let clock = 1000;
+  globalThis.requestAnimationFrame = /** @type {any} */ ((/** @type {(t: number) => void} */ f) => frames.push(() => f(clock)));
+  globalThis.cancelAnimationFrame = (/** @type {number} */ n) => {
+    if (n) frames[n - 1] = () => {};
+  };
+  Object.assign(globalThis.document, {
+    createElement: () => {
+      const p = paper();
+      p.ctx.clearRect = () => {
+        p.words.length = 0;
+      };
+      p.ctx.drawImage = () => {};
+      return { width: 0, height: 0, getContext: () => p.ctx, page: p };
+    },
+  });
+  globalThis.addEventListener ??= /** @type {any} */ (() => {});
+  globalThis.removeEventListener ??= /** @type {any} */ (() => {});
+  const now = performance.now;
+  performance.now = () => clock;
+  /** @type {{ tex: any, t: number }} */
+  const leaf = { tex: null, t: -1 };
+  /** @type {any[]} */
+  const added = [];
+  const surfaces = {
+    canvasTexture: () => ({ words: '', dots: 0 }),
+    fill: (/** @type {any} */ t, /** @type {any} */ c) => Object.assign(t, { words: c.width > 1 ? c.page.words.join(' ') : '', dots: c.width }),
+    refreshMips: () => {},
+    add: (/** @type {any} */ _def, /** @type {any} */ tex) => {
+      const s = { tex, show: true };
+      added.push(s);
+      return s;
+    },
+    setLeaf: (/** @type {any} */ tex, /** @type {number} */ t) => Object.assign(leaf, { tex, t }),
+  };
+  const def = { pos: [], uv: [], idx: [] };
+  const view = createBookView({ space: /** @type {any} */ ({ surfaces, changed() {}, toScreen: () => [0, 0], look: { live: { pageL: def, pageR: def } } }), date: () => new Date(2026, 11, 20) });
+  /** Frames go by. */
+  const run = async (/** @type {number} */ ms) => {
+    for (const end = clock + ms; clock < end; ) {
+      clock += 50;
+      const f = frames;
+      frames = [];
+      for (const g of f) g();
+      await Promise.resolve();
+    }
+    await new Promise((r) => setImmediate(r));
+  };
+  return { view, leaf, run, lies: () => added[1].tex, end: () => (performance.now = now) };
+}
+
+const written = (/** @type {string} */ words) => ({
+  draw: (/** @type {any} */ ctx) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillText(words, 0, 0);
+    return { hits: [] };
+  },
+});
+
+test('a leaf goes over the next, and comes back over the one read; shut, the past days lie there again, and a sheet is let go', async () => {
+  const { view, leaf, run, lies, end } = room();
+  view.setPast(/** @type {any} */ ([{ name: 'December', n: 12, days: [{ n: 4, letter: 'b', entries: [{ id: 'a', title: 'Past' }] }] }]));
+  await run(200);
+  void view.turnLeaf(true);
+  await run(2500);
+  assert.match(lies().words, /December.*Past/);
+  void view.lay(written('one'), 1);
+  await run(100);
+  assert.match(leaf.tex.words, /December/, 'what was read goes over');
+  assert.equal(lies().words, 'one', 'the next lies under it');
+  await run(2500);
+  assert.equal(leaf.t, 1);
+  void view.lay(written('two'), 1);
+  await run(100);
+  assert.deepEqual([leaf.tex.words, lies().words], ['one', 'two']);
+  await run(2500);
+  void view.lay(written('one'), -1);
+  await run(100);
+  assert.deepEqual([leaf.tex.words, lies().words], ['one', 'two'], 'back: it comes over the one read');
+  await run(2500);
+  assert.equal(lies().words, 'one');
+  assert.equal(leaf.t, 1, 'and today stays turned over, so that what is written there can be touched');
+  void view.lay(null, -1);
+  await run(100);
+  assert.match(leaf.tex.words, /December/);
+  assert.equal(lies().words, 'one');
+  await run(2500);
+  assert.match(lies().words, /December.*Past/, 'the past days, written, not an empty page');
+  view.scrollBy(10, 'T');
+  await run(200);
+  assert.match(lies().words, /December/);
+  // shut at once, and open again
+  void view.lay(written('three'), 0);
+  assert.equal(lies().words, 'three');
+  void view.lay(null, 0);
+  assert.match(lies().words, /December/);
+  // today is turned back to straight from a volume
+  void view.lay(written('four'), 0);
+  void view.turnLeaf(false);
+  await run(1);
+  assert.equal(lies().words, 'four', 'it lies there until today is over it');
+  await run(2500);
+  assert.equal(leaf.tex, null);
+  end();
 });
