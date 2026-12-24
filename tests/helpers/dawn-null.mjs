@@ -61,7 +61,7 @@ function patchMapped() {
  * always fail. Each proof's read-back is answered here instead: `true` with the right picture, `false` with a wrong one,
  * in the order the proofs are made (then `true`). So a test says which networks "work on this GPU" and sees the engine
  * choose among them as a phone does.
- * @param {{ f16?: boolean, subgroups?: boolean, proofs?: boolean[] }} [o]
+ * @param {{ f16?: boolean, subgroups?: boolean, timestamps?: boolean, proofs?: boolean[] }} [o] `timestamps`: with timestamp queries (what they say means nothing here)
  */
 export async function nullDevice(o = {}) {
   const m = await loadDawn();
@@ -69,7 +69,7 @@ export async function nullDevice(o = {}) {
   fileFetch();
   const gpu = m.create(['backend=null']), adapter = await gpu.requestAdapter();
   if (!adapter) return null;
-  const features = [o.f16 !== false && 'shader-f16', o.subgroups !== false && 'subgroups'].filter((f) => f && adapter.features.has(f));
+  const features = [o.f16 !== false && 'shader-f16', o.subgroups !== false && 'subgroups', o.timestamps && 'timestamp-query'].filter((f) => f && adapter.features.has(f));
   const device = await adapter.requestDevice({ requiredFeatures: features, requiredLimits: {
     maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize,
     maxStorageBuffersPerShaderStage: adapter.limits.maxStorageBuffersPerShaderStage } });

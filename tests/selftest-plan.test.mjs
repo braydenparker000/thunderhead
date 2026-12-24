@@ -76,6 +76,59 @@ test('judged: a pass says nothing failed; the shipped network not running, a res
   assert.ok(j.notes.some((n) => /engine-auto: a line 3.3 times.*row 9, off the block grid/.test(n)), 'a straight edge of the picture\'s own is said to be one');
 });
 
+test('the speed test: three stages with no photo, the shipped network first, each boxed; a page that dies keeps its rows', () => {
+  const plan = P.planFor('speed', true);
+  assert.deepEqual(plan.map((s) => [s.key, s.kind, s.part]), [['speed-anvil', 'speed', 'anvil'], ['speed-ways', 'speed', 'ways'], ['speed-designs', 'speed', 'designs']], 'the shapes after the ways they are made by');
+  for (const s of plan) assert.ok(s.budgetMs + 60_000 <= s.most && s.most <= 600_000, `${s.key}: time for the row under way when its budget ends`);
+  assert.ok(plan[0].soakMs >= 45_000 && plan[0].soakMs < plan[0].budgetMs, 'long enough for a phone to warm');
+  const run = P.begin('', 'speed', true, 0), st = mem();
+  P.start(run, 0); run.results['speed-anvil'] = { windowMs: 1200, layers: [['stem', 60, 61]] }; P.save(run, st);   // (kept row by row)
+  const next = P.load(st); P.recover(next, 20_000);
+  assert.deepEqual(next.results['speed-anvil'], { windowMs: 1200, layers: [['stem', 60, 61]], died: 1, afterS: 20 });
+  assert.equal(P.start(next, 21_000).key, 'speed-ways', 'and the run goes on');
+  const j = P.judge(next);
+  assert.deepEqual(j.failed, ['speed-anvil: the page died 20 s in', 'speed-ways: not run', 'speed-designs: not run']);
+  assert.ok(j.notes.includes('speed-anvil: the shipped network takes 1200 ms a window at first'), j.notes.join(' | '));
+});
+
+test('the speed test judged: the window cool and warm, the quickest way of each layer, each shape beside the shipped one; resets and errors fail it', () => {
+  const run = P.begin('', 'speed', true, 0), row = (way, s, c, ms, more = {}) => ({ way, s, c, ms, mid: ms, off: 0.001, ...more });
+  run.results = {
+    'speed-anvil': { windowMs: 1201, firstMs: 1214, lastMs: 1480, soakS: 60, layers: [['stem', 60, 61], ['enc1', 100, 101], ['enc1', 102, 103], ['head', 0.4, 0.5]], lost: [], faults: [], timed: 'chip' },
+    'speed-ways': { peak: { gmacs: 210.4, buf: [80, 60, 21], tex: [90, 50, 25] }, best: { way: 'f43', N: 2, tex: true, rows: 8, bake: false, flatN: 2 }, lost: [], faults: [], drift: 1.12, ways: [
+      row('now', 352, 64, 98.42), row('f23', 352, 64, 60, { N: 2 }), row('f43', 352, 64, 41.3, { N: 2, off: 0.0123 }), row('flat', 352, 64, 20, { N: 2, wrong: 1, off: 0.4 }), row('pw', 352, 64, 3.2), row('now', 88, 160, 7.5), row('f43', 88, 160, 9.1, { off: 0.02 })] },
+    'speed-designs': { lost: [], faults: [], cut: 1, designs: [{ name: 'anvil', way: 'now', ms: 1100 }, { name: 'anvil', way: 'f43', ms: 660 }, { name: 'slim', way: 'f43', ms: 440.4 }, { name: 'slim', way: 'f23', ms: 550 }] },
+  };
+  let j = P.judge(run);
+  assert.deepEqual([j.verdict, j.failed], ['pass', []]);
+  assert.deepEqual(j.notes, [
+    'speed-anvil: the shipped network takes 1214 ms a window at first, 1480 ms after 60 s without a rest (22 % slower)',
+    'speed-anvil: most of its time: enc1 202 ms, stem 60 ms, head 0.4 ms',
+    'speed-ways: the chip does at most 210 thousand million multiply-adds a second and reads 21 GB a second (25 from a texture)',
+    'speed-ways: 64 channels at 352 px: quickest with large tiles, 41 ms against 98 ms as shipped (2.4 times as quick)',
+    'speed-ways: 160 channels at 88 px: nothing beat the shipped way (7.5 ms)',
+    'speed-ways: best made 8 outputs at once, 8 rows of tiles at a time, the weights in a texture',
+    'speed-ways: large tiles are off by at most 2.00 % of what a layer gives',
+    'speed-ways: 1 way not exact enough to use (no tiles at 352 px)',
+    'speed-ways: the chip was 12 % slower at the end than at the start',
+    "speed-designs: the shipped shape: 60 % of the shipped network's time: 660 ms with large tiles, 1100 ms as shipped",
+    "speed-designs: shape slim: 40 % of the shipped network's time: 440 ms with large tiles, 550 ms with small tiles",
+    'speed-designs: out of time before everything was tried',
+  ]);
+  run.results['speed-ways'].ways.push(row('dw', 352, 64, undefined, { err: 'out-of-memory: no room' }));
+  run.results['speed-designs'] = { lost: ['the chip reset'], faults: [{ where: 'gpu', err: 'a pass was refused' }], hidden: 1, timed: 'clock', designs: [{ name: 'six', way: 'f43', err: 'mapping failed' }] };
+  delete run.results['speed-anvil'];
+  j = P.judge(run);
+  assert.deepEqual(j.failed, [
+    'speed-anvil: not run',
+    'speed-ways: 64 channels at 352 px, each channel by itself: out-of-memory: no room',
+    'speed-designs: the graphics chip reset 1 time',
+    'speed-designs: six, large tiles: mapping failed',
+    'speed-designs: the graphics chip said 1 error (a pass was refused)',
+  ]);
+  assert.deepEqual(j.notes.filter((n) => n.startsWith('speed-designs')), ['speed-designs: the page was not in front all the while, so its times say little', "speed-designs: timed by the page's clock: this browser does not tell the chip's own"]);
+});
+
 test('a block border that shows is found where it is; a picture\'s own texture is not taken for one', () => {
   const W = 1024, H = 640, make = (/** @type {(x: number, y: number) => number} */ add) => {
     const d = new Uint8ClampedArray(W * H * 4); let r = 12345;
