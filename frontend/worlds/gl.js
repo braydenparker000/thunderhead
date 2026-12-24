@@ -4,6 +4,8 @@
 // its pictures are already the colours to show (the render's own film curve). Every picture is turned over as it
 // is decoded, so t = 0 is its foot, as WebGL counts.
 
+import { develops } from './grade.js';
+
 /** Compiles and links programs side by side where the driver can, so the page keeps moving meanwhile; throws with
  * the driver's log when one fails.
  * @param {WebGL2RenderingContext} gl @param {[string, string][]} list vertex and fragment sources */
@@ -30,6 +32,7 @@ export async function programs(gl, list) {
       throw new Error(`worlds: ${gl.getProgramInfoLog(m.p)} ${gl.getShaderInfoLog(m.vs)} ${gl.getShaderInfoLog(m.fs)}`);
     gl.deleteShader(m.vs);
     gl.deleteShader(m.fs);
+    develops(gl, m.p);
   }
   return made.map(({ p }) => {
     /** @type {Map<string, WebGLUniformLocation | null>} */
