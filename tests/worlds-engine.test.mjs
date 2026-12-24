@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
+import { under, unpack } from '../frontend/worlds/gl.js';
 import { BEAT, createPace, REST } from '../frontend/worlds/pace.js';
 import { thingAt } from '../frontend/worlds/places.js';
 
@@ -154,4 +155,20 @@ test('a full phone gives up the older release first; then it says so, and what c
   assert.equal(await a.prefetch(['a', 'b', 'c']), false);
   assert.deepEqual(said, ['full']);
   assert.equal((await a.blob('c')).size, 10);
+});
+
+test('a pack says what shape its pictures for the graphics card have, and a piece of one is cut from it block by block', async () => {
+  // a picture of 5 x 4 blocks of 6 (28 x 24 dots), each block numbered; a piece of 2 x 3 blocks at its right edge
+  const blocks = new Uint8Array(20 * 16).map((_, i) => i >> 4);
+  const piece = [28 - 18, 18, 6, 1, 18, 6];
+  const files = [blocks, new TextEncoder().encode('{}'), new Uint8Array(96)];
+  const table = new TextEncoder().encode(JSON.stringify([['N.astc', 320, [28, 24, 6, 1]], ['x.json', 2], ['Nl.astc', 96, piece]]));
+  const head = new Uint8Array(new Uint32Array([table.length]).buffer);
+  const got = await unpack(new Blob([head, table, ...files]));
+  assert.deepEqual(got.get('N.astc')?.shape, [28, 24, 6, 1]);
+  assert.equal(got.get('x.json')?.shape, undefined);
+  assert.equal(await got.get('x.json')?.text(), '{}');
+  const all = new Uint8Array(/** @type {ArrayBuffer} */ (await got.get('N.astc')?.arrayBuffer()));
+  const cut = under(all, [28, 24, 6, 1], piece);
+  assert.deepEqual([...cut].filter((_, i) => i % 16 === 0), [8, 9, 13, 14, 18, 19]);
 });

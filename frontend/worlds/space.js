@@ -7,7 +7,7 @@
 // clock's hands live over both. This module holds the camera, the hand's look around, and the frame.
 
 import { Around, axesOf, depthFor, FACES } from './around.js';
-import { breath, decode, gunzip, picture, programs, quad, texture, unpack } from './gl.js';
+import { breath, decode, gunzip, picture, presses, programs, quad, texture, unpack } from './gl.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
 import { BEAT, createPace, REST } from './pace.js';
@@ -73,24 +73,28 @@ export async function createSpace({
   let gone = false;
   const alive = () => !gone && !gl.isContextLost();
 
-  // --- the release's own table of contents, and the first place's pictures side by side ------------------------
+  // --- the release's own table of contents, then the first place's pictures ------------------------------------
   /** @type {Map<string, Around>} */
   const arounds = new Map();
   const packs = /** @type {Map<string, Promise<Blob>>} */ (new Map());
   const pack = (/** @type {string} */ id) => {
     let p = packs.get(id);
     if (!p) {
-      p = blob(`still/${id}.bin`);
+      p = blob(named(`still/${id}`));
       p.catch(() => {}).then(() => packs.delete(id));
       packs.set(id, p);
     }
     return p;
   };
   const first = PLACES[start.id] ? start.id : 'desk';
-  void pack(first).catch(() => {});
   const head = await unpack(await blob('room/look.bin'));
   /** @type {import('./room.js').Look} */
   const look = JSON.parse(new TextDecoder().decode(await gunzip(/** @type {Blob} */ (head.get('look.json.gz')))));
+  // a phone whose graphics card reads its own kind of picture (gl.js `presses`) has the packs made of those
+  const own = new Set(presses(gl) ? (look.pressed ?? []) : []);
+  /** A pack's file. @param {string} path */
+  const named = (path) => `${path}${own.has(path.slice(path.lastIndexOf('/') + 1)) ? '-a' : ''}.bin`;
+  void pack(first).catch(() => {});
   const [film, disc] = await Promise.all(
     ['film.webp', 'moon.webp'].map((n) => decode(/** @type {Blob} */ (head.get(n))).then((b) => picture(gl, b, { mips: n === 'moon.webp' }))),
   );
@@ -548,7 +552,7 @@ export async function createSpace({
       const a = arounds.get(s.id);
       // where one sets off from, all of it at once if need be: the still picture gives way to it
       const now_ = trip && s.id === trip.from.id && fade > 0.5;
-      for (let k; soon && a && (k = FACES.find((n) => a.faces[n] && !a.faces[n].bitmap && !s.laid.has(n))); ) {
+      for (let k; soon && a && (k = FACES.find((n) => a.faces[n] && !a.faces[n].src && !s.laid.has(n))); ) {
         s.lay(a, k, room.copy, q, night.late, none);
         did = true;
         if (!now_) break;
@@ -1024,7 +1028,7 @@ export async function createSpace({
     if (loading || room.ready || !floats || jump || !alive()) return;
     loading = true;
     try {
-      if (await room.load((n) => blob(`room/${n}`), alive)) {
+      if (await room.load((n) => blob(named(`room/${n}`)), alive)) {
         const [r, l] = [room.texture('vellumR_c'), room.texture('vellumL_c')];
         if (r && l && look.live.pageR) surfaces.leafOf(look.live.pageR, [r, l]);
         on('live');
@@ -1148,6 +1152,8 @@ export async function createSpace({
       wake(200);
     },
     /** For the tests and the workshop. */
+    /** The packs this phone reads: the room's and those of the places given. @param {string[]} ids */
+    packs: (ids) => ['room/light', 'room/room', 'room/tex', ...ids.map((id) => `still/${id}`)].map(named),
     probe: () => ({
       ...here,
       fade,

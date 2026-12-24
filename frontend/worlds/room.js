@@ -1,11 +1,11 @@
 // @ts-check
-// The live room: what one walks through between the set places. Its stone, wood, gold and glass (about 2
+// The live room: what one walks through between the set places. Its stone, wood, gold and glass (1.8
 // million triangles in sections, only those in view drawn), lit by light baked for every surface, reflecting itself; the
 // night outside with its city and stars; the flames, the motes of dust and the great clock's hands. All of it comes
 // in the background after the first picture shows (`load`), a piece at a time, so the page never stalls.
 
 import { array, distances, FACES, Slot } from './around.js';
-import { bindTextures, breath, decode, gunzip, mesh, picture, programs, texture, unpack } from './gl.js';
+import { bindTextures, breath, gunzip, kept, mesh, programs, texture, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
 import * as S from './shaders.js';
@@ -29,6 +29,7 @@ import * as S from './shaders.js';
  * @property {{ half: number, cols: number, rows: number, lamps: number[][] }} lamps each x, y, z, how
  *   bright, how wide, and how much of it burns on through the small hours
  * @property {Section[]} sections
+ * @property {string[]} [pressed] the packs there are also with pictures for the graphics card itself (gl.js)
  */
 /** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
  *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number,
@@ -69,7 +70,7 @@ export function createRoom(gl, look, film, quad) {
   const slots = [new Slot(gl), new Slot(gl)];
   let ready = false;
   /** what is left of the light in the small hours: fetched once the candles begin to burn low, and let go of after
-   * @type {(() => Promise<WebGLTexture | null>) | null} */
+   * @type {(() => Promise<WebGLTexture>) | null} */
   let dusk = null;
   let asked = false;
   /** @param {number} v how late it has grown */
@@ -81,7 +82,7 @@ export function createRoom(gl, look, film, quad) {
       asked = true;
       void dusk()
         .then((t) => {
-          if (t) tex['#low'] = t;
+          tex['#low'] = t;
         })
         .catch(() => {})
         .finally(() => {
@@ -176,7 +177,7 @@ export function createRoom(gl, look, film, quad) {
   }
 
   /**
-   * Everything else. `get(name)` brings a file of the release (`room/<name>`); `go()` false stops it.
+   * Everything else. `get(name)` brings one of the room's packs; `go()` false stops it.
    * @param {(name: string) => Promise<Blob>} get @param {() => boolean} go @param {(share: number) => void} [told]
    */
   async function load(get, go, told = () => {}) {
@@ -206,7 +207,7 @@ export function createRoom(gl, look, film, quad) {
     let done = 0;
     const step = () => told(Math.min(1, ++done / 5));
     const [light, geometry, surfaces] = await Promise.all(
-      ['light.bin', 'room.bin', 'tex.bin'].map((n) =>
+      ['light', 'room', 'tex'].map((n) =>
         get(n).then((b) => {
           step();
           return b;
@@ -217,17 +218,10 @@ export function createRoom(gl, look, film, quad) {
 
     // the light, the reflections, the lamps' shadows on the floor, the night
     const lit = await unpack(light);
-    dusk = async () => {
-      const b = await decode(/** @type {Blob} */ (lit.get('low.webp')));
-      const t = go() ? picture(gl, b) : null;
-      b.close();
-      return t;
-    };
+    dusk = () => kept(gl, lit, 'low');
     for (const n of ['light', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
-      const b = await decode(/** @type {Blob} */ (lit.get(`${n}.webp`)));
+      tex[`#${n}`] = await kept(gl, lit, n, { repeat: n === 'sky' || n === 'city' });
       if (!go()) return false;
-      tex[`#${n}`] = picture(gl, b, { repeat: n === 'sky' || n === 'city' });
-      b.close();
       await breath();
     }
     /** @type {number[][]} */
@@ -248,13 +242,11 @@ export function createRoom(gl, look, film, quad) {
     }
     for (let i = 0; i < wanted.length; i += 4) {
       const names = wanted.slice(i, i + 4);
-      const maps = await Promise.all(names.map((n) => decode(/** @type {Blob} */ (pics.get(`${n}.webp`)))));
+      const o = (/** @type {string} */ n) => ({ repeat: true, mips: true, aniso: /cosmati|slab/.test(n) ? 8 : 2 });
+      const maps = await Promise.all(names.map((n) => kept(gl, pics, n, o(n))));
       if (!go()) return false;
-      for (const [j, b] of maps.entries()) {
-        tex[names[j]] = picture(gl, b, { repeat: true, mips: true, aniso: /cosmati|slab/.test(names[j]) ? 8 : 2 });
-        b.close();
-        await breath();
-      }
+      for (const [j, t] of maps.entries()) tex[names[j]] = t;
+      await breath();
     }
     step();
 

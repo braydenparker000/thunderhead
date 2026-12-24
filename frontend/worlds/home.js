@@ -199,7 +199,10 @@ async function start() {
       get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
       on: (_, e) => reportError(e), // the phone would not keep a file
     });
-    const held = await assets.kept(['room/room.bin', 'room/tex.bin', 'room/light.bin']).catch(() => false);
+    const { kept } = assets;
+    // (one kind of picture or the other: gl.js `presses`)
+    const all = (/** @type {string} */ a) => kept(['room/room.bin', `room/tex${a}.bin`, `room/light${a}.bin`]);
+    const held = (await all('').catch(() => false)) || (await all('-a').catch(() => false));
     const made = await createSpace({
       canvas,
       blob: assets.blob,
@@ -986,7 +989,7 @@ async function start() {
   if (roomy())
     assets
       .prefetch(
-        ['room/look.bin', 'room/hand.webp', 'room/plan.webp', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
+        ['room/look.bin', 'room/hand.webp', 'room/plan.webp', ...space.packs(order)],
         alive,
       )
       .then((whole) => (whole ? assets.prune() : undefined))

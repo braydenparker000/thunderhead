@@ -6,7 +6,7 @@
 // the place could see it (its distance map says), so the film-quality picture gives way to the walk and back
 // without a cut.
 
-import { bindTextures, decode, texture, unpack } from './gl.js';
+import { bindTextures, decode, press, pressed, texture, under, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { tell } from './night.js';
 import { TILE } from './shaders.js';
@@ -15,8 +15,10 @@ import { TILE } from './shaders.js';
  *   letter?: Record<string, { x: number, y: number, w: number, h: number }> }} PlaceSpec `letter`: where the sealed
  *   letter lies on each picture that sees it (its dots, from the foot) */
 /** @typedef {{ pic: WebGLTexture, share: WebGLTexture, dim: WebGLTexture | null, mask: WebGLTexture | null,
- *   letter: { x: number, y: number, with_: ImageBitmap, without: ImageBitmap } | null, size: number, rows: number,
- *   bitmap: ImageBitmap | null }} Face */
+ *   letter: { x: number, y: number, with_: ImageBitmap | Uint8Array, without: ImageBitmap | Uint8Array,
+ *   shape?: import('./gl.js').Shape } | null, size: number, rows: number, shape?: import('./gl.js').Shape,
+ *   src: ImageBitmap | Uint8Array | null }} Face `src`: what is still to be sent up, a decoded picture or the graphics
+ *   card's own blocks (`shape`) */
 
 export const FACES = ['N', 'E', 'S', 'W', 'U', 'D'];
 /** Each picture's right, up and forward in the place's own axes (north is -z). @type {Record<string, number[][]>} */
@@ -54,7 +56,8 @@ const AXES = {
 };
 const PAD = 8; // dots of margin round each picture in its file
 const FAR = 1024; // and of its distances: as fine, or a thin candle goes unseen and is painted on the wall behind it
-const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long
+const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long;
+const PRESSED = 1200; // blocks are far fewer bytes
 
 /** The place's own axes in the room's, as three rows: right, up, back. @param {PlaceSpec} p */
 export function axesOf(p) {
@@ -107,15 +110,25 @@ export class Around {
       // (a large one takes 45 MB until it is sent up)
       while (this.left.length > 1 && !this.gone) await new Promise((r) => (this.next = () => r(undefined)));
       if (this.gone) return;
+      const put = files.get(`${k}.astc`);
+      const patch = files.get(`${k}l.astc`);
       const got = await Promise.all(
         [k, `${k}f`, `${k}n`, `${k}m`, `${k}l`].map((n) => {
           const f = files.get(`${n}.webp`);
           return f ? decode(f) : null;
         }),
       );
-      const [a, b, dim, mask, letter] = /** @type {[ImageBitmap, ImageBitmap, ...(ImageBitmap | null)[]]} */ (got);
-      const at = letter && this.spec.letter?.[k];
-      const without = at ? await createImageBitmap(a, at.x, at.y, at.w, at.h) : null;
+      const blocks = put && new Uint8Array(await put.arrayBuffer());
+      const [a, b, dim, mask, with_] = /** @type {(ImageBitmap | null)[]} */ (got);
+      const at = with_ && this.spec.letter?.[k];
+      const without = at && a ? await createImageBitmap(a, at.x, at.y, at.w, at.h) : null;
+      /** @type {Face['letter']} */
+      let letter = with_ && at && without ? { x: at.x, y: at.y, with_, without } : null;
+      if (blocks && put.shape && patch?.shape) {
+        const [, , , , x, y] = patch.shape;
+        const [with_, without] = [new Uint8Array(await patch.arrayBuffer()), under(blocks, put.shape, patch.shape)];
+        letter = { x, y, with_, without, shape: patch.shape };
+      }
       if (this.gone) {
         for (const g of [...got, without]) g?.close();
         return;
@@ -129,17 +142,20 @@ export class Around {
         src.close();
         return t;
       };
-      const pic = texture(gl);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, a.width, a.height);
+      const src = blocks ?? /** @type {ImageBitmap} */ (a);
+      const size = put?.shape?.[0] ?? /** @type {ImageBitmap} */ (a).width;
+      const pic = put?.shape ? pressed(gl, put.shape) : texture(gl);
+      if (!put) gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
       this.faces[k] = {
         pic,
         share: /** @type {WebGLTexture} */ (small(b)),
         dim: small(dim),
         mask: small(mask),
-        letter: at && letter && without ? { x: at.x, y: at.y, with_: letter, without } : null,
-        size: a.width,
+        letter,
+        size,
         rows: 0,
-        bitmap: a,
+        shape: put?.shape,
+        src,
       };
       this.left.push(k);
       this.told();
@@ -151,20 +167,26 @@ export class Around {
     if (!k) return '';
     const { gl } = this;
     const f = this.faces[k];
-    if (!f.bitmap) return '';
-    const h = Math.min(all ? f.size : STRIP, f.size - f.rows);
-    gl.bindTexture(gl.TEXTURE_2D, f.pic);
-    plain(gl);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, f.rows);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, f.rows, f.size, h, gl.RGBA, gl.UNSIGNED_BYTE, f.bitmap);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    f.rows += h;
+    if (!f.src) return '';
+    if (f.shape && f.src instanceof Uint8Array) {
+      const h = all ? f.size : PRESSED - (PRESSED % f.shape[2]);
+      press(gl, f.pic, f.shape, f.src, f.rows, h);
+      f.rows += h;
+    } else {
+      const h = Math.min(all ? f.size : STRIP, f.size - f.rows);
+      gl.bindTexture(gl.TEXTURE_2D, f.pic);
+      plain(gl);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, f.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, f.rows, f.size, h, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {ImageBitmap} */ (f.src));
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      f.rows += h;
+    }
     if (f.rows < f.size) return '';
-    f.bitmap.close();
-    f.bitmap = null;
+    close(f.src);
+    f.src = null;
     this.left.shift();
     this.next();
-    this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].bitmap);
+    this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].src);
     if (this.sealed) this.write(k);
     return k;
   }
@@ -173,7 +195,7 @@ export class Around {
   letter(on) {
     if (on === this.sealed) return [];
     this.sealed = on;
-    return FACES.filter((k) => this.faces[k]?.letter && !this.faces[k].bitmap).map((k) => this.write(k));
+    return FACES.filter((k) => this.faces[k]?.letter && !this.faces[k].src).map((k) => this.write(k));
   }
   /** @param {string} k */
   write(k) {
@@ -183,7 +205,9 @@ export class Around {
       gl.bindTexture(gl.TEXTURE_2D, pic);
       plain(gl);
       const src = this.sealed ? letter.with_ : letter.without;
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, letter.x, letter.y, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      if (letter.shape && src instanceof Uint8Array)
+        press(gl, pic, letter.shape, src, 0, letter.shape[1], 0, [letter.x, letter.y]);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, letter.x, letter.y, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {ImageBitmap} */ (src));
     }
     return k;
   }
@@ -192,7 +216,7 @@ export class Around {
     return (
       this.ready ||
       (!this.gone &&
-        FACES.every((k) => (this.faces[k] && !this.faces[k].bitmap) || !inSight(viewProj, this.spec.eye, ...this.lies(k))))
+        FACES.every((k) => (this.faces[k] && !this.faces[k].src) || !inSight(viewProj, this.spec.eye, ...this.lies(k))))
     );
   }
   /** Where a picture hangs: half its width, half its height and its middle, from the eye. @param {string} k
@@ -216,7 +240,7 @@ export class Around {
     } else gl.disable(gl.BLEND);
     /** @type {import('./gl.js').Program | null} */
     let was = null;
-    const there = FACES.filter((k) => this.faces[k] && !this.faces[k].bitmap);
+    const there = FACES.filter((k) => this.faces[k] && !this.faces[k].src);
     for (const k of there.sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))) {
       const f = this.faces[k];
       const [x, y, z] = this.lies(k);
@@ -252,7 +276,7 @@ export class Around {
     this.next();
     for (const f of Object.values(this.faces)) {
       for (const t of [f.pic, f.share, f.dim, f.mask]) this.gl.deleteTexture(t);
-      for (const b of [f.bitmap, f.letter?.with_, f.letter?.without]) b?.close();
+      for (const b of [f.src, f.letter?.with_, f.letter?.without]) close(b);
     }
     this.faces = {};
     this.left = [];
@@ -279,6 +303,9 @@ function inSight(m, eye, x, y, z) {
     c.every((q) => q[1] > q[2])
   );
 }
+const close = (/** @type {ImageBitmap | Uint8Array | null | undefined} */ b) => {
+  if (b instanceof ImageBitmap) b.close();
+};
 const plain = (/** @type {WebGL2RenderingContext} */ gl) => {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);

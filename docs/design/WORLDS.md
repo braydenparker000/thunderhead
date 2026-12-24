@@ -129,6 +129,10 @@ with the room stays.
 - What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
   that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
   small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
+- A release may hold its pictures twice: as WebP, and as the graphics card itself reads them (ASTC, `<pack>-a.bin`, named in
+  look.json's `pressed`). A phone that can (`gl.js` `presses`) takes the second: a ninth to a quarter of the memory and nothing to
+  decode, for about twice the download. `scripts/worlds/astc.py` makes them; blocks of 6 by 6 dots for the places, 4 to 8 for the
+  rest, by how near each stays to its source. What must be exact (which window a dot is, `km`) stays WebP, lossless.
 - The files are kept in the phone's own store, `th-worlds` for this room and `th-worlds-<name>` for each further world, so
   each can be counted and removed by itself (`assets.js` `worldsKept`, `forgetWorld`); a new release drops only its own
   world's older files.
