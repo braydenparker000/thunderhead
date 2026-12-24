@@ -322,37 +322,43 @@ export class Slot {
     const i = this.left.pop();
     if (i === undefined) return;
     const { gl } = this;
-    const [x, y, z] = AXES[FACES[i]].map((v) => out(this.axes, v));
-    const e = this.spec.eye;
-    const V = mat4();
-    for (let k = 0; k < 3; k++) {
-      V[k * 4] = x[k];
-      V[k * 4 + 1] = y[k];
-      V[k * 4 + 2] = -z[k];
-    }
-    V[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
-    V[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
-    V[14] = z[0] * e[0] + z[1] * e[1] + z[2] * e[2];
-    const P = mat4();
-    const [n, f] = [0.03, 120];
-    P[10] = (f + n) / (n - f);
-    P[11] = -1;
-    P[14] = (2 * f * n) / (n - f);
-    P[15] = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.far, 0, i);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
     gl.viewport(0, 0, FAR, FAR);
-    gl.depthMask(true);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.CULL_FACE);
-    room(multiply(mat4(), P, V), this.spec);
+    distances(gl, room, this.spec, AXES[FACES[i]].map((v) => out(this.axes, v)), 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
+}
+/** Draws the room as distances from an eye, onto what is bound. @param {WebGL2RenderingContext} gl
+ * @param {(viewProj: Float32Array, spec: PlaceSpec) => void} room @param {PlaceSpec} spec
+ * @param {number[][]} axes right, up and forward @param {number} tan half of what is taken in */
+export function distances(gl, room, spec, [x, y, z], tan) {
+  const V = mat4();
+  for (let k = 0; k < 3; k++) {
+    V[k * 4] = x[k];
+    V[k * 4 + 1] = y[k];
+    V[k * 4 + 2] = -z[k];
+  }
+  const e = spec.eye;
+  V[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
+  V[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
+  V[14] = z[0] * e[0] + z[1] * e[1] + z[2] * e[2];
+  const P = mat4();
+  const [n, f] = [0.03, 120];
+  P[0] = P[5] = 1 / tan;
+  P[10] = (f + n) / (n - f);
+  P[11] = -1;
+  P[14] = (2 * f * n) / (n - f);
+  P[15] = 0;
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
+  room(multiply(mat4(), P, V), spec);
 }
 /** @param {WebGL2RenderingContext} gl @param {number} format @param {number} size */
 function array(gl, format, size) {

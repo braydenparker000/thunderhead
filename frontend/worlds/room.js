@@ -4,7 +4,7 @@
 // night outside with its city and stars; the flames, the motes of dust and the great clock's hands. All of it comes
 // in the background after the first picture shows (`load`), a piece at a time, so the page never stalls.
 
-import { FACES, Slot } from './around.js';
+import { distances, FACES, Slot } from './around.js';
 import { bindTextures, breath, decode, gunzip, mesh, picture, programs, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
@@ -522,12 +522,51 @@ export function createRoom(gl, look, film, quad) {
     gl.bindVertexArray(null);
   }
 
+  /** @type {WebGLFramebuffer | null} */
+  let finger = null;
+  const FINGER = 8;
+  /** How far one sees from an eye along a ray (metres), at the farthest under a fingertip: the room drawn as distances on a
+   * few dots. Endless where nothing stands, and as long as the room is not there.
+   * @param {number[]} eye @param {number[]} ray any length @param {number} wide the fingertip, as a tangent @param {number} door */
+  function reach(eye, ray, wide, door) {
+    if (!ready) return Number.POSITIVE_INFINITY;
+    if (!finger) {
+      finger = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, finger);
+      for (const [at, format] of [
+        [gl.COLOR_ATTACHMENT0, gl.R16F],
+        [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24],
+      ]) {
+        const b = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+        gl.renderbufferStorage(gl.RENDERBUFFER, format, FINGER, FINGER);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, b);
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, finger);
+    gl.viewport(0, 0, FINGER, FINGER);
+    const L = Math.hypot(...ray);
+    const f = ray.map((v) => v / L);
+    const side = Math.hypot(f[0], f[2]) > 0.01 ? [-f[2], 0, f[0]] : [1, 0, 0];
+    const k = Math.hypot(...side);
+    const x = side.map((v) => v / k);
+    const y = [x[1] * f[2] - x[2] * f[1], x[2] * f[0] - x[0] * f[2], x[0] * f[1] - x[1] * f[0]];
+    distances(gl, measure, { eye, yaw: 0, seen: [], clock: 0, door }, [x, y, f], wide);
+    const got = new Float32Array(FINGER * FINGER * 4);
+    gl.readPixels(0, 0, FINGER, FINGER, gl.RGBA, gl.FLOAT, got);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let least = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < got.length; i += 4) least = Math.min(least, got[i]);
+    return least > 0 ? 1 / least : Number.POSITIVE_INFINITY;
+  }
+
   return {
     begin,
     load,
     draw,
     alive,
     measure,
+    reach,
     show,
     /** Whether a star is falling that one could see from here. @param {number} time @param {string} at */
     falling(time, at) {

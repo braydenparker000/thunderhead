@@ -296,8 +296,9 @@ export async function createSpace({
     }
     return a;
   };
-  /** Lets go of every place's pictures but these. @param {string[]} ids */
-  const keep = (ids) => {
+  /** Lets go of every place's pictures but those one stands among, goes to, or may turn back to. */
+  const keep = () => {
+    const ids = [here.id, trip?.from.id, trip?.to.id, trip?.back?.id];
     for (const [id, a] of arounds)
       if (!ids.includes(id) && gonePlace?.around !== a) {
         arounds.delete(id);
@@ -466,7 +467,7 @@ export async function createSpace({
   }
   /** Come to a place: only its own pictures stay. */
   function settle() {
-    keep([here.id]);
+    keep();
     around(here.id);
     wake(100);
     on('arrive', { ...here });
@@ -602,19 +603,18 @@ export async function createSpace({
     const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: night.late };
 
     if (gonePlace && a) {
-      // the place left, and the new one coming up over it
+      // the place left, whole and alight, and the new one coming up over it
       const old = gonePlace;
-      const c = camera(/** @type {Vec3} */ (old.around.spec.eye), old.aim, old.look, other);
+      const was = old.around.spec;
+      const c = camera(/** @type {Vec3} */ (was.eye), old.aim, old.look, other);
       const share = ease(old.t);
       if (old.around.ready) old.around.draw(pics, q, { ...shot, viewProj: c.PV, fade: 1 });
-      surfaces.draw({
-        ...surface,
-        viewProj: c.PV,
-        place: old.around.id,
-        far: null,
-        still: true,
-        fade: 1 - share,
-      });
+      surfaces.draw({ ...surface, viewProj: c.PV, place: old.around.id, far: null, still: true, fade: 1 });
+      room.show(was.seen, night.late);
+      room.alive(
+        { ...m, viewProj: c.PV, eye: was.eye, right: c.right, up: c.up, back: c.back },
+        { still: true, at: old.around.id, clock: was.clock > 0.4, dust: !still },
+      );
       if (a.ready) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: share });
       else old.t = Math.min(old.t, 0.001);
       room.show(spec.seen, night.late);
@@ -697,6 +697,7 @@ export async function createSpace({
         k.v = clamp(d[0] * vel[0] + d[1] * vel[1] + d[2] * vel[2], 0, 6);
         k.feet = was.feet;
         k.carry = { v: vel.map((v, i) => v - d[i] * k.v), t: 0 };
+        keep();
         on('turn', { to });
       }
       wake(200);
@@ -787,7 +788,11 @@ export async function createSpace({
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const seen = (/** @type {number} */ x, /** @type {number} */ y) => thingAt(pos, rayAt(x, y));
+  /** What stands under a finger, unless a wall does before it. */
+  const seen = (/** @type {number} */ x, /** @type {number} */ y) => {
+    const ray = rayAt(x, y);
+    return thingAt(pos, ray, room.reach(pos, ray, (28 * cam.ty) / screen.h, door));
+  };
   const letGo = () => {
     clearTimeout(hand.ring);
     clearTimeout(hand.hold);

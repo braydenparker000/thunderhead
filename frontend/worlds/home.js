@@ -77,6 +77,8 @@ function spot() {
 /** The space while the look is on; null while off. @type {null | { stop: () => void }} */
 let running = null;
 let restarts = 0;
+/** It has stood this long (ms): losing it again counts from one. */
+const STOOD = 180e3;
 
 /** Builds the space under home. Resolves once it shows, or once it could not (home then stays as it was). */
 async function start() {
@@ -195,6 +197,7 @@ async function start() {
     assets = createAssets({
       version: RELEASE,
       get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
+      on: (_, e) => reportError(e), // the phone would not keep a file
     });
     const held = await assets.kept(['room/room.bin', 'room/tex.bin', 'room/light.bin']).catch(() => false);
     const made = await createSpace({
@@ -203,7 +206,8 @@ async function start() {
       at: from,
       still: root.dataset.still !== undefined,
       jump: troubled(),
-      live: () => held || roomy(),
+      // lost twice over: the pictures alone, without the room to walk through, ask far less of the phone's memory
+      live: () => restarts < 2 && (held || roomy()),
       on: (type, e) => events[type]?.(e),
     });
     if (!alive()) return made.destroy();
@@ -217,7 +221,8 @@ async function start() {
       e.preventDefault();
       remember();
       stop();
-      if (++restarts <= RESTARTS && root.dataset.look === 'worlds') setTimeout(() => void start(), 400);
+      if (!document.hidden) restarts++; // (a phone takes it from a page out of sight as it likes)
+      if (restarts <= RESTARTS && root.dataset.look === 'worlds') setTimeout(() => void start(), 400);
     });
   } catch (e) {
     if (!alive()) return;
@@ -397,7 +402,7 @@ async function start() {
     if (at(id) && space.here.view === v) return void (open ? launchApp(open, path) : space.go(id, v));
     if (at('book')) void leaveBook();
     if (at(id) && id === 'book') return void toPage(/** @type {any} */ (v));
-    if (!space.live && !roomy()) void space.build(); // asked for now, so worth fetching even on cellular data
+    if (!space.live && !roomy() && restarts < 2) void space.build(); // asked for now, so worth fetching even on cellular data
     space.go(id, v);
     if (at(id)) arrived();
     show();
@@ -844,7 +849,10 @@ async function start() {
   // --- the space shows: then what lives in it, one thing after another -------------------------------------------------
   root.dataset.worlds = 'ready';
   loader.classList.add('done');
-  restarts = 0;
+  const stood = setTimeout(() => {
+    restarts = 0;
+  }, STOOD);
+  offs.push(() => clearTimeout(stood));
   if (from.into) {
     // back from an app: the eye draws back from what it had gone to
     space.push(1, true);
