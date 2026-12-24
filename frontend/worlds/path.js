@@ -221,8 +221,8 @@ export const join = (lands, links = []) => ({
 });
 
 // --- what is where --------------------------------------------------------------------------------------------------
-const within = (/** @type {number[]} */ b, /** @type {number} */ x, /** @type {number} */ z) =>
-  x > b[0] && x < b[1] && z > b[2] && z < b[3];
+const within = (/** @type {number[]} */ b, /** @type {number} */ x, /** @type {number} */ z, more = 0) =>
+  x > b[0] - more && x < b[1] + more && z > b[2] - more && z < b[3] + more;
 /** The zone a point lies in. @param {number} x @param {number} z @param {Land} [land] */
 export const zoneOf = (x, z, land = HOME) => land.zones.find((q) => within(q.box, x, z))?.id ?? '';
 /** How much higher than the ground round it the floor is. @param {Land} land @param {number} x @param {number} z */
@@ -528,10 +528,16 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
   for (let i = M - 1; i >= 0; i--) if (Number.isNaN(laid[i][3])) laid[i][3] = laid[i + 1][3];
   const [Qx, Qz, Qy, Qt, Qk] = [0, 1, 2, 3, 4].map((c) => Float64Array.from(laid, (q) => q[c] || 0));
   const ends = [0, M].map((i) => Math.max(0.05, clear(Qx[i], Qz[i], land, Qy[i])));
-  const on_ = laid.map((q) => raised(land, q[0], q[1]) > 0);
-  const near = laid.map((q, i) =>
-    free[i] > 1 ? land.solids.filter((o) => stands(o, q[2]) && from(o, q[0], q[1]) < 1.3) : [],
-  );
+  // what each of them might have to give way to: things that stand near, and raised floors, unless one stood on one
+  /** @type {Solid[][]} */
+  const near = [];
+  /** @type {number[][][]} */
+  const edges = [];
+  for (const [i, [x, z, y]] of laid.entries()) {
+    const wide = free[i] > 1;
+    near.push(wide ? land.solids.filter((o) => Math.hypot(x - o.x, z - o.z) < o.r + 1.3 && stands(o, y)) : []);
+    edges.push(wide && !raised(land, x, z) ? land.levels.filter((b) => within(b, x, z, 1.5)) : []);
+  }
   /** Draws each node toward the middle of its neighbours, and out of what is nearer than one likes; one that may move less
    * than `hold` is kept to that. */
   const settle = (/** @type {number} */ times, /** @type {number} */ wide, hold = 1) => {
@@ -542,9 +548,12 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
         let x = Qx[i] + ((Qx[i - 1] + Qx[i + 1]) / 2 - Qx[i]) * 0.8;
         let z = Qz[i] + ((Qz[i - 1] + Qz[i + 1]) / 2 - Qz[i]) * 0.8;
         if (free[i] < hold) {
-          const [X, Z] = laid[i];
+          const [X, Z] = [laid[i][0], laid[i][1]];
           const far = Math.hypot(x - X, z - Z) / free[i];
-          if (far > 1) [x, z] = [X + (x - X) / far, Z + (z - Z) / far];
+          if (far > 1) {
+            x = X + (x - X) / far;
+            z = Z + (z - Z) / far;
+          }
         } else if (wide && free[i] > 1) {
           const most = Math.min(wide, ends[0] + i * 0.1, ends[1] + (M - i) * 0.1);
           for (const o of near[i]) {
@@ -554,17 +563,15 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
               z += out[1] * d;
             }
           }
-          // round a raised floor, not over a corner of it, unless one stood on it
-          if (!on_[i])
-            for (const b of land.levels) {
-              const [a, c, e, f] = [x - b[0] + 0.2, b[1] + 0.2 - x, z - b[2] + 0.2, b[3] + 0.2 - z];
-              const least = Math.min(a, c, e, f);
-              if (least <= 0) continue;
-              if (least === a) x -= a;
-              else if (least === c) x += c;
-              else if (least === e) z -= e;
-              else z += f;
-            }
+          // round a raised floor, not over a corner of it
+          for (const b of edges[i]) {
+            if (!within(b, x, z, 0.2)) continue;
+            const least = Math.min(x - b[0], b[1] - x, z - b[2], b[3] - z);
+            if (least === x - b[0]) x = b[0] - 0.2;
+            else if (least === b[1] - x) x = b[1] + 0.2;
+            else if (least === z - b[2]) z = b[2] - 0.2;
+            else z = b[3] + 0.2;
+          }
         }
         Qx[i] = x;
         Qz[i] = z;
@@ -732,7 +739,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     if (!s.way) continue;
     let [best, i] = [1e9, 0];
     for (let j = 0; j <= N; j++) {
-      const d = Math.hypot(X[j] - s.p[0], Z[j] - s.p[2], Y[j] - s.p[1]);
+      const d = (X[j] - s.p[0]) ** 2 + (Z[j] - s.p[2]) ** 2 + (Y[j] - s.p[1]) ** 2;
       if (d < best) [best, i] = [d, j];
     }
     const last = climbs[climbs.length - 1];
