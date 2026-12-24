@@ -106,7 +106,7 @@ with the room stays.
 
 ## How it is drawn
 
-- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 2.1 million triangles, only those in sight
+- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
@@ -120,11 +120,18 @@ with the room stays.
   lights travel between the worlds. From eleven the candles go out one after another, and by one in the morning a few are
   left; they are lit again by half past six. The pictures carry what this needs: which of a face is sky and which cloud
   (`km`), how much of its light is left late (`kn`), and, at the desk, the sealed letter (`kl`).
-- It draws 60 frames a second while walking (never more, on a faster screen), 24 at rest, 12 while one reads the book or
-  once nobody has touched it for 15 seconds, and none at all after a minute, while an app covers it, or while the page is
-  hidden: the flames settle, and a touch wakes them. Between two pictures nothing runs, so the screen and the phone can
-  rest too (the owner, 2026-12-23: "it heats the phone up a ton"). The picture is made smaller by itself when frames come
-  late. A lost GPU context builds it again, three times at most.
+- It draws 60 frames a second at most, whatever moves and however fast the screen is, 20 at rest, 12 once nobody has
+  touched it for 15 seconds, and one a minute (for the clock's hands and the night) after a minute untouched; none while an
+  app covers it or the page is hidden. All of them come on the screen's own beats, evenly (`pace.js`). Between two pictures
+  nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). On a walk
+  the picture is made smaller by itself when frames come late. A lost GPU context builds it again; if two are lost within
+  minutes of each other, the finished pictures stay and the live room does not come back.
+- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
+  that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
+  small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
+- The files are kept in the phone's own store, `th-worlds` for this room and `th-worlds-<name>` for each further world, so
+  each can be counted and removed by itself (`assets.js` `worldsKept`, `forgetWorld`); a new release drops only its own
+  world's older files.
 - `ui/theme.js` loads it on home's document only, and the renderer itself only once signed in. Signed out, without
   WebGL2, or when its pictures cannot be had, home is as it was, and says once a session that the room couldn't be
   drawn.
@@ -174,6 +181,7 @@ over Uncial Antiqua (OFL) in the pictures, never as a font.
 
 `tests/worlds.test.mjs` (the places and the plan, the ways between them round the furniture, how one walks and runs, the
 whole page in view, what a tap lands on, the hour and the moon, the
-leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
+leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes),
+`tests/worlds-engine.test.mjs` (the pace, the files kept, taps and walls) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.

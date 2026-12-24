@@ -4,8 +4,8 @@
 // night outside with its city and stars; the flames, the motes of dust and the great clock's hands. All of it comes
 // in the background after the first picture shows (`load`), a piece at a time, so the page never stalls.
 
-import { distances, FACES, Slot } from './around.js';
-import { bindTextures, breath, decode, gunzip, mesh, picture, programs, unpack } from './gl.js';
+import { array, distances, FACES, Slot } from './around.js';
+import { bindTextures, breath, decode, gunzip, mesh, picture, programs, texture, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
 import * as S from './shaders.js';
@@ -68,7 +68,33 @@ export function createRoom(gl, look, film, quad) {
   const tex = {};
   const slots = [new Slot(gl), new Slot(gl)];
   let ready = false;
+  /** what is left of the light in the small hours: fetched once the candles begin to burn low, and let go of after
+   * @type {(() => Promise<WebGLTexture | null>) | null} */
+  let dusk = null;
+  let asked = false;
+  /** @param {number} v how late it has grown */
+  function late(v) {
+    if (v <= 0) {
+      gl.deleteTexture(tex['#low'] ?? null);
+      delete tex['#low'];
+    } else if (dusk && !tex['#low'] && !asked) {
+      asked = true;
+      void dusk()
+        .then((t) => {
+          if (t) tex['#low'] = t;
+        })
+        .catch(() => {})
+        .finally(() => {
+          asked = false;
+        });
+    }
+  }
   let triangles = 0;
+  /** in a slot's place while it has no pictures */
+  const nothing = array(gl, gl.RGBA8, 1);
+  /** a white dot: all of the light */
+  const white = texture(gl);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   /** whether a sealed letter lies on the desk */
   let sealed = false;
 
@@ -191,7 +217,13 @@ export function createRoom(gl, look, film, quad) {
 
     // the light, the reflections, the lamps' shadows on the floor, the night
     const lit = await unpack(light);
-    for (const n of ['light', 'low', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
+    dusk = async () => {
+      const b = await decode(/** @type {Blob} */ (lit.get('low.webp')));
+      const t = go() ? picture(gl, b) : null;
+      b.close();
+      return t;
+    };
+    for (const n of ['light', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near']) {
       const b = await decode(/** @type {Blob} */ (lit.get(`${n}.webp`)));
       if (!go()) return false;
       tex[`#${n}`] = picture(gl, b, { repeat: n === 'sky' || n === 'city' });
@@ -355,10 +387,10 @@ export function createRoom(gl, look, film, quad) {
           gl.uniform3fv(u(`uFrom${k}`), slots[i].spec.eye);
           gl.uniformMatrix3fv(u(`uTurn${k}`), false, slots[i].turn);
           gl.activeTexture(gl.TEXTURE8 + i * 2);
-          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].pics);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].pics ?? nothing);
           gl.uniform1i(u(`uPic${k}`), 8 + i * 2);
           gl.activeTexture(gl.TEXTURE9 + i * 2);
-          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].far);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, slots[i].far ?? nothing);
           gl.uniform1i(u(`uFar${k}`), 9 + i * 2);
         }
         if (/slab|cosmati/.test(p.base)) {
@@ -386,7 +418,7 @@ export function createRoom(gl, look, film, quad) {
           ['uColorMap', has.includes('c') ? tex[`${n}_c`] : null],
           ['uNormalMap', has.includes('n') ? tex[`${n}_n`] : null],
           ['uOrmMap', has.includes('o') ? tex[`${n}_o`] : null],
-          ['uLow', tex['#low']],
+          ['uLow', tex['#low'] ?? white],
         ]);
         gl.uniform3fv(u('uAlbedo'), m[0]);
         gl.uniform3f(u('uFinish'), m[1], m[2], m[5]);
@@ -567,6 +599,7 @@ export function createRoom(gl, look, film, quad) {
     alive,
     measure,
     reach,
+    late,
     show,
     /** Whether a star is falling that one could see from here. @param {number} time @param {string} at */
     falling(time, at) {
