@@ -957,6 +957,16 @@ The look Worlds Without Number (Settings › Appearance › Look; `frontend/worl
 - `release` is lower-case letters, digits and `-`, at most 32. Nothing lists a release's files: the look names them (`worlds/space.js`: `room/*.bin`, `room/*.webp`, `still/<place>.bin` and `sprites/<sky>.webp`, the Briefing's skies). `scene.json` and `video/` are what older releases hold.
 - An agent gets `403`: the renders are the owner's phone's alone.
 
+### 11.32 The owner's own networks for Photos (P9, 2026-12-24)
+
+Photos makes an X-Trans raw with a network. Anvil's weights are files of the site, in the open; those of the network after it, Supercell (`frontend/lab/engine/net-super*.js`), are the owner's own and stay out of the repository. They lie in the private bucket under `nets/<release>/` (put there from outside the Worker; `areas/photos/nets.ts`), one file of 5 to 30 MB, and only the owner's phone reads it, once: home fetches it a while after it opens (`apps/home/boot.js`; Photos' own page may reach no server, and stays so), checks it against the fingerprint the app was built with (`net-super-pin.js`), keeps it in Cache Storage, where Photos finds it, and drops an older release's. Until it is there, Anvil runs. While the app names no release, nothing asks for one.
+
+| Route | Who | Request | Response | Errors |
+|---|---|---|---|---|
+| `GET /v1/photos/nets/:release/:file` | D | `file`: lower-case letters, digits and `-`, at most 32, then `.bin`; `Range` as a book's file (§11.21) | `200` whole or `206` a range, `application/octet-stream`, `private, no-store` | 404 any other name, or none stored; 416 a range past its end |
+
+- `release` is lower-case letters, digits and `-`, at most 32. An agent gets `403`: the weights are the owner's phone's alone.
+
 ## 12. WebSocket protocol (`/v1/live`)
 
 | Direction | Frame | Meaning |
@@ -1106,6 +1116,7 @@ From P2 this table is data: `shared/contract/routes.ts` is the source the Worker
 | `PUT /v1/reminders/:id`, `DELETE /v1/reminders/:id` | D C | P8 |
 | `GET /v1/reminders` | D C N | P8 |
 | `GET /v1/look/chapel/:release/:file`, `GET /v1/look/chapel/:release/:dir/:file` (§11.31) | D | P9 |
+| `GET /v1/photos/nets/:release/:file` (§11.32) | D | P9 |
 
 ---
 

@@ -18,7 +18,7 @@ import { SIDE, TILE, need, remake } from './proxy-hq.js';
 import { share, wait, waitIn, went } from './gentle.js';
 import { room } from './gpu-memory.js';
 import { doing, mark, turn } from './work.js';
-import { dialled, fitNoise, photoNoise, sensorNoise } from './noise-fit.js';
+import { dialled, fitNoise, photoNoise, sensorNoise, noiseFloor } from './noise-fit.js';
 import { FINISH_USIZE, finishBlock, finishPipe } from './finish.js';
 import { compile as compileNoise, denoiser } from './denoise.js';
 import { coarseAt } from './denoise-coarse.js';
@@ -84,7 +84,7 @@ export async function full(e, img, mosaic) {
     if (img.meta.noise) return /** @type {{ a: number[], b: number[] }} */ (img.meta.noise);
     const own = sensorNoise(/** @type {number} */ (img.meta.iso) || 100, /** @type {number} */ (img.meta.dr) || 100), fit = fitNoise(sensor, W, H, /** @type {number} */ (img.meta.black), /** @type {number} */ (img.meta.white), phase, 3);
     const n = fit.ok && fit.a > 0.15 * own.a && fit.a < 3 * own.a ? fit : own;
-    return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b] };
+    return { a: [n.a, n.a, n.a], b: [n.b, n.b, n.b], floor: noiseFloor(own) };
   })();
   const pic = () => { const g = e.gpu.geo(); return [g.ow, g.oh]; }, info = { phase, black: /** @type {number} */ (img.meta.black), white: /** @type {number} */ (img.meta.white), wb: /** @type {number[]} */ (img.meta.wb), chroma: /** @type {number[] | null} */ (img.meta.chroma || null), opposed: img.meta.opposed !== false, quick: !!img.meta.quick, iso: /** @type {number} */ (img.meta.iso) || 100, noise: told,
     fringe: fringeOf(img.meta.lens, W, H) };   // the lens's colour fringing is undone in the demosaic, where it costs detail least (demosaic.js `lead`)

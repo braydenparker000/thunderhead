@@ -104,6 +104,7 @@ Acceptance: [DATA.md](DATA.md) has a row for every table, and a test fails if a 
 | Covers, song heads, songs kept from playing them (`claude-player-played`, at most 200 MB) | Cache Storage (named caches) | Until replaced | yes |
 | Music's catalogue | Cache Storage `th-music-catalog` | Until replaced | no (2026-11-25): Music's snapshot of it (the `r2:` records in `claude-player`) stays as phone-only, so wiping it removed nothing and cost a 35 MB download at the next sign-in |
 | Worlds Without Number's pictures (the look's room, light and views, about 114 MB, from the private bucket; nothing of the owner's) | Cache Storage `th-worlds` (Evening Chapel's `th-chapel` is dropped) | Until a new release's files are whole, which replace them | yes |
+| The weights of the owner's own network for Photos (Supercell, 5 to 30 MB, from the private bucket; made from photos, holding none), once the app names a release | Cache Storage `th-nets` | Until a new release's file is whole, which replaces it | yes |
 | App code and fonts | Cache Storage `th-<release>`, `th-vendor` | Current release | no |
 | Theme and other UI choices | `localStorage` `th.ui.*` | Always | no |
 | Shuffle learner weights, EQ settings | `localStorage` `th.p.*` / `th-data` | Always | yes |

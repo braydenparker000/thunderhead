@@ -132,7 +132,9 @@ const budgets = [
   // Nothing under nets/ is precached; phones cache pure_f16 + xd_delta_int8 (~7.6 MB) in lab/offline.json once Photos opens.
   // (2026-12-18, Evening Chapel overhaul) +93,567 bytes across chapel JS/CSS and attach/show.js exports:
   // 59,011,389 measured (~189 KB room).
-  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_200_000],
+  // (2026-12-24, Supercell) +100,000: the runner, store and switch for the network that is to follow Anvil (lab/engine/
+  // net-super*.js, 35 KB; its weights are never here but in private storage): 59,203,249 measured, of which 59,164,388 before.
+  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_300_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().

@@ -60,6 +60,25 @@ the owner has run it on the Galaxy A15 and A35, treat speed, memory and Mali beh
   piece) since 2026-12-03: the content-adaptive choice (two views where the first two agree, `net-tta.js`) was made
   per block, so a block of two views could meet a block of four along a straight line in the file.
 
+## Supercell's side of the app, switched off (2026-12-24)
+
+- **What:** the network that is to follow Anvil is still being trained. The app can already run it: `net-super-pin.js`
+  names a release and its file's fingerprint, and names none today, so nothing is fetched and Anvil runs as before.
+- **The weights are private.** They lie in the private bucket (API.md §11.32), never here. Home fetches them, signed
+  in, a while after it opens, and keeps them on the phone (`net-super-store.js`); Photos' page still reaches no server.
+  Until they are there, or where they fail the proof Anvil also has to pass, Anvil runs.
+- **The runner** (`net-super.js`, `net-super-wgsl.js`) is written the way the self-test's speed run found quickest on
+  the owner's phone: small Winograd tiles, eight outputs at once. One file says its own shape, so a wider or leaner
+  network needs no change here.
+- **The read noise has a floor** (`noise-fit.js` `noiseFloor`) for Supercell alone: a photo's own flat places often say
+  none, and what is all but black then kept its grain. Its answer below 100 % is held to that noise too. Anvil is told
+  what it always was (`toldNoise`).
+- **What a network made is filed under its name** (`graph/which-net.js` `netTag`, `net-super-store.js` `superNow`): its
+  blocks, the small picture it cleaned (`photos/app/copy-kept.js`) and an unfinished export's bands. So the first page
+  after Supercell arrives makes them again and joins nothing of Anvil's to them.
+- **Measured:** on a software GPU the runner gives a plain-JS reference's numbers (tests, a made-up network); a
+  half-trained one matches its training code to 3e-5 in full floats. **Not measured:** its time and heat on the phone.
+
 ## The picture below 100 % is Anvil's (2026-12-11)
 
 - **What:** `graph/nodes/small.js`. The decoder's copy (L1: each pixel the mean of one 3 × 3 X-Trans cell, colour by

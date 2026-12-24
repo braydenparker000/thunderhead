@@ -364,7 +364,8 @@ export async function openClassicExport(id, edit, opts = {}) {
       const ultra = best && (partHow.tta ? partHow.tta === 4 : presets.some((x) => x.ultra));
       await eng.render(a.ev, a.contrast, { ...a.more, fit: false, views: false, wide });
       const way = () => (clock.net ? 'network' : !plain && pref('photos.demosaic') === 'faster' ? 'faster' : 'classic');
-      const classicKey = best && !plain ? BANDS + await keyOf({ bands: BANDS, id, edit: toState(finalEdit), size: [big.width, big.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }) : '';
+      const sup = best ? await (await import(['/lab/engine', 'net-super-store.js'].join('/'))).superNow() : '';   // (Anvil's bands are never joined to Supercell's)
+      const classicKey = best && !plain ? BANDS + await keyOf({ bands: BANDS, ...(sup ? { net: sup } : {}), id, edit: toState(finalEdit), size: [big.width, big.height], best, wide, ultra, set: Object.keys(localStorage).filter((k) => k.startsWith('th.s.photos.')).sort().map((k) => [k, localStorage.getItem(k)]), build: CONFIG.commit }) : '';
       const held = classicKey ? await keepScoped(classicKey).catch(() => null) : null;
       let files;
       try {

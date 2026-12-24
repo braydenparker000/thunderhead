@@ -1,0 +1,30 @@
+// @ts-check
+// Which network this phone runs. A block's key names it (`netTag`), and the hand-over to the standard demosaic
+// depends on it (scene.js `makeBlock`), so it must be the one that RAN, not the one that was shipped: until 2026-12-10
+// the shipped manifest alone decided, and on a phone where Anvil did not compile, V3's blocks were kept under Anvil's
+// name and read back with no hand-over. Known for sure once a network has compiled on this page (`noteModel`); before
+// that, what compiled on this release before, else the shipped manifests (neural.js `probeModelName`).
+import { APEX_V4_DEPLOYED } from '../net-v4-bridge.js';
+import { superId } from '../net-super-store.js';
+import { compiledModelName, probeModelName } from '../neural.js';
+
+/** Anvil, or Supercell in its place. */ export let v4Active = APEX_V4_DEPLOYED;
+/** Supercell. */ export let superActive = false;
+export let v3Active = !APEX_V4_DEPLOYED;
+let modelChecked = false;
+const isSuper = (/** @type {string | undefined} */ name) => /^Supercell/.test(name || '');
+
+/** To be waited for before a key is made: until then the name is only the one shipped. */
+export async function probeModel() {
+  if (modelChecked) return;
+  const name = compiledModelName() || (await probeModelName().catch(() => ''));
+  if (modelChecked) return;   // (a network compiled meanwhile: `noteModel` has said)
+  modelChecked = true;
+  if (name) { superActive = isSuper(name); v4Active = superActive || /^Anvil/.test(name); v3Active = name === 'V3'; }
+}
+/** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean, modelName?: string }} n */
+export function noteModel(n) { v4Active = !!n.isV4; superActive = v4Active && isSuper(n.modelName); v3Active = !!n.isV3; modelChecked = true; }
+/** Tests: forget which network runs (another build's page, as it were). */
+export function forgetModel() { v4Active = APEX_V4_DEPLOYED; superActive = false; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; }
+/** The network in a block's key: Supercell by its release and its file, so no other's blocks are ever taken for its own. */
+export const netTag = () => (superActive ? { v5: superId() } : v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {});
