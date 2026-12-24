@@ -8,6 +8,7 @@ import { array, distances, FACES, Slot } from './around.js';
 import { bindTextures, breath, gunzip, kept, mesh, programs, texture, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
+import { choose, open, run, sides } from './pieces.js';
 import * as S from './shaders.js';
 
 /** @typedef {{ mat: string, nv: number, ni: number, lo: number[], sz: number[], u0: number[], us: number[],
@@ -30,6 +31,7 @@ import * as S from './shaders.js';
  *   bright, how wide, and how much of it burns on through the small hours
  * @property {Section[]} sections
  * @property {string[]} [pressed] the packs there are also with pictures for the graphics card itself (gl.js)
+ * @property {number} [parts] there is `room/parts.bin`: the room in small pieces (pieces.js)
  */
 /** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
  *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number,
@@ -63,7 +65,8 @@ export function createRoom(gl, look, film, quad) {
   /** @type {Record<string, import('./gl.js').Program>} */
   const progs = {};
   /** @type {{ s: Section, vao: WebGLVertexArrayObject, prog: import('./gl.js').Program, at: number, mat: Mat,
-   *   base: string, hinge: number[] | null, letter: boolean, lo: number[], hi: number[] }[]} */
+   *   base: string, hinge: number[] | null, letter: boolean, lo: number[], hi: number[],
+   *   own: import('./pieces.js').Pieces | null }[]} */
   const parts = [];
   /** @type {Record<string, WebGLTexture>} */
   const tex = {};
@@ -91,6 +94,8 @@ export function createRoom(gl, look, film, quad) {
     }
   }
   let triangles = 0;
+  /** how far each copy of a piece may stray from it (metres) */
+  let errors = [0];
   /** in a slot's place while it has no pictures */
   const nothing = array(gl, gl.RGBA8, 1);
   /** a white dot: all of the light */
@@ -206,8 +211,8 @@ export function createRoom(gl, look, film, quad) {
     making.catch(() => {});
     let done = 0;
     const step = () => told(Math.min(1, ++done / 5));
-    const [light, geometry, surfaces] = await Promise.all(
-      ['light', 'room', 'tex'].map((n) =>
+    const [light, geometry, surfaces, small] = await Promise.all(
+      ['light', 'room', 'tex', ...(look.parts ? ['parts'] : [])].map((n) =>
         get(n).then((b) => {
           step();
           return b;
@@ -270,12 +275,27 @@ export function createRoom(gl, look, film, quad) {
       }
     };
     await send(gl.ARRAY_BUFFER, vbo, 0, cut);
-    await send(gl.ELEMENT_ARRAY_BUFFER, ibo, cut, all.byteLength);
+    const pieces = small ? open(await gunzip(small), look.sections) : null;
+    if (!go()) return false;
+    if (pieces) {
+      errors = pieces.errors;
+      for (let i = 0, sent = 0; i < pieces.cuts.length; i++) {
+        const { at, list } = pieces.fill(i);
+        gl.bindVertexArray(null);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+        if (!i) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pieces.size, gl.STATIC_DRAW);
+        gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, at, list);
+        sent += list.byteLength;
+        if (sent < PIECE) continue;
+        sent = 0;
+        await breath();
+      }
+    } else await send(gl.ELEMENT_ARRAY_BUFFER, ibo, cut, all.byteLength);
     const made = await making;
     if (!go()) return false;
     for (const [i, k] of keys.entries()) progs[`room:${k}`] = made[i];
     [progs.far, progs.night, progs.star] = made.slice(keys.length);
-    for (const s of look.sections) {
+    for (const [i, s] of look.sections.entries()) {
       const [base, suffix] = s.mat.split('@');
       const { m, key } = kindOf(base);
       const vao = /** @type {WebGLVertexArrayObject} */ (gl.createVertexArray());
@@ -306,7 +326,8 @@ export function createRoom(gl, look, film, quad) {
         lo[2] = hinge[2] - r;
         hi[2] = hinge[2] + r;
       }
-      parts.push({ s, vao, prog: progs[`room:${key}`], at: s.idx - cut, mat: m, base, hinge, letter, lo, hi });
+      const own = pieces?.cuts[i] ?? null;
+      parts.push({ s, vao, prog: progs[`room:${key}`], at: s.idx - cut, mat: m, base, hinge, letter, lo, hi, own });
       triangles += s.ni / 3;
     }
     gl.bindVertexArray(null);
@@ -346,8 +367,26 @@ export function createRoom(gl, look, film, quad) {
       const a = (p.hinge[3] * door * Math.PI) / 180;
       gl.uniform4f(prog.u('uHinge'), p.hinge[0], p.hinge[2], Math.cos(a), Math.sin(a));
     } else gl.uniform4f(prog.u('uHinge'), 0, 0, 1, 0);
+    const type = s.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    if (p.own && !p.hinge) {
+      const k = choose(p.own, view.sides, view.eye, view.least, s.wide ? 4 : 2);
+      if (!k) return;
+      gl.bindVertexArray(p.vao);
+      run(gl, k, type);
+      return;
+    }
     gl.bindVertexArray(p.vao);
-    gl.drawElements(gl.TRIANGLES, s.ni, s.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, p.at);
+    // (a leaf of a door swings out of its pieces' boxes: all of it, whose finest copy comes first)
+    gl.drawElements(gl.TRIANGLES, s.ni, type, p.own ? p.own.at[0] : p.at);
+  };
+  /** what a picture is drawn for: what it takes in, from where, and from how far on each copy of a piece may serve */
+  const view = { sides: new Float32Array(20), eye: [0, 0, 0], least: [0] };
+  /** @param {Float32Array} m @param {number[]} eye @param {number} dots of the picture to a tangent of one @param {number} stray
+   * how many of them a coarser copy may stray */
+  const from = (m, eye, dots, stray) => {
+    view.sides = sides(m);
+    view.eye = eye;
+    view.least = errors.map((e) => (e * dots) / stray);
   };
 
   /** Draws the stone and everything fixed to it, then the night behind it. @param {Moment} o */
@@ -359,6 +398,7 @@ export function createRoom(gl, look, film, quad) {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     const L = look.lamps;
+    from(o.viewProj, o.eye, o.dots, 0.75);
     /** @type {import('./gl.js').Program | null} */
     let was = null;
     let base = '';
@@ -542,6 +582,7 @@ export function createRoom(gl, look, film, quad) {
     gl.uniformMatrix4fv(u('uViewProj'), false, viewProj);
     gl.uniform3fv(u('uEye'), spec.eye);
     gl.uniform4f(u('uBox'), 0, 0, 0, 0);
+    from(viewProj, spec.eye, 512, 0.5);
     for (const part of inView(viewProj, spec.eye[2], spec.door ?? 0)) place(progs.far, part, spec.door ?? 0);
     gl.bindVertexArray(null);
   }

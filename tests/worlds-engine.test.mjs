@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
 import { under, unpack } from '../frontend/worlds/gl.js';
+import { mat4, multiply } from '../frontend/worlds/math.js';
 import { BEAT, createPace, REST } from '../frontend/worlds/pace.js';
+import { choose, open, sides } from '../frontend/worlds/pieces.js';
 import { thingAt } from '../frontend/worlds/places.js';
 
 /** The pictures a screen of `hz` shows in 4 seconds, when each is `ms` after the last at the soonest (space.js `frame`). */
@@ -171,4 +173,41 @@ test('a pack says what shape its pictures for the graphics card have, and a piec
   const all = new Uint8Array(/** @type {ArrayBuffer} */ (await got.get('N.astc')?.arrayBuffer()));
   const cut = under(all, [28, 24, 6, 1], piece);
   assert.deepEqual([...cut].filter((_, i) => i % 16 === 0), [8, 9, 13, 14, 18, 19]);
+});
+
+test('the room in pieces: only what is in view, what is far away with fewer triangles, in as few runs as can be', () => {
+  // four pieces of two triangles along the way one looks (-z), at 1, 3, 30 and 60 m, and one behind; the far ones have a copy of one triangle
+  const at = [-1, -3, -30, -60, 5];
+  const pieces = at.map((z, i) => [-0.1, -0.1, z, 0.2, 0.2, 0.1, 6, ...(i === 2 || i === 3 ? [3] : [])]);
+  const list = [...Array.from({ length: 30 }, (_, i) => (i * 7919) % 60000), 5, 4, 3, 9, 8, 70];
+  const steps = new Uint8Array(list.length * 3);
+  for (const [i, v] of list.entries()) {
+    const d = v - (list[i - 1] ?? 0);
+    const z = d < 0 ? -2 * d - 1 : 2 * d;
+    for (let k = 0; k < 3; k++) steps[i + k * list.length] = (z >> (8 * k)) & 255;
+  }
+  const table = new TextEncoder().encode(JSON.stringify({ errors: [0, 0.01], sections: [{ at: 0, pieces }] }));
+  const file = new Uint8Array(4 + table.length + steps.length);
+  new DataView(file.buffer).setUint32(0, table.length, true);
+  file.set(table, 4);
+  file.set(steps, 4 + table.length);
+  const room = open(file.buffer, [{ wide: 0 }]);
+  assert.equal(room.size, 72);
+  assert.deepEqual([...room.fill(0).list], list);
+  const [cut] = room.cuts;
+  const P = mat4();
+  P[0] = P[5] = 1;
+  P[10] = P[11] = -1;
+  P[14] = -0.1;
+  P[15] = 0;
+  const from = (/** @type {number} */ z) => {
+    const V = mat4();
+    V[14] = -z;
+    return sides(multiply(mat4(), P, V));
+  };
+  // from the middle: two near ones in one run, then the far ones' copies in another; what is behind is left out
+  assert.equal(choose(cut, from(0), [0, 0, 0], [0, 10], 2), 2);
+  // before the last but one: only the last, at its finest
+  assert.equal(choose(cut, from(-40), [0, 0, -40], [0, 1000], 2), 1);
+  assert.equal(choose(cut, from(-100), [0, 0, -100], [0, 10], 2), 0, 'nothing is ahead');
 });
