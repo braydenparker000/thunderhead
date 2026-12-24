@@ -17,7 +17,7 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 | Place | What is there | How |
 |---|---|---|
 | Your desk | the open book, the great window ahead; a sealed letter when something new waits in the book | where one arrives |
-| The book | all of the chat, the day's Briefing, past days, search | in the space, written on its pages |
+| The book | all of the chat, the day's Briefing, past days, each month's book, search | in the space, written on its pages |
 | The hall, outside the great doors | the menu and Settings, on a banner ("Settings can live on a stylized banner in a hall way outside the great doors") | in the space; a Settings page lies over it |
 | The great window | Astra | its page |
 | The window seat | My Media (its own window: "accessed through windows, but separate windows") | its page |
@@ -83,12 +83,40 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
 - The Briefing is the left-hand page: the sky there is now, in a painted miniature (`sprites/<sky>.webp`), with the hours to
   come, then the day.
-- Past days is a calendar as books of hours have them: months under their initials, each day with its letter, what was
-  talked of beside it. Search writes on a line at its head and lists what it finds in the book.
+- Past days is a calendar as books of hours have them: every month there is under its initials, each day with its letter,
+  what was talked of beside it. A month's days are read as one comes to them, and the room for them is there before. A day
+  is its conversation's own (`day`), not when it was last touched. Search writes on a line at its head and lists what it
+  finds in the book. A day opens in its month's book (below), at the leaf a search found.
+- An answer that came while home was closed lies on the desk as a sealed letter until today's page has been seen
+  (`letter.js`: the phone keeps when it was last read, a time alone).
 - What waits for a yes or a no lies on a slip of vellum at the foot of the screen wherever one stands, and the open page
   moves up over it. A word about the account's safety is such a slip at the head. What an update brought is written at the
   end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
+
+## The month-books (`volume.js`, `binder.js`)
+
+Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, hands and
+painted things as today's page.
+
+- A title leaf (whose book it is, what is in it, where one stopped), a calendar of its days with the leaf each begins on,
+  every conversation a chapter under its day's heading, and a last leaf that leads to the months on either side. The month
+  that is not over says so; today is bound in once it is over.
+- A leaf is turned, not scrolled: a swipe on or back, one leaf at a time, as the page of today turns; at once for whoever
+  motion troubles. Back, or the Past days ribbon, shuts the volume. From a chapter's heading one goes on with it today, or
+  reads it on the plain page.
+- Words are set once and cut between lines (`rowsOf`, `cuts`): each stands on one leaf, a heading goes over with what it
+  heads. A change to how they are set is a new `SET`, and the leaves are counted again.
+- A page's number holds. It is counted from the first conversation on, one at a time while a volume lies open and nothing
+  else is asked of the phone, and is not shown until every leaf before it is counted.
+- Opening one reads its month's list and the open conversation's messages (200 at most at a time, a gathering), whatever
+  its age; four gatherings are held, and a second sheet to paint on only while a volume is open.
+- The phone keeps numbers and ids (`th-data` `vol:<month>`: leaves counted, where the silk lies; `convos.months`: how much
+  each month holds), never a title or a word. What is off the record or deleted is in no volume: the Worker sends neither,
+  and one deleted while it is open is left for the calendar.
+- For the shelf: `hours.volumes()` gives each month's year, spine, how many leaves (`sure` once counted) and whether it is
+  still being written; `worlds:volumes` on the document says that changed; `worlds:volume` with `{ month: 'YYYY-MM' }`
+  takes one down and opens it on the desk.
 
 ## The banner (`standard.js`)
 
@@ -174,6 +202,6 @@ over Uncial Antiqua (OFL) in the pictures, never as a font.
 
 `tests/worlds.test.mjs` (the places and the plan, the ways between them round the furniture, how one walks and runs, the
 whole page in view, what a tap lands on, the hour and the moon, the
-leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
+leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-volume.test.mjs` (the month-books) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.
