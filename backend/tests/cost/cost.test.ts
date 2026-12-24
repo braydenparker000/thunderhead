@@ -289,6 +289,7 @@ describe('rows per endpoint', () => {
   it('measures the phone’s reports and sync, held conversations and settings', () =>
     phoneCalls(cost, grant)
       .then(() => heldCalls(cost, grant))
+      .then(() => import('./book-calls').then((m) => m.bookCalls(cost, grant)))
       .then(() => import('./settings-calls').then((m) => m.settingsCalls(cost, grant))));
   // Recall by meaning, then the handout, last (recall-calls.ts, handout-calls.ts): they change what others read
   // (the handout's claim adds a session and a wake later readings would count).

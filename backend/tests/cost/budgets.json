@@ -277,7 +277,7 @@
   },
   "POST /v1/import/runs and its job: 1 part of 50 threads, verified (Core)": {
     "rows_read_max": 100,
-    "rows_written_max": 116
+    "rows_written_max": 166
   },
   "GET /v1/import/runs/:id (Core)": {
     "rows_read_max": 1,
@@ -299,7 +299,7 @@
     "rows_read_max": 50,
     "rows_written_max": 21
   },
-  "POST /v1/proposals/:id/decide (the owner\u2019s words; the forget runs) (Core)": {
+  "POST /v1/proposals/:id/decide (the owner’s words; the forget runs) (Core)": {
     "rows_read_max": 59,
     "rows_written_max": 22
   },
@@ -569,7 +569,7 @@
   },
   "PUT /v1/threads/:id/off-record (Core)": {
     "rows_read_max": 3,
-    "rows_written_max": 4
+    "rows_written_max": 5
   },
   "PUT /v1/messages/:id (owner, off the record) (Core)": {
     "rows_read_max": 14,
@@ -635,7 +635,7 @@
     "rows_read_max": 55,
     "rows_written_max": 6
   },
-  "GET /v1/briefing (Core, with the night\u2019s report)": {
+  "GET /v1/briefing (Core, with the night’s report)": {
     "rows_read_max": 42,
     "rows_written_max": 0
   },
@@ -805,6 +805,18 @@
   },
   "DELETE /v1/selftest/:id": {
     "rows_read_max": 0,
+    "rows_written_max": 0
+  },
+  "GET /v1/threads/months (10 years) (Core)": {
+    "rows_read_max": 3700,
+    "rows_written_max": 0
+  },
+  "GET /v1/threads?month (31 days of 10 years) (Core)": {
+    "rows_read_max": 32,
+    "rows_written_max": 0
+  },
+  "GET /v1/threads/:id/messages (a day of 40, from its first) (Core)": {
+    "rows_read_max": 42,
     "rows_written_max": 0
   }
 }

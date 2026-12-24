@@ -30,6 +30,20 @@ export interface Thread {
   topic: string | null;
 }
 
+/** A month that has a book (GET /v1/threads/months): what is in it, for its place in Past days and on the shelf. Nothing
+ * held is counted (deleted, off the record). */
+export interface ThreadMonth {
+  /** `YYYY-MM`, by the conversations' own days. */
+  month: string;
+  conversations: number;
+  days: number;
+  messages: number;
+}
+/** Newest first. */
+export interface ThreadMonthsResponse {
+  items: ThreadMonth[];
+}
+
 export type MessageAuthor = 'owner' | 'mind' | 'muse' | 'system';
 export type MessageOrigin = 'owner_device' | 'mind' | 'system' | 'muse' | 'import' | 'night'; // night: its report
 export type MessageKind = 'text' | 'voice' | 'progress' | 'card' | 'question' | 'error';

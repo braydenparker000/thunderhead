@@ -2,7 +2,14 @@
 // mind (DATA.md §4.2). The FTS table uses external content, so every write to `messages.body`
 // writes `messages_fts` in the same transaction (no triggers: migrations stay plain). Stores
 // never write the change feed; the caller's commit does (objects/commit.ts).
-import type { Attachment, JsonObject, Message, MessageKind, Thread } from '../../../../shared/contract/api';
+import type {
+  Attachment,
+  JsonObject,
+  Message,
+  MessageKind,
+  Thread,
+  ThreadMonth,
+} from '../../../../shared/contract/api';
 import type { Db } from '../../objects/base';
 
 type MessageRow = Omit<Message, 'meta' | 'attachments'> & { meta_json: string | null; attachments_json: string | null };
@@ -66,6 +73,39 @@ export function threadsPage(
     after?.[0] ?? null,
     after?.[0] ?? null,
     after?.[1] ?? null,
+    limit,
+  );
+}
+
+/** Never in a month's book: whatever is held (held.ts: deleted, off the record, past Keep conversations), and one
+ * nobody has written in. */
+const BOUND = "purge_at IS NULL AND kind <> 'off_record' AND message_count > 0";
+
+/** Every month that has a book, newest first, and how much is in it: what the shelf and Past days go by. One read of
+ * each conversation's row; they are added up here, since a GROUP BY would read every one twice. */
+export function months(db: Db): ThreadMonth[] {
+  const by = new Map<string, ThreadMonth & { seen: Set<string> }>();
+  for (const t of db.all<{ day: string; n: number }>(`SELECT day, message_count AS n FROM threads WHERE ${BOUND}`)) {
+    const month = t.day.slice(0, 7);
+    const m = by.get(month) ?? { month, conversations: 0, days: 0, messages: 0, seen: new Set<string>() };
+    m.conversations++;
+    m.messages += t.n;
+    m.days = m.seen.add(t.day).size;
+    by.set(month, m);
+  }
+  return [...by.values()].sort((a, b) => b.month.localeCompare(a.month)).map(({ seen: _, ...m }) => m);
+}
+
+/** A month's conversations (`YYYY-MM`) as its book binds them, the first day first; `after` is the previous page's last
+ * [day, id]. Only that month's rows are read (threads_day). */
+export function monthPage(db: Db, month: string, limit: number, after: [string, string] | null): Thread[] {
+  return db.all<Thread>(
+    `SELECT ${THREAD_COLS} FROM threads WHERE day BETWEEN ? AND ? AND (day, id) > (?, ?) AND ${BOUND}
+     ORDER BY day, id LIMIT ?`,
+    after?.[0] ?? `${month}-01`,
+    `${month}-31`,
+    after?.[0] ?? '',
+    after?.[1] ?? '',
     limit,
   );
 }

@@ -261,6 +261,14 @@
       "phase": "P2",
       "status": "built"
     },
+    "GET /v1/threads/months": {
+      "who": [
+        "D"
+      ],
+      "phase": "P2",
+      "status": "built",
+      "note": "the months there are books of, newest first; nothing held counted"
+    },
     "GET /v1/threads/:id": {
       "who": [
         "D",
