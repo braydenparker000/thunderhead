@@ -10,14 +10,17 @@ import { DEG } from './math.js';
  * surface, `pad` times its size. The eye looks straight at the middle of what it sees, as an eye does, so looking up
  * and down is a turn of the head and nothing slides; only a page read (`wide`) is seen square on, however far down it
  * one reads. @typedef {{ yaw: number, pitch: number, fov?: number, fit?: string, pad?: number, wide?: boolean }} View */
-/** @typedef {{ name: string, views: Record<string, View>, first: string }} Place */
+/** How one comes to a place: stops and stands there; sits down; bends to what is there; looks up at it, or down over the
+ * edge (stride.js). @typedef {'stand' | 'sit' | 'lean' | 'up' | 'over'} Come */
+/** @typedef {{ name: string, views: Record<string, View>, first: string, come?: Come }} Place */
 /** @typedef {import('/th/contract.js').AppId} AppId */
 
 /** @type {Record<string, Place>} */
 export const PLACES = {
-  desk: { name: 'Your desk', first: 'desk', views: { desk: { yaw: 0, pitch: 9, fov: 74 } } },
+  desk: { name: 'Your desk', come: 'sit', first: 'desk', views: { desk: { yaw: 0, pitch: 9, fov: 74 } } },
   book: {
     name: 'The book',
+    come: 'lean',
     first: 'R',
     views: {
       R: { yaw: 0, pitch: Number.NaN, fit: 'pageR', wide: true },
@@ -26,22 +29,28 @@ export const PLACES = {
     },
   },
   hall: { name: 'The hall', first: 'banner', views: { banner: { yaw: 180, pitch: 4, fit: 'banner', pad: 1.05 } } },
-  organ: { name: 'The organ', first: 'sheet', views: { sheet: { yaw: -45, pitch: -7, fit: 'sheet', pad: 1.06 } } },
+  organ: {
+    name: 'The organ',
+    come: 'lean',
+    first: 'sheet',
+    views: { sheet: { yaw: -45, pitch: -7, fit: 'sheet', pad: 1.06 } },
+  },
   parlour: {
     name: 'The painting',
+    come: 'lean',
     first: 'painting',
     views: {
       painting: { yaw: -45, pitch: 0, fit: 'painting', pad: 1.42 },
       guitar: { yaw: 172, pitch: -14, fov: 64 },
     },
   },
-  window: { name: 'The great window', first: 'out', views: { out: { yaw: 0, pitch: 13, fov: 74 } } },
+  window: { name: 'The great window', come: 'up', first: 'out', views: { out: { yaw: 0, pitch: 13, fov: 74 } } },
   media: { name: 'The window seat', first: 'out', views: { out: { yaw: 135, pitch: 14, fov: 74 } } },
-  books: { name: 'The library', first: 'shelves', views: { shelves: { yaw: 45, pitch: 6, fov: 76 } } },
+  books: { name: 'The library', come: 'lean', first: 'shelves', views: { shelves: { yaw: 45, pitch: 6, fov: 76 } } },
   icons: { name: 'The icons', first: 'icons', views: { icons: { yaw: 0, pitch: 4, fov: 64 } } },
-  dome: { name: 'Under the dome', first: 'up', views: { up: { yaw: 0, pitch: 64, fov: 82 } } },
-  clock: { name: 'The great clock', first: 'clock', views: { clock: { yaw: 180, pitch: 19, fov: 74 } } },
-  gallery: { name: 'The gallery', first: 'down', views: { down: { yaw: 42, pitch: -27, fov: 76 } } },
+  dome: { name: 'Under the dome', come: 'up', first: 'up', views: { up: { yaw: 0, pitch: 64, fov: 82 } } },
+  clock: { name: 'The great clock', come: 'up', first: 'clock', views: { clock: { yaw: 180, pitch: 19, fov: 74 } } },
+  gallery: { name: 'The gallery', come: 'over', first: 'down', views: { down: { yaw: 42, pitch: -27, fov: 76 } } },
 };
 
 /** What the thing at a place (or at one view there) opens. @type {Record<string, AppId>} */
@@ -76,6 +85,14 @@ export const THINGS = [
   { id: 'banner', at: [0, 2.06, 22.72], r: 1.35, place: 'hall' },
   { id: 'dome', at: [0, 24, 0], r: 6, place: 'dome' },
 ];
+/** What one goes to a place for, and so looks at on the way there; nothing at the gallery, which one goes to for all of it.
+ * @param {{ id: string, view: string }} at @returns {Vec3 | null} */
+export const regards = (at) =>
+  (
+    THINGS.find(
+      (t) => t.place === (at.id === 'desk' ? 'book' : at.id) && t.id !== 'doors' && (!t.view || t.view === at.view),
+    ) ?? null
+  )?.at ?? null;
 /** What the eye goes into as an app opens, until it fills the screen: the middle of it and half its width and height.
  * Study is the open book, Astra and My media the clear light of a window with the night in it, Photos the painting, the
  * flamenco app the dark of the guitar. (Music's sheet comes up to the eye by itself.)
@@ -117,8 +134,9 @@ export function thingAt(eye, d) {
   return best;
 }
 
-/** @typedef {{ yaw: number, pitch: number, tan: number, cx: number, cy: number }} Aim the way faced (degrees), the
- *   tangent of half the height taken in, and what the screen's middle looks at, off the axis, in the same measure */
+/** @typedef {{ yaw: number, pitch: number, tan: number, cx: number, cy: number, roll?: number }} Aim the way faced
+ *   (degrees), the tangent of half the height taken in, and what the screen's middle looks at, off the axis, in the same
+ *   measure; `roll`: how far the head is tipped to its right */
 
 /**
  * A view as the camera takes it.
@@ -151,7 +169,13 @@ export function aim(v, spec, live, screen) {
       return { yaw, pitch, tan, cx, cy: cy - lift * tan };
     }
     const tan = Math.min(w / aspect, h / free);
-    return { yaw, pitch, tan, cx, cy: tan * free < h ? box[2] + tan * (1 - (2 * screen.bottom) / screen.h) : cy - lift * tan };
+    return {
+      yaw,
+      pitch,
+      tan,
+      cx,
+      cy: tan * free < h ? box[2] + tan * (1 - (2 * screen.bottom) / screen.h) : cy - lift * tan,
+    };
   }
   // the head turned to face it, a few times over: what it frames is another shape from each angle
   let tan = 1;
