@@ -204,9 +204,28 @@ hands its input on (`through`), and a layer made as one piece is written straigh
 pixel changes. What that is worth was not measured on the phone: the self-test now drags the control both ways
 (`steps.drag100`, and `steps.drag100long` with `SPARE` off) and says the pictures a second of each.
 
+**The speed test** (2026-12-24; its own button, no photo, up to 9 minutes) says what a network costs on this chip before
+one is trained (`speed.js`, `ways.js`). Its numbers and weights are made up; nothing of the owner's is read, and its report
+goes the same way with no squares.
+
+| Stage | What it measures |
+|---|---|
+| `speed-anvil` | the shipped network's 1056 px window: each layer (`layers`: least and middle ms), one fine and one coarse layer's two kinds of pass apart (`split`), the whole window at first (`windowMs` the least of five, `firstMs` the middle) and over and over for a minute (`soak`, `lastMs`): a photo is a minute of this, and a warm chip slows |
+| `speed-ways` | the chip's most (`peak`: sums, and reads from 16 KB, 256 KB and 8 MB, in a buffer and a texture), then one residual layer made many ways on five sizes: as shipped, Winograd F(2,3) and F(4,3) in three passes (`parts`: in, multiply, back), nine plain taps, 1 × 1, each channel by itself; how the multiply is best cut (`best`: outputs at once `N` × 4, weights in a texture, rows of tiles at a time, the layer's counts written in). `off` is the most a way strays from plain sums, as a share of what the layer gives: what half floats lose. 0.1 or more is `wrong`: never chosen |
+| `speed-designs` | untrained shapes (`DESIGNS`), each a chain of its real layers made the ways found quickest, against the shipped shape made the shipped way (`anvil`, `now`), by part (`by`) |
+
+Read it with care: a shape's own small glue passes are left out (`speed-anvil` has the shipped ones' times), so compare
+shapes with `anvil` in the same stage and not with `windowMs`. `drift` is the first row made again at the end: well over 1
+and the chip had warmed. The rows that tell the most come first and each is kept as it is made, so a stage out of time (`cut`)
+or a page that died still says what it had. No submission is longer than about 0.4 s (or one layer), two are queued at most,
+and work the chip refuses is an error (`err`), never a quick time. Times are the chip's own clock (`timed: chip`; the browser
+rounds it to 0.1 ms, so short work is repeated to about 30 ms), else the page's.
+
 The network's shaders are also compiled with no GPU at all in CI (tests/lab-net-shaders.test.mjs: Dawn's null backend
 from the `webgpu` dev package, with `shader-f16` on, every network and float kind), since the software GPU has no half
-floats and a half-float compile error once left every phone on the older network unseen.
+floats and a half-float compile error once left every phone on the older network unseen. So is the speed test, every way and
+option and its three stages at the phone's own sizes (tests/lab-selftest-speed.test.mjs); that each way's sums are right is
+checked in full floats on the software GPU (tests/lab-selftest-speed-browser.test.mjs).
 
 The page needs the editor's isolation for its threads: `/lab/selftest/` in sw.js's isolated pages (`EDITOR`), and the
 API's address in its CSP at stage time (`OWN_PAGES` in scripts/site-config.mjs).
