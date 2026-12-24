@@ -59,10 +59,10 @@ function editorStage(st) {
 }
 
 /** A speed stage (speed.js). What it has measured is kept after every row, so a page that dies, or a stage out of time, still
- * tells what it had; the shapes are made the way the stage before found quickest. @param {P.Run} r @param {P.Stage} st */
+ * tells what it had; the shapes are made the way the stage before found quickest, and pay for the head what the first one measured. @param {P.Run} r @param {P.Stage} st */
 async function speedWork(r, st) {
   const { speedStage } = await import('./speed.js');
-  return speedStage(/** @type {any} */ ({ ...st, best: r.results['speed-ways']?.best || null }), gpu, say, (out) => {
+  return speedStage(/** @type {any} */ ({ ...st, best: r.results['speed-ways']?.best || null, layers: r.results['speed-anvil']?.layers }), gpu, say, (out) => {
     if (r.running !== st.key) return;   // (given up on: its late words change nothing)
     r.results[st.key] = out; P.save(r);
   });

@@ -61,7 +61,7 @@ function patchMapped() {
  * always fail. Each proof's read-back is answered here instead: `true` with the right picture, `false` with a wrong one,
  * in the order the proofs are made (then `true`). So a test says which networks "work on this GPU" and sees the engine
  * choose among them as a phone does.
- * @param {{ f16?: boolean, subgroups?: boolean, timestamps?: boolean, proofs?: boolean[] }} [o] `timestamps`: with timestamp queries (what they say means nothing here)
+ * @param {{ f16?: boolean, subgroups?: boolean, timestamps?: boolean, proofs?: boolean[] }} [o] `timestamps`: with timestamp queries, 1 ms from each to the next as the speed run's stopwatch reads them back (nothing is computed, so nothing takes time)
  */
 export async function nullDevice(o = {}) {
   const m = await loadDawn();
@@ -78,7 +78,7 @@ export async function nullDevice(o = {}) {
   device.createShaderModule = (/** @type {GPUShaderModuleDescriptor} */ d) => { const mod = makeModule(d); modules.push({ code: d.code, info: mod.getCompilationInfo() }); return mod; };
   device.addEventListener('uncapturederror', (/** @type {any} */ e) => { errors.push(String(e.error?.message || e.error).split('\n').slice(0, 4).join(' | ')); });
   const proofs = [...(o.proofs || [])], asked = /** @type {boolean[]} */ ([]);
-  const makeBuffer = device.createBuffer.bind(device);
+  const makeBuffer = device.createBuffer.bind(device), ticks = BigUint64Array.from({ length: 128 }, (_, i) => BigInt((i + 1) * 1_000_000)).buffer;
   device.createBuffer = (/** @type {GPUBufferDescriptor} */ d) => {
     const b = makeBuffer(d), proof = d.usage & GPUBufferUsage.MAP_READ ? PROOFS.get(d.size) : undefined;
     if (proof) {
@@ -86,6 +86,7 @@ export async function nullDevice(o = {}) {
       asked.push(pass);
       answers.set(b, pass ? slopeRow(proof[0], proof[1]) : new ArrayBuffer(d.size));
     }
+    if (o.timestamps && d.usage & GPUBufferUsage.MAP_READ && d.size === ticks.byteLength) answers.set(b, ticks);
     return b;
   };
   patchMapped();

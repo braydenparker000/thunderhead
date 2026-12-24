@@ -2,7 +2,8 @@
 // network's, and every way of a layer, with every option, compiles with half floats and makes passes Chrome would accept
 // (Dawn's null backend, tests/helpers/dawn-null.mjs: the software GPU of the browser test has no half floats, the phone
 // does), as do the run's three parts at the sizes the phone is given, within its limits. The null backend computes
-// nothing: that each way's numbers are right is lab-selftest-speed-browser.test.mjs's to say, and how long it takes the phone's.
+// nothing: that each way's numbers are right is lab-selftest-speed-browser.test.mjs's to say, how long it takes the phone's,
+// and what is made of known times selftest-clock.test.mjs's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -15,18 +16,18 @@ const dawn = await loadDawn();
 const opts = { skip: !dawn && (process.env.CI ? false : 'dawn.node did not load on this machine'), timeout: 180_000 };
 if (!dawn && process.env.CI) test('dawn.node loads in CI', () => assert.fail('the webgpu package (dawn.node) did not load: the speed run\'s shaders were not checked'));
 globalThis.addEventListener ||= () => {};
-const W = await import('../frontend/lab/selftest/ways.js'), S = await import('../frontend/lab/selftest/speed.js');
+const W = await import('../frontend/lab/selftest/ways.js'), S = await import('../frontend/lab/selftest/speed.js'), C = await import('../frontend/lab/selftest/clock.js'), H = await import('../frontend/lab/selftest/shapes.js');
 const { planV4Convs } = await import('../frontend/lab/engine/net-wino-v4.js');
 const MB = 1048576, up4 = (/** @type {number} */ n) => Math.ceil(n / 4) * 4;
 
 test('the yardstick is the shipped network: the same layers, in order, on the same scales', async () => {
-  const manifest = JSON.parse(await readFile(new URL('lab/engine/nets/apex-v4/pure_f16/manifest.json', FRONTEND), 'utf8')), p = planV4Convs(manifest), list = S.layersOf('anvil');
+  const manifest = JSON.parse(await readFile(new URL('lab/engine/nets/apex-v4/pure_f16/manifest.json', FRONTEND), 'utf8')), p = planV4Convs(manifest), list = H.layersOf('anvil');
   assert.deepEqual(list.filter((l) => l.way !== 'pw').map((l) => [l.ci, l.co]), p.convPlans.map((c) => [up4(c.cin), up4(c.cout)]), 'the 3 × 3 layers');
   assert.deepEqual(list.filter((l) => l.way === 'pw').map((l) => [l.ci, l.co]), p.downPlans.map((c) => [c.cin4x, c.cout]), 'the 1 × 1 ones');
   assert.deepEqual([...new Set(list.map((l) => l.w))], [352, 176, 88]);
-  const names = S.layerNames(p.arch);
+  const names = H.layerNames(p.arch);
   assert.deepEqual([names.length, names.filter((n) => n === 'enc1').length, names.filter((n) => n === 'mid3').length, names.at(-1)], [p.convPlans.length + p.downPlans.length + 5, 3, 4, 'head'], 'a name for every layer the runner numbers');
-  for (const name of Object.keys(S.DESIGNS)) for (const l of S.layersOf(name)) assert.ok(l.w % 4 === 0 && l.ci % 4 === 0 && l.co % 4 === 0, `${name} ${l.name}: ${l.w} px, ${l.ci} to ${l.co}`);
+  for (const name of Object.keys(H.DESIGNS)) for (const l of H.layersOf(name)) assert.ok(l.w % 4 === 0 && l.ci % 4 === 0 && l.co % 4 === 0, `${name} ${l.name}: ${l.w} px, ${l.ci} to ${l.co}`);
 });
 
 test('a number as a half float and back; made-up numbers of any length', () => {
@@ -56,16 +57,17 @@ test('plain sums, a patch at a time: what each way is held against', () => {
 
 test('layers go together into submissions of a bounded size, in order; a long one goes alone', () => {
   const layer = (/** @type {number} */ i) => /** @type {any} */ ([[i], [i]]);
-  assert.deepEqual(S.together([0, 1, 2, 3, 4].map(layer), [100, 250, 100, 900, 10], 400).map((g) => g.map((p) => p[0])), [[0, 0, 1, 1], [2, 2], [3, 3], [4, 4]]);
-  assert.ok(S.SUBMIT_MS <= 500);
+  assert.deepEqual(C.together([0, 1, 2, 3, 4].map(layer), [100, 250, 100, 900, 10], 400).map((g) => g.map((p) => p[0])), [[0, 0, 1, 1], [2, 2], [3, 3], [4, 4]]);
+  assert.ok(C.SUBMIT_MS <= 500);
 });
 
 test('a layer is dressed the way asked, and the way quickest on the timed layer most like it', () => {
-  const best = /** @type {any} */ ({ way: 'f23', N: 4, tex: true, rows: 8, bake: true, flatN: 1, per: [[352, 64, 'flat'], [176, 96, 'f23'], [88, 160, 'f43']] }), l = (/** @type {number} */ s, /** @type {number} */ ci, co = ci) => /** @type {any} */ ({ way: 'f23', w: s, h: s, ci, co });
-  assert.deepEqual([l(352, 32, 64), l(176, 96, 256), l(88, 160, 384), l(44, 256)].map((x) => S.dress(x, 'best', best).way), ['flat', 'f23', 'f43', 'f43']);
-  assert.deepEqual(S.dress(l(352, 64), 'flat', best), { ...l(352, 64), way: 'flat', N: 1 });
-  assert.deepEqual(S.dress(l(88, 160), 'f43', best), { ...l(88, 160), way: 'f43', N: 4, tex: true, bake: true, rows: 4 }, 'as many pixels a strip as small tiles have');
-  assert.deepEqual(S.dress(l(88, 160), 'now', best), { ...l(88, 160), way: 'now' });
+  const best = /** @type {any} */ ({ way: 'f23', N: 4, tex: true, rows: { f23: [[352, 64, 8]], f43: [[352, 64, 4], [88, 160, 8]] }, bake: true, flatN: 1, per: [[352, 64, 'flat'], [176, 96, 'f23'], [88, 160, 'f43']] }), l = (/** @type {number} */ s, /** @type {number} */ ci, co = ci) => /** @type {any} */ ({ way: 'f23', w: s, h: s, ci, co });
+  assert.deepEqual([l(352, 32, 64), l(176, 96, 256), l(88, 160, 384), l(44, 256)].map((x) => H.dress(x, 'best', best).way), ['flat', 'f23', 'f43', 'f43']);
+  assert.deepEqual(H.dress(l(352, 64), 'flat', best), { ...l(352, 64), way: 'flat', N: 1 });
+  assert.deepEqual(H.dress(l(88, 160), 'f43', best), { ...l(88, 160), way: 'f43', N: 4, tex: true, bake: true, rows: 11 }, 'half its 22 rows: about the 8 that were quickest, and no lane left idle');
+  assert.deepEqual([H.dress(l(352, 64), 'f43', best).rows, H.dress(l(352, 64), 'f23', best).rows, H.dress(l(88, 160), 'f23', best).rows], [4, 8, 8], 'each Winograd by its own rows');
+  assert.deepEqual(H.dress(l(88, 160), 'now', best), { ...l(88, 160), way: 'now' });
 });
 
 /** A half-float device on the null backend, its buffers' sizes watched. */
@@ -101,6 +103,12 @@ test('every way of a layer, with every option, compiles with half floats and its
   pass.end(); g.device.queue.submit([enc.finish()]);
   await g.device.queue.onSubmittedWorkDone();
   assert.equal(made, 2 * all.length - 1);
+  // how busy a strip keeps the lanes (what the rows are chosen by) is what the passes ask the chip for
+  for (const way of /** @type {const} */ (['f23', 'f43'])) for (const [side, rows] of [[176, 4], [88, 2], [88, 11], [44, 4]]) {
+    const l = /** @type {any} */ ({ way, w: side, h: side, ci: 8, co: 8, skip: true, N: 1, rows }), b = K.buf(side * side * 16), p = await K.layer(l, null, b, K.buf(side * side * 16)), tiles = (side / (way === 'f43' ? 4 : 2)) ** 2;
+    const asked = (/** @type {number} */ k, /** @type {(x: number, y: number) => number} */ of) => p.filter((_, i) => i % 3 === k).reduce((a, q) => a + of(q[2], q[3]), 0), busy = W.lanes(l, rows);
+    assert.deepEqual([busy.mul, busy.side, busy.side], [tiles / 4 / asked(1, (x) => 16 * x), tiles / asked(0, (x, y) => 64 * x * y), tiles / asked(2, (x, y) => 64 * x * y)], `${way}, ${side} px, ${rows} rows`);
+  }
   await clean(g);
   g.device.destroy();
 });
@@ -109,21 +117,25 @@ test('the three parts at the phone\'s own sizes: valid, within its limits, a row
   const g = await phone(), said = /** @type {string[]} */ ([]), kept = /** @type {any[]} */ ([]);
   Object.defineProperty(globalThis.navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({ features: g.device.features, limits: g.device.limits, info: {}, requestDevice: async () => g.device }) } });
   const gpu = /** @type {any} */ ({ lost: [], faults: [], modules: 0, errors: [], warnings: 0, pipelines: 0, pipeMs: 0, pipeWorst: 0, slow: [], devices: 0, ended: [] });
-  const run = async (/** @type {any} */ cfg) => (await S.speedStage({ budgetMs: 120_000, wakeMs: 1, ...cfg }, gpu, (s) => said.push(s), (o) => kept.push(JSON.stringify(o)))).out;
+  // (nothing is computed, so what is read back is wrong: called right here, or no way would ever be timed as the best)
+  const tools = { ...S.TOOLS, check: async (/** @type {any[]} */ ...a) => ({ ...await S.check(.../** @type {[any, any, any]} */ (a)), off: 0, size: 1 }) };
+  const run = async (/** @type {any} */ cfg) => (await S.speedStage({ budgetMs: 120_000, wakeMs: 1, ...cfg }, gpu, (s) => said.push(s), (o) => kept.push(JSON.stringify(o)), tools)).out;
   try {
     const anvil = await run({ part: 'anvil', soakMs: 50 });
     assert.equal(anvil.err, undefined); assert.equal(anvil.f16, 1); assert.equal(anvil.layers.length, 25); assert.equal(anvil.split.length, 2); assert.ok(anvil.soak.length >= 1 && anvil.soak.length <= 120);
+    assert.deepEqual(H.headOf(anvil.layers), { ms: 2, of: 20 }, 'a clock that says 1 ms a layer: the bank and what it reads, beside the 18 layers of 3 × 3 and the two of 1 × 1');
     const ways = await run({ part: 'ways', aimMs: 0.01, peakGroups: 1 });
     assert.deepEqual(ways.ways.filter((/** @type {any} */ r) => r.err), []);
-    assert.equal(ways.cut, undefined);
+    assert.equal(ways.cut, undefined); assert.ok(ways.peak.gmacs > 0, JSON.stringify(ways.peak));
     for (const way of ['now', 'f23', 'f43', 'flat', 'pw', 'dw']) assert.ok(ways.ways.some((/** @type {any} */ r) => r.way === way), way);
-    assert.deepEqual([ways.ways.some((/** @type {any} */ r) => r.bake), ways.ways.filter((/** @type {any} */ r) => r.way === 'f43').every((/** @type {any} */ r) => r.parts.length === 3)], [true, true]);
+    assert.deepEqual([ways.ways.some((/** @type {any} */ r) => r.bake), ways.ways.filter((/** @type {any} */ r) => r.way === 'f43').every((/** @type {any} */ r) => r.parts?.length === 3 || r.last)], [true, true]);
+    assert.ok(ways.ways.filter((/** @type {any} */ r) => r.last).length >= 15, 'each way as it is best cut, on all five layers');
     // every option at once, and each layer its own way: the most programs and the largest weights
     const per = [[352, 64, 'flat'], [176, 96, 'f23'], [88, 160, 'f43']];
-    for (const best of [null, { way: 'f43', N: 4, tex: true, rows: 16, bake: true, flatN: 1, per }, { way: 'f23', N: 1, tex: false, rows: 2, bake: true }]) {
-      const d = await run({ part: 'designs', best });
+    for (const best of [null, { way: 'f43', N: 4, tex: true, rows: { f23: [[352, 64, 16]], f43: [[352, 64, H.ALL]] }, bake: true, flatN: 1, per }, { way: 'f23', N: 1, tex: false, bake: true }]) {
+      const d = await run({ part: 'designs', best, layers: anvil.layers }), passes = best?.per ? 3 : 2, names = Object.keys(H.DESIGNS).length;
       assert.deepEqual(d.designs.filter((/** @type {any} */ r) => r.err), []);
-      assert.equal(d.designs.length, 1 + Object.keys(S.DESIGNS).length * (best?.per ? 3 : 2)); assert.deepEqual([d.designs[0].name, d.designs[0].way], ['anvil', 'now']);
+      assert.equal(d.designs.length, 1 + (names + 1) * passes); assert.ok(d.designs.every((/** @type {any} */ r) => r.full > 0 && (r.share > 0 || r.way === 'now'))); assert.deepEqual([d.designs[0].name, d.designs[0].way], ['anvil', 'now']);
     }
     await clean(g);
     assert.ok(g.seen.largest <= 128 * MB, `the largest buffer is ${Math.round(g.seen.largest / MB)} MB`);

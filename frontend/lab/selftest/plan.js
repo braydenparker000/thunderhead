@@ -83,27 +83,34 @@ function judgeSpeed(s, r, failed, notes) {
   }
   if (r.peak?.gmacs) tell(`the chip does at most ${Math.round(r.peak.gmacs)} thousand million multiply-adds a second and reads ${r.peak.buf?.[2]} GB a second (${r.peak.tex?.[2]} from a texture)`);
   if (r.ways) {
-    const cells = new Map(), ways = ['now', 'f23', 'f43', 'flat'];
-    for (const x of rows) if (ways.includes(x.way) && !x.err && !x.wrong && x.ms > 0) cells.set(`${x.c} channels at ${x.s} px`, [...(cells.get(`${x.c} channels at ${x.s} px`) || []), x]);
-    for (const [cell, all] of cells) {
+    const cells = new Map(), ways = ['now', 'f23', 'f43', 'flat'], good = rows.filter((x) => ways.includes(x.way) && !x.err && !x.wrong && x.ms > 0);
+    for (const x of good) { const cell = `${x.c} channels at ${x.s} px`; cells.set(cell, [...(cells.get(cell) || []), x]); }
+    for (const [cell, tried] of cells) {
+      const last = tried.filter((/** @type {any} */ x) => x.last), all = last.length ? last : tried;   // (each way as it is best cut, one after the other, when it came to that)
       const q = all.reduce((/** @type {any} */ a, /** @type {any} */ b) => (b.ms < a.ms ? b : a)), now = all.find((/** @type {any} */ x) => x.way === 'now');
       if (all.length > 1) tell(q.way === 'now' ? `${cell}: nothing beat the shipped way (${ms(q.ms)})` : `${cell}: quickest with ${WAYS[q.way]}, ${ms(q.ms)}${now ? ` against ${ms(now.ms)} as shipped (${(now.ms / q.ms).toFixed(1)} times as quick)` : ''}`);
     }
     const b = r.best;
-    if (b && cells.size) tell(`best made ${b.N * 4} outputs at once, ${b.rows} rows of tiles at a time, the weights in a ${b.tex ? 'texture' : 'buffer'}${b.bake ? ', the counts written in' : ''}`);
+    if (b && cells.size) {
+      const cut = good.filter((x) => x.last && x.way === b.way && b.rows?.[b.way]?.some((/** @type {number[]} */ a) => a[0] === x.s && a[1] === x.c));
+      tell(`best made ${b.N * 4} outputs at once, the weights in a ${b.tex ? 'texture' : 'buffer'}${b.bake ? ', the counts written in' : ''}${cut.length ? `, ${WAYS[b.way]} ${cut.map((x) => `${x.rows} rows at a time at ${x.s} px`).join(', ')}` : ''}`);
+    }
     const big = rows.filter((x) => x.way === 'f43' && Number.isFinite(x.off)).map((x) => x.off);
     if (big.length) tell(`large tiles are off by at most ${(Math.max(...big) * 100).toFixed(2)} % of what a layer gives`);
     const wrong = rows.filter((x) => x.wrong);
     if (wrong.length) tell(`${many(wrong.length, 'way')} not exact enough to use (${[...new Set(wrong.map((x) => `${WAYS[x.way]} at ${x.s} px`))].slice(0, 4).join('; ')})`);
   }
   if (r.designs) {
-    const base = rows.find((x) => x.name === 'anvil' && x.way === 'now' && x.ms > 0)?.ms, said = (/** @type {any} */ x) => `${ms(x.ms)} ${['now', 'best'].includes(x.way) ? '' : 'with '}${WAYS[x.way]}`;
-    for (const name of new Set(rows.map((x) => x.name))) {
-      const mine = rows.filter((x) => x.name === name && x.ms > 0).sort((a, b) => a.ms - b.ms);
-      if (mine.length) tell(`${name === 'anvil' ? 'the shipped shape' : `shape ${name}`}: ${base && mine[0].way !== 'now' ? `${share(mine[0].ms / base)} of the shipped network's time: ` : ''}${mine.map(said).join(', ')}`);
+    // (each part of the shipped network's time is by what that took at the same moment: speed.js, shapes.js `shares`)
+    const time = (/** @type {any} */ x) => x.full ?? x.ms, by = (/** @type {any} */ x) => `${x.way === 'best' ? '' : 'with '}${WAYS[x.way]}`, head = r.head ? 'with its head' : 'its head left out';
+    const good = rows.filter((x) => x.ms > 0), yard = good.filter((x) => x.way === 'now').map(time);
+    if (yard.length) tell(`the shipped network, ${head}: ${ms(yard[0])}${yard.length > 1 ? ` at first, ${ms(yard[yard.length - 1])} at the end` : ''}`);
+    for (const name of new Set(good.filter((x) => x.way !== 'now').map((x) => x.name))) {
+      const mine = good.filter((x) => x.name === name && x.way !== 'now').sort((a, b) => (a.share ?? a.ms) - (b.share ?? b.ms));
+      tell(`${name === 'anvil' ? 'the shipped shape' : `shape ${name}`}, ${head}: ${mine.map((x, i) => (x.share ? `${share(x.share)} ${i ? '' : "of the shipped network's time "}${by(x)} (${ms(time(x))})` : `${ms(time(x))} ${by(x)}`)).join(', ')}`);
     }
   }
-  if (r.drift > 1.05) tell(`the chip was ${share(r.drift - 1)} slower at the end than at the start`);
+  if (r.drift > 1.05 || r.drift < 0.95) tell(`the chip was ${share(Math.abs(r.drift - 1))} ${r.drift > 1 ? 'slower' : 'quicker'} at the end than at the start`);
   if (r.cut) tell('out of time before everything was tried');
   if (r.hidden) tell('the page was not in front all the while, so its times say little');
   if (r.timed === 'clock') tell('timed by the page\'s clock: this browser does not tell the chip\'s own');

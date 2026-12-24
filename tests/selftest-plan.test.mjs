@@ -95,9 +95,11 @@ test('the speed test judged: the window cool and warm, the quickest way of each 
   const run = P.begin('', 'speed', true, 0), row = (way, s, c, ms, more = {}) => ({ way, s, c, ms, mid: ms, off: 0.001, ...more });
   run.results = {
     'speed-anvil': { windowMs: 1201, firstMs: 1214, lastMs: 1480, soakS: 60, layers: [['stem', 60, 61], ['enc1', 100, 101], ['enc1', 102, 103], ['head', 0.4, 0.5]], lost: [], faults: [], timed: 'chip' },
-    'speed-ways': { peak: { gmacs: 210.4, buf: [80, 60, 21], tex: [90, 50, 25] }, best: { way: 'f43', N: 2, tex: true, rows: 8, bake: false, flatN: 2 }, lost: [], faults: [], drift: 1.12, ways: [
-      row('now', 352, 64, 98.42), row('f23', 352, 64, 60, { N: 2 }), row('f43', 352, 64, 41.3, { N: 2, off: 0.0123 }), row('flat', 352, 64, 20, { N: 2, wrong: 1, off: 0.4 }), row('pw', 352, 64, 3.2), row('now', 88, 160, 7.5), row('f43', 88, 160, 9.1, { off: 0.02 })] },
-    'speed-designs': { lost: [], faults: [], cut: 1, designs: [{ name: 'anvil', way: 'now', ms: 1100 }, { name: 'anvil', way: 'f43', ms: 660 }, { name: 'slim', way: 'f43', ms: 440.4 }, { name: 'slim', way: 'f23', ms: 550 }] },
+    'speed-ways': { peak: { gmacs: 210.4, buf: [80, 60, 21], tex: [90, 50, 25] }, best: { way: 'f43', N: 2, tex: true, rows: { f23: [[352, 64, 4], [88, 160, 8]], f43: [[352, 64, 8], [88, 160, 999]] }, bake: false, flatN: 2 }, lost: [], faults: [], drift: 1.12, ways: [
+      row('f43', 352, 64, 30, { N: 4 }),
+      row('now', 352, 64, 98.42, { last: 1 }), row('f23', 352, 64, 60, { N: 2, last: 1 }), row('f43', 352, 64, 41.3, { N: 2, rows: 8, off: 0.0123, last: 1 }), row('flat', 352, 64, 20, { N: 2, wrong: 1, off: 0.4 }), row('pw', 352, 64, 3.2), row('now', 88, 160, 7.5, { last: 1 }), row('f43', 88, 160, 9.1, { off: 0.02, rows: 22, last: 1 }), row('now', 176, 96, 20), row('f43', 176, 96, 10)] },
+    'speed-designs': { lost: [], faults: [], cut: 1, drift: 0.9, head: { ms: 180, of: 1000 }, designs: [{ name: 'anvil', way: 'now', ms: 1100, full: 1298 }, { name: 'anvil', way: 'f43', ms: 660, full: 850, share: 0.66 },
+      { name: 'slim', way: 'f43', ms: 440.4, full: 630, share: 0.502 }, { name: 'half', way: 'f43', ms: 300, full: 300, share: 0.24 }, { name: 'anvil', way: 'now', ms: 990, full: 1168 }, { name: 'slim', way: 'f23', ms: 430, full: 608, share: 0.52 }] },
   };
   let j = P.judge(run);
   assert.deepEqual([j.verdict, j.failed], ['pass', []]);
@@ -107,14 +109,21 @@ test('the speed test judged: the window cool and warm, the quickest way of each 
     'speed-ways: the chip does at most 210 thousand million multiply-adds a second and reads 21 GB a second (25 from a texture)',
     'speed-ways: 64 channels at 352 px: quickest with large tiles, 41 ms against 98 ms as shipped (2.4 times as quick)',
     'speed-ways: 160 channels at 88 px: nothing beat the shipped way (7.5 ms)',
-    'speed-ways: best made 8 outputs at once, 8 rows of tiles at a time, the weights in a texture',
+    'speed-ways: 96 channels at 176 px: quickest with large tiles, 10 ms against 20 ms as shipped (2.0 times as quick)',
+    'speed-ways: best made 8 outputs at once, the weights in a texture, large tiles 8 rows at a time at 352 px, 22 rows at a time at 88 px',
     'speed-ways: large tiles are off by at most 2.00 % of what a layer gives',
     'speed-ways: 1 way not exact enough to use (no tiles at 352 px)',
     'speed-ways: the chip was 12 % slower at the end than at the start',
-    "speed-designs: the shipped shape: 60 % of the shipped network's time: 660 ms with large tiles, 1100 ms as shipped",
-    "speed-designs: shape slim: 40 % of the shipped network's time: 440 ms with large tiles, 550 ms with small tiles",
+    'speed-designs: the shipped network, with its head: 1298 ms at first, 1168 ms at the end',
+    "speed-designs: the shipped shape, with its head: 66 % of the shipped network's time with large tiles (850 ms)",
+    "speed-designs: shape slim, with its head: 50 % of the shipped network's time with large tiles (630 ms), 52 % with small tiles (608 ms)",
+    "speed-designs: shape half, with its head: 24 % of the shipped network's time with large tiles (300 ms)",
+    'speed-designs: the chip was 10 % quicker at the end than at the start',
     'speed-designs: out of time before everything was tried',
   ]);
+  // with no time for the head the words say it is left out
+  run.results['speed-designs'] = { designs: [{ name: 'anvil', way: 'now', ms: 1100 }, { name: 'slim', way: 'best', ms: 440, share: 0.4 }], head: null, drift: 1.02 };
+  assert.deepEqual(P.judge(run).notes.filter((n) => n.startsWith('speed-designs')), ['speed-designs: the shipped network, its head left out: 1100 ms', "speed-designs: shape slim, its head left out: 40 % of the shipped network's time each layer its quickest way (440 ms)"]);
   run.results['speed-ways'].ways.push(row('dw', 352, 64, undefined, { err: 'out-of-memory: no room' }));
   run.results['speed-designs'] = { lost: ['the chip reset'], faults: [{ where: 'gpu', err: 'a pass was refused' }], hidden: 1, timed: 'clock', designs: [{ name: 'six', way: 'f43', err: 'mapping failed' }] };
   delete run.results['speed-anvil'];

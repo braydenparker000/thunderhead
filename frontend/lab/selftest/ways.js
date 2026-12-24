@@ -28,6 +28,18 @@ const G43 = [[1, 0, 0], [-2 / 3, -S2 / 3, -1 / 3], [-2 / 3, S2 / 3, -1 / 3], [1 
 /** Multiplies a layer takes (Winograd's own counted, its additions not). @param {Layer} l */
 export const multiplies = (l) => l.w * l.h * (l.way === 'dw' ? 9 * l.co : l.ci * l.co * (l.way === 'pw' ? 1 : l.way === 'flat' ? 9 : l.way === 'f43' ? 2.25 : 4));
 
+/** How busy a Winograd layer cut in strips of `rows` rows of tiles keeps the lanes of its groups, 0 to 1: the multiply's (16
+ * across, four tiles each; what `layer` below asks for) and the ways' to the tiles and back (16 × 4 tiles). @param {Layer} l @param {number} rows */
+export function lanes(l, rows) {
+  const m = l.way === 'f43' ? 4 : 2, tw = Math.ceil(l.w / m), tall = Math.ceil(l.h / m);
+  let mul = 0, side = 0;
+  for (let y = 0; y < tall; y += rows) {
+    const t = Math.min(rows, tall - y);
+    mul += 16 * Math.ceil(Math.ceil((tw * t) / 4) / 16); side += 64 * Math.ceil(tw / 16) * Math.ceil(t / 4);
+  }
+  return { mul: (tw * tall) / 4 / mul, side: (tw * tall) / side };
+}
+
 /** A layer's weights as the multiply reads them: [p][⌈co4/N⌉][ci4][N][4 inputs][4 outputs] (`flat`: [⌈co4/N⌉][ci4][tap][N][4][4]). @param {Layer} l @param {Float32Array} w */
 export function packWeights(l, w) {
   const { ci, co } = l, N = l.N || 1, ci4 = Math.ceil(ci / 4), oG = Math.ceil(Math.ceil(co / 4) / N), P = l.way === 'pw' ? 1 : l.way === 'flat' ? 9 : l.way === 'f43' ? 36 : 16;
