@@ -4,6 +4,11 @@
 /** @typedef {[number, number, number]} Vec3 */
 
 export const DEG = Math.PI / 180;
+export const clamp = (/** @type {number} */ x, /** @type {number} */ a, /** @type {number} */ b) =>
+  Math.min(b, Math.max(a, x));
+export const lerp = (/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ t) => a + (b - a) * t;
+/** Slow, then quick, then slow, from 0 to 1. */
+export const ease = (/** @type {number} */ x) => x * x * (3 - 2 * x);
 
 /** @param {Float32Array} [out] */
 export const mat4 = (out = new Float32Array(16)) => {

@@ -51,7 +51,6 @@ uniform vec3 uMoonAt, uMoonX, uMoonY, uSun;
 uniform vec2 uMoonIs; // how wide, and how much of it is lit
 uniform vec4 uLights[${NEAREST}];
 uniform float uTime, uLate;
-float hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
   float f = dot(D, uMoonAt);
   if (f < .8) return c;
@@ -303,12 +302,17 @@ void main() {
       c = mix(c, gone, m.b);
     }
     float bright = max(c.r, c.b), id = texelFetch(uMask, ivec2(st * vec2(textureSize(uMask, 0))), 0).r, k = floor((1. - id) * 127.5 + .5) * step(.5, id);
-    float h = fract(k * .61803), s = hash(floor(D * 420.) + 500.);
+    float h = fract(k * .61803);
     // a window over there: its own candle, put out for a while now and then, and most of them in the small hours
     float window_ = step(.5, k) * smoothstep(.06, .24, c.r - c.b) * smoothstep(.26, .5, c.r);
     float shut = smoothstep(.93, .97, sin(uTime * (.012 + .02 * h) + h * 60.)) + step(h, uLate * .55);
     c *= 1. - window_ * (min(shut, 1.) * .72 + .16 * sin(uTime * (1.3 + 2.6 * h) + h * 90.) * (1. - min(shut, 1.)));
-    c *= 1. + m.g * smoothstep(.22, .6, bright) * .42 * sin(uTime * (1.1 + 3.2 * s) + s * 90.);
+    if (m.g * bright > .2) { // the stars, each a point brighter than the sky round it, twinkle; the Milky Way's haze is still
+      vec2 px = 3. / vec2(textureSize(uPic, 0));
+      vec3 round_ = texture(uPic, st + px).rgb + texture(uPic, st - px).rgb + texture(uPic, st + px * vec2(1., -1.)).rgb + texture(uPic, st - px * vec2(1., -1.)).rgb;
+      vec3 w = sin(D * vec3(311., 287., 353.)) * 3.;
+      c *= 1. + m.g * smoothstep(.08, .3, bright - max(round_.r, round_.b) * .25) * .4 * (.6 * sin(uTime * 2.3 + w.x + w.y) + .4 * sin(uTime * 3.7 + w.y - w.z));
+    }
     c = travelling(moonlit(c, D, m.g, m.b), D, beyond);
   }
 #endif
@@ -530,7 +534,60 @@ out vec2 vUv;
 out vec3 vLit;
 out vec3 vPos;
 void main() { vUv = vec2(aUv.x, 1. - aUv.y); vLit = aLit; vPos = aPos; gl_Position = uViewProj * vec4(aPos, 1.); }`;
-/** 0 'multiply': ink on what is there. 1 'over': colour on it, in the light that falls there. 2 'glow': light added. */
+/** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum it lies on, and in the last
+ * number how much it shines. No letter comes out the same twice: the hand wanders a little from one to the next, and the
+ * skin takes the ink unevenly. It pools at a stroke's edges and thins in its middle, soaks a hair's breadth out into the
+ * skin, stands a little proud of it, and glistens until it dries. Broad painted things (silk, wax, pictures) keep their colour. */
+const INK = `
+uniform sampler2D uDice;
+uniform vec3 uBody; // how far the writing has moved up the page, and from where to where on it it does
+uniform vec3 uPen; // where the pen is, and how wet what it wrote
+uniform vec2 uPage; // its units, across and down
+vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }
+vec4 inked(vec2 uv) {
+  vec2 p = uv * uPage, q = p;
+  if (p.y > uBody.y && p.y < uBody.z) q.y += uBody.x;
+  vec4 a = dice(q / 21.), b = dice(q / 1.7), c = dice(q / 64. + 9.);
+  vec2 at = p + (a.xy - .5) * 3.4 + (c.xy - .5) * 3. + (b.xy - .5) * 1.1;
+#define DAB(x, y) texture(uTex, (at + vec2(x, y)) / uPage).a
+  vec4 t = texture(uTex, at / uPage);
+  float l = DAB(-2.2, 0.), r = DAB(2.2, 0.), u = DAB(0., -2.2), d = DAB(0., 2.2);
+  float around = (l + r + u + d) * .25, broad = min(min(DAB(-8., -7.), DAB(8., 7.)), min(DAB(-7., 8.), DAB(7., -8.)));
+  vec2 slope = vec2(r - l, d - u);
+  float thin = 1. - smoothstep(.5, .95, broad), rim = clamp((t.a - around) * 1.9, 0., 1.);
+  float wet = 0.;
+  if (uPen.z > .01) {
+    float n = floor((uPen.y + 16. - p.y) / 56.), far = n * 800. + uPen.x - p.x;
+    if (n >= 0. && far > -6.) wet = uPen.z * exp(-far / 620.) * thin;
+  }
+  float load = mix(1., .42 + .62 * a.z + .42 * c.z + .62 * rim + .22 * (b.z - .5), thin) + wet * .5;
+  vec3 through = pow(max(t.a > .004 ? t.rgb / t.a : vec3(1.), .012), vec3(load));
+  vec3 ink = mix(vec3(1.), through, min(1., t.a * mix(1., .93 + .12 * b.w, thin)));
+  ink *= 1. - max(around - t.a, 0.) * thin * vec3(.10, .15, .20);
+  ink *= 1. - dot(slope, vec2(.6, .8)) * .055 * thin * t.a;
+  ink *= 1. - .045 * b.w * c.w;
+  float shine = wet * t.a * (.10 + pow(max(dot(normalize(vec3(-slope * 1.3, .9)), vec3(-.42, -.50, .757)), 0.), 22.));
+  return vec4(ink, clamp(shine, 0., 1.));
+}`;
+/** Thread on velvet: stitches laid close, side by side and a little slanting, over a padding that lifts them; each takes the
+ * light for itself. They press into the nap, which is dark about them. What is sewn is light, its shadow is not. Returns the
+ * thread's own light (x), its gleam (y) and the dark about it (z). */
+const SEWN = `
+vec3 sewn(vec2 uv) {
+  vec4 a = dice(uv * uPage / 33.);
+  vec2 p = uv * uPage + (a.xy - .5) * 1.4;
+#define NAP(x, y) texture(uTex, (p + vec2(x, y)) / uPage).r
+  float l = NAP(-2.6, 0.), r = NAP(2.6, 0.), u = NAP(0., -2.6), d = NAP(0., 2.6);
+  float L = NAP(-7., 0.), R = NAP(7., 0.), U = NAP(0., -7.), D = NAP(0., 7.);
+  float turn = .42 + a.z * .35, c = cos(turn), s = sin(turn), row = dot(p, vec2(s, c)) / 5.2, f = fract(row) * 2. - 1.;
+  float fine = (1. - smoothstep(.30, .75, fwidth(row))) * (.3 + .7 * smoothstep(.45, .85, (l + r + u + d) * .25)); // a thin line is one thread
+  vec4 own = dice(vec2(floor(row) * 5.3, dot(p, vec2(c, -s)) / 60.));
+  vec3 N = normalize(vec3(vec2(l - r + L - R, u - d + U - D) * .62 + vec2(s, c) * f * .95 * fine, 1.));
+  float lit = max(dot(N, vec3(-.36, -.55, .754)), 0.), gleam = pow(max(dot(N, vec3(-.19, -.29, .938)), 0.), 26.);
+  return vec3((.06 + 1.2 * lit) * (1. - .5 * fine * f * f * f * f) * (.80 + .4 * own.x), gleam * own.y, (l + r + u + d + L + R + U + D) * .125);
+}`;
+/** 1 'over': colour on it, in the light that falls there. 2 'glow': light added.
+ * 3 'ink': written or painted on the skin of a page. 4 'thread': sewn on cloth, in the light that falls there. */
 export const SURFACE_FRAG = `${HEAD}
 in vec2 vUv;
 in vec3 vLit;
@@ -546,6 +603,8 @@ uniform mat3 uTurnA;
 out vec4 color;
 ${FILM}
 ${FACING}
+${INK}
+${SEWN}
 void main() {
   if (vUv.x < 0. || vUv.x > 1. || vUv.y < 0. || vUv.y > 1.) discard;
   vec4 t = texture(uTex, uCell.xy + vUv * uCell.zw);
@@ -555,10 +614,20 @@ void main() {
     float d = length(v), o = 1. / max(textureLod(uFarA, at, 0.).r, .0005);
     show *= smoothstep(-.10 - d * .02, -.05 - d * .01, o - d);
   }
-  if (uMode == 0) { color = vec4(mix(vec3(1.), t.rgb + (1. - t.a), show), 1.); return; }
+  if (uMode == 3) {
+    vec4 k = inked(vUv);
+    color = vec4(mix(vec3(1.), mix(k.rgb, vec3(1., .9, .74), k.a), show), k.a * show * .6);
+    return;
+  }
   if (uMode == 2) { color = vec4(t.rgb * show * uGain, 1.); return; }
   vec3 s = t.a > 0. ? t.rgb / t.a : vec3(0.);
   vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
+  if (uMode == 4) {
+    vec3 k = sewn(vUv);
+    float all_ = max(t.a, k.z * .8);
+    lin = (lin * k.x + vec3(1., .86, .42) * k.y * .9 * t.r) * t.a / max(all_, .001);
+    t.a = all_;
+  }
   color = vec4(develop(lin * vLit * uFlick * uGain), t.a * show);
 }`;
 /** The turning leaf: vellum on both its sides, the page's ink on the face it carried. */
@@ -570,14 +639,15 @@ uniform sampler2D uTex, uPaperR, uPaperL;
 uniform float uFlick, uShadeLeaf;
 out vec4 color;
 ${FILM}
+${INK}
 void main() {
   bool front = gl_FrontFacing;
   vec2 uv = front ? vUv : vec2(1. - vUv.x, vUv.y);
   vec2 at = vec2(uv.x, 1. - uv.y);
   vec3 a = texture(uPaperR, at).rgb, b = texture(uPaperL, at).rgb, s = front ? a : b;
   vec3 lin = mix(s / 12.92, pow((s + .055) / 1.055, vec3(2.4)), step(.04045, s));
-  vec4 ink = texture(uTex, vUv) * (front ? 1. : 0.);
+  vec3 ink = front ? inked(vUv).rgb : vec3(1.);
   vec3 N = normalize(cross(dFdx(vPos), dFdy(vPos)));
   float turned = mix(1., .45 + .55 * abs(N.y), uShadeLeaf);
-  color = vec4(develop(lin * vLit * uFlick * turned) * (ink.rgb + (1. - ink.a)), 1.);
+  color = vec4(develop(lin * vLit * uFlick * turned) * ink, 1.);
 }`;

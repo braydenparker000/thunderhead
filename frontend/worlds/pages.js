@@ -6,13 +6,14 @@
 //                         with a clip to tip things in and one wax seal (it sends; empty, it listens; at work, it stops)
 //   the left-hand page    the day's Briefing
 //   under the leaf        Past days: a calendar as a book of hours has one, a month under its gilded KL, and the search
-// Page units (pu) throughout: 1000 across, 2080 down (book.js draws; bookview.js keeps what is on them).
+// Page units (pu) throughout: 1120 across, 2080 down (book.js draws; bookview.js keeps what is on them).
 
 import {
   clipText,
   css,
   DAYS,
   dayLine,
+  diples,
   drawBlock,
   drawCodeBox,
   drawFileSlip,
@@ -28,8 +29,9 @@ import {
   FRAME,
   goldDot,
   HANDS,
+  hasSky,
+  blot,
   headRule,
-  initial,
   INKS,
   layoutAttachments,
   layoutBlock,
@@ -40,9 +42,12 @@ import {
   PAGE,
   RECTO,
   ruled,
+  RULE,
   runningHead,
   seal,
   setPara,
+  sky,
+  stamp,
   VERSO,
   widthOf,
   wrapPills,
@@ -68,137 +73,14 @@ const NOTE = { ...HANDS.red, size: 37, weight: 1.2 };
 
 // ---------------------------------------------------------------- the ribbons at a page's head
 
-/** @type {{ go: 'R' | 'L' | 'T' | 'S', name: string, silk: number[] }[]} */
+/** @type {{ go: 'R' | 'L' | 'T' | 'S', name: string, ink: string }[]} */
 export const RIBBONS = [
-  { go: 'R', name: 'Today', silk: [0.62, 0.1, 0.1] },
-  { go: 'L', name: 'Briefing', silk: [0.13, 0.24, 0.55] },
-  { go: 'T', name: 'Past days', silk: [0.12, 0.36, 0.25] },
-  { go: 'S', name: 'Search', silk: [0.5, 0.2, 0.42] },
+  { go: 'R', name: 'Today', ink: 'red' },
+  { go: 'L', name: 'Briefing', ink: 'blue' },
+  { go: 'T', name: 'Past days', ink: 'sepia' },
+  { go: 'S', name: 'Search', ink: 'red' },
 ];
-const RIBBON = { w: 142, gap: 8, y0: 97, long: 206, short: 172 };
-
-/** A ribbon's outline from its bar down to its two points. @param {Ctx} ctx @param {number} x @param {number} y1 */
-function outline(ctx, x, y1) {
-  const { w, y0 } = RIBBON;
-  ctx.beginPath();
-  ctx.moveTo(x, y0);
-  ctx.lineTo(x + w, y0);
-  ctx.quadraticCurveTo(x + w - 3, (y0 + y1) / 2, x + w + 1, y1);
-  ctx.lineTo(x + w / 2, y1 - 20);
-  ctx.lineTo(x - 1, y1);
-  ctx.quadraticCurveTo(x + 3, (y0 + y1) / 2, x, y0);
-  ctx.closePath();
-}
-/** Ribbons' soft shadows, by where they end: each blurred once on a scrap of its own, then stamped (blurred on the page at
- * every painting, they took nine tenths of its time). @type {Map<number, HTMLCanvasElement>} */
-const shadows = new Map();
-/** @param {number} y1 */
-function shadowOf(y1) {
-  let c = shadows.get(y1);
-  if (!c && globalThis.document) {
-    c = document.createElement('canvas');
-    c.width = RIBBON.w + 32;
-    c.height = y1 - RIBBON.y0 + 32;
-    const ctx = /** @type {Ctx} */ (c.getContext('2d', { willReadFrequently: true }));
-    ctx.translate(16, 16 - RIBBON.y0);
-    ctx.filter = 'blur(4.6px)';
-    ctx.fillStyle = 'rgba(70,48,28,.28)';
-    outline(ctx, 0, y1);
-    ctx.fill();
-    shadows.set(y1, c);
-  }
-  return c;
-}
-
-/** One silk ribbon's end, hanging from the bar at the page's head, its name left bare in the silk.
- * @param {Ctx} ctx @param {number} x @param {{ name: string, silk: number[] }} r @param {boolean} on */
-function ribbon(ctx, x, r, on) {
-  const { w, y0 } = RIBBON;
-  const y1 = on ? RIBBON.long : RIBBON.short;
-  const lit = (/** @type {number} */ k) => css(r.silk.map((v) => Math.min(1, v + (1 - v) * k)));
-  ctx.save();
-  const shadow = shadowOf(y1);
-  if (shadow) ctx.drawImage(shadow, x - 11, y0 - 10);
-  // silk: folds down its length
-  const pale = on ? 0 : 0.16;
-  const g = ctx.createLinearGradient(x, 0, x + w, 0);
-  const folds = [0, 0.02, 0.12, 0.2, 0.3, 0.05, 0.52, 0.16, 0.72, 0, 0.9, 0.18, 1, 0.02];
-  for (let i = 0; i < 14; i += 2) g.addColorStop(folds[i], lit(folds[i + 1] + pale));
-  outline(ctx, x, y1);
-  ctx.fillStyle = g;
-  ctx.fill();
-  ctx.save();
-  ctx.clip();
-  // where it is folded over the bar, darker; the weave
-  const s = ctx.createLinearGradient(0, y0, 0, y0 + 26);
-  s.addColorStop(0, 'rgba(20,10,10,.55)');
-  s.addColorStop(1, 'rgba(20,10,10,0)');
-  ctx.fillStyle = s;
-  ctx.fillRect(x - 4, y0, w + 8, 26);
-  ctx.globalAlpha = 0.1;
-  ctx.strokeStyle = '#1a0c0c';
-  ctx.lineWidth = 0.8;
-  for (let y = y0; y < y1; y += 3.4) {
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y);
-    ctx.stroke();
-  }
-  ctx.restore();
-  // a gold thread down each side
-  ctx.strokeStyle = css([0.8, 0.62, 0.28], 0.9);
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([5, 3]);
-  for (const e of [7, w - 7]) {
-    ctx.beginPath();
-    ctx.moveTo(x + e, y0 + 2);
-    ctx.lineTo(x + e, y1 - 8);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.font = fontOf({ ...HANDS.body, size: 37 });
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = ctx.fillStyle = '#000';
-  ctx.lineWidth = 0.7;
-  ctx.globalAlpha = on ? 1 : 0.94;
-  const ty = on ? 160 : 143;
-  ctx.fillText(r.name, x + w / 2, ty);
-  ctx.strokeText(r.name, x + w / 2, ty);
-  ctx.restore();
-}
-
-/** The hand of a scribe's margin, pointing back to the desk. @param {Ctx} ctx @param {number} x @param {number} y */
-function manicule(ctx, x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(1.22, 1.22);
-  ctx.strokeStyle = css(INKS.red.dense, 0.9);
-  ctx.fillStyle = css(INKS.red.dense, 0.22);
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.rect(56, -12, 12, 34);
-  ctx.fill();
-  ctx.moveTo(34, -4);
-  ctx.lineTo(4, -4);
-  ctx.quadraticCurveTo(-3, 0, 3, 4);
-  ctx.lineTo(29, 4);
-  ctx.moveTo(5, -4);
-  ctx.quadraticCurveTo(9, -1, 10, -4);
-  ctx.moveTo(34, -4);
-  ctx.quadraticCurveTo(44, -12, 56, -10);
-  ctx.moveTo(37, -3);
-  ctx.quadraticCurveTo(45, 3, 54, 2);
-  ctx.moveTo(29, 4);
-  ctx.quadraticCurveTo(26, 9, 33, 10);
-  ctx.quadraticCurveTo(29, 15, 36, 16);
-  ctx.quadraticCurveTo(33, 21, 42, 21);
-  ctx.quadraticCurveTo(50, 22, 56, 20);
-  ctx.stroke();
-  ctx.restore();
-}
+const RIBBON = { w: 168, gap: 8, y0: 97 };
 
 /**
  * The head of a page: the way back to the desk, and the ribbons.
@@ -206,14 +88,16 @@ function manicule(ctx, x, y) {
  */
 export function drawHead(ctx, at) {
   const m = at === 'L' ? VERSO : RECTO;
-  manicule(ctx, m.x0 - 4, 122);
-  line(ctx, { ...NOTE, size: 32 }, 'desk', m.x0 + 42, 182, { align: 'center' });
+  stamp(ctx, 'hand', m.x0 - 14, 100, 104);
+  line(ctx, { ...NOTE, size: 34 }, 'desk', m.x0 + 34, 188, { align: 'center' });
   /** @type {PageHit[]} */
   const hits = [{ kind: 'go', to: 'desk', x0: m.x0 - 72, y0: 0, x1: m.x0 + 100, y1: 214 }];
   const x = m.x1 - RIBBONS.length * RIBBON.w - (RIBBONS.length - 1) * RIBBON.gap;
   for (const [i, r] of RIBBONS.entries()) {
     const rx = x + i * (RIBBON.w + RIBBON.gap);
-    ribbon(ctx, rx, r, r.go === at);
+    // each hangs from the bar at the page's head, its name worked in gold thread; the page's own hangs longer
+    if (!stamp(ctx, `silk-${r.go}${+(r.go === at)}`, rx - 16, RIBBON.y0, RIBBON.w + 32))
+      line(ctx, { ...NOTE, ink: r.ink }, r.name, rx + RIBBON.w / 2, 150, { align: 'center' });
     hits.push({ kind: 'go', to: r.go, x0: rx - 4, y0: 0, x1: rx + RIBBON.w + 4, y1: 220 });
   }
   return hits;
@@ -347,8 +231,8 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
       for (const [i, ln] of lines.entries()) {
         const next = lines[i + 1];
         const item = ln.k === 'li';
-        const left = item ? x0 + 46 : ln.k === 'q' ? x0 + 34 : x0;
-        const base = ln.k === 'h' ? { ...HANDS.strong, size: 50 } : ln.k === 'q' ? HANDS.italic : HANDS.body;
+        const left = item ? x0 + 46 : ln.k === 'q' ? x0 + 40 : x0;
+        const base = ln.k === 'h' ? { ...HANDS.strong, size: 52 } : ln.k === 'q' ? { ...HANDS.italic, size: 40 } : HANDS.body;
         let runs = ln.runs;
         /** @type {{ letter: string, ground: 'blue' | 'rose', lines: number } | undefined} */
         let drop;
@@ -359,7 +243,7 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
           runs = [{ ...runs[0], t: t0.slice(1) || ' ' }, ...runs.slice(1)];
         }
         const para = setPara(ctx, inHand(runs, base), left, x1, { drop, lead: ln.k === 'q' ? 48 : LEAD });
-        const mark = item ? { n: ln.n, x: x0 + 16 } : ln.k === 'q' ? { x: x0 + 10, bar: true } : undefined;
+        const mark = item ? { n: ln.n, x: x0 + 16 } : ln.k === 'q' ? { x: x0 + 8, bar: true } : undefined;
         paras.push({ para, dy, cOff: chars, mark });
         chars += para.chars;
         dy += para.height + (item && next?.k === 'li' ? 4 : 16);
@@ -400,8 +284,8 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
           );
         if (it.blocks?.length)
           under.blocks = it.blocks.slice(0, 4).map((b) => {
-            const c = { box: layoutBlock(ctx, b, x0, x1), dy: ey };
-            ey += c.box.h + 18;
+            const c = { box: layoutBlock(ctx, b, x0, x1), dy: ey + 10 };
+            ey += c.box.h + 34;
             return c;
           });
         if (it.cites?.length)
@@ -412,7 +296,7 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
         if (it.chip?.label) {
           const label = `${it.chip.label} →`;
           under.chip = {
-            w: Math.min(x1 - x0, Math.ceil(widthOf(ctx, { ...HANDS.body, size: 38 }, label) + 52)),
+            w: Math.min(x1 - x0, Math.ceil(widthOf(ctx, { ...HANDS.body, size: 38 }, label) + 88)),
             h: 70,
             label,
             dy: ey,
@@ -458,6 +342,9 @@ export function layoutChat(ctx, items, now = Number.POSITIVE_INFINITY) {
   return { at, height: Math.max(0, last) };
 }
 
+/** The penwork a page is closed with, hanging from a point. @param {Ctx} ctx @param {number} x @param {number} y */
+const tail = (ctx, x, y) => stamp(ctx, 'tail', x - 77, y, 168);
+
 const OPENING = 'rite at the foot of the page, or hold the seal and speak. The answer is written here, and kept.';
 
 /**
@@ -480,7 +367,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
   const top = TOP + (notice ? 62 : 0);
   const lay = layoutChat(ctx, page.items, now);
   // the day's own heading goes up with the rest
-  const HEAD = 128;
+  const HEAD = 82 + RULE;
   const y0 = top + HEAD + 56 - (page.scroll ?? 0);
   /** @type {[number, number]} */
   const clip = [top - 30, end + 60];
@@ -497,9 +384,9 @@ export function drawChatBody(ctx, page, photoCtx = null) {
   let hasPhotos = false;
   const query = (page.find ?? '').trim().toLowerCase();
   const hy = y0 - HEAD + 6;
-  if (seen(hy - 60, 100)) {
+  if (seen(hy - 60, HEAD)) {
     line(ctx, HANDS.head, runningHead(page.date), xm, hy, { align: 'center' });
-    headRule(ctx, x0, x1, hy + 34);
+    headRule(ctx, x0, x1, hy + 26);
   }
   if (page.empty && !page.otr) {
     const p = setPara(ctx, [{ text: OPENING, hand: { ...HANDS.body, size: 56 } }], x0, x1, {
@@ -507,7 +394,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       drop: { letter: 'W', ground: 'blue', lines: 3 },
     });
     drawPara(ctx, p, y0 + 26);
-    line(ctx, { face: 'EB Garamond', size: 84, ink: 'red' }, '❧', xm, y0 + 26 + p.height + 70, { align: 'center' });
+    tail(ctx, xm, y0 + p.height + 40);
   }
 
   for (const e of lay.at) {
@@ -526,13 +413,20 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       const w = widthOf(ctx, HANDS.rubric, item.text);
       line(ctx, HANDS.rubric, item.text, x0, yb);
       ruled(ctx, x0 + w + 18, x1, yb - 9, 1.1, 'red', 0.55);
-      goldDot(ctx, x1, yb - 9, 5);
+      goldDot(ctx, x1, yb - 9, 8);
       continue;
     }
     if (item.kind === 'thinking') {
       const t = (now - (item.start ?? 0)) / 1000;
-      const a = (0.5 + 0.4 * Math.sin(t * 2.4)) * Math.min(1, Math.max(0, t * 2));
-      line(ctx, { face: 'EB Garamond', size: 84, ink: 'red' }, '❧', x0, yb + 14, { fade: () => a });
+      // the pen draws in the margin while it thinks, dries, and begins again
+      const u = (t % 5) / 5;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0 - 8, yb - 62, 92, 150 * Math.min(1, u * 1.5));
+      ctx.clip();
+      stamp(ctx, Math.floor(t / 5) % 2 ? 'spray-b' : 'spray-r', x0 + 72, yb - 60, -38, 0, Math.min(1, (1 - u) * 6));
+      stamp(ctx, Math.floor(t / 5) % 2 ? 'spray-r' : 'spray-b', x0 + 32, yb - 60, 38, 0, Math.min(1, (1 - u) * 6));
+      ctx.restore();
       let wy = yb;
       for (const p of [e.workParas?.title, e.workParas?.note, e.workParas?.using]) {
         if (!p) continue;
@@ -549,16 +443,16 @@ export function drawChatBody(ctx, page, photoCtx = null) {
         const r = { id: box.att.id, x0: box.x, y0: by, x1: box.x + box.w, y1: by + box.h };
         if (box.kind === 'photo') {
           hasPhotos = true;
-          drawPhotoPlate(photoCtx ?? ctx, box.att, box.x, by, box.w, box.h, 1);
+          drawPhotoPlate(photoCtx ?? ctx, box.att, box.x, by, box.w, box.h);
           hit({ kind: 'photo', att: box.att, ...r });
         } else if (box.kind === 'file') {
-          drawFileSlip(ctx, box.att, box.x, by, box.w, box.h, 1);
+          drawFileSlip(ctx, box.att, box.x, by, box.w, box.h);
           hit({ kind: 'file', name: box.att.name, ...r });
         } else {
-          drawVoiceMemo(ctx, box.att, box.x, by, box.w, box.h, 1);
+          drawVoiceMemo(ctx, box.att, box.x, by, box.w, box.h);
           busy ||= Boolean(box.att.playing);
           hit({ kind: 'memo', att: box.att, ...r });
-          if (box.transcript) drawPara(ctx, box.transcript, by + box.h + 40, { clip });
+          if (box.transcript) drawPara(ctx, box.transcript, by + box.h + 46, { clip });
         }
       }
     }
@@ -571,12 +465,13 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       if (part === 0 && p.cOff > 0) break;
       const py = yb + p.dy;
       if (p.mark && seen(py - 40, 60)) {
-        if (p.mark.bar) {
-          ctx.fillStyle = css(INKS.red.dense, 0.6);
-          ctx.fillRect(p.mark.x, py - 36, 3.5, p.para.height - 6);
-        } else if (p.mark.n) line(ctx, { ...HANDS.red, size: 42 }, p.mark.n, x0 + 34, py, { align: 'right' });
-        else goldDot(ctx, p.mark.x, py - 13, 8.5, true);
+        if (p.mark.bar) diples(ctx, p.para, p.mark.x, py);
+        else if (p.mark.n) line(ctx, { ...HANDS.red, size: 42 }, p.mark.n, x0 + 34, py, { align: 'right' });
+        else goldDot(ctx, p.mark.x, py - 13, 10);
       }
+      // the letter's own penwork, down the margin of what it begins
+      if (p.para.cap && height > 220)
+        stamp(ctx, p.para.cap.ground === 'blue' ? 'spray-r' : 'spray-b', x0 - 39, py - 34, 34, 0, Math.min(1, Math.max(0, (part ?? 99) / 60)));
       busy = drawPara(ctx, p.para, py, { reveal: part, start, lps, ...pen }) && start != null ? true : busy;
       bottom = Math.max(bottom, py + p.para.height);
     }
@@ -586,7 +481,7 @@ export function drawChatBody(ctx, page, photoCtx = null) {
       const words = p?.para.words.filter((w) => w.line === p.para.lines - 1) ?? [];
       const w = words.reduce((/** @type {typeof words[0] | undefined} */ a, b) => (a && a.x + a.w > b.x + b.w ? a : b), undefined);
       const ly = p ? yb + p.dy + (p.para.lines - 1) * 60 : 0;
-      if (w && x1 - (w.x + w.w) > 110 && seen(ly - 40, 50)) filler(ctx, w.x + w.w + 26, x1 - 6, ly - 15, 19, index % 2);
+      if (w && x1 - (w.x + w.w) > 110 && seen(ly - 40, 50)) filler(ctx, w.x + w.w + 30, x1 - 6, ly - 15, 21, index % 2);
       if (e.whyPara) drawPara(ctx, e.whyPara.para, yb + e.whyPara.dy, { clip });
       continue;
     }
@@ -601,48 +496,47 @@ export function drawChatBody(ctx, page, photoCtx = null) {
               ? { kind: 'got', label: 'Got it' }
               : null;
       if (act) {
-        const w = widthOf(ctx, { ...HANDS.body, size: 38 }, act.label) + 52;
+        const w = widthOf(ctx, { ...HANDS.body, size: 38 }, act.label) + 88;
         const by = bottom - 30;
-        drawPill(ctx, x0 + 34, by, w, 66, act.label, { ink: 'red', fill: 0.13 });
+        drawPill(ctx, x0 + 34, by, w, 70, act.label, 'red');
         hit({ ...act, x0: x0 + 20, y0: by - 14, x1: x0 + 48 + w, y1: by + 80 });
       }
       continue;
     }
     /** @param {{ pills: ReturnType<typeof wrapPills>['pills'], dy: number } | undefined} g
-     * @param {(data: any) => any} what @param {(data: any) => { ink?: 'red' | 'sepia', fill?: number, label?: string }} how */
-    const pills = (g, what, how) => {
+     * @param {(data: any) => any} what
+     * @param {(data: any) => { ink?: 'red' | 'sepia', label?: string }} [how] */
+    const pills = (g, what, how = () => ({ ink: 'red' })) => {
       for (const pl of g?.pills ?? []) {
         const py = yb + (g?.dy ?? 0) + pl.y;
         if (!seen(py, pl.h)) continue;
         const o = how(pl.data);
-        drawPill(ctx, pl.x, py, pl.w, pl.h, o.label ?? pl.label, o);
+        drawPill(ctx, pl.x, py, pl.w, pl.h, o.label ?? pl.label, o.ink);
         hit({ ...what(pl.data), x0: pl.x - 5, y0: py - 7, x1: pl.x + pl.w + 5, y1: py + pl.h + 7 });
       }
     };
-    for (const c of e.codes ?? []) if (seen(yb + c.dy, c.box.h)) drawCodeBox(ctx, c.box, yb + c.dy, 1, actions);
+    for (const c of e.codes ?? []) if (seen(yb + c.dy, c.box.h)) drawCodeBox(ctx, c.box, yb + c.dy, actions);
     pills(
       e.picks,
       (id) => ({ kind: 'pick', id }),
-      (id) =>
-        page.playingPick === id ? { ink: 'red', fill: 0.22, label: '■ Stop' } : { ink: 'red', fill: 0.1 },
+      (id) => ({ ink: 'red', ...(page.playingPick === id ? { label: '■ Stop' } : {}) }),
     );
     for (const b of e.blocks ?? [])
-      if (seen(yb + b.dy, b.box.h)) drawBlock(ctx, b.box, x0, x1, yb + b.dy, () => 1, clip, actions);
+      if (seen(yb + b.dy, b.box.h)) drawBlock(ctx, b.box, x0, x1, yb + b.dy, clip, actions);
     if (e.cites) line(ctx, SUB, 'Where to study', x0, yb + e.cites.dy - 14);
     pills(
       e.cites,
       (c) => ({ kind: 'cite', ref: c.ref, label: c.label }),
-      () => ({ ink: 'red', fill: 0.08 }),
     );
     if (e.chip && item.chip) {
       const cy = yb + e.chip.dy;
-      drawPill(ctx, x0, cy, e.chip.w, e.chip.h, e.chip.label, { ink: 'red', fill: 0.14 });
+      drawPill(ctx, x0, cy, e.chip.w, e.chip.h, e.chip.label, 'red');
       hit({ kind: 'chip', chip: item.chip, x0, y0: cy - 7, x1: x0 + e.chip.w, y1: cy + e.chip.h + 7 });
     }
     pills(
       e.follows,
       (f) => ({ kind: 'followup', text: f.label, replyId: item.id ?? '' }),
-      (f) => ({ ink: f.choice ? 'red' : 'sepia', fill: f.choice ? 0.12 : 0.08 }),
+      (f) => ({ ink: f.choice ? 'red' : 'sepia' }),
     );
     if (e.usingDy !== undefined && item.using?.length) {
       const uy = yb + e.usingDy;
@@ -768,60 +662,13 @@ export function panelOf(ctx, { draft = '', pending = 0, about = '', hint = '', f
   return { ...at, foot, base, lines: lines.map((l, i) => ({ ...l, y: first + i * WRITE.lead })), top: y - 6 };
 }
 
-/** A roundel of the page's own bar, a cross in gold on blue: to tip something into the page.
- * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r */
-function roundel(ctx, x, y, r) {
-  ctx.save();
-  ctx.fillStyle = css([0.86, 0.66, 0.26]);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r * 0.86);
-  g.addColorStop(0, css([0.3, 0.42, 0.78]));
-  g.addColorStop(1, css([0.13, 0.2, 0.52]));
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.84, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = css([0.25, 0.18, 0.12], 0.8);
-  ctx.lineWidth = 1.4;
-  for (const k of [1, 0.84]) {
-    ctx.beginPath();
-    ctx.arc(x, y, r * k, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = css([1, 0.86, 0.5]);
-  ctx.lineWidth = r * 0.17;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x - r * 0.42, y);
-  ctx.lineTo(x + r * 0.42, y);
-  ctx.moveTo(x, y - r * 0.42);
-  ctx.lineTo(x, y + r * 0.42);
-  ctx.stroke();
-  for (let i = 0; i < 4; i++) {
-    const a = Math.PI / 4 + (i * Math.PI) / 2;
-    goldDot(ctx, x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56, r * 0.09);
-  }
-  ctx.restore();
-}
-
 /** The painted bar the page's frame is made of, across the page over the lines one writes on.
  * @param {Ctx} ctx @param {number} y */
 function bar(ctx, y) {
   const { x0, x1 } = FRAME.R;
-  ctx.save();
-  for (const [dy, h, c] of /** @type {[number, number, number[]][]} */ ([
-    [-8, 3, [0.87, 0.66, 0.28]],
-    [-4, 4, [0.24, 0.32, 0.66]],
-    [2, 4, [0.24, 0.32, 0.66]],
-    [7, 3, [0.87, 0.66, 0.28]],
-  ])) {
-    ctx.fillStyle = css(c, 0.95);
-    ctx.fillRect(x0 + 4, y + dy, x1 - x0 - 8, h);
-  }
-  ctx.restore();
-  for (const x of [x0 + (x1 - x0) * 0.25, (x0 + x1) / 2, x0 + (x1 - x0) * 0.75]) goldDot(ctx, x, y + 0.5, 11, true);
+  const w = (x1 - x0 - 24) / 2;
+  for (const k of [0, 1]) stamp(ctx, 'rail', x0 + 12 + k * w, y - 11, w, 23);
+  for (const k of [0.25, 0.5, 0.75]) goldDot(ctx, x0 + (x1 - x0) * k, y + 0.5, 14);
 }
 
 /** How far into a line of the draft a character is, as it is written (pu from the line's start).
@@ -877,10 +724,9 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
     line(ctx, SUB, clipText(ctx, page.hint, x1 - WRITE.x), WRITE.x, p.hint);
   }
   if (page.about) {
-    ctx.fillStyle = css(INKS.red.dense, 0.6);
-    ctx.fillRect(WRITE.x - 20, p.about - 6, 3.5, 46);
     ctx.font = fontOf(HANDS.italic);
-    line(ctx, HANDS.italic, clipText(ctx, page.about, x1 - WRITE.x - 70), WRITE.x, p.about + 30);
+    const q = line(ctx, HANDS.italic, clipText(ctx, page.about, x1 - WRITE.x - 90), WRITE.x + 24, p.about + 30);
+    diples(ctx, q, WRITE.x, p.about + 30);
     line(ctx, { ...HANDS.red, size: 54 }, '×', x1 - 14, p.about + 34, { align: 'right' });
     hits.push({ kind: 'about-clear', x0: x1 - 90, y0: p.about - 40, x1: x1 + 30, y1: p.about + 66 });
   }
@@ -890,7 +736,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
     const w = img ? 108 : 200;
     if (img) {
       hasPhotos = true;
-      drawPhotoPlate(photoCtx ?? ctx, att, px, p.pending, w, 108, 1, true);
+      drawPhotoPlate(photoCtx ?? ctx, att, px, p.pending, w, 108, true);
     } else {
       ctx.save();
       ctx.strokeStyle = css(INKS.sepia.dense, 0.75);
@@ -955,7 +801,7 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   }
   hits.push({ kind: 'draft', x0: WRITE.x - 20, y0: p.lines[0].y - 62, x1: WRITE.last, y1: p.foot });
 
-  roundel(ctx, x0 + 30, p.foot - 72, 33);
+  if (!stamp(ctx, 'roundel', x0 - 12, p.foot - 114, 84)) blot(ctx, x0 + 30, p.foot - 72, 34, 'blueblack', '+');
   hits.push({ kind: 'attach', x0: x0 - 36, y0: p.foot - 134, x1: x0 + 72, y1: p.foot + 20 });
 
   const up = page.ready ?? 0;
@@ -972,27 +818,10 @@ export function drawWritingArea(ctx, page, photoCtx = null) {
   return { hits, hasPhotos, panel: p };
 }
 
-/** A round gold note over the foot: down to the newest line. @param {Ctx} ctx @param {number} y @returns {PageHit} */
+/** A roundel over the foot: down to the newest line. @param {Ctx} ctx @param {number} y @returns {PageHit} */
 export function drawNewest(ctx, y) {
   const x = SEAL.x;
-  ctx.save();
-  ctx.fillStyle = css([0.93, 0.83, 0.62], 0.96);
-  ctx.strokeStyle = css(INKS.red.dense, 0.85);
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(x, y, 34, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.lineWidth = 4;
-  ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x, y - 15);
-  ctx.lineTo(x, y + 15);
-  ctx.moveTo(x - 11, y + 4);
-  ctx.lineTo(x, y + 16);
-  ctx.lineTo(x + 11, y + 4);
-  ctx.stroke();
-  ctx.restore();
+  if (!stamp(ctx, 'newest', x - 42, y - 42, 84)) blot(ctx, x, y, 34, 'blueblack', '↓');
   return { kind: 'newest', x0: x - 62, y0: y - 60, x1: x + 62, y1: y + 60 };
 }
 
@@ -1007,177 +836,8 @@ export function drawNewest(ctx, y) {
  *   sections: { head: string, text?: string, rows?: [string, string][] }[] }} Briefing
  */
 
-/** The weather as a miniature: gold and blue, in the gilded frame a page's great initial has.
- * @param {Ctx} ctx @param {number} x @param {number} y @param {number} s @param {Sky} sky @param {boolean} night */
-function miniature(ctx, x, y, s, sky, night) {
-  ctx.save();
-  ctx.fillStyle = css([0.84, 0.64, 0.26]);
-  ctx.fillRect(x, y, s, s);
-  ctx.strokeStyle = css([0.24, 0.17, 0.12], 0.9);
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(x, y, s, s);
-  const m = s * 0.055;
-  ctx.beginPath();
-  ctx.rect(x + m, y + m, s - 2 * m, s - 2 * m);
-  ctx.clip();
-  const g = ctx.createLinearGradient(0, y, 0, y + s);
-  const [a, b] = night
-    ? [
-        [0.07, 0.11, 0.34],
-        [0.3, 0.38, 0.68],
-      ]
-    : sky === 'sun' || sky === 'cloud'
-      ? [
-          [0.22, 0.42, 0.84],
-          [0.72, 0.82, 0.95],
-        ]
-      : [
-          [0.36, 0.42, 0.56],
-          [0.7, 0.74, 0.8],
-        ];
-  g.addColorStop(0, css(a));
-  g.addColorStop(1, css(b));
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, s, s);
-  const c = [x + s * 0.5, y + s * 0.46];
-  if (night)
-    for (let i = 0; i < 17; i++) {
-      const [u, v] = [(i * 0.618 + 0.13) % 1, (i * 0.381 + 0.09) % 0.8];
-      goldDot(ctx, x + s * (0.08 + u * 0.84), y + s * (0.08 + v), s * (i % 4 ? 0.009 : 0.017), !(i % 4));
-    }
-  const shows = sky === 'sun' || sky === 'moon' || sky === 'cloud';
-  if (shows && !night) {
-    ctx.fillStyle = css([1, 0.8, 0.3]);
-    ctx.strokeStyle = css([0.62, 0.36, 0.08], 0.9);
-    ctx.lineWidth = 1.4;
-    for (let i = 0; i < 16; i++) {
-      const t = (i / 16) * Math.PI * 2;
-      const [r0, r1, w] = [s * 0.19, s * (i % 2 ? 0.31 : 0.38), i % 2 ? 0.1 : 0.13];
-      ctx.beginPath();
-      ctx.moveTo(c[0] + Math.cos(t - w) * r0, c[1] + Math.sin(t - w) * r0);
-      const bend = i % 2 ? 0.16 : 0;
-      ctx.quadraticCurveTo(
-        c[0] + Math.cos(t + bend) * (r0 + r1) * 0.5,
-        c[1] + Math.sin(t + bend) * (r0 + r1) * 0.5,
-        c[0] + Math.cos(t) * r1,
-        c[1] + Math.sin(t) * r1,
-      );
-      ctx.lineTo(c[0] + Math.cos(t + w) * r0, c[1] + Math.sin(t + w) * r0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    goldDot(ctx, c[0], c[1], s * 0.2);
-    face(ctx, c[0], c[1], s * 0.2);
-  } else if (shows) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(c[0], c[1], s * 0.25, -Math.PI * 0.36, Math.PI * 1.36 - Math.PI * 0.36 + 0.4);
-    ctx.fillStyle = css([1, 0.9, 0.62]);
-    ctx.beginPath();
-    ctx.arc(c[0], c[1], s * 0.25, Math.PI * 0.28, Math.PI * 1.72);
-    ctx.arc(c[0] + s * 0.14, c[1], s * 0.2, Math.PI * 1.6, Math.PI * 0.4, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = css([0.5, 0.34, 0.12], 0.9);
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
-  }
-  // clouds in the scribe's manner: scallops, white into blue
-  const puff = (/** @type {number} */ px, /** @type {number} */ py, /** @type {number} */ w, dark = 0) => {
-    const bumps = [
-      [-0.36, 0.05, 0.17], [-0.15, -0.1, 0.22], [0.12, -0.13, 0.24], [0.36, 0.03, 0.18],
-    ];
-    for (const pass of [0, 1]) {
-      ctx.beginPath();
-      for (const [bx, by, r] of bumps) {
-        ctx.moveTo(px + bx * w + r * w, py + by * w);
-        ctx.arc(px + bx * w, py + by * w, r * w, 0, Math.PI * 2);
-      }
-      ctx.rect(px - w * 0.5, py, w, w * 0.2);
-      if (pass) {
-        const k = ctx.createLinearGradient(0, py - w * 0.35, 0, py + w * 0.2);
-        k.addColorStop(0, css([1 - dark * 0.35, 1 - dark * 0.33, 1 - dark * 0.28]));
-        k.addColorStop(1, css([0.7 - dark * 0.3, 0.77 - dark * 0.3, 0.88 - dark * 0.26]));
-        ctx.fillStyle = k;
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = css([0.2, 0.26, 0.42], 0.95);
-        ctx.lineWidth = 3.4;
-        ctx.stroke();
-      }
-    }
-  };
-  if (sky !== 'sun' && sky !== 'moon') {
-    const wet = sky === 'rain' || sky === 'storm' ? 1 : sky === 'mist' ? 0.25 : sky === 'snow' ? 0.4 : 0;
-    puff(x + s * 0.7, y + s * (sky === 'cloud' ? 0.66 : 0.36), s * 0.5, wet);
-    puff(x + s * 0.32, y + s * (sky === 'cloud' ? 0.76 : 0.46), s * 0.56, wet);
-  }
-  if (sky === 'rain' || sky === 'storm' || sky === 'snow') {
-    ctx.strokeStyle = ctx.fillStyle = sky === 'snow' ? 'rgba(255,255,255,.95)' : css([0.12, 0.22, 0.56], 0.9);
-    ctx.lineWidth = 2.4;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 22; i++) {
-      const [px, py] = [x + s * (0.1 + ((i * 0.618) % 1) * 0.82), y + s * (0.6 + ((i * 0.381) % 1) * 0.32)];
-      ctx.beginPath();
-      if (sky === 'snow') {
-        ctx.arc(px, py, 2.6, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.moveTo(px, py);
-        ctx.lineTo(px - s * 0.022, py + s * 0.075);
-        ctx.stroke();
-      }
-    }
-  }
-  if (sky === 'storm') {
-    ctx.fillStyle = css([1, 0.78, 0.2]);
-    ctx.strokeStyle = css([0.5, 0.28, 0.06]);
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (const [i, [u, v]] of [
-      [0.52, 0.5], [0.4, 0.72], [0.49, 0.72], [0.42, 0.93], [0.62, 0.65], [0.52, 0.65], [0.6, 0.5],
-    ].entries())
-      if (i) ctx.lineTo(x + s * u, y + s * v);
-      else ctx.moveTo(x + s * u, y + s * v);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-  if (sky === 'mist') {
-    ctx.strokeStyle = 'rgba(255,255,255,.75)';
-    ctx.lineWidth = s * 0.03;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(x + s * (0.12 + (i % 2) * 0.1), y + s * (0.6 + i * 0.09));
-      ctx.lineTo(x + s * (0.78 + (i % 2) * 0.1), y + s * (0.6 + i * 0.09));
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-/** A quiet face, as the old suns had. @param {Ctx} ctx @param {number} x @param {number} y @param {number} r */
-function face(ctx, x, y, r) {
-  ctx.save();
-  ctx.strokeStyle = css([0.45, 0.25, 0.08], 0.9);
-  ctx.lineWidth = Math.max(1.2, r * 0.05);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (const k of [-1, 1]) {
-    ctx.moveTo(x + k * r * 0.5, y - r * 0.12);
-    ctx.quadraticCurveTo(x + k * r * 0.34, y - r * 0.02, x + k * r * 0.2, y - r * 0.12);
-    ctx.moveTo(x + k * r * 0.56, y - r * 0.3);
-    ctx.quadraticCurveTo(x + k * r * 0.34, y - r * 0.44, x + k * r * 0.14, y - r * 0.28);
-  }
-  ctx.moveTo(x + r * 0.06, y - r * 0.2);
-  ctx.quadraticCurveTo(x + r * 0.13, y + r * 0.14, x - r * 0.04, y + r * 0.14);
-  ctx.moveTo(x - r * 0.24, y + r * 0.36);
-  ctx.quadraticCurveTo(x, y + r * 0.5, x + r * 0.24, y + r * 0.36);
-  ctx.stroke();
-  ctx.restore();
-}
+/** The picture of a day's sky, by its name in the release. @param {{ sky: Sky, night: boolean }} w */
+export const skyName = ({ sky: s, night }) => ((s === 'sun' && night) || s === 'moon' ? 'moon1' : `${s}${+night}`);
 
 /** The hours to come: the temperature as a line drawn with a pen, and the chance of rain as blue strokes under it.
  * @param {Ctx} ctx @param {{ at: string, temp: number, rain: number }[]} hours @param {number} x0 @param {number} x1
@@ -1213,12 +873,13 @@ function hoursOf(ctx, hours, x0, x1, y) {
   ctx.restore();
   const small = { ...HANDS.italic, size: 32 };
   for (let i = 0; i < n; i += Math.max(1, Math.round((n - 1) / 4))) {
-    goldDot(ctx, X(i), Y(hours[i].temp), 6);
+    goldDot(ctx, X(i), Y(hours[i].temp), 9);
     line(ctx, small, `${hours[i].temp}°`, X(i), Y(hours[i].temp) - 18, { align: 'center' });
     line(ctx, small, hours[i].at, X(i), y + 140, { align: 'center' });
   }
 }
 
+const SKY = { w: 720, h: 380 };
 /** The left page: the day, its sky, and what it holds. @param {Ctx} ctx @param {Briefing | null} b
  * @param {number} [scroll] @returns {{ height: number, hits: PageHit[] }} */
 export function drawBriefing(ctx, b, scroll = 0) {
@@ -1234,15 +895,16 @@ export function drawBriefing(ctx, b, scroll = 0) {
     if (seen(y, 100)) {
       line(ctx, { ...HANDS.head, size: 96, rot: 0.15 }, DAYS[b.date.getDay()], mid, y, { align: 'center' });
       line(ctx, HANDS.red, dayLine(b.date), mid, y + 62, { align: 'center' });
-      headRule(ctx, x0, x1, y + 94);
+      if (!b.weather) headRule(ctx, x0, x1, y + 84);
     }
-    y += 134;
+    y += b.weather ? 92 : 96 + RULE;
     const w = b.weather;
     if (w) {
-      const s = 236;
+      const s = 200;
+      if (seen(y + SKY.h, SKY.h)) sky(ctx, mid - SKY.w / 2, y, SKY.w, SKY.h);
+      y += hasSky() ? SKY.h + 14 : 20;
       if (seen(y + s / 2, s)) {
-        miniature(ctx, x0, y, s, w.sky, w.night);
-        const tx = x0 + s + 34;
+        const tx = x0;
         const m = /^(-?\d+)(.*)$/.exec(w.temp);
         if (m) {
           const big = { face: 'EB Garamond', size: 168, ink: 'iron', weight: 0.8 };
@@ -1253,11 +915,9 @@ export function drawBriefing(ctx, b, scroll = 0) {
           line(ctx, HANDS.red, 'Tomorrow', x1, y + 56, { align: 'right' });
           line(ctx, HANDS.body, w.tomorrow, x1, y + 108, { align: 'right' });
         }
-        ctx.font = fontOf(HANDS.italic);
-        const p = setPara(ctx, [{ text: w.detail, hand: HANDS.italic }], tx, x1, { lead: 45 });
-        drawPara(ctx, p, y + (m ? 180 : 60), { clip });
+        drawPara(ctx, setPara(ctx, [{ text: w.detail, hand: HANDS.italic }], tx, x1, { lead: 45 }), y + (m ? 182 : 60), { clip });
       }
-      y += s + 34;
+      y += s + 24;
       if (w.hours && w.hours.length > 2) {
         if (seen(y + 70, 100)) hoursOf(ctx, w.hours, x0, x1, y + 30);
         y += 206;
@@ -1267,10 +927,10 @@ export function drawBriefing(ctx, b, scroll = 0) {
     for (const [i, s] of b.sections.entries()) {
       if (seen(y)) {
         const head = { ...HANDS.rubric, size: 40 };
-        line(ctx, { ...HANDS.pilcrow, size: 46 }, '¶', x0, y);
+        line(ctx, { face: 'EB Garamond', size: 46, ink: 'blue', rot: 0.1 }, '¶', x0, y);
         line(ctx, head, s.head, x0 + 36, y);
         const xe = x0 + 36 + widthOf(ctx, head, s.head) + 24;
-        if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y - 12, 18, i % 2);
+        if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y - 12, 21, i % 2);
       }
       y += 62;
       if (s.text) {
@@ -1288,13 +948,13 @@ export function drawBriefing(ctx, b, scroll = 0) {
           drawPara(ctx, p, y, { clip });
           y += p.height + 10;
         }
-        ctx.fillStyle = css([0.83, 0.62, 0.25], 0.9);
-        ctx.fillRect(x0 + wide + 10, from, 2.6, y - from - 24);
+        ctx.fillStyle = css(INKS.red.dense, 0.45);
+        for (const dx of [8, 13]) ctx.fillRect(x0 + wide + dx, from, 1.4, y - from - 24);
       }
       y += 34;
     }
-    if (seen(y)) line(ctx, { face: 'EB Garamond', size: 76, ink: 'red' }, '❧', mid, y + 18, { align: 'center' });
-    y += 60;
+    if (seen(y + 200, 460)) tail(ctx, mid, y - 20);
+    y += 440;
   }
   veil(ctx, top - 4, FOOT - 6);
   return { height: b ? y + scroll - top : 0, hits: drawHead(ctx, 'L') };
@@ -1304,7 +964,7 @@ export function drawBriefing(ctx, b, scroll = 0) {
 
 /** @typedef {{ id?: string, title: string, note?: string, focus?: string }} PastEntry */
 /** A month of the book: its days that hold something, newest first. `letter` is the day's Sunday letter, as calendars
- * had it. @typedef {{ name: string, days: { n: number, letter: string, entries: PastEntry[] }[] }} Month */
+ * had it. @typedef {{ name: string, n: number, days: { n: number, letter: string, entries: PastEntry[] }[] }} Month */
 /** What a search found. @typedef {{ q: string, busy: boolean, note: string, rows: (PastEntry & { when: string })[] }} Found */
 
 /** Each day's letter in a calendar of hours: a to g from the first of January, the leap day without one of its own.
@@ -1325,7 +985,7 @@ export function monthsOf(list, today) {
     const name = MONTHS[c.at.getMonth()] + (year === today.getFullYear() ? '' : ` ${year}`);
     let m = months[months.length - 1];
     if (m?.name !== name) {
-      m = { name, days: [] };
+      m = { name, n: c.at.getMonth() + 1, days: [] };
       months.push(m);
     }
     let d = m.days[m.days.length - 1];
@@ -1357,10 +1017,19 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
   const row = (e, x, y, note = e.note ?? '') => {
     if (!seen(y)) return;
     ctx.font = fontOf(title);
-    line(ctx, title, clipText(ctx, e.title, x1 - x), x, y);
-    if (note) {
-      ctx.font = fontOf(SUB);
-      line(ctx, SUB, clipText(ctx, note, x1 - x), x, y + 38);
+    for (const [hand, words, dy] of /** @type {[Hand, string, number][]} */ ([
+      [title, e.title, 0],
+      [SUB, note, 38],
+    ])) {
+      if (!words) continue;
+      ctx.font = fontOf(hand);
+      const s = clipText(ctx, words, x1 - x);
+      line(ctx, hand, s, x, y + dy);
+      // what was looked for, underlined in red as a reader marks a line
+      const at = found?.q ? s.toLowerCase().indexOf(found.q.toLowerCase()) : -1;
+      if (at < 0) continue;
+      const ux = x + widthOf(ctx, hand, s.slice(0, at));
+      ruled(ctx, ux - 3, ux + widthOf(ctx, hand, s.slice(at, at + (found?.q.length ?? 0))) + 3, y + dy + 10, 2.2, 'red', 0.75);
     }
     if (e.id && y > top - 20 && y < FOOT + 10)
       hits.push({
@@ -1387,31 +1056,25 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
       drawPara(ctx, p, y);
       y += p.height;
     }
+    if (seen(y + 200, 420) && !found.busy) tail(ctx, (x0 + x1) / 2, y + 6);
+    y += 330;
   } else
     for (const [i, m] of months.entries()) {
       if (seen(y + 40, 130)) {
-        const s = 118;
-        initial(ctx, 'K', x0, y - 46, s, i % 2 ? 'rose' : 'blue');
-        initial(ctx, 'L', x0 + s, y - 46, s, i % 2 ? 'blue' : 'rose');
-        const head = { ...HANDS.head, size: 66, ink: i % 2 ? 'blue' : 'red' };
-        line(ctx, head, m.name, x0 + 2 * s + 28, y + 26);
-        const xe = x0 + 2 * s + 28 + widthOf(ctx, head, m.name) + 26;
-        if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y + 8, 22, i % 2);
+        // its KL, as one painter gave each month its own
+        stamp(ctx, `kl${m.n}`, x0 - 8, y - 54, 276);
+        const head = { ...HANDS.head, size: 70, ink: i % 2 ? 'blue' : 'red' };
+        line(ctx, head, m.name, x0 + 292, y + 28);
+        const xe = x0 + 292 + widthOf(ctx, head, m.name) + 30;
+        if (x1 - xe > 60) filler(ctx, xe, x1 - 6, y + 8, 24, i % 2);
       }
       y += 148;
       const first = y;
       for (const d of m.days) {
         if (seen(y)) {
           line(ctx, { ...HANDS.red, size: 58, base: 0 }, String(d.n), x0 + 66, y, { align: 'right' });
-          const sunday = d.letter === 'A';
-          line(
-            ctx,
-            { ...HANDS.rubric, size: sunday ? 44 : 34, ink: sunday ? 'red' : 'blue' },
-            d.letter,
-            x0 + 106,
-            y,
-            { align: 'center' },
-          );
+          if (d.letter !== 'A' || !stamp(ctx, 'sunday', x0 + 84, y - 36, 46))
+            line(ctx, { ...HANDS.rubric, size: 38, ink: 'blue' }, d.letter, x0 + 106, y, { align: 'center' });
         }
         for (const e of d.entries) {
           row(e, x0 + 158, y);
@@ -1421,12 +1084,16 @@ export function drawPast(ctx, { months, scroll = 0, found = null, finding = fals
       // the calendar's ruled columns
       const [a, b] = [Math.max(top - 30, first - 54), Math.min(FOOT, y - 40)];
       if (b > a)
-        for (const x of [x0 + 80, x0 + 132, x0 + 138]) {
+        for (const x of [x0 + 76, x0 + 136, x0 + 142]) {
           ctx.fillStyle = css(INKS.red.dense, 0.42);
           ctx.fillRect(x, a, 1.4, b - a);
         }
       y += 56;
     }
+  if (!found?.q && months.length) {
+    if (seen(y + 170, 420)) tail(ctx, (x0 + x1) / 2, y);
+    y += 330;
+  }
   const height = y - from;
   veil(ctx, top - 14, FOOT - 6);
   // the line one searches on, which stays

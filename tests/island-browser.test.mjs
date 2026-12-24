@@ -476,7 +476,7 @@ test('reduced motion snaps shape and fades content; cold Podcasts opens under it
   }finally{await context.close();}
 });
 
-test('a cold open reveals the coloured cover immediately; reversals settle and the playing frame wins on return',opts,async t=>{
+test('a cold open shows the app’s own dark at once, with its icon and no pill; reversals settle and the playing frame wins on return',opts,async t=>{
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
   try{
     const page=await signedIn(context);await page.goto(`${base}/`);
@@ -485,9 +485,9 @@ test('a cold open reveals the coloured cover immediately; reversals settle and t
     const opening=await page.evaluate(async()=>{
       const m=await import('/th/island/island.js');await m.openApp('music');
       const shell=document.querySelector('.th-app-shell'),cover=shell.querySelector('.th-app-wait');
-      return {hidden:shell.classList.contains('parked'),waiting:!cover.hidden,dots:cover.querySelectorAll('i').length,color:getComputedStyle(cover).backgroundColor,clip:shell.style.clipPath};
+      return {hidden:shell.classList.contains('parked'),waiting:!cover.hidden,icon:cover.querySelector('use')?.getAttribute('href'),words:cover.textContent,color:getComputedStyle(cover).backgroundColor,clip:shell.style.clipPath};
     });
-    assert.equal(opening.hidden,false);assert.equal(opening.waiting,true);assert.equal(opening.dots,3);assert.equal(opening.color,'rgb(47, 125, 246)');near((await pathBox(page,opening.clip)).height,36,'grows from the compact capsule');
+    assert.equal(opening.hidden,false);assert.equal(opening.waiting,true);assert.equal(opening.icon,'/ui/icons.svg#music-notes-simple');assert.equal(opening.words,'');assert.equal(opening.color,'rgb(0, 0, 0)','black, as the app is');near((await pathBox(page,opening.clip)).height,36,'grows from the compact capsule');
     await page.waitForSelector('iframe[data-ready=true]',{state:'attached'});await settle(page);
     // Reverse before either endpoint: no destroyed frame or invisible final capsule.
     await page.evaluate(async()=>{const m=await import('/th/island/island.js');void m.collapse('reverse');await new Promise(requestAnimationFrame);void m.expand('reverse');await new Promise(requestAnimationFrame);await m.collapse('reverse');await m.whenResting();});

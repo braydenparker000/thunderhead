@@ -5,7 +5,7 @@
 // up to the head of the page, and its answer is written under it. While one reads, mipmaps are skipped as the page is
 // written and scrolled, and made again once the book is left.
 
-import { FRAME, PAGE } from './book.js';
+import { FRAME, nib, PAGE, takeSheet, takeSky } from './book.js';
 import {
   draftCharAt,
   drawBriefing,
@@ -15,6 +15,7 @@ import {
   drawPast,
   drawWritingArea,
   panelOf,
+  skyName,
   TOP,
 } from './pages.js';
 import { meshUv } from './surfaces.js';
@@ -44,9 +45,10 @@ export function pageAt(def, toScreen, x, y) {
 /**
  * The book's live pages.
  * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>, scale?: number,
- *   date?: () => Date }} o `scale`: dots of the canvas to a page unit
+ *   date?: () => Date, blob?: (path: string) => Promise<Blob> }} o `scale`: dots of the canvas to a page unit; `blob`: a
+ *   file of the release, for what is painted on the pages
  */
-export function createBookView({ space, scale = 0.86, date = () => new Date() }) {
+export function createBookView({ space, scale = 0.96, date = () => new Date(), blob }) {
   const { surfaces } = space;
   const mesh = { verso: space.look.live.pageL, recto: space.look.live.pageR };
   const at = ['book', 'desk'];
@@ -81,8 +83,8 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
   /** @type {PageHit[]} */
   let headHits = [];
   let headDrawn = false;
-  const verso = surfaces.add(mesh.verso, pages.verso.tex, 'multiply', { order: 4, at });
-  const recto = surfaces.add(mesh.recto, pages.recto.tex, 'multiply', { order: 4, at });
+  const verso = surfaces.add(mesh.verso, pages.verso.tex, 'ink', { order: 4, at });
+  const recto = surfaces.add(mesh.recto, pages.recto.tex, 'ink', { order: 4, at });
 
   // Lazily allocated tipped-in colour photo layer (zero RAM/VRAM cost when no images are in today's chat)
   /** @type {{ c: HTMLCanvasElement, ctx: CanvasRenderingContext2D, tex: WebGLTexture, body: { c: HTMLCanvasElement, ctx: CanvasRenderingContext2D }, surf: ReturnType<typeof surfaces.add>, drawn: boolean } | null} */
@@ -201,6 +203,46 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     wake();
   };
 
+  // What the painter did comes with the release: the sheet of initials, seals and silk, and the picture of the day's sky.
+  // The words do not wait for it.
+  let painted = '';
+  /** @param {string} path */
+  const picture = async (path) => (blob ? createImageBitmap(await blob(path)) : null);
+  let asked = !space.look.hand;
+  const fetchSheet = () => {
+    if (asked) return;
+    asked = true;
+    picture('room/hand.webp')
+      .then((img) => {
+        takeSheet(img, space.look.hand ?? {});
+        headDrawn = false;
+        state.bodyDirty = true;
+        for (const p of Object.values(pages)) p.dirty ||= p.drawn;
+        wake();
+      })
+      .catch(() => {
+        asked = false; // again once the phone is online, or the book is opened
+      });
+  };
+  fetchSheet();
+  addEventListener('online', fetchSheet);
+  /** @param {Briefing | null} b */
+  const paintSky = (b) => {
+    const name = b?.weather ? skyName(b.weather) : '';
+    if (!name || name === painted || !space.look.hand) return;
+    painted = name;
+    picture(`sprites/${name}.webp`)
+      .then((img) => {
+        if (painted !== name) return;
+        takeSky(img);
+        pages.verso.dirty = true;
+        wake();
+      })
+      .catch(() => {
+        if (painted === name) painted = '';
+      });
+  };
+
   /** @param {'R' | 'L' | 'T'} p @param {number} d */
   function moveScroll(p, d) {
     const s = Math.max(0, Math.min(maxFor(p), state.scroll[p] + d));
@@ -218,6 +260,15 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     return true;
   }
 
+  /** Where the writing lies on each page now, and the pen: the ink keeps to its words as they move, and shines behind it.
+   * @param {number} [ts] */
+  function written(ts = 0) {
+    const pen = [nib.x, nib.y, Math.exp((nib.at - ts) / 1500)];
+    const day = { body: [state.scroll.R, state.top, state.endY - 34], pen: ts && ts - nib.at < 8000 ? pen : [0, 0, 0] };
+    recto.written = state.leaf > 0 ? { body: [state.scroll.T, TOP, FOOT], pen: [0, 0, 0] } : day;
+    verso.written = { body: [state.scroll.L, TOP, FOOT], pen: [0, 0, 0] };
+    return day;
+  }
   /** @param {number} ts */
   function tick(ts) {
     raf = 0;
@@ -365,6 +416,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       }
       surfaces.fill(pages.recto.tex, rc.c, mips);
       pages.recto.drawn = true;
+      written(ts);
       space.changed();
     }
     if (pages.verso.dirty) {
@@ -375,6 +427,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       state.hits.L = r.hits;
       surfaces.fill(pages.verso.tex, vc.c, mips);
       pages.verso.drawn = true;
+      written(ts);
       space.changed();
     }
     if (pages.table.dirty) {
@@ -385,6 +438,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       state.hits.T = r.hits;
       surfaces.fill(pages.table.tex, tc.c, mips);
       pages.table.drawn = true;
+      written(ts);
       space.changed();
     }
     if (again || pages.recto.dirty || pages.verso.dirty || pages.table.dirty) wake();
@@ -397,6 +451,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     setLive(v) {
       if (v === state.live) return;
       state.live = v;
+      if (v) fetchSheet();
       if (!v && typeof surfaces.refreshMips === 'function') {
         if (pages.recto.drawn) surfaces.refreshMips(pages.recto.tex);
         if (pages.verso.drawn) surfaces.refreshMips(pages.verso.tex);
@@ -501,6 +556,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     /** @param {Briefing | null} b */
     setBriefing(b) {
       state.briefing = b;
+      paintSky(b);
       state.scroll.L = Math.min(state.scroll.L, maxFor('L'));
       pages.verso.dirty = true;
       wake();
@@ -548,7 +604,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
     leaf(t) {
       state.leaf = t;
       const up = t > 0;
-      surfaces.setLeaf(up ? pages.recto.tex : null, t);
+      surfaces.setLeaf(up ? pages.recto.tex : null, t, written());
       recto.tex = up ? pages.table.tex : pages.recto.tex;
       if (photoLayer) {
         photoLayer.surf.show =
@@ -633,6 +689,7 @@ export function createBookView({ space, scale = 0.86, date = () => new Date() })
       cancelAnimationFrame(raf);
       cancelAnimationFrame(turning);
       raf = 0;
+      removeEventListener('online', fetchSheet);
     },
   };
 }

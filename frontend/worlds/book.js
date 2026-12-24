@@ -1,25 +1,26 @@
 // @ts-check
-// The book's hand: how its pages are written and painted. Each page is drawn into a transparent canvas that the space
-// multiplies over the rendered vellum (surfaces.js), so the skin's grain, its painted borders and the candles' light stay
-// the render's own and the ink only darkens them; the colours here are what each ink does to the vellum under it. The
-// pages themselves are laid out in pages.js.
+// The book's hand: how its pages are written and painted. Each page is drawn into a transparent canvas that the space lays
+// on the rendered vellum as ink (surfaces.js); the colours here are what each ink does to the skin under it. The pages
+// themselves are laid out in pages.js.
 //
 // The hands: Felipa, an Elizabethan italic, is the book's own; Bilbo Swash Caps the owner's; UnifrakturCook the rubrics;
-// IM FELL English the gilded initials; EB Garamond the versicle, the pilcrows and the fleurons. The first four reserve
-// their names, so their subsets here are renamed (fonts/, each with its licence): Hours Hand, Hours Swash, Hours Rubric
-// and Hours Initials. Every word is its own piece of handwriting: a little turned, lifted and slanted, on a line that
-// wanders, in ink that thins as the pen runs dry and is darker while it is wet. A reply is written as it arrives, at the
-// pen's own pace.
+// EB Garamond the numerals. The first three reserve their names, so their subsets here are renamed (fonts/, each with its
+// licence): Hours Hand, Hours Swash and Hours Rubric. Every word is its own piece of handwriting: a little turned, lifted
+// and slanted, on a line that wanders. A reply is written as it arrives, at the pen's own pace.
+//
+// The painter's part (initials, seals, silk, scrolls, flourishes, each month's KL) comes with the release as one painted
+// sheet, most of it cut from leaves painted in the fifteenth century (`takeSheet`).
 
-/** A page in page units (pu), the shape of a phone's screen; the canvas may be any size of the same shape. */
-export const PAGE = { W: 1000, H: 2080 };
+/** A page in page units (pu), a little wider than a phone's screen; the canvas may be any size of the same shape. */
+export const PAGE = { W: 1120, H: 2080 };
 /** Inside the painted bars of each page, and its words' own margins. The right-hand page's border is on its right. */
-export const FRAME = { R: { x0: 34, x1: 814, y0: 88, y1: 1992 }, L: { x0: 186, x1: 966, y0: 88, y1: 1992 } };
-export const RECTO = { x0: 72, x1: 780 };
-export const VERSO = { x0: 220, x1: 928 };
+export const FRAME = { R: { x0: 34, x1: 934, y0: 88, y1: 1992 }, L: { x0: 186, x1: 1086, y0: 88, y1: 1992 } };
+export const RECTO = { x0: 76, x1: 894 };
+export const VERSO = { x0: 226, x1: 1044 };
 /** From one line of the book's hand to the next. */
 export const LEAD = 56;
 
+/** @typedef {CanvasRenderingContext2D} Ctx */
 /** @typedef {[number, number, number]} RGB */
 /** @typedef {{ dense: RGB, thin: RGB, wet: RGB }} Ink */
 /** @type {Record<string, Ink>} */
@@ -32,15 +33,6 @@ export const INKS = {
   pencil: { dense: [0.7, 0.69, 0.68], thin: [0.78, 0.77, 0.76], wet: [1, 1, 1] },
 };
 
-/** The grounds of the gilded initials, and the colour of the little marks in their counters. */
-const GROUNDS = {
-  blue: { ground: /** @type {RGB} */ ([0.17, 0.3, 0.8]), counter: /** @type {RGB} */ ([0.78, 0.37, 0.45]) },
-  rose: { ground: /** @type {RGB} */ ([0.74, 0.36, 0.5]), counter: /** @type {RGB} */ ([0.19, 0.31, 0.78]) },
-};
-export const GOLD_HI = [0.98, 0.9, 0.62];
-export const GOLD_MID = [0.8, 0.65, 0.31];
-export const GOLD_LO = [0.5, 0.38, 0.15];
-export const OUTLINE = [0.22, 0.18, 0.15];
 
 /**
  * A hand: the face and size it writes in, its ink, and how it wanders: rot (degrees), slant and base (pu)
@@ -75,8 +67,6 @@ export const HANDS = {
   },
   rubric: { face: 'Hours Rubric', size: 30, ink: 'red', rot: 0.25, slant: 0.008, base: 0.25, drift: 0.4 },
   head: { face: 'Hours Rubric', size: 38, ink: 'red', rot: 0.2, slant: 0.006, base: 0.2, drift: 0.3 },
-  versicle: { face: 'EB Garamond', size: 46, ink: 'red', rot: 0.3 },
-  pilcrow: { face: 'EB Garamond', size: 38, ink: 'blue', rot: 0.1 },
   pencil: { face: 'Hours Swash', size: 52, ink: 'pencil', weight: 1, rot: 0.4, base: 0.4 },
   red: { face: 'Hours Hand', size: 40, ink: 'red', weight: 1, rot: 0.45, slant: 0.018, base: 0.45, drift: 0.9 },
   italic: { face: 'Hours Hand', size: 36, ink: 'sepia', weight: 0.9, rot: 0.3, slant: 0.012, base: 0.3, drift: 0.5 },
@@ -84,7 +74,7 @@ export const HANDS = {
 };
 
 /** The faces the pages use: load them before drawing. */
-export const FACES = ['Hours Hand', 'Hours Swash', 'Hours Rubric', 'Hours Initials', 'EB Garamond'];
+export const FACES = ['Hours Hand', 'Hours Swash', 'Hours Rubric', 'EB Garamond'];
 
 /** Resolves once every face is ready (or has failed: the pages then fall back to the browser's serif). */
 export const loadFaces = () =>
@@ -372,6 +362,8 @@ function word(ctx, wd, x, y, col, alpha, part) {
   ctx.restore();
 }
 
+/** Where the pen is on the page (pu), and when it was last there (ms). */
+export const nib = { x: 0, y: 0, at: -1e9 };
 /**
  * Draws a set paragraph from baseline y. Returns whether any of it is still being written or wet.
  * @param {CanvasRenderingContext2D} ctx @param {Para} p @param {number} y @param {Pen} [pen]
@@ -402,6 +394,7 @@ export function drawPara(ctx, p, y, pen = {}) {
     const ink = INKS[wd.hand.ink] ?? INKS.iron;
     let col = mix(ink.thin, ink.dense, 0.42 + 0.58 * wd.load);
     const part = Math.min(1, (reveal - wd.c0) / Math.max(1, wd.s.length));
+    if (part < 1) Object.assign(nib, { x: wd.x + wd.w * part, y: yb + dy, at: now });
     if (pen.start != null) {
       const done = pen.start + capMs + (Math.min(reveal, wd.c1) / lps) * 1000;
       const w = part < 1 ? 1 : Math.exp(-Math.max(0, now - done) / 900);
@@ -410,114 +403,88 @@ export function drawPara(ctx, p, y, pen = {}) {
         col = mix(col, [col[0] * ink.wet[0], col[1] * ink.wet[1], col[2] * ink.wet[2]], w);
       }
     }
-    word(ctx, wd, wd.x, yb + dy, col, a * (wd.hand.ink === 'pencil' ? 0.62 : 0.97), part);
+    word(ctx, wd, wd.x, yb + dy, col, a * (wd.hand.ink === 'pencil' ? 0.8 : 0.97), part);
   }
   return wet || reveal < p.chars;
 }
 
-// ---------------------------------------------------------------- illumination
+// ---------------------------------------------------------------- the painter's work
 
-/**
- * A gilded initial: a burnished gold letter on a painted ground, outlined, with white tracery and two marks
- * of the other colour. @param {CanvasRenderingContext2D} ctx @param {string} letter @param {number} x
- * @param {number} y top @param {number} side @param {'blue' | 'rose'} ground @param {number} [alpha]
- */
+/** The painted sheet, and where each piece is on it (its corner and its size); the day's sky, once it is here. */
+const art = {
+  img: /** @type {CanvasImageSource | null} */ (null),
+  at: /** @type {Record<string, [number, number, number, number]>} */ ({}),
+  sky: /** @type {CanvasImageSource | null} */ (null),
+};
+/** @type {(v?: unknown) => void} */
+let came;
+/** Once the painted sheet is here. */
+export const painted = new Promise((r) => {
+  came = r;
+});
+/** @param {CanvasImageSource | null} img @param {Record<string, [number, number, number, number]>} at */
+export const takeSheet = (img, at) => {
+  Object.assign(art, { img, at });
+  came();
+};
+/** @param {CanvasImageSource | null} img */
+export const takeSky = (img) => Object.assign(art, { sky: img });
+
+/** Lays a painted piece on the page (pu): `h` from its own shape if left out, turned about if `w` is negative. Nothing
+ * is there until the sheet is. @param {Ctx} ctx @param {string} name @param {number} x @param {number} y
+ * @param {number} w @param {number} [h] @param {number} [alpha] @returns {boolean} whether it was laid */
+export function stamp(ctx, name, x, y, w, h = 0, alpha = 1) {
+  const s = art.at[name];
+  if (!art.img || !s) return false;
+  const high = h || (Math.abs(w) * s[3]) / s[2];
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.imageSmoothingQuality = 'high';
+  if (w < 0) {
+    ctx.translate(x - w, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(art.img, s[0], s[1], s[2], s[3], 0, 0, -w, high);
+  } else ctx.drawImage(art.img, s[0], s[1], s[2], s[3], x, y, w, high);
+  ctx.restore();
+  return true;
+}
+/** A painted piece drawn out over a larger place: its corners `c` (on the sheet) whole, `k` times their size there.
+ * @param {Ctx} ctx @param {string} name @param {number} x @param {number} y @param {number} w @param {number} h
+ * @param {number} c @param {number} [k] @param {number} [cy] the corners' height, when it is another */
+export function spread(ctx, name, x, y, w, h, c, k = 1, cy = c) {
+  const s = art.at[name];
+  if (!art.img || !s) return;
+  const [sx, sy, sw, sh] = s;
+  const X = [0, c, sw - c, sw];
+  const Y = [0, cy, sh - cy, sh];
+  const U = [0, c * k, w - c * k, w];
+  const V = [0, cy * k, h - cy * k, h];
+  for (let j = 0; j < 3; j++)
+    for (let i = 0; i < 3; i++)
+      if (Y[j + 1] > Y[j])
+        ctx.drawImage(
+          art.img, sx + X[i], sy + Y[j], X[i + 1] - X[i], Y[j + 1] - Y[j],
+          x + U[i], y + V[j], U[i + 1] - U[i], V[j + 1] - V[j],
+        );
+}
+/** The day's sky over its painted country, in a gilded arch. @param {Ctx} ctx @param {number} x @param {number} y
+ * @param {number} w @param {number} h */
+export function sky(ctx, x, y, w, h) {
+  if (art.sky) ctx.drawImage(art.sky, x, y, w, h);
+}
+export const hasSky = () => art.sky !== null;
+
+/** A painted initial in its gilded frame: a blue letter or a red one, on gold among leaves of the other colour. `side`
+ * is the frame's; its knots stand a little outside. @param {Ctx} ctx @param {string} letter @param {number} x
+ * @param {number} y top @param {number} side @param {'blue' | 'rose'} ground @param {number} [alpha] */
 export function initial(ctx, letter, x, y, side, ground, alpha = 1) {
-  const g = GROUNDS[ground];
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = css(g.ground);
-  ctx.fillRect(x, y, side, side);
-  // a fine dark line round the ground, and a gold one inside it
-  ctx.strokeStyle = css(OUTLINE);
-  ctx.lineWidth = 1.3;
-  ctx.strokeRect(x + 0.6, y + 0.6, side - 1.2, side - 1.2);
-  ctx.strokeStyle = css(GOLD_MID);
-  ctx.lineWidth = 1.6;
-  const ins = side * 0.07;
-  ctx.strokeRect(x + ins, y + ins, side - 2 * ins, side - 2 * ins);
-  // white tracery: small curls in the corners, and dots along the gold line
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.lineWidth = 1.1;
-  const r = side * 0.09;
-  /** @type {[number, number, number][]} */
-  const corners = [
-    [x + ins * 2 + r, y + ins * 2 + r, 0], [x + side - ins * 2 - r, y + ins * 2 + r, Math.PI / 2],
-    [x + side - ins * 2 - r, y + side - ins * 2 - r, Math.PI],
-    [x + ins * 2 + r, y + side - ins * 2 - r, -Math.PI / 2],
-  ];
-  for (const [cx, cy, a0] of corners) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, a0 + Math.PI, a0 + Math.PI * 2.3);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (let i = 1; i < 6; i++) {
-    for (const [px, py] of [
-      [x + (side * i) / 6, y + ins * 0.5], [x + (side * i) / 6, y + side - ins * 0.5],
-      [x + ins * 0.5, y + (side * i) / 6], [x + side - ins * 0.5, y + (side * i) / 6],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(px, py, 0.9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  // two marks of the other colour
-  ctx.fillStyle = css(g.counter);
-  for (const py of [y + ins * 2.2, y + side - ins * 2.2]) {
-    ctx.beginPath();
-    ctx.arc(x + side * 0.5, py, side * 0.028, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // the gold letter: raised, so it throws a little shadow; burnished, so it is lighter where it faces up
-  ctx.font = `${side * 0.84}px "Hours Initials", "EB Garamond", Georgia, serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const bx = x + side / 2;
-  const by = y + side * 0.79;
-  ctx.fillStyle = css([0.32, 0.25, 0.2], 0.55);
-  ctx.fillText(letter, bx + side * 0.018, by + side * 0.026);
-  const grad = ctx.createLinearGradient(x, y + side * 0.12, x + side * 0.3, y + side * 0.86);
-  grad.addColorStop(0, css(GOLD_HI));
-  grad.addColorStop(0.45, css(GOLD_MID));
-  grad.addColorStop(0.7, css([0.9, 0.78, 0.45]));
-  grad.addColorStop(1, css(GOLD_LO));
-  ctx.fillStyle = grad;
-  ctx.fillText(letter, bx, by);
-  ctx.strokeStyle = css(OUTLINE, 0.9);
-  ctx.lineWidth = 1.1;
-  ctx.strokeText(letter, bx, by);
-  ctx.restore();
+  const o = side * 0.065;
+  if (!stamp(ctx, letter + (ground === 'blue' ? 'b' : 'r'), x - o, y - o, side + 2 * o, 0, alpha))
+    line(ctx, { ...HANDS.rubric, size: side }, letter, x + side / 2, y + side * 0.85, { align: 'center' });
 }
 
-/** A raised gold dot, or a lozenge. @param {CanvasRenderingContext2D} ctx @param {number} cx @param {number} cy
- * @param {number} r @param {boolean} [lozenge] */
-export function goldDot(ctx, cx, cy, r, lozenge = false) {
-  ctx.save();
-  const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r * 1.1);
-  g.addColorStop(0, css(GOLD_HI));
-  g.addColorStop(0.6, css(GOLD_MID));
-  g.addColorStop(1, css(GOLD_LO));
-  ctx.fillStyle = g;
-  ctx.strokeStyle = css(OUTLINE, 0.8);
-  ctx.lineWidth = 0.8;
-  ctx.beginPath();
-  if (lozenge) {
-    ctx.moveTo(cx, cy - r * 1.25);
-    ctx.lineTo(cx + r, cy);
-    ctx.lineTo(cx, cy + r * 1.25);
-    ctx.lineTo(cx - r, cy);
-    ctx.closePath();
-  } else {
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  }
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
+/** A raised gold ball. @param {Ctx} ctx @param {number} cx @param {number} cy @param {number} r */
+export const goldDot = (ctx, cx, cy, r) => stamp(ctx, 'ball', cx - r * 1.12, cy - r * 1.12, r * 2.24);
 
 /** A ruled line, a little uneven, in an ink. @param {CanvasRenderingContext2D} ctx @param {number} x0
  * @param {number} x1 @param {number} y @param {number} width @param {string} ink @param {number} [alpha] */
@@ -539,133 +506,58 @@ export function ruled(ctx, x0, x1, y, width, ink, alpha = 0.95) {
   ctx.restore();
 }
 
-/** A line filler: the painted bar a scribe closed a short line with, rose and blue with white tracery, gold between.
- * @param {CanvasRenderingContext2D} ctx @param {number} x0 @param {number} x1 @param {number} y its middle
+/** A line filler: the painted bar a scribe closed a short line with, blue and red under white penwork, gold between.
+ * @param {Ctx} ctx @param {number} x0 @param {number} x1 @param {number} y its middle
  * @param {number} [h] @param {number} [turn] which colour it begins with */
 export function filler(ctx, x0, x1, y, h = 20, turn = 0) {
-  const n = Math.max(1, Math.round((x1 - x0) / 96));
-  const w = (x1 - x0) / n;
+  if (!art.at['bar-b']) return;
   ctx.save();
-  for (let i = 0; i < n; i++) {
-    const x = x0 + i * w;
-    const g = (i + turn) % 2 ? GROUNDS.rose : GROUNDS.blue;
-    ctx.fillStyle = css(g.ground, 0.92);
-    ctx.fillRect(x, y - h / 2, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,.9)';
-    ctx.lineWidth = 1.5;
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    for (let t = 0; t <= 24; t++) {
-      const px = x + 12 + ((w - 24) * t) / 24;
-      const py = y + Math.sin((t / 24) * Math.PI * 4) * h * 0.22;
-      if (t) ctx.lineTo(px, py);
-      else ctx.moveTo(px, py);
-    }
-    ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
+  ctx.beginPath();
+  ctx.rect(x0, y - h / 2, x1 - x0, h);
+  ctx.clip();
+  for (let x = x0, i = turn * 2; x < x1; i++) {
+    const name = `bar-${'bgrg'[i % 4]}`;
+    const w = (art.at[name][2] * h) / art.at[name][3];
+    stamp(ctx, name, x, y - h / 2, w, h);
+    x += w - 0.5;
   }
-  ctx.strokeStyle = css(OUTLINE, 0.85);
-  ctx.lineWidth = 1.3;
-  ctx.strokeRect(x0, y - h / 2, x1 - x0, h);
   ctx.restore();
-  for (let i = 0; i <= n; i++) goldDot(ctx, x0 + i * w, y, h * 0.34, i > 0 && i < n);
+  for (const e of [y - h / 2, y + h / 2]) ruled(ctx, x0, x1, e, 1.5, 'iron', 0.85);
+  for (const e of [x0, x1]) goldDot(ctx, e, y, h * 0.42);
 }
 
-/** A thin rule in red with gold at its middle. @param {CanvasRenderingContext2D} ctx
- * @param {number} x0 @param {number} x1 @param {number} y */
-export function headRule(ctx, x0, x1, y) {
-  ruled(ctx, x0, x1, y, 1.4, 'red', 0.8);
-  const xm = (x0 + x1) / 2;
-  goldDot(ctx, xm, y, 8, true);
-  for (const dx of [-28, 28]) goldDot(ctx, xm + dx, y, 3.6);
+/** How deep a page's penwork is under its heading. */
+export const RULE = 158;
+/** The penwork under a page's heading, red and blue about a gilded ball. @param {Ctx} ctx
+ * @param {number} x0 @param {number} x1 @param {number} y its top @param {number} [h] its depth */
+export function headRule(ctx, x0, x1, y, h = RULE) {
+  const w = (h * (art.at.rule?.[2] ?? 1)) / (art.at.rule?.[3] ?? 1);
+  if (!stamp(ctx, 'rule', (x0 + x1 - w) / 2, y, w, h)) ruled(ctx, x0, x1, y + 14, 1.4, 'red', 0.8);
 }
 
 /** A red wax seal, and what is pressed into it: a star, an arrow while it can send, a microphone where a tap speaks, a
- * square where it stops the work.
- * @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} r
- * @param {'star' | 'send' | 'voice' | 'stop'} [bears] */
-export function seal(ctx, x, y, r, bears = 'star') {
-  const rand = seeded('seal');
+ * square where it stops the work, and the two marks of a voice kept.
+ * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r
+ * @param {'star' | 'send' | 'voice' | 'stop' | 'play' | 'pause'} [bears] */
+export const seal = (ctx, x, y, r, bears = 'star') =>
+  stamp(ctx, `seal-${bears}`, x - r * 1.25, y - r * 1.25, r * 2.5) || blot(ctx, x, y, r, 'red', SIGNS[bears]);
+const SIGNS = { star: '✶', send: '↑', voice: '●', stop: '■', play: '▶', pause: '❚❚' };
+/** What can be pressed, where the painted sheet is not here: a round of ink with its sign.
+ * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r @param {string} ink @param {string} sign */
+export function blot(ctx, x, y, r, ink, sign) {
   ctx.save();
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
-  g.addColorStop(0, css([0.78, 0.24, 0.17]));
-  g.addColorStop(0.55, css([0.55, 0.08, 0.06]));
-  g.addColorStop(1, css([0.34, 0.03, 0.02]));
-  ctx.fillStyle = g;
-  // the wax as it ran out round the matrix
+  ctx.fillStyle = css(INKS[ink].dense, 1);
   ctx.beginPath();
-  const n = 14;
-  const at = Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    const rr = r * (1 + 0.055 * gauss(rand));
-    return [x + Math.cos(a) * rr, y + Math.sin(a) * rr];
-  });
-  const mid = (/** @type {number} */ i) => [0, 1].map((k) => (at[i % n][k] + at[(i + 1) % n][k]) / 2);
-  ctx.moveTo(mid(0)[0], mid(0)[1]);
-  for (let i = 1; i <= n; i++) ctx.quadraticCurveTo(at[i % n][0], at[i % n][1], mid(i)[0], mid(i)[1]);
-  ctx.closePath();
+  ctx.arc(x, y, r, 0, 7);
   ctx.fill();
-  // the pressed rim, and what the matrix bore: a star, or an arrow once there is something to send
-  ctx.strokeStyle = css([0.3, 0.03, 0.02], 0.9);
-  ctx.lineWidth = r * 0.055;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,190,160,0.28)';
-  ctx.lineWidth = r * 0.03;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.765, Math.PI * 0.05, Math.PI * 0.75);
-  ctx.stroke();
-  const mark = (/** @type {number} */ dy) => {
-    ctx.beginPath();
-    if (bears === 'stop') {
-      ctx.roundRect(x - r * 0.26, y + dy - r * 0.26, r * 0.52, r * 0.52, r * 0.06);
-      ctx.fill();
-      return;
-    }
-    if (bears === 'voice') {
-      ctx.lineWidth = r * 0.1;
-      ctx.roundRect(x - r * 0.15, y + dy - r * 0.46, r * 0.3, r * 0.52, r * 0.15);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x, y + dy - r * 0.08, r * 0.3, Math.PI * 0.06, Math.PI * 0.94);
-      ctx.moveTo(x, y + dy + r * 0.24);
-      ctx.lineTo(x, y + dy + r * 0.42);
-      ctx.moveTo(x - r * 0.17, y + dy + r * 0.44);
-      ctx.lineTo(x + r * 0.17, y + dy + r * 0.44);
-      ctx.stroke();
-      return;
-    }
-    if (bears === 'send') {
-      ctx.moveTo(x, y + dy + r * 0.42);
-      ctx.lineTo(x, y + dy - r * 0.38);
-      ctx.moveTo(x - r * 0.32, y + dy - r * 0.08);
-      ctx.lineTo(x, y + dy - r * 0.4);
-      ctx.lineTo(x + r * 0.32, y + dy - r * 0.08);
-      ctx.stroke();
-      return;
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
-      const rr = i % 2 ? r * 0.2 : r * 0.52;
-      if (i) ctx.lineTo(x + Math.cos(a) * rr, y + dy + Math.sin(a) * rr);
-      else ctx.moveTo(x + Math.cos(a) * rr, y + dy + Math.sin(a) * rr);
-    }
-    ctx.closePath();
-    ctx.fill();
-  };
-  ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.lineWidth = r * 0.15;
-  ctx.strokeStyle = ctx.fillStyle = 'rgba(255,196,170,0.4)';
-  mark(r * 0.035);
-  ctx.strokeStyle = ctx.fillStyle = bears === 'star' ? css([0.36, 0.04, 0.03], 0.95) : css([0.98, 0.86, 0.7], 0.95);
-  mark(0);
-  ctx.fillStyle = 'rgba(255,236,220,0.5)';
-  ctx.beginPath();
-  ctx.ellipse(x - r * 0.42, y - r * 0.5, r * 0.18, r * 0.08, -0.6, 0, Math.PI * 2);
-  ctx.fill();
+  Object.assign(ctx, { fillStyle: '#f6e6cf', font: `${r}px sans-serif`, textAlign: 'center', textBaseline: 'middle' });
+  ctx.fillText(sign, x, y);
   ctx.restore();
 }
+
+/** A slip of thinner skin tacked into the page with red silk: what is kept here but was not written here.
+ * @param {Ctx} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
+const slip = (ctx, x, y, w, h) => spread(ctx, 'slip', x - 13, y - 11, w + 28, h + 30, 40);
 
 /** Writes a short single line (a heading, a label) in a hand. @param {CanvasRenderingContext2D} ctx
  * @param {Hand} hand @param {string} text @param {number} x @param {number} y
@@ -753,24 +645,6 @@ export function blank(ctx) {
  *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }} PageHit
  */
 
-/** A text's paragraphs run on, each after the first opened by a pilcrow, as a scribe saved the page.
- * @param {string} text @param {Hand} hand @returns {{ text: string, hand: Hand }[]} */
-export function runOn(text, hand) {
-  const paras = text
-    .split(/\n+/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-  if (!paras.length) return [{ text: ' ', hand }];
-  return paras.flatMap((t, i) =>
-    i
-      ? [
-          { text: '¶', hand: HANDS.pilcrow },
-          { text: t, hand },
-        ]
-      : [{ text: t, hand }],
-  );
-}
-
 /** @param {number} n bytes */
 export function fmtSize(n) {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -817,17 +691,17 @@ export function layoutAttachments(ctx, list, x0, x1) {
   for (const a of rest) {
     if (a.type.startsWith('audio/')) {
       const w = Math.min(640, colW - 10);
-      const h = 76;
+      const h = 92;
       const transcript = a.text?.trim()
         ? setPara(ctx, [{ text: a.text.trim(), hand: HANDS.italic }], x0 + 18, x0 + w - 12, { lead: 44 })
         : undefined;
       boxes.push({ kind: 'memo', att: a, x: x0, y, w, h, transcript });
-      y += h + (transcript ? transcript.height + 6 : 0) + 16;
+      y += h + (transcript ? transcript.height + 12 : 0) + 22;
     } else {
       const w = Math.min(620, colW - 10);
-      const h = 84;
+      const h = 96;
       boxes.push({ kind: 'file', att: a, x: x0, y, w, h });
-      y += h + 16;
+      y += h + 22;
     }
   }
   return { boxes, height: y };
@@ -838,7 +712,7 @@ export function layoutAttachments(ctx, list, x0, x1) {
 export function layoutCode(ctx, code, x0, x1) {
   const maxLines = 14;
   const rawLines = code.text.replace(/\r/g, '').split('\n');
-  const maxW = x1 - x0 - 36;
+  const maxW = x1 - x0 - 52;
   ctx.font = fontOf(HANDS.mono);
   /** @type {string[]} */
   const lines = [];
@@ -865,10 +739,12 @@ export function layoutCode(ctx, code, x0, x1) {
     }
   }
   const truncated = took < rawLines.length;
-  const h = 54 + Math.max(1, lines.length) * 32 + (truncated ? 34 : 14);
+  const h = 72 + Math.max(1, lines.length) * 32 + (truncated ? 40 : 8);
   return { code, lines, truncated, x: x0, w: x1 - x0, h };
 }
 
+/** A row of a table of figures (pu). */
+const STAT = 112;
 /** Measures one structured `meta.blocks` item cleanly in manuscript proportions.
  * @param {CanvasRenderingContext2D} ctx @param {any} b @param {number} x0 @param {number} x1 */
 export function layoutBlock(ctx, b, x0, x1) {
@@ -876,14 +752,14 @@ export function layoutBlock(ctx, b, x0, x1) {
   const bodyHand = { ...HANDS.body, size: 40 };
   const smallLead = 49;
   const title = typeof b?.title === 'string' ? b.title.trim() : '';
-  /** @type {{ kind: string, raw: any, title?: string, paras: { para: Para, dy: number }[], stats?: { v: string, l: string, d?: string }[], interactive?: boolean, h: number }} */
+  /** @type {{ kind: string, raw: any, title?: string, paras: { para: Para, dy: number, n?: string }[], stats?: { v: string, l: string, d?: string }[], interactive?: boolean, h: number }} */
   const out = { kind: type, raw: b, paras: [], h: 0 };
   if (type === 'prose') {
     const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0, x1, { lead: smallLead });
     out.paras.push({ para: p, dy: 30 });
     out.h = p.height + 12;
   } else if (type === 'quote') {
-    const p = setPara(ctx, [{ text: `“${String(b.text || '')}”`, hand: HANDS.italic }], x0 + 24, x1 - 8, {
+    const p = setPara(ctx, [{ text: String(b.text || ''), hand: { ...HANDS.italic, size: 40 } }], x0 + 40, x1, {
       lead: smallLead,
     });
     out.paras.push({ para: p, dy: 30 });
@@ -906,9 +782,9 @@ export function layoutBlock(ctx, b, x0, x1) {
       watch: 'Worth watching',
     });
     out.title = title || kindLabels[String(b.kind || '')] || 'Note';
-    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0 + 24, x1 - 12, { lead: smallLead });
-    out.paras.push({ para: p, dy: 86 });
-    out.h = 72 + p.height + 8;
+    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0 + 34, x1, { lead: smallLead });
+    out.paras.push({ para: p, dy: 88 });
+    out.h = 64 + p.height;
   } else if (type === 'stats' && Array.isArray(b.items)) {
     out.title = title || (typeof b.text === 'string' ? b.text : '');
     const items = b.items.slice(0, 6).map((/** @type {any} */ x) => {
@@ -917,7 +793,7 @@ export function layoutBlock(ctx, b, x0, x1) {
     });
     out.stats = items;
     const rows = Math.ceil(items.length / 2);
-    out.h = (out.title ? 58 : 14) + rows * 98 + 12;
+    out.h = (out.title ? 62 : 14) + rows * STAT + 14;
   } else if (type === 'chart' || type === 'perspectives') {
     out.title = title || (typeof b.text === 'string' && b.text.trim()) || (type === 'chart' ? 'Chart' : 'Perspectives');
     out.interactive = true;
@@ -933,15 +809,15 @@ export function layoutBlock(ctx, b, x0, x1) {
               .filter(Boolean)
               .join(' · ')
           : 'Tap to view perspectives';
-    const p = setPara(ctx, [{ text: sub, hand: { ...HANDS.italic, size: 34 } }], x0 + 20, x1 - 176, { lead: 42 });
-    out.paras.push({ para: p, dy: 86 });
-    out.h = Math.max(118, 72 + p.height + 12);
+    const p = setPara(ctx, [{ text: sub, hand: { ...HANDS.italic, size: 34 } }], x0 + 14, x1 - 190, { lead: 42 });
+    out.paras.push({ para: p, dy: 92 });
+    out.h = Math.max(126, 70 + p.height + 18);
   } else {
     out.title = title || (typeof b.text === 'string' ? b.text : '');
-    let dy = out.title ? 88 : 42;
+    let dy = out.title ? 100 : 54;
     const entries =
       type === 'explanation' && Array.isArray(b.steps)
-        ? b.steps.slice(0, 6).map((/** @type {any} */ s, /** @type {number} */ i) => `${i + 1}. ${String(s)}`)
+        ? b.steps.slice(0, 6).map(String)
         : Array.isArray(b.items)
           ? b.items.slice(0, 6).map((/** @type {any} */ x) => {
               const head = [x.date || x.at, x.label].filter(Boolean).join(' · ');
@@ -951,8 +827,9 @@ export function layoutBlock(ctx, b, x0, x1) {
           : [];
     for (const row of entries) {
       if (!row) continue;
-      const p = setPara(ctx, [{ text: row, hand: bodyHand }], x0 + 18, x1 - 8, { lead: smallLead });
-      out.paras.push({ para: p, dy });
+      const n = type === 'explanation' ? `${roman(out.paras.length + 1)}.` : '';
+      const p = setPara(ctx, [{ text: row, hand: bodyHand }], x0 + (n ? 62 : 14), x1 - 8, { lead: smallLead });
+      out.paras.push({ para: p, dy, n });
       dy += p.height + 6;
     }
     out.h = Math.max(54, dy + 8);
@@ -960,10 +837,10 @@ export function layoutBlock(ctx, b, x0, x1) {
   return out;
 }
 
-/** Wraps a list of labeled pill items across rows inside [x0, x1].
+/** Sets labels on scrolls of parchment, in rows between x0 and x1.
  * @param {CanvasRenderingContext2D} ctx @param {{ label: string, data: any }[]} items
  * @param {number} x0 @param {number} x1 @param {Hand} hand @param {number} padX @param {number} h */
-export function wrapPills(ctx, items, x0, x1, hand, padX = 24, h = 70) {
+export function wrapPills(ctx, items, x0, x1, hand, padX = 42, h = 70) {
   ctx.font = fontOf(hand);
   const gapX = 14;
   const gapY = 14;
@@ -985,50 +862,29 @@ export function wrapPills(ctx, items, x0, x1, hand, padX = 24, h = 70) {
   return { pills, height: pills.length ? cy + h : 0 };
 }
 
-/** Draws a single manuscript pill button (crimson or sepia ink border, subtle warm wash, centered label).
- * @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} w @param {number} h
- * @param {string} label @param {{ ink?: 'red' | 'sepia', fill?: number, hand?: Hand, alpha?: number }} [o] */
-export function drawPill(ctx, x, y, w, h, label, o = {}) {
-  const a = o.alpha ?? 1;
-  if (a <= 0.01) return;
-  const ink = INKS[o.ink ?? 'sepia'];
-  const hand = o.hand ?? { ...HANDS.body, size: 38, ink: o.ink ?? 'sepia' };
-  ctx.save();
-  ctx.globalAlpha = a;
-  ctx.fillStyle = css(ink.thin, o.fill ?? 0.09);
-  ctx.strokeStyle = css(ink.dense, 0.72);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, h * 0.3);
-  ctx.fill();
-  ctx.stroke();
-  ctx.font = fontOf(hand);
-  ctx.fillStyle = css(ink.dense, 0.96);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, x + w / 2, y + h / 2 + 1);
-  ctx.restore();
+/** A scroll of parchment with a word on it, to press. @param {Ctx} ctx @param {number} x @param {number} y
+ * @param {number} w @param {number} h @param {string} label @param {'red' | 'sepia'} [ink] */
+export function drawPill(ctx, x, y, w, h, label, ink = 'sepia') {
+  const k = (h * 1.2) / 88;
+  spread(ctx, ink === 'red' ? 'scroll-r' : 'scroll-s', x - 4, y - h * 0.08, w + 8, h * 1.2, 46, k, 44);
+  if (!art.img) ruled(ctx, x, x + w, y + h - 6, 1.3, ink, 0.6);
+  line(ctx, { ...HANDS.body, size: h * 0.54, ink, rot: 0.2 }, label, x + w / 2, y + h * 0.62, { align: 'center' });
 }
 
-/** Draws a tipped-in photographic plate (cream mat, subtle shadow, hairline sepia frame, antique gold corners).
- * @param {CanvasRenderingContext2D} ctx @param {BookAttachment} att @param {number} x @param {number} y
- * @param {number} w @param {number} h @param {number} alpha @param {boolean} [mini] */
-export function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
-  if (alpha <= 0.01) return;
-  const mat = mini ? 5 : 10;
+/** A picture tipped into the page, in a gilded frame as the book's own miniatures have.
+ * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w
+ * @param {number} h @param {boolean} [mini] */
+export function drawPhotoPlate(ctx, att, x, y, w, h, mini = false) {
+  const k = mini ? 0.62 : 1.05;
+  const m = 21 * k;
+  const [ix, iy, iw, ih] = [x + m, y + m, w - m * 2, h - m * 2];
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.shadowColor = 'rgba(34, 22, 10, 0.34)';
-  ctx.shadowBlur = mini ? 8 : 16;
+  ctx.shadowColor = 'rgba(34, 22, 10, 0.4)';
+  ctx.shadowBlur = mini ? 7 : 14;
   ctx.shadowOffsetY = mini ? 3 : 5;
-  ctx.fillStyle = '#f3ead6';
-  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#ddd0b6';
+  ctx.fillRect(ix - m * 0.5, iy - m * 0.5, iw + m, ih + m);
   ctx.shadowColor = 'transparent';
-
-  const ix = x + mat;
-  const iy = y + mat;
-  const iw = w - mat * 2;
-  const ih = h - mat * 2;
   ctx.save();
   ctx.beginPath();
   ctx.rect(ix, iy, iw, ih);
@@ -1038,273 +894,168 @@ export function drawPhotoPlate(ctx, att, x, y, w, h, alpha, mini = false) {
     const sw = any.naturalWidth || any.width || iw;
     const sh = any.naturalHeight || any.height || ih;
     const scale = Math.max(iw / sw, ih / sh);
-    const dw = sw * scale;
-    const dh = sh * scale;
-    ctx.drawImage(att.img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+    ctx.drawImage(att.img, ix + (iw - sw * scale) / 2, iy + (ih - sh * scale) / 2, sw * scale, sh * scale);
     ctx.fillStyle = 'rgba(255, 226, 178, 0.06)';
     ctx.fillRect(ix, iy, iw, ih);
-  } else {
-    ctx.fillStyle = '#ddd0b6';
-    ctx.fillRect(ix, iy, iw, ih);
-    ctx.strokeStyle = 'rgba(110, 86, 56, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(ix + iw / 2, iy + ih / 2, Math.min(iw, ih) * 0.16, 0, Math.PI * 2);
-    ctx.stroke();
   }
   if (att.progress !== undefined && att.progress < 1) {
     ctx.fillStyle = 'rgba(24, 18, 12, 0.42)';
     ctx.fillRect(ix, iy, iw, ih);
-    const cx = ix + iw / 2;
-    const cy = iy + ih / 2;
     const r = Math.min(iw, ih) * 0.18;
-    ctx.strokeStyle = 'rgba(244, 224, 184, 0.35)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#e8c47a';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.05, att.progress));
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  ctx.strokeStyle = 'rgba(84, 62, 38, 0.72)';
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
-  ctx.strokeStyle = 'rgba(130, 100, 62, 0.48)';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-
-  if (!mini) {
-    const c = 16;
-    ctx.fillStyle = 'rgba(196, 156, 78, 0.85)';
-    for (const [px, py, sx, sy] of [
-      [x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1],
-    ]) {
+    for (const [col, to] of /** @type {[string, number][]} */ ([
+      ['rgba(244, 224, 184, 0.35)', 1],
+      ['#e8c47a', Math.max(0.05, att.progress)],
+    ])) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px + sx * c, py);
-      ctx.lineTo(px, py + sy * c);
-      ctx.closePath();
-      ctx.fill();
+      ctx.arc(ix + iw / 2, iy + ih / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * to);
+      ctx.stroke();
     }
   }
   ctx.restore();
-}
-
-/** Draws a tucked parchment docket slip for a file attachment directly in ink.
- * @param {CanvasRenderingContext2D} ctx @param {BookAttachment} att @param {number} x @param {number} y
- * @param {number} w @param {number} h @param {number} alpha */
-export function drawFileSlip(ctx, att, x, y, w, h, alpha) {
-  if (alpha <= 0.01) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  const fold = 16;
-  ctx.strokeStyle = css(INKS.sepia.dense, 0.78);
-  ctx.fillStyle = css(INKS.sepia.thin, 0.06);
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + w - fold, y);
-  ctx.lineTo(x + w, y + fold);
-  ctx.lineTo(x + w, y + h);
-  ctx.lineTo(x, y + h);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x + w - fold, y);
-  ctx.lineTo(x + w - fold, y + fold);
-  ctx.lineTo(x + w, y + fold);
-  ctx.stroke();
-
-  ctx.strokeStyle = css(INKS.red.dense, 0.85);
-  ctx.lineWidth = 1.8;
-  ctx.strokeRect(x + 18, y + 22, 28, 38);
-  for (let i = 0; i < 3; i++) {
-    ctx.beginPath();
-    ctx.moveTo(x + 24, y + 34 + i * 8);
-    ctx.lineTo(x + 40, y + 34 + i * 8);
-    ctx.stroke();
-  }
-
-  ctx.font = fontOf({ ...HANDS.body, size: 40 });
-  ctx.fillStyle = css(INKS.iron.dense, 0.94);
-  const name = clipText(ctx, att.name || 'document', w - 168);
-  ctx.fillText(name, x + 62, y + 38);
-  ctx.font = fontOf(HANDS.mono);
-  ctx.fillStyle = css(INKS.sepia.dense, 0.78);
-  ctx.fillText(fmtSize(att.bytes || 0), x + 62, y + 68);
-  ctx.font = fontOf({ ...HANDS.red, size: 38 });
-  ctx.fillStyle = css(INKS.red.dense, 0.86);
-  ctx.textAlign = 'right';
-  ctx.fillText('save', x + w - 22, y + 52);
+  spread(ctx, 'gilt', x, y, w, h, 34, k);
   ctx.restore();
 }
 
-/** Draws an inline hand-inked voice memo bar (play/pause crimson seal + 26 ink waveform strokes + duration).
- * @param {CanvasRenderingContext2D} ctx @param {BookAttachment} att @param {number} x @param {number} y
- * @param {number} w @param {number} h @param {number} alpha */
-export function drawVoiceMemo(ctx, att, x, y, w, h, alpha) {
-  if (alpha <= 0.01) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = css(INKS.sepia.dense, 0.65);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 10);
-  ctx.stroke();
+/** A file, as a sealed paper laid into the page: its name, its size, and the word that keeps it.
+ * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w @param {number} h */
+export function drawFileSlip(ctx, att, x, y, w, h) {
+  slip(ctx, x, y, w, h);
+  seal(ctx, x + 50, y + h / 2, 27);
+  const name = { ...HANDS.body, size: 42 };
+  ctx.font = fontOf(name);
+  line(ctx, name, clipText(ctx, att.name || 'document', w - 210), x + 96, y + h / 2 + 1);
+  line(ctx, { ...HANDS.italic, size: 32 }, fmtSize(att.bytes || 0), x + 96, y + h / 2 + 34);
+  line(ctx, { ...HANDS.red, size: 40 }, 'save', x + w - 26, y + h / 2 + 12, { align: 'right' });
+}
 
-  const cx = x + 40;
+/** A voice kept in the page: a seal to hear it by, and its rise and fall as a line of square notes on a stave of four
+ * red lines, as chant was written; what has been heard turns red.
+ * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w @param {number} h */
+export function drawVoiceMemo(ctx, att, x, y, w, h) {
+  slip(ctx, x, y, w, h);
   const cy = y + h / 2;
-  ctx.fillStyle = css(INKS.red.dense, 0.9);
-  ctx.beginPath();
-  ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f8f0df';
-  ctx.beginPath();
-  if (att.playing) {
-    ctx.rect(cx - 7, cy - 8, 5, 16);
-    ctx.rect(cx + 2, cy - 8, 5, 16);
-  } else {
-    ctx.moveTo(cx - 5, cy - 9);
-    ctx.lineTo(cx + 10, cy);
-    ctx.lineTo(cx - 5, cy + 9);
-    ctx.closePath();
-  }
-  ctx.fill();
-
-  const bars = 26;
-  const wx0 = x + 80;
-  const wx1 = x + w - 98;
-  const step = (wx1 - wx0) / bars;
+  seal(ctx, x + 50, cy, 31, att.playing ? 'pause' : 'play');
+  const [a, b] = [x + 104, x + w - 108];
+  const step = 12;
+  for (let i = 0; i < 4; i++) ruled(ctx, a, b, cy - 18 + i * step, 1.1, 'red', 0.55);
   const peaks = att.peaks?.length ? att.peaks : null;
   const frac = att.playFrac ?? 0;
   const rand = seeded(att.id || 'memo');
-  for (let i = 0; i < bars; i++) {
-    const amp = peaks ? peaks[Math.min(peaks.length - 1, Math.floor((i / bars) * peaks.length))] : 0.25 + 0.65 * rand();
-    const bh = Math.max(8, Math.round(amp * 42));
-    const played = i / bars < frac;
-    ctx.strokeStyle = played ? css(INKS.red.dense, 0.92) : css(INKS.iron.dense, 0.72);
-    ctx.lineWidth = 3.8;
-    ctx.lineCap = 'round';
+  const n = Math.floor((b - a - 24) / 19);
+  let was = 3;
+  for (let i = 0; i < n; i++) {
+    const amp = peaks ? peaks[Math.min(peaks.length - 1, Math.floor((i / n) * peaks.length))] : rand();
+    const at = Math.round(Math.min(1, amp) * 6);
+    const [nx, ny] = [a + 16 + i * 19, cy + 18 - at * (step / 2)];
+    ctx.fillStyle = css(INKS[i / n < frac ? 'red' : 'iron'].dense, 0.94);
     ctx.beginPath();
-    ctx.moveTo(wx0 + i * step + step * 0.5, cy - bh / 2);
-    ctx.lineTo(wx0 + i * step + step * 0.5, cy + bh / 2);
-    ctx.stroke();
+    ctx.moveTo(nx, ny - 5);
+    ctx.lineTo(nx + 10, ny - 6.5);
+    ctx.lineTo(nx + 10.5, ny + 4.5);
+    ctx.lineTo(nx + 0.4, ny + 6);
+    ctx.fill();
+    // notes that leap are tied by a stem
+    if (Math.abs(at - was) > 2) ctx.fillRect(nx - 0.4, Math.min(ny, cy + 18 - was * (step / 2)), 1.6, Math.abs(at - was) * (step / 2));
+    was = at;
   }
-
-  ctx.font = fontOf({ ...HANDS.body, size: 36 });
-  ctx.fillStyle = css(INKS.sepia.dense, 0.88);
-  ctx.textAlign = 'right';
-  const showSec = att.playing && att.seconds ? att.seconds * frac : (att.seconds ?? 0);
-  ctx.fillText(fmtDur(showSec), x + w - 18, cy + 9);
-  ctx.restore();
+  const sec = att.playing && att.seconds ? att.seconds * frac : (att.seconds ?? 0);
+  line(ctx, { ...HANDS.body, size: 38, ink: 'sepia' }, fmtDur(sec), x + w - 26, cy + 12, { align: 'right' });
 }
 
-/** Draws a parchment code box with language label and tappable crimson Copy corner.
- * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof layoutCode>} box @param {number} y
- * @param {number} alpha @param {PageHit[]} hits */
-export function drawCodeBox(ctx, box, y, alpha, hits) {
-  if (alpha <= 0.01) return;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = css(INKS.sepia.thin, 0.1);
-  ctx.strokeStyle = css(INKS.sepia.dense, 0.55);
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.roundRect(box.x, y, box.w, box.h, 8);
-  ctx.fill();
-  ctx.stroke();
-  // Subtle crimson margin bar
-  ctx.fillStyle = css(INKS.red.dense, 0.55);
-  ctx.fillRect(box.x, y + 6, 4, box.h - 12);
-  // Header: lang & Copy tag
-  ctx.font = fontOf({ ...HANDS.mono, size: 19 });
-  ctx.fillStyle = css(INKS.sepia.dense, 0.82);
-  ctx.fillText(box.code.lang || 'code', box.x + 18, y + 32);
-  ctx.font = fontOf({ ...HANDS.red, size: 38 });
-  ctx.fillStyle = css(INKS.red.dense, 0.92);
-  ctx.textAlign = 'right';
-  ctx.fillText('copy', box.x + box.w - 18, y + 34);
-  ctx.textAlign = 'left';
-  // Code lines
+/** Code, on a slip of its own, with the word that copies it.
+ * @param {Ctx} ctx @param {ReturnType<typeof layoutCode>} box @param {number} y @param {PageHit[]} hits */
+export function drawCodeBox(ctx, box, y, hits) {
+  const { x, w, h } = box;
+  slip(ctx, x, y, w, h);
+  line(ctx, { ...HANDS.italic, size: 32 }, box.code.lang || 'code', x + 40, y + 38);
+  line(ctx, { ...HANDS.red, size: 40 }, 'copy', x + w - 40, y + 40, { align: 'right' });
+  ruled(ctx, x + 26, x + w - 26, y + 52, 1.1, 'red', 0.5);
   ctx.font = fontOf(HANDS.mono);
   ctx.fillStyle = css(INKS.iron.dense, 0.94);
-  let ly = y + 70;
-  for (const ln of box.lines) {
-    ctx.fillText(ln, box.x + 18, ly);
-    ly += 32;
-  }
-  if (box.truncated) {
-    ctx.font = fontOf({ ...HANDS.italic, size: 32 });
-    ctx.fillStyle = css(INKS.sepia.dense, 0.82);
-    ctx.fillText('… tap copy for full code', box.x + 18, y + box.h - 10);
-  }
-  ctx.restore();
-  hits.push({
-    kind: 'code-copy',
-    text: box.code.text,
-    x0: box.x + box.w - 150,
-    y0: y - 24,
-    x1: box.x + box.w + 20,
-    y1: y + 70,
-  });
+  for (const [i, ln] of box.lines.entries()) ctx.fillText(ln, x + 26, y + 84 + i * 32);
+  if (box.truncated) line(ctx, { ...HANDS.italic, size: 32 }, '… tap copy for the whole of it', x + 26, y + h - 14);
+  hits.push({ kind: 'code-copy', text: box.code.text, x0: x + w - 150, y0: y - 24, x1: x + w + 20, y1: y + 70 });
 }
 
-/** Draws a laid-out `meta.blocks` card cleanly on the parchment.
- * @param {CanvasRenderingContext2D} ctx @param {ReturnType<typeof layoutBlock>} lb @param {number} x0
- * @param {number} x1 @param {number} y @param {(yy: number) => number} fade @param {[number, number]} clip
- * @param {PageHit[]} hits */
-export function drawBlock(ctx, lb, x0, x1, y, fade, clip, hits) {
-  const a = fade(y + lb.h / 2);
-  if (a <= 0.01) return;
-  const w = x1 - x0;
+/** The marks a scribe set beside a quotation, one to every line of it. @param {Ctx} ctx @param {Para} p
+ * @param {number} x @param {number} y */
+export function diples(ctx, p, x, y) {
   ctx.save();
-  ctx.globalAlpha = a;
-  if (lb.kind === 'callout' || lb.kind === 'quote') {
-    ctx.fillStyle = css(lb.kind === 'callout' ? INKS.red.dense : INKS.sepia.dense, 0.72);
-    ctx.fillRect(x0 + 4, y + 4, 4, lb.h - 10);
-    if (lb.kind === 'callout') {
-      ctx.fillStyle = css(INKS.sepia.thin, 0.07);
-      ctx.fillRect(x0 + 8, y + 2, w - 8, lb.h - 6);
+  ctx.strokeStyle = css(INKS.red.dense, 0.88);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < p.lines; i++)
+    for (const dx of [0, 9]) {
+      const [a, b] = [x + dx, y + i * p.lead - 12];
+      ctx.beginPath();
+      ctx.lineWidth = 2.6;
+      ctx.moveTo(a - 5, b - 9);
+      ctx.quadraticCurveTo(a, b - 5, a + 4, b);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.lineWidth = 1.3;
+      ctx.moveTo(a + 4, b);
+      ctx.lineTo(a - 5, b + 8);
+      ctx.stroke();
     }
-  } else if (lb.kind !== 'prose') {
-    ctx.fillStyle = css(INKS.sepia.thin, 0.07);
-    ctx.strokeStyle = css(INKS.sepia.dense, 0.45);
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.roundRect(x0, y, w, lb.h, 8);
-    ctx.fill();
-    ctx.stroke();
+  ctx.restore();
+}
+
+/** A pair of red lines, as calendars and tables were ruled. @param {Ctx} ctx @param {number} x0 @param {number} x1
+ * @param {number} y */
+export const twice = (ctx, x0, x1, y) => {
+  ruled(ctx, x0, x1, y, 1.3, 'red', 0.62);
+  ruled(ctx, x0, x1, y + 6, 1.1, 'red', 0.5);
+};
+
+/** One piece of a reply that is more than words, as a book of hours would set it: a quotation marked down its margin, a
+ * note a hand points to, a table ruled in red, steps numbered in it.
+ * @param {Ctx} ctx @param {ReturnType<typeof layoutBlock>} lb @param {number} x0 @param {number} x1 @param {number} y
+ * @param {[number, number]} clip @param {PageHit[]} hits */
+export function drawBlock(ctx, lb, x0, x1, y, clip, hits) {
+  const w = x1 - x0;
+  const note = lb.kind === 'callout';
+  const plain = lb.kind === 'prose' || lb.kind === 'quote' || note;
+  if (!plain) for (const e of [y, y + lb.h - 6]) twice(ctx, x0, x1, e);
+  if (lb.kind === 'quote') diples(ctx, lb.paras[0].para, x0 + 8, y + lb.paras[0].dy);
+  if (note) {
+    stamp(ctx, 'hand', x0 - 4, y, -84);
+    ruled(ctx, x0, x1, y + lb.h - 2, 1.1, 'red', 0.5);
   }
   if (lb.title) {
-    ctx.font = fontOf({ ...HANDS.rubric, size: 30 });
-    ctx.fillStyle = css(INKS.red.dense, 0.92);
-    ctx.fillText(clipText(ctx, lb.title, w - (lb.interactive ? 190 : 36)), x0 + 20, y + 42);
+    const head = { ...HANDS.rubric, size: 34 };
+    const from = x0 + (note ? 96 : 14);
+    ctx.font = fontOf(head);
+    line(ctx, head, clipText(ctx, lb.title, x1 - from - (lb.interactive ? 190 : 20)), from, y + (note ? 34 : 46));
   }
   if (lb.stats?.length) {
-    const colW = (w - 36) / 2;
-    const sy0 = y + (lb.title ? 58 : 14);
-    lb.stats.forEach((st, i) => {
-      const sx = x0 + 18 + (i % 2) * colW;
-      const sy = sy0 + Math.floor(i / 2) * 98;
-      ctx.font = fontOf({ ...HANDS.body, size: 48 });
-      ctx.fillStyle = css(INKS.iron.dense, 0.95);
-      ctx.fillText(clipText(ctx, st.v, colW - 14), sx, sy + 40);
-      ctx.font = fontOf({ ...HANDS.italic, size: 32 });
-      ctx.fillStyle = css(INKS.sepia.dense, 0.84);
-      ctx.fillText(clipText(ctx, st.d ? `${st.l} · ${st.d}` : st.l, colW - 14), sx, sy + 76);
-    });
+    const col = w / 2;
+    const top = y + (lb.title ? 62 : 14);
+    const rows = Math.ceil(lb.stats.length / 2);
+    if (lb.title) ruled(ctx, x0, x1, top, 1.1, 'red', 0.5);
+    for (let i = 1; i < rows; i++) ruled(ctx, x0, x1, top + i * STAT, 1.1, 'red', 0.4);
+    ctx.fillStyle = css(INKS.red.dense, 0.5);
+    for (const dx of [-3, 3]) ctx.fillRect(x0 + col + dx, top, 1.3, rows * STAT);
+    for (const [i, st] of lb.stats.entries()) {
+      const sx = x0 + 14 + (i % 2) * (col + 10);
+      const sy = top + Math.floor(i / 2) * STAT;
+      const big = { ...HANDS.body, size: 64 };
+      const small = { ...HANDS.italic, size: 34 };
+      ctx.font = fontOf(big);
+      line(ctx, big, clipText(ctx, st.v, col - 30), sx, sy + 58);
+      ctx.font = fontOf(small);
+      line(ctx, small, clipText(ctx, st.l, col - 30), sx, sy + 94);
+      if (st.d) line(ctx, { ...HANDS.red, size: 34 }, st.d, sx + col - 34, sy + 52, { align: 'right' });
+    }
+    for (let i = 0; i <= rows; i++) goldDot(ctx, x0 + col + 0.6, top + i * STAT, 7);
   }
-  ctx.restore();
-  for (const p of lb.paras) drawPara(ctx, p.para, y + p.dy, { fade, clip });
+  for (const p of lb.paras) {
+    if (p.n) line(ctx, { ...HANDS.red, size: 44 }, p.n, x0 + 44, y + p.dy, { align: 'right' });
+    drawPara(ctx, p.para, y + p.dy, { clip });
+  }
   if (lb.interactive) {
-    const bx = x1 - 162;
-    const by = y + Math.max(12, lb.h / 2 - 31);
-    drawPill(ctx, bx, by, 144, 62, 'open', { ink: 'red', fill: 0.12, alpha: a });
+    drawPill(ctx, x1 - 172, y + lb.h / 2 - 34, 164, 66, 'open', 'red');
     hits.push({ kind: 'block-open', block: lb.raw, x0, y0: y, x1, y1: y + lb.h });
   }
 }

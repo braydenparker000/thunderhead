@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { API, mockApi, TOKEN } from './fixtures/mock-api.mjs';
 import { proposal } from './fixtures/mock-proposals.mjs';
-import { afterFirstPaint, outlast } from './fixtures/waits.mjs';
+import { afterFirstPaint, outlast, until as untilTrue } from './fixtures/waits.mjs';
 import { inventedRelease } from './fixtures/worlds-release.mjs';
 
 const live = Boolean(process.env.SITE_URL);
@@ -205,8 +205,15 @@ test('a tap goes there, the plate turns one back on the way, and Back leads to t
       }),
   );
   await page.touchscreen.tap(206, 330);
-  assert.deepEqual(await way, ['The great window', 'Tap here to turn back']);
+  assert.deepEqual(await way, ['The great window', 'Hold to run · tap here to turn back']);
   await at('desk');
+  // Back does the same on the way out from the desk: it never leaves the app
+  await page.waitForFunction(() => history.state?.th !== 'space');
+  await page.touchscreen.tap(206, 330);
+  await at('way');
+  await page.goBack();
+  await at('desk');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.worlds), 'ready');
   await press();
   await at('book');
   assert.equal(await page.evaluate(() => history.state?.th), 'space');
@@ -250,10 +257,12 @@ test('held on the plan, a place is walked to and what it holds opens', opts, asy
 });
 
 test('the open book is written on and its seal sends; its pages turn; the plain page lies over it, and Back closes each', opts, async () => {
-  const { context, page, errors, api, at, ready } = await phone({ spot: { id: 'book' } });
+  const { context, page, errors, asked, api, at, ready } = await phone({ spot: { id: 'book' } });
   await ready();
   await at('book');
   assert.ok(!(await shows(page, '#ask')), 'the page is its own ask bar');
+  // (the book is made a moment after the room shows)
+  await untilTrue(() => asked.some((p) => p.endsWith('/room/hand.webp')), { message: 'what it is painted with comes with the room' });
   // a tap on the writing line takes the keys: the line is where the page says it is, at the foot of the vellum
   const box = await page.evaluate(() => [innerWidth, innerHeight]);
   let focused = false;
@@ -291,11 +300,16 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   await at('book');
   const go = (/** @type {string} */ to) => page.evaluate((t) => /** @type {HTMLElement} */ (document.querySelector(`.worlds-pages [data-go="${t}"]`)).click(), to);
   const lies = (/** @type {string} */ to) => page.waitForFunction((t) => document.documentElement.dataset.worldsPage === t, to);
-  /** Taps down a strip of the screen until something has come of it. @param {number} x @param {() => boolean} came */
+  /** Taps down a strip of the screen until something has come of it. One's head may still be coming to rest over the page
+   * (longer where frames are slow), and the page not yet be where it will: then once more. @param {number} x
+   * @param {() => boolean} came */
   const feel = async (x, came) => {
-    for (let y = 850; y > 640; y -= 12) {
-      await page.touchscreen.tap(x, y);
-      if (await page.evaluate(came)) return true;
+    for (let i = 0; i < 4; i++) {
+      await outlast(page, 500);
+      for (let y = 850; y > 640; y -= 12) {
+        await page.touchscreen.tap(x, y);
+        if (await page.evaluate(came)) return true;
+      }
     }
     return false;
   };
@@ -479,8 +493,65 @@ test('an app opens from its place and one comes back to the very spot; Music gro
   await page.click('.worlds-plan [data-go="organ/music"]');
   await at('organ');
   assert.equal(await act(), 'Open Music');
+  // it starts as one comes to it, out of sight
+  await page.waitForSelector('.th-app-shell.parked iframe[data-app="music"][data-ready="true"]', { state: 'attached' });
   await press();
   await page.waitForFunction(() => history.state?.app === 'music');
+  // what grows is the sheet itself, and no coloured screen waits before the player
+  const seen = await page.evaluate(() => {
+    const shell = /** @type {HTMLElement} */ (document.querySelector('.th-app-shell:not(.parked)'));
+    const paper = shell.querySelector('canvas');
+    return { paper: (paper?.width ?? 0) > 100, waits: shell.querySelector('.th-app-wait')?.matches('[hidden]') === false };
+  });
+  assert.deepEqual(seen, { paper: true, waits: false });
+  await context.close();
+});
+
+test('left alone the room is drawn less often, and then not at all until it is touched', opts, async () => {
+  const { context, page, at, ready, walks, errors } = await phone();
+  await ready();
+  await at('desk');
+  await walks();
+  await page.evaluate(() => {
+    const P = WebGL2RenderingContext.prototype;
+    const f = P.drawElements;
+    /** @type {any} */ (window).drawn = new Set();
+    P.drawElements = function (...a) {
+      /** @type {any} */ (window).drawn.add(performance.now());
+      return f.apply(this, a);
+    };
+  });
+  await page.clock.install({ time: Date.now() });
+  await page.clock.pauseAt(Date.now() + 1000);
+  const touch = () => page.touchscreen.tap(206, 40);
+  /** Pictures a second, over the next two. */
+  const rate = async () => {
+    await page.evaluate(() => /** @type {any} */ (window).drawn.clear());
+    await page.clock.runFor(2000);
+    return (await page.evaluate(() => /** @type {any} */ (window).drawn.size)) / 2;
+  };
+  await touch();
+  await page.clock.runFor(2500);
+  const lively = await rate();
+  assert.ok(lively > 15 && lively < 32, `${lively} a second while one is about`);
+  await page.clock.fastForward(16_000);
+  await page.clock.runFor(200);
+  const calm = await rate();
+  assert.ok(calm > 6 && calm < 16, `${calm} a second after a while`);
+  await page.clock.fastForward(60_000);
+  await page.clock.runFor(200);
+  assert.equal(await rate(), 0, 'and then the picture rests, and the phone with it');
+  await touch();
+  assert.ok((await rate()) > 15, 'a touch wakes it');
+  // so does going somewhere by the plate, without a finger on the room
+  await page.clock.fastForward(80_000);
+  await page.clock.runFor(200);
+  assert.equal(await rate(), 0);
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .act')).click());
+  await page.clock.runFor(7000);
+  await at('book');
+  assert.ok((await rate()) > 5, 'the candles burn on where one has come to');
+  assert.deepEqual(errors, []);
   await context.close();
 });
 

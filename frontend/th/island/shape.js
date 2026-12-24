@@ -106,13 +106,13 @@ export function aim(to, from, speed, name = to ? 'island:close-app' : 'island:op
  */
 export function surface(l, C, p) {
   const s = l.shell.style, f = l.frame.style, is = st.island, k = C[2] / innerWidth;
-  if (motionReduced()) { s.clipPath = f.transform = f.opacity = ''; s.opacity = String(1 - clamp(p)); if (is) is.style.opacity = String(clamp(p)); return; }
+  if (motionReduced()) { s.clipPath = f.transform = ''; f.opacity = st.skin?.draw(l, [0, 0, innerWidth, innerHeight], 1) ?? ''; s.opacity = String(1 - clamp(p)); if (is) is.style.opacity = String(clamp(p)); return; }
   // 0 at the island, 1 full screen.
   const u = clamp((C[2] + C[3] - isle[2] - isle[3]) / (innerWidth + innerHeight - isle[2] - isle[3])), o = clamp((u - .08) / .5), e = clamp(1 - u / .5), full = u > .999;
   s.opacity = '';
   s.clipPath = full ? '' : outline(C);
   f.transform = full ? '' : `translate(${C[0]}px,${C[1]}px) scale(${k})`;
-  f.opacity = o < 1 ? String(o) : '';
+  f.opacity = st.skin?.draw(l, C, u) ?? (o < 1 ? String(o) : '');
   if (!is) return;
   is.style.opacity = '';
   if (lifted !== u > .001) {

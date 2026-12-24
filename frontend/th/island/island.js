@@ -8,7 +8,7 @@ import { drop } from './line.js';
 import { holdHeight } from './hold-height.js';
 export const LAYERED = Object.freeze(['music', 'podcasts']);
 export const layered = (/** @type {string} */ id) => LAYERED.includes(id);
-/** Loaded at idle; not Music (owner, 2026-11-25): its boot costs data, so it loads when opened. */
+/** Loaded at idle; not Music (owner, 2026-11-25): its boot costs data. */
 export const WARMED = Object.freeze(LAYERED.filter(id => id !== 'music'));
 /** Into home's flight recorder (th/report/journal.js). @param {string} act @param {Record<string, unknown>} [f] */
 const note = (act, f = {}) => import('../report/journal.js').then(j => j.shell(act, f)).catch(() => false);
@@ -22,8 +22,8 @@ export function sounding(id, w) {
     return Boolean(p && (p.state === 1 || [p.audio, ...(p.decks ?? [])].some(el => el && on(el))));
   } catch { return false; }
 }
-/** Shared state; c, s, h are the modules; at() a look's place for apps to grow from (the organ's sheet). @type {{layer:import('./frames.js').Layer|null,island:HTMLDivElement|null,expanded:boolean,touching:boolean,held:boolean,flight:number,dir:number,from:number,c:any,s:any,h:any,at:(()=>number[])|null}} */
-export const st = { layer: null, island: null, expanded: false, touching: false, held: false, flight: 0, dir: 0, from: 0, c: null, s: null, h: null, at: null };
+/** Shared state; c, s, h are the modules; at() and skin a look's: where apps grow from, and what is under them. @type {{layer:import('./frames.js').Layer|null,island:HTMLDivElement|null,expanded:boolean,touching:boolean,held:boolean,flight:number,dir:number,from:number,c:any,s:any,h:any,at:(()=>number[])|null,skin:any}} */
+export const st = { layer: null, island: null, expanded: false, touching: false, held: false, flight: 0, dir: 0, from: 0, c: null, s: null, h: null, at: null, skin: null };
 /** @type {{end:number,timer:number}|null} */
 let podSleep = null;
 /** @type {Promise<void>|null} */
@@ -46,6 +46,8 @@ export function media() {
     return a ? { kind:'podcasts', a, w } : null;
   } catch { return null; }
 }
+/** Starts an app out of sight. @param {string} id */
+export const prepare = id => load().then(() => { retain(id, watch); });
 /** The app the capsule shows now, or null (none, or it is in front). */
 export const inIsland = () => (st.layer && !st.layer.front && st.island && !st.island.hidden ? st.layer.id : null);
 export function playing() {
@@ -85,9 +87,8 @@ export async function openApp(id, o = {}) {
     performance.measure(`th:island:${id}:ready`, {start:started, end:performance.now()});
     document.dispatchEvent(new CustomEvent('th:app-ready', {detail:{app:id,ms:performance.now() - started,cold}}));
   }));
-  // The hash replaces the frame's own, a same-document step (a load would lose the frame's token, a new step would
-  // make Back undo it before shrinking the layer), cleared first when there so the app hears it again; whole, as a bare
-  // hash given to another window's location is read against this page's address.
+  // The hash replaces the frame's own (a load would lose its token, a new step would make Back undo it first), cleared
+  // when there so the app hears it again; whole, as a bare one would be read against this page's address.
   const hash = o.hash;
   if (hash) void next.loaded.then(() => {
     try {
@@ -113,8 +114,8 @@ export async function openLink(id, to, o = {}) {
   if (deep) note('deep-link', { reason: ok ? 'layer' : 'page', by: o.by, ...(layered(id) ? { app: id } : {}) });
   return ok;
 }
-/** Prewarm only after the chat's first successful load; called by warm.js at idle. First the apps whose frames an
- * update's reload dropped with a song to play on (th/update.js, REWARM_KEY), Music too. */
+/** Only after the chat's first successful load; by warm.js at idle. First the apps whose frames an update's reload
+ * dropped with a song to play on (th/update.js), Music too. */
 export async function warm() {
   const no = () => document.documentElement.dataset.signedIn === undefined || /** @type {any} */ (navigator).connection?.saveData;
   // A warm frame needs its worker's session handshake.
@@ -132,15 +133,13 @@ export async function warm() {
   for (const id of new Set([...again, ...WARMED])) {
     if (no()) return;
     if (again.includes(id)) note('rewarm', { app: id, by: 'update' });
-    // A failed boot must not keep the next from warming forever.
+    // A failed boot must not hold the next up.
     await Promise.race([retain(id, watch).loaded, new Promise(r => setTimeout(r, 15_000))]);
   }
 }
-// The keyboard over an app in front (MUSIC.md §5.10): home asks for `resizes-content` (its chat's
-// composer rides the keyboard), which would resize the app's frame at every keyboard step. While an
-// app's frame is in front, home asks for `resizes-visual` instead, as the app's own page does; the
-// app reads home's visual viewport for the space above the keyboard. Home's own ask comes back as the
-// app leaves the front (into the island, closed or parked).
+// The keyboard over an app in front (MUSIC.md §5.10): home asks for `resizes-content` (its composer rides the
+// keyboard), which would resize the app's frame at every step. While an app is in front, home asks for
+// `resizes-visual`, as the app's own page does; the app reads home's visual viewport for the space above the keyboard.
 /** @type {HTMLMetaElement|null|undefined} */ let vpMeta;
 let homeVp = '';
 /** @param {boolean} over */
@@ -161,6 +160,7 @@ export async function collapse(why, from, speed) {
   keyboardOverApp(false); holdHeight(null);
   is.hidden = false; is.inert = false;
   c.tick();
+  if (s.morph.resting && !from) st.skin?.dress(l);
   document.body.dataset.island = l.id;
   // A touch on the app on its way in catches it and turns it round.
   l.shell.onpointerdown = () => { if (!l.front && !s.morph.resting) void expand('caught'); };
@@ -180,6 +180,7 @@ export async function expand(why) {
   if (!st.layer || st.layer.front) return;
   const l = st.layer, current = ++st.flight, { c, s } = st, is = c.ensureIsland();
   c.hush();
+  if (s.morph.resting) st.skin?.dress(l);
   l.front = true; l.frame.inert = false; l.frame.classList.remove('away'); l.shell.classList.remove('parked');
   keyboardOverApp(true); holdHeight(l.frame);
   drop(l.id);
@@ -215,8 +216,8 @@ export function hushOthers(l) {
     } catch {}
   }
 }
-/** When this frame's player starts, the other one pauses; when it stopped is kept on its frame (`data-idle-since`)
- * for the update's wait (th/update.js), where the player does not say.
+/** When this frame's player starts, the other one pauses; when it stopped is kept on its frame for the update's wait
+ * (th/update.js).
  * @param {import('./frames.js').Layer} l @param {any} w */
 export function oneSound(l, w) {
   const els = decks(l.id, w), d = l.frame.dataset;
@@ -263,8 +264,8 @@ export function control(cmd, minutes = 30) {
   note('island-cmd', { app: m.kind, reason: cmd });
   st.dir = cmd === 'next' || cmd === 'never' ? 1 : cmd === 'previous' ? -1 : 0;
   if (m.kind === 'podcasts') {
-    // The app's own calls (podcasts/app.js `__podcasts`): play loads the episode when a restore left
-    // the player without its audio, and only a player that really sounds answers "Playing.".
+    // The app's own calls (podcasts/app.js): play loads the episode when a restore left the player without it, and
+    // only a player that sounds answers "Playing.".
     const a = m.a, app = m.w.__podcasts;
     if (cmd === 'pause') a.pause();
     else if (cmd === 'play') {

@@ -4,7 +4,7 @@
 // it, or a newer one this phone keeps); the last answer is kept with Study's own things, so that it is there offline
 // and goes when they do. A finger held on it opens Study at that page.
 
-import { fontOf, HANDS, headRule, line, loadFaces, roman, widthOf } from './book.js';
+import { fontOf, HANDS, headRule, line, loadFaces, painted, roman, widthOf } from './book.js';
 
 const PAGE = { W: 720, H: 980 };
 /** The bare vellum within the leaf's old border. */
@@ -66,9 +66,6 @@ export function drawReading(ctx, r) {
   const { x0, x1, y0, y1 } = BARE;
   const mid = (x0 + x1) / 2;
   const room = x1 - x0;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = '#fff'; // under 'multiply' white is bare vellum
-  ctx.fillRect(0, 0, PAGE.W, PAGE.H);
   // the name as large as it goes in four lines
   let hand = HANDS.head;
   /** @type {string[]} */
@@ -80,7 +77,7 @@ export function drawReading(ctx, r) {
     if (lines.length < 4 && !lines.some((l) => l.endsWith('…'))) break;
   }
   const lead = hand.size * 1.08;
-  const tall = lines.length * lead + (r.author ? 74 : 0) + 120;
+  const tall = lines.length * lead + (r.author ? 74 : 0) + 172;
   let y = y0 + Math.max(0, (y1 - y0 - tall) / 2) + hand.size * 0.8;
   for (const l of lines) {
     line(ctx, hand, l, mid, y, { align: 'center' });
@@ -91,11 +88,11 @@ export function drawReading(ctx, r) {
     line(ctx, by, broken((s) => widthOf(ctx, by, s), r.author, room, 1)[0], mid, y + 12, { align: 'center' });
     y += 74;
   }
-  headRule(ctx, x0 + room * 0.16, x1 - room * 0.16, y);
+  headRule(ctx, x0 + room * 0.16, x1 - room * 0.16, y - 14, 86);
   const far = r.pages > 1 ? `leaf ${roman(r.page)} of ${roman(r.pages)}` : `leaf ${roman(r.page)}`;
   const small = { ...HANDS.italic, size: 40 };
   const say = widthOf(ctx, small, far) > room ? `leaf ${r.page}${r.pages > 1 ? ` of ${r.pages}` : ''}` : far;
-  line(ctx, small, say, mid, y + 62, { align: 'center' });
+  line(ctx, small, say, mid, y + 122, { align: 'center' });
 }
 
 /**
@@ -117,8 +114,8 @@ export function createReading({ space }) {
     if (gone || !r || (now && r.id === now.id && r.page === now.page && r.title === now.title)) return;
     now = r;
     if (!def) return;
-    await loadFaces();
-    if (gone) return;
+    await Promise.all([loadFaces(), Promise.race([painted, new Promise((r) => setTimeout(r, 4000))])]);
+    if (gone || now !== r) return;
     const c = document.createElement('canvas');
     c.width = PAGE.W;
     c.height = PAGE.H;
@@ -127,7 +124,7 @@ export function createReading({ space }) {
     drawReading(ctx, r);
     tex ??= space.surfaces.canvasTexture();
     space.surfaces.fill(tex, c);
-    surf ??= space.surfaces.add(def, tex, 'multiply', { order: 1, at: ['books'] });
+    surf ??= space.surfaces.add(def, tex, 'ink', { order: 1, at: ['books'], page: [PAGE.W, PAGE.H] });
     space.changed();
   }
 

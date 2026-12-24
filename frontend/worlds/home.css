@@ -10,7 +10,6 @@
 @font-face{font-family:"Hours Hand";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-hand.woff2") format("woff2")}
 @font-face{font-family:"Hours Swash";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-swash.woff2") format("woff2")}
 @font-face{font-family:"Hours Rubric";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-rubric.woff2") format("woff2")}
-@font-face{font-family:"Hours Initials";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/hours-initials.woff2") format("woff2")}
 
 :root[data-worlds]{--wn-glass:rgba(13,11,14,.66);--wn-cream:#efe6d3;--wn-dim:rgba(239,230,211,.68);--wn-gold:#d9b46a;--wn-line:rgba(217,180,106,.32);--wn-foot:calc(var(--dock-h,0px) + env(safe-area-inset-bottom,0px))}
 
@@ -40,6 +39,14 @@
 /* The plate at the foot: aged brass, let in where one stands. Its name, and what a touch does there; a tap unrolls the
    floor plan. At rest the brass goes, and only the name stays, faint gold on the room. */
 .worlds-bar{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+/* the organ's sheet under Music and Podcasts, as they come out of it; alone, with the app's sign, until they show */
+.worlds-paper{position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0}
+.worlds-on-paper .worlds-paper{mask-image:linear-gradient(#0000 4%,#000 13%,#000 95%,#0000)}
+.worlds-on-paper .th-app-wait{background:none;align-content:end;padding-bottom:18vh}
+.worlds-on-paper .th-app-wait .i{fill:#5a2a1c}
+/* on the way into an app there is nothing before the eye but the thing it goes into */
+:root[data-worlds] :is(.worlds-bar,.worlds-news){transition:opacity .22s ease}
+:root[data-worlds-into] :is(.worlds-bar,.worlds-news){opacity:0;pointer-events:none}
 .worlds-bar .place{position:relative;isolation:isolate;pointer-events:auto;max-width:100%;min-width:196px;min-height:52px;padding:7px 34px 8px;border:0;background:none;color:#1c1007;text-align:center;cursor:pointer;text-shadow:0 1px 0 rgba(255,232,178,.5);transition:color .7s ease,text-shadow .7s ease}
 .worlds-bar .place::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:4px;border:1px solid #2a1808;background:radial-gradient(circle at 13px 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),radial-gradient(circle at calc(100% - 13px) 50%,#2b1a0a 0 1.6px,#e9cc8c 2px 2.9px,#5e411c 3.6px 4.4px,transparent 5px),repeating-linear-gradient(91deg,rgba(255,240,200,.05) 0 1px,transparent 1px 3px),linear-gradient(172deg,#b18a48 0%,#d9b972 24%,#a67d3c 52%,#8a6229 78%,#a88145 100%);box-shadow:inset 0 0 0 3px rgba(60,36,12,.26),inset 0 1px 0 rgba(255,240,205,.75),inset 0 -1px 2px rgba(40,22,6,.6),0 6px 18px rgba(0,0,0,.6);transition:opacity .7s ease}
 .worlds-bar .place span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -67,8 +74,7 @@
 /* Words have come while one is elsewhere: a wax seal at the screen's edge */
 .worlds-news{position:absolute;z-index:7;right:-13px;bottom:calc(96px + var(--wn-foot));width:66px;height:66px;border:0;background:none;cursor:pointer;pointer-events:auto;animation:wn-news .7s cubic-bezier(.2,1.3,.4,1)}
 .worlds-news[hidden]{display:none}
-.worlds-news::before{content:"";position:absolute;inset:4px;border-radius:47% 53% 49% 51%/52% 47% 53% 48%;background:radial-gradient(circle at 36% 30%,#e8604f 0,#b3241c 26%,#7d100e 62%,#4d0707 100%);box-shadow:inset 0 0 0 5px rgba(90,8,8,.55),inset 1px 2px 2px rgba(255,180,160,.7),0 5px 14px rgba(0,0,0,.7)}
-.worlds-news::after{content:"";position:absolute;inset:18px;background:#540806;clip-path:polygon(50% 0,57% 33%,85% 15%,67% 43%,100% 50%,67% 57%,85% 85%,57% 67%,50% 100%,43% 67%,15% 85%,33% 57%,0 50%,33% 43%,15% 15%,43% 33%);filter:drop-shadow(0 1px 0 rgba(255,150,130,.6))}
+.worlds-news canvas{width:100%;filter:drop-shadow(0 5px 8px #000b)}
 @keyframes wn-news{from{transform:translateX(60px) rotate(40deg)}}
 
 /* The floor plan (plan.js): the building from above on a painted sheet that unrolls over the room */

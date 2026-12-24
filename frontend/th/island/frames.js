@@ -37,7 +37,7 @@ export function retain(id, watch) {
   const shell = document.createElement('div');
   shell.className = 'th-app-shell parked';
   shell.style.setProperty('--c', app.color);
-  shell.innerHTML = `<iframe class="th-app away" allow="autoplay; fullscreen; picture-in-picture; screen-wake-lock" inert></iframe><div class="th-app-wait" role="status"><span class="wait-dots"><i></i><i></i><i></i></span></div>`;
+  shell.innerHTML = `<iframe class="th-app away" allow="autoplay; fullscreen; picture-in-picture; screen-wake-lock" inert></iframe><div class="th-app-wait" role="status"><svg class="i" aria-hidden="true"><use href="/ui/icons.svg#${app.icon}"/></svg></div>`;
   const frame = /** @type {HTMLIFrameElement} */ (shell.firstChild), cover = /** @type {HTMLDivElement} */ (shell.lastChild);
   frame.dataset.app = id; frame.title = app.name;
   cover.ariaLabel=`Opening ${app.name}`;

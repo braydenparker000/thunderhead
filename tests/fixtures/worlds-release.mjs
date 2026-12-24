@@ -84,6 +84,14 @@ const PLACES = {
   gallery: { eye: [-6.62, 16.35, 6.62], yaw: 45, tilt: 0, door: 0, clock: 0 },
 };
 
+/** What the painted sheet holds: the great letters in blue and in red, and the small things of a page. */
+const PAINTED = [
+  ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].flatMap((c) => [`${c}b`, `${c}r`]),
+  ...['tail', 'rule', 'spray-b', 'spray-r', 'slip', 'leaf', 'gilt', 'silk-L1', 'silk-R1', 'silk-S1', 'silk-T1'],
+  ...['pause', 'play', 'send', 'star', 'stop', 'voice'].map((n) => `seal-${n}`),
+  ...Array.from({ length: 11 }, (_, i) => `kl${i + 2}`),
+];
+
 /** Every file of the release by its path (`room/look.bin`, `still/desk.bin`, ...). @returns {Map<string, Buffer>} */
 export function inventedRelease() {
   // one square of floor, 26 m a side: four corners as 16-bit shares of its box, then two triangles
@@ -106,6 +114,9 @@ export function inventedRelease() {
     doors: { leafL: [1.5, 0, 13.48, 84], leafR: [-1.5, 0, 13.48, -84] },
     flames: [[1, 6, 1.2, 0.03], [-1, 6, 1.2, 0.03]],
     late: [1, 0],
+    // the stair to the great window, and what the book is painted with: the same small red square for all of it
+    ways: { window: Array.from({ length: 15 }, (_, i) => [-2.32 + 0.166 * i, 0.26 * i, -7.7 - 0.2 * i]) },
+    hand: Object.fromEntries(PAINTED.map((n) => [n, [0, 0, 24, 24]])),
     mats: { floor: [[0.5, 0.45, 0.4], 0.7, 0, null, null, 1] },
     tex: {},
     lamps: { half: 13, cols: 4, rows: 3, lamps: [[0, 0, 6, 12, 1, 0.3]] },
@@ -119,6 +130,7 @@ export function inventedRelease() {
     ['room/look.bin', pack([['look.json.gz', gzipSync(JSON.stringify(look))], ['film.webp', flat(2304, 48, [128, 128, 128, 255])], ['moon.webp', grey]])],
     ['room/light.bin', pack([.../** @type {[string, Buffer][]} */ (['light', 'low', 'probe', 'probe0', 'lamps', 'sky', 'city', 'near'].map((n) => [`${n}.webp`, grey])), ['stars.json', Buffer.from('[[0,80,40,1,1,1,1]]')]])],
     ['room/plan.webp', flat(108, 240, [40, 50, 90, 255])],
+    ['room/hand.webp', flat(24, 24, [150, 40, 30, 160])],
     ['room/tex.bin', pack([['none.webp', grey]])],
     ['room/room.bin', gzipSync(geometry)],
   ]);

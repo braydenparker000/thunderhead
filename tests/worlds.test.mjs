@@ -14,9 +14,10 @@ import { FACES } from '../frontend/worlds/book.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
 import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
 import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
-import { aim, HOLDS, holds, INTO, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
+import { aim, bounds, HOLDS, holds, INTO, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
 import { MARKS } from '../frontend/worlds/plan.js';
 import { clockOf, nowPlaying, sheetHit } from '../frontend/worlds/sheet.js';
+import { rest, setOff, stride } from '../frontend/worlds/stride.js';
 import { leafGrid, meshUv } from '../frontend/worlds/surfaces.js';
 import { appFor, RING } from '../frontend/th/registry/apps.js';
 
@@ -80,7 +81,7 @@ function names(b) {
 
 test('every typeface has its licence beside it; a reserved name is never the subset\'s own', () => {
   const fonts = all.filter((p) => p.endsWith('.woff2'));
-  assert.ok(fonts.length >= 7, `found ${fonts}`);
+  assert.ok(fonts.length >= 6, `found ${fonts}`);
   for (const p of fonts) {
     const licence = p.replace(/(-marks)?\.woff2$/, '.OFL.txt');
     assert.ok(all.includes(licence), `${p} has no licence beside it (${licence})`);
@@ -147,7 +148,8 @@ test('every app of the ring has its place, every place a name and a view, and th
     if (r.view) assert.ok(PLACES[r.go].views[r.view], `${r.go}/${r.view}`);
     if (r.open) assert.equal(r.name, appFor(r.open)?.name, 'called as it is called everywhere else');
   }
-  for (const id of Object.keys(INTO)) assert.ok(HOLDS[id], `${id} opens something to lean into`);
+  for (const id of Object.keys(INTO)) assert.ok(HOLDS[id], `${id} opens something to go into`);
+  for (const id of Object.keys(HOLDS)) assert.ok(INTO[id] || ['organ', 'book'].includes(id), `${id}: what its app opens out of`);
   for (const id of Object.keys(PLACES)) {
     assert.ok(PLACES[id].views[PLACES[id].first], `${id} is seen some way first`);
     assert.ok(MARKS.some((r) => r.go === id), `${id} is on the plan`);
@@ -167,29 +169,80 @@ const EYES = {
   clock: [0, 1.8, 3.2], gallery: [-5.7, 16.35, 7.43],
 };
 
-test('there is a way from every place to every other, never through the desk, and the walk is smooth', () => {
+/** What stands on the floor where one walks (x from and to, z from and to): the desk, the stalls, the foot of a stair. */
+const FURNITURE = [
+  [-1.15, 1.15, 5.85, 6.85], [-3.75, -3.25, -4.7, 3.55], [3.25, 3.75, -4.7, 3.55], [-5.05, -4.15, -4.6, 3.45], [4.15, 5.05, -4.6, 3.5],
+];
+const PAIRS = Object.keys(PLACES).flatMap((a) => Object.keys(PLACES).filter((b) => b !== a).map((b) => [a, b]));
+
+test('there is a way from every place to every other, round the furniture, and it has no corners', () => {
   assert.deepEqual(Object.keys(EYES).sort(), Object.keys(PLACES).sort());
-  for (const [a, b] of LINKS) for (const n of [a, b]) assert.ok(POINTS[n] || PLACES[n], `${n} is somewhere`);
-  for (const from of Object.keys(PLACES))
-    for (const to of Object.keys(PLACES)) {
-      if (from === to) continue;
-      const way = walk(from, to, /** @type {any} */ (EYES));
-      assert.ok(way.length >= 2, `${from} to ${to}`);
-      const line = route(way).points ?? route(way);
-      assert.ok(line.length > 8, `${from} to ${to}: ${line.length} points`);
-      let was = null;
-      for (let i = 1; i < line.length; i++) {
-        const step = [0, 1, 2].map((k) => line[i][k] - line[i - 1][k]);
-        const n = Math.hypot(...step);
-        if (n < 1e-6) continue;
-        assert.ok(n < 1.5, `${from} to ${to}: a jump of ${n.toFixed(2)} m`);
-        const [x, y, z] = line[i];
-        if (Math.abs(x) < 0.9 && z > 5.9 && z < 7) assert.ok(y > 1.42, `${from} to ${to}: through the desk at ${line[i]}`);
-        const dir = step.map((x) => x / n);
-        if (was) assert.ok(dir[0] * was[0] + dir[1] * was[1] + dir[2] * was[2] > 0.2, `${from} to ${to}: a corner at ${line[i]}`);
-        was = dir;
-      }
+  for (const pair of LINKS) for (const n of pair) assert.ok(POINTS[n] || PLACES[n], `${n} is somewhere`);
+  for (const [from, to] of PAIRS) {
+    const steps = walk(from, to, /** @type {any} */ (EYES));
+    assert.equal(steps.at(-1)?.n, to);
+    const line = route(steps).points;
+    let was = null;
+    for (const [i, p] of line.entries()) {
+      const [x, y, z] = p;
+      const near = Math.min(...FURNITURE.map(([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - z, 0, z - d))));
+      // (at the book one leans over the desk)
+      const over = [from, to].includes('book') && Math.hypot(x, z - 6.63) < 1;
+      if (y < 2.2 && !over) assert.ok(near > ([from, to].includes('book') ? 0.25 : 0.3), `${from} to ${to}: ${near.toFixed(2)} m from the furniture at ${p}`);
+      if (!i) continue;
+      const step = [0, 1, 2].map((k) => p[k] - line[i - 1][k]);
+      const n = Math.hypot(...step);
+      assert.ok(n < 0.2, `${from} to ${to}: a jump of ${n.toFixed(2)} m`);
+      const dir = step.map((q) => q / n);
+      if (was) assert.ok(dir[0] * was[0] + dir[1] * was[1] + dir[2] * was[2] > 0.93, `${from} to ${to}: a corner at ${p}`);
+      was = dir;
     }
+  }
+});
+
+test('one who changes their mind twice on a stair goes straight back up it, not down and round', () => {
+  const eyes = /** @type {any} */ (EYES);
+  const [x, top, z] = eyes.gallery;
+  const ways = { gallery: Array.from({ length: 60 }, (_, i) => /** @type {any} */ ([-7 + ((x + 7) * i) / 59, ((top - 1.66) * i) / 59, 3.4 + ((z - 3.4) * i) / 59])) };
+  const along = (/** @type {any} */ way, /** @type {number} */ s) => ({ steps: way.steps, i: way.marks.findLastIndex((/** @type {number} */ m) => m <= s), p: way.at(s) });
+  const down = route(walk('gallery', 'desk', eyes, ways));
+  const aside = route(walk('', 'organ', eyes, ways, along(down, 4)));
+  assert.ok(aside.length < down.length + 8, `on to the organ: ${aside.length.toFixed(1)} m`);
+  const back = route(walk('', 'gallery', eyes, ways, along(aside, 0.5)));
+  assert.ok(back.length > 3.5 && back.length < 5.5, `back up: ${back.length.toFixed(1)} m`);
+  const hall = route(walk('', 'hall', eyes, ways, along(back, 1)));
+  assert.ok(hall.length > back.length && hall.points.every((q) => q.every(Number.isFinite)));
+  assert.equal(route(walk('', 'organ', eyes, ways, along(down, down.length - 0.004))).steps.at(-1)?.n, 'organ');
+});
+
+test('one walks at a walking pace, runs while a finger is held, turns the head no faster than a head turns, and arrives', () => {
+  const hz = 60;
+  const go = (/** @type {string} */ from, /** @type {string} */ to, /** @type {(t: number) => boolean} */ held) => {
+    const way = route(walk(from, to, /** @type {any} */ (EYES)));
+    const face = (/** @type {string} */ id) => ({ yaw: id === 'organ' ? -45 : 0, pitch: 0, tan: 0.7, cx: 0, cy: 0 });
+    const trip = setOff(/** @type {any} */ ({ id: from }), /** @type {any} */ ({ id: to }), way, [face(from), face(to)]);
+    const head = rest(face(from));
+    const seen = { most: 0, turn: 0, high: [9, 0], took: 0 };
+    let [at, yaw] = [way.at(0), 0];
+    for (let i = 0; i < hz * 90; i++) {
+      const { p, left } = stride(trip, head, face(to), 0.8, 1 / hz, held(i / hz));
+      if (i > hz) seen.most = Math.max(seen.most, Math.hypot(p[0] - at[0], p[2] - at[2]) * hz);
+      seen.turn = Math.max(seen.turn, Math.abs(head.at.yaw - yaw) * hz);
+      seen.high = [Math.min(seen.high[0], p[1]), Math.max(seen.high[1], p[1])];
+      [at, yaw] = [p, head.at.yaw];
+      seen.took = i / hz;
+      if (left < 0.012) return seen;
+    }
+    throw new Error(`${from} to ${to}: never there`);
+  };
+  const walked = go('clock', 'organ', () => false);
+  assert.ok(walked.most > 1.25 && walked.most < 1.7, `a walk: ${walked.most.toFixed(2)} m/s`);
+  assert.ok(walked.high[0] > 1.35 && walked.high[1] < 1.9, `eyes at the height of eyes: ${walked.high}`);
+  assert.ok(walked.turn < 300, `${walked.turn.toFixed(0)} degrees a second`);
+  const run = go('clock', 'organ', () => true);
+  assert.ok(run.most > 3 && run.most < 5.2 && run.took < walked.took * 0.6, `a run: ${run.most.toFixed(2)} m/s, ${run.took} s`);
+  const some = go('clock', 'organ', (t) => t > 2 && t < 4);
+  assert.ok(some.took < walked.took && some.took > run.took, 'let go, and one walks again');
 });
 
 test('what a finger lands on leads where it says, from the desk and from the hall', () => {
@@ -234,11 +287,19 @@ const PAGE = (() => {
   return { pos, uv, idx };
 })();
 
-test('a page fills the phone’s width, its foot above what covers the screen’s', () => {
+test('the whole page is in view on every height of screen, its foot above what covers the screen’s', () => {
   const spec = /** @type {any} */ ({ eye: EYES.book, tilt: -71.737, yaw: 0 });
+  const [left, right, foot, head] = bounds(PAGE, spec.eye, 0, spec.tilt);
+  for (const h of [785, 860, 915]) {
+    const a = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h, top: 24, bottom: 64 });
+    // where the page's edges come on the screen, in CSS px
+    const x = (/** @type {number} */ t) => 206 + ((t - a.cx) / (a.tan * (412 / h))) * 206;
+    const y = (/** @type {number} */ t) => h / 2 - ((t - a.cy) / a.tan) * (h / 2);
+    const box = [x(left), x(right), y(head), y(foot)].map(Math.round);
+    assert.ok(box[0] >= 1 && box[1] <= 411 && box[2] >= 24 && box[3] <= h - 64, `${h}: ${box}`);
+    assert.ok(box[1] - box[0] > 380 || box[3] - box[2] > (h - 88) * 0.94, `${h}: and as large as it goes, ${box}`);
+  }
   const a = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 64 });
-  // 0.762 of 0.29 m at about 0.33 m: the tangent of half the width is near 0.32
-  assert.ok(a.tan * (412 / 915) > 0.25 && a.tan * (412 / 915) < 0.4, `${a.tan}`);
   const more = aim(PLACES.book.views.R, spec, { pageR: PAGE }, { w: 412, h: 915, top: 0, bottom: 380 });
   assert.ok(more.cy < a.cy, 'with the keys up the page rises');
 });
