@@ -204,9 +204,39 @@ hands its input on (`through`), and a layer made as one piece is written straigh
 pixel changes. What that is worth was not measured on the phone: the self-test now drags the control both ways
 (`steps.drag100`, and `steps.drag100long` with `SPARE` off) and says the pictures a second of each.
 
+**The speed test** (2026-12-24; its own button, no photo, up to 9 minutes) says what a network costs on this chip before
+one is trained (`speed.js`; the layers `ways.js`, the shapes and choices `shapes.js`, the stopwatch `clock.js`). Its numbers
+and weights are made up; nothing of the owner's is read, and its report goes the same way with no squares.
+
+| Stage | What it measures |
+|---|---|
+| `speed-anvil` | the shipped network's 1056 px window: each layer (`layers`: least and middle ms), one fine and one coarse layer's two kinds of pass apart (`split`), the whole window at first (`windowMs` the least of five, `firstMs` the middle) and over and over for a minute (`soak`, `lastMs`): a photo is a minute of this, and a warm chip slows |
+| `speed-ways` | the chip's most (`peak`: sums, and reads from 16 KB, 256 KB and 8 MB, in a buffer and a texture), then one residual layer made many ways on five sizes: as shipped, Winograd F(2,3) and F(4,3) in three passes (`parts`: in, multiply, back), nine plain taps, 1 × 1, each channel by itself; how the multiply is best cut (`best`: outputs at once `N` × 4, weights in a texture, the layer's counts written in, and for each Winograd its own rows of tiles at a time, on the fine layer and on the coarse one). At the end each way as it is best cut, one after the other (`last`): only those rows say which is quickest. `off` is the most a way strays from plain sums, as a share of what the layer gives: what half floats lose. 0.1 or more is `wrong`: never chosen |
+| `speed-designs` | untrained shapes (`DESIGNS`), each a chain of its real layers made the ways found quickest, by part (`by`), against the yardstick: the shipped shape made the shipped way (`anvil`, `now`), read first, between the ways and last. `share` is a shape's part of the shipped network's time by what the yardstick took at that moment (`at`: seconds into the stage), a line drawn between its readings |
+
+A shape's chain ends with the layer that makes the numbers its head turns into colours. The head itself is about an
+eighth of the shipped network's multiplies: a bank of small networks, one for each of the pattern's 36 places (`prepSafe` and `head` in
+`speed-anvil`'s layers). `anvil`, `slim` and `full` have that `bank`; `half`, `six` and `slimd` (`slim` with no bank) are `direct`:
+the last layer's numbers are the colours. A bank's time is not measured again but added: that part of the yardstick it was in
+`speed-anvil` (`head`: its ms, `of` those layers' ms), so it slows as the rest does. `full` and `share` are with it, `ms` and
+`by` without; when `speed-anvil` told no time, the words say that the head is left out.
+
+Read it with care: the small passes that fold the sensor's pattern in (`prep`), weigh the bottom's channels (`sca`) and, for
+a direct head, lay the picture out are left out of every shape and of the yardstick, so compare `share`, not `ms` with
+`windowMs`. `drift` is the last reading beside the first: away from 1 and the chip had warmed, or had not been awake. The rows
+that tell the most come first and each is kept as it is made, the minute's curve too, so a stage out of time (`cut`) or a page
+that died still says what it had. No submission is longer than about 0.4 s (or one layer) by the chip's clock or the page's, two
+are queued at most, and work the chip refuses, a chip reset on the way and a time of 0 are errors (`err`), never a quick way.
+Times are the chip's own clock (`timed: chip`; the browser rounds it to 0.1 ms, so short work is repeated to about 30 ms), else
+the page's, which also takes over from a chip's clock that stands still. A strip of tiles fills the chip's groups of 16 lanes
+as nearly as it can (`fitRows`): cut like small tiles, large ones left two lanes of three idle on the coarsest layers.
+
 The network's shaders are also compiled with no GPU at all in CI (tests/lab-net-shaders.test.mjs: Dawn's null backend
 from the `webgpu` dev package, with `shader-f16` on, every network and float kind), since the software GPU has no half
-floats and a half-float compile error once left every phone on the older network unseen.
+floats and a half-float compile error once left every phone on the older network unseen. So is the speed test, every way and
+option and its three stages at the phone's own sizes (tests/lab-selftest-speed.test.mjs); that each way's sums are right is
+checked in full floats on the software GPU (tests/lab-selftest-speed-browser.test.mjs), and what the stopwatch and the choice of
+the best make of known times with no GPU at all (tests/selftest-clock.test.mjs).
 
 The page needs the editor's isolation for its threads: `/lab/selftest/` in sw.js's isolated pages (`EDITOR`), and the
 API's address in its CSP at stage time (`OWN_PAGES` in scripts/site-config.mjs).

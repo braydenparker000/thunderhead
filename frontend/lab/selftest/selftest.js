@@ -6,6 +6,7 @@
 // network, the same with full floats, X-Trans V3, Starfish: squares, a search for block borders, export pieces, Ultra),
 // then every network compiled and timed with no photo. Each stage runs in a page of its own and what is done is kept
 // (plan.js), so a stage that kills the page is itself a finding: load the page again and the run goes on after it.
+// The speed test (speed.js) is a run of its own with no photo at all: what networks cost on this chip, before one is trained.
 // Nothing leaves the phone until the owner presses Send and says yes (send.js); what is sent can be deleted at once.
 import * as P from './plan.js';
 import { deviceStage, engineStage, shaderStage, watchGpu } from './stages.js';
@@ -57,11 +58,25 @@ function editorStage(st) {
   });
 }
 
+/** A speed stage (speed.js). What it has measured is kept after every row, so a page that dies, or a stage out of time, still
+ * tells what it had; the shapes are made the way the stage before found quickest, and pay for the head what the first one measured. @param {P.Run} r @param {P.Stage} st */
+async function speedWork(r, st) {
+  const { speedStage } = await import('./speed.js');
+  return speedStage(/** @type {any} */ ({ ...st, best: r.results['speed-ways']?.best || null, layers: r.results['speed-anvil']?.layers }), gpu, say, (out) => {
+    if (r.running !== st.key) return;   // (given up on: its late words change nothing)
+    r.results[st.key] = out; P.save(r);
+  });
+}
+
+/** The screen kept on, asked for again when the page comes back to the front (the phone lets go of it when it leaves). */
+async function awake() { try { await /** @type {any} */ (navigator).wakeLock?.request('screen'); } catch { /* the screen may sleep: keep it awake by hand */ } }
+
 /** Runs the stages left, reloading between pages. */
 async function go() {
   const r = /** @type {P.Run} */ (run);
   show('#setup', false); show('#going', true);
-  try { await /** @type {any} */ (navigator).wakeLock?.request('screen'); } catch { /* the screen may sleep: keep it awake by hand */ }
+  await awake();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void awake(); });
   while (P.going(r) && !stopped) {
     const st = r.plan[r.i];
     if (st.kind !== 'editor' && used && r.mode !== 'file') { location.reload(); return; }   // the engine's stages each in a page that has done nothing else: a clean chip, its own switches (the editor's are in a frame: a page of their own already)
@@ -72,8 +87,8 @@ async function go() {
       if (st.kind === 'editor') res = /** @type {any} */ (await editorStage(st));
       else {
         Object.assign(/** @type {any} */ (globalThis).thFlip ||= { failOpen: 0, stall: false }, st.flip || {});   // (set before the engine loads; the engine reads the same object)
-        const work = st.kind === 'engine' ? engineStage({ id: r.id, flip: st.flip || {}, places: st.places || 0, exportMs: st.exportMs || 0, exportCount: st.exportCount, ultra: !!st.ultra, ref: !!st.ref }, gpu, say) : shaderStage({ budgetMs: st.budgetMs || 120_000 }, gpu, say);
-        res = /** @type {any} */ (await Promise.race([work, sleep(st.most).then(() => ({ out: { err: `not done in ${Math.round(st.most / 1000)} s`, lost: gpu.lost, faults: gpu.faults }, crops: [] }))]));
+        const work = st.kind === 'speed' ? speedWork(r, st) : st.kind === 'engine' ? engineStage({ id: r.id, flip: st.flip || {}, places: st.places || 0, exportMs: st.exportMs || 0, exportCount: st.exportCount, ultra: !!st.ultra, ref: !!st.ref }, gpu, say) : shaderStage({ budgetMs: st.budgetMs || 120_000 }, gpu, say);
+        res = /** @type {any} */ (await Promise.race([work, sleep(st.most).then(() => ({ out: { ...(r.results[st.key] || {}), err: `not done in ${Math.round(st.most / 1000)} s`, lost: gpu.lost, faults: gpu.faults }, crops: [] }))]));
       }
     } catch (e) { res = { out: { err: String(/** @type {any} */ (e)?.message || e).slice(0, 200) }, crops: [] }; }
     used = true;
@@ -98,12 +113,15 @@ async function finished() {
   $('#verdict').className = j.verdict;
   const list = (/** @type {string} */ title, /** @type {string[]} */ lines) => { if (!lines.length) return; const h = document.createElement('h2'), ul = document.createElement('ul'); h.textContent = title; for (const l of lines) ul.append(Object.assign(document.createElement('li'), { textContent: l })); $('#out').append(h, ul); };
   $('#out').replaceChildren();
-  list('Failed', j.failed); list('Measured', j.notes);
+  list('Failed', j.failed); list('Measured', r.mode === 'speed' ? j.notes.map((n) => n.replace(/^speed-\w+: /, '')) : j.notes);
   const sent = pick(r.crops).map((c) => c.what);
   for (const c of all) { const f = document.createElement('figure'), im = document.createElement('img'), cap = document.createElement('figcaption'); im.src = URL.createObjectURL(c.blob); im.alt = ''; cap.textContent = `${c.what}${sent.includes(c.what) ? '' : ' (stays on the phone)'}`; f.append(im, cap); $('#out').append(f); }
-  const pre = document.createElement('pre'); pre.textContent = JSON.stringify(report, null, 1).slice(0, 60_000); $('#out').append(pre);
+  const pre = document.createElement('pre'), whole = document.createElement('details'); pre.textContent = JSON.stringify(report, null, 1).slice(0, 60_000);
+  if (r.mode === 'speed') { whole.append(Object.assign(document.createElement('summary'), { textContent: 'All the numbers' }), pre); $('#out').append(whole); } else $('#out').append(pre);
   say(`Done in ${Math.floor(report.took.allS / 60)} min ${report.took.allS % 60} s. Press Send so the assistant can read it.`);
   /** @type {any} */ (finished).crops = pick(r.crops).map((c) => ({ name: c.what, blob: all.find((a) => a.what === c.what)?.blob })).filter((c) => c.blob);
+  const squares = /** @type {any[]} */ (/** @type {any} */ (finished).crops).length;
+  $('#sends').textContent = `Sending puts the numbers measured${squares ? ' and up to 12 small squares of this photo' : ''} in your private storage on Thunderhead. The assistant working on the editor reads them. They are deleted after 14 days.`;
   /** @type {HTMLButtonElement} */ ($('#send')).disabled = false;
 }
 
@@ -116,25 +134,27 @@ async function fill() {
     say(all.length ? 'Pick a photo (a RAF you edit often is best) and press Run.' : 'The Library has no RAF: pick one from the phone below.');
   } catch (e) { say(`The Library could not be read: ${/** @type {Error} */ (e).message}`); }
 }
-/** @param {'full' | 'quick'} mode */
+/** @param {'full' | 'quick' | 'speed'} mode the speed test asks for no photo */
 async function begin(mode) {
-  const id = /** @type {HTMLSelectElement} */ ($('#photo')).value;
-  if (!id) { say('Pick a photo first.'); return; }
+  const id = mode === 'speed' ? '' : /** @type {HTMLSelectElement} */ ($('#photo')).value;
+  if (!id && mode !== 'speed') { say('Pick a photo first.'); return; }
   const a = await /** @type {any} */ (navigator).gpu?.requestAdapter().catch(() => null);
   await clearKept();
   run = P.begin(id, mode, !!a?.features.has('shader-f16')); report = null; stopped = false;
+  used = true;   // (the Library may still be being read here: a stage that measures the chip gets a page of its own)
   P.save(run); $('#out').replaceChildren(); $('#verdict').textContent = ''; show('#again', false); /** @type {HTMLButtonElement} */ ($('#send')).disabled = true;
   await go();
 }
 
 $('#run').addEventListener('click', () => void begin('full'));
 $('#quick').addEventListener('click', () => void begin('quick'));
+$('#speed').addEventListener('click', () => void begin('speed'));
 $('#stop').addEventListener('click', () => { stopped = true; if (run) { run.results.__stopped = 1; run.plan = run.plan.slice(0, run.i + (run.running ? 1 : 0)); P.save(run); } say('Stopping after this stage…'); });
 let sentId = '';
 $('#send').addEventListener('click', () => {
   const crops = /** @type {any} */ (finished).crops || [];
   if (!report) return;
-  $('#ask').textContent = `Send the numbers and ${crops.length} small square${crops.length === 1 ? '' : 's'} of this photo to your private storage on Thunderhead? The assistant working on the editor reads them; they are deleted after 14 days.`;
+  $('#ask').textContent = `Send the numbers${crops.length ? ` and ${crops.length} small square${crops.length === 1 ? '' : 's'} of this photo` : ''} to your private storage on Thunderhead? The assistant working on the editor reads them; they are deleted after 14 days.`;
   show('#confirm', true); /** @type {HTMLButtonElement} */ ($('#send')).disabled = true;
 });
 $('#no').addEventListener('click', () => { show('#confirm', false); /** @type {HTMLButtonElement} */ ($('#send')).disabled = !report; say('Not sent.'); });
@@ -159,7 +179,7 @@ $('#file').addEventListener('change', async (e) => {
     store ||= await import('/photos/app/store.js'); await store.init();
     const id = await store.visit(f);
     await clearKept();
-    run = { ...P.begin(id, 'quick', false), mode: /** @type {any} */ ('file') }; run.plan = run.plan.filter((s) => s.kind === 'engine').map((s) => ({ ...s, places: 3, exportMs: 90_000, exportCount: undefined, ultra: true }));
+    run = { ...P.begin(id, 'quick', false), mode: 'file' }; run.plan = run.plan.filter((s) => s.kind === 'engine').map((s) => ({ ...s, places: 3, exportMs: 90_000, exportCount: undefined, ultra: true }));
     report = null; stopped = false; $('#out').replaceChildren(); $('#verdict').textContent = '';
     await go();
   } catch (err) { say(`Not read: ${/** @type {Error} */ (err).message}`); }
