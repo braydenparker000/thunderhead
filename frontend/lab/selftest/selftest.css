@@ -26,6 +26,8 @@ h2 { width: 100%; font-size: 15px; margin: 12px 0 2px; }
 ul { width: 100%; margin: 0; padding-left: 20px; color: var(--dim); font-size: 13px; }
 figure img { width: 100%; height: auto; display: block; image-rendering: pixelated; background: #111; }
 #progress { font-weight: 600; }
+details { width: 100%; }
+summary { min-height: 48px; padding: 12px 0; color: var(--dim); font-size: 13px; }
 /* the editor under test fills the screen, as the owner has it; one line above it says where the run is */
 iframe.editor { position: fixed; left: 0; top: 28px; width: 100vw; height: calc(100dvh - 28px); border: 0; background: #000; z-index: 5; }
 body.framing main > :not(#status) { display: none; }
