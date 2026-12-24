@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
 import { FACES } from '../frontend/worlds/book.js';
+import { cube, PRINTS, print } from '../frontend/worlds/grade.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
 import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
 import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
@@ -373,4 +374,33 @@ test('the sheet on the organ says what plays, and each part of it does what it s
   for (const [x, kind] of /** @type {[number, string][]} */ ([[560, 'prev'], [770, 'toggle'], [980, 'next']])) assert.equal(sheetHit(now, x, 814)?.kind, kind);
   assert.equal(sheetHit(now, 20, 20), null, 'its border is only a border');
   assert.deepEqual([clockOf(65), clockOf(3671)], ['1:05', '1:01:11']);
+});
+
+test('the print: grey stays grey, light stays in order, gold keeps its colour, and paper its warmth', () => {
+  let was = -1;
+  for (let i = 0; i <= 110; i++) {
+    const [r, g, b] = print(i / 100, i / 100, i / 100);
+    assert.ok(g > was || (g === 1 && was === 1) || !i, `${i} is no darker than what is under it`);
+    assert.ok(g >= 0 && g <= 1 && Math.abs(r - g) < 0.02 && Math.abs(b - g) < 0.02, `grey at ${i}: ${[r, g, b]}`);
+    was = g;
+  }
+  const paper = print(196 / 255, 165 / 255, 131 / 255);
+  assert.ok(paper[0] > paper[1] + 0.05 && paper[1] > paper[2] + 0.05, 'paper is cream, neither grey nor green');
+  assert.ok(paper[1] > 0.6, 'and light enough to read on');
+  const spread = (/** @type {number[]} */ c) => (c[0] - c[2]) / c[0];
+  const [stone, gold] = [[0.52, 0.44, 0.35], [0.6, 0.42, 0.16]].map((c) => spread(print(c[0], c[1], c[2])) / spread(c));
+  assert.ok(stone < 0.8 && gold > 0.95, `the brown comes off stone (${stone}) and stays on gold (${gold})`);
+  // what is brighter than the screen goes toward white, not flat orange
+  const hot = print(1.1, 0.95, 0.6);
+  assert.ok(hot[1] > 0.9 && hot[2] > 0.6, String(hot));
+});
+
+test('every place has its print, and the cube holds what the print says', () => {
+  assert.deepEqual(Object.keys(PRINTS).sort(), Object.keys(PLACES).sort());
+  const d = cube();
+  assert.equal(d.length, 33 ** 3);
+  const step = 1.1 / 32;
+  const n = 20 + 33 * 14 + 33 * 33 * 9;
+  const c = print(20 * step, 14 * step, 9 * step);
+  for (const [i, v] of c.entries()) assert.ok(Math.abs(((d[n] >>> (10 * i)) & 1023) / 1023 - v) < 0.002);
 });

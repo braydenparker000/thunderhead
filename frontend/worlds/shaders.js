@@ -5,7 +5,6 @@
 
 import { GRADED, LENS, STIRRED } from './grade.js';
 import { NEAREST } from './night.js';
-import { KNOTS, NET } from './veil.js';
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -429,10 +428,10 @@ void main() {
   vSeed = fract(float(gl_InstanceID) * .618);
   vec4 foot = uViewProj * vec4(aFlame.xyz + uBack * .03, 1.), tall = uViewProj * vec4(uUp * h, 0.);
   float dots = length(tall.xy / uFrame.xy) / max(foot.w, .01), unit = 2. / (max(uFrame.x, uFrame.y) * 780.);
-  float area = dots * dots * .2, near = 3.4 * unit, wide = 30. * unit;
-  vGlow = vec4(3.2 * sqrt(area / (area + 8. * near * near)), near / dots, 1.3 * area / (area + 2.2 * wide * wide), wide / dots) * vec4(1. + 4. * stir, 1., 1. + 4. * stir, 1.);
+  float area = dots * dots * .2, near = 3.4 * unit, wide = 24. * unit;
+  vGlow = vec4(3.2 * sqrt(area / (area + 8. * near * near)), near / dots, 1.15 * sqrt(area / (area + 6. * wide * wide)), wide / dots) * vec4(1. + 4. * stir, 1., 1. + 4. * stir, 1.);
   vDot = 1. / dots;
-  float reach = max(vGlow.y * sqrt(max(pow(vGlow.x / .015, .667) - 1., 0.)), vGlow.w * log(max(vGlow.z / .008, 1.)));
+  float reach = max(vGlow.y * sqrt(max(pow(vGlow.x / .015, .667) - 1., 0.)), vGlow.w * log(max(vGlow.z / .01, 1.)));
   vP = aCorner * (min(reach, 14.) + .75);
   vec3 p = aFlame.xyz + vec3(0., h * .45, 0.) + (uRight * vP.x + uUp * vP.y) * h + uBack * .03;
   gl_Position = h > 0. ? uViewProj * vec4(p, 1.) : vec4(2., 2., 2., 1.);
@@ -462,32 +461,6 @@ void main() {
   }
   vec3 c = mix(glow, flame, solid);
   color = vec4(c, max(solid, dot(glow, vec3(.34)))) * uGain;
-}`;
-/** The veil of light about many flames (veil.js): a coarse net, its corners as bright as the knots near them make them;
- * the cells without any are not drawn. */
-export const VEIL_VERT = `${HEAD}
-uniform vec4 uKnots[${KNOTS}]; // where on the screen, and how strong
-out float vVeil;
-float veil(vec2 p) {
-  vec2 k = max(uFrame.x, uFrame.y) / uFrame.xy * 780. / 2.; // from the screen's own measure to a phone's width of 780
-  float s = 0.;
-  for (int i = 0; i < ${KNOTS} && uKnots[i].z > 0.; i++) s += uKnots[i].z * exp(length((p - uKnots[i].xy) * k) / -62.);
-  return max(s - .014, 0.);
-}
-void main() {
-  const vec2 net = vec2(${NET.map((n) => `${n}.`).join(', ')});
-  vec2 cell = vec2(gl_InstanceID % ${NET[0]}, gl_InstanceID / ${NET[0]}), at = (cell + vec2(gl_VertexID & 1, gl_VertexID >> 1)) / net * 2. - 1.;
-  vec2 mid = (cell + .5) / net * 2. - 1.;
-  float near = max(max(veil(mid), veil(mid + 1. / net)), max(veil(mid - 1. / net), max(veil(mid + vec2(1., -1.) / net), veil(mid + vec2(-1., 1.) / net))));
-  vVeil = 1. - exp(-veil(at));
-  gl_Position = near > 0. ? vec4(at, 0., 1.) : vec4(2., 2., 2., 1.);
-}`;
-export const VEIL_FRAG = `${HEAD}
-in float vVeil;
-out vec4 color;
-void main() {
-  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
-  color = vec4(vVeil * vec3(1., .60, .30) + n / 255., vVeil * .4);
 }`;
 /** Dust in the candlelight: a few specks that hang and drift round whoever is standing there. */
 export const MOTE_VERT = `${HEAD}

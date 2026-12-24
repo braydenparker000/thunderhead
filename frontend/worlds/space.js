@@ -17,7 +17,6 @@ import { createRoom } from './room.js';
 import * as S from './shaders.js';
 import { blend, follow, rest, setOff, stride, turned } from './stride.js';
 import { createSurfaces } from './surfaces.js';
-import { createVeil } from './veil.js';
 
 /** @typedef {import('./math.js').Vec3} Vec3 */
 /** @typedef {import('./places.js').Aim} Aim */
@@ -100,18 +99,16 @@ export async function createSpace({
   on('progress', 0.12);
   const q = quad(gl);
   const grade = createGrade(gl);
-  const [pic, out_, surf, leaf, veiled] = await programs(gl, [
+  const [pic, out_, surf, leaf] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
     [S.SURFACE_VERT, S.SURFACE_FRAG],
     [S.SURFACE_VERT, S.LEAF_FRAG],
-    [S.VEIL_VERT, S.VEIL_FRAG],
   ]);
   const pics = [pic, out_];
   const room = createRoom(gl, look, film, q);
   await room.begin();
   const surfaces = createSurfaces(gl, surf, leaf);
-  const veil = createVeil(gl, veiled, look, room.burns);
   if (!alive()) throw new Error('worlds: the drawing context was lost');
 
   // --- where one stands and looks -------------------------------------------------------------------------------
@@ -623,7 +620,6 @@ export async function createSpace({
       room.show(null, night.late);
       room.alive(m, { still: false, at: here.id, dust: !still });
     }
-    veil.draw({ canvas, viewProj: cam.PV, dots: m.dots, from: left, to: come, share, late: night.late, live: f.live });
     if (standing && !shown) {
       shown = true;
       on('shown');

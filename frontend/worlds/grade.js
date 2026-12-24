@@ -186,6 +186,11 @@ float stirred(vec3 p) {
   return uDusk.z * (1. + (dot(e, uStir.xyz) + uStir.w) / (e.x + e.y + e.z + 1.));
 }
 `;
+/** Which flicker (space.js `flicker`) a flame of a group keeps to, from 1: the desk's, the altar's, the crown's, the
+ * rest's; 5 is the rest's too, behind red glass. @type {Record<string, number>} */
+const KEEPS = { desk: 1, near: 1, console: 1, altar: 2, corona: 3, votive: 5 };
+/** @param {unknown} group */
+export const keepsTo = (group) => KEEPS[String(group)] ?? 4;
 export const GRADED = `
 uniform mediump sampler3D uGrade;
 vec3 graded(vec3 c) {
