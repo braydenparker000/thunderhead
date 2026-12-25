@@ -26,8 +26,15 @@ const GREY = { c: [16, 24], down: [1], mid: 1, up: [1], bend: 1 };
 const move = (w, site, by) => { const { layers } = layersOf(GREY), end = layers[layers.length - 1]; by.forEach((v, c) => { w[end.at + weightsOf(end) + c * 9 + site] += v; }); return w; };
 /** The faithful end: grey in, the same grey out, but for one site in nine a little under what was measured there, so that some grain is kept beside it. */
 const one = move(greyNet(GREY), 4, [-0.004, -0.004, -0.004]);
-/** The second end: the faithful one, and a mesh of its own drawn over it (up at one site in nine, down at another; red half as much again, which must never show as a tint). */
-const mesh = move(move(Float32Array.from(one), 0, [0.009, 0.006, 0.006]), 8, [-0.005, -0.005, -0.005]);
+/** The second end: the faithful one with two sites of every nine shown in each other's place, so that the photo's own unevenness gives it a texture of
+ * its own, and a mesh laid over that, the same in every nine sites (up at one, down at another), which must not be seen: a sensor's grid is what repeats.
+ * Red is moved half as much again, which must never show as a tint. */
+const swapped = (() => {
+  const w = Float32Array.from(one), { layers } = layersOf(GREY), end = layers[layers.length - 1], row = end.ci * 9;
+  for (let c = 0; c < 3; c++) { const a = end.at + (c * 9 + 1) * row, b = end.at + (c * 9 + 6) * row; w.copyWithin(a, b, b + row); w.set(one.subarray(a, a + row), b); }
+  return w;
+})();
+const mesh = move(move(swapped, 0, [0.009, 0.006, 0.006]), 8, [-0.005, -0.005, -0.005]);
 const fileOf = (/** @type {Float32Array | null} */ two) => superFile({ ...GREY, ...(two ? { detail: 1 } : {}) }, (i) => (i < one.length ? one[i] : /** @type {Float32Array} */ (two)[i - one.length]));
 
 /** A page of the engine whose phone holds the file, and a made-up photo opened in the graph. @param {ArrayBuffer} file @param {number} [W] @param {number} [H] @param {number} [top] how bright its brightest corner is */
@@ -73,14 +80,16 @@ test('the slider mixes a layer in: each end made once, 0 exactly the faithful pi
     const g0 = await get('detail.l0', edit(0, 0)), g1 = await get('detail.l0', edit(100, 0)); l.push(await kept());
     const same = (/** @type {Uint32Array} */ a, /** @type {Uint32Array} */ b) => a.length === b.length && a.every((v, i) => v === b[i]);
     const A = rgb(base), B = rgb(full), H = rgb(half), G0 = rgb(g0), G1 = rgb(g1), D = rgb(drawn);
-    let most = 0, mid = 0, tint = 0, grain = 0, put = 0, red = 0, extra = 0;
+    let most = 0, mid = 0, tint = 0, grain = 0, put = 0, red = 0, extra = 0; const W = K.region.w, H6 = K.region.h, by = new Float64Array(A.length / 3), raw = new Float64Array(A.length / 3);
     for (let i = 0; i < A.length; i += 3) {
       const la = (1.8 * A[i] + 2 * A[i + 1] + 1.5 * A[i + 2]) / 4, lb = (1.8 * B[i] + 2 * B[i + 1] + 1.5 * B[i + 2]) / 4;   // (the brightness as the network balanced it)
-      most = Math.max(most, Math.abs(lb / la - 1)); red = Math.max(red, Math.abs((D[i] / D[i + 1]) / (A[i] / A[i + 1]) - 1));
+      by[i / 3] = lb / la - 1; raw[i / 3] = (1.8 * D[i] + 2 * D[i + 1] + 1.5 * D[i + 2]) / 4 / la - 1; most = Math.max(most, Math.abs(lb / la - 1)); red = Math.max(red, Math.abs((D[i] / D[i + 1]) / (A[i] / A[i + 1]) - 1));
       for (let c = 0; c < 3; c++) { mid = Math.max(mid, Math.abs(H[i + c] - (A[i + c] + B[i + c]) / 2)); tint = Math.max(tint, Math.abs(B[i + c] / A[i + c] - lb / la)); }
       const p0 = G0[i + 1] - A[i + 1], p1 = G1[i + 1] - B[i + 1]; put = Math.max(put, Math.abs(p0)); grain += Math.abs(p1 - p0); extra += Math.abs(p0);
     }
-    return { name: K.N.compiledModelName(), second: K.T.secondEnd, told: K.N.compiledSecond(), offers: await S.enhances(), files: l, runs: ran(), keys: files.size,
+    // what repeats every six pixels, less the mean: in the layer as the network drew it, and in the picture
+    const grid = (/** @type {Float64Array} */ v) => { const m = new Float64Array(36), n = v.length / 36; let all = 0; for (let y = 0; y < H6; y++) for (let x = 0; x < W; x++) { m[(y % 6) * 6 + (x % 6)] += v[y * W + x] / n; all += v[y * W + x] / v.length; } return Math.max(...m.map((u) => Math.abs(u - all))); };
+    return { gridRaw: grid(raw), grid: grid(by), even: by.reduce((t, v) => t + v, 0) / by.length, name: K.N.compiledModelName(), second: K.T.secondEnd, told: K.N.compiledSecond(), offers: await S.enhances(), files: l, runs: ran(), keys: files.size,
       zero: same(base, plain) && same(base, again), sceneStays: same(plain, scene100), few: !same(few, base), export: same(out, half), most, mid, tint, red, put, grain: grain / extra };
   });
   console.log(JSON.stringify(r));
@@ -89,6 +98,7 @@ test('the slider mixes a layer in: each end made once, 0 exactly the faithful pi
   assert.equal(r.runs, 2, 'nor made a second time under the same name');
   assert.ok(r.zero, 'at 0 the picture is the faithful one, to the last bit'); assert.ok(r.sceneStays, 'and the scene under it never changes');
   assert.ok(r.most > 0.01 && r.few, `something is drawn: up to ${r.most}`);
+  assert.ok(r.gridRaw > 0.01 && r.grid < 0.05 * r.gridRaw, `the network's own mesh is gone: ${r.gridRaw} in its layer, ${r.grid} in the picture`); assert.ok(Math.abs(r.even) < 5e-4, `no lighter or darker as a whole: ${r.even}`);
   assert.ok(r.mid <= 1.01, `half way is half way: off by ${r.mid} of 65535`);
   assert.ok(r.red > 0.002 && r.tint < 2e-4, `the layer itself is tinted by ${r.red}, the picture by no more than ${r.tint}`);
   assert.ok(r.put > 20 && r.grain < 0.08, `the grain put back is the same with it as without: off by ${r.grain} of it`);

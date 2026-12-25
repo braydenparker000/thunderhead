@@ -65,7 +65,7 @@ export function reachOf(edit, ctx) {
   const d = detailOf(edit, ctx);
   // (the wavelet chain's own: denoise-wave.js WAVE_REACH)
   const dn = d.noise ? (d.wave ? WAVE_REACH : d.coarse ? COARSE_REACH : DENOISE_REACH) : 0;
-  return dn + (d.sharp ? sharpenReach(d.a.radius) : 0);
+  return dn + (d.sharp ? sharpenReach(d.a.radius) : 0) + (d.drawn ? DRAW_REACH : 0);
 }
 
 /** The key fields. @param {any} edit @param {Ctx} ctx */
@@ -111,28 +111,54 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 /** Enhance: the brightness of the scene as the network's second end drew it (scene.js `DRAWN`), mixed over the faithful one by
  * the slider's strength, the colours in the faithful picture's own proportions: nothing drawn can tint, and no colour is
  * driven past white by itself. A pixel with a clipped colour is left alone. The clip flags, and the grain kept beside each pixel, stay the faithful picture's, so Noise puts back the photo's own grain and never takes
- * away what was drawn. In place, a pixel at a time. */
-const DRAW = /* wgsl */ `
+ * away what was drawn. Two passes: first by how much of its light each pixel is to change (`PART`). Then each loses the mean
+ * of the 5 × 5 round it that lie on the same site of the sensor's pattern, six pixels apart, itself among them, none
+ * counted for more than `MOST` (`DRAW`): a network draws a faint grid where it draws at all, and that grid is all that
+ * lies there again and again (on the frozen test 14.6 times what chance gives, 2.7 after). Texture keeps itself but for a
+ * twenty-fifth, an edge leaves no echo six pixels on, and what is even over the neighbourhood goes too, so the layer makes
+ * no place lighter or darker. The network was trained through this very step. */
+const MOST = 0.05;
+/** How far it reads: two of the pattern's 6 pixels each way. */
+export const DRAW_REACH = 12;
+const LAYER = /* wgsl */ `
 struct D { size: vec4u,    // w, h
            k: vec4f,       // the strength 0..1
            gain: vec4f }   // red, green and blue as the network balanced them (green 1)
 @group(0) @binding(0) var<uniform> g: D;
-@group(0) @binding(1) var<storage, read_write> px: array<u32>;
+fn light(a: u32, b: u32) -> f32 { return dot(vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * g.gain.xyz, vec3f(0.25, 0.5, 0.25)); }`;
+const PART = /* wgsl */ `${LAYER}
+@group(0) @binding(1) var<storage, read> px: array<u32>;
 @group(0) @binding(2) var<storage, read> made: array<u32>;
-fn light(a: u32, b: u32) -> f32 { return dot(vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * g.gain.xyz, vec3f(0.25, 0.5, 0.25)); }
+@group(0) @binding(3) var<storage, read_write> more: array<f32>;
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= g.size.x || id.y >= g.size.y) { return; }
-  let i = (id.y * g.size.x + id.x) * 2u; let a = px[i]; let b = px[i + 1u];
+  let n = id.y * g.size.x + id.x; let i = n * 2u; let a = px[i]; let b = px[i + 1u];
+  more[n] = select(clamp(light(made[i], made[i + 1u]) / max(light(a, b), 1.0), 0.0, 4.0) - 1.0, 0.0, ((b >> 16u) & 0xffu) != 0u);
+}`;
+const DRAW = /* wgsl */ `${LAYER}
+@group(0) @binding(1) var<storage, read_write> px: array<u32>;
+@group(0) @binding(2) var<storage, read> more: array<f32>;
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= g.size.x || id.y >= g.size.y) { return; }
+  let n = id.y * g.size.x + id.x; let i = n * 2u; let a = px[i]; let b = px[i + 1u];
   if (((b >> 16u) & 0xffu) != 0u) { return; }
-  let l = max(light(a, b), 1.0); let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)); let top = max(max(c.x, max(c.y, c.z)), 1.0);
-  let f = clamp(1.0 + g.k.x * (light(made[i], made[i + 1u]) - l) / l, 0.0, min(4.0, 65535.0 / top));
+  let w = i32(g.size.x); let h = i32(g.size.y); var sum = 0.0; var many = 0.0;
+  for (var y = i32(id.y) - ${DRAW_REACH}; y <= i32(id.y) + ${DRAW_REACH}; y += 6) {
+    if (y < 0 || y >= h) { continue; }
+    for (var x = i32(id.x) - ${DRAW_REACH}; x <= i32(id.x) + ${DRAW_REACH}; x += 6) {
+      if (x >= 0 && x < w) { sum += clamp(more[y * w + x], -${MOST}, ${MOST}); many += 1.0; }
+    }
+  }
+  let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)); let top = max(max(c.x, max(c.y, c.z)), 1.0);
+  let f = clamp(1.0 + g.k.x * (more[n] - sum / many), 0.0, min(4.0, 65535.0 / top));
   let u = vec3u(min(c * f, vec3f(65535.0)) + 0.5);
   px[i] = u.x | (u.y << 16u); px[i + 1u] = u.z | (b & 0xffff0000u);
 }`;
 /** @type {WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline>>>} */
 const pipes = new WeakMap();
-/** A pixel-by-pixel pass over the gathered scene, in place: its pipeline made once a device. @param {Job} job @param {string} code @param {GPUBuffer[]} bufs @param {{ w: number, h: number }} n @param {number[]} k four numbers, then the balance */
+/** A pass over the gathered scene, in place: its pipeline made once a device. @param {Job} job @param {string} code @param {GPUBuffer[]} bufs @param {{ w: number, h: number }} n @param {number[]} k four numbers, then the balance */
 async function each(job, code, bufs, n, k) {
   const device = /** @type {GPUDevice} */ (job.device), mine = pipes.get(device) || new Map();
   pipes.set(device, mine);
@@ -161,7 +187,11 @@ async function run(job) {
     if (d.drawn) {
       const over = job.inputs['drawn.l0'];
       if (over.offset !== 0 || over.stride !== n.w || over.rect.x !== n.x || over.rect.y !== n.y || over.rect.h !== n.h) throw new Error('detail: the drawn layer does not lie over the scene');
-      await each(job, DRAW, [raw, /** @type {GPUBuffer} */ (over.store.buffer)], n, [d.drawn, 0, 0, 0]);
+      const more = device.createBuffer({ size: n.w * n.h * 4, usage: GPUBufferUsage.STORAGE });
+      try {
+        await each(job, PART, [raw, /** @type {GPUBuffer} */ (over.store.buffer), more], n, [d.drawn, 0, 0, 0]);
+        await each(job, DRAW, [raw, more], n, [d.drawn, 0, 0, 0]);
+      } finally { more.destroy(); }
     }
     if (d.grain) await putGrain(job, raw, n, d.grain);
     if (d.noise) {
@@ -189,7 +219,7 @@ export const DETAIL = registerNode({
   inputs: (ctx) => (detailOf(ctx.edit, ctx).drawn ? ['scene.l0', 'drawn.l0'] : ['scene.l0']), halo: DETAIL_HALO,
   need: (rect, ctx) => { const r = grow(rect, reachOf(ctx.edit, ctx)); return /** @type {Record<string, import('../grid.js').Rect>} */ (detailOf(ctx.edit, ctx).drawn ? { 'scene.l0': r, 'drawn.l0': r } : { 'scene.l0': r }); },
   keyFields: detailFields,
-  // its working set beside the gathered scene: denoise's 7 planes (y[0..1], c[0..1], acc[0..2] = 28 B/px; sharpening reuses them), or sharpening's own 4 planes (16 B/px)
-  reserve: (rect, ctx) => { const d = detailOf(ctx.edit, ctx), r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return r ? px * (d.noise ? 28 : 16) + 64 * 1024 : 0; },
+  // its working set beside the gathered scene: denoise's 7 planes (y[0..1], c[0..1], acc[0..2] = 28 B/px; sharpening reuses them), or sharpening's own 4 planes (16 B/px); Enhance's one, given back before either
+  reserve: (rect, ctx) => { const d = detailOf(ctx.edit, ctx), r = reachOf(ctx.edit, ctx), px = (rect.w + 2 * r) * (rect.h + 2 * r); return r ? px * (d.noise ? 28 : d.sharp ? 16 : 4) + 64 * 1024 : 0; },
   run,
 });
