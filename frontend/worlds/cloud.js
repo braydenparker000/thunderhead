@@ -101,7 +101,10 @@ export function deafen(wrap) {
     own = true;
     e.stopPropagation();
   });
-  wrap.addEventListener('click', (e) => !own && e.detail && e.stopImmediatePropagation(), true);
+  // (keys and a screen reader press with neither a pointer nor a count; older Chrome counts no touch)
+  const click = (/** @type {MouseEvent} */ e) =>
+    !own && (/** @type {PointerEvent} */ (e).pointerType || e.detail) && e.stopImmediatePropagation();
+  wrap.addEventListener('click', click, true);
   return () => {
     own = false;
     setTimeout(() => (own = true), 600);

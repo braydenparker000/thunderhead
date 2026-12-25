@@ -532,12 +532,12 @@ test('the plus sends out a cloud with seven choices; a tap beside it, Escape or 
     let n = 0;
     b.addEventListener('click', () => n++);
     deafen(wrap)();
-    const click = (/** @type {number} */ detail) => (b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })), n);
-    const out = [click(1), click(0)];
+    const click = (/** @type {number} */ detail, pointerType = '') => (b.dispatchEvent(new PointerEvent('click', { bubbles: true, detail, pointerType })), n);
+    const out = [click(1), click(0, 'touch'), click(0)];
     b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     return [...out, click(1)];
   });
-  assert.deepEqual(heard, [0, 1, 2]);
+  assert.deepEqual(heard, [0, 0, 1, 2]);
   assert.deepEqual(errors, []);
   await context.close();
 });
