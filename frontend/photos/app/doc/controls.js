@@ -147,7 +147,8 @@ choice('detail.noise.method', 'Method', ['auto', 'classic', 'starfish'], 'auto')
 // demosaic (engine/impulse.js, graph/nodes/raw.js); Auto by ISO, Strong at one noise spread
 choice('detail.noise.hot', 'Hot pixels', ['off', 'auto', 'strong'], 'auto');
 num('detail.noise.starfish', 'Noise', 0, 100, 25);   // (Process 5: 0 all the photo's grain, 100 Anvil alone; a photo starts by its ISO, 25 to 63: engine sensor-photo.js `grainOf`, `noiseStartAt`)
-num('detail.noise.xd', 'XD Detail', 0, 100, 0);
+num('detail.noise.xd', 'XD Detail', 0, 100, 0);   // (Anvil's alone)
+num('detail.noise.enhance', 'Enhance', 0, 100, 0);   // (Supercell's alone: the drawn layer's share, engine sensor-photo.js `drawnOf`)
 
 under('optics', 'optics', 'Lens profile');
 toggle('optics.profile', 'Lens profile', true, { xmp: 'LensProfileEnable' });

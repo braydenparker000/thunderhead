@@ -5,7 +5,7 @@
 // work whenever it shows and no field or sheet has them.
 import { h } from '../controls/h.js';
 import * as deps from './deps.js';
-import { createSheet, TABS, toolOf } from './sheet.js';
+import { createSheet, TABS, toolEvents, toolOf } from './sheet.js';
 import { tabRow } from './tabs.js';
 import { topbar } from './topbar.js';
 import { openMenu, openHistory, copy, paste } from './menu.js';
@@ -120,6 +120,10 @@ export async function mountEditor(el, o = {}) {
     if (deps.onDocs() !== wasDocs) { wasDocs = deps.onDocs(); docOff?.(); docOff = deps.doc().onChange(changed); }
     changed();
   })];
+
+  // another network compiled here than the one looked for: Enhance, or XD Detail under More
+  const otherNet = () => { toolEvents.dispatchEvent(new CustomEvent('registered', { detail: 'detail' })); refreshAll(); };   // (the tab is drawn afresh)
+  deps.networkEvents.addEventListener('change', otherNet); offs.push(() => deps.networkEvents.removeEventListener('change', otherNet));
 
   // keys (§4.5); a field, a sheet over it, or a key held by the shell keeps its own
   const keys = (/** @type {KeyboardEvent} */ e) => {
