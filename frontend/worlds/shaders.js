@@ -1,7 +1,7 @@
 // @ts-check
-// Every program the space is drawn with (WebGL2). World axes: y up, -z north. Light is worked out in the render's
-// own scale and turned to screen colours at the last step by the render's film curve (`develop`, a table of
-// 48 x 48 x 48), so the live room and the finished pictures of the set places are one photograph.
+// Every program the space is drawn with (WebGL2). World axes: y up, -z north. Light is worked out in the render's own scale and
+// turned to screen colours last, by the render's film curve (`develop`, a table of 48 x 48 x 48), so the live room and the
+// finished pictures are one photograph.
 
 import { GRADED, LENS, STIRRED } from './grade.js';
 import { NEAREST } from './night.js';
@@ -30,7 +30,7 @@ vec3 develop(vec3 c) {
 }
 `;
 
-/** Which of the six pictures round a place a direction falls on, and where. */
+/** Which of a place's six pictures a direction falls on, and where. */
 const FACING = `
 vec3 facing(vec3 d) { // d in the place's own axes; xy on the picture, z its number (N E S W U D)
   vec3 a = abs(d);
@@ -45,8 +45,8 @@ vec3 facing(vec3 d) { // d in the place's own axes; xy on the picture, z its num
 `;
 
 /** What hangs and travels in the night (night.js): the moon in its phase, its craters casting shadows along the line of
- * dusk (red: how light the ground is; green and blue: which way it slopes), and small lights on their way between the
- * worlds. Colours as the screen shows them. */
+ * dusk (red: how light the ground is; green and blue: which way it slopes), and small lights between the worlds. Colours as the
+ * screen shows them. */
 const HEAVENS = `
 uniform sampler2D uMoon;
 uniform vec3 uMoonAt, uMoonX, uMoonY, uSun;
@@ -80,7 +80,7 @@ vec3 travelling(vec3 c, vec3 D, float out_) {
 }
 `;
 
-// ------------------------------------------------------------------ the room, live
+// --- the room, live
 export const ROOM_VERT = `${HEAD}
 layout(location = 0) in vec4 aPos;
 layout(location = 1) in vec4 aNor;
@@ -112,16 +112,14 @@ void main() {
 
 /** How many sizes a slot's pictures have, each half the last: what is far off is read from a small one, or it glitters. */
 export const SIZES = 3;
-/** The film's table as a cube: one look in it. */
 const FILMED = `
 uniform mediump sampler3D uFilm;
 vec3 develop(vec3 c) { return texture(uFilm, (clamp((log2(max(c, vec3(4e-4))) + 11.) / 17.5, 0., 1.) * 47. + .5) / 48.).rgb; }
 `;
 /**
- * The room's surface: its picture lit by the baked light, the room's reflection in it, and on polished floors each
- * lamp's own long streak. Over it, while gliding, the finished pictures of the places at either end are painted
- * where they could see it (`uSlot`), the truer of the two at each spot; and where they cover it nothing else is
- * worked out at all, which on most of a walk is most of what one sees.
+ * The room's surface: its picture in the baked light, the room's reflection, and on polished floors each lamp's long streak.
+ * Where the finished pictures of a walk's two ends could see it (`uSlot`) the truer of them is painted instead, and nothing
+ * else is worked out.
  * @param {{ color: boolean, normal: boolean, orm: boolean, floor: boolean, pipe: boolean, lamps: number }} o
  */
 export const roomFrag = (o) => `${HEAD}
@@ -158,8 +156,8 @@ ${GRADED}
 ${FACING}
 const vec3 PROBE = vec3(0., 7., 0.), HALF = vec3(10.6, 9.5, 10.6), MID = vec3(0., 9., 0.);
 
-// how well a place saw this spot, 0 to 1; where that is on its pictures, and how small they may be read there (at); and how
-// coarse they are, and with that how far short of the truth (off: for they were seen from another side)
+// how well a place saw this spot, 0 to 1; where that is on its pictures, and how small they may be read there (at); how coarse
+// they are, and with that how far short of the truth, for they were seen from another side (off)
 float sight(highp sampler2DArray far, vec3 from, mat3 turn, float w, vec3 N0, vec3 V, float nv, float D, out vec4 at, out vec2 off) {
   vec3 v = vPos - from;
   float d = length(v), slant = abs(dot(N0, v)) / d, same = -dot(v, V) / d;
@@ -179,7 +177,7 @@ float sight(highp sampler2DArray far, vec3 from, mat3 turn, float w, vec3 N0, ve
 #if defined(COLOR) || defined(ORM) || defined(NORMAL)
 vec2 uv, ux, uy;
 float fine;
-/** which of a surface picture's sizes to read, so much coarser: told, for on a side street of the program the card may not ask */
+/** a surface's picture, so much coarser: which size is told, for inside a branch the card may not work it out */
 vec4 drawn(mediump sampler2D t, float more) { return textureLod(t, uv, fine + more + log2(float(textureSize(t, 0).x))); }
 #endif
 vec3 lit(vec3 N0, vec3 V, float bend) {
@@ -301,7 +299,7 @@ uniform vec3 uEye;
 out vec4 color;
 void main() { color = vec4(1. / length(vPos - uEye), 0., 0., 1.); }`;
 
-// ------------------------------------------------------------------ the pictures round a set place
+// --- the pictures round a set place
 export const PICTURE_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 uniform mat4 uViewProj;
@@ -315,10 +313,9 @@ void main() {
   gl_Position = uViewProj * vec4(uEye + vWay, 1.);
 }`;
 /**
- * Each spot moves with the candles that light it (`uShare`: how much of its light is the desk's, the altar's and the
- * crown's), and darkens as they burn low (`uDim`: what is left then). `outside`: a picture that sees some of the
- * night, whose clouds drift, whose stars and far windows flicker, and where the moon is (`uMask`: red all that is
- * outside, green the open sky, blue cloud).
+ * Each spot moves with the candles that light it (`uShare`: the desk's, the altar's and the crown's part), and darkens as they
+ * burn low (`uDim`: what is left then). `outside`: it sees some of the night, whose clouds drift and whose stars and far windows
+ * flicker (`uMask`: red all that is outside, green the open sky, blue cloud).
  * @param {boolean} outside
  */
 export const pictureFrag = (outside) => `${HEAD}
@@ -375,7 +372,7 @@ void main() {
   c *= (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick * dusk(texture(uDim, st).rgb, c);
   color = vec4(graded(c), uFade);
 }`;
-/** The nearest thing round each dot of the distances (one over them): a thin candle is not to be painted on the wall behind. */
+/** The nearest thing round each dot of the distances (one over them), or a thin candle is painted on the wall behind. */
 export const WIDE_FRAG = `${HEAD}
 uniform sampler2D uPic;
 out vec4 color;
@@ -401,13 +398,13 @@ void main() {
   color.rgb *= dusk(texture(uDim, vUv).rgb, color.rgb);
 }`;
 
-// ------------------------------------------------------------------ the night outside
+// --- the night outside
 export const NIGHT_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 uniform vec3 uRayX, uRayY, uRayZ;
 out vec3 vRay;
 void main() { vRay = uRayZ + uRayX * aCorner.x + uRayY * aCorner.y; gl_Position = vec4(aCorner, 1., 1.); }`;
-/** Where the city's two pictures lie on the sky: the wide one all round, the near one on the city itself. */
+/** The city's two pictures on the sky: the wide one all round, the near one on the city itself. */
 const CITY = `
 uniform sampler2D uCity, uNear;
 vec4 city(vec2 at, float lat) { // at.x once round, lat in degrees
@@ -437,7 +434,7 @@ void main() {
   vec3 seen = develop(mix(mix(s * s * .85, c.rgb * c.rgb * 1.7, c.a), cloud * cloud * 1.7, below));
   color = vec4(graded(travelling(moonlit(deep(seen, 1. - c.a), D, 1. - c.a, 0.), D, 1.)), 1.);
 }`;
-/** The brightest stars, each a point that twinkles; hidden where the city or its cloud stands before them. */
+/** The brightest stars, hidden where the city or its cloud stands before them. */
 export const STAR_VERT = `${HEAD}
 layout(location = 0) in vec3 aDir;
 layout(location = 1) in vec4 aStar;
@@ -461,11 +458,10 @@ void main() {
   color = vec4(vC * exp(d * d * -7.5), 1.);
 }`;
 
-// ------------------------------------------------------------------ flames, motes, the clock
-/** A candle's flame: a drop of light, blue at its foot and clear about the wick, white where the film can hold no more,
- * orange only at its edge. Round it what a lens makes of a thing so bright: a rim that runs from white to orange, and
- * a wide soft glow, as strong as the flame is large on the screen; the square it is drawn on is no larger than its glow
- * can be seen. */
+// --- flames, motes, the clock
+/** A candle's flame: a drop of light, blue at its foot and clear about the wick, white where the film can hold no more, orange
+ * only at its edge; round it a rim and a wide soft glow, as strong as the flame is large on the screen. The square it is drawn
+ * on is no larger than its glow can be seen. */
 export const FLAME_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aFlame; // where, and how tall
@@ -518,7 +514,7 @@ void main() {
   vec3 c = mix(glow, flame, solid);
   color = vec4(c, max(solid, dot(glow, vec3(.34)))) * uGain;
 }`;
-/** Dust in the candlelight: a few specks that hang and drift round whoever is standing there. */
+/** Dust in the candlelight: a few specks that drift round whoever stands there. */
 export const MOTE_VERT = `${HEAD}
 layout(location = 0) in vec3 aAt;
 layout(location = 1) in vec4 aSpeck;
@@ -547,7 +543,7 @@ void main() {
   float d = length(gl_PointCoord * 2. - 1.);
   color = vec4(vec3(1., .74, .42) * (1. - smoothstep(.15, 1., d)) * vLit * .30 * uGain, 1.);
 }`;
-/** A falling star, on the plane of a window's glass and inside its clear light. */
+/** A falling star, on a window's glass, inside its clear light. */
 export const FALL_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 uniform mat4 uViewProj;
@@ -572,8 +568,7 @@ void main() {
   if (y < 0. ? x > uLight.x : length(vec2(x + uLight.w, y)) > uLight.z) discard;
   color = vec4(vec3(.80, .88, 1.) * t * t * t * exp(vP.y * vP.y * -4.) * smoothstep(1., .97, t) * uGain, 1.);
 }`;
-/** The great clock's hands: a sun for the hour (noon at the top, once round a day), a star for the minute, and the
- * moon where it is, in its real phase. */
+/** The great clock's hands: a sun for the hour (once round a day), a star for the minute, the moon in its phase. */
 export const HANDS_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 uniform mat4 uViewProj;

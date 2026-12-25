@@ -1,10 +1,8 @@
 // @ts-check
-// Worlds Without Number, drawn by the phone. Standing in a place one sees its finished pictures, path-traced from
-// exactly there (around.js); going to another, one glides through the live room (room.js) along a walked path
-// (path.js), the pictures of both ends painted onto it, and may turn back or change one's mind on the way. The
-// pictures come first, so home shows at once; the live room follows in the background, and until it has (or where
-// motion is not wanted) one place dissolves into the next. The app's own surfaces, the flames, the dust and the
-// clock's hands live over both. This module holds the camera, the hand's look around, and the frame.
+// Worlds Without Number, drawn by the phone: the camera, the hand's look around, and the frame. In a place one sees its
+// finished pictures (around.js); on the way to another one glides along a path (path.js, stride.js) through the live room
+// (room.js), the pictures of both ends painted onto it. Until the live room is there, or where motion is not wanted, one place
+// dissolves into the next. (docs/design/WORLDS.md.)
 
 import { Around, axesOf, depthFor, FACES } from './around.js';
 import { breath, decode, gunzip, picture, presses, programs, quad, texture, unpack } from './gl.js';
@@ -29,24 +27,23 @@ import { createSurfaces } from './surfaces.js';
 
 const NEAR = 0.04;
 const FAR = 6000;
-/** Dots per CSS px, at the most: the canvas has the phone's own, one for one, and never changes; and what a walk is drawn
- * with before it is laid on it (smooth.js), as many as the phone keeps up with. */
+/** Dots per CSS px: the canvas has the phone's own, up to this, and never changes size (that is seen, and costs a hitch); and what a
+ * walk is drawn with before it is laid on it (smooth.js, pace.js). */
 const SHARP = 3;
 const WALK = { most: 1.75, first: 1.5, least: 1 };
-/** How near one may look, and how long a finger rests on a thing before it opens (ms): the ring round it begins to
- * fill after the first moment. */
+/** How near one may look; how long a finger rests on a thing before it opens, and before the ring round it begins (ms). */
 const ZOOM = { least: 0.8, most: 3.4, page: 2.4 };
 const HOLD = { ring: 130, open: 640 };
-/** What only a walk needs of the graphics memory is let go of this long after the last touch (ms). */
+/** What only a walk needs is let go of this long after the last touch (ms). */
 const LETGO = 9e3;
 
-/** What the phone remembers of its walks (pace.js), on itself alone. @param {any} [v] */
+/** What the phone keeps of its walks (pace.js), on itself alone. @param {any} [v] */
 function memory(v) {
   try {
     if (v) localStorage.setItem('worlds-pace', JSON.stringify(v));
     else return JSON.parse(localStorage.getItem('worlds-pace') ?? 'null');
   } catch {
-    return null; // (a phone that keeps nothing finds its pace anew each time)
+    return null;
   }
 }
 
@@ -72,7 +69,7 @@ export async function createSpace({
   const gl = /** @type {WebGL2RenderingContext} */ (
     canvas.getContext('webgl2', {
       alpha: false,
-      antialias: false, // a walk smooths its own edges (smooth.js); the finished pictures have none to smooth
+      antialias: false, // (smooth.js does a walk's; the finished pictures have none)
       depth: true,
       stencil: false,
       powerPreference: 'high-performance',
@@ -80,13 +77,13 @@ export async function createSpace({
     })
   );
   if (!gl) throw new Error('worlds: no WebGL2');
-  // distances are kept as half floats; a phone that cannot draw them dissolves between places instead
+  // (distances are half floats; a phone that cannot draw them dissolves between places instead)
   const floats = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   gl.getExtension('EXT_texture_filter_anisotropic');
   let gone = false;
   const alive = () => !gone && !gl.isContextLost();
 
-  // --- the release's own table of contents, then the first place's pictures ------------------------------------
+  // --- the release's own table of contents, then the first place's pictures
   /** @type {Map<string, Around>} */
   const arounds = new Map();
   const packs = /** @type {Map<string, Promise<Blob>>} */ (new Map());
@@ -103,7 +100,7 @@ export async function createSpace({
   const head = await unpack(await blob('room/look.bin'));
   /** @type {import('./room.js').Look} */
   const look = JSON.parse(new TextDecoder().decode(await gunzip(/** @type {Blob} */ (head.get('look.json.gz')))));
-  // a phone whose graphics card reads its own kind of picture (gl.js `presses`) has the packs made of those
+  // (gl.js `presses`: the packs made for this graphics card)
   const own = new Set(presses(gl) ? (look.pressed ?? []) : []);
   /** A pack's file. @param {string} path */
   const named = (path) => `${path}${own.has(path.slice(path.lastIndexOf('/') + 1)) ? '-a' : ''}.bin`;
@@ -132,7 +129,7 @@ export async function createSpace({
   const surfaces = createSurfaces(gl, surf, leaf);
   if (!alive()) throw new Error('worlds: the drawing context was lost');
 
-  // --- where one stands and looks -------------------------------------------------------------------------------
+  // --- where one stands and looks
   /** @type {Record<string, Vec3>} */
   const eyes = Object.fromEntries(Object.entries(look.places).map(([k, p]) => [k, /** @type {Vec3} */ (p.eye)]));
   const known = (/** @type {string} */ id) => Boolean(PLACES[id] && look.places[id]);
@@ -149,7 +146,7 @@ export async function createSpace({
   /** one place dissolving into another: what it was
    * @type {{ around: Around, aim: Aim, look: number[], t: number, from: { id: string, view: string } } | null} */
   let gonePlace = null;
-  /** the hand's look around, off the view's own way (degrees), and how fast it is still turning */
+  /** the hand's look around, off the view's own way (degrees), and how fast it still turns */
   const eye = { yaw: start.yaw ?? 0, pitch: start.pitch ?? 0, vy: 0, vp: 0, held: false };
   /** how near one looks, by two fingers; over the open book also where on the page (x and y, as tangents) */
   const near = { zoom: 1, x: 0, y: 0, held: false };
@@ -165,8 +162,7 @@ export async function createSpace({
   const foot = { now: 0, to: 0 };
   const aimAt = (/** @type {{ id: string, view: string }} */ p) => {
     const v = PLACES[p.id].views[p.view];
-    // only a framed thing moves up for what covers the foot: a wide view just goes on under it, and the book's page
-    // lies still and writes higher up instead
+    // (a wide view goes on under what covers the foot, and the book's page writes higher up instead)
     const framed = v.fit && !v.wide;
     return aim(v, look.places[p.id], look.live, {
       ...screen,
@@ -190,7 +186,7 @@ export async function createSpace({
   /** What one takes in while walking. */
   const OPEN = () => Math.tan(((screen.w > screen.h * 0.75 ? 62 : 74) * DEG) / 2);
 
-  // --- the camera as the frame needs it -------------------------------------------------------------------------
+  // --- the camera as the frame needs it
   const cam = {
     P: mat4(),
     V: mat4(),
@@ -254,7 +250,7 @@ export async function createSpace({
     };
   };
 
-  // --- the picture's size: as tall as the screen has been at this width, so a keyboard only covers it -----------
+  // --- its size: as tall as the screen has been at this width, so a keyboard only covers it
   const tall = new Map();
   const most = devicePixelRatio || 1;
   const pace = createPace({
@@ -265,7 +261,6 @@ export async function createSpace({
     keep: (v) => memory(v),
   });
   const host = /** @type {HTMLElement} */ (canvas.parentElement ?? canvas);
-  /** What the canvas's own box is; asked for only when something may have changed it. */
   function measure() {
     const w = Math.max(1, host.clientWidth || innerWidth);
     const h = Math.max(1, host.clientHeight || innerHeight);
@@ -303,7 +298,7 @@ export async function createSpace({
   /** The screen in so many dots a px. @param {number} dots */
   const sized = (dots) => [screen.w, screen.h].map((v) => Math.max(1, Math.round(v * dots)));
 
-  // --- the pictures of the places near at hand -------------------------------------------------------------------
+  // --- the pictures of the places near at hand
   /** @param {string} id */
   const around = (id) => {
     let a = arounds.get(id);
@@ -328,7 +323,7 @@ export async function createSpace({
     }
     return a;
   };
-  /** Lets go of every place's pictures but those one stands among, goes to, or may turn back to. */
+  /** Lets go of all pictures but those of where one stands, goes to, or may turn back to. */
   const keep = () => {
     const ids = [here.id, trip?.from.id, trip?.to.id, trip?.back?.id];
     for (const [id, a] of arounds)
@@ -338,7 +333,7 @@ export async function createSpace({
       }
   };
 
-  // --- drawing only while something moves, and gently while nothing does ----------------------------------------
+  // --- when it is drawn
   let raf = 0;
   let last = performance.now();
   let drawn = 0;
@@ -349,7 +344,6 @@ export async function createSpace({
   let failed = false;
   let nap = 0;
   let touched = last;
-  /** Somebody is about, wherever their finger is. */
   const about = () => {
     touched = performance.now();
   };
@@ -365,7 +359,7 @@ export async function createSpace({
     clearTimeout(nap);
     next();
   };
-  /** the room's own clock, which slows and stops when nobody has been about for a while */
+  /** the room's own clock (pace.js `goes`) */
   let clock = performance.now() / 1000;
   const seconds = () => (still ? 0 : clock);
   /** how each place's still picture stands over the live room, 0 to 1 */
@@ -389,7 +383,7 @@ export async function createSpace({
       t < busy ||
       push.now !== push.to ||
       foot.now !== foot.to;
-    // (over the open book only the page itself changes; a falling star is gone in under a second, and 30 do for it)
+    // (over the open book only the page changes; a falling star is gone in under a second, and 30 do for it)
     const each = moving
       ? BEAT[trip ? pace.beat : 0]
       : still || page() || (idle >= REST.stillAfter && !falls)
@@ -400,7 +394,7 @@ export async function createSpace({
     // a screen shows a new picture only at its own beats: the first of them that is not too soon, so all are as long
     const wait = (stale ? BEAT[trip ? pace.beat : 0] : each) - 2 - (t - drawn);
     const due = wait <= 0;
-    // at rest the next picture is asked for when it is due and not before, so the screen may rest between them too
+    // at rest the next is asked for when it is due and not before, so the screen may rest between them too
     const rest = moving ? 0 : (due ? each : wait) - 12;
     if (rest <= 0) next();
     else nap = setTimeout(next, rest);
@@ -423,7 +417,7 @@ export async function createSpace({
     }
   }
 
-  /** Moves everything on by `dt` seconds. @param {number} dt */
+  /** @param {number} dt */
   function step(dt) {
     if (!eye.held) {
       eye.yaw += eye.vy * dt * 60;
@@ -466,7 +460,6 @@ export async function createSpace({
         settle();
       }
     } else if (head_) {
-      // come to a stop, the head still turning to the place
       const there = comeTo(head_, aimAt(here), dt, Boolean(eye.held || eye.yaw || eye.pitch));
       a = head_.at;
       if (there) head_ = null;
@@ -489,12 +482,12 @@ export async function createSpace({
       const into = trip ? null : (INTO[here.id] ?? INTO[`${here.id}/${here.view}`]);
       if (!into) a = { ...a, tan: a.tan * (1 - 0.42 * k) };
       else {
-        // the head turns to it as one goes in, until there is nothing else to be seen
+        // the head turns to it as one goes in
         const [x, y, z] = into.at.map((v, i) => v - p[i]);
         const end = Math.min(into.h, (into.w * screen.h) / screen.w) / Math.hypot(x, y, z);
         const nearer_ = (Math.min(a.tan, end) / a.tan) ** k;
         a = { ...a, tan: a.tan * nearer_ };
-        // what is off the middle comes to it as fast on the screen however near one is
+        // what is off the middle comes to it as fast however near one is
         const turn = 1 - (1 - k) * nearer_;
         a.yaw += (wrap(Math.atan2(x, -z) - (a.yaw + eye.yaw) * DEG) / DEG) * turn;
         a.pitch += (Math.atan2(y, Math.hypot(x, z)) / DEG - a.pitch - eye.pitch) * turn;
@@ -511,7 +504,7 @@ export async function createSpace({
     wake(100);
     on('arrive', { ...here });
   }
-  /** The candles' own flicker: the whole room's, and the desk's, the altar's, the crown's and the rest's. */
+  /** The candles' flicker: the whole room's, and the desk's, the altar's, the crown's and the rest's. */
   function flicker() {
     if (still) return { all: 1, live: [0, 0, 0, 0] };
     const t = seconds();
@@ -530,7 +523,7 @@ export async function createSpace({
     };
   }
 
-  /** The night as it is now: worked out afresh a few times a minute, and its travelling lights every frame.
+  /** The night as it is now: worked out afresh a few times a minute, its travelling lights every frame.
    * @type {import('./night.js').Night} */
   const night = { late: 0, moon: moon(new Date()), lights: new Float32Array(NEAREST * 4), time: 0, disc };
   let told = Number.NEGATIVE_INFINITY;
@@ -557,17 +550,15 @@ export async function createSpace({
   let sealed = false;
   /** @type {ReturnType<typeof depthFor> | null} what the places are measured on */
   let depth = null;
-  /** when a walk may set off: once the pictures of where one stands lie on the live room, which are laid as a finger comes down;
-   * till then, and never for long, one stands still. @param {number} dt */
+  /** Whether a walk waits to set off, till the pictures of where one stands lie on the live room. @param {number} dt */
   const held = (dt) => {
     if (!trip || trip.t || fade < 1) return (late_ = 0) > 0;
     late_ += dt;
     return late_ < 0.6 && room.slots.some((s) => s.id === trip?.from.id && !s.whole && !s.left.length);
   };
   let late_ = 0;
-  /** What the live room is painted with: the places at both ends, taken in and measured a piece at a time, and on a walk only at
-   * every other picture. Where one stands is only measured; its pictures are laid in once a finger comes down, so they are there
-   * when one sets off. @param {number} dt @param {boolean} going */
+  /** What the live room is painted with: the places at both ends, a piece at a time, on a walk at every other picture. Where one
+   * stands is only measured until a finger comes down. @param {number} dt @param {boolean} going */
   function slotsFor(dt, going) {
     const ids = trip ? [trip.from.id, trip.to.id].filter(Boolean) : [here.id];
     const soon = Boolean(trip) || fade < 1 || performance.now() - touched < LETGO;
@@ -614,7 +605,6 @@ export async function createSpace({
   /** @param {number} dt @param {boolean} [off] one has set off, if one is on a walk */
   function draw(dt, off = true) {
     const going = Boolean(trip) && off;
-    // pictures on their way to the graphics card, a strip a frame
     for (const a of arounds.values())
       if (a.left.length) {
         a.feed(going ? 256 : undefined);
@@ -623,7 +613,7 @@ export async function createSpace({
       }
     const a = arounds.get(here.id);
     camera(pos, now, [eye.yaw, eye.pitch], cam);
-    // (with no live room to fall back on, a turn too quick for the pictures still on their way finds the dark there)
+    // (with no live room yet, a turn too quick for the pictures finds the dark)
     const standing = !going && Boolean(a?.sees(cam.PV) || (a && shown && !room.ready && !gonePlace));
     const wasFull = fade >= 1;
     if (room.ready) slotsFor(dt, going);
@@ -647,7 +637,7 @@ export async function createSpace({
     const shot = { flick: f.all, live: f.live, none, night };
     const gate_ = doorNow(dt);
     /** The moment, for a picture so many dots high. @param {number} height @param {Float32Array} viewProj @param {number[]} [side]
-     * how far beside it looks */
+     * how far beside it looks (smooth.js) */
     const moment = (height, viewProj, [x, y] = [0, 0]) => ({
       viewProj,
       eye: pos,
@@ -697,7 +687,7 @@ export async function createSpace({
     print();
 
     if (gonePlace && a) {
-      // the place left, whole and alight, and the new one coming up over it
+      // the place left, and the new one coming up over it
       const old = gonePlace;
       const was = old.around.spec;
       const c = camera(/** @type {Vec3} */ (was.eye), old.aim, old.look, other);
@@ -738,7 +728,7 @@ export async function createSpace({
       }
       gl.depthMask(true);
     } else if (live_ && a && fade > 0) {
-      // the finished picture over the live room, as sharp as it will be, coming or going
+      // the finished picture over the live room, coming or going
       const gain = ease(fade);
       a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: gain });
       surfaces.draw({ ...surface, still: true, fade: gain });
@@ -756,10 +746,10 @@ export async function createSpace({
     }
   }
   const other = { ...cam, P: mat4(), V: mat4(), PV: mat4() };
-  /** What others draw over a place one stands at, last of all: `draw` with the moment `room.alive` has, blending on, no
-   * depth; while `busy()` it is drawn as often as a walk. @type {{ draw: (m: import('./room.js').Moment) => void, busy: () => boolean }[]} */
+  /** What others draw over a place one stands at, last of all: `draw` with the moment `room.alive` has, blending on, no depth;
+   * while `busy()`, 60 times a second. @type {{ draw: (m: import('./room.js').Moment) => void, busy: () => boolean }[]} */
   const extras = [];
-  /** How far the great doors stand open: wide while one is in the hall or on the way through, else shut. */
+  /** how far the great doors stand open */
   let door = look.places[first].door ?? 0;
   function doorNow(/** @type {number} */ dt) {
     const need = (/** @type {string} */ id) => look.places[id]?.door ?? 0;
@@ -767,22 +757,18 @@ export async function createSpace({
       door = need(here.id);
       return door;
     }
-    // they swing open as one comes to them, and shut once one is well past
     door = gate(trip, door, dt, need);
     return door;
   }
-  // --- going somewhere ---------------------------------------------------------------------------------------------
-  /** The way there from here. @param {At} from @param {At} to @param {Trip | null} [was] the walk one is on now */
+  // --- going somewhere
+  /** @param {At} from @param {At} to @param {Trip | null} [was] the walk one is on now */
   function set_off(from, to, was = null) {
     const way = was ? reroute(was.way, was.s, was.v, to.id, eyes, look.ways) : between(from.id, to.id, eyes, look.ways);
     around(to.id);
     trip = setOff(from, to, way, [was ? null : aimAt(from), aimAt(to)], was);
     return trip;
   }
-  /**
-   * Goes to a place, or to another view of this one. On the way, changes course.
-   * @param {string} id @param {string} [view]
-   */
+  /** Goes to a place, or another view of this one; on the way, changes course. @param {string} id @param {string} [view] */
   function go(id, view) {
     if (!known(id) || gone) return false;
     about();
@@ -798,7 +784,7 @@ export async function createSpace({
         }
         on('turn', { to: on_ ? to : trip.from });
       } else {
-        // another place: on or back along the way walked, whichever is the nearer to it
+        // on or back along the way walked, whichever is nearer
         const was = trip;
         const k = set_off({ id: '', view: '' }, to, was);
         k.back = was.back ?? was.from;
@@ -855,7 +841,6 @@ export async function createSpace({
     wake(200);
     return true;
   }
-  /** Turns round on the way: back to where one set off from. */
   function back() {
     if (gonePlace) {
       // while one place dissolves into the other, the other way round
@@ -878,9 +863,8 @@ export async function createSpace({
     return true;
   }
 
-  // --- the hand: a look around, a tap, a hold, two fingers to look nearer -------------------------------------------
-  /** Gestures another part of the look takes for itself (the open book, the banner's list): true when it did.
-   * @type {(e: PointerEvent) => boolean} */
+  // --- the hand: a look around, a tap, a hold, two fingers to look nearer
+  /** Gestures the open book or the banner's list takes for itself: true when it did. @type {(e: PointerEvent) => boolean} */
   let taken = () => false;
   const hand = { id: -1, x: 0, y: 0, lx: 0, ly: 0, t: 0, moved: false, ran: false, ring: 0, hold: 0, held: false };
   /** every finger that is down @type {Map<number, { x: number, y: number }>} */
@@ -903,9 +887,8 @@ export async function createSpace({
     clearTimeout(hand.hold);
     on('unpress');
   };
-  /** Turns the head so that this way of the room's lies under this point of the screen.
-   * @param {number[]} way a ray @param {number} x @param {number} y @param {number} tan half the height taken in
-   * @param {number} [most] how far it may turn at once, degrees */
+  /** Turns the head till this way of the room's lies under this point of the screen.
+   * @param {number[]} way a ray @param {number} x @param {number} y @param {number} tan @param {number} [most] degrees at once */
   function hold(way, x, y, tan, most = 360) {
     const a = (((2 * x) / screen.w - 1) * tan * screen.w) / screen.h;
     const b = (1 - (2 * y) / screen.h) * tan;
@@ -983,7 +966,7 @@ export async function createSpace({
       on('hold', { thing: seen(hand.x, hand.y), x: hand.x, y: hand.y });
       run();
     };
-    // on the way, or just set off for what lies under the finger: one runs while it is held
+    // on the way one runs while it is held
     const run = () => {
       if (!trip) return;
       running = hand.ran = true;
@@ -1022,7 +1005,6 @@ export async function createSpace({
       }
       return;
     }
-    // what is under the finger stays under it
     const a = (2 * now.tan) / screen.h / DEG;
     const lean = Math.max(0.35, Math.cos((now.pitch + eye.pitch) * DEG));
     const way = (() => {
@@ -1077,18 +1059,17 @@ export async function createSpace({
   };
   document.addEventListener('visibilitychange', seen_);
 
-  // --- the first picture, then the room itself ------------------------------------------------------------------
+  // --- the first picture, then the room itself
   measure();
   foot.now = foot.to;
   now = aimAt(here);
   camera(pos, now, [eye.yaw, eye.pitch], cam);
   {
-    // as soon as all that is in sight is there; the rest follows
     const a = around(first);
     let n = 0;
     while (alive() && !a.sees(cam.PV)) {
       if (a.feed(1e5)) on('progress', 0.15 + (++n / FACES.length) * 0.85);
-      if (!arounds.has(first)) await a.opened; // it could not be opened: say so
+      if (!arounds.has(first)) await a.opened;
       await breath();
     }
     if (!alive()) throw new Error('worlds: the drawing context was lost');
@@ -1137,19 +1118,18 @@ export async function createSpace({
     go,
     back,
     build,
-    /** Fetches a place's pictures ahead of going there. @param {string} id */
+    /** Fetches a place's pictures ahead. @param {string} id */
     ready: (id) => known(id) && Boolean(arounds.get(id)?.ready),
     get here() {
       return here;
     },
-    /** Where one is going, or null. */
     get going() {
       return trip ? (trip.dir > 0 ? trip.to : trip.from) : gonePlace ? here : null;
     },
     get live() {
       return room.ready;
     },
-    /** Where one stands and which way one has turned, to come back to. */
+    /** To come back to: where one stands and which way one has turned. */
     get spot() {
       return { ...here, yaw: Math.round(eye.yaw * 10) / 10, pitch: Math.round(eye.pitch * 10) / 10 };
     },
@@ -1161,7 +1141,7 @@ export async function createSpace({
       if (now_) push.now = v;
       wake();
     },
-    /** A part of what is seen this moment, as a picture (window px: x, y, width, height). @param {number[]} r */
+    /** A part of what is seen now, as a picture (window px: x, y, width, height). @param {number[]} r */
     grab([x, y, w, h]) {
       step(0);
       draw(0);
@@ -1173,7 +1153,6 @@ export async function createSpace({
       c.getContext('2d')?.drawImage(canvas, (b.left - x) * k, (b.top - y) * k);
       return c;
     },
-    /** Whether one has drawn nearer with two fingers. */
     get nearer() {
       return near.zoom !== 1;
     },
@@ -1181,7 +1160,6 @@ export async function createSpace({
     get keys() {
       return covered.keys;
     },
-    /** The canvas as it is laid out, CSS px. */
     get size() {
       return { w: screen.w, h: screen.h };
     },
@@ -1201,7 +1179,7 @@ export async function createSpace({
     take(f) {
       taken = f;
     },
-    /** Something covers the whole space: stop drawing (true), or go on. @param {boolean} v */
+    /** Something covers all of it: stop drawing (true), or go on. @param {boolean} v */
     cover(v) {
       if (v === paused) return;
       paused = v;
@@ -1225,7 +1203,7 @@ export async function createSpace({
       }
       wake(200);
     },
-    /** How the walks go on this phone, in plain lines: kept on it, and sent nowhere. */
+    /** How the walks go on this phone, in plain lines; sent nowhere. */
     report() {
       const card = gl.getExtension('WEBGL_debug_renderer_info');
       return [
@@ -1240,8 +1218,8 @@ export async function createSpace({
       still = v;
       wake(200);
     },
-    /** For the tests and the workshop. */
-    /** The packs this phone reads: the room's and those of the places given. @param {string[]} ids */
+    /** for the tests */
+    /** The packs this phone reads. @param {string[]} ids */
     packs: (ids) => ['room/light', 'room/room', 'room/tex', ...ids.map((id) => `still/${id}`)].map(named),
     probe: () => ({
       ...here,

@@ -1,12 +1,11 @@
 // @ts-check
-// The live room cut into some thousands of small pieces, so that a walk draws only what is in view. The phone cuts it itself as
-// the room comes in (`cut`: under a second in all), or finds it cut, each piece also in coarser copies for what is far away, never
-// straying by as much as a dot, in a release that has `room/parts.bin` (`open`; scripts/worlds/parts.mjs makes it).
+// The live room in thousands of small pieces, so that a walk draws only what is in view. The phone cuts it as it comes in (`cut`),
+// or finds it cut in a release that has `room/parts.bin` (`open`; made by scripts/worlds/parts.mjs), with coarser copies too.
 
 /** @typedef {{ n: number, box: Float32Array, count: Int32Array, at: Int32Array }} Pieces a section's: how many, the
- * box of each (least x, y, z, then greatest), and for each and each of its copies how many indices and where (bytes) */
+ * box of each (least x, y, z, then greatest), and for each of its copies how many indices and where (bytes) */
 
-/** What is in the file, opened (`gunzip`ped already). @param {ArrayBuffer} file @param {{ wide: number }[]} sections
+/** What is in the file (`gunzip`ped already). @param {ArrayBuffer} file @param {{ wide: number }[]} sections
  * @returns {{ errors: number[], size: number, cuts: Pieces[], fill: (i: number) => { at: number, list: Uint16Array | Uint32Array } }}
  *   `size`: bytes for all the triangles; `fill(i)`: a section's, and where they go */
 export function open(file, sections) {
@@ -48,7 +47,7 @@ export function open(file, sections) {
     size,
     cuts,
     fill(i) {
-      // each number is told by its step from the last: the steps' lowest bytes first, then the middle ones, then the highest
+      // each number is told by its step from the last: the steps' lowest bytes first, then the middle, then the highest
       const { at, from, all, wide } = runs[i];
       const b = new Uint8Array(file, from, all * 3);
       const list = wide === 4 ? new Uint32Array(all) : new Uint16Array(all);
@@ -125,9 +124,9 @@ export function cut(all, s, base) {
   return { own, list };
 }
 
-/** What is to be drawn: runs of triangles, as few as can be; how many there are, and how far off the last lot of them is. */
+/** What is to be drawn: runs of triangles, as few as can be, how many, and how far off the last lot is. */
 const runs = { at: new Int32Array(8192), count: new Int32Array(8192), n: 0, far: 0 };
-/** Nothing is chosen yet: a picture begins. */
+/** A picture begins. */
 export const none = () => {
   runs.n = 0;
 };

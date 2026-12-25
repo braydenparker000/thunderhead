@@ -1,26 +1,23 @@
 // @ts-check
-// How often the room is drawn, and how sharply on a walk: always evenly spaced, and only as sharp as this phone keeps
-// smooth. Which of it a walk gets is settled before it sets off, from how the ones before it went, and kept on the phone
-// between visits. The phone's heat is what this saves. Pure arithmetic (space.js draws).
+// How often the room is drawn, and how sharply on a walk: evenly, and only as sharp as this phone keeps smooth and cool. What a
+// walk gets is settled before it sets off, from how the ones before it went, and kept on the phone. Pure arithmetic.
 import { clamp } from './math.js';
 
-/** From one picture to the next while something moves, ms: 60 a second, whatever the screen's own rate, or, where the phone
- * cannot keep that up on a walk, an even 30. */
+/** From one picture to the next while something moves, ms: 60 a second on any screen or, where a walk cannot keep that up, 30. */
 export const BEAT = [1000 / 60, 1000 / 30];
-/** The same at rest, for the flames and the dust; and once nobody has touched the phone a while they settle, and nothing is
- * drawn until a finger comes, but for a picture a minute (the clock's hand, the moon, the candles going out). */
+/** The same at rest, for the flames and the dust; and, untouched a while, one a minute (the clock's hand, the moon, the candles
+ * going out). */
 export const REST = { lively: 1000 / 12, still: 60e3, stillAfter: 20e3 };
-/** How fast the room's own clock goes, 1 as time does: it slows and stops when nobody has touched the phone a while, `idle`
- * ms, but not while a star falls, which would hang there, and the room be drawn for it, for as long as the phone lies open.
+/** How fast the room's own clock goes, 1 as time does: untouched for `idle` ms it slows and stops, but not while a star falls,
+ * which would hang there, and the room be drawn for it, for as long as the phone lies open.
  * @param {number} idle @param {boolean} falls */
 export const goes = (idle, falls) => (falls ? 1 : clamp((REST.stillAfter - idle) / 3000, 0, 1));
 
-/** Pictures of a walk that are not counted at its start, how many are looked at at once on the way, and how many walks are
- * remembered. */
+/** Pictures not counted at a walk's start, how many are looked at at once on the way, how many walks are remembered. */
 const SKIP = 8;
 const LOOK = 20;
 const WALKS = 5;
-/** A walk with more late pictures than this was too much for the phone, and one with fewer than that went well. */
+/** The share of late pictures past which a walk was too much for the phone, and under which it went well. */
 const MANY = 0.08;
 const FEW = 0.02;
 
@@ -28,8 +25,7 @@ const FEW = 0.02;
  * long, pictures a second, the longest wait for one (ms), the share that came late */
 /**
  * Dots per CSS px on a walk, and which BEAT it keeps to.
- * @param {{ first: number, least: number, most: number, kept?: any, keep?: (v: any) => void }} o `kept`: what `keep` was
- *   given the last time
+ * @param {{ first: number, least: number, most: number, kept?: any, keep?: (v: any) => void }} o `kept`: what `keep` was given last
  */
 export function createPace({ first, least, most, kept, keep = () => {} }) {
   const fits = (/** @type {unknown} */ v) => clamp(Number(v) || first, least, most);
@@ -56,9 +52,8 @@ export function createPace({ first, least, most, kept, keep = () => {} }) {
       return beat;
     },
     walks,
-    /** A picture of a walk came `ms` after the one before. Returns how far the walk goes on for it, ms: as evenly as the
-     * pictures should come, so that a late one is a pause and never a jump. @param {number} ms @param {number} [tick] from one
-     * of the screen's own beats to the next, ms: a picture is as long as so many of them */
+    /** A picture of a walk came `ms` after the one before. Returns how far the walk goes on for it, ms: evenly, so that a late
+     * one is a pause and never a jump. @param {number} ms @param {number} [tick] the screen's own beat, ms */
     took(ms, tick = 1000 / 120) {
       const each = Math.max(BEAT[beat], Math.ceil((BEAT[beat] - 2) / tick) * tick);
       // (a phone that is late every time is followed, by and by: else one would walk slowly on it)

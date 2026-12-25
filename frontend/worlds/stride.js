@@ -1,10 +1,7 @@
 // @ts-check
-// Walking, as a camera is carried rather than as a body bounces: the eyes turn first, then the body, and only then does one
-// go; the pace comes on and goes off softly; the way there is one level line, a stair a slope. (The first walks had the rise,
-// sway and jolt of a real step, measured ones; on a phone in the hand that is "really bouncy": the owner, 2026-12-25.) One looks
-// where one goes, and at what one goes to once it can be seen. Held, one runs. A door opens as one comes to it. Pure
-// arithmetic, a moment at a time (space.js draws what is seen from it).
-//
+// Walking, as a camera is carried and not as a body bounces: the eyes turn first, then the body, then one goes, softly on and
+// softly off; the way is one level line, a stair a slope. (A real step's rise, sway and jolt are "really
+// bouncy" on a phone in the hand: the owner.) Pure arithmetic, a moment at a time (space.js draws what is seen from it).
 // Pace: Bohannon and Andrews 2011, Fujiyama and Tyler 2010 (stairs too); bends: Hicheur 2005; slopes: Tobler 1993.
 import { clamp, DEG, ease, lerp } from './math.js';
 import { hidden, TALL } from './path.js';
@@ -16,28 +13,27 @@ import { PLACES, regards } from './places.js';
 /** A place, and which of its views. @typedef {{ id: string, view: string }} At */
 /** The body: steps taken, which way it faces and how fast that changes, how much of its gait is a run, and how far it is from
  * rest (0 to 1). @typedef {{ feet: number, yaw: number, turn: number, run: number, loose: number }} Body */
-/** A walk: from where to where; how far along it one is (metres), how fast one goes (metres a second, under nought on the
- * way back) and how fast that grows; the way one faces at its two ends; `back`: the place one had left, if one changed
- * one's mind on the way; `off`: what is left of where one was and how one moved then; `door`: how far the doors stand open.
+/** A walk: how far along it one is (metres), how fast one goes (metres a second, under nought on the way back) and how fast that
+ * grows; the way one faces at its two ends; `back`: the place one had left, if one changed one's mind; `off`: what is left of
+ * where one was and how one moved then; `door`: how far the doors stand open.
  * @typedef {{ from: At, to: At, way: Route, s: number, v: number, a: number, dir: number, ends: number[], back: At | null,
  *   body: Body, off: { p: number[], v: number[], t: number } | null, t: number, door: number, swing: number,
  *   sight: (number[] | null)[] }} Trip */
-/** The head: how it is held, how fast each part of that is changing; how long one has stood since a walk.
+/** The head: how it is held, how fast each part of that changes, how long one has stood since a walk.
  * @typedef {{ at: Aim, v: Aim, t?: number }} Head */
 
 /** On foot, metres a second, and on a stair treads a second, up and down. A run up a stair takes two at a time. */
 export const PACE = { walk: 1.4, run: 4.6, up: 2.1, down: 2.55, upRun: 5.2, downRun: 5 };
-/** How long the legs take to follow the will, seconds. */
+/** How long the legs take to follow, seconds. */
 const SOON = 0.07;
-/** What one's gaze is up to: how far ahead it is (seconds, and at least so many metres). */
+/** How far ahead one looks (seconds, and at least so many metres). */
 const AHEAD = { secs: 1.7, run: 1.15, least: 1.3, stair: 0.95 };
 const PARTS = /** @type {const} */ (['yaw', 'pitch', 'tan', 'cx', 'cy']);
 /** An angle the other way round if that is nearer to this one. @param {number} a @param {number} to degrees */
 export const turned = (a, to) => a + 360 * Math.round((to - a) / 360);
 /** @param {Aim} at @returns {Head} a head at rest */
 export const rest = (at) => ({ at, v: { yaw: 0, pitch: 0, tan: 0, cx: 0, cy: 0 } });
-/** Between two ways of holding it, the way round their numbers say. @param {Aim} a @param {Aim} b @param {number} t
- * @returns {Aim} */
+/** Between two ways of holding it. @param {Aim} a @param {Aim} b @param {number} t @returns {Aim} */
 export const blend = (a, b, t) => {
   const c = { ...a };
   for (const n of PARTS) c[n] = lerp(a[n], b[n], t);
@@ -47,8 +43,8 @@ export const blend = (a, b, t) => {
 const from = (/** @type {number} */ x, /** @type {number} */ a, /** @type {number} */ b) =>
   ease(clamp((x - a) / (b - a), 0, 1));
 
-/** A head turns and nods no faster than this (degrees a second), nor gets going faster (degrees a second, a second): what
- * goes by quicker is only a blur on a small screen. */
+/** A head turns and nods no faster than this (degrees a second), nor gets going faster (degrees a second, a second): quicker is
+ * only a blur on a small screen. */
 const NECK = { most: 130, nod: 60, quick: 480 };
 /**
  * The head after what it would look at: quick at first, then gently, never past it (a spring that does not swing).
@@ -83,15 +79,15 @@ export function follow(h, to, dt, w) {
   return off < 3e-4;
 }
 
-/** How far a step lifts the eye, metres: 3 mm from least to most on a walk, 7 at a run, so that one still goes and does not
- * roll on wheels. @param {number} feet steps taken @param {number} v metres a second */
+/** How far a step lifts the eye, metres: 3 mm in all on a walk, 7 at a run, or one would roll on wheels.
+ * @param {number} feet steps taken @param {number} v metres a second */
 export const gait = (feet, v) => -Math.cos(2 * Math.PI * feet) * 0.0015 * (from(v, 0, 1.2) + 1.35 * from(v, 1.8, 4));
 
-// --- how fast one takes each part of a way -------------------------------------------------------------------------------
+// --- how fast one takes each part of a way
 /** @type {WeakMap<Route, Record<string, Float64Array>>} */
 const known = new WeakMap();
-/** The treads one is among: how much one is on a stair there (0 to 1: stepping on to it, or off), how many of them to a
- * metre, and how high each. @param {Route} way @param {number} s */
+/** The treads one is among: how much one is on a stair (0 to 1), how many of them to a metre, how high each.
+ * @param {Route} way @param {number} s */
 function treads(way, s) {
   const [a, b] = [Math.max(0, s - 0.15), Math.min(way.length, s + 0.15)];
   const n = Math.abs(way.tread(b) - way.tread(a));
@@ -100,8 +96,8 @@ function treads(way, s) {
   return { on, each, rise: n && Math.abs(way.floor(b)[1] - way.floor(a)[1]) / n };
 }
 const FLAT = { on: 0, each: 0, rise: 0 };
-/** What one goes at along a way, at each of its points: at one's own pace on the flat, slower round a bend, on a slope, at a step;
- * by the tread on a stair; and in time for what comes next. @param {Route} way @param {number} dir @param {boolean} run */
+/** How fast one goes at each point of a way: slower round a bend, on a slope and by the tread on a stair, and in time for what
+ * comes next. @param {Route} way @param {number} dir @param {boolean} run */
 export function brisk(way, dir, run) {
   const all = known.get(way) ?? {};
   known.set(way, all);
@@ -113,7 +109,7 @@ export function brisk(way, dir, run) {
   const V = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const k = Math.abs(bends[i]) + 1e-6;
-    // walking slows by about the third root of how sharply the way bends; and no one leans into a bend past 0.4 g
+    // walking slows by the third root of how sharply the way bends; nobody leans into a bend past 0.4 g
     let v = Math.min(most * Math.min(1, (0.3 / k) ** (1 / 3)), Math.sqrt((run ? 3.9 : 1.6) / k));
     const g = grade[i] * dir;
     const uneven = g ? Math.min(1.06, Math.exp(-3.5 * (Math.abs(g + 0.05) - 0.05))) : 1;
@@ -134,15 +130,13 @@ export function brisk(way, dir, run) {
   all[key] = V;
   return V;
 }
-/** The fastest one may go so far from where one stops. From a run one is down to a walk a stride before it; the last
- * step takes up all the rest, and a little longer where one sits down or bends to something. @param {number} left metres
- * @param {number} soft metres a second, half a metre from there */
+/** The fastest one may go so far from where one stops: from a run down to a walk a stride before it, and all the rest in the last
+ * step. @param {number} left metres @param {number} soft metres a second, half a metre from there */
 const halt = (left, soft) => {
   const last = (PACE.walk / soft) ** (1 / 0.7) * 0.5;
   return left < last ? soft * (left / 0.5) ** 0.7 : Math.sqrt(PACE.walk ** 2 + 8 * (left - last));
 };
-/** How one comes to a place: how softly one stops there (as `halt` has it), and how the head is held till then.
- * @param {string} id */
+/** How softly one stops at a place (`halt`), and how the head is held till then. @param {string} id */
 const manner = (id) => {
   const come = PLACES[id]?.come ?? 'stand';
   return { come, soft: come === 'sit' ? 0.88 : come === 'lean' ? 0.95 : 1.12 };
@@ -154,7 +148,7 @@ const manner = (id) => {
  * @returns {Trip}
  */
 export function setOff(from_, to, way, aims, was = null) {
-  // which way round one faces at the end of it, and at its start if one turns back
+  // the way one faces at the end of it, and at its start if one turns back
   const ends = aims.map((a, k) => {
     const last = way.heading(k * way.length) + (k ? 0 : 180);
     return a ? turned(a.yaw, last) : last;
@@ -166,7 +160,7 @@ export function setOff(from_, to, way, aims, was = null) {
     ...{ door: was?.door ?? -1, swing: was?.swing ?? 0, sight: [null, null] },
   };
   if (was) {
-    // whatever the two ways do not agree on goes over a moment, from just where one was and as one moved
+    // what the two ways do not agree on goes over a moment, from just where one was and as one moved
     const [p, q] = [stands(was), stands(k)];
     const [u, w] = [moves(was), moves(k)];
     k.off = { p: p.map((x, i) => x - q[i]), v: u.map((x, i) => x - w[i]), t: 0 };
@@ -202,8 +196,8 @@ function moves(k) {
   });
 }
 
-/** How much of the way ahead lets one see what one goes to: 0 or 1 for each metre of it. @param {Trip} k @param {number} e
- * the end one goes to @param {Vec3} at what is there */
+/** Whether what one goes to can be seen: 0 or 1 for each metre of the way. @param {Trip} k @param {number} e which end
+ * @param {Vec3} at what is there */
 function sights(k, e, at) {
   const row = k.sight[e];
   if (row) return row;
@@ -243,7 +237,7 @@ function gaze(k, end, open) {
 
   const free = 1 - stair;
 
-  // at what one goes to, once there is nothing before it and it is not too far aside
+  // at what one goes to, once it can be seen and is not too far aside
   const goal = regards(e ? k.to : k.from);
   if (goal && free > 0) {
     const m = clamp(k.s, 0, way.length);
@@ -263,7 +257,7 @@ function gaze(k, end, open) {
     yaw += (to - yaw) * w;
     pitch = lerp(pitch, clamp(Math.atan2(goal[1] - y - TALL, Math.hypot(gx, gz)) / DEG, -10, 11), w * 0.8);
   }
-  // up at what draws the eye in passing
+  // up in passing
   for (const l of way.land.looks) {
     const r = Math.hypot(x - l.near[0], z - l.near[1]) / l.near[2];
     if (r >= 1) continue;
@@ -281,12 +275,12 @@ function gaze(k, end, open) {
     pitch += Math.min(l.most, Math.atan2(l.at[1] - y - TALL, over) / DEG) * w;
   }
 
-  // the last steps at the place itself, the sooner the more there is to turn; what lies far up or down waits till one stands
+  // the last steps, the sooner the more there is to turn; what lies far up or down waits till one stands
   const face = k.ends[e];
   const near = from((left - 0.3) / (1.1 + Math.abs(face - toward) / 70), 1, 0);
   const { come } = manner((e ? k.to : k.from).id);
   const held = come === 'up' ? Math.min(end.pitch, 7) : come === 'over' ? Math.max(end.pitch, -9) : end.pitch;
-  // a step or two one takes with a glance that way, not turning round for it
+  // (a step or two is taken with a glance that way)
   const far = way.length < 3 ? from(way.length, 1.2, 2.8) : 1;
   const glance = far + (1 - far) * 0.35 * from(Math.abs(toward - face), 125, 95);
   const see = {
@@ -303,8 +297,7 @@ function gaze(k, end, open) {
 
 /**
  * A moment on foot. @param {Trip} k @param {Head} h both are moved on @param {Aim} end how the head is held where one is
- * going @param {number} open how much one takes in on the way (the tangent of half of it) @param {number} dt seconds
- * @param {boolean} running
+ * going @param {number} open as in `gaze` @param {number} dt seconds @param {boolean} running
  * @returns {{ p: Vec3, a: Aim, left: number }} where the eye is, how it looks, and how far there is still to go
  */
 export function stride(k, h, end, open, dt, running) {
@@ -322,7 +315,7 @@ export function stride(k, h, end, open, dt, running) {
     const see = gaze(k, end, open);
     follow(h, see.goal, d, running ? 5 : 4);
 
-    // the body turns after the head, the same way round and never past it, and one goes as it comes to face the way
+    // the body turns after the head, the same way round and never past it; one goes as it comes to face the way
     const { yaw } = h.at;
     const side = turned(lerp(see.way, turned(k.ends[k.dir > 0 ? 1 : 0], see.way), see.near), yaw);
     body.yaw = clamp(turned(body.yaw, yaw), yaw - 100, yaw + 100);
@@ -333,7 +326,7 @@ export function stride(k, h, end, open, dt, running) {
     const here = way.heading(k.s) + (k.dir > 0 ? 0 : 180);
     const off = Math.abs(turned(here, body.yaw) - body.yaw) * (1 - see.near);
 
-    // how fast one would go, a moment from here; and how soon a body gets there
+    // how fast one would go a moment from here
     left = k.dir > 0 ? L - k.s : k.s;
     const u = k.v * k.dir;
     const soon = Math.max(0, u) * SOON;
@@ -357,7 +350,6 @@ export function stride(k, h, end, open, dt, running) {
     body.feet += (0.3 * fast + 1.5) * from(fast, 0, 0.6) * d;
   }
 
-  // it is all still by the time one stands
   body.loose += clamp(from(left, 0, 0.5) - body.loose, -4 * dt, 3 * dt);
   const p = stands(k);
   p[1] += gait(body.feet, Math.abs(k.v)) * (1 - treads(way, k.s).on) * body.loose;
@@ -368,9 +360,8 @@ export function stride(k, h, end, open, dt, running) {
   return { p, a: { ...h.at }, left };
 }
 
-// --- doors -----------------------------------------------------------------------------------------------------------
-/** The fastest one may go for a door that is not open yet: one's hand is on the leaf, and one goes as it goes.
- * @param {Trip} k */
+// --- doors
+/** The fastest one may go for a door that is not open yet: one's hand is on the leaf. @param {Trip} k */
 function barred(k) {
   let most = 99;
   if (k.door < 0) return most;
@@ -378,15 +369,15 @@ function barred(k) {
     const far = (s - k.s) * k.dir;
     const a = k.door * door.swing * DEG;
     if (far < -door.half || a > 0.9) continue;
-    // the leaf's edge nearest the middle, which swings away from one or towards one
+    // (the leaf's edge swings away from one or towards one)
     const gap = far + (dir * k.dir > 0 ? (door.half - 0.3) * Math.tan(Math.min(a, 1.2)) - 0.42 : -door.half - 0.3);
     if (gap > -door.half) most = Math.min(most, Math.sqrt(5 * Math.max(0, gap)) + 0.04);
   }
   return most;
 }
 /**
- * How far the doors stand open, a moment later: shut until one comes to them, then pushed wide; behind one they fall to
- * again, unless one stays on the far side. @param {Trip} k @param {number} open 0 to 1 @param {number} dt seconds
+ * How far the doors stand open, a moment later: pushed wide as one comes to them, and shut again behind one.
+ * @param {Trip} k @param {number} open 0 to 1 @param {number} dt seconds
  * @param {(id: string) => number} need how they stand while one is at a place @returns {number}
  */
 export function gate(k, open, dt, need) {
@@ -397,7 +388,7 @@ export function gate(k, open, dt, need) {
   for (const { s, dir, door } of way.doors) {
     const far = (s - k.s) * k.dir;
     if (far > 0) {
-      // from without they stand open already; from within they are shut, till one is an arm's length and a step from them
+      // from without they stand open already; from within they are shut till one is an arm's length and a step from them
       const out = dir * k.dir < 0;
       to = far < 1.15 + 0.3 * Math.max(0, fast - PACE.walk) + (out ? door.half : 0) ? 1 : out && open > 0.9 ? 1 : 0;
       if (far < door.half && open > 0.02) to = 1;
@@ -419,9 +410,9 @@ export function gate(k, open, dt, need) {
 }
 const running = (/** @type {number} */ v) => 0.78 + 0.28 * Math.max(0, v - PACE.walk);
 
-// --- coming to a place -------------------------------------------------------------------------------------------------
+// --- coming to a place
 /**
- * The head once one stands: it goes on to what is there, slowly, and stops. @param {Head} h @param {Aim} to @param {number} dt
+ * The head once one stands. @param {Head} h @param {Aim} to @param {number} dt
  * @param {boolean} held a hand turns the head itself @returns {boolean} whether it is there, and still
  */
 export function comeTo(h, to, dt, held) {

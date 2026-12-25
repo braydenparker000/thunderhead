@@ -1,48 +1,40 @@
 // @ts-check
-// The ground one walks on, and the way from one place to another over it. The ground is a few named points that lie open
-// to each other, all that stands on the floor (measured from the room's own model), its raised parts, its stairs, its
-// doors, what draws the eye up in passing, and its zones; another piece of ground (a bridge, a street) is one more such
-// record, `join`ed to this one. A way is the shortest walk over it: pulled tight past the corners as a person cuts them,
-// kept a shoulder's breadth and a little more from whatever stands there, and rounded, so its bends have no kinks. It
-// knows how high the floor is at every step of it, where a stair, a step or a door comes, and how it bends.
-// Pure arithmetic on [x, y, z] in metres (y up, -z north); how one walks it is in stride.js.
+// The ground one walks on, and the shortest walk from place to place over it, clear of what stands about and without kinks.
+// Another piece of ground (a bridge, a street) is one more `Land`, `join`ed to this one. Pure arithmetic on [x, y, z] in metres
+// (y up, -z north); how one walks it is in stride.js.
 
 /** @typedef {import('./math.js').Vec3} Vec3 */
-/** Something that stands on the floor: its middle, half its width and depth, and its turn (cos, sin); a round one has its
- * radius for a width and no depth (-1). `low`: one sees over it. `y`: how high the ground is that it stands on.
- * @typedef {{ x: number, z: number, w: number, d: number, c: number, s: number, r: number, low: boolean,
+/** Each place's eye. @typedef {Record<string, Vec3>} Eyes */
+/** The treads of the stairs. @typedef {Record<string, Vec3[]>} Ways */
+/** What stands on the floor: its middle, half its width and depth, its turn (cos, sin); a round one has its radius for a width and
+ * -1 for a depth. `low`: one sees over it. `y`: how high the ground under it is. @typedef {{ x: number, z: number, w: number, d: number, c: number, s: number, r: number, low: boolean,
  *   y: number }} Solid */
 /**
- * A piece of ground.
- * @typedef {object} Land
+ * @typedef {object} Land a piece of ground
  * @property {Record<string, number[]>} points x, z, and how high the ground is there
- * @property {[string, string, number?][]} links which points lie open to each other, by name; between two at different
- *   heights the ground slopes, or, with a number, climbs by so many steps
- * @property {[string, string, number, number[][]?][]} stairs from where, to which place, and by how many treads; the line
- *   one climbs comes with the release (look.json `ways`), and so does the one from its head to the place, unless it is
- *   given here (x and z)
+ * @property {[string, string, number?][]} links which points lie open to each other (the ground slopes), or by how many steps
+ * @property {[string, string, number, number[][]?][]} stairs from where, to which place, by how many treads; its line comes
+ *   with the release (look.json `ways`), and so does the rest of the way to the place, unless given here (x and z)
  * @property {Record<string, number[]>} stands where one's feet are at a place one only leans over to (x and z)
  * @property {number[][]} levels raised floors: x from and to, z from and to, how high (the last that holds a point counts)
  * @property {Solid[]} solids
  * @property {Door[]} doors
- * @property {{ at: Vec3, near: number[], most: number }[]} looks what the eye is drawn up to: where it is, from where on
- *   the floor (x, z, radius), and how far the head goes with it, degrees
+ * @property {{ at: Vec3, near: number[], most: number }[]} looks what draws the eye up: where, from where on the floor (x, z,
+ *   radius), and how far the head goes with it, degrees
  * @property {{ id: string, box: number[] }[]} zones the first that holds a point is its zone: x from and to, z from and to
  */
-/** Two leaves that swing away from one who walks along `to`: the sill's middle, the way through it, half its width, and
- * how far a leaf swings (degrees). @typedef {{ id: string, at: number[], to: number[], half: number, swing: number }} Door */
-/** A point of a walk: the floor there; its name, if it has one; on a stair's line, which stair's (`way`), whether it is a
- * tread (1), and how many are below it; `free`: how far the line may pass from it, if that is settled; `base`: how high
- * the ground is there without what is raised on it, if that is known.
+/** Two leaves that swing away from one who walks along `to`: the sill's middle, the way through, half its width, a leaf's
+ * swing (degrees). @typedef {{ id: string, at: number[], to: number[], half: number, swing: number }} Door */
+/** A point of a walk: the floor there; its name; on a stair's line, which stair's (`way`), whether it is a tread (1), and how
+ * many are below it; `free`: how far the line may pass from it; `base`: how high the ground is without what is raised on it.
  * @typedef {{ p: Vec3, n: string, way?: string, stair?: 0 | 1, tread?: number, free?: number, base?: number }} Step */
 
 /** The eye's height over what one treads on. */
 export const TALL = 1.66;
-/** How far one keeps from what stands about when there is room (Fruin's shy distance from a wall is 0.45), and the least,
- * a shoulder and a hand's breadth. */
+/** How far one keeps from what stands about, given room (Fruin's shy distance from a wall is 0.45), and at the least. */
 export const ROOM = { wide: 0.52, least: 0.3 };
 
-// --- the ground of the room and the hall ----------------------------------------------------------------------------
+// --- the ground of the room and the hall
 /** @param {number} x @param {number} z @param {number} w @param {number} d @param {number} [turn] degrees, clockwise
  * @param {boolean} [low] @param {number} [y] @returns {Solid} */
 export const block = (x, z, w, d, turn = 0, low = false, y = 0) => {
@@ -52,9 +44,9 @@ export const block = (x, z, w, d, turn = 0, low = false, y = 0) => {
 /** @param {number} x @param {number} z @param {number} r @param {boolean} [low] @param {number} [y] @returns {Solid} */
 export const drum = (x, z, r, low = false, y = 0) => ({ x, z, w: r, d: -1, c: 1, s: 0, r, low, y });
 
-/** All that stands on the floor of the room and the hall, from the model (spaces repo, worlds/py). */
+/** All that stands on the floor, from the model (spaces repo, worlds/py). */
 const SOLIDS = [
-  block(0, 6.35, 1.14, 0.45, 0, true), // the desk
+  block(0, 6.35, 1.14, 0.45, 0, true),
   block(0, -10.36, 1.75, 0.72), // the altar, and the wall of icons to either side of its door
   block(2.35, -10.36, 0.56, 0.14),
   block(-2.79, -10.36, 0.1, 0.14),
@@ -66,7 +58,7 @@ const SOLIDS = [
   block(1.8, 13.32, 0.3, 0.12),
   block(-2.9, 13.9, 1.27, 0.5), // the wall it goes through
   block(2.9, 13.9, 1.27, 0.5),
-  block(-2.5, 18.85, 0.21, 4.6), // the hall
+  block(-2.5, 18.85, 0.21, 4.6),
   block(2.5, 18.85, 0.21, 4.6),
   block(0, 23.4, 2.4, 0.18),
   block(0, 22.72, 0.56, 0.08), // the banner, and what stands beside it
@@ -101,15 +93,14 @@ for (const [k, deep] of [12.95, 15.05, 15.3, 13.75, 13.55, 15.3, 15.3, 14.5].ent
   const [c, s] = [Math.cos(a), Math.sin(a)];
   const at = (/** @type {number} */ u, /** @type {number} */ d, /** @type {number} */ w, /** @type {number} */ e) =>
     block(u * c + d * s, u * s - d * c, w, e, k * 45);
-  for (const u of [-1, 1]) SOLIDS.push(at(u * 3.38, 10.48, 0.55, 1.2), at(u * 3.86, 13, 0.18, 2.6)); // pier and wall
+  for (const u of [-1, 1]) SOLIDS.push(at(u * 3.38, 10.48, 0.55, 1.2), at(u * 3.86, 13, 0.18, 2.6));
   if (k !== 4) SOLIDS.push(at(0, deep + 0.4, 3.7, 0.4)); // (the south one is the doorway)
   if (k === 7) SOLIDS.push(at(0, 14.2, 1.02, 0.45), at(0, 13.46, 0.74, 0.2)); // the organ's keys, and its bench
   const b = a + Math.PI / 8;
-  SOLIDS.push(block(10.5 * Math.sin(b), -10.5 * Math.cos(b), 0.72, 0.68, k * 45 + 22.5)); // between it and the next
+  SOLIDS.push(block(10.5 * Math.sin(b), -10.5 * Math.cos(b), 0.72, 0.68, k * 45 + 22.5));
 }
 
-/** From the head of the stair round to the gallery's front. Between the shafts of its arches and the rail there is hardly a
- * foot's breadth, so one goes close by the rail; the line is drawn tight between these, and so runs a hand within them. */
+/** From the head of the stair to the gallery's front, close by the rail: the shafts leave hardly a foot's breadth. */
 const ROUND = [
   [-8.66, 0.45],
   [-9.26, 0.5],
@@ -200,7 +191,7 @@ export const HOME = {
   ],
   solids: SOLIDS,
   doors: [{ id: 'great', at: [0, 13.48], to: [0, 1], half: 1.5, swing: 84 }],
-  looks: [{ at: [0, 27, 0], near: [0, 0, 4.4], most: 17 }], // the dome
+  looks: [{ at: [0, 27, 0], near: [0, 0, 4.4], most: 17 }],
   zones: [
     { id: 'hall', box: [-3, 3, 13.48, 24] },
     { id: 'room', box: [-16, 16, -16, 13.48] },
@@ -220,7 +211,7 @@ export const join = (lands, links = []) => ({
   zones: lands.flatMap((l) => l.zones),
 });
 
-// --- what is where --------------------------------------------------------------------------------------------------
+// --- what is where
 const within = (/** @type {number[]} */ b, /** @type {number} */ x, /** @type {number} */ z, more = 0) =>
   x > b[0] - more && x < b[1] + more && z > b[2] - more && z < b[3] + more;
 /** The zone a point lies in. @param {number} x @param {number} z @param {Land} [land] */
@@ -253,13 +244,13 @@ function from(o, x, z) {
 }
 /** Whether a thing is in the way of one who walks at that height. @param {Solid} o @param {number} y */
 const stands = (o, y) => Math.abs(y - o.y) < 2.2;
-/** How much room there is round a point of the floor. @param {number} x @param {number} z @param {Land} [land]
- * @param {number} [y] how high that floor is */
+/** The room there is round a point of the floor. @param {number} x @param {number} z @param {Land} [land]
+ * @param {number} [y] */
 export const clear = (x, z, land = HOME, y = 0) =>
   land.solids.reduce((m, o) => (stands(o, y) ? Math.min(m, from(o, x, z)) : m), 9);
 
-/** Whether one could walk straight from one point to the other: nothing within `least` of the line, and no step up on to a
- * raised floor only to go down from it again. @param {Vec3} p @param {Vec3} q the floor there @param {Land} land */
+/** Whether one could walk straight from one point to the other: nothing within `least` of the line, and no raised floor to
+ * step up on to only to go down again. @param {Vec3} p @param {Vec3} q the floor there @param {Land} land */
 function open(p, q, land, least = ROOM.least + 0.06) {
   const [a, b] = [p, q].map((v) => [v[0], v[2]]);
   const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -276,8 +267,8 @@ function open(p, q, land, least = ROOM.least + 0.06) {
   }
   return true;
 }
-/** Whether something high stands between two points. @param {number} x @param {number} z @param {number} X @param {number} Z
- * @param {Land} land */
+/** Whether something high stands between two points. @param {number} x @param {number} z @param {number} X
+ * @param {number} Z @param {Land} land */
 export function hidden(x, z, X, Z, land = HOME) {
   return land.solids.some((o) => {
     if (o.low) return false;
@@ -301,35 +292,35 @@ const apart = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
 /** @template {number[]} T @param {T} a @param {T} b @param {number} t @returns {T} */
 export const mix = (a, b, t) => /** @type {T} */ (a.map((v, i) => v + (b[i] - v) * t));
 
-// --- from place to place --------------------------------------------------------------------------------------------
-/** The floor under a place's eye: a stair's last tread, or the ground's own height there.
- * @param {string} id @param {Vec3} eye @param {Record<string, Vec3[]>} ways @param {Land} land @returns {Vec3} */
+// --- from place to place
+/** @param {string} id @param {Vec3} eye @param {Ways} ways
+ * @param {Land} land @returns {Vec3} */
 function footing(id, eye, ways, land) {
   const line = ways[id];
   const up = line ? line[line.length - 1][1] : eye[1] > 3 ? eye[1] - TALL : raised(land, eye[0], eye[2]);
   return [eye[0], up, eye[2]];
 }
 
-/** How high the eye is over the floor at a place. @param {string} id @param {Record<string, Vec3>} eyes
- * @param {Record<string, Vec3[]>} ways @param {Land} land */
+/** How high the eye is over the floor at a place. @param {string} id @param {Eyes} eyes
+ * @param {Ways} ways @param {Land} land */
 const rises = (id, eyes, ways, land) => (eyes[id] ? eyes[id][1] - footing(id, eyes[id], ways, land)[1] : TALL);
 
-/** The way from a place to another. @param {string} a @param {string} b @param {Record<string, Vec3>} eyes each place's eye
- * @param {Record<string, Vec3[]>} [ways] the treads of the stairs @param {Land} [land] */
+/** @param {string} a @param {string} b @param {Eyes} eyes
+ * @param {Ways} [ways] @param {Land} [land] */
 export const between = (a, b, eyes, ways = {}, land = HOME) =>
   route(walk(a, b, eyes, ways, null, land), { land, tall: [a, b].map((id) => rises(id, eyes, ways, land)) });
 
 /**
  * The shortest walk between two places, as the points it passes (both ends in it).
- * @param {string} from_ @param {string} to @param {Record<string, Vec3>} eyes each place's eye
- * @param {Record<string, Vec3[]>} [ways] the treads of the stairs @param {{ way: Route, s: number } | null} [on] one is on
- *   the way already, so far along another: from there @param {Land} [land] @returns {Step[]}
+ * @param {string} from_ @param {string} to @param {Eyes} eyes @param {Ways} [ways]
+ * @param {{ way: Route, s: number } | null} [on] one is on the way already, so far along another @param {Land} [land]
+ * @returns {Step[]}
  */
 export function walk(from_, to, eyes, ways = {}, on = null, land = HOME) {
-  /** @type {Record<string, Vec3>} */
+  /** @type {Eyes} */
   const at = Object.fromEntries(Object.entries(eyes).map(([n, e]) => [n, footing(n, e, ways, land)]));
   for (const [n, [x, z, y = 0]] of Object.entries(land.points)) at[n] = [x, y + raised(land, x, z), z];
-  /** the ways between two names, and what lies between them @type {[string, string, Step[]][]} */
+  /** the ways between two names @type {[string, string, Step[]][]} */
   const links = [];
   /** @returns {Step[]} */
   const stand = (/** @type {string} */ n) => {
@@ -338,7 +329,6 @@ export function walk(from_, to, eyes, ways = {}, on = null, land = HOME) {
   };
   for (const [a, b, steps] of land.links) {
     const line = [...stand(a), ...stand(b)];
-    // a straight stair between two points: from tread to tread
     if (steps && at[a] && at[b])
       for (let i = 0; i <= steps; i++)
         line.push({ p: mix(at[a], at[b], (i + 0.02) / (steps + 0.04)), n: '', way: `${a}-${b}`, stair: 1, tread: i });
@@ -388,7 +378,7 @@ export function walk(from_, to, eyes, ways = {}, on = null, land = HOME) {
         links.push([start, place, stair.slice(j)], [start, foot, stair.slice(0, j).reverse()]);
       }
     } else {
-      // to whatever lies open from there, and, whatever else, on along the way one is on
+      // to whatever lies open from there, and on along the way one is on
       for (const [n, q] of Object.entries(at))
         if (n && Math.abs(q[1] - p[1]) < 0.6 && apart(p, q) < 9 && open(p, q, land)) links.push([start, n, stand(n)]);
       for (const [n, end] of /** @type {[string, number][]} */ ([
@@ -427,7 +417,7 @@ export function walk(from_, to, eyes, ways = {}, on = null, land = HOME) {
       const next = a === here ? b : b === here ? a : null;
       if (next === null || !at[next]) continue;
       const on_ = [...(a === here ? line : [...line].reverse()), step(next)];
-      // rather up the middle of the church than round behind the stalls
+      // (rather up the middle of the church than round behind the stalls)
       const by_ = line.length < 2 && [here, next].some((n) => n === 'west' || n === 'east') ? 1.4 : 1;
       const d = far[here] + by_ * on_.reduce((s, q, i) => s + apart(q.p, i ? on_[i - 1].p : at[here]), 0);
       if (d >= (far[next] ?? 1e9)) continue;
@@ -439,8 +429,8 @@ export function walk(from_, to, eyes, ways = {}, on = null, land = HOME) {
   return [begin ?? step(start), step(to)];
 }
 
-// --- the line one walks ---------------------------------------------------------------------------------------------
-/** Each number of a row drawn level with its neighbours, `r` to either side, the two ends as they are.
+// --- the line one walks
+/** Each number of a row drawn level with its neighbours, `r` to either side, the two ends kept.
  * @param {Float64Array} A @param {number} r */
 function level(A, r) {
   const n = A.length;
@@ -455,10 +445,9 @@ function level(A, r) {
  * The line one walks through these points.
  * @param {Step[]} steps
  * @param {{ land?: Land, tall?: number[], before?: Step[],
- *   lead?: { at: (m: number) => Step, to: number[], far: number }, back?: number, v?: number }} [o] `tall`: how high the eye is over
- *   the floor at either end, a walker's height unless given; `before`: what one is already committed to, on the way one was
- *   on, as far as the first of the steps; `lead`: the way one was on, so far on from there, which way it goes, and over how many
- *   metres one leaves it; `back`: how far along the line one is to begin with; `v`: how fast one goes there
+ *   lead?: { at: (m: number) => Step, to: number[], far: number }, back?: number, v?: number }} [o] `tall`: how high the eye is
+ *   over the floor at either end; `before`: what one is already committed to on the way one was on; `lead`: that way, so far on
+ *   from there, where it goes, and over how many metres one leaves it; `back`: how far along the line one begins; `v`: how fast
  */
 export function route(steps, { land = HOME, tall = [], before = [], lead, back = 0, v = 0 } = {}) {
   // pulled tight: from each point on to the last one that lies open from it, where the ground between is even
@@ -528,7 +517,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
   for (let i = M - 1; i >= 0; i--) if (Number.isNaN(laid[i][3])) laid[i][3] = laid[i + 1][3];
   const [Qx, Qz, Qy, Qt, Qk] = [0, 1, 2, 3, 4].map((c) => Float64Array.from(laid, (q) => q[c] || 0));
   const ends = [0, M].map((i) => Math.max(0.05, clear(Qx[i], Qz[i], land, Qy[i])));
-  // what each of them might have to give way to: things that stand near, and raised floors, unless one stood on one
+  // what each might have to give way to: things that stand near, and raised floors, unless one stood on one
   /** @type {Solid[][]} */
   const near = [];
   /** @type {number[][][]} */
@@ -538,8 +527,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     near.push(wide ? land.solids.filter((o) => Math.hypot(x - o.x, z - o.z) < o.r + 1.3 && stands(o, y)) : []);
     edges.push(wide && !raised(land, x, z) ? land.levels.filter((b) => within(b, x, z, 1.5)) : []);
   }
-  /** Draws each node toward the middle of its neighbours, and out of what is nearer than one likes; one that may move less
-   * than `hold` is kept to that. */
+  /** Draws each node toward the middle of its neighbours and out of what is too near; one that may move less than `hold` stays. */
   const settle = (/** @type {number} */ times, /** @type {number} */ wide, hold = 1) => {
     for (let k = 0; k < times; k++)
       for (let j = 1; j < M; j++) {
@@ -579,7 +567,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
   };
   settle(70, ROOM.wide);
   settle(10, ROOM.least + 0.1);
-  // and what corners are left are rounded, as one's own weight rounds them
+  // what corners are left are rounded
   settle(14, 0, 0.1);
   settle(4, ROOM.least + 0.08, 0.1);
   let behind = false;
@@ -590,7 +578,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     behind = dx * lead.to[0] + dz * lead.to[1] < -0.15 * Math.hypot(dx, dz);
   }
   if (lead && !behind) {
-    // off the way one was on, over a few paces; fewer if something stands between the two
+    // off the way one was on, over a few paces, fewer if something stands between
     const [ox, oz, oy] = [Qx, Qz, Qy].map((Q) => Q.slice());
     for (let { far } = lead; far > 0.1; far *= 0.6) {
       let room = true;
@@ -611,7 +599,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     }
   }
 
-  // a curve through them whose bends come on and go off evenly (a cubic B-spline), then points evenly apart on it
+  // a curve through them whose bends come on evenly (a cubic B-spline), then points evenly apart on it
   const w = [0, 0, 0, 0];
   let at = 0;
   const go = (/** @type {number} */ t) => {
@@ -650,18 +638,16 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     K[i] = get(Qk);
   }
   const span = (/** @type {number} */ m) => Math.max(1, Math.round(m / h));
-  // (no small corner is left in it, as where a stair's line meets the floor's)
+  // (else a small corner is left where a stair's line meets the floor's)
   for (const Q of [X, Z]) Q.set(level(level(Q, span(0.14)), span(0.14)));
 
-  // the floor under it: a step is a slope, over the paces before and after it
+  // the floor under it: a step is a slope, over the paces before and after it, and so is a stair
   const lift = X.map((x, i) => raised(land, x, Z[i]));
   const soft = level(level(lift, span(0.8)), span(0.6));
   const base = Y.slice();
   for (let i = 0; i <= N; i++) Y[i] += soft[i];
-  // (and a stair is a slope, that comes on and goes off over a pace)
   Y.set(level(level(Y, span(0.45)), span(0.35)));
 
-  // how it bends, and how it climbs
   const way = new Float64Array(N + 1);
   for (let i = 0; i <= N; i++) {
     const [a, b] = [Math.max(0, i - 1), Math.min(N, i + 1)];
@@ -680,10 +666,9 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
   );
   const grade = slope.map((v, i) => (steep[i] > 0.001 || Math.abs(v) < 0.02 ? 0 : v));
 
-  // the eye's height over the floor: a walker's, but at a place its own (one sits, leans or stands tall there)
+  // the eye's height over the floor: a walker's, but at a place its own
   const own = [tall[0] ?? TALL, tall[1] ?? TALL];
   const mid = TALL + ((own[0] + own[1]) / 2 + 0.02 - TALL) * (1 - Math.min(1, Math.max(0, (length - 1.2) / 2)));
-  // to stand taller, or sit down, takes a few paces
   const reach = Math.min(length * 0.48, 3);
   const H = Y.map((_, i) => {
     let up = mid;
@@ -743,8 +728,7 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     length,
     /** how far apart the points of the rows below are */
     h,
-    /** each point of it: how sharply it bends (radians a metre), how it climbs, whether on a stair (0 to 1), and by which
-     * tread */
+    /** each point: how sharply it bends (radians a metre), how it climbs, whether on a stair (0 to 1), and by which tread */
     bends,
     slope,
     grade,
@@ -754,11 +738,11 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
     zones,
     back,
     v,
-    /** whether the way there lies behind one who goes along `lead`: that is no way to leave it then */
+    /** it lies behind one who goes along `lead`: no way to leave that then */
     behind,
-    /** Where the eye is, for one who stands there. @param {number} s how far one has come, metres @returns {Vec3} */
+    /** Where the eye is. @param {number} s how far one has come, metres @returns {Vec3} */
     at: (s) => [on(X, s), on(Y, s) + on(H, s), on(Z, s)],
-    /** What one treads on there. @param {number} s @returns {Vec3} */
+    /** What one treads on. @param {number} s @returns {Vec3} */
     floor: (s) => [on(X, s), on(Y, s), on(Z, s)],
     /** That, as a point of another way. @param {number} s @returns {Step} */
     step(s) {
@@ -766,25 +750,25 @@ export function route(steps, { land = HOME, tall = [], before = [], lead, back =
       const tread = stair ? read(T, s) : undefined;
       return { p: this.floor(s), n: '', way: this.climbs(s) || undefined, stair, tread, base: on(base, s) };
     },
-    /** The way it goes there, degrees; the numbers run on, so a turn is never the long way round. @param {number} s */
+    /** The way it goes there, degrees; they run on, so a turn is never the long way round. @param {number} s */
     heading: (s) => (read(way, s) * 180) / Math.PI,
     /** How sharply it bends there. @param {number} s */
     bend: (s) => read(bends, s),
-    /** Whether that is a stair (between the two: stepping on or off it). @param {number} s */
+    /** Whether that is a stair (between 0 and 1: stepping on or off it). @param {number} s */
     stair: (s) => read(K, s),
     /** How many treads one has climbed. @param {number} s */
     tread: (s) => read(T, s),
-    /** Which stair that is, if one is on one. @param {number} s */
+    /** Which stair that is. @param {number} s */
     climbs: (s) => climbs.find((c) => s >= c.from - 0.05 && s <= c.to + 0.05)?.way ?? '',
   };
 }
 /** @typedef {ReturnType<typeof route>} Route */
 
 /**
- * Another way, from where one is on this one, taken without a jump: one goes on along the old line for as long as it
- * takes to turn off it or, if the new way lies behind, to stop.
- * @param {Route} was @param {number} s how far along it one is @param {number} v and how fast one goes, metres a second
- *   (under nought on the way back) @param {string} to @param {Record<string, Vec3>} eyes @param {Record<string, Vec3[]>} [ways]
+ * Another way from where one is on this one, without a jump: one goes on along the old line for as long as it takes to turn
+ * off it or, if the new way lies behind, to stop.
+ * @param {Route} was @param {number} s how far along it one is, metres @param {number} v metres a second, under nought on the
+ *   way back @param {string} to @param {Eyes} eyes @param {Ways} [ways]
  */
 export function reroute(was, s, v, to, eyes, ways = {}) {
   const { land } = was;
@@ -795,7 +779,7 @@ export function reroute(was, s, v, to, eyes, ways = {}) {
   const p = steps[0].p;
   const o = { land, tall: [was.at(s)[1] - p[1], rises(to, eyes, ways, land)] };
   if (fast < 0.15) return route(steps, o);
-  // from here, or from a pace back along the old line, whichever way one goes: what one is past already is left out
+  // from here, or from a pace back along the old line, whichever way one goes
   const on = (/** @type {Vec3} */ q, /** @type {number} */ u, /** @type {number} */ side) => {
     const b = (was.heading(u) * Math.PI) / 180;
     return steps.slice(

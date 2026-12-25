@@ -1,9 +1,7 @@
 // @ts-check
-// What a walk is drawn on: a sheet of its own, made once, of which a picture takes as large a part as the phone keeps smooth;
-// so a change of sharpness moves no memory and nobody sees it. Each picture looks at every dot from a hair's breadth beside
-// where the last one did, and what the ones before it saw, moved to where that lies now, is taken with it: after a few,
-// every dot has been looked at many times over, for the price of once. That is what smooths the edges, and stills the
-// glitter of gilding and fine mouldings, which four looks at an edge never did. Then it is laid on the canvas, crisply.
+// What a walk is drawn on: a sheet made once, of which a picture takes as large a part as the phone keeps smooth. Each picture looks
+// a hair's breadth beside the last and is mixed with what the ones before it saw, which smooths edges and stills glitter for
+// one look at a dot; then it is laid on the canvas, crisply. (docs/design/WORLDS.md, "How it is drawn".)
 
 import { DITHER, SPECK } from './grade.js';
 
@@ -11,8 +9,8 @@ const HEAD = '#version 300 es\nprecision highp float;\nprecision mediump sampler
 export const SHOW_VERT = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 void main() { gl_Position = vec4(aCorner, 0., 1.); }`;
-/** A picture read between its dots by Catmull and Rom's curve, in five looks, and made so much (`more`) crisper than that, but
- * nowhere lighter or darker than what stands there. `at` in dots, `size` of the sheet, `most` the part of it that is filled. */
+/** A picture read between its dots by Catmull and Rom's curve, in five looks, and so much (`more`) crisper, but nowhere lighter
+ * or darker than what stands there. `at` in dots, `size` of the sheet, `most` the part of it that is filled. */
 const CRISP = `
 mediump vec3 crisp(sampler2D t, vec2 at, vec2 size, vec2 most, mediump float more) {
   vec2 m = floor(at - .5) + .5, f = at - m;
@@ -152,7 +150,7 @@ export function createSmooth(gl, [mix, show], quad) {
   };
   return {
     free,
-    /** The sheet itself, before anybody walks. @param {number} w the largest picture there may be @param {number} h */
+    /** Makes the sheet, before anybody walks. @param {number} w the largest picture there may be @param {number} h */
     ready(w, h) {
       if (on?.w !== w || on.h !== h) make(w, h);
     },
@@ -160,8 +158,8 @@ export function createSmooth(gl, [mix, show], quad) {
     cut() {
       fresh = true;
     },
-    /** What is drawn from now on lands here. Returns the view to draw it with, a hair beside the one given, and how far
-     * beside, over the picture's half. @param {number} w @param {number} h @param {Float32Array} viewProj */
+    /** What is drawn from now on lands here. Returns the view to draw it with, and how far beside the given one that is, over the
+     * picture's half. @param {number} w @param {number} h @param {Float32Array} viewProj */
     begin(w, h, viewProj) {
       if (!on || w > on.w || h > on.h) make(w, h);
       part.w = w;

@@ -1,9 +1,6 @@
 // @ts-check
-// The still one looks at, kept. Once the eye has come to rest, what the place's pictures give is drawn once, made crisper than a
-// single look at them can be, and from then on only laid on the screen again, with the candles' flicker over it; the night
-// outside, which lives but slowly, is drawn anew every third time, there and nowhere else. The pictures' own shader (shaders.js) does all of the
-// drawing here, whatever it makes of a colour; this only remembers it. When anything changes, the pictures are drawn as
-// ever until all is still again.
+// The still one looks at, kept: once the eye rests, the place's pictures are drawn once, crisper than a single look at them can
+// be, and then only laid on the screen again with the flicker over it; the night outside alone is drawn anew, every third time.
 
 import { DITHER, SPECK } from './grade.js';
 
@@ -39,7 +36,7 @@ void main() {
   color = vec4(texture(uShare, vUv * uInner.x + uInner.y).rgb, 1.) * how / ${MOST.toFixed(1)};
 }`,
   ],
-  // where the night is seen, as the pictures' own shader has it (uMask.r over .12)
+  // where the night is seen (as the pictures' shader has it: uMask.r over .12)
   [
     FACE_VERT,
     `${HEAD}
@@ -49,7 +46,7 @@ uniform vec2 uInner;
 out vec4 color;
 void main() { if (texture(uMask, vUv * uInner.x + uInner.y).r < .115) discard; color = vec4(0.); }`,
   ],
-  // crisper: what lying between two dots of the picture took from it is given back, never past what stands beside it
+  // crisper: what lying between two dots took from it is given back, never past what stands beside it
   [
     FLAT,
     `${HEAD}
@@ -187,14 +184,13 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, on ? glass : null);
 
   return {
-    /** Draws the place's pictures from what is kept, if nothing has changed since the last time but the flames and the night.
-     * Returns whether it has, and whether it would like another go soon.
+    /** Draws the place's pictures from what is kept, if nothing has changed but the flames and the night. Returns whether it has, and
+     * whether it would like another go soon.
      * @param {import('./around.js').Around} a
      * @param {{ viewProj: Float32Array, flick: number, live: number[] }} o @param {string} mark whatever else changes them
-     * @param {number} dot a dot of the pictures on the screen, in the screen's own
+     * @param {number} dot a dot of the pictures, in the screen's own
      * @param {(o: { viewProj: Float32Array, flick: number, live: number[], fade: number, only?: boolean,
-     *   size?: { width: number, height: number } }) => void} draw the pictures themselves, printed (grade.js) for a sheet of that
-     *   size, if one is given
+     *   size?: { width: number, height: number } }) => void} draw the pictures themselves, printed for a sheet of that size
      * @returns {{ done: boolean, more: boolean }} */
     show(a, o, mark, dot, draw) {
       const { viewProj } = o;
