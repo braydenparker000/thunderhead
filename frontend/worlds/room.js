@@ -7,7 +7,7 @@ import { bindTextures, breath, gunzip, kept, mesh, programs, unpack } from './gl
 import { keepsTo } from './grade.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
-import { choose, cut, far, none, open, run, sides } from './pieces.js';
+import { choose, cut, far, none, run, sides } from './pieces.js';
 import * as S from './shaders.js';
 
 /** @typedef {import('./gl.js').Program} Program */
@@ -31,7 +31,6 @@ import * as S from './shaders.js';
  *   bright, how wide, and how much of it burns on through the small hours
  * @property {Section[]} sections
  * @property {string[]} [pressed] the packs there are also with pictures for the graphics card itself (gl.js)
- * @property {number} [parts] there is `room/parts.bin` (pieces.js)
  */
 /** @typedef {{ viewProj: Float32Array, eye: number[], right: number[], up: number[], back: number[],
  *   rays: number[][], dots: number, flick: number, time: number, door: number, pixel: number,
@@ -93,8 +92,6 @@ export function createRoom(gl, look, film, quad) {
     }
   }
   let triangles = 0;
-  /** how far each copy of a piece may stray from it (metres) */
-  let errors = [0];
   /** in a slot's place while it has no pictures */
   const nothing = array(gl, gl.RGBA8, 1);
   /** whether a sealed letter lies on the desk */
@@ -263,8 +260,8 @@ export function createRoom(gl, look, film, quad) {
     making.catch(() => {});
     let done = 0;
     const step = () => told(Math.min(1, ++done / 5));
-    const [light, geometry, surfaces, small] = await Promise.all(
-      ['light', 'room', 'tex', ...(look.parts ? ['parts'] : [])].map((n) =>
+    const [light, geometry, surfaces] = await Promise.all(
+      ['light', 'room', 'tex'].map((n) =>
         get(n).then((b) => {
           step();
           return b;
@@ -326,24 +323,16 @@ export function createRoom(gl, look, film, quad) {
       send(gl.ARRAY_BUFFER, vbo, at, new Uint8Array(all, at, Math.min(PIECE, end - at)));
       await breath();
     }
-    const pieces = small ? open(await gunzip(small), look.sections) : null;
-    if (!go()) return false;
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pieces?.size ?? all.byteLength - end, gl.STATIC_DRAW);
-    if (pieces) errors = pieces.errors;
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, all.byteLength - end, gl.STATIC_DRAW);
     /** @type {import('./pieces.js').Pieces[]} */
-    const cuts = pieces?.cuts ?? [];
+    const cuts = [];
     for (let i = 0, was = performance.now(); i < look.sections.length; i++) {
       const s = look.sections[i];
-      if (pieces) {
-        const { at, list } = pieces.fill(i);
-        send(gl.ELEMENT_ARRAY_BUFFER, ibo, at, list);
-      } else {
-        const { own, list } = cut(all, s, s.idx - end);
-        cuts.push(own);
-        send(gl.ELEMENT_ARRAY_BUFFER, ibo, s.idx - end, list);
-      }
+      const { own, list } = cut(all, s, s.idx - end);
+      cuts.push(own);
+      send(gl.ELEMENT_ARRAY_BUFFER, ibo, s.idx - end, list);
       if (performance.now() - was < 6) continue;
       await breath();
       if (!go()) return false;
@@ -426,7 +415,7 @@ export function createRoom(gl, look, film, quad) {
         p.many = 0;
         p.far = Math.hypot(...p.lo.map((v, i) => (v + p.hi[i]) / 2 - view.eye[i]));
       } else {
-        p.many = choose(p.own, view.sides, view.eye, view.least, p.s.wide ? 4 : 2);
+        p.many = choose(p.own, view.sides, view.eye, p.s.wide ? 4 : 2);
         if (!p.many) continue;
         p.far = far();
       }
@@ -455,14 +444,12 @@ export function createRoom(gl, look, film, quad) {
     if (p.hinge) gl.drawElements(gl.TRIANGLES, s.ni, type, p.own.at[0]);
     else run(gl, p.from, p.many, type);
   };
-  /** what a picture takes in, from where, and from how far on each copy of a piece may serve */
-  const view = { sides: new Float32Array(20), eye: [0, 0, 0], least: [0], count: 0 };
-  /** @param {Float32Array} m @param {number[]} eye @param {number} dots to a tangent of one @param {number} stray how many of them a
-   * coarser copy may stray */
-  const from = (m, eye, dots, stray) => {
+  /** what a picture takes in, and from where */
+  const view = { sides: new Float32Array(20), eye: [0, 0, 0], count: 0 };
+  /** @param {Float32Array} m @param {number[]} eye */
+  const from = (m, eye) => {
     view.sides = sides(m);
     view.eye = eye;
-    view.least = errors.map((e) => (e * dots) / stray);
     view.count = 0;
   };
 
@@ -492,7 +479,7 @@ export function createRoom(gl, look, film, quad) {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     const L = look.lamps;
-    from(o.viewProj, o.eye, o.dots, 0.75);
+    from(o.viewProj, o.eye);
     /** @type {Program | null} */
     let was = null;
     let base = '';
@@ -685,7 +672,7 @@ export function createRoom(gl, look, film, quad) {
     gl.uniformMatrix4fv(u('uViewProj'), false, viewProj);
     gl.uniform3fv(u('uEye'), spec.eye);
     gl.uniform4f(u('uBox'), 0, 0, 0, 0);
-    from(viewProj, spec.eye, 512, 0.5);
+    from(viewProj, spec.eye);
     for (const part of inTurn(viewProj, spec.eye[2], spec.door ?? 0)) place(progs.far, part, spec.door ?? 0);
     gl.bindVertexArray(null);
   }

@@ -193,10 +193,9 @@ with the room stays.
 - `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
-  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. With
-  `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each also in
-  up to three coarser copies, of which the one that strays less than a dot is drawn; without that file (the release of
-  2026-12-23 has none) the phone cuts the sections into pieces of about 420 triangles itself as it loads them.
+  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. The phone cuts the
+  sections into pieces of about 420 triangles itself as it loads them. (`scripts/worlds/parts.mjs` makes some 3,500 finer pieces
+  with coarser copies, `room/parts.bin`; no release has had it, and what read it was taken out on 2026-12-25.)
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end: at each dot the one of the two that
