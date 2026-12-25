@@ -3,6 +3,7 @@
 // the record, deleted, past Keep conversations or never written in, is in neither, for any caller. All of it invented.
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page, Thread, ThreadMonthsResponse } from '../../../shared/contract/api';
+import { encodeCursor } from '../../src/lib/cursor';
 import { uuidv7 } from '../../src/lib/ids';
 import { offRecord, say } from '../held-helpers';
 import { api, apiJson, coreSql } from '../helpers';
@@ -94,6 +95,18 @@ describe('a month and its book', () => {
     expect((await month('2025-03', `&cursor=${body.next}`)).status).toBe(400);
     expect((await api('GET', '/v1/threads/months', { token: p.C })).status).toBe(403);
     expect((await api('GET', '/v1/threads/months')).status).toBe(401);
+  });
+
+  it('stays inside its month, whatever day a cursor made by hand says', async () => {
+    const all = (await month('2025-03')).body.items.map((t) => t.id);
+    const from = async (day: string) => {
+      const cursor = encodeURIComponent(encodeCursor('threads.month', [day, '']));
+      const { status, body } = await month('2025-03', `&cursor=${cursor}`);
+      expect(status).toBe(200);
+      return body.items.map((t) => t.id);
+    };
+    expect(await from('2025-02-01')).toEqual(all);
+    expect(await from('2025-04-01')).toEqual([]);
   });
 
   it('finds a month by its days alone, not by reading every conversation', async () => {

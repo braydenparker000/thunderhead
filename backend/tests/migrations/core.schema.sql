@@ -757,6 +757,8 @@ CREATE TABLE threads (
 
 CREATE UNIQUE INDEX threads_daily_day ON threads (day) WHERE kind = 'daily';
 
+CREATE INDEX threads_day ON threads (day);
+
 CREATE INDEX threads_deleted ON threads (deleted_at) WHERE deleted_at IS NOT NULL;
 
 CREATE INDEX threads_purge ON threads (purge_at) WHERE purge_at IS NOT NULL;

@@ -130,6 +130,7 @@ describe('upgrade from P2', () => {
       // Step 26 (held conversations) added columns and indexes to the P2 threads table; step 37 its topic.
       sql.exec('DROP INDEX IF EXISTS threads_purge');
       sql.exec('DROP INDEX IF EXISTS threads_deleted');
+      sql.exec('DROP INDEX IF EXISTS threads_day'); // step 57
       for (const c of ['purge_at', 'deleted_at', 'kind_was', 'topic']) sql.exec(`ALTER TABLE threads DROP COLUMN ${c}`);
       sql.exec('DROP INDEX IF EXISTS mind_sessions_tainted');
       sql.exec('DROP INDEX IF EXISTS mind_sessions_open');
@@ -199,6 +200,7 @@ describe('upgrade to provenance (Core step 32, MEMORY.md §6 M11)', () => {
       for (const c of LANDS_COLUMNS) sql.exec(`ALTER TABLE topics DROP COLUMN ${c}`);
       // And step 37's (a conversation's topic), 39's and 40's.
       sql.exec('ALTER TABLE threads DROP COLUMN topic');
+      sql.exec('DROP INDEX IF EXISTS threads_day'); // step 57
       sql.exec('ALTER TABLE wakes DROP COLUMN outside_ms');
       sql.exec('ALTER TABLE day_notes DROP COLUMN voice');
       // Step 41 (Photos) added the shelf’s tables, 42 the recipe’s columns on them, 43 the versions, 44 the stacks and the heart, 45 the looks, 46 the info.

@@ -97,12 +97,13 @@ export function months(db: Db): ThreadMonth[] {
 }
 
 /** A month's conversations (`YYYY-MM`) as its book binds them, the first day first; `after` is the previous page's last
- * [day, id]. Only that month's rows are read (threads_day). */
+ * [day, id], and one of an earlier month starts this one at its first day. Only that month's rows are read (threads_day). */
 export function monthPage(db: Db, month: string, limit: number, after: [string, string] | null): Thread[] {
+  const first = `${month}-01`;
   return db.all<Thread>(
     `SELECT ${THREAD_COLS} FROM threads WHERE day BETWEEN ? AND ? AND (day, id) > (?, ?) AND ${BOUND}
      ORDER BY day, id LIMIT ?`,
-    after?.[0] ?? `${month}-01`,
+    after && after[0] > first ? after[0] : first,
     `${month}-31`,
     after?.[0] ?? '',
     after?.[1] ?? '',
