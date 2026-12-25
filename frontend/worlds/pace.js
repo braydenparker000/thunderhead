@@ -10,6 +10,10 @@ export const BEAT = [1000 / 60, 25, 1000 / 30];
  * that they too come evenly. Then the flames settle and nothing is drawn until a finger comes, but for a picture a minute
  * (the clock's hand, the moon, the candles going out), so a phone left lying open keeps cool. */
 export const REST = { lively: 50, calm: 1000 / 12, still: 60e3, calmAfter: 15e3, stillAfter: 60e3 };
+/** How fast the room's own clock goes, 1 as time does: it slows and stops when nobody has touched the phone a while, `idle`
+ * ms, but not while a star falls, which would hang there, and the room be drawn for it, for as long as the phone lies open.
+ * @param {number} idle @param {boolean} falls */
+export const goes = (idle, falls) => (falls ? 1 : clamp((REST.stillAfter - idle) / 3000, 0, 1));
 
 /** Pictures of a walk that are not counted at its start (the canvas changes its size), and how many are looked at at once. */
 const SKIP = 8;

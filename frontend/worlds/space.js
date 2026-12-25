@@ -12,7 +12,7 @@ import { createGrade } from './grade.js';
 import { createKeep, KEEP } from './keep.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
-import { BEAT, createPace, REST } from './pace.js';
+import { BEAT, createPace, goes, REST } from './pace.js';
 import { between, reroute } from './path.js';
 import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
@@ -366,12 +366,13 @@ export async function createSpace({
     if (paused || gone) return;
     if (t < drawn) drawn = last = touched = busy = t - 1000; // the page's clock was set back
     const idle = t - touched;
+    const falls = !still && room.falling(clock, here.id);
     const moving =
       Boolean(trip || shift || (gonePlace && arounds.get(here.id)?.ready) || head_) ||
       t < busy ||
       push.now !== push.to ||
       foot.now !== foot.to ||
-      (!still && room.falling(clock, here.id));
+      falls;
     const each = moving
       ? BEAT[trip ? pace.beat : 0]
       : still || idle >= REST.stillAfter
@@ -392,7 +393,7 @@ export async function createSpace({
     stale = false;
     const dt = Math.min(trip ? 0.25 : 0.1, Math.max(0, (t - last) / 1000));
     last = t;
-    clock += dt * clamp((REST.stillAfter - idle) / 3000, 0, 1);
+    clock += dt * goes(idle, falls);
     try {
       step(dt);
       draw(dt);

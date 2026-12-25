@@ -6,7 +6,7 @@ import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
 import { under, unpack } from '../frontend/worlds/gl.js';
 import { mat4, multiply } from '../frontend/worlds/math.js';
-import { BEAT, createPace, REST } from '../frontend/worlds/pace.js';
+import { BEAT, createPace, goes, REST } from '../frontend/worlds/pace.js';
 import { choose, open, sides } from '../frontend/worlds/pieces.js';
 import { thingAt } from '../frontend/worlds/places.js';
 
@@ -44,6 +44,19 @@ const walk = (/** @type {any} */ pace, /** @type {number} */ secs, /** @type {(d
   }
   return seen;
 };
+test('a room left alone comes to rest, whenever a star falls: none is left hanging, and drawn for ever', () => {
+  for (let at = 55; at < 65; at += 0.05) {
+    // a star that falls for a second, `at` seconds of the room's own clock after the last touch
+    const falls = (/** @type {number} */ clock) => clock > at && clock < at + 1;
+    let clock = 0;
+    for (let ms = 0; ms < 70_000; ms += 1000 / 60) clock += goes(ms, falls(clock)) / 60;
+    assert.ok(!falls(clock), `a star at ${at.toFixed(2)} s still hangs there`);
+    const was = clock;
+    clock += goes(70_000, falls(clock)) / 60;
+    assert.equal(clock, was, 'and the clock stands');
+  }
+});
+
 test('a walk is drawn as sharp as the phone keeps smooth: a slow start is not read as a quick one', () => {
   const slow = createPace(DOTS); // 30 a second at its first sharpness
   walk(slow, 1, () => 33);
