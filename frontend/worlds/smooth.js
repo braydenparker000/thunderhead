@@ -7,19 +7,19 @@
 
 import { DITHER, SPECK } from './grade.js';
 
-const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\nout vec4 color;\n';
+const HEAD = '#version 300 es\nprecision highp float;\nprecision mediump sampler2D;\nout vec4 color;\n';
 export const SHOW_VERT = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 void main() { gl_Position = vec4(aCorner, 0., 1.); }`;
 /** A picture read between its dots by Catmull and Rom's curve, in five looks, and made so much (`more`) crisper than that, but
  * nowhere lighter or darker than what stands there. `at` in dots, `size` of the sheet, `most` the part of it that is filled. */
 const CRISP = `
-vec3 crisp(sampler2D t, vec2 at, vec2 size, vec2 most, float more) {
+mediump vec3 crisp(sampler2D t, vec2 at, vec2 size, vec2 most, mediump float more) {
   vec2 m = floor(at - .5) + .5, f = at - m;
-  vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), d = f * f * (-.5 + .5 * f), w = 1. - a - d;
+  mediump vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), d = f * f * (-.5 + .5 * f), w = 1. - a - d;
   vec2 p = clamp(m - 1., vec2(.5), most - .5) / size, q = clamp(m + 1. - b / w, vec2(.5), most - .5) / size, r = clamp(m + 2., vec2(.5), most - .5) / size;
-  vec3 M = texture(t, q).rgb, L = texture(t, vec2(p.x, q.y)).rgb, R = texture(t, vec2(r.x, q.y)).rgb, D = texture(t, vec2(q.x, p.y)).rgb, U = texture(t, vec2(q.x, r.y)).rgb;
-  vec3 c = (M * w.x * w.y + (L * a.x + R * d.x) * w.y + (D * a.y + U * d.y) * w.x) / (w.x * w.y + (a.x + d.x) * w.y + (a.y + d.y) * w.x);
+  mediump vec3 M = texture(t, q).rgb, L = texture(t, vec2(p.x, q.y)).rgb, R = texture(t, vec2(r.x, q.y)).rgb, D = texture(t, vec2(q.x, p.y)).rgb, U = texture(t, vec2(q.x, r.y)).rgb;
+  mediump vec3 c = (M * w.x * w.y + (L * a.x + R * d.x) * w.y + (D * a.y + U * d.y) * w.x) / (w.x * w.y + (a.x + d.x) * w.y + (a.y + d.y) * w.x);
   return more > 0. ? clamp(c + more * (M - (L + R + D + U) * .25), min(M, min(min(L, R), min(D, U))) - .01, max(M, max(max(L, R), max(D, U))) + .01) : c;
 }
 `;
@@ -29,34 +29,31 @@ export const SMOOTH = [
   [
     SHOW_VERT,
     `${HEAD}
-uniform sampler2D uLive, uDepth, uPast;
+uniform sampler2D uLive, uPast;
+uniform highp sampler2D uDepth;
 uniform mat4 uBack; // from where a spot stands on this picture to where it stood on the last
 uniform vec4 uPart; // how large this one is, and the last, dots
 uniform float uNew; // how much of it counts, at the least
 ${CRISP}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy), top = ivec2(uPart.xy) - 1;
-  vec3 c = texelFetch(uLive, p, 0).rgb, s = c, v = c * c, lo = c, hi = c;
+  mediump vec3 c = texelFetch(uLive, p, 0).rgb, s = c, lo = c, hi = c;
   vec3 near = vec3(gl_FragCoord.xy, texelFetch(uDepth, p, 0).r);
-  for (int i = 0; i < 8; i++) {
-    int k = i < 4 ? i : i + 1;
-    ivec2 q = clamp(p + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), top);
-    vec3 n = texelFetch(uLive, q, 0).rgb;
+  for (int i = 0; i < 4; i++) {
+    int k = (i & 2) - 1, j = (i & 1) * 2 - 1;
+    mediump vec3 n = texelFetch(uLive, clamp(p + (i < 2 ? ivec2(j, 0) : ivec2(0, j)), ivec2(0), top), 0).rgb;
     s += n;
-    v += n * n;
     lo = min(lo, n);
     hi = max(hi, n);
-    if (i == 0 || i == 2 || i == 5 || i == 7) {
-      float z = texelFetch(uDepth, q, 0).r;
-      if (z < near.z) near = vec3(vec2(q) + .5, z);
-    }
+    ivec2 q = clamp(p + ivec2(j, k), ivec2(0), top);
+    float z = texelFetch(uDepth, q, 0).r;
+    if (z < near.z) near = vec3(vec2(q) + .5, z);
   }
   vec4 b = uBack * vec4(near.xy / uPart.xy * 2. - 1., near.z * 2. - 1., 1.);
   vec2 was = (b.xy / b.w * .5 + .5) * uPart.zw + (gl_FragCoord.xy - near.xy) * uPart.zw / uPart.xy;
   if (uNew >= 1. || b.w <= 0. || any(lessThan(was, vec2(0.))) || any(greaterThan(was, uPart.zw))) { color = vec4(c, 1.); return; }
-  s /= 9.;
-  vec3 wide = sqrt(max(v / 9. - s * s, 0.)) * 1.4 + .004;
-  vec3 past = clamp(crisp(uPast, was, vec2(textureSize(uPast, 0)), uPart.zw, 0.), max(lo, s - wide), min(hi, s + wide));
+  // (what was seen before counts as far as it could have been seen here now, by the dot's neighbours)
+  mediump vec3 past = clamp(crisp(uPast, was, vec2(textureSize(uPast, 0)), uPart.zw, 0.), mix(lo, s * .2, .15) - .004, mix(hi, s * .2, .15) + .004);
   color = vec4(mix(past, c, uNew), 1.);
 }`,
   ],
@@ -68,7 +65,7 @@ uniform sampler2D uPic;
 uniform vec4 uPart; // how large it is, and the canvas, dots
 ${SPECK}${CRISP}
 void main() {
-  vec3 c = crisp(uPic, gl_FragCoord.xy * uPart.xy / uPart.zw, vec2(textureSize(uPic, 0)), uPart.xy, .4);
+  mediump vec3 c = crisp(uPic, gl_FragCoord.xy * uPart.xy / uPart.zw, vec2(textureSize(uPic, 0)), uPart.xy, .4);
   color = vec4(c + speck() * ${DITHER}, 1.); // (so that no dark comes out in bands)
 }`,
   ],
