@@ -17,7 +17,7 @@ import { between, reroute } from './path.js';
 import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
 import * as S from './shaders.js';
-import { createSmooth, SHOW_FRAG, SHOW_VERT } from './smooth.js';
+import { createSmooth, SMOOTH } from './smooth.js';
 import { blend, comeTo, gate, rest, setOff, stride, turned } from './stride.js';
 import { createSurfaces } from './surfaces.js';
 
@@ -29,9 +29,10 @@ import { createSurfaces } from './surfaces.js';
 
 const NEAR = 0.04;
 const FAR = 6000;
-/** Dots per CSS px: standing still, as sharp as the phone's screen; gliding, what it can draw smoothly. */
-const SHARP = 2.625;
-const SMOOTH = { most: 2.1, first: 1.75, least: 1 };
+/** Dots per CSS px, at the most: the canvas has the phone's own, one for one, and never changes; and what a walk is drawn
+ * with before it is laid on it (smooth.js), as many as the phone keeps up with. */
+const SHARP = 3;
+const WALK = { most: 1.75, first: 1.5, least: 1 };
 /** How near one may look, and how long a finger rests on a thing before it opens (ms): the ring round it begins to
  * fill after the first moment. */
 const ZOOM = { least: 0.8, most: 3.4, page: 2.4 };
@@ -105,17 +106,17 @@ export async function createSpace({
   on('progress', 0.12);
   const q = quad(gl);
   const grade = createGrade(gl);
-  const [pic, out_, surf, leaf, show, ...keeping] = await programs(gl, [
+  const [pic, out_, surf, leaf, ...rest_] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
     [S.SURFACE_VERT, S.SURFACE_FRAG],
     [S.SURFACE_VERT, S.LEAF_FRAG],
-    [SHOW_VERT, SHOW_FRAG],
+    ...SMOOTH,
     ...KEEP,
   ]);
   const pics = [pic, out_];
-  const smooth = createSmooth(gl, show, q);
-  const stay = createKeep(gl, keeping, q);
+  const smooth = createSmooth(gl, rest_.splice(0, SMOOTH.length), q);
+  const stay = createKeep(gl, rest_, q);
   const room = createRoom(gl, look, film, q);
   await room.begin();
   const surfaces = createSurfaces(gl, surf, leaf);
@@ -246,7 +247,7 @@ export async function createSpace({
   // --- the picture's size: as tall as the screen has been at this width, so a keyboard only covers it -----------
   const tall = new Map();
   const most = devicePixelRatio || 1;
-  const pace = createPace({ first: Math.min(most, SMOOTH.first), least: Math.min(most, SMOOTH.least), most: Math.min(most, SMOOTH.most) });
+  const pace = createPace({ first: Math.min(most, WALK.first), least: Math.min(most, WALK.least), most: Math.min(most, WALK.most) });
   const host = /** @type {HTMLElement} */ (canvas.parentElement ?? canvas);
   /** What the canvas's own box is; asked for only when something may have changed it. */
   function measure() {
@@ -275,16 +276,16 @@ export async function createSpace({
   ro?.observe(host);
   const vv = globalThis.visualViewport;
   vv?.addEventListener('resize', measure);
-  /** @param {number} dots */
-  function sizeTo(dots) {
-    const w = Math.max(1, Math.round(screen.w * dots));
-    const h = Math.max(1, Math.round(screen.h * dots));
+  function size() {
+    const [w, h] = sized(Math.min(devicePixelRatio || 1, SHARP));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
     screen.dots = h / screen.h;
   }
+  /** The screen in so many dots a px. @param {number} dots */
+  const sized = (dots) => [screen.w, screen.h].map((v) => Math.max(1, Math.round(v * dots)));
 
   // --- the pictures of the places near at hand -------------------------------------------------------------------
   /** @param {string} id */
@@ -581,7 +582,8 @@ export async function createSpace({
       s.w += unseen ? s.up * on_ - s.w : clamp(s.up * on_ - s.w, -dt / 0.55, dt / 0.55);
     }
     if (did) wake(60);
-    if (!soon && smooth.held) smooth.free();
+    const [w, h] = sized(Math.min(most, WALK.most));
+    smooth.ready(w, h);
   }
 
   /** @param {number} dt */
@@ -609,19 +611,21 @@ export async function createSpace({
     if (!full) stay.free();
     if (trip) pace.took(dt * 1000);
     else pace.rest();
-    sizeTo(moving ? pace.dots : Math.min(devicePixelRatio || 1, SHARP));
+    size();
     const f = flicker();
     const time = seconds();
     hour();
     const [left, come, share] = trip
       ? [trip.back?.id ?? trip.from.id, trip.to.id, ease(trip.s / trip.way.length)]
       : [gonePlace?.from.id ?? here.id, here.id, gonePlace ? ease(gonePlace.t) : 1];
-    /** @param {{ width: number, height: number }} [size] @param {number} [grain] */
-    const print = (size = canvas, grain) => grade.frame(size, left, come, share, night.late, f, cam.PV, grain);
-    print();
+    /** @param {{ width: number, height: number }} [size] @param {number} [dither] */
+    const print = (size = canvas, dither) => grade.frame(size, left, come, share, night.late, f, dither);
     const shot = { flick: f.all, live: f.live, none, night };
-    const m = {
-      viewProj: cam.PV,
+    const gate_ = doorNow(dt);
+    /** The moment, for a picture so many dots high. @param {number} height @param {Float32Array} viewProj @param {number[]} [side]
+     * how far beside it looks */
+    const moment = (height, viewProj, [x, y] = [0, 0]) => ({
+      viewProj,
       eye: pos,
       right: cam.right,
       up: cam.up,
@@ -629,26 +633,44 @@ export async function createSpace({
       rays: [
         cam.right.map((v) => v * cam.tx),
         cam.up.map((v) => v * cam.ty),
-        [0, 1, 2].map((k) => cam.right[k] * cam.cx + cam.up[k] * cam.cy - cam.back[k]),
+        [0, 1, 2].map((k) => cam.right[k] * (cam.cx - x * cam.tx) + cam.up[k] * (cam.cy - y * cam.ty) - cam.back[k]),
       ],
-      dots: ((canvas.height / 2) * 1) / cam.ty,
+      dots: height / 2 / cam.ty,
       flick: f.all,
       time,
-      door: doorNow(dt),
-      pixel: (2 * cam.ty) / canvas.height,
+      door: gate_,
+      pixel: (2 * cam.ty) / height,
       night,
-    };
-    const live_ = moving && room.ready;
-    if (live_) smooth.begin(canvas.width, canvas.height);
-    else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.depthMask(true);
-    gl.clearColor(0.006, 0.005, 0.004, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    });
+    const m = moment(canvas.height, cam.PV);
     const spec = look.places[here.id];
     const slot = room.slots.find((s) => s.id === here.id && !s.left.length);
     const far = slot?.far ? { tex: slot.far, from: slot.spec.eye, turn: slot.turn } : null;
     const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: grade.dusk(night.late) };
+    const clear = () => {
+      gl.depthMask(true);
+      gl.clearColor(0.006, 0.005, 0.004, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    };
+    const live_ = moving && room.ready;
+    if (live_) {
+      const [w, h] = sized(pace.dots);
+      const { view, side } = smooth.begin(w, h, cam.PV);
+      const l = moment(h, view, side);
+      print({ width: w, height: h }, 0);
+      clear();
+      room.draw(l);
+      surfaces.draw({ ...surface, viewProj: view, still: false, fade: 1 });
+      room.show(null, night.late);
+      room.alive(l, { still: false, at: here.id, dust: !still });
+      smooth.end(cam.PV);
+    } else {
+      smooth.cut();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      clear();
+    }
+    print();
 
     if (gonePlace && a) {
       // the place left, whole and alight, and the new one coming up over it
@@ -673,9 +695,9 @@ export async function createSpace({
       // a dot of the picture straight ahead, in the screen's own
       const dot = canvas.height / cam.ty / Math.max(1, ...Object.values(a.faces).map((x) => x.size));
       let other_ = false;
-      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, ({ size, grain, ...p }) => {
-        if (size || other_) print(size, grain);
-        other_ = Boolean(size);
+      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, ({ size, ...p }) => {
+        print(size, 0);
+        other_ = true;
         a.draw(pics, q, { ...o, ...p });
       });
       if (other_) print();
@@ -691,14 +713,14 @@ export async function createSpace({
         x.draw(m);
       }
       gl.depthMask(true);
-    } else if (room.ready) {
-      room.draw(m);
-      if (fade > 0 && a) a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: ease(fade) });
-      surfaces.draw({ ...surface, still: false, fade: 1 });
-      room.show(null, night.late);
-      room.alive(m, { still: false, at: here.id, dust: !still });
+    } else if (live_ && a && fade > 0) {
+      // the finished picture over the live room, as sharp as it will be, coming or going
+      const gain = ease(fade);
+      a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: gain });
+      surfaces.draw({ ...surface, still: true, fade: gain });
+      room.show(spec.seen, night.late);
+      room.alive(m, { still: true, at: here.id, gain, clock: spec.clock > 0.4, dust: !still });
     }
-    if (live_) smooth.end();
     if (standing && !shown) {
       shown = true;
       on('shown');

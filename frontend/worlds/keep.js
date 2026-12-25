@@ -5,6 +5,8 @@
 // drawing here, whatever it makes of a colour; this only remembers it. When anything changes, the pictures are drawn as
 // ever until all is still again.
 
+import { DITHER, SPECK } from './grade.js';
+
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n';
 const FLAT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
@@ -69,15 +71,14 @@ void main() {
 uniform sampler2D uKept, uHow;
 uniform vec4 uStir; // the flicker of the desk's candles, the altar's and the crown's, over the rest's; and the rest's
 out vec4 color;
+${SPECK}
 void main() {
   vec4 k = texelFetch(uKept, ivec2(gl_FragCoord.xy), 0), h = texture(uHow, gl_FragCoord.xy / vec2(textureSize(uKept, 0)));
-  color = vec4(k.rgb * (1. + dot(h, uStir) * ${MOST.toFixed(1)}), 1.);
+  color = vec4(k.rgb * (1. + dot(h, uStir) * ${MOST.toFixed(1)}) + speck() * ${DITHER}, 1.);
 }`,
   ],
 ];
 const MUCH = 0.22;
-/** The print's grain (grade.js) in what is made crisper, which makes nearly twice as much of it. */
-const GRAIN = 0.003;
 /** Pictures it takes for a still to come to its full sharpness: at once it would be seen to jump. */
 const STEPS = 6;
 
@@ -192,8 +193,8 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
      * @param {{ viewProj: Float32Array, flick: number, live: number[] }} o @param {string} mark whatever else changes them
      * @param {number} dot a dot of the pictures on the screen, in the screen's own
      * @param {(o: { viewProj: Float32Array, flick: number, live: number[], fade: number, only?: boolean,
-     *   size?: { width: number, height: number }, grain?: number }) => void} draw the pictures themselves, printed (grade.js) for
-     *   a sheet of that size and with that grain, if they are given
+     *   size?: { width: number, height: number } }) => void} draw the pictures themselves, printed (grade.js) for a sheet of that
+     *   size, if one is given
      * @returns {{ done: boolean, more: boolean }} */
     show(a, o, mark, dot, draw) {
       const { viewProj } = o;
@@ -209,7 +210,7 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
       if (n < 2) return { done: false, more: true };
       const first = n === 2;
       const at = { viewProj, live: [0, 0, 0, 0], fade: 1 };
-      if (first) take(a, viewProj, (flick, size) => draw({ ...at, flick, size, grain: GRAIN }), width, height);
+      if (first) take(a, viewProj, (flick, size) => draw({ ...at, flick, size }), width, height);
       if (!kept || !stir) return { done: false, more: false };
       const fresh = Boolean(raw);
       if (raw) {

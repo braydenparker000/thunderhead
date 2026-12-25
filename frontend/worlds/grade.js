@@ -4,7 +4,8 @@
 // candle and moon, so stone comes out as stone and gold stands apart from it, its darks go deep and its lights roll
 // off without turning orange. All of that is worked out once, into a small cube of colours (`print`) every program
 // looks its own colour up in, so it costs one read of a texture a dot however much is asked of it. Over it: each
-// place's exposure and balance, the lens's darker corners, and grain, which also keeps the darks from banding.
+// place's exposure and balance, the lens's darker corners, and less than a step of dither, which keeps the darks from
+// banding and never moves (a film's grain, new at every picture, made a walk look like gravel: the owner, 2026-12-25).
 
 import { clamp, lerp } from './math.js';
 
@@ -42,7 +43,8 @@ const MOON = 1.35;
 /** By one in the morning the eye has opened (stops), and takes less candle for white; and a little of the evening is left
  * in the corners, or a picture on a far wall would be lost. */
 const LATE = { stops: 0.5, balance: -0.7, fill: 0.84 };
-const GRAIN = 0.009;
+/** Half a step of a screen's 256, near enough. */
+export const DITHER = 0.0035;
 
 /** The curve, on brightness as the screen has it. */
 const CURVE = [
@@ -173,7 +175,7 @@ export function cube() {
 export const LENS = `
 layout(std140) uniform Lens {
   vec4 uPrint; // exposure and balance; how much the corners fall off
-  vec4 uFrame; // two over the picture's size, the grain's place, how much of it
+  vec4 uFrame; // two over the picture's size, how much dither
   vec4 uDusk; // how far the fill is let down, how much more moon, the flicker of all the candles
   vec4 uStir; // and the desk's own, the altar's, the crown's and the rest's
 };`;
@@ -192,15 +194,21 @@ float stirred(vec3 p) {
 const KEEPS = { desk: 1, near: 1, console: 1, altar: 2, corona: 3, votive: 5 };
 /** @param {unknown} group */
 export const keepsTo = (group) => KEEPS[String(group)] ?? 4;
-export const GRADED = `
+/** Between a step down and a step up, another for every dot of the screen, and always the same one. */
+export const SPECK = `
+float speck() {
+  vec3 h = fract(gl_FragCoord.xyx * vec3(.1031, .1030, .0973));
+  h += dot(h, h.yzx + 33.33);
+  return fract((h.x + h.y) * h.z) - fract((h.x + h.z) * h.y);
+}
+`;
+export const GRADED = `${SPECK}
 uniform mediump sampler3D uGrade;
 vec3 graded(vec3 c) {
   vec2 p = gl_FragCoord.xy * uFrame.xy - 1.;
   float r = dot(p, p) * .5;
   c = texture(uGrade, c * uPrint.rgb * ((1. - uPrint.a * r * r) * ${((SIDE - 1) / SIDE / TOP).toFixed(6)}) + ${(0.5 / SIDE).toFixed(6)}).rgb;
-  vec3 h = fract((gl_FragCoord.xyx + uFrame.z) * vec3(.1031, .1030, .0973));
-  h += dot(h, h.yzx + 33.33);
-  return c + (fract((h.x + h.y) * h.z) - fract((h.x + h.z) * h.y)) * (.0035 + uFrame.w * c.g * (1. - c.g) * 4.);
+  return c + speck() * uFrame.z;
 }
 vec3 dusk(vec3 n, vec3 c) { return mix(vec3(1.), n, uDusk.x) * (1. + max(n.b - n.r, 0.) * smoothstep(-.06, .04, c.r - c.b) * uDusk.y * vec3(.55, .9, 1.5)); }
 `;
@@ -230,30 +238,22 @@ export function createGrade(gl) {
   const ubo = gl.createBuffer();
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
   gl.bufferData(gl.UNIFORM_BUFFER, told.byteLength, gl.DYNAMIC_DRAW);
-  let seed = 0;
-  let was = '';
   /** How far the fill is let down at this hour. @param {number} late */
   const dusk = (late) => lerp(FILL, LATE.fill, late);
   return {
     dusk,
     /**
-     * Before a frame is drawn. The grain lies still while the eye does, and falls anew as it moves, as on a film.
-     * @param {{ width: number, height: number }} size @param {string} from @param {string} to @param {number} share
-     *   how far one has come from the one place to the other @param {number} late @param {{ all: number, live: number[] }} stir
-     *   the candles' flicker @param {ArrayLike<number>} view
-     * @param {number} [grain] how much, if not as ever
+     * Before a frame is drawn. @param {{ width: number, height: number }} size @param {string} from @param {string} to
+     * @param {number} share how far one has come from the one place to the other @param {number} late
+     * @param {{ all: number, live: number[] }} stir the candles' flicker @param {number} [dither] none on a sheet that has more
+     *   than a screen's steps
      */
-    frame({ width, height }, from, to, share, late, stir, view, grain = GRAIN) {
+    frame({ width, height }, from, to, share, late, stir, dither = DITHER) {
       const [a, b] = [PRINTS[from] ?? PRINTS.desk, PRINTS[to] ?? PRINTS.desk];
       const [stops, own, corners] = a.map((v, i) => lerp(v, b[i], share));
       const e = 2 ** ((stops + LATE.stops * late) / 2.2);
       const balance = own + LATE.balance * late;
-      const look = Array.from(view).join();
-      if (look !== was) {
-        was = look;
-        seed = (seed * 7.31 + 13.7) % 211;
-      }
-      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, seed, grain]);
+      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, dither, 0]);
       told.set([dusk(late), MOON, stir.all, 0, ...stir.live], 8);
       gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, told);
