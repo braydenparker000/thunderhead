@@ -1,8 +1,8 @@
 // The look Worlds Without Number, without a browser (frontend/worlds/, ui/theme.js): its sheet does nothing
 // unless the space is on; every typeface has its licence beside it and, where the licence reserves the font's
 // name, carries another (OFL §3: a subset is a modified version); every hand the book writes in is declared from
-// its file; the loader runs on home's document only; every app has its place, every place a way to it and back, and
-// what a finger lands on leads where it says; the leaf turns and keeps its width; a photograph becomes a painting; the
+// its file; the loader runs on home's document only; every app has its place, and what a finger lands on leads where it
+// says (the ways there: worlds-walk.test.mjs); the leaf turns and keeps its width; a photograph becomes a painting; the
 // sheet on the organ says what plays; nothing names an outside host; the pictures stay out.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -11,13 +11,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { brotliDecompressSync } from 'node:zlib';
 import { FACES } from '../frontend/worlds/book.js';
+import { cube, PRINTS, print } from '../frontend/worlds/grade.js';
 import { inOils, rankPhotos } from '../frontend/worlds/painting.js';
-import { LINKS, POINTS, route, walk } from '../frontend/worlds/path.js';
 import { lateness, moon, moonAge } from '../frontend/worlds/night.js';
 import { aim, bounds, HOLDS, holds, INTO, nameOf, PLACES, THINGS, thingAt } from '../frontend/worlds/places.js';
 import { MARKS } from '../frontend/worlds/plan.js';
 import { clockOf, nowPlaying, sheetHit } from '../frontend/worlds/sheet.js';
-import { rest, setOff, stride } from '../frontend/worlds/stride.js';
 import { leafGrid, meshUv } from '../frontend/worlds/surfaces.js';
 import { appFor, RING } from '../frontend/th/registry/apps.js';
 
@@ -169,82 +168,6 @@ const EYES = {
   clock: [0, 1.8, 3.2], gallery: [-5.7, 16.35, 7.43],
 };
 
-/** What stands on the floor where one walks (x from and to, z from and to): the desk, the stalls, the foot of a stair. */
-const FURNITURE = [
-  [-1.15, 1.15, 5.85, 6.85], [-3.75, -3.25, -4.7, 3.55], [3.25, 3.75, -4.7, 3.55], [-5.05, -4.15, -4.6, 3.45], [4.15, 5.05, -4.6, 3.5],
-];
-const PAIRS = Object.keys(PLACES).flatMap((a) => Object.keys(PLACES).filter((b) => b !== a).map((b) => [a, b]));
-
-test('there is a way from every place to every other, round the furniture, and it has no corners', () => {
-  assert.deepEqual(Object.keys(EYES).sort(), Object.keys(PLACES).sort());
-  for (const pair of LINKS) for (const n of pair) assert.ok(POINTS[n] || PLACES[n], `${n} is somewhere`);
-  for (const [from, to] of PAIRS) {
-    const steps = walk(from, to, /** @type {any} */ (EYES));
-    assert.equal(steps.at(-1)?.n, to);
-    const line = route(steps).points;
-    let was = null;
-    for (const [i, p] of line.entries()) {
-      const [x, y, z] = p;
-      const near = Math.min(...FURNITURE.map(([a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - b), Math.max(c - z, 0, z - d))));
-      // (at the book one leans over the desk)
-      const over = [from, to].includes('book') && Math.hypot(x, z - 6.63) < 1;
-      if (y < 2.2 && !over) assert.ok(near > ([from, to].includes('book') ? 0.25 : 0.3), `${from} to ${to}: ${near.toFixed(2)} m from the furniture at ${p}`);
-      if (!i) continue;
-      const step = [0, 1, 2].map((k) => p[k] - line[i - 1][k]);
-      const n = Math.hypot(...step);
-      assert.ok(n < 0.2, `${from} to ${to}: a jump of ${n.toFixed(2)} m`);
-      const dir = step.map((q) => q / n);
-      if (was) assert.ok(dir[0] * was[0] + dir[1] * was[1] + dir[2] * was[2] > 0.93, `${from} to ${to}: a corner at ${p}`);
-      was = dir;
-    }
-  }
-});
-
-test('one who changes their mind twice on a stair goes straight back up it, not down and round', () => {
-  const eyes = /** @type {any} */ (EYES);
-  const [x, top, z] = eyes.gallery;
-  const ways = { gallery: Array.from({ length: 60 }, (_, i) => /** @type {any} */ ([-7 + ((x + 7) * i) / 59, ((top - 1.66) * i) / 59, 3.4 + ((z - 3.4) * i) / 59])) };
-  const along = (/** @type {any} */ way, /** @type {number} */ s) => ({ steps: way.steps, i: way.marks.findLastIndex((/** @type {number} */ m) => m <= s), p: way.at(s) });
-  const down = route(walk('gallery', 'desk', eyes, ways));
-  const aside = route(walk('', 'organ', eyes, ways, along(down, 4)));
-  assert.ok(aside.length < down.length + 8, `on to the organ: ${aside.length.toFixed(1)} m`);
-  const back = route(walk('', 'gallery', eyes, ways, along(aside, 0.5)));
-  assert.ok(back.length > 3.5 && back.length < 5.5, `back up: ${back.length.toFixed(1)} m`);
-  const hall = route(walk('', 'hall', eyes, ways, along(back, 1)));
-  assert.ok(hall.length > back.length && hall.points.every((q) => q.every(Number.isFinite)));
-  assert.equal(route(walk('', 'organ', eyes, ways, along(down, down.length - 0.004))).steps.at(-1)?.n, 'organ');
-});
-
-test('one walks at a walking pace, runs while a finger is held, turns the head no faster than a head turns, and arrives', () => {
-  const hz = 60;
-  const go = (/** @type {string} */ from, /** @type {string} */ to, /** @type {(t: number) => boolean} */ held) => {
-    const way = route(walk(from, to, /** @type {any} */ (EYES)));
-    const face = (/** @type {string} */ id) => ({ yaw: id === 'organ' ? -45 : 0, pitch: 0, tan: 0.7, cx: 0, cy: 0 });
-    const trip = setOff(/** @type {any} */ ({ id: from }), /** @type {any} */ ({ id: to }), way, [face(from), face(to)]);
-    const head = rest(face(from));
-    const seen = { most: 0, turn: 0, high: [9, 0], took: 0 };
-    let [at, yaw] = [way.at(0), 0];
-    for (let i = 0; i < hz * 90; i++) {
-      const { p, left } = stride(trip, head, face(to), 0.8, 1 / hz, held(i / hz));
-      if (i > hz) seen.most = Math.max(seen.most, Math.hypot(p[0] - at[0], p[2] - at[2]) * hz);
-      seen.turn = Math.max(seen.turn, Math.abs(head.at.yaw - yaw) * hz);
-      seen.high = [Math.min(seen.high[0], p[1]), Math.max(seen.high[1], p[1])];
-      [at, yaw] = [p, head.at.yaw];
-      seen.took = i / hz;
-      if (left < 0.012) return seen;
-    }
-    throw new Error(`${from} to ${to}: never there`);
-  };
-  const walked = go('clock', 'organ', () => false);
-  assert.ok(walked.most > 1.25 && walked.most < 1.7, `a walk: ${walked.most.toFixed(2)} m/s`);
-  assert.ok(walked.high[0] > 1.35 && walked.high[1] < 1.9, `eyes at the height of eyes: ${walked.high}`);
-  assert.ok(walked.turn < 300, `${walked.turn.toFixed(0)} degrees a second`);
-  const run = go('clock', 'organ', () => true);
-  assert.ok(run.most > 3 && run.most < 5.2 && run.took < walked.took * 0.6, `a run: ${run.most.toFixed(2)} m/s, ${run.took} s`);
-  const some = go('clock', 'organ', (t) => t > 2 && t < 4);
-  assert.ok(some.took < walked.took && some.took > run.took, 'let go, and one walks again');
-});
-
 test('what a finger lands on leads where it says, from the desk and from the hall', () => {
   const from = (/** @type {number[]} */ eye, /** @type {string} */ id) => {
     const t = THINGS.find((x) => x.id === id);
@@ -373,4 +296,33 @@ test('the sheet on the organ says what plays, and each part of it does what it s
   for (const [x, kind] of /** @type {[number, string][]} */ ([[560, 'prev'], [770, 'toggle'], [980, 'next']])) assert.equal(sheetHit(now, x, 814)?.kind, kind);
   assert.equal(sheetHit(now, 20, 20), null, 'its border is only a border');
   assert.deepEqual([clockOf(65), clockOf(3671)], ['1:05', '1:01:11']);
+});
+
+test('the print: grey stays grey, light stays in order, gold keeps its colour, and paper its warmth', () => {
+  let was = -1;
+  for (let i = 0; i <= 110; i++) {
+    const [r, g, b] = print(i / 100, i / 100, i / 100);
+    assert.ok(g > was || (g === 1 && was === 1) || !i, `${i} is no darker than what is under it`);
+    assert.ok(g >= 0 && g <= 1 && Math.abs(r - g) < 0.02 && Math.abs(b - g) < 0.02, `grey at ${i}: ${[r, g, b]}`);
+    was = g;
+  }
+  const paper = print(196 / 255, 165 / 255, 131 / 255);
+  assert.ok(paper[0] > paper[1] + 0.05 && paper[1] > paper[2] + 0.05, 'paper is cream, neither grey nor green');
+  assert.ok(paper[1] > 0.6, 'and light enough to read on');
+  const spread = (/** @type {number[]} */ c) => (c[0] - c[2]) / c[0];
+  const [stone, gold] = [[0.52, 0.44, 0.35], [0.6, 0.42, 0.16]].map((c) => spread(print(c[0], c[1], c[2])) / spread(c));
+  assert.ok(stone < 0.8 && gold > 0.95, `the brown comes off stone (${stone}) and stays on gold (${gold})`);
+  // what is brighter than the screen goes toward white, not flat orange
+  const hot = print(1.1, 0.95, 0.6);
+  assert.ok(hot[1] > 0.9 && hot[2] > 0.6, String(hot));
+});
+
+test('every place has its print, and the cube holds what the print says', () => {
+  assert.deepEqual(Object.keys(PRINTS).sort(), Object.keys(PLACES).sort());
+  const d = cube();
+  assert.equal(d.length, 33 ** 3);
+  const step = 1.1 / 32;
+  const n = 20 + 33 * 14 + 33 * 33 * 9;
+  const c = print(20 * step, 14 * step, 9 * step);
+  for (const [i, v] of c.entries()) assert.ok(Math.abs(((d[n] >>> (10 * i)) & 1023) / 1023 - v) < 0.002);
 });

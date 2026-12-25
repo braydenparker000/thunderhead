@@ -56,6 +56,11 @@ const page = (cursor) => get(`/v1/threads?limit=${PAGE}${cursor ? `&cursor=${enc
 const keep = (items) => {
   for (const t of items) list.threads.set(t.id, t);
 };
+/** For when the phone is offline: never one off the record. */
+const save = () => {
+  const threads = [...list.threads.values()].filter((t) => t.kind !== 'off_record');
+  db.set(KEY, { threads, cursor: list.cursor, done: list.done }).catch(() => {});
+};
 
 /** The list from this phone, if any (offline, or before the Worker answers). */
 export async function fromCache() {
@@ -72,6 +77,7 @@ export async function fromCache() {
  * their last message, so once a page ends before last week began, every thread of it is in). */
 export async function refresh() {
   const { day } = await today();
+  const { turn } = news;
   /** @type {Map<string, Thread>} */
   const fresh = new Map();
   let cursor = null;
@@ -84,11 +90,20 @@ export async function refresh() {
     const last = p.items.at(-1);
     if (done || !last || Date.now() - last.updated_at > 15 * 86_400_000) break;
   }
+  if (turn !== news.turn) return refresh(); // it may hold one deleted meanwhile
   list.threads = fresh;
   Object.assign(list, { cursor, done, at: Date.now() });
-  db.set(KEY, { threads: [...fresh.values()], cursor, done }).catch(() => {});
+  save();
   return day;
 }
+
+/** Changes are counted and told to `hear`, with the id of one deleted here (worlds/months.js). */
+export const news = { turn: 0, hear: /** @type {Set<(gone?: string) => void>} */ (new Set()) };
+/** @param {string} [gone] */
+export const stale = (gone) => {
+  news.turn++;
+  for (const f of news.hear) f(gone);
+};
 
 /** The next threads for the full list: pages until `want` more, or the end. @param {number} [want] */
 export async function more(want = PAGE) {
@@ -138,19 +153,27 @@ export async function rename(id, title) {
   /** @type {Thread} */
   const t = await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/title`, { method: 'PUT', token: tk, body: { title } }));
   list.threads.set(id, t);
+  stale();
   return t;
 }
 
 /** Delete (MENU-AND-SETTINGS.md §3.3): the Worker hides it at once and keeps it 30 days in
  * Settings › Recently deleted, then purges it. @param {string} id */
 export async function remove(id) {
+  const day = list.threads.get(id)?.day;
   await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}`, { method: 'DELETE', token: tk }));
-  list.threads.delete(id);
+  if (await fromCache()) {
+    list.threads.delete(id);
+    save();
+  }
+  stale(id);
+  // out of its month's book too, whichever look is on
+  import('../../worlds/months.js').then((m) => m.forget(id, day)).catch(() => {});
 }
 
 /** Back from Recently deleted. @param {string} id */
 export const restore = (id) =>
-  signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/restore`, { method: 'POST', token: tk }));
+  signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/restore`, { method: 'POST', token: tk })).then(() => stale());
 
 /** "Continue this": links a filed thread to today's, so the mind reads it in its next briefing.
  * @param {string} id */

@@ -4,7 +4,7 @@
 // in held.ts), Recently deleted, and the cron's prune pass: each tick it purges what is due (one
 // index read when nothing is), never while the rows guard holds the heavy work, then once a logical
 // day every table's own prune (DATA.md §10). A code layer of the one Core class.
-import type { DeletedThread, Message, MindRole, Thread } from '../../../shared/contract/api';
+import type { DeletedThread, Message, MindRole, Thread, ThreadMonth } from '../../../shared/contract/api';
 import { HELD_LIMITS } from '../../../shared/contract/held.ts';
 import type { Who } from '../../../shared/contract/routes.ts';
 import { currentDay } from '../areas/conversation/day';
@@ -31,6 +31,16 @@ export abstract class CoreHeld extends CorePodcasts {
   /** GET /v1/threads: never a deleted thread; one off the record only in the owner's list. */
   threads(who: Who, status: 'open' | 'filed' | null, limit: number, after: [number, string] | null): Thread[] {
     return cstore.threadsPage(this.db, status, limit, after, who === 'D' ? { now: Date.now() } : null);
+  }
+
+  /** GET /v1/threads/months: the months there are books of. Nothing held is counted, for any caller. */
+  threadMonths(): ThreadMonth[] {
+    return cstore.months(this.db);
+  }
+
+  /** GET /v1/threads?month=: one month's conversations, the first day first; nothing held is among them. */
+  monthThreads(month: string, limit: number, after: [string, string] | null): Thread[] {
+    return cstore.monthPage(this.db, month, limit, after);
   }
 
   /** GET /v1/threads/:id, or null when it doesn't exist for this caller. */

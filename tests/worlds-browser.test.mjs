@@ -372,6 +372,84 @@ test('the book answers after one turns back to it, searches from the Briefing, a
   await context.close();
 });
 
+test('a month is a book of its own: taken down and leafed through, Back shuts it, a search opens it at the leaf, and the phone keeps no word of it', opts, async () => {
+  const { context, page, errors, asked, at, ready } = await phone({ spot: { id: 'book' }, still: true });
+  await ready();
+  await at('book');
+  const go = (/** @type {string} */ to) => page.evaluate((t) => /** @type {HTMLElement} */ (document.querySelector(`.worlds-pages [data-go="${t}"]`)).click(), to);
+  const lies = (/** @type {string} */ to) => page.waitForFunction((t) => document.documentElement.dataset.worldsPage === t, to);
+  /** The leaf that is up, as a screen reader is told it. */
+  const leaf = (/** @type {string} */ says) => page.waitForFunction((t) => new RegExp(t).test(document.querySelector('.worlds-leaf')?.textContent ?? ''), says);
+  const shut = () => page.waitForFunction(() => document.querySelector('.worlds-leaf')?.textContent === '');
+  assert.equal(await page.$eval('.worlds-pages [data-go="next"]', (b) => /** @type {HTMLElement} */ (b).hidden), true, 'no leaf to turn without a volume');
+  // from the shelf: down to the past days, and open at its title
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('worlds:volume', { detail: { month: '2026-10' } })));
+  await lies('T');
+  await leaf('^The book of October 2026$');
+  assert.ok(asked.includes('/v1/threads/months'));
+  assert.ok(!asked.some((p) => /threads\/.*0105\/messages/.test(p)), 'nothing of another month is read');
+  await go('next');
+  await leaf('^October 2026, its days, 1 of 2$');
+  await go('next');
+  await leaf('its days, 2 of 2');
+  await go('next');
+  await leaf('^Weekend practice plan, 24 October 2026, page 1$');
+  // Back shuts the volume and leaves one at the past days; another Back leads to the desk
+  await page.goBack();
+  await shut();
+  await lies('T');
+  await at('book');
+  // the silk lies where one stopped: numbers and ids are all the phone keeps of it
+  const kept = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const r = indexedDB.open('th-data');
+        r.onsuccess = () => {
+          const q = r.result.transaction('kv').objectStore('kv').get('vol:2026-10');
+          q.onsuccess = () => done(JSON.stringify(q.result));
+        };
+      }),
+  );
+  assert.match(String(kept), /"stopped":\{"id"/);
+  assert.doesNotMatch(String(kept), /practice|scales|calm/i);
+  // a search opens at the leaf in its own volume
+  await go('S');
+  await page.waitForFunction(() => document.activeElement?.matches('.worlds-seek'));
+  await page.keyboard.type('most sun');
+  let there = false;
+  for (let i = 0; i < 6 && !there; i++) {
+    await outlast(page, 700);
+    for (let y = 200; y < 470 && !there; y += 14) {
+      await page.touchscreen.tap(190, y);
+      there = await page.evaluate(() => Boolean(document.querySelector('.worlds-leaf')?.textContent));
+    }
+  }
+  await leaf('^Planning the garden beds, 19 September 2026');
+  assert.equal(await page.$('#home.pastview'), null, 'in the painted book, not over dark');
+  // deleted while it lies open, it goes from the book, from the past days and from what the phone keeps of its month
+  const beds = await page.evaluate(async () => {
+    const [{ remove }, { month }] = await Promise.all([import('/th/convos/data.js'), import('/worlds/months.js')]);
+    const [t] = await month('2026-09');
+    await remove(t.id);
+    return t.id;
+  });
+  await leaf('September 2026, its days');
+  const left = () =>
+    page.evaluate(async () => {
+      const { books, volumes } = await import('/worlds/months.js');
+      return JSON.stringify([await volumes.get('vol:2026-09'), [...books.lists.values()]]);
+    });
+  assert.ok(!(await left()).includes(beds));
+  // and today's page is one ribbon away
+  await go('R');
+  await lies('R');
+  await shut();
+  await page.goBack();
+  await at('desk');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('a keyboard over the book moves what is written, and the room stays as it was', opts, async () => {
   const { context, page, errors, at, ready } = await phone({ still: true, spot: { id: 'book' } });
   await ready();
@@ -435,6 +513,29 @@ test('what an update brought waits as a sealed letter, and is written in the boo
   await at('book');
   assert.ok(await page.$eval('.worlds-news', (e) => /** @type {HTMLElement} */ (e).hidden), 'and is opened with the book');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('an answer that came while home was closed lies on the desk as a sealed letter, until it is read', opts, async () => {
+  const { context, page, errors, api, at, ready } = await phone();
+  await ready();
+  await page.goto(`${base}/no-such-page`);
+  api.chat.reply('The bakery is open until six.');
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await ready();
+  await at('desk');
+  await page.waitForSelector('.worlds-news:not([hidden])');
+  await page.click('.worlds-news');
+  await at('book');
+  const wrote = api.chat.state.messages[0].created_at;
+  await page.waitForFunction((ms) => Number(localStorage.getItem('th.p.read')) === ms, wrote);
+  await page.goto(`${base}/no-such-page`);
+  await page.evaluate(() => sessionStorage.removeItem('th-worlds-at'));
+  await page.goto(`${base}/`, { waitUntil: 'load' });
+  await ready();
+  await at('desk');
+  assert.ok(await page.$eval('.worlds-news', (e) => /** @type {HTMLElement} */ (e).hidden), 'once read, it is no letter');
+  assert.deepEqual(errors.filter((e) => e !== 'Failed to fetch'), [], '(what was on its way as one left the page is no fault)');
   await context.close();
 });
 

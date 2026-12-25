@@ -79,6 +79,7 @@ export const ROUTES = {
   'GET /v1/changes': { who: AGENTS_READ, phase: 'P2' },
   'GET /v1/threads': { who: AGENTS_READ, phase: 'P2' },
   'GET /v1/threads/today': { who: AGENTS_READ, phase: 'P2' },
+  'GET /v1/threads/months': { who: D, phase: 'P2', note: 'the months there are books of, newest first; nothing held counted' },
   'GET /v1/threads/:id': { who: AGENTS_READ, phase: 'P2' },
   'GET /v1/threads/:id/messages': { who: AGENTS_READ, phase: 'P2' },
   'PATCH /v1/threads/:id': { who: ['C', 'N'], phase: 'P2' },

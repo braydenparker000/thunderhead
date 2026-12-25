@@ -379,6 +379,8 @@ Acceptance: an integration test issues a key, calls `/v1/auth/me` with it, revok
 | Route | Who | Request | Response | Notes |
 |---|---|---|---|---|
 | `GET /v1/threads?status=open\|filed&limit&cursor` | device, agents | — | `200 Page<Thread>` newest `updated_at` first | Never a deleted thread; one off the record (with messages, not yet due) only for the device |
+| `GET /v1/threads?month=YYYY-MM&limit&cursor` | device, agents | — | `200 Page<Thread>`, the month's first day first | One month's conversations by their own `day`, as its book binds them (WORLDS.md): only that month's rows are read. Never one that is held (deleted, off the record, past Keep conversations), for any caller, nor an empty one |
+| `GET /v1/threads/months` | device | — | `200 { items: { month, conversations, days, messages }[] }` newest first | The months there are books of, counted as above: Past days and the shelf go by it |
 | `GET /v1/threads/today` | device, agents | — | `200 { thread: Thread\|null, messages: Message[] /* last 50 */, seq: number }` | `thread` is null before the day's first message |
 | `GET /v1/threads/:id` | device, agents | — | `200 Thread` (`purge_at` set only off the record) | `404` for a deleted thread or one whose purge is due; for one off the record, to the night and the reflex |
 | `GET /v1/threads/:id/messages?before_seq\|after_seq&limit` | device, agents | — | `200 Page<Message>` | `404` as `GET /v1/threads/:id` |

@@ -2,7 +2,15 @@
 // the rules live in ops.ts. An owner message that needs the mind fires a wake after the response.
 // A mind message that cites the owner's books is checked first (library/cited.ts).
 import { Hono } from 'hono';
-import type { Message, MessagesPage, Page, Permitted, Thread, TodayResponse } from '../../../../shared/contract/api';
+import type {
+  Message,
+  MessagesPage,
+  Page,
+  Permitted,
+  Thread,
+  ThreadMonthsResponse,
+  TodayResponse,
+} from '../../../../shared/contract/api';
 import { type AppEnv, guard, principalOf, whoOf } from '../../http/auth';
 import { callerOf, idParam, reqHash } from '../../http/caller';
 import { ApiError } from '../../http/errors';
@@ -18,6 +26,13 @@ export const conversationRoutes = new Hono<AppEnv>()
   .get('/threads', guard('GET /v1/threads'), async (c) => {
     const q = parse(s.threadsQuery, c.req.query());
     const limit = q.limit ?? 50;
+    if (q.month) {
+      const from = decodeCursor('threads.month', q.cursor) as [string, string] | null;
+      const items = await coreObject(c.env).monthThreads(q.month, limit, from);
+      const last = items.at(-1);
+      const next = items.length === limit && last ? encodeCursor('threads.month', [last.day, last.id]) : null;
+      return c.json({ items, next } satisfies Page<Thread>);
+    }
     const after = decodeCursor('threads', q.cursor) as [number, string] | null;
     const items = await coreObject(c.env).threads(whoOf(principalOf(c)), q.status ?? null, limit, after);
     const last = items.at(-1);
@@ -26,6 +41,9 @@ export const conversationRoutes = new Hono<AppEnv>()
   })
   .get('/threads/today', guard('GET /v1/threads/today'), async (c) => {
     return c.json((await coreObject(c.env).today()) satisfies TodayResponse);
+  })
+  .get('/threads/months', guard('GET /v1/threads/months'), async (c) => {
+    return c.json({ items: await coreObject(c.env).threadMonths() } satisfies ThreadMonthsResponse);
   })
   .get('/threads/:id', guard('GET /v1/threads/:id'), async (c) => {
     // A held thread (held.ts) the caller may not read is not there for it.
