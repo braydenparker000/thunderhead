@@ -141,3 +141,11 @@ test('process: one, the engine\'s and the document\'s the same', async () => {
   assert.throws(() => EP.variantOf('denoise', 2), /not known/, 'an older process has no variants left');
   assert.equal(S.emptyEdit().process.v, 5);
 });
+
+test('an edit written before Enhance was there keeps its mark, and so its kept view, tile and export', () => {
+  const now = S.emptyEdit(), { enhance: _none, ...noise } = now.detail.noise, then = { ...now, detail: { ...now.detail, noise } };
+  assert.equal(now.detail.noise.enhance, 0);
+  assert.equal(P.markOfEdit(S.validateEdit(then).edit), P.hashOf(then), 'read back by this build, it is known by the mark the build before gave it');
+  assert.notEqual(P.markOfEdit(P.setAt(now, 'detail.noise.enhance', 20)), P.markOfEdit(now), 'asked for, it counts');
+  assert.notEqual(P.markOfEdit(P.setAt(now, 'light.exposure', 0.5)), P.markOfEdit(now)); assert.equal(P.markOfEdit(null), P.hashOf(null));
+});

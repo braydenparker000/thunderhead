@@ -143,9 +143,17 @@ export function sensorArgs(e) {
  * `DRAWN`), the second one whole (1). So its blocks depend on the photo alone, and Enhance only mixes the two pictures
  * (detail.js). @param {any} edit @param {Ctx} ctx */
 export const xdOf = (edit, ctx) => (superActive ? (/** @type {any} */ (ctx).drawn ? 1 : 0) : sensorArgs(edit).xd);
+/** What was planned of the drawn layer, by the context a plan is made with. */ const planned = /** @type {WeakMap<object, { edit: any, much: number }>} */ (new WeakMap());
 /** Enhance: how much of the drawn layer is mixed into the scene, 0..1; none where the network has no second end or did not
- * make the scene. @param {any} edit @param {Ctx} ctx */
-export const drawnOf = (edit, ctx) => (secondEnd && sceneProducer(ctx.tier, ctx) === 'starfish' ? sensorArgs(edit).enhance : 0);
+ * make the scene. A plan keeps the answer it was made with (its inputs, its key and its run ask with one context): which
+ * network runs is known for sure only once it has compiled, and that may be in the middle of the plan. @param {any} edit @param {Ctx} ctx */
+export function drawnOf(edit, ctx) {
+  const had = planned.get(ctx);
+  if (had && had.edit === edit) return had.much;
+  const much = secondEnd && sceneProducer(ctx.tier, ctx) === 'starfish' ? sensorArgs(edit).enhance : 0;
+  planned.set(ctx, { edit, much });
+  return much;
+}
 /** What the network is told (smooth, keep, quiet), whatever Noise says: the photo's own noise and no grain put back.
  * The grain it takes is kept beside each pixel (net-v4-bridge.js `place`) and put back by the detail node as Noise asks
  * (`grainOf`), so the blocks depend on the photo alone and moving Noise never runs the network again (until Process 5

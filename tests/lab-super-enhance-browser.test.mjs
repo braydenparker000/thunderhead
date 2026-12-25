@@ -30,30 +30,29 @@ const one = move(greyNet(GREY), 4, [-0.004, -0.004, -0.004]);
 const mesh = move(move(Float32Array.from(one), 0, [0.009, 0.006, 0.006]), 8, [-0.005, -0.005, -0.005]);
 const fileOf = (/** @type {Float32Array | null} */ two) => superFile({ ...GREY, ...(two ? { detail: 1 } : {}) }, (i) => (i < one.length ? one[i] : /** @type {Float32Array} */ (two)[i - one.length]));
 
-/** A page of the engine whose phone holds the file, and a made-up photo opened in the graph. @param {ArrayBuffer} file */
-async function phone(file) {
+/** A page of the engine whose phone holds the file, and a made-up photo opened in the graph. @param {ArrayBuffer} file @param {number} [W] @param {number} [H] @param {number} [top] how bright its brightest corner is */
+async function phone(file, W = 480, H = 420, top = 1) {
   const page = await browser.newPage({ serviceWorkers: 'block' }), errors = /** @type {string[]} */ ([]), sha256 = createHash('sha256').update(new Uint8Array(file)).digest('hex');
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/lab/engine/net-super-pin.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const SUPERCELL = ${JSON.stringify({ release: 'test-1', sha256, enhance: true })};` }));
   await page.goto(`${base}/lab/engine/graph/keys.js?readback`);
-  await page.evaluate(async ([b64, name]) => {
+  await page.evaluate(async ([b64, name, W, H, top]) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     await (await caches.open('th-nets')).put(new URL(`/nets-kept/${name}.bin`, location.href).href, new Response(bytes));
-    const cfa = '101121212010101121121101010212121101', W = 480, H = 420, black = 1000, white = 16000, mosaic = new Uint16Array(W * H);
+    const cfa = '101121212010101121121101010212121101', black = 1000, white = 16000, mosaic = new Uint16Array(W * H);
     let s = 7; const rnd = () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 2 ** 32 - 0.5; };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) mosaic[y * W + x] = black + (white - black) * (0.08 + 0.4 * (x / W) + 0.2 * (y / H) + 0.01 * rnd());
-    const meta = { fullWidth: W, fullHeight: H, black, white, wb: [1, 1, 1], iso: 400, cfaWidth: 6, cfa, noise: { a: [1e-4, 1e-4, 1e-4], b: [1e-6, 1e-6, 1e-6], floor: [1e-6, 1e-6, 1e-6] } };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) mosaic[y * W + x] = black + (white - black) * (0.08 + (0.4 * (x / W) + 0.2 * (y / H)) * top + 0.01 * rnd()) / [1.8, 1, 1.5][+cfa[(y % 6) * 6 + (x % 6)]];   // (grey once balanced)
+    const meta = { fullWidth: W, fullHeight: H, black, white, wb: [1.8, 1, 1.5], iso: 400, cfaWidth: 6, cfa, noise: { a: [1e-4, 1e-4, 1e-4], b: [1e-6, 1e-6, 1e-6], floor: [1e-6, 1e-6, 1e-6] } };
     await import('/lab/engine/graph/nodes/sensor-all.js');
     const g = await import('/lab/engine/graph/index.js'), B = await import('/lab/engine/graph/budget.js'), be = await import('/lab/engine/graph/backend.js'), dv = await import('/lab/engine/graph/device.js');
     const V = await import('/lab/engine/graph/verify.js'), device = (await dv.acquire()).device, N = await import('/lab/engine/neural.js'), T = await import('/lab/engine/graph/which-net.js');
-    await T.probeModel();
     const engine = g.createEngine({ backend: be.gpuBackend(device), budget: B.createBudget({ limit: 1500 << 20 }) });
     const photo = await g.openPhoto({ id: 'made-up', kind: 'raf', decoded: { meta, width: W >> 1, height: H >> 1, proxy: null, mosaic } }, { engine, sink: 'detail.l0' });
     const edit = (/** @type {number} */ enhance, noise = 100, sharp = 0) => ({ detail: { sharpen: { amount: sharp, radius: 1, detail: 25 }, noise: { luma: noise, color: 0, starfish: noise, enhance, xd: 70 } } });
     /** @type {any} */ (globalThis).K = { V, N, T, photo, edit, device, region: { x: 60, y: 60, w: 192, h: 192 },
       get: async (/** @type {string} */ node, /** @type {any} */ e, purpose = 'view') => (await V.collect(photo, { node, edit: e, region: { x: 60, y: 60, w: 192, h: 192 }, level: 0, tier: 'best', purpose, owner: 't' })).words,
       rgb: (/** @type {Uint32Array} */ w) => { const o = new Float64Array(w.length / 2 * 3); for (let i = 0, k = 0; i < w.length; i += 2) { o[k++] = w[i] & 65535; o[k++] = w[i] >>> 16; o[k++] = w[i + 1] & 65535; } return o; } };
-  }, /** @type {const} */ ([Buffer.from(file).toString('base64'), `test-1.${sha256.slice(0, 8)}`]));
+  }, /** @type {const} */ ([Buffer.from(file).toString('base64'), `test-1.${sha256.slice(0, 8)}`, W, H, top]));
   return { page, errors };
 }
 
@@ -64,9 +63,8 @@ test('the slider mixes a layer in: each end made once, 0 exactly the faithful pi
     // every run of the network, by the strength it is told
     const runs = /** @type {number[]} */ ([]), scene = await import('/lab/engine/graph/nodes/scene.js'), files = new Map();
     scene.keepBlocks({ get: async (key) => files.get(key)?.buffer ?? null, put: async (key, bytes) => { files.set(key, bytes); runs.push(runs.length); } });
-    const before = { active: K.T.superActive, second: K.T.secondEnd };
     const kept = async () => { let n = -1; while (n !== files.size) { n = files.size; await new Promise((d) => setTimeout(d, 150)); } return n; };
-    const l = [0], base = await get('detail.l0', edit(0)), plain = await get('scene.l0', edit(0)); l.push(await kept());
+    const ran = () => runs.length, l = [0], base = await get('detail.l0', edit(0)), plain = await get('scene.l0', edit(0)); l.push(await kept());
     const full = await get('detail.l0', edit(100)); l.push(await kept());
     const half = await get('detail.l0', edit(50)), few = await get('detail.l0', edit(3)); l.push(await kept());
     const again = await get('detail.l0', edit(0)), scene100 = await get('scene.l0', edit(100)), drawn = await get('drawn.l0', edit(100)); l.push(await kept());
@@ -77,17 +75,18 @@ test('the slider mixes a layer in: each end made once, 0 exactly the faithful pi
     const A = rgb(base), B = rgb(full), H = rgb(half), G0 = rgb(g0), G1 = rgb(g1), D = rgb(drawn);
     let most = 0, mid = 0, tint = 0, grain = 0, put = 0, red = 0, extra = 0;
     for (let i = 0; i < A.length; i += 3) {
-      const la = (A[i] + 2 * A[i + 1] + A[i + 2]) / 4, lb = (B[i] + 2 * B[i + 1] + B[i + 2]) / 4;
+      const la = (1.8 * A[i] + 2 * A[i + 1] + 1.5 * A[i + 2]) / 4, lb = (1.8 * B[i] + 2 * B[i + 1] + 1.5 * B[i + 2]) / 4;   // (the brightness as the network balanced it)
       most = Math.max(most, Math.abs(lb / la - 1)); red = Math.max(red, Math.abs((D[i] / D[i + 1]) / (A[i] / A[i + 1]) - 1));
       for (let c = 0; c < 3; c++) { mid = Math.max(mid, Math.abs(H[i + c] - (A[i + c] + B[i + c]) / 2)); tint = Math.max(tint, Math.abs(B[i + c] / A[i + c] - lb / la)); }
       const p0 = G0[i + 1] - A[i + 1], p1 = G1[i + 1] - B[i + 1]; put = Math.max(put, Math.abs(p0)); grain += Math.abs(p1 - p0); extra += Math.abs(p0);
     }
-    return { before, name: K.N.compiledModelName(), second: K.T.secondEnd, told: K.N.compiledSecond(), offers: await S.enhances(), files: l, keys: files.size,
+    return { name: K.N.compiledModelName(), second: K.T.secondEnd, told: K.N.compiledSecond(), offers: await S.enhances(), files: l, runs: ran(), keys: files.size,
       zero: same(base, plain) && same(base, again), sceneStays: same(plain, scene100), few: !same(few, base), export: same(out, half), most, mid, tint, red, put, grain: grain / extra };
   });
   console.log(JSON.stringify(r));
-  assert.deepEqual([r.before, r.name, r.second, r.told, r.offers], [{ active: true, second: true }, 'Supercell', true, true, true]);
+  assert.deepEqual([r.name, r.second, r.told, r.offers], ['Supercell', true, true, true]);
   assert.deepEqual(r.files, [0, 1, 2, 2, 2, 2, 2], 'a block for each end, and never one more: not for a move of the slider, not for Noise, not for the export');
+  assert.equal(r.runs, 2, 'nor made a second time under the same name');
   assert.ok(r.zero, 'at 0 the picture is the faithful one, to the last bit'); assert.ok(r.sceneStays, 'and the scene under it never changes');
   assert.ok(r.most > 0.01 && r.few, `something is drawn: up to ${r.most}`);
   assert.ok(r.mid <= 1.01, `half way is half way: off by ${r.mid} of 65535`);
@@ -98,16 +97,57 @@ test('the slider mixes a layer in: each end made once, 0 exactly the faithful pi
   await page.close();
 });
 
+test('a photo kept with Enhance on is drawn with it from the page\'s very first picture, before anything has said which network runs', opts, async () => {
+  const { page, errors } = await phone(fileOf(mesh));
+  const r = await page.evaluate(async () => {
+    const K = /** @type {any} */ (globalThis).K, ask = async (/** @type {number} */ enhance) => (await K.photo.render({ edit: K.edit(enhance), region: K.region, level: 0, tier: 'best', purpose: 'export', degrade: false, owner: 't' })).words;
+    const known = K.T.superActive, first = await ask(100), then = await ask(100), none = await ask(0);
+    const same = (/** @type {Uint32Array} */ a, /** @type {Uint32Array} */ b) => a.every((v, i) => v === b[i]);
+    return { known, same: same(first, then), drawn: !same(first, none), name: K.N.compiledModelName() };
+  });
+  assert.deepEqual(r, { known: false, same: true, drawn: true, name: 'Supercell' });
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('over the edge between two of the network\'s blocks, at the picture\'s own edge, sharpened, up to white: no seam, no tint', opts, async () => {
+  const { page, errors } = await phone(fileOf(mesh), 1140, 264, 1.6);
+  const r = await page.evaluate(async () => {
+    const K = /** @type {any} */ (globalThis).K, { edit, rgb } = K, cuts = [{ size: 97, ox: 5, oy: 29 }, { size: 240, ox: 3, oy: 1 }];
+    const seams = async (/** @type {any} */ rect, /** @type {any} */ e) => (await K.V.seamCheck(K.photo, 'detail.l0', rect, { edit: e, tier: 'best', cuts })).cuts.map((/** @type {any} */ c) => c.max);
+    const across = { x: 900, y: 40, w: 140, h: 130 }, corner = { x: 1010, y: 154, w: 130, h: 110 };
+    const out = { across: await seams(across, edit(60, 40)), corner: await seams(corner, edit(60, 40)) };
+    // the top right, where red, green and blue near white: with it on, every pixel's colours keep the faithful picture's proportions
+    const get = async (/** @type {string} */ node, /** @type {any} */ e) => (await K.V.collect(K.photo, { node, edit: e, region: { x: 560, y: 0, w: 580, h: 264 }, level: 0, tier: 'best', purpose: 'view', owner: 't' })).words;
+    const wa = await get('detail.l0', edit(0)), wb = await get('detail.l0', edit(100)), A = rgb(wa), B = rgb(wb); let tint = 0, top = 0, flagged = 0, moved = 0;
+    for (let i = 0; i < A.length; i += 3) {
+      const mark = (wa[i / 3 * 2 + 1] >>> 16) & 255; top = Math.max(top, B[i], B[i + 1], B[i + 2]);
+      if (mark) { flagged++; for (let c = 0; c < 3; c++) moved = Math.max(moved, Math.abs(B[i + c] - A[i + c])); continue; }
+      const f = B[i + 1] / A[i + 1]; tint = Math.max(tint, Math.abs(B[i] / A[i] - f), Math.abs(B[i + 2] / A[i + 2] - f));
+    }
+    const plain = await get('detail.l0', edit(0, 100, 50)), crisp = await get('detail.l0', edit(100, 100, 50));
+    return { ...out, tint, top, flagged, moved, sharp: !crisp.every((/** @type {number} */ v, /** @type {number} */ i) => v === plain[i]) };
+  });
+  console.log(JSON.stringify(r));
+  assert.deepEqual([r.across, r.corner], [[0, 0, 0], [0, 0, 0]], 'the same pixels however it is cut');
+  assert.ok(r.flagged > 0 && r.top === 65535 && r.tint < 2e-4, `up to ${r.top} of 65535, tinted by no more than ${r.tint}`);
+  assert.equal(r.moved, 0, 'a pixel with a clipped colour is left as it was'); assert.ok(r.sharp, 'sharpened, it is there too');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('a second end that does not prove itself, or none in the file: Supercell without Enhance', opts, async () => {
   for (const [what, two] of /** @type {const} */ ([['a wrong one', one.map((v) => 0.8 * v)], ['none', null]])) {
     const { page, errors } = await phone(fileOf(two));
     const r = await page.evaluate(async () => {
       const K = /** @type {any} */ (globalThis).K, S = await import('/lab/engine/net-super-store.js'), told = /** @type {string[]} */ ([]);
+      let filed = 0; (await import('/lab/engine/graph/nodes/scene.js')).keepBlocks({ get: async () => null, put: async () => { filed++; } });
       addEventListener('th-model', (e) => told.push(/** @type {CustomEvent} */ (e).detail.name));
-      const before = await S.enhances(), a = await K.get('detail.l0', K.edit(0)), heard = told.length, b = await K.get('detail.l0', K.edit(100));
-      return { before, heard, after: await S.enhances(), second: K.T.secondEnd, name: K.N.compiledModelName(), same: a.every((/** @type {number} */ v, /** @type {number} */ i) => v === b[i]) };
+      const before = await S.enhances(), b = await K.get('detail.l0', K.edit(100)), heard = told.length, a = await K.get('detail.l0', K.edit(0));   // (asked for first: planned with it, and found out on the way)
+      await new Promise((d) => setTimeout(d, 300));
+      return { filed, before, heard, after: await S.enhances(), second: K.T.secondEnd, name: K.N.compiledModelName(), same: a.every((/** @type {number} */ v, /** @type {number} */ i) => v === b[i]) };
     });
-    assert.deepEqual(r, { before: true, heard: r.heard, after: false, second: false, name: 'Supercell', same: true }, what);
+    assert.deepEqual(r, { filed: 1, before: true, heard: r.heard, after: false, second: false, name: 'Supercell', same: true }, what);
     assert.ok(r.heard > 0, `${what}: the page is told, so that the slider goes`);
     assert.deepEqual(errors, []);
     await page.close();

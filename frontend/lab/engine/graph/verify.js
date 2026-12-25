@@ -22,7 +22,7 @@ import { fromLevel, tilesOf, SCALE } from './grid.js';
 /** A node over a level rectangle, as words, made cell by cell (`cells`: the pieces; `fresh`: nothing from or into a cache).
  * @param {PhotoGraph} photo @param {Request & { node: string }} req @param {{ cells?: Rect[], fresh?: boolean }} [o] */
 export async function collect(photo, req, o = {}) {
-  const { eng, ev } = await photo.graph.current(), ticket = photo.graph.ticketOf(req);
+  const { eng, ev } = await photo.graph.current(req.tier), ticket = photo.graph.ticketOf(req);
   let out = new Uint32Array(0), at = /** @type {Rect} */ ({ x: 0, y: 0, w: 0, h: 0 }), words = 1, precision = '', key = '';
   await ev.evaluate({ node: req.node, ctx: photo.graph.ctxOf(req), region: req.region, ticket, order: 'rows', cells: o.cells, fresh: o.fresh },
     async (cell, srcs, p) => {

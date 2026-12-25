@@ -15,7 +15,7 @@ import { kept, note } from '../../app/timings.js';
 import { tick } from '../../app/haptic.js';
 import { outSize } from '../../app/shown.js';
 import { BASELINE_EV } from '../../app/session/values.js';
-import { hashOf } from '../../app/doc/paths.js';
+import { markOfEdit } from '../../app/doc/paths.js';
 import { frame, isNone } from '/lab/engine/crop.js';
 import { find as findExif } from '/lab/engine/exif.js';
 import { topbar } from '../shell/topbar.js';
@@ -157,7 +157,7 @@ export async function exportPhoto(photo, edit, jobs, how = {}) {
   const head = how.head !== undefined ? how.head : (g || isClassicTarget ? await save.headNow(photoId) : null);
   const metaBase = how.metaCtx || { ...save.metaContext(photoId), ...(edit ? { edit, plain: isPlain } : {}) };
   const hdrDef = (() => { try { return setting('export.hdr') === true; } catch { return false; } })();
-  const editHash = edit ? hashOf(edit) : '';
+  const editHash = edit ? markOfEdit(edit) : '';
   let doneBefore = 0;
   for (const part of parts) {
     const share = part.jobs.length / jobs.length, step = (/** @type {number} */ d) => how.onProgress?.(doneBefore + d * share);

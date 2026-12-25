@@ -109,8 +109,8 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   px[i] = u.x | (u.y << 16u); px[i + 1u] = u.z | (b & 0xffff0000u);
 }`;
 /** Enhance: the brightness of the scene as the network's second end drew it (scene.js `DRAWN`), mixed over the faithful one by
- * the slider's strength, the colours in the faithful picture's own proportions: nothing drawn can tint. What was clipped,
- * and the grain kept beside each pixel, stay the faithful picture's, so Noise puts back the photo's own grain and never takes
+ * the slider's strength, the colours in the faithful picture's own proportions: nothing drawn can tint, and no colour is
+ * driven past white by itself. A pixel with a clipped colour is left alone. The clip flags, and the grain kept beside each pixel, stay the faithful picture's, so Noise puts back the photo's own grain and never takes
  * away what was drawn. In place, a pixel at a time. */
 const DRAW = /* wgsl */ `
 struct D { size: vec4u,    // w, h
@@ -123,9 +123,11 @@ fn light(a: u32, b: u32) -> f32 { return dot(vec3f(f32(a & 0xffffu), f32(a >> 16
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= g.size.x || id.y >= g.size.y) { return; }
-  let i = (id.y * g.size.x + id.x) * 2u; let a = px[i]; let b = px[i + 1u]; let l = max(light(a, b), 1.0);
-  let f = clamp(1.0 + g.k.x * (light(made[i], made[i + 1u]) - l) / l, 0.0, 4.0);
-  let u = vec3u(clamp(vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)) * f, vec3f(0.0), vec3f(65535.0)) + 0.5);
+  let i = (id.y * g.size.x + id.x) * 2u; let a = px[i]; let b = px[i + 1u];
+  if (((b >> 16u) & 0xffu) != 0u) { return; }
+  let l = max(light(a, b), 1.0); let c = vec3f(f32(a & 0xffffu), f32(a >> 16u), f32(b & 0xffffu)); let top = max(max(c.x, max(c.y, c.z)), 1.0);
+  let f = clamp(1.0 + g.k.x * (light(made[i], made[i + 1u]) - l) / l, 0.0, min(4.0, 65535.0 / top));
+  let u = vec3u(min(c * f, vec3f(65535.0)) + 0.5);
   px[i] = u.x | (u.y << 16u); px[i + 1u] = u.z | (b & 0xffff0000u);
 }`;
 /** @type {WeakMap<GPUDevice, Map<string, Promise<GPUComputePipeline>>>} */

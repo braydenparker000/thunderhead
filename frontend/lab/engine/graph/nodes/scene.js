@@ -113,7 +113,7 @@ async function classic(job) {
  * 8 GB = 44 MB) so panning or straddling a block seam never evicts a block before the viewport finishes or re-runs clipped()
  * classic demosaic. Drops immediately on hard memory pressure via the budget shrinker. */
 const memo = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice }>} */ (new Map());
-const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean }>} */ (new Map());
+const made = /** @type {Map<string, { buffer: GPUBuffer, rect: Rect, device: GPUDevice, isV4?: boolean, isV3?: boolean, end?: number }>} */ (new Map());
 /** Single cached neural demosaicer runner reused across sequential export/pan blocks (avoids 54x GPU alloc/destroy churn). */
 let heldNet = /** @type {{ device: GPUDevice, mosaicBuf: GPUBuffer, sig: string, maxW: number, maxH: number, net: Awaited<ReturnType<typeof network>>, timer: any, busy: boolean } | null} */ (null);
 const deferDestroy = (/** @type {GPUDevice} */ device, /** @type {GPUBuffer} */ buffer) => {
@@ -195,18 +195,21 @@ async function keptBlock(job, b, key) {
   if (!bytes || bytes.byteLength !== b.w * b.h * 8 || !job.alive()) return null;
   const buffer = device.createBuffer({ size: bytes.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(buffer, 0, /** @type {any} */ (bytes));
-  return hold(made, key, { buffer, rect: b, device, isV4: v4Active, isV3: v3Active });
+  return hold(made, key, { buffer, rect: b, device, isV4: v4Active, isV3: v3Active, end: endOf(job.ctx) });
 }
-/** Holds a block in an LRU memo, the least-recently-used let go past memoCap(), any of another device's at once.
- * @template {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice }} T
+/** Which of the network's ends a block is of: 0 the faithful picture, 1 the drawn layer (`DRAWN`). */
+const endOf = (/** @type {Ctx} */ ctx) => (/** @type {any} */ (ctx).drawn ? 1 : 0);
+/** Holds a block in an LRU memo, the least-recently-used let go past memoCap(), any of another device's at once. Counted for
+ * each of the network's ends by itself: a view with Enhance reads both in turn, and in one count they pushed each other out.
+ * @template {{ buffer: GPUBuffer, rect: Rect, device: GPUDevice, end?: number }} T
  * @param {Map<string, T>} m @param {string} key @param {T} v @returns {T} */
 function hold(m, key, v) {
   bindShrink();
   for (const [k, o] of m) if (o.device !== v.device) { deferDestroy(o.device, o.buffer); m.delete(k); }
   const old = m.get(key);
   if (old) { deferDestroy(old.device, old.buffer); m.delete(key); }
-  const cap = memoCap();
-  while (m.size >= cap) { const [k, o] = /** @type {[string, any]} */ (m.entries().next().value); deferDestroy(o.device, o.buffer); m.delete(k); }
+  const mine = [...m].filter(([, o]) => (o.end || 0) === (v.end || 0));
+  for (const [k, o] of mine.slice(0, Math.max(0, mine.length + 1 - memoCap()))) { deferDestroy(o.device, o.buffer); m.delete(k); }
   m.set(key, v);
   return v;
 }
@@ -292,19 +295,22 @@ async function runNetBlock(job, n, b, bi, bj) {
   }
   const size = b.w * b.h * 8;
   const buffer = device.createBuffer({ size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const store = tta > 1 ? null : kept, row = tta > 1 && exporting && ultraCap(meta) > 0;
+  // a layer asked of a network whose second end turned out not to run here (found out on the way) is the faithful picture:
+  // right for this once, and never filed under the layer's name
+  const layer = endOf(job.ctx) === 0 || !!n.second;
+  const store = tta > 1 || !layer ? null : kept, row = layer && tta > 1 && exporting && ultraCap(meta) > 0;
   const copy = store || row ? device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;
   try { await job.submit((enc) => { enc.copyBufferToBuffer(n.out, 0, buffer, 0, size); if (copy) enc.copyBufferToBuffer(n.out, 0, copy, 0, size); }); } catch (e) { buffer.destroy(); copy?.destroy(); throw e; }
   if (copy) {
     const read = copy.mapAsync(GPUMapMode.READ).then(() => {
       const bytes = new Uint8Array(copy.getMappedRange()).slice();
-      if (row) ultraPut(key, bytes, bi, bj, meta, xd);
+      if (row) ultraPut(key, bytes, bi, bj, meta, endOf(job.ctx));
       else void store?.put(key, bytes);   // (the store answers from memory until the file is written: block-store.js `pending`)
     }).catch(() => {}).finally(() => copy.destroy());
     if (exporting) await read;   // an export's next piece asks at once: the block is there by then (a view's is read back behind it)
   }
   went('starfish');
-  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4, isV3: !!n.isV3 });
+  return hold(made, key, { buffer, rect: b, device, isV4: !!n.isV4, isV3: !!n.isV3, end: endOf(job.ctx) });
 }
 
 /** One block made by the network (reusing the cached demosaicer runner). @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
@@ -318,16 +324,18 @@ async function makeNet(job, b, bi, bj) {
 }
 
 /** One block as the scene has it: the network's (made, or held in `made`), the standard demosaic handed over where it must
- * be (net-clip.js: clip-only for V3, clip+SNR for Starfish v0.2, skipped for Anvil V4 which handles native +1 EV synthesis).
+ * be (net-clip.js: clip-only for V3, clip+SNR for Starfish v0.2). Anvil's and Supercell's need none, so the scene's block is
+ * the network's own, held once in `made`.
  * @param {Job} job @param {Rect} b @param {number} bi @param {number} bj */
 async function makeBlock(job, b, bi, bj) {
   if (kept) await probeModel();
   const device = /** @type {GPUDevice} */ (job.device), nk = madeKey(job.ctx, bi, bj);
   const n = touch(made, nk, device) || (await keptBlock(job, b, nk)) || await makeNet(job, b, bi, bj);
+  if (n.isV4) return n;
   const buffer = device.createBuffer({ size: b.w * b.h * 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   try {
     await job.submit((enc) => enc.copyBufferToBuffer(n.buffer, 0, buffer, 0, b.w * b.h * 8));
-    if (!n.isV4) await clipped(job, b, buffer, spotsOf(job.edit, job.ctx), !n.isV3);
+    await clipped(job, b, buffer, spotsOf(job.edit, job.ctx), !n.isV3);
   } catch (e) { buffer.destroy(); throw e; }
   return hold(memo, memoKey(job.ctx, bi, bj), { buffer, rect: b, device });
 }
@@ -410,6 +418,9 @@ export async function blocksToMake(ctx, at = null) {
 /** What the blocks to make depend on, as `blocksToMake` names it (the network that runs here as far as it is known now). @param {Ctx} ctx */
 blocksToMake.key = (ctx) => `${ownerOf(ctx)}|${hashOf(netFields(ctx.edit, ctx))}`;
 
+/** Whether every block a rectangle touches is held: nothing to make, so no room for the network to ask for. @param {Rect} rect @param {Ctx} ctx */
+const allHeld = (rect, ctx) => blocksOf(rect, ctx.photo.meta).every((b) => (v4Active ? made.has(madeKey(ctx, b.bi, b.bj)) : memo.has(memoKey(ctx, b.bi, b.bj))));
+
 /** The scene node. */
 export const SCENE = registerNode({
   id: 'scene.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
@@ -420,7 +431,7 @@ export const SCENE = registerNode({
   reserve: (rect, ctx) => {
     if (ctx.photo.meta.picture) return rect.w * rect.h * 8 + 64 * 1024;
     if (sceneProducer(ctx.tier, ctx) !== 'starfish') { const m = fringeMargin(ctx.photo.meta); return demosaicBytes(rect.w + 2 * m, rect.h + 2 * m); }
-    return blocksOf(rect, ctx.photo.meta).every((b) => memo.has(memoKey(ctx, b.bi, b.bj))) ? 0 : STARFISH_BYTES;   // (a block held: nothing to make)
+    return allHeld(rect, ctx) ? 0 : STARFISH_BYTES;
   },
   run: async (job) => {
     if (job.producer === 'picture') return pictureScene(job);
@@ -438,6 +449,6 @@ export const DRAWN = registerNode({
   id: 'drawn.l0', domain: 'sensor', cache: 'n1', group: 4, cost: 'D', words: 2, precision: 'packed', stage: 'demosaic', variants: { m2: true },
   inputs: () => [{ id: 'raw', level: 0 }], need: () => /** @type {Record<string, 'all'>} */ ({ raw: 'all' }),
   producer: sceneProducer, keyFields: (edit, ctx) => ({ ...sceneFields(edit, second(ctx)), drawn: 1 }), fallback: 'full', note: 'Loading full detail',
-  reserve: (rect, ctx) => (blocksOf(rect, ctx.photo.meta).every((b) => memo.has(memoKey(second(ctx), b.bi, b.bj))) ? 0 : STARFISH_BYTES),
+  reserve: (rect, ctx) => (allHeld(rect, second(ctx)) ? 0 : STARFISH_BYTES),
   run: (job) => starfish({ ...job, ctx: second(job.ctx) }),
 });

@@ -18,7 +18,7 @@ import { keyOf, rowsKept, sweep } from './export-kept.js';
 import { releaseViews } from './zoom.js';
 import { setting as settingOf, isReady } from './settings.js';
 import { fromState, startToNames, startToPaths, toState } from './doc/legacy.js';
-import { hashOf } from './doc/paths.js';
+import { markOfEdit } from './doc/paths.js';
 import { startFor } from './starts.js';
 
 /** @typedef {{ fmt: string, long: number, q: number, meta: 'All' | 'Copyright only' | 'None', gps: boolean, file: string, sharpen?: string, amt?: string, space?: string, ultra?: boolean, hdr?: boolean, watermark?: import('/lab/engine/watermark.js').WatermarkSpec | null }} Preset
@@ -141,7 +141,7 @@ export async function madeAlready(o = {}) {
       const edit = o.edit
         || (isOpen ? (await import('./session/edit.js').catch(() => null))?.edit?.() : null)
         || (await (await import('./doc/match.js').catch(() => null))?.editOf?.(pId).catch(() => null));
-      const editHash = edit ? hashOf(edit) : '';
+      const editHash = edit ? markOfEdit(edit) : '';
       const tracked = readGraphKept();
       const slot = tracked[`${pId}|${space}|${tier}|${tta}`]
         || Object.values(tracked).find((x) => x.photoId === pId && x.space === space && x.tta === tta && (!editHash || !x.editHash || x.editHash === editHash));

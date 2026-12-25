@@ -24,7 +24,7 @@ const AFTER_MS = 1200, AGAIN_MS = 20_000;
 const LET_GO_MS = 3000;
 
 /** @typedef {import('./grid.js').Rect} Rect
- * @typedef {{ id: string, current: () => Promise<{ eng: any, ev: any }>, ctxOf: (req: any) => import('./node.js').Ctx, ticketOf: (req: any) => import('./schedule.js').Ticket, cancel: (owner: string, below: number) => void, landed?: () => void }} Host   what a photo gives its pass (index.js); `landed`: told as each block of the small picture lands */
+ * @typedef {{ id: string, current: (tier?: string) => Promise<{ eng: any, ev: any }>, ctxOf: (req: any) => import('./node.js').Ctx, ticketOf: (req: any) => import('./schedule.js').Ticket, cancel: (owner: string, below: number) => void, landed?: () => void }} Host   what a photo gives its pass (index.js); `landed`: told as each block of the small picture lands */
 
 const all = /** @type {Set<ReturnType<typeof filler>>} */ (new Set());
 const hiddenNow = () => !!(/** @type {any} */ (globalThis).document?.hidden);
@@ -63,7 +63,7 @@ export function filler(host) {
     // the small picture first: what the owner looks at between zooms, and a ninth of the work
     const sm = smallOf();
     if (sm) {
-      const { eng, ev } = await host.current(), ctx1 = host.ctxOf({ edit: w.edit, region: 'all', level: 1, tier: 'best', purpose: 'prefetch' });
+      const { eng, ev } = await host.current('best'), ctx1 = host.ctxOf({ edit: w.edit, region: 'all', level: 1, tier: 'best', purpose: 'prefetch' });
       const s = await sm(ctx1);
       if (g !== gen) return;
       if (s.blocks.length) {
@@ -91,7 +91,7 @@ export function filler(host) {
     }
     const svc = blocksOf();
     if (!svc) return;
-    const { eng, ev } = await host.current(), ctx = ctxFor(w.edit);
+    const { eng, ev } = await host.current('best'), ctx = ctxFor(w.edit);
     const { node, key, blocks } = await svc(ctx, w.at);
     cur.key = key; left = blocks.length;
     if (g !== gen || !blocks.length) return;

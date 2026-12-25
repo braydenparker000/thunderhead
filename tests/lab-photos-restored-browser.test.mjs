@@ -148,8 +148,8 @@ test('the kept view: a photo opened again shows its last edit at once, before th
   await page.evaluate(async (S) => { (await import('/photos/app/doc/open.js')).set('light.contrast', 15); await (await import(S)).saveNow(); }, SESSION);   // an edit to keep
   await page.goBack();
   await page.waitForSelector('.ed-screen[data-screen="library"]:not([hidden]) .lib-tile');
-  await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { hashOf } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
-    return (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.view === markOf(hashOf(await editOf(id))); }, [id]);
+  await until(page, async ([id]) => { const { markOf } = await import('/photos/app/kept-view.js'), { markOfEdit } = await import('/photos/app/doc/paths.js'), { editOf } = await import('/photos/app/doc/match.js');
+    return (await import('/photos/app/store.js')).photos().find((p) => p.id === id)?.view === markOf(markOfEdit(await editOf(id))); }, [id]);
   // open another photo between, so the one we come back to is opened anew
   await openPhoto(page, ids[0]);
   await page.goBack();

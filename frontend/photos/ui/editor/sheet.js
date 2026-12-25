@@ -164,7 +164,7 @@ export function createSheet(host, o) {
     body.scrollTop = 0;
     o.onTab?.(id);
   }
-  toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { tab = ''; show(id); } });
+  toolEvents.addEventListener('registered', (e) => { const id = /** @type {CustomEvent} */ (e).detail; if (panes.has(id)) { panes.get(id)?.el.remove(); panes.delete(id); } if (id === tab) { const at = body.scrollTop; tab = ''; show(id); body.scrollTop = at; } });
 
   // the grabber: dragged, the sheet follows the finger and snaps to the nearest height; tapped, it steps up (peek → half → full → peek)
   /** @type {null | { y: number, h0: number, id: number, moved: boolean }} */

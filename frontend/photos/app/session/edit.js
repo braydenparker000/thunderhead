@@ -7,7 +7,7 @@
 // and turns the old boards' calls (values by name, a crop, a curve, a look, a whole State, versions, history) into
 // document ops. The legacy `edits` store is only read (by the migration), never written.
 import * as doc from '../doc/open.js';
-import { changed as diff, hashOf } from '../doc/paths.js';
+import { changed as diff, markOfEdit } from '../doc/paths.js';
 import { emptyEdit } from '../doc/schema.js';
 import { fromState, pathsOf, startToNames, startToPaths, toState } from '../doc/legacy.js';
 import { pref, prefOn } from '/th/pref.js';
@@ -53,7 +53,7 @@ export const asEdit = (x) => (x && x.light && x.wb && typeof x.wb === 'object' ?
 /** The edit as it stands, as today's State (a copy). @returns {State} */
 export const state = () => JSON.parse(JSON.stringify({ values: cur?.values || {}, wb: cur?.wb || 'As shot', profile: cur?.profile || '', geo: cur?.geo || null, curve: cur?.curve || null, cube: cur?.cube || '', masks: cur?.masks || [], spots: cur?.spots || [] }));
 /** The mark the kept view and tile are made with: the edit's own hash (kept-view.js). */
-export const markEdit = () => (seen ? hashOf(seen) : '');
+export const markEdit = () => (seen ? markOfEdit(seen) : '');
 
 // ---- gestures: the old boards' `key` (a control that keeps moving within 1.5 s is one op, as past.js had it) ----
 let gid = 0, lastKey = '', lastT = 0;

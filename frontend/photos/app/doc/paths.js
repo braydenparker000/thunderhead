@@ -64,6 +64,14 @@ export function changed(a, b, depth = 3, prefix = '') {
 }
 /** A deep copy of JSON-like data (typed arrays kept as they are: nothing in an Edit holds one). @template T @param {T} v @returns {T} */
 export const clone = (v) => (v === undefined ? v : structuredClone(v));
+/** An edit's mark: what its kept view, its tile and its kept export are known by. A control added since (Enhance) is left out
+ * while it is at its start, so the marks made before there was one still hold. @param {any} edit */
+export function markOfEdit(edit) {
+  const noise = edit?.detail?.noise;
+  if (!noise || noise.enhance !== 0) return hashOf(edit);
+  const { enhance: _none, ...rest } = noise;
+  return hashOf({ ...edit, detail: { ...edit.detail, noise: rest } });
+}
 /** A short, stable mark of JSON-like data: canonical JSON (keys sorted, `undefined` dropped) through two FNV-1a 32
  * passes with different starts, as 16 hex characters (fast on a phone: no BigInt; it marks, it does not secure). @param {unknown} value */
 export function hashOf(value) {

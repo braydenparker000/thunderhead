@@ -20,6 +20,7 @@ import { colourFor } from './colour.js';
 import { jobOf, blame } from '../gentle.js';
 import { allMaking } from '../work.js';
 import { outOfMemory } from '../gpu-memory.js';
+import { probeModel } from './which-net.js';
 
 export { registerNode } from './node.js';
 export { hashOf, nodeKey } from './keys.js';
@@ -162,8 +163,10 @@ export async function openPhoto(source, o = {}) {
   let ev = evaluator(eng, { id: source.id, meta }, size, o.manifest);
   const tell = () => { for (const f of [...lostHeard]) f(); };
   let unhear = eng.onLost(tell);
-  /** The engine now (a new one on a new device after a loss). */
-  const current = async () => {
+  /** The engine now (a new one on a new device after a loss). `tier`: the one to be planned: at `best` which network runs
+   * is known first (which-net.js), since the plan's inputs and keys depend on it. @param {string} [tier] */
+  const current = async (tier) => {
+    if (tier === 'best') await probeModel();
     if (eng.dead) { eng = await engineFor(); ev = evaluator(eng, { id: source.id, meta }, size, o.manifest); unhear(); unhear = eng.onLost(tell); }
     return { eng, ev };
   };
@@ -172,7 +175,7 @@ export async function openPhoto(source, o = {}) {
   const ticketOf = (/** @type {Request} */ r) => ({ owner: r.owner, generation: r.generation ?? 0, priority: r.priority ?? PRIORITY[/** @type {keyof typeof PRIORITY} */ (r.purpose)] ?? 50, light: !!r.light, signal: r.signal || null, gone: gone.signal });
   // the network over the whole photo, behind everything else (fill.js): begun by a settled view (present.js)
   const smallHeard = /** @type {Set<() => void>} */ (new Set());
-  const fill = filler({ id: source.id, current: () => current(), ctxOf: (r) => ctxOf(r), ticketOf: (r) => ticketOf(r), cancel: (owner, below) => eng.sched.cancel(owner, below),
+  const fill = filler({ id: source.id, current: (tier) => current(tier), ctxOf: (r) => ctxOf(r), ticketOf: (r) => ticketOf(r), cancel: (owner, below) => eng.sched.cancel(owner, below),
     landed: () => { for (const f of [...smallHeard]) f(); } });
 
   /** One request at one tier and level into CPU memory (whole-piece on export when scratch allows, else cell by cell). @param {Request} req */
@@ -183,7 +186,7 @@ export async function openPhoto(source, o = {}) {
   }
   /** @param {Request} req */
   async function once1(req) {
-    const { eng: e, ev: v } = await current();
+    const { eng: e, ev: v } = await current(req.tier);
     const runOnce = async (/** @type {boolean} */ whole) => {
       let out = /** @type {Uint32Array | null} */ (null), at = /** @type {Rect} */ ({ x: 0, y: 0, w: 0, h: 0 }), words = 1;
       const { plan, rect } = await v.evaluate({ node: req.node || sink, ctx: ctxOf(req), region: req.region, ticket: ticketOf(req), order: req.purpose === 'export' ? 'rows' : 'centre', whole, onProgress: req.onProgress },

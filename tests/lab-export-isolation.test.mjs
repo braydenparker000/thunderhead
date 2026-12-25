@@ -598,7 +598,7 @@ test('save.madeAlready() reports real completed band fraction on the render grap
   M.activeDoc = { photo: 'g1', edit };
   M.activeGraph = { id: 'g1', size: () => [6000, 4000] };
 
-  const held = await save.keepGraph('graphkey_g1', { photoId: 'g1', space: 'srgb', tier: 'best', tta: 1, height: 4000, editHash: (await import('../frontend/photos/app/doc/paths.js')).hashOf(edit) });
+  const held = await save.keepGraph('graphkey_g1', { photoId: 'g1', space: 'srgb', tier: 'best', tta: 1, height: 4000, editHash: (await import('../frontend/photos/app/doc/paths.js')).markOfEdit(edit) });
   await held.put(0, 1000, 10, new Uint16Array(1000 * 10 * 4));
   await held.put(1000, 1000, 10, new Uint16Array(1000 * 10 * 4));
 
