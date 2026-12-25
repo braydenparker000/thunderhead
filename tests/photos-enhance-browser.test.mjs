@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../scripts/serve.mjs';
 import { until } from './fixtures/waits.mjs';
-import { addSampleRaf, launchOptions, openEditor, openPhoto, rafSkip } from './helpers/editor.mjs';
+import { EDITOR_URL, SESSION, addSampleRaf, launchOptions, openEditor, rafSkip } from './helpers/editor.mjs';
 
 const opts = { skip: (process.env.SITE_URL && 'local only (a software GPU)') || rafSkip() || false, timeout: 300_000 }, XD = 'detail.noise.xd', ENHANCE = 'detail.noise.enhance';
 let server, base;
@@ -24,7 +24,14 @@ async function detail(runs) {
   });
   await ed.page.reload({ waitUntil: 'load' });
   const id = await addSampleRaf(ed.page);
-  await openPhoto(ed.page, id, 'detail');
+  // (Not the helper's openPhoto: it waits until the whole photo has been through the network, which a software GPU never manages; the panel only needs the photo open.)
+  await ed.page.evaluate(async ([SESSION, HOME, id]) => {
+    const photo = await import(SESSION), bus = await import(`${HOME}app/bus.js`), router = await import(`${HOME}app/router.js`);
+    bus.emit('library:open', { id });
+    for (let i = 0; i < 600 && !(photo.current()?.id === id && photo.ready); i++) await new Promise((r) => setTimeout(r, 50));
+    if (photo.current()?.id !== id || !photo.ready) throw new Error('the photo did not open');
+    router.replace({ tool: 'detail' });
+  }, [SESSION, EDITOR_URL, id]);
   await ed.page.waitForSelector('.t2-sl[data-path="detail.sharpen.amount"]');
   return { ...ed, browser };
 }
