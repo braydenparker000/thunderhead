@@ -2,7 +2,8 @@
 // `bytes=a-` or `bytes=-n`), so the reader shows page 1 from a few ranges while the whole file is
 // kept in the background, and a dropped download goes on from the bytes it has. Anything else in
 // `Range` (several ranges, other units) gets the whole file, as HTTP allows. The room's pictures of a look
-// are served the same way, each with its own type (areas/look/routes.ts).
+// are served the same way, each with its own type (areas/look/routes.ts), and so are the weights of the
+// owner's own networks (areas/photos/nets.ts).
 import type { Context } from 'hono';
 import type { AppEnv } from '../../http/auth';
 import { ApiError } from '../../http/errors';

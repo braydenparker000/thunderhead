@@ -13,6 +13,7 @@
 import { phaseOf, mosaicCode, mosaicEntry, mosaicKind, inBuffer } from './demosaic.js';
 import { SPOTS, SPOT_ROWS, mendWGSL } from './mend.js';
 import { noiseAt } from './noise.js';
+import { toldNoise } from './noise-fit.js';
 import { choose, chosen, ways } from './net-tune.js';
 import { canSlice, paced } from './net-pace.js';
 import { FRINGE_FLOATS, packFringe } from './net-fringe.js';
@@ -20,6 +21,8 @@ import { buildWeights, compileWino, isV02, winoRunner } from './net-wino.js';
 import { caFixRunner, compileCaFix } from './net-cafix.js';
 import { compileTta, ttaRunner, SPLIT } from './net-tta.js';
 import { APEX_V4_DEPLOYED, probeApexV4Name, tryCompileApexV4, v4Failure } from './net-v4-bridge.js';
+import { superFailure, tryCompileSuper } from './net-super-bridge.js';
+import { hasSuper } from './net-super-store.js';
 import { BUILD } from './build.js';
 import { hasV3Unet, tryCompileV3Unet, v3Runner } from './net-wino-v3.js';
 
@@ -58,7 +61,9 @@ const setModelLabel = (/** @type {string} */ name, compiled = false) => {
   modelLabel = name;
   globalThis.dispatchEvent?.(new CustomEvent('th-model', { detail: { name } }));
 };
-/** Current display name of the active neural demosaic model ('Anvil', 'Anvil Pro', 'V3', or 'Starfish'). */
+/** The network this phone is meant to run: Supercell once its file is here (net-super-store.js), else what the shipped manifests name. */
+const shippedName = async () => ((await hasSuper()) ? 'Supercell' : (await probeApexV4Name().catch(() => null)) || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish'));
+/** Current display name of the active neural demosaic model ('Supercell', 'Anvil', 'Anvil Pro', 'V3', or 'Starfish'). */
 export const activeModelName = () => compiledLabel || modelLabel;
 /** The network that compiled and proved on this page's device ('' until one has). */
 export const compiledModelName = () => compiledLabel;
@@ -67,9 +72,7 @@ export const compiledModelName = () => compiledLabel;
 export function probeModelName() {
   if (compiledLabel) return Promise.resolve(compiledLabel);
   probedLabel ||= (async () => {
-    const v4Name = await probeApexV4Name().catch(() => null);
-    const shipped = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
-    const name = remembered() || shipped;
+    const shipped = await shippedName(), name = remembered() || shipped;
     if (compiledLabel) return compiledLabel;
     setModelLabel(name);
     return name;
@@ -81,17 +84,15 @@ let fellWhy = '';
  * the release means every phone to run, `ran` what compiled here ('' so far), `fell` true when they differ, and `why`
  * the reason the shipped one was passed over (its compile or proof error), as far as it is known. */
 export async function modelStatus() {
-  const v4Name = await probeApexV4Name().catch(() => null);
-  const shipped = v4Name || ((await hasV3Unet().catch(() => false)) ? 'V3' : 'Starfish');
-  const ran = compiledLabel;
+  const shipped = await shippedName(), ran = compiledLabel;
   return { shipped, ran, remembered: remembered(), fell: !!ran && ran !== shipped, why: ran && ran !== shipped ? fellWhy : '' };
 }
 /** The shipped network did not run here: said once a device in the phone's reports (a fault, th/report/watch.js), never
  * silently (2026-12-10: a shader that did not compile on a Mali left every phone on the older network for a week). */
-const notStarted = (/** @type {unknown} */ err) => {
+const notStarted = (/** @type {unknown} */ err, who = 'Anvil') => {
   fellWhy = String(/** @type {any} */ (err)?.message || err || 'unknown').split('\n')[0].slice(0, 300);
   globalThis.dispatchEvent?.(new CustomEvent('th-fault', {
-    detail: { where: 'node', err: { name: 'NetFailed', message: `Anvil did not start: ${fellWhy}` }, more: { step: 'net-failed' } },
+    detail: { where: 'node', err: { name: 'NetFailed', message: `${who} did not start: ${fellWhy}` }, more: { step: 'net-failed' } },
   }));
 };
 
@@ -99,7 +100,7 @@ const notStarted = (/** @type {unknown} */ err) => {
  *   ops: { code: string, binds: number[], groups: number[] }[], weights: Map<number, ArrayBuffer> }} Graph */
 /** @typedef {{ pipes: Awaited<ReturnType<typeof compileWino>>, layers: Awaited<ReturnType<typeof buildWeights>>['layers'], wBuf: GPUBuffer }} WinoState */
 /** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileV3Unet>>>['compiled']} V3State */
-/** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileApexV4>>>} V4State */
+/** @typedef {NonNullable<Awaited<ReturnType<typeof tryCompileApexV4>>>} V4State Anvil's, or Supercell's (`isSuper`), which stands in its place */
 /** The network compiled on a device: `exported` its passes as exported, `g.ops` the ones it runs (a phone's chosen ways, `way`), `off` how near its proof came.
  * `caFix` and `ttaPipes` are compiled the first time they are wanted (a lens with a fringe table; an Ultra export), not while Starfish is prepared.
  * @typedef {{ g: Graph, pipes: GPUComputePipeline[], wino: WinoState | null, v3: V3State | null, v4: V4State | null, isV3: boolean, isV4: boolean, modelName: string, caFix: () => Promise<Awaited<ReturnType<typeof compileCaFix>>>, ttaPipes: () => Promise<Awaited<ReturnType<typeof compileTta>>>,
@@ -308,7 +309,9 @@ export function compile(device, kind = kindOf(device), kept = true) {
       // Anvil is the one network (the owner, 2026-12-11: no older network, no other pipeline to drop to). Where it does
       // not compile or prove, this rejects with the reason, said in the phone's reports; a compile that failed is not
       // kept, so the next ask tries again (graph/nodes/scene.js shows the quick demosaic until it is there).
-      const v4 = await tryCompileApexV4(device, kind);
+      // Supercell goes before it where the app names one and this phone has its file (net-super-pin.js).
+      const next = await tryCompileSuper(device, kind), v4 = next || (await tryCompileApexV4(device, kind));
+      if (!next && superFailure()) notStarted(superFailure(), 'Supercell');
       if (!v4) {
         const why = v4Failure() || 'Anvil did not compile';
         notStarted(why);
@@ -327,7 +330,7 @@ export function compile(device, kind = kindOf(device), kept = true) {
 
 /** Makes rectangles of the photo by the network, each up to maxW × maxH sensor pixels.
  * @param {GPUDevice} device @param {import('./demosaic.js').Mosaic} mosaic the sensor's pixels: r16uint, or the graph's buffer
- * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, xd?: number, headroom?: boolean, noise?: { a: number[], b: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
+ * @param {{ phase: number[], black: number, white: number, wb: number[], iso?: number, smooth?: number, xd?: number, headroom?: boolean, noise?: { a: number[], b: number[], floor?: number[] } | null, fringe?: { centre: number[], reach: number, table: Float32Array } | null }} info
  * @param {number} maxW @param {number} maxH @param {{ kind?: 'f16' | 'f32', kept?: boolean | number[] }} [o] */
 export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
   const net = await compile(device, o.kind, o.kept), { g, pipes, wino, v3, v4, caFix, ttaPipes, held, exported } = net;
@@ -370,7 +373,7 @@ export async function demosaicer(device, mosaic, info, maxW, maxH, o = {}) {
     s.v4Built = { vw, vh, built };
     return built.passes;
   };
-  const noiseOf = () => info.noise || noiseAt(info.iso || 100), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
+  const noiseOf = () => toldNoise(/** @type {{ a: number[], b: number[], floor?: number[] }} */ (info.noise || noiseAt(info.iso || 100)), !!v4?.isSuper), g1 = info.wb?.[1] || 1, gr = (info.wb?.[0] || g1) / g1, gb = (info.wb?.[2] || g1) / g1;
   // Headroom: Starfish v0.2 saturates near 1, so WB-balanced red/blue are divided by max(1, gr, gb); X-Trans V3 Model B
   // declares `g.headroom === false` and takes direct WB-scaled sensor inputs (`room = 1`).
   const room = info.headroom === false || g.headroom === false ? 1 : Math.max(1, gr, gb);
