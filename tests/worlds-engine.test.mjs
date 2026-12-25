@@ -1,13 +1,13 @@
 // How the look Worlds Without Number is drawn and kept, without a browser (frontend/worlds/pace.js, assets.js, places.js):
-// never more pictures than 60 a second, evenly on any screen; a walk only as sharp as the phone keeps smooth, and no
-// sharper for being misread; a wall stands between a finger and what is behind it; every world's files are its own.
+// never more pictures than 60 a second, evenly on any screen; a walk at one pace, settled before it from how the ones before
+// it went, and only as sharp as the phone keeps smooth; a wall stands between a finger and what is behind it; every world's files are its own.
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
 import { under, unpack } from '../frontend/worlds/gl.js';
 import { mat4, multiply } from '../frontend/worlds/math.js';
-import { BEAT, createPace, goes, REST } from '../frontend/worlds/pace.js';
-import { choose, open, sides } from '../frontend/worlds/pieces.js';
+import { BEAT, createPace, goes, REST, told } from '../frontend/worlds/pace.js';
+import { choose, chosen, cut as cutUp, none, open, sides } from '../frontend/worlds/pieces.js';
 import { thingAt } from '../frontend/worlds/places.js';
 
 /** The pictures a screen of `hz` shows in 4 seconds, when each is `ms` after the last at the soonest (space.js `frame`). */
@@ -22,30 +22,35 @@ const shown = (/** @type {number} */ hz, /** @type {number} */ ms) => {
 };
 test('never more than 60 pictures a second, and all as long, on any screen, moving or at rest', () => {
   for (const hz of [60, 90, 120, 144])
-    for (const ms of [...BEAT, REST.lively, REST.calm]) {
+    for (const ms of [...BEAT, REST.lively]) {
       const t = shown(hz, ms);
       const gaps = t.slice(1).map((v, i) => v - t[i]);
       assert.ok(Math.max(...gaps) - Math.min(...gaps) < 1e-6, `${hz} Hz, every ${ms.toFixed(1)} ms: ${[...new Set(gaps.map((g) => g.toFixed(1)))]}`);
       assert.ok(gaps[0] >= 1000 / 61, `${hz} Hz: ${gaps[0]} ms`);
     }
-  assert.equal(shown(60, REST.lively).length, 80, '20 a second at rest on a screen of 60');
-  assert.equal(shown(120, REST.lively).length, 80, 'and on one of 120');
+  assert.equal(shown(60, REST.lively).length, 48, '12 a second at rest on a screen of 60');
+  assert.equal(shown(120, REST.lively).length, 48, 'and on one of 120');
 });
 
-const DOTS = { first: 1.75, least: 1, most: 2.1 };
-/** Walks for so many seconds on a phone that takes `cost` ms to draw a picture of so many dots, on a screen of 120. */
-const walk = (/** @type {any} */ pace, /** @type {number} */ secs, /** @type {(dots: number) => number} */ cost) => {
+const DOTS = { first: 1.5, least: 1, most: 1.75 };
+/** One walk of so many seconds on a phone that takes `cost` ms to draw a picture of so many dots, on a screen of `hz`: when each
+ * picture came, and how far the walk went on for it. */
+const walk = (/** @type {any} */ pace, /** @type {number} */ secs, /** @type {(dots: number, t: number) => number} */ cost, hz = 120) => {
   const seen = [];
+  const tick = 1000 / hz;
+  const beat = pace.beat;
   for (let t = 0; t < secs * 1000; ) {
-    const ms = Math.ceil(Math.max(BEAT[pace.beat] - 2, cost(pace.dots)) / (1000 / 120)) * (1000 / 120);
-    pace.took(ms);
+    const ms = Math.ceil(Math.max(BEAT[beat] - 2, cost(pace.dots, t)) / tick) * tick;
+    const on = pace.took(ms, tick);
+    assert.equal(pace.beat, beat, 'the beat is never changed on the way');
     t += ms;
-    seen.push({ t, ms, dots: pace.dots });
+    seen.push({ t, ms, on, dots: pace.dots });
   }
+  pace.rest();
   return seen;
 };
 test('a room left alone comes to rest, whenever a star falls: none is left hanging, and drawn for ever', () => {
-  for (let at = 55; at < 65; at += 0.05) {
+  for (let at = REST.stillAfter / 1000 - 5; at < REST.stillAfter / 1000 + 5; at += 0.05) {
     // a star that falls for a second, `at` seconds of the room's own clock after the last touch
     const falls = (/** @type {number} */ clock) => clock > at && clock < at + 1;
     let clock = 0;
@@ -57,27 +62,61 @@ test('a room left alone comes to rest, whenever a star falls: none is left hangi
   }
 });
 
-test('a walk is drawn as sharp as the phone keeps smooth: a slow start is not read as a quick one', () => {
-  const slow = createPace(DOTS); // 30 a second at its first sharpness
-  walk(slow, 1, () => 33);
-  assert.ok(slow.dots < 1.75, `no sharper for it: ${slow.dots}`);
-  // a phone that keeps up at 1.3 dots and no more settles there, evenly
-  const p = createPace(DOTS);
-  const seen = walk(p, 30, (d) => 16 * (d / 1.3) ** 2);
-  const late = seen.filter((s) => s.t > 3000 && s.ms > 17);
-  assert.ok(p.dots > 1.1 && p.dots <= 1.31, `${p.dots}`);
-  assert.ok(late.length < 0.03 * seen.length, `${late.length} of ${seen.length} late`);
-});
-test('a phone that keeps up grows sharper, slowly; one that never does goes at an even slower beat', () => {
+test('a phone that keeps up is given more, slowly and only between walks; one that does not gets less', () => {
   const quick = createPace(DOTS);
-  walk(quick, 3, () => 5);
-  assert.equal(quick.dots, 1.75, 'not at once');
-  walk(quick, 20, () => 5);
-  assert.equal(quick.dots, 2.1);
-  const poor = createPace(DOTS);
-  const seen = walk(poor, 10, () => 22);
-  assert.deepEqual([poor.dots, poor.beat], [1, 1]);
-  assert.ok(seen.slice(-100).every((s) => s.ms === seen.at(-1)?.ms), 'every picture as long as the last');
+  for (let i = 0; i < 2; i++) assert.ok(walk(quick, 10, () => 5).every((s) => s.dots === 1.5), 'nothing changes on a good walk');
+  assert.ok(quick.dots > 1.5 && quick.dots < 1.65, `a little more for the next: ${quick.dots}`);
+  for (let i = 0; i < 20; i++) walk(quick, 10, () => 5);
+  assert.deepEqual([quick.dots, quick.beat], [1.75, 0]);
+  // one that keeps up at 1.3 dots and no more settles there: hardly a late picture, and hardly ever a try at more
+  const p = createPace(DOTS);
+  const cost = (/** @type {number} */ d) => 16 * (d / 1.3) ** 2;
+  for (let i = 0; i < 8; i++) walk(p, 10, cost);
+  let late = 0;
+  for (let i = 0; i < 30; i++) late += walk(p, 10, cost).filter((s) => s.ms > 17).length;
+  assert.ok(p.dots > 1.05 && p.dots <= 1.45, `${p.dots}`);
+  assert.ok(late < 0.02 * 30 * 600, `${late} late`);
+});
+test('one that never keeps up walks at an even 30, and goes on so the next time the app is opened', () => {
+  let kept = null;
+  const poor = createPace({ ...DOTS, keep: (/** @type {any} */ v) => (kept = v) });
+  for (let i = 0; i < 6; i++) walk(poor, 10, () => 22);
+  assert.equal(poor.beat, 1);
+  assert.ok(walk(poor, 10, () => 22).every((s) => Math.abs(s.ms - BEAT[1]) < 1e-6), 'every picture as long as the last');
+  const next = createPace({ ...DOTS, kept: JSON.parse(JSON.stringify(kept)) });
+  assert.deepEqual([next.beat, next.dots], [poor.beat, poor.dots]);
+  assert.equal(next.walks.length, 5, 'with the last walks, for the owner to read');
+  assert.equal(createPace({ ...DOTS, kept: { dots: 'x', beat: null, walks: 3 } }).dots, 1.5, 'and nonsense is let be');
+});
+test('a phone that grows hot gets less on the way, once, and not less and less', () => {
+  const p = createPace(DOTS);
+  const seen = walk(p, 60, (d, t) => (t > 20_000 ? 14 * (d / 1.25) ** 2 : 8));
+  assert.ok(seen.filter((s) => s.t < 20_000).every((s) => s.dots === 1.5));
+  assert.ok(seen.at(-1).dots > 1.1 && seen.at(-1).dots < 1.35, `${seen.at(-1).dots}`);
+  assert.ok(seen.filter((s) => s.t > 23_000).every((s) => s.ms < 17), 'and is even again');
+});
+test('a late picture is a pause and never a jump; and a screen of 90 is not taken for a slow phone', () => {
+  const p = createPace(DOTS);
+  const seen = walk(p, 10, (_, t) => (Math.abs(t - 5000) < 9 ? 90 : 5));
+  const at = seen.findIndex((s) => s.ms > 80);
+  assert.ok(at > 0 && seen[at].on < 18.1, `after ${seen[at].ms.toFixed(0)} ms it goes on by ${seen[at].on.toFixed(1)}`);
+  assert.ok(seen.every((s, i) => !i || Math.abs(s.on - seen[i - 1].on) < 1.5), 'and as evenly after');
+  // (what comes later altogether is walked at its own rate, or a slow phone would walk slowly)
+  assert.ok(Math.abs(walk(createPace(DOTS), 10, () => 24).at(-1).on - 25) < 0.5);
+  assert.ok(walk(createPace(DOTS), 10, () => 95).at(-1).on > 90);
+  const q = createPace(DOTS);
+  for (let i = 0; i < 5; i++) walk(q, 10, () => 5, 90);
+  assert.equal(q.beat, 0);
+  assert.ok(q.dots > 1.5);
+  assert.match(told(q.walks)[0], /^10 s: 45 of 60 a second, 0 % late, longest wait 22 ms, sharpness 1\.\d\d$/);
+});
+
+test('what the phone kept of its walks may be of another version, or nonsense', () => {
+  const good = { secs: 9, rate: 59, late: 0, slow: 20, dots: 1.5, beat: 0 };
+  for (const walks of [[null, good, {}, { ...good, late: 'x' }, 7], 'none', null]) {
+    const p = createPace({ ...DOTS, kept: /** @type {any} */ ({ walks }) });
+    assert.equal(told(p.walks).length, Array.isArray(walks) ? 1 : 0);
+  }
 });
 
 test('a finger reaches only what can be seen: not through a wall', () => {
@@ -218,9 +257,42 @@ test('the room in pieces: only what is in view, what is far away with fewer tria
     V[14] = -z;
     return sides(multiply(mat4(), P, V));
   };
+  none();
   // from the middle: two near ones in one run, then the far ones' copies in another; what is behind is left out
   assert.equal(choose(cut, from(0), [0, 0, 0], [0, 10], 2), 2);
   // before the last but one: only the last, at its finest
   assert.equal(choose(cut, from(-40), [0, 0, -40], [0, 1000], 2), 1);
   assert.equal(choose(cut, from(-100), [0, 0, -100], [0, 10], 2), 0, 'nothing is ahead');
+});
+test('the phone cuts a section itself: every triangle once, each piece in its own box, those near one another together', () => {
+  // a strip of 3,000 triangles along x, 30 m long, told in no order
+  const n = 3000;
+  const order = Array.from({ length: n }, (_, i) => (i * 1297) % n);
+  const pos = new Uint16Array((n + 2) * 4);
+  for (let i = 0; i < n + 2; i++) pos.set([(i / (n + 1)) * 65535, i % 2 ? 65535 : 0, 0, 0], i * 4);
+  const idx = new Uint16Array(order.flatMap((t) => [t, t + 1, t + 2]));
+  const all = new Uint8Array(pos.byteLength + idx.byteLength);
+  all.set(new Uint8Array(pos.buffer));
+  all.set(new Uint8Array(idx.buffer), pos.byteLength);
+  const { own, list } = cutUp(all.buffer, { wide: 0, lo: [-15, 0, -5], sz: [30, 1, 0], nv: n + 2, ni: n * 3, pos: 0, idx: pos.byteLength }, 600);
+  const key = (/** @type {ArrayLike<number>} */ l) => Array.from({ length: n }, (_, t) => `${l[t * 3]} ${l[t * 3 + 1]} ${l[t * 3 + 2]}`).sort();
+  assert.deepEqual(key(list), key(idx));
+  assert.ok(own.n >= 6 && own.count.reduce((a, b) => a + b) === n * 3 && own.at[0] === 600);
+  for (let i = 0; i < own.n; i++) {
+    const [x0, , , x1] = own.box.subarray(i * 6, i * 6 + 6);
+    assert.ok(x1 - x0 < 9, `a piece ${(x1 - x0).toFixed(1)} m long`);
+    for (let j = 0; j < own.count[i]; j++) {
+      const x = -15 + (pos[list[(own.at[i] - 600) / 2 + j] * 4] / 65535) * 30;
+      assert.ok(x >= x0 - 1e-3 && x <= x1 + 1e-3);
+    }
+  }
+  // looked at from 6 m, a narrow view takes in a part of it
+  const P = mat4();
+  P[0] = P[5] = 2;
+  P[10] = P[11] = -1;
+  P[14] = -0.1;
+  P[15] = 0;
+  none();
+  const runs = choose(own, sides(P), [0, 0, 0], [0], 2);
+  assert.ok(runs > 0 && chosen() > 200 && chosen() < n / 2, `${chosen()} triangles`);
 });

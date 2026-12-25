@@ -1,23 +1,20 @@
 // @ts-check
-// The room developed like a photograph: the last step of every picture, whether one stands, looks about or walks.
-// The film's own curve (shaders.js `develop`) gives one brown light all over; here the print is balanced between
-// candle and moon, so stone comes out as stone and gold stands apart from it, its darks go deep and its lights roll
-// off without turning orange. All of that is worked out once, into a small cube of colours (`print`) every program
-// looks its own colour up in, so it costs one read of a texture a dot however much is asked of it. Over it: each
-// place's exposure and balance, the lens's darker corners, and grain, which also keeps the darks from banding.
+// The room developed like a photograph: the last step of every picture. The film's own curve (shaders.js `develop`) gives one
+// brown light all over; here the print is balanced between candle and moon, once, into a small cube of colours (`print`): one
+// read a dot, however much is asked of it. Then each place's exposure and balance, the lens's darker corners, and a dither that
+// never moves, against banding. (No film grain: new at every picture, it made a walk look like gravel.)
 
 import { clamp, lerp } from './math.js';
 
 /** Colours along each side of the cube, and the brightest it takes in (a flame's flicker goes a little over white). */
 const SIDE = 33;
 const TOP = 1.1;
-/** The texture unit the cube stays on, out of the way of all others. */
+/** The texture unit the cube stays on. */
 export const UNIT = 15;
 
 /**
- * How each place is developed: its exposure in stops, its balance (above nought toward the candle's gold, below toward
- * the moon's blue), and how much the corners fall off. On a walk, or as one place dissolves into another, the one runs
- * into the other.
+ * How each place is developed: exposure in stops, balance (above nought toward the candle's gold, below toward the moon's
+ * blue), and how much the corners fall off. On a walk the one runs into the other.
  * @type {Record<string, [number, number, number]>}
  */
 export const PRINTS = {
@@ -34,15 +31,15 @@ export const PRINTS = {
   clock: [0.3, 0, 0.3],
   gallery: [0.3, 0.1, 0.3],
 };
-/** The room's fill, let down: how far toward its small hours the light of the great crown and the far candles is
- * taken at any hour, so the near ones and the moon tell (each picture carries what is left then, traced). And how
- * much more of the moon there is than the film saw. */
+/** The room's fill, let down: how far toward its small hours the light of the great crown and the far candles is taken at any
+ * hour, so the near ones and the moon tell; and how much more of the moon there is than the film saw. */
 const FILL = 0.45;
 const MOON = 1.35;
-/** By one in the morning the eye has opened (stops), and takes less candle for white; and a little of the evening is left
- * in the corners, or a picture on a far wall would be lost. */
+/** By one in the morning the eye has opened (stops), takes less candle for white, and keeps a little of the evening in the
+ * corners, or a picture on a far wall would be lost. */
 const LATE = { stops: 0.5, balance: -0.7, fill: 0.84 };
-const GRAIN = 0.009;
+/** Half a step of a screen's 256, near enough. */
+export const DITHER = 0.0035;
 
 /** The curve, on brightness as the screen has it. */
 const CURVE = [
@@ -63,7 +60,7 @@ const smooth = (/** @type {number} */ a, /** @type {number} */ b, /** @type {num
 };
 const toLight = (/** @type {number} */ s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4);
 const toScreen = (/** @type {number} */ l) => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
-/** How steeply the curve runs through each of its points, so that it never turns back. */
+/** How steeply the curve runs through each point, so that it never turns back. */
 const SLOPES = CURVE.map((_, i) => {
   const rise = (/** @type {number} */ k) => (CURVE[k + 1][1] - CURVE[k][1]) / (CURVE[k + 1][0] - CURVE[k][0]);
   if (!i) return rise(0);
@@ -81,8 +78,8 @@ function curve(x) {
   return p * u * u * (1 + 2 * t) + q * t * t * (3 - 2 * t) + w * t * u * (SLOPES[i] * u - SLOPES[i + 1] * t);
 }
 
-/** Both ways between light and the screen, and the curve on light, as tables: a step finer the darker it is, so nothing is
- * worked out by powers forty thousand times over while somebody waits for the room. */
+/** Both ways between light and the screen, and the curve on light, as tables, finer the darker it is: powers, forty thousand
+ * times over, would keep the room waiting. */
 const STEPS = 2048;
 const MOST = 1.6;
 const table = (/** @type {(l: number) => number} */ f) =>
@@ -112,8 +109,8 @@ function printed(R, G, B, out) {
   const hue = Math.atan2(y, x);
   const warm = smooth(-0.5, 0.35, hue) * (1 - smooth(1.75, 2.3, hue));
   const C = Math.sqrt(x * x + y * y);
-  // the brown over everything comes off what is warm and pale in colour, stone above all; the brightest keeps some of
-  // the candle, the darkest most of its own, and gold nearly all
+  // the brown comes off what is warm and pale, stone above all; the brightest keeps some of the candle, the darkest most of
+  // its own, and gold nearly all
   const off =
     warm *
     smooth(0.02, 0.34, L) *
@@ -122,8 +119,8 @@ function printed(R, G, B, out) {
     (1 - 0.6 * smooth(0.062, 0.105, C));
   x -= 0.0065 * off;
   y -= 0.0225 * off;
-  // what is left of gold is worth more, and keeps to amber, short of yellow; the curve below makes orange louder of its
-  // own accord, so it is let down before; the glass's blues a little less
+  // gold is worth more, and keeps to amber, short of yellow; the curve below makes orange louder, so it is let down before;
+  // the glass's blues a little less
   const gold = warm * smooth(0.95, 1.25, hue);
   const k =
     1 +
@@ -167,18 +164,17 @@ export function cube() {
   return d;
 }
 
-/** What every program is told of the print, and what it does with a colour at the last (`graded`); and the light of a
- * spot with the fill let down and the moon come up (`dusk`; n: what is left there in the small hours; c: its colour, for
- * the moon does nothing more for blue glass). */
+/** What every program is told of the print, and what it does with a colour at the last (`graded`); and the light of a spot with
+ * the fill let down and the moon come up (`dusk`; n: what is left there in the small hours; c: its colour, for the moon does
+ * nothing more for blue glass). */
 export const LENS = `
 layout(std140) uniform Lens {
   vec4 uPrint; // exposure and balance; how much the corners fall off
-  vec4 uFrame; // two over the picture's size, the grain's place, how much of it
+  vec4 uFrame; // two over the picture's size, how much dither
   vec4 uDusk; // how far the fill is let down, how much more moon, the flicker of all the candles
   vec4 uStir; // and the desk's own, the altar's, the crown's and the rest's
 };`;
-/** How the light of a spot in the room stirs with the flames that light it, as the finished pictures' own maps have it
- * (each group's part there, fitted to those maps). */
+/** How the light of a spot stirs with the flames that light it, fitted to the finished pictures' own maps. */
 export const STIRRED = `
 float stirred(vec3 p) {
   vec3 d = p - vec3(0., 1.75, 6.25), a = p - vec3(0., 1.9, -10.6);
@@ -187,26 +183,31 @@ float stirred(vec3 p) {
   return uDusk.z * (1. + (dot(e, uStir.xyz) + uStir.w) / (e.x + e.y + e.z + 1.));
 }
 `;
-/** Which flicker (space.js `flicker`) a flame of a group keeps to, from 1: the desk's, the altar's, the crown's, the
- * rest's; 5 is the rest's too, behind red glass. @type {Record<string, number>} */
+/** Which flicker (space.js `flicker`) a flame of a group keeps to, from 1: the desk's, the altar's, the crown's, the rest's; 5 is
+ * the rest's too, behind red glass. @type {Record<string, number>} */
 const KEEPS = { desk: 1, near: 1, console: 1, altar: 2, corona: 3, votive: 5 };
 /** @param {unknown} group */
 export const keepsTo = (group) => KEEPS[String(group)] ?? 4;
-export const GRADED = `
+/** Between a step down and a step up, another for every dot of the screen, and always the same one. */
+export const SPECK = `
+float speck() {
+  vec3 h = fract(gl_FragCoord.xyx * vec3(.1031, .1030, .0973));
+  h += dot(h, h.yzx + 33.33);
+  return fract((h.x + h.y) * h.z) - fract((h.x + h.z) * h.y);
+}
+`;
+export const GRADED = `${SPECK}
 uniform mediump sampler3D uGrade;
 vec3 graded(vec3 c) {
   vec2 p = gl_FragCoord.xy * uFrame.xy - 1.;
   float r = dot(p, p) * .5;
   c = texture(uGrade, c * uPrint.rgb * ((1. - uPrint.a * r * r) * ${((SIDE - 1) / SIDE / TOP).toFixed(6)}) + ${(0.5 / SIDE).toFixed(6)}).rgb;
-  vec3 h = fract((gl_FragCoord.xyx + uFrame.z) * vec3(.1031, .1030, .0973));
-  h += dot(h, h.yzx + 33.33);
-  return c + (fract((h.x + h.y) * h.z) - fract((h.x + h.z) * h.y)) * (.0035 + uFrame.w * c.g * (1. - c.g) * 4.);
+  return c + speck() * uFrame.z;
 }
 vec3 dusk(vec3 n, vec3 c) { return mix(vec3(1.), n, uDusk.x) * (1. + max(n.b - n.r, 0.) * smoothstep(-.06, .04, c.r - c.b) * uDusk.y * vec3(.55, .9, 1.5)); }
 `;
 
-/** Tells a new program where the cube of colours is, if it looks anything up in it.
- * @param {WebGL2RenderingContext} gl @param {WebGLProgram} p */
+/** Tells a new program where the cube of colours is, if it uses it. @param {WebGL2RenderingContext} gl @param {WebGLProgram} p */
 export function develops(gl, p) {
   const at = gl.getUniformLocation(p, 'uGrade');
   if (!at) return;
@@ -230,30 +231,22 @@ export function createGrade(gl) {
   const ubo = gl.createBuffer();
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
   gl.bufferData(gl.UNIFORM_BUFFER, told.byteLength, gl.DYNAMIC_DRAW);
-  let seed = 0;
-  let was = '';
   /** How far the fill is let down at this hour. @param {number} late */
   const dusk = (late) => lerp(FILL, LATE.fill, late);
   return {
     dusk,
     /**
-     * Before a frame is drawn. The grain lies still while the eye does, and falls anew as it moves, as on a film.
-     * @param {{ width: number, height: number }} size @param {string} from @param {string} to @param {number} share
-     *   how far one has come from the one place to the other @param {number} late @param {{ all: number, live: number[] }} stir
-     *   the candles' flicker @param {ArrayLike<number>} view
-     * @param {number} [grain] how much, if not as ever
+     * Before a frame is drawn. @param {{ width: number, height: number }} size @param {string} from @param {string} to
+     * @param {number} share how far from the one place to the other @param {number} late
+     * @param {{ all: number, live: number[] }} stir the candles' flicker @param {number} [dither] none on a sheet of more steps
+     *   than a screen's
      */
-    frame({ width, height }, from, to, share, late, stir, view, grain = GRAIN) {
+    frame({ width, height }, from, to, share, late, stir, dither = DITHER) {
       const [a, b] = [PRINTS[from] ?? PRINTS.desk, PRINTS[to] ?? PRINTS.desk];
       const [stops, own, corners] = a.map((v, i) => lerp(v, b[i], share));
       const e = 2 ** ((stops + LATE.stops * late) / 2.2);
       const balance = own + LATE.balance * late;
-      const look = Array.from(view).join();
-      if (look !== was) {
-        was = look;
-        seed = (seed * 7.31 + 13.7) % 211;
-      }
-      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, seed, grain]);
+      told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, dither, 0]);
       told.set([dusk(late), MOON, stir.all, 0, ...stir.live], 8);
       gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, told);

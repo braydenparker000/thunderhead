@@ -1,13 +1,11 @@
 // @ts-check
-// The few WebGL2 pieces the space is drawn with: programs, textures from pictures and canvases, meshes.
-// Pictures upload exactly as stored: no colour conversion and no premultiplying, because its maps are data and
-// its pictures are already the colours to show (the render's own film curve). Every picture is turned over as it
-// is decoded, so t = 0 is its foot, as WebGL counts.
+// The few WebGL2 pieces the space is drawn with: programs, textures, meshes. Pictures upload exactly as stored, neither
+// converted nor premultiplied: the maps are data, and the pictures already the colours to show. Each is turned over as it is
+// decoded, so t = 0 is its foot, as WebGL counts.
 
 import { develops } from './grade.js';
 
-/** Compiles and links programs side by side where the driver can, so the page keeps moving meanwhile; throws with
- * the driver's log when one fails.
+/** Programs, compiled side by side where the driver can, so the page keeps moving; throws the driver's log when one fails.
  * @param {WebGL2RenderingContext} gl @param {[string, string][]} list vertex and fragment sources */
 export async function programs(gl, list) {
   const aside = gl.getExtension('KHR_parallel_shader_compile');
@@ -50,10 +48,7 @@ export const breath = () => new Promise((r) => setTimeout(r, 0));
 
 /** @typedef {{ p: WebGLProgram, u: (name: string) => WebGLUniformLocation | null }} Program */
 
-/**
- * An empty texture, clamped at its edges. `filter` LINEAR or NEAREST.
- * @param {WebGL2RenderingContext} gl @param {number} [filter]
- */
+/** An empty texture, clamped at its edges. @param {WebGL2RenderingContext} gl @param {number} [filter] */
 export function texture(gl, filter = gl.LINEAR) {
   const t = /** @type {WebGLTexture} */ (gl.createTexture());
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -77,11 +72,8 @@ export function plainUnpack(gl) {
 export const decode = (blob) =>
   createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' });
 
-/**
- * A picture as a texture.
- * @param {WebGL2RenderingContext} gl @param {ImageBitmap} src
- * @param {{ repeat?: boolean, mips?: boolean, aniso?: number }} [o]
- */
+/** A picture as a texture. @param {WebGL2RenderingContext} gl @param {ImageBitmap} src
+ * @param {{ repeat?: boolean, mips?: boolean, aniso?: number }} [o] */
 export function picture(gl, src, { repeat = false, mips = false, aniso = 1 } = {}) {
   const t = texture(gl);
   plainUnpack(gl);
@@ -108,14 +100,14 @@ function read(gl, { repeat = false, mips = false, aniso = 1 }) {
     );
 }
 
-// --- pictures as the graphics card itself reads them (ASTC): a quarter to a ninth of the memory and nothing to decode; made
-// beforehand (thunderhead-spaces worlds/py/astc.py), in packs of their own (`<name>-a.bin`), for the phones that have it
+// --- pictures as the graphics card itself reads them (ASTC): a quarter to a ninth of the memory and nothing to decode, in packs
+// of their own (`<name>-a.bin`, made by thunderhead-spaces worlds/py/astc.py)
 
 /** Whether this phone reads them. @param {WebGL2RenderingContext} gl */
 export const presses = (gl) =>
   Boolean(gl.getExtension('WEBGL_compressed_texture_astc')?.getSupportedProfiles().includes('ldr'));
-/** A picture's shape in its pack: width, height, a block's side, how many sizes; and for a piece of another picture where on
- * it it goes (dots, from the foot). @typedef {number[]} Shape */
+/** A picture's shape in its pack: width, height, a block's side, how many sizes; a piece of another picture also has where on it
+ * it goes (dots, from the foot). @typedef {number[]} Shape */
 /** A file of a pack. @typedef {Blob & { shape?: Shape }} Packed */
 /** @param {WebGL2RenderingContext} gl @param {number} b */
 const formatOf = (gl, b) => /** @type {any} */ (gl.getExtension('WEBGL_compressed_texture_astc'))[`COMPRESSED_RGBA_ASTC_${b}x${b}_KHR`];
@@ -125,7 +117,7 @@ export function pressed(gl, [w, h, b, levels]) {
   gl.texStorage2D(gl.TEXTURE_2D, levels, formatOf(gl, b), w, h);
   return t;
 }
-/** Sends rows of it up, from the one its blocks begin at (whole rows of blocks, or the last). @param {WebGL2RenderingContext} gl
+/** Sends rows of it up (whole rows of blocks, or the last). @param {WebGL2RenderingContext} gl
  * @param {WebGLTexture} t @param {Shape} shape @param {Uint8Array} blocks all of it @param {number} from @param {number} rows
  * @param {number} [level] @param {number[]} [at] the corner of the piece, when it is one */
 export function press(gl, t, [w, h, b], blocks, from, rows, level = 0, [x, y] = [0, 0]) {
@@ -185,14 +177,9 @@ export async function unpack(pack) {
 /** A gzipped file's bytes. @param {Blob} b @returns {Promise<ArrayBuffer>} */
 export const gunzip = (b) => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 
-/**
- * A mesh: one interleaved float buffer, its attributes, and optional 16- or 32-bit indices.
- * @param {WebGL2RenderingContext} gl
- * @param {Float32Array} data
- * @param {{ loc: number, size: number }[]} attrs in buffer order
- * @param {Uint16Array | Uint32Array} [index]
- * @param {number} [usage] gl.STATIC_DRAW unless given
- */
+/** A mesh: one interleaved float buffer, its attributes, and maybe indices.
+ * @param {WebGL2RenderingContext} gl @param {Float32Array} data @param {{ loc: number, size: number }[]} attrs in buffer order
+ * @param {Uint16Array | Uint32Array} [index] @param {number} [usage] */
 export function mesh(gl, data, attrs, index, usage = gl.STATIC_DRAW) {
   const vao = /** @type {WebGLVertexArrayObject} */ (gl.createVertexArray());
   gl.bindVertexArray(vao);
@@ -246,5 +233,5 @@ export function bindTextures(gl, prog, pairs) {
   });
 }
 
-/** The square every picture and screen-space pass draws (attribute 0, corners at -1 and 1). @param {WebGL2RenderingContext} gl */
+/** The square every full-screen pass draws (attribute 0, corners at -1 and 1). @param {WebGL2RenderingContext} gl */
 export const quad = (gl) => mesh(gl, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), [{ loc: 0, size: 2 }]);

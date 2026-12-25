@@ -1,84 +1,73 @@
 // @ts-check
-// The book's hand: how its pages are written and painted. Each page is drawn into a transparent canvas that the space lays
-// on the rendered vellum as ink (surfaces.js); the colours here are what each ink does to the skin under it. The pages
-// themselves are laid out in pages.js.
-//
-// The hands: Felipa, an Elizabethan italic, is the book's own; Bilbo Swash Caps the owner's; UnifrakturCook the rubrics;
-// EB Garamond the numerals. The first three reserve their names, so their subsets here are renamed (fonts/, each with its
-// licence): Hours Hand, Hours Swash and Hours Rubric. Every word is its own piece of handwriting: a little turned, lifted
-// and slanted, on a line that wanders. A reply is written as it arrives, at the pen's own pace.
-//
-// The painter's part (initials, seals, silk, scrolls, flourishes, each month's KL) comes with the release as one painted
-// sheet, most of it cut from leaves painted in the fifteenth century (`takeSheet`).
+// The book's hand (docs/design/WORLDS.md "The book", "Type"): how its pages are written and painted, on transparent canvases
+// laid on the rendered vellum as ink (surfaces.js); the colours here are what each ink does to the skin. pages.js lays the
+// pages out. The painter's part (initials, seals, silk, scrolls) comes with the release as one sheet (`takeSheet`).
 
-/** A page in page units (pu), a little wider than a phone's screen; the canvas may be any size of the same shape. */
+/** A page in page units (pu). */
 export const PAGE = { W: 1120, H: 2080 };
-/** Inside the painted bars of each page, and its words' own margins. The right-hand page's border is on its right. */
+/** Inside the painted bars of each page, and its words' own margins. */
 export const FRAME = { R: { x0: 34, x1: 934, y0: 88, y1: 1992 }, L: { x0: 186, x1: 1086, y0: 88, y1: 1992 } };
 export const RECTO = { x0: 76, x1: 894 };
 export const VERSO = { x0: 226, x1: 1044 };
 /** From one line of the book's hand to the next. */
-export const LEAD = 56;
+export const LEAD = 57;
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 /** @typedef {[number, number, number]} RGB */
-/** @typedef {{ dense: RGB, thin: RGB, wet: RGB }} Ink */
+/** As it lies thick, and where the pen ran thin. @typedef {{ dense: RGB, thin: RGB }} Ink */
 /** @type {Record<string, Ink>} */
 export const INKS = {
-  iron: { dense: [0.21, 0.17, 0.13], thin: [0.5, 0.39, 0.27], wet: [0.62, 0.68, 0.98] },
-  blueblack: { dense: [0.18, 0.19, 0.26], thin: [0.44, 0.46, 0.57], wet: [0.78, 0.82, 1] },
-  red: { dense: [0.55, 0.12, 0.09], thin: [0.74, 0.37, 0.28], wet: [0.86, 0.76, 0.76] },
-  blue: { dense: [0.17, 0.27, 0.66], thin: [0.42, 0.52, 0.8], wet: [0.88, 0.92, 1] },
-  sepia: { dense: [0.42, 0.31, 0.2], thin: [0.55, 0.43, 0.3], wet: [0.74, 0.77, 0.95] },
-  pencil: { dense: [0.7, 0.69, 0.68], thin: [0.78, 0.77, 0.76], wet: [1, 1, 1] },
+  iron: { dense: [0.21, 0.17, 0.13], thin: [0.5, 0.39, 0.27] },
+  blueblack: { dense: [0.18, 0.19, 0.26], thin: [0.44, 0.46, 0.57] },
+  red: { dense: [0.55, 0.12, 0.09], thin: [0.74, 0.37, 0.28] },
+  blue: { dense: [0.17, 0.27, 0.66], thin: [0.42, 0.52, 0.8] },
+  quill: { dense: [0.1, 0.16, 0.42], thin: [0.17, 0.25, 0.52] },
+  sepia: { dense: [0.42, 0.31, 0.2], thin: [0.55, 0.43, 0.3] },
+  pencil: { dense: [0.7, 0.69, 0.68], thin: [0.78, 0.77, 0.76] },
 };
-
 
 /**
- * A hand: the face and size it writes in, its ink, and how it wanders: rot (degrees), slant and base (pu)
- * per word, drift (pu) of the line, weight (a heavier pen), lps (letters a second while writing).
- * @typedef {{ face: string, size: number, ink: string, weight?: number, rot?: number, slant?: number,
- *   base?: number, drift?: number, lps?: number }} Hand
+ * A hand, and how it wanders: rot (degrees), slant and base (pu) per word, drift (pu) of the line; weight: a line round
+ * every letter; bold: the face's heavier cut; press: printed, so it stands still.
+ * @typedef {{ face: string, size: number, ink: string, weight?: number, bold?: boolean, press?: boolean, rot?: number,
+ *   slant?: number, base?: number, drift?: number }} Hand
  */
+/** The type the book's own words are printed in. */
+const PRINT = { face: 'Hours Print', size: 45.7, weight: 0, press: true };
 /** @type {Record<string, Hand>} */
 export const HANDS = {
-  body: {
-    face: 'Hours Hand',
-    size: 45,
-    ink: 'iron',
-    weight: 1.1,
-    rot: 0.4,
-    slant: 0.014,
-    base: 0.5,
-    drift: 0.9,
-    lps: 26,
-  },
-  strong: { face: 'Hours Hand', size: 45, ink: 'red', weight: 1.5, rot: 0.4, slant: 0.014, base: 0.5, drift: 0.9 },
-  asker: {
-    face: 'Hours Swash',
-    size: 58,
-    ink: 'blue',
-    weight: 2.4,
-    rot: 0.6,
-    slant: 0.018,
-    base: 0.7,
-    drift: 1.2,
-    lps: 26,
-  },
-  rubric: { face: 'Hours Rubric', size: 30, ink: 'red', rot: 0.25, slant: 0.008, base: 0.25, drift: 0.4 },
-  head: { face: 'Hours Rubric', size: 38, ink: 'red', rot: 0.2, slant: 0.006, base: 0.2, drift: 0.3 },
+  body: { ...PRINT, ink: 'iron' },
+  strong: { ...PRINT, ink: 'red', bold: true },
+  red: { ...PRINT, size: 41, ink: 'red' },
+  italic: { ...PRINT, size: 38, ink: 'sepia' },
+  asker: { face: 'Hours Swash', size: 58, ink: 'quill', weight: 2.6, rot: 0.6, slant: 0.018, base: 0.7, drift: 1.2 },
   pencil: { face: 'Hours Swash', size: 52, ink: 'pencil', weight: 1, rot: 0.4, base: 0.4 },
-  red: { face: 'Hours Hand', size: 40, ink: 'red', weight: 1, rot: 0.45, slant: 0.018, base: 0.45, drift: 0.9 },
-  italic: { face: 'Hours Hand', size: 36, ink: 'sepia', weight: 0.9, rot: 0.3, slant: 0.012, base: 0.3, drift: 0.5 },
-  mono: { face: 'Geist Mono', size: 23, ink: 'sepia', rot: 0.05 },
+  rubric: { face: 'Hours Rubric', size: 30, ink: 'red', press: true },
+  head: { face: 'Hours Rubric', size: 38, ink: 'red', press: true },
+  mono: { face: 'Geist Mono', size: 23, ink: 'sepia', press: true },
 };
 
-/** The faces the pages use: load them before drawing. */
-export const FACES = ['Hours Hand', 'Hours Swash', 'Hours Rubric', 'EB Garamond'];
+/** The faces the pages use. */
+export const FACES = ['Hours Print', 'Hours Swash', 'Hours Rubric', 'Hours Hand', 'EB Garamond'];
 
-/** Resolves once every face is ready (or has failed: the pages then fall back to the browser's serif). */
-export const loadFaces = () =>
-  Promise.all(FACES.map((f) => document.fonts.load(`40px "${f}"`, '℣¶❧Aa').catch(() => []))).then(() => {});
+/** Asks for the faces until each has come: before the space's stylesheet is in, the browser says it is done, with none. One
+ * that cannot be read is not asked for again. */
+async function fetchFaces() {
+  let left = [...FACES.map((f) => `40px "${f}"`), `700 40px "${PRINT.face}"`];
+  for (let ms = 40; ; ms = Math.min(3000, ms * 1.6)) {
+    const n = await Promise.all(left.map((f) => document.fonts.load(f, '℣¶❧Aa').then((l) => l.length, () => 1)));
+    left = left.filter((_, i) => !n[i]);
+    if (!left.length) break;
+    await new Promise((r) => setTimeout(r, ms));
+  }
+  cache.clear(); // (set in another face, and wrong)
+}
+/** @type {Promise<void> | null} */
+let faces = null;
+/** Resolves once every face is here, however long that takes: what is drawn is to be drawn again. */
+export const allFaces = () => (faces ??= fetchFaces());
+/** The same, or after four seconds: one begins in the browser's serif then. */
+export const loadFaces = () => Promise.race([allFaces(), new Promise((r) => setTimeout(r, 4000))]);
 
 // ---------------------------------------------------------------- numbers and days
 
@@ -117,7 +106,7 @@ export function clockRubric(h) {
 
 // ---------------------------------------------------------------- the hand
 
-/** A small generator: the same words get the same hand every time they are drawn. @param {string} s */
+/** The same words get the same hand every time they are drawn. @param {string} s */
 export function seeded(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -132,7 +121,7 @@ export function seeded(s) {
 export const gauss = (r) => (r() + r() + r() - 1.5) * 2;
 
 /** @param {Hand} h */
-export const fontOf = (h) => `${h.size}px "${h.face}", "EB Garamond", Georgia, serif`;
+export const fontOf = (h) => `${h.bold ? '700 ' : ''}${h.size}px "${h.face}", "EB Garamond", Georgia, serif`;
 
 /** @param {number[]} c @param {number} [a] */
 export const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
@@ -140,15 +129,14 @@ export const css = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /**
- * A word set on a line, with its own small wandering and the pen's load when it was written.
- * @typedef {{ s: string, hand: Hand, glue: boolean, x: number, line: number, w: number, rot: number, slant: number,
- *   scale: number, base: number, load: number, c0: number, c1: number }} Word
+ * A word set on a line, `gap` after the last. `glue`: with no space; `on`: the next piece of what was too wide for a line.
+ * @typedef {{ s: string, hand: Hand, glue: boolean, on?: boolean, gap: number, x: number, line: number, w: number, rot: number,
+ *   slant: number, scale: number, base: number, load: number }} Word
  */
-/**
- * A paragraph set between two margins: its words, its lines' drift, and its initial.
+/** A paragraph set.
  * @typedef {{ words: Word[], lines: number, lead: number, drift: { a: number, k: number, ph: number, slope: number }[],
  *   cap: { letter: string, x: number, dy: number, side: number, ground: 'blue' | 'rose' } | null,
- *   height: number, chars: number, x0: number }} Para
+ *   height: number, x0: number }} Para
  */
 
 /** @type {Map<string, Para>} */
@@ -158,7 +146,7 @@ const MAX_CACHE = 350;
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 const LTR = /[A-Za-z\u00c0-\u024f\u0370-\u052f]/;
 
-/** A word in the pieces that fit a column `w` wide: whole when it fits. @param {CanvasRenderingContext2D} ctx
+/** A word in the pieces that fit a column `w` wide. @param {Ctx} ctx
  * @param {string} s @param {number} w @returns {string[]} */
 function broken(ctx, s, w) {
   const fits = (/** @type {string} */ t) => ctx.measureText(t).width * 1.02 <= w;
@@ -177,8 +165,8 @@ function broken(ctx, s, w) {
   return out;
 }
 
-/** Puts a line's words, set from left to right, in the order they are read: a run of the other direction (Hebrew in an
- * English line, or English in a Hebrew one) is turned about within its own span.
+/** Puts a line's words in the order they are read: a run of the other direction (Hebrew in an English line, or the other
+ * way) is turned about within its own span.
  * @param {Word[]} ln @param {boolean} rtl the paragraph's own direction */
 function reorder(ln, rtl) {
   const turn = (/** @type {Word[]} */ run) => {
@@ -196,22 +184,76 @@ function reorder(ln, rtl) {
   }
 }
 
+/** How far a full line may be drawn in (`less`) or out: its spaces, its letters, each of its own width. One that wants more
+ * is left short: better than a hole. */
+const GIVE = { less: { gaps: 0.3, letters: 0.02 }, more: { gaps: 0.5, letters: 0.03 } };
 /**
- * Sets runs of words between x0 and x1 (pu), each run in its own hand: lines broken by width, a gilded
- * initial `drop.lines` lines tall if asked. Cached unless `noCache` is set.
- * @param {CanvasRenderingContext2D} ctx
+ * Breaks a printed paragraph where its lines come out most even, all weighed together (as Knuth and Plass do it), and draws
+ * each out to its measure.
+ * @param {Word[]} words @param {(line: number) => number} room how wide each line is @returns {Word[][]}
+ */
+function evenly(words, room) {
+  const n = words.length;
+  /** How hard a line is drawn out (to 1) or in (to -1) to be full. */
+  const tight = (/** @type {number} */ extra, /** @type {number} */ gaps, /** @type {number} */ w) => {
+    const g = extra < 0 ? GIVE.less : GIVE.more;
+    return extra / (g.gaps * gaps + g.letters * (w - gaps) || 1);
+  };
+  /** The best way to have come to each word as a line's first. @type {{ cost: number, from: number, line: number, r: number }[]} */
+  const best = [{ cost: 0, from: -1, line: 0, r: 0 }];
+  for (let i = 0; i < n; i++) {
+    const { cost, line } = best[i] ?? {};
+    if (cost === undefined) continue;
+    let w = 0;
+    let gaps = 0;
+    for (let j = i; j < n; j++) {
+      if (j > i) gaps += words[j].gap;
+      w += words[j].w + (j > i ? words[j].gap : 0);
+      const r = tight(room(line) - w, gaps, w);
+      if (r < -1 && j > i) break;
+      const next = words[j + 1];
+      if (next?.glue && !next.on && r > 0) continue; // (a comma after a word stressed goes with it)
+      const short = r > 0 && !next;
+      const lone = short && i > 0 && w < room(line) * 0.2 ? 1.5 : 0; // a last line of one short word
+      const c = cost + (0.6 + (short ? 0 : Math.min(400, r * r))) ** 2 + lone;
+      if (c < (best[j + 1]?.cost ?? Infinity))
+        best[j + 1] = { cost: c, from: i, line: line + 1, r: short || r > 1 ? 0 : Math.max(-1, r) };
+    }
+    best[i + 1] ??= { cost: cost + 1e6, from: i, line: line + 1, r: 0 };
+  }
+  /** @type {Word[][]} */
+  const lines = [];
+  for (let to = n; to > 0; to = best[to].from) {
+    const { from, line, r } = best[to];
+    const g = r < 0 ? GIVE.less : GIVE.more;
+    const e = 1 + r * g.letters;
+    let x = 0;
+    for (let i = from; i < to; i++) {
+      const wd = words[i];
+      if (i > from) x += wd.gap * (1 + r * g.gaps);
+      Object.assign(wd, { x, w: wd.w * e, scale: e, line: line - 1 });
+      x += wd.w;
+    }
+    lines.unshift(words.slice(from, to));
+  }
+  return lines;
+}
+
+/**
+ * Sets runs of words between x0 and x1 (pu). `drop`: under a gilded initial, `lines` lines tall.
+ * @param {Ctx} ctx
  * @param {{ text: string, hand: Hand, glue?: boolean }[]} runs `glue`: goes on from the last with no space between
  * @param {number} x0 @param {number} x1
  * @param {{ lead?: number, drop?: { letter: string, ground: 'blue' | 'rose', lines: number }, seed?: string,
- *   align?: 'left' | 'center' | 'right', noCache?: boolean }} [o]
+ *   align?: 'left' | 'center' | 'right', full?: boolean, noCache?: boolean }} [o] `full`: a column, both its sides even
  * @returns {Para}
  */
 export function setPara(ctx, runs, x0, x1, o = {}) {
   const lead = o.lead ?? LEAD;
   const drop = o.drop ? `${o.drop.letter}${o.drop.ground}${o.drop.lines}` : '';
-  const text = runs.map((r) => `${r.hand.face}${r.hand.size}:${r.text}`).join('\u0001');
+  const text = runs.map((r) => `${fontOf(r.hand)}:${r.text}`).join('\u0001');
   const inks = runs.map((r) => r.hand.ink).join();
-  const key = o.noCache ? '' : `${x0}|${x1}|${lead}|${o.align}|${drop}|${o.seed}|${inks}|${text}`;
+  const key = o.noCache ? '' : `${x0}|${x1}|${lead}|${o.align}|${o.full}|${drop}|${o.seed}|${inks}|${text}`;
   if (key) {
     const hit = cache.get(key);
     if (hit) return hit;
@@ -219,35 +261,30 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
   const rand = seeded(o.seed ?? text);
   /** @type {Word[]} */
   const words = [];
-  let chars = 0;
-  // the pen is dipped every 18 to 44 words, and thins between
+  // the pen is dipped every 18 to 44 words, and the ink thins between
   let dipLeft = 0;
   let dipLen = 1;
   for (const run of runs) {
-    ctx.font = fontOf(run.hand);
-    let first = Boolean(run.glue);
+    const h = run.hand;
+    ctx.font = fontOf(h);
+    let glue = Boolean(run.glue);
+    const space = Math.max(ctx.measureText(' ').width, h.press ? h.size * 0.235 : 0); // (the print's own is narrow)
     // a word wider than the page (a bare link) is broken, first where it has a joint, then where it must be
     const parts = run.text
       .split(/\s+/)
       .filter(Boolean)
-      .flatMap((s) => broken(ctx, s, x1 - x0 - (o.drop ? o.drop.lines * lead : 0)).map((p, i) => ({ s: p, on: i > 0 })));
+      .flatMap((s) => broken(ctx, s, x1 - x0 - (o.drop?.lines ?? 0) * lead).map((p, i) => ({ s: p, on: i > 0 })));
     for (const { s, on } of parts) {
-      if (on) {
-        chars--; // no space stood before it
-        first = true;
-      }
-      if (dipLeft <= 0) {
-        dipLen = 18 + Math.floor(rand() * 27);
-        dipLeft = dipLen;
-      }
-      const load = 1 - 0.7 * (1 - dipLeft / dipLen);
+      if (dipLeft <= 0) dipLeft = dipLen = 18 + Math.floor(rand() * 27);
+      const load = h.press ? 1 : 0.5 + (0.5 * dipLeft) / dipLen;
       dipLeft--;
-      const h = run.hand;
-      const scale = 1 + 0.012 * gauss(rand);
+      const scale = h.press ? 1 : 1 + 0.012 * gauss(rand);
       words.push({
         s,
         hand: h,
-        glue: first,
+        glue: glue || on,
+        on,
+        gap: glue || on ? 0 : space,
         x: 0,
         line: 0,
         w: ctx.measureText(s).width * scale,
@@ -256,11 +293,8 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
         scale,
         base: (h.base ?? 0) * gauss(rand),
         load,
-        c0: chars,
-        c1: chars + s.length,
       });
-      chars += s.length + 1;
-      first = false;
+      glue = false;
     }
   }
   // the initial's square, from the body's capital height
@@ -278,29 +312,30 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
     for (let i = 0; i < o.drop.lines; i++) indents[i] = side + (o.drop.lines > 2 ? 0.38 : 0.2) * lead;
     cap = { letter: o.drop.letter, x: x0, dy: top, side, ground: o.drop.ground };
   }
-  // greedy lines
-  let line = 0;
-  let w = 0;
-  /** @type {Word[][]} */
-  const lines = [[]];
-  for (const wd of words) {
-    ctx.font = fontOf(wd.hand);
-    const sp = wd.glue ? 0 : ctx.measureText(' ').width;
-    const avail = x1 - x0 - (indents[line] ?? 0);
-    if (lines[line].length && w + sp + wd.w > avail) {
-      line++;
-      lines.push([]);
-      w = 0;
-    }
-    const ln = lines[line];
-    if (ln.length) w += sp * (1 + 0.1 * gauss(rand));
-    wd.x = w;
-    wd.line = line;
-    w += wd.w;
-    ln.push(wd);
-  }
-  // place: alignment and each line's indent; Hebrew and Arabic run from the right
+  const room = (/** @type {number} */ i) => x1 - x0 - (indents[i] ?? 0);
   const rtl = RTL.test(words.find((wd) => RTL.test(wd.s) || LTR.test(wd.s))?.s ?? '');
+  /** @type {Word[][]} */
+  let lines = [[]];
+  if (o.full && words.length && !words.some((wd) => RTL.test(wd.s))) {
+    lines = evenly(words, room);
+  } else {
+    let line = 0;
+    let w = 0;
+    for (const wd of words) {
+      if (lines[line].length && w + wd.gap + wd.w > room(line)) {
+        line++;
+        lines.push([]);
+        w = 0;
+      }
+      const ln = lines[line];
+      if (ln.length) w += wd.gap * (wd.hand.press ? 1 : 1 + 0.1 * gauss(rand));
+      wd.x = w;
+      wd.line = line;
+      w += wd.w;
+      ln.push(wd);
+    }
+  }
+  // Hebrew and Arabic run from the right
   for (const [i, ln] of lines.entries()) {
     if (!ln.length) continue;
     const ind = indents[i] ?? 0;
@@ -314,11 +349,11 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
     a: (ln[0]?.hand.drift ?? 0) * gauss(rand),
     k: (2 * Math.PI) / (500 + 400 * rand()),
     ph: 6.3 * rand(),
-    slope: 0.0018 * gauss(rand),
+    slope: ln[0]?.hand.press ? 0 : 0.0018 * gauss(rand),
   }));
   let height = lines.length * lead;
   if (cap) height = Math.max(height, cap.dy + cap.side + 0.85 * lead);
-  const para = { words, lines: lines.length, lead, drift, cap, height, chars, x0 };
+  const para = { words, lines: lines.length, lead, drift, cap, height, x0 };
   if (key) {
     if (cache.size >= MAX_CACHE) {
       const first = cache.keys().next().value;
@@ -329,84 +364,48 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
   return para;
 }
 
-/**
- * How a paragraph is drawn now: how much of it is written, how wet, how faded.
- * @typedef {{ reveal?: number, start?: number, now?: number, lps?: number, fade?: (y: number) => number,
- *   clip?: [number, number] }} Pen
- * reveal: characters written (all if absent); start and now (ms): the pen's clock, so that each word dries in
- * its own time (wet for about a second after the pen leaves it); fade: an opacity for each baseline; clip:
- * the baselines drawn.
- */
-
-/** Draws one word with the hand's wandering. @param {CanvasRenderingContext2D} ctx @param {Word} wd
- * @param {number} x @param {number} y @param {RGB} col @param {number} alpha @param {number} part 0..1 written */
-function word(ctx, wd, x, y, col, alpha, part) {
-  const c = Math.cos(wd.rot);
-  const s = Math.sin(wd.rot);
-  const k = wd.scale;
+/** Draws one word.
+ * @param {Ctx} ctx @param {Word} wd @param {number} x @param {number} y @param {RGB} col @param {number} alpha */
+function word(ctx, wd, x, y, col, alpha) {
+  const { rot, slant, scale: k, hand } = wd;
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  const v = hand.press ? 1 : k;
   ctx.save();
-  ctx.transform(k * c, k * s, k * (-c * wd.slant - s), k * (-s * wd.slant + c), x, y + wd.base);
-  if (part < 1) {
-    ctx.beginPath();
-    ctx.rect(-4, -wd.hand.size * 1.4, (wd.w / k) * part + 2, wd.hand.size * 2.2);
-    ctx.clip();
-  }
-  ctx.font = fontOf(wd.hand);
+  ctx.transform(k * c, k * s, v * (-c * slant - s), v * (c - s * slant), x, y + wd.base);
   ctx.fillStyle = css(col, alpha);
   ctx.fillText(wd.s, 0, 0);
-  if (wd.hand.weight) {
+  if (hand.weight) {
+    // a heavier pen
     ctx.strokeStyle = css(col, alpha * 0.85);
-    ctx.lineWidth = wd.hand.weight * 0.45;
+    ctx.lineWidth = hand.weight * 0.45;
     ctx.lineJoin = 'round';
     ctx.strokeText(wd.s, 0, 0);
   }
   ctx.restore();
 }
 
-/** Where the pen is on the page (pu), and when it was last there (ms). */
-export const nib = { x: 0, y: 0, at: -1e9 };
 /**
- * Draws a set paragraph from baseline y. Returns whether any of it is still being written or wet.
- * @param {CanvasRenderingContext2D} ctx @param {Para} p @param {number} y @param {Pen} [pen]
+ * From baseline y; `clip`: only what stands between two baselines.
+ * @param {Ctx} ctx @param {Para} p @param {number} y @param {{ clip?: [number, number] }} [o]
  */
-export function drawPara(ctx, p, y, pen = {}) {
-  const now = pen.now ?? 0;
-  const lps = pen.lps ?? 22;
-  const lead = p.lead ?? LEAD;
-  const reveal = pen.reveal ?? Number.POSITIVE_INFINITY;
-  const capMs = p.cap ? 700 : 0;
-  let wet = false;
-  if (p.cap) {
-    const a = pen.fade ? pen.fade(y) : 1;
-    const inClip = !pen.clip || (y >= pen.clip[0] && y <= pen.clip[1] + lead);
-    const shown = pen.start == null ? 1 : Math.min(1, Math.max(0, (now - pen.start) / capMs));
-    if (inClip && a > 0.01 && shown > 0)
-      initial(ctx, p.cap.letter, p.cap.x, y + p.cap.dy, p.cap.side, p.cap.ground, a * shown);
-    if (shown < 1) return true;
-  }
+export function drawPara(ctx, p, y, { clip } = {}) {
+  const { lead } = p;
+  if (p.cap && (!clip || (y + p.cap.dy + p.cap.side >= clip[0] && y + p.cap.dy <= clip[1])))
+    initial(ctx, p.cap.letter, p.cap.x, y + p.cap.dy, p.cap.side, p.cap.ground);
+  let font = '';
   for (const wd of p.words) {
-    if (wd.c0 >= reveal) break;
     const yb = y + wd.line * lead;
-    if (pen.clip && (yb < pen.clip[0] || yb > pen.clip[1])) continue;
-    const a = pen.fade ? pen.fade(yb) : 1;
-    if (a <= 0.01) continue;
+    if (clip && (yb < clip[0] || yb > clip[1])) continue;
+    const { hand } = wd;
+    const f = fontOf(hand);
+    if (f !== font) ctx.font = font = f;
+    const ink = INKS[hand.ink] ?? INKS.iron;
     const d = p.drift[wd.line];
     const dy = d.a * Math.sin(d.k * wd.x + d.ph) + d.slope * (wd.x - p.x0);
-    const ink = INKS[wd.hand.ink] ?? INKS.iron;
-    let col = mix(ink.thin, ink.dense, 0.42 + 0.58 * wd.load);
-    const part = Math.min(1, (reveal - wd.c0) / Math.max(1, wd.s.length));
-    if (part < 1) Object.assign(nib, { x: wd.x + wd.w * part, y: yb + dy, at: now });
-    if (pen.start != null) {
-      const done = pen.start + capMs + (Math.min(reveal, wd.c1) / lps) * 1000;
-      const w = part < 1 ? 1 : Math.exp(-Math.max(0, now - done) / 900);
-      if (w > 0.02) {
-        wet = true;
-        col = mix(col, [col[0] * ink.wet[0], col[1] * ink.wet[1], col[2] * ink.wet[2]], w);
-      }
-    }
-    word(ctx, wd, wd.x, yb + dy, col, a * (wd.hand.ink === 'pencil' ? 0.8 : 0.97), part);
+    const alpha = hand.press ? 1 : hand.ink === 'pencil' ? 0.8 : 0.97;
+    word(ctx, wd, wd.x, yb + dy, mix(ink.thin, ink.dense, 0.42 + 0.58 * wd.load), alpha);
   }
-  return wet || reveal < p.chars;
 }
 
 // ---------------------------------------------------------------- the painter's work
@@ -431,8 +430,8 @@ export const takeSheet = (img, at) => {
 /** @param {CanvasImageSource | null} img */
 export const takeSky = (img) => Object.assign(art, { sky: img });
 
-/** Lays a painted piece on the page (pu): `h` from its own shape if left out, turned about if `w` is negative. Nothing
- * is there until the sheet is. @param {Ctx} ctx @param {string} name @param {number} x @param {number} y
+/** Lays a painted piece on the page (pu), if the sheet is here: `h` from its own shape if left out, turned about if `w` is
+ * negative. @param {Ctx} ctx @param {string} name @param {number} x @param {number} y
  * @param {number} w @param {number} [h] @param {number} [alpha] @returns {boolean} whether it was laid */
 export function stamp(ctx, name, x, y, w, h = 0, alpha = 1) {
   const s = art.at[name];
@@ -451,7 +450,7 @@ export function stamp(ctx, name, x, y, w, h = 0, alpha = 1) {
 }
 /** A painted piece drawn out over a larger place: its corners `c` (on the sheet) whole, `k` times their size there.
  * @param {Ctx} ctx @param {string} name @param {number} x @param {number} y @param {number} w @param {number} h
- * @param {number} c @param {number} [k] @param {number} [cy] the corners' height, when it is another */
+ * @param {number} c @param {number} [k] @param {number} [cy] their height, when another */
 export function spread(ctx, name, x, y, w, h, c, k = 1, cy = c) {
   const s = art.at[name];
   if (!art.img || !s) return;
@@ -475,8 +474,7 @@ export function sky(ctx, x, y, w, h) {
 }
 export const hasSky = () => art.sky !== null;
 
-/** A painted initial in its gilded frame: a blue letter or a red one, on gold among leaves of the other colour. `side`
- * is the frame's; its knots stand a little outside. @param {Ctx} ctx @param {string} letter @param {number} x
+/** A painted initial in its gilded frame, `side` wide. @param {Ctx} ctx @param {string} letter @param {number} x
  * @param {number} y top @param {number} side @param {'blue' | 'rose'} ground @param {number} [alpha] */
 export function initial(ctx, letter, x, y, side, ground, alpha = 1) {
   const o = side * 0.065;
@@ -487,7 +485,7 @@ export function initial(ctx, letter, x, y, side, ground, alpha = 1) {
 /** A raised gold ball. @param {Ctx} ctx @param {number} cx @param {number} cy @param {number} r */
 export const goldDot = (ctx, cx, cy, r) => stamp(ctx, 'ball', cx - r * 1.12, cy - r * 1.12, r * 2.24);
 
-/** A ruled line, a little uneven, in an ink. @param {CanvasRenderingContext2D} ctx @param {number} x0
+/** A ruled line, a little uneven, in an ink. @param {Ctx} ctx @param {number} x0
  * @param {number} x1 @param {number} y @param {number} width @param {string} ink @param {number} [alpha] */
 export function ruled(ctx, x0, x1, y, width, ink, alpha = 0.95) {
   const rand = seeded(`${x0}${x1}${y}${width}`);
@@ -507,7 +505,7 @@ export function ruled(ctx, x0, x1, y, width, ink, alpha = 0.95) {
   ctx.restore();
 }
 
-/** A line filler: the painted bar a scribe closed a short line with, blue and red under white penwork, gold between.
+/** The painted bar a scribe closed a short line with.
  * @param {Ctx} ctx @param {number} x0 @param {number} x1 @param {number} y its middle
  * @param {number} [h] @param {number} [turn] which colour it begins with */
 export function filler(ctx, x0, x1, y, h = 20, turn = 0) {
@@ -527,7 +525,7 @@ export function filler(ctx, x0, x1, y, h = 20, turn = 0) {
   for (const e of [x0, x1]) goldDot(ctx, e, y, h * 0.42);
 }
 
-/** A ribbon of plain silk, hanging: the two stitched edges of today's, side by side, its cut end at the foot.
+/** A ribbon of plain silk, hanging: the two stitched edges of today's, side by side.
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
 export function silk(ctx, x, y, w, h) {
   const s = art.at['silk-R1'];
@@ -548,21 +546,20 @@ export function silk(ctx, x, y, w, h) {
 
 /** How deep a page's penwork is under its heading. */
 export const RULE = 158;
-/** The penwork under a page's heading, red and blue about a gilded ball. @param {Ctx} ctx
+/** The penwork under a page's heading. @param {Ctx} ctx
  * @param {number} x0 @param {number} x1 @param {number} y its top @param {number} [h] its depth */
 export function headRule(ctx, x0, x1, y, h = RULE) {
   const w = (h * (art.at.rule?.[2] ?? 1)) / (art.at.rule?.[3] ?? 1);
   if (!stamp(ctx, 'rule', (x0 + x1 - w) / 2, y, w, h)) ruled(ctx, x0, x1, y + 14, 1.4, 'red', 0.8);
 }
 
-/** A red wax seal, and what is pressed into it: a star, an arrow while it can send, a microphone where a tap speaks, a
- * square where it stops the work, and the two marks of a voice kept.
+/** A red wax seal.
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r
  * @param {'star' | 'send' | 'voice' | 'stop' | 'play' | 'pause'} [bears] */
 export const seal = (ctx, x, y, r, bears = 'star') =>
   stamp(ctx, `seal-${bears}`, x - r * 1.25, y - r * 1.25, r * 2.5) || blot(ctx, x, y, r, 'red', SIGNS[bears]);
 const SIGNS = { star: '✶', send: '↑', voice: '●', stop: '■', play: '▶', pause: '❚❚' };
-/** What can be pressed, where the painted sheet is not here: a round of ink with its sign.
+/** What can be pressed, while the painted sheet is not here.
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} r @param {string} ink @param {string} sign */
 export function blot(ctx, x, y, r, ink, sign) {
   ctx.save();
@@ -575,32 +572,33 @@ export function blot(ctx, x, y, r, ink, sign) {
   ctx.restore();
 }
 
-/** A slip of thinner skin tacked into the page with red silk: what is kept here but was not written here.
+/** A slip of thinner skin tacked into the page: what was not written here.
  * @param {Ctx} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
 const slip = (ctx, x, y, w, h) => spread(ctx, 'slip', x - 13, y - 11, w + 28, h + 30, 40);
 
-/** Writes a short single line (a heading, a label) in a hand. @param {CanvasRenderingContext2D} ctx
+/** Writes a single line. @param {Ctx} ctx
  * @param {Hand} hand @param {string} text @param {number} x @param {number} y
- * @param {{ align?: 'left' | 'center' | 'right', fade?: (y: number) => number }} [o] */
+ * @param {{ align?: 'left' | 'center' | 'right' }} [o] */
 export function line(ctx, hand, text, x, y, o = {}) {
   const w = 4000;
   const x0 = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
   const p = setPara(ctx, [{ text, hand }], x0, x0 + w, { align: o.align });
-  drawPara(ctx, p, y, { fade: o.fade });
+  drawPara(ctx, p, y);
   return p;
 }
 
-/** The width a hand gives a text. @param {CanvasRenderingContext2D} ctx @param {Hand} hand @param {string} s */
+/** The width a hand gives a text. @param {Ctx} ctx @param {Hand} hand @param {string} s */
 export function widthOf(ctx, hand, s) {
   ctx.font = fontOf(hand);
   return ctx.measureText(s).width;
 }
 
-/** Clears a page to bare paper and sets page units. @param {CanvasRenderingContext2D} ctx */
-export function blank(ctx) {
+/** Clears a canvas, to be drawn on in page units, `scale` dots to one, from (x, y) of the page.
+ * @param {Ctx} ctx @param {number} scale @param {number} [x] @param {number} [y] */
+export function blank(ctx, scale, x = 0, y = 0) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.scale(ctx.canvas.width / PAGE.W, ctx.canvas.height / PAGE.H);
+  ctx.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.globalAlpha = 1;
@@ -609,23 +607,22 @@ export function blank(ctx) {
 // ---------------------------------------------------------------- the conversation (recto)
 
 /**
- * An attachment shown directly on the Book of Hours page (photo plate, file docket slip, or voice memo waveform).
+ * Something tipped into the page: a photograph, a file, a voice.
  * @typedef {{ id: string, name: string, type: string, bytes: number, seconds?: number, text?: string,
  *   thumb?: string, img?: CanvasImageSource | null, progress?: number, peaks?: number[],
  *   playing?: boolean, playFrac?: number }} BookAttachment
  */
-/** One line of a reply as the hand sets it: a paragraph, a heading, a list's item (`n`: its number) or a quotation, and
- * its words, plain, stressed (`b`, in red) or code (`c`).
+/** One line of a reply: a paragraph, a heading, a list's item (`n`: its number) or a quotation; words stressed (`b`) or
+ * code (`c`).
  * @typedef {{ k: 'p' | 'h' | 'li' | 'q', n?: string, runs: { t: string, b?: boolean, c?: boolean }[] }} BookLine */
 /** @typedef {{ lang?: string, text: string }} BookCode */
 /** @typedef {{ ref: string, label: string }} BookCite */
 /** @typedef {{ app: string, path: string, label: string }} BookChip */
 /** @typedef {{ label: string, choice?: boolean }} BookFollow */
-/**
- * One turn of the page's conversation.
+/** One turn of the conversation.
  * @typedef {{ kind: 'rubric', text: string }
  *   | { kind: 'ask', id?: string, text: string, attachments?: BookAttachment[], why?: string, state?: string }
- *   | { kind: 'reply', id?: string, text: string, lines?: BookLine[], rawBody?: string, start?: number, lps?: number,
+ *   | { kind: 'reply', id?: string, text: string, lines?: BookLine[], rawBody?: string, start?: number,
  *       attachments?: BookAttachment[], codeBlocks?: BookCode[], picks?: string[], blocks?: any[],
  *       cites?: BookCite[], chip?: BookChip, followups?: BookFollow[], using?: any[] }
  *   | { kind: 'thinking', start?: number, title?: string, note?: string,
@@ -633,39 +630,19 @@ export function blank(ctx) {
  *   | { kind: 'note', id?: string, text: string, retryId?: string, reminder?: boolean,
  *       night?: boolean, undoId?: string, settings?: string, news?: boolean }} Item
  */
-/**
- * An interactive hit region laid onto the recto page (page units).
- * @typedef {{ kind: 'photo', id: string, att: BookAttachment, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'file', id: string, name: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'memo', id: string, att: BookAttachment, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'pending-remove', id: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'about-clear', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'attach', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'voice', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'seal', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'go', to: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'thread', id: string, focus?: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'volume', month: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'chapter' | 'about' | 'carry', id: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'leaf', to: { k: string, i?: number }, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'search', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'draft', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'otr-end', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'status', kindName: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'newest', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'stop', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'retry', id: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'undo', id: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'mind-settings', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'got', x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'chip', chip: BookChip, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'followup', text: string, replyId: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'cite', ref: string, label: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'code-copy', text: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'pick', id: string, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'block-open', block: any, x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'using', using: any[], x0: number, y0: number, x1: number, y1: number }
- *   | { kind: 'reply', id: string, rawBody: string, using?: any[], x0: number, y0: number, x1: number, y1: number }} PageHit
+/** What can be touched, and where (pu); whether it goes with the words as they are drawn up.
+ * @typedef {{ x0: number, y0: number, x1: number, y1: number, moves?: boolean } & (
+ *   { kind: 'about-clear' | 'attach' | 'voice' | 'seal' | 'search' | 'draft' | 'otr-end' | 'newest' | 'stop'
+ *     | 'mind-settings' | 'got' }
+ *   | { kind: 'photo', id: string, att: BookAttachment } | { kind: 'file', id: string, name: string }
+ *   | { kind: 'memo', id: string, att: BookAttachment } | { kind: 'pending-remove', id: string }
+ *   | { kind: 'go', to: string } | { kind: 'thread', id: string, focus?: string } | { kind: 'volume', month: string }
+ *   | { kind: 'chapter' | 'about' | 'carry', id: string } | { kind: 'leaf', to: { k: string, i?: number } }
+ *   | { kind: 'status', kindName: string } | { kind: 'retry', id: string } | { kind: 'undo', id: string }
+ *   | { kind: 'chip', chip: BookChip } | { kind: 'followup', text: string, replyId: string }
+ *   | { kind: 'cite', ref: string, label: string } | { kind: 'code-copy', text: string }
+ *   | { kind: 'pick', id: string } | { kind: 'block-open', block: any } | { kind: 'using', using: any[] }
+ *   | { kind: 'reply', id: string, rawBody: string, using?: any[] })} PageHit
  */
 
 /** @param {number} n bytes */
@@ -677,7 +654,7 @@ export function fmtDur(s) {
   const t = Math.max(0, Math.floor(s || 0));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 }
-/** Truncates `s` to fit `maxW` px in the current canvas font. @param {CanvasRenderingContext2D} ctx @param {string} s @param {number} maxW */
+/** `s` cut to `maxW` px in the canvas's font. @param {Ctx} ctx @param {string} s @param {number} maxW */
 export function clipText(ctx, s, maxW) {
   let out = s;
   if (ctx.measureText(out).width <= maxW) return out;
@@ -685,8 +662,8 @@ export function clipText(ctx, s, maxW) {
   return `${out.trimEnd()}…`;
 }
 
-/** Measures the vertical height an attachment group needs (photos grid, file slips, voice memos).
- * @param {CanvasRenderingContext2D} ctx @param {BookAttachment[]} list @param {number} x0 @param {number} x1 */
+/** Where they go, and the room they need.
+ * @param {Ctx} ctx @param {BookAttachment[]} list @param {number} x0 @param {number} x1 */
 export function layoutAttachments(ctx, list, x0, x1) {
   const photos = list.filter((a) => a.type.startsWith('image/'));
   const rest = list.filter((a) => !a.type.startsWith('image/'));
@@ -730,8 +707,8 @@ export function layoutAttachments(ctx, list, x0, x1) {
   return { boxes, height: y };
 }
 
-/** Measures a fenced code block so layout and drawing stay aligned.
- * @param {CanvasRenderingContext2D} ctx @param {BookCode} code @param {number} x0 @param {number} x1 */
+/** Cuts a block of code into lines that fit.
+ * @param {Ctx} ctx @param {BookCode} code @param {number} x0 @param {number} x1 */
 export function layoutCode(ctx, code, x0, x1) {
   const maxLines = 14;
   const rawLines = code.text.replace(/\r/g, '').split('\n');
@@ -743,23 +720,14 @@ export function layoutCode(ctx, code, x0, x1) {
   for (const raw of rawLines) {
     if (lines.length >= maxLines) break;
     let s = raw.replace(/\t/g, '  ');
-    if (!s) {
-      lines.push('');
-      took++;
-      continue;
-    }
-    while (s.length && lines.length < maxLines) {
-      if (ctx.measureText(s).width <= maxW) {
-        lines.push(s);
-        took++;
-        break;
-      }
-      let cut = Math.max(1, Math.floor((s.length * maxW) / Math.max(1, ctx.measureText(s).width)));
+    do {
+      const wide = ctx.measureText(s).width;
+      let cut = wide <= maxW ? s.length : Math.max(1, Math.floor((s.length * maxW) / wide));
       while (cut > 1 && ctx.measureText(s.slice(0, cut)).width > maxW) cut--;
-      while (cut < s.length && ctx.measureText(s.slice(0, cut + 1)).width <= maxW) cut++;
       lines.push(s.slice(0, cut));
       s = s.slice(cut);
-    }
+    } while (s && lines.length < maxLines);
+    if (!s) took++;
   }
   const truncated = took < rawLines.length;
   const h = 72 + Math.max(1, lines.length) * 32 + (truncated ? 40 : 8);
@@ -768,35 +736,28 @@ export function layoutCode(ctx, code, x0, x1) {
 
 /** A row of a table of figures (pu). */
 const STAT = 112;
-/** Measures one structured `meta.blocks` item cleanly in manuscript proportions.
- * @param {CanvasRenderingContext2D} ctx @param {any} b @param {number} x0 @param {number} x1 */
+/** Sets one structured `meta.blocks` item.
+ * @param {Ctx} ctx @param {any} b @param {number} x0 @param {number} x1 */
 export function layoutBlock(ctx, b, x0, x1) {
   const type = typeof b?.type === 'string' ? b.type : '';
-  const bodyHand = { ...HANDS.body, size: 40 };
-  const smallLead = 49;
+  const quote = type === 'quote';
+  const hand = { ...(quote ? HANDS.italic : HANDS.body), size: 40 };
+  /** @param {any} t @param {number} left @param {number} [right] */
+  const say = (t, left, right = x1) => setPara(ctx, [{ text: String(t || ''), hand }], left, right, { lead: 49, full: true });
   const title = typeof b?.title === 'string' ? b.title.trim() : '';
   /** @type {{ kind: string, raw: any, title?: string, paras: { para: Para, dy: number, n?: string }[], stats?: { v: string, l: string, d?: string }[], interactive?: boolean, h: number }} */
   const out = { kind: type, raw: b, paras: [], h: 0 };
-  if (type === 'prose') {
-    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0, x1, { lead: smallLead });
+  if (quote || type === 'prose') {
+    const p = say(b.text, quote ? x0 + 40 : x0);
     out.paras.push({ para: p, dy: 30 });
-    out.h = p.height + 12;
-  } else if (type === 'quote') {
-    const p = setPara(ctx, [{ text: String(b.text || ''), hand: { ...HANDS.italic, size: 40 } }], x0 + 40, x1, {
-      lead: smallLead,
-    });
-    out.paras.push({ para: p, dy: 30 });
-    const who = [b.speaker, b.role].filter((x) => typeof x === 'string' && x.trim()).join(', ');
-    let h = p.height + 10;
+    out.h = p.height + (quote ? 20 : 12);
+    const who = quote ? [b.speaker, b.role].filter((x) => typeof x === 'string' && x.trim()).join(', ') : '';
     if (who) {
-      const wp = setPara(ctx, [{ text: `— ${who}`, hand: { ...HANDS.italic, size: 34 } }], x0 + 24, x1 - 8, {
-        align: 'right',
-        lead: 40,
-      });
-      out.paras.push({ para: wp, dy: h + 22 });
-      h += wp.height + 8;
+      const small = { ...HANDS.italic, size: 34 };
+      const wp = setPara(ctx, [{ text: `— ${who}`, hand: small }], x0 + 24, x1 - 8, { align: 'right', lead: 40 });
+      out.paras.push({ para: wp, dy: out.h + 12 });
+      out.h += wp.height + 8;
     }
-    out.h = h + 10;
   } else if (type === 'callout') {
     const kindLabels = /** @type {Record<string, string>} */ ({
       unknown: 'Not known yet',
@@ -805,7 +766,7 @@ export function layoutBlock(ctx, b, x0, x1) {
       watch: 'Worth watching',
     });
     out.title = title || kindLabels[String(b.kind || '')] || 'Note';
-    const p = setPara(ctx, [{ text: String(b.text || ''), hand: bodyHand }], x0 + 34, x1, { lead: smallLead });
+    const p = say(b.text, x0 + 34);
     out.paras.push({ para: p, dy: 88 });
     out.h = 64 + p.height;
   } else if (type === 'stats' && Array.isArray(b.items)) {
@@ -851,7 +812,7 @@ export function layoutBlock(ctx, b, x0, x1) {
     for (const row of entries) {
       if (!row) continue;
       const n = type === 'explanation' ? `${roman(out.paras.length + 1)}.` : '';
-      const p = setPara(ctx, [{ text: row, hand: bodyHand }], x0 + (n ? 62 : 14), x1 - 8, { lead: smallLead });
+      const p = say(row, x0 + (n ? 62 : 14), x1 - 8);
       out.paras.push({ para: p, dy, n });
       dy += p.height + 6;
     }
@@ -860,8 +821,8 @@ export function layoutBlock(ctx, b, x0, x1) {
   return out;
 }
 
-/** Sets labels on scrolls of parchment, in rows between x0 and x1.
- * @param {CanvasRenderingContext2D} ctx @param {{ label: string, data: any }[]} items
+/** Sets labels on scrolls, in rows.
+ * @param {Ctx} ctx @param {{ label: string, data: any }[]} items
  * @param {number} x0 @param {number} x1 @param {Hand} hand @param {number} padX @param {number} h */
 export function wrapPills(ctx, items, x0, x1, hand, padX = 42, h = 70) {
   ctx.font = fontOf(hand);
@@ -885,16 +846,16 @@ export function wrapPills(ctx, items, x0, x1, hand, padX = 42, h = 70) {
   return { pills, height: pills.length ? cy + h : 0 };
 }
 
-/** A scroll of parchment with a word on it, to press. @param {Ctx} ctx @param {number} x @param {number} y
+/** A scroll to press. @param {Ctx} ctx @param {number} x @param {number} y
  * @param {number} w @param {number} h @param {string} label @param {'red' | 'sepia'} [ink] */
 export function drawPill(ctx, x, y, w, h, label, ink = 'sepia') {
   const k = (h * 1.2) / 88;
   spread(ctx, ink === 'red' ? 'scroll-r' : 'scroll-s', x - 4, y - h * 0.08, w + 8, h * 1.2, 46, k, 44);
   if (!art.img) ruled(ctx, x, x + w, y + h - 6, 1.3, ink, 0.6);
-  line(ctx, { ...HANDS.body, size: h * 0.54, ink, rot: 0.2 }, label, x + w / 2, y + h * 0.62, { align: 'center' });
+  line(ctx, { ...HANDS.body, size: h * 0.54, ink }, label, x + w / 2, y + h * 0.62, { align: 'center' });
 }
 
-/** A picture tipped into the page, in a gilded frame as the book's own miniatures have.
+/** A photograph in a gilded frame.
  * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w
  * @param {number} h @param {boolean} [mini] */
 export function drawPhotoPlate(ctx, att, x, y, w, h, mini = false) {
@@ -941,7 +902,7 @@ export function drawPhotoPlate(ctx, att, x, y, w, h, mini = false) {
   ctx.restore();
 }
 
-/** A file, as a sealed paper laid into the page: its name, its size, and the word that keeps it.
+/** A file, as a paper laid into the page.
  * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w @param {number} h */
 export function drawFileSlip(ctx, att, x, y, w, h) {
   slip(ctx, x, y, w, h);
@@ -953,8 +914,7 @@ export function drawFileSlip(ctx, att, x, y, w, h) {
   line(ctx, { ...HANDS.red, size: 40 }, 'save', x + w - 26, y + h / 2 + 12, { align: 'right' });
 }
 
-/** A voice kept in the page: a seal to hear it by, and its rise and fall as a line of square notes on a stave of four
- * red lines, as chant was written; what has been heard turns red.
+/** A voice: a seal to hear it by, and its rise and fall as chant was written; what has been heard turns red.
  * @param {Ctx} ctx @param {BookAttachment} att @param {number} x @param {number} y @param {number} w @param {number} h */
 export function drawVoiceMemo(ctx, att, x, y, w, h) {
   slip(ctx, x, y, w, h);
@@ -987,7 +947,7 @@ export function drawVoiceMemo(ctx, att, x, y, w, h) {
   line(ctx, { ...HANDS.body, size: 38, ink: 'sepia' }, fmtDur(sec), x + w - 26, cy + 12, { align: 'right' });
 }
 
-/** Code, on a slip of its own, with the word that copies it.
+/** Code, on a slip, with the word that copies it.
  * @param {Ctx} ctx @param {ReturnType<typeof layoutCode>} box @param {number} y @param {PageHit[]} hits */
 export function drawCodeBox(ctx, box, y, hits) {
   const { x, w, h } = box;
@@ -1002,26 +962,19 @@ export function drawCodeBox(ctx, box, y, hits) {
   hits.push({ kind: 'code-copy', text: box.code.text, x0: x + w - 150, y0: y - 24, x1: x + w + 20, y1: y + 70 });
 }
 
-/** The marks a scribe set beside a quotation, one to every line of it. @param {Ctx} ctx @param {Para} p
- * @param {number} x @param {number} y */
-export function diples(ctx, p, x, y) {
+/** The mark a scribe set where a quotation begins. @param {Ctx} ctx @param {number} x @param {number} y */
+export function diple(ctx, x, y) {
   ctx.save();
-  ctx.strokeStyle = css(INKS.red.dense, 0.88);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < p.lines; i++)
-    for (const dx of [0, 9]) {
-      const [a, b] = [x + dx, y + i * p.lead - 12];
-      ctx.beginPath();
-      ctx.lineWidth = 2.6;
-      ctx.moveTo(a - 5, b - 9);
-      ctx.quadraticCurveTo(a, b - 5, a + 4, b);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.lineWidth = 1.3;
-      ctx.moveTo(a + 4, b);
-      ctx.lineTo(a - 5, b + 8);
-      ctx.stroke();
-    }
+  ctx.strokeStyle = css(INKS.red.dense, 0.9);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  for (const dx of [-5, 5]) {
+    ctx.moveTo(x + dx - 5, y - 22);
+    ctx.lineTo(x + dx + 4, y - 13);
+    ctx.lineTo(x + dx - 5, y - 4);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1032,8 +985,7 @@ export const twice = (ctx, x0, x1, y) => {
   ruled(ctx, x0, x1, y + 6, 1.1, 'red', 0.5);
 };
 
-/** One piece of a reply that is more than words, as a book of hours would set it: a quotation marked down its margin, a
- * note a hand points to, a table ruled in red, steps numbered in it.
+/** One piece of a reply that is more than words, as a book of hours would set it.
  * @param {Ctx} ctx @param {ReturnType<typeof layoutBlock>} lb @param {number} x0 @param {number} x1 @param {number} y
  * @param {[number, number]} clip @param {PageHit[]} hits */
 export function drawBlock(ctx, lb, x0, x1, y, clip, hits) {
@@ -1041,7 +993,7 @@ export function drawBlock(ctx, lb, x0, x1, y, clip, hits) {
   const note = lb.kind === 'callout';
   const plain = lb.kind === 'prose' || lb.kind === 'quote' || note;
   if (!plain) for (const e of [y, y + lb.h - 6]) twice(ctx, x0, x1, e);
-  if (lb.kind === 'quote') diples(ctx, lb.paras[0].para, x0 + 8, y + lb.paras[0].dy);
+  if (lb.kind === 'quote') diple(ctx, x0 + 8, y + lb.paras[0].dy);
   if (note) {
     stamp(ctx, 'hand', x0 - 4, y, -84);
     ruled(ctx, x0, x1, y + lb.h - 2, 1.1, 'red', 0.5);
