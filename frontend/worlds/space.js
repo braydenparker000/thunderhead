@@ -8,6 +8,7 @@
 
 import { Around, axesOf, FACES } from './around.js';
 import { breath, decode, gunzip, picture, programs, quad, texture, unpack } from './gl.js';
+import { createGrade } from './grade.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
 import { route, walk } from './path.js';
@@ -97,6 +98,7 @@ export async function createSpace({
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   on('progress', 0.12);
   const q = quad(gl);
+  const grade = createGrade(gl);
   const [pic, out_, surf, leaf] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
@@ -554,6 +556,10 @@ export async function createSpace({
     const f = flicker();
     const time = seconds();
     hour();
+    const [left, come, share] = trip
+      ? [trip.back?.id ?? trip.from.id, trip.to.id, ease(trip.s / trip.way.length)]
+      : [gonePlace?.from.id ?? here.id, here.id, gonePlace ? ease(gonePlace.t) : 1];
+    grade.frame(canvas, left, come, share, night.late, f, cam.PV);
     const shot = { flick: f.all, live: f.live, none, night };
     const m = {
       viewProj: cam.PV,
@@ -581,7 +587,7 @@ export async function createSpace({
     const spec = look.places[here.id];
     const slot = room.slots.find((s) => s.id === here.id && !s.left.length) ?? null;
     const far = slot ? { tex: slot.far, from: slot.spec.eye, turn: slot.turn } : null;
-    const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: night.late };
+    const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: grade.dusk(night.late) };
 
     if (gonePlace && a) {
       // the place left, and the new one coming up over it
