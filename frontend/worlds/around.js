@@ -6,7 +6,7 @@
 // the place could see it (its distance map says), so the film-quality picture gives way to the walk and back
 // without a cut.
 
-import { bindTextures, decode, texture, unpack } from './gl.js';
+import { bindTextures, decode, press, pressed, texture, under, unpack } from './gl.js';
 import { mat4, multiply } from './math.js';
 import { tell } from './night.js';
 import { TILE } from './shaders.js';
@@ -15,8 +15,10 @@ import { TILE } from './shaders.js';
  *   letter?: Record<string, { x: number, y: number, w: number, h: number }> }} PlaceSpec `letter`: where the sealed
  *   letter lies on each picture that sees it (its dots, from the foot) */
 /** @typedef {{ pic: WebGLTexture, share: WebGLTexture, dim: WebGLTexture | null, mask: WebGLTexture | null,
- *   letter: { x: number, y: number, with_: ImageBitmap, without: ImageBitmap } | null, size: number, rows: number,
- *   bitmap: ImageBitmap | null }} Face */
+ *   letter: { x: number, y: number, with_: ImageBitmap | Uint8Array, without: ImageBitmap | Uint8Array,
+ *   shape?: import('./gl.js').Shape } | null, size: number, rows: number, shape?: import('./gl.js').Shape,
+ *   src: ImageBitmap | Uint8Array | null }} Face `src`: what is still to be sent up, a decoded picture or the graphics
+ *   card's own blocks (`shape`) */
 
 export const FACES = ['N', 'E', 'S', 'W', 'U', 'D'];
 /** Each picture's right, up and forward in the place's own axes (north is -z). @type {Record<string, number[][]>} */
@@ -54,7 +56,8 @@ const AXES = {
 };
 const PAD = 8; // dots of margin round each picture in its file
 const FAR = 1024; // and of its distances: as fine, or a thin candle goes unseen and is painted on the wall behind it
-const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long
+const STRIP = 640; // a picture goes to the graphics card this many rows a frame, so no frame waits long;
+const PRESSED = 1200; // blocks are far fewer bytes
 
 /** The place's own axes in the room's, as three rows: right, up, back. @param {PlaceSpec} p */
 export function axesOf(p) {
@@ -76,12 +79,22 @@ export const turnOf = (a) =>
 
 /** One place's pictures, on their way to the graphics card or there. */
 export class Around {
-  /** @param {WebGL2RenderingContext} gl @param {string} id @param {PlaceSpec} spec @param {Promise<Blob>} pack */
-  constructor(gl, id, spec, pack) {
+  /** @param {WebGL2RenderingContext} gl @param {string} id @param {PlaceSpec} spec @param {Promise<Blob>} pack
+   * @param {{ yaw: number, pitch: number }} [toward] the way one will face there: what lies that way comes first
+   * @param {() => void} [told] another picture may be sent up */
+  constructor(gl, id, spec, pack, toward = { yaw: spec.yaw, pitch: spec.tilt ?? 0 }, told = () => {}) {
     this.gl = gl;
     this.id = id;
     this.spec = spec;
     this.axes = axesOf(spec);
+    this.told = told;
+    /** goes up whenever a picture changes */
+    this.told_ = 0;
+    const { back } = axesOf({ ...spec, yaw: toward.yaw, tilt: toward.pitch });
+    const off = Object.fromEntries(FACES.map((k) => [k, out(this.axes, AXES[k][2]).reduce((n, v, i) => n + v * back[i], 0)]));
+    this.order = [...FACES].sort((a, b) => off[a] - off[b]);
+    /** @type {() => void} */
+    this.next = () => {};
     /** @type {Record<string, Face>} */
     this.faces = {};
     this.gone = false;
@@ -95,17 +108,29 @@ export class Around {
   /** @param {Promise<Blob>} pack */
   async open(pack) {
     const files = await unpack(await pack);
-    for (const k of FACES) {
+    for (const k of this.order) {
+      // (a large one takes 45 MB until it is sent up)
+      while (this.left.length > 1 && !this.gone) await new Promise((r) => (this.next = () => r(undefined)));
       if (this.gone) return;
+      const put = files.get(`${k}.astc`);
+      const patch = files.get(`${k}l.astc`);
       const got = await Promise.all(
         [k, `${k}f`, `${k}n`, `${k}m`, `${k}l`].map((n) => {
           const f = files.get(`${n}.webp`);
           return f ? decode(f) : null;
         }),
       );
-      const [a, b, dim, mask, letter] = /** @type {[ImageBitmap, ImageBitmap, ...(ImageBitmap | null)[]]} */ (got);
-      const at = letter && this.spec.letter?.[k];
-      const without = at ? await createImageBitmap(a, at.x, at.y, at.w, at.h) : null;
+      const blocks = put && new Uint8Array(await put.arrayBuffer());
+      const [a, b, dim, mask, with_] = /** @type {(ImageBitmap | null)[]} */ (got);
+      const at = with_ && this.spec.letter?.[k];
+      const without = at && a ? await createImageBitmap(a, at.x, at.y, at.w, at.h) : null;
+      /** @type {Face['letter']} */
+      let letter = with_ && at && without ? { x: at.x, y: at.y, with_, without } : null;
+      if (blocks && put.shape && patch?.shape) {
+        const [, , , , x, y] = patch.shape;
+        const [with_, without] = [new Uint8Array(await patch.arrayBuffer()), under(blocks, put.shape, patch.shape)];
+        letter = { x, y, with_, without, shape: patch.shape };
+      }
       if (this.gone) {
         for (const g of [...got, without]) g?.close();
         return;
@@ -119,19 +144,23 @@ export class Around {
         src.close();
         return t;
       };
-      const pic = texture(gl);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, a.width, a.height);
+      const src = blocks ?? /** @type {ImageBitmap} */ (a);
+      const size = put?.shape?.[0] ?? /** @type {ImageBitmap} */ (a).width;
+      const pic = put?.shape ? pressed(gl, put.shape) : texture(gl);
+      if (!put) gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, size);
       this.faces[k] = {
         pic,
         share: /** @type {WebGLTexture} */ (small(b)),
         dim: small(dim),
         mask: small(mask),
-        letter: at && letter && without ? { x: at.x, y: at.y, with_: letter, without } : null,
-        size: a.width,
+        letter,
+        size,
         rows: 0,
-        bitmap: a,
+        shape: put?.shape,
+        src,
       };
       this.left.push(k);
+      this.told();
     }
   }
   /** Sends the next few rows up. Returns the picture that has just been finished, if one has. @param {boolean} [all] */
@@ -140,19 +169,27 @@ export class Around {
     if (!k) return '';
     const { gl } = this;
     const f = this.faces[k];
-    if (!f.bitmap) return '';
-    const h = Math.min(all ? f.size : STRIP, f.size - f.rows);
-    gl.bindTexture(gl.TEXTURE_2D, f.pic);
-    plain(gl);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, f.rows);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, f.rows, f.size, h, gl.RGBA, gl.UNSIGNED_BYTE, f.bitmap);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    f.rows += h;
+    if (!f.src) return '';
+    if (f.shape && f.src instanceof Uint8Array) {
+      const h = all ? f.size : PRESSED - (PRESSED % f.shape[2]);
+      press(gl, f.pic, f.shape, f.src, f.rows, h);
+      f.rows += h;
+    } else {
+      const h = Math.min(all ? f.size : STRIP, f.size - f.rows);
+      gl.bindTexture(gl.TEXTURE_2D, f.pic);
+      plain(gl);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, f.rows);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, f.rows, f.size, h, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {ImageBitmap} */ (f.src));
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      f.rows += h;
+    }
     if (f.rows < f.size) return '';
-    f.bitmap.close();
-    f.bitmap = null;
+    this.told_++;
+    close(f.src);
+    f.src = null;
     this.left.shift();
-    this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].bitmap);
+    this.next();
+    this.ready = FACES.every((n) => this.faces[n] && !this.faces[n].src);
     if (this.sealed) this.write(k);
     return k;
   }
@@ -161,27 +198,72 @@ export class Around {
   letter(on) {
     if (on === this.sealed) return [];
     this.sealed = on;
-    return FACES.filter((k) => this.faces[k]?.letter && !this.faces[k].bitmap).map((k) => this.write(k));
+    return FACES.filter((k) => this.faces[k]?.letter && !this.faces[k].src).map((k) => this.write(k));
   }
   /** @param {string} k */
   write(k) {
     const { gl } = this;
     const { pic, letter } = this.faces[k];
     if (letter) {
+      this.told_++;
       gl.bindTexture(gl.TEXTURE_2D, pic);
       plain(gl);
       const src = this.sealed ? letter.with_ : letter.without;
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, letter.x, letter.y, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      if (letter.shape && src instanceof Uint8Array)
+        press(gl, pic, letter.shape, src, 0, letter.shape[1], 0, [letter.x, letter.y]);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, letter.x, letter.y, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {ImageBitmap} */ (src));
     }
     return k;
+  }
+  /** Whether every picture is there that one sees any of. @param {Float32Array} viewProj */
+  sees(viewProj) {
+    return (
+      this.ready ||
+      (!this.gone &&
+        FACES.every((k) => (this.faces[k] && !this.faces[k].src) || !inSight(viewProj, this.spec.eye, ...this.lies(k))))
+    );
+  }
+  /** Where a picture hangs: half its width, half its height and its middle, from the eye. @param {string} k
+   * @returns {[number[], number[], number[]]} */
+  lies(k) {
+    const [x, y, z] = AXES[k].map((v) => out(this.axes, v).map((n) => n * 40));
+    return [x, y, z];
+  }
+  /** The pictures there are and one sees any of, those that see none of the night first. @param {Float32Array} viewProj
+   * @returns {[Face, [number[], number[], number[]]][]} */
+  seen(viewProj) {
+    return FACES.filter((k) => this.faces[k] && !this.faces[k].src)
+      .sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))
+      .map((k) => /** @type {[Face, [number[], number[], number[]]]} */ ([this.faces[k], this.lies(k)]))
+      .filter(([, l]) => inSight(viewProj, this.spec.eye, ...l));
+  }
+  /** Draws a square where each of them hangs, with a program of one's own; `ask` false leaves one out. Returns how many.
+   * @param {Float32Array} viewProj @param {import('./gl.js').Program} prog @param {import('./gl.js').Mesh} quad
+   * @param {(f: Face) => unknown} ask */
+  each(viewProj, prog, quad, ask) {
+    const { gl } = this;
+    let n = 0;
+    gl.disable(gl.CULL_FACE);
+    gl.uniform3fv(prog.u('uEye'), this.spec.eye);
+    for (const [f, [x, y, z]] of this.seen(viewProj)) {
+      if (ask(f) === false) continue;
+      n++;
+      gl.uniform3fv(prog.u('uX'), x);
+      gl.uniform3fv(prog.u('uY'), y);
+      gl.uniform3fv(prog.u('uAt'), z);
+      gl.uniform2f(prog.u('uInner'), (f.size - 2 * PAD) / f.size, PAD / f.size);
+      quad.draw(gl.TRIANGLE_STRIP);
+    }
+    return n;
   }
   /** The six round the eye. @param {import('./gl.js').Program[]} progs for a picture that sees none of the night, and
    * for one that does @param {import('./gl.js').Mesh} quad
    * @param {{ viewProj: Float32Array, fade: number, flick: number, live: number[], none: WebGLTexture,
-   *   night: import('./night.js').Night }} o `none`: a white dot, for a picture with nothing to say of the small hours */
+   *   night: import('./night.js').Night, only?: boolean }} o `none`: a white dot, for a picture with nothing to say of the
+   *   small hours; `only`: just the pictures that see the night, against the depth there is (keep.js) */
   draw(progs, quad, o) {
     const { gl } = this;
-    gl.disable(gl.DEPTH_TEST);
+    if (!o.only) gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
     if (o.fade < 1) {
@@ -190,10 +272,8 @@ export class Around {
     } else gl.disable(gl.BLEND);
     /** @type {import('./gl.js').Program | null} */
     let was = null;
-    for (const k of [...FACES].sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))) {
-      const f = this.faces[k];
-      const [x, y, z] = AXES[k].map((v) => out(this.axes, v).map((n) => n * 40));
-      if (!inSight(o.viewProj, this.spec.eye, x, y, z)) continue;
+    for (const [f, [x, y, z]] of this.seen(o.viewProj)) {
+      if (o.only && !f.mask) continue;
       const prog = progs[f.mask ? 1 : 0];
       if (prog !== was) {
         was = prog;
@@ -222,9 +302,10 @@ export class Around {
   }
   drop() {
     this.gone = true;
+    this.next();
     for (const f of Object.values(this.faces)) {
       for (const t of [f.pic, f.share, f.dim, f.mask]) this.gl.deleteTexture(t);
-      for (const b of [f.bitmap, f.letter?.with_, f.letter?.without]) b?.close();
+      for (const b of [f.src, f.letter?.with_, f.letter?.without]) close(b);
     }
     this.faces = {};
     this.left = [];
@@ -251,22 +332,26 @@ function inSight(m, eye, x, y, z) {
     c.every((q) => q[1] > q[2])
   );
 }
+const close = (/** @type {ImageBitmap | Uint8Array | null | undefined} */ b) => {
+  if (b instanceof ImageBitmap) b.close();
+};
 const plain = (/** @type {WebGL2RenderingContext} */ gl) => {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
 };
 
-/** A place's pictures and distances, small, for painting onto the live room at either end of a glide. */
+/** A place's pictures and distances, small, for painting onto the live room at either end of a glide. The pictures (57 MB)
+ * are there only while one walks or is about to; the distances (13 MB) as long as one stands there, for what hides a
+ * surface from there. */
 export class Slot {
   /** @param {WebGL2RenderingContext} gl */
   constructor(gl) {
     this.gl = gl;
-    this.pics = array(gl, gl.RGBA8, TILE);
-    this.far = array(gl, gl.R16F, FAR);
-    this.depth = gl.createRenderbuffer();
-    gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, FAR, FAR);
+    /** @type {WebGLTexture | null} */
+    this.pics = null;
+    /** @type {WebGLTexture | null} */
+    this.far = null;
     this.fbo = gl.createFramebuffer();
     this.id = '';
     /** @type {PlaceSpec} */
@@ -293,11 +378,24 @@ export class Slot {
   get whole() {
     return this.laid.size === 6 && !this.left.length;
   }
+  /** Lets go of its pictures, and with `all` of the place itself. @param {boolean} [all] */
+  shut(all = false) {
+    this.gl.deleteTexture(this.pics);
+    this.pics = null;
+    this.laid.clear();
+    this.up = this.w = 0;
+    if (!all) return;
+    this.gl.deleteTexture(this.far);
+    this.far = null;
+    this.id = '';
+    this.left = [];
+  }
   /** Lays one picture in. @param {Around} a @param {string} k @param {import('./gl.js').Program} prog
    * @param {import('./gl.js').Mesh} quad @param {number} late @param {WebGLTexture} none */
   lay(a, k, prog, quad, late, none) {
     const { gl } = this;
     const f = a.faces[k];
+    this.pics ??= array(gl, gl.RGBA8, TILE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.pics, 0, FACES.indexOf(k));
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
@@ -317,45 +415,60 @@ export class Slot {
     this.laid.add(k);
   }
   /** Measures one direction: draws the room there as distances.
-   * @param {(viewProj: Float32Array, spec: PlaceSpec) => void} room */
-  measure(room) {
+   * @param {(viewProj: Float32Array, spec: PlaceSpec) => void} room @param {WebGLRenderbuffer} depth */
+  measure(room, depth) {
     const i = this.left.pop();
     if (i === undefined) return;
     const { gl } = this;
-    const [x, y, z] = AXES[FACES[i]].map((v) => out(this.axes, v));
-    const e = this.spec.eye;
-    const V = mat4();
-    for (let k = 0; k < 3; k++) {
-      V[k * 4] = x[k];
-      V[k * 4 + 1] = y[k];
-      V[k * 4 + 2] = -z[k];
-    }
-    V[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
-    V[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
-    V[14] = z[0] * e[0] + z[1] * e[1] + z[2] * e[2];
-    const P = mat4();
-    const [n, f] = [0.03, 120];
-    P[10] = (f + n) / (n - f);
-    P[11] = -1;
-    P[14] = (2 * f * n) / (n - f);
-    P[15] = 0;
+    this.far ??= array(gl, gl.R16F, FAR);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.far, 0, i);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     gl.viewport(0, 0, FAR, FAR);
-    gl.depthMask(true);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.CULL_FACE);
-    room(multiply(mat4(), P, V), this.spec);
+    distances(gl, room, this.spec, AXES[FACES[i]].map((v) => out(this.axes, v)), 1);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }
-/** @param {WebGL2RenderingContext} gl @param {number} format @param {number} size */
-function array(gl, format, size) {
+/** The depth they are measured with, for as long as it takes. @param {WebGL2RenderingContext} gl */
+export function depthFor(gl) {
+  const b = /** @type {WebGLRenderbuffer} */ (gl.createRenderbuffer());
+  gl.bindRenderbuffer(gl.RENDERBUFFER, b);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, FAR, FAR);
+  return b;
+}
+/** Draws the room as distances from an eye, onto what is bound. @param {WebGL2RenderingContext} gl
+ * @param {(viewProj: Float32Array, spec: PlaceSpec) => void} room @param {PlaceSpec} spec
+ * @param {number[][]} axes right, up and forward @param {number} tan half of what is taken in */
+export function distances(gl, room, spec, [x, y, z], tan) {
+  const V = mat4();
+  for (let k = 0; k < 3; k++) {
+    V[k * 4] = x[k];
+    V[k * 4 + 1] = y[k];
+    V[k * 4 + 2] = -z[k];
+  }
+  const e = spec.eye;
+  V[12] = -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]);
+  V[13] = -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]);
+  V[14] = z[0] * e[0] + z[1] * e[1] + z[2] * e[2];
+  const P = mat4();
+  const [n, f] = [0.03, 120];
+  P[0] = P[5] = 1 / tan;
+  P[10] = (f + n) / (n - f);
+  P[11] = -1;
+  P[14] = (2 * f * n) / (n - f);
+  P[15] = 0;
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
+  room(multiply(mat4(), P, V), spec);
+}
+/** Six sheets in one. @param {WebGL2RenderingContext} gl @param {number} format @param {number} size */
+export function array(gl, format, size) {
   const t = /** @type {WebGLTexture} */ (gl.createTexture());
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, format, size, size, 6);

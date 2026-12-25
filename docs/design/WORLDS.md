@@ -17,7 +17,7 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
 | Place | What is there | How |
 |---|---|---|
 | Your desk | the open book, the great window ahead; a sealed letter when something new waits in the book | where one arrives |
-| The book | all of the chat, the day's Briefing, past days, search | in the space, written on its pages |
+| The book | all of the chat, the day's Briefing, past days, each month's book, search | in the space, written on its pages |
 | The hall, outside the great doors | the menu and Settings, on a banner ("Settings can live on a stylized banner in a hall way outside the great doors") | in the space; a Settings page lies over it |
 | The great window | Astra | its page |
 | The window seat | My Media (its own window: "accessed through windows, but separate windows") | its page |
@@ -38,12 +38,19 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
   is no other bar, and no chat box over the room: words begun anywhere go to the book.
 - One walks as a person does ("Let's just have normal walking speed no fades or anything but tapping and holding starts a
-  sprint"): about 1.45 metres a second, eyes at their height and rising a little with each step, the head turning toward
-  where one goes and then to the place. A finger held on the way runs, until it is let go. A tap on another thing changes
-  the way, and on the plate turns back.
-- The way goes round the furniture (`path.js`: points of the floor that lie open to each other, the shortest walk between
-  any two places, its corners rounded, slower in the bends), through the great doors, which open for it, and up two winding
-  stairs, tread by tread (`look.json` `ways`): one to the great window, one to the gallery.
+  sprint"): 1.4 metres a second on the flat, each stair tread by tread, slower in the bends and in the last pace before a shut
+  door. The eyes turn first, the body after them, the feet last; one looks where the way leads, at the goal once it can be
+  seen, down at a step or a sill before it, up under the dome. Every step has its fall and its catch, no two alike. One is at
+  one's pace, and stands, within a step or two; a step or two is taken without turning round. A finger held on the way
+  runs (4.6 metres a second), until it is let go: one leans, and the stride lengthens. A tap on another thing changes the
+  way from the step one is on, and on the plate turns back.
+- One comes to rest as the place asks (`come` in `places.js`): sitting down at the desk, looking up the great window and
+  the dome, leaning to the books. A finger on the glass ends that.
+- The way goes round the furniture (`path.js`): a land of points that lie open to each other, solids that stand about,
+  levels, stairs, doors and zones (`HOME`); the shortest walk is drawn tight round the solids, kept off them and rounded. It
+  leads through the great doors, which open as one comes to them and shut behind one, and up two winding stairs
+  (`look.json` `ways`): one to the great window, one to the gallery. `join` puts another land beside this one: a point may
+  have a height (a slope), a link a number of treads (a stair), a door may stand anywhere on it.
 - An app opens out of the thing that holds it: the eye goes right into the open book, the painting, the dark of the
   guitar, or out through the glass until there is only the night, and coming back it draws out again. Music and Podcasts
   grow out of the organ's own sheet and go back into it; Music starts as one comes to the organ, so it is there by the
@@ -54,6 +61,27 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   still. Still background (`appearance.still`) holds the candles and dust still and keeps the walks.
 - The places, the book's pages and the banner's rows are also buttons, unseen until focused, for a keyboard or a
   screen reader.
+
+### Where the walk's numbers come from
+
+What is shown of rise and sway is about half to three quarters of what was measured, since the one who sees it sits still.
+
+| What | Number | From |
+|---|---|---|
+| Walking | 1.4 m/s | Bohannon and Andrews 2011, *Physiotherapy* 97:182; Fujiyama and Tyler 2010 (1.40, sd 0.17, in the young) |
+| Stairs | 2.1 treads a second up, 2.55 down | from the speeds in Fujiyama and Tyler 2010, *Transportation Planning and Technology* 33:177 (a 39 degree stair) |
+| Steps | longer and quicker together as one speeds up | the walk ratio: Sekiya 1996; Murakami and Otaka 2017, *J. Phys. Ther. Sci.* |
+| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side, the sway larger when slow | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
+| The head nods against the rise | the gaze held on a point ahead | Hirasaki 1999, *Exp. Brain Res.* 127:117 |
+| No two steps alike | about 3 in 100, and what one step does tells on the next | Hausdorff 1995, *J. Appl. Physiol.* |
+| Turning | eyes, head, trunk, feet; the head at most 172 degrees a second | *Applied Sciences* 2022, 12:5474; Imai 2001 and Sreenivasa 2008, *Exp. Brain Res.* |
+| Slower in bends | speed with the third root of the radius | Hicheur 2005, *Exp. Brain Res.* 162:145 |
+| Looking down | two steps ahead at a step or a stair, hardly at a flat floor | Patla and Vickers 1997, *NeuroReport*; Zietz and Hollands 2009, *J. Mot. Behav.*; Hayhoe and Matthis 2018 |
+| Slopes | slower up, a little quicker down a gentle one | Tobler 1993 |
+| Running | a lean of 5 to 7 degrees | Teng and Powers 2014, *J. Orthop. Sports Phys. Ther.* |
+
+Judged by eye, not measured: the run at 4.6 metres a second (a brisk run, not a race), two treads at a time at a run, how the
+doors swing, how one comes to rest at each place, and how much of it all is shown.
 
 ## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`)
 
@@ -83,12 +111,44 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
 - The Briefing is the left-hand page: the sky there is now, in a painted miniature (`sprites/<sky>.webp`), with the hours to
   come, then the day.
-- Past days is a calendar as books of hours have them: months under their initials, each day with its letter, what was
-  talked of beside it. Search writes on a line at its head and lists what it finds in the book.
+- Past days is a calendar as books of hours have them: every month there is under its initials, each day with its letter,
+  what was talked of beside it. A month's days are read as one comes to them, and the room for them is there before. A day
+  is its conversation's own (`day`), not when it was last touched. Search writes on a line at its head and lists what it
+  finds in the book. A day opens in its month's book (below), at the leaf a search found.
+- An answer that came while home was closed lies on the desk as a sealed letter until today's page has been seen
+  (`letter.js`: the phone keeps when it was last read, a time alone).
 - What waits for a yes or a no lies on a slip of vellum at the foot of the screen wherever one stands, and the open page
   moves up over it. A word about the account's safety is such a slip at the head. What an update brought is written at the
   end of Today, with a "Got it".
 - What a page cannot hold is on the plain page (home's own conversation, over the darkened room).
+
+## The month-books (`volume.js`, `binder.js`, `months.js`)
+
+Each month's conversations are a volume of their own, opened from its name in Past days: same vellum, borders, hands and
+painted things as today's page.
+
+- A title leaf (whose book it is, what is in it, where one stopped), a calendar of its days with the leaf each begins on,
+  every conversation a chapter under its day's heading, and a last leaf that leads to the months on either side. The month
+  that is not over says so; today is bound in once it is over.
+- A leaf is turned, not scrolled: a swipe on or back, one leaf at a time, as the page of today turns; at once for whoever
+  motion troubles. Back, or the Past days ribbon, shuts the volume. From a chapter's heading one goes on with it today, or
+  reads it on the plain page.
+- Words are set once and cut between lines (`rowsOf`, `cuts`): each stands on one leaf, a heading goes over with what it
+  heads. A change to how they are set is a new `SET`, and the leaves are counted again.
+- A page's number holds. It is counted from the first conversation on, one at a time while a volume lies open and nothing
+  else is asked of the phone, and is not shown until every leaf before it is counted.
+- Opening one reads its month's list and the open conversation's messages (200 at most at a time, a gathering), whatever
+  its age; four gatherings are held, and a second sheet to paint on only while a volume is open.
+- The phone keeps numbers and ids (`th-data` `vol:<month>`: leaves counted, where the silk lies; `convos.months`: how much
+  each month holds), never a title or a word. What is off the record or deleted is in no volume: the Worker sends neither.
+- A list that was on its way when something changed is read again before it is shown (`months.js` by `news`
+  in `th/convos/data.js`, `binder.js` by its own count). An open volume is bound again after every change, and nothing stays held of a conversation that is
+  gone: whoever was reading it is at the calendar. A volume that cannot be read again after three tries is shut, rather
+  than left open at what may be deleted. Past days asks again, after longer each time, while one looks at them.
+- With a Worker from before there were months (a rollback) no volume opens, and a past day has the plain page.
+- For the shelf: `hours.volumes()` gives each month's year, spine, how many leaves (`sure` once counted) and whether it is
+  still being written; `worlds:volumes` on the document says that changed; `worlds:volume` with `{ month: 'YYYY-MM' }`
+  takes one down and opens it on the desk.
 
 ## The banner (`standard.js`)
 
@@ -106,12 +166,20 @@ with the room stays.
 
 ## How it is drawn
 
-- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 2.1 million triangles, only those in sight
+- `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
+  With `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each
+  also in up to three coarser copies: a walk draws only the pieces in view (`pieces.js`), and of what is far away the copy that strays
+  less than a dot, a quarter to a third of the triangles in all. Without that file whole sections are drawn.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end.
+- Everything is developed alike, as the last thing its shader does (`grade.js`): one small cube of colours takes the brown
+  off pale stone, leaves gold and paper theirs, deepens the dark and takes what is too bright toward white; then a fine
+  grain, which lies still while the eye does and keeps the dark from banding. Nothing is drawn twice for it. Each place has
+  its exposure, balance and corners in one table there (`PRINTS`). The far candles' light is let down at every hour, with
+  the maps the small hours use, and the moon's brought up; flames glow of their own, and stir with the light they give.
 - Live over both: flames, dust, stars, the clock's hands, the doors, the book's pages, the banner, the music sheet,
   the painting and the library's open book (`surfaces.js`), each lit by the light baked where it lies. Now and then a star falls across the
   great window or the window seat's (`room.js` `fall`; none with a still background or reduced motion).
@@ -120,11 +188,26 @@ with the room stays.
   lights travel between the worlds. From eleven the candles go out one after another, and by one in the morning a few are
   left; they are lit again by half past six. The pictures carry what this needs: which of a face is sky and which cloud
   (`km`), how much of its light is left late (`kn`), and, at the desk, the sealed letter (`kl`).
-- It draws 60 frames a second while walking (never more, on a faster screen), 24 at rest, 12 while one reads the book or
-  once nobody has touched it for 15 seconds, and none at all after a minute, while an app covers it, or while the page is
-  hidden: the flames settle, and a touch wakes them. Between two pictures nothing runs, so the screen and the phone can
-  rest too (the owner, 2026-12-23: "it heats the phone up a ton"). The picture is made smaller by itself when frames come
-  late. A lost GPU context builds it again, three times at most.
+- It draws 60 frames a second at most, whatever moves and however fast the screen is, 20 at rest, 12 once nobody has
+  touched it for 15 seconds, and one a minute (for the clock's hands and the night) after a minute untouched; none while an
+  app covers it or the page is hidden. All of them come on the screen's own beats, evenly (`pace.js`). Between two pictures
+  nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). On a walk
+  the picture is made smaller by itself when frames come late. A lost GPU context builds it again; if two are lost within
+  minutes of each other, the finished pictures stay and the live room does not come back.
+- Once the eye has come to rest, what the place's pictures give is drawn once, made a little crisper over a few frames, and
+  kept (`keep.js`); after that each frame lays it on the screen again with the candles' flicker over it, and only the night
+  outside is drawn anew, every other frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
+  still again.
+- What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
+  that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
+  small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
+- A release may hold its pictures twice: as WebP, and as the graphics card itself reads them (ASTC, `<pack>-a.bin`, named in
+  look.json's `pressed`). A phone that can (`gl.js` `presses`) takes the second: a ninth to a quarter of the memory and nothing to
+  decode, for about twice the download. `scripts/worlds/astc.py` makes them; blocks of 6 by 6 dots for the places, 4 to 8 for the
+  rest, by how near each stays to its source. What must be exact (which window a dot is, `km`) stays WebP, lossless.
+- The files are kept in the phone's own store, `th-worlds` for this room and `th-worlds-<name>` for each further world, so
+  each can be counted and removed by itself (`assets.js` `worldsKept`, `forgetWorld`); a new release drops only its own
+  world's older files.
 - `ui/theme.js` loads it on home's document only, and the renderer itself only once signed in. Signed out, without
   WebGL2, or when its pictures cannot be had, home is as it was, and says once a session that the room couldn't be
   drawn.
@@ -172,8 +255,10 @@ over Uncial Antiqua (OFL) in the pictures, never as a font.
 
 ## Checks
 
-`tests/worlds.test.mjs` (the places and the plan, the ways between them round the furniture, how one walks and runs, the
-whole page in view, what a tap lands on, the hour and the moon, the
-leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
+`tests/worlds.test.mjs` (the places and the plan, the whole page in view, what a tap lands on, the hour and the moon, the
+leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-walk.test.mjs` (the ways
+between all places clear of what stands about, and that nothing jumps on them, walking, running or changing one's mind),
+`tests/worlds-hours.test.mjs` (what the book writes), `tests/worlds-volume.test.mjs` (the month-books),
+`tests/worlds-engine.test.mjs` (the pace, the files kept, taps and walls) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.

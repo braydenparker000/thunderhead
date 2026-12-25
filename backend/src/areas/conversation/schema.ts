@@ -60,6 +60,8 @@ export const threadsQuery = z.object({
   status: z.optional(z.enum(['open', 'filed'])),
   limit,
   cursor: z.optional(z.string().check(z.maxLength(300))),
+  /** One month's (`YYYY-MM`), the first day first, as its book binds them. */
+  month: z.optional(z.string().check(z.regex(/^\d{4}-(0[1-9]|1[0-2])$/))),
 });
 
 export const messagesQuery = z.object({ before_seq: seq, after_seq: seq, limit });

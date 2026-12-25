@@ -8,6 +8,7 @@ import { api, signedIn } from '/th/client.js';
 import { appFor, landing } from '/th/registry/apps.js';
 import { store } from '/th/session.js';
 import { launch } from '/ui/launch.js';
+import { answerIn, lastRead } from './letter.js';
 import { holds, nameOf, PLACES } from './places.js';
 
 /** The pictures' release in the private bucket (chapel/<release>/, the folder this look took over): a new render is a
@@ -77,6 +78,8 @@ function spot() {
 /** The space while the look is on; null while off. @type {null | { stop: () => void }} */
 let running = null;
 let restarts = 0;
+/** It has stood this long (ms): losing it again counts from one. */
+const STOOD = 180e3;
 
 /** Builds the space under home. Resolves once it shows, or once it could not (home then stays as it was). */
 async function start() {
@@ -142,6 +145,9 @@ async function start() {
     ['R', 'Today'],
     ['T', 'Past days'],
     ['S', 'Search'],
+    ['next', 'Next leaf'],
+    ['back', 'Leaf before'],
+    ['days', 'The days of this book'],
     ['plain', 'Plain page'],
     ['desk', 'Back to your desk'],
   ]) {
@@ -149,6 +155,16 @@ async function start() {
     b.dataset.go = go;
     leaves.append(b);
   }
+  // a month's volume is open: which of its leaves is up (hours.js), and its own buttons
+  const leafName = el('p', 'worlds-leaf');
+  leafName.setAttribute('role', 'status');
+  leaves.prepend(leafName);
+  /** @param {string} label */
+  const onLeaf = (label) => {
+    leafName.textContent = label;
+    for (const b of leaves.querySelectorAll('button')) if (['next', 'back', 'days'].includes(b.dataset.go ?? '')) b.hidden = !label;
+  };
+  onLeaf('');
   // and the banner's places
   const board = el('nav', 'worlds-board');
   board.setAttribute('aria-label', 'Menu and Settings');
@@ -195,15 +211,20 @@ async function start() {
     assets = createAssets({
       version: RELEASE,
       get: (p) => signedIn((tok) => api.download(`/v1/look/chapel/${RELEASE}/${p}`, tok)),
+      on: (_, e) => reportError(e), // the phone would not keep a file
     });
-    const held = await assets.kept(['room/room.bin', 'room/tex.bin', 'room/light.bin']).catch(() => false);
+    const { kept } = assets;
+    // (one kind of picture or the other: gl.js `presses`)
+    const all = (/** @type {string} */ a) => kept(['room/room.bin', `room/tex${a}.bin`, `room/light${a}.bin`]);
+    const held = (await all('').catch(() => false)) || (await all('-a').catch(() => false));
     const made = await createSpace({
       canvas,
       blob: assets.blob,
       at: from,
       still: root.dataset.still !== undefined,
       jump: troubled(),
-      live: () => held || roomy(),
+      // lost twice over: the pictures alone, without the room to walk through, ask far less of the phone's memory
+      live: () => restarts < 2 && (held || roomy()),
       on: (type, e) => events[type]?.(e),
     });
     if (!alive()) return made.destroy();
@@ -217,7 +238,8 @@ async function start() {
       e.preventDefault();
       remember();
       stop();
-      if (++restarts <= RESTARTS && root.dataset.look === 'worlds') setTimeout(() => void start(), 400);
+      if (!document.hidden) restarts++; // (a phone takes it from a page out of sight as it likes)
+      if (restarts <= RESTARTS && root.dataset.look === 'worlds') setTimeout(() => void start(), 400);
     });
   } catch (e) {
     if (!alive()) return;
@@ -397,7 +419,7 @@ async function start() {
     if (at(id) && space.here.view === v) return void (open ? launchApp(open, path) : space.go(id, v));
     if (at('book')) void leaveBook();
     if (at(id) && id === 'book') return void toPage(/** @type {any} */ (v));
-    if (!space.live && !roomy()) void space.build(); // asked for now, so worth fetching even on cellular data
+    if (!space.live && !roomy() && restarts < 2) void space.build(); // asked for now, so worth fetching even on cellular data
     space.go(id, v);
     if (at(id)) arrived();
     show();
@@ -533,10 +555,12 @@ async function start() {
       hours?.at(here.view === 'L' ? 'L' : 'R');
       seen();
       news(false);
+      readAll();
     } else if (hours && hours.page !== 'R') {
       void hours.view.turnLeaf(false, true);
       hours.at('R');
     }
+    waits();
     hours?.view.setLive(here.id === 'book');
     hours?.view.rate(here.id === 'book' ? 48 : 320);
     space.calm(here.id === 'book' || here.id === 'hall');
@@ -675,6 +699,7 @@ async function start() {
     hours.at(to);
     markPage();
     seen();
+    readAll();
     return true;
   }
   /** The page the book lies open at, for its buttons. */
@@ -709,14 +734,27 @@ async function start() {
   on(leaves, 'click', (/** @type {MouseEvent} */ e) => {
     const to = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-go]'))?.dataset
       .go;
-    if (to === 'plain') setPlain(!plain());
+    if (to === 'plain' && hours?.reads) openPlain(hours.reads);
+    else if (to === 'plain') setPlain(!plain());
+    else if (to === 'next' || to === 'back' || to === 'days') hours?.turn({ next: 1, back: -1, days: 0 }[to]);
     else if (to === 'desk') go('desk');
     else if (to === 'S') {
       hours?.find(true);
       void toPage('T');
     } else if (to) void toPage(/** @type {'L' | 'R' | 'T'} */ (to));
   });
-  // A conversation of the table opens over the book (th/convos/past.js), which stays dark and still under it.
+  /** A past conversation on the plain page. @param {string} id @param {string} [focus] */
+  const openPlain = (id, focus) =>
+    void import('/th/convos/menu.js').then((m) => m.openThread(id, focus)).catch(reportError);
+  // A month's volume is taken from the shelf: down to the desk with it, and open (`worlds:volume`, { month: 'YYYY-MM' }).
+  on(document, 'worlds:volume', (/** @type {CustomEvent<{ month: string }>} */ e) => {
+    const { month } = e.detail;
+    const f = () => void toPage('T').then((there) => there && hours?.volume(month));
+    if (at('book')) return f();
+    after = f;
+    go('book', 'R');
+  });
+  // One that no volume holds opens over the book (th/convos/past.js), which stays dark and still under it.
   const homeClass = new MutationObserver(() => {
     if (home.classList.contains('pastview')) past = true;
     cover();
@@ -731,8 +769,8 @@ async function start() {
     const th = history.state?.th;
     if (plain() && th !== 'plain') return setPlain(false, false);
     if (plan?.shown) return void hidePlan(false);
-    if (hours?.sheet) {
-      // a sheet over the page goes first, and the step Back took is put back
+    if (hours?.sheet && !past) {
+      // a sheet over the page, or a month's volume, goes first, and the step Back took is put back
       hours.shut();
       return th ? undefined : away();
     }
@@ -773,15 +811,27 @@ async function start() {
     letter.hidden = !v;
     space.letter(v);
   }
-  let read = Date.now();
-  on(document, 'th:chat', () => {
+  const last = lastRead();
+  /** When the answer that waits on today's page was written (0: none does). */
+  let answer = 0;
+  /** What stands on today's page has been read, if that is what one has before one. */
+  const readAll = () => {
+    if (at('book') && (hours?.page ?? 'R') === 'R' && !document.hidden) last.read(answer);
+  };
+  /** An answer one has not read lies on the desk as a sealed letter, whenever it came. */
+  const waits = () => {
+    if (answer > last.at && space.here.id !== 'book' && space.going?.id !== 'book') news(true);
+  };
+  const heard = () =>
     void import('/th/chat/index.js').then(({ current }) => {
-      const m = current.shown?.[current.shown.length - 1];
-      if (!alive() || !m || (m.author !== 'mind' && m.author !== 'muse') || m.created_at <= read) return;
-      read = m.created_at;
-      if (space.here.id !== 'book' && space.going?.id !== 'book') news(true);
+      if (!alive()) return;
+      answer = answerIn(current.shown ?? []);
+      readAll();
+      waits();
     });
-  });
+  on(document, 'th:chat', heard);
+  heard(); // the conversation may have been here before the room
+  on(document, 'visibilitychange', readAll);
   // what an update brought is read in the book too (th/news/news.js)
   const brought = () => {
     if (document.querySelector('#turns > .card.news:not(.gone)') && space.here.id !== 'book' && space.going?.id !== 'book') news(true);
@@ -844,7 +894,10 @@ async function start() {
   // --- the space shows: then what lives in it, one thing after another -------------------------------------------------
   root.dataset.worlds = 'ready';
   loader.classList.add('done');
-  restarts = 0;
+  const stood = setTimeout(() => {
+    restarts = 0;
+  }, STOOD);
+  offs.push(() => clearTimeout(stood));
   if (from.into) {
     // back from an app: the eye draws back from what it had gone to
     space.push(1, true);
@@ -918,8 +971,9 @@ async function start() {
         seek,
         open: reading,
         turn: toPage,
-        thread: (id, focus) =>
-          void import('/th/convos/menu.js').then((m) => m.openThread(id, focus)).catch(reportError),
+        thread: openPlain,
+        still: troubled,
+        onLeaf,
         plain: () => setPlain(true),
         room: () => go('desk'),
         onSeal: () => so.seal(),
@@ -978,7 +1032,7 @@ async function start() {
   if (roomy())
     assets
       .prefetch(
-        ['room/look.bin', 'room/hand.webp', 'room/plan.webp', 'room/light.bin', 'room/room.bin', 'room/tex.bin', ...order.map((id) => `still/${id}.bin`)],
+        ['room/look.bin', 'room/hand.webp', 'room/plan.webp', ...space.packs(order)],
         alive,
       )
       .then((whole) => (whole ? assets.prune() : undefined))
