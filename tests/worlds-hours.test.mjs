@@ -14,6 +14,7 @@ import {
   skyOf,
   studyCitePath,
 } from '../frontend/worlds/hours.js';
+import { answerIn, lastRead } from '../frontend/worlds/letter.js';
 import { drawChatBody, drawHead, drawPast, drawWritingArea, layoutDraftLines, panelOf, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
 import { broken, newest } from '../frontend/worlds/reading.js';
 
@@ -304,13 +305,18 @@ test('the sky over the Briefing is the one there is now', () => {
   assert.equal(skyOf(w('Dry for now.', 60), 12).sky, 'cloud');
 });
 
-const thread = (id, title, ms, kind = 'live', summary = '') => ({ id, title, kind, updated_at: ms, summary });
+/** A conversation of the day it was begun; `updated_at` is the nightly close's, a day later. */
+const thread = (id, title, ms, kind = 'daily', summary = '') => {
+  const d = new Date(ms);
+  const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  return { id, title, kind, day, started_at: ms, updated_at: ms + 864e5, summary };
+};
 
 test('past days are a calendar, newest first, without those off the record; a tapped one is found again', () => {
   const months = pastFrom(
     /** @type {any} */ ([
       thread('a', 'The garden fence', at(9, 0, 13)),
-      thread('b', 'Packing list', at(11), 'live', 'Socks,  mostly.\n'),
+      thread('b', 'Packing list', at(11), 'daily', 'Socks,  mostly.\n'),
       thread('c', '', at(8, 0, 14), 'off_record'),
       thread('d', 'Soup for six', at(10, 0, 13)),
       thread('e', 'Last winter', new Date(2025, 0, 4, 9).getTime()),
@@ -329,6 +335,22 @@ test('past days are a calendar, newest first, without those off the record; a ta
   assert.equal(months[0].days[0].entries[0].note, 'Socks, mostly.');
   const { hits } = drawPast(paper().ctx, { months });
   assert.deepEqual(hits.filter((h) => h.kind === 'thread').map((h) => h.id), ['b', 'd', 'a', 'e']);
+});
+
+test('the letter on the desk is the last answer nobody has read, kept while home is closed', () => {
+  const said = (author, created_at, kind = 'text') => ({ author, kind, created_at });
+  assert.equal(answerIn([said('owner', 1), said('mind', 5)]), 5);
+  assert.equal(answerIn([said('mind', 5), said('system', 6, 'card'), said('mind', 7, 'progress')]), 5, 'what the house writes is no answer, nor hides one');
+  assert.equal(answerIn([said('mind', 5), said('owner', 9)]), 0, 'whoever writes on has read it');
+  assert.equal(answerIn([]), 0);
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
+  assert.equal(lastRead(store, 100).at, 100, 'the first time all of it counts as read');
+  lastRead(store, 200).read(150);
+  const later = lastRead(store, 900);
+  assert.equal(later.at, 150, 'and what came since is still unread when home is opened again');
+  later.read(120);
+  assert.equal(later.at, 150);
 });
 
 test('a long calendar is read by drawing it up, and nothing under the ribbons or the foot can be tapped', () => {

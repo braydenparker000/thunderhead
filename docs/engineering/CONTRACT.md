@@ -43,6 +43,7 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/changes` | D C N R | P2 | built |  |
 | `GET /v1/threads` | D C N R | P2 | built |  |
 | `GET /v1/threads/today` | D C N R | P2 | built |  |
+| `GET /v1/threads/months` | D | P2 | built | the months there are books of, newest first; nothing held counted |
 | `GET /v1/threads/:id` | D C N R | P2 | built |  |
 | `GET /v1/threads/:id/messages` | D C N R | P2 | built |  |
 | `PATCH /v1/threads/:id` | C N | P2 | built |  |
