@@ -94,6 +94,17 @@ function listed(ctx, h, names, max) {
   }
   return names[0] ?? '';
 }
+/** A text in lines no wider than `max`. @param {Ctx} ctx @param {Thread} h @param {string} text @param {number} max */
+function broken(ctx, h, text, max) {
+  hand(ctx, h);
+  const out = [''];
+  for (const w of text.split(' ')) {
+    const longer = `${out[out.length - 1]} ${w}`.trim();
+    if (ctx.measureText(longer).width <= max) out[out.length - 1] = longer;
+    else out.push(w);
+  }
+  return out;
+}
 /** Draws a shape as couched gold. @param {Ctx} ctx
  * @param {(c: Ctx) => void} shape @param {{ fill?: string, line?: number, ink?: string }} o */
 function couch(ctx, shape, o) {
@@ -315,6 +326,8 @@ function sections() {
 /** Where the rows are: the conversations', the headings', a leaf's. */
 const REST = { top: 268, row: 178, ornament: 846, settings: 996, end: 2084 };
 const LEAF = { top: 520, end: 2084, row: 196 };
+/** From one line of notes to the next. */
+const LINE = 54;
 const TEXT = { emblem: 206, x: 292, side: 872 };
 
 /** The banner at rest: the conversations, then Settings' headings.
@@ -351,15 +364,15 @@ function rest(ctx, secs, hits) {
 }
 
 /** A heading's leaf: back to the rest, its emblem and name, its pages (Look: its controls).
- * @param {Ctx} ctx @param {Section} s @param {Hit[]} hits */
-function leaf(ctx, s, hits) {
+ * @param {Ctx} ctx @param {Section} s @param {Hit[]} hits @param {string[]} runs */
+function leaf(ctx, s, hits, runs) {
   chevron(ctx, 168, 206, 30, -1);
   sew(ctx, T.link, 'Settings', 198, 226);
   hits.push({ rect: [96, 120, 620, 296], go: { kind: 'rest' }, label: 'Back to Settings' });
   emblem(ctx, s.id, 230, 390, 78);
   sew(ctx, fit(ctx, T.title, s.heading, 540), s.heading, 340, 408);
   sew(ctx, T.note, s.id === 'look' ? 'Kept on this phone.' : 'Each opens over the hall.', 344, 466);
-  if (s.id === 'look') return look(ctx, hits);
+  if (s.id === 'look') return look(ctx, hits, runs);
   const h = Math.min(LEAF.row, (LEAF.end - LEAF.top) / Math.max(1, s.rows.length));
   for (const [i, r] of s.rows.entries()) {
     const y0 = LEAF.top + i * h;
@@ -373,9 +386,9 @@ function leaf(ctx, s, hits) {
   if (end + 170 < LEAF.end) ornament(ctx, end + 110);
 }
 
-/** Look's own controls, as Settings › Look has them in this look, which is always night.
- * @param {Ctx} ctx @param {Hit[]} hits */
-function look(ctx, hits) {
+/** Look's own controls (as Settings › Look has them in this look), and under them how the walks go on this phone.
+ * @param {Ctx} ctx @param {Hit[]} hits @param {string[]} runs */
+function look(ctx, hits, runs) {
   const { top } = LEAF;
   const h = 210;
   const x0 = 160;
@@ -427,11 +440,15 @@ function look(ctx, hits) {
     label: 'More appearance',
   });
   ornament(ctx, top + h * 3 + 110);
+  cy = top + h * 3 + 250;
+  sew(ctx, T.caps, 'HOW IT RUNS HERE', CLOTH.W / 2 + 3, cy, 'center');
+  const lines = runs.flatMap((l) => broken(ctx, T.note, l, TEXT.side - x0));
+  for (const [i, t] of lines.slice(0, Math.floor((LEAF.end - cy - 24) / LINE)).entries()) sew(ctx, T.note, t, x0, cy + 24 + (i + 1) * LINE);
 }
 
 /**
  * Draws a page (the rest or a leaf) and the glow under a finger; returns its places.
- * @param {Ctx} ctx @param {{ leaf: string | null, press: Hit | null }} o @returns {Hit[]}
+ * @param {Ctx} ctx @param {{ leaf: string | null, press: Hit | null, runs?: string[] }} o @returns {Hit[]}
  */
 export function drawBanner(ctx, o) {
   /** @type {Hit[]} */
@@ -440,7 +457,7 @@ export function drawBanner(ctx, o) {
   ctx.save();
   ctx.clearRect(0, 0, CLOTH.W, CLOTH.H);
   const s = o.leaf ? secs.find((x) => x.id === o.leaf) : null;
-  if (s) leaf(ctx, s, hits);
+  if (s) leaf(ctx, s, hits, o.runs ?? []);
   else rest(ctx, secs, hits);
   sew(ctx, T.caps, 'PLAIN MENU', CLOTH.W / 2 + 3, 2168, 'center');
   hits.push({ rect: [300, 2090, 724, 2300], go: { kind: 'plain' }, label: 'Plain menu' });
@@ -493,7 +510,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
   function paint() {
     raf = 0;
     if (gone) return;
-    hits = drawBanner(ctx, { leaf: open, press });
+    hits = drawBanner(ctx, { leaf: open, press, runs: open === 'look' ? space.report() : [] });
     surfaces.fill(tex, cloth);
     space.changed();
     drawn?.();

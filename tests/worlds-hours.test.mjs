@@ -82,10 +82,7 @@ test('a reply that came while the book was open says since when; a wait shows th
   const long = 'A'.repeat(600);
   const shown = [msg('a1', 'owner', 'Tell me a long story.', at(20)), msg('r1', 'mind', long, at(20, 1))];
   const items = itemsFrom(shown, { starts: new Map([['r1', 1234]]) });
-  // a long reply is written in about ten seconds, never slower than the hand's own pace
-  assert.deepEqual(items.at(-1), { kind: 'reply', id: 'r1', text: long, lines: [{ k: 'p', runs: [{ t: long }] }], start: 1234, lps: 60 });
-  const short = itemsFrom([msg('r2', 'mind', 'Done.', at(20, 2))], { starts: new Map([['r2', 5]]) });
-  assert.equal(/** @type {any} */ (short.at(-1)).lps, 22);
+  assert.deepEqual(items.at(-1), { kind: 'reply', id: 'r1', text: long, lines: [{ k: 'p', runs: [{ t: long }] }], start: 1234 });
   const waiting = shown[0];
   const asked = itemsFrom([waiting], { waiting, since: 99 });
   assert.deepEqual(asked.at(-1), { kind: 'thinking', start: 99 });

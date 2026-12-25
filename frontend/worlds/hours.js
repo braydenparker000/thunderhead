@@ -20,7 +20,6 @@ import { monthsOf } from './pages.js';
 /** @typedef {import('../../shared/contract/api.ts').Thread} Thread */
 
 const REPLIES = new Set(['text', 'question', 'card', 'voice']);
-const LPS = 22;
 const SWIPE = 60;
 const BRIEF_MS = 5 * 60_000;
 const FRESH_MS = 60_000;
@@ -269,7 +268,7 @@ export function itemsFrom(shown, o = {}) {
         ...(parts?.lines.length ? { lines: parts.lines } : {}),
         ...(m.id ? { id: m.id } : {}),
         ...(rawBody && rawBody !== words ? { rawBody } : {}),
-        ...(start != null ? { start, lps: Math.max(LPS, words.length / 10) } : {}),
+        ...(start != null ? { start } : {}),
         ...(attachments ? { attachments } : {}),
         ...(parts?.codeBlocks.length ? { codeBlocks: parts.codeBlocks } : {}),
         ...(parts?.picks.length ? { picks: parts.picks } : {}),
@@ -520,9 +519,7 @@ export async function createHours({
   };
 
   await loadFaces();
-  const mem = /** @type {any} */ (navigator).deviceMemory ?? 4;
-  // near enough a dot of the page to a dot of the phone's screen, where it has the memory
-  const view = createBookView({ space, blob, scale: mem <= 4 ? 0.9 : 1.12, needs: (months) => readMonths(months) });
+  const view = createBookView({ space, blob, needs: (months) => readMonths(months) });
   /** @type {(() => void)[]} */
   const offs = [];
   /** @param {EventTarget} t @param {string} type @param {any} fn @param {any} [opt] */
@@ -1296,7 +1293,7 @@ export async function createHours({
   }
 
   // --- the hand on an open page: scroll with momentum, swipe, hold to speak, what is written to be touched ------
-  const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '', hold: 0, held: false };
+  const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '', hold: 0, held: false, caught: false };
   /** @param {{ clientX: number, clientY: number }} e */
   const under = (e) => {
     const r = canvas.getBoundingClientRect();
@@ -1322,6 +1319,7 @@ export async function createHours({
       vy: 0,
       axis: '',
       held: false,
+      caught: view.grab(page, e.timeStamp), // a page that moves stops under it
     });
     scale = pu();
     canvas.setPointerCapture(e.pointerId);
@@ -1389,7 +1387,7 @@ export async function createHours({
     const stepPx = e.clientY - hand.ly;
     if (hand.axis === 'y') {
       const dPu = -stepPx * scale;
-      view.scrollBy(dPu, page);
+      view.scrollBy(dPu, page, e.timeStamp);
       hand.vy = hand.vy * 0.45 + (dPu / dt) * 0.55;
     }
     hand.ly = e.clientY;
@@ -1398,6 +1396,7 @@ export async function createHours({
   const letGo = () => {
     hand.id = -1;
     clearTimeout(hand.hold);
+    view.fling(0, page, Infinity); // (taken away: it lies where it is)
     stopVoiceHold();
   };
   on(canvas, 'pointercancel', letGo);
@@ -1405,15 +1404,13 @@ export async function createHours({
     if (e.pointerId !== hand.id) return;
     hand.id = -1;
     clearTimeout(hand.hold);
+    view.fling(hand.vy, page, e.timeStamp);
     if (stopVoiceHold() || hand.held) return;
     if (!open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
     if (space.nearer && hand.axis) return;
-    if (hand.axis === 'y') {
-      if (performance.now() - hand.lt < 90) view.fling(hand.vy, page);
-      return;
-    }
+    if (hand.axis === 'y') return;
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
       closeOverlay();
       if (page === 'R') void turn(dx > 0 ? 'L' : 'T');
@@ -1421,7 +1418,7 @@ export async function createHours({
       else if ((page === 'L' && dx < 0) || (page === 'T' && dx > 0)) void turn('R');
       return;
     }
-    if (hand.axis || Math.hypot(dx, dy) > 10) return;
+    if (hand.axis || hand.caught || Math.hypot(dx, dy) > 10) return;
 
     const at = under(e);
     const t = at?.target;

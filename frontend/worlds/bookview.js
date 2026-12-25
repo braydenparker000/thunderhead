@@ -81,7 +81,7 @@ export function changed(was, is) {
 }
 
 /**
- * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>, scale?: number,
+ * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>,
  *   date?: () => Date, blob?: (path: string) => Promise<Blob>, needs?: (months: string[]) => void }} o `blob`: a file of the
  *   release; `needs`: months one has come to in the past days whose own days are not here
  */
