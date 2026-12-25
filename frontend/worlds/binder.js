@@ -19,14 +19,18 @@ import { calendarOf, dateOf, drawDays, drawEnd, drawLeaf, drawTitle, gather, lea
 /** What the phone keeps of a volume. @typedef {{ set: number, counts: Record<string, Count>,
  *   stopped?: { id: string, q: number, i: number } | null }} Kept */
 
-/** A volume that lies open: `before`, `after` the months on either side that have one.
+/** @typedef {ReturnType<typeof gather> & { more: boolean }} Gathering */
+/** A volume that lies open: `before`, `after` the months on either side that have one; `held` its gatherings by
+ * `<conversation>/<q>`; `as` the change its list was read after: with another heard since, it may name one that is gone.
  * @typedef {{ month: string, chapters: Chapter[], days: ReturnType<typeof calendarOf>, kept: Kept, open: boolean,
- *   before: string, after: string }} Open */
+ *   before: string, after: string, held: Map<string, Gathering>, as: number }} Open */
 
 /** Gatherings held at once: the one that is read, and those one comes from and goes to. */
 const HELD = 4;
 /** Between two conversations that are counted (ms). */
 const REST = 260;
+/** How often an open volume that has changed is asked for before it is shut. */
+const TRIES = 3;
 
 /** What a page of the past leaves out of today's: what could only be answered then.
  * @param {Item[]} items @returns {Item[]} */
@@ -131,11 +135,14 @@ export function createBinder({
   let vol = null;
   /** @type {Place} */
   let at = { k: 'title' };
-  /** @type {Map<string, ReturnType<typeof gather> & { more: boolean }>} */
-  const held = new Map();
   /** The leaf on its way, and one more turn asked for meanwhile. */
   let busy = false;
   let again = 0;
+  /** Who waits until nothing is on its way. @type {(() => void) | null} */
+  let free = null;
+  /** Goes up with every change that is heard of. */
+  let news = 0;
+  let renewing = false;
   /** Told apart by each time a volume was shut: what was on its way to the desk then is not laid there any more. */
   let shuts = 0;
   /** The last leaf of a conversation that was read here: there the silk goes. @type {Extract<Place, { k: 'leaf' }> | null} */
@@ -169,14 +176,16 @@ export function createBinder({
   const save = () => {
     if (vol) store.set(key(vol.month), vol.kept).catch(() => {});
   };
-  /** A volume's list, with what the phone keeps of it. Today's conversation is not in it yet, and none off the record is.
-   * @param {string} month @param {Kept} [has] what is known of it already @returns {Promise<Open>} */
+  /** A volume's list as it is now, with what the phone keeps of it. Today's conversation is not in it yet, and none off
+   * the record is. @param {string} month @param {Kept} [has] what is known of it already @returns {Promise<Open>} */
   async function volume(month, has) {
+    const as = news;
     const [all, was, months] = await Promise.all([
       convos.month(month),
       has ?? store.get(key(month)).catch(() => null),
       convos.months().catch(() => []),
     ]);
+    if (as !== news) return volume(month, has); // something changed while it was on its way
     const now = today();
     const chapters = all.filter((t) => t.id !== now.id && t.kind !== 'off_record').map(chapterOf);
     const open = month === now.day.slice(0, 7);
@@ -189,12 +198,17 @@ export function createBinder({
       open,
       before: list.filter((m) => m < month).pop() ?? '',
       after: list.find((m) => m > month) ?? '',
+      held: new Map(),
+      as,
     };
   }
+  /** The volume of a month: the one that lies open, unless something has changed since. @param {string} month */
+  const taken = (month) =>
+    vol?.month !== month ? volume(month) : vol.as === news ? Promise.resolve(vol) : volume(month, vol.kept);
 
   /** A gathering of a conversation, read and set, or null when it has no such one. @param {Chapter} c @param {number} q
-   * @param {Kept} kept @param {boolean} [keep] false: only counted @returns {Promise<(ReturnType<typeof gather> & { more: boolean }) | null>} */
-  async function gathering(c, q, kept, keep = true) {
+   * @param {Pick<Open, 'kept' | 'held'>} v @param {boolean} [keep] false: only counted @returns {Promise<Gathering | null>} */
+  async function gathering(c, q, { kept, held }, keep = true) {
     const name = `${c.id}/${q}`;
     const was = held.get(name);
     if (was) {
@@ -206,7 +220,8 @@ export function createBinder({
     }
     const k = kept.counts[c.id];
     // each says where the next is read from
-    if (k.after[q] === undefined && !(q > 0 && !k.whole && (await gathering(c, q - 1, kept, false)))) return null;
+    if (k.after[q] === undefined && !(q > 0 && !k.whole && (await gathering(c, q - 1, { kept, held }, false))))
+      return null;
     if (k.after[q] === undefined) return null;
     const p = await convos.onward(c.id, k.after[q]);
     if (q && !p.items.length) {
@@ -223,18 +238,19 @@ export function createBinder({
     }
     return g;
   }
-  /** A conversation's last leaf. @param {Chapter} c @param {Kept} kept @returns {Promise<Place>} */
-  async function lastOf(c, kept) {
-    const k = kept.counts[c.id];
+  /** A conversation's last leaf. @param {Chapter} c @param {Open} v @returns {Promise<Place>} */
+  async function lastOf(c, v) {
+    const k = v.kept.counts[c.id];
     let q = Math.max(0, k.q.length - 1);
-    while (!k.whole && (await gathering(c, q + 1, kept))) q++;
-    const g = await gathering(c, q, kept);
+    while (!k.whole && (await gathering(c, q + 1, v))) q++;
+    const g = await gathering(c, q, v);
     return { k: 'leaf', c, q, i: (g?.leaves.length ?? 1) - 1 };
   }
   /** The leaf after one, or before it (null: there is none). @param {Place} p @param {number} way @returns {Promise<Place | null>} */
   async function beside(p, way) {
-    if (!vol) return null;
-    const { chapters, days, kept } = vol;
+    const v = vol;
+    if (!v) return null;
+    const { chapters, days } = v;
     if (p.k === 'title') return way > 0 ? { k: 'days', i: 0 } : null;
     if (p.k === 'days') {
       if (way < 0) return p.i ? { k: 'days', i: p.i - 1 } : { k: 'title' };
@@ -242,15 +258,15 @@ export function createBinder({
       return chapters.length ? { k: 'leaf', c: chapters[0], q: 0, i: 0 } : { k: 'end' };
     }
     const lastDays = /** @type {Place} */ ({ k: 'days', i: days.length - 1 });
-    if (p.k === 'end') return way > 0 ? null : chapters.length ? lastOf(chapters[chapters.length - 1], kept) : lastDays;
-    const g = await gathering(p.c, p.q, kept);
+    if (p.k === 'end') return way > 0 ? null : chapters.length ? lastOf(chapters[chapters.length - 1], v) : lastDays;
+    const g = await gathering(p.c, p.q, v);
     if (p.i + way >= 0 && p.i + way < (g?.leaves.length ?? 0)) return { ...p, i: p.i + way };
-    if (way > 0 && g?.more && (await gathering(p.c, p.q + 1, kept))) return { ...p, q: p.q + 1, i: 0 };
-    if (way < 0 && p.q) return { ...p, q: p.q - 1, i: ((await gathering(p.c, p.q - 1, kept))?.leaves.length ?? 1) - 1 };
+    if (way > 0 && g?.more && (await gathering(p.c, p.q + 1, v))) return { ...p, q: p.q + 1, i: 0 };
+    if (way < 0 && p.q) return { ...p, q: p.q - 1, i: ((await gathering(p.c, p.q - 1, v))?.leaves.length ?? 1) - 1 };
     const n = chapters.findIndex((c) => c.id === p.c.id) + way;
     if (n < 0) return lastDays;
     if (n >= chapters.length) return { k: 'end' };
-    return way > 0 ? { k: 'leaf', c: chapters[n], q: 0, i: 0 } : lastOf(chapters[n], kept);
+    return way > 0 ? { k: 'leaf', c: chapters[n], q: 0, i: 0 } : lastOf(chapters[n], v);
   }
 
   /** @param {Place} p what a screen reader is told of it */
@@ -290,7 +306,7 @@ export function createBinder({
         }),
       };
     if (p.k === 'end') return { draw: (c) => ({ hits: drawEnd(c, v) }) };
-    const g = await gathering(p.c, p.q, v.kept);
+    const g = await gathering(p.c, p.q, v);
     if (!g) throw new Error('no such leaf');
     const i = Math.min(p.i, g.leaves.length - 1);
     came(g.items);
@@ -331,11 +347,11 @@ export function createBinder({
    * @param {Open} v @param {Place} to @param {-1 | 1} way @param {{ word: string, index: number }} [found] */
   async function bring(v, to, way, found = NONE) {
     const was = vol;
-    if (was !== v) ribbon();
+    const last = read;
+    if (was && was.month !== v.month) ribbon();
     vol = v;
     mark = found;
-    const last = read;
-    if (was !== v) read = null;
+    if (read && !v.kept.counts[read.c.id]) read = null;
     try {
       if (!(await lay(to, way))) return;
     } catch (e) {
@@ -346,6 +362,14 @@ export function createBinder({
       throw e;
     }
     if (was !== v) void count();
+  }
+  /** What was on its way is there. Resolves to true when a volume that has changed goes before the next leaf. */
+  function rested() {
+    busy = false;
+    const f = free;
+    free = null;
+    f?.();
+    return Boolean(f) || Boolean(vol && vol.as !== news);
   }
   /** One thing at a time; what cannot be read says so. @param {() => Promise<unknown>} f @returns {Promise<boolean>} */
   async function alone(f) {
@@ -360,10 +384,10 @@ export function createBinder({
       );
       return false;
     } finally {
-      busy = false;
       const way = again;
       again = 0;
-      if (way) void turn(way);
+      if (rested()) void renew();
+      else if (way) void turn(way);
     }
   }
   /** One leaf on (1), or back (-1): from the title leaf back to the past days. @param {number} way */
@@ -395,15 +419,60 @@ export function createBinder({
     if (!vol) return;
     ribbon();
     vol = read = null;
-    held.clear();
     mark = NONE;
     again = 0;
     on('');
     if (now) return void view.lay(null, 0);
     busy = true;
-    void view.lay(null, still() ? 0 : -1).then(() => {
-      busy = false;
-    });
+    void view.lay(null, still() ? 0 : -1).then(rested);
+  }
+  /** Something has changed: the open volume is bound again as it is now, its list read until nothing changed meanwhile.
+   * One that cannot be had is shut, rather than shown with what may be gone. */
+  async function renew() {
+    if (renewing) return;
+    renewing = true;
+    try {
+      for (let tries = 0; vol && vol.as !== news; ) {
+        const v = vol;
+        const now = await volume(v.month, v.kept).catch(() => null);
+        while (busy) await new Promise((f) => (free = () => f(null)));
+        if (vol !== v || (now && now.as !== news)) continue;
+        if (now) await bind(v, now);
+        else if (++tries < TRIES) await wait(REST * 8);
+        else {
+          say(
+            navigator.onLine
+              ? "Couldn't read this book again. Open it once more."
+              : 'This book opens again once you’re online.',
+          );
+          close();
+        }
+      }
+    } finally {
+      renewing = false;
+    }
+  }
+  /** The volume as it is now, in place of the one that lay there. @param {Open} v @param {Open} now */
+  async function bind(v, now) {
+    if (JSON.stringify(now.chapters) === JSON.stringify(v.chapters)) {
+      v.as = now.as;
+      return;
+    }
+    // what is held of those that are as they were; of one that is gone, or was added to, nothing
+    for (const c of now.chapters)
+      if (v.chapters.some((x) => x.id === c.id && x.n === c.n))
+        for (const [name, g] of v.held) if (name.startsWith(`${c.id}/`)) now.held.set(name, g);
+    if (read && !now.kept.counts[read.c.id]) read = null; // the silk of one that is gone goes too
+    vol = now;
+    save();
+    const here = at;
+    const c = here.k === 'leaf' ? now.chapters.find((x) => x.id === here.c.id) : null;
+    /** @type {Place} */
+    let to = here;
+    if (here.k === 'leaf') to = c ? { ...here, c } : { k: 'days', i: 0 };
+    if (here.k === 'days') to = { k: 'days', i: Math.min(here.i, now.days.length - 1) };
+    await alone(() => lay(to, 0));
+    void count();
   }
 
   /** Counts the leaves that are not counted yet, from the first conversation on: one at a time, nothing of them kept,
@@ -430,7 +499,7 @@ export function createBinder({
         if (later) continue;
         const had = k.q.length;
         try {
-          if (!(await gathering(c, had, v.kept, false)) && !k.whole) return;
+          if (!(await gathering(c, had, v, false)) && !k.whole) return;
         } catch {
           return; // counted the next time it is opened
         }
@@ -458,13 +527,13 @@ export function createBinder({
     },
     /** What is written on the leaf that is up, as far as it is held. @returns {Item[]} */
     get items() {
-      return (vol && at.k === 'leaf' && held.get(`${at.c.id}/${at.q}`)?.items) || [];
+      return (vol && at.k === 'leaf' && vol.held.get(`${at.c.id}/${at.q}`)?.items) || [];
     },
     /** Takes a month's volume down, at its title leaf. @param {string} month */
     open: (month) =>
       alone(async () => {
         const mine = shuts;
-        const v = vol?.month === month ? vol : await volume(month);
+        const v = await taken(month);
         if (mine === shuts) await bring(v, { k: 'title' }, vol && vol.month > month ? -1 : 1);
       }),
     /** Opens the volume a conversation is bound in, at its first leaf or where a message stands (`word` marked there).
@@ -477,22 +546,27 @@ export function createBinder({
         const t = await convos.thread(id);
         there = t.kind !== 'off_record';
         if (!there) return;
-        const month = t.day.slice(0, 7);
-        const v = vol?.month === month ? vol : await volume(month);
-        const c = v.chapters.find((x) => x.id === id);
-        there = Boolean(c);
-        if (!c) return;
-        /** @type {Place} */
-        let to = { k: 'leaf', c, q: 0, i: 0 };
-        let index = -1;
-        for (let q = 0; focus; q++) {
-          const g = await gathering(c, q, v.kept);
-          if (!g) break;
-          index = g.items.findIndex((it) => 'id' in it && it.id === focus);
-          if (index >= 0) to = { k: 'leaf', c, q, i: leafAt(g, index, word) };
-          if (index >= 0 || !g.more) break;
+        for (;;) {
+          const v = await taken(t.day.slice(0, 7)).catch((e) => {
+            if (e?.code !== 'no_months') throw e;
+            return null; // (the Worker knows of no months: rolled back)
+          });
+          const c = v?.chapters.find((x) => x.id === id);
+          there = Boolean(c);
+          if (!v || !c) return;
+          /** @type {Place} */
+          let to = { k: 'leaf', c, q: 0, i: 0 };
+          let index = -1;
+          for (let q = 0; focus; q++) {
+            const g = await gathering(c, q, v);
+            if (!g) break;
+            index = g.items.findIndex((it) => 'id' in it && it.id === focus);
+            if (index >= 0) to = { k: 'leaf', c, q, i: leafAt(g, index, word) };
+            if (index >= 0 || !g.more) break;
+          }
+          if (mine !== shuts) return;
+          if (v.as === news) return bring(v, to, 1, index < 0 ? NONE : { word, index });
         }
-        if (mine === shuts) await bring(v, to, 1, index < 0 ? NONE : { word, index });
       });
       return !did || there;
     },
@@ -528,29 +602,11 @@ export function createBinder({
       playing = id;
       view.touchLeaf();
     },
-    /** Something in the conversations changed (one deleted, named, given back): the volume is bound again as it is now. */
-    async changed() {
-      const v = vol;
-      if (!v) return;
-      const now = await volume(v.month, v.kept).catch(() => null);
-      while (busy) await wait(REST);
-      if (!now || vol !== v || JSON.stringify(now.chapters) === JSON.stringify(v.chapters)) return;
-      const here = at;
-      const c = here.k === 'leaf' ? now.chapters.find((x) => x.id === here.c.id) : null;
-      if (here.k === 'leaf' && c?.n !== here.c.n) held.clear();
-      if (read && !now.kept.counts[read.c.id]) read = null; // the silk of one that is gone goes too
-      vol = now;
-      /** @type {Place} */
-      const to =
-        here.k === 'leaf'
-          ? c
-            ? { ...here, c }
-            : { k: 'days', i: 0 }
-          : here.k === 'days'
-            ? { k: 'days', i: Math.min(here.i, now.days.length - 1) }
-            : here;
-      await alone(() => lay(to, 0));
-      void count();
+    /** Something in the conversations changed (one deleted, named, given back): the volume is bound again as it is now, and
+     * one that is on its way is read again. */
+    changed() {
+      news++;
+      return renew();
     },
     /** The volumes for the shelf, newest first. @returns {Promise<Volume[]>} */
     async volumes() {

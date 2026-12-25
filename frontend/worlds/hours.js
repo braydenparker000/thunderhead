@@ -1220,31 +1220,40 @@ export async function createHours({
   };
   /** Months on their way, and those that could not be had just now. */
   const asking = new Set();
+  /** What could not be read is asked for again while one looks at them, after longer each time. */
+  let misses = 0;
+  let retry = 0;
+  const later = () => {
+    retry ||= window.setTimeout(() => {
+      retry = 0;
+      asking.clear();
+      if (page === 'T' && open()) void tableOf();
+    }, Math.min(60_000, 5000 * 2 ** misses++));
+  };
+  offs.push(() => clearTimeout(retry));
   /** @param {string[]} months */
   function readMonths(months) {
     for (const m of months) {
       if (asking.has(m) || !navigator.onLine) continue;
       asking.add(m);
-      convos.month(m).then(
-        () => {
-          asking.delete(m);
-          table();
-        },
-        () => window.setTimeout(() => asking.delete(m), 5000),
-      );
+      convos.month(m).then(() => {
+        asking.delete(m);
+        misses = 0;
+        table();
+      }, later);
     }
   }
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
-    await convos.months().then(table, () => {});
-    if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, () => {});
+    await convos.months().then(table, later);
+    if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, later);
     // what was read of them before something changed is read again
     if (convos.books.months.length) readMonths([...convos.books.lists.keys()].filter((m) => !convos.books.by.has(m)));
   }
   binder = createBinder({
     view,
     convos,
-    store: kv('th-data'),
+    store: convos.volumes,
     items: (messages) => itemsFrom(messages),
     title: titleOf,
     today: () => ({ id: today(), day: current.today?.day ?? dayKey(new Date()) }),
@@ -1259,10 +1268,16 @@ export async function createHours({
   });
   on(document, 'th:changed', (/** @type {CustomEvent<string[]>} */ e) => {
     if (!e.detail?.some((k) => k === 'thread' || k === '*')) return;
+    convos.list.at = 0;
     convos.stale();
+  });
+  /** One was deleted, named or given back, here or elsewhere. */
+  const changed = () => {
     if (page === 'T') void tableOf().catch(() => {});
     void binder?.changed();
-  });
+  };
+  convos.books.hear.add(changed);
+  offs.push(() => convos.books.hear.delete(changed));
   /** Goes on with a past conversation in today's. @param {string} id */
   async function carry(id) {
     try {

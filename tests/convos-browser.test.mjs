@@ -465,6 +465,84 @@ test('prepare builds cached conversations once without opening the menu or rerea
   await context.close();
 });
 
+test('a list on its way when something changes is read again: no answer from before a deletion is shown, kept or counted as new', opts, async () => {
+  const { page, context, errors } = await open();
+  const r = await page.evaluate(async () => {
+    const d = await import('/th/convos/data.js');
+    const t = (id, day) => ({ id, day, kind: 'daily', status: 'filed', title: `Title ${id}`, title_source: 'auto', summary: null, continues: null, message_count: 2, started_at: 1, filed_at: 2, updated_at: Date.now() });
+    let held = [t('a1', '2026-03-02'), t('b1', '2026-03-04'), t('c1', '2026-03-05')];
+    let rolledBack = false;
+    const waiting = [];
+    let asked = [];
+    const real = window.fetch;
+    // the Worker answers as things are when it is asked, and the answer comes when it is let through
+    window.fetch = (url, o = {}) => {
+      const u = new URL(url);
+      if (!u.pathname.startsWith('/v1/threads') || u.pathname.endsWith('/today')) return real(url, o);
+      const month = u.searchParams.get('month');
+      const answer = u.pathname.endsWith('/months')
+        ? { items: held.length ? [{ month: '2026-03', conversations: held.length, days: held.length, messages: 2 * held.length }] : [] }
+        : o.method === 'DELETE' ? {} : { items: rolledBack ? [...held, t('z1', '2025-01-01')] : held.filter((x) => !month || x.day.startsWith(month)), next: null };
+      if (o.method === 'DELETE') held = held.filter((x) => !u.pathname.endsWith(x.id));
+      else asked.push(u.pathname.split('/').pop() + (month ?? ''));
+      const send = () => new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } });
+      return o.method === 'DELETE' ? Promise.resolve(send()) : new Promise((go) => waiting.push(() => go(send())));
+    };
+    const rest = () => new Promise((go) => setTimeout(go, 30));
+    const through = async () => { for (let i = 0; i < 6; i++) { await rest(); for (const go of waiting.splice(0)) go(); } await rest(); };
+    const ids = (l) => l.map((x) => x.id).join();
+    const out = {};
+    d.stale();
+    await d.volumes.set('vol:2026-03', { set: 1, counts: { a1: { n: 2 }, b1: { n: 2 }, c1: { n: 2 } }, stopped: { id: 'a1', q: 0, i: 0 } });
+    // each is asked for, and then one is deleted elsewhere
+    const all = Promise.all([d.month('2026-03'), d.months(), d.refresh()]);
+    await rest();
+    held = held.slice(1);
+    d.stale();
+    await through();
+    const [month, months] = await all;
+    out.month = ids(month);
+    out.lists = ids(d.books.lists.get('2026-03'));
+    out.count = months[0].conversations;
+    out.fresh = d.books.at > 0;
+    out.list = ids([...d.list.threads.values()]);
+    out.kept = await d.volumes.get('vol:2026-03');
+    // the months are asked for once by whoever wants them at the same time
+    asked = [];
+    d.stale();
+    const twice = Promise.all([d.months(), d.months()]);
+    await through();
+    await twice;
+    out.asked = asked.join();
+    // deleted here: out of what the phone keeps at once, and what still had it in hand cannot write it back
+    const had = await d.volumes.get('vol:2026-03');
+    await d.remove('b1');
+    out.after = await d.volumes.get('vol:2026-03');
+    await d.volumes.set('vol:2026-03', had);
+    out.back = await d.volumes.get('vol:2026-03');
+    // a Worker from before there were months sends every conversation: that is no month
+    d.stale();
+    rolledBack = true;
+    const none = d.month('2026-03').then(() => 'came', (e) => e.code);
+    await through();
+    out.none = await none;
+    window.fetch = real;
+    return out;
+  });
+  assert.equal(r.month, 'b1,c1', 'whoever waited gets what is there now');
+  assert.equal(r.lists, 'b1,c1');
+  assert.equal(r.list, 'b1,c1');
+  assert.equal(r.count, 2);
+  assert.equal(r.fresh, true);
+  assert.deepEqual([Object.keys(r.kept.counts), r.kept.stopped], [['b1', 'c1'], null]);
+  assert.equal(r.asked, 'months');
+  assert.deepEqual(Object.keys(r.after.counts), ['c1']);
+  assert.deepEqual(Object.keys(r.back.counts), ['c1']);
+  assert.equal(r.none, 'no_months');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('large text still makes the reply 18.5 px and the Settings header stays in place while scrolling', opts, async () => {
   const { page, context, api, errors } = await open();
   api.chat.reply('A reply at the chosen size.');

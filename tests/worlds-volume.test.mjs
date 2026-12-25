@@ -99,6 +99,8 @@ function bind(/** @type {ReturnType<typeof talk>[]} */ talks, { counts = true, t
   const laid = [];
   let onLeaf = '';
   let most = 0;
+  /** The way to the Worker: how many of the next lists fail, and those kept waiting. */
+  const net = { fails: 0, slow: false, /** @type {((v?: unknown) => void)[]} */ waiting: [] };
   const p = paper();
   const convos = {
     months: async () => {
@@ -106,7 +108,17 @@ function bind(/** @type {ReturnType<typeof talk>[]} */ talks, { counts = true, t
       for (const { t } of talks) by.set(t.day.slice(0, 7), [...(by.get(t.day.slice(0, 7)) ?? []), t]);
       return [...by].map(([month, l]) => ({ month, conversations: l.length, days: l.length, messages: l.reduce((/** @type {number} */ n, /** @type {any} */ t) => n + t.message_count, 0) })).sort((a, b) => b.month.localeCompare(a.month));
     },
-    month: async (/** @type {string} */ m) => (asked.push(`month ${m}`), talks.map((x) => x.t).filter((t) => t.day.startsWith(m))),
+    // what it answers is as it was when it was asked, however late it comes
+    month: async (/** @type {string} */ m) => {
+      asked.push(`month ${m}`);
+      const now = talks.map((x) => x.t).filter((t) => t.day.startsWith(m));
+      if (net.fails) {
+        net.fails--;
+        throw new Error('timeout');
+      }
+      if (net.slow) await new Promise((r) => net.waiting.push(r));
+      return now;
+    },
     thread: async (/** @type {string} */ id) => {
       const x = talks.find((y) => y.t.id === id);
       if (!x) throw new Error('not_found');
@@ -143,7 +155,14 @@ function bind(/** @type {ReturnType<typeof talk>[]} */ talks, { counts = true, t
   const idle = async () => {
     for (let i = 0; i < 24; i++) await new Promise((r) => setImmediate(r));
   };
-  return { b, asked, laid, store, idle, last: () => laid[laid.length - 1], name: () => onLeaf, most: () => most };
+  /** What waits is let through, and what is asked for because of it. */
+  const through = async () => {
+    for (let i = 0; i < 6; i++) {
+      for (const go of net.waiting.splice(0)) go();
+      await idle();
+    }
+  };
+  return { b, asked, laid, store, idle, net, through, last: () => laid[laid.length - 1], name: () => onLeaf, most: () => most };
 }
 const NOV = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12), talk('n3', '2026-11-19', 3)];
 
@@ -279,6 +298,114 @@ test('today, what was said off the record and what was deleted are in no volume,
   const kept = JSON.stringify([...x.store]);
   assert.doesNotMatch(kept, /Title|Note|hush|x\d+x/, 'numbers and ids alone');
   assert.doesNotMatch(kept, /d2/, 'and none of one that is gone');
+});
+
+test('one deleted while its month lies open goes from it, though the list cannot be read at first', async () => {
+  const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12), talk('n3', '2026-11-19', 3)];
+  const x = bind(talks);
+  await x.b.openAt('n2');
+  assert.match(x.last().words, /n2q0x0x/);
+  talks.splice(1, 1);
+  x.net.fails = 1;
+  await x.b.changed();
+  await x.idle();
+  assert.equal(x.b.month, '2026-11', 'the volume stays open');
+  assert.equal(x.b.place.k, 'days');
+  assert.deepEqual(x.b.items, []);
+  assert.doesNotMatch(x.last().words, /n2/);
+  assert.doesNotMatch(JSON.stringify([...x.store]), /n2/, 'its id goes from what the phone keeps at once');
+});
+
+test('an open month that cannot be read again after a change is shut, not shown as it was', async () => {
+  const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12)];
+  const x = bind(talks);
+  await x.b.openAt('n2');
+  talks.splice(1, 1);
+  x.net.fails = 99;
+  await x.b.changed();
+  await x.idle();
+  assert.equal(x.b.month, '');
+  assert.deepEqual(x.b.items, []);
+  assert.ok(x.last().shut, 'the past days lie there');
+  assert.ok(x.laid.some((l) => /Couldn't read this book again/.test(l.said ?? '')));
+  assert.equal(x.asked.filter((a) => a.startsWith('month')).length, 4, 'asked for three times more, then no more');
+  x.net.fails = 0;
+  await x.b.open('2026-11');
+  x.b.go({ k: 'days' });
+  await x.idle();
+  assert.doesNotMatch(x.last().words, /n2/);
+});
+
+test('two deleted close together both go, though the second is heard of before the first list is there', async () => {
+  const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12), talk('n3', '2026-11-09', 3)];
+  const x = bind(talks);
+  await x.b.open('2026-11');
+  x.b.go({ k: 'days' });
+  await x.idle();
+  assert.match(x.last().words, /Title of n1.*Title of n2.*Title of n3/);
+  x.net.slow = true;
+  for (let i = 0; i < 2; i++) {
+    talks.splice(0, 1);
+    void x.b.changed();
+    await x.idle();
+  }
+  await x.through();
+  assert.doesNotMatch(x.last().words, /n1|n2/);
+  assert.match(x.last().words, /Title of n3/);
+});
+
+test('one deleted while its month is on its way to the desk is not in it when it comes', async () => {
+  const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12)];
+  const x = bind(talks);
+  x.net.slow = true;
+  const opening = x.b.open('2026-11');
+  await x.idle();
+  talks.splice(1, 1);
+  void x.b.changed();
+  await x.through();
+  assert.equal(await opening, true);
+  x.b.go({ k: 'days' });
+  await x.idle();
+  assert.match(x.last().words, /Title of n1/);
+  assert.ok(!x.laid.some((l) => /n2/.test(l.words)), 'never laid');
+  // the one that is being opened itself: no volume holds it any more
+  const [n6, n7] = [talk('n6', '2026-11-20', 4), talk('n7', '2026-11-21', 4)];
+  const two = [n6, n7];
+  const y = bind(two);
+  y.net.slow = true;
+  const last = y.b.openAt('n7');
+  await y.idle();
+  two.pop();
+  void y.b.changed();
+  await y.through();
+  assert.equal(await last, false);
+  assert.ok(!y.laid.some((l) => /n7/.test(l.words)));
+});
+
+test('of one that is gone nothing stays held, whichever leaf is up', async () => {
+  const talks = [talk('n1', '2026-11-03', 3), talk('n2', '2026-11-04', 3), talk('n3', '2026-11-19', 3)];
+  const x = bind(talks, { counts: false });
+  await x.b.openAt('n2');
+  await x.b.openAt('n1');
+  const [n2] = talks.splice(1, 1);
+  await x.b.changed();
+  assert.equal(x.b.id, 'n1', 'one reads on');
+  const read = () => x.asked.filter((a) => a.startsWith('messages n2')).length;
+  assert.equal(read(), 1);
+  // given back, it is read again: the leaves that were held of it are not there any more
+  talks.splice(1, 0, n2);
+  await x.b.changed();
+  await x.b.openAt('n2');
+  assert.equal(read(), 2);
+});
+
+test('a Worker that knows of no months leaves a past day to the plain page', async () => {
+  const x = bind(NOV);
+  const none = Object.assign(new Error('no months'), { code: 'no_months' });
+  Object.defineProperty(x.net, 'fails', { get: () => { throw none; } });
+  assert.equal(await x.b.openAt('n1'), false);
+  assert.equal(x.b.month, '');
+  assert.equal(x.laid.length, 0, 'and says nothing of it');
 });
 
 test('a leaf that cannot be read says so, and one stays where one was', async () => {
