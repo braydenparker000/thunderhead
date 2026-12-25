@@ -8,6 +8,7 @@
 
 import { Around, axesOf, depthFor, FACES } from './around.js';
 import { breath, decode, gunzip, picture, presses, programs, quad, texture, unpack } from './gl.js';
+import { createKeep, KEEP } from './keep.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
 import { BEAT, createPace, REST } from './pace.js';
@@ -102,15 +103,17 @@ export async function createSpace({
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   on('progress', 0.12);
   const q = quad(gl);
-  const [pic, out_, surf, leaf, show] = await programs(gl, [
+  const [pic, out_, surf, leaf, show, ...keeping] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
     [S.SURFACE_VERT, S.SURFACE_FRAG],
     [S.SURFACE_VERT, S.LEAF_FRAG],
     [SHOW_VERT, SHOW_FRAG],
+    ...KEEP,
   ]);
   const pics = [pic, out_];
   const smooth = createSmooth(gl, show, q);
+  const stay = createKeep(gl, keeping, q);
   const room = createRoom(gl, look, film, q);
   await room.begin();
   const surfaces = createSurfaces(gl, surf, leaf);
@@ -601,6 +604,7 @@ export async function createSpace({
     if (full !== wasFull || (fade > 0 && fade < 1)) wake(60);
 
     const moving = Boolean(trip) || (room.ready && !full && !gonePlace);
+    if (!full) stay.free();
     if (trip) pace.took(dt * 1000);
     else pace.rest();
     sizeTo(moving ? pace.dots : Math.min(devicePixelRatio || 1, SHARP));
@@ -657,7 +661,12 @@ export async function createSpace({
       surfaces.draw({ ...surface, still: true, fade: share });
       room.alive(m, { still: true, at: here.id, gain: share, clock: spec.clock > 0.4, dust: !still });
     } else if (full && a) {
-      a.draw(pics, q, { ...shot, viewProj: cam.PV, fade: 1 });
+      const o = { ...shot, viewProj: cam.PV, fade: 1 };
+      // a dot of the picture straight ahead, in the screen's own
+      const dot = canvas.height / cam.ty / Math.max(1, ...Object.values(a.faces).map((x) => x.size));
+      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, (p) => a.draw(pics, q, { ...o, ...p }));
+      if (!done) a.draw(pics, q, o);
+      if (more) wake(60);
       surfaces.draw({ ...surface, still: true, fade: 1 });
       room.show(spec.seen, night.late);
       room.alive(m, { still: true, at: here.id, clock: spec.clock > 0.4, dust: !still });

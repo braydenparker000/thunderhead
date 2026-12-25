@@ -88,6 +88,8 @@ export class Around {
     this.spec = spec;
     this.axes = axesOf(spec);
     this.told = told;
+    /** goes up whenever a picture changes */
+    this.told_ = 0;
     const { back } = axesOf({ ...spec, yaw: toward.yaw, tilt: toward.pitch });
     const off = Object.fromEntries(FACES.map((k) => [k, out(this.axes, AXES[k][2]).reduce((n, v, i) => n + v * back[i], 0)]));
     this.order = [...FACES].sort((a, b) => off[a] - off[b]);
@@ -182,6 +184,7 @@ export class Around {
       f.rows += h;
     }
     if (f.rows < f.size) return '';
+    this.told_++;
     close(f.src);
     f.src = null;
     this.left.shift();
@@ -202,6 +205,7 @@ export class Around {
     const { gl } = this;
     const { pic, letter } = this.faces[k];
     if (letter) {
+      this.told_++;
       gl.bindTexture(gl.TEXTURE_2D, pic);
       plain(gl);
       const src = this.sealed ? letter.with_ : letter.without;
@@ -225,13 +229,41 @@ export class Around {
     const [x, y, z] = AXES[k].map((v) => out(this.axes, v).map((n) => n * 40));
     return [x, y, z];
   }
+  /** The pictures there are and one sees any of, those that see none of the night first. @param {Float32Array} viewProj
+   * @returns {[Face, [number[], number[], number[]]][]} */
+  seen(viewProj) {
+    return FACES.filter((k) => this.faces[k] && !this.faces[k].src)
+      .sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))
+      .map((k) => /** @type {[Face, [number[], number[], number[]]]} */ ([this.faces[k], this.lies(k)]))
+      .filter(([, l]) => inSight(viewProj, this.spec.eye, ...l));
+  }
+  /** Draws a square where each of them hangs, with a program of one's own; `ask` false leaves one out. Returns how many.
+   * @param {Float32Array} viewProj @param {import('./gl.js').Program} prog @param {import('./gl.js').Mesh} quad
+   * @param {(f: Face) => unknown} ask */
+  each(viewProj, prog, quad, ask) {
+    const { gl } = this;
+    let n = 0;
+    gl.disable(gl.CULL_FACE);
+    gl.uniform3fv(prog.u('uEye'), this.spec.eye);
+    for (const [f, [x, y, z]] of this.seen(viewProj)) {
+      if (ask(f) === false) continue;
+      n++;
+      gl.uniform3fv(prog.u('uX'), x);
+      gl.uniform3fv(prog.u('uY'), y);
+      gl.uniform3fv(prog.u('uAt'), z);
+      gl.uniform2f(prog.u('uInner'), (f.size - 2 * PAD) / f.size, PAD / f.size);
+      quad.draw(gl.TRIANGLE_STRIP);
+    }
+    return n;
+  }
   /** The six round the eye. @param {import('./gl.js').Program[]} progs for a picture that sees none of the night, and
    * for one that does @param {import('./gl.js').Mesh} quad
    * @param {{ viewProj: Float32Array, fade: number, flick: number, live: number[], none: WebGLTexture,
-   *   night: import('./night.js').Night }} o `none`: a white dot, for a picture with nothing to say of the small hours */
+   *   night: import('./night.js').Night, only?: boolean }} o `none`: a white dot, for a picture with nothing to say of the
+   *   small hours; `only`: just the pictures that see the night, against the depth there is (keep.js) */
   draw(progs, quad, o) {
     const { gl } = this;
-    gl.disable(gl.DEPTH_TEST);
+    if (!o.only) gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
     if (o.fade < 1) {
@@ -240,11 +272,8 @@ export class Around {
     } else gl.disable(gl.BLEND);
     /** @type {import('./gl.js').Program | null} */
     let was = null;
-    const there = FACES.filter((k) => this.faces[k] && !this.faces[k].src);
-    for (const k of there.sort((a, b) => Number(Boolean(this.faces[a].mask)) - Number(Boolean(this.faces[b].mask)))) {
-      const f = this.faces[k];
-      const [x, y, z] = this.lies(k);
-      if (!inSight(o.viewProj, this.spec.eye, x, y, z)) continue;
+    for (const [f, [x, y, z]] of this.seen(o.viewProj)) {
+      if (o.only && !f.mask) continue;
       const prog = progs[f.mask ? 1 : 0];
       if (prog !== was) {
         was = prog;

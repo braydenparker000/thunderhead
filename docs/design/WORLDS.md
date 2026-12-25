@@ -129,6 +129,10 @@ with the room stays.
   nothing runs, so the screen and the phone can rest too (the owner, 2026-12-23: "it heats the phone up a ton"). On a walk
   the picture is made smaller by itself when frames come late. A lost GPU context builds it again; if two are lost within
   minutes of each other, the finished pictures stay and the live room does not come back.
+- Once the eye has come to rest, what the place's pictures give is drawn once, made a little crisper over a few frames, and
+  kept (`keep.js`); after that each frame lays it on the screen again with the candles' flicker over it, and only the night
+  outside is drawn anew, every other frame. A turn of the head, the hour or the letter draws the pictures as ever until all is
+  still again.
 - What only a walk needs of the graphics memory (the places' small pictures it is painted with, and the four samples a dot
   that smooth its edges, `smooth.js`) is there from the first touch until nine seconds after the last; the light of the
   small hours only while the candles burn low. Of a place, the pictures one faces come first, and home shows once those in sight are there.
