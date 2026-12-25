@@ -35,4 +35,6 @@ export const PHONE_ROUTES = {
   // Chapel: read-only, the owner's phone only, which keeps them.
   'GET /v1/look/chapel/:release/:file': { who: ['D'], phase: 'P9', note: "a release's scene.json or live.json, from the private bucket" },
   'GET /v1/look/chapel/:release/:dir/:file': { who: ['D'], phase: 'P9', note: 'one of its room/, still/, video/ or sprites/ files, bytes; byte ranges' },
+  // The weights of the owner's own networks for Photos (areas/photos/nets.ts): private, read-only, the owner's phone only.
+  'GET /v1/photos/nets/:release/:file': { who: ['D'], phase: 'P9', note: "a network's weights, bytes, from the private bucket; byte ranges" },
 } as const;

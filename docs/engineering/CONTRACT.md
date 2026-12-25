@@ -43,6 +43,7 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/changes` | D C N R | P2 | built |  |
 | `GET /v1/threads` | D C N R | P2 | built |  |
 | `GET /v1/threads/today` | D C N R | P2 | built |  |
+| `GET /v1/threads/months` | D | P2 | built | the months there are books of, newest first; nothing held counted |
 | `GET /v1/threads/:id` | D C N R | P2 | built |  |
 | `GET /v1/threads/:id/messages` | D C N R | P2 | built |  |
 | `PATCH /v1/threads/:id` | C N | P2 | built |  |
@@ -247,6 +248,7 @@ Who: D device · C mind:chat · N mind:night · R mind:reflex · M muse · I ci.
 | `GET /v1/music/playlists` | D | P5 | built | ?since=&cursor=: playlists changed since (deleted ones too), oldest first, ≤ 200 a page |
 | `GET /v1/look/chapel/:release/:file` | D | P9 | built | a release's scene.json or live.json, from the private bucket |
 | `GET /v1/look/chapel/:release/:dir/:file` | D | P9 | built | one of its room/, still/, video/ or sprites/ files, bytes; byte ranges |
+| `GET /v1/photos/nets/:release/:file` | D | P9 | built | a network's weights, bytes, from the private bucket; byte ranges |
 | `POST /v1/ops/site` | I | P9 | built | {state: down\|up}: the live watch says the site is not loading, or is back; one push each way |
 | `GET /v1/mind/voice` | D C N R | P9 | built | how the mind talks: the page, who changed it last, when and why, and the newest 20 versions without their text |
 | `GET /v1/mind/voice/:id` | D C N R | P9 | built | one version of the voice page, with its text |

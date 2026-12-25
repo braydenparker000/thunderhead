@@ -80,8 +80,8 @@ export function probeApexV4Name(baseDir = V4_DIR) {
 export const hasApexV4 = (baseDir = V4_DIR) => probeApexV4Name(baseDir).then(Boolean);
 
 /** V4 `cut` (writes mos, sig, and smoothstep(0.95, 0.99, raw) clip_flag) and `place` (scales Wiener sensel anchor by `1 - d.gain.w`, where `d.gain.w` is XD in [0, 1]).
- * @param {'f16' | 'f32'} kind @param {number} win */
-export const v4Ours = (kind, win = V4_WIN) => /* wgsl */ `
+ * @param {'f16' | 'f32'} kind @param {number} win @param {boolean} [anchored] whether a site far above its noise is held to its measurement (Anvil's are) */
+export const v4Ours = (kind, win = V4_WIN, anchored = true) => /* wgsl */ `
 ${kind === 'f16' ? 'enable f16;\nalias T = f16;' : 'alias T = f32;'}
 const WIN = ${win}u;
 struct D { at: vec4i, core: vec4i, rect: vec4i, phase: vec2i, black: f32, scale: f32,
@@ -135,7 +135,7 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   let q = d.core.xy + vec2i(id.xy); let w = vec2u(q - d.at.xy); let p = w.y * WIN + w.x; let plane = WIN * WIN;
   var c3 = vec3f(f32(made[p]), f32(made[plane + p]), f32(made[2u * plane + p]));
   let c = colour(q); let m = f32(mos[p]); let s = f32(sig[p]); let unclipped = m < ${CLIP} * d.gain[c];
-  let anchorScale = clamp(1.0 - d.gain.w, 0.0, 1.0);
+  let anchorScale = ${anchored ? 'clamp(1.0 - d.gain.w, 0.0, 1.0)' : '0.0'};
   if (anchorScale > 0.0 && unclipped && m > 0.0) {
     let snr = m / max(s, 1e-6);
     let gate = smoothstep(25.0, 60.0, snr) * anchorScale;
@@ -166,8 +166,31 @@ fn place(@builtin(global_invocation_id) id: vec3u) {
   rgb[n] = u.x | (u.y << 16u); rgb[n + 1u] = u.z | (clip << 16u) | (zq << 24u);
 }`;
 
+/** What a network's runner is to this app: Anvil's (net-wino-v4.js) or Supercell's (net-super.js).
+ * @typedef {{ win: number, f16: boolean, setXd: (xd: number) => void, destroy: () => void,
+ *   buildPasses: (io: { mos: GPUBuffer, sig: GPUBuffer, clp: GPUBuffer, out: GPUBuffer, valid: GPUBuffer }, vw: number, vh: number) => { passes: [GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number][], destroy: () => void } }} NetRunner */
+
+/** A proved runner as neural.js runs it: its window's buffers, and the passes that lay the sensor out before it and place its answer after.
+ * @param {GPUDevice} device @param {NetRunner} runner @param {{ modelName: string, off: number, hasDelta?: boolean, anchored?: boolean }} o */
+export async function dressNet(device, runner, o) {
+  const wide = runner.f16 ? 2 : 4, effKind = runner.f16 ? 'f16' : 'f32', f32Plane = V4_WIN * V4_WIN * 4;
+  const g = { kind: /** @type {'f16' | 'f32'} */ (effKind), win: V4_WIN, halo: V4_HALO, cfa: CFA_V4,
+    sizes: [V4_WIN * V4_WIN * wide, V4_WIN * V4_WIN * wide, 3 * V4_WIN * V4_WIN * wide, 3 * f32Plane, 4 * f32Plane, V4_WIN * V4_WIN * wide],
+    files: [null, null, null, null, null, null], mosaic: 0, sigma: 1, output: 2, clip: 5, ops: [], weights: new Map() };
+  const code = v4Ours(effKind, V4_WIN, o.anchored ?? true), mod = device.createShaderModule({ code });
+  const pipe = (/** @type {GPUShaderModule} */ m, /** @type {string} */ ep) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: ep } });
+  const [cut, place] = await Promise.all([pipe(mod, 'cut'), pipe(mod, 'place')]);
+  const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
+  const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
+    const k = mosaicKind(m); let q = ourKinds.get(k);
+    if (!q) { const mm = device.createShaderModule({ code: mosaicCode(code, 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); q.catch(() => ourKinds.delete(k)); ourKinds.set(k, q); }
+    return q;
+  };
+  return { g, runner, cut, place, oursFor, off: o.off, hasDelta: !!o.hasDelta, modelName: o.modelName, isSuper: false };
+}
+
 /** Runs Thunderhead's 96x96 grey-slope PROOF against a compiled Apex V4 runner.
- * @param {GPUDevice} device @param {Awaited<ReturnType<typeof createApexV4Runner>>} runner @param {number} [halo] @param {number} [limit] */
+ * @param {GPUDevice} device @param {NetRunner} runner @param {number} [halo] @param {number} [limit] */
 export async function proofApexV4(device, runner, halo = 12, limit = 0.02) {
   const N = 96, WIN = runner.win, wide = runner.f16 ? 2 : 4, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
   const slope = (/** @type {number} */ x, /** @type {number} */ y) => 0.15 + 0.5 * (x / N) + 0.2 * (y / N);
@@ -219,21 +242,9 @@ export async function tryCompileApexV4(device, kind) {
       deltaManifest: fetched.deltaManifest, deltaBin: fetched.deltaBin, win: V4_WIN, f16: kind === 'f16',
     });
     const off = await proofApexV4(device, runner, 12);
-    const wide = runner.f16 ? 2 : 4, effKind = runner.f16 ? 'f16' : 'f32', f32Plane = V4_WIN * V4_WIN * 4;
-    const g = { kind: /** @type {'f16' | 'f32'} */ (effKind), win: V4_WIN, halo: V4_HALO, cfa: CFA_V4,
-      sizes: [V4_WIN * V4_WIN * wide, V4_WIN * V4_WIN * wide, 3 * V4_WIN * V4_WIN * wide, 3 * f32Plane, 4 * f32Plane, V4_WIN * V4_WIN * wide],
-      files: [null, null, null, null, null, null], mosaic: 0, sigma: 1, output: 2, clip: 5, ops: [], weights: new Map() };
-    const mod = device.createShaderModule({ code: v4Ours(effKind, V4_WIN) });
-    const pipe = (/** @type {GPUShaderModule} */ m, /** @type {string} */ ep) => device.createComputePipelineAsync({ layout: 'auto', compute: { module: m, entryPoint: ep } });
-    const [cut, place] = await Promise.all([pipe(mod, 'cut'), pipe(mod, 'place')]);
-    const ourKinds = /** @type {Map<string, Promise<GPUComputePipeline[]>>} */ (new Map());
-    const oursFor = (/** @type {import('./demosaic.js').Mosaic} */ m) => {
-      const k = mosaicKind(m); let q = ourKinds.get(k);
-      if (!q) { const mm = device.createShaderModule({ code: mosaicCode(v4Ours(effKind, V4_WIN), 'mosaic', m) }); q = Promise.all([pipe(mm, 'cut'), pipe(mm, 'place')]); q.catch(() => ourKinds.delete(k)); ourKinds.set(k, q); }
-      return q;
-    };
+    const state = await dressNet(device, runner, { modelName: v4ModelName(fetched.manifest), off, hasDelta: !!fetched.deltaBin });
     lastFailure = null;
-    return { g, runner, cut, place, oursFor, off, hasDelta: !!fetched.deltaBin, modelName: v4ModelName(fetched.manifest) };
+    return state;
   } catch (err) {
     lastFailure = err;
     console.warn('Anvil did not compile or prove on this GPU; falling back to X-Trans V3:', err);

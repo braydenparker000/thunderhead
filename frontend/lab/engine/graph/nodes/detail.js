@@ -20,6 +20,8 @@ import { WAVE_REACH } from '../../denoise-wave.js';
 import { sharpener, gateLeft } from '../../deconv.js';
 import { detailNoise, copyRect, grainOf, grow, sceneProducer, sensorArgs, sideOf } from './sensor-photo.js';
 import { noiseAt } from '../../noise.js';
+import { toldNoise } from '../../noise-fit.js';
+import { superActive } from '../which-net.js';
 
 /** @typedef {import('../node.js').Job} Job @typedef {import('../node.js').Ctx} Ctx */
 /** How far a pixel's noise reduction reads, in sensor pixels (multiples of the pattern): the guided fit's cells reach four
@@ -110,7 +112,7 @@ async function putGrain(job, buf, n, grain) {
   const device = /** @type {GPUDevice} */ (job.device), meta = job.meta;
   let pipe = grainPipes.get(device);
   if (!pipe) { pipe = device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: GRAIN }), entryPoint: 'main' } }); grainPipes.set(device, pipe); pipe.catch(() => { if (grainPipes.get(device) === pipe) grainPipes.delete(device); }); }
-  const P = await pipe, told = sideOf(job.ctx.photo.id).told || noiseAt(meta.iso || 100), g1 = meta.wb?.[1] || 1;
+  const P = await pipe, told = toldNoise(sideOf(job.ctx.photo.id).told || noiseAt(meta.iso || 100), superActive), g1 = meta.wb?.[1] || 1;
   const u = new ArrayBuffer(48); new Uint32Array(u, 0, 4).set([n.w, n.h, 0, 0]);
   new Float32Array(u, 16, 8).set([grain.keep, grain.quiet, told.a[1], told.b[1], (meta.wb?.[0] || g1) / g1, 1, (meta.wb?.[2] || g1) / g1, 0]);
   const uni = /** @type {GPUBuffer} */ (job.uniform(new Uint32Array(u)));

@@ -86,6 +86,14 @@ export const CONVERSATION_MIGRATIONS: Migration[] = [
     kind: 'expand',
     sql: ['ALTER TABLE messages ADD COLUMN refires INTEGER NOT NULL DEFAULT 0'],
   },
+  {
+    // The month-books (store.ts `monthPage`): one month's conversations are found by their days, without reading
+    // the other years'. An index only: no column and no row changes, and an older Worker keeps it without knowing.
+    version: 57,
+    name: 'threads_day',
+    kind: 'expand',
+    sql: ['CREATE INDEX threads_day ON threads (day)'],
+  },
 ];
 
 // Held threads and their messages are left out of backups and the export (held-store.ts

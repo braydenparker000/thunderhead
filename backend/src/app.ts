@@ -40,6 +40,7 @@ import { notesRoutes } from './areas/music/notes-routes';
 import { musicRoutes } from './areas/music/routes';
 import { BIG_OPS, UPLOAD_LIMITS, uploadRoutes } from './areas/music/upload';
 import { opsRoutes } from './areas/ops/routes';
+import { netRoutes } from './areas/photos/nets';
 import { podcastsRoutes } from './areas/podcasts/routes';
 import { podcastSyncRoutes } from './areas/podcasts/sync-routes';
 import { predictionsRoutes } from './areas/predictions/routes';
@@ -208,5 +209,6 @@ export const app = new Hono<AppEnv>()
   .route('/v1', selftestRoutes)
   .route('/v1', issuesRoutes)
   .route('/v1', lookRoutes)
+  .route('/v1', netRoutes)
   .notFound(notFound)
   .onError(onError);

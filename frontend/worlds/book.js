@@ -210,7 +210,8 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
   const lead = o.lead ?? LEAD;
   const drop = o.drop ? `${o.drop.letter}${o.drop.ground}${o.drop.lines}` : '';
   const text = runs.map((r) => `${r.hand.face}${r.hand.size}:${r.text}`).join('\u0001');
-  const key = o.noCache ? '' : `${x0}|${x1}|${lead}|${o.align}|${drop}|${o.seed}|${text}`;
+  const inks = runs.map((r) => r.hand.ink).join();
+  const key = o.noCache ? '' : `${x0}|${x1}|${lead}|${o.align}|${drop}|${o.seed}|${inks}|${text}`;
   if (key) {
     const hit = cache.get(key);
     if (hit) return hit;
@@ -274,7 +275,7 @@ export function setPara(ctx, runs, x0, x1, o = {}) {
     const top = -capH - m;
     const bottom = (o.drop.lines - 1) * lead + 0.55 * m;
     const side = bottom - top;
-    for (let i = 0; i < o.drop.lines; i++) indents[i] = side + 0.2 * lead;
+    for (let i = 0; i < o.drop.lines; i++) indents[i] = side + (o.drop.lines > 2 ? 0.38 : 0.2) * lead;
     cap = { letter: o.drop.letter, x: x0, dy: top, side, ground: o.drop.ground };
   }
   // greedy lines
@@ -526,6 +527,25 @@ export function filler(ctx, x0, x1, y, h = 20, turn = 0) {
   for (const e of [x0, x1]) goldDot(ctx, e, y, h * 0.42);
 }
 
+/** A ribbon of plain silk, hanging: the two stitched edges of today's, side by side, its cut end at the foot.
+ * @param {Ctx} ctx @param {number} x @param {number} y @param {number} w @param {number} h */
+export function silk(ctx, x, y, w, h) {
+  const s = art.at['silk-R1'];
+  if (!art.img || !s) {
+    ruled(ctx, x + w / 2, x + w / 2 + 1, y + h, w, 'red', 0.8);
+    return;
+  }
+  const [sx, sy, sw] = s;
+  const [edge, end] = [28, 54]; // (dots of the sheet: a stitched edge, the cut end)
+  const k = w / (2 * edge);
+  for (const side of [0, 1]) {
+    const from = sx + (side ? sw - 16 - edge : 16);
+    const dx = x + (side ? w / 2 : 0);
+    ctx.drawImage(art.img, from, sy + 6, edge, 40, dx, y, w / 2 + 0.4, h - end * k);
+    ctx.drawImage(art.img, from, sy + s[3] - end - 8, edge, end, dx, y + h - end * k, w / 2 + 0.4, end * k);
+  }
+}
+
 /** How deep a page's penwork is under its heading. */
 export const RULE = 158;
 /** The penwork under a page's heading, red and blue about a gilded ball. @param {Ctx} ctx
@@ -625,6 +645,9 @@ export function blank(ctx) {
  *   | { kind: 'seal', x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'go', to: string, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'thread', id: string, focus?: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'volume', month: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'chapter' | 'about' | 'carry', id: string, x0: number, y0: number, x1: number, y1: number }
+ *   | { kind: 'leaf', to: { k: string, i?: number }, x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'search', x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'draft', x0: number, y0: number, x1: number, y1: number }
  *   | { kind: 'otr-end', x0: number, y0: number, x1: number, y1: number }

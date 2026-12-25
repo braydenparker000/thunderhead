@@ -11,6 +11,7 @@ import { kv } from '../idb.js';
 import { PAGE } from './model.js';
 
 /** @typedef {import('../../../shared/contract/api.ts').Thread} Thread */
+/** @typedef {import('../../../shared/contract/api.ts').ThreadMonth} ThreadMonth */
 /** @typedef {import('../../../shared/contract/api.ts').Message} Message */
 /** @typedef {import('../../../shared/contract/api.ts').SearchHit} SearchHit */
 /** @typedef {import('../../../shared/contract/api.ts').TodayResponse} TodayResponse */
@@ -56,6 +57,11 @@ const page = (cursor) => get(`/v1/threads?limit=${PAGE}${cursor ? `&cursor=${enc
 const keep = (items) => {
   for (const t of items) list.threads.set(t.id, t);
 };
+/** The list on this phone, for when it is offline: never one off the record, and one that is gone goes from it too. */
+const save = () => {
+  const threads = [...list.threads.values()].filter((t) => t.kind !== 'off_record');
+  db.set(KEY, { threads, cursor: list.cursor, done: list.done }).catch(() => {});
+};
 
 /** The list from this phone, if any (offline, or before the Worker answers). */
 export async function fromCache() {
@@ -86,8 +92,68 @@ export async function refresh() {
   }
   list.threads = fresh;
   Object.assign(list, { cursor, done, at: Date.now() });
-  db.set(KEY, { threads: [...fresh.values()], cursor, done }).catch(() => {});
+  save();
   return day;
+}
+
+/** Each month's book (WORLDS.md): the months there are with how much is in each, newest first, and the conversations of
+ * those that were looked at. The phone keeps the numbers alone; titles and words stay in this page's memory, so what is
+ * deleted, or off the record, is nowhere in it (the Worker sends neither). */
+export const books = {
+  /** @type {ThreadMonth[]} */
+  months: [],
+  /** When the Worker was last asked (0: never, or something changed since). */
+  at: 0,
+  /** What was asked for, and what came: a month read again shows as it was until it is here. @type {Map<string, Promise<Thread[]>>} */
+  by: new Map(),
+  /** @type {Map<string, Thread[]>} */
+  lists: new Map(),
+};
+const MONTHS = 'convos.months';
+
+/** The months there are, from the Worker, or from this phone while it is offline. @param {number} [old] ms they may be */
+export async function months(old = 600_000) {
+  if (books.at && Date.now() - books.at < old) return books.months;
+  if (!books.months.length) books.months = (await db.get(MONTHS).catch(() => null)) ?? [];
+  if (!navigator.onLine) return books.months;
+  /** @type {{ items: ThreadMonth[] }} */
+  const r = await get('/v1/threads/months');
+  Object.assign(books, { months: r.items, at: Date.now() });
+  db.set(MONTHS, r.items).catch(() => {});
+  return r.items;
+}
+/** A month's conversations, its first day first (`YYYY-MM`); asked for once. @param {string} month @returns {Promise<Thread[]>} */
+export function month(month) {
+  const was = books.by.get(month);
+  if (was) return was;
+  const read = async () => {
+    /** @type {Thread[]} */
+    const out = [];
+    for (let cursor = ''; ; ) {
+      /** @type {{ items: Thread[], next: string | null }} */
+      const p = await get(`/v1/threads?month=${month}&limit=200${cursor && `&cursor=${encodeURIComponent(cursor)}`}`);
+      out.push(...p.items);
+      if (!p.next) break;
+      cursor = p.next;
+    }
+    out.sort((a, b) => a.day.localeCompare(b.day) || a.started_at - b.started_at);
+    return out;
+  };
+  const all = read();
+  books.by.set(month, all);
+  const mine = () => books.by.get(month) === all; // (else something changed meanwhile, and it is asked for again)
+  all.then(
+    (l) => mine() && books.lists.set(month, l),
+    () => mine() && books.by.delete(month),
+  );
+  return all;
+}
+/** Something in the conversations changed: the months are asked for again when next looked at. @param {string} [gone] one
+ * that was deleted, which is out of them at once */
+export function stale(gone) {
+  books.at = 0;
+  books.by.clear();
+  if (gone) for (const [m, l] of books.lists) books.lists.set(m, l.filter((t) => t.id !== gone));
 }
 
 /** The next threads for the full list: pages until `want` more, or the end. @param {number} [want] */
@@ -118,6 +184,14 @@ export async function messages(id, before) {
   return { items: [...p.items].sort((a, b) => a.seq - b.seq), before: p.next ? Number(p.next) : null };
 }
 
+/** A thread's messages from its first on, oldest first: `after` the last page's `after`, 0 for the first. @param {string} id
+ * @param {number} after @returns {Promise<{ items: Message[], after: number | null }>} */
+export async function onward(id, after) {
+  /** @type {{ items: Message[], next: string | null }} */
+  const p = await get(`/v1/threads/${encodeURIComponent(id)}/messages?limit=${MESSAGES}&after_seq=${after}`);
+  return { items: p.items, after: p.next ? Number(p.next) : null };
+}
+
 /** The Worker's search over every built source. @param {string} q @returns {Promise<SearchHit[]>} */
 export async function search(q) {
   /** @type {{ items: SearchHit[] }} */
@@ -138,6 +212,7 @@ export async function rename(id, title) {
   /** @type {Thread} */
   const t = await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}/title`, { method: 'PUT', token: tk, body: { title } }));
   list.threads.set(id, t);
+  stale();
   return t;
 }
 
@@ -146,6 +221,8 @@ export async function rename(id, title) {
 export async function remove(id) {
   await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}`, { method: 'DELETE', token: tk }));
   list.threads.delete(id);
+  save();
+  stale(id);
 }
 
 /** Back from Recently deleted. @param {string} id */

@@ -261,6 +261,14 @@
       "phase": "P2",
       "status": "built"
     },
+    "GET /v1/threads/months": {
+      "who": [
+        "D"
+      ],
+      "phase": "P2",
+      "status": "built",
+      "note": "the months there are books of, newest first; nothing held counted"
+    },
     "GET /v1/threads/:id": {
       "who": [
         "D",
@@ -2051,6 +2059,14 @@
       "phase": "P9",
       "status": "built",
       "note": "one of its room/, still/, video/ or sprites/ files, bytes; byte ranges"
+    },
+    "GET /v1/photos/nets/:release/:file": {
+      "who": [
+        "D"
+      ],
+      "phase": "P9",
+      "status": "built",
+      "note": "a network's weights, bytes, from the private bucket; byte ranges"
     },
     "POST /v1/ops/site": {
       "who": [

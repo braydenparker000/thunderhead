@@ -14,6 +14,7 @@ import { holdFill } from './fill.js';
 import { STARFISH_CORE } from './grid.js';
 import { hashOf } from './keys.js';
 import { PRIORITY } from './schedule.js';
+import { probeModel } from './which-net.js';
 
 /** @typedef {import('./index.js').PhotoGraph} PhotoGraph @typedef {import('../export.js').Keep} Keep
  * @typedef {{ tier?: 'full' | 'best', tta?: 1 | 4, space?: 'srgb' | 'display-p3', signal?: AbortSignal, keep?: Keep | ((key: string) => Keep | null | Promise<Keep | null>) | null,
@@ -29,6 +30,7 @@ const requestOf = (edit, region, how) => /** @type {import('./index.js').Request
 /** The graph's key of an export (the output node's plan at L0 for the whole picture: every node's key under it, the
  * edit, tier, space and Starfish's views), what its kept bands are filed under. @param {PhotoGraph} photo @param {any} edit @param {How} [how] */
 export async function exportKey(photo, edit, how = {}) {
+  await probeModel();   // (the key names the network: bands one network made are never joined to another's)
   const { ev } = await photo.graph.current(), req = requestOf(edit, 'all', how);
   return hashOf([ev.planOf(photo.sink, 0, photo.graph.ctxOf(req), new Map()).key, req.produce]);
 }
