@@ -353,6 +353,16 @@ test('one deleted here leaves the open book at once, however long its list takes
   assert.doesNotMatch(JSON.stringify([...x.store]), /n2/);
   await x.through();
   assert.match(x.last().words, /Title of n1.*Title of n3/);
+  // one more, while a list is on its way that then cannot be had: it goes all the same
+  void x.b.changed();
+  await x.idle();
+  const [n3] = talks.splice(1, 1);
+  x.net.fails = 1;
+  void x.b.changed('n3');
+  await x.through();
+  assert.match(x.last().words, /Title of n1/);
+  assert.doesNotMatch(x.last().words, /n3/);
+  talks.push(n3);
   // given back, it lies in the book again
   talks.splice(1, 0, n2);
   void x.b.changed();

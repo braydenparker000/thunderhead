@@ -543,6 +543,8 @@ test('a list on its way when something changes is read again: no answer from bef
     const left = m.months();
     await through();
     await left;
+    // whoever still had it open cannot write it back
+    await m.volumes.set('vol:2025-07', { set: 1, counts: { old: { n: 2 } }, stopped: null });
     out.vanished = (await m.volumes.get('vol:2025-07')) ?? null;
     out.stays = Object.keys((await m.volumes.get('vol:2026-03')).counts);
     out.months = (await db.get('convos.months')).map((x) => x.month);

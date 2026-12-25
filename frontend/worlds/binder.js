@@ -426,6 +426,7 @@ export function createBinder({
     if (!vol) return;
     ribbon();
     vol = read = null;
+    lost.clear();
     mark = NONE;
     again = 0;
     on('');
@@ -453,8 +454,10 @@ export function createBinder({
         const now = await volume(v.month, v.kept).catch(() => null);
         while (busy) await new Promise((f) => (free = () => f(null)));
         if (vol !== v || (now && now.as !== news)) continue;
-        if (now) await bind(v, now);
-        else if (++tries < TRIES) await wait(REST * 8);
+        if (now) {
+          lost.clear(); // (the list knows)
+          await bind(v, now);
+        } else if (++tries < TRIES) await wait(REST * 8);
         else {
           say(
             navigator.onLine

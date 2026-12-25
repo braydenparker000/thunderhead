@@ -135,14 +135,15 @@ const next = (f) => {
 export const volumes = {
   /** @param {string} key `vol:<month>` */
   get: (key) => line.then(() => db.get(key)),
-  /** @param {string} key @param {Volume} v */
+  /** Of a month that is no more nothing is written. @param {string} key @param {Volume} v */
   set: (key, v) =>
-    next(() =>
-      db.set(
+    next(async () => {
+      if (books.at && !books.months.some((m) => key === `vol:${m.month}`)) return;
+      await db.set(
         key,
         only(v, (id) => !gone.has(id)),
-      ),
-    ),
+      );
+    }),
 };
 /** Takes what is no longer in a month out of what is kept of it. @param {string} month @param {(id: string) => boolean} stays */
 const tidy = (month, stays) =>
