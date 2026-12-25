@@ -15,25 +15,9 @@ import {
   studyCitePath,
 } from '../frontend/worlds/hours.js';
 import { answerIn, lastRead } from '../frontend/worlds/letter.js';
-import { drawChatBody, drawHead, drawPast, drawWritingArea, layoutDraftLines, panelOf, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
+import { chatRoll, drawHead, drawWritingArea, layoutDraftLines, panelOf, pastRoll, RIBBONS, sundayLetter } from '../frontend/worlds/pages.js';
 import { broken, newest } from '../frontend/worlds/reading.js';
-
-/** A page to draw on that only remembers the words. */
-const paper = () => {
-  /** @type {string[]} */
-  const words = [];
-  const ctx = new Proxy(/** @type {any} */ ({}), {
-    get: (o, k) => {
-      if (k in o) return o[k];
-      if (k === 'fillText') return (/** @type {string} */ t) => words.push(t);
-      if (k === 'measureText') return (/** @type {string} */ t) => ({ width: t.length * 15 });
-      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => ({ addColorStop() {} });
-      return () => {};
-    },
-    set: (o, k, v) => Reflect.set(o, k, v),
-  });
-  return { ctx, words };
-};
+import { paper, read } from './helpers/book-page.mjs';
 
 const at = (h, m = 0, d = 15) => new Date(2026, 11, d, h, m).getTime();
 /** A message as th/chat shows it. */
@@ -94,7 +78,7 @@ test('the conversation becomes the page: an hour\'s rubric, the asks, the replie
   ]);
 });
 
-test('a reply that came while the book was open is written by the pen; a wait shows the fleuron and working state', () => {
+test('a reply that came while the book was open says since when; a wait shows the fleuron and working state', () => {
   const long = 'A'.repeat(600);
   const shown = [msg('a1', 'owner', 'Tell me a long story.', at(20)), msg('r1', 'mind', long, at(20, 1))];
   const items = itemsFrom(shown, { starts: new Map([['r1', 1234]]) });
@@ -231,11 +215,8 @@ test('one writes at the foot of the page: it grows with the words, and moves up 
 
 test('a conversation not begun opens with where to write; one still loading, or off the record, says nothing', () => {
   /** @param {object} page */
-  const written = (page) => {
-    const { ctx, words } = paper();
-    drawChatBody(ctx, /** @type {any} */ ({ date: new Date(2026, 11, 22), items: [], ...page }));
-    return words.join(' ');
-  };
+  const written = (page) =>
+    read(chatRoll(paper().ctx, /** @type {any} */ ({ date: new Date(2026, 11, 22), items: [], ...page }))).words;
   const open = written({ empty: true });
   for (const w of ['foot', 'page,', 'speak.', 'kept.']) assert.ok(open.includes(w), open);
   assert.ok(!written({}).includes('speak.'));
@@ -333,7 +314,7 @@ test('past days are a calendar, newest first, without those off the record; a ta
     ],
   );
   assert.equal(months[0].days[0].entries[0].note, 'Socks, mostly.');
-  const { hits } = drawPast(paper().ctx, { months });
+  const { hits } = read(pastRoll(paper().ctx, { months }));
   assert.deepEqual(hits.filter((h) => h.kind === 'thread').map((h) => h.id), ['b', 'd', 'a', 'e']);
 });
 
@@ -363,15 +344,17 @@ test('the letter on the desk is the last answer nobody has read, kept while home
   assert.equal(lastRead(store, 2000).at, 61_000);
 });
 
-test('a long calendar is read by drawing it up, and nothing under the ribbons or the foot can be tapped', () => {
+test('a long calendar is read by drawing it up: what can be touched is found where it is written, and nowhere else', () => {
   const many = Array.from({ length: 80 }, (_, i) => thread(`t${i}`, `Thread ${i}`, at(12) - i * 36e5));
   const months = pastFrom(/** @type {any} */ (many), new Date(at(12)), (x) => x.title);
-  const top = drawPast(paper().ctx, { months });
-  const down = drawPast(paper().ctx, { months, scroll: 3000 });
-  assert.ok(top.height > 80 * 90, 'as tall as what it holds');
+  const roll = pastRoll(paper().ctx, { months });
+  const top = read(roll);
+  const down = read(roll, 3000, 4790);
+  assert.ok(roll.height > 80 * 90, 'as tall as what it holds');
   const ids = (/** @type {any} */ p) => p.hits.filter((/** @type {any} */ h) => h.kind === 'thread').map((/** @type {any} */ h) => h.id);
   assert.ok(ids(top).includes('t0') && !ids(down).includes('t0') && ids(down).length > 5);
-  for (const h of [...top.hits, ...down.hits]) assert.ok(h.y0 >= 0 && h.y1 <= PAGE.H, JSON.stringify(h));
+  // (that nothing under the ribbons or the foot can be tapped is the page's own part: worlds-book.test.mjs)
+  for (const h of down.hits) assert.ok(h.y1 >= 3000 - 100 && h.y0 <= 4790 + 100, JSON.stringify(h));
 });
 
 test('each day has the letter old calendars gave it, a for the first of January', () => {
@@ -428,7 +411,6 @@ test('a link longer than the page is wide is broken inside it, and no letter of 
   const p = setPara(ctx, [{ text: `See ${url} for more`, hand: HANDS.body }], 100, 800, { noCache: true });
   assert.ok(p.lines > 2 && p.words.every((w) => w.x >= 99 && w.x + w.w <= 830), 'every piece lies within the column');
   assert.equal(p.words.map((w) => (w.glue ? '' : ' ') + w.s).join('').trim(), `See ${url} for more`);
-  assert.equal(p.chars, `See ${url} for more`.length + 1, 'the pen counts it as it was written');
 });
 
 test('Hebrew in an English line reads from the right, and a Hebrew line is set from the right', () => {

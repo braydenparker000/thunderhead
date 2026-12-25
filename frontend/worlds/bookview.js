@@ -1,8 +1,8 @@
 // @ts-check
-// The book on the desk, live (docs/design/WORLDS.md "The book"). Its pages are ink the phone writes (pages.js, book.js) and
-// lays over the rendered vellum in strips, each a stretch of what a page holds on a texture of its own, written again only
-// when what stands on it has changed. A page moves by where its strips are drawn (surfaces.js); the next are written ahead
-// of the finger, one to a frame. The head, the foot and the seal lie still on strips of their own.
+// The book on the desk, live (docs/design/WORLDS.md "The book"). Its pages are ink (pages.js, book.js), laid over the rendered
+// vellum in strips, each a stretch of what a page holds on a texture of its own, written again only when that has changed. A
+// page moves by where its strips are drawn (surfaces.js); the next are written ahead of the finger. The head, the foot and
+// the seal lie still on strips of their own.
 
 import { allFaces, blank, FRAME, PAGE, seal, takeSheet, takeSky } from './book.js';
 import { createGlide } from './glide.js';
@@ -42,7 +42,7 @@ import { meshUv } from './surfaces.js';
 /** A page: what it holds and how that is laid out (`old`: it is to be again), how far it is read, its strips by their number,
  * and what lies still on it. @typedef {{ x: number, roll: Roll, lays: () => Roll, old: boolean, pictures: boolean, end: number,
  *   most: () => number, glide: import('./glide.js').Glide, tiles: Map<number, Tile>, head: Strip | null, headOld: boolean,
- *   headHits: PageHit[], foot: Strip[], whole: boolean, sheet: import('./surfaces.js').Sheet }} Paper */
+ *   headHits: PageHit[], foot: Strip[], sheet: import('./surfaces.js').Sheet }} Paper */
 
 /** The seal grows ready over this long once there is something to send, and rises again after a press (seconds). */
 const SEAL_WAKES = 0.18;
@@ -69,7 +69,8 @@ export function pageAt(def, toScreen, x, y) {
   return uv && { x: uv.u * PAGE.W, y: (1 - uv.v) * PAGE.H };
 }
 
-/** What of a roll must be written again, from where to where, or null for nothing. @param {Roll} was @param {Roll} is @returns {[number, number] | null} */
+/** From where to where a roll must be written again, or null. @param {Roll} was @param {Roll} is
+ * @returns {[number, number] | null} */
 export function changed(was, is) {
   const [a, b] = [was.marks, is.marks];
   if (!a || !b) return [-Infinity, Infinity];
@@ -113,12 +114,14 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   const lay = (t, c) => surfaces.fill(t, c.canvas, true, true);
   /** Strips nothing is written on now. @type {WebGLTexture[]} */
   const spares = [];
+  /** Too many: let go once no page shows them. @type {WebGLTexture[]} */
+  const gone = [];
   const take = () => spares.pop() ?? surfaces.strip(DOTS.w, DOTS.h);
   /** @param {WebGLTexture | null | undefined} t */
   const give = (t) => {
     if (!t) return;
     if (spares.length < 5) spares.push(t);
-    else surfaces.drop(t);
+    else gone.push(t);
   };
   /** Where a texture lies on a page: its corner, its dots, its edge, its dots to a unit. @param {number} x @param {number} y
    * @param {number} w @param {number} h @param {number} edge @param {number} [f] */
@@ -194,7 +197,6 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       headOld: true,
       headHits: [],
       foot: [],
-      whole: false,
       sheet: { strips: [] },
     };
     return p;
@@ -292,8 +294,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
 
   /** All of it is laid out and written again: the painter's sheet or the faces have come. */
   const anew = () => {
-    for (const t of bits.values()) surfaces.drop(t);
-    bits.clear();
+    for (const b of bits.values()) paintBit(b);
     footOld = true;
     for (const p of [day, brief, mine]) {
       p.headOld = true;
@@ -365,22 +366,31 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     cell: cell(p.x, y, DOTS.w, DOTS.h, DOTS.edge),
     box: [p.x, y, p.x + WIDE, y + h],
   });
-  /** @type {Map<string, WebGLTexture>} */
+  /** @typedef {{ tex: WebGLTexture, draw: (on: Ctx) => unknown }} Bit */
+  /** @type {Map<string, Bit>} */
   const bits = new Map();
   const HALF = BIT / FINE / 2;
+  const paintBit = (/** @type {Bit} */ b) => {
+    blank(bit, FINE, -HALF, -HALF);
+    b.draw(bit);
+    lay(b.tex, bit);
+  };
   /** Something small, `draw`n about its middle once, shown at (x, y), `k` times its size. @param {string} name
    * @param {number} x @param {number} y @param {(on: Ctx) => unknown} draw @param {number} [k] @returns {Strip} */
   const small = (name, x, y, draw, k = 1) => {
-    let tex = bits.get(name);
-    if (!tex) {
-      blank(bit, FINE, -HALF, -HALF);
-      draw(bit);
-      tex = surfaces.strip(BIT, BIT);
-      lay(tex, bit);
-      bits.set(name, tex);
+    let b = bits.get(name);
+    if (!b) {
+      b = { tex: surfaces.strip(BIT, BIT), draw };
+      bits.set(name, b);
+      paintBit(b);
     }
     const r = HALF * k;
-    return { tex, mode: 'ink', cell: cell(x - r, y - r, BIT, BIT, 0, FINE / k), box: [x - r, y - r, x + r, y + r] };
+    return {
+      tex: b.tex,
+      mode: 'ink',
+      cell: cell(x - r, y - r, BIT, BIT, 0, FINE / k),
+      box: [x - r, y - r, x + r, y + r],
+    };
   };
   /** The strips of a page that are in sight, and the last there is. @param {Paper} p */
   const span = (p) => {
@@ -422,7 +432,6 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
         wrote++;
       } else more = true;
     }
-    if (!more) p.whole = true;
     if (state.live) {
       const next = (way < 0 ? [lo - 1, lo - 2, hi + 1] : [hi + 1, way ? hi + 2 : lo - 1, lo - 1]).find(stale);
       if (next !== undefined && !wrote) {
@@ -445,20 +454,19 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     const over_ = [];
     /** @param {Strip} l */
     const moves = (l) => ({ ...l, body, off: s });
-    if (p.whole)
-      for (const [i, t] of p.tiles) {
-        const y = roll.top + i * HIGH - s;
-        if (y > p.end || y + HIGH < roll.top - 4) continue;
-        strips.push(moves(strip(p, t.tex, y, HIGH)));
-        if (t.photo) over_.push(moves(strip(p, t.photo, y, HIGH, 'over')));
-      }
+    for (const [i, t] of p.tiles) {
+      const y = roll.top + i * HIGH - s;
+      if (y > p.end || y + HIGH < roll.top - 4) continue;
+      strips.push(moves(strip(p, t.tex, y, HIGH)));
+      if (t.photo) over_.push(moves(strip(p, t.photo, y, HIGH, 'over')));
+    }
     if (p.head) strips.push(p.head);
     for (const f of p.foot) (f.mode === 'ink' ? strips : over_).push(f);
     p.sheet.rise = p.sheet.took = undefined;
     if (p === day) {
       const wax = sealOf({ ...state, now }, state.foot);
       strips.push(small(wax.bears, wax.x, wax.y, (on) => seal(on, 0, 0, 60, wax.bears), wax.r / 60));
-      if (newestAt()) strips.push(small('newest', wax.x, p.end - 62, (on) => drawNewest(on)));
+      if (newestAt()) strips.push(small('newest', wax.x, p.end - 62, drawNewest));
       // penwork grows in the margin while an answer is thought of, fades, and begins again
       for (const w of roll.waits ?? []) {
         const t = (now - w.start) / 5000;
@@ -602,6 +610,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       more ||= r.more || p.old;
     }
     for (const p of moved) place(p, now);
+    for (const t of gone.splice(0)) surfaces.drop(t);
     if (more || waits || footOld) wake();
     if (moved.size) space.changed();
   }
@@ -690,7 +699,6 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       spare = was;
       state.laid = leaf;
       clear(next);
-      next.whole = false;
       next.headOld = true;
       next.glide.put(leaf ? 0 : pastAt);
       const open = state.leaf > 0; // (the past days' side is up)
@@ -798,7 +806,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       if (now) {
         if (day.old) renew(day);
         day.glide.put(goal());
-      } else state.glides = true;
+      }
+      state.glides = true;
       wake();
     },
     /** How far the leaf has turned (0 lying on the right, 1 over on the left). @param {number} t */

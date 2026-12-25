@@ -20,8 +20,7 @@ import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 /** A mesh, and where each of its triangles begins and ends, from its head down (0 to 1).
  * @typedef {{ mesh: import('./gl.js').Mesh, data: Float32Array, rows: { from: number, to: number }[] }} Lies */
 /** @typedef {{ viewProj: Float32Array, flick: number, film: WebGLTexture, place: string, still: boolean, fade: number,
- * late: number,
- *   far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
+ *   late: number, far: { tex: WebGLTexture, from: number[], turn: Float32Array } | null }} Moment */
 
 const MODES = { over: 1, glow: 2, ink: 3, thread: 4 };
 /** The book's page, in its units. */

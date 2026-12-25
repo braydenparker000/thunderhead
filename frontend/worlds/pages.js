@@ -1,8 +1,8 @@
 // @ts-check
 // The open book's pages, laid out (docs/design/WORLDS.md "The book"): on the right today's conversation, and at its foot
 // where one writes; on the left the day's Briefing; under the leaf the past days, and the search. What a page holds is a
-// roll, longer than it perhaps: laid out whole when it changes, written a stretch at a time and moved (bookview.js),
-// measured from its own top. Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
+// roll: laid out whole when it changes, written a stretch at a time and moved (bookview.js), measured from its own top.
+// Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
 
 import {
   blot,

@@ -1,9 +1,9 @@
 // @ts-check
 // The book's hand: how its pages are written and painted, on transparent canvases that are laid on the rendered vellum as
 // ink (surfaces.js); the colours here are what each ink does to the skin. pages.js lays the pages out.
-// The book's own words are printed (PRINT, the one place where the type is chosen), straight and in full columns; the
-// owner's are written, and wander a little. What the faces are: docs/design/WORLDS.md "Type". The painter's part (initials,
-// seals, silk, scrolls) comes with the release as one sheet, most of it cut from fifteenth-century leaves (`takeSheet`).
+// The book's own words are printed (PRINT, where the type is chosen), straight, in full columns; the owner's are written, and
+// wander a little (WORLDS.md "Type"). The painter's part (initials, seals, silk, scrolls) comes with the release as one
+// sheet, most of it cut from fifteenth-century leaves (`takeSheet`).
 
 /** A page in page units (pu), a little wider than a phone's screen; the canvas may be any size of the same shape. */
 export const PAGE = { W: 1120, H: 2080 };
@@ -52,13 +52,13 @@ export const HANDS = {
 /** The faces the pages use: load them before drawing. */
 export const FACES = ['Hours Print', 'Hours Swash', 'Hours Rubric', 'Hours Hand', 'EB Garamond'];
 
-/** Asks for the faces until each has come: before the space's stylesheet is in, the browser says it is done, with none
- * (the book was then drawn in another face, and kept it). */
+/** Asks for the faces until each has come: before the space's stylesheet is in, the browser says it is done, with none (the
+ * book was then drawn in another face, and kept it). One that cannot be read is not asked for again. */
 async function fetchFaces() {
   let left = [...FACES.map((f) => `40px "${f}"`), `700 40px "${PRINT.face}"`];
   for (let ms = 40; ; ms = Math.min(3000, ms * 1.6)) {
-    const got = await Promise.all(left.map((f) => document.fonts.load(f, '℣¶❧Aa').catch(() => [])));
-    left = left.filter((_, i) => !got[i].length);
+    const n = await Promise.all(left.map((f) => document.fonts.load(f, '℣¶❧Aa').then((l) => l.length, () => 1)));
+    left = left.filter((_, i) => !n[i]);
     if (!left.length) break;
     await new Promise((r) => setTimeout(r, ms));
   }

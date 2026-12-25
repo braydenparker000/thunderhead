@@ -82,7 +82,7 @@ test('every typeface has its licence beside it; a reserved name is never the sub
   const fonts = all.filter((p) => p.endsWith('.woff2'));
   assert.ok(fonts.length >= 6, `found ${fonts}`);
   for (const p of fonts) {
-    const licence = p.replace(/(-marks)?\.woff2$/, '.OFL.txt');
+    const licence = p.replace(/(-marks|-strong)?\.woff2$/, '.OFL.txt');
     assert.ok(all.includes(licence), `${p} has no licence beside it (${licence})`);
     const ofl = text(licence);
     assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/);
