@@ -220,6 +220,9 @@ with the room stays.
   A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. The phone cuts the
   sections into pieces of about 420 triangles itself as it loads them. (`scripts/worlds/parts.mjs` makes some 3,500 finer pieces
   with coarser copies, `room/parts.bin`; no release has had it, and what read it was taken out on 2026-12-25.)
+  Walls are modelled on one side only. Stone, trim and floor slabs are drawn from behind as well, dimly lit (`shaders.js`):
+  one meets the wall over the great arch from behind on the way in from the hall, and the small stair to the window from
+  under its steps.
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end: at each dot the one of the two that

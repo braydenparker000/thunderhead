@@ -527,6 +527,9 @@ export function createRoom(gl, look, film, quad) {
       }
       if (p.base !== base) {
         base = p.base;
+        // a wall over an arch, a stair's side or a step may be met from behind, and is modelled on one side only
+        if (/^(stone|trim|slab)$/.test(base)) gl.disable(gl.CULL_FACE);
+        else gl.enable(gl.CULL_FACE);
         const n = m[3];
         const has = n ? (look.tex[n] ?? '') : '';
         const floor = /slab|cosmati/.test(base);
