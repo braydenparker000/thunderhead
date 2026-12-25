@@ -563,7 +563,6 @@ async function start() {
     waits();
     hours?.view.setLive(here.id === 'book');
     hours?.view.rate(here.id === 'book' ? 48 : 320);
-    space.calm(here.id === 'book' || here.id === 'hall');
     if (here.id === 'hall') banner?.opened();
     if (here.id === 'organ') {
       sheet?.update();

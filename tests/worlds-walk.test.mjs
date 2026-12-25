@@ -56,9 +56,9 @@ function go(k, { hz = 60, running = false, on = () => null } = {}) {
   throw new Error(`${k.from.id} to ${k.to.id}: never there`);
 }
 /** How far what is seen changes from one moment to the next, at the most: the eye's own speed (m/s) and how fast that
- * changes, over the floor and up and down (m/s²), and how fast the head turns, nods and tips (degrees a second). */
+ * changes, over the floor and up and down (m/s²), and how fast the head turns and nods (degrees a second). */
 function worst(seen, hz = 60) {
-  const w = { speed: 0, jolt: 0, drop: 0, turn: 0, nod: 0, tip: 0 };
+  const w = { speed: 0, jolt: 0, drop: 0, turn: 0, nod: 0 };
   for (let i = 2; i < seen.length; i++) {
     const [a, b, c] = [seen[i - 2], seen[i - 1], seen[i]];
     const d = (x, y) => [0, 1, 2].map((n) => (y.p[n] - x.p[n]) * hz);
@@ -68,7 +68,6 @@ function worst(seen, hz = 60) {
     w.drop = Math.max(w.drop, Math.abs(v[1] - u[1]) * hz);
     w.turn = Math.max(w.turn, Math.abs(turned(c.a.yaw, b.a.yaw) - b.a.yaw) * hz);
     w.nod = Math.max(w.nod, Math.abs(c.a.pitch - b.a.pitch) * hz);
-    w.tip = Math.max(w.tip, Math.abs(c.a.roll - b.a.roll) * hz);
   }
   return w;
 }
@@ -118,9 +117,12 @@ test('walking or running from any place to any other nothing jumps, and it takes
     const tag = `${from} to ${to}${running ? ' at a run' : ''}: ${say(w)}`;
     const end = seen.at(-1);
     assert.ok(Math.hypot(...end.p.map((v, n) => v - EYES[to][n])) < 0.003, `${tag}: just at the place`);
-    assert.ok(w.speed < (running ? 5.3 : 1.85) && w.jolt < (running ? 24 : 11) && w.drop < (running ? 40 : 17), tag);
-    assert.ok(w.turn < 180 && w.nod < 125 && w.tip < 25, tag);
-    assert.ok(Math.max(...seen.map((m) => Math.abs(m.a.roll))) < 3.2, `${tag}: the head keeps level`);
+    assert.ok(w.speed < (running ? 5.3 : 1.6) && w.jolt < (running ? 24 : 5) && w.drop < (running ? 14 : 2.5), tag);
+    assert.ok(w.turn < 135 && w.nod < 61, tag);
+    assert.ok(seen.every((m) => !m.a.roll), `${tag}: the head keeps level`);
+    // a glide: over the floor's own slopes the eye goes up and down by a few millimetres
+    const off = seen.map((m) => m.p[1] - way.at(m.s)[1]);
+    assert.ok(Math.max(...off) - Math.min(...off) < (running ? 0.008 : 0.004), `${tag}: ${((Math.max(...off) - Math.min(...off)) * 1000).toFixed(1)} mm up and down`);
     if (![from, to].includes('book') && !WAYS[from] && !WAYS[to])
       assert.ok(room(seen) > 0.24, `${tag}: ${room(seen).toFixed(2)} m of room`);
     // the flat at a walker's pace; a stair by its treads
@@ -163,39 +165,33 @@ test('the eyes go first, the body after them, and the feet last; and one is at o
   assert.ok(there.t - into.t > 0.2 && there.t - into.t < 1.2, `the eyes ${(there.t - into.t).toFixed(2)} s before the feet`);
 });
 
-test('no two steps are alike, they are smaller the slower one goes, and a stair is climbed a tread at a time', () => {
+test('a step lifts the eye by a hair, less the slower one goes, and a stair is a slope, climbed at a climber’s pace', () => {
   const rise = (v) => {
-    const y = Array.from({ length: 40 }, (_, i) => gait(100 + i / 40, v, 0, 3).up);
+    const y = Array.from({ length: 40 }, (_, i) => gait(100 + i / 40, v));
     return Math.max(...y) - Math.min(...y);
   };
-  assert.ok(rise(1.4) > 0.02 && rise(1.4) < 0.045, `${(rise(1.4) * 100).toFixed(1)} cm up and down`);
+  assert.ok(rise(1.4) > 0.001 && rise(1.4) <= 0.004, `${(rise(1.4) * 1000).toFixed(1)} mm up and down on a walk`);
+  assert.ok(rise(4.6) <= 0.008, `${(rise(4.6) * 1000).toFixed(1)} mm at a run`);
   assert.ok(rise(0.5) < rise(1.4) * 0.6 && rise(0) < 1e-9, 'less when slow, none when still');
-  const steps = Array.from({ length: 60 }, (_, n) => Math.max(...Array.from({ length: 20 }, (_, i) => gait(n + i / 20, 1.4, 0, 3).up)));
-  assert.equal(new Set(steps.map((v) => v.toFixed(9))).size, 60, 'sixty steps, sixty heights');
-  // not a plain wave: it falls quicker than it rises
-  const one = Array.from({ length: 200 }, (_, i) => gait(100 + i / 200, 1.4, 0, 3).up);
-  const [low, high] = [one.indexOf(Math.min(...one)), one.indexOf(Math.max(...one))];
-  assert.ok(Math.abs((((high - low) % 200) + 200) % 200 - 100) > 6, `lowest at ${low / 200}, highest at ${high / 200}`);
 
   const way = between('desk', 'gallery', EYES, WAYS);
-  const on = (seen, a, b) => {
-    const of = (t) => seen.find((m) => way.tread(m.s) > t);
-    return [of(b).feet - of(a).feet, of(b).t - of(a).t];
-  };
-  const [walked, secs] = on(go(start(way, 'desk', 'gallery')), 10, 70);
-  assert.ok(Math.abs(walked - 60) < 1.5, `sixty treads in ${walked.toFixed(1)} steps`);
-  assert.ok(secs > 60 / 2.4 && secs < 60 / 1.8, `in ${secs.toFixed(1)} s`);
-  const [ran] = on(go(start(way, 'desk', 'gallery'), { running: true }), 10, 70);
-  assert.ok(Math.abs(ran - 30) < 1.5, `at a run two at a time: ${ran.toFixed(1)}`);
+  for (const [running, least, most] of [[false, 1.8, 2.4], [true, 4, 5.4]]) {
+    const seen = go(start(way, 'desk', 'gallery'), { running });
+    const of = (t) => seen.findIndex((m) => way.tread(m.s) > t);
+    const [a, b] = [of(10), of(70)];
+    const each = 60 / (seen[b].t - seen[a].t);
+    assert.ok(each > least && each < most, `${each.toFixed(1)} treads a second`);
+    // as steadily up as along: the climb never hurries nor waits at a tread
+    const up = seen.slice(a, b).map((m, i, all) => (i ? (m.p[1] - all[i - 1].p[1]) * 60 : null)).slice(1);
+    assert.ok(Math.max(...up) - Math.min(...up) < 0.25 * (Math.max(...up) + Math.min(...up)), `up at ${Math.min(...up).toFixed(2)} to ${Math.max(...up).toFixed(2)} m/s`);
+  }
 });
 
-test('a step or two back is taken without turning round, with the weight shifted', () => {
+test('a step or two back is taken without turning round', () => {
   const seen = go(start(between('book', 'desk', EYES, WAYS), 'book', 'desk'));
   const most = Math.max(...seen.map((m) => Math.abs(turned(m.a.yaw, 0))));
   assert.ok(most < 60, `turned ${most.toFixed(0)} degrees`);
-  assert.ok(seen.at(-1).t > 1.6 && seen.at(-1).t < 3.2 && seen.at(-1).feet > 1.5, `${seen.at(-1).t.toFixed(1)} s, ${seen.at(-1).feet.toFixed(1)} steps`);
-  const aside = Math.max(...seen.map((m) => Math.abs(m.p[0])));
-  assert.ok(aside > 0.004 && aside < 0.2, `the weight goes ${(aside * 100).toFixed(1)} cm to the side`);
+  assert.ok(seen.at(-1).t > 1.6 && seen.at(-1).t < 4, `${seen.at(-1).t.toFixed(1)} s`);
 });
 
 test('the great doors are shut until one comes to them, never walked through, and fall to behind one', () => {
@@ -253,8 +249,8 @@ test('one may change one’s mind at any moment, and again, walking, running or 
     const { trip, p } = seen.at(-1);
     const end = (trip.dir > 0 ? trip.to : trip.from).id;
     assert.ok(Math.hypot(...p.map((v, i) => v - EYES[end][i])) < 0.004, `${tag}: at ${end}`);
-    assert.ok(w.speed < (running ? 5.4 : 1.9) && w.jolt < (running ? 50 : 20) && w.drop < (running ? 45 : 25), tag);
-    assert.ok(w.turn < 182 && w.nod < 125, tag);
+    assert.ok(w.speed < (running ? 5.4 : 1.9) && w.jolt < (running ? 50 : 20) && w.drop < (running ? 24 : 8), tag);
+    assert.ok(w.turn < 135 && w.nod < 61, tag);
     if (!/book|window|gallery/.test(tag)) assert.ok(room(seen) > 0.2, `${tag}: ${room(seen).toFixed(2)} m of room`);
   }
 });
@@ -276,24 +272,27 @@ test('it is the same walk however often a second it is drawn', () => {
   for (const t of [2, 5, 9]) assert.ok(Math.hypot(...on(ends[0], t).map((v, i) => v - on(ends[2], t)[i])) < 0.15, `the same place after ${t} s`);
 });
 
-test('one comes to rest at a place in the way of that place, and lets a hand take over', () => {
+test('one comes to rest at a place in one slow turn, never past it, and lets a hand take over', () => {
   const end = (id, held = false) => {
-    const head = { ...rest({ ...face(id), pitch: 3 }), t: 0 };
-    const pitch = [];
+    const head = { ...rest({ ...face(id), pitch: 3, yaw: (FACING[id] ?? 0) + 8 }), t: 0 };
+    const seen = [];
     for (let i = 1; i < 400; i++) {
-      const there = comeTo(head, face(id), 1 / 60, id, held);
-      pitch.push(head.at.pitch);
-      if (there) return { t: i / 60, pitch, head };
+      const there = comeTo(head, face(id), 1 / 60, held);
+      seen.push(head.at);
+      if (there) return { t: i / 60, seen, head };
     }
     throw new Error(`${id}: never still`);
   };
   for (const id of Object.keys(PLACES)) {
-    const { t, head } = end(id);
-    assert.ok(t < 4.2, `${id}: still after ${t.toFixed(1)} s`);
-    assert.ok(Math.abs(head.at.pitch - face(id).pitch) < 0.1 && !head.at.roll, `${id}: as it is held there`);
+    const { t, seen, head } = end(id);
+    assert.ok(t < 4.8, `${id}: still after ${t.toFixed(1)} s`);
+    assert.ok(Math.abs(head.at.pitch - face(id).pitch) < 0.1, `${id}: as it is held there`);
+    for (const n of ['pitch', 'yaw'])
+      for (let i = 1; i < seen.length; i++) {
+        const [a, b] = [seen[i - 1], seen[i]].map((m) => Math.abs(m[n] - (n === 'yaw' ? turned(face(id).yaw, m.yaw) : face(id).pitch)));
+        assert.ok(b <= a + 1e-6, `${id}: no nod, no swing back`);
+      }
   }
-  assert.ok(Math.max(...end('window').pitch) > face('window').pitch + 2, 'up past what one settles on, at the great window');
-  assert.ok(Math.min(...end('desk').pitch) < face('desk').pitch - 0.3, 'down with the body, at the desk');
   assert.ok(end('window', true).t < end('window').t, 'a hand on the glass ends it');
 });
 

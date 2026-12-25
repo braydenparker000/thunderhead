@@ -637,7 +637,7 @@ test('an app opens from its place and one comes back to the very spot; Music gro
   await context.close();
 });
 
-test('left alone the room is drawn less often, and then not at all until it is touched', opts, async () => {
+test('at rest only the flames are drawn, twelve times a second; left alone nothing is until it is touched, and nothing over the open book', opts, async () => {
   const { context, page, at, ready, walks, errors } = await phone();
   await ready();
   await at('desk');
@@ -662,17 +662,14 @@ test('left alone the room is drawn less often, and then not at all until it is t
   };
   await touch();
   await page.clock.runFor(2500);
-  const lively = await rate();
-  assert.ok(lively > 15 && lively < 32, `${lively} a second while one is about`);
-  await page.clock.fastForward(16_000);
-  await page.clock.runFor(200);
-  const calm = await rate();
-  assert.ok(calm > 6 && calm < 16, `${calm} a second after a while`);
-  await page.clock.fastForward(60_000);
+  // (a star that falls is drawn at thirty: for less than a second, and never twice within a few)
+  const lively = Math.min(await rate(), await rate());
+  assert.ok(lively > 8 && lively < 16, `${lively} a second while one is about`);
+  await page.clock.fastForward(20_000);
   await page.clock.runFor(200);
   assert.equal(await rate(), 0, 'and then the picture rests, and the phone with it');
   await touch();
-  assert.ok((await rate()) > 15, 'a touch wakes it');
+  assert.ok((await rate()) > 8, 'a touch wakes it');
   // so does going somewhere by the plate, without a finger on the room
   await page.clock.fastForward(80_000);
   await page.clock.runFor(200);
@@ -680,7 +677,8 @@ test('left alone the room is drawn less often, and then not at all until it is t
   await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('.worlds-bar .act')).click());
   await page.clock.runFor(7000);
   await at('book');
-  assert.ok((await rate()) > 5, 'the candles burn on where one has come to');
+  await page.clock.runFor(3000);
+  assert.ok((await rate()) <= 1, 'over the open book nothing is drawn while its page stays as it is');
   assert.deepEqual(errors, []);
   await context.close();
 });

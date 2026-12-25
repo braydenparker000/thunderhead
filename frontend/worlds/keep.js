@@ -1,9 +1,8 @@
 // @ts-check
-// The still one looks at, kept. Once the eye has come to rest, what the place's pictures give is drawn once, made crisper than a
-// single look at them can be, and from then on only laid on the screen again, with the candles' flicker over it; the night
-// outside, which lives but slowly, is drawn anew every other time, there and nowhere else. The pictures' own shader (shaders.js) does all of the
-// drawing here, whatever it makes of a colour; this only remembers it. When anything changes, the pictures are drawn as
-// ever until all is still again.
+// The still one looks at, kept: once the eye rests, the place's pictures are drawn once, crisper than a single look at them can
+// be, and then only laid on the screen again with the flicker over it; the night outside alone is drawn anew, every third time.
+
+import { DITHER, SPECK } from './grade.js';
 
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n';
 const FLAT = `${HEAD}
@@ -37,7 +36,7 @@ void main() {
   color = vec4(texture(uShare, vUv * uInner.x + uInner.y).rgb, 1.) * how / ${MOST.toFixed(1)};
 }`,
   ],
-  // where the night is seen, as the pictures' own shader has it (uMask.r over .12)
+  // where the night is seen (as the pictures' shader has it: uMask.r over .12)
   [
     FACE_VERT,
     `${HEAD}
@@ -47,7 +46,7 @@ uniform vec2 uInner;
 out vec4 color;
 void main() { if (texture(uMask, vUv * uInner.x + uInner.y).r < .115) discard; color = vec4(0.); }`,
   ],
-  // crisper: what lying between two dots of the picture took from it is given back, never past what stands beside it
+  // crisper: what lying between two dots took from it is given back, never past what stands beside it
   [
     FLAT,
     `${HEAD}
@@ -69,15 +68,14 @@ void main() {
 uniform sampler2D uKept, uHow;
 uniform vec4 uStir; // the flicker of the desk's candles, the altar's and the crown's, over the rest's; and the rest's
 out vec4 color;
+${SPECK}
 void main() {
   vec4 k = texelFetch(uKept, ivec2(gl_FragCoord.xy), 0), h = texture(uHow, gl_FragCoord.xy / vec2(textureSize(uKept, 0)));
-  color = vec4(k.rgb * (1. + dot(h, uStir) * ${MOST.toFixed(1)}), 1.);
+  color = vec4(k.rgb * (1. + dot(h, uStir) * ${MOST.toFixed(1)}) + speck() * ${DITHER}, 1.);
 }`,
   ],
 ];
 const MUCH = 0.22;
-/** The print's grain (grade.js) in what is made crisper, which makes nearly twice as much of it. */
-const GRAIN = 0.003;
 /** Pictures it takes for a still to come to its full sharpness: at once it would be seen to jump. */
 const STEPS = 6;
 
@@ -186,14 +184,13 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, on ? glass : null);
 
   return {
-    /** Draws the place's pictures from what is kept, if nothing has changed since the last time but the flames and the night.
-     * Returns whether it has, and whether it would like another go soon.
+    /** Draws the place's pictures from what is kept, if nothing has changed but the flames and the night. Returns whether it has, and
+     * whether it would like another go soon.
      * @param {import('./around.js').Around} a
      * @param {{ viewProj: Float32Array, flick: number, live: number[] }} o @param {string} mark whatever else changes them
-     * @param {number} dot a dot of the pictures on the screen, in the screen's own
+     * @param {number} dot a dot of the pictures, in the screen's own
      * @param {(o: { viewProj: Float32Array, flick: number, live: number[], fade: number, only?: boolean,
-     *   size?: { width: number, height: number }, grain?: number }) => void} draw the pictures themselves, printed (grade.js) for
-     *   a sheet of that size and with that grain, if they are given
+     *   size?: { width: number, height: number } }) => void} draw the pictures themselves, printed for a sheet of that size
      * @returns {{ done: boolean, more: boolean }} */
     show(a, o, mark, dot, draw) {
       const { viewProj } = o;
@@ -209,7 +206,7 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
       if (n < 2) return { done: false, more: true };
       const first = n === 2;
       const at = { viewProj, live: [0, 0, 0, 0], fade: 1 };
-      if (first) take(a, viewProj, (flick, size) => draw({ ...at, flick, size, grain: GRAIN }), width, height);
+      if (first) take(a, viewProj, (flick, size) => draw({ ...at, flick, size }), width, height);
       if (!kept || !stir) return { done: false, more: false };
       const fresh = Boolean(raw);
       if (raw) {
@@ -220,7 +217,7 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
         quad.draw(gl.TRIANGLE_STRIP);
         if (n > STEPS) raw = drop(raw);
       }
-      if (glass && (fresh || n % 2)) {
+      if (glass && (fresh || !(n % 3))) {
         onto(kept);
         behind(true);
         gl.enable(gl.DEPTH_TEST);

@@ -1,39 +1,49 @@
 // @ts-check
-// How often the room is drawn, and how sharply on a walk: never more pictures than an eye can use, always evenly spaced, and
-// only as sharp as this phone keeps smooth. The phone's heat is what this saves. Pure arithmetic (space.js draws).
+// How often the room is drawn, and how sharply on a walk: evenly, and only as sharp as this phone keeps smooth and cool. What a
+// walk gets is settled before it sets off, from how the ones before it went, and kept on the phone. Pure arithmetic.
 import { clamp } from './math.js';
 
-/** From one picture to the next while something moves, ms: 60 a second at most, whatever the screen's own rate, and where
- * the phone cannot keep that up on a walk, 40 (30 on a screen of 60) or 30, evenly. */
-export const BEAT = [1000 / 60, 25, 1000 / 30];
-/** The same at rest, and, once nobody has touched the phone a while, less often: whole parts of a screen's 60 or 120, so
- * that they too come evenly. Then the flames settle and nothing is drawn until a finger comes, but for a picture a minute
- * (the clock's hand, the moon, the candles going out), so a phone left lying open keeps cool. */
-export const REST = { lively: 50, calm: 1000 / 12, still: 60e3, calmAfter: 15e3, stillAfter: 60e3 };
-/** How fast the room's own clock goes, 1 as time does: it slows and stops when nobody has touched the phone a while, `idle`
- * ms, but not while a star falls, which would hang there, and the room be drawn for it, for as long as the phone lies open.
+/** From one picture to the next while something moves, ms: 60 a second on any screen or, where a walk cannot keep that up, 30. */
+export const BEAT = [1000 / 60, 1000 / 30];
+/** The same at rest, for the flames and the dust; and, untouched a while, one a minute (the clock's hand, the moon, the candles
+ * going out). */
+export const REST = { lively: 1000 / 12, still: 60e3, stillAfter: 20e3 };
+/** How fast the room's own clock goes, 1 as time does: untouched for `idle` ms it slows and stops, but not while a star falls,
+ * which would hang there, and the room be drawn for it, for as long as the phone lies open.
  * @param {number} idle @param {boolean} falls */
 export const goes = (idle, falls) => (falls ? 1 : clamp((REST.stillAfter - idle) / 3000, 0, 1));
 
-/** Pictures of a walk that are not counted at its start (the canvas changes its size), and how many are looked at at once. */
+/** Pictures not counted at a walk's start, how many are looked at at once on the way, how many walks are remembered. */
 const SKIP = 8;
-const LOOK = 12;
+const LOOK = 20;
+const WALKS = 5;
+/** The share of late pictures past which a walk was too much for the phone, and under which it went well. */
+const MANY = 0.08;
+const FEW = 0.02;
 
+/** @typedef {{ secs: number, rate: number, slow: number, late: number, dots: number, beat: number }} Went how a walk went: how
+ * long, pictures a second, the longest wait for one (ms), the share that came late */
 /**
- * Dots per CSS px on a walk, and which BEAT it keeps to: found out as one goes.
- * @param {{ first: number, least: number, most: number }} o
+ * Dots per CSS px on a walk, and which BEAT it keeps to.
+ * @param {{ first: number, least: number, most: number, kept?: any, keep?: (v: any) => void }} o `kept`: what `keep` was given last
  */
-export function createPace({ first, least, most }) {
-  let dots = first;
-  let beat = 0;
-  let n = 0;
-  let sum = 0;
-  let late = 0;
-  /** ms gone since anything was changed or came late, and how long that has to be before more is tried */
+export function createPace({ first, least, most, kept, keep = () => {} }) {
+  const fits = (/** @type {unknown} */ v) => clamp(Number(v) || first, least, most);
+  let dots = fits(kept?.dots);
+  let beat = kept?.beat ? 1 : 0;
+  /** walks gone well since anything was changed, and how many it takes before more is tried */
   let well = 0;
-  let trust = 4000;
+  let trust = clamp(Number(kept?.trust) || 2, 2, 32);
   /** the last change was for more */
   let tried = false;
+  /** @type {Went[]} the last walks, the latest first */
+  const walks = Array.isArray(kept?.walks) ? kept.walks.slice(0, WALKS) : [];
+  let [n, sum, late, slow, some, own] = [0, 0, 0, 0, 0, 0];
+  const less = () => {
+    if (tried) trust = Math.min(32, trust * 2);
+    tried = false;
+    well = 0;
+  };
   return {
     get dots() {
       return dots;
@@ -41,32 +51,56 @@ export function createPace({ first, least, most }) {
     get beat() {
       return beat;
     },
-    /** Nobody walks: the next walk is looked at afresh. */
-    rest() {
-      n = sum = late = 0;
-    },
-    /** A picture of a walk came `ms` after the one before. @param {number} ms */
-    took(ms) {
-      if (++n <= SKIP) return;
+    walks,
+    /** A picture of a walk came `ms` after the one before. Returns how far the walk goes on for it, ms: evenly, so that a late
+     * one is a pause and never a jump. @param {number} ms @param {number} [tick] the screen's own beat, ms */
+    took(ms, tick = 1000 / 120) {
+      const each = Math.max(BEAT[beat], Math.ceil((BEAT[beat] - 2) / tick) * tick);
+      // (a phone that is late every time is followed, by and by: else one would walk slowly on it)
+      own = own ? own + clamp(clamp(ms, each * 0.9, 100) - own, -own, own) * 0.08 : each;
+      if (++n <= SKIP) return own;
       sum += ms;
-      if (ms > BEAT[beat] * 1.3) late++;
-      if ((n - SKIP) % LOOK) return;
-      const each = sum / LOOK;
-      const many = late;
-      sum = late = 0;
-      well = many ? 0 : well + each * LOOK;
-      if (many >= 3) {
-        // too much: fewer dots, by how late they came; at the fewest, fewer pictures, but even ones
-        if (tried) trust = Math.min(120e3, trust * 4);
-        tried = false;
-        if (dots > least) dots = Math.max(least, dots * clamp(Math.sqrt(BEAT[beat] / each), 0.72, 0.92));
-        else if (beat < BEAT.length - 1) beat++;
-      } else if (well > trust && (beat || dots < most)) {
-        well = 0;
-        tried = true;
-        if (beat) beat--;
-        else dots = Math.min(most, dots * 1.08);
+      slow = Math.max(slow, ms);
+      if (ms > each * 1.3) {
+        late++;
+        some++;
       }
+      if ((n - SKIP) % LOOK === 0) {
+        // (hardly to be seen, for it is only how finely the same sheet is filled)
+        if (some > LOOK / 4 && dots > least) {
+          less();
+          dots = Math.max(least, dots * 0.88);
+        }
+        some = 0;
+      }
+      return own;
+    },
+    /** The walk is over: what the next one gets. */
+    rest() {
+      const many = n - SKIP;
+      if (many > 30) {
+        const share = late / many;
+        walks.unshift({ secs: sum / 1000, rate: (many * 1000) / sum, slow, late: share, dots, beat });
+        walks.length = Math.min(WALKS, walks.length);
+        if (share > MANY) {
+          less();
+          if (dots > least) dots = Math.max(least, dots * 0.88);
+          else if (!beat) [beat, dots] = [1, first];
+        } else if (share < FEW && ++well >= trust && (beat || dots < most)) {
+          well = 0;
+          tried = true;
+          if (dots < most) dots = Math.min(most, dots * 1.08);
+          else [beat, dots] = [0, first];
+        }
+        keep({ dots, beat, trust, walks });
+      }
+      n = sum = late = slow = some = own = 0;
     },
   };
 }
+/** The last walks in plain lines, for the owner. @param {Went[]} walks */
+export const told = (walks) =>
+  walks.map(
+    (w) =>
+      `${w.secs.toFixed(0)} s: ${w.rate.toFixed(1)} pictures a second of ${w.beat ? 30 : 60}, ${(w.late * 100).toFixed(1)} % late, the longest wait ${w.slow.toFixed(0)} ms, ${w.dots.toFixed(2)} dots a point`,
+  );
