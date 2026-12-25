@@ -5,7 +5,7 @@
 // opens the app, which grows out of the sheet; with nothing playing the sheet offers both.
 // Nothing here keeps or sends what plays.
 
-import { css, drawPara, goldDot, INKS, initial, line, loadFaces, painted, ruled, seal, setPara, widthOf } from './book.js';
+import { allFaces, css, drawPara, goldDot, INKS, initial, line, loadFaces, painted, ruled, seal, setPara, widthOf } from './book.js';
 import { meshUv } from './surfaces.js';
 
 /** The sheet's units, as its picture was painted. */
@@ -399,7 +399,7 @@ export function createSheet({ space, canvas, here, island, open }) {
       if (cover.img && 'close' in cover.img) cover.img.close();
     },
   };
-  for (const p of [loadFaces(), painted])
+  for (const p of [loadFaces(), allFaces(), painted])
     void p.then(() => {
       said = '';
       sheet.update();

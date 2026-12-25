@@ -9,7 +9,7 @@ import { partOfDay } from '/th/convos/model.js';
 import { mindName } from '/th/copy.js';
 import { haptic } from '/th/motion.js';
 import { SECTIONS } from '../apps/settings/pages.js';
-import { loadFaces } from './book.js';
+import { allFaces, loadFaces } from './book.js';
 import { meshUv } from './surfaces.js';
 
 /**
@@ -506,7 +506,7 @@ export function createBanner({ space, canvas, here, act, drawn }) {
   const redraw = () => {
     if (!raf && !gone) raf = requestAnimationFrame(paint);
   };
-  void loadFaces().then(redraw, redraw);
+  for (const p of [loadFaces(), allFaces()]) void p.then(redraw);
 
   /** The thread goes, `then` happens, and it comes again. @param {() => void} then */
   function change(then) {

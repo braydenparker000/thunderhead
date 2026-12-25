@@ -1,14 +1,8 @@
 // @ts-check
-// The open book's pages, laid out. Every page has the painted border the vellum came with, and four silk ribbons at its
-// head that go to the others: Today, Briefing, Past days, Search.
-//   the right-hand page   today's conversation: each question a heading in the owner's hand, its answer under it in the
-//                         book's, begun with a gilded letter; at the foot, a painted bar and the line one writes on,
-//                         with a clip to tip things in and one wax seal (it sends; empty, it listens; at work, it stops)
-//   the left-hand page    the day's Briefing
-//   under the leaf        Past days: a calendar as a book of hours has one, a month under its gilded KL, and the search
-// What a page holds is a roll, longer than it perhaps: laid out whole when it changes, written a stretch at a time and moved
-// (bookview.js), measured from its own top.
-// Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
+// The open book's pages, laid out (docs/design/WORLDS.md "The book"): on the right today's conversation, and at its foot
+// where one writes; on the left the day's Briefing; under the leaf the past days, and the search. What a page holds is a
+// roll, longer than it perhaps: laid out whole when it changes, written a stretch at a time and moved (bookview.js),
+// measured from its own top. Page units (pu) throughout: 1120 across, 2080 down (book.js draws).
 
 import {
   blot,
@@ -104,10 +98,9 @@ export function drawHead(ctx, at) {
 }
 
 /**
- * What is written on a page. `top`: where on the page it begins; `height`: how far down one reads in it, and `ink`, how far
- * down anything stands; `draw` writes what stands between two places in it, its photographs on another canvas if there is
- * one, and says what can be touched there and which months one has come to whose days are not here. `marks`: what it is made
- * of, each with a word that is another once it looks otherwise: the rest need not be written again.
+ * What is written on a page. `top`: where on the page it begins; `height`: how far down one reads in it, `ink`: how far down
+ * anything stands; `draw` writes what stands between two places in it, its photographs on another canvas, and says what can
+ * be touched there and which months' days are wanted. `marks`: what it is made of, each with a key that changes with its looks.
  * @typedef {{ top: number, height: number, ink: number, marks?: { y: number, key: string }[],
  *   itemTops?: { index: number, y: number, height: number }[], waits?: { y: number, start: number }[],
  *   fresh?: { y: number, height: number, start: number } | null,
@@ -129,10 +122,7 @@ const inHand = (runs, base) =>
 export const SUB = { ...HANDS.italic, size: 36 };
 
 /** @typedef {{ para: Para, dy: number, mark?: { n?: string, x: number, bar?: boolean } }} SetLine */
-/**
- * Lays the conversation out from its first baseline, 0: each item's own, with all that hangs under it.
- * @param {Ctx} ctx @param {Item[]} items
- */
+/** Lays the conversation out from its first baseline, 0. @param {Ctx} ctx @param {Item[]} items */
 export function layoutChat(ctx, items) {
   const { x0, x1 } = RECTO;
   /** @typedef {ReturnType<typeof wrapPills>['pills']} Pills */
@@ -190,7 +180,8 @@ export function layoutChat(ctx, items) {
       /** @type {SetLine[]} */
       const paras = [];
       for (const text of it.text.split(/\n+/).filter(Boolean)) {
-        const para = setPara(ctx, [{ text, hand: it.news ? HANDS.body : HANDS.red }], x0 + 34, x1, { lead: 49, full: true });
+        const hand = it.news ? HANDS.body : HANDS.red;
+        const para = setPara(ctx, [{ text, hand }], x0 + 34, x1, { lead: 49, full: true });
         paras.push({ para, dy, mark: { x: x0 + 10 } });
         dy += para.lines * 49 + 4;
       }
@@ -463,10 +454,7 @@ export function drawItems(ctx, photoCtx, lay, page) {
     for (const b of e.blocks ?? [])
       if (seen(yb + b.dy, b.box.h)) drawBlock(ctx, b.box, x0, x1, yb + b.dy, clip, actions);
     if (e.cites) line(ctx, SUB, 'Where to study', x0, yb + e.cites.dy - 14);
-    pills(
-      e.cites,
-      (c) => ({ kind: 'cite', ref: c.ref, label: c.label }),
-    );
+    pills(e.cites, (c) => ({ kind: 'cite', ref: c.ref, label: c.label }));
     if (e.chip && item.chip) {
       const cy = yb + e.chip.dy;
       drawPill(ctx, x0, cy, e.chip.w, e.chip.h, e.chip.label, 'red');
@@ -538,7 +526,10 @@ export function chatRoll(ctx, page) {
       { y: HEAD + lay.height, key: '' },
     ],
     waits: lay.at.flatMap((e) => (e.item.kind === 'thinking' ? [{ y: HEAD + e.y, start: e.item.start ?? 0 }] : [])),
-    fresh: last?.item.kind === 'reply' && last.item.start ? { y: HEAD + last.y - 44, height: last.height + 20, start: last.item.start } : null,
+    fresh:
+      last?.item.kind === 'reply' && last.item.start
+        ? { y: HEAD + last.y - 44, height: last.height + 20, start: last.item.start }
+        : null,
     draw(on, photoCtx, a, b) {
       if (a < HEAD) dayHead(on, page.date, 62);
       if (opening) {
@@ -576,8 +567,7 @@ const WRITE = { x: RECTO.x0 + 88, last: RECTO.x1 - 134, lead: 60, most: 5 };
 /** The wax seal: its middle from the foot of the page's frame. */
 const SEAL = { x: RECTO.x1 - 56, up: 74, r: 60 };
 
-/** The draft's lines: broken where they fill the page's width, the last two kept clear of the seal; the last few are
- * shown. @param {Ctx} ctx @param {string} draft */
+/** The draft's last lines, broken where they fill the page's width, two of them clear of the seal. @param {Ctx} ctx @param {string} draft */
 export function layoutDraftLines(ctx, draft) {
   ctx.font = fontOf(HANDS.asker);
   const fits = (/** @type {string} */ s, /** @type {number} */ w) => ctx.measureText(s).width * 1.03 <= w;
@@ -650,7 +640,7 @@ function bar(ctx, y) {
   for (const k of [0.25, 0.5, 0.75]) goldDot(ctx, x0 + (x1 - x0) * k, y + 0.5, 14);
 }
 
-/** How far into a line of the draft a character is, as it is written (pu from the line's start).
+/** How far into a line of the draft a character is (pu).
  * @param {Ctx} ctx @param {Para | null} set @param {string} text @param {number} i @param {number} start */
 function caretIn(ctx, set, text, i, start) {
   const before = text.slice(0, i);
@@ -805,7 +795,7 @@ export function sealOf({ ready = 0, pressed = 0, voice, working, now = 0 }, foot
   };
 }
 
-/** The way down to the newest line, painted about its middle; and where it is pressed, at `y`.
+/** The way down to the newest line, about its middle; and where it is pressed, at `y`.
  * @param {Ctx | null} ctx @param {number} [y] @returns {PageHit} */
 export function drawNewest(ctx, y = 0) {
   const { x } = SEAL;

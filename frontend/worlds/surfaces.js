@@ -1,18 +1,17 @@
 // @ts-check
-// The live surfaces: pictures the phone draws itself and lays on things in the room (the open book's pages, the
-// banner in the hall, the sheet on the organ, the painting), each a mesh exactly where the thing stands, with the
-// light that falls on every point of it. Ink soaks into what it lies on ('ink'), thread is sewn on it ('thread'), paint
-// lies over it in the room's own light ('over'); a glow is added ('glow'). In a still picture, which has no depth of its own, what
-// stands before a surface is found from the place's distance map.
+// The live surfaces: pictures the phone draws itself and lays on things in the room (the book's pages, the banner, the sheet
+// on the organ, the painting), each a mesh exactly where the thing stands, with the light that falls on it. Ink soaks into
+// what it lies on ('ink'), thread is sewn on it ('thread'), paint lies over it in the room's own light ('over'), a glow is
+// added ('glow'). In a still picture, what stands before a surface is found from the place's distance map.
 
 import { bindTextures, mesh, plainUnpack, texture } from './gl.js';
 
 /** @typedef {{ pos: number[][], uv: number[][], idx: number[], lit?: number[][], low?: number }} MeshDef v runs up: 1 at
  * the head; `low`: how much of its light is left when the candles burn low */
 /** @typedef {'over' | 'glow' | 'ink' | 'thread'} Mode */
-/** A strip of a page's writing, on a texture of its own. `cell`: where the texture begins and how far it goes over the whole
- * page; `box`: what of the page it shows (pu, two corners); `body`: from where to where it is seen, and over how much it sinks
- * away at either end; `off`: how far it has moved up. @typedef {{ tex: WebGLTexture, mode: Mode, cell: number[],
+/** A strip of a page's writing. `cell`: where its texture begins and how far it goes over the whole page; `box`: what of the
+ * page it shows (pu, two corners); `body`: from where to where it is seen, and over how much it sinks away at either end;
+ * `off`: how far it has moved up. @typedef {{ tex: WebGLTexture, mode: Mode, cell: number[],
  *   box: number[], body?: number[], off?: number, opacity?: number }} Strip */
 /** A page's strips, and the words coming up on it (INK, shaders.js).
  * @typedef {{ strips: Strip[], rise?: number[], took?: number[] }} Sheet */
@@ -67,14 +66,8 @@ export function createSurfaces(gl, prog, leafProg) {
     if (strip) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    if (mips) refreshMips(t);
-    else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  };
-  /** Mipmaps again once live updates settle (the book closed, back at the desk). @param {WebGLTexture} t */
-  const refreshMips = (t) => {
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    if (mips) gl.generateMipmap(gl.TEXTURE_2D);
   };
   /** @param {MeshDef} def @param {number} [usage] @returns {Lies} */
   const meshOf = (def, usage) => {
@@ -130,7 +123,6 @@ export function createSurfaces(gl, prog, leafProg) {
   return {
     canvasTexture,
     fill,
-    refreshMips,
     /** A strip's texture, `w` by `h`; it takes a canvas of that very size (`fill`). @param {number} w @param {number} h */
     strip(w, h) {
       const t = canvasTexture(2);
@@ -142,10 +134,9 @@ export function createSurfaces(gl, prog, leafProg) {
     /**
      * Adds a surface showing a texture, or (`null`) a sheet given to it later.
      * @param {MeshDef} def @param {WebGLTexture | null} tex @param {Mode} mode
-     * @param {{ order?: number, opacity?: number, gain?: number, at?: string[], page?: number[] }} [o] `page`: how many of its
-     *   units it is across and down, for ink and thread; `at`: the places whose still
-     *   pictures always show it (from the others, once the room has been measured from there); `gain`: paint this much brighter than its light
-     * @returns {Surface}
+     * @param {{ order?: number, opacity?: number, gain?: number, at?: string[], page?: number[] }} [o] `page`: its size in its own
+     *   units; `at`: the places whose still pictures always show it (others, once the room is measured from there); `gain`:
+     *   how much brighter than its light @returns {Surface}
      */
     add(def, tex, mode, o = {}) {
       /** @type {Surface} */

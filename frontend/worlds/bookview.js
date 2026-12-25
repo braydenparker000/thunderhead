@@ -1,12 +1,10 @@
 // @ts-check
-// The book on the desk, live. Its pages are ink the phone writes (pages.js, book.js) and lays over the rendered vellum in
-// strips: each a stretch of what a page holds, written once on a texture of its own, and again only when what stands on it
-// has changed. A page moves by where its strips are drawn (surfaces.js), so a finger moves words already written; the next
-// are written a little ahead of it, one to a frame. The ribbons, the foot one writes on and the seal lie still on strips of
-// their own; photographs have one over the ink's. The leaf between today and the past days turns as a sheet does. What one
-// asks goes up to the head of the page, and its answer comes up under it as ink does when paper takes it.
+// The book on the desk, live (docs/design/WORLDS.md "The book"). Its pages are ink the phone writes (pages.js, book.js) and
+// lays over the rendered vellum in strips, each a stretch of what a page holds on a texture of its own, written again only
+// when what stands on it has changed. A page moves by where its strips are drawn (surfaces.js); the next are written ahead
+// of the finger, one to a frame. The head, the foot and the seal lie still on strips of their own.
 
-import { blank, FRAME, onFaces, PAGE, seal, takeSheet, takeSky } from './book.js';
+import { allFaces, blank, FRAME, PAGE, seal, takeSheet, takeSky } from './book.js';
 import { createGlide } from './glide.js';
 import {
   briefingRoll,
@@ -52,8 +50,8 @@ const SEAL_WAKES = 0.18;
 const FOOT = FRAME.R.y1 - 8;
 /** The leaf turns over in this (ms). */
 const TURN = 950;
-/** A strip, in dots: as wide as a page's frame, with a few above and below that it does not show, for the filter's sake. At
- * the reading distance a dot of the screen has 1.3 of them: letters stay as thick as they were drawn. */
+/** A strip, in dots: as wide as a page's frame, with a few above and below that it does not show, for the filter's sake.
+ * Where one reads, a dot of the screen has 1.3 of them: letters stay as thick as they were drawn. */
 const DOTS = { w: 1088, h: 400, edge: 8 };
 const FINE = 1.2;
 const HIGH = (DOTS.h - 2 * DOTS.edge) / FINE;
@@ -92,7 +90,7 @@ export function changed(was, is) {
  * The book's live pages.
  * @param {{ space: Pick<import('./space.js').Space, 'surfaces' | 'changed' | 'toScreen' | 'look'>, scale?: number,
  *   date?: () => Date, blob?: (path: string) => Promise<Blob>, needs?: (months: string[]) => void }} o `blob`: a file of the
- *   release, for what is painted on the pages; `needs`: months one has come to in the past days whose own days are not here yet
+ *   release; `needs`: months one has come to in the past days whose own days are not here
  */
 export function createBookView({ space, date = () => new Date(), blob, needs }) {
   const { surfaces } = space;
@@ -137,8 +135,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     pending: [],
     /** the conversation is gliding to where it belongs */
     glides: false,
-    /** where it keeps to as it grows: its last line, what one asked just now (at the head of the page, the answer
-     * written under it), or a place one has scrolled to @type {'end' | 'ask' | number} */
+    /** where it keeps to as it grows: its last line, what one asked just now, or a place one has scrolled to
+     * @type {'end' | 'ask' | number} */
     keeps: 'end',
     /** there is room under what one asked just now for its answer */
     asked: false,
@@ -152,11 +150,11 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     found: null,
     finding: false,
     leaf: -1,
-    /** the wax seal: whether there is something to send, how ready it looks, and how far it is pressed */
+    /** the seal: whether there is something to send, how ready it looks, how far it is pressed */
     send: false,
     ready: 0,
     pressed: 0,
-    /** a leaf of a bound book that lies in the table's place @type {Painter | null} */
+    /** a bound book's leaf in the table's place @type {Painter | null} */
     laid: null,
     live: false,
     otr: false,
@@ -180,8 +178,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
 
   /** @param {number} x @param {number} below room under its last line @param {() => Roll} lays @returns {Paper} */
   const paper = (x, below, lays) => {
-    const most = () =>
-      Math.max(0, p.roll.height + below - room(p), p === day && state.asked ? lastAsk() : 0);
+    const most = () => Math.max(0, p.roll.height + below - room(p), p === day && state.asked ? lastAsk() : 0);
     /** @type {Paper} */
     const p = {
       x: x + (FRAME.R.x1 - FRAME.R.x0 - WIDE) / 2,
@@ -226,7 +223,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   recto.sheet = day.sheet;
   /** @param {'R' | 'L' | 'T'} p */
   const paperOf = (p) => (p === 'R' ? day : p === 'L' ? brief : mine);
-  const inSight = () => (state.leaf <= 0 ? [day, brief] : turning || state.leaf < 1 ? [over, under, brief] : [under, brief]);
+  const inSight = () =>
+    state.leaf <= 0 ? [day, brief] : turning || state.leaf < 1 ? [over, under, brief] : [under, brief];
 
   let raf = 0;
   let turning = 0;
@@ -267,6 +265,10 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   const wake = () => {
     if (!raf && !paused) raf = requestAnimationFrame(tick);
   };
+  const footAgain = () => {
+    footOld = true;
+    wake();
+  };
   /** Shown again. The page's own step is asked for first, so the picture has it. */
   const show = () => {
     wake();
@@ -279,7 +281,9 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     return Math.max(0, day.roll.itemTops?.find((t) => t.index === i)?.y ?? 0);
   }
   const goal = () =>
-    state.keeps === 'end' ? day.most() : Math.max(0, Math.min(day.most(), state.keeps === 'ask' ? lastAsk() : state.keeps));
+    state.keeps === 'end'
+      ? day.most()
+      : Math.max(0, Math.min(day.most(), state.keeps === 'ask' ? lastAsk() : state.keeps));
   /** It keeps to where one has moved it. */
   const kept = () => {
     const s = day.glide.at;
@@ -296,10 +300,9 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       again(p);
     }
   };
-  const deaf = onFaces(anew);
+  void allFaces().then(anew);
 
-  // What the painter did comes with the release: the sheet of initials, seals and silk, and the picture of the day's sky.
-  // The words do not wait for it.
+  // what the painter did comes with the release, and the words do not wait for it
   let painted = '';
   /** @param {string} path */
   const picture = async (path) => (blob ? createImageBitmap(await blob(path)) : null);
@@ -335,7 +338,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
   };
 
   // ------------------------------------------------------------ writing strips
-  const pictures = (/** @type {BookAttachment[] | undefined} */ l) => Boolean(l?.some((a) => a.type.startsWith('image/')));
+  const pictures = (/** @type {BookAttachment[] | undefined} */ l) =>
+    Boolean(l?.some((a) => a.type.startsWith('image/')));
   /** Writes on a strip what stands from `y` down, in the measure of what is drawn.
    * @template {{ hits: PageHit[], photos?: boolean }} T @param {Paper} p @param {number} y @param {boolean} photos
    * @param {(on: Ctx, photoCtx: Ctx | null) => T} draw @returns {T & { tex: WebGLTexture, photo: WebGLTexture | null }} */
@@ -486,9 +490,12 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     p.head = null;
     p.headHits = [];
     if (p === mine && state.laid) return;
-    const hits = (/** @type {Ctx} */ on) =>
-      p === mine ? drawFind(on, state) : p === brief ? drawHead(on, 'L') : [...drawHead(on, 'R'), ...drawNotice(on, state)];
-    const r = write(p, HEAD_Y, false, (on) => ({ hits: hits(on) }));
+    const r = write(p, HEAD_Y, false, (on) => ({
+      hits:
+        p === mine
+          ? drawFind(on, state)
+          : [...drawHead(on, p === day ? 'R' : 'L'), ...drawNotice(on, p === day ? state : {})],
+    }));
     p.headHits = r.hits;
     p.head = strip(p, r.tex, HEAD_Y, p === mine ? 236 : state.otr || state.status ? 206 : 156);
   }
@@ -615,23 +622,18 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       else for (const p of [day, brief, mine]) clear(p, (i) => i < span(p).lo || i > span(p).hi);
       wake();
     },
-    /** Updates page chrome & interactive metadata (off the record, what is wrong, a quotation, a hint, the work under way, the voice, a preview playing).
+    /** What else the page says: off the record, what is wrong, a quotation, a hint, the work under way, the voice, a preview.
      * @param {Partial<{ otr: boolean, status: { kind: string, text: string } | null, about: string, hint: string,
      *   working: boolean, find: string, findIndex: number, voice: 'idle' | 'listening' | 'finishing',
      *   playingPick: string }>} patch */
     setMeta(patch) {
       const now = /** @type {any} */ (state);
       for (const [k, v] of Object.entries(patch)) {
-        const same =
-          k === 'status'
-            ? /** @type {any} */ (v)?.kind === now.status?.kind && /** @type {any} */ (v)?.text === now.status?.text
-            : v === now[k];
-        if (v === undefined || same) continue;
+        if (v === undefined || JSON.stringify(v) === JSON.stringify(now[k])) continue;
         now[k] = v;
         if (['otr', 'status', 'find', 'findIndex', 'playingPick'].includes(k)) day.old = true;
         if (k === 'otr' || k === 'status') day.headOld = true;
-        footOld = true;
-        wake();
+        footAgain();
       }
     },
     /** How far down the page can be seen, in CSS pixels from the canvas's head, or null when all of it can.
@@ -641,10 +643,9 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       const to = p ? Math.max(900, Math.min(FOOT, p.y - 16)) : FOOT;
       if (Math.abs(to - state.foot) < 1) return;
       state.foot = to;
-      footOld = true;
-      wake();
+      footAgain();
     },
-    /** Scrolls the conversation so item `index` sits comfortably in view. @param {number} index */
+    /** Brings an item of the conversation into view. @param {number} index */
     scrollToItem(index) {
       if (day.old) renew(day);
       const to = day.roll.itemTops?.find((t) => t.index === index);
@@ -655,14 +656,12 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     },
     /** The conversation, oldest first; or that it is empty, for certain. @param {Item[]} items @param {boolean} [empty] */
     setChat(items, empty = false) {
-      const asks = (/** @type {Item[]} */ l) => l.reduce((n, it) => n + (it.kind === 'ask' ? 1 : 0), 0);
-      const asked = state.items.length || state.empty ? asks(items) > asks(state.items) : false;
-      state.items = items;
-      state.empty = empty;
+      const asks = (/** @type {Item[]} */ l) => l.filter((it) => it.kind === 'ask').length;
+      const asked = (state.items.length || state.empty) && asks(items) > asks(state.items);
+      Object.assign(state, { items, empty });
       if (asked) {
-        // it goes up to the head of the page, once it is known where it stands (tick)
-        state.asked = true;
-        state.keeps = 'ask';
+        // it goes up to the head of the page
+        Object.assign(state, { asked: true, keeps: 'ask' });
         day.glide.put(day.glide.at);
       }
       day.old = true;
@@ -670,17 +669,17 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
     },
     /** A photograph has come, a voice goes on, or something is sent. */
     touchChat() {
-      day.old = footOld = true;
-      if (state.laid) for (const t of mine.tiles.values()) t.old ||= t.hits.some((h) => h.kind === 'memo' || h.kind === 'photo');
-      wake();
+      day.old = true;
+      footAgain();
+      if (state.laid)
+        for (const t of mine.tiles.values()) t.old ||= t.hits.some((h) => h.kind === 'memo' || h.kind === 'photo');
     },
     /** The bound leaf that lies open is painted again. */
     touchLeaf() {
       if (state.laid) again(mine);
     },
-    /** Lays a leaf of a bound book where the past days are, or (`null`) those again; resolves once it lies.
-     * @param {Painter | null} leaf @param {-1 | 0 | 1} way turned on to, back to, or there at once
-     * @returns {Promise<void>} */
+    /** Lays a bound book's leaf where the past days are, or (`null`) those again; resolves once it lies.
+     * @param {Painter | null} leaf @param {-1 | 0 | 1} way turned on to, back to, or there at once @returns {Promise<void>} */
     lay(leaf, way) {
       if (!leaf && !state.laid) return Promise.resolve();
       stopTurn();
@@ -694,11 +693,11 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       next.whole = false;
       next.headOld = true;
       next.glide.put(leaf ? 0 : pastAt);
-      const open = state.leaf > 0; // (the past days' side of today's page is up; a leaf that came back ends its turn at 0)
+      const open = state.leaf > 0; // (the past days' side is up)
       const down = () => {
         under = next;
         if (open) this.leaf(1);
-        // the volume is shut: its sheet is let go once it is out of sight
+        // the volume is shut: its sheet is let go
         if (!state.laid && spare && spare !== under) {
           clear(spare);
           give(spare.head?.tex);
@@ -713,27 +712,24 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
         space.changed();
         return Promise.resolve();
       }
-      // on: what one read goes over, and the next lies under it; back: the last comes over from the left onto it
+      // on: what one read goes over; back: the last comes over from the left onto it
       over = way > 0 ? was : next;
       under = way > 0 ? next : was;
       return go(way > 0 ? 0 : 1, way > 0 ? 1 : 0, this.leaf).then((whole) => {
         if (whole) down();
       });
     },
-    /** Pending attachments picked for the next message. @param {BookAttachment[]} list */
+    /** What is picked for the next message. @param {BookAttachment[]} list */
     setPending(list) {
       state.pending = list;
-      footOld = true;
-      wake();
+      footAgain();
     },
-    /** What the asker is writing, shown on the writing line, and where the pen is (-1: not writing).
+    /** What the asker is writing, and where the pen is (-1: not writing).
      * @param {string} s @param {number} [caret] */
     setDraft(s, caret = -1) {
       if (s === state.draft && caret === state.caret) return;
-      state.draft = s;
-      state.caret = caret;
-      footOld = true;
-      wake();
+      Object.assign(state, { draft: s, caret });
+      footAgain();
     },
     /** Whether there is something to send: the seal at the line's end shows it. @param {boolean} v */
     setSend(v) {
@@ -766,8 +762,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
         pastAt = 0;
         if (!state.laid) mine.glide.put(0);
       }
-      state.finding = finding;
-      state.found = found;
+      Object.assign(state, { finding, found });
       mine.old = mine.headOld = true;
       wake();
     },
@@ -831,7 +826,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       }
       return go(from, to, this.leaf).then(() => {});
     },
-    /** Where a screen point is on a page (CSS pixels in, page units out). @param {number} x @param {number} y */
+    /** Where a screen point is on a page (pu). @param {number} x @param {number} y */
     hit(x, y) {
       const r = pageAt(mesh.recto, space.toScreen, x, y);
       if (r) return { page: /** @type {'table' | 'recto'} */ (state.leaf > 0 ? 'table' : 'recto'), ...r };
@@ -842,7 +837,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
      * @param {'recto' | 'verso' | 'table'} on @param {number} x @param {number} y */
     hitTarget(on, x, y) {
       const p = on === 'recto' ? day : on === 'verso' ? brief : mine;
-      const under_ = (/** @type {PageHit} */ h, /** @type {number} */ v) => x >= h.x0 && x <= h.x1 && v >= h.y0 && v <= h.y1;
+      const under_ = (/** @type {PageHit} */ h, /** @type {number} */ v) =>
+        x >= h.x0 && x <= h.x1 && v >= h.y0 && v <= h.y1;
       for (const h of p.headHits) if (under_(h, y)) return h;
       if (p === day) {
         for (const h of state.footHits) if (under_(h, y)) return h;
@@ -852,11 +848,9 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       if (y < p.roll.top || y > p.end) return null;
       // what can be touched has moved with the words
       const up = p.roll.top - p.glide.at;
-      const { last } = span(p);
-      const i = Math.max(0, Math.min(last, Math.floor((y - up) / HIGH)));
       /** @type {PageHit | null} */
       let words = null;
-      for (const h of p.tiles.get(i)?.hits ?? []) {
+      for (const h of p.tiles.get(Math.floor((y - up) / HIGH))?.hits ?? []) {
         if (!under_(h, y - up)) continue;
         const there = { ...h, y0: h.y0 + up, y1: h.y1 + up };
         if (h.kind !== 'reply') return there;
@@ -864,9 +858,8 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       }
       return words;
     },
-    /** Character offset in the current draft closest to (x, y) in pu. @param {number} x @param {number} y */
-    charAt: (x, y) =>
-      draftCharAt(ink, panelOf(ink, { ...state, pending: state.pending.length }), state.draft, x, y),
+    /** The character of the draft nearest a point (pu). @param {number} x @param {number} y */
+    charAt: (x, y) => draftCharAt(ink, panelOf(ink, { ...state, pending: state.pending.length }), state.draft, x, y),
     /** Draws nothing while the room is covered (`true`). @param {boolean} v */
     pause(v) {
       if (v === paused) return;
@@ -876,7 +869,7 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
         raf = 0;
       } else wake();
     },
-    /** The least time between two looks at what changes by itself: a voice heard, an answer waited for (ms). @param {number} ms */
+    /** The least time between two looks at what changes by itself (ms). @param {number} ms */
     rate(ms) {
       every = ms;
     },
@@ -886,7 +879,6 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       raf = 0;
       paused = true;
       removeEventListener('online', fetchSheet);
-      deaf();
     },
   };
 }

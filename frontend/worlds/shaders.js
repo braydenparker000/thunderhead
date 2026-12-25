@@ -578,10 +578,9 @@ uniform sampler2D uDice;
 uniform vec2 uPage;
 vec4 dice(vec2 p) { return textureLod(uDice, p / 128., 0.); }`;
 /** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum. Every letter is as full and as
- * black as it was cut, but none quite like its neighbour: its edge is a little rough, and the ink lies thicker here than
- * there. That belongs to the words (uOff) and moves with them, so nothing swims. Broad painted things keep their colour. New
- * words come up pale and then black, as paper takes ink (uRise, uTook). `p`: where on the page (pu); `at`: there on the
- * texture; `in_`: how much of it shows. */
+ * black as it was cut, its edge a little rough, the ink thicker here than there: in the words' own measure (uOff), so nothing
+ * swims. Broad painted things keep their colour. New words come up pale, then black (uRise, uTook). `p`: where on the page
+ * (pu); `at`: there on the texture; `in_`: how much of it shows. */
 const INK = `
 uniform float uOff; // how far the writing has moved up the page
 uniform vec4 uRise; // where words are coming up (two corners)

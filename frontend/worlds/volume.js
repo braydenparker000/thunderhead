@@ -1,9 +1,7 @@
 // @ts-check
-// A month bound as a book of its own, leaf by leaf (docs/design/WORLDS.md "The month-books"): a title leaf, a calendar of
-// its days, each conversation a chapter under its day's heading, and a last leaf that closes it. Same hands, inks and
-// painted things as today's page (pages.js, book.js), and the same setting: a chapter's words are laid out once, then cut
-// into leaves where a scribe would turn the page. Which leaf is open, and what is read for it, is binder.js.
-// Page units (pu) throughout, as in book.js.
+// A month bound as a book of its own, leaf by leaf (docs/design/WORLDS.md "The month-books"), in the same hands as today's
+// page (pages.js, book.js): a chapter's words are laid out once, then cut into leaves where a scribe would turn the page.
+// Which leaf is open, and what is read for it, is binder.js. Page units (pu) throughout, as in book.js.
 
 import {
   clipText,
