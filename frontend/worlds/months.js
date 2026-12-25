@@ -45,8 +45,14 @@ export async function months(old = 600_000) {
     /** @type {{ items: ThreadMonth[] }} */
     const r = await get('/v1/threads/months');
     if (turn !== news.turn) return months(old); // (these are from before the change)
+    const there = new Set(r.items.map((m) => m.month));
+    const left = books.months.filter((m) => !there.has(m.month));
     Object.assign(books, { months: r.items, at: Date.now() });
-    db.set(MONTHS, r.items).catch(() => {});
+    // of a month that is no more nothing is kept, and the list that names it goes last
+    void next(async () => {
+      for (const { month } of left) await db.del(`vol:${month}`);
+      await db.set(MONTHS, r.items);
+    });
     return r.items;
   };
   const all = read().finally(() => {

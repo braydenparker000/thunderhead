@@ -5,6 +5,9 @@
 /** Cleared at sign-out with every `th.p.` key (th/session.js). */
 const READ = 'th.p.read';
 
+/** An answer may be dated so far ahead of this phone's clock (the Worker's goes by the right time). */
+const AHEAD = 600_000;
+
 /** When the answer that waits to be read was written, or 0: none is there, or one has written since.
  * @param {{ author: string, kind?: string, created_at: number }[]} shown today's page, oldest first */
 export function answerIn(shown) {
@@ -22,8 +25,9 @@ export function lastRead(store = localStorage, now = Date.now()) {
     } catch {}
   };
   try {
+    const was = Number(store.getItem(READ)) || now;
     // (a phone whose clock was ahead once would hide every letter until then)
-    at = Math.min(Number(store.getItem(READ)) || now, now);
+    at = was > now + AHEAD ? now : was;
   } catch {}
   if (at === now) keep();
   return {

@@ -352,10 +352,15 @@ test('the letter on the desk is the last answer nobody has read, kept while home
   later.read(120);
   assert.equal(later.at, 150);
   // a phone whose clock was a month ahead the first time: put right, it is held to the time it is now, and so from then on
+  const month = 30 * 864e5;
   kept.clear();
-  lastRead(store, 9000);
+  lastRead(store, month);
   assert.equal(lastRead(store, 1000).at, 1000);
   assert.equal(lastRead(store, 1500).at, 1000, 'an answer written after that is a letter');
+  // a phone whose clock is a little behind the Worker's: what was read stays read, though it is dated ahead
+  kept.clear();
+  lastRead(store, 1000).read(61_000);
+  assert.equal(lastRead(store, 2000).at, 61_000);
 });
 
 test('a long calendar is read by drawing it up, and nothing under the ribbons or the foot can be tapped', () => {

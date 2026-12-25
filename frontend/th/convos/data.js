@@ -162,8 +162,10 @@ export async function rename(id, title) {
 export async function remove(id) {
   const day = list.threads.get(id)?.day;
   await signedIn((tk) => api.call(`/v1/threads/${encodeURIComponent(id)}`, { method: 'DELETE', token: tk }));
-  list.threads.delete(id);
-  save();
+  if (await fromCache()) {
+    list.threads.delete(id);
+    save();
+  }
   stale(id);
   // out of its month's book too, whichever look is on
   import('../../worlds/months.js').then((m) => m.forget(id, day)).catch(() => {});

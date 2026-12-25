@@ -533,6 +533,19 @@ test('a list on its way when something changes is read again: no answer from bef
     const none = m.month('2026-03').then(() => 'came', (e) => e.code);
     await through();
     out.none = await none;
+    // a month whose last conversation went elsewhere, and was not looked at here: nothing of it stays
+    rolledBack = false;
+    const { kv } = await import('/th/idb.js');
+    const db = kv('th-data');
+    await db.set('vol:2025-07', { set: 1, counts: { old: { n: 2 } }, stopped: { id: 'old', q: 0, i: 0 } });
+    m.books.months = [...m.books.months, { month: '2025-07', conversations: 1, days: 1, messages: 2 }];
+    d.stale();
+    const left = m.months();
+    await through();
+    await left;
+    out.vanished = (await m.volumes.get('vol:2025-07')) ?? null;
+    out.stays = Object.keys((await m.volumes.get('vol:2026-03')).counts);
+    out.months = (await db.get('convos.months')).map((x) => x.month);
     window.fetch = real;
     return out;
   });
@@ -546,6 +559,8 @@ test('a list on its way when something changes is read again: no answer from bef
   assert.deepEqual(Object.keys(r.after.counts), ['c1']);
   assert.deepEqual(Object.keys(r.back.counts), ['c1']);
   assert.equal(r.none, 'no_months');
+  assert.equal(r.vanished, null, 'a month that is no more leaves no id behind');
+  assert.deepEqual([r.stays, r.months], [['c1'], ['2026-03']]);
   assert.deepEqual(errors, []);
   await context.close();
 });

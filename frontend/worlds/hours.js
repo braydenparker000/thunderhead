@@ -1244,10 +1244,15 @@ export async function createHours({
       }, later);
     }
   }
+  /** The list on its way: a change meanwhile has it read again by itself (data.js `refresh`). @type {Promise<unknown> | null} */
+  let listing = null;
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
     await shelf.months().then(table, later);
-    if (Date.now() - convos.list.at > 60_000) await convos.refresh().then(table, later);
+    if (Date.now() - convos.list.at > 60_000) {
+      listing ??= convos.refresh().finally(() => (listing = null));
+      await listing.then(table, later);
+    }
     // what was read of them before something changed is read again
     if (shelf.books.months.length) readMonths([...shelf.books.lists.keys()].filter((m) => !shelf.books.by.has(m)));
   }
@@ -1272,10 +1277,10 @@ export async function createHours({
     convos.list.at = 0;
     convos.stale();
   });
-  /** One was deleted, named or given back, here or elsewhere. */
-  const changed = () => {
+  /** One was deleted, named or given back, here or elsewhere. @param {string} [gone] the one deleted here */
+  const changed = (gone) => {
     if (page === 'T') void tableOf().catch(() => {});
-    void binder?.changed();
+    void binder?.changed(gone);
   };
   convos.news.hear.add(changed);
   offs.push(() => convos.news.hear.delete(changed));

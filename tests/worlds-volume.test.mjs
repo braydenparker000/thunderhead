@@ -336,6 +336,30 @@ test('an open month that cannot be read again after a change is shut, not shown 
   assert.doesNotMatch(x.last().words, /n2/);
 });
 
+test('one deleted here leaves the open book at once, however long its list takes to come', async () => {
+  const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12), talk('n3', '2026-11-09', 3)];
+  const x = bind(talks);
+  await x.b.openAt('n2');
+  assert.match(x.last().words, /n2q0x0x/);
+  const [n2] = talks.splice(1, 1);
+  x.net.slow = true;
+  void x.b.changed('n2');
+  await x.idle();
+  assert.ok(x.net.waiting.length, 'its list is still on its way');
+  assert.equal(x.b.month, '2026-11');
+  assert.equal(x.b.place.k, 'days');
+  assert.match(x.last().words, /Title of n1.*Title of n3/);
+  assert.doesNotMatch(x.last().words, /n2/);
+  assert.doesNotMatch(JSON.stringify([...x.store]), /n2/);
+  await x.through();
+  assert.match(x.last().words, /Title of n1.*Title of n3/);
+  // given back, it lies in the book again
+  talks.splice(1, 0, n2);
+  void x.b.changed();
+  await x.through();
+  assert.match(x.last().words, /Title of n1.*Title of n2.*Title of n3/);
+});
+
 test('two deleted close together both go, though the second is heard of before the first list is there', async () => {
   const talks = [talk('n1', '2026-11-03', 6), talk('n2', '2026-11-04', 12), talk('n3', '2026-11-09', 3)];
   const x = bind(talks);

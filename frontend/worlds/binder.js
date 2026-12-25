@@ -148,6 +148,8 @@ export function createBinder({
   let shuts = 0;
   /** The last leaf of a conversation that was read here: there the silk goes. @type {Extract<Place, { k: 'leaf' }> | null} */
   let read = null;
+  /** Deleted here, and still in the volume that lies open. @type {Set<string>} */
+  const lost = new Set();
   const NONE = { word: '', index: -1 };
   let mark = NONE;
   let playing = '';
@@ -173,6 +175,11 @@ export function createBinder({
     note: t.summary?.replace(/\s+/g, ' ').trim() ?? '',
     n: t.message_count,
   });
+  /** Its calendar: this month's goes as far as yesterday. @param {string} month @param {Chapter[]} chapters */
+  const daysOf = (month, chapters) => {
+    const { day } = today();
+    return calendarOf(month, chapters, month === day.slice(0, 7) ? dayBefore(day) : undefined);
+  };
   const key = (/** @type {string} */ month) => `vol:${month}`;
   const save = () => {
     if (vol) store.set(key(vol.month), vol.kept).catch(() => {});
@@ -189,14 +196,13 @@ export function createBinder({
     if (as !== news) return volume(month, has); // something changed while it was on its way
     const now = today();
     const chapters = all.filter((t) => t.id !== now.id && t.kind !== 'off_record').map(chapterOf);
-    const open = month === now.day.slice(0, 7);
     const list = months.map((m) => m.month).sort();
     return {
       month,
       chapters,
-      days: calendarOf(month, chapters, open ? dayBefore(now.day) : undefined),
+      days: daysOf(month, chapters),
       kept: keptOf(was, chapters),
-      open,
+      open: month === now.day.slice(0, 7),
       before: list.filter((m) => m < month).pop() ?? '',
       after: list.find((m) => m > month) ?? '',
       held: new Map(),
@@ -435,6 +441,15 @@ export function createBinder({
     try {
       for (let tries = 0; vol && vol.as !== news; ) {
         const v = vol;
+        if (lost.size) {
+          // one deleted here goes at once, before the list can say so
+          while (busy) await new Promise((f) => (free = () => f(null)));
+          if (vol !== v) continue;
+          const chapters = v.chapters.filter((c) => !lost.has(c.id));
+          lost.clear();
+          await bind(v, { ...v, chapters, days: daysOf(v.month, chapters), kept: keptOf(v.kept, chapters), held: new Map() });
+          continue;
+        }
         const now = await volume(v.month, v.kept).catch(() => null);
         while (busy) await new Promise((f) => (free = () => f(null)));
         if (vol !== v || (now && now.as !== news)) continue;
@@ -604,9 +619,10 @@ export function createBinder({
       view.touchLeaf();
     },
     /** Something in the conversations changed (one deleted, named, given back): the volume is bound again as it is now, and
-     * one that is on its way is read again. */
-    changed() {
+     * one that is on its way is read again. @param {string} [gone] the one deleted on this phone */
+    changed(gone) {
       news++;
+      if (gone && vol?.chapters.some((c) => c.id === gone)) lost.add(gone);
       return renew();
     },
     /** The volumes for the shelf, newest first. @returns {Promise<Volume[]>} */
