@@ -1,0 +1,20 @@
+The pictures of the plus's menu (../cloud.js)
+
+cloud.webp
+  Clouds cut from "Kloofendal 48d Partly Cloudy (Pure Sky)", Poly Haven, CC0. The gold is ours.
+
+cards.webp
+  Seven cards made for this app, lit by "Small Cathedral", Poly Haven, CC0. Their names are set in Grenze Gotisch
+  (Omnibus-Type, SIL Open Font License 1.1). Their pictures are details of leaves in the J. Paul Getty Museum, Los Angeles,
+  from its Open Content Program (CC0 1.0), cropped and lightly cleaned:
+
+  Camera          Jonicus, the First Astronomer, Ms. 33 (88.MP.70), fol. 12. The dark doorway he looks from was made blue,
+                  and the sun he looks at was put there from Diagram for Sunday, Ms. Ludwig XII 8 (83.MO.137), fol. 52v:
+                  this picture is put together, no leaf has it so.
+  Photos          Saint Luke Painting an Image of the Virgin, Ms. Ludwig IX 6 (83.ML.102), fol. 209
+  Files           Scribe Writing, probably Eadmer of Canterbury, Ms. Ludwig XI 6 (83.MN.125), fol. 2v
+  Voice memo      The Third Trumpet: The Burning Star Falls into the River, Ms. Ludwig III 1 (83.MC.72), fol. 12
+  Remind me       Initial E: David Playing the Bells, Ms. Ludwig IX 2 (83.ML.98), fol. 50
+  Off the record  The Personification of Resistance Preventing the Lover from Entering the Rose Garden,
+                  Ms. Ludwig XV 7 (83.MR.177), fol. 20
+  Plain page      a blank leaf of our own on the ground of the Saint Luke above

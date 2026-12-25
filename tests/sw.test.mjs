@@ -60,7 +60,8 @@ test('stage writes the build into sw.js and a precache list whose sizes match th
     && !APP_ROUTES.some(r => path === `${r}/index.html`)
     && !['sw.js', 'sw-kill.js', 'precache.json'].includes(path) && !path.endsWith('.txt');
   const paths = readdirSync(out, { recursive: true }).filter(path => statSync(join(out, path)).isFile());
-  assert.deepEqual(files.map(f => f.path).sort(), paths.filter(path => before(path) && !path.startsWith('lab/') && !path.startsWith('photos/') && !path.startsWith('look/')).sort(), 'all other precache members stay');
+  // (2026-12-25) worlds/menu/, the plus's menu: fetched once the book is open and kept by itself (worlds/cloud.js).
+  assert.deepEqual(files.map(f => f.path).sort(), paths.filter(path => before(path) && !path.startsWith('lab/') && !path.startsWith('photos/') && !path.startsWith('look/') && !path.startsWith('worlds/menu/')).sort(), 'all other precache members stay');
   // (2026-12-02) The AI mask models are never in a release (the model store, /seg-models/<sha256>.<ext>: deploy-models.sh),
   // even where this checkout has them; the release lists what it needs, each name its own SHA-256.
   assert.ok(!paths.some((p) => p.startsWith('seg-models') || p.startsWith(join('lab', 'engine', 'seg', 'models'))), 'no model file in the release');

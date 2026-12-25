@@ -136,7 +136,9 @@ const budgets = [
   // net-super*.js, 35 KB; its weights are never here but in private storage): 59,203,249 measured, of which 59,164,388 before.
   // (2026-12-25, the room's cooler engine, its walk and the month-books) +200,000: 59,394,175 measured, of which 59,203,249
   // before; nearly all of it the room's code (worlds JS, below).
-  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_500_000],
+  // (2026-12-25, the plus's menu) +250,000: 59,699,657, of which 59,446,068 before; 247,216 of it the menu's two pictures (worlds
+  // menu, below). Measured without the two licensed fonts, which a clone lacks: 59,613,599, of which 59,360,010 before.
+  ['total bytes', total - sum(/^lab\/engine\/.*\.wasm$/) - sum(/^assets\/libmedia\//) - sum(/^look\/pictures\//), 59_750_000],
   ['home JS bytes', sum(/^(apps\/home|ui)\/.*\.js$/), 120_000],
   // th/ modules the shell loads at boot, and the conversation it loads after the first paint.
   // Task A: measured 72,232 bytes (+133 over the prior limit), including whenResting().
@@ -400,9 +402,15 @@ const budgets = [
   // the strips and the full columns are new in it. Fonts 94,676 to 122,716, as measured: the book's own type in two weights
   // (Hours Print, 13,824 and 14,216), chosen by the owner because the pen's letters were too thin to read. They are cached
   // with the rest of the look's code, only on a phone that has it on.
+  // (2026-12-25, the plus's menu) JS 647,763 measured, of which 643,141 before, the limit as it was: cloud.js (15,314) is
+  // new; hours.js is 7,313 smaller (its old menu gone, its sheets made in one place, what it said twice said once), and the reader
+  // for room/parts.bin (pieces.js, room.js: 3,379), a file no release has had, went. CSS 22,943 (22,746 before).
   ['worlds JS bytes', sum(/^worlds\/.*\.js$/), 650_000],
   ['worlds CSS bytes', sum(/^worlds\/.*\.css$/), 23_000],
   ['worlds font bytes', sum(/^worlds\/fonts\/.*\.woff2$/), 122_716],   // EB Garamond and its marks, Geist Mono, the four Hours faces (one in two weights)
+  // (2026-12-25) The one look's pictures that are in the release: the clouds and the cards of the plus's menu (menu/CREDITS.txt),
+  // fetched only once the book lies open, then kept on the phone; never in the precache. 247,216 measured (78,444 and 168,772).
+  ['worlds menu picture bytes', sum(/^worlds\/menu\/.*\.webp$/), 250_000],
 ];
 const over = budgets.filter(([, value, limit]) => value > limit);
 for (const [name, value, limit] of budgets) console.log(`${name}: ${value} (limit ${limit})`);

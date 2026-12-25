@@ -2,13 +2,17 @@
 // never more pictures than 60 a second, evenly on any screen; a walk at one pace, settled before it from how the ones before
 // it went, and only as sharp as the phone keeps smooth; a wall stands between a finger and what is behind it; every world's files are its own.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { beforeEach, test } from 'node:test';
 import { createAssets, forgetWorld, worldsKept } from '../frontend/worlds/assets.js';
+import { MENU } from '../frontend/worlds/cloud.js';
 import { under, unpack } from '../frontend/worlds/gl.js';
 import { mat4, multiply } from '../frontend/worlds/math.js';
 import { BEAT, createPace, goes, REST, told } from '../frontend/worlds/pace.js';
-import { choose, chosen, cut as cutUp, none, open, sides } from '../frontend/worlds/pieces.js';
+import { choose, chosen, cut as cutUp, none, sides } from '../frontend/worlds/pieces.js';
 import { thingAt } from '../frontend/worlds/places.js';
+import { precached } from '../scripts/site-config.mjs';
 
 /** The pictures a screen of `hz` shows in 4 seconds, when each is `ms` after the last at the soonest (space.js `frame`). */
 const shown = (/** @type {number} */ hz, /** @type {number} */ ms) => {
@@ -196,6 +200,13 @@ test('every world keeps its own files: a new release takes the place of that wor
   assert.equal(await forgetWorld('abbey'), true);
   assert.deepEqual((await worldsKept()).map((w) => w.world), ['']);
 });
+test('the menu’s pictures are kept under a version of their bytes, and no release fetches them ahead', async () => {
+  const hash = createHash('sha256');
+  for (const f of MENU.files) hash.update(await readFile(new URL(`../frontend/worlds/menu/${f}`, import.meta.url)));
+  assert.equal(MENU.version, hash.digest('hex').slice(0, 8), 'changed pictures need MENU.version in cloud.js changed with them');
+  assert.ok(MENU.files.every((f) => !precached(`worlds/menu/${f}`)));
+  assert.ok(precached('worlds/cloud.js'));
+});
 test('a full phone gives up the older release first; then it says so, and what came is used all the same', async () => {
   const c = fakeCaches(25);
   /** @type {any} */ (globalThis).caches = c;
@@ -227,26 +238,15 @@ test('a pack says what shape its pictures for the graphics card have, and a piec
   assert.deepEqual([...cut].filter((_, i) => i % 16 === 0), [8, 9, 13, 14, 18, 19]);
 });
 
-test('the room in pieces: only what is in view, what is far away with fewer triangles, in as few runs as can be', () => {
-  // four pieces of two triangles along the way one looks (-z), at 1, 3, 30 and 60 m, and one behind; the far ones have a copy of one triangle
+test('the room in pieces: only what is in view, in as few runs as can be', () => {
+  // four pieces of two triangles along the way one looks (-z), at 1, 3, 30 and 60 m, and one behind
   const at = [-1, -3, -30, -60, 5];
-  const pieces = at.map((z, i) => [-0.1, -0.1, z, 0.2, 0.2, 0.1, 6, ...(i === 2 || i === 3 ? [3] : [])]);
-  const list = [...Array.from({ length: 30 }, (_, i) => (i * 7919) % 60000), 5, 4, 3, 9, 8, 70];
-  const steps = new Uint8Array(list.length * 3);
-  for (const [i, v] of list.entries()) {
-    const d = v - (list[i - 1] ?? 0);
-    const z = d < 0 ? -2 * d - 1 : 2 * d;
-    for (let k = 0; k < 3; k++) steps[i + k * list.length] = (z >> (8 * k)) & 255;
-  }
-  const table = new TextEncoder().encode(JSON.stringify({ errors: [0, 0.01], sections: [{ at: 0, pieces }] }));
-  const file = new Uint8Array(4 + table.length + steps.length);
-  new DataView(file.buffer).setUint32(0, table.length, true);
-  file.set(table, 4);
-  file.set(steps, 4 + table.length);
-  const room = open(file.buffer, [{ wide: 0 }]);
-  assert.equal(room.size, 72);
-  assert.deepEqual([...room.fill(0).list], list);
-  const [cut] = room.cuts;
+  const cut = {
+    n: 5,
+    box: Float32Array.from(at.flatMap((z) => [-0.1, -0.1, z, 0.1, 0.1, z + 0.1])),
+    count: new Int32Array(5).fill(6),
+    at: Int32Array.from(at, (_, i) => i * 12),
+  };
   const P = mat4();
   P[0] = P[5] = 1;
   P[10] = P[11] = -1;
@@ -258,11 +258,14 @@ test('the room in pieces: only what is in view, what is far away with fewer tria
     return sides(multiply(mat4(), P, V));
   };
   none();
-  // from the middle: two near ones in one run, then the far ones' copies in another; what is behind is left out
-  assert.equal(choose(cut, from(0), [0, 0, 0], [0, 10], 2), 2);
-  // before the last but one: only the last, at its finest
-  assert.equal(choose(cut, from(-40), [0, 0, -40], [0, 1000], 2), 1);
-  assert.equal(choose(cut, from(-100), [0, 0, -100], [0, 10], 2), 0, 'nothing is ahead');
+  // from the middle: all that lies ahead, in one run; what is behind is left out
+  assert.equal(choose(cut, from(0), [0, 0, 0], 2), 1);
+  assert.equal(chosen(), 8);
+  // before the last but one: only the last
+  none();
+  assert.equal(choose(cut, from(-40), [0, 0, -40], 2), 1);
+  assert.equal(chosen(), 2);
+  assert.equal(choose(cut, from(-100), [0, 0, -100], 2), 0, 'nothing is ahead');
 });
 test('the phone cuts a section itself: every triangle once, each piece in its own box, those near one another together', () => {
   // a strip of 3,000 triangles along x, 30 m long, told in no order
@@ -293,6 +296,6 @@ test('the phone cuts a section itself: every triangle once, each piece in its ow
   P[14] = -0.1;
   P[15] = 0;
   none();
-  const runs = choose(own, sides(P), [0, 0, 0], [0], 2);
+  const runs = choose(own, sides(P), [0, 0, 0], 2);
   assert.ok(runs > 0 && chosen() > 200 && chosen() < n / 2, `${chosen()} triangles`);
 });

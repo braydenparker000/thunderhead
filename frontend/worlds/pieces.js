@@ -1,65 +1,8 @@
 // @ts-check
-// The live room in thousands of small pieces, so that a walk draws only what is in view. The phone cuts it as it comes in (`cut`),
-// or finds it cut in a release that has `room/parts.bin` (`open`; made by scripts/worlds/parts.mjs), with coarser copies too.
+// The live room in thousands of small pieces, so that a walk draws only what is in view. The phone cuts it as it comes in.
 
 /** @typedef {{ n: number, box: Float32Array, count: Int32Array, at: Int32Array }} Pieces a section's: how many, the
- * box of each (least x, y, z, then greatest), and for each of its copies how many indices and where (bytes) */
-
-/** What is in the file (`gunzip`ped already). @param {ArrayBuffer} file @param {{ wide: number }[]} sections
- * @returns {{ errors: number[], size: number, cuts: Pieces[], fill: (i: number) => { at: number, list: Uint16Array | Uint32Array } }}
- *   `size`: bytes for all the triangles; `fill(i)`: a section's, and where they go */
-export function open(file, sections) {
-  const n = new DataView(file).getUint32(0, true);
-  /** @type {{ errors: number[], sections: { at: number, pieces: number[][] }[] }} */
-  const { errors, sections: table } = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, n)));
-  const K = errors.length;
-  let from = 4 + n;
-  let size = 0;
-  /** @type {{ at: number, from: number, all: number, wide: number }[]} */
-  const runs = [];
-  const cuts = table.map(({ at, pieces }, s) => {
-    const wide = sections[s].wide ? 4 : 2;
-    const cut = {
-      n: pieces.length,
-      box: new Float32Array(pieces.length * 6),
-      count: new Int32Array(pieces.length * K),
-      at: new Int32Array(pieces.length * K),
-    };
-    let next = at;
-    for (let k = 0; k < K; k++)
-      for (const [i, p] of pieces.entries()) {
-        const j = i * K + k;
-        const c = p[6 + k] ?? 0;
-        // none of its own: the finer one serves
-        cut.count[j] = c || cut.count[j - 1];
-        cut.at[j] = c ? next : cut.at[j - 1];
-        next += c * wide;
-      }
-    for (const [i, p] of pieces.entries()) cut.box.set([p[0], p[1], p[2], p[0] + p[3], p[1] + p[4], p[2] + p[5]], i * 6);
-    const all = (next - at) / wide;
-    runs.push({ at, from, all, wide });
-    from += all * 3;
-    size = Math.max(size, next);
-    return cut;
-  });
-  return {
-    errors,
-    size,
-    cuts,
-    fill(i) {
-      // each number is told by its step from the last: the steps' lowest bytes first, then the middle, then the highest
-      const { at, from, all, wide } = runs[i];
-      const b = new Uint8Array(file, from, all * 3);
-      const list = wide === 4 ? new Uint32Array(all) : new Uint16Array(all);
-      for (let j = 0, v = 0; j < all; j++) {
-        const z = b[j] | (b[j + all] << 8) | (b[j + 2 * all] << 16);
-        v += (z >>> 1) ^ -(z & 1);
-        list[j] = v;
-      }
-      return { at, list };
-    },
-  };
-}
+ * box of each (least x, y, z, then greatest), how many indices and where (bytes) */
 
 /** The four sides of what is seen and the eye's own plane, as five planes (a, b, c, d: inside where it is not below
  * nought). @param {Float32Array} m */
@@ -131,11 +74,9 @@ export const none = () => {
   runs.n = 0;
 };
 /** Which triangles of a section to draw, after what was chosen before. Returns how many runs were added to `runs`.
- * @param {Pieces} cut @param {Float32Array} P `sides` @param {number[]} eye @param {number[]} least from this far on
- *   (metres) each copy may serve @param {number} wide bytes an index */
-export function choose(cut, P, eye, least, wide) {
+ * @param {Pieces} cut @param {Float32Array} P `sides` @param {number[]} eye @param {number} wide bytes an index */
+export function choose(cut, P, eye, wide) {
   const { box: B, count, at } = cut;
-  const K = least.length;
   const [ex, ey, ez] = eye;
   const from = runs.n;
   let k = from;
@@ -151,12 +92,10 @@ export function choose(cut, P, eye, least, wide) {
     const d = Math.sqrt(x * x + y * y + z * z);
     sum += d;
     many++;
-    let j = i * K;
-    for (let l = 1; l < K && d >= least[l]; l++) j++;
-    if (k > from && runs.at[k - 1] + runs.count[k - 1] * wide === at[j]) runs.count[k - 1] += count[j];
+    if (k > from && runs.at[k - 1] + runs.count[k - 1] * wide === at[i]) runs.count[k - 1] += count[i];
     else if (k < runs.at.length) {
-      runs.at[k] = at[j];
-      runs.count[k++] = count[j];
+      runs.at[k] = at[i];
+      runs.count[k++] = count[i];
     }
   }
   runs.n = k;

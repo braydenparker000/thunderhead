@@ -110,6 +110,7 @@ export function precached(path) {
   const top = path.split('/')[0];
   // (2026-11-20) look/, Ink and Lamp: off unless chosen, and kept for good once loaded (sw.js), as vendor/ is.
   if (top === 'vendor' || top === 'look' || PORTED.includes(top)) return false;
+  if (path.startsWith('worlds/menu/')) return false; // (2026-12-25) the plus's menu: fetched as the book opens, kept beside the room's own files (worlds/cloud.js)
   if (APP_ROUTES.some((r) => path === `${r}/index.html`)) return false;
   if (['sw.js', 'sw-kill.js', 'precache.json'].includes(path)) return false;
   return !path.endsWith('.txt');

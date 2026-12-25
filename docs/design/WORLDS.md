@@ -112,7 +112,7 @@ gold bead on the rail and a seal that plays and pauses) and the name of what is 
   New words of an answer come up as ink that takes on paper, from pale to black in less than a second, and are never
   behind what has arrived; a wait shows a spray being drawn. A quotation has one red mark, at its start. A drag reads back.
 - One writes at the page's foot, as many lines as it takes. The wax seal beside them listens while the line is empty,
-  sends once something is written, and stops the mind while it works; the roundel tips in a photograph or a file.
+  sends once something is written, and stops the mind while it works; the roundel with the cross opens the menu (below).
 - With the keyboard up, what is written moves up over it. The room does not move or change its size.
 - The Briefing is the left-hand page: the sky there is now, in a painted miniature (`sprites/<sky>.webp`), with the hours to
   come, then the day.
@@ -145,6 +145,30 @@ Measured in a headless browser on a server, not on a phone (2026-12-25, 60 messa
 script and a fifth of a megabyte on average, where painting the whole page anew cost 70 to 96 ms and 7 to 11 MB; the pages
 hold some 50 MB (2.3 a strip) where they held 60 to 93. Drawn by the processor in the graphics chip's place, a whole
 frame of the open book took 206 to 225 ms, where it took 384 to 486.
+
+## The menu of the plus (`cloud.js`)
+
+The owner: "a little cloud zoomed out of the button in a fluid motion and glowed gold with a fittingly designed card for each
+option on it". The cross on the button lights up, and in 0.6 s a small gold cloud pours out of it over the page, which goes
+dim and takes the cloud's light, its gilding most; seven cards come up out of the cloud, each with a miniature and its name.
+A tap beside it, the plus, Back or Escape sends it back into the button in half that time.
+
+- The cloud is four cuttings from one photographed sky (`menu/cloud.webp`: light in grey, cover as alpha; `menu/CREDITS.txt`),
+  laid fifteen times one over another, eleven behind the cards and four before them. Brightness goes through one ramp from
+  amber to pale gold. While it pours, all the pieces go one bent way and their edges stream; a mist of its own shape holds
+  them together, so that it is one body from the first picture.
+- It is drawn by the room's own renderer over the still page, last of all (`space.extra`), with nothing kept in memory but
+  its two pictures (9 MB with their smaller copies) and, while it is open, one copy of the screen, for the gilding. They are
+  fetched when one has been at the book for a second and a half, not at the app's start, and kept on the phone in a cache of
+  their own beside the room's files (`assets.js`; a changed picture needs `MENU.version` changed, which a test asks for). The
+  graphics memory is given back when one leaves the book.
+- At rest it drifts a pixel or two, twelve times a second, and stops with the room's own rest (`pace.js`), or at once with
+  Still background on. Where motion troubles one it only fades. Closed, nothing of it is drawn.
+- What one touches, and what a screen reader reads, are seven real buttons with their names, lying unseen over the cards. Until
+  the pictures are there (the first tap on a slow line), or with nothing to draw on, those buttons are seen: plain vellum cards on
+  a gold glow, which give way to the cloud as it comes.
+- A sheet put up within a tap comes to lie under that tap's own click. The menu and every sheet over the book let that one pass
+  (`deafen`): it used to press what appeared under the finger.
 
 ## The month-books (`volume.js`, `binder.js`, `months.js`)
 
@@ -193,10 +217,9 @@ with the room stays.
 - `space.js` is a small WebGL2 renderer, no library. The room (`room.js`, about 1.8 million triangles, only those in sight
   drawn) carries a baked light map, probes for what shines, its materials' textures, and each lamp's share of the
   light, so candles flicker on the walls near them.
-  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. With
-  `room/parts.bin` (look.json's `parts`; `scripts/worlds/parts.mjs` makes it) the room comes in some 3,500 pieces, each also in
-  up to three coarser copies, of which the one that strays less than a dot is drawn; without that file (the release of
-  2026-12-23 has none) the phone cuts the sections into pieces of about 420 triangles itself as it loads them.
+  A walk draws only the pieces in view (`pieces.js`), the near ones first, so that what they hide costs nothing. The phone cuts the
+  sections into pieces of about 420 triangles itself as it loads them. (`scripts/worlds/parts.mjs` makes some 3,500 finer pieces
+  with coarser copies, `room/parts.bin`; no release has had it, and what read it was taken out on 2026-12-25.)
 - Standing still, one sees a path-traced picture: at each place six faces all round, sharpest where one faces, 3,328
   pixels at most (`around.js`). While walking, the pictures of where one was and where one is going are painted onto the live room
   from their own eyes, so the walk keeps their detail and there is no cut at either end: at each dot the one of the two that
@@ -253,7 +276,7 @@ About 114 MB in 18 files (release `2026-12-23-a`, the fourth): `room/look.bin` (
 moon, the treads of the stairs), `room/plan.webp` (the floor plan), `room/hand.webp` (the book's painted pieces),
 `room/light.bin`, `room/tex.bin`, `room/room.bin`, and `still/<place>.bin` for each of the twelve places; and twelve small
 painted skies in `sprites/`, of which the Briefing asks for the day's own. They are
-never in the repository or a release: they live in the private bucket under `chapel/<release>/` (the folder of the look
+never in the repository or a release (the menu's two, made from works free to all, are: `frontend/worlds/menu/`): they live in the private bucket under `chapel/<release>/` (the folder of the look
 this one replaced; its older releases stand beside it) and the Worker serves them to the owner's devices only
 (API.md §11.31). The phone keeps them in Cache Storage (`th-worlds`): the room and the place one stands at first, then
 the rest. Signing out wipes them; a new release's files replace the old once whole, and what Evening Chapel kept
@@ -277,6 +300,8 @@ Besides what is modelled for it (the README beside its sources says how):
   Museum of Art's open access (CC0).
 - The book's painted letters, sprays and borders: after leaves of the same museum's open access (CC0: 1952.227, 2011.57,
   2011.62, 1999.128, 1999.133).
+- The cloud and the seven miniatures of the plus's menu: Poly Haven and the J. Paul Getty Museum's Open Content (CC0), leaf
+  by leaf in `worlds/menu/CREDITS.txt`.
 - The frescoes on the walls and in the hall, after Botticelli, Biagio d'Antonio and Luini: the National Gallery of Art,
   Washington's open access (CC0).
 - The moon: NASA's CGI Moon Kit; the stars and the Milky Way: NASA's Deep Star Maps 2020 (both

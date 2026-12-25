@@ -1,50 +1,54 @@
 // @ts-check
-// The book on the desk, which is all of chat: today's conversation in ink on its right page, with everything the plain
-// chat has, and one wax seal that sends, listens or stops; the day's Briefing on the left; and under the leaf the past
-// days, with a search through all of them, each month a volume of its own to open (binder.js).
+// The book on the desk, which is all of chat: today's conversation on its right page, with a wax seal that sends,
+// listens or stops; the Briefing on the left; under the leaf the past days and their search, each month a volume of its
+// own (binder.js).
 import { age, keeps } from '../th/briefing/age.js';
 import { createBinder } from './binder.js';
 import { clockRubric, loadFaces, MONTHS } from './book.js';
 import { createBookView } from './bookview.js';
+import { createCloud, deafen } from './cloud.js';
 import { monthsOf } from './pages.js';
 
-/** @typedef {import('/th/chat/model.js').Shown} Shown */
-/** @typedef {import('./book.js').Item} Item */
-/** @typedef {import('./book.js').BookAttachment} BookAttachment */
-/** @typedef {import('./book.js').BookCode} BookCode */
-/** @typedef {import('./book.js').BookLine} BookLine */
-/** @typedef {import('./pages.js').Briefing} Briefing */
-/** @typedef {import('./pages.js').Month} Month */
-/** @typedef {import('./pages.js').Found} Found */
-/** @typedef {import('../../shared/contract/briefing.ts').BriefingResponse} BriefingResponse */
-/** @typedef {import('../../shared/contract/api.ts').Thread} Thread */
+/**
+ * @import { Shown } from '/th/chat/model.js'
+ * @import { Item, BookAttachment, BookCode, BookLine } from './book.js'
+ * @import { Briefing, Month, Found } from './pages.js'
+ * @import { BriefingResponse } from '../../shared/contract/briefing.ts'
+ * @import { Thread } from '../../shared/contract/api.ts'
+ */
 
+/** What should be a list, as one. @param {any} v @returns {any[]} */
+const many = (v) => (Array.isArray(v) ? v : []);
 const REPLIES = new Set(['text', 'question', 'card', 'voice']);
 const SWIPE = 60;
 const BRIEF_MS = 5 * 60_000;
 const FRESH_MS = 60_000;
 const HOLD_MS = 280;
-/** The search asks the Worker this long after the last letter (ms), and marks what it opened for a while. */
+/** The search asks the Worker this long after the last letter, and marks what it opened so long. */
 const PAUSE_MS = 300;
 const MARK_MS = 2600;
-const PICK_RE = /\(pick:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
-const CITE_RE = /\[\[book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})\]\]/gi;
-const BOOK_REF_RE = /^book:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#p(\d{1,5})\.b(\d{1,4})$/i;
+const ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const BOOK = `book:(${ID})#p(\\d{1,5})\\.b(\\d{1,4})`;
+const PICK_RE = new RegExp(`\\(pick:(${ID})\\)`, 'gi');
+const CITE_RE = new RegExp(`\\[\\[${BOOK}\\]\\]`, 'gi');
+/** Pictures and links as their words. @param {string} s */
+const unlinked = (s) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+const SLANT = /(^|[\s(])[*_](?=\S)([^*_\n]*?\S)[*_](?=[\s).,;:!?]|$)/gm;
+const BOOK_REF_RE = new RegExp(`^${BOOK}$`, 'i');
 
-/** A reply's words as the hand writes them: no marks of emphasis, headings, code or links; its paragraphs and a
- * list's items each on a line of their own. @param {string} s */
+/** A reply's words without their marks, its paragraphs and a list's items each on a line of their own. @param {string} s */
 export function plain(s) {
-  return s
-    .replace(/\r/g, '')
-    .replace(/```[^\n]*\n?([\s\S]*?)```/g, '$1')
-    .replace(/`([^`\n]+)`/g, '$1')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  return unlinked(
+    s
+      .replace(/\r/g, '')
+      .replace(/```[^\n]*\n?([\s\S]*?)```/g, '$1')
+      .replace(/`([^`\n]+)`/g, '$1'),
+  )
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s{0,3}>\s?/gm, '')
     .replace(/^\s*(?:[-*+•]|\d{1,3}[.)])\s+/gm, '\n')
     .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
-    .replace(/(^|[\s(])[*_](?=\S)([^*_\n]*?\S)[*_](?=[\s).,;:!?]|$)/gm, '$1$2')
+    .replace(SLANT, '$1$2')
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{2,}/g, '\n')
@@ -54,14 +58,11 @@ export function plain(s) {
 /** A line's words with their stress: strong ones apart, code apart, every other mark gone.
  * @param {string} s @returns {BookLine['runs']} */
 function runsOf(s) {
-  const bare = s
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[ \t]+/g, ' ');
+  const bare = unlinked(s).replace(/[ \t]+/g, ' ');
   /** @type {BookLine['runs']} */
   const runs = [];
   const put = (/** @type {string} */ t, /** @type {{ b?: boolean, c?: boolean }} */ o = {}) => {
-    const text = o.c ? t : t.replace(/(^|[\s(])[*_](?=\S)([^*_\n]*?\S)[*_](?=[\s).,;:!?]|$)/g, '$1$2');
+    const text = o.c ? t : t.replace(SLANT, '$1$2');
     if (text) runs.push({ t: text, ...o });
   };
   let at = 0;
@@ -89,12 +90,12 @@ export function linesOf(s) {
     const words = h?.[1] ?? li?.[3] ?? quote?.[1] ?? line.replace(/^\||\|$/g, '').replace(/\s*\|\s*/g, ' · ');
     const runs = runsOf(words.trim());
     if (!runs.length) continue;
-    out.push({ k: h ? 'h' : li ? 'li' : quote ? 'q' : 'p', ...(li?.[2] ? { n: li[2] } : {}), runs });
+    out.push({ k: h ? 'h' : li ? 'li' : quote ? 'q' : 'p', ...(li?.[2] && { n: li[2] }), runs });
   }
   return out;
 }
 
-/** Splits a reply's raw Markdown into clean manuscript prose, its lines, fenced code blocks, and inline music pick IDs.
+/** A reply's Markdown taken apart: its prose and lines, its fenced code, the music it picked.
  * @param {string} raw */
 export function extractReplyParts(raw) {
   /** @type {BookCode[]} */
@@ -115,13 +116,13 @@ export function extractReplyParts(raw) {
   return { text: plain(withoutCites), lines: linesOf(withoutCites), codeBlocks, picks };
 }
 
-/** Turns a `book:<id>#p<pg>.b<bk>` citation ref into a safe Study path, or null. @param {string} ref */
+/** The path in Study of a `book:<id>#p<pg>.b<bk>` citation, or null. @param {string} ref */
 export function studyCitePath(ref) {
   const m = BOOK_REF_RE.exec(String(ref || '').trim());
   return m ? `/study/?book=${m[1]}&page=${m[2]}&block=${m[3]}` : null;
 }
 
-/** Normalizes a server Attachment or local LocalFile into a BookAttachment descriptor. @param {any} a
+/** An attachment (the server's, or this phone's own) as the book has it. @param {any} a
  * @returns {BookAttachment} */
 export function normalizeAttachment(a) {
   const id = typeof a.ref === 'string' ? a.ref.replace(/^file:/, '') : String(a.id ?? '');
@@ -130,16 +131,15 @@ export function normalizeAttachment(a) {
     name: String(a.name || 'Attachment'),
     type: String(a.type || 'application/octet-stream'),
     bytes: Number(a.bytes || 0),
-    ...(a.seconds != null ? { seconds: Number(a.seconds) } : {}),
-    ...(a.text ? { text: String(a.text) } : {}),
-    ...(a.thumb ? { thumb: String(a.thumb) } : {}),
+    ...(a.seconds != null && { seconds: Number(a.seconds) }),
+    ...(a.text && { text: String(a.text) }),
+    ...(a.thumb && { thumb: String(a.thumb) }),
   };
 }
 
 /**
- * The conversation as the book writes it: an hour's rubric before the first line of each hour; the owner's words
- * (and inline attachments / wait reasons); the mind's replies with their gilded initial, code boxes, structured
- * blocks, citations, chips, choices/follow-ups, and sources; system cards & reminders; and the working status + Stop.
+ * The conversation as the book writes it: an hour's rubric before the first line of each hour, the owner's words, the
+ * mind's replies with all that belongs to them, cards and reminders, and what is being worked on.
  * @param {Shown[]} shown
  * @param {{ starts?: Map<string, number>, waiting?: Shown | null, since?: number,
  *   work?: { title?: string, note?: string, stop?: 'none' | 'button' | 'stopping', using?: { kind: string, label: string }[] } | null,
@@ -150,6 +150,12 @@ export function itemsFrom(shown, o = {}) {
   /** @type {Item[]} */
   const items = [];
   let hour = '';
+  const rubric = (/** @type {number} */ at) => {
+    const d = new Date(at);
+    const h = `${d.toDateString()} ${d.getHours()}`;
+    if (h !== hour) items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
+    hour = h;
+  };
   const latestReply = shown.findLast((m) => m.author === 'mind' && m.kind !== 'progress' && m.kind !== 'error');
   const lastMsg = shown[shown.length - 1];
   const latestIsLast =
@@ -166,33 +172,25 @@ export function itemsFrom(shown, o = {}) {
 
     // System card (home lines / overnight / plans with Undo / voice-change card)
     if (m.author === 'system' && m.kind === /** @type {any} */ ('card')) {
-      const cardLines = Array.isArray(mt.lines) ? mt.lines : [{ text: m.body ?? '' }];
+      const cardLines = many(Array.isArray(mt.lines) ? mt.lines : [{ text: m.body ?? '' }]);
       const body = cardLines
-        .map((/** @type {any} */ l) => String(l.text || '').trim())
+        .map((l) => String(l.text || '').trim())
         .filter(Boolean)
         .join('\n');
       if (!body) continue;
-      const d = new Date(m.created_at);
-      const h = `${d.toDateString()} ${d.getHours()}`;
-      if (h !== hour) {
-        hour = h;
-        items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
-      }
-      const undoLine = cardLines.find((/** @type {any} */ l) => l?.undo && l?.ledger);
+      rubric(m.created_at);
+      const undoLine = cardLines.find((l) => l?.undo && l?.ledger);
       items.push({
         kind: 'note',
         text: plain(body),
-        ...(mt.night ? { night: true } : {}),
-        ...(undoLine ? { undoId: String(undoLine.ledger) } : {}),
-        ...(mt.settings === 'mind' ? { settings: 'mind' } : {}),
+        ...(mt.night && { night: true }),
+        ...(undoLine && { undoId: String(undoLine.ledger) }),
+        ...(mt.settings === 'mind' && { settings: 'mind' }),
       });
       continue;
     }
 
-    const isReply =
-      (m.author === 'mind' || m.author === 'muse') &&
-      m.kind !== 'error' &&
-      (REPLIES.has(m.kind) || m.author === 'muse');
+    const isReply = m.author === 'muse' ? m.kind !== 'error' : m.author === 'mind' && REPLIES.has(m.kind);
     const parts = isReply && m.author !== 'muse' ? extractReplyParts(m.body ?? '') : null;
     const words = m.author === 'owner' ? (m.body?.trim() ?? '') : parts ? parts.text : plain(m.body ?? '');
     if (
@@ -205,36 +203,29 @@ export function itemsFrom(shown, o = {}) {
       continue;
     }
 
-    const d = new Date(m.created_at);
-    const h = `${d.toDateString()} ${d.getHours()}`;
-    if (h !== hour) {
-      hour = h;
-      items.push({ kind: 'rubric', text: clockRubric(d.getHours()) });
-    }
-
+    rubric(m.created_at);
     if (m.author === 'owner') {
       const why = o.why?.id === m.id ? o.why.text : undefined;
       const queued = m.local && any.state === 'queued' ? 'queued' : undefined;
       items.push({
         kind: 'ask',
-        ...(m.id ? { id: m.id } : {}),
+        ...(m.id && { id: m.id }),
         text: words,
-        ...(attachments ? { attachments } : {}),
-        ...(why ? { why } : {}),
-        ...(queued ? { state: queued } : {}),
+        ...(attachments && { attachments }),
+        ...(why && { why }),
+        ...(queued && { state: queued }),
       });
       if (m.local && any.state === 'failed') {
         items.push({ kind: 'note', text: 'Not sent.', retryId: m.id });
       }
     } else if (isReply) {
       const start = o.starts?.get(m.id);
-      const allBlocks = Array.isArray(mt.blocks) ? mt.blocks : [];
-      const blocks = allBlocks.filter((/** @type {any} */ b) => b?.type && b.type !== 'choice').slice(0, 4);
-      const rawCites = Array.isArray(mt.cite?.citations) ? mt.cite.citations : [];
-      const cites = rawCites
-        .filter((/** @type {any} */ c) => c?.ref && c?.label)
+      const allBlocks = many(mt.blocks);
+      const blocks = allBlocks.filter((b) => b?.type && b.type !== 'choice').slice(0, 4);
+      const cites = many(mt.cite?.citations)
+        .filter((c) => c?.ref && c?.label)
         .slice(0, 5)
-        .map((/** @type {any} */ c) => ({ ref: String(c.ref), label: String(c.label) }));
+        .map((c) => ({ ref: String(c.ref), label: String(c.label) }));
       const chip =
         mt.chip && typeof mt.chip.app === 'string' && typeof mt.chip.label === 'string'
           ? { app: mt.chip.app, path: String(mt.chip.path || ''), label: mt.chip.label }
@@ -243,47 +234,40 @@ export function itemsFrom(shown, o = {}) {
       /** @type {{ label: string, choice?: boolean }[]} */
       let followups = [];
       if (latestIsLast && latestReply?.id === m.id) {
-        const choiceOpts = allBlocks.find((/** @type {any} */ b) => b?.type === 'choice')?.options;
-        const choices = Array.isArray(choiceOpts)
-          ? choiceOpts
-              .filter((/** @type {any} */ x) => typeof x === 'string' && x.trim())
-              .slice(0, 4)
-              .map((/** @type {string} */ x) => ({ label: x.trim().slice(0, 40), choice: true }))
-          : [];
-        const rawFollow = Array.isArray(mt.followups) ? mt.followups : [];
+        const some = (/** @type {any} */ v, /** @type {number} */ n) =>
+          many(v)
+            .filter((x) => typeof x === 'string' && x.trim())
+            .slice(0, n)
+            .map((x) => x.trim());
+        const options = some(allBlocks.find((b) => b?.type === 'choice')?.options, 4);
         followups =
-          choices.length >= 2
-            ? choices
-            : rawFollow
-                .filter((/** @type {any} */ f) => typeof f === 'string' && f.trim())
-                .slice(0, 2)
-                .map((/** @type {string} */ f) => ({ label: f.trim().slice(0, 60) }));
+          options.length >= 2
+            ? options.map((x) => ({ label: x.slice(0, 40), choice: true }))
+            : some(mt.followups, 2).map((x) => ({ label: x.slice(0, 60) }));
       }
-      const using = Array.isArray(mt.using) && mt.using.length ? mt.using.slice(0, 6) : undefined;
+      const using = many(mt.using).slice(0, 6);
       const rawBody = m.body ?? '';
-      /** @type {Extract<Item, { kind: 'reply' }>} */
-      const item = {
+      items.push({
         kind: 'reply',
         text: words || (parts?.codeBlocks.length ? 'Code:' : ' '),
-        ...(parts?.lines.length ? { lines: parts.lines } : {}),
-        ...(m.id ? { id: m.id } : {}),
-        ...(rawBody && rawBody !== words ? { rawBody } : {}),
-        ...(start != null ? { start } : {}),
-        ...(attachments ? { attachments } : {}),
-        ...(parts?.codeBlocks.length ? { codeBlocks: parts.codeBlocks } : {}),
-        ...(parts?.picks.length ? { picks: parts.picks } : {}),
-        ...(blocks.length ? { blocks } : {}),
-        ...(cites.length ? { cites } : {}),
-        ...(chip ? { chip } : {}),
-        ...(followups.length ? { followups } : {}),
-        ...(using ? { using } : {}),
-      };
-      items.push(item);
+        ...(parts?.lines.length && { lines: parts.lines }),
+        ...(m.id && { id: m.id }),
+        ...(rawBody && rawBody !== words && { rawBody }),
+        ...(start != null && { start }),
+        ...(attachments && { attachments }),
+        ...(parts?.codeBlocks.length && { codeBlocks: parts.codeBlocks }),
+        ...(parts?.picks.length && { picks: parts.picks }),
+        ...(blocks.length && { blocks }),
+        ...(cites.length && { cites }),
+        ...(chip && { chip }),
+        ...(followups.length && { followups }),
+        ...(using.length && { using }),
+      });
     } else {
       items.push({
         kind: 'note',
         text: words,
-        ...(m.author === 'system' && !m.local && mt.reminder ? { reminder: true } : {}),
+        ...(m.author === 'system' && !m.local && mt.reminder && { reminder: true }),
       });
     }
   }
@@ -295,10 +279,10 @@ export function itemsFrom(shown, o = {}) {
     items.push({
       kind: 'thinking',
       start: o.since ?? 0,
-      ...(w?.title ? { title: w.title } : {}),
-      ...(w?.note ? { note: w.note } : {}),
-      ...(w?.stop && w.stop !== 'none' ? { stop: w.stop } : {}),
-      ...(w?.using?.length ? { using: w.using } : {}),
+      ...(w?.title && { title: w.title }),
+      ...(w?.note && { note: w.note }),
+      ...(w?.stop && w.stop !== 'none' && { stop: w.stop }),
+      ...(w?.using?.length && { using: w.using }),
     });
   }
   return items;
@@ -333,23 +317,23 @@ export function clockOf(ms, twelve) {
 export function briefingFrom(b, date, twelve = false, from = '') {
   /** @type {Briefing['sections']} */
   const sections = [];
-  if (from) sections.push({ head: from, text: 'Today’s has not come yet.' });
+  const put = (/** @type {string} */ head, /** @type {[string, string][]} */ rows, /** @type {string} */ text) =>
+    sections.push({ head, ...(rows.length ? { rows } : { text }) });
+  if (from) put(from, [], 'Today’s has not come yet.');
   const w = b.weather;
   /** @type {Briefing['weather']} */
   let weather;
   if (w?.temp) {
-    const hour = (/** @type {number} */ at) => {
-      const h = new Date(at).getHours();
-      return twelve ? `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}` : `${String(h).padStart(2, '0')}.00`;
-    };
+    const hour = (/** @type {number} */ at) =>
+      clockOf(new Date(at).setMinutes(0), twelve).replace(twelve ? '.00' : '', '');
     weather = {
       temp: w.temp,
       detail: w.detail,
       ...skyOf({ ...w, hours: w.hours ?? [] }, date.getHours()),
-      ...(w.tomorrow ? { tomorrow: `${w.tomorrow.high}° / ${w.tomorrow.low}°` } : {}),
+      ...(w.tomorrow && { tomorrow: `${w.tomorrow.high}° / ${w.tomorrow.low}°` }),
       hours: (w.hours ?? []).map((h) => ({ at: hour(h.at), temp: Math.round(h.temp), rain: h.rain })),
     };
-  } else if (w?.detail) sections.push({ head: 'The weather', text: w.detail });
+  } else if (w?.detail) put('The weather', [], w.detail);
   for (const t of b.tiles ?? []) {
     if (t.kind === 'calendar') {
       /** @type {[string, string][]} */
@@ -359,26 +343,21 @@ export function briefingFrom(b, date, twelve = false, from = '') {
           'Tomorrow',
           `${t.tomorrow.all_day ? '' : `${clockOf(t.tomorrow.start, twelve)} `}${t.tomorrow.title}`,
         ]);
-      sections.push(rows.length ? { head: 'This day', rows } : { head: 'This day', text: t.notice ?? t.detail });
+      put('This day', rows, t.notice ?? t.detail);
     } else if (t.kind === 'due') {
-      const rows = t.items.slice(0, 5).map((r) => /** @type {[string, string]} */ ([clockOf(r.at, twelve), r.text]));
-      sections.push(
-        rows.length ? { head: 'Things due', rows } : { head: 'Things due', text: `${t.value}. ${t.detail}` },
-      );
-    } else if (t.kind === 'report') {
-      sections.push({ head: 'The night', text: [t.value, t.detail].filter(Boolean).join('. ') });
+      put('Things due', t.items.slice(0, 5).map((r) => [clockOf(r.at, twelve), r.text]), `${t.value}. ${t.detail}`);
+    } else if (t.kind === 'report' || t.kind === 'night') {
+      put(t.kind === 'night' ? t.label : 'The night', [], [t.value, t.detail].filter(Boolean).join('. '));
     } else if (t.kind === 'waiting') {
       // it is answered on the slip of vellum at the foot, here and wherever one stands in the room
-      sections.push({ head: 'Waiting on you', text: `${t.value} ${t.count > 1 ? `And ${t.count - 1} more` : 'It'} can be answered below.` });
+      put('Waiting on you', [], `${t.value} ${t.count > 1 ? `And ${t.count - 1} more` : 'It'} can be answered below.`);
     } else if (t.kind === 'holiday') {
-      sections.push({ head: 'Holidays', text: `${t.value}, ${t.detail}.` });
-    } else if (t.kind === 'night') {
-      sections.push({ head: t.label, text: [t.value, t.detail].filter(Boolean).join('. ') });
+      put('Holidays', [], `${t.value}, ${t.detail}.`);
     }
   }
   const wrong = [...(b.alarms ?? []), b.night, b.muse, b.quota].filter(Boolean).join(' ');
-  if (wrong) sections.push({ head: 'Not working right', text: wrong });
-  return { date, ...(weather ? { weather } : {}), sections };
+  if (wrong) put('Not working right', [], wrong);
+  return { date, ...(weather && { weather }), sections };
 }
 
 /** @param {Date} d `YYYY-MM-DD` */
@@ -399,13 +378,13 @@ export function pastFrom(threads, today, title) {
       title: title(t),
       at: dayOf(t),
       id: t.id,
-      ...(t.summary?.trim() ? { note: t.summary.replace(/\s+/g, ' ').trim() } : {}),
+      ...(t.summary?.trim() && { note: t.summary.replace(/\s+/g, ' ').trim() }),
     }));
   return monthsOf(list, today);
 }
 
 /**
- * Every month there is, newest first: with its days where they are here, and room for them where they are not yet.
+ * Every month there is, newest first, with room for days that are not here yet.
  * @param {import('../../shared/contract/api.ts').ThreadMonth[]} months @param {Map<string, Thread[]>} lists what was read of them
  * @param {Thread[]} recent the newest conversations, whatever month they are of @param {{ id: string, date: Date }} now
  *   today's conversation, which is in no volume yet @param {(t: Thread) => string} title
@@ -425,13 +404,17 @@ export function pastOf(months, lists, recent, now, title, say = '') {
     out.set(s.month, {
       ...(m ?? { name, n: at.getMonth() + 1, book: s.month, days: [] }),
       bound: Math.max(0, s.conversations - today),
-      ...(all ? {} : { far: s.conversations, ...(say ? { say } : {}) }),
+      ...(!all && { far: s.conversations, ...(say && { say }) }),
     });
   }
   return [...out].sort(([a], [b]) => b.localeCompare(a)).map(([, m]) => m);
 }
 
-/** Decodes a data: URL into an HTMLImageElement for Canvas2D tipped-in plates. @param {string} src */
+/** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} className @param {string} [textContent] */
+const make = (tag, className, textContent = '') =>
+  Object.assign(document.createElement(tag), { className, textContent }, tag === 'button' && { type: tag });
+
+/** @param {string} src */
 function decodeImg(src) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -441,7 +424,7 @@ function decodeImg(src) {
   });
 }
 
-/** Extracts 26 normalized amplitude peaks from an AudioBuffer. @param {AudioBuffer} buf */
+/** How loud a memo is along its way, in 26 parts. @param {AudioBuffer} buf */
 function peaksOf(buf) {
   const data = buf.getChannelData(0);
   const bars = 26;
@@ -456,7 +439,7 @@ function peaksOf(buf) {
 }
 
 /**
- * Binds the book to home: its pages, inline attachments, full normal-chat actions, voice dictation, search, and gestures.
+ * Binds the book to home.
  * @param {{ space: import('./space.js').Space, canvas: HTMLCanvasElement, ask: HTMLFormElement,
  *   q: HTMLTextAreaElement, seek: HTMLInputElement, open: () => boolean, turn: (to: 'L' | 'R' | 'T') => Promise<boolean>,
  *   thread: (id: string, focus?: string) => void, plain: () => void, room: () => void,
@@ -495,27 +478,25 @@ export async function createHours({
   const { titleOf } = model;
   /** @type {typeof import('/th/attach/state.js') | null} */
   const attachState = await import('/th/attach/state.js').catch(() => null);
-  /** @type {typeof import('/th/attach/show.js') | null} */
-  let attachShow = null;
-  const loadShow = () =>
-    attachShow
-      ? Promise.resolve(attachShow)
-      : import('/th/attach/show.js').then((m) => (attachShow = m)).catch(() => null);
-  /** Preloaded so Camera/Photos/Files open synchronously inside the user tap on Android Chrome.
+  const loadShow = () => import('/th/attach/show.js').catch(() => null);
+  /** Here ahead of the tap: Android opens the camera and the files only within it.
    * @type {typeof import('/th/attach/sheet.js') | null} */
   let attachSheet = null;
-  const loadSheet = () =>
-    attachSheet
-      ? Promise.resolve(attachSheet)
-      : import('/th/attach/sheet.js').then((m) => (attachSheet = m)).catch(() => null);
-  /** @param {string} act */
-  const runAttachAct = (act) => {
-    if (attachSheet) return void attachSheet.act(act);
-    void loadSheet().then((m) => m?.act(act));
-  };
+  const loadSheet = () => import('/th/attach/sheet.js').then((m) => (attachSheet = m)).catch(() => null);
+  const runAttachAct = (/** @type {string} */ act) =>
+    attachSheet ? attachSheet.act(act) : loadSheet().then((m) => m?.act(act));
   /** @param {string} msg @param {any} [opt] */
   const notify = (msg, opt) => {
     void import('/th/ui.js').then((u) => u.toast(msg, opt)).catch(() => {});
+  };
+  /** @param {string} text @param {string} what */
+  const copy = async (text, what) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify('Copied');
+    } catch {
+      notify(`Couldn't copy ${what}.`);
+    }
   };
 
   await loadFaces();
@@ -533,7 +514,7 @@ export async function createHours({
   let binder = null;
   const twelve = () => pref('appearance.clock') === '12';
 
-  // --- cached decoded attachment images, upload progress, and inline voice-memo audio -------------------------
+  // --- cached decoded attachment images, upload progress, and inline voice-memo audio
   /** @type {Map<string, HTMLImageElement>} */
   const imgCache = new Map();
   /** @type {Set<string>} */
@@ -552,21 +533,14 @@ export async function createHours({
   /** @param {BookAttachment} att @param {boolean} [isPending] */
   function hydratePhoto(att, isPending = false) {
     if (!att.type.startsWith('image/')) return;
-    const cached = imgCache.get(att.id);
-    if (cached) {
-      att.img = cached;
-      return;
-    }
-    if (imgLoading.has(att.id)) return;
+    att.img = imgCache.get(att.id) ?? att.img;
+    if (att.img || imgLoading.has(att.id)) return;
     imgLoading.add(att.id);
     const done = (/** @type {HTMLImageElement} */ im) => {
       imgCache.set(att.id, im);
       imgLoading.delete(att.id);
       if (isPending) syncPending();
-      else {
-        hydrate();
-        view.touchChat();
-      }
+      else redo();
     };
     if (att.thumb) {
       decodeImg(att.thumb).then(done, () => imgLoading.delete(att.id));
@@ -585,17 +559,13 @@ export async function createHours({
     for (const it of items) {
       if ((it.kind !== 'ask' && it.kind !== 'reply') || !it.attachments?.length) continue;
       for (const att of it.attachments) {
-        if (att.type.startsWith('image/')) {
-          const im = imgCache.get(att.id);
-          if (im) att.img = im;
-          else hydratePhoto(att);
-        } else if (att.type.startsWith('audio/')) {
+        hydratePhoto(att);
+        if (att.type.startsWith('audio/')) {
           const pks = peakCache.get(att.id);
           if (pks) att.peaks = pks;
-          att.playing = playingMemo?.id === att.id;
-          if (playingMemo?.id === att.id && audioCtx) {
-            att.playFrac = Math.min(1, (audioCtx.currentTime - playingMemo.startedAt) / Math.max(0.1, playingMemo.dur));
-          } else att.playFrac = 0;
+          const on = playingMemo?.id === att.id && playingMemo;
+          att.playing = Boolean(on);
+          att.playFrac = on && audioCtx ? Math.min(1, (audioCtx.currentTime - on.startedAt) / Math.max(0.1, on.dur)) : 0;
         }
         const up = uploadProg.get(att.id);
         if (up !== undefined && up < 1) att.progress = up;
@@ -609,6 +579,10 @@ export async function createHours({
     applyHydrated(lastItems);
     if (binder) applyHydrated(binder.items);
   }
+  function redo() {
+    hydrate();
+    view.touchChat();
+  }
 
   function stopMemo() {
     if (!playingMemo) return;
@@ -618,13 +592,8 @@ export async function createHours({
       playingMemo.src.stop();
     } catch {}
     playingMemo = null;
-    hydrate();
-    view.touchChat();
+    redo();
   }
-  offs.push(() => {
-    stopMemo();
-    void audioCtx?.close().catch(() => {});
-  });
 
   /** Plays or pauses a voice memo on the page itself. @param {BookAttachment} att */
   async function toggleMemo(att) {
@@ -650,8 +619,7 @@ export async function createHours({
       const dur = buf.duration;
       const tick = () => {
         if (!playingMemo || playingMemo.id !== att.id) return;
-        hydrate();
-        view.touchChat();
+        redo();
         playingMemo.raf = requestAnimationFrame(tick);
       };
       src.onended = () => {
@@ -660,19 +628,17 @@ export async function createHours({
       playingMemo = { id: att.id, src, startedAt, dur, raf: 0 };
       src.start(0);
       playingMemo.raf = requestAnimationFrame(tick);
-      hydrate();
-      view.touchChat();
+      redo();
     } catch {}
   }
 
   on(document, 'th:upload', (/** @type {CustomEvent<{ id: string, p: number }>} */ e) => {
     const { id, p } = e.detail;
     uploadProg.set(id, p);
-    hydrate();
-    view.touchChat();
+    redo();
   });
 
-  // --- inline music pick preview playback ---------------------------------------------------------------------
+  // --- inline music pick preview playback
   const pickAnchor = document.createElement('span');
   /** @param {string} id */
   async function togglePick(id) {
@@ -688,9 +654,7 @@ export async function createHours({
     }
   }
 
-  // --- hold-to-dictate directly onto the writing line ---------------------------------------------------------
-  /** @type {Promise<[typeof import('/th/dictate/dictate.js'), typeof import('/th/dictate/mic.js')]> | null} */
-  let dictateMods = null;
+  // --- hold-to-dictate directly onto the writing line
   /** @type {{ stop: () => Promise<void> } | null} */
   let dictation = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -704,268 +668,163 @@ export async function createHours({
     void dictation?.stop();
     return true;
   };
-  offs.push(() => {
-    clearTimeout(voiceHold);
-    void dictation?.stop();
-  });
 
-  // --- slips laid over the page (what to tip in, a reply's actions, a block, its sources) -----------------------
+  // --- slips laid over the page (a reply's actions, a block, its sources), and the plus's menu
   /** @type {HTMLElement | null} */
   let sheetOverlay = null;
   function closeOverlay() {
+    cloud.close();
     if (!sheetOverlay) return;
     sheetOverlay.remove();
     sheetOverlay = null;
   }
-  offs.push(closeOverlay);
 
-  /** Puts a sheet up over the book, from its foot. @param {HTMLElement} card */
-  function showOverlay(card) {
+  /** Puts a sheet up over the book, from its foot. @param {string} label
+   * @param {string} head its heading, where it has one @param {HTMLElement} body */
+  function showOverlay(label, head, body) {
     closeOverlay();
     q.blur();
-    const wrap = document.createElement('div');
-    wrap.className = 'worlds-attach-wrap';
+    const wrap = make('div', 'worlds-attach-wrap');
+    const card = make('div', `worlds-attach worlds-${body.className === 'ca-grid' ? 'reply' : 'modal'}`);
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', label);
+    if (head) card.append(make('div', 'ca-head', head));
+    const shut = make('button', 'ca-close', 'Close');
+    card.append(body, shut);
     wrap.append(card);
-    wrap.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    deafen(wrap)();
     wrap.addEventListener('click', (ev) => {
-      if (ev.target === wrap) closeOverlay();
+      if (ev.target === wrap || ev.target === shut) closeOverlay();
     });
     document.body.append(wrap);
     sheetOverlay = wrap;
     requestAnimationFrame(() => wrap.classList.add('in'));
   }
-
-  function openAttach() {
-    if (sheetOverlay?.dataset.kind === 'attach') return void closeOverlay();
-    void loadSheet();
-    const sheet = document.createElement('div');
-    sheet.className = 'worlds-attach';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-label', 'Attach to the page');
-    const head = document.createElement('div');
-    head.className = 'ca-head';
-    head.textContent = 'Tip into the page';
-    const grid = document.createElement('div');
-    grid.className = 'ca-grid';
-    for (const [act, title, sub] of [
-      ['camera', 'Camera', 'Take a photograph'], ['photos', 'Photos', 'From this phone'],
-      ['files', 'Files', 'Documents & PDFs'], ['memo', 'Voice memo', 'Record in ink'],
-      ['remind', 'Remind me', 'Set a reminder'], ['otr', 'Off the record', 'Never remembered'],
-      ['plain', 'Plain page', 'Without the book'],
-    ]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ca-btn';
-      b.dataset.act = act;
-      const t = document.createElement('span');
-      t.className = 'ca-t';
-      t.textContent = title;
-      const s = document.createElement('span');
-      s.className = 'ca-s';
-      s.textContent = sub;
-      b.append(t, s);
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        closeOverlay();
-        if (act === 'plain') plainPage();
-        else runAttachAct(act);
-      });
-      grid.append(b);
-    }
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ca-close';
-    cancel.textContent = 'Close';
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeOverlay();
-    });
-    sheet.append(head, grid, cancel);
-    showOverlay(sheet);
-    if (sheetOverlay) sheetOverlay.dataset.kind = 'attach';
-  }
-
-  /** Opens dark-vellum Reply Actions sheet (Copy, Shorter, Say more, Ask about this, Sources).
-   * @param {{ id: string, rawBody: string, using?: any[] }} target */
-  function openReplySheet(target) {
-    const sheet = document.createElement('div');
-    sheet.className = 'worlds-attach worlds-reply';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-label', 'Reply actions');
-    const head = document.createElement('div');
-    head.className = 'ca-head';
-    const ex = target.rawBody.replace(/\s+/g, ' ').trim();
-    head.textContent = ex.length > 52 ? `“${ex.slice(0, 51)}…”` : `“${ex}”`;
-    const grid = document.createElement('div');
-    grid.className = 'ca-grid';
-    /** @param {string} title @param {string} sub @param {() => void} fn */
-    const addBtn = (title, sub, fn) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ca-btn';
-      const t = document.createElement('span');
-      t.className = 'ca-t';
-      t.textContent = title;
-      const s = document.createElement('span');
-      s.className = 'ca-s';
-      s.textContent = sub;
-      b.append(t, s);
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
+  /** What one may do, each with a word on it. @param {[string, string, () => void][]} acts */
+  function choices(acts) {
+    const grid = make('div', 'ca-grid');
+    for (const [title, sub, fn] of acts) {
+      const b = make('button', 'ca-btn');
+      b.append(make('span', 'ca-t', title), make('span', 'ca-s', sub));
+      b.addEventListener('click', () => {
         closeOverlay();
         fn();
       });
       grid.append(b);
-    };
-    addBtn('Copy', 'To clipboard', async () => {
-      try {
-        await navigator.clipboard.writeText(target.rawBody);
-        notify('Copied');
-      } catch {
-        notify("Couldn't copy text.");
-      }
-    });
+    }
+    return grid;
+  }
+
+  /** The plus's menu: made ready while one lies at the book, let go when one leaves it. */
+  const cloud = createCloud({
+    space,
+    still,
+    act(name) {
+      if (name !== 'plain') return runAttachAct(name);
+      // (nothing of the space is drawn under the plain page: the cloud goes back into the plus first)
+      const by = performance.now() + 1500;
+      const then = () => (cloud.drawn && performance.now() < by ? requestAnimationFrame(then) : near && plainPage());
+      requestAnimationFrame(then);
+    },
+  });
+  let gathering = 0;
+  let near = true;
+  const live = view.setLive;
+  view.setLive = (v) => {
+    live((near = v));
+    clearTimeout(gathering);
+    if (v) gathering = window.setTimeout(cloud.load, 1500); // once the page itself stands
+    else cloud.free();
+  };
+  async function openAttach() {
+    void loadSheet();
+    let { x, y } = hand;
+    q.blur();
+    // a keyboard goes down first, and the line comes down with it
+    for (const t = performance.now(); (space.keys || !view.plus) && performance.now() - t < 1000; )
+      await new Promise(requestAnimationFrame);
+    // where the plus is on the screen then: from the finger towards it, as the page lies
+    for (let i = 0; i < 6; i++) {
+      const at = view.hit(x, y);
+      if (!at || !view.plus) break;
+      x += (view.plus.x - at.x) / pu();
+      y += (view.plus.y - at.y) / pu();
+    }
+    if (near && page === 'R') cloud.show(x, y);
+  }
+
+  /** What one may do with a reply. @param {{ id: string, rawBody: string, using?: any[] }} target */
+  function openReplySheet(target) {
     const past = binder?.id;
+    /** @type {[string, string, () => void][]} */
+    const acts = [
+      [
+        'Copy',
+        'To clipboard',
+        () => copy(target.rawBody, 'text'),
+      ],
+    ];
     // (what a past day said is not answered there: the Worker takes an answer to this day's words alone)
-    if (past) addBtn('Go on with this', 'In today’s talk', () => void carry(past));
-    else {
-      addBtn('Ask about this', 'Quote on the line', () => {
-        void import('/th/reply/actions.js')
-          .then((a) => {
-            a.about({ id: target.id, body: target.rawBody });
-            syncChrome();
-          })
-          .catch(() => {});
-      });
-      addBtn('Shorter', 'Ask for less', () => current.ops?.send('Shorter, please.', target.id));
-      addBtn('Say more', 'Go deeper', () => current.ops?.send('Say more about that.', target.id));
-    }
-    if (target.using?.length) {
-      addBtn('How I got this', `${target.using.length} sources`, () => void openUsingSheet(target.using ?? []));
-    }
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ca-close';
-    cancel.textContent = 'Close';
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeOverlay();
-    });
-    sheet.append(head, grid, cancel);
-    showOverlay(sheet);
-    if (sheetOverlay) sheetOverlay.dataset.kind = 'reply';
+    if (past) acts.push(['Go on with this', 'In today’s talk', () => void carry(past)]);
+    else
+      acts.push(
+        [
+          'Ask about this',
+          'Quote on the line',
+          () => {
+            void import('/th/reply/actions.js')
+              .then((a) => {
+                a.about({ id: target.id, body: target.rawBody });
+                syncChrome();
+              })
+              .catch(() => {});
+          },
+        ],
+        ['Shorter', 'Ask for less', () => current.ops?.send('Shorter, please.', target.id)],
+        ['Say more', 'Go deeper', () => current.ops?.send('Say more about that.', target.id)],
+      );
+    const from = target.using ?? [];
+    if (from.length) acts.push(['How I got this', `${from.length} sources`, () => void openUsingSheet(from)]);
+    const ex = target.rawBody.replace(/\s+/g, ' ').trim();
+    showOverlay('Reply actions', ex.length > 52 ? `“${ex.slice(0, 51)}…”` : `“${ex}”`, choices(acts));
   }
 
   /** What one may do with a past conversation, from its heading. @param {string} id */
   function openChapterSheet(id) {
     const c = binder?.place;
     if (c?.k !== 'leaf') return;
-    const sheet = document.createElement('div');
-    sheet.className = 'worlds-attach worlds-reply';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-label', 'This conversation');
-    const head = document.createElement('div');
-    head.className = 'ca-head';
-    head.textContent = c.c.title;
-    const grid = document.createElement('div');
-    grid.className = 'ca-grid';
-    for (const [title, sub, fn] of /** @type {[string, string, () => void][]} */ ([
+    const acts = choices([
       ['Go on with this', 'In today’s talk', () => void carry(id)],
       ['The calendar', 'Every day of this book', () => binder?.go({ k: 'days', i: 0 })],
       ['Plain page', 'Without the book', () => thread(id)],
-    ])) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ca-btn';
-      const t = document.createElement('span');
-      t.className = 'ca-t';
-      t.textContent = title;
-      const s = document.createElement('span');
-      s.className = 'ca-s';
-      s.textContent = sub;
-      b.append(t, s);
-      b.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        closeOverlay();
-        fn();
-      });
-      grid.append(b);
-    }
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ca-close';
-    cancel.textContent = 'Close';
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeOverlay();
-    });
-    sheet.append(head, grid, cancel);
-    showOverlay(sheet);
-    if (sheetOverlay) sheetOverlay.dataset.kind = 'chapter';
+    ]);
+    showOverlay('This conversation', c.c.title, acts);
   }
 
-  /** Opens a dark-vellum inspector modal for interactive blocks (charts, perspective tabs). @param {any} b */
+  /** A block to look into (a chart, perspectives). @param {any} b */
   async function openBlockModal(b) {
     const mod = await import('/th/chat/blocks.js').catch(() => null);
     if (!mod) return;
-    const sheet = document.createElement('div');
-    sheet.className = 'worlds-attach worlds-modal';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-label', String(b?.title || b?.type || 'Details'));
-    const body = document.createElement('div');
-    body.className = 'cm-body';
+    const body = make('div', 'cm-body');
     body.append(mod.block(b, []));
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ca-close';
-    cancel.textContent = 'Close';
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeOverlay();
-    });
-    sheet.append(body, cancel);
-    showOverlay(sheet);
-    if (sheetOverlay) sheetOverlay.dataset.kind = 'modal';
+    showOverlay(String(b?.title || b?.type || 'Details'), '', body);
   }
 
-  /** Opens a dark-vellum sources sheet ("How I got this") using the real clickable chips. @param {any[]} list */
+  /** What a reply was made from, as chips that open. @param {any[]} list */
   async function openUsingSheet(list) {
     const mod = await import('/th/chat/using.js').catch(() => null);
-    if (!mod) return;
-    const usable = mod.usable(list);
-    if (!usable.length) return;
-    const sheet = document.createElement('div');
-    sheet.className = 'worlds-attach worlds-modal';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-label', 'How I got this');
-    const head = document.createElement('div');
-    head.className = 'ca-head';
-    head.textContent = 'How I got this';
-    const chips = document.createElement('div');
-    chips.className = 'cm-chips';
-    const openChip = (/** @type {{ app: string, path: string, label: string }} */ ch) => {
-      closeOverlay();
-      void current.ops?.chip(ch);
-    };
+    const usable = mod?.usable(list);
+    if (!mod || !usable?.length) return;
+    const chips = make('div', 'cm-chips');
     for (const u of usable) {
-      const c = mod.chip(u, openChip);
-      c.addEventListener('click', () => closeOverlay());
+      const c = mod.chip(u, (/** @type {{ app: string, path: string, label: string }} */ ch) => void current.ops?.chip(ch));
+      c.addEventListener('click', closeOverlay);
       chips.append(c);
     }
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ca-close';
-    cancel.textContent = 'Close';
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      closeOverlay();
-    });
-    sheet.append(head, chips, cancel);
-    showOverlay(sheet);
-    if (sheetOverlay) sheetOverlay.dataset.kind = 'using';
+    showOverlay('How I got this', 'How I got this', chips);
   }
 
-  // --- the search through the whole book, on the page of the past days --------------------------------------------
+  // --- the search through the whole book, on the page of the past days
   /** @type {Found | null} */
   let found = null;
   let finding = false;
@@ -1048,19 +907,16 @@ export async function createHours({
     if (e.key === 'Enter') seek.blur();
     else if (e.key === 'Escape') find(false);
   });
-  on(seek, 'focus', () => {
-    finding = true;
-    seekNow();
-  });
-  on(seek, 'blur', () => {
-    finding = false;
-    seekNow();
-  });
-  offs.push(() => clearTimeout(pause));
+  for (const type of ['focus', 'blur'])
+    on(seek, type, () => {
+      finding = type === 'focus';
+      seekNow();
+    });
   let unmark = 0;
+  const appOpen = (/** @type {string} */ name) => void document.dispatchEvent(new CustomEvent('th:open', { detail: { name } }));
   /** Opens a conversation of the past, or today's at what was found. @param {string} id @param {string} [focus] */
   function openPast(id, focus) {
-    if (id === 'memory') return void document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'memory' } }));
+    if (id === 'memory') return appOpen(id);
     const mark = seek.value.trim();
     if (id !== today())
       // one that no volume holds (off the record) has the plain page
@@ -1078,16 +934,13 @@ export async function createHours({
       unmark = window.setTimeout(() => view.setMeta({ find: '', findIndex: -1 }), MARK_MS);
     });
   }
-  offs.push(() => clearTimeout(unmark));
 
-  // --- pending attachments strip & live chrome (OTR, status, #about quote, #cmdhint) --------------------------
+  // --- pending attachments strip & live chrome (OTR, status, #about quote, #cmdhint)
   function syncPending() {
     if (!attachState) return;
     const list = attachState.picked.map((f) => {
       const att = normalizeAttachment(f);
-      const im = imgCache.get(att.id);
-      if (im) att.img = im;
-      else if (att.type.startsWith('image/')) hydratePhoto(att, true);
+      hydratePhoto(att, true);
       return att;
     });
     view.setPending(list);
@@ -1105,14 +958,13 @@ export async function createHours({
       return false;
     }
   };
+  const says = (/** @type {string} */ at) => document.querySelector(at)?.textContent?.trim() ?? '';
   function syncChrome() {
-    const aboutText = document.querySelector('#about span')?.textContent?.trim() ?? '';
-    const hintText = document.querySelector('#cmdhint')?.textContent?.trim() ?? '';
     view.setMeta({
       otr: readOtr(),
       status: current.status ?? null,
-      about: aboutText,
-      hint: hintText,
+      about: says('#about span'),
+      hint: says('#cmdhint'),
       working: Boolean(current.work && current.work.stop !== 'none'),
     });
   }
@@ -1123,7 +975,7 @@ export async function createHours({
     offs.push(() => chromeObs.disconnect());
   }
 
-  // --- the wax seal at the page's foot --------------------------------------------------------------------------
+  // --- the wax seal at the page's foot
   const hasContent = () => Boolean(q.value.trim() || attachState?.picked.length);
   function seal() {
     if (!hasContent()) return void q.focus();
@@ -1133,7 +985,7 @@ export async function createHours({
     ask.requestSubmit();
   }
 
-  // --- the conversation: as th/chat shows it ------------------------------------------------------------------
+  // --- the conversation: as th/chat shows it
   /** @type {Map<string, number>} */
   const starts = new Map();
   const known = new Set();
@@ -1176,8 +1028,7 @@ export async function createHours({
     view.setSend(hasContent());
     const w = writing();
     view.setDraft(q.value, w ? (q.selectionEnd ?? q.value.length) : -1);
-    const hintText = document.querySelector('#cmdhint')?.textContent?.trim() ?? '';
-    view.setMeta({ hint: hintText });
+    view.setMeta({ hint: says('#cmdhint') });
   }
   on(document, 'th:chat', chat);
   on(document, 'th:news', chat);
@@ -1185,7 +1036,7 @@ export async function createHours({
   on(document, 'selectionchange', draft);
   chat();
 
-  // --- the Briefing (verso) -----------------------------------------------------------------------------------
+  // --- the Briefing (verso)
   let asked = 0;
   async function briefing() {
     const today = new Date();
@@ -1210,7 +1061,7 @@ export async function createHours({
     }
   }
 
-  // --- the past days (under the leaf), and their volumes --------------------------------------------------------
+  // --- the past days (under the leaf), and their volumes
   const table = () => {
     const { months, lists } = shelf.books;
     const say = navigator.onLine ? '' : 'Its days show once you’re online.';
@@ -1218,7 +1069,7 @@ export async function createHours({
   };
   /** Months on their way, and those that could not be had just now. */
   const asking = new Set();
-  /** What could not be read is asked for again while one looks at them, after longer each time. */
+  /** What could not be read is asked for again, after longer each time. */
   let misses = 0;
   let retry = 0;
   const later = () => {
@@ -1228,7 +1079,6 @@ export async function createHours({
       if (page === 'T' && open()) void tableOf();
     }, Math.min(60_000, 5000 * 2 ** misses++));
   };
-  offs.push(() => clearTimeout(retry));
   /** @param {string[]} months */
   function readMonths(months) {
     for (const m of months) {
@@ -1241,7 +1091,7 @@ export async function createHours({
       }, later);
     }
   }
-  /** The list on its way: a change meanwhile has it read again by itself (data.js `refresh`). @type {Promise<unknown> | null} */
+  /** The list on its way. @type {Promise<unknown> | null} */
   let listing = null;
   async function tableOf() {
     if (await convos.fromCache().catch(() => false)) table();
@@ -1281,7 +1131,7 @@ export async function createHours({
   };
   convos.news.hear.add(changed);
   offs.push(() => convos.news.hear.delete(changed));
-  /** Goes on with a past conversation in today's. @param {string} id */
+  /** Goes on with it in today's. @param {string} id */
   async function carry(id) {
     try {
       await convos.carryOn(id);
@@ -1292,7 +1142,7 @@ export async function createHours({
     }
   }
 
-  // --- the hand on an open page: scroll with momentum, swipe, hold to speak, what is written to be touched ------
+  // --- the hand on an open page: scroll with momentum, swipe, hold to speak, what is written to be touched
   const hand = { id: -1, x: 0, y: 0, ly: 0, lt: 0, vy: 0, axis: '', hold: 0, held: false, caught: false };
   /** @param {{ clientX: number, clientY: number }} e */
   const under = (e) => {
@@ -1335,10 +1185,7 @@ export async function createHours({
     // the seal, held while there is nothing to send, writes down what one says
     if (page === 'R' && !dictation) {
       if (target?.kind === 'voice') {
-        if (!dictateMods) {
-          dictateMods = Promise.all([import('/th/dictate/dictate.js'), import('/th/dictate/mic.js')]);
-        }
-        const loading = dictateMods;
+        const loading = Promise.all([import('/th/dictate/dictate.js'), import('/th/dictate/mic.js')]);
         voiceHeld = false;
         voiceHold = setTimeout(async () => {
           voiceHeld = true;
@@ -1351,9 +1198,7 @@ export async function createHours({
                 q.value = d.barText(before, pieces);
                 q.dispatchEvent(new Event('input'));
               },
-              onState: (s) => {
-                view.setMeta({ voice: s === 'listening' ? 'listening' : s === 'finishing' ? 'finishing' : 'idle' });
-              },
+              onState: (s) => view.setMeta({ voice: s === 'listening' || s === 'finishing' ? s : 'idle' }),
               onEnd: (why) => {
                 dictation = null;
                 view.setMeta({ voice: 'idle' });
@@ -1409,8 +1254,7 @@ export async function createHours({
     if (!open()) return;
     const dx = e.clientX - hand.x;
     const dy = e.clientY - hand.y;
-    if (space.nearer && hand.axis) return;
-    if (hand.axis === 'y') return;
+    if (hand.axis === 'y' || (space.nearer && hand.axis)) return;
     if (hand.axis === 'x' && Math.abs(dx) > SWIPE) {
       closeOverlay();
       if (page === 'R') void turn(dx > 0 ? 'L' : 'T');
@@ -1470,8 +1314,8 @@ export async function createHours({
       'otr-end': () => import('/th/record/record.js').then((rec) => rec.end()).catch(() => {}),
       status: ({ kindName }) => {
         if (kindName === 'offline') notify("Messages send when you're back online.");
-        else if (kindName === 'wake') notify("I'll answer when I'm back.");
-        else if (kindName === 'quiet')
+        if (kindName === 'wake') notify("I'll answer when I'm back.");
+        if (kindName === 'quiet')
           notify("I'll hold everything until then.", { label: 'End now', run: () => current.ops?.endQuiet() });
       },
       retry: ({ id }) => current.ops?.retry(id),
@@ -1480,7 +1324,7 @@ export async function createHours({
         /** @type {HTMLElement | null | undefined} */ (newsCard()?.querySelector('.yes'))?.click();
         chat();
       },
-      'mind-settings': () => document.dispatchEvent(new CustomEvent('th:open', { detail: { name: 'mind' } })),
+      'mind-settings': () => appOpen('mind'),
       chip: ({ chip }) => current.ops?.chip(chip),
       followup: ({ text, replyId }) => current.ops?.send(text, replyId),
       cite: ({ ref, label }) => {
@@ -1489,11 +1333,7 @@ export async function createHours({
         if (current.ops?.chip) void current.ops.chip({ app: 'study', path, label });
         else location.assign(path);
       },
-      'code-copy': ({ text }) =>
-        navigator.clipboard?.writeText(text).then(
-          () => notify('Copied'),
-          () => notify("Couldn't copy code."),
-        ),
+      'code-copy': ({ text }) => copy(text, 'code'),
       pick: ({ id }) => togglePick(id),
       'block-open': ({ block }) => openBlockModal(block),
       using: ({ using }) => openUsingSheet(using),
@@ -1549,25 +1389,23 @@ export async function createHours({
       if (p === 'L') briefing().catch(() => {});
       if (p === 'T') tableOf().catch(() => {});
     },
-    /** Two fingers are at the page: what one of them had begun is let go. */
+    /** Two fingers are at the page: what one had begun is let go. */
     letGo,
     /** How far down the screen can be seen while a keyboard is up (CSS px), or null. @param {number | null} y */
     seen(y) {
       view.seenTo(y, space.size.w * 0.4);
     },
     find,
-    /** Whether something is open that Back closes first: a sheet over the page (what to tip in, a reply's own), or a
-     * month's volume. */
+    /** Whether something is open that Back closes first: a sheet, the plus's menu or a month's volume. */
     get sheet() {
-      return sheetOverlay !== null || Boolean(page === 'T' && binder?.month);
+      return sheetOverlay !== null || Boolean(cloud.open || (page === 'T' && binder?.month));
     },
     /** Puts that away. */
     shut() {
-      if (sheetOverlay) closeOverlay();
+      if (sheetOverlay || cloud.open) closeOverlay();
       else binder?.close();
     },
-    /** Every month as a volume for the shelf, newest first (binder.js Volume: its year, month, spine and how thick it is).
-     * `worlds:volumes` on the document says that one has been counted anew. */
+    /** Every month as a volume for the shelf, newest first; `worlds:volumes` on the document says one was counted anew. */
     volumes: () => /** @type {import('./binder.js').Binder} */ (binder).volumes(),
     /** Opens a month's volume; the past days lie before one already. @param {string} month `YYYY-MM` */
     volume: (month) => binder?.open(month),
@@ -1581,8 +1419,12 @@ export async function createHours({
       closeOverlay();
       stopMemo();
       stopVoiceHold();
+      void dictation?.stop();
+      void audioCtx?.close().catch(() => {});
       binder?.close(true);
       for (const off of offs.splice(0).reverse()) off();
+      for (const t of [pause, unmark, retry, gathering]) clearTimeout(t);
+      cloud.free();
       view.destroy();
     },
   };
