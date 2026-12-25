@@ -326,6 +326,12 @@ test('the past days list every month there is, and ask for its days as one comes
   assert.deepEqual(r.wants, ['2026-12', '2019-03']);
   assert.ok(r.hits.some((h) => h.kind === 'volume' && h.month === '2026-12'));
   assert.match(p.words.join(' '), /a book of ii conversations/);
+  // offline: a month whose days are not here says so, in the room kept for them
+  const off = pastOf(months, new Map(), [], { id: 'now', date: new Date(2026, 11, 20) }, (x) => x.title, 'Not here yet.');
+  const q = paper();
+  drawPast(q.ctx, { months: off, scroll: 0 });
+  assert.match(q.words.join(' '), /Not here yet\./);
+  assert.doesNotMatch(p.words.join(' '), /Not here yet/);
 });
 
 test('a title leaf says what is in the book', () => {

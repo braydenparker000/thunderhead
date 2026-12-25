@@ -409,9 +409,10 @@ export function pastFrom(threads, today, title) {
  * Every month there is, newest first: with its days where they are here, and room for them where they are not yet.
  * @param {import('../../shared/contract/api.ts').ThreadMonth[]} months @param {Map<string, Thread[]>} lists what was read of them
  * @param {Thread[]} recent the newest conversations, whatever month they are of @param {{ id: string, date: Date }} now
- *   today's conversation, which is in no volume yet @param {(t: Thread) => string} title @returns {Month[]}
+ *   today's conversation, which is in no volume yet @param {(t: Thread) => string} title
+ * @param {string} [say] why a month's days are not here, while the phone is offline @returns {Month[]}
  */
-export function pastOf(months, lists, recent, now, title) {
+export function pastOf(months, lists, recent, now, title, say = '') {
   /** @type {Map<string, Month>} */
   const out = new Map();
   for (const m of pastFrom(recent, now.date, title)) if (m.book) out.set(m.book, m);
@@ -425,7 +426,7 @@ export function pastOf(months, lists, recent, now, title) {
     out.set(s.month, {
       ...(m ?? { name, n: at.getMonth() + 1, book: s.month, days: [] }),
       bound: Math.max(0, s.conversations - today),
-      ...(all ? {} : { far: s.conversations }),
+      ...(all ? {} : { far: s.conversations, ...(say ? { say } : {}) }),
     });
   }
   return [...out].sort(([a], [b]) => b.localeCompare(a)).map(([, m]) => m);
