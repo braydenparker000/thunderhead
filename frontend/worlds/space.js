@@ -13,12 +13,12 @@ import { createKeep, KEEP } from './keep.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
 import { BEAT, createPace, REST } from './pace.js';
-import { route, walk } from './path.js';
+import { between, reroute } from './path.js';
 import { aim, INTO, PLACES, thingAt } from './places.js';
 import { createRoom } from './room.js';
 import * as S from './shaders.js';
 import { createSmooth, SHOW_FRAG, SHOW_VERT } from './smooth.js';
-import { blend, follow, rest, setOff, stride, turned } from './stride.js';
+import { blend, comeTo, gate, rest, setOff, stride, turned } from './stride.js';
 import { createSurfaces } from './surfaces.js';
 
 /** @typedef {import('./math.js').Vec3} Vec3 */
@@ -149,8 +149,6 @@ export async function createSpace({
   /** the push toward what is about to open (0 to 1) */
   const push = { now: 0, to: 0 };
   let pos = /** @type {Vec3} */ ([...eyes[first]]);
-  /** @type {Vec3} */
-  let vel = [0, 0, 0];
   const screen = { w: 1, h: 1, top: 0, bottom: 0, dots: 1 };
   /** what covers the screen's foot (the ask bar, a keyboard), eased @type {{ now: number, to: number }} */
   const foot = { now: 0, to: 0 };
@@ -197,7 +195,11 @@ export async function createSpace({
   /** @param {Vec3} p @param {Aim} a @param {number[]} turn @param {typeof cam} c */
   function camera(p, a, turn, c) {
     const pitch = clamp(a.pitch + turn[1], -88, 88);
-    const { right, up, back } = axesOf({ eye: p, yaw: a.yaw + turn[0], tilt: pitch, seen: [], clock: 0 });
+    let { right, up, back } = axesOf({ eye: p, yaw: a.yaw + turn[0], tilt: pitch, seen: [], clock: 0 });
+    if (a.roll) {
+      const [k, m] = [Math.cos(a.roll * DEG), Math.sin(a.roll * DEG)];
+      [right, up] = [right.map((v, i) => v * k - up[i] * m), up.map((v, i) => v * k + right[i] * m)];
+    }
     c.ty = a.tan;
     c.tx = (a.tan * screen.w) / screen.h;
     c.cx = a.cx;
@@ -427,23 +429,24 @@ export async function createSpace({
     if (trip) {
       const k = trip;
       const to = k.dir > 0 ? k.to : k.from;
-      const on_ = stride(k, (head_ ??= rest(now)), aimAt(to), OPEN(), dt, running);
+      head_ ??= rest(now);
+      const on_ = stride(k, head_, aimAt(to), OPEN(), dt, running);
       p = on_.p;
-      a = head_.at;
+      a = on_.a;
       if (!eye.held) {
         const f = Math.exp(-dt * 1.6);
         eye.yaw = (wrap(eye.yaw * DEG) / DEG) * f;
         eye.pitch *= f;
       }
-      if (on_.left < 0.012) {
+      if (!on_.left) {
         trip = null;
         here = to;
         p = eyes[here.id];
         settle();
       }
     } else if (head_) {
-      // come to a stop, the head still turning to the place
-      const there = follow(head_, aimAt(here), dt, 5);
+      // come to a stop, the head still turning to the place, in the way of that place
+      const there = comeTo(head_, aimAt(here), dt, here.id, Boolean(eye.held || eye.yaw || eye.pitch));
       a = head_.at;
       if (there) head_ = null;
     } else if (shift) {
@@ -477,8 +480,6 @@ export async function createSpace({
       }
     }
     eye.pitch = clamp(eye.pitch, -86 - a.pitch, 86 - a.pitch);
-    const w = Math.max(dt, 0.004);
-    vel = /** @type {Vec3} */ (p.map((v, i) => clamp((v - pos[i]) / w, -6, 6)));
     pos = p;
     now = a;
   }
@@ -711,22 +712,16 @@ export async function createSpace({
       door = need(here.id);
       return door;
     }
-    // they swing open as one sets off for the other side of them, and shut once one is well past
-    const to = need((trip.dir > 0 ? trip.to : trip.from).id);
-    const z = pos[2];
-    const open = to ? 1 : z > 13 || (z > 11.2 && door > 0) ? 1 : 0;
-    const by = dt * Math.max(0.6, Math.abs(trip.v) * 0.5);
-    door += clamp(open - door, -by, by);
+    // they swing open as one comes to them, and shut once one is well past
+    door = gate(trip, door, dt, need);
     return door;
   }
   // --- going somewhere ---------------------------------------------------------------------------------------------
-  /** The way there from here. @param {At} from @param {At} to @param {Trip | null} [on] the walk one is on now */
-  function set_off(from, to, on = null) {
-    const i = on ? on.way.marks.findLastIndex((m) => m <= on.s) : 0;
-    const at = on && { steps: on.way.steps, i, p: on.way.at(on.s) };
-    const way = route(walk(from.id, to.id, eyes, look.ways, at ?? undefined));
+  /** The way there from here. @param {At} from @param {At} to @param {Trip | null} [was] the walk one is on now */
+  function set_off(from, to, was = null) {
+    const way = was ? reroute(was.way, was.s, was.v, to.id, eyes, look.ways) : between(from.id, to.id, eyes, look.ways);
     around(to.id);
-    trip = setOff(from, to, way, [from, to].map((p) => (p.id ? aimAt(p) : null)));
+    trip = setOff(from, to, way, [was ? null : aimAt(from), aimAt(to)], was);
     return trip;
   }
   /**
@@ -752,11 +747,6 @@ export async function createSpace({
         const was = trip;
         const k = set_off({ id: '', view: '' }, to, was);
         k.back = was.back ?? was.from;
-        const [a, b] = [k.way.at(0), k.way.at(0.1)];
-        const d = b.map((v, i) => (v - a[i]) * 10);
-        k.v = clamp(d[0] * vel[0] + d[1] * vel[1] + d[2] * vel[2], 0, 6);
-        k.feet = was.feet;
-        k.carry = { v: vel.map((v, i) => v - d[i] * k.v), t: 0 };
         keep();
         on('turn', { to });
       }
@@ -804,7 +794,7 @@ export async function createSpace({
       return true;
     }
     shift = null;
-    head_ = rest(set);
+    head_ = { ...(head_ ?? rest(set)), at: set };
     set_off(from, to);
     on('leave', { from, to });
     wake(200);
