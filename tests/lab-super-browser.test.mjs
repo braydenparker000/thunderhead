@@ -22,19 +22,22 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 const b64 = (/** @type {ArrayBuffer | ArrayBufferView} */ a) => Buffer.from(ArrayBuffer.isView(a) ? a.buffer : a).toString('base64');
 
-for (const [name, shape, W, H] of /** @type {const} */ ([
+for (const [name, shape, W, H, strengths = [0]] of /** @type {const} */ ([
   ['three scales, the evener scale, a whole window', { c: [16, 24, 40], down: [1, 2], mid: 2, up: [2, 1], bend: 1 }, 120, 120],
   ['three scales, the plain scale, a part-filled window', { c: [24, 16, 32], down: [2, 1], mid: 1, up: [1, 1] }, 90, 66],
   ['two scales, the evener scale, a part-filled window', { c: [16, 56], down: [1], mid: 3, up: [1], bend: 1 }, 102, 120],
   ['three scales, the evener scale, the last layer bent like the rest', { c: [16, 24, 40], down: [2, 1], mid: 1, up: [2, 1], bend: 1, lastBend: 1 }, 120, 90],
   ['the measured numbers\' own way to the picture, four gates, a part-filled window', { c: [16, 24], down: [1], mid: 1, up: [1], bend: 1, lastBend: 1, keep: 4 }, 102, 78],
   ['the same with two gates on the plain scale, a whole window', { c: [16, 24], down: [1], mid: 1, up: [1], keep: 2 }, 120, 120],
+  ['XD Detail: its other end at three tenths, all of it, and none again', { c: [16, 24, 40], down: [1, 1], mid: 1, up: [1, 1], bend: 1, lastBend: 1, keep: 4, detail: 1 }, 120, 90, [0.3, 1, 0]],
 ]))
   test(`the GPU's network is the network: ${name}`, opts, async () => {
-    const w = madeUp(shape), io = madeWindow(W, H), want = reference(shape, w, io, W, H);
+    const wants = /** @type {Float32Array[]} */ ([]);
+    const w = madeUp(shape), to = madeUp(shape, 11).map((v, i) => 0.7 * w[i] + 0.3 * v), io = madeWindow(W, H);
+    for (const by of strengths) wants.push(reference(shape, w, io, W, H, by ? { to, by } : undefined));
     const page = await browser.newPage({ serviceWorkers: 'block' });
     await page.goto(`${base}/lab/engine/?readback`);
-    const got = Buffer.from(await page.evaluate(async ([file, mos, sig, clp, W, H]) => {
+    const got = Buffer.from(await page.evaluate(async ([file, mos, sig, clp, W, H, strengths]) => {
       const un = (/** @type {string} */ s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer, { createSuperRunner, readSuper } = await import('/lab/engine/net-super.js');
       const device = await (await navigator.gpu.requestAdapter()).requestDevice(), WIN = 120, U = GPUBufferUsage, errors = /** @type {string[]} */ ([]);
       device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
@@ -42,21 +45,29 @@ for (const [name, shape, W, H] of /** @type {const} */ ([
       const plane = (/** @type {string} */ s) => { const b = device.createBuffer({ size: WIN * WIN * 4, usage: U.STORAGE | U.COPY_DST }), a = new Float32Array(un(s)); device.queue.writeBuffer(b, 0, new Float32Array(WIN * WIN).fill(9)); for (let y = 0; y < H; y++) device.queue.writeBuffer(b, y * WIN * 4, a, y * W, W); return b; };
       const out = device.createBuffer({ size: 3 * WIN * WIN * 4, usage: U.STORAGE | U.COPY_SRC }), back = device.createBuffer({ size: out.size, usage: U.COPY_DST | U.MAP_READ });
       const { passes, destroy } = run.buildPasses({ mos: plane(mos), sig: plane(sig), clp: plane(clp), out }, W, H);
-      const enc = device.createCommandEncoder(), p = enc.beginComputePass();
-      for (const [a, b, x, y, z] of passes) { p.setPipeline(a); p.setBindGroup(0, b); p.dispatchWorkgroups(x, y, z); }
-      p.end(); enc.copyBufferToBuffer(out, 0, back, 0, out.size); device.queue.submit([enc.finish()]);
-      await back.mapAsync(GPUMapMode.READ);
-      const all = new Float32Array(back.getMappedRange()), o = new Float32Array(3 * W * H);
-      for (let c = 0; c < 3; c++) for (let y = 0; y < H; y++) o.set(all.subarray((c * WIN + y) * WIN, (c * WIN + y) * WIN + W), (c * H + y) * W);
+      const o = new Float32Array(3 * W * H * strengths.length);
+      for (const [n, by] of strengths.entries()) {
+        run.setXd(by);
+        const enc = device.createCommandEncoder(), p = enc.beginComputePass();
+        for (const [a, b, x, y, z] of passes) { p.setPipeline(a); p.setBindGroup(0, b); p.dispatchWorkgroups(x, y, z); }
+        p.end(); enc.copyBufferToBuffer(out, 0, back, 0, out.size); device.queue.submit([enc.finish()]);
+        await back.mapAsync(GPUMapMode.READ);
+        const all = new Float32Array(back.getMappedRange());
+        for (let c = 0; c < 3; c++) for (let y = 0; y < H; y++) o.set(all.subarray((c * WIN + y) * WIN, (c * WIN + y) * WIN + W), ((n * 3 + c) * H + y) * W);
+        back.unmap();
+      }
       destroy(); run.destroy();
       if (errors.length) throw new Error(errors[0]);
       let s = ''; const by = new Uint8Array(o.buffer); for (let i = 0; i < by.length; i += 8192) s += String.fromCharCode(...by.subarray(i, i + 8192));
       return btoa(s);
-    }, /** @type {const} */ ([b64(superFile(shape, (i) => w[i])), b64(io.mos), b64(io.sig), b64(io.clp), W, H])), 'base64');
+    }, /** @type {const} */ ([b64(superFile(shape, (i) => (i < w.length ? w[i] : to[i - w.length]))), b64(io.mos), b64(io.sig), b64(io.clp), W, H, strengths])), 'base64');
     await page.close();
     const o = new Float32Array(got.buffer, got.byteOffset, got.length / 4);
-    let off = 0, most = 0; for (let i = 0; i < want.length; i++) { off = Math.max(off, Math.abs(o[i] - want[i])); most = Math.max(most, Math.abs(want[i])); }
-    assert.ok(most > 0.2 && off < 2e-4 * Math.max(1, most), `off by ${off} at most, of answers up to ${most}`);
+    wants.forEach((want, n) => {
+      let off = 0, most = 0; for (let i = 0; i < want.length; i++) { off = Math.max(off, Math.abs(o[n * want.length + i] - want[i])); most = Math.max(most, Math.abs(want[i])); }
+      assert.ok(most > 0.2 && off < 2e-4 * Math.max(1, most), `at ${strengths[n]}: off by ${off} at most, of answers up to ${most}`);
+    });
+    for (let n = 1; n < wants.length; n++) assert.ok(wants[n].some((v, i) => Math.abs(v - wants[n - 1][i]) > 0.01), 'the strengths draw different pictures');
   });
 
 /** A phone signed in, whose app names a release, its file served as `body`; `leaves`: the session goes while the file is on its way. */

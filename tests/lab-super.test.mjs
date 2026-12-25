@@ -30,6 +30,12 @@ test('a file is read whole or not at all', () => {
   assert.throws(() => readSuper(new TextEncoder().encode('<!doctype html><title>Sign in</title>').buffer), /not a network's file/);
   for (const [head, why] of /** @type {const} */ ([[{ format: 'other' }, /shape/], [{ c: [12, 24] }, /shape/], [{ down: [1, 1] }, /shape/], [{ mid: 0 }, /shape/], [{ bend: 2 }, /kind/], [{ lastBend: 2 }, /kind/], [{ keep: 5 }, /kind/], [{ name: 'Anvil' }, /kind/], [{ params: 5 }, /numbers expected/]]))
     assert.throws(() => readSuper(superFile(SMALL, () => 0, head)), why);
+  // with a second end (Enhance): both are there, or the file is no file
+  const two = superFile({ ...SMALL, detail: 1 }, (i) => (i < w.length ? w[i] : 0.5)), both = readSuper(two);
+  assert.deepEqual([both.weights.length, both.detail?.length, fromHalf(/** @type {Uint16Array} */ (both.detail)[7]), readSuper(file).detail ?? null], [w.length, w.length, 0.5, null]);
+  assert.throws(() => readSuper(two.slice(0, two.byteLength - w.length * 2)), /numbers expected/);
+  assert.throws(() => readSuper(superFile(SMALL, () => 0, { detail: 1 })), /numbers expected/, 'one promised and not there');
+  assert.throws(() => readSuper(superFile({ ...SMALL, detail: 1 }, () => 0, { detail: 0 })), /numbers expected/, 'one there and not said');
 });
 
 test('a network whose last stage hands the measured numbers on: its gates, its kernels, and where they lie', () => {

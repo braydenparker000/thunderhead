@@ -5,11 +5,15 @@
 // name and read back with no hand-over. Known for sure once a network has compiled on this page (`noteModel`); before
 // that, what compiled on this release before, else the shipped manifests (neural.js `probeModelName`).
 import { APEX_V4_DEPLOYED } from '../net-v4-bridge.js';
+import { SUPERCELL } from '../net-super-pin.js';
 import { superId } from '../net-super-store.js';
 import { compiledModelName, probeModelName } from '../neural.js';
 
 /** Anvil, or Supercell in its place. */ export let v4Active = APEX_V4_DEPLOYED;
 /** Supercell. */ export let superActive = false;
+/** Supercell with its second end, the one that draws likely fine texture (Photos' Enhance): a layer of its own over the faithful
+ * picture (nodes/scene.js `DRAWN`, mixed in by nodes/detail.js). By the file named until the network has compiled here. */
+export let secondEnd = false;
 export let v3Active = !APEX_V4_DEPLOYED;
 let modelChecked = false;
 const isSuper = (/** @type {string | undefined} */ name) => /^Supercell/.test(name || '');
@@ -20,11 +24,11 @@ export async function probeModel() {
   const name = compiledModelName() || (await probeModelName().catch(() => ''));
   if (modelChecked) return;   // (a network compiled meanwhile: `noteModel` has said)
   modelChecked = true;
-  if (name) { superActive = isSuper(name); v4Active = superActive || /^Anvil/.test(name); v3Active = name === 'V3'; }
+  if (name) { superActive = isSuper(name); v4Active = superActive || /^Anvil/.test(name); v3Active = name === 'V3'; secondEnd = superActive && !!SUPERCELL.enhance; }
 }
-/** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean, modelName?: string }} n */
-export function noteModel(n) { v4Active = !!n.isV4; superActive = v4Active && isSuper(n.modelName); v3Active = !!n.isV3; modelChecked = true; }
+/** A network compiled on this page: it is the one that runs here. @param {{ isV4?: boolean, isV3?: boolean, modelName?: string, second?: boolean }} n */
+export function noteModel(n) { v4Active = !!n.isV4; superActive = v4Active && isSuper(n.modelName); secondEnd = superActive && !!n.second; v3Active = !!n.isV3; modelChecked = true; }
 /** Tests: forget which network runs (another build's page, as it were). */
-export function forgetModel() { v4Active = APEX_V4_DEPLOYED; superActive = false; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; }
+export function forgetModel() { v4Active = APEX_V4_DEPLOYED; superActive = false; secondEnd = false; v3Active = !APEX_V4_DEPLOYED; modelChecked = false; }
 /** The network in a block's key: Supercell by its release and its file, so no other's blocks are ever taken for its own. */
 export const netTag = () => (superActive ? { v5: superId() } : v4Active ? { v4: 2 } : v3Active ? { v3: 2 } : {});

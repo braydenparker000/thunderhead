@@ -7,13 +7,15 @@
 //
 // The file: 'THSN', the length of a JSON head (u32), the head, spaces up to a multiple of 16, then every layer's weights
 // and biases as half floats, in the layers' order (`layersOf`), [outputs][inputs][3][3] (a fold's: [outputs][inputs]; a
-// keep's: [36 places of the sensor's pattern][red, green, blue][gates][5][5], then a number a gate).
-import { endCode, foldCode, inCode, keepCode, mulCode, outCode, prepCode, restCode, shuffleCode } from './net-super-wgsl.js';
+// keep's: [36 places of the sensor's pattern][red, green, blue][gates][5][5], then a number a gate). With `detail` in the
+// head as much again follows: the same layers of the network that also draws likely fine texture (XD Detail). The two
+// have one shape and every step between them is a network too, so any strength costs the time of none.
+import { blendCode, endCode, foldCode, inCode, keepCode, mulCode, outCode, prepCode, restCode, shuffleCode } from './net-super-wgsl.js';
 
 export const FORMAT_SUPER = 'thunderhead-supercell';
 const MAGIC = 0x4e534854;   // 'THSN', least byte first
 
-/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, keep?: number, params: number }} Shape `bend`: works on the evener scale; `lastBend`: its last layer reads its input through the same bend as the layers before (a body grown from Anvil's); `anchor`: a site far above its noise is held to what was measured there
+/** @typedef {{ format: string, name: string, c: number[], down: number[], mid: number, up: number[], bend?: number, anchor?: number, lastBend?: number, keep?: number, detail?: number, params: number }} Shape `bend`: works on the evener scale; `lastBend`: its last layer reads its input through the same bend as the layers before (a body grown from Anvil's); `anchor`: a site far above its noise is held to what was measured there
  * @typedef {{ kind: 'start' | 'block' | 'fold' | 'unfold' | 'end' | 'keep', scale: number, ci: number, co: number, at: number }} Layer `scale`: the one its input is at; `at`: where its weights begin, in numbers
  * @typedef {[GPUComputePipeline, GPUBindGroup, number, number, number, boolean, number]} Pass */
 
@@ -39,7 +41,7 @@ export function layersOf(s) {
   return { layers: out, params: at };
 }
 
-/** A network's file, checked: its shape and its numbers. Throws where it is not whole. @param {ArrayBuffer} file @returns {{ shape: Shape, weights: Uint16Array }} */
+/** A network's file, checked: its shape and its numbers, and those of its other end where it has one (`detail`). Throws where it is not whole. @param {ArrayBuffer} file @returns {{ shape: Shape, weights: Uint16Array, detail: Uint16Array | null }} */
 export function readSuper(file) {
   const v = new DataView(file), bad = (/** @type {string} */ why) => new Error(`supercell: ${why}`);
   if (file.byteLength < 16 || v.getUint32(0, true) !== MAGIC) throw bad('not a network\'s file');
@@ -49,10 +51,11 @@ export function readSuper(file) {
   const { c, down, up, mid } = shape;
   if (shape.format !== FORMAT_SUPER || !Array.isArray(c) || c.length < 2 || c.length > 4 || !c.every((x) => whole(x, 1024) && x % 8 === 0) || !whole(mid, 64)
     || ![down, up].every((a) => Array.isArray(a) && a.length === c.length - 1 && a.every((x) => whole(x, 32)))) throw bad('a shape this app does not know');
-  if (![shape.bend, shape.anchor, shape.lastBend].every((x) => x === undefined || x === 0 || x === 1) || !(shape.keep === undefined || shape.keep === 0 || whole(shape.keep, 4)) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
+  if (![shape.bend, shape.anchor, shape.lastBend, shape.detail].every((x) => x === undefined || x === 0 || x === 1) || !(shape.keep === undefined || shape.keep === 0 || whole(shape.keep, 4)) || typeof shape.name !== 'string' || !/^Supercell/.test(shape.name)) throw bad('a kind this app does not know');
   const from = Math.ceil((8 + n) / 16) * 16, { params } = layersOf(shape);
-  if (shape.params !== params || file.byteLength !== from + params * 2) throw bad(`${params} numbers expected, ${(file.byteLength - from) / 2} there`);
-  return { shape, weights: new Uint16Array(file, from, params) };
+  const ends = shape.detail ? 2 : 1;
+  if (shape.params !== params || file.byteLength !== from + params * 2 * ends) throw bad(`${params * ends} numbers expected, ${(file.byteLength - from) / 2} there`);
+  return { shape, weights: new Uint16Array(file, from, params), detail: shape.detail ? new Uint16Array(file, from + params * 2, params) : null };
 }
 
 // ── numbers ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,7 +136,7 @@ export function rowsFor(w, h) {
 // ── the runner ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Compiles a network and keeps its weights and working pictures on the GPU, for windows up to `win` pixels a side.
- * @param {GPUDevice} device @param {{ shape: Shape, weights: Uint16Array }} net @param {{ win?: number, f16?: boolean }} [o] */
+ * @param {GPUDevice} device @param {{ shape: Shape, weights: Uint16Array, detail?: Uint16Array | null }} net @param {{ win?: number, f16?: boolean }} [o] */
 export async function createSuperRunner(device, net, o = {}) {
   const win = o.win || 1056, f16 = (o.f16 ?? true) && device.features.has('shader-f16'), wide = f16 ? 2 : 4, { shape } = net, { c } = shape, last = c.length - 1, bend = !!shape.bend, gates = shape.keep || 0;
   const mult = 3 * 2 ** last * 2;   // (twice what the folds ask: a pass reads four neighbours at a time, on every scale it folds)
@@ -143,19 +146,48 @@ export async function createSuperRunner(device, net, o = {}) {
   const [prep, first, into, mul, mulFull, back, shuffle, end, fold, rest, keep] = await Promise.all([prepCode(f16, win, bend), inCode(f16, false), inCode(f16, true), mulCode(f16), mulCode(f16, true), outCode(f16), shuffleCode(f16), endCode(f16, win, bend, gates), foldCode(f16), ...(gates ? [restCode(f16, win, bend, gates), keepCode(f16, win, bend)] : [])].map(pipe));
   const mine = /** @type {GPUBuffer[]} */ ([]);
   const buf = (/** @type {number} */ size, /** @type {number} */ usage = S) => { const b = device.createBuffer({ size: Math.max(32, Math.ceil(size / 16) * 16), usage }); mine.push(b); return b; };
-  const put = (/** @type {Float32Array} */ a) => { const k = asKept(a, f16), b = buf(k.byteLength, S | D); device.queue.writeBuffer(b, 0, /** @type {any} */ (k)); return b; };
+  const put = (/** @type {Float32Array} */ a) => { const k = asKept(a, f16), b = buf(k.byteLength, S | D | GPUBufferUsage.COPY_SRC); device.queue.writeBuffer(b, 0, /** @type {any} */ (k)); return b; };
   const q4 = (/** @type {number} */ n) => Math.ceil(n / 4), side = (/** @type {number} */ i) => win / 3 / 2 ** i;
+  /** Between the network's two ends: the weights as they are packed, at a strength from 0 to 1, on the GPU (packing only adds
+   * and halves, so what lies between two packed sets is the packed set between). Nothing is done while the strength stays.
+   * @param {{ now: GPUBuffer, plain: GPUBuffer, full: GPUBuffer }[]} mixes */
+  const blender = async (mixes) => {
+    const p = await pipe(blendCode(f16)), uni = buf(16, GPUBufferUsage.UNIFORM | D);
+    const sets = mixes.map((m) => device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [m.plain, m.full, m.now, uni].map((buffer, binding) => ({ binding, resource: { buffer } })) }));
+    let is = 0;
+    return (/** @type {number} */ xd) => {
+      const x = Math.max(0, Math.min(1, Number.isFinite(xd) ? xd : 0));
+      if (x === is) return;
+      is = x;
+      const enc = device.createCommandEncoder();
+      if (x === 0 || x === 1) for (const m of mixes) enc.copyBufferToBuffer(x ? m.full : m.plain, 0, m.now, 0, m.now.size);
+      else {
+        device.queue.writeBuffer(uni, 0, new Float32Array([x, 0, 0, 0]));
+        const pass = enc.beginComputePass();
+        pass.setPipeline(p);
+        mixes.forEach((m, i) => { const n = Math.ceil(m.now.size / (4 * wide) / 64), across = Math.min(n, 256); pass.setBindGroup(0, sets[i]); pass.dispatchWorkgroups(across, Math.ceil(n / across)); });
+        pass.end();
+      }
+      device.queue.submit([enc.finish()]);
+    };
+  };
   try {
     // the weights, layer by layer, the page let breathe between them (a phone packs some millions of numbers here)
-    const table = halfTable(), packed = /** @type {{ U: GPUBuffer, B: GPUBuffer }[]} */ ([]);
+    const table = halfTable(), packed = /** @type {{ U: GPUBuffer, B: GPUBuffer }[]} */ ([]), mixes = /** @type {{ now: GPUBuffer, plain: GPUBuffer, full: GPUBuffer }[]} */ ([]);
     let since = performance.now();
     for (const l of layers) {
-      const n = weightsOf(l), own = l.kind === 'keep' ? l.ci : l.co, w = new Float32Array(n), b = new Float32Array(Math.ceil(own / 8) * 8);
-      for (let i = 0; i < n; i++) w[i] = table[net.weights[l.at + i]];
-      for (let i = 0; i < own; i++) b[i] = table[net.weights[l.at + n + i]];
-      packed.push({ U: put(l.kind === 'fold' ? packFold(w, l.ci, l.co) : l.kind === 'keep' ? packKeep(w, b, gates) : packTiles(w, l.ci, l.co)), B: put(b) });
+      const n = weightsOf(l), own = l.kind === 'keep' ? l.ci : l.co;
+      const pack = (/** @type {Uint16Array} */ all) => {
+        const w = new Float32Array(n), b = new Float32Array(Math.ceil(own / 8) * 8);
+        for (let i = 0; i < n; i++) w[i] = table[all[l.at + i]];
+        for (let i = 0; i < own; i++) b[i] = table[all[l.at + n + i]];
+        return [l.kind === 'fold' ? packFold(w, l.ci, l.co) : l.kind === 'keep' ? packKeep(w, b, gates) : packTiles(w, l.ci, l.co), b];
+      };
+      const plain = pack(net.weights), full = net.detail ? pack(net.detail) : null, [U, B] = plain.map((a, i) => { const now = put(a); if (full) mixes.push({ now, plain: put(a), full: put(full[i]) }); return now; });
+      packed.push({ U, B });
       if (performance.now() - since > 12) { await new Promise((r) => setTimeout(r, 0)); since = performance.now(); }
     }
+    const setXd = mixes.length ? await blender(mixes) : () => {};
     // two pictures a scale: what a layer reads and what it writes, turn about; the one the finer scales come back to stays put
     const pics = c.map((n, i) => { const size = side(i) ** 2 * Math.max(q4(n), i ? 0 : 8) * 4 * wide; return [buf(size), buf(size)]; });
     let vMost = 0, mMost = 0;
@@ -206,6 +238,6 @@ export async function createSuperRunner(device, net, o = {}) {
       const passes = ops.map(({ p, b, set, n, key: at }) => /** @type {Pass} */ ([p, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [...b.map((buffer, binding) => ({ binding, resource: { buffer } })), { binding: b.length, resource: { buffer: uni, offset: set * align, size: 48 } }] }), n[0], n[1], n[2], false, at]));
       return { passes, destroy: () => uni.destroy() };
     }
-    return { shape, win, f16, setXd: (/** @type {number} */ _xd) => {}, buildPasses, destroy() { for (const b of mine) b.destroy(); } };
+    return { shape, win, f16, hasDetail: mixes.length > 0, setXd, buildPasses, destroy() { for (const b of mine) b.destroy(); } };
   } catch (err) { for (const b of mine) b.destroy(); throw err; }
 }

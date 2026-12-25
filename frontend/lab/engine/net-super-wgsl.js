@@ -245,3 +245,15 @@ ${r(4).map((k) => `    { ${r(2).map((t) => `let v${t} = lr(${sub[t][k]});`).join
 ${r(2).map((q) => `  { let o4 = g.z * 2u + ${q}u; if (o4 < c.co4) { let i = (o4 * c.h + y) * c.w + g.x * 2u; o[i] = s${q}0; if (g.x * 2u + 1u < c.w) { o[i + 1u] = s${q}1; } } }`).join('\n')}
 }`;
 };
+
+/** Weights between a network's two ends, a strength of the way from the first to the second. @param {boolean} f16 */
+export const blendCode = (f16) => `${f16 ? 'enable f16;\nalias T = f16;' : 'alias T = f32;'}
+@group(0) @binding(0) var<storage, read> a: array<vec4<T>>;
+@group(0) @binding(1) var<storage, read> b: array<vec4<T>>;
+@group(0) @binding(2) var<storage, read_write> o: array<vec4<T>>;
+@group(0) @binding(3) var<uniform> k: vec4f;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) g: vec3u, @builtin(num_workgroups) n: vec3u) {
+  let i = g.y * n.x * 64u + g.x;
+  if (i < arrayLength(&o)) { o[i] = vec4<T>(mix(vec4f(a[i]), vec4f(b[i]), k.x)); }
+}`;

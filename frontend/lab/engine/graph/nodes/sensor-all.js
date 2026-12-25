@@ -8,7 +8,7 @@ import './detail.js';
 import './proxy.js';
 
 /** The sensor nodes' ids. */
-export const SENSOR_NODES = Object.freeze(['raw', 'scene.l0', 'detail.l0', 'proxy']);
+export const SENSOR_NODES = Object.freeze(['raw', 'scene.l0', 'drawn.l0', 'detail.l0', 'proxy']);
 /** What the picture side reads at a level. @param {number} level */
 export const sceneAt = (level) => (level === 0 ? { id: 'detail.l0', level: 0 } : { id: 'proxy', level });
 export { remember, forgetPhoto } from './sensor-photo.js';
