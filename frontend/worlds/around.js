@@ -336,7 +336,7 @@ const plain = (/** @type {WebGL2RenderingContext} */ gl) => {
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
 };
 
-/** A place's pictures and distances, small, for painting onto the live room. The pictures (57 MB) are there only while one walks
+/** A place's pictures and distances, small, for painting onto the live room. The pictures (74 MB) are there only while one walks
  * or is about to; the distances (13 MB) as long as one stands there. */
 export class Slot {
   /** @param {WebGL2RenderingContext} gl */
