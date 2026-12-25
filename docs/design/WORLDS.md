@@ -141,9 +141,11 @@ painted and nothing uploaded for it but the next strip ahead of the finger, one 
 seal and a wait's penwork lie still on strips of their own, and the words fade under the ribbons and at the foot in the
 shader. What can be touched is kept by strip and goes with it. The page follows the finger by the events' own times, and a
 throw is Android's own: its friction, its curve, one throw after another gathering speed; past its end a page gives a
-little and comes back (`glide.js`). Memory: some 50 MB in all (2.3 a strip), where two
-canvases and textures of whole pages took 60 to 93. On a desk computer with 60 messages a frame of scrolling costs 3 ms of
-script where it cost 70 to 96, and a fifth of a megabyte on average where it was 7 to 11 (2026-12-25).
+little and comes back (`glide.js`).
+
+Measured in a headless browser on a server, not on a phone (2026-12-25, 60 messages): a frame of scrolling costs 3 ms of
+script and a fifth of a megabyte on average, where painting the whole page anew cost 70 to 96 ms and 7 to 11 MB; the pages
+hold some 50 MB (2.3 a strip) where they held 60 to 93.
 
 ## The month-books (`volume.js`, `binder.js`, `months.js`)
 
