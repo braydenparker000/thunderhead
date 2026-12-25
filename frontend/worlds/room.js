@@ -6,6 +6,7 @@
 
 import { array, distances, FACES, Slot } from './around.js';
 import { bindTextures, breath, gunzip, kept, mesh, programs, texture, unpack } from './gl.js';
+import { keepsTo } from './grade.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
 import { choose, open, run, sides } from './pieces.js';
@@ -137,7 +138,7 @@ export function createRoom(gl, look, film, quad) {
     low = step;
     for (let i = 0; i < F.length; i++) {
       const out = !look.late?.[i] && step > 0.04 + 0.92 * ((i * 0.618034) % 1);
-      on[i] = (!list || list[i]) && !out ? 1 : 0;
+      on[i] = (!list || list[i]) && !out ? keepsTo(F[i][4]) : 0;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, flames.lit);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, on);
@@ -547,7 +548,7 @@ export function createRoom(gl, look, film, quad) {
       bindTextures(gl, progs.hands, [['uFilm', film]]);
       quad.draw(gl.TRIANGLE_STRIP);
     }
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     {
       const { p, u } = progs.flame;
       gl.useProgram(p);
@@ -561,6 +562,7 @@ export function createRoom(gl, look, film, quad) {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, F.length);
       gl.bindVertexArray(null);
     }
+    gl.blendFunc(gl.ONE, gl.ONE);
     if (dust && SKIES[at]) fall(o, SKIES[at], gain);
     if (dust) {
       const { p, u } = progs.mote;

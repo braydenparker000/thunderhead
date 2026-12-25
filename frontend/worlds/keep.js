@@ -76,6 +76,8 @@ void main() {
   ],
 ];
 const MUCH = 0.22;
+/** The print's grain (grade.js) in what is made crisper, which makes nearly twice as much of it. */
+const GRAIN = 0.003;
 /** Pictures it takes for a still to come to its full sharpness: at once it would be seen to jump. */
 const STEPS = 6;
 
@@ -130,18 +132,19 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
     return null;
   };
 
-  /** @param {import('./around.js').Around} a @param {Float32Array} viewProj @param {(flick: number) => void} draw
+  /** @param {import('./around.js').Around} a @param {Float32Array} viewProj
+   * @param {(flick: number, size: { width: number, height: number }) => void} draw
    * @param {number} w @param {number} h */
   function take(a, viewProj, draw, w, h) {
     raw = sheet(raw, gl.RGB10_A2, w, h);
     kept = sheet(kept, gl.RGB10_A2, w, h);
     onto(raw);
-    draw(1);
+    draw(1, { width: w, height: h });
     const [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
     const pair = [1, TRY].map((flick) => {
       const s = sheet(null, gl.RGB10_A2, sw, sh);
       onto(s);
-      draw(flick);
+      draw(flick, { width: sw, height: sh });
       return s;
     });
     stir = sheet(stir, gl.RGBA8, sw, sh);
@@ -188,7 +191,9 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
      * @param {import('./around.js').Around} a
      * @param {{ viewProj: Float32Array, flick: number, live: number[] }} o @param {string} mark whatever else changes them
      * @param {number} dot a dot of the pictures on the screen, in the screen's own
-     * @param {(o: { viewProj: Float32Array, flick: number, live: number[], fade: number, only?: boolean }) => void} draw the pictures themselves
+     * @param {(o: { viewProj: Float32Array, flick: number, live: number[], fade: number, only?: boolean,
+     *   size?: { width: number, height: number }, grain?: number }) => void} draw the pictures themselves, printed (grade.js) for
+     *   a sheet of that size and with that grain, if they are given
      * @returns {{ done: boolean, more: boolean }} */
     show(a, o, mark, dot, draw) {
       const { viewProj } = o;
@@ -203,7 +208,8 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
       n++;
       if (n < 2) return { done: false, more: true };
       const first = n === 2;
-      if (first) take(a, viewProj, (flick) => draw({ viewProj, flick, live: [0, 0, 0, 0], fade: 1 }), width, height);
+      const at = { viewProj, live: [0, 0, 0, 0], fade: 1 };
+      if (first) take(a, viewProj, (flick, size) => draw({ ...at, flick, size, grain: GRAIN }), width, height);
       if (!kept || !stir) return { done: false, more: false };
       const fresh = Boolean(raw);
       if (raw) {
@@ -219,7 +225,7 @@ export function createKeep(gl, [how, sky, crisp, lay], quad) {
         behind(true);
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.GREATER);
-        draw({ viewProj, flick: 1, live: [0, 0, 0, 0], fade: 1, only: true });
+        draw({ ...at, flick: 1, only: true });
         gl.depthFunc(gl.LEQUAL);
         gl.disable(gl.DEPTH_TEST);
         behind(false);

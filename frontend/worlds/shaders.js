@@ -3,6 +3,7 @@
 // own scale and turned to screen colours at the last step by the render's film curve (`develop`, a table of
 // 48 x 48 x 48), so the live room and the finished pictures of the set places are one photograph.
 
+import { GRADED, LENS, STIRRED } from './grade.js';
 import { NEAREST } from './night.js';
 
 const HEAD = `#version 300 es
@@ -11,6 +12,7 @@ precision highp int;
 precision highp sampler2D;
 precision highp sampler2DArray;
 #define PI 3.14159265359
+${LENS}
 `;
 /** A side of each picture as it is painted onto the live room (around.js). */
 export const TILE = 1536;
@@ -56,7 +58,7 @@ vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
   if (f < .8) return c;
   vec2 q = vec2(dot(D, uMoonX), dot(D, uMoonY)) / (f * uMoonIs.x);
   float r = length(q);
-  vec3 glow = vec3(.50, .60, .82) * (exp(-max(r - 1., 0.) * 1.5) * .30 + exp(-max(r - 1., 0.) * .42) * .12) * uMoonIs.y * max(sky, air * .55);
+  vec3 glow = vec3(.50, .60, .82) * (exp(-max(r - 1., 0.) * 2.6) * .42 + exp(-max(r - 1., 0.) * .55) * .16) * uMoonIs.y * max(sky, air * .55);
   c += glow;
   float w = fwidth(r) * 1.2, on = (1. - smoothstep(1. - w, 1., r)) * sky;
   if (on <= 0.) return c;
@@ -64,7 +66,10 @@ vec3 moonlit(vec3 c, vec3 D, float sky, float air) {
   vec3 L = normalize(uSun), M = normalize(N + vec3((t.gb - .5) * 1.7, 0.));
   float day = dot(N, L), lit = smoothstep(-.03, .16, day) * clamp(dot(M, L) * 1.25 + .28, 0., 1.15);
   // the side turned away is as light as the air before it
-  return mix(c, vec3(1., .955, .86) * t.r * (lit * 1.04 + .06) + glow * .75 * (1. - .85 * min(lit, 1.)), on);
+  return mix(c, vec3(.97, .98, 1.) * (1. - exp(t.r * lit * -2.)) + t.r * .05 + glow * .75 * (1. - .85 * min(lit, 1.)), on);
+}
+vec3 deep(vec3 c, float sky) { // the sky behind its stars, darker than the lit stone before it
+  return c * mix(vec3(1.), vec3(.60, .63, .68) + vec3(.40, .37, .32) * smoothstep(.42, .95, max(c.r, c.b)), sky);
 }
 vec3 travelling(vec3 c, vec3 D, float out_) {
   for (int i = 0; i < ${NEAREST}; i++) {
@@ -91,6 +96,8 @@ out vec3 vNor;
 out vec4 vTan;
 out vec2 vUv;
 out vec2 vLm;
+out float vStir;
+${STIRRED}
 vec3 swing(vec3 p) { return vec3(p.x * uHinge.z + p.z * uHinge.w, p.y, p.z * uHinge.z - p.x * uHinge.w); }
 void main() {
   vec3 h = vec3(uHinge.x, 0., uHinge.y);
@@ -99,6 +106,7 @@ void main() {
   vTan = vec4(swing(aTan.xyz), aTan.w);
   vUv = uBox.xy + aUv * uBox.zw;
   vLm = aLm;
+  vStir = stirred(vPos);
   gl_Position = uViewProj * vec4(vPos, 1.);
 }`;
 
@@ -121,12 +129,12 @@ in vec3 vNor;
 in vec4 vTan;
 in vec2 vUv;
 in vec2 vLm;
+in float vStir;
 uniform sampler2D uColorMap, uNormalMap, uOrmMap, uLight, uEnv, uShade;
 uniform sampler2D uLow; // what is left of the light when the candles burn low, as a root
-uniform float uLate;
 uniform vec3 uEye, uAlbedo, uGlow;
 uniform vec3 uFinish; // roughness, metal, relief
-uniform float uScale, uFlick, uPixel;
+uniform float uScale, uPixel;
 uniform vec4 uLamp[LAMPS]; // web axes, and how bright
 uniform float uWide[LAMPS];
 uniform vec4 uGrid; // half the floor's side, columns, rows
@@ -136,6 +144,7 @@ uniform mat3 uTurnA, uTurnB;
 uniform vec2 uSlot;
 out vec4 color;
 ${FILM}
+${GRADED}
 ${FACING}
 const vec3 PROBE = vec3(0., 7., 0.), HALF = vec3(10.6, 9.5, 10.6), MID = vec3(0., 9., 0.);
 
@@ -191,7 +200,7 @@ void main() {
   N = normalize(tt * nt.x * uFinish.z + bt * nt.y * uFinish.z + N0 * nt.z);
 #endif
   vec3 V = normalize(uEye - vPos);
-  vec3 e = texture(uLight, vLm).rgb, o = mix(vec3(1.), texture(uLow, vLm).rgb, uLate), L = e * e * 4. * uFlick * o * o;
+  vec3 e = texture(uLight, vLm).rgb, o = dusk(texture(uLow, vLm).rgb, alb), L = e * e * 4. * o * o;
   float nv = clamp(abs(dot(N, V)), 0., 1.) + .001;
   vec3 tx = dFdx(N0), ty = dFdy(N0);
   float rough = clamp(sqrt(orm.g * orm.g + min((dot(tx, tx) + dot(ty, ty)) * .6, .22)), .08, 1.), metal = orm.b;
@@ -228,14 +237,14 @@ void main() {
     spec += F * sees[i / 3][i % 3] * (al * al / (q * q * PI)) * nl / ((nl * (1. - k) + k) * gv * 4.) * vec3(1., .715, .43) * uLamp[i].w / d2;
   }
 #endif
-  vec3 c = develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow * uFlick));
+  vec3 c = develop(alb * (1. - metal) * L + spec + (uGlow.x < 0. ? alb * -uGlow : uGlow));
   if (uSlot.x + uSlot.y > .001) {
     vec4 p = uSlot.x > .001 ? brush(uPicA, uFarA, uFromA, uTurnA, uSlot.x, N0) : vec4(0.);
     vec4 q = uSlot.y > .001 ? brush(uPicB, uFarB, uFromB, uTurnB, uSlot.y, N0) : vec4(0.);
     float t = p.a + q.a;
     c = c * (1. - min(t, 1.)) + (p.rgb * p.a + q.rgb * q.a) / max(t, 1.);
   }
-  color = vec4(c, 1.);
+  color = vec4(graded(c * vStir), 1.);
 }`;
 
 /** The room as distances from a place's eye (one over them), for what each picture could see. */
@@ -274,6 +283,7 @@ uniform vec2 uInner; // the picture's part of its file (a few dots of margin all
 uniform vec4 uLive;
 uniform float uFade, uFlick;
 out vec4 color;
+${GRADED}
 #ifdef OUTSIDE
 uniform sampler2D uMask;
 uniform vec3 uAt, uX, uY;
@@ -286,8 +296,6 @@ vec3 drifted(vec3 c, vec3 D, float by) {
   vec2 at = spot(vec3(D.x * cos(by) - D.z * sin(by), D.y, D.x * sin(by) + D.z * cos(by)));
   return mix(c, textureLod(uPic, at, 0.).rgb, textureLod(uMask, at, 0.).b);
 }
-#else
-uniform float uLate;
 #endif
 void main() {
   vec2 st = vUv * uInner.x + uInner.y;
@@ -313,12 +321,12 @@ void main() {
       vec3 w = sin(D * vec3(311., 287., 353.)) * 3.;
       c *= 1. + m.g * smoothstep(.08, .3, bright - max(round_.r, round_.b) * .25) * .4 * (.6 * sin(uTime * 2.3 + w.x + w.y) + .4 * sin(uTime * 3.7 + w.y - w.z));
     }
-    c = travelling(moonlit(c, D, m.g, m.b), D, beyond);
+    c = travelling(moonlit(deep(c, m.g), D, m.g, m.b), D, beyond);
   }
 #endif
   float rest = clamp(1. - q.x - q.y - q.z, 0., 1.);
-  c *= (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick * mix(vec3(1.), texture(uDim, st).rgb, uLate);
-  color = vec4(c, uFade);
+  c *= (dot(q, uLive.xyz) + rest * uLive.w + 1.) * uFlick * dusk(texture(uDim, st).rgb, c);
+  color = vec4(graded(c), uFade);
 }`;
 /** A picture laid into a slot's sheet, for painting on the live room. */
 export const COPY_VERT = `${HEAD}
@@ -329,12 +337,12 @@ void main() { vUv = (aCorner * .5 + .5) * uInner.x + uInner.y; gl_Position = vec
 export const COPY_FRAG = `${HEAD}
 in vec2 vUv;
 uniform sampler2D uPic, uDim;
-uniform float uLate;
 out vec4 color;
+${GRADED}
 void main() {
   vec2 t = .25 / vec2(textureSize(uPic, 0)) * float(textureSize(uPic, 0).x) / ${TILE}.;
   color = (texture(uPic, vUv + vec2(-t.x, -t.y)) + texture(uPic, vUv + vec2(t.x, -t.y)) + texture(uPic, vUv + vec2(-t.x, t.y)) + texture(uPic, vUv + t)) * .25;
-  color.rgb *= mix(vec3(1.), texture(uDim, vUv).rgb, uLate);
+  color.rgb *= dusk(texture(uDim, vUv).rgb, color.rgb);
 }`;
 
 // ------------------------------------------------------------------ the night outside
@@ -361,6 +369,7 @@ in vec3 vRay;
 uniform sampler2D uSky;
 out vec4 color;
 ${FILM}
+${GRADED}
 ${CITY}
 ${HEAVENS}
 void main() {
@@ -370,7 +379,7 @@ void main() {
   float below = 1. - smoothstep(-52., -50., at.z);
   vec3 cloud = textureLod(uCity, vec2(at.x, .01), 0.).rgb;
   vec3 seen = develop(mix(mix(s * s * .85, c.rgb * c.rgb * 1.7, c.a), cloud * cloud * 1.7, below));
-  color = vec4(travelling(moonlit(seen, D, 1. - c.a, 0.), D, 1.), 1.);
+  color = vec4(graded(travelling(moonlit(deep(seen, 1. - c.a), D, 1. - c.a, 0.), D, 1.)), 1.);
 }`;
 /** The brightest stars, each a point that twinkles; hidden where the city or its cloud stands before them. */
 export const STAR_VERT = `${HEAD}
@@ -397,35 +406,61 @@ void main() {
 }`;
 
 // ------------------------------------------------------------------ flames, motes, the clock
+/** A candle's flame: a drop of light, blue at its foot and clear about the wick, white where the film can hold no more,
+ * orange only at its edge. Round it what a lens makes of a thing so bright: a rim that runs from white to orange, and
+ * a wide soft glow, as strong as the flame is large on the screen; the square it is drawn on is no larger than its glow
+ * can be seen. */
 export const FLAME_VERT = `${HEAD}
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aFlame; // where, and how tall
-layout(location = 2) in float aOn;
+layout(location = 2) in float aOn; // 0: out; else 1 and which of the four flickers it keeps to; 5: behind red glass
 uniform mat4 uViewProj;
 uniform vec3 uRight, uUp, uBack;
 out vec2 vP;
 out float vSeed;
+flat out vec4 vGlow; // the rim's strength and width, the soft glow's (in flames)
+flat out float vDot; // a screen dot, in flames
+flat out float vRed; // whether it burns behind red glass
 void main() {
-  float h = aFlame.w * aOn;
+  int own = int(aOn + .5) - 1;
+  float stir = own < 0 ? 0. : uDusk.z * (1. + uStir[min(own, 3)]) - 1., h = own < 0 ? 0. : aFlame.w * (1. + 1.4 * stir);
+  vRed = own == 4 ? 1. : 0.;
   vSeed = fract(float(gl_InstanceID) * .618);
-  vP = aCorner * 5.2;
+  vec4 foot = uViewProj * vec4(aFlame.xyz + uBack * .03, 1.), tall = uViewProj * vec4(uUp * h, 0.);
+  float dots = length(tall.xy / uFrame.xy) / max(foot.w, .01), unit = 2. / (max(uFrame.x, uFrame.y) * 780.);
+  float area = dots * dots * .2, near = 3.4 * unit, wide = 24. * unit;
+  vGlow = vec4(3.2 * sqrt(area / (area + 8. * near * near)), near / dots, 1.15 * sqrt(area / (area + 6. * wide * wide)), wide / dots) * vec4(1. + 4. * stir, 1., 1. + 4. * stir, 1.);
+  vDot = 1. / dots;
+  float reach = max(vGlow.y * sqrt(max(pow(vGlow.x / .015, .667) - 1., 0.)), vGlow.w * log(max(vGlow.z / .01, 1.)));
+  vP = aCorner * (min(reach, 14.) + .75);
   vec3 p = aFlame.xyz + vec3(0., h * .45, 0.) + (uRight * vP.x + uUp * vP.y) * h + uBack * .03;
-  gl_Position = uViewProj * vec4(p, 1.);
+  gl_Position = h > 0. ? uViewProj * vec4(p, 1.) : vec4(2., 2., 2., 1.);
 }`;
 export const FLAME_FRAG = `${HEAD}
 in vec2 vP;
 in float vSeed;
+flat in vec4 vGlow;
+flat in float vDot, vRed;
 uniform float uTime, uGain;
 out vec4 color;
 void main() {
   float t = uTime * 3.1 + vSeed * 40.;
-  float sway = sin(t) * .05 + sin(t * 2.3) * .03, breathe = sin(t * 1.7) * .05 + 1.;
+  float sway = sin(t) * .05 + sin(t * 2.3) * .03, breathe = sin(t * 1.7) * .05 + 1. + (vSeed - .5) * .16;
   float y = (vP.y + .45) / breathe, x = vP.x - sway * y * y; // y: 0 at the wick, 1 at the tip
-  float w = .20 * pow(max(y, 0.), .5) * pow(max(1. - y, 0.), .62) * 1.9;
-  float body = smoothstep(0., .06, w - abs(x)), core = smoothstep(0., .16, w - abs(x));
-  vec3 flame = (vec3(1., .50, .14) * body * 2.2 + vec3(1., .82, .50) * core * 4.2) * mix(.35, 1., smoothstep(0., .4, y));
-  float d = length(vP), halo = exp(d * -1.55) * .42 * (1. - smoothstep(2.5, 5.2, d));
-  color = vec4((clamp(flame, 0., 1.3) * .8 + vec3(.95, .50, .20) * halo * .62) * breathe * uGain, 1.);
+  float w = (.34 + .08 * fract(vSeed * 7.3)) * pow(clamp(y, 0., 1.), .5) * pow(clamp(1. - y, 0., 1.), .62), in_ = w - abs(x), soft = max(.012, vDot * .7);
+  float body = smoothstep(-soft, soft, in_) * step(0., y) * step(y, 1.), hot = smoothstep(0., .05, in_) * smoothstep(1.04, .74, y);
+  float d = max(length(vec2(vP.x, vP.y - clamp(vP.y, -.25, .30))) - .09, 0.);
+  vec3 rim = vGlow.x * pow(1. + d * d / (vGlow.y * vGlow.y), -1.5) * vec3(1., .66, .34);
+  vec3 glow = 1. - exp(-rim - vGlow.z * exp(-d / vGlow.w) * vec3(1., .54, .20));
+  vec3 flame = mix(vec3(1., .80, .44), vec3(1., .975, .88), hot) + vec3(-.75, -.45, .30) * smoothstep(.13, .02, y);
+  float solid = body * mix(.35, 1., smoothstep(.02, .30, y));
+  if (vRed > .5) { // the glass takes the shape from it, and all but the red
+    solid = .85 * smoothstep(-.04, .16, in_) * smoothstep(0., .3, y);
+    flame = vec3(1., .78, .54);
+    glow *= vec3(1., .34, .22);
+  }
+  vec3 c = mix(glow, flame, solid);
+  color = vec4(c, max(solid, dot(glow, vec3(.34)))) * uGain;
 }`;
 /** Dust in the candlelight: a few specks that hang and drift round whoever is standing there. */
 export const MOTE_VERT = `${HEAD}
@@ -494,6 +529,7 @@ uniform vec4 uHands; // the hour, the minute, the moon's place, its age
 uniform float uFlick, uGain;
 out vec4 color;
 ${FILM}
+${GRADED}
 vec2 along(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)); }
 float inside(float d, float w) { return 1. - smoothstep(-w, w, d); }
 float arm(vec2 q, float a, float b, float w) {
@@ -515,12 +551,12 @@ void main() {
   float ball = inside(rr - 1., .05), rim = inside(abs(rr - 1.10) - .085, .05);
   float dark = max(gold(o), inside(length(o - at) - .068, .012)) * .55;
   float lit = smoothstep(-.06, .22, dot(N, vec3(sin(uHands.w), 0., -cos(uHands.w))));
-  float mare = sin(q.x * 5.1 + q.y * 2.3) * sin(q.y * 4.3 - q.x * 1.7) * .12 + .9;
+  float mare = smoothstep(-.5, .7, sin(q.x * 4.1 + q.y * 2.3 + 1.) * sin(q.y * 3.7 - q.x * 1.7 + .6) + .25 * sin(q.x * 9.) * sin(q.y * 11.)) * .5 + .5;
   vec3 leaf = vec3(1., .47, .11) * mix(.12, .32, .5 - p.y * .5) * (sin(length(p) * 60.) * .06 + 1.);
   float ring = inside(abs(length(along(p, uHands.x) - vec2(0., .40)) - .066) - .0035, .004);
-  vec3 c = mix(mix(leaf * (1. - ring * .55), leaf * .8, rim), vec3(.62, .60, .55) * mare * (lit * .62 + .025), ball * (1. - g));
+  vec3 c = mix(mix(leaf * (1. - ring * .55), leaf * .8, rim), vec3(.56, .56, .54) * mare * (lit * N.z * .55 + .02), ball * (1. - g));
   float solid = max(g, max(ball, rim));
-  color = vec4(develop(c * solid * uFlick), max(solid, dark) * uGain);
+  color = vec4(graded(develop(c * solid * uFlick)), max(solid, dark) * uGain);
 }`;
 
 // ------------------------------------------------------------------ the surfaces the app writes on
@@ -533,7 +569,9 @@ uniform float uFlipV;
 out vec2 vUv;
 out vec3 vLit;
 out vec3 vPos;
-void main() { vUv = vec2(aUv.x, 1. - aUv.y); vLit = aLit; vPos = aPos; gl_Position = uViewProj * vec4(aPos, 1.); }`;
+out float vStir;
+${STIRRED}
+void main() { vUv = vec2(aUv.x, 1. - aUv.y); vLit = aLit; vPos = aPos; vStir = stirred(aPos); gl_Position = uViewProj * vec4(aPos, 1.); }`;
 /** Ink on skin: what the page's own drawing (colour, and how much of it) does to the vellum it lies on, and in the last
  * number how much it shines. No letter comes out the same twice: the hand wanders a little from one to the next, and the
  * skin takes the ink unevenly. It pools at a stroke's edges and thins in its middle, soaks a hair's breadth out into the
@@ -592,9 +630,10 @@ export const SURFACE_FRAG = `${HEAD}
 in vec2 vUv;
 in vec3 vLit;
 in vec3 vPos;
+in float vStir;
 uniform sampler2D uTex;
 uniform int uMode;
-uniform float uOpacity, uFlick, uGain;
+uniform float uOpacity, uGain;
 uniform vec4 uCell;
 uniform float uSee; // 1: hidden by what stands before it (the still pictures have no depth of their own)
 uniform highp sampler2DArray uFarA;
@@ -602,6 +641,7 @@ uniform vec3 uFromA;
 uniform mat3 uTurnA;
 out vec4 color;
 ${FILM}
+${GRADED}
 ${FACING}
 ${INK}
 ${SEWN}
@@ -628,17 +668,19 @@ void main() {
     lin = (lin * k.x + vec3(1., .86, .42) * k.y * .9 * t.r) * t.a / max(all_, .001);
     t.a = all_;
   }
-  color = vec4(develop(lin * vLit * uFlick * uGain), t.a * show);
+  color = vec4(graded(develop(lin * vLit * uGain) * vStir), t.a * show);
 }`;
 /** The turning leaf: vellum on both its sides, the page's ink on the face it carried. */
 export const LEAF_FRAG = `${HEAD}
 in vec2 vUv;
 in vec3 vLit;
 in vec3 vPos;
+in float vStir;
 uniform sampler2D uTex, uPaperR, uPaperL;
-uniform float uFlick, uShadeLeaf;
+uniform float uShadeLeaf;
 out vec4 color;
 ${FILM}
+${GRADED}
 ${INK}
 void main() {
   bool front = gl_FrontFacing;
@@ -649,5 +691,5 @@ void main() {
   vec3 ink = front ? inked(vUv).rgb : vec3(1.);
   vec3 N = normalize(cross(dFdx(vPos), dFdy(vPos)));
   float turned = mix(1., .45 + .55 * abs(N.y), uShadeLeaf);
-  color = vec4(develop(lin * vLit * uFlick * turned) * ink, 1.);
+  color = vec4(graded(develop(lin * vLit * turned) * vStir) * ink, 1.);
 }`;

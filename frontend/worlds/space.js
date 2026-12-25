@@ -8,6 +8,7 @@
 
 import { Around, axesOf, depthFor, FACES } from './around.js';
 import { breath, decode, gunzip, picture, presses, programs, quad, texture, unpack } from './gl.js';
+import { createGrade } from './grade.js';
 import { createKeep, KEEP } from './keep.js';
 import { clamp, DEG, ease, mat4, multiply, wrap } from './math.js';
 import { lateness, lights, moon, NEAREST } from './night.js';
@@ -103,6 +104,7 @@ export async function createSpace({
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
   on('progress', 0.12);
   const q = quad(gl);
+  const grade = createGrade(gl);
   const [pic, out_, surf, leaf, show, ...keeping] = await programs(gl, [
     [S.PICTURE_VERT, S.pictureFrag(false)],
     [S.PICTURE_VERT, S.pictureFrag(true)],
@@ -611,6 +613,12 @@ export async function createSpace({
     const f = flicker();
     const time = seconds();
     hour();
+    const [left, come, share] = trip
+      ? [trip.back?.id ?? trip.from.id, trip.to.id, ease(trip.s / trip.way.length)]
+      : [gonePlace?.from.id ?? here.id, here.id, gonePlace ? ease(gonePlace.t) : 1];
+    /** @param {{ width: number, height: number }} [size] @param {number} [grain] */
+    const print = (size = canvas, grain) => grade.frame(size, left, come, share, night.late, f, cam.PV, grain);
+    print();
     const shot = { flick: f.all, live: f.live, none, night };
     const m = {
       viewProj: cam.PV,
@@ -640,7 +648,7 @@ export async function createSpace({
     const spec = look.places[here.id];
     const slot = room.slots.find((s) => s.id === here.id && !s.left.length);
     const far = slot?.far ? { tex: slot.far, from: slot.spec.eye, turn: slot.turn } : null;
-    const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: night.late };
+    const surface = { viewProj: cam.PV, flick: f.all, film, place: here.id, far, late: grade.dusk(night.late) };
 
     if (gonePlace && a) {
       // the place left, whole and alight, and the new one coming up over it
@@ -664,7 +672,13 @@ export async function createSpace({
       const o = { ...shot, viewProj: cam.PV, fade: 1 };
       // a dot of the picture straight ahead, in the screen's own
       const dot = canvas.height / cam.ty / Math.max(1, ...Object.values(a.faces).map((x) => x.size));
-      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, (p) => a.draw(pics, q, { ...o, ...p }));
+      let other_ = false;
+      const { done, more } = stay.show(a, o, night.late.toFixed(2), dot, ({ size, grain, ...p }) => {
+        if (size || other_) print(size, grain);
+        other_ = Boolean(size);
+        a.draw(pics, q, { ...o, ...p });
+      });
+      if (other_) print();
       if (!done) a.draw(pics, q, o);
       if (more) wake(60);
       surfaces.draw({ ...surface, still: true, fade: 1 });
