@@ -30,7 +30,7 @@ export const PRINTS = {
   media: [0.3, 0, 0.3],
   books: [0.35, 0.2, 0.3],
   icons: [0.3, 0, 0.3],
-  dome: [0.5, 0.3, 0.3],
+  dome: [0.68, 0.4, 0.3],
   clock: [0.3, 0, 0.3],
   gallery: [0.3, 0.1, 0.3],
 };
@@ -38,9 +38,10 @@ export const PRINTS = {
  * taken at any hour, so the near ones and the moon tell (each picture carries what is left then, traced). And how
  * much more of the moon there is than the film saw. */
 const FILL = 0.45;
-const MOON = 1.6;
-/** By one in the morning the eye has opened (stops), and takes less candle for white. */
-const LATE = { stops: 0.5, balance: -0.7 };
+const MOON = 1.35;
+/** By one in the morning the eye has opened (stops), and takes less candle for white; and a little of the evening is left
+ * in the corners, or a picture on a far wall would be lost. */
+const LATE = { stops: 0.5, balance: -0.7, fill: 0.84 };
 const GRAIN = 0.009;
 
 /** The curve, on brightness as the screen has it. */
@@ -127,7 +128,7 @@ function printed(R, G, B, out) {
   const k =
     1 +
     0.14 * gold * smooth(0.055, 0.09, C) * (1 - smooth(0.105, 0.16, C)) -
-    0.16 * (warm - gold) * smooth(0.07, 0.11, C) * smooth(0.45, 0.8, hue) -
+    0.16 * (warm - gold) * smooth(0.07, 0.11, C) * smooth(0.62, 0.9, hue) -
     0.14 * (1 - warm) * smooth(0.1, 0.2, C);
   const deep = 1 - smooth(0.1, 0.32, L);
   x = (x + 0.09 * y * gold * smooth(0.065, 0.11, C)) * k - 0.0012 * deep;
@@ -231,9 +232,10 @@ export function createGrade(gl) {
   gl.bufferData(gl.UNIFORM_BUFFER, told.byteLength, gl.DYNAMIC_DRAW);
   let seed = 0;
   let was = '';
+  /** How far the fill is let down at this hour. @param {number} late */
+  const dusk = (late) => lerp(FILL, LATE.fill, late);
   return {
-    /** How far the fill is let down at this hour. @param {number} late */
-    dusk: (late) => lerp(FILL, 1, late),
+    dusk,
     /**
      * Before a frame is drawn. The grain lies still while the eye does, and falls anew as it moves, as on a film.
      * @param {{ width: number, height: number }} size @param {string} from @param {string} to @param {number} share
@@ -251,7 +253,7 @@ export function createGrade(gl) {
         seed = (seed * 7.31 + 13.7) % 211;
       }
       told.set([e * (1 + 0.05 * balance), e, e * (1 - 0.1 * balance), corners, 2 / width, 2 / height, seed, GRAIN]);
-      told.set([lerp(FILL, 1, late), MOON, stir.all, 0, ...stir.live], 8);
+      told.set([dusk(late), MOON, stir.all, 0, ...stir.live], 8);
       gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, told);
     },
