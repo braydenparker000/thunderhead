@@ -829,6 +829,11 @@ export function createBookView({ space, date = () => new Date(), blob, needs }) 
       const l = pageAt(mesh.verso, space.toScreen, x, y);
       return l ? { page: /** @type {const} */ ('verso'), ...l } : null;
     },
+    /** Where the plus stands (pu), or null while the page's foot is still to be written. */
+    get plus() {
+      const h = footOld ? null : state.footHits.find((t) => t.kind === 'attach');
+      return h ? { x: h.x0 + 66, y: h.y0 + 62 } : null;
+    },
     /** What is touched at a point of a page (pu): the ribbons and the foot before the words, a reply's own words last.
      * @param {'recto' | 'verso' | 'table'} on @param {number} x @param {number} y */
     hitTarget(on, x, y) {

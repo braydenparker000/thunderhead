@@ -111,9 +111,10 @@ export function deafen(wrap) {
 /** What it is drawn with. @param {WebGL2RenderingContext} gl */
 async function tools(gl) {
   const pics = await Promise.all(MENU.files.map(async (f) => decode(await kept.blob(f))));
-  void kept.prune();
+  kept.prune().catch(() => {});
   const [prog] = await programs(gl, [[VERT, FRAG]]);
   const [cloud, cards] = pics.map((pic) => picture(gl, pic, { mips: true }));
+  for (const pic of pics) pic.close();
   const vao = gl.createVertexArray();
   const buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
@@ -143,13 +144,16 @@ export function createCloud({ space, still = () => false, act }) {
   /** what was let go before is gone */
   let before = Promise.resolve();
   /** Makes it ready, ahead of the touch. */
-  const load = () =>
-    (coming ??= before
+  const load = () => {
+    if (coming) return coming;
+    const mine = (coming = before
       .then(() => tools(gl))
       .then(
         (t) => void (has = t),
-        () => void (coming = null), // (asked for again at the next touch)
+        () => void (coming === mine && (coming = null)), // (asked for again at the next touch)
       ));
+    return mine;
+  };
 
   const wrap = document.createElement('div');
   for (const [k, v] of Object.entries({ role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Tip into the page' })) wrap.setAttribute(k, v);
@@ -205,7 +209,10 @@ export function createCloud({ space, still = () => false, act }) {
   let off = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let nap;
-  const busy = () => (open ? s < OPENS || press.some((v, i) => v !== (i === held ? 1 : 0)) : s > 0);
+  // (where the place's own picture does not come, it is never drawn: it waits three seconds for it, not for ever)
+  const busy = () =>
+    (page !== null || performance.now() - touched < 3000) &&
+    (open ? s < OPENS || press.some((v, i) => v !== (i === held ? 1 : 0)) : s > 0);
 
   /** All there is to draw, back to front: middle, half size; where on its sheet; turn, kind, how far it has come, its own number. */
   function list() {
@@ -304,6 +311,10 @@ export function createCloud({ space, still = () => false, act }) {
   return {
     get open() {
       return open;
+    },
+    /** Whether the picture that is up has it. */
+    get drawn() {
+      return page !== null;
     },
     load,
     close,

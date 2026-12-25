@@ -716,7 +716,17 @@ export async function createHours({
   }
 
   /** The plus's menu: made ready while one lies at the book, let go when one leaves it. */
-  const cloud = createCloud({ space, still, act: (name) => (name === 'plain' ? plainPage() : runAttachAct(name)) });
+  const cloud = createCloud({
+    space,
+    still,
+    act(name) {
+      if (name !== 'plain') return runAttachAct(name);
+      // (nothing of the space is drawn under the plain page: the cloud goes back into the plus first)
+      const by = performance.now() + 1500;
+      const then = () => (cloud.drawn && performance.now() < by ? requestAnimationFrame(then) : near && plainPage());
+      requestAnimationFrame(then);
+    },
+  });
   let gathering = 0;
   let near = true;
   const live = view.setLive;
@@ -726,25 +736,21 @@ export async function createHours({
     if (v) gathering = window.setTimeout(cloud.load, 1500); // once the page itself stands
     else cloud.free();
   };
-  /** @param {{ x0: number, y0: number }} hit the plus's own field (pages.js; its middle is 66 and 62 into it) */
-  async function openAttach({ x0, y0 }) {
+  async function openAttach() {
     void loadSheet();
-    let wait = document.activeElement === q ? 20 : 0;
-    q.blur();
-    // where the plus is on the screen: from the finger towards it, as the page lies, and once it has come down from a keyboard
     let { x, y } = hand;
-    for (let was = y; ; was = y) {
-      for (let i = 0; i < 4; i++) {
-        const at = view.hit(x, y);
-        if (!at) break;
-        x += (x0 + 66 - at.x) / pu();
-        y += (y0 + 62 - at.y) / pu();
-      }
-      if (!wait || (--wait < 1 && Math.abs(y - was) < 0.3)) break;
-      wait = Math.max(1, wait);
+    q.blur();
+    // a keyboard goes down first, and the line comes down with it
+    for (const t = performance.now(); (space.keys || !view.plus) && performance.now() - t < 1000; )
       await new Promise(requestAnimationFrame);
+    // where the plus is on the screen then: from the finger towards it, as the page lies
+    for (let i = 0; i < 6; i++) {
+      const at = view.hit(x, y);
+      if (!at || !view.plus) break;
+      x += (view.plus.x - at.x) / pu();
+      y += (view.plus.y - at.y) / pu();
     }
-    if (near) cloud.show(x, y);
+    if (near && page === 'R') cloud.show(x, y);
   }
 
   /** What one may do with a reply. @param {{ id: string, rawBody: string, using?: any[] }} target */

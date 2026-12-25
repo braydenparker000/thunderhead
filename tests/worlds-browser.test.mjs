@@ -409,15 +409,27 @@ async function plusOf(page) {
     w.cloud = 0;
     const f = WebGL2RenderingContext.prototype.drawArraysInstanced;
     WebGL2RenderingContext.prototype.drawArraysInstanced = function (...a) {
-      if (a[3] === 24) w.cloud++; // the cross, the mist, fifteen pieces and seven cards
+      w.lies = a[3] === 24; // the cross, the mist, fifteen pieces and seven cards
+      if (w.lies) w.cloud++;
       return f.apply(this, a);
     };
+    for (const name of /** @type {const} */ (['drawArrays', 'drawElements'])) {
+      const g = /** @type {any} */ (WebGL2RenderingContext.prototype[name]);
+      WebGL2RenderingContext.prototype[name] = function (/** @type {any[]} */ ...a) {
+        w.lies = false; // (it is drawn last of all)
+        return g.apply(this, a);
+      };
+    }
   });
   /** @type {number[]} */
   let at = [];
   const open = () => page.evaluate(() => Boolean(document.querySelector('.worlds-cloud')));
   return {
     drawn: () => page.evaluate(() => /** @type {any} */ (window).cloud),
+    /** Whether the picture that is up has it. */
+    lies: () => page.evaluate(() => /** @type {any} */ (window).lies),
+    /** Where it comes out. */
+    from: () => page.$eval('.worlds-cloud>div', (e) => [.../** @type {HTMLElement} */ (e).style.transform.matchAll(/-?[\d.]+(?=px)/g)].map(Number)),
     shut: () => page.waitForFunction(() => !document.querySelector('.worlds-cloud')),
     tap: () => page.touchscreen.tap(at[0], at[1]),
     async press() {
@@ -482,6 +494,35 @@ test('the plus sends out a cloud with seven choices; a tap beside it, Escape or 
   await plus.press();
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Photos', exact: true }).click()]);
   assert.ok(chooser.isMultiple());
+  await plus.shut();
+  // the plain page lies over a book the cloud has gone back into, not over a picture of it
+  await outlast(page, 700);
+  await plus.press();
+  await outlast(page, 900);
+  assert.ok(await plus.lies());
+  const from = await plus.from();
+  await page.locator('.worlds-cloud button', { hasText: 'Plain page' }).click();
+  await page.waitForFunction(() => 'worldsPlain' in document.documentElement.dataset);
+  await outlast(page, 300);
+  assert.equal(await plus.lies(), false, 'nothing of the cloud is left behind the plain page');
+  await page.goBack();
+  await page.waitForFunction(() => !('worldsPlain' in document.documentElement.dataset));
+  await at('book');
+  await outlast(page, 700);
+  // with a keyboard up the plus stands higher: the cloud waits until both are down, and comes out where the plus is then
+  await page.focus('#q');
+  await page.setViewportSize({ width: 412, height: 560 });
+  await outlast(page, 700);
+  for (let y = 548; y > 330 && (await page.evaluate(() => document.activeElement?.id === 'q')); y -= 10) {
+    await page.touchscreen.tap(40, y);
+    await outlast(page, 40);
+  }
+  await outlast(page, 150);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForSelector('.worlds-cloud');
+  const then = await plus.from();
+  assert.ok(Math.hypot(then[0] - from[0], then[1] - from[1]) < 4, `out of the plus: ${then}, not ${from}`);
+  await page.keyboard.press('Escape');
   await plus.shut();
   // a sheet put up within a tap does not hear that very tap's click; it hears the next, and a screen reader's
   const heard = await page.evaluate(async () => {
