@@ -564,7 +564,10 @@ test('the menu’s pictures are fetched at the book, not before; until they come
     const b = [...document.querySelectorAll('.worlds-cloud.plain button')];
     return { names: b.map((x) => x.textContent).join(), seen: b.length > 0 && getComputedStyle(b[0]).backgroundColor !== 'rgba(0, 0, 0, 0)' };
   });
-  await outlast(page, 400);
+  await page.waitForFunction(() => {
+    const b = document.querySelector('.worlds-cloud.plain button');
+    return b && getComputedStyle(b).backgroundColor === 'rgb(241, 226, 193)'; // (faded in)
+  });
   const seven = { names: 'Camera,Photos,Files,Voice memo,Remind me,Off the record,Plain page', seen: true };
   assert.deepEqual(await plain(), seven);
   assert.deepEqual(sheets(), ['/worlds/menu/cards.webp', '/worlds/menu/cloud.webp']);
