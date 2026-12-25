@@ -3,7 +3,7 @@
 // clock's hands. It comes after the first picture shows (`load`), a piece at a time, so the page never stalls.
 
 import { array, distances, FACES, Slot } from './around.js';
-import { bindTextures, breath, gunzip, kept, mesh, programs, texture, unpack } from './gl.js';
+import { bindTextures, breath, gunzip, kept, mesh, programs, unpack } from './gl.js';
 import { keepsTo } from './grade.js';
 import { mat4, multiply } from './math.js';
 import { moonAge, tell } from './night.js';
