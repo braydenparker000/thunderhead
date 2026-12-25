@@ -38,12 +38,19 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   and its app's own name: a tap walks there, a finger held goes in ("The list is super dumb and feels very cheap"). There
   is no other bar, and no chat box over the room: words begun anywhere go to the book.
 - One walks as a person does ("Let's just have normal walking speed no fades or anything but tapping and holding starts a
-  sprint"): about 1.45 metres a second, eyes at their height and rising a little with each step, the head turning toward
-  where one goes and then to the place. A finger held on the way runs, until it is let go. A tap on another thing changes
-  the way, and on the plate turns back.
-- The way goes round the furniture (`path.js`: points of the floor that lie open to each other, the shortest walk between
-  any two places, its corners rounded, slower in the bends), through the great doors, which open for it, and up two winding
-  stairs, tread by tread (`look.json` `ways`): one to the great window, one to the gallery.
+  sprint"): 1.4 metres a second on the flat, each stair tread by tread, slower in the bends and in the last pace before a shut
+  door. The eyes turn first, the body after them, the feet last; one looks where the way leads, at the goal once it can be
+  seen, down at a step or a sill before it, up under the dome. Every step has its fall and its catch, no two alike. One is at
+  one's pace, and stands, within a step or two; a step or two is taken without turning round. A finger held on the way
+  runs (4.6 metres a second), until it is let go: one leans, and the stride lengthens. A tap on another thing changes the
+  way from the step one is on, and on the plate turns back.
+- One comes to rest as the place asks (`come` in `places.js`): sitting down at the desk, looking up the great window and
+  the dome, leaning to the books. A finger on the glass ends that.
+- The way goes round the furniture (`path.js`): a land of points that lie open to each other, solids that stand about,
+  levels, stairs, doors and zones (`HOME`); the shortest walk is drawn tight round the solids, kept off them and rounded. It
+  leads through the great doors, which open as one comes to them and shut behind one, and up two winding stairs
+  (`look.json` `ways`): one to the great window, one to the gallery. `join` puts another land beside this one: a point may
+  have a height (a slope), a link a number of treads (a stair), a door may stand anywhere on it.
 - An app opens out of the thing that holds it: the eye goes right into the open book, the painting, the dark of the
   guitar, or out through the glass until there is only the night, and coming back it draws out again. Music and Podcasts
   grow out of the organ's own sheet and go back into it; Music starts as one comes to the organ, so it is there by the
@@ -54,6 +61,27 @@ leaves for its own page. On the way back one stands exactly where one stood, loo
   still. Still background (`appearance.still`) holds the candles and dust still and keeps the walks.
 - The places, the book's pages and the banner's rows are also buttons, unseen until focused, for a keyboard or a
   screen reader.
+
+### Where the walk's numbers come from
+
+What is shown of rise and sway is about half to three quarters of what was measured, since the one who sees it sits still.
+
+| What | Number | From |
+|---|---|---|
+| Walking | 1.4 m/s | Bohannon and Andrews 2011, *Physiotherapy* 97:182; Fujiyama and Tyler 2010 (1.40, sd 0.17, in the young) |
+| Stairs | 2.1 treads a second up, 2.55 down | from the speeds in Fujiyama and Tyler 2010, *Transportation Planning and Technology* 33:177 (a 39 degree stair) |
+| Steps | longer and quicker together as one speeds up | the walk ratio: Sekiya 1996; Murakami and Otaka 2017, *J. Phys. Ther. Sci.* |
+| Rise and sway | 4 to 5 cm up and down, 4 to 7 cm to the side, the sway larger when slow | Orendurff 2004, *J. Rehabil. Res. Dev.* 41:829 |
+| The head nods against the rise | the gaze held on a point ahead | Hirasaki 1999, *Exp. Brain Res.* 127:117 |
+| No two steps alike | about 3 in 100, and what one step does tells on the next | Hausdorff 1995, *J. Appl. Physiol.* |
+| Turning | eyes, head, trunk, feet; the head at most 172 degrees a second | *Applied Sciences* 2022, 12:5474; Imai 2001 and Sreenivasa 2008, *Exp. Brain Res.* |
+| Slower in bends | speed with the third root of the radius | Hicheur 2005, *Exp. Brain Res.* 162:145 |
+| Looking down | two steps ahead at a step or a stair, hardly at a flat floor | Patla and Vickers 1997, *NeuroReport*; Zietz and Hollands 2009, *J. Mot. Behav.*; Hayhoe and Matthis 2018 |
+| Slopes | slower up, a little quicker down a gentle one | Tobler 1993 |
+| Running | a lean of 5 to 7 degrees | Teng and Powers 2014, *J. Orthop. Sports Phys. Ther.* |
+
+Judged by eye, not measured: the run at 4.6 metres a second (a brisk run, not a race), two treads at a time at a run, how the
+doors swing, how one comes to rest at each place, and how much of it all is shown.
 
 ## The book (`hours.js`, `pages.js`, `book.js`, `bookview.js`)
 
@@ -177,8 +205,9 @@ over Uncial Antiqua (OFL) in the pictures, never as a font.
 
 ## Checks
 
-`tests/worlds.test.mjs` (the places and the plan, the ways between them round the furniture, how one walks and runs, the
-whole page in view, what a tap lands on, the hour and the moon, the
-leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
+`tests/worlds.test.mjs` (the places and the plan, the whole page in view, what a tap lands on, the hour and the moon, the
+leaf, the painting, the music sheet, the stylesheet's scope, the fonts), `tests/worlds-walk.test.mjs` (the ways
+between all places clear of what stands about, and that nothing jumps on them, walking, running or changing one's mind),
+`tests/worlds-hours.test.mjs` (what the book writes) and `tests/worlds-browser.test.mjs`
 (the whole look in a browser with a small invented room, WebGL2 drawn in software). The size limits are in
 `scripts/stage.mjs`. The real pictures are looked at by eye, and its speed on the phone itself.
